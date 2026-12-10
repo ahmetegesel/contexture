@@ -3,7 +3,7 @@
 //! far, and answers after the landing.
 
 use crate::bootstrap;
-use crate::contract::{Answer, Bytes, Data, Decision, Landing, Plan};
+use crate::contract::{Answer, Bytes, Data, Decision, Function, Landing, Plan, Unit};
 use crate::tasks;
 
 /// Whether an operation writes, so the loop knows to take the turn before round zero.
@@ -146,6 +146,48 @@ impl Job {
             | Job::Reopen(_)
             | Job::Drop(_) => Mode::Write,
         }
+    }
+    /// The record's function this job answers: the label a landing refusal carries. The loop
+    /// asks this function and never reads a case of the job.
+    pub fn function(&self) -> Function {
+        match self {
+            Job::Bootstrap(_) => Function::SessionCreate,
+            Job::Add(_) => Function::TaskAdd,
+            Job::Update(_) => Function::TaskUpdate,
+            Job::Start(_) => Function::TaskStart,
+            Job::Complete(_) => Function::TaskComplete,
+            Job::Reopen(_) => Function::TaskReopen,
+            Job::Drop(_) => Function::TaskDrop,
+            Job::List(_) => Function::TaskList,
+            Job::Show(_) => Function::TaskGet,
+        }
+    }
+    /// The units whose turn the job needs, computed from what it was called with, in name order:
+    /// the loop takes them before the first read. A unit that breaks the identifier rule is the
+    /// core's refusal to make, so it names no turn.
+    pub fn turn_set(&self) -> Vec<Unit> {
+        let mut set: Vec<Unit> = match self.unit() {
+            Some(unit) => vec![unit],
+            None => Vec::new(),
+        };
+        set.sort();
+        set.dedup();
+        set
+    }
+    /// The unit the job names, whichever operation it is: the core's own accessor, never the
+    /// loop's.
+    fn unit(&self) -> Option<Unit> {
+        let bytes = match self {
+            Job::Bootstrap(j) => &j.unit,
+            Job::Add(j) => &j.unit,
+            Job::Update(j) => &j.unit,
+            Job::Start(j) | Job::Reopen(j) => &j.unit,
+            Job::Complete(j) => &j.unit,
+            Job::Drop(j) => &j.unit,
+            Job::List(j) => &j.unit,
+            Job::Show(j) => &j.unit,
+        };
+        Unit::new(bytes).ok()
     }
     /// One decision round: called from the top after each lack is answered.
     pub fn decide(&self, data: &Data) -> Decision {

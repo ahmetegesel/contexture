@@ -9,7 +9,7 @@ use ctx_core::contract::{
     Plan, Refusal, TaskShape, TaskVerb, Unit, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
     ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_UNIT_CLOSED,
 };
-use ctx_core::job::{Add, Complete, Drop, Job, List, Listed, Move, Refs, Show, Update};
+use ctx_core::job::{Add, Complete, Drop, Job, List, Listed, Mode, Move, Refs, Show, Update};
 use ctx_core::model::{task_json, taskitem_json, Art, BlockKind};
 use ctx_core::text::{jstr, q_join};
 
@@ -108,7 +108,8 @@ fn add_decides_one_put_and_lands_the_full_task() {
         refs: None,
     };
     let p = planned(Job::Add(job.clone()).decide(&seeded()));
-    assert_eq!(p.turn, vec![unit()]);
+    assert_eq!(Job::Add(job.clone()).turn_set(), vec![unit()]);
+    assert_eq!(Job::Add(job.clone()).function(), Function::TaskAdd);
     assert_eq!(p.writes.len(), 1);
     assert_eq!(p.hooks.len(), 1);
     assert_eq!(p.hooks[0].point, HookPoint::TaskLanding);
@@ -532,7 +533,7 @@ fn list_filters_and_answers_items() {
     let p = planned(Job::List(job.clone()).decide(&seeded()));
     assert!(p.writes.is_empty());
     assert!(p.hooks.is_empty());
-    assert!(p.turn.is_empty());
+    assert_eq!(Job::List(job.clone()).mode(), Mode::Read);
     let ans = wire(Job::List(job).answer(&seeded(), &p, &Landing::all()));
     assert_eq!(
         String::from_utf8_lossy(&ans),

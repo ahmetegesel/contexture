@@ -195,8 +195,9 @@ impl Key {
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
     }
-    /// The key's first segment, the module namespace the loop lands one batch per.
-    pub fn namespace(&self) -> &[u8] {
+    /// The key's first segment: for the record's keys, the unit the landing guard checks a plan
+    /// against; the module namespace is the store handle's own, never the key's.
+    pub fn first_segment(&self) -> &[u8] {
         self.0
             .iter()
             .position(|&c| c == b'/')
@@ -481,6 +482,7 @@ pub const ERR_INVALID_TRANSITION: Code = Code::new(b"ERR_INVALID_TRANSITION");
 pub const ERR_UNIT_CLOSED: Code = Code::new(b"ERR_UNIT_CLOSED");
 pub const ERR_STORAGE_WRITE: Code = Code::new(b"ERR_STORAGE_WRITE");
 pub const ERR_STORAGE_CORRUPT: Code = Code::new(b"ERR_STORAGE_CORRUPT");
+pub const ERR_CAPABILITY_UNSUPPORTED: Code = Code::new(b"ERR_CAPABILITY_UNSUPPORTED");
 
 /// A refusal returned instead of a plan: its label, its code, and the reason without either.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -597,29 +599,27 @@ impl HookPoint {
     }
 }
 
-/// The plan the loop carries out: its writes, its one upkeep call where a verb has one, the
-/// hook points it hands back for the app to tell after its answer, and the units whose turn is
-/// taken, in the order taken.
+/// The plan the loop carries out: its writes, its one upkeep call where a verb has one, and the
+/// hook points it hands back for the app to tell after its answer. The turn is never the plan's:
+/// the job names the set the loop takes, and the loop refuses a write outside it.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Plan {
     pub writes: Vec<Write>,
     pub upkeep: Option<Upkeep>,
     pub hooks: Vec<HookTell>,
-    pub turn: Vec<Unit>,
 }
 
 impl Plan {
-    /// A read's plan: no write, no hook, no turn.
+    /// A read's plan: no write, no hook.
     pub fn read() -> Plan {
         Plan::default()
     }
-    /// A write's plan: the one unit's turn and the writes, in landing order.
-    pub fn write(unit: &Unit, writes: Vec<Write>) -> Plan {
+    /// A write's plan: the writes, in landing order.
+    pub fn write(writes: Vec<Write>) -> Plan {
         Plan {
             writes,
             upkeep: None,
             hooks: Vec::new(),
-            turn: vec![unit.clone()],
         }
     }
     /// A write's value, when the plan puts one under this key.

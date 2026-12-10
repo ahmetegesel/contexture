@@ -7,8 +7,8 @@
 
 use std::os::unix::fs::PermissionsExt;
 
-use ctx_core::contract::{Function, Key, Landed, Plan, Write};
-use ctx_loop::land::{encode, land};
+use ctx_core::contract::{Function, Key, Landed, Plan, Unit, Write};
+use ctx_loop::land::{encode, land, Stopped};
 use ctx_loop::store::Store;
 use ctx_loop::Unsupported;
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
@@ -125,6 +125,13 @@ fn two_writes() -> Plan {
     }
 }
 
+fn units(names: &[&[u8]]) -> Vec<Unit> {
+    names
+        .iter()
+        .map(|n| Unit::new(n).expect("the unit"))
+        .collect()
+}
+
 /// The batches the resolver accepted: one per landing it made.
 fn accepted(root: &[u8]) -> usize {
     std::fs::read_to_string(path_of(&q(&[root, b"/accepted"])))
@@ -139,6 +146,7 @@ fn a_plan_over_two_units_lands_the_modules_one_batch() {
         &Store::open(&root, b"unit"),
         &two_units(),
         Function::TaskAdd,
+        &units(&[b"a", b"b"]),
     )
     .expect("a put lands");
     assert_eq!(landed, Landed::All);
@@ -159,6 +167,7 @@ fn a_refused_batch_lands_none_and_reads_the_modules_one_batch() {
         &Store::open(&root, b"unit"),
         &two_units(),
         Function::TaskAdd,
+        &units(&[b"a", b"b"]),
     )
     .expect("a put lands");
     match landed {
@@ -179,6 +188,7 @@ fn a_plans_second_write_refused_lands_none_of_the_first() {
         &Store::open(&root, b"unit"),
         &two_writes(),
         Function::TaskComplete,
+        &units(&[b"u"]),
     )
     .expect("a put lands");
     match landed {
@@ -201,5 +211,38 @@ fn a_plans_second_write_refused_lands_none_of_the_first() {
     assert_eq!(seen.len(), 1, "one attempt, none landed: {seen:?}");
     assert!(seen[0].contains("key=u/backlog"));
     assert!(seen[0].contains("key=u/journal"));
+    remove_tree(&root);
+}
+
+#[test]
+fn a_plan_writing_outside_the_turn_set_is_refused_with_nothing_landed() {
+    let root = drawer("outside");
+    let plan = Plan {
+        writes: vec![put(b"a/backlog", b"one"), put(b"b/backlog", b"two")],
+        ..Plan::default()
+    };
+    let stopped = land(
+        &Store::open(&root, b"unit"),
+        &plan,
+        Function::TaskAdd,
+        &units(&[b"a"]),
+    )
+    .expect_err("the guard refuses the plan");
+    match stopped {
+        Stopped::OutOfTurn(refusal) => {
+            assert_eq!(refusal.code.as_bytes(), b"ERR_CAPABILITY_UNSUPPORTED");
+            assert_eq!(
+                refusal.reason,
+                b"the plan writes 'b/backlog' outside the units whose turn the job named"
+            );
+            assert_eq!(
+                refusal.label,
+                ctx_core::contract::Label::Function(Function::TaskAdd)
+            );
+        }
+        Stopped::Unsupported(_) => panic!("expected the turn guard's refusal"),
+    }
+    // the guard stands before the batch: the resolver received no call at all
+    assert!(!ctx_storage::sys::is_file(&q(&[&root, b"/batches"])));
     remove_tree(&root);
 }

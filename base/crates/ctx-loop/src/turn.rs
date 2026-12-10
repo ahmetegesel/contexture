@@ -1,9 +1,11 @@
 //! The turn: today's unit lock, one folder under the drawer's locks with the holder's id inside,
 //! waited for 60 s and probed for a live process before a dead holder's folder is taken. The
-//! loop takes it before the first read of a write and gives it back when the turn drops.
+//! loop's turn contract takes the job's named set in name order before the first read and gives
+//! it back when the set drops after the landing.
 
 use std::time::{Duration, Instant};
 
+use ctx_core::contract::Unit;
 use ctx_storage::sys::{alive_since, mkdir_p, path_of, q, remove_tree};
 
 use crate::store::Fail;
@@ -99,6 +101,41 @@ impl Drop for Turn {
     fn drop(&mut self) {
         remove_tree(&self.dir);
         crate::clean::release(&self.dir);
+    }
+}
+
+/// The turn contract: one job's named set of units, taken in name order before the first read and
+/// given back when the set drops after the landing. An empty set takes nothing, so a read's run
+/// holds no turn. A set that cannot be taken whole gives back the turns it already took.
+#[derive(Debug)]
+pub struct Turns {
+    held: Vec<Turn>,
+}
+
+impl Turns {
+    /// Take every unit's turn in name order, each unit once.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when a unit's turn cannot be taken; the turns already taken are given
+    /// back before the refusal returns.
+    pub fn take(root: &[u8], set: &[Unit], who: u32) -> Result<Turns, Fail> {
+        let mut units: Vec<&Unit> = set.iter().collect();
+        units.sort();
+        units.dedup();
+        let mut held = Vec::with_capacity(units.len());
+        for unit in units {
+            match Turn::take(root, unit.as_bytes(), who) {
+                Ok(t) => held.push(t),
+                Err(f) => return Err(f),
+            }
+        }
+        Ok(Turns { held })
+    }
+
+    /// The units whose turn the set holds, in the order taken (name order).
+    pub fn units(&self) -> Vec<&[u8]> {
+        self.held.iter().map(Turn::unit).collect()
     }
 }
 

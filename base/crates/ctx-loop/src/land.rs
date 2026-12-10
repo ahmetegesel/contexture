@@ -1,12 +1,24 @@
 //! The landing: a plan's writes as the module's one batch, in the plan's order, today's action
-//! lines, all or nothing. A storage refusal stops the landing, lands none of the batch, and is
-//! reported as the verb's function refusal.
+//! lines, all or nothing. The guard refuses a plan writing outside the job's turn set before
+//! anything lands; a storage refusal stops the landing, lands none of the batch, and is reported
+//! as the verb's function refusal.
 
-use ctx_core::contract::{Function, Label, Landed, Plan, Refusal, Write, ERR_STORAGE_WRITE};
+use ctx_core::contract::{
+    Function, Label, Landed, Plan, Refusal, Unit, Write, ERR_CAPABILITY_UNSUPPORTED,
+    ERR_STORAGE_WRITE,
+};
 use ctx_core::text::{b64, escape, q_join};
 
 use crate::run::Unsupported;
 use crate::store::{Fail, Store};
+
+/// Why a plan did not reach the storage: a write this build does not land, or a write outside the
+/// units whose turn the job named. The loop refuses the second before anything lands.
+#[derive(Debug)]
+pub enum Stopped {
+    Unsupported(Unsupported),
+    OutOfTurn(Refusal),
+}
 
 /// One batch's bytes in today's commit grammar: `action=put`, the escaped key, the value in base
 /// 64; a delete carries no value. A conditional write and a promotion are the store contract's
@@ -60,16 +72,49 @@ fn refusal(f: Function, fail: &Fail) -> Refusal {
     Refusal::new(Label::Function(f), ERR_STORAGE_WRITE, &msg)
 }
 
+/// The guard: every write's key must lie under a unit whose turn the job named, or the loop
+/// refuses the whole plan before anything lands. The key's first segment is the unit for the
+/// record's keys.
+fn guard(plan: &Plan, set: &[Unit], function: Function) -> Option<Refusal> {
+    for w in &plan.writes {
+        let key = match w {
+            Write::Put { key, .. } | Write::Delete { key } | Write::Cond { key, .. } => key,
+            Write::Promote { prefix } => prefix,
+        };
+        let unit = key.first_segment();
+        if !set.iter().any(|u| u.as_bytes() == unit) {
+            return Some(Refusal::new(
+                Label::Function(function),
+                ERR_CAPABILITY_UNSUPPORTED,
+                &q_join(&[
+                    b"the plan writes '",
+                    key.as_bytes(),
+                    b"' outside the units whose turn the job named",
+                ]),
+            ));
+        }
+    }
+    None
+}
+
 /// Land a plan's writes: the module's one batch, in the plan's order, all or nothing. The store
-/// names one namespace, so the plan's keys land together however many units they name; a refusal
-/// lands none of them and reports its one batch's outcome.
+/// names one namespace, so the plan's keys land together however many units they name, each
+/// within the job's turn set; a refusal lands none of them and reports its one batch's outcome.
 ///
 /// # Errors
 ///
-/// Returns [`Unsupported`] for a write this build does not land.
-pub fn land(store: &Store, plan: &Plan, function: Function) -> Result<Landed, Unsupported> {
+/// Returns [`Stopped`] for a write outside the turn set or a write this build does not land.
+pub fn land(
+    store: &Store,
+    plan: &Plan,
+    function: Function,
+    set: &[Unit],
+) -> Result<Landed, Stopped> {
+    if let Some(refusal) = guard(plan, set, function) {
+        return Err(Stopped::OutOfTurn(refusal));
+    }
     let writes: Vec<&Write> = plan.writes.iter().collect();
-    let batch = encode(&writes)?;
+    let batch = encode(&writes).map_err(Stopped::Unsupported)?;
     if batch.is_empty() {
         return Ok(Landed::All);
     }

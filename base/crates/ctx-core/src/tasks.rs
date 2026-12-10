@@ -579,7 +579,7 @@ pub fn decide_add(job: &Add, data: &Data) -> Decision {
         &item_text(&it, None),
         false,
     );
-    let plan = Plan::write(&unit, vec![put_backlog(&unit, &backlog)]);
+    let plan = Plan::write(vec![put_backlog(&unit, &backlog)]);
     plan_write(plan, landing_hook(&unit, b"add", &job.slug))
 }
 
@@ -683,7 +683,7 @@ pub fn decide_update(job: &Update, data: &Data) -> Decision {
         art.det = Some(nb(v));
     }
     rewrite_item(&mut backlog, BlockKind::Backlog, i);
-    let plan = Plan::write(&unit, vec![put_backlog(&unit, &backlog)]);
+    let plan = Plan::write(vec![put_backlog(&unit, &backlog)]);
     Decision::Planned(plan)
 }
 
@@ -748,7 +748,7 @@ fn decide_move(
         art.status = Some(new.to_vec());
     }
     rewrite_item(&mut backlog, BlockKind::Backlog, i);
-    let plan = Plan::write(&unit, vec![put_backlog(&unit, &backlog)]);
+    let plan = Plan::write(vec![put_backlog(&unit, &backlog)]);
     plan_write(plan, landing_hook(&unit, act, &job.slug))
 }
 
@@ -872,10 +872,10 @@ pub fn decide_complete(job: &Complete, data: &Data) -> Decision {
     if let Err(d) = receipt(&mut journal, &arts.state, label, &what, &base) {
         return d;
     }
-    let plan = Plan::write(
-        &unit,
-        vec![put_backlog(&unit, &backlog), put_journal(&unit, &journal)],
-    );
+    let plan = Plan::write(vec![
+        put_backlog(&unit, &backlog),
+        put_journal(&unit, &journal),
+    ]);
     plan_write(plan, landing_hook(&unit, b"complete", &job.slug))
 }
 
@@ -969,10 +969,10 @@ pub fn decide_drop(job: &Drop, data: &Data) -> Decision {
     if let Err(d) = receipt(&mut journal, &arts.state, label, &what, &base) {
         return d;
     }
-    let plan = Plan::write(
-        &unit,
-        vec![put_backlog(&unit, &backlog), put_journal(&unit, &journal)],
-    );
+    let plan = Plan::write(vec![
+        put_backlog(&unit, &backlog),
+        put_journal(&unit, &journal),
+    ]);
     plan_write(plan, landing_hook(&unit, b"drop", &job.slug))
 }
 

@@ -125,7 +125,8 @@ fn the_plan_writes_the_four_fresh_artifacts_in_todays_order() {
             },
         ]
     );
-    assert_eq!(plan.turn, vec![unit()]);
+    assert_eq!(job.turn_set(), vec![unit()]);
+    assert_eq!(job.function(), Function::SessionCreate);
     assert!(plan.hooks.is_empty() && plan.upkeep.is_none());
 }
 

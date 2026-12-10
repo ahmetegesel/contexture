@@ -1,20 +1,19 @@
-//! The run: one job through the loop. It takes the turn for a write, starts with no data, calls
-//! the job's decision, fetches what it lacks and calls it again from the top, takes the turn the
-//! plan names, lands the plan's writes, gives the turn back, and answers from the landed plan,
-//! handing the app the points to tell after it printed the answer, so the hooks keep today's
-//! place in the output. Nothing here prints, chooses an exit code, or tells a hook before the
-//! app's answer.
+//! The run: one job through the loop. It takes the turn set the job names before the first read,
+//! starts with no data, calls the job's decision, fetches what it lacks and calls it again from
+//! the top, lands the plan's writes within that set, gives the set back, and answers from the
+//! landed plan, handing the app the points to tell after it printed the answer, so the hooks keep
+//! today's place in the output. Nothing here prints, chooses an exit code, or tells a hook before
+//! the app's answer, and nothing here matches on a case of the job.
 
 use ctx_core::contract::{
-    ident_valid, AddressOutcome, Answer, Ask, Data, Decision, Function, HookTell, Lacked, Landed,
-    Landing, Notice, Refusal,
+    AddressOutcome, Answer, Ask, Data, Decision, HookTell, Lacked, Landed, Landing, Notice, Refusal,
 };
 use ctx_core::job::{Job, Mode};
 
 use crate::fetch::{self, FetchError};
 use crate::land;
 use crate::store::{Fail, Store};
-use crate::turn::Turn;
+use crate::turn::Turns;
 
 /// How a caller treats the addresses a decision asks about. The command line owns the check
 /// (today's app walked every target); a module's own data door lands a caller-supplied address
@@ -31,6 +30,32 @@ enum Addresses {
 enum Telling {
     Hooks,
     None,
+}
+
+/// The rules a caller hands the loop when it is made, a value and never a case of the job: the
+/// command line walks every address through its owner and tells the hooks; a module's own data
+/// door answers a caller-supplied address as seen and tells none, as its contract always did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Policy {
+    addresses: Addresses,
+    telling: Telling,
+}
+
+impl Policy {
+    /// The command line's policy: every address walked through its owner, the hooks told.
+    pub const fn line() -> Policy {
+        Policy {
+            addresses: Addresses::Checked,
+            telling: Telling::Hooks,
+        }
+    }
+    /// A module's own data door's policy: a caller-supplied address lands unchecked, no hook told.
+    pub const fn door() -> Policy {
+        Policy {
+            addresses: Addresses::Given,
+            telling: Telling::None,
+        }
+    }
 }
 
 /// A shape this build does not carry out yet: the upkeep call, or a write the store contract
@@ -68,24 +93,23 @@ pub enum Outcome {
 }
 
 /// The loop for one caller: the store it answers through, the who handed in as the turn's
-/// holder, the drawer's ctx the address walk and the hooks start, and the two rules a caller
-/// that is not the command line keeps as today.
+/// holder, the drawer's ctx the address walk and the hooks start, and the policy its maker
+/// handed in.
 pub struct Loop {
     store: Store,
     who: u32,
     bin: Vec<u8>,
-    addresses: Addresses,
-    telling: Telling,
+    policy: Policy,
 }
 
 impl Loop {
+    /// The command line's loop: every address walked, the hooks told.
     pub fn new(store: Store, who: u32, bin: Vec<u8>) -> Loop {
         Loop {
             store,
             who,
             bin,
-            addresses: Addresses::Checked,
-            telling: Telling::Hooks,
+            policy: Policy::line(),
         }
     }
 
@@ -96,31 +120,29 @@ impl Loop {
             store,
             who,
             bin: Vec::new(),
-            addresses: Addresses::Given,
-            telling: Telling::None,
+            policy: Policy::door(),
         }
     }
 
-    /// Carry one job out: decide, fetch, take the turn, land, give it back, tell the hooks,
-    /// answer.
+    /// Carry one job out: take the turn set, decide, fetch, land within the set, give it back,
+    /// tell the hooks, answer.
     pub fn run(&self, job: &Job) -> Outcome {
         self.store.notice.borrow_mut().clear();
-        let mut turns: Vec<Turn> = Vec::new();
-        if job.mode() == Mode::Write {
-            let unit = job_unit(job);
-            if ident_valid(unit) {
-                match Turn::take(&self.store.root, unit, self.who) {
-                    Ok(t) => turns.push(t),
-                    Err(f) => return Outcome::TurnFailed(f),
-                }
-            }
-        }
+        let set = if job.mode() == Mode::Write {
+            job.turn_set()
+        } else {
+            Vec::new()
+        };
+        let turns = match Turns::take(&self.store.root, &set, self.who) {
+            Ok(t) => t,
+            Err(f) => return Outcome::TurnFailed(f),
+        };
         let mut data = Data::new();
         let plan = loop {
             match job.decide(&data) {
                 Decision::Refused(r) => return Outcome::Refused(r),
                 Decision::Lacked(lack) => {
-                    let answered = if self.addresses == Addresses::Given {
+                    let answered = if self.policy.addresses == Addresses::Given {
                         match &lack {
                             Lacked::Address { address } => Ok(Ask::Address {
                                 address: address.clone(),
@@ -140,25 +162,17 @@ impl Loop {
                 Decision::Planned(plan) => break plan,
             }
         };
-        for u in &plan.turn {
-            if turns.iter().any(|t| t.unit() == u.as_bytes()) {
-                continue;
-            }
-            match Turn::take(&self.store.root, u.as_bytes(), self.who) {
-                Ok(t) => turns.push(t),
-                Err(f) => return Outcome::TurnFailed(f),
-            }
-        }
         if plan.upkeep.is_some() {
             return Outcome::Unsupported(Unsupported::Upkeep);
         }
-        let landed = match land::land(&self.store, &plan, job_function(job)) {
+        let landed = match land::land(&self.store, &plan, job.function(), &set) {
             Ok(l) => l,
-            Err(u) => return Outcome::Unsupported(u),
+            Err(land::Stopped::Unsupported(u)) => return Outcome::Unsupported(u),
+            Err(land::Stopped::OutOfTurn(r)) => return Outcome::Refused(r),
         };
         let all = matches!(landed, Landed::All);
         drop(turns);
-        let tells: Vec<HookTell> = if all && self.telling == Telling::Hooks {
+        let tells: Vec<HookTell> = if all && self.policy.telling == Telling::Hooks {
             plan.hooks.clone()
         } else {
             Vec::new()
@@ -182,35 +196,6 @@ impl Loop {
             },
             None => Outcome::Unanswered(landing),
         }
-    }
-}
-
-/// The unit a job names, the unit whose turn it takes before the first read.
-fn job_unit(job: &Job) -> &[u8] {
-    match job {
-        Job::Bootstrap(j) => &j.unit,
-        Job::Add(j) => &j.unit,
-        Job::Update(j) => &j.unit,
-        Job::Start(j) | Job::Reopen(j) => &j.unit,
-        Job::Complete(j) => &j.unit,
-        Job::Drop(j) => &j.unit,
-        Job::List(j) => &j.unit,
-        Job::Show(j) => &j.unit,
-    }
-}
-
-/// The record's function name a job answers, the label a landing refusal carries.
-fn job_function(job: &Job) -> Function {
-    match job {
-        Job::Bootstrap(_) => Function::SessionCreate,
-        Job::Add(_) => Function::TaskAdd,
-        Job::Update(_) => Function::TaskUpdate,
-        Job::Start(_) => Function::TaskStart,
-        Job::Complete(_) => Function::TaskComplete,
-        Job::Reopen(_) => Function::TaskReopen,
-        Job::Drop(_) => Function::TaskDrop,
-        Job::List(_) => Function::TaskList,
-        Job::Show(_) => Function::TaskGet,
     }
 }
 

@@ -130,27 +130,24 @@ pub fn decide_bootstrap(job: &Bootstrap, data: &Data) -> Decision {
         att: Some(attention),
         ..Default::default()
     };
-    let plan = Plan::write(
-        &unit,
-        vec![
-            Write::Put {
-                key: Key::unit_part(&unit, &Part::state()),
-                value: state.text(),
-            },
-            Write::Put {
-                key: Key::unit_part(&unit, &Part::backlog()),
-                value: Vec::new(),
-            },
-            Write::Put {
-                key: Key::unit_part(&unit, &Part::knowledge()),
-                value: Vec::new(),
-            },
-            Write::Put {
-                key: Key::unit_part(&unit, &Part::journal()),
-                value: item_text(&anchor, None),
-            },
-        ],
-    );
+    let plan = Plan::write(vec![
+        Write::Put {
+            key: Key::unit_part(&unit, &Part::state()),
+            value: state.text(),
+        },
+        Write::Put {
+            key: Key::unit_part(&unit, &Part::backlog()),
+            value: Vec::new(),
+        },
+        Write::Put {
+            key: Key::unit_part(&unit, &Part::knowledge()),
+            value: Vec::new(),
+        },
+        Write::Put {
+            key: Key::unit_part(&unit, &Part::journal()),
+            value: item_text(&anchor, None),
+        },
+    ]);
     Decision::Planned(plan)
 }
 
