@@ -58,20 +58,23 @@ pub struct Inputs {
     pub legacy: ConfigText,
 }
 
+/// The epoch a write stamps: the clock's second the caller hands in, or who is calling when the
+/// clock gives none (today's fallback).
+fn epoch_at(second: &[u8], who: u32) -> Vec<u8> {
+    if second.is_empty() {
+        who.to_string().into_bytes()
+    } else {
+        second.to_vec()
+    }
+}
+
 /// The edge's one read: the root and the drawer are the caller's own; then the process, the
 /// clock's day and second and seed, the environment's read only flag and storage driver, and the
 /// drawer's configuration and legacy storage.conf, each once, in that order.
 pub fn gather(root: &[u8], drawer: &[u8]) -> Inputs {
     let who = std::process::id();
     let date = local_time("%Y-%m-%d");
-    let epoch = {
-        let e = local_time("%s");
-        if e.is_empty() {
-            who.to_string().into_bytes()
-        } else {
-            e
-        }
-    };
+    let epoch = epoch_at(&local_time("%s"), who);
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
@@ -100,5 +103,20 @@ pub fn gather(root: &[u8], drawer: &[u8]) -> Inputs {
         storage_driver,
         config: Config { file, text },
         legacy,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::epoch_at;
+
+    #[test]
+    fn the_epoch_is_the_clock_or_who_is_calling_and_one_answer_twice() {
+        let second = b"1796889668";
+        assert_eq!(epoch_at(second, 4321), second.to_vec());
+        assert_eq!(epoch_at(second, 4321), epoch_at(second, 4321));
+        // the clock's answer empty: who is calling answers in its place, as today
+        assert_eq!(epoch_at(b"", 4321), b"4321".to_vec());
+        assert_eq!(epoch_at(b"", 4321), epoch_at(b"", 4321));
     }
 }

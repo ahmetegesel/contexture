@@ -26,7 +26,7 @@ type Kind = 'clock' | 'pid' | 'env' | 'config';
 const FILES: readonly [file: string, why: string][] = [
   [
     'base/crates/engine/src/unit_verbs/migrate.rs',
-    'the command left as it is: the sweep backup stamps its day and pid, and its 10 s wait reads the clock, task separate-transfer-and-the-sweeps',
+    'the command left as it is, task separate-transfer-and-the-sweeps: the sweep backup stamps its day and pid, its held child waits on a clock read, and the sweep reads the roots CTX_STORE_ROOT and CTX_SCRATCH_ROOT; its own sites are scanned apart below, so the exclusion cannot outlive them',
   ],
 ];
 
@@ -46,7 +46,6 @@ const ALLOW: readonly Allow[] = [
   { kind: 'env', file: 'base/crates/engine/src/config/storage.rs', text: 'let given = env_bytes("CTX_STORE_RESOLVER");', why: 'the store config hook finds the storage core it asks, the hook\'s own identity' },
   { kind: 'env', file: 'base/crates/engine/src/config/storage.rs', text: 'for (k, _) in std::env::vars_os() {', why: 'the store config hook strips CTX_STORAGE_ variables from its child, a read of the caller\'s environment it must not pass on' },
   { kind: 'config', file: 'base/crates/engine/src/store_verbs/declaration.rs', text: 'let inputs = crate::inputs::gather(&drawer.root, &drawer.dir);', why: 'the private _store door\'s edge, one of the five sites the value is built at' },
-  { kind: 'config', file: 'base/crates/engine/src/config/assembly.rs', text: 'let inputs = crate::inputs::gather(&root_dir(ctx), ctx);', why: 'the store config hook\'s silent read, gathered at the hook so its read moment is today\'s' },
   { kind: 'config', file: 'base/crates/engine/src/config/assembly.rs', text: 'let inputs = crate::inputs::gather(&root_dir(&ctx), &ctx);', why: 'the untouched owner config path of ctx run config and ctx search config, left as it is' },
   { kind: 'config', file: 'base/crates/engine/src/config/assembly.rs', text: 'Some(f) => schema::parse_file(&f, lbl)?,', why: 'a schema file, the configuration assembly\'s own: the Config value never carries the schemas' },
   { kind: 'config', file: 'base/crates/engine/src/config/assembly.rs', text: 'for k in schema::parse_file(&f, &q(&[lbl, b" (", &drv, b")"]))? {', why: 'a driver\'s schema file, the configuration assembly\'s own: the Config value never carries the schemas' },
@@ -54,9 +53,20 @@ const ALLOW: readonly Allow[] = [
   { kind: 'config', file: 'base/crates/engine/src/config/assembly.rs', text: 'let keys = schema::parse_file(&f, &q(&[lbl, b" (", &m, b")"]))?;', why: 'a module\'s schema file, the configuration assembly\'s own: the Config value never carries the schemas' },
   { kind: 'config', file: 'base/crates/engine/src/config/assembly.rs', text: 'let keys = match schema::parse_file(file, lbl) {', why: 'a schema file of a set\'s pre-write check, the configuration assembly\'s own' },
   { kind: 'config', file: 'base/crates/engine/src/config/storage.rs', text: '&& schema::parse_file(&f, b"config").is_ok_and(|ks| ks.iter().any(|k| k.key == key))', why: 'a driver\'s schema file the store config hook reads, the configuration assembly\'s own' },
-  { kind: 'config', file: 'base/crates/engine/src/config/storage.rs', text: 'ctx_storage::conf::get_file(&q(&[ctx, b"/config"]), &full),', why: 'the store config hook\'s one-key read of the configuration, at its own start so its read moment is today\'s' },
   { kind: 'config', file: 'base/crates/engine/src/config/mod.rs', text: 'ctx_storage::conf::driver(ctx).unwrap_or_else(|| b"posix".to_vec())', why: 'the effective driver read of the hook\'s unset notice and the store config hook, the configuration task\'s own' },
   { kind: 'config', file: 'base/crates/engine/src/config/writer.rs', text: 'let existing = match text(conf) {', why: 'the locked writer\'s read of the configuration it rewrites, kept byte for byte: the configuration task owns the writer' },
+];
+
+// every site of an excluded file, scanned apart by the test below: the exclusion is a command
+// left as it is, never a blind reach. A row no line holds reads dead, and a new site reads red
+const EXCLUDED: readonly Allow[] = [
+  { kind: 'clock', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);', why: 'the held child\'s 10 s wait, the command left as it is: task separate-transfer-and-the-sweeps' },
+  { kind: 'clock', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'while std::time::Instant::now() < deadline && ctx_storage::sys::alive(&p) {', why: 'the held child\'s 10 s wait, the command left as it is: task separate-transfer-and-the-sweeps' },
+  { kind: 'clock', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: '&ctx_storage::sys::local_time("%Y-%m-%d"),', why: 'the sweep backup stamp\'s day, the command left as it is: task separate-transfer-and-the-sweeps' },
+  { kind: 'pid', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'let t = cat(&[&p, b".", std::process::id().to_string().as_bytes()]);', why: 'the leftovers mark\'s temp name, the command left as it is: task separate-transfer-and-the-sweeps' },
+  { kind: 'pid', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'std::process::id().to_string().as_bytes(),', why: 'the sweep backup stamp\'s pid, the command left as it is: task separate-transfer-and-the-sweeps' },
+  { kind: 'env', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'let s = env_bytes("CTX_STORE_ROOT");', why: 'the leftovers mark\'s root override, the command left as it is: task separate-transfer-and-the-sweeps' },
+  { kind: 'env', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'let given = env_bytes("CTX_SCRATCH_ROOT");', why: 'the sweep\'s scratch root override, the command left as it is: task separate-transfer-and-the-sweeps' },
 ];
 
 const CLOCK = /\b(?:local_time|SystemTime::now|Instant::now)\s*\(/;
@@ -97,7 +107,7 @@ type Scan = { scanned: string[]; hits: (RustLine & { kind: Kind })[]; remainder:
 
 const key = (h: { kind: Kind; file: string; text: string }): string => `${h.kind}\n${h.file}\n${h.text}`;
 
-function scan(root: string, rows: readonly Allow[] = ALLOW, files?: readonly string[]): Scan {
+function scan(root: string, rows: readonly Allow[] = ALLOW, files?: readonly string[], apart = false): Scan {
   const skip = new Set(FILES.map(([f]) => f));
   const all = files ?? FOLDERS.flatMap((f) => walk(join(root, f))).filter((f) => f.endsWith('.rs'));
   const scanned: string[] = [];
@@ -105,7 +115,7 @@ function scan(root: string, rows: readonly Allow[] = ALLOW, files?: readonly str
   const remainder: string[] = [];
   for (const file of all) {
     const rel = sourceKey(root, file);
-    if (skip.has(rel)) continue;
+    if (!apart && skip.has(rel)) continue;
     scanned.push(rel);
     const bareRule = bare(file);
     for (const l of codeLines(root, file)) {
@@ -161,6 +171,24 @@ describe('the verb edge census: the five families hand their edge reads in', () 
     }
   });
 
+  it('[the-record-r10] an excluded file scans apart, so the exclusion cannot outlive the sites its reason names', () => {
+    for (const [file, why] of FILES) {
+      const rows = EXCLUDED.filter((r) => r.file === file);
+      const r = scan(ROOT, rows, [join(ROOT, file)], true);
+      expect(r.scanned).toEqual([file]);
+      // its sites still stand: dead among them means the reason outlived one, and an unlisted
+      // new site means the exclusion hides one
+      expect(r.hits.length, file).toBeGreaterThan(0);
+      expect(r.remainder.join('\n')).toBe('');
+      expect(r.dead.join('\n')).toBe('');
+      expect(r.hits.map(key).sort()).toEqual(rows.map(key).sort());
+      const hits = r.hits.map((h) => h.text).join('\n');
+      expect(hits).toContain('CTX_STORE_ROOT');
+      expect(hits).toContain('CTX_SCRATCH_ROOT');
+      expect(why).toContain('separate-transfer-and-the-sweeps');
+    }
+  });
+
   it.each([
     ['clock', 'base/crates/engine/src/lane_verbs/record.rs', 'let t = ctx_storage::sys::local_time("%s");'],
     ['pid', 'base/crates/engine/src/rhythm_verbs/show.rs', 'let who = std::process::id();'],
@@ -198,11 +226,14 @@ describe('the verb edge census: the five families hand their edge reads in', () 
   it('the table names a known kind, a file the scan walks, a line, and a reason on every row', () => {
     const kinds = new Set<Kind>(['clock', 'pid', 'env', 'config']);
     const files = new Set(FOLDERS.flatMap((f) => walk(join(ROOT, f))).filter((f) => f.endsWith('.rs')).map((f) => sourceKey(ROOT, f)));
-    for (const r of ALLOW) {
+    for (const r of [...ALLOW, ...EXCLUDED]) {
       expect(kinds.has(r.kind), r.file).toBe(true);
       expect(files.has(r.file), r.file).toBe(true);
       expect(r.text.length, r.file).toBeGreaterThan(0);
       expect(r.why.length, r.file).toBeGreaterThan(20);
     }
+    // an excluded row names an excluded file, so a row cannot drift into the main scan or out
+    const excluded = new Set(FILES.map(([f]) => f));
+    for (const r of EXCLUDED) expect(excluded.has(r.file), r.file).toBe(true);
   });
 });

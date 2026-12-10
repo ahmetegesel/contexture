@@ -550,10 +550,9 @@ fn get(lbl: &[u8], ctx: &[u8], text: &ConfigText, key: &[u8]) -> Result<Vec<u8>,
 }
 
 /// The effective value of a key, silently, as the store config hook reads the one in force: the
-/// hook's own start gathers what the edge hands the verbs, the read moment it had.
-pub fn get_value(ctx: &[u8], key: &[u8]) -> Option<Vec<u8>> {
-    let inputs = crate::inputs::gather(&root_dir(ctx), ctx);
-    get(b"ctx store config", ctx, &inputs.config.text, key).ok()
+/// configuration text the command's edge handed in, so the hook gathers nothing a second time.
+pub fn get_value(ctx: &[u8], text: &ConfigText, key: &[u8]) -> Option<Vec<u8>> {
+    get(b"ctx store config", ctx, text, key).ok()
 }
 
 fn print_get(lbl: &[u8], inputs: &Inputs, key: &[u8]) -> i32 {
@@ -932,7 +931,7 @@ pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: 
                 }
             }
             let dangling = if validator == b"storage" {
-                match super::storage::hook(unset, k, v, &ctx) {
+                match super::storage::hook(unset, k, v, &ctx, &inputs.config.text) {
                     Ok(d) => d,
                     Err(rc) => return rc,
                 }
@@ -1218,4 +1217,79 @@ pub fn setting_problem(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> Optio
             ]),
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{config_get, driver_from};
+    use crate::inputs::ConfigText;
+
+    fn text(b: &[u8]) -> ConfigText {
+        ConfigText::Text(b.to_vec())
+    }
+
+    #[test]
+    fn a_value_read_from_the_edges_text_answers_the_same_twice() {
+        // the first non-empty value wins, so an empty value is passed over and the later one lands
+        let config = text(b"record.what:\nrecord.what: later\n");
+        assert_eq!(
+            config_get(&config, b"record.what"),
+            Ok(Some(b"later".to_vec()))
+        );
+        assert_eq!(
+            config_get(&config, b"record.what"),
+            config_get(&config, b"record.what")
+        );
+        // a quoted value keeps its bytes, an absent key is no value
+        let quoted = text(b"search.mode: \"quoted value\"\n");
+        assert_eq!(
+            config_get(&quoted, b"search.mode"),
+            Ok(Some(b"quoted value".to_vec()))
+        );
+        assert_eq!(config_get(&quoted, b"search.other"), Ok(None));
+        // an absent file is no value, an unreadable one its line
+        assert_eq!(config_get(&ConfigText::Absent, b"search.mode"), Ok(None));
+        let line = b"config: error: unreadable (ERR_STORAGE_READ)".to_vec();
+        assert_eq!(
+            config_get(&ConfigText::Unreadable(line.clone()), b"search.mode"),
+            Err(line)
+        );
+    }
+
+    #[test]
+    fn a_malformed_quote_names_its_line_and_answers_the_same_twice() {
+        let config = text(b"a.first: 1\nsearch.mode: \"open\n");
+        let one = config_get(&config, b"search.mode");
+        assert_eq!(one, config_get(&config, b"search.mode"));
+        assert_eq!(
+            one,
+            Err(b"config: error: malformed quoted value for key 'search.mode' at line 2 (ERR_INVALID_ARGUMENT)".to_vec())
+        );
+    }
+
+    #[test]
+    fn the_driver_precedence_reads_the_configuration_before_the_legacy_file() {
+        let config = text(b"storage.driver: alt\nsession.storage.driver: other\n");
+        let legacy = text(b"storage.driver: posix\n");
+        assert_eq!(driver_from(&config, &legacy), Some(b"alt".to_vec()));
+        assert_eq!(driver_from(&config, &legacy), driver_from(&config, &legacy));
+        // storage.driver before session.storage.driver inside one text
+        assert_eq!(
+            driver_from(
+                &text(b"session.storage.driver: other\nstorage.driver: alt\n"),
+                &ConfigText::Absent
+            ),
+            Some(b"alt".to_vec())
+        );
+        // the legacy file answers only when the configuration names no driver
+        assert_eq!(
+            driver_from(&text(b"other.key: 1\n"), &legacy),
+            Some(b"posix".to_vec())
+        );
+        assert_eq!(
+            driver_from(&ConfigText::Absent, &legacy),
+            Some(b"posix".to_vec())
+        );
+        assert_eq!(driver_from(&ConfigText::Absent, &ConfigText::Absent), None);
+    }
 }

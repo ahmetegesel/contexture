@@ -387,7 +387,7 @@ pub fn mint(
         ));
     }
     for _ in 0..50 {
-        let id = cat(&[today, b"-", &rand_five(seed, who)]);
+        let id = compose_id(today, seed, who, draw());
         if !held.iter().any(|h| h == &lower(&id)) && !retired_has(l, &id) {
             return Ok(id);
         }
@@ -404,14 +404,25 @@ pub fn mint(
     ))
 }
 
-/// The id's five random characters: the command's seed, who is calling, and the counter this
-/// minting keeps, mixed as the clock, the process id, and the counter were.
-fn rand_five(seed: u64, who: u32) -> Vec<u8> {
+/// The minting's counter, kept across calls in one process as today: every draw takes its next
+/// value, a draw a taken id passes over included.
+fn draw() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
+    N.fetch_add(1, Ordering::Relaxed)
+}
+
+/// A generated id: the day the command was handed, a hyphen, and the five characters the command's
+/// seed, who is calling, and the minting's counter mix to. Pure: the mint hands the counter in.
+fn compose_id(today: &[u8], seed: u64, who: u32, counter: u64) -> Vec<u8> {
+    cat(&[today, b"-", &rand_five(seed, who, counter)])
+}
+
+/// The id's five random characters: the command's seed, who is calling, and the counter the
+/// minting passes, mixed as the clock, the process id, and the counter were.
+fn rand_five(seed: u64, who: u32, counter: u64) -> Vec<u8> {
     const C: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
-    let mut bits =
-        seed ^ (who as u64).rotate_left(17) ^ N.fetch_add(1, Ordering::Relaxed).rotate_left(33);
+    let mut bits = seed ^ (who as u64).rotate_left(17) ^ counter.rotate_left(33);
     let mut o = Vec::with_capacity(5);
     for _ in 0..5 {
         o.push(C[(bits % 36) as usize]);
@@ -421,4 +432,31 @@ fn rand_five(seed: u64, who: u32) -> Vec<u8> {
         }
     }
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compose_id;
+
+    #[test]
+    fn the_id_is_the_day_then_five_lowercase_characters_and_one_answer_twice() {
+        let id = compose_id(b"2026-12-10", 1_796_889_668_621_048_500, 4321, 7);
+        assert_eq!(
+            id,
+            compose_id(b"2026-12-10", 1_796_889_668_621_048_500, 4321, 7)
+        );
+        let text = String::from_utf8(id).unwrap();
+        let tail = text.strip_prefix("2026-12-10-").unwrap();
+        assert_eq!(tail.len(), 5);
+        assert!(
+            tail.bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()),
+            "{tail}"
+        );
+        // the counter is a source: the next draw differs, which is why one answer twice is read here
+        assert_ne!(
+            compose_id(b"2026-12-10", 1_796_889_668_621_048_500, 4321, 8),
+            compose_id(b"2026-12-10", 1_796_889_668_621_048_500, 4321, 7)
+        );
+    }
 }

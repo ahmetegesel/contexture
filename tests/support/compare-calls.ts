@@ -11,7 +11,10 @@
 // stay in the label and out of the key. Calls sharing an identity compare as a multiset, so a
 // Promise.all race reads clean while a real byte difference still reports; a call missing on one
 // side and extra on the other in one fixture under one command with the same answer is that same
-// race, and its stored bytes belong to the case. A log folder may hold one run root per suite
+// race, and its stored bytes belong to the case; and two calls sharing one argument set and
+// differing only by their input exchange the one success and the one refusal between those inputs,
+// which the input permutation pairs while every answer byte and the stored bytes stay compared. A
+// log folder may hold one run root per suite
 // invocation (the heavy set runs one vitest invocation per entry), so every run header's root and
 // pid are read, not the first one's. Each difference is checked against the tracked list of
 // intended changes beside this script: a difference a row claims passes, a difference no row
@@ -283,6 +286,19 @@ const PATH_MASKS: readonly Mask[] = [
       });
       return { text: out, spans };
     },
+  },
+];
+
+// the one-landing race's stored body: two conditioned writers of one key, and the winner's value is
+// stored. Which writer won moves between runs, and its rewrite is a delta only when the call's
+// window missed its sibling's start or end, so delta hides that rewrite for the fixture alone and
+// counts it here. The mask is reached from that fixture-keyed rule, never from a text mask, so its
+// spans are only the rewrites it removed; an addition, a removal, the path, and the mode still
+// compare, and the case asserts exactly one lands
+const RACE_MASKS: readonly Mask[] = [
+  {
+    name: 'the-data-cond-race-winners-body',
+    apply: (text) => ({ text, spans: 0 }),
   },
 ];
 
@@ -568,6 +584,10 @@ const testArtifact = (p: string): boolean => {
 // the same files under different numbers
 const stagePath = (p: string): boolean => p.includes('/.stage.') || p.startsWith('.stage.');
 const stageBackup = (p: string): boolean => stagePath(p) && p.split('/').pop() === 'done';
+// the data-cond race's one landing: the winner's rewrite of the key both writers conditioned on.
+// The rewrite's body is whichever writer won, so delta hides it for that fixture alone and the
+// mask table counts it; an addition, a removal, the path, and the mode still compare
+const raceBody = (call: Call, p: string): boolean => fixtureKey(call.fixture) === 'data-cond-race-posix' && /^\.contexture\/notes\/r\d+$/.test(p);
 // a file whose content a test wrote from a child's pid (cap.pid, pids): digits, not product bytes
 const pidFile = (p: string): boolean => {
   const name = p.split('/').pop() ?? '';
@@ -597,6 +617,10 @@ function delta(run: Run, call: Call): string {
     if (was === undefined) {
       lines.push(`+ ${path(p)} ${stageBackup(p) ? '<stage-done>' : maskValue(run.side, v, pidFile(p))}`);
     } else if (was !== v) {
+      if (raceBody(call, p)) {
+        run.side.counts.set('the-data-cond-race-winners-body', (run.side.counts.get('the-data-cond-race-winners-body') ?? 0) + 1);
+        continue;
+      }
       lines.push(`~ ${path(p)} ${stageBackup(p) ? '<stage-done>' : maskValue(run.side, v, pidFile(p))}`);
     }
   }
@@ -626,6 +650,7 @@ function maskValue(side: Side, value: string, digitsArePids = false): string {
 // ---------------------------------------------------------------- the entries
 interface Entry {
   key: string;
+  args: string;
   bucket: string;
   fixture: string;
   label: string;
@@ -736,10 +761,12 @@ function entryOf(run: Run, call: Call): Entry {
   // started it, and a hook's suite flips to unknown when a sibling test starts), so the file and
   // the case stay in the label and out of the key; the fixture label, the folder, the command,
   // the arguments and the input carry the identity. Every byte still compares
-  const key = JSON.stringify([fixtureKey(call.fixture), call.folder, maskText(call.cmd, run.side, MASKS), maskedArgs, maskedStdin]);
+  const identity = [fixtureKey(call.fixture), call.folder, maskText(call.cmd, run.side, MASKS), maskedArgs];
+  const key = JSON.stringify([...identity, maskedStdin]);
   const fixture = fixtureKey(call.fixture) ?? '<none>';
   return {
     key,
+    args: JSON.stringify(identity),
     bucket: JSON.stringify([fixture, call.folder, maskText(call.cmd, run.side, MASKS)]),
     fixture,
     label: `${call.file} :: ${call.fixture ?? '<none>'} :: ${call.cmd} ${maskedArgs.join(' ')}`,
@@ -842,6 +869,9 @@ interface Difference {
 }
 
 let races = 0;
+// the input permutation's own count: differences inside an argument set whose calls differ only by
+// their input, paired as one race class apart from the bucket multiset's
+let inputRaces = 0;
 
 const differingSettled = (one: Entry, two: Entry): ChannelName[] => settledNames.filter((c) => one.channels[c] !== two.channels[c]);
 
@@ -970,7 +1000,13 @@ function compare(before: Run, after: Run): Difference[] {
     raced.add(bucket);
     races += changedDiffs.filter((d) => d.bucket === bucket).length + missing.filter((e) => e.bucket === bucket).length + extra.filter((e) => e.bucket === bucket).length;
   }
-  for (const { bucket, diff } of changedDiffs) if (!raced.has(bucket)) differences.push(diff);
+  // the differences a bucket race did not settle, held until the input permutation below has read
+  // its own class
+  const pending: { one: Entry; diff: Difference }[] = [];
+  for (const { bucket, diff } of changedDiffs) {
+    if (raced.has(bucket)) continue;
+    pending.push({ one: (diff.before ?? diff.after) as Entry, diff });
+  }
   // a call missing on one side and an extra on the other in one fixture under one command with
   // the same answer is a race a case accepts (which concurrent writer won); the arguments and the
   // stored bytes belong to the case's assertions, so the pair cancels. The count prints apart
@@ -995,8 +1031,41 @@ function compare(before: Run, after: Run): Difference[] {
     return false;
   });
   const raceRight = [...extraBuckets.values()].flat();
-  for (const one of raceLeft) differences.push({ kind: 'missing', label: one.label, channel: null, before: one, after: null, offset: 0 });
-  for (const two of raceRight) differences.push({ kind: 'extra', label: two.label, channel: null, before: null, after: two, offset: 0 });
+  for (const one of raceLeft) pending.push({ one, diff: { kind: 'missing', label: one.label, channel: null, before: one, after: null, offset: 0 } });
+  for (const two of raceRight) pending.push({ one: two, diff: { kind: 'extra', label: two.label, channel: null, before: null, after: two, offset: 0 } });
+  // the input permutation: one argument set under one command whose calls differ only by their
+  // input, the union of their answers the same multiset on both sides, is the concurrent writer
+  // pair a case accepts (tests/engine/data-doorway-native.test.ts, data-cond-race-posix: two
+  // conditioned writers of one key, exactly one lands, so which input won is the run's order and
+  // never a product difference). The pairing identity carries the input, so the exact pairing and
+  // the bucket multiset above cannot recover the swap; this rule pairs the inputs one to one and
+  // the answers as a multiset. A changed answer, a changed input set, or a changed number of
+  // writers breaks one of the two multisets and reads red; the stored bytes stay compared
+  const byArgs = (list: Entry[]): Map<string, Entry[]> => {
+    const map = new Map<string, Entry[]>();
+    for (const entry of list) {
+      const group = map.get(entry.args);
+      if (group === undefined) map.set(entry.args, [entry]);
+      else group.push(entry);
+    }
+    return map;
+  };
+  const leftArgs = byArgs(leftEntries);
+  const rightArgs = byArgs(rightEntries);
+  const multiset = (list: Entry[], value: (e: Entry) => string): string => JSON.stringify(list.map(value).sort());
+  const answerOf = (e: Entry): string => JSON.stringify([e.channels.code, e.channels.signal, e.channels.stdout, e.channels.stderr]);
+  const permuted = new Set<string>();
+  for (const args of new Set(pending.map((p) => p.one.args))) {
+    if (args === '') continue;
+    const one = leftArgs.get(args) ?? [];
+    const two = rightArgs.get(args) ?? [];
+    if (one.length === 0 || two.length === 0) continue;
+    if (multiset(one, (e) => e.channels.stdin) !== multiset(two, (e) => e.channels.stdin)) continue;
+    if (multiset(one, answerOf) !== multiset(two, answerOf)) continue;
+    permuted.add(args);
+    inputRaces += pending.filter((p) => p.one.args === args).length;
+  }
+  for (const { one, diff } of pending) if (!permuted.has(one.args)) differences.push(diff);
   // the stored bytes compare per fixture as a set of deltas, never per call: two concurrent calls
   // of one sandbox can attribute the same write to either, a shared fixture builder can create
   // its files under whichever case first needs them, and an idempotent rewrite of the same bytes
@@ -1018,7 +1087,7 @@ function compare(before: Run, after: Run): Difference[] {
   const leftTrees = treesOf(leftEntries);
   const rightTrees = treesOf(rightEntries);
   const fixtures = [...new Set([...leftTrees.keys(), ...rightTrees.keys()])].sort();
-  const treeEntry = (fixture: string, label: string, tree: string): Entry => ({ key: fixture, bucket: fixture, fixture, label, place: '', overlap: false, wrapped: false, channels: { stdin: '', code: '', signal: '', stdout: '', stderr: '', tree } });
+  const treeEntry = (fixture: string, label: string, tree: string): Entry => ({ key: fixture, args: '', bucket: fixture, fixture, label, place: '', overlap: false, wrapped: false, channels: { stdin: '', code: '', signal: '', stdout: '', stderr: '', tree } });
   for (const fixture of fixtures) {
     const one = leftTrees.get(fixture) ?? new Map<string, string>();
     const two = rightTrees.get(fixture) ?? new Map<string, string>();
@@ -1078,8 +1147,8 @@ const describeRun = (name: string, run: Run): string => {
 process.stdout.write(`compare-calls: ${before.dir} -> ${after.dir}\n`);
 process.stdout.write(`${describeRun('before', before)}\n`);
 process.stdout.write(`${describeRun('after', after)}\n`);
-const allMasks: readonly Mask[] = [...MASKS, ...PATH_MASKS];
-process.stdout.write(`masks: ${allMasks.length}, each with the spans it hid (a path mask reads tree paths only)\n`);
+const allMasks: readonly Mask[] = [...MASKS, ...PATH_MASKS, ...RACE_MASKS];
+process.stdout.write(`masks: ${allMasks.length}, each with the spans it hid (a path mask reads tree paths only, the race mask its fixture's rewrites)\n`);
 for (const mask of allMasks) {
   process.stdout.write(`  ${mask.name}: before ${before.side.counts.get(mask.name) ?? 0}, after ${after.side.counts.get(mask.name) ?? 0}\n`);
 }
@@ -1114,6 +1183,7 @@ for (const difference of differences) {
 
 process.stdout.write(`pairs: ${differences.length} difference${differences.length === 1 ? '' : 's'} over ${new Set(before.calls.map((c) => c.file)).size} files\n`);
 process.stdout.write(`races: ${races} call differences paired by fixture and command (their answers are a permutation or a wrapped command's line order; their arguments and stored bytes are the case's)\n`);
+if (inputRaces > 0) process.stdout.write(`input races: ${inputRaces} call differences with one argument set whose calls differ only by their input (the inputs pair one to one and the answers as one multiset: the data-cond-race-posix case's two conditioned writers, exactly one lands, so which input won is the run's order; a changed answer or input set reads red)\n`);
 if (onList.length > 0) {
   process.stdout.write(`on list: ${onList.length}\n`);
   for (const [row, count] of used) process.stdout.write(`  ${listPath}:${row.line} claimed ${count} (${row.task}: ${row.reason})\n`);

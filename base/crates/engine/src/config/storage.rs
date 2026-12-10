@@ -12,6 +12,7 @@ use ctx_storage::sys::{
 };
 
 use super::{root_dir, schema};
+use crate::inputs::ConfigText;
 
 const LABEL: &[u8] = b"ctx store config";
 
@@ -113,7 +114,13 @@ fn driver_pkg(ctx: &[u8], drv: &[u8]) -> Vec<u8> {
 /// The refusal's exit code, its line printed: the driver key is managed by the extension verbs,
 /// the storage is being moved and the write must wait, the namespace listing cannot be read, or
 /// the driver holds data and its extension must be reinstalled with the new setting.
-pub fn hook(unset: bool, key: &[u8], val: &[u8], ctx: &[u8]) -> Result<Option<Vec<u8>>, i32> {
+pub fn hook(
+    unset: bool,
+    key: &[u8],
+    val: &[u8],
+    ctx: &[u8],
+    text: &ConfigText,
+) -> Result<Option<Vec<u8>>, i32> {
     let fail = |rc: i32, m: &[u8]| Err(super::say(rc, &q(&[LABEL, b": error: ", m])));
     if key == b"driver" {
         if unset {
@@ -128,14 +135,10 @@ pub fn hook(unset: bool, key: &[u8], val: &[u8], ctx: &[u8]) -> Result<Option<Ve
         return Ok(None);
     };
     let full = q(&[b"storage.", key]);
-    if unset {
-        if !matches!(
-            ctx_storage::conf::get_file(&q(&[ctx, b"/config"]), &full),
-            Ok(Some(_))
-        ) {
-            return Ok(None);
-        }
-    } else if super::assembly::get_value(ctx, &full).as_deref() == Some(val) {
+    if unset && !matches!(super::assembly::config_get(text, &full), Ok(Some(_))) {
+        return Ok(None);
+    }
+    if !unset && super::assembly::get_value(ctx, text, &full).as_deref() == Some(val) {
         return Ok(None);
     }
     if core(ctx, b"driver-resolver", &[b"move-state"], false)
