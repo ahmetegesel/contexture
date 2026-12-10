@@ -99,12 +99,15 @@ for as long as ctx's output is.
 The loader leaves every carrier. `block.ts#stripLoader` removes the held loader
 from every string text in the system list on every request, since OpenCode
 rebuilds the instructions part. An instruction message whose
-`metadata.instruction.paths` names an `AGENTS.md` or `CLAUDE.md` is dropped whole
-when it carries the held loader; a loader path whose text is not the held loader
-holds the session with one plain line before anything changes. The combined
+`metadata.instruction.paths` names the workspace's own `AGENTS.md` or `CLAUDE.md`
+is dropped whole when it carries the held loader; that workspace path whose text
+is not the held loader holds the session with one plain line before anything
+changes. Any other `AGENTS.md` (a nested file discovered by a read) is left alone
+unless it carries the held loader, and never holds the session. The combined
 instructions part carries rendered sources without per-source paths, so a
 differing loader there is not identified without parsing; the workspace file gate
-in `texts.ts` covers the file itself.
+in `texts.ts` covers the file itself, and a text hold re-checks on the next
+request and clears once the workspace files match.
 
 The block is rebuilt at a period's start (`index.ts` `onBuilt` calls
 `block.ts#invalidate` on every `buildNext`), at a session's mapping (the same
@@ -414,8 +417,13 @@ acting loop is the human's later act.
    the gauge's own, the log and the meter stay under
    `.contexture/tmp/opencode-plugin/`, and no evidence folder is written. This
    workspace's committed file sets `linePercent: 57.5` instead.
-3. Create `.opencode/plugins/contexture.ts` holding
-   `export { default } from "../../harness-plugins/opencode/src/index"`.
+3. Run `harness-plugins/opencode/install-live.sh`. It runs `bun test harness-plugins`,
+   copies a snapshot of `core/src`, `opencode/src`, and `opencode/hold` into
+   `.opencode/live-contexture/`, and writes `.opencode/plugins/contexture.ts`
+   holding `export { default } from "../live-contexture/opencode/src/index"`.
+   Never point `.opencode/plugins/contexture.ts` directly at
+   `../../harness-plugins/opencode/src/index`: editing development source in
+   place breaks every live OpenCode session mid-edit.
 4. Restart OpenCode.
 5. Read the watch log. When the human is ready for the acting loop, set
    `watchOnly: false` and make the guard open: set `linePercent` to a share that
@@ -442,7 +450,7 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 219 pass, 0 fail, 1260 expect calls, 27 files. It
+At this head the suite reads 221 pass, 0 fail, 1281 expect calls, 27 files. It
 includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart

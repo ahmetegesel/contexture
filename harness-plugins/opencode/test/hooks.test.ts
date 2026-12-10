@@ -397,6 +397,37 @@ describe("the session hooks", () => {
     expect(b.places()).toBe(0)
     expect(b.sent).toHaveLength(1)
     expect(b.events.some((line) => line.event === "guard-held")).toBe(true)
+    expect(lines.heldLine("handoff")).toContain("held")
+    expect(lines.heldLine("handoff")).not.toContain("not running")
+    expect(lines.heldLine("handoff")).toContain("next request")
+  })
+
+  test("a session held on a text mismatch clears on its next request once the workspace files match", async () => {
+    const loop = new Loop(limits)
+    let calls = 0
+    const b = await bench(loop, undefined, {}, {
+      check: () => {
+        calls += 1
+        return calls === 1 ? "loader" : null
+      },
+    })
+    const context = b.handlers.get("context")
+    const event = {
+      sessionID: "session",
+      system: [{ type: "text", text: "the base prompt" }],
+      messages: [{ id: "msg_1", role: "user", content: [{ type: "text", text: "hello" }] }],
+      options: {} as { maxTokens?: number },
+    }
+    await context?.(event)
+    expect((b.state.disabled as Map<string, string>).get("session")).toBe("text-loader")
+    expect(b.places()).toBe(0)
+    expect(b.sent).toEqual([lines.heldLine("loader")])
+
+    await context?.(event)
+    expect(calls).toBe(2)
+    expect((b.state.disabled as Map<string, string>).has("session")).toBe(false)
+    expect(b.places()).toBe(1)
+    expect(b.events.some((line) => line.event === "guard-cleared" && line.data.previous === "text-loader")).toBe(true)
   })
 
   test("a block carrier that differs holds the session with the loader line and changes no request", async () => {

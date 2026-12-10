@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs"
-import { basename, join } from "node:path"
+import { join, resolve } from "node:path"
 import { HANDOFF_WORD, bootLine, handoffLine } from "../../core/src/lines"
 import { bootArgv, commandOf, sha256 } from "../../core/src/replay"
 import { blocksAddressedTo, sectionOf } from "../../core/src/sections"
@@ -22,9 +22,12 @@ import type { Log } from "./log"
  *
  * The request's carriers are held to the same comparison: the held loader is
  * removed from every system part, and an instruction message whose path names
- * a loader file is dropped whole when it carries the held loader. A loader
- * path whose text is not the held loader holds the session before anything
- * changes, so a half interception never happens.
+ * the workspace's own loader file is dropped whole when it carries the held
+ * loader. That path whose text is not the held loader holds the session before
+ * anything changes, so a half interception never happens. A message for any
+ * other AGENTS.md, a nested file a read discovered, is left alone unless it
+ * carries the held loader: it is not the workspace loader and never holds the
+ * session.
  */
 
 export type BlockForm = "unit" | "none"
@@ -113,13 +116,6 @@ const instructionPaths = (message: unknown): string[] => {
   return listed.filter((entry): entry is string => typeof entry === "string")
 }
 
-const loaderPath = (candidate: string): boolean => {
-  const name = basename(candidate)
-  return name === "AGENTS.md" || name === "CLAUDE.md"
-}
-
-const hasLoaderPath = (message: unknown): boolean => instructionPaths(message).some(loaderPath)
-
 const carries = (message: unknown, held: HeldText): boolean => {
   if (!message || typeof message !== "object") return false
   const content = (message as { content?: unknown }).content
@@ -157,6 +153,12 @@ const stripBlocks = (system: unknown[]) => {
 
 export function makeBlock(deps: BlockDeps): BlockRuntime {
   const { directory, run, cat, config, log } = deps
+  const workspaceLoader = resolve(directory, "AGENTS.md")
+  const workspaceClaude = resolve(directory, "CLAUDE.md")
+  const isWorkspaceLoader = (candidate: string): boolean => {
+    const full = resolve(directory, candidate)
+    return full === workspaceLoader || full === workspaceClaude
+  }
   const cache = new Map<BlockForm, BuiltBlock>()
   let lastBytes = 0
 
@@ -233,12 +235,17 @@ export function makeBlock(deps: BlockDeps): BlockRuntime {
     const drop: number[] = []
     for (let index = 0; index < event.messages.length; index++) {
       const message = event.messages[index]
-      if (!hasLoaderPath(message)) continue
-      if (!carries(message, HELD_LOADER)) {
-        log("block-held", { text: "loader", path: instructionPaths(message).join(", ") })
-        return { kind: "held", text: "loader" }
+      const paths = instructionPaths(message)
+      if (paths.length === 0) continue
+      if (paths.some(isWorkspaceLoader)) {
+        if (!carries(message, HELD_LOADER)) {
+          log("block-held", { text: "loader", path: paths.join(", ") })
+          return { kind: "held", text: "loader" }
+        }
+        drop.push(index)
+      } else if (carries(message, HELD_LOADER)) {
+        drop.push(index)
       }
-      drop.push(index)
     }
     let blockText: string
     try {

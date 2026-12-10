@@ -86,7 +86,10 @@ describe("the reopen tool", () => {
   test("a held session and a lane refuse before any call", async () => {
     const held = bench({ held: "text-boot" })
     const heldResult = await held.tool.execute({}, { sessionID: "session" })
-    expect(heldResult.content).toContain("not running")
+    expect(heldResult.content).toContain("session is held")
+    expect(heldResult.content).toContain("text-boot")
+    expect(heldResult.content).toContain("boot")
+    expect(heldResult.content).not.toContain("not running")
     expect(held.calls).toHaveLength(0)
 
     const lane = bench({ lane: "parent" })

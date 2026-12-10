@@ -133,6 +133,23 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
         return
       }
       log("texts-recognised", { sessionID: event.sessionID, texts: 3 })
+    } else {
+      const heldReason = session.held(event.sessionID)
+      if (heldReason !== null && heldReason.startsWith("text-")) {
+        const differed = texts.check()
+        if (differed === null) {
+          state.disabled.delete(event.sessionID)
+          log("guard-cleared", {
+            sessionID: event.sessionID,
+            unit,
+            previous: heldReason,
+            reason: "texts-recognised",
+          })
+        } else {
+          log("guard-held", { sessionID: event.sessionID, reason: heldReason })
+          return
+        }
+      }
     }
     // A lane places the replay and runs no loop, so only a primary session
     // checks OpenCode's line. Every session's replay is weighed at placement.

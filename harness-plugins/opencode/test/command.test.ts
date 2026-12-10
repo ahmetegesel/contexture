@@ -106,7 +106,9 @@ describe("the /handoff command", () => {
     const b = bench({ held: () => "text-boot" })
     await b.spec.execute({ sessionID: "session" })
     expect(b.loop.state.phase).toBe("waiting")
+    expect(b.sent[0].text).toContain("session is held")
     expect(b.sent[0].text).toContain("text-boot")
+    expect(b.sent[0].text).not.toContain("not running")
   })
 
   test("an open handoff acts on nothing and says why in one line", async () => {

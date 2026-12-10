@@ -269,24 +269,39 @@ describe("the request carriers", () => {
   test("an instruction message carrying the held loader is dropped whole", async () => {
     setup()
     const place = runtime()
-    const carrier = message(["/ws/AGENTS.md"], "Instructions from: /ws/AGENTS.md\n" + HELD_LOADER.text)
+    const loader = join(directory, "AGENTS.md")
+    const carrier = message([loader], "Instructions from: " + loader + "\n" + HELD_LOADER.text)
     const request = event([], [carrier])
     const outcome = await place.place(request, null)
     if (outcome.kind !== "placed") throw new Error("the block was not placed")
     expect(request.messages).toHaveLength(0)
-    expect(outcome.dropped).toEqual(["/ws/AGENTS.md"])
+    expect(outcome.dropped).toEqual([loader])
   })
 
-  test("a loader path whose text is not the held loader holds before any change", async () => {
+  test("a workspace loader path whose text is not the held loader holds before any change", async () => {
     setup()
     const place = runtime()
-    const carrier = message(["/ws/AGENTS.md"], "Instructions from: /ws/AGENTS.md\n# contexture v0.91.0: the base loader\nnot the held rule text\n")
+    const loader = join(directory, "AGENTS.md")
+    const carrier = message([loader], "Instructions from: " + loader + "\n# contexture v0.91.0: the base loader\nnot the held rule text\n")
     const request = event([{ type: "text", text: "the base prompt" }], [carrier])
     const before = JSON.stringify(request)
     const outcome = await place.place(request, null)
     expect(outcome).toEqual({ kind: "held", text: "loader" })
     expect(JSON.stringify(request)).toBe(before)
     expect(parts(request)).toHaveLength(0)
+  })
+
+  test("a nested AGENTS.md instruction message does not hold the session and is left alone", async () => {
+    setup()
+    const place = runtime()
+    const nested = join(directory, "sub/AGENTS.md")
+    const carrier = message([nested], "Instructions from: " + nested + "\n# subproject rules\n")
+    const request = event([], [carrier])
+    const outcome = await place.place(request, null)
+    expect(outcome.kind).toBe("placed")
+    if (outcome.kind !== "placed") return
+    expect(request.messages).toHaveLength(1)
+    expect(outcome.dropped).toEqual([])
   })
 
   test("a loader-bearing system part is stripped again on the next request", async () => {
