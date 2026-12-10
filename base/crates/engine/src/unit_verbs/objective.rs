@@ -18,7 +18,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     let mut p = Payload::new(b"objective");
     if let Err(rc) = p
         .kv(root, b"objective", objective)
-        .and_then(|_| p.kv(root, b"date", &write_wire::today()))
+        .and_then(|_| p.kv(root, b"date", &inputs.date))
     {
         return rc;
     }

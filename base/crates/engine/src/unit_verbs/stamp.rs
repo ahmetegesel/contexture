@@ -21,7 +21,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         return 1;
     }
     let mut p = Payload::new(b"stamp");
-    if let Err(rc) = p.kv(root, b"date", &write_wire::today()) {
+    if let Err(rc) = p.kv(root, b"date", &inputs.date) {
         return rc;
     }
     let a = wire::call(root, b"session.stamp", unit, &[], p.into_map());

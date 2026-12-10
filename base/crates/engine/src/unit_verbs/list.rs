@@ -78,7 +78,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     out(&r.out);
     let _ = std::io::stderr().write_all(&r.err);
     let mut relay = a.err.clone();
-    relay.extend_from_slice(&nudge(root));
+    relay.extend_from_slice(&nudge(inputs));
     let _ = std::io::stderr().write_all(&relay);
     0
 }
@@ -92,9 +92,11 @@ fn usage() -> i32 {
 
 /// The leftovers nudge: at most one probe a day, its line after the answer. A sweep's mark holds
 /// the probe back while its verb lives; a dead or missing pid is no mark and a probe reads again.
-fn nudge(root: &[u8]) -> Vec<u8> {
+/// The day and who is calling are the command's own, taken from the value its edge handed in.
+fn nudge(inputs: &crate::inputs::Inputs) -> Vec<u8> {
+    let root = &inputs.root[..];
     let stamp = wire::cat(&[root, b"/.contexture/tmp/unit-leftovers.stamp"]);
-    let today = ctx_storage::sys::local_time("%Y-%m-%d");
+    let today = &inputs.date[..];
     let mut last: Vec<u8> = Vec::new();
     let mut rest: Vec<u8> = Vec::new();
     if let Ok(t) = std::fs::read(ctx_storage::sys::path_of(&stamp)) {
@@ -114,12 +116,8 @@ fn nudge(root: &[u8]) -> Vec<u8> {
     } else if last == today {
         return Vec::new();
     }
-    let claim = wire::cat(&[
-        &today[..],
-        b" probing ",
-        std::process::id().to_string().as_bytes(),
-    ]);
-    if !stamp_put(&stamp, &claim) {
+    let claim = wire::cat(&[today, b" probing ", inputs.who.to_string().as_bytes()]);
+    if !stamp_put(&stamp, &claim, inputs.who) {
         return Vec::new();
     }
     let mut count: Vec<u8> = Vec::new();
@@ -158,10 +156,10 @@ fn nudge(root: &[u8]) -> Vec<u8> {
     }
     let counts = count.len() >= 3 && count.iter().all(|&c| c.is_ascii_digit() || c == b' ');
     if !counts {
-        let _ = stamp_put(&stamp, &wire::cat(&[&today[..], b" unknown"]));
+        let _ = stamp_put(&stamp, &wire::cat(&[today, b" unknown"]), inputs.who);
         return Vec::new();
     }
-    let _ = stamp_put(&stamp, &wire::cat(&[&today[..], b" ", &count]));
+    let _ = stamp_put(&stamp, &wire::cat(&[today, b" ", &count]), inputs.who);
     let mut w = count.split(|&c| c == b' ');
     let items: i64 = String::from_utf8_lossy(w.next().unwrap_or_default())
         .parse()
@@ -179,7 +177,7 @@ fn nudge(root: &[u8]) -> Vec<u8> {
 }
 
 /// The stamp written whole through a temp file beside it; false when the drawer cannot hold it.
-fn stamp_put(stamp: &[u8], line: &[u8]) -> bool {
+fn stamp_put(stamp: &[u8], line: &[u8], who: u32) -> bool {
     let p = ctx_storage::sys::path_of(stamp);
     if p.exists() && (!p.is_file() || p.is_symlink()) {
         return false;
@@ -187,11 +185,7 @@ fn stamp_put(stamp: &[u8], line: &[u8]) -> bool {
     if let Some(dir) = p.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let tmp = ctx_storage::sys::path_of(&wire::cat(&[
-        stamp,
-        b".",
-        std::process::id().to_string().as_bytes(),
-    ]));
+    let tmp = ctx_storage::sys::path_of(&wire::cat(&[stamp, b".", who.to_string().as_bytes()]));
     let wrote = std::fs::write(&tmp, wire::cat(&[line, b"\n"])).is_ok();
     if wrote
         && ctx_storage::sys::replace(

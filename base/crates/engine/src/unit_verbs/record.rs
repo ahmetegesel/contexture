@@ -203,10 +203,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             return rc;
         }
     }
-    let today = write_wire::today();
+    let today = &inputs.date[..];
     if !slug.is_empty() {
         if !date_slug_head(&slug) {
-            slug = cat(&[&today, b"-", &slug]);
+            slug = cat(&[today, b"-", &slug]);
         }
         if !date_slug_ok(&slug) {
             line(&cat(&[
@@ -289,8 +289,8 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         }
     }
     let staged = p
-        .kv(root, b"date", &today)
-        .and_then(|_| p.kv(root, b"epoch", &write_wire::epoch()));
+        .kv(root, b"date", today)
+        .and_then(|_| p.kv(root, b"epoch", &inputs.epoch));
     if let Err(rc) = staged {
         return rc;
     }

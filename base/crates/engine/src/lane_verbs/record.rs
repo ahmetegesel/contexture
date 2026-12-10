@@ -163,10 +163,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         staged = p.kv(root, b"slug", &slug);
     }
     if staged.is_ok() {
-        staged = p.kv(root, b"date", &write_wire::today());
+        staged = p.kv(root, b"date", &inputs.date);
     }
     if staged.is_ok() {
-        staged = p.kv(root, b"epoch", &write_wire::epoch());
+        staged = p.kv(root, b"epoch", &inputs.epoch);
     }
     if let Err(rc) = staged {
         return rc;

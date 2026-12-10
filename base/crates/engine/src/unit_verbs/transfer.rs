@@ -148,10 +148,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             return rc;
         }
     }
-    if let Err(rc) = p.kv(root, b"date", &write_wire::today()) {
+    if let Err(rc) = p.kv(root, b"date", &inputs.date) {
         return rc;
     }
-    if let Err(rc) = p.kv(root, b"epoch", &write_wire::epoch()) {
+    if let Err(rc) = p.kv(root, b"epoch", &inputs.epoch) {
         return rc;
     }
     let (unit, rest): (Vec<u8>, Vec<Vec<u8>>) = if dry {

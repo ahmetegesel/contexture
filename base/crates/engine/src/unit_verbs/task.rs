@@ -22,7 +22,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     let rest = &args[1..];
     match sub.as_slice() {
         b"add" | b"update" => field(root, sub, rest),
-        b"start" | b"complete" | b"reopen" | b"drop" | b"show" => status(root, sub, rest),
+        b"start" | b"complete" | b"reopen" | b"drop" | b"show" => status(inputs, sub, rest),
         b"list" => list(root, rest),
         // dispatch refuses an unknown word first, so only a dash first argument reaches this
         // arm: it is no subcommand slot, and the shell answered it with this line
@@ -258,7 +258,8 @@ fn field(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
 }
 
 /// task start, complete, reopen, drop, show: one status move per verb, its receipt, and its hook.
-fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
+fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let label = cat(&[b"task ", sub]);
     let Some(unit) = rest.first() else {
         line(&cat(&[&label, b": error: missing unit argument"]));
@@ -410,7 +411,7 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             let mut p = Payload::new(b"task");
             if let Err(rc) = p
                 .kv(root, b"evidence", &evidence)
-                .and_then(|_| p.kv(root, b"date", &write_wire::today()))
+                .and_then(|_| p.kv(root, b"date", &inputs.date))
             {
                 return rc;
             }
@@ -455,7 +456,7 @@ fn status(root: &[u8], sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             let mut p = Payload::new(b"task");
             if let Err(rc) = p
                 .kv(root, b"reason", &reason)
-                .and_then(|_| p.kv(root, b"date", &write_wire::today()))
+                .and_then(|_| p.kv(root, b"date", &inputs.date))
             {
                 return rc;
             }
