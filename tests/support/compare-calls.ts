@@ -5,14 +5,16 @@
 //
 //   bun tests/support/compare-calls.ts <before-dir> <after-dir> [--list=<file>]
 //
-// The pairing identity of a call is its file, its provable place (a hook's suite name; a body
+// The pairing identity of a call is its file, its hook's suite name when it has one (a body
 // carries none, vitest exposing no reliable test identity under in-file concurrency), its fixture
 // sandbox, its folder inside that sandbox, its command, and its arguments. Calls sharing an
 // identity compare as a multiset, so a Promise.all race reads clean while a real byte difference
-// still reports. Each difference is checked against the tracked list of intended changes beside
-// this script: a difference a row claims passes, a difference no row claims is a break, and a row
-// no difference matches is stale. Exit 0 on clean or on-list, 1 on an unexplained difference or a
-// stale row, 2 on a usage or read failure.
+// still reports. A log folder may hold one run root per suite invocation (the heavy set runs one
+// vitest invocation per entry), so every run header's root and pid are read, not the first one's.
+// Each difference is checked against the tracked list of intended changes beside this script: a
+// difference a row claims passes, a difference no row claims is a break, and a row no difference
+// matches is stale. Exit 0 on clean or on-list, 1 on an unexplained difference or a stale row, 2
+// on a usage or read failure (including a damaged log line and a missing list).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -24,12 +26,15 @@ const DEFAULT_LIST = join(HERE, 'intended-changes.tsv');
 const sha1 = (b: string | Buffer): string => createHash('sha1').update(b).digest('hex');
 
 // ---------------------------------------------------------------- the masks
-// Each mask is a stated blind spot of the comparison, in the order finding THE_PROOF names them.
-// A mask replaces a span on both sides and counts what it hid; a mask beyond that list is a
-// finding with the case that needed it, never a silent addition here.
+// Each mask is a stated blind spot of the comparison. The first six are in the order finding
+// THE_PROOF names them; the seventh, a path-only mask for the store's killed-write temp, stands
+// on the report's row as THE_PROOF requires. A mask replaces a span on both sides and counts what
+// it hid; a mask beyond that list is a finding with the case that needed it, never a silent
+// addition here.
 interface Side {
-  root: string;
+  roots: readonly string[];
   today: string;
+  tz: string;
   blobs: string;
   pids: readonly string[];
   content: Map<string, string>;
@@ -58,13 +63,24 @@ const MASKS: readonly Mask[] = [
   {
     name: 'sandbox-and-run-root-paths',
     apply: (text, side) => {
-      // every sandbox is a direct child of the run root, and mkdtemp gave its name a random tail,
-      // so one pattern hides the tail while the path inside the sandbox stays compared; the bare
-      // root is masked after it
-      const root = side.root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const sandboxes = pattern(new RegExp(`${root}/[^/\\s"\\\\]*`, 'g'), '<sandbox>')(text);
-      const bare = replaceAll(sandboxes.text, side.root, '<run>');
-      return { text: bare.text, spans: sandboxes.spans + bare.spans };
+      // a heavy log folder holds one run root per entry's vitest invocation, so every header's
+      // root masks its own sandboxes: the tail mkdtemp gave each sandbox is hidden while the path
+      // inside it stays compared; the bare roots are masked after the sandboxes, longest first so
+      // one root that is a prefix of another never eats the longer one
+      let out = text;
+      let spans = 0;
+      const roots = [...side.roots].sort((one, two) => two.length - one.length);
+      for (const root of roots) {
+        const sandboxes = pattern(new RegExp(`${root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[^/\\s"\\\\]*`, 'g'), '<sandbox>')(out);
+        out = sandboxes.text;
+        spans += sandboxes.spans;
+      }
+      for (const root of roots) {
+        const bare = replaceAll(out, root, '<run>');
+        out = bare.text;
+        spans += bare.spans;
+      }
+      return { text: out, spans };
     },
   },
   {
@@ -94,10 +110,18 @@ const MASKS: readonly Mask[] = [
       let out = text;
       for (const pid of side.pids) {
         // the scratch roots names a run leaves: verb.<pid>.<epoch>, pkg-install.<pid>.*,
-        // pkg-uninstall.<pid>.*
+        // pkg-uninstall.<pid>.*; the installer's unsettled stage .stage.<pid> and the placed
+        // copy <dest>.placing-<pid> stand beside those prefixes, since a crashed install keeps
+        // its stage and the next run's comparison would otherwise read the pid as a difference
         const one = pattern(new RegExp(`(?<=(?:verb|pkg-install|pkg-uninstall)\\.)${pid}(?=\\.)`, 'g'), '<pid>')(out);
         out = one.text;
         spans += one.spans;
+        const stage = pattern(new RegExp(`(?<=\\.stage\\.)${pid}(?=[./\\\\\\s"']|$)`, 'g'), '<pid>')(out);
+        out = stage.text;
+        spans += stage.spans;
+        const placing = pattern(new RegExp(`(?<=\\.placing-)${pid}(?=[./\\\\\\s"']|$)`, 'g'), '<pid>')(out);
+        out = placing.text;
+        spans += placing.spans;
       }
       const stamps = pattern(/\b(\d{8})-(\d{6})-(\d+)\b/g, '<backup-stamp>')(out);
       return { text: stamps.text, spans: spans + stamps.spans };
@@ -113,9 +137,34 @@ const MASKS: readonly Mask[] = [
   },
 ];
 
+// a tree path the store's single write leaves when it is killed mid write: the write stages
+// `.` + the key's last segment + six random letters and digits, so two runs of one commit leave
+// the same bytes under two names. Only a path segment shaped that way is hidden, and only in a
+// tree path, so a stored file's content is never reached by this mask. The tail's own alphabet
+// holds uppercase letters and digits, so a tail with neither reads as a name (`.contexture`,
+// `.worktrees`, `.reports`), while a random tail reads as a temp and is hidden; a random tail of
+// six lowercase letters is the one shape it misses. The case that named it is
+// tests/drivers/store-leftovers.test.ts, and the report carries its row as finding THE_PROOF asks
+const PATH_MASKS: readonly Mask[] = [
+  {
+    name: 'the-store-write-temp-tail',
+    apply: (text) => {
+      let spans = 0;
+      const out = text.replace(/(^|[/\\])\.[A-Za-z0-9_.-]+([A-Za-z0-9]{6})(?=$|[/\\\s"'])/g, (match: string, lead: string, tail: string) => {
+        if (!/[A-Z0-9]/.test(tail)) return match;
+        spans += 1;
+        return `${lead}<store-temp>`;
+      });
+      return { text: out, spans };
+    },
+  },
+];
+
 // a tree hash is never passed through the text masks, which is what keeps it the instrument's
 // stored-byte record; the bytes a stored file holds are a different domain and take every mask
 const CONTENT_MASKS = MASKS;
+// a tree path takes the text masks and the path-only masks above
+const TREE_MASKS: readonly Mask[] = [...MASKS, ...PATH_MASKS];
 
 function maskText(text: string, side: Side, masks: readonly Mask[]): string {
   let out = text;
@@ -140,6 +189,7 @@ interface Call {
   stdin: string | null;
   code: number | null;
   signal: string | null;
+  pid: number | null;
   stdout: string;
   stderr: string;
   timedOut: boolean;
@@ -159,6 +209,41 @@ interface Run {
   unreadable: string[];
 }
 
+interface Header {
+  root: string;
+  today: string;
+  tz: string;
+  pid?: number;
+}
+
+// the fields a call line must carry for the comparison to read it; a line that parses but lacks
+// one is a damaged log, not a call, and the run refuses it rather than crashing on a TypeError
+function callProblem(call: Record<string, unknown>): string | null {
+  const text = (v: unknown): boolean => typeof v === 'string';
+  const nullableText = (v: unknown): boolean => v === null || v === undefined || typeof v === 'string';
+  if (!text(call.file)) return 'file is not a string';
+  if (!text(call.place)) return 'place is not a string';
+  if (!nullableText(call.case)) return 'case is not a string or null';
+  if (!nullableText(call.fixture)) return 'fixture is not a string or null';
+  if (!text(call.folder)) return 'folder is not a string';
+  if (typeof call.overlap !== 'boolean') return 'overlap is not a boolean';
+  if (!text(call.cmd)) return 'cmd is not a string';
+  if (!Array.isArray(call.args) || call.args.some((a) => typeof a !== 'string')) return 'args is not an array of strings';
+  if (call.env !== null && call.env !== undefined && (typeof call.env !== 'object' || Array.isArray(call.env))) return 'env is not an object';
+  if (!nullableText(call.stdin)) return 'stdin is not a string or null';
+  if (call.code !== null && call.code !== undefined && typeof call.code !== 'number') return 'code is not a number or null';
+  if (!nullableText(call.signal)) return 'signal is not a string or null';
+  if (call.pid !== null && call.pid !== undefined && typeof call.pid !== 'number') return 'pid is not a number or null';
+  if (typeof call.timedOut !== 'boolean') return 'timedOut is not a boolean';
+  if (!text(call.stdout)) return 'stdout is not a string';
+  if (!text(call.stderr)) return 'stderr is not a string';
+  if (!nullableText(call.tb)) return 'tb is not a string or null';
+  if (!nullableText(call.ta)) return 'ta is not a string or null';
+  if (call.tbt !== undefined && !text(call.tbt)) return 'tbt is not a string';
+  if (call.tat !== undefined && !text(call.tat)) return 'tat is not a string';
+  return null;
+}
+
 function readRun(dir: string): Run {
   const abs = resolve(dir);
   if (!existsSync(abs)) {
@@ -172,12 +257,14 @@ function readRun(dir: string): Run {
   }
   const calls: Call[] = [];
   const trees = new Map<string, string>();
-  const headers: { root?: string; today?: string; pid?: number }[] = [];
+  const headers: Header[] = [];
   const unreadable: string[] = [];
   let workers = 0;
   for (const name of files) {
     workers += 1;
     const body = readFileSync(join(abs, name), 'utf8').split('\n');
+    let header: Header | null = null;
+    let callsHere = 0;
     for (let i = 0; i < body.length; i++) {
       const text = body[i];
       if (text === '') continue;
@@ -185,25 +272,86 @@ function readRun(dir: string): Run {
       try {
         parsed = JSON.parse(text) as Record<string, unknown>;
       } catch {
-        unreadable.push(`${name}:${i + 1}`);
+        unreadable.push(`${name}:${i + 1} is not JSON`);
         continue;
       }
       if (parsed.kind === 'run') {
-        headers.push({ root: parsed.root as string | undefined, today: parsed.today as string | undefined, pid: parsed.pid as number | undefined });
+        if (typeof parsed.root !== 'string' || parsed.root === '') {
+          unreadable.push(`${name}:${i + 1} run header names no root`);
+          continue;
+        }
+        if (typeof parsed.today !== 'string' || parsed.today === '') {
+          unreadable.push(`${name}:${i + 1} run header names no local date`);
+          continue;
+        }
+        if (typeof parsed.tz !== 'string') {
+          unreadable.push(`${name}:${i + 1} run header names no time zone`);
+          continue;
+        }
+        header = { root: parsed.root, today: parsed.today, tz: parsed.tz, pid: typeof parsed.pid === 'number' ? parsed.pid : undefined };
+        headers.push(header);
         continue;
       }
-      const call = parsed as unknown as Call;
+      if (parsed.kind !== 'call') {
+        unreadable.push(`${name}:${i + 1} is neither a run header nor a call`);
+        continue;
+      }
+      const problem = callProblem(parsed);
+      if (problem !== null) {
+        unreadable.push(`${name}:${i + 1} call line: ${problem}`);
+        continue;
+      }
+      const call: Call = {
+        file: parsed.file as string,
+        place: parsed.place as string,
+        case: (parsed.case as string | null | undefined) ?? null,
+        fixture: (parsed.fixture as string | null | undefined) ?? null,
+        folder: parsed.folder as string,
+        cmd: parsed.cmd as string,
+        args: parsed.args as string[],
+        env: (parsed.env as Record<string, string> | undefined) ?? {},
+        stdin: (parsed.stdin as string | null | undefined) ?? null,
+        code: (parsed.code as number | null | undefined) ?? null,
+        signal: (parsed.signal as string | null | undefined) ?? null,
+        pid: (parsed.pid as number | null | undefined) ?? null,
+        stdout: parsed.stdout as string,
+        stderr: parsed.stderr as string,
+        timedOut: parsed.timedOut as boolean,
+        overlap: parsed.overlap as boolean,
+        tb: (parsed.tb as string | null | undefined) ?? null,
+        ta: (parsed.ta as string | null | undefined) ?? null,
+        tbt: parsed.tbt as string | undefined,
+        tat: parsed.tat as string | undefined,
+      };
       if (call.tbt !== undefined) trees.set(call.tb ?? '', call.tbt);
       if (call.tat !== undefined) trees.set(call.ta ?? '', call.tat);
       calls.push(call);
+      callsHere += 1;
     }
+    if (callsHere > 0 && header === null) unreadable.push(`${name} carries calls but no run header`);
   }
-  const header = headers[0] ?? {};
-  const pids = [...new Set([...headers.map((h) => h.pid).filter((p): p is number => p !== undefined), ...calls.map((c) => (c as unknown as { pid?: number }).pid).filter((p): p is number => p !== undefined)])].map(String);
+  if (unreadable.length > 0) {
+    for (const one of unreadable.slice(0, 20)) process.stderr.write(`compare-calls: ${one}\n`);
+    process.stderr.write(`compare-calls: ${dir} holds ${unreadable.length} unreadable log line${unreadable.length === 1 ? '' : 's'}\n`);
+    process.exit(2);
+  }
+  const roots = [...new Set(headers.map((h) => h.root))];
+  const todays = [...new Set(headers.map((h) => h.today))];
+  const zones = [...new Set(headers.map((h) => h.tz))];
+  if (todays.length !== 1) {
+    process.stderr.write(`compare-calls: ${dir} holds ${todays.length} local dates (${todays.join(', ')}); one run stamps one date\n`);
+    process.exit(2);
+  }
+  if (zones.length !== 1) {
+    process.stderr.write(`compare-calls: ${dir} holds ${zones.length} time zones (${zones.join(', ')}); one run reads one TZ\n`);
+    process.exit(2);
+  }
+  const pids = [...new Set([...headers.map((h) => h.pid).filter((p): p is number => p !== undefined), ...calls.map((c) => c.pid).filter((p): p is number => p !== null && p !== undefined)])].map(String);
   const blobs = join(abs, 'blobs');
   const side: Side = {
-    root: header.root ?? '',
-    today: header.today ?? '',
+    roots,
+    today: todays[0] as string,
+    tz: zones[0] as string,
     blobs,
     pids,
     content: new Map(),
@@ -212,8 +360,8 @@ function readRun(dir: string): Run {
   return { dir: abs, side, calls, trees, workers, unreadable };
 }
 
-// the masked hash of a stored file's bytes, or the raw hash when the run kept no blob of it (the
-// placed binary, far over the blob limit, is the one such family)
+// the masked hash of a stored file's bytes, or the raw hash when the run kept no blob of it: a
+// file over the 8 MiB limit, or a log written before that limit was raised, reads as `r:<hash>`
 function maskedContent(side: Side, hash: string): string {
   const known = side.content.get(hash);
   if (known !== undefined) return known;
@@ -256,7 +404,7 @@ function delta(run: Run, call: Call): string {
   const before = treeMap(call.tb === null ? undefined : run.trees.get(call.tb));
   const after = treeMap(call.ta === null ? undefined : run.trees.get(call.ta));
   const lines: string[] = [];
-  const path = (p: string): string => maskText(p, run.side, MASKS);
+  const path = (p: string): string => maskText(p, run.side, TREE_MASKS);
   for (const [p, v] of after) {
     const was = before.get(p);
     if (was === undefined) {
@@ -270,7 +418,9 @@ function delta(run: Run, call: Call): string {
 }
 
 function maskValue(side: Side, value: string): string {
-  if (value.startsWith('d ')) return 'dir';
+  // a folder's mode is part of what the tree records, so it stays compared; only the content
+  // hash of a file goes through the content masks
+  if (value.startsWith('d ')) return `dir ${value.slice(2)}`;
   const at = value.indexOf(' ');
   if (at < 0) return value;
   const mode = value.slice(0, at);
@@ -285,6 +435,7 @@ interface Entry {
   key: string;
   label: string;
   place: string;
+  overlap: boolean;
   channels: { stdin: string; code: string; signal: string; stdout: string; stderr: string; tree: string };
 }
 
@@ -293,11 +444,16 @@ const latin1 = (b64: string | null): string => (b64 === null ? '<held open>' : B
 function entryOf(run: Run, call: Call): Entry {
   const maskedArgs = call.args.map((a) => maskText(a, run.side, MASKS));
   const maskedStdin = maskText(latin1(call.stdin), run.side, MASKS);
-  const key = JSON.stringify([call.file, call.fixture, call.folder, maskText(call.cmd, run.side, MASKS), maskedArgs, maskedStdin]);
+  // a hook's suite name is the one provable place the log carries, so it joins the identity when
+  // it is present: a call that moved from a hook to a body then reads as a lost call instead of
+  // a clean swap. A body's place is not used, since vitest's current task under in-file
+  // concurrency is not reliable and would break a clean compare
+  const key = JSON.stringify([call.file, call.fixture, call.folder, maskText(call.cmd, run.side, MASKS), maskedArgs, maskedStdin, call.case]);
   return {
     key,
     label: `${call.file} :: ${call.fixture ?? '<none>'} :: ${call.cmd} ${maskedArgs.join(' ')}`,
     place: `${call.place}${call.case === null ? '' : ` ${call.case}`}`,
+    overlap: call.overlap === true,
     channels: {
       stdin: maskedStdin,
       code: call.signal === null ? String(call.code) : `signal:${call.signal}`,
@@ -319,9 +475,10 @@ type ChannelName = (typeof channelNames)[number];
 // across two different calls
 const settledNames = ['code', 'signal', 'stdout', 'stderr', 'stdin'] as const;
 
-const settledOf = (e: Entry): string => settledNames.map((c) => e.channels[c]).join('\u0000');
+// the tuple is length prefixed through JSON, so a NUL inside one channel can never shift the
+// boundary into the next
+const settledOf = (e: Entry): string => JSON.stringify(settledNames.map((c) => e.channels[c]));
 
-// ---------------------------------------------------------------- the intended-changes list
 // ---------------------------------------------------------------- the intended-changes list
 interface Row {
   line: number;
@@ -333,7 +490,12 @@ interface Row {
 }
 
 function readList(path: string): Row[] {
-  if (!existsSync(path)) return [];
+  // the list is tracked beside this script, so a named or defaulted path that is not there is a
+  // read failure, never a silent empty list that passes every difference
+  if (!existsSync(path)) {
+    process.stderr.write(`compare-calls: no intended-changes list at ${path}\n`);
+    process.exit(2);
+  }
   const rows: Row[] = [];
   const body = readFileSync(path, 'utf8').split('\n');
   for (let i = 0; i < body.length; i++) {
@@ -394,49 +556,26 @@ function compare(before: Run, after: Run): Difference[] {
     }
     return map;
   };
-  // two sides are equal for one identity when the settled tuples of their calls are equal as
-  // multisets, so a race in the order of two concurrent calls reads clean while a value that
-  // differs reads as one difference, never as a cascade down a shifted list
-  const bucket = (list: Entry[]): Map<string, Entry[]> => {
-    const map = new Map<string, Entry[]>();
-    for (const entry of list) {
-      const tuple = settledOf(entry);
-      const group = map.get(tuple);
-      if (group === undefined) map.set(tuple, [entry]);
-      else group.push(entry);
-    }
-    return map;
-  };
-  const surplus = (mine: Map<string, Entry[]>, theirs: Map<string, Entry[]>): Entry[] => {
-    const out: Entry[] = [];
-    for (const [tuple, list] of mine) {
-      const known = theirs.get(tuple)?.length ?? 0;
-      if (list.length > known) out.push(...list.slice(known));
-    }
-    return out;
-  };
   const left = index(before);
   const right = index(after);
   const keys = [...new Set([...left.keys(), ...right.keys()])].sort();
   const differences: Difference[] = [];
-  for (const key of keys) {
-    const a = bucket(left.get(key) ?? []);
-    const b = bucket(right.get(key) ?? []);
-    // the stored bytes of calls whose settled answer has its twin, compared as the multiset of
-    // their trees: two cases sharing a fixture may land in either order, so an order that moved
-    // reads clean while a stored byte that differs still reports. A call whose window a sibling
-    // moved recorded no tree and contributes none
-    const trees = (list: Entry[]): Map<string, Entry[]> => {
+  // the stored bytes of two calls whose settled answer is the same tuple, compared as the
+  // multiset of their trees: two cases sharing a fixture may land in either order, so an order
+  // that moved reads clean while a stored byte that differs still reports. A call whose window a
+  // sibling moved recorded no tree and contributes none
+  const compareTrees = (leftTrees: Entry[], rightTrees: Entry[]): void => {
+    const group = (list: Entry[]): Map<string, Entry[]> => {
       const map = new Map<string, Entry[]>();
       for (const entry of list) {
         if (entry.channels.tree === '') continue;
-        const group = map.get(entry.channels.tree);
-        if (group === undefined) map.set(entry.channels.tree, [entry]);
-        else group.push(entry);
+        const known = map.get(entry.channels.tree);
+        if (known === undefined) map.set(entry.channels.tree, [entry]);
+        else known.push(entry);
       }
       return map;
     };
-    const surplusTrees = (mine: Map<string, Entry[]>, theirs: Map<string, Entry[]>): Entry[] => {
+    const leftover = (mine: Map<string, Entry[]>, theirs: Map<string, Entry[]>): Entry[] => {
       const out: Entry[] = [];
       for (const [tree, list] of mine) {
         const known = theirs.get(tree)?.length ?? 0;
@@ -444,46 +583,59 @@ function compare(before: Run, after: Run): Difference[] {
       }
       return out;
     };
-    for (const [tuple, list] of a) {
-      const other = b.get(tuple) ?? [];
-      // only the calls that pair by their settled answer have their stored bytes compared; a call
-      // whose answer itself differs is reported there, once
-      const paired = Math.min(list.length, other.length);
-      if (paired === 0) continue;
-      const leftTrees = trees(list.slice(0, paired));
-      const rightTrees = trees(other.slice(0, paired));
-      const onlyLeft = surplusTrees(leftTrees, rightTrees);
-      const onlyRight = surplusTrees(rightTrees, leftTrees);
-      const pairedTrees = new Set<Entry>();
-      for (const one of onlyLeft) {
-        let best: Entry | null = null;
-        let bestScore = Number.POSITIVE_INFINITY;
-        for (const two of onlyRight) {
-          if (pairedTrees.has(two)) continue;
-          const score = firstDifference(one.channels.tree, two.channels.tree);
-          if (score < bestScore) {
-            bestScore = score;
-            best = two;
-          }
-        }
-        if (best === null) {
-          differences.push({ kind: 'missing', label: one.label, channel: 'tree', before: one, after: null, offset: 0 });
-          continue;
-        }
-        pairedTrees.add(best);
-        differences.push({ kind: 'differ', label: one.label, channel: 'tree', before: one, after: best, offset: firstDifference(one.channels.tree, best.channels.tree) });
-      }
-      for (const two of onlyRight) if (!pairedTrees.has(two)) differences.push({ kind: 'extra', label: two.label, channel: 'tree', before: null, after: two, offset: 0 });
-    }
-    const onlyBefore = surplus(a, b);
-    const onlyAfter = surplus(b, a);
+    const onlyLeft = leftover(group(leftTrees), group(rightTrees));
+    const onlyRight = leftover(group(rightTrees), group(leftTrees));
     const claimed = new Set<Entry>();
-    for (const one of onlyBefore) {
-      // the closest counterpart is the one whose settled channels differ least: a changed call
-      // pairs with its twin and reports the channel that changed, not a whole group
+    for (const one of onlyLeft) {
       let best: Entry | null = null;
       let bestScore = Number.POSITIVE_INFINITY;
-      for (const two of onlyAfter) {
+      for (const two of onlyRight) {
+        if (claimed.has(two)) continue;
+        const score = firstDifference(one.channels.tree, two.channels.tree);
+        if (score < bestScore) {
+          bestScore = score;
+          best = two;
+        }
+      }
+      if (best === null) {
+        differences.push({ kind: 'missing', label: one.label, channel: 'tree', before: one, after: null, offset: 0 });
+        continue;
+      }
+      claimed.add(best);
+      differences.push({ kind: 'differ', label: one.label, channel: 'tree', before: one, after: best, offset: firstDifference(one.channels.tree, best.channels.tree) });
+    }
+    for (const two of onlyRight) if (!claimed.has(two)) differences.push({ kind: 'extra', label: two.label, channel: 'tree', before: null, after: two, offset: 0 });
+  };
+  for (const key of keys) {
+    const leftEntries = left.get(key) ?? [];
+    const rightEntries = right.get(key) ?? [];
+    // exact pairs first: the settled tuples equal as multisets, so a race in the order of two
+    // concurrent calls reads clean
+    const pools = new Map<string, Entry[]>();
+    for (const entry of rightEntries) {
+      const tuple = settledOf(entry);
+      const group = pools.get(tuple);
+      if (group === undefined) pools.set(tuple, [entry]);
+      else group.push(entry);
+    }
+    const exact: { one: Entry; two: Entry }[] = [];
+    const unmatchedLeft: Entry[] = [];
+    for (const one of leftEntries) {
+      const pool = pools.get(settledOf(one));
+      if (pool !== undefined && pool.length > 0) exact.push({ one, two: pool.shift() as Entry });
+      else unmatchedLeft.push(one);
+    }
+    const unmatchedRight: Entry[] = [];
+    for (const pool of pools.values()) unmatchedRight.push(...pool);
+    // a call whose settled answer changed pairs with its closest counterpart on the other side,
+    // and reports every channel that changed, so a second changed channel or a changed stored
+    // file is never hidden behind the first
+    const changed: { one: Entry; two: Entry }[] = [];
+    const claimed = new Set<Entry>();
+    for (const one of unmatchedLeft) {
+      let best: Entry | null = null;
+      let bestScore = Number.POSITIVE_INFINITY;
+      for (const two of unmatchedRight) {
         if (claimed.has(two)) continue;
         const score = differingSettled(one, two).length;
         if (score < bestScore) {
@@ -496,10 +648,38 @@ function compare(before: Run, after: Run): Difference[] {
         continue;
       }
       claimed.add(best);
-      const channel = differingSettled(one, best)[0] ?? null;
-      differences.push({ kind: 'differ', label: one.label, channel, before: one, after: best, offset: channel === null ? 0 : firstDifference(one.channels[channel], best.channels[channel]) });
+      changed.push({ one, two: best });
     }
-    for (const two of onlyAfter) if (!claimed.has(two)) differences.push({ kind: 'extra', label: two.label, channel: null, before: null, after: two, offset: 0 });
+    for (const two of unmatchedRight) if (!claimed.has(two)) differences.push({ kind: 'extra', label: two.label, channel: null, before: null, after: two, offset: 0 });
+    for (const { one, two } of changed) {
+      for (const channel of differingSettled(one, two)) {
+        differences.push({ kind: 'differ', label: one.label, channel, before: one, after: two, offset: firstDifference(one.channels[channel], two.channels[channel]) });
+      }
+    }
+    // the stored bytes of an exact pair, compared by settled tuple as a multiset
+    const tuples = new Map<string, { left: Entry[]; right: Entry[] }>();
+    for (const { one, two } of exact) {
+      const tuple = settledOf(one);
+      const group = tuples.get(tuple);
+      if (group === undefined) tuples.set(tuple, { left: [one], right: [two] });
+      else {
+        group.left.push(one);
+        group.right.push(two);
+      }
+    }
+    for (const group of tuples.values()) compareTrees(group.left, group.right);
+    // the stored bytes of a changed answer are compared with its twin, so a stored change behind
+    // a changed stream is claimed separately instead of going unseen
+    for (const { one, two } of changed) {
+      if (one.overlap || two.overlap) continue;
+      const a = one.channels.tree;
+      const b = two.channels.tree;
+      if (a === b) continue;
+      const kind = a === '' ? 'extra' : b === '' ? 'missing' : 'differ';
+      const beforeEntry = kind === 'extra' ? null : one;
+      const afterEntry = kind === 'missing' ? null : two;
+      differences.push({ kind, label: one.label, channel: 'tree', before: beforeEntry, after: afterEntry, offset: kind === 'differ' ? firstDifference(a, b) : 0 });
+    }
   }
   return differences;
 }
@@ -515,19 +695,26 @@ if (paths.length !== 2) {
 const listPath = listFlag === undefined ? DEFAULT_LIST : listFlag.slice('--list='.length);
 const before = readRun(paths[0] as string);
 const after = readRun(paths[1] as string);
+// THE_PROOF's one value for both runs: two folders under different TZ values mask different
+// dates and can read clean over a real difference
+if (before.side.tz !== after.side.tz) {
+  process.stderr.write(`compare-calls: the two runs read different time zones (${before.side.tz || '<none>'} and ${after.side.tz || '<none>'}); run both under one TZ\n`);
+  process.exit(2);
+}
 const differences = compare(before, after);
 
 const describeRun = (name: string, run: Run): string => {
   const timedOut = run.calls.filter((c) => c.timedOut).length;
   const overlapped = run.calls.filter((c) => c.overlap === true).length;
-  return `${name}: ${run.workers} worker files, ${run.calls.length} calls (${timedOut} timed out, ${overlapped} with a tree left out, ${run.unreadable.length} unreadable lines), run root ${run.side.root === '' ? '<none>' : run.side.root}, today ${run.side.today}, ${run.side.pids.length} pids`;
+  return `${name}: ${run.workers} worker files, ${run.calls.length} calls (${timedOut} timed out, ${overlapped} with a tree left out, ${run.unreadable.length} unreadable lines), run roots ${run.side.roots.join(', ')}, today ${run.side.today}, tz ${run.side.tz || '<none>'}, ${run.side.pids.length} pids`;
 };
 
 process.stdout.write(`compare-calls: ${before.dir} -> ${after.dir}\n`);
 process.stdout.write(`${describeRun('before', before)}\n`);
 process.stdout.write(`${describeRun('after', after)}\n`);
-process.stdout.write(`masks: ${MASKS.length}, each with the spans it hid\n`);
-for (const mask of MASKS) {
+const allMasks: readonly Mask[] = [...MASKS, ...PATH_MASKS];
+process.stdout.write(`masks: ${allMasks.length}, each with the spans it hid (a path mask reads tree paths only)\n`);
+for (const mask of allMasks) {
   process.stdout.write(`  ${mask.name}: before ${before.side.counts.get(mask.name) ?? 0}, after ${after.side.counts.get(mask.name) ?? 0}\n`);
 }
 

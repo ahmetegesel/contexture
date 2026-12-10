@@ -73,9 +73,12 @@ function sandboxRoot(): string | undefined {
 // names travel once per run in a content addressed folder beside the lines, so a mask can reach
 // inside a stored file instead of only its hash.
 const LOG_VAR = 'CTX_TEST_CALL_LOG';
-// a blob is written for a file up to this size: the placed payload's binary is far larger and is
-// the same on both sides of a comparison, so its hash alone is the right record of it
-const BLOB_LIMIT = 262_144;
+// a blob is written for a file up to this size. The placed payload's binary is about 4.7 MB and is
+// the same on both sides of a comparison, and the docs and graph fixtures sit far below it, so 8
+// MiB blobs every stored file the product's answers can mask inside; a file over the limit is
+// compared by its raw hash and reads as `r:<hash>` in the report, which is the visible mark of an
+// exemption. The limit was 256 KiB, under which any larger stored file lost mask reach
+const BLOB_LIMIT = 8 * 1024 * 1024;
 // a file is read again only when its stat changed, so a walk costs one lstat per entry, which is
 // what makes a tree affordable on every call
 const CONTENTS = new Map<string, { ino: number; size: number; mtimeMs: number; ctimeMs: number; sha1: string }>();
@@ -160,7 +163,16 @@ function treeLines(dir: string, log: CallLog): string[] {
   if (!existsSync(dir)) return [];
   const lines: string[] = [];
   const walk = (d: string): void => {
-    for (const name of readdirSync(d).sort()) {
+    // a folder the walk cannot read (a case plants a 000-mode folder to prove the product's
+    // leftover answer) stops here: the folder's own line and mode stand, its contents are not
+    // walked. Throwing would fail the case that planted it, which is the suite's, not the log's
+    let names: string[];
+    try {
+      names = readdirSync(d).sort();
+    } catch {
+      return;
+    }
+    for (const name of names) {
       const p = join(d, name);
       const rel = relative(dir, p);
       if (rel === join('.contexture', 'tmp')) continue;
