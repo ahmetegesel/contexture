@@ -226,19 +226,28 @@ write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: i
 write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
 write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
 write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
-write	lock	base/crates/record/src/store.rs	the library lock a store write holds from its read to its commit: its drop removes the folder	ctx_storage::sys::remove_tree(&self.dir);
+write	lock	base/crates/ctx-loop/src/store.rs	the library lock a store write holds from its read to its commit: its drop removes the folder	ctx_storage::sys::remove_tree(&self.dir);
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: ctx_storage::sys::remove_tree(&p);	ctx_storage::sys::remove_tree(&p);
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: mkdir_p(&base);	mkdir_p(&base);
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: mkdir_p(&base);	mkdir_p(&base);
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: let Some(d) = ctx_storage::sys::mktemp_dir(&q(&[&base, b"/un	let Some(d) = ctx_storage::sys::mktemp_dir(&q(&[&base, b"/unit."])) else {
-write	lock	base/crates/record/src/store.rs	the library lock's folder made before the lock is taken	if !mkdir_p(&dir) {
-write	lock	base/crates/record/src/store.rs	the library lock taken by one mkdir	if std::fs::create_dir(path_of(&lock)).is_ok() {
-write	lock	base/crates/record/src/store.rs	the library lock's holder pid written once it is taken	if std::fs::write(
-write	lock	base/crates/record/src/store.rs	the library lock removed, a failed pid write or a dead holder's folder	ctx_storage::sys::remove_tree(&lock);
-write	lock	base/crates/record/src/store.rs	the library lock removed, a failed pid write or a dead holder's folder	ctx_storage::sys::remove_tree(&lock);
-write	lock	base/crates/record/src/store.rs	the library lock removed, a failed pid write or a dead holder's folder	ctx_storage::sys::remove_tree(&lock);
+write	lock	base/crates/ctx-loop/src/store.rs	the library lock's folder made before the lock is taken	if !mkdir_p(&dir) {
+write	lock	base/crates/ctx-loop/src/store.rs	the library lock taken by one mkdir	if std::fs::create_dir(path_of(&lock)).is_ok() {
+write	lock	base/crates/ctx-loop/src/store.rs	the library lock's holder pid written once it is taken	if std::fs::write(
+write	lock	base/crates/ctx-loop/src/store.rs	the library lock removed, a failed pid write or a dead holder's folder	ctx_storage::sys::remove_tree(&lock);
+write	lock	base/crates/ctx-loop/src/store.rs	the library lock removed, a failed pid write or a dead holder's folder	ctx_storage::sys::remove_tree(&lock);
+write	lock	base/crates/ctx-loop/src/store.rs	the library lock removed, a failed pid write or a dead holder's folder	ctx_storage::sys::remove_tree(&lock);
 write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(lock);	ctx_storage::sys::remove_tree(lock);
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: ctx_storage::sys::remove_scratch(&d);	ctx_storage::sys::remove_scratch(&d);
+write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, made before the lock is taken	if !mkdir_p(&dir) {
+write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock taken by one mkdir	if std::fs::create_dir(path_of(&lock)).is_ok() {
+write	lock	base/crates/ctx-loop/src/turn.rs	the turn's holder id written once the lock is taken	if std::fs::write(
+write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed, a failed holder write or a dead holder's folder	remove_tree(&lock);
+write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed, a failed holder write or a dead holder's folder	remove_tree(&lock);
+write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed, a failed holder write or a dead holder's folder	remove_tree(&lock);
+write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed when the turn ends	remove_tree(&self.dir);
+literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, the unit's name, and the pid file inside	let dir = q(&[&tmp, b"/locks/unit"]);
+literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, the unit's name, and the pid file inside	let lock = q(&[&dir, b"/", unit, b".lock"]);
 write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::write(ctx_storage::sys::path_of(&q_join(&[&	let _ = std::fs::remove_file(path_of(&run_file));
 write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::remove_file(ctx_storage::sys::path_of(&run_	let _ = std::fs::remove_file(path_of(&stop_file));
 write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::write(ctx_storage::sys::path_of(&run_file),	let _ = std::fs::write(path_of(&run_file), format!("{stamp}\n"));
@@ -445,11 +454,11 @@ literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's o
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock config.lock, its one name (writer::locked)	let lock = q(&[&dir, b"/config.lock"]);
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
-literal	owner	base/crates/record/src/store.rs	the library lock's folder, its name, and the refusals that name it	let dir = q(&[&self.root, b"/.contexture/tmp/locks/lib"]);
-literal	owner	base/crates/record/src/store.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: cannot create the library lock folder of '",
-literal	owner	base/crates/record/src/store.rs	the library lock's folder, its name, and the refusals that name it	let lock = q(&[&dir, b"/", &self.ns, b".lock"]);
-literal	owner	base/crates/record/src/store.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: cannot write the library lock holder pid of '",
-literal	owner	base/crates/record/src/store.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: the library lock of '",
+literal	owner	base/crates/ctx-loop/src/store.rs	the library lock's folder, its name, and the refusals that name it	let dir = q(&[&self.root, b"/.contexture/tmp/locks/lib"]);
+literal	owner	base/crates/ctx-loop/src/store.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: cannot create the library lock folder of '",
+literal	owner	base/crates/ctx-loop/src/store.rs	the library lock's folder, its name, and the refusals that name it	let lock = q(&[&dir, b"/", &self.ns, b".lock"]);
+literal	owner	base/crates/ctx-loop/src/store.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: cannot write the library lock holder pid of '",
+literal	owner	base/crates/ctx-loop/src/store.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: the library lock of '",
 literal	owner	base/crates/record/src/store.rs	the unit lock folder, held from the read to the batch commit	let dir = q(&[&tmp, b"/locks/unit"]);
 literal	owner	base/crates/record/src/store.rs	the unit lock, its pid file inside	let lock = q(&[&dir, b"/", unit, b".lock"]);
 literal	owner	base/crates/storage/src/behavior.rs	the namespace lock the behavior test plants in its own scratch workspace for the locked health step (h03)	let lock = q(&[root, b"/.contexture/tmp/locks/store-flat.lock"]);
@@ -512,14 +521,14 @@ launch	command	base/crates/engine/src/unit_verbs/search.rs	the unit module's own
 launch	command	base/crates/engine/src/unit_verbs/search.rs	the unit module's own data program, one searched unit's answer as a child of this binary	let mut child = match c.spawn() {
 launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the drawer's own ctx, a write verb's point hooks, close, stamp, or task-landing	let mut c = Command::new(path_of(&bin));
 launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the point hooks run to their exit, the caller's streams inherited	let status = c.current_dir(path_of(root)).stdin(Stdio::null()).status();
-launch	resolver	base/crates/record/src/store.rs	the storage core resolver, the record's one store doorway	let mut c = Command::new(path_of(r));
-launch	resolver	base/crates/record/src/store.rs	the resolver started for one store call	let mut child = match c.spawn() {
-launch	resolver	base/crates/record/src/store.rs	the storage core resolver, the record's one store doorway	let mut c = Command::new(path_of(r));
-launch	resolver	base/crates/record/src/store.rs	the resolver's capability answer	match c.output() {
-launch	resolver	base/crates/record/src/store.rs	the resolver asked for the search mode registry, the store search's one mode answer	let mut c = Command::new(path_of(r));
-launch	resolver	base/crates/record/src/store.rs	the mode registry's answer read	match c.output() {
-launch	tool	base/crates/record/src/store.rs	the storage core's data reader, asked for the declared field lines	let mut c = Command::new(path_of(&p));
-launch	tool	base/crates/record/src/store.rs	the data reader's answer	let out = c.output().map_err(|e| Fail {
+launch	resolver	base/crates/ctx-loop/src/store.rs	the storage core resolver, the record's one store doorway	let mut c = Command::new(path_of(r));
+launch	resolver	base/crates/ctx-loop/src/store.rs	the resolver started for one store call	let mut child = match c.spawn() {
+launch	resolver	base/crates/ctx-loop/src/store.rs	the storage core resolver, the record's one store doorway	let mut c = Command::new(path_of(r));
+launch	resolver	base/crates/ctx-loop/src/store.rs	the resolver's capability answer	match c.output() {
+launch	resolver	base/crates/ctx-loop/src/store.rs	the resolver asked for the search mode registry, the store search's one mode answer	let mut c = Command::new(path_of(r));
+launch	resolver	base/crates/ctx-loop/src/store.rs	the mode registry's answer read	match c.output() {
+launch	tool	base/crates/ctx-loop/src/store.rs	the storage core's data reader, asked for the declared field lines	let mut c = Command::new(path_of(&p));
+launch	tool	base/crates/ctx-loop/src/store.rs	the data reader's answer	let out = c.output().map_err(|e| Fail {
 launch	resolver	base/crates/storage/src/behavior.rs	the scratch workspace's placed driver-resolver, one call per step on each side	let mut c = Command::new(path_of(&placed(&q(&[
 launch	resolver	base/crates/storage/src/clear.rs	the placed driver-resolver: the namespace's count, its listing, each delete batch	let mut c = Command::new(path_of(&self.resolver));
 launch	tool	base/crates/storage/src/mover.rs	the placed driver-resolver, store-data, and store-clear, each call of the move	let mut c = Command::new(path_of(prog));

@@ -24,10 +24,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctx-loop"
+version = "0.94.0"
+dependencies = [
+ "ctx-core",
+ "ctx-storage",
+]
+
+[[package]]
 name = "ctx-record"
 version = "0.94.0"
 dependencies = [
  "ctx-core",
+ "ctx-loop",
  "ctx-storage",
 ]
 
