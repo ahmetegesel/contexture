@@ -331,6 +331,14 @@ function maskText(text: string, side: Side, masks: readonly Mask[]): string {
   return out;
 }
 
+// the same masks without their spans: a rule that validates an accepted record against a mask
+// reads the masked bytes without inflating the counts the report prints beside the differences
+function maskQuiet(text: string, side: Side, masks: readonly Mask[]): string {
+  let out = text;
+  for (const mask of masks) out = mask.apply(out, side).text;
+  return out;
+}
+
 // ---------------------------------------------------------------- reading a run
 interface Call {
   file: string;
@@ -1085,6 +1093,139 @@ function conDelta(tree: string): boolean {
   });
 }
 
+// ---------------------------------------------------------------- the ideas race
+// THE IDEAS THREE-MOVE AND FOUR-WRITER RACE (tests/engine/ideas.test.ts, the writers serialize
+// case): four concurrent adds of one id (--what=writer 1 to 4) and, for each raced id, three
+// concurrent moves (pick --by=demo, drop --reason=r, pick --by=other). Exactly one of each group
+// lands; every loser refuses with the module's own line naming the status the winner left, so
+// which call won, and which record the fixture holds, is the run's order. The rule is keyed on
+// the case's own arguments, never on the fixture alone: the exact adds ('same', writers 1 to 4)
+// and the exact moves ('raced-N', the two --by values and --reason=r) in ideas-posix, so a
+// different case with similar arguments is untouched. Each side is validated inside the case's
+// accepted set before a difference is settled: the winner's one success, every loser's exact
+// refusal with the winner's status, and the stored record one of the case's own outcomes. A
+// swapped winner reads clean; a changed answer, a changed argument set, a changed number of
+// writers, or a changed stored byte reads red.
+type IdeasKind = 'adds' | 'moves';
+
+interface IdeasCall {
+  id: string;
+  kind: IdeasKind;
+  role: string;
+}
+
+const IDEAS_RAISED = "ideas add: error: key 'same' already exists in namespace 'ideas' (ERR_ENTITY_EXISTS)\n";
+const IDEAS_EXPECTED = 'same\n';
+
+function ideasCall(e: Entry): IdeasCall | null {
+  if (e.fixture !== 'ideas-posix') return null;
+  const argv = entryArgv(e);
+  if (argv === null || argv.length !== 4 || argv[0] !== 'ideas') return null;
+  const id = argv[2] as string;
+  const last = argv[3] as string;
+  if (argv[1] === 'add' && id === 'same') {
+    const writer = /^--what=writer ([1-4])$/.exec(last);
+    return writer === null ? null : { id: 'same', kind: 'adds', role: writer[1] as string };
+  }
+  if (!/^raced-[1-9]\d*$/.test(id)) return null;
+  if (argv[1] === 'pick' && (last === '--by=demo' || last === '--by=other')) return { id, kind: 'moves', role: `pick-${last.slice('--by='.length)}` };
+  if (argv[1] === 'drop' && last === '--reason=r') return { id, kind: 'moves', role: 'drop-r' };
+  return null;
+}
+
+const ideasMoveLine = (verb: 'pick' | 'drop', id: string, status: 'PICKED' | 'DROPPED'): string =>
+  `ideas ${verb}: error: idea '${id}' is ${status}; ${verb} moves only from OPEN (ERR_INVALID_TRANSITION)\n`;
+
+function ideasWinner(e: Entry): boolean {
+  return e.channels.signal === '' && e.channels.code === '0' && e.channels.stderr === '';
+}
+
+// one side's race groups, by id and kind, validated against the case's accepted set: the adds
+// group holds writers 1 to 4 exactly once with one success printing 'same' and three EXISTS
+// refusals, and each moves group holds the three roles exactly once with one success printing the
+// id and two refusals naming the status the winner left. The stored byte is the tree rule's.
+function ideasRaceOk(list: Entry[]): boolean {
+  const groups = new Map<string, Map<string, Entry>>();
+  for (const entry of list) {
+    const call = ideasCall(entry);
+    if (call === null) continue;
+    const group = groups.get(call.id) ?? new Map<string, Entry>();
+    if (group.has(call.role)) return false;
+    group.set(call.role, entry);
+    groups.set(call.id, group);
+  }
+  for (const [id, group] of groups) {
+    if (id === 'same') {
+      if (group.size !== 4 || !['1', '2', '3', '4'].every((w) => group.has(w))) return false;
+      const wins = [...group.values()].filter((e) => ideasWinner(e) && e.channels.stdout === IDEAS_EXPECTED);
+      if (wins.length !== 1) return false;
+      for (const e of group.values()) {
+        if (e === wins[0]) continue;
+        if (e.channels.code !== '1' || e.channels.stdout !== '' || e.channels.stderr !== IDEAS_RAISED || e.channels.signal !== '') return false;
+      }
+      continue;
+    }
+    if (!/^raced-[1-9]\d*$/.test(id) || group.size !== 3 || !['pick-demo', 'pick-other', 'drop-r'].every((r) => group.has(r))) return false;
+    const wins = [...group.values()].filter((e) => ideasWinner(e) && e.channels.stdout === `${id}\n`);
+    if (wins.length !== 1) return false;
+    const winnerRole = [...group.entries()].find(([, e]) => e === wins[0])?.[0] ?? '';
+    const status = winnerRole === 'drop-r' ? 'DROPPED' : 'PICKED';
+    for (const [role, e] of group) {
+      if (e === wins[0]) continue;
+      const verb = role === 'drop-r' ? 'drop' : 'pick';
+      if (e.channels.code !== '1' || e.channels.stdout !== '' || e.channels.stderr !== ideasMoveLine(verb, id, status) || e.channels.signal !== '') return false;
+    }
+  }
+  return groups.has('same') && [...groups.keys()].some((id) => id !== 'same');
+}
+
+// the stored record of a raced idea, one of the case's own outcomes for that id: the four writers'
+// OPEN records and the later pick's PICKED record for 'same', and the three move outcomes for a
+// raced id. The content masks are the comparison's, applied quietly so the printed counts stay
+// the difference's own; any other byte reads as a tree difference.
+function ideasHashes(id: string, side: Side): Set<string> {
+  const out = new Set<string>();
+  const add = (raw: string): void => {
+    out.add(`c:${sha1(maskQuiet(raw, side, CONTENT_MASKS))}`);
+  };
+  if (id === 'same') {
+    for (let n = 1; n <= 4; n += 1) {
+      add(`what ::\n  writer ${n}\nstatus: "OPEN"\ndumped: "${side.today}"\n`);
+      add(`what ::\n  writer ${n}\nstatus: "PICKED"\ndumped: "${side.today}"\npicked_by: "demo"\n`);
+    }
+    return out;
+  }
+  add(`what ::\n  r\nstatus: "PICKED"\ndumped: "${side.today}"\npicked_by: "demo"\n`);
+  add(`what ::\n  r\nstatus: "PICKED"\ndumped: "${side.today}"\npicked_by: "other"\n`);
+  add(`what ::\n  r\nstatus: "DROPPED"\ndumped: "${side.today}"\nreason: "r"\n`);
+  return out;
+}
+
+function ideasTreeLine(line: string, side: Side): boolean {
+  // the first raced write of the fixture creates the container's folder; which call's window
+  // carries the creation moves between runs, and the folder holds no bytes of its own
+  if (line === '+ .contexture/ideas/ dir 755') return true;
+  const at = /^[+~] \.contexture\/ideas\/([a-z0-9-]+) 644 (c:[0-9a-f]{40})$/.exec(line);
+  if (at === null) return false;
+  const id = at[1] as string;
+  if (id !== 'same' && !/^raced-[1-9]\d*$/.test(id)) return false;
+  return ideasHashes(id, side).has(at[2] as string);
+}
+
+// a stored-byte difference the race owns: every line present on one side and not the other is a
+// rewrite or creation of a raced idea whose content is one of the case's accepted records. Any
+// other line, and any other byte under the same path, stays a difference.
+function ideasTreeSettled(fixture: string, one: Entry | null, two: Entry | null, oneSide: Side, twoSide: Side): boolean {
+  if (fixture !== 'ideas-posix') return false;
+  const lines = (e: Entry | null): string[] => (e === null ? [] : e.channels.tree.split('\n').filter((line) => line !== ''));
+  const left = lines(one);
+  const right = lines(two);
+  const onlyLeft = left.filter((line) => !right.includes(line));
+  const onlyRight = right.filter((line) => !left.includes(line));
+  if (onlyLeft.length === 0 && onlyRight.length === 0) return false;
+  return onlyLeft.every((line) => ideasTreeLine(line, oneSide)) && onlyRight.every((line) => ideasTreeLine(line, twoSide));
+}
+
 // ---------------------------------------------------------------- the intended-changes list
 interface Row {
   line: number;
@@ -1160,6 +1301,9 @@ let inputRaces = 0;
 // install under load
 let termWindow = 0;
 let loadFlake = 0;
+// the ideas race's counts: its call differences (a swapped winner) and its stored-byte deltas
+let ideasRaceCalls = 0;
+let ideasRaceTrees = 0;
 
 const differingSettled = (one: Entry, two: Entry): ChannelName[] => settledNames.filter((c) => one.channels[c] !== two.channels[c]);
 
@@ -1174,6 +1318,10 @@ function compare(before: Run, after: Run): Difference[] {
   };
   const leftEntries = build(before);
   const rightEntries = build(after);
+  // the ideas race's two sides, validated once each: a pending difference of one of the case's
+  // calls is the race's only if both sides' groups are inside the case's accepted set
+  const leftIdeas = ideasRaceOk(leftEntries);
+  const rightIdeas = ideasRaceOk(rightEntries);
   // the fixtures whose batch payloads are the store faults TERM case's own: only there can a
   // stored-byte delta be that case's landing
   const termFixtures = new Set<string>();
@@ -1383,6 +1531,16 @@ function compare(before: Run, after: Run): Difference[] {
       termWindow += 1;
       continue;
     }
+    // the ideas race: a call of the case whose two sides' whole race groups validate; a missing
+    // or extra race call stays a difference, since the case makes all of them on both sides
+    if (diff.kind === 'differ' && diff.before !== null && diff.after !== null && leftIdeas && rightIdeas) {
+      const one = ideasCall(diff.before);
+      const two = ideasCall(diff.after);
+      if (one !== null && two !== null && one.id === two.id && one.role === two.role) {
+        ideasRaceCalls += 1;
+        continue;
+      }
+    }
     const trigger = loadTriggers.get(one.fixture);
     if (trigger !== undefined && (diff.kind !== 'differ' ? one.args === trigger || isLoadRemainder(one) : one.args === trigger)) {
       loadFlake += 1;
@@ -1424,6 +1582,10 @@ function compare(before: Run, after: Run): Difference[] {
     }
     if (loadTriggers.has(fixture) && present.every((e) => conDelta(e.channels.tree))) {
       loadFlake += 1;
+      return true;
+    }
+    if (ideasTreeSettled(fixture, one, two, before.side, after.side)) {
+      ideasRaceTrees += 1;
       return true;
     }
     return false;
@@ -1549,6 +1711,7 @@ process.stdout.write(`races: ${races} call differences paired by fixture and com
 if (inputRaces > 0) process.stdout.write(`input races: ${inputRaces} call differences with one argument set whose calls differ only by their input (the inputs pair one to one and the answers as one multiset: the data-cond-race-posix case's two conditioned writers, exactly one lands, so which input won is the run's order; a changed answer or input set reads red)\n`);
 if (termWindow > 0) process.stdout.write(`term window: ${termWindow} difference${termWindow === 1 ? '' : 's'} inside the store faults TERM case's accepted set (the batch rc 0 with its answer or 143 with nothing, the old keys or the batch's own: the kill's instant is the case's proof; a changed code, key, answer, or stored byte stays a difference)\n`);
 if (loadFlake > 0) process.stdout.write(`live-check load flake: ${loadFlake} difference${loadFlake === 1 ? '' : 's'} from the authoring check's nested install failing under load (the file alone 31 of 31 green twice; a changed failure line, call set, or skeleton stays a difference)\n`);
+if (ideasRaceCalls > 0 || ideasRaceTrees > 0) process.stdout.write(`ideas race: ${ideasRaceCalls} call difference${ideasRaceCalls === 1 ? '' : 's'} and ${ideasRaceTrees} stored-byte delta${ideasRaceTrees === 1 ? '' : 's'} inside the ideas writers case (four concurrent adds and the three concurrent moves of an idea; each side is validated as one success and the losers' exact refusals naming the winner's status, and the record as one of the case's own outcomes; a swapped winner reads clean, a changed answer, argument set, or stored byte reads red)\n`);
 if (onList.length > 0) {
   process.stdout.write(`on list: ${onList.length}\n`);
   for (const [row, count] of used) process.stdout.write(`  ${listPath}:${row.line} claimed ${count} (${row.task}: ${row.reason})\n`);
