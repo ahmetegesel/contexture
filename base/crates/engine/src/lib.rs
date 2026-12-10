@@ -20,6 +20,7 @@ pub mod help_texts;
 pub mod helphook;
 pub mod hooks;
 pub mod init;
+pub mod inputs;
 mod install_state;
 pub mod lane_verbs;
 mod lf;

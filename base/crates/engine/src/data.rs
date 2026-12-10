@@ -45,10 +45,10 @@ pub fn usage() -> i32 {
     1
 }
 
-/// The caller's module, its folder, and the declaration beside its manifest.
+/// The caller's module, what the door's edge read once, and the declaration beside its manifest.
 pub struct Call {
-    pub root: Vec<u8>,
-    pub dir: Vec<u8>,
+    /// What the door's edge read once: the root it works from and the drawer's configuration.
+    pub inputs: crate::inputs::Inputs,
     pub ns: Vec<u8>,
     pub decl: Declaration,
     pub fields: Vec<Vec<u8>>,
@@ -85,7 +85,7 @@ impl Call {
     }
 
     fn call(&self, method: &[u8], args: &[&[u8]], source: Source<'_>) -> Result<Vec<u8>, Fail> {
-        let some = resolver(&self.root).ok_or_else(|| Fail {
+        let some = resolver(&self.inputs.root).ok_or_else(|| Fail {
             rc: 2,
             stderr: q(&[
                 LABEL,
@@ -97,8 +97,8 @@ impl Call {
         for a in args {
             c.arg(path_of(a));
         }
-        c.current_dir(path_of(&self.root))
-            .env("CTX_ROOT", path_of(&self.root))
+        c.current_dir(path_of(&self.inputs.root))
+            .env("CTX_ROOT", path_of(&self.inputs.root))
             .env_remove("CTX_DIR")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -277,8 +277,7 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
         Err(rc) => return rc,
     };
     let c = Call {
-        root: d.root.clone(),
-        dir: d.dir.clone(),
+        inputs: crate::inputs::gather(&d.root, &d.dir),
         ns,
         decl,
         fields,

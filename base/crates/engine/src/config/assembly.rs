@@ -769,8 +769,14 @@ fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
 }
 
 /// config_owner_verb <ns> <label> <validator> [args...]: the owner config verb over local key
-/// names; the validator storage runs the store config hook before a set or an unset writes.
+/// names; the validator storage runs the store config hook before a set or an unset writes. The
+/// drawer is found from the working folder, the command lines that answer without the edge.
 pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
+    owner_at(&ctx_dir(b""), ns, lbl, validator, args)
+}
+
+/// The same verb over the drawer the command's edge handed in.
+pub fn owner_at(drawer: &[u8], ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
     let Some((sub, rest)) = args.split_first() else {
         return owner_help(ns, lbl, b"");
     };
@@ -793,7 +799,7 @@ pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
             return owner_help(ns, lbl, sub);
         }
     }
-    let ctx = ctx_dir(b"");
+    let ctx = drawer.to_vec();
     let refuse = |m: &[u8]| say(1, &q(&[lbl, b": error: ", m, b" (ERR_INVALID_ARGUMENT)"]));
     match sub.as_slice() {
         b"load" => match json_only(lbl, rest) {

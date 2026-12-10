@@ -14,7 +14,8 @@ fn says(lbl: &[u8], m: &[u8]) -> i32 {
     wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", m)
 }
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = b"store search".to_vec();
     let mut json = false;
     let mut query: Option<&[u8]> = None;

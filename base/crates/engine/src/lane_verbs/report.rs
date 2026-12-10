@@ -9,7 +9,8 @@ use ctx_storage::{flags, records};
 use crate::unit_verbs::wire::{self, cat, line};
 use crate::unit_verbs::write_wire;
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = b"lane report".to_vec();
     if args.len() < 2 {
         line(b"usage: ctx lane report <unit> <lane-slug> [--body=\"...\" | stdin] [--json]");

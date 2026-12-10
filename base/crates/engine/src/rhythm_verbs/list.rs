@@ -5,7 +5,8 @@ use std::io::Write;
 
 use crate::rhythm;
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     if !args.is_empty() {
         crate::unit_verbs::wire::line(b"Usage: ctx rhythm list");
         crate::unit_verbs::wire::line(b"help: ctx rhythm help");

@@ -34,7 +34,8 @@ fn name_ok(v: &[u8]) -> bool {
             .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     type Artifacts = (Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>);
     let (mut src, mut tgt) = (Vec::new(), Vec::new());
     let (mut tasks, mut findings, mut entries, mut groups): Artifacts =

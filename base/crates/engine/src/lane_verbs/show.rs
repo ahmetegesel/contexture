@@ -8,7 +8,8 @@ use ctx_storage::flags;
 
 use crate::unit_verbs::wire::{self, cat, line};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = b"lane show".to_vec();
     if args.len() < 2 {
         line(b"usage: ctx lane show <unit> <lane-slug> [recipe|journal|report] [--json]");

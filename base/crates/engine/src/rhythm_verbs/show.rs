@@ -4,7 +4,8 @@
 use crate::rhythm;
 use crate::unit_verbs::wire::{self, line};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let [name] = args else {
         line(b"Usage: ctx rhythm show <name>");
         line(b"help: ctx rhythm help");

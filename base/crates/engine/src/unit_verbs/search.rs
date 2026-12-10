@@ -11,7 +11,8 @@ use ctx_storage::sys::{path_of, placed};
 
 use super::wire::{self, line};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let usage = |rc: i32| -> i32 {
         wire::usage(&[
             b"usage: ctx unit search \"<query>\" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]",

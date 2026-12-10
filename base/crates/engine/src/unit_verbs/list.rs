@@ -10,7 +10,8 @@ use std::io::Write;
 
 use super::wire::{self, line, out};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let mut form: Option<Vec<u8>> = None;
     let mut repo: Vec<u8> = Vec::new();
     let mut has_repo = false;

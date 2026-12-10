@@ -11,7 +11,8 @@ use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
 use super::write_wire::{self, Payload};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let Some(sub) = args.first() else {
         return wire::usage(&[
             b"usage: ctx unit finding <subcommand> <unit> [args...]",

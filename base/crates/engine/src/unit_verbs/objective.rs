@@ -4,7 +4,8 @@
 use super::wire::{self, cat, out};
 use super::write_wire::{self, Payload};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let [unit, objective] = args else {
         return usage();
     };

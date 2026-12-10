@@ -25,7 +25,8 @@ struct Closer {
     reason: Vec<u8>,
 }
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let Some(unit) = args.first() else {
         return usage();
     };

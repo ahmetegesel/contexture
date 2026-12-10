@@ -142,7 +142,10 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         }
         Some(b"migrate") => crate::migrate::main(&d, format, rest),
         Some(b"search") => crate::search::main(&d, rest),
-        Some(b"config") => crate::config::assembly::verb(&d.dir, words),
+        Some(b"config") => {
+            let inputs = crate::inputs::gather(&d.root, &d.dir);
+            crate::config::assembly::verb(&inputs.drawer, words)
+        }
         Some(b"_hooks") => crate::hooks::main(&d, rest),
         Some(b"_data") => crate::data::main(&d, rest),
         Some(b"_module") => crate::private::module(rest),
@@ -322,7 +325,9 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
             if let Some(rc) = sub_first(&mut h, target, &md, b"config", rest) {
                 return rc;
             }
-            return crate::config::assembly::owner(
+            let inputs = crate::inputs::gather(&d.root, &d.dir);
+            return crate::config::assembly::owner_at(
+                &inputs.drawer,
                 target,
                 &q(&[b"ctx ", target, b" config"]),
                 b"",
@@ -415,7 +420,8 @@ fn run(
 ) -> i32 {
     if builtin_at(d, md).is_some_and(|b| b.verb(verb).is_some()) {
         if let Some(f) = crate::native::verb(m, verb) {
-            return f(&d.root, args);
+            let inputs = crate::inputs::gather(&d.root, &d.dir);
+            return f(&inputs, args);
         }
     }
     let Some(cmd) = crate::discovery::manifest(&q(&[md, b"/module"]))

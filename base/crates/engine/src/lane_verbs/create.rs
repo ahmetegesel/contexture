@@ -53,7 +53,8 @@ fn usage() -> i32 {
     1
 }
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = b"lane create".to_vec();
     if args.len() < 2 {
         return usage();

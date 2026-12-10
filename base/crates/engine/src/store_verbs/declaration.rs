@@ -523,6 +523,7 @@ pub fn count(store: &Store, name: &[u8], label: &[u8]) -> Result<usize, i32> {
 /// `own` answers the installer alone, known by the tag it sets for the call.
 pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i32 {
     const LABEL: &[u8] = b"ctx _store";
+    let inputs = crate::inputs::gather(&drawer.root, &drawer.dir);
     let a: Vec<Vec<u8>> = args.iter().map(|s| ctx_storage::sys::os_bytes(s)).collect();
     match a.as_slice() {
         [verb, name, owner, file] if verb == b"own" => {
@@ -562,7 +563,7 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                 Ok(d) => d,
                 Err(m) => return wire::fail(LABEL, 1, b"ERR_INVALID_ARGUMENT", &m),
             };
-            let store = Store::open(&drawer.root, wire::NS);
+            let store = Store::open(&inputs.root, wire::NS);
             let _lock = match store.lock() {
                 Ok(l) => l,
                 Err(f) => return wire::frame(LABEL, &f),
@@ -573,7 +574,7 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
             }
         }
         [verb, name] if verb == b"count" => {
-            let store = Store::open(&drawer.root, wire::NS);
+            let store = Store::open(&inputs.root, wire::NS);
             match count(&store, name, LABEL) {
                 Ok(n) => {
                     wire::out(&wire::cat(&[n.to_string().as_bytes(), b"\n"]));
@@ -606,7 +607,7 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                     ]),
                 );
             }
-            let store = Store::open(&drawer.root, wire::NS);
+            let store = Store::open(&inputs.root, wire::NS);
             let _lock = match store.lock() {
                 Ok(l) => l,
                 Err(f) => return wire::frame(LABEL, &f),

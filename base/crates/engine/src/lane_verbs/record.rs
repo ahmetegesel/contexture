@@ -7,7 +7,8 @@ use crate::unit_verbs::refs_wire;
 use crate::unit_verbs::wire::{self, cat, line};
 use crate::unit_verbs::write_wire::{self, Payload};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = b"lane record".to_vec();
     if args.len() < 2 {
         line(b"usage: ctx lane record <unit> <lane-slug> --what=\"...\" [--slug=...] [--thread=...] [--ref=...]");

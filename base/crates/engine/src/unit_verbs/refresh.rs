@@ -10,7 +10,8 @@ use super::audit;
 use super::board;
 use super::wire;
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let [slug] = args else {
         wire::line(b"usage: ctx unit refresh <slug>");
         return 1;

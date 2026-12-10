@@ -16,7 +16,8 @@ pub struct Board {
     pub rc: i32,
 }
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let [unit] = args else { return usage() };
     match body(root, unit) {
         Ok(b) => {

@@ -182,7 +182,8 @@ fn print_record(container: &[u8], id: &[u8], rec: &[u8], json: bool, l: &Loaded)
     out
 }
 
-pub fn get(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = label("get");
     let mut json = false;
     let mut gp: Option<&[u8]> = None;
@@ -293,7 +294,8 @@ pub fn get(root: &[u8], args: &[Vec<u8>]) -> i32 {
     0
 }
 
-pub fn list(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = label("list");
     let mut json = false;
     let mut dropped = false;
@@ -863,7 +865,8 @@ fn split(actions: Vec<Action>) -> (Vec<Action>, Vec<Action>) {
     actions.into_iter().partition(|a| !is_ref(a))
 }
 
-pub fn put(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = label("put");
     let Some(pp) = args.first() else {
         return wire::fail(
@@ -981,7 +984,8 @@ pub fn put(root: &[u8], args: &[Vec<u8>]) -> i32 {
     0
 }
 
-pub fn set(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = label("set");
     let Some(sp) = args.first() else {
         return wire::fail(
@@ -1076,7 +1080,8 @@ pub fn set(root: &[u8], args: &[Vec<u8>]) -> i32 {
     0
 }
 
-pub fn delete(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = label("delete");
     if args.len() != 1 || args[0].first() == Some(&b'-') {
         return wire::fail(

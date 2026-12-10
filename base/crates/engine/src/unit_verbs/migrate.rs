@@ -361,7 +361,8 @@ fn new_inside(root: &[u8], value: &[u8], side: &[u8]) -> Option<i32> {
     }
 }
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let (mut dry, mut sweep, mut del, mut fwd) = (false, false, false, false);
     let (mut fwd_old, mut fwd_new) = (Vec::new(), Vec::new());
     let mut i = 0;

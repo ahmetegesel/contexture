@@ -8,7 +8,8 @@ use ctx_record::views::Inputs;
 
 use super::wire::{self, unknown};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let Some(target) = args.first() else {
         return wire::usage(&[
             b"Usage: ctx unit refs-to <unit>|<full address> [--all] [--json]",

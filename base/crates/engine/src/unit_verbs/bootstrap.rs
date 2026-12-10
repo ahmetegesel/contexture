@@ -10,7 +10,8 @@ use ctx_record::views::Inputs;
 use super::wire::{self, cat, line, out};
 use super::write_wire::{self, Payload};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     if args.len() < 2 || args.len() > 3 {
         return usage();
     }
