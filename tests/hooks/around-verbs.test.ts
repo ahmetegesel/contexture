@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
@@ -272,5 +272,15 @@ describe.concurrent('the hook points around the unit verbs', () => {
     expect(r.stdout).not.toContain('LOAD COMPLETE');
     expect(r.stderr).toContain('hook blocked the point at load-pre: zb-block-test: hooks/10-fail.sh (rc=3)');
     expect(marker(sb)).toEqual(['FAIL zb-block-fail point=load-pre']);
+  });
+
+  it('HK-S11 [modules-r5, the-engine-r12]: a task-landing hook that reads the record at its telling sees the landed write', async () => {
+    const sb = copy(tasked);
+    const read = '"$CTX_BIN" unit task show "$CTX_UNIT" "$CTX_SLUGS" | grep STATUS: >> "$CTX_ROOT/hook-reads.log"';
+    writeModule(sb, 'modules', 'zz-hook-read', { hooks: [hookFile('task-landing', 'hooks/10-read.sh', read)] });
+    const r = await unit(sb, 'task', 'start', 'zz-unit', 'fix-1');
+    expect(r.code).toBe(0);
+    // the hook read the record while it was told, and the write it was told about had landed
+    expect(readFileSync(join(sb, 'hook-reads.log'), 'utf8')).toBe('  STATUS: IN_PROGRESS\n');
   });
 });

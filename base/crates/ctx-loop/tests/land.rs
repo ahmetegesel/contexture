@@ -65,11 +65,21 @@ fn a_conditional_write_or_a_promotion_is_not_this_builds() {
 /// batch while the marker stands: the landing's call count and its one batch are read from here.
 const RESOLVER: &[u8] = b"#!/bin/sh\nif [ \"$1\" = store.batch ]; then\n  n=$(cat \"$CTX_ROOT/batches\" 2>/dev/null || printf 0)\n  n=$(( n + 1 ))\n  printf '%s\\n' \"$n\" > \"$CTX_ROOT/batches\"\n  cat > \"$CTX_ROOT/batch-$n\"\n  if [ -f \"$CTX_ROOT/refuse-batch\" ]; then\n    printf 'store.batch: error: the batch refused (ERR_STORAGE_WRITE)\\n' >&2\n    exit 2\n  fi\n  exit 0\nfi\nexit 1\n";
 
+/// A resolver that refuses a batch carrying the plan's second write, as the storage refuses the
+/// action whose write fails, and accepts a batch carrying only the first: the number of accepted
+/// batches is the number of landings the storage made.
+const SECOND_REFUSED: &[u8] = b"#!/bin/sh\nif [ \"$1\" = store.batch ]; then\n  n=$(cat \"$CTX_ROOT/batches\" 2>/dev/null || printf 0)\n  n=$(( n + 1 ))\n  printf '%s\\n' \"$n\" > \"$CTX_ROOT/batches\"\n  cat > \"$CTX_ROOT/batch-$n\"\n  if grep -q '^key=u/journal$' \"$CTX_ROOT/batch-$n\"; then\n    printf '%s\\n' \"store.batch: error: action 2 (put 'u/journal'): the storage write of key 'u/journal' failed (ERR_STORAGE_WRITE)\" >&2\n    exit 2\n  fi\n  printf '%s\\n' \"$n\" >> \"$CTX_ROOT/accepted\"\n  exit 0\nfi\nexit 1\n";
+
 /// A scratch root with the recording resolver placed where the store finds it.
 fn drawer(name: &str) -> Vec<u8> {
+    drawer_with(name, RESOLVER)
+}
+
+/// A scratch root with the resolver handed in placed where the store finds it.
+fn drawer_with(name: &str, resolver: &[u8]) -> Vec<u8> {
     let root = q(&[
         env!("CARGO_MANIFEST_DIR").as_bytes(),
-        b"/../../../.contexture/tmp/harden-trial/land-",
+        b"/../../../.contexture/tmp/recut-proof-suite-plants/land-",
         name.as_bytes(),
         b"-",
         std::process::id().to_string().as_bytes(),
@@ -78,7 +88,7 @@ fn drawer(name: &str) -> Vec<u8> {
     let at = q(&[&root, b"/.contexture/storage/scripts"]);
     mkdir_p(&at);
     let script = q(&[&at, b"/driver-resolver"]);
-    std::fs::write(path_of(&script), RESOLVER).expect("the resolver");
+    std::fs::write(path_of(&script), resolver).expect("the resolver");
     std::fs::set_permissions(path_of(&script), std::fs::Permissions::from_mode(0o755))
         .expect("the mode");
     root
@@ -105,6 +115,21 @@ fn two_units() -> Plan {
         writes: vec![put(b"a/backlog", b"one"), put(b"b/backlog", b"two")],
         ..Plan::default()
     }
+}
+
+/// The shape the task verbs plan: the backlog, then the journal, one plan.
+fn two_writes() -> Plan {
+    Plan {
+        writes: vec![put(b"u/backlog", b"one"), put(b"u/journal", b"two")],
+        ..Plan::default()
+    }
+}
+
+/// The batches the resolver accepted: one per landing it made.
+fn accepted(root: &[u8]) -> usize {
+    std::fs::read_to_string(path_of(&q(&[root, b"/accepted"])))
+        .map(|s| s.lines().filter(|l| !l.is_empty()).count())
+        .unwrap_or(0)
 }
 
 #[test]
@@ -144,5 +169,37 @@ fn a_refused_batch_lands_none_and_reads_the_modules_one_batch() {
     }
     // the module's one batch was attempted whole and refused whole: no second batch follows it
     assert_eq!(batches(&root).len(), 1, "one attempt, none landed");
+    remove_tree(&root);
+}
+
+#[test]
+fn a_plans_second_write_refused_lands_none_of_the_first() {
+    let root = drawer_with("second-refused", SECOND_REFUSED);
+    let landed = land(
+        &Store::open(&root, b"unit"),
+        &two_writes(),
+        Function::TaskComplete,
+    )
+    .expect("a put lands");
+    match landed {
+        Landed::NotAtAll { refusal } => {
+            assert_eq!(
+                refusal.reason,
+                b"action 2 (put 'u/journal'): the storage write of key 'u/journal' failed (ERR_STORAGE_WRITE)"
+            );
+        }
+        other => panic!("expected the refused landing, got {other:?}"),
+    }
+    // the plan reached the storage as the module's one batch, holding both writes, and the storage
+    // refused it on the second: the first was never landed on its own, so nothing of the plan landed
+    assert_eq!(
+        accepted(&root),
+        0,
+        "the first write never landed on its own"
+    );
+    let seen = batches(&root);
+    assert_eq!(seen.len(), 1, "one attempt, none landed: {seen:?}");
+    assert!(seen[0].contains("key=u/backlog"));
+    assert!(seen[0].contains("key=u/journal"));
     remove_tree(&root);
 }
