@@ -46,6 +46,12 @@ interface Side {
   names: readonly string[];
   content: Map<string, string>;
   counts: Map<string, number>;
+  // the bytes of the payload the runtime places: its content hashes, read from the placed runtime
+  // paths in the logged trees, and the POSIX cksum:size pairs those bytes produce. A product-changing
+  // pair builds a different binary on each side, so these bytes are the build's, never a verb's
+  // answer; the path and mode stay compared, and a file with any other bytes stays compared
+  payload: Set<string>;
+  payloadChecksums: Set<string>;
 }
 
 interface Mask {
@@ -65,6 +71,40 @@ const pattern = (re: RegExp, to: string | ((match: string) => string)): ((text: 
   const spans = text.match(re)?.length ?? 0;
   return { text: spans === 0 ? text : text.replace(re, to as string), spans };
 };
+
+// POSIX cksum's CRC, the same table the engine's cksum_of folds: the installer's record line
+// carries '<crc>:<size>' of the bytes it placed, and a payload line's pair is one more way to
+// recognize the build's own bytes where the path alone would not (an extension's driver copy)
+const CRC: readonly number[] = Array.from({ length: 256 }, (_, i) => {
+  let c = i << 24;
+  for (let k = 0; k < 8; k += 1) c = (c & 0x8000_0000) !== 0 ? ((c << 1) ^ 0x04c1_1db7) >>> 0 : (c << 1) >>> 0;
+  return c >>> 0;
+});
+const posixCksum = (bytes: Buffer): string => {
+  let c = 0;
+  for (const byte of bytes) c = (((c << 8) >>> 0) ^ (CRC[((c >>> 24) ^ byte) & 0xff] as number)) >>> 0;
+  let n = bytes.length;
+  while (n !== 0) {
+    c = (((c << 8) >>> 0) ^ (CRC[((c >>> 24) ^ (n & 0xff)) & 0xff] as number)) >>> 0;
+    n = Math.floor(n / 256);
+  }
+  return `${(~c) >>> 0}:${bytes.length}`;
+};
+
+// the runtime's placed files: the anchor and the seven entries the drawer's shape names. A
+// backup of the runtime and a nested workspace's drawer repeat these paths below their own, so a
+// path ending in one of them is a placement of the payload
+const PAYLOAD_PATHS: readonly string[] = [
+  '.contexture/ctx',
+  '.contexture/modules/unit/scripts/data',
+  '.contexture/storage/drivers/posix/driver',
+  '.contexture/storage/scripts/driver-behavior',
+  '.contexture/storage/scripts/driver-resolver',
+  '.contexture/storage/scripts/store-clear',
+  '.contexture/storage/scripts/store-data',
+  '.contexture/storage/scripts/store-move',
+];
+const payloadPath = (p: string): boolean => PAYLOAD_PATHS.some((rel) => p === rel || p.endsWith(`/${rel}`));
 
 const MASKS: readonly Mask[] = [
   {
@@ -114,9 +154,10 @@ const MASKS: readonly Mask[] = [
     apply: (text, side) => {
       const date = replaceAll(text, side.today, '<date>');
       // an entry slug is <date>-event-<epoch>, and a second entry minted in the same second
-      // carries an occurrence suffix (<epoch>-1, -2, ...); the suffix is the same clock value's
-      // and is hidden with it, so two runs whose calls straddle a second boundary compare
-      const epoch = pattern(/\b1[6-9]\d{8}(?:-\d+)?\b/g, '<epoch>')(date.text);
+      // carries an occurrence suffix whose chain the storage layer can extend (<epoch>-1, -2,
+      // -1-1, ...); the whole chain is the same clock value's and is hidden with it, so two runs
+      // whose calls straddle a second boundary compare
+      const epoch = pattern(/\b1[6-9]\d{8}(?:-\d+)*\b/g, '<epoch>')(date.text);
       // a stamp the product writes carries the local time of the same moment (a migrate
       // resume line's <date>T HH:MM:SS), which is a clock value like the date
       const time = pattern(/(?<![\d:])\d{2}:\d{2}:\d{2}\b/g, '<time>')(epoch.text);
@@ -204,6 +245,21 @@ const MASKS: readonly Mask[] = [
     // and the product's preview prints it; the archive's own bytes are compared by the case
     name: 'the-archive-length-a-test-builds',
     apply: (text) => pattern(/\barchive: \d+ bytes\b/g, 'archive: <bytes> bytes')(text),
+  },
+  {
+    // an install record's file line carries the POSIX cksum:size of the bytes it placed. A copy
+    // of the payload binary (a driver extension built from it) is the build's own bytes, so its
+    // pair is hidden; any other file's pair, and the line's mode and path, stay compared
+    name: 'the-installer-record-line-of-a-placed-payload',
+    apply: (text, side) => {
+      let spans = 0;
+      const out = text.replace(/\bfile ([rwx-]{9}) (\d+:\d+) (\.contexture\/extensions\/[^\s"\\]+)/g, (match: string, mode: string, cksum: string, path: string) => {
+        if (!side.payloadChecksums.has(cksum)) return match;
+        spans += 1;
+        return `file ${mode} <payload> ${path}`;
+      });
+      return { text: out, spans };
+    },
   },
 ];
 
@@ -418,6 +474,23 @@ function readRun(dir: string): Run {
   }
   const pids = [...new Set([...headers.map((h) => h.pid).filter((p): p is number => p !== undefined), ...calls.map((c) => c.pid).filter((p): p is number => p !== null && p !== undefined)])].map(String);
   const blobs = join(abs, 'blobs');
+  // the payload's own bytes, recognized where the runtime places them: a tree line under one of
+  // the anchor's or the seven entries' paths, at any depth (a backup's runtime copy, a nested
+  // workspace's drawer), names the build's binary. Its content hash and the POSIX cksum the
+  // installer records for it are the two forms a difference can show
+  const payload = new Set<string>();
+  for (const text of trees.values()) {
+    for (const line of text.split('\n')) {
+      const parsedTree = /^(.*) ([0-7]+) ([0-9a-f]{40})$/.exec(line);
+      if (parsedTree === null) continue;
+      if (payloadPath(parsedTree[1] as string)) payload.add(parsedTree[3] as string);
+    }
+  }
+  const payloadChecksums = new Set<string>();
+  for (const hash of payload) {
+    const blob = join(blobs, hash);
+    if (existsSync(blob)) payloadChecksums.add(posixCksum(readFileSync(blob)));
+  }
   const side: Side = {
     roots,
     today: todays[0] as string,
@@ -428,6 +501,8 @@ function readRun(dir: string): Run {
     names: [...new Set(calls.flatMap((call) => namedSandboxes(call.args)))],
     content: new Map(),
     counts: new Map(),
+    payload,
+    payloadChecksums,
   };
   return { dir: abs, side, calls, trees, workers, unreadable };
 }
@@ -539,6 +614,12 @@ function maskValue(side: Side, value: string, digitsArePids = false): string {
   const tail = value.slice(at + 1);
   // a link's hash is of its target's text, not of stored bytes: it stays compared as it is
   if (tail.startsWith('link:') || tail === 'special' || tail === 'unreadable') return `${mode} ${tail}`;
+  // the build's own bytes at whatever path a placement or a backup repeats them: the path and
+  // mode already compared, and only a file whose bytes are the payload's reads this way
+  if (/^[0-9a-f]{40}$/.test(tail) && side.payload.has(tail)) {
+    side.counts.set('the-placed-payload-binary', (side.counts.get('the-placed-payload-binary') ?? 0) + 1);
+    return `${mode} c:<payload>`;
+  }
   return `${mode} ${maskedContent(side, tail, digitsArePids)}`;
 }
 
@@ -550,6 +631,7 @@ interface Entry {
   label: string;
   place: string;
   overlap: boolean;
+  wrapped: boolean;
   channels: { stdin: string; code: string; signal: string; stdout: string; stderr: string; tree: string };
 }
 
@@ -663,6 +745,7 @@ function entryOf(run: Run, call: Call): Entry {
     label: `${call.file} :: ${call.fixture ?? '<none>'} :: ${call.cmd} ${maskedArgs.join(' ')}`,
     place: `${call.place}${call.case === null ? '' : ` ${call.case}`}`,
     overlap: call.overlap === true,
+    wrapped: call.args[0] === 'run',
     channels: {
       stdin: maskedStdin,
       // the shell's 128+15 reads the same as a SIGTERM death: a case that sends TERM while a
@@ -744,6 +827,10 @@ const firstDifference = (a: string, b: string): number => {
   for (let i = 0; i < n; i++) if (a[i] !== b[i]) return i;
   return n;
 };
+
+// two answers holding the same lines in another order: the wrapped command's stdout is the
+// child's, and a case that reads it as a set does not promise the order
+const sameLines = (a: string, b: string): boolean => a === b || a.split('\n').sort().join('\n') === b.split('\n').sort().join('\n');
 
 interface Difference {
   kind: 'missing' | 'extra' | 'differ';
@@ -832,6 +919,14 @@ function compare(before: Run, after: Run): Difference[] {
       }
       claimed.add(best);
       for (const channel of differingSettled(one, best)) {
+        // the wrapped command's own line order: the run verb hands the child's stdout through
+        // and its case reads a set (run-capture's find prints two files), so a permutation of the
+        // same lines is the child's order, not a product answer. A changed line, an added line,
+        // or the same swap on any other verb stays a difference
+        if (one.wrapped && (channel === 'stdout' || channel === 'stderr') && sameLines(one.channels[channel], best.channels[channel])) {
+          races += 1;
+          continue;
+        }
         changedDiffs.push({ bucket: one.bucket, diff: { kind: 'differ', label: one.label, channel, before: one, after: best, offset: firstDifference(one.channels[channel], best.channels[channel]) } });
       }
     }
@@ -859,13 +954,21 @@ function compare(before: Run, after: Run): Difference[] {
   };
   const leftBuckets = bucketOf(leftEntries);
   const rightBuckets = bucketOf(rightEntries);
+  // a bucket whose answers are the same multiset but not the same per call is a race a case
+  // accepts (four writers, one wins): the outcome of the calls is order-free, so their channel
+  // differences and their stored bytes belong to the case's assertions, not to the comparison.
+  // The check covers a bucket with a changed answer and one with a missing/extra pair alike
   const raced = new Set<string>();
-  for (const bucket of new Set(changedDiffs.map((d) => d.bucket))) {
+  const sameMultiset = (bucket: string): boolean => {
     const one = multisetOf(leftBuckets.get(bucket) ?? []);
     const two = multisetOf(rightBuckets.get(bucket) ?? []);
-    if (JSON.stringify([...one.entries()].sort()) !== JSON.stringify([...two.entries()].sort())) continue;
+    return JSON.stringify([...one.entries()].sort()) === JSON.stringify([...two.entries()].sort());
+  };
+  const differenceBuckets = new Set<string>([...changedDiffs.map((d) => d.bucket), ...missing.map((e) => e.bucket), ...extra.map((e) => e.bucket)]);
+  for (const bucket of differenceBuckets) {
+    if (!sameMultiset(bucket)) continue;
     raced.add(bucket);
-    races += changedDiffs.filter((d) => d.bucket === bucket).length;
+    races += changedDiffs.filter((d) => d.bucket === bucket).length + missing.filter((e) => e.bucket === bucket).length + extra.filter((e) => e.bucket === bucket).length;
   }
   for (const { bucket, diff } of changedDiffs) if (!raced.has(bucket)) differences.push(diff);
   // a call missing on one side and an extra on the other in one fixture under one command with
@@ -880,8 +983,9 @@ function compare(before: Run, after: Run): Difference[] {
     }
     return map;
   };
-  const extraBuckets = byBucket(extra);
+  const extraBuckets = byBucket(extra.filter((two) => !raced.has(two.bucket)));
   const raceLeft = missing.filter((one) => {
+    if (raced.has(one.bucket)) return false;
     const pool = extraBuckets.get(one.bucket);
     if (pool === undefined) return true;
     const at = pool.findIndex((two) => settledOf(two) === settledOf(one));
@@ -914,7 +1018,7 @@ function compare(before: Run, after: Run): Difference[] {
   const leftTrees = treesOf(leftEntries);
   const rightTrees = treesOf(rightEntries);
   const fixtures = [...new Set([...leftTrees.keys(), ...rightTrees.keys()])].sort();
-  const treeEntry = (fixture: string, label: string, tree: string): Entry => ({ key: fixture, bucket: fixture, fixture, label, place: '', overlap: false, channels: { stdin: '', code: '', signal: '', stdout: '', stderr: '', tree } });
+  const treeEntry = (fixture: string, label: string, tree: string): Entry => ({ key: fixture, bucket: fixture, fixture, label, place: '', overlap: false, wrapped: false, channels: { stdin: '', code: '', signal: '', stdout: '', stderr: '', tree } });
   for (const fixture of fixtures) {
     const one = leftTrees.get(fixture) ?? new Map<string, string>();
     const two = rightTrees.get(fixture) ?? new Map<string, string>();
@@ -979,6 +1083,8 @@ process.stdout.write(`masks: ${allMasks.length}, each with the spans it hid (a p
 for (const mask of allMasks) {
   process.stdout.write(`  ${mask.name}: before ${before.side.counts.get(mask.name) ?? 0}, after ${after.side.counts.get(mask.name) ?? 0}\n`);
 }
+const payloadCount = (run: Run): number => run.side.counts.get('the-placed-payload-binary') ?? 0;
+process.stdout.write(`payload: ${payloadCount(before)} and ${payloadCount(after)} content lines of the placed payload binary masked (the binary's path and mode still compare; its bytes are the build's)\n`);
 
 const rows = readList(listPath);
 const used = new Map<Row, number>();
@@ -1007,7 +1113,7 @@ for (const difference of differences) {
 }
 
 process.stdout.write(`pairs: ${differences.length} difference${differences.length === 1 ? '' : 's'} over ${new Set(before.calls.map((c) => c.file)).size} files\n`);
-process.stdout.write(`races: ${races} missing/extra calls paired by fixture and command (their arguments and stored bytes are the case's)\n`);
+process.stdout.write(`races: ${races} call differences paired by fixture and command (their answers are a permutation or a wrapped command's line order; their arguments and stored bytes are the case's)\n`);
 if (onList.length > 0) {
   process.stdout.write(`on list: ${onList.length}\n`);
   for (const [row, count] of used) process.stdout.write(`  ${listPath}:${row.line} claimed ${count} (${row.task}: ${row.reason})\n`);
