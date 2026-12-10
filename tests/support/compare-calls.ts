@@ -153,6 +153,14 @@ const MASKS: readonly Mask[] = [
     },
   },
   {
+    // the generated law layer's header carries a checksum over its sources, and a source's
+    // recorded time or path moves between runs. It runs before the date and epoch mask: a checksum
+    // whose first number begins 16-19 is a clock-shaped value the epoch mask would eat first,
+    // leaving the second number to compare. The core's own cksum stays compared
+    name: 'the-law-layer-source-checksum',
+    apply: (text) => pattern(/(?<=sources )\d+-\d+(?=;)/g, '<source-cksum>')(text),
+  },
+  {
     name: 'the-local-date-and-the-epoch-second',
     apply: (text, side) => {
       const date = replaceAll(text, side.today, '<date>');
@@ -236,12 +244,6 @@ const MASKS: readonly Mask[] = [
     // line's pin=, a source URL's #sha256=, and in the product's own update and mismatch lines
     name: 'the-archive-pin-a-test-rebuilds',
     apply: (text) => pattern(/(?<![0-9a-f])[0-9a-f]{64}\b/g, '<pin>')(text),
-  },
-  {
-    // the generated law layer's header carries a checksum over its sources, and a source's
-    // recorded time moves between runs; the core's own cksum stays compared
-    name: 'the-law-layer-source-checksum',
-    apply: (text) => pattern(/(?<=sources )\d+-\d+(?=;)/g, '<source-cksum>')(text),
   },
   {
     // the same rebuilt archive's compressed length moves by a few bytes with its header's time,
