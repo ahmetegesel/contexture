@@ -1,0 +1,11 @@
+//! The pure core of the native ctx: the contract's types, the document model and its text moved
+//! out of the record crate, and the task verbs' decisions and answers. The crate has no
+//! dependency at all and makes no bytes but the answer's wire form, the record's data protocol:
+//! it reads no storage, file, environment, clock or stream, writes nothing, starts nothing, and
+//! keeps no state between calls.
+
+pub mod contract;
+pub mod job;
+pub mod model;
+pub mod tasks;
+pub mod text;

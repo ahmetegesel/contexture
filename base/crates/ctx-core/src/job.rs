@@ -1,0 +1,130 @@
+//! The jobs the app constructs from its arguments and its payload, one per task verb, and the
+//! one dispatch the loop calls: a job knows whether it writes, decides from the data handed so
+//! far, and answers after the landing.
+
+use crate::contract::{Answer, Bytes, Data, Decision, Landing, Plan};
+use crate::tasks;
+
+/// Whether an operation writes, so the loop knows to take the turn before round zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Read,
+    Write,
+}
+
+/// task add.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Add {
+    pub unit: Bytes,
+    pub slug: Bytes,
+    pub objective: Option<Bytes>,
+    pub description: Option<Bytes>,
+    pub criteria: Option<Bytes>,
+    pub details: Option<Bytes>,
+    pub refs: Option<Vec<Bytes>>,
+}
+
+/// task update: every field optional, since an absent one keeps its value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Update {
+    pub unit: Bytes,
+    pub slug: Bytes,
+    pub objective: Option<Bytes>,
+    pub description: Option<Bytes>,
+    pub criteria: Option<Bytes>,
+    pub details: Option<Bytes>,
+    pub refs: Option<Vec<Bytes>>,
+}
+
+/// task start and task reopen: one status move.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Move {
+    pub unit: Bytes,
+    pub slug: Bytes,
+}
+
+/// task complete: the evidence and the date handed in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Complete {
+    pub unit: Bytes,
+    pub slug: Bytes,
+    pub evidence: Option<Bytes>,
+    pub date: Option<Bytes>,
+}
+
+/// task drop: the reason and the date handed in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Drop {
+    pub unit: Bytes,
+    pub slug: Bytes,
+    pub reason: Option<Bytes>,
+    pub date: Option<Bytes>,
+}
+
+/// task list: the status filter the app canonicalized.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct List {
+    pub unit: Bytes,
+    pub status: Bytes,
+}
+
+/// task show: one task whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Show {
+    pub unit: Bytes,
+    pub slug: Bytes,
+}
+
+/// The eight task verbs' jobs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Job {
+    Add(Add),
+    Update(Update),
+    Start(Move),
+    Complete(Complete),
+    Reopen(Move),
+    Drop(Drop),
+    List(List),
+    Show(Show),
+}
+
+impl Job {
+    pub fn mode(&self) -> Mode {
+        match self {
+            Job::List(_) | Job::Show(_) => Mode::Read,
+            Job::Add(_)
+            | Job::Update(_)
+            | Job::Start(_)
+            | Job::Complete(_)
+            | Job::Reopen(_)
+            | Job::Drop(_) => Mode::Write,
+        }
+    }
+    /// One decision round: called from the top after each lack is answered.
+    pub fn decide(&self, data: &Data) -> Decision {
+        match self {
+            Job::Add(j) => tasks::decide_add(j, data),
+            Job::Update(j) => tasks::decide_update(j, data),
+            Job::Start(j) => tasks::decide_start(j, data),
+            Job::Complete(j) => tasks::decide_complete(j, data),
+            Job::Reopen(j) => tasks::decide_reopen(j, data),
+            Job::Drop(j) => tasks::decide_drop(j, data),
+            Job::List(j) => tasks::decide_list(j, data),
+            Job::Show(j) => tasks::decide_show(j, data),
+        }
+    }
+    /// The answer after the landing: `None` when the batch did not land whole, or the plan is
+    /// not the one this job decided (a breach of the loop's pairing, never a user's refusal).
+    pub fn answer(&self, data: &Data, plan: &Plan, landing: &Landing) -> Option<Answer> {
+        match self {
+            Job::Add(j) => tasks::answer_add(j, data, plan, landing),
+            Job::Update(j) => tasks::answer_update(j, data, plan, landing),
+            Job::Start(j) => tasks::answer_start(j, data, plan, landing),
+            Job::Complete(j) => tasks::answer_complete(j, data, plan, landing),
+            Job::Reopen(j) => tasks::answer_reopen(j, data, plan, landing),
+            Job::Drop(j) => tasks::answer_drop(j, data, plan, landing),
+            Job::List(j) => tasks::answer_list(j, data, plan, landing),
+            Job::Show(j) => tasks::answer_show(j, data, plan, landing),
+        }
+    }
+}

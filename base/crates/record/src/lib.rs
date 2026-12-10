@@ -2,21 +2,20 @@
 //! operations over the storage layer, one store value per artifact. The crate splits by
 //! responsibility: the engine and its fetch, stage, and commit; the model and the canon render;
 //! the store and its unit lock; the search; the migration; and the operations by the verb family
-//! they serve (sessions, tasks, entries, findings, lanes, refs, transfer, sweep, audit).
+//! they serve (sessions, tasks, entries, findings, lanes, refs, transfer, sweep, audit). The
+//! document model and the record's text live in the pure core crate and are re-used here.
 
 pub mod audit;
 pub mod engine;
 pub mod entries;
 pub mod findings;
 pub mod lanes;
-pub mod model;
 pub mod refs;
 pub mod search;
 pub mod sessions;
 pub mod store;
 pub mod sweep;
 pub mod tasks;
-pub mod text;
 pub mod transfer;
 pub mod views;
 
@@ -24,6 +23,8 @@ use std::ffi::OsString;
 use std::io::{Read, Write};
 
 use ctx_storage::sys::{env_bytes, os_bytes};
+
+pub use ctx_core::{model, text};
 
 use crate::engine::Engine;
 use crate::store::{Store, Work};

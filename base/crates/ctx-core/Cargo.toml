@@ -1,0 +1,15 @@
+[package]
+name = "ctx-core"
+description = "The pure core of the native ctx: the contract's types, the document model and its text, and the task verbs' decisions and answers, over no dependency at all"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ctx_core"
+path = "src/lib.rs"
+
+[lints]
+workspace = true

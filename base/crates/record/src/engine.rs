@@ -46,14 +46,8 @@ pub(crate) fn key(unit: &[u8], part: &[u8]) -> Vec<u8> {
     q_join(&[unit, b"|", part])
 }
 
-/// Whether an identifier the record addresses follows its rule: a first ASCII alphanumeric,
-/// then ASCII alphanumerics, underscores, and dashes only.
-pub fn ident_valid(s: &[u8]) -> bool {
-    !s.is_empty()
-        && s[0].is_ascii_alphanumeric()
-        && s.iter()
-            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-}
+/// The record's identifier rule, one definition in the pure core.
+pub use ctx_core::contract::ident_valid;
 
 fn empty() -> &'static Art {
     static E: OnceLock<Art> = OnceLock::new();
@@ -1026,53 +1020,9 @@ fn trimb_start(s: &[u8]) -> &[u8] {
     &s[i..]
 }
 
-/// The full address shape: an owner of lowercase letters, digits, dot, underscore, and dash
-/// starting with a letter or digit, a non-empty path, and one token without blanks, control
-/// characters, double quotes, or the Unicode blanks the library lists.
-pub fn ref_shape_ok(r: &[u8]) -> bool {
-    if r.iter().any(|&c| c <= 0x20 || c == 0x7f || c == b'"') {
-        return false;
-    }
-    const BLANKS: &[&[u8]] = &[
-        b"\xc2\x85",
-        b"\xc2\xa0",
-        b"\xe1\x9a\x80",
-        b"\xe2\x80\x80",
-        b"\xe2\x80\x81",
-        b"\xe2\x80\x82",
-        b"\xe2\x80\x83",
-        b"\xe2\x80\x84",
-        b"\xe2\x80\x85",
-        b"\xe2\x80\x86",
-        b"\xe2\x80\x87",
-        b"\xe2\x80\x88",
-        b"\xe2\x80\x89",
-        b"\xe2\x80\x8a",
-        b"\xe2\x80\xa8",
-        b"\xe2\x80\xa9",
-        b"\xe2\x80\xaf",
-        b"\xe2\x81\x9f",
-        b"\xe3\x80\x80",
-    ];
-    for b in BLANKS {
-        if r.windows(b.len()).any(|w| w == *b) {
-            return false;
-        }
-    }
-    let Some(h) = r.iter().position(|&c| c == b'#') else {
-        return false;
-    };
-    if h == 0 || h + 1 >= r.len() {
-        return false;
-    }
-    let owner = &r[..h];
-    owner
-        .first()
-        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && owner.iter().all(|&c| {
-            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'_' | b'-')
-        })
-}
+/// The full address shape, one definition in the pure core.
+pub use ctx_core::contract::ref_shape_ok;
+
 impl Engine {
     /// Fetch a unit's artifacts for a caller outside the operation set.
     ///

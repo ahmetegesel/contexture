@@ -1,8 +1,116 @@
-//! Bytes and JSON as the record's shell modules wrote them: the shared space classes and
-//! payload escapes (defined once in `storage::text`), the record's JSON.stringify string
-//! form, the block rules, and the base64 a batch action carries.
+//! Bytes and JSON as the record's shell modules wrote them: the space classes and payload
+//! escapes, the record's JSON.stringify string form, the block rules, and the base64 a batch
+//! action carries. The core keeps its own copy of the half-dozen storage text rules it reads,
+//! because its manifest carries no dependency at all: the same bytes as `storage::text`, and
+//! the storage library's copy stays the one the storage layer itself reads.
 
-pub use ctx_storage::text::{escape, is_space as space, trim, trim_blank as trimb, unescape};
+/// C locale `[[:space:]]`.
+pub fn space(c: u8) -> bool {
+    matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+}
+
+/// Trim the C locale's space class from both ends.
+pub fn trim(b: &[u8]) -> &[u8] {
+    let s = b.iter().position(|&c| !space(c)).unwrap_or(b.len());
+    let e = b.iter().rposition(|&c| !space(c)).map_or(s, |i| i + 1);
+    &b[s..e]
+}
+
+/// Trim a space and a tab from both ends: the record's one-line field.
+pub fn trimb(b: &[u8]) -> &[u8] {
+    let s = b
+        .iter()
+        .position(|&c| c != b' ' && c != b'\t')
+        .unwrap_or(b.len());
+    let e = b
+        .iter()
+        .rposition(|&c| c != b' ' && c != b'\t')
+        .map_or(s, |i| i + 1);
+    &b[s..e]
+}
+
+/// The payload escape: a backslash, newline, tab and carriage return written as two bytes.
+pub fn escape(s: &[u8]) -> Vec<u8> {
+    let mut o = Vec::with_capacity(s.len());
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\r' => o.extend_from_slice(b"\\r"),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+/// The payload escape read back; a lone trailing backslash drops, the record's wire reading.
+pub fn unescape(s: &[u8]) -> Vec<u8> {
+    let mut o = Vec::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        if s[i] == b'\\' {
+            i += 1;
+            match s.get(i) {
+                Some(b'n') => o.push(b'\n'),
+                Some(b't') => o.push(b'\t'),
+                Some(b'r') => o.push(b'\r'),
+                Some(&c) => o.push(c),
+                None => {}
+            }
+        } else {
+            o.push(s[i]);
+        }
+        i += 1;
+    }
+    o
+}
+
+/// The JSON encoders' three modes, one flag per byte the shell forms spell differently.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct JsonEscapes {
+    /// 0x08 and 0x0c as the short `\b`, `\f` rather than `\u0008`, `\u000c`.
+    pub short_controls: bool,
+    /// 0x0d as the short `\r` rather than `\u000d`.
+    pub short_carriage: bool,
+}
+
+/// `JSON.stringify`: 0x08 and 0x0c as `\b` and `\f`, 0x0d as `\r`.
+pub const JSON_STRINGIFY: JsonEscapes = JsonEscapes {
+    short_controls: true,
+    short_carriage: true,
+};
+
+/// record.awk's jesc: 0x08 and 0x0c as `\u0008` and `\u000c`, 0x0d as `\r`.
+pub const RECORD_AWK: JsonEscapes = JsonEscapes {
+    short_controls: false,
+    short_carriage: true,
+};
+
+/// A JSON string body without its quotes, in one of the shell encoders' modes.
+pub fn jesc_body(s: &[u8], e: JsonEscapes) -> Vec<u8> {
+    let mut o = Vec::with_capacity(s.len());
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\r' => {
+                if e.short_carriage {
+                    o.extend_from_slice(b"\\r");
+                } else {
+                    o.extend_from_slice(b"\\u000d");
+                }
+            }
+            8 if e.short_controls => o.extend_from_slice(b"\\b"),
+            12 if e.short_controls => o.extend_from_slice(b"\\f"),
+            c if (1..32).contains(&c) => o.extend_from_slice(format!("\\u{c:04x}").as_bytes()),
+            c => o.push(c),
+        }
+    }
+    o
+}
 
 /// The parts joined with no separator.
 pub fn q_join(parts: &[&[u8]]) -> Vec<u8> {
@@ -24,7 +132,7 @@ pub fn is_blank(b: &[u8]) -> bool {
 /// `\u0008` and `\u000c`; that byte is the store record view's, named at
 /// `storage::text::RECORD_AWK` and kept, never merged silently.
 pub fn jesc(s: &[u8]) -> Vec<u8> {
-    ctx_storage::text::jesc_body(s, ctx_storage::text::JSON_STRINGIFY)
+    jesc_body(s, JSON_STRINGIFY)
 }
 
 pub fn jstr(s: &[u8]) -> Vec<u8> {

@@ -11,6 +11,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctx-core"
+version = "0.94.0"
+
+[[package]]
 name = "ctx-engine"
 version = "0.94.0"
 dependencies = [
@@ -23,6 +27,7 @@ dependencies = [
 name = "ctx-record"
 version = "0.94.0"
 dependencies = [
+ "ctx-core",
  "ctx-storage",
 ]
 
