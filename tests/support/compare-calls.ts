@@ -54,8 +54,17 @@ const sha1 = (b: string | Buffer): string => createHash('sha1').update(b).digest
 // tokenized form, the archive pins and checksums a test builds, the loopback port a test's server
 // binds, and the generated law layer's source checksum). A mask replaces a span on both sides and
 // counts what it hid; a nested test runner's timings and a race's interchangeable call are
-// normalised in the pairing instead. A mask beyond the named list is a finding with the case that
-// needed it, never a silent addition here.
+// normalised in the pairing instead. The masks that reach past their target are narrowed to their
+// carriers (finding AMENDED_AFTER_THE_GROUND_PASS): the generated id mask to the store id and the
+// docs id; the 40 hex mask to a git hash carrier (a bare hash line, commit, at, cached, pin,
+// --since, a git URL's #, a moved-to, and a git index line), never a plain 40 hex in prose; the
+// 64 hex mask to the archive pin's own words (pin=, pin, #sha256=, up to date at, the pin moved
+// to, updated to, the source pins, the download is, SHA256SUMS says, was), never a field named
+// fingerprint, an if-match, a doc content hash, a graph hash, or a checksum line; the ten digit
+// mask to the epoch of a clock-named slug with its occurrence chain, to an epoch field without
+// one, and to the product's verb.<pid>.<epoch> scratch stamp; and a digits-only stored file is a
+// pid slot only when its name says pid. A mask beyond the named list is a finding with the case
+// that needed it, never a silent addition here.
 interface Side {
   roots: readonly string[];
   today: string;
@@ -94,6 +103,51 @@ const pattern = (re: RegExp, to: string | ((match: string) => string)): ((text: 
   const spans = text.match(re)?.length ?? 0;
   return { text: spans === 0 ? text : text.replace(re, to as string), spans };
 };
+
+// a hash mask over the carrier words that introduce a git hash or an archive pin: the value is
+// hidden only where one of them stands right before it, so a plain 40 or 64 hex value in prose, a
+// fingerprint, a doc content hash, or a checksum line stays compared
+const atCarrier = (re: RegExp, carriers: readonly RegExp[], to: string): ((text: string) => { text: string; spans: number }) => (text) => {
+  let spans = 0;
+  const out = text.replace(re, (match: string, offset: number) => {
+    const before = text.slice(Math.max(0, offset - 32), offset);
+    if (!carriers.some((carrier) => carrier.test(before))) return match;
+    spans += 1;
+    return to;
+  });
+  return { text: out, spans };
+};
+
+// the words a test's own git setup and the product's git reads put before a git hash: a bare
+// hash at the start of a line (git rev-parse), commit, at, cached, pin= and pin, --since, a git
+// URL's #, the pin lines' moved-to/was/pinned-to, a JSON commit field, and a git index line's mode
+const GIT_HASH_CARRIERS: readonly RegExp[] = [
+  /(?:^|\n)$/,
+  /\bcommit $/,
+  /\bat $/,
+  /\bcached: $/,
+  /\bpins?[= ]$/,
+  /--since=$/,
+  /\bsince $/,
+  /\.git#$/,
+  /ref=$/,
+  /\b(?:was|pinned to|moved to|updated to) $/,
+  /\bup to date at $/,
+  /"commit"\s*:\s*"?$/,
+  /\b[0-7]{6} $/,
+];
+
+// the words the archive pin is printed under: the configuration's pin=, the install record's
+// pin line, a source's #sha256=, and the product's and the installer's own pin lines
+const ARCHIVE_PIN_CARRIERS: readonly RegExp[] = [
+  /\bpins?[= ]$/,
+  /#sha256=$/,
+  /\bup to date at $/,
+  /\b(?:moved to|updated to|was) $/,
+  /\bthe source pins $/,
+  /\bthe download is $/,
+  /SHA256SUMS says $/,
+];
 
 // POSIX cksum's CRC, the same table the engine's cksum_of folds: the installer's record line
 // carries '<crc>:<size>' of the bytes it placed, and a payload line's pair is one more way to
@@ -163,11 +217,13 @@ const MASKS: readonly Mask[] = [
   {
     name: 'store-and-docs-generated-ids',
     apply: (text, side) => {
-      // only the minted token is hidden, so the slug, the block's kind, and the date it was minted
-      // under stay compared: a store id is <date>-<5>, a docs id is <slug>-<kind>-<5>; masking
-      // only the run's own date keeps a fixture's fixed id, which is compared, out of the mask
+      // only the minted token is hidden, so the date it was minted under stays compared: a store
+      // id is <date>-<5> and the token is the whole of what follows the date, so a dated slug
+      // (event, start, build) and its word stay compared; a docs id is <slug>-<kind>-<5>, its
+      // kind marker <kind>- the carrier. Masking only the run's own date keeps a fixture's fixed
+      // id, which is compared, out of the mask
       const date = side.today.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const store = pattern(new RegExp(`(?<=${date}-)[a-z0-9]{5}\\b`, 'g'), '<id>')(text);
+      const store = pattern(new RegExp(`(?<=\\b${date}-)[a-z0-9]{5}(?![a-z0-9_-])`, 'g'), '<id>')(text);
       const docs = pattern(/(?<=-[ropc]-)[a-z0-9]{5}\b/g, '<id>')(store.text);
       return { text: docs.text, spans: store.spans + docs.spans };
     },
@@ -187,26 +243,44 @@ const MASKS: readonly Mask[] = [
       // an entry slug is <date>-event-<epoch>, and a second entry minted in the same second
       // carries an occurrence suffix whose chain the storage layer can extend (<epoch>-1, -2,
       // -1-1, ...); the whole chain is the same clock value's and is hidden with it, so two runs
-      // whose calls straddle a second boundary compare
-      const epoch = pattern(/\b1[6-9]\d{8}(?:-\d+)*\b/g, '<epoch>')(date.text);
+      // whose calls straddle a second boundary compare. Elsewhere the epoch is hidden only where
+      // the product names it: an epoch field (epoch=, epoch: , "epoch":) takes the bare number
+      // with no chain, and the run's verb.<pid>.<epoch> scratch stamp its own. A ten digit value
+      // in prose, in a file size, or under any other word stays compared
+      let spans = 0;
+      const epoch = date.text.replace(/\b1[6-9]\d{8}(?:-\d+)*\b/g, (match: string, offset: number) => {
+        const before = date.text.slice(Math.max(0, offset - 24), offset);
+        if (/-event-$/.test(before)) {
+          spans += 1;
+          return '<epoch>';
+        }
+        if (/(?:^|[^a-z0-9])(?:epoch=|epoch:\s*|"epoch"\s*:\s*"?)$/.test(before) || /verb\.\d+\.$/.test(before)) {
+          if (match.includes('-')) return match;
+          spans += 1;
+          return '<epoch>';
+        }
+        return match;
+      });
       // a stamp the product writes carries the local time of the same moment (a migrate
       // resume line's <date>T HH:MM:SS), which is a clock value like the date
-      const time = pattern(/(?<![\d:])\d{2}:\d{2}:\d{2}\b/g, '<time>')(epoch.text);
-      return { text: time.text, spans: date.spans + epoch.spans + time.spans };
+      const time = pattern(/(?<![\d:])\d{2}:\d{2}:\d{2}\b/g, '<time>')(epoch);
+      return { text: time.text, spans: date.spans + spans + time.spans };
     },
   },
   {
     name: 'the-process-id-in-scratch-locks-undo-and-backup-stamps',
     apply: (text, side) => {
       let spans = 0;
-      // a text that is nothing but one of the run's pids is a pid slot (a lock's content, a log
-      // line): there is no other byte for a mask to compare, and the check is exact
-      if (/^\d+$/.test(text) && side.pidSet.has(text)) return { text: '<pid>', spans: 1 };
+      // a pid is hidden where its name or its shape says pid: a file named pid is the content
+      // rule's, a bare pid argument is the entry's, and the shapes below are the product's own.
+      // A bare number in a stored file that happens to equal a run pid is a stored value, never
+      // a pid slot, so it stays compared (a note reading 12345 is not a lock's content)
       let out = text;
       // the scratch names are the product's own shapes: verb.<pid>.<epoch>, pkg-install.<pid>.*,
       // pkg-uninstall.<pid>.*. The pid after verb. can be a child the log never saw (a docs
-      // binary's own helper), so those shapes hide any digit run; the epoch after it is already
-      // the date mask's. A set check would miss the grandchild and split two runs' calls
+      // binary's own helper), so those shapes hide any digit run; the epoch after it is the date
+      // mask's own verb.<pid>.<epoch> carrier. A set check would miss the grandchild and split
+      // two runs' calls
       const scratch = pattern(/(?<=(?:verb|pkg-install|pkg-uninstall)\.)\d+(?=\.)/g, '<pid>')(out);
       out = scratch.text;
       spans += scratch.spans;
@@ -248,8 +322,10 @@ const MASKS: readonly Mask[] = [
     apply: (text) => pattern(/"(?:mtime|mtime_ns|modified)"\s*:\s*(?:\d+(?:\.\d+)?|<epoch>(?:\.\d+)?)/g, '"mtime":<time>')(text),
   },
   {
+    // a test's own git setup writes commits and blobs whose hashes move between runs; the value
+    // is hidden at a git hash carrier only, never a plain 40 hex in prose or a stored content hash
     name: 'git-hashes-a-tests-own-setup-makes',
-    apply: (text) => pattern(/\b[0-9a-f]{40}\b/g, '<git-hash>')(text),
+    apply: atCarrier(/\b[0-9a-f]{40}\b/g, GIT_HASH_CARRIERS, '<git-hash>'),
   },
   {
     // a test's own package server binds an ephemeral loopback port (tests/packages/sources*);
@@ -261,9 +337,11 @@ const MASKS: readonly Mask[] = [
   {
     // an extension archive a test rebuilds embeds its files' per-run times, so its sha256 pin
     // differs although the tree is the same; the pin stands on a state file's line, a config
-    // line's pin=, a source URL's #sha256=, and in the product's own update and mismatch lines
+    // line's pin=, a source URL's #sha256=, and in the product's own update and mismatch lines.
+    // Only those carriers hide it: a field named fingerprint, an if-match, a doc content hash,
+    // the code graph's per-file hash, and a Cargo.lock checksum stay compared
     name: 'the-archive-pin-a-test-rebuilds',
-    apply: (text) => pattern(/(?<![0-9a-f])[0-9a-f]{64}\b/g, '<pin>')(text),
+    apply: atCarrier(/(?<![0-9a-f])[0-9a-f]{64}\b/g, ARCHIVE_PIN_CARRIERS, '<pin>'),
   },
   {
     // the same rebuilt archive's compressed length moves by a few bytes with its header's time,
@@ -600,21 +678,22 @@ function readRun(dir: string): Run {
 // the masked hash of a stored file's bytes, or the raw hash when the run kept no blob of it: a
 // file over the 8 MiB limit, or a log written before that limit was raised, reads as `r:<hash>`
 function maskedContent(side: Side, hash: string, digitsArePids = false): string {
-  const known = side.content.get(hash);
+  // the cache keeps the two treatments apart: the same bytes in a pid file and in a stored file
+  // are a pid slot in one and a stored value in the other
+  const cacheKey = `${digitsArePids ? 'p' : 'c'}:${hash}`;
+  const known = side.content.get(cacheKey);
   if (known !== undefined && !digitsArePids) return known;
   const blob = join(side.blobs, hash);
   let value = `r:${hash}`;
   if (existsSync(blob)) {
     const raw = readFileSync(blob).toString('latin1');
     // a lock's pid file holds nothing but its holder's pid, and a test's capture file holds the
-    // pid of the child it started: where the whole content is digits there is no other byte to
-    // compare, so a digits-only content is a pid slot
-    const bare = raw.replace(/\n+$/, '');
-    const pidSlot = digitsArePids || /^\d+$/.test(bare);
-    const text = pidSlot ? raw.replace(/\d+/g, '<pid>') : maskText(raw, side, CONTENT_MASKS);
+    // pid of the child it started: the name alone says pid, so a stored file whose bytes happen
+    // to be digits (a fixture's note, a counter) stays compared
+    const text = digitsArePids ? raw.replace(/\d+/g, '<pid>') : maskText(raw, side, CONTENT_MASKS);
     value = `c:${sha1(maskNames(text, side.names).text)}`;
   }
-  side.content.set(hash, value);
+  side.content.set(cacheKey, value);
   return value;
 }
 
@@ -664,10 +743,11 @@ const stageBackup = (p: string): boolean => stagePath(p) && p.split('/').pop() =
 // The rewrite's body is whichever writer won, so delta hides it for that fixture alone and the
 // mask table counts it; an addition, a removal, the path, and the mode still compare
 const raceBody = (call: Call, p: string): boolean => fixtureKey(call.fixture) === 'data-cond-race-posix' && /^\.contexture\/notes\/r\d+$/.test(p);
-// a file whose content a test wrote from a child's pid (cap.pid, pids): digits, not product bytes
+// a file whose name says it holds a process id (a lock's pid, a capture's .pid): its digits are
+// the pid slot, never a stored value; a file named anything else is compared by its bytes
 const pidFile = (p: string): boolean => {
   const name = p.split('/').pop() ?? '';
-  return name === 'pids' || name.endsWith('.pid') || name.endsWith('.pids');
+  return name === 'pid' || name === 'pids' || name.endsWith('.pid') || name.endsWith('.pids');
 };
 // a test runner started inside the suite's own sandbox (tests/harness runs vitest again): it is
 // found by its executable or by the vitest module its arguments name
