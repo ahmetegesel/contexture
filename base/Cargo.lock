@@ -18,6 +18,8 @@ version = "0.94.0"
 name = "ctx-engine"
 version = "0.94.0"
 dependencies = [
+ "ctx-core",
+ "ctx-loop",
  "ctx-record",
  "ctx-storage",
  "windows-sys",

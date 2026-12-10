@@ -117,6 +117,29 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('STATUS: TODO');
   });
 
+  it('K2 [the-engine-r18]: a TERM on a task verb holding the turn exits 143, removes the lock it held, and lands nothing', async () => {
+    const sb = fresh(sb0);
+    const go = join(sb, '.contexture/tmp/resolver.go');
+    const lock = lockPath(sb, unitLock('w-unit'));
+    const before = scratch(sb);
+    // the resolver holds the first read, so the verb stands with its turn taken
+    const writer = launch(CTX, ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, env: holdResolver(sb, 'store.get', go) });
+    expect(await waitFor(() => existsSync(join(lock, 'pid')) && /^\d+$/.test(readFileSync(join(lock, 'pid'), 'utf8').trim()), CEILING_MS)).toBe(true);
+    writer.signal('SIGTERM');
+    const r = await writer.result;
+    expect(r.code).toBe(143);
+    // the handler removed the turn it held; the resolver child still waits on its file, so the
+    // group is stopped too and no process is left behind
+    expect(await waitFor(() => !existsSync(lock), CEILING_MS)).toBe(true);
+    try {
+      process.kill(-writer.child.pid!, 'SIGKILL');
+    } catch {
+      // the child already ended
+    }
+    expect(added(sb, before)).toEqual([]);
+    expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('STATUS: TODO');
+  });
+
   it('the scratch filter sees a planted file and reads it as added', async () => {
     const sb = fresh(sb0);
     const before = scratch(sb);

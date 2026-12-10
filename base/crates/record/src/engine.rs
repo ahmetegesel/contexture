@@ -18,14 +18,6 @@ const NEEDS_UNIT: &[&[u8]] = &[
     b"session.objective",
     b"session.close",
     b"session.reopen",
-    b"task.add",
-    b"task.update",
-    b"task.start",
-    b"task.complete",
-    b"task.reopen",
-    b"task.drop",
-    b"task.get",
-    b"task.list",
     b"entry.record",
     b"entry.get",
     b"entry.closure",
@@ -922,10 +914,9 @@ impl Engine {
             b"session.create" | b"session.active" | b"session.load" | b"session.board"
             | b"session.audit" | b"session.stamp" | b"session.objective" | b"session.close"
             | b"session.reopen" | b"session.units" | b"entry.record" => Some(1),
-            b"task.add" | b"task.update" | b"task.start" | b"task.complete" | b"task.reopen"
-            | b"task.drop" | b"task.get" | b"task.list" | b"entry.get" | b"entry.closure"
-            | b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get"
-            | b"finding.list" | b"lane.record" | b"lane.write_report" => Some(2),
+            b"entry.get" | b"entry.closure" | b"finding.add" | b"finding.update"
+            | b"finding.drop" | b"finding.get" | b"finding.list" | b"lane.record"
+            | b"lane.write_report" => Some(2),
             b"finding.supersede" | b"lane.create" | b"lane.get" => Some(3),
             b"session.refs" => Some(99),
             _ => None,
@@ -939,8 +930,6 @@ impl Engine {
             return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"missing the unit"));
         }
         let required: Option<&'static [u8]> = match f.as_slice() {
-            b"task.add" | b"task.update" | b"task.start" | b"task.complete" | b"task.reopen"
-            | b"task.drop" | b"task.get" | b"task.list" => Some(b"missing the task slug"),
             b"entry.get" | b"entry.closure" => Some(b"missing the entry slug"),
             b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get"
             | b"finding.list" => Some(b"missing the finding NAME"),
@@ -977,14 +966,6 @@ impl Engine {
             b"session.close" => self.f_session_close(),
             b"session.reopen" => self.f_session_reopen(),
             b"session.units" => self.f_session_units(),
-            b"task.add" => self.f_task_add(),
-            b"task.update" => self.f_task_update(),
-            b"task.start" => self.f_task_start(),
-            b"task.complete" => self.f_task_complete(),
-            b"task.reopen" => self.f_task_reopen(),
-            b"task.drop" => self.f_task_drop(),
-            b"task.list" => self.f_task_list(),
-            b"task.get" => self.f_task_get(),
             b"entry.record" => self.f_entry_record(),
             b"entry.get" => self.f_entry_get(),
             b"entry.list" => self.f_entry_list(),

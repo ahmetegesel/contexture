@@ -4,7 +4,8 @@
 //! the landed plan. Nothing here prints, chooses an exit code, or tells a hook it did not land.
 
 use ctx_core::contract::{
-    ident_valid, Answer, Data, Decision, Function, HookOutcome, Landed, Landing, Notice, Refusal,
+    ident_valid, AddressOutcome, Answer, Ask, Data, Decision, Function, HookOutcome, Lacked,
+    Landed, Landing, Notice, Refusal,
 };
 use ctx_core::job::{Job, Mode};
 
@@ -12,6 +13,23 @@ use crate::fetch::{self, FetchError};
 use crate::store::{Fail, Store};
 use crate::turn::Turn;
 use crate::{hooks, land};
+
+/// How a caller treats the addresses a decision asks about. The command line owns the check
+/// (today's app walked every target); a module's own data door lands a caller-supplied address
+/// as today, with no target check (the unit module's data contract keeps that rule at the verbs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Addresses {
+    Checked,
+    Given,
+}
+
+/// Whether a run tells the plan's hooks after the landing. The command line does; a module's own
+/// data door never did, so it keeps telling none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Telling {
+    Hooks,
+    None,
+}
 
 /// A shape this build does not carry out yet: the upkeep call, or a write the store contract
 /// names but no family here uses.
@@ -39,16 +57,37 @@ pub enum Outcome {
 }
 
 /// The loop for one caller: the store it answers through, the who handed in as the turn's
-/// holder, and the drawer's ctx the address walk and the hooks start.
+/// holder, the drawer's ctx the address walk and the hooks start, and the two rules a caller
+/// that is not the command line keeps as today.
 pub struct Loop {
     store: Store,
     who: u32,
     bin: Vec<u8>,
+    addresses: Addresses,
+    telling: Telling,
 }
 
 impl Loop {
     pub fn new(store: Store, who: u32, bin: Vec<u8>) -> Loop {
-        Loop { store, who, bin }
+        Loop {
+            store,
+            who,
+            bin,
+            addresses: Addresses::Checked,
+            telling: Telling::Hooks,
+        }
+    }
+
+    /// The loop a module's own data door runs: a caller-supplied address lands unchecked and no
+    /// hook is told, as the data program answered before the loop existed.
+    pub fn door(store: Store, who: u32) -> Loop {
+        Loop {
+            store,
+            who,
+            bin: Vec::new(),
+            addresses: Addresses::Given,
+            telling: Telling::None,
+        }
     }
 
     /// Carry one job out: decide, fetch, take the turn, land, give it back, tell the hooks,
@@ -69,11 +108,24 @@ impl Loop {
         let plan = loop {
             match job.decide(&data) {
                 Decision::Refused(r) => return Outcome::Refused(r),
-                Decision::Lacked(lack) => match fetch::answer(&self.store, &self.bin, &lack) {
-                    Ok(ask) => data.add(ask),
-                    Err(FetchError::Storage(f)) => return Outcome::FetchFailed(f),
-                    Err(FetchError::Unsupported(u)) => return Outcome::Unsupported(u),
-                },
+                Decision::Lacked(lack) => {
+                    let answered = if self.addresses == Addresses::Given {
+                        match &lack {
+                            Lacked::Address { address } => Ok(Ask::Address {
+                                address: address.clone(),
+                                outcome: AddressOutcome::Seen,
+                            }),
+                            _ => fetch::answer(&self.store, &self.bin, &lack),
+                        }
+                    } else {
+                        fetch::answer(&self.store, &self.bin, &lack)
+                    };
+                    match answered {
+                        Ok(ask) => data.add(ask),
+                        Err(FetchError::Storage(f)) => return Outcome::FetchFailed(f),
+                        Err(FetchError::Unsupported(u)) => return Outcome::Unsupported(u),
+                    }
+                }
                 Decision::Planned(plan) => break plan,
             }
         };
@@ -95,7 +147,7 @@ impl Loop {
         };
         let all = matches!(landed, Landed::All);
         drop(turns);
-        let hooks: Vec<HookOutcome> = if all {
+        let hooks: Vec<HookOutcome> = if all && self.telling == Telling::Hooks {
             hooks::tell(&self.bin, &self.store.root, &plan.hooks)
         } else {
             Vec::new()

@@ -1,5 +1,8 @@
+import { mkdirSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
+import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { hookFile, writeModule } from '../support/modules';
 import { fresh } from '../support/snapshot';
 import { unit } from '../support/unit';
@@ -192,6 +195,50 @@ describe.concurrent('the hook points around the unit verbs', () => {
       expect((await unit(sb, ...args)).code).toBe(0);
       expect(marker(sb)[0]).toBe(ctxLine('az-task', 'task-landing', { act, slugs: 'fix-1' }));
     }
+  });
+
+  it('HK-S6 [modules-r5, the-engine-r13]: a block hook at task-landing ends each landing verb rc 1 with its answer printed, and the write stands', async () => {
+    const block = { hooks: [hookFile('task-landing', 'hooks/10-stop.sh', 'echo BLOCK >> marker.log\nexit 3', true)] };
+    const acts: [string, string[], string][] = [
+      ['add', ['task', 'add', 'zz-unit', 'hk-block-add', '--objective=blocked add'], 'task added: hk-block-add (TODO)'],
+      ['start', ['task', 'start', 'zz-unit', 'fix-1'], 'task started: fix-1 (IN_PROGRESS)'],
+      ['complete', ['task', 'complete', 'zz-unit', 'fix-1', '--evidence=blocked complete'], 'task completed: fix-1 (DONE)'],
+      ['reopen', ['task', 'reopen', 'zz-unit', 'fix-1'], 'task reopened: fix-1 (TODO)'],
+      ['drop', ['task', 'drop', 'zz-unit', 'fix-1', '--reason=blocked drop'], 'task dropped: fix-1'],
+    ];
+    for (const [act, args, line] of acts) {
+      const sb = copy(tasked);
+      // reopen moves from IN_PROGRESS or DONE, so the task takes the start first, unhooked
+      if (act === 'reopen') expect((await unit(sb, 'task', 'start', 'zz-unit', 'fix-1')).code).toBe(0);
+      writeModule(sb, 'modules', 'zz-block-task', block);
+      clearMarker(sb);
+      const r = await unit(sb, ...args);
+      expect([r.code, r.stdout], act).toEqual([1, expect.stringContaining(line)]);
+      expect(marker(sb)).toContain('BLOCK');
+      expect(r.stderr).toContain('hook blocked the point at task-landing');
+      expect(r.stderr).toContain('ERROR: task-landing point failed (block hook)');
+      // the record already landed: the write stands after the blocked hook
+      if (act === 'drop') {
+        expect((await unit(sb, 'task', 'list', 'zz-unit', '--status=all')).stdout, act).not.toContain('fix-1');
+        expect((await unit(sb, 'board', 'zz-unit')).stdout, act).toContain('backlog/fix-1: DROPPED (blocked drop)');
+      } else {
+        expect((await unit(sb, 'task', 'show', 'zz-unit', args[3])).code, act).toBe(0);
+      }
+    }
+  });
+
+  it('HK-S6 [the-engine-r13]: a blocked task-landing hook drops the notice the landing would relay', async () => {
+    const sb = copy(tasked);
+    writeModule(sb, 'modules', 'zz-block-task', { hooks: [hookFile('task-landing', 'hooks/10-stop.sh', 'exit 3', true)] });
+    // the unit read from the deprecated root would relay its warning after the answer, and a
+    // blocked hook keeps today's rule: the ERROR line, rc 1, and the notice not relayed
+    mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });
+    renameSync(join(sb, RECORD_ROOT, 'zz-unit'), join(sb, FALLBACK_ROOT, 'zz-unit'));
+    const r = await unit(sb, 'task', 'start', 'zz-unit', 'fix-1');
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain('task started: fix-1 (IN_PROGRESS)');
+    expect(r.stderr).toContain('ERROR: task-landing point failed (block hook)');
+    expect(r.stderr).not.toContain('WARNING: the record was read from its deprecated root');
   });
 
   it('HK-S6 [modules-r5, the-engine-r2]: the retired next refuses rc 1 naming list, and fires no hook', async () => {

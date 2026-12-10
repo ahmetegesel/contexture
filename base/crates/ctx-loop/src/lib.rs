@@ -5,6 +5,7 @@
 //! no exit code.
 
 pub mod address;
+pub mod clean;
 pub mod fetch;
 pub mod hooks;
 pub mod land;

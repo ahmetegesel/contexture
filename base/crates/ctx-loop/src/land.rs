@@ -54,8 +54,10 @@ pub fn encode(writes: &[&Write]) -> Result<Vec<u8>, Unsupported> {
     Ok(batch)
 }
 
-/// The storage's refusal as the verb's function refusal: the driver's line without its own code,
-/// under the verb's function label and the storage write class.
+/// The storage's refusal as the verb's function refusal: the driver's line exactly as today's
+/// `store_fail` printed it, its own trailing code included, under the verb's function label; the
+/// refusal's own code stays the storage write class, and the app settles the exit class from the
+/// driver's code in the message.
 fn refusal(f: Function, fail: &Fail) -> Refusal {
     let prefix = b"store.batch: error: ";
     let mut msg: Vec<u8> = Vec::new();
@@ -73,14 +75,7 @@ fn refusal(f: Function, fail: &Fail) -> Refusal {
         }
     }
     if msg.is_empty() {
-        msg = b"the storage layer batch failed".to_vec();
-    }
-    if msg.ends_with(b")") {
-        if let Some(open) = msg.iter().rposition(|&c| c == b'(') {
-            if open > 1 && msg[open - 1] == b' ' && msg[open + 1..].starts_with(b"ERR_") {
-                msg.truncate(open - 1);
-            }
-        }
+        msg = b"the storage layer batch failed (ERR_STORAGE_WRITE)".to_vec();
     }
     Refusal::new(Label::Function(f), ERR_STORAGE_WRITE, &msg)
 }

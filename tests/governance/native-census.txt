@@ -246,6 +246,7 @@ write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed, a fail
 write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed, a failed holder write or a dead holder's folder	remove_tree(&lock);
 write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed, a failed holder write or a dead holder's folder	remove_tree(&lock);
 write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed when the turn ends	remove_tree(&self.dir);
+write	lock	base/crates/ctx-loop/src/clean.rs	the held turn's unit lock removed by the signal handler an app arms	remove_tree(&path);
 literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, the unit's name, and the pid file inside	let dir = q(&[&tmp, b"/locks/unit"]);
 literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, the unit's name, and the pid file inside	let lock = q(&[&dir, b"/", unit, b".lock"]);
 write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::write(ctx_storage::sys::path_of(&q_join(&[&	let _ = std::fs::remove_file(path_of(&run_file));

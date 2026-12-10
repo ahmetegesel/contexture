@@ -71,8 +71,17 @@ where
     let mut vals = match get_many(&refs) {
         Ok(v) => v,
         Err(_) => {
+            // today's one get per key fallback: the state first, and a missing unit answered
+            // before its parts are read, so an unreadable part never hides "unit not found"
+            let state = get(&keys[0]).map_err(FetchError::Storage)?;
             let mut out = Vec::with_capacity(keys.len());
-            for k in &keys {
+            let present = state.is_some();
+            out.push(state);
+            for k in &keys[1..] {
+                if !present {
+                    out.push(None);
+                    continue;
+                }
                 out.push(get(k).map_err(FetchError::Storage)?);
             }
             out

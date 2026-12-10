@@ -104,14 +104,24 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         _ => return malformed(&path),
     }
     let (func, cargs): (&[u8], Vec<Vec<u8>>) = match kind {
-        b"task" => (b"task.get", vec![id.clone()]),
         b"entry" => (b"entry.get", vec![id.clone()]),
         b"finding" => (b"finding.get", vec![id.clone()]),
         b"lane" => (b"lane.get", vec![lane.clone(), art.clone()]),
         b"claim" => (b"lane.get", vec![lane.clone(), art.clone()]),
         _ => (b"lane.get", vec![lane.clone(), b"journal".to_vec()]),
     };
-    let a = wire::call(root, func, &unit, &cargs, HashMap::new());
+    let a = if kind == b"task" {
+        // the moved family answers from the shared loop, as the task verbs do
+        super::task::call(
+            inputs,
+            &ctx_core::job::Job::Show(ctx_core::job::Show {
+                unit: unit.clone(),
+                slug: id.clone(),
+            }),
+        )
+    } else {
+        wire::call(root, func, &unit, &cargs, HashMap::new())
+    };
     if a.rc == 1 && wire::err_has(&a, b"ERR_ENTITY_NOT_FOUND") {
         return absent(&path);
     }

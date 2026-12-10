@@ -38,5 +38,6 @@ pub mod root;
 pub mod run;
 pub mod run_filters;
 pub mod search;
+pub mod signals;
 pub mod store_verbs;
 pub mod unit_verbs;

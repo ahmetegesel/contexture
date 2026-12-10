@@ -15,7 +15,7 @@ pub mod search;
 pub mod sessions;
 pub mod store;
 pub mod sweep;
-pub mod tasks;
+pub mod tasks_door;
 pub mod transfer;
 pub mod views;
 
@@ -58,7 +58,6 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         }
     };
     let root = store.root.clone();
-    let work = Work::new(&root);
     let unit = a.get(1).cloned().unwrap_or_default();
     let cargs = a.get(2..).unwrap_or_default().to_vec();
     let doc = cmd == b"lane.create" || cmd == b"lane.write_report";
@@ -94,6 +93,30 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             );
         }
     }
+    if tasks_door::is_task(&cmd) {
+        // the eight task functions answer from the pure core and the shared loop; the door lands
+        // a caller-supplied address unchecked and tells no hook, as this program did before
+        return match tasks_door::task_call(store, &cmd, &unit, &cargs, &payload) {
+            Ok(a) => {
+                let mut ans = a.out;
+                ans.push(b'\n');
+                let mut out = std::io::stdout();
+                let _ = out.write_all(&ans);
+                let _ = out.flush();
+                if a.warning {
+                    let _ = std::io::stderr().write_all(
+                        b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n",
+                    );
+                }
+                0
+            }
+            Err(f) => {
+                let _ = std::io::stderr().write_all(&f.stderr);
+                f.rc
+            }
+        };
+    }
+    let work = Work::new(&root);
     let doc_size = docbytes.len();
     let mut e = Engine {
         fn_name: cmd.clone(),

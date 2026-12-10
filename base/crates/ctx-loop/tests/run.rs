@@ -145,7 +145,7 @@ fn a_refused_landing_tells_no_hook() {
     match out {
         Outcome::LandingRefused { refusal, landing } => {
             assert_eq!(refusal.code.as_bytes(), b"ERR_STORAGE_WRITE");
-            assert_eq!(refusal.reason, b"the batch refused");
+            assert_eq!(refusal.reason, b"the batch refused (ERR_STORAGE_WRITE)");
             assert!(landing.hooks.is_empty());
         }
         other => panic!("expected the refused landing, got {other:?}"),

@@ -55,6 +55,7 @@ impl Turn {
                     remove_tree(&lock);
                     return Err(Fail { rc: 2, stderr: b"unit: error: cannot write the unit lock holder pid (ERR_STORAGE_WRITE)\n".to_vec() });
                 }
+                crate::clean::hold(&lock);
                 return Ok(Turn {
                     dir: lock,
                     unit: unit.to_vec(),
@@ -97,6 +98,7 @@ impl Turn {
 impl Drop for Turn {
     fn drop(&mut self) {
         remove_tree(&self.dir);
+        crate::clean::release(&self.dir);
     }
 }
 

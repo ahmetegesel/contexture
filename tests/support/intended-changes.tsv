@@ -14,4 +14,5 @@
 #   5 task      the task slug of unit core-separation that intends it
 #
 # The list starts empty: at the instrument's own commit nothing is intended to differ.
-
+hooks/around-verbs.test.ts :: hooks-seed-task-posix :: *	call	*	the new task-landing block cases (each landing verb's ERROR line and standing write, and the notice dropped) are calls the before side has no case for	trial-the-task-verbs-through-core-loop-and-app
+unit-verbs/storage-faults.test.ts :: faults-posix :: *	call	*	the new signal case holds a task verb's turn, takes the TERM, and reads the lock gone, a call the before side has no case for	trial-the-task-verbs-through-core-loop-and-app

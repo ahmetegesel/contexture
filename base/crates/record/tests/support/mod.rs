@@ -248,10 +248,21 @@ pub fn call(
     for (k, v) in payload {
         p.insert(k.as_bytes().to_vec(), v.as_bytes().to_vec());
     }
+    let args: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+    if ctx_record::tasks_door::is_task(fn_name.as_bytes()) {
+        return ctx_record::tasks_door::task_call(
+            Store::open(&bytes(root), b"unit"),
+            fn_name.as_bytes(),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
     let mut e = Engine {
         fn_name: fn_name.as_bytes().to_vec(),
         unit: unit.as_bytes().to_vec(),
-        args: args.iter().map(|a| a.as_bytes().to_vec()).collect(),
+        args,
         payload: p,
         store: Store::open(&bytes(root), b"unit"),
         work: Work::new(&bytes(root)),
