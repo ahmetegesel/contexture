@@ -23,7 +23,7 @@ fn state_bytes(status: &str) -> Vec<u8> {
 
 const BACKLOG: &str = "@task t1\n  STATUS: TODO\n  OBJECTIVE: \"first\"\n\n@task t2\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"second\"\n\n@task t3\n  STATUS: DONE\n  OBJECTIVE: \"third\"\n";
 
-const JOURNAL: &str = "@anchor A1 2026-12-01\n\n@entry 2026-12-09-t3-completed\n  ANCHOR: A2\n  WHAT: \"backlog/t3: DONE (shipped)\"\n  THREAD: none\n";
+const JOURNAL: &str = "@anchor A1 1999-12-01\n\n@entry 1999-12-09-t3-completed\n  ANCHOR: A2\n  WHAT: \"backlog/t3: DONE (shipped)\"\n  THREAD: none\n";
 
 fn data(status: &str, backlog: &str, journal: &str) -> Data {
     Data::with(vec![
@@ -402,7 +402,7 @@ fn complete_lands_the_task_and_its_receipt_in_one_batch() {
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         evidence: Some(b"ran the suite".to_vec()),
-        date: Some(b"2026-12-10".to_vec()),
+        date: Some(b"1999-12-31".to_vec()),
     };
     let p = planned(Job::Complete(job.clone()).decide(&seeded()));
     assert_eq!(p.writes.len(), 2);
@@ -410,7 +410,7 @@ fn complete_lands_the_task_and_its_receipt_in_one_batch() {
     let journal = put(&p, Part::journal());
     let want = q_join(&[
         JOURNAL.as_bytes(),
-        b"\n@entry 2026-12-10-t1-completed\n  ANCHOR: A2\n  WHAT: \"backlog/t1: DONE (ran the suite)\"\n  THREAD: none\n",
+        b"\n@entry 1999-12-31-t1-completed\n  ANCHOR: A2\n  WHAT: \"backlog/t1: DONE (ran the suite)\"\n  THREAD: none\n",
     ]);
     assert_eq!(
         String::from_utf8_lossy(&journal),
@@ -435,17 +435,17 @@ fn complete_lands_the_task_and_its_receipt_in_one_batch() {
 #[test]
 fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
     let journal = JOURNAL.to_owned()
-        + "\n@entry 2026-12-10-t1-completed\n  ANCHOR: A2\n  WHAT: \"an earlier receipt\"\n";
+        + "\n@entry 1999-12-31-t1-completed\n  ANCHOR: A2\n  WHAT: \"an earlier receipt\"\n";
     let d = data("ACTIVE", BACKLOG, &journal);
     let job = Complete {
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         evidence: Some(b"again".to_vec()),
-        date: Some(b"2026-12-10".to_vec()),
+        date: Some(b"1999-12-31".to_vec()),
     };
     let p = planned(Job::Complete(job).decide(&d));
     assert!(String::from_utf8_lossy(&put(&p, Part::journal()))
-        .contains("@entry 2026-12-10-t1-completed-1\n"));
+        .contains("@entry 1999-12-31-t1-completed-1\n"));
 
     let bad_date = Complete {
         unit: b"u".to_vec(),
@@ -460,7 +460,7 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         evidence: None,
-        date: Some(b"2026-12-10".to_vec()),
+        date: Some(b"1999-12-31".to_vec()),
     };
     let r = refused(Job::Complete(no_evidence).decide(&seeded()));
     assert_eq!(
@@ -472,7 +472,7 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
         unit: b"u".to_vec(),
         slug: b"t3".to_vec(),
         evidence: Some(b"again".to_vec()),
-        date: Some(b"2026-12-10".to_vec()),
+        date: Some(b"1999-12-31".to_vec()),
     };
     let r = refused(Job::Complete(done).decide(&seeded()));
     assert_eq!(
@@ -489,14 +489,14 @@ fn drop_removes_the_task_and_lands_its_receipt() {
         unit: b"u".to_vec(),
         slug: b"t1".to_vec(),
         reason: None,
-        date: Some(b"2026-12-10".to_vec()),
+        date: Some(b"1999-12-31".to_vec()),
     };
     let p = planned(Job::Drop(job.clone()).decide(&seeded()));
     let b = String::from_utf8_lossy(&put(&p, Part::backlog())).to_string();
     assert!(!b.contains("@task t1"), "{b}");
     assert!(b.contains("@task t2"), "{b}");
     assert!(String::from_utf8_lossy(&put(&p, Part::journal()))
-        .contains("@entry 2026-12-10-t1-dropped\n  ANCHOR: A2\n  WHAT: \"backlog/t1: DROPPED (task dropped)\"\n  THREAD: none\n"));
+        .contains("@entry 1999-12-31-t1-dropped\n  ANCHOR: A2\n  WHAT: \"backlog/t1: DROPPED (task dropped)\"\n  THREAD: none\n"));
     let ans = wire(Job::Drop(job).answer(&seeded(), &p, &Landing::all()));
     let s = String::from_utf8_lossy(&ans);
     assert!(
@@ -511,7 +511,7 @@ fn drop_refuses_an_in_progress_task_with_todays_line() {
         unit: b"u".to_vec(),
         slug: b"t2".to_vec(),
         reason: Some(b"not needed".to_vec()),
-        date: Some(b"2026-12-10".to_vec()),
+        date: Some(b"1999-12-31".to_vec()),
     };
     let r = refused(Job::Drop(job).decide(&seeded()));
     assert_eq!(r.code, ERR_INVALID_TRANSITION);

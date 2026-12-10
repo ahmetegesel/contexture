@@ -1,12 +1,10 @@
 //! The canonical data model's legacy golden table: every item's JSON, the board and the lanes,
 //! read from the committed compliance fixture straight through the model, with each record
 //! operation's wrapper rebuilt as the record builds it. The table moved here with the model; the
-//! load answer, whose assembly is the record's load path, stays in the record crate's test.
+//! load answer, whose assembly is the record's load path, stays in the record crate's test. The
+//! fixture's bytes are embedded at compile time, so the core's tests read no file at run time.
 
 #![cfg(test)]
-
-use std::fs;
-use std::path::PathBuf;
 
 use ctx_core::contract::{Answer, Entry, Task, TaskShape, Unit};
 use ctx_core::model::{
@@ -15,39 +13,161 @@ use ctx_core::model::{
 };
 use ctx_core::text::{jstr, jstr_opt, q_join};
 
-fn fixtures() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/compliance")
-}
-
 const U: &str = "legacy-u";
 
-/// Every golden name the folder holds, `session.load` apart: its assembly is the record's load
-/// path and its case stays in the record crate.
+/// The fixture's unit parts, each at its path inside the legacy unit.
+const UNIT_FILES: &[(&str, &[u8])] = &[
+    (
+        "backlog.md",
+        include_bytes!("../../../../tests/fixtures/compliance/units/legacy-u/backlog.md"),
+    ),
+    (
+        "journal.md",
+        include_bytes!("../../../../tests/fixtures/compliance/units/legacy-u/journal.md"),
+    ),
+    (
+        "knowledge.md",
+        include_bytes!("../../../../tests/fixtures/compliance/units/legacy-u/knowledge.md"),
+    ),
+    (
+        "state.md",
+        include_bytes!("../../../../tests/fixtures/compliance/units/legacy-u/state.md"),
+    ),
+    (
+        "lanes/bare-lane/recipe.md",
+        include_bytes!(
+            "../../../../tests/fixtures/compliance/units/legacy-u/lanes/bare-lane/recipe.md"
+        ),
+    ),
+    (
+        "lanes/legacy-lane/journal.md",
+        include_bytes!(
+            "../../../../tests/fixtures/compliance/units/legacy-u/lanes/legacy-lane/journal.md"
+        ),
+    ),
+    (
+        "lanes/legacy-lane/recipe.md",
+        include_bytes!(
+            "../../../../tests/fixtures/compliance/units/legacy-u/lanes/legacy-lane/recipe.md"
+        ),
+    ),
+    (
+        "lanes/legacy-lane/report.md",
+        include_bytes!(
+            "../../../../tests/fixtures/compliance/units/legacy-u/lanes/legacy-lane/report.md"
+        ),
+    ),
+];
+
+/// Every golden name the folder holds, embedded at compile time with the table the governance
+/// census holds against that folder, `session.load` apart: its assembly is the record's load path
+/// and its case stays in the record crate.
+const GOLDENS: &[(&str, &[u8])] = &[
+    (
+        "entry.get.2026-09-10-no-anchor",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/entry.get.2026-09-10-no-anchor.json"),
+    ),
+    (
+        "entry.get.2026-09-20-double-what",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/entry.get.2026-09-20-double-what.json"),
+    ),
+    (
+        "entry.get.2026-09-20-legacy-one",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/entry.get.2026-09-20-legacy-one.json"),
+    ),
+    (
+        "entry.get.2026-09-20-legacy-status",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/entry.get.2026-09-20-legacy-status.json"),
+    ),
+    (
+        "entry.get.2026-09-20-legacy-two",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/entry.get.2026-09-20-legacy-two.json"),
+    ),
+    (
+        "entry.get.2026-09-21-legacy-three",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/entry.get.2026-09-21-legacy-three.json"),
+    ),
+    (
+        "entry.get.2026-09-21-multi-line",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/entry.get.2026-09-21-multi-line.json"),
+    ),
+    (
+        "finding.get.LEGACY_CANON",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/finding.get.LEGACY_CANON.json"),
+    ),
+    (
+        "finding.get.LEGACY_SUCCESSOR",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/finding.get.LEGACY_SUCCESSOR.json"),
+    ),
+    (
+        "finding.get.SUMMARY_FIRST",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/finding.get.SUMMARY_FIRST.json"),
+    ),
+    (
+        "finding.get.legacy-lowercase-name",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/finding.get.legacy-lowercase-name.json"),
+    ),
+    (
+        "lane.get.bare-lane.journal",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/lane.get.bare-lane.journal.json"),
+    ),
+    (
+        "lane.get.bare-lane.recipe",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/lane.get.bare-lane.recipe.json"),
+    ),
+    (
+        "lane.get.bare-lane.report",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/lane.get.bare-lane.report.json"),
+    ),
+    (
+        "lane.get.legacy-lane.journal",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/lane.get.legacy-lane.journal.json"),
+    ),
+    (
+        "lane.get.legacy-lane.recipe",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/lane.get.legacy-lane.recipe.json"),
+    ),
+    (
+        "lane.get.legacy-lane.report",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/lane.get.legacy-lane.report.json"),
+    ),
+    (
+        "session.board",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/session.board.json"),
+    ),
+    (
+        "session.load",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/session.load.json"),
+    ),
+    (
+        "task.get.bare-refs-task",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/task.get.bare-refs-task.json"),
+    ),
+    (
+        "task.get.canon-task",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/task.get.canon-task.json"),
+    ),
+    (
+        "task.get.four-space-blank",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/task.get.four-space-blank.json"),
+    ),
+    (
+        "task.get.statusless-task",
+        include_bytes!("../../../../tests/fixtures/compliance/golden/legacy-u/task.get.statusless-task.json"),
+    ),
+];
+
 fn goldens() -> Vec<(String, Vec<u8>)> {
-    let dir = fixtures().join("golden").join(U);
-    let mut files: Vec<_> = fs::read_dir(&dir)
-        .expect("the legacy golden folder")
-        .map(|e| e.expect("a golden entry").path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .collect();
-    files.sort();
-    files
-        .into_iter()
-        .map(|p| {
-            let name = p.file_name().unwrap().to_string_lossy().to_string();
-            let base = name
-                .strip_suffix(".json")
-                .expect("a json golden")
-                .to_string();
-            (base, fs::read(&p).expect("the golden bytes"))
-        })
+    GOLDENS
+        .iter()
+        .map(|(name, bytes)| ((*name).to_string(), bytes.to_vec()))
         .collect()
 }
 
 fn art(rel: &str, block: Option<BlockKind>) -> Art {
-    match fs::read(fixtures().join("units").join(U).join(rel)) {
-        Ok(bytes) => Art::value(true, &bytes, block),
-        Err(_) => Art::absent(),
+    match UNIT_FILES.iter().find(|(name, _)| *name == rel) {
+        Some((_, bytes)) => Art::value(true, bytes, block),
+        None => Art::absent(),
     }
 }
 
