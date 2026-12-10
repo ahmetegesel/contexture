@@ -6,6 +6,7 @@
 //! document model and the record's text live in the pure core crate and are re-used here.
 
 pub mod audit;
+mod door;
 pub mod engine;
 pub mod entries;
 pub mod findings;
@@ -13,6 +14,7 @@ pub mod lanes;
 pub mod refs;
 pub mod search;
 pub mod sessions;
+pub mod sessions_door;
 pub mod store;
 pub mod sweep;
 pub mod tasks_door;
@@ -27,7 +29,7 @@ use ctx_storage::sys::{env_bytes, os_bytes};
 pub use ctx_core::{model, text};
 
 use crate::engine::Engine;
-use crate::store::{Store, Work};
+use crate::store::{Fail, Store, Work};
 
 /// The data script's entry: one function and its bounded arguments, a payload on stdin, and the
 /// answer on stdout.
@@ -96,25 +98,12 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if tasks_door::is_task(&cmd) {
         // the eight task functions answer from the pure core and the shared loop; the door lands
         // a caller-supplied address unchecked and tells no hook, as this program did before
-        return match tasks_door::task_call(store, &cmd, &unit, &cargs, &payload) {
-            Ok(a) => {
-                let mut ans = a.out;
-                ans.push(b'\n');
-                let mut out = std::io::stdout();
-                let _ = out.write_all(&ans);
-                let _ = out.flush();
-                if a.warning {
-                    let _ = std::io::stderr().write_all(
-                        b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n",
-                    );
-                }
-                0
-            }
-            Err(f) => {
-                let _ = std::io::stderr().write_all(&f.stderr);
-                f.rc
-            }
-        };
+        return finish(tasks_door::task_call(store, &cmd, &unit, &cargs, &payload));
+    }
+    if cmd == b"session.create" {
+        // the unit's first write answers from the same core and loop; the attention's branch
+        // line is the loop's version-control answer, as bootstrap's old path read it
+        return finish(sessions_door::create_call(store, &unit, &cargs, &payload));
     }
     let work = Work::new(&root);
     let doc_size = docbytes.len();
@@ -164,10 +153,33 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     0
 }
 
+/// One moved function's answer: its data protocol bytes and one newline, then the deprecated
+/// root warning the storage relayed; a refusal prints its one line and exits with its code.
+fn finish(a: Result<door::Answered, Fail>) -> i32 {
+    match a {
+        Ok(a) => {
+            let mut ans = a.out;
+            ans.push(b'\n');
+            let mut out = std::io::stdout();
+            let _ = out.write_all(&ans);
+            let _ = out.flush();
+            if a.warning {
+                let _ = std::io::stderr().write_all(
+                    b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n",
+                );
+            }
+            0
+        }
+        Err(f) => {
+            let _ = std::io::stderr().write_all(&f.stderr);
+            f.rc
+        }
+    }
+}
+
 fn lossy(b: &[u8]) -> String {
     String::from_utf8_lossy(b).to_string()
 }
-
 /// The functions the record engine answers; any other name refuses before a payload is read.
 fn known(c: &[u8]) -> bool {
     matches!(

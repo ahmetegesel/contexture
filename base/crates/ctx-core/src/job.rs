@@ -1,7 +1,8 @@
-//! The jobs the app constructs from its arguments and its payload, one per task verb, and the
+//! The jobs the app constructs from its arguments and its payload, one per unit verb, and the
 //! one dispatch the loop calls: a job knows whether it writes, decides from the data handed so
 //! far, and answers after the landing.
 
+use crate::bootstrap;
 use crate::contract::{Answer, Bytes, Data, Decision, Landing, Plan};
 use crate::tasks;
 
@@ -27,6 +28,33 @@ pub enum Refs {
 pub struct Listed {
     pub count: Bytes,
     pub items: Vec<Bytes>,
+}
+
+/// The repositories a fresh unit names: the command line's shaped values, or a module's own data
+/// door's raw payload list, read where today's record read it, after the unit, objective, and
+/// attention checks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Repos {
+    Handed(Vec<Bytes>),
+    Listed(Listed),
+}
+
+/// How the A1 attention is decided: the command line hands none and the core asks the
+/// version-control branch line in its own words; a module's own data door hands today's payload
+/// text, which it requires exactly as the record always did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Attention {
+    Derived,
+    Given(Option<Bytes>),
+}
+
+/// unit bootstrap: the first state, the empty backlog and knowledge, and the journal's A1 anchor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bootstrap {
+    pub unit: Bytes,
+    pub objective: Option<Bytes>,
+    pub attention: Attention,
+    pub repos: Repos,
 }
 
 /// task add.
@@ -92,9 +120,10 @@ pub struct Show {
     pub slug: Bytes,
 }
 
-/// The eight task verbs' jobs.
+/// The unit verbs' jobs: the record's first write and the eight task verbs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Job {
+    Bootstrap(Bootstrap),
     Add(Add),
     Update(Update),
     Start(Move),
@@ -109,7 +138,8 @@ impl Job {
     pub fn mode(&self) -> Mode {
         match self {
             Job::List(_) | Job::Show(_) => Mode::Read,
-            Job::Add(_)
+            Job::Bootstrap(_)
+            | Job::Add(_)
             | Job::Update(_)
             | Job::Start(_)
             | Job::Complete(_)
@@ -120,6 +150,7 @@ impl Job {
     /// One decision round: called from the top after each lack is answered.
     pub fn decide(&self, data: &Data) -> Decision {
         match self {
+            Job::Bootstrap(j) => bootstrap::decide_bootstrap(j, data),
             Job::Add(j) => tasks::decide_add(j, data),
             Job::Update(j) => tasks::decide_update(j, data),
             Job::Start(j) => tasks::decide_start(j, data),
@@ -134,6 +165,7 @@ impl Job {
     /// not the one this job decided (a breach of the loop's pairing, never a user's refusal).
     pub fn answer(&self, data: &Data, plan: &Plan, landing: &Landing) -> Option<Answer> {
         match self {
+            Job::Bootstrap(j) => bootstrap::answer_bootstrap(j, data, plan, landing),
             Job::Add(j) => tasks::answer_add(j, data, plan, landing),
             Job::Update(j) => tasks::answer_update(j, data, plan, landing),
             Job::Start(j) => tasks::answer_start(j, data, plan, landing),

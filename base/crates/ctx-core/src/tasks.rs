@@ -66,7 +66,7 @@ fn fetch(data: &Data, unit: &Unit, parts: &[Part]) -> Result<Arts, Decision> {
 
 // ---------------------------------------------------------------- the checks
 
-fn unit_of(raw: &[u8], label: Label) -> Result<Unit, Decision> {
+pub(crate) fn unit_of(raw: &[u8], label: Label) -> Result<Unit, Decision> {
     Unit::new(raw).map_err(|_| {
         Decision::Refused(Refusal::new(
             label,
@@ -76,7 +76,7 @@ fn unit_of(raw: &[u8], label: Label) -> Result<Unit, Decision> {
     })
 }
 
-fn present_unit(raw: &[u8], label: Label) -> Result<(), Decision> {
+pub(crate) fn present_unit(raw: &[u8], label: Label) -> Result<(), Decision> {
     if raw.is_empty() {
         return Err(Decision::Refused(Refusal::new(
             label,
@@ -124,7 +124,7 @@ fn open(state: &Art, unit: &Unit, label: Label) -> Result<(), Decision> {
     Ok(())
 }
 
-fn oneline(label: Label, name: &[u8], v: &[u8]) -> Result<(), Decision> {
+pub(crate) fn oneline(label: Label, name: &[u8], v: &[u8]) -> Result<(), Decision> {
     if v.contains(&b'\n') {
         return Err(Decision::Refused(Refusal::new(
             label,
@@ -153,7 +153,11 @@ fn nocr(label: Label, name: &[u8], v: Option<&[u8]>) -> Result<(), Decision> {
     Ok(())
 }
 
-fn need<'a>(label: Label, key: &[u8], v: Option<&'a Vec<u8>>) -> Result<&'a [u8], Decision> {
+pub(crate) fn need<'a>(
+    label: Label,
+    key: &[u8],
+    v: Option<&'a Vec<u8>>,
+) -> Result<&'a [u8], Decision> {
     v.map(|v| v.as_slice()).ok_or_else(|| {
         Decision::Refused(Refusal::new(
             label,

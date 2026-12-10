@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { data } from '../support/data';
-import { ok } from '../support/record';
+import { artifactPath, ok } from '../support/record';
 import { fresh, seedSteps } from '../support/snapshot';
 import { answer, payload } from '../support/wire';
 
@@ -97,6 +98,29 @@ describe.concurrent('the unit module\'s own data cases', () => {
     expect(update.stderr).toBe('task.update: error: malformed list count refs.count (ERR_INVALID_ARGUMENT)\n');
     // nothing landed and the unit is whole
     expect(await slugs(sb)).toEqual(['t1']);
+  });
+
+  it('UD-12 [the-record-r11]: session.create keeps its door checks, takes the repos list at its point, and stores the attention the door hands as today', async () => {
+    const sb = await at();
+    // today's dispatch: no argument after the unit, and the unit is needed
+    const extra = await data(sb, 'session.create', ['u-new', 'extra'], 'objective=x\nattention=t\n');
+    expect([extra.code, extra.stdout, extra.stderr]).toEqual([1, '', "session.create: error: unexpected argument 'extra' (ERR_INVALID_ARGUMENT)\n"]);
+    const noUnit = await data(sb, 'session.create', [], 'objective=x\nattention=t\n');
+    expect([noUnit.code, noUnit.stderr]).toEqual([1, 'session.create: error: missing the unit (ERR_INVALID_ARGUMENT)\n']);
+    // the objective and the attention are needed before the repos list is read, as today
+    const noObjective = await data(sb, 'session.create', ['u-new'], 'attention=t\nrepos.count=x\n');
+    expect([noObjective.code, noObjective.stderr]).toEqual([1, 'session.create: error: missing payload key objective (ERR_INVALID_ARGUMENT)\n']);
+    const noAttention = await data(sb, 'session.create', ['u-new'], 'objective=x\nrepos.count=x\n');
+    expect([noAttention.code, noAttention.stderr]).toEqual([1, 'session.create: error: missing payload key attention (ERR_INVALID_ARGUMENT)\n']);
+    const count = await data(sb, 'session.create', ['u-new'], 'objective=x\nattention=t\nrepos.count=x\n');
+    expect([count.code, count.stderr]).toEqual([1, 'session.create: error: malformed list count repos.count (ERR_INVALID_ARGUMENT)\n']);
+    // the valid call lands the state with its repos and the attention the door handed
+    const created = await ok(sb, 'session.create', ['u-new'], payload().kv('objective', 'a door unit').kv('attention', 'the door fixture').kl('repos', 'contexture', 'hermes'));
+    expect([created.unit, created.state.status, created.state.current_anchor, created.state.repos]).toEqual(['u-new', 'ACTIVE', 'A1', ['contexture', 'hermes']]);
+    expect(readFileSync(artifactPath(sb, 'u-new', 'journal'), 'utf8')).toContain('attention: the door fixture)');
+    // the leftover refuses any key, as today
+    const again = await data(sb, 'session.create', ['u-new'], 'objective=again\nattention=t\n');
+    expect([again.code, again.stderr]).toEqual([1, "session.create: error: unit 'u-new' already exists (ERR_ENTITY_EXISTS)\n"]);
   });
 
   it('UD-10 [the-record-r1]: session.refs sets the read-only unit, session.load reads it, and the per-unit read stays inside its unit', async () => {

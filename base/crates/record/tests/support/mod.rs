@@ -259,6 +259,15 @@ pub fn call(
         )
         .map(|a| a.out);
     }
+    if fn_name == "session.create" {
+        return ctx_record::sessions_door::create_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
     let mut e = Engine {
         fn_name: fn_name.as_bytes().to_vec(),
         unit: unit.as_bytes().to_vec(),

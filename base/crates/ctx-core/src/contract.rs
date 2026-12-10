@@ -3,7 +3,7 @@
 //! and the typed answer whose wire form is the record's data protocol. Every type here is plain
 //! data; the core builds them, the loop carries them out, and the app renders them.
 
-use crate::model::{self, Art, Closer, Kind};
+use crate::model::{self, Art, Closer, Kind, State};
 use crate::model::{jstr_list, kv_json, str_list_json};
 use crate::text::{jbool, jstr, jstr_opt, q_join};
 
@@ -218,14 +218,18 @@ impl Fingerprint {
 }
 
 /// What one decision lacks, by the shape of the question: a unit's state and parts, a unit's
-/// artifact listing, every unit, or whether one address exists. A lack is a request, never a
-/// failure; the loop answers it and calls the decision again from the top with the grown data.
+/// artifact listing, every unit, whether one address exists, the version-control state of the
+/// folder the loop works in, or the keys a unit's folder already holds. A lack is a request,
+/// never a failure; the loop answers it and calls the decision again from the top with the grown
+/// data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lacked {
     Unit { unit: Unit, parts: Vec<Part> },
     Parts { unit: Unit },
     Units { journals: bool },
     Address { address: Ref },
+    VersionControl,
+    UnitKeys { unit: Unit },
 }
 
 /// What an address question answered: the owner and its get verb, or the exact miss.
@@ -262,6 +266,12 @@ pub enum Ask {
         address: Ref,
         outcome: AddressOutcome,
     },
+    /// The version-control state of the folder the loop works in: today's branch line, or `none`
+    /// when no repository answers.
+    VersionControl { branch: Bytes },
+    /// The keys the unit's folder already holds, whichever kind they are: create refuses a
+    /// leftover of any sort, never a state alone.
+    UnitKeys { unit: Unit, keys: Vec<Bytes> },
 }
 
 /// One unit's fetched state and journal, as the all units ask answers them.
@@ -350,6 +360,26 @@ impl Data {
         }
         None
     }
+    /// The version-control branch line, when it was asked.
+    pub fn branch(&self) -> Option<&[u8]> {
+        for ask in &self.asks {
+            if let Ask::VersionControl { branch } = ask {
+                return Some(branch);
+            }
+        }
+        None
+    }
+    /// The keys the unit's folder held, when its key listing was asked.
+    pub fn unit_keys(&self, unit: &Unit) -> Option<&[Bytes]> {
+        for ask in &self.asks {
+            if let Ask::UnitKeys { unit: u, keys } = ask {
+                if u == unit {
+                    return Some(keys);
+                }
+            }
+        }
+        None
+    }
     pub fn asked(&self, unit: &Unit, part: &Part) -> bool {
         self.art(unit, part).is_some()
     }
@@ -394,6 +424,7 @@ impl TaskVerb {
 /// The record's functions, by the name its data protocol prints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Function {
+    SessionCreate,
     TaskAdd,
     TaskUpdate,
     TaskStart,
@@ -407,6 +438,7 @@ pub enum Function {
 impl Function {
     pub fn name(&self) -> &'static [u8] {
         match self {
+            Function::SessionCreate => b"session.create",
             Function::TaskAdd => b"task.add",
             Function::TaskUpdate => b"task.update",
             Function::TaskStart => b"task.start",
@@ -855,6 +887,10 @@ fn kind_json(k: Option<Kind>) -> Bytes {
 )]
 #[derive(Clone, Debug)]
 pub enum Answer {
+    Bootstrapped {
+        unit: Unit,
+        state: State,
+    },
     Task {
         unit: Unit,
         task: Task,
@@ -880,6 +916,13 @@ impl Answer {
     /// The record's data protocol bytes, no trailing newline: the app's line is its own.
     pub fn wire(&self) -> Bytes {
         match self {
+            Answer::Bootstrapped { unit, state } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"state\":",
+                &model::state_json(unit.as_bytes(), state),
+                b"}",
+            ]),
             Answer::Task { unit, task, shape } => q_join(&[
                 b"{\"unit\":",
                 &jstr(unit.as_bytes()),

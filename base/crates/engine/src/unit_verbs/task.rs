@@ -631,6 +631,7 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
 /// The record's function label a job answers, today's refusal prefix on the engine's side.
 fn job_label(job: &Job) -> Vec<u8> {
     let function = match job {
+        Job::Bootstrap(_) => b"session.create".as_slice(),
         Job::Add(_) => b"task.add".as_slice(),
         Job::Update(_) => b"task.update",
         Job::Start(_) => b"task.start",

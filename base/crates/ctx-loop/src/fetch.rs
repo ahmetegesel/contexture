@@ -29,6 +29,10 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, FetchErro
         Lacked::Parts { unit } => answer_parts(store, unit),
         Lacked::Units { journals } => answer_units(store, *journals),
         Lacked::Address { address } => crate::address::answer(store, bin, address),
+        Lacked::VersionControl => Ok(Ask::VersionControl {
+            branch: crate::vcs::branch(&store.root),
+        }),
+        Lacked::UnitKeys { unit } => answer_unit_keys(store, unit),
     }
 }
 
@@ -170,5 +174,20 @@ pub fn answer_units(store: &Store, journals: bool) -> Result<Ask, FetchError> {
     Ok(Ask::Units {
         journals,
         units: out,
+    })
+}
+
+/// The keys a unit's folder already holds, whichever kind: today's create listing refused any
+/// key under the unit's prefix, a leftover lane artifact included.
+///
+/// # Errors
+///
+/// Returns [`FetchError`] when the listing refuses.
+pub fn answer_unit_keys(store: &Store, unit: &Unit) -> Result<Ask, FetchError> {
+    let prefix = q(&[unit.as_bytes(), b"/"]);
+    let keys = store.list(&prefix).map_err(FetchError::Storage)?;
+    Ok(Ask::UnitKeys {
+        unit: unit.clone(),
+        keys,
     })
 }

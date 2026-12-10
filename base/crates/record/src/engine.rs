@@ -10,7 +10,6 @@ use crate::text::{b64, escape, q_join};
 
 /// The functions that take a unit, u_want_unit's set.
 const NEEDS_UNIT: &[&[u8]] = &[
-    b"session.create",
     b"session.load",
     b"session.board",
     b"session.audit",
@@ -911,9 +910,9 @@ impl Engine {
         let f = self.fn_name.clone();
         let at_most = match f.as_slice() {
             b"session.list" => Some(0),
-            b"session.create" | b"session.active" | b"session.load" | b"session.board"
-            | b"session.audit" | b"session.stamp" | b"session.objective" | b"session.close"
-            | b"session.reopen" | b"session.units" | b"entry.record" => Some(1),
+            b"session.active" | b"session.load" | b"session.board" | b"session.audit"
+            | b"session.stamp" | b"session.objective" | b"session.close" | b"session.reopen"
+            | b"session.units" | b"entry.record" => Some(1),
             b"entry.get" | b"entry.closure" | b"finding.add" | b"finding.update"
             | b"finding.drop" | b"finding.get" | b"finding.list" | b"lane.record"
             | b"lane.write_report" => Some(2),
@@ -953,7 +952,6 @@ impl Engine {
             ));
         }
         match f.as_slice() {
-            b"session.create" => self.f_session_create(),
             b"session.list" => self.f_session_list(),
             b"session.active" => self.f_session_active(),
             b"session.load" => self.f_session_load(),

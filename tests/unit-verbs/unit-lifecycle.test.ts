@@ -1,11 +1,22 @@
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
-import { createLane, lane, must, seedUnit, unit, unitChecksum } from '../support/unit';
+import { createLane, lane, must, run, seedUnit, unit, unitChecksum } from '../support/unit';
 
 const anchor = async (sb: string, u: string): Promise<string | undefined> => (await unit(sb, 'load', u)).stdout.split('\n').find((l) => l.startsWith('current_anchor: '));
+
+// the branch line today's bootstrap stores, read by the test's own git as the verb's git answers
+// it: the first status line, its ## dropped, the leading blanks trimmed, none when git refuses
+function branchLine(sb: string): string {
+  const r = spawnSync('git', ['-C', sb, 'status', '-sb'], { encoding: 'utf8' });
+  if (r.status !== 0) return 'none';
+  const first = (r.stdout.split('\n')[0] ?? '').replace(/^##/, '').replace(/^[ \t]+/, '');
+  return first === '' ? 'none' : first;
+}
 
 describe.concurrent('the unit lifecycle verbs: bootstrap, stamp, close, reopen, refs', () => {
   it('R-a [the-record-r11]: bootstrap refuses no argument, an existing slug, and a malformed slug rc 1', async () => {
@@ -14,6 +25,23 @@ describe.concurrent('the unit lifecycle verbs: bootstrap, stamp, close, reopen, 
     expect((await unit(sb, 'bootstrap', 'u1', 'refusal unit')).code).toBe(0);
     expect((await unit(sb, 'bootstrap', 'u1', 'again')).code).toBe(1);
     expect((await unit(sb, 'bootstrap', 'bad slug', 'x')).code).toBe(1);
+  });
+
+  it('R-b [the-record-r11]: bootstrap stores the branch line of git status in the A1 attention, and none when git answers no repository', async () => {
+    const sb = stage('posix', 'life-git');
+    const objective = 'the branch line unit';
+    expect((await unit(sb, 'bootstrap', 'git-unit', objective)).code).toBe(0);
+    const line = branchLine(sb);
+    expect(line).not.toBe('none');
+    expect(readFileSync(artifactPath(sb, 'git-unit', 'journal'), 'utf8')).toContain(
+      `@anchor A1 ("continues A0", attention: fresh unit; objective: ${objective}; git: ${line})`,
+    );
+    const away = stage('posix', 'life-no-git');
+    const r = await run(away, ['unit', 'bootstrap', 'no-git', 'a unit with no repository'], { env: { GIT_CEILING_DIRECTORIES: dirname(away) } });
+    expect(r.code).toBe(0);
+    expect(readFileSync(artifactPath(away, 'no-git', 'journal'), 'utf8')).toContain(
+      '@anchor A1 ("continues A0", attention: fresh unit; objective: a unit with no repository; git: none)',
+    );
   });
 
   it('R-h: refs refuses the unit itself and a missing unit rc 1', async () => {

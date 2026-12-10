@@ -188,6 +188,7 @@ impl Loop {
 /// The unit a job names, the unit whose turn it takes before the first read.
 fn job_unit(job: &Job) -> &[u8] {
     match job {
+        Job::Bootstrap(j) => &j.unit,
         Job::Add(j) => &j.unit,
         Job::Update(j) => &j.unit,
         Job::Start(j) | Job::Reopen(j) => &j.unit,
@@ -201,6 +202,7 @@ fn job_unit(job: &Job) -> &[u8] {
 /// The record's function name a job answers, the label a landing refusal carries.
 fn job_function(job: &Job) -> Function {
     match job {
+        Job::Bootstrap(_) => Function::SessionCreate,
         Job::Add(_) => Function::TaskAdd,
         Job::Update(_) => Function::TaskUpdate,
         Job::Start(_) => Function::TaskStart,

@@ -6,79 +6,13 @@ use crate::engine::{ident_valid, Engine};
 use crate::model::is_date;
 use crate::model::{
     anchor_json, backlog_json, board_json, entry_json, item_text, jstr_list, knowledge_json,
-    last_event, state_json, BlockKind, Closer, Item, Kind, State,
+    last_event, state_json, BlockKind, Closer, Item, Kind,
 };
 use crate::store::Fail;
 use crate::text::{jbool, jstr, q_join};
 
 impl Engine {
     // ---- session ----
-    pub(crate) fn f_session_create(&mut self) -> Result<Vec<u8>, Fail> {
-        let u = self.unit.clone();
-        if !ident_valid(&u) {
-            return Err(self.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &q_join(&[b"malformed unit '", &u, b"'"]),
-            ));
-        }
-        let ob = self.need(b"objective")?;
-        let att = self.need(b"attention")?;
-        self.oneline(b"objective", &ob)?;
-        self.oneline(b"attention", &att)?;
-        let repos = self.recs_refs(b"repos")?;
-        self.lock_unit(&u)?;
-        let keys = self.store.list(&q_join(&[&u, b"/"])).map_err(|f| {
-            self.store_fail(
-                f,
-                b"store.list",
-                b"the storage layer list failed (ERR_STORAGE_READ)",
-            )
-        })?;
-        if !keys.is_empty() {
-            return Err(self.refuse(
-                1,
-                b"ERR_ENTITY_EXISTS",
-                &q_join(&[b"unit '", &u, b"' already exists"]),
-            ));
-        }
-        let st = State {
-            status: b"ACTIVE".to_vec(),
-            anchor: b"A1".to_vec(),
-            has_anchor_line: true,
-            objective: ob,
-            repos,
-            ..State::default()
-        };
-        self.put_art(&u, b"state", None, &st.text());
-        self.put_art(&u, b"backlog", Some(BlockKind::Backlog), b"");
-        self.put_art(&u, b"knowledge", Some(BlockKind::Knowledge), b"");
-        let anchor = Item {
-            kind: Some(Kind::Anchor),
-            anchor: Some(b"A1".to_vec()),
-            cont: Some(b"A0".to_vec()),
-            att: Some(att),
-            ..Default::default()
-        };
-        self.put_art(
-            &u,
-            b"journal",
-            Some(BlockKind::Journal),
-            &item_text(&anchor, None),
-        );
-        self.stage_art(&u, b"state")?;
-        self.stage_art(&u, b"backlog")?;
-        self.stage_art(&u, b"knowledge")?;
-        self.stage_art(&u, b"journal")?;
-        self.commit()?;
-        let mut o = b"{\"unit\":".to_vec();
-        o.extend_from_slice(&jstr(&u));
-        o.extend_from_slice(b",\"state\":");
-        o.extend_from_slice(&state_json(&u, &self.state_of(&u)));
-        o.push(b'}');
-        Ok(o)
-    }
-
     pub(crate) fn f_session_list(&mut self) -> Result<Vec<u8>, Fail> {
         self.fetch_all(true)?;
         let mut o = b"{\"store\":".to_vec();

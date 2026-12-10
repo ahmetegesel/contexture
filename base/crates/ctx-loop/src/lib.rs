@@ -12,5 +12,6 @@ pub mod land;
 pub mod run;
 pub mod store;
 pub mod turn;
+pub mod vcs;
 
 pub use run::{Loop, Outcome, Unsupported};
