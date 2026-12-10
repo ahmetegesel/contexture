@@ -14,4 +14,4 @@
 #   5 task      the task slug of unit core-separation that intends it
 #
 # The list starts empty: at the instrument's own commit nothing is intended to differ.
-tests/harness/stage.test.ts :: <none> :: git ls-files -s base	stdout	base/crates/engine/src/inputs.rs	the task adds the inputs value's source file, so the tracked base listing a test reads gains its one line; every other row of the listing and every other file are compared	hand-in-the-clock-the-seed-and-the-rest
+
