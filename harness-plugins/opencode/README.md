@@ -442,7 +442,7 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 216 pass, 0 fail, 1232 expect calls, 27 files. It
+At this head the suite reads 219 pass, 0 fail, 1260 expect calls, 27 files. It
 includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart
