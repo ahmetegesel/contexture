@@ -7,17 +7,22 @@
 // build against itself. One suite runs two products, so a twin of one commit with a second build
 // on one side reads clean while both headers still name their binaries.
 //
-//   bun tests/support/compare-calls.ts <before-dir> <after-dir> [--list=<file>]
+//   bun tests/support/compare-calls.ts <before-dir> <after-dir> [--list=<file>] [--tasks=<slug>,...]
 //
-// The pairing identity of a call is its fixture sandbox, its folder inside that sandbox, its
-// command, its arguments, and its input: the log's file and hook attribution is not stable under
-// in-file concurrency (a shared fixture builder is credited to whichever file started it), so they
-// stay in the label and out of the key. Calls sharing an identity compare as a multiset, so a
-// Promise.all race reads clean while a real byte difference still reports; a call missing on one
-// side and extra on the other in one fixture under one command with the same answer is that same
-// race, and its stored bytes belong to the case; and two calls sharing one argument set and
-// differing only by their input exchange the one success and the one refusal between those inputs,
-// which the input permutation pairs while every answer byte and the stored bytes stay compared.
+// The pairing identity of a call is the set of its fixture sandbox, its folder inside that
+// sandbox, its command, its masked arguments, and its input. Calls sharing an identity compare as
+// a multiset, so a Promise.all race reads clean while a real byte difference still reports; a call
+// missing on one side and extra on the other in one fixture under one command with the same answer
+// is that same race, and its stored bytes belong to the case; and two calls sharing one argument
+// set and differing only by their input exchange the one success and the one refusal between those
+// inputs, which the input permutation pairs while every answer byte and the stored bytes stay
+// compared. The log's file and its case are not in the identity: under the test runner's
+// concurrency a shared fixture builder is credited to whichever file started it and a hook's suite
+// flips to unknown when a sibling test starts, and the launch log knows a case only for a hook's
+// calls, never an ordinal. THE_PROOF's pairing by case and ordinal is withdrawn; the file and the
+// case stay in the label for the report. Two calls of one identity exchanging their answers is the
+// pairing's blind spot: their settled answers are one multiset, the pair reads clean, and the
+// final report names it.
 // The nondeterministic classes are settled by name, each printing its count and each recognized by
 // the case that proves it, never by a fixture alone: the store faults TERM window (the kill's
 // instant, tests/drivers/store-faults.test.ts), the authoring check's live install failing under
@@ -27,9 +32,12 @@
 // invocation (the heavy set runs one vitest invocation per entry), so every run header's root and
 // pid are read, not the first one's. Each difference is checked against the tracked list of
 // intended changes beside this script: a difference a row claims passes, a difference no row
-// claims is a break, and a row no difference matches is stale. Exit 0 on clean or on-list, 1 on an
-// unexplained difference or a stale row, 2 on a usage or read failure (including a damaged log
-// line and a missing list).
+// claims is a break, and a row no difference matches is stale. The list keeps every row through
+// the unit, each naming its task; --tasks=<slug>,... reads only the rows whose task cell is one it
+// names, so a task's gate reads its own rows and the flag omitted reads every row, as the unit's
+// end does. A row outside the read set is neither claimed nor stale, and a row stays when its task
+// closes. Exit 0 on clean or on-list, 1 on an unexplained difference or a stale row, 2 on a usage
+// or read failure (including a damaged log line and a missing list).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -826,11 +834,14 @@ function entryOf(run: Run, call: Call): Entry {
     run.side.counts.set('sandbox-and-run-root-paths', (run.side.counts.get('sandbox-and-run-root-paths') ?? 0) + namedSandbox.spans);
     return namedSandbox.text;
   };
-  // the pairing identity is what two runs can agree on: vitest's place and case under in-file
-  // concurrency are not stable (a shared fixture builder's call is attributed to whichever file
-  // started it, and a hook's suite flips to unknown when a sibling test starts), so the file and
-  // the case stay in the label and out of the key; the fixture label, the folder, the command,
-  // the arguments and the input carry the identity. Every byte still compares
+  // the pairing identity is what two runs can agree on: the fixture label, the folder, the
+  // command, the masked arguments, and the input, calls of one identity compared as a set. The
+  // file and the case stay in the label and out of the key (vitest's place and case under in-file
+  // concurrency are not stable, a shared fixture builder's call is attributed to whichever file
+  // started it, and a hook's suite flips to unknown when a sibling test starts), and the log knows
+  // a case only for a hook's call, never an ordinal: THE_PROOF's case-and-ordinal pairing is
+  // withdrawn. Every byte still compares; two calls of one identity exchanging their answers are
+  // the pairing's blind spot, named in the final report
   const identity = [fixtureKey(call.fixture), call.folder, maskText(call.cmd, run.side, MASKS), maskedArgs];
   const key = JSON.stringify([...identity, maskedStdin]);
   const fixture = fixtureKey(call.fixture) ?? '<none>';
@@ -1699,11 +1710,18 @@ function compare(before: Run, after: Run): Difference[] {
 const args = process.argv.slice(2);
 const paths = args.filter((a) => !a.startsWith('--'));
 const listFlag = args.find((a) => a.startsWith('--list='));
+const tasksFlag = args.find((a) => a.startsWith('--tasks='));
 if (paths.length !== 2) {
-  process.stderr.write('usage: bun tests/support/compare-calls.ts <before-dir> <after-dir> [--list=<file>]\n');
+  process.stderr.write('usage: bun tests/support/compare-calls.ts <before-dir> <after-dir> [--list=<file>] [--tasks=<slug>,...]\n');
   process.exit(2);
 }
 const listPath = listFlag === undefined ? DEFAULT_LIST : listFlag.slice('--list='.length);
+// the tasks a gate reads, by the list's task cell; omitted, every row, as the unit's end reads all
+const tasks = tasksFlag === undefined ? null : new Set(tasksFlag.slice('--tasks='.length).split(',').map((s) => s.trim()).filter((s) => s !== ''));
+if (tasks !== null && tasks.size === 0) {
+  process.stderr.write('compare-calls: --tasks names no task; name a task slug or omit the flag to read every row\n');
+  process.exit(2);
+}
 const before = readRun(paths[0] as string);
 const after = readRun(paths[1] as string);
 // THE_PROOF's one value for both runs: two folders under different TZ values mask different
@@ -1745,10 +1763,14 @@ for (const mask of allMasks) {
 const payloadCount = (run: Run): number => run.side.counts.get('the-placed-payload-binary') ?? 0;
 process.stdout.write(`payload: ${payloadCount(before)} and ${payloadCount(after)} content lines of the placed payload binary masked (the binary's path and mode still compare; its bytes are the build's)\n`);
 
-const rows = readList(listPath);
+const allRows = readList(listPath);
+// a task's gate reads its own task's rows; the unit's end reads all. A row outside the read set
+// claims nothing and cannot read stale, and a row is never cleared when its task closes
+const rows = tasks === null ? allRows : allRows.filter((row) => tasks.has(row.task));
+process.stdout.write(`list: reading ${rows.length} of ${allRows.length} rows${tasks === null ? ' (every task)' : ` (tasks: ${[...tasks].join(', ')})`}\n`);
 const used = new Map<Row, number>();
 const unexplained: Difference[] = [];
-const onList: { difference: Difference; row: Row }[] = [];
+let claimedDifferences = 0;
 for (const difference of differences) {
   const identity = difference.label;
   const channel = difference.channel;
@@ -1762,10 +1784,12 @@ for (const difference of differences) {
     if (channel === 'code') return value === row.expected;
     return value.includes(row.expected);
   });
-  if (matched.length === 1) {
-    const row = matched[0] as Row;
-    onList.push({ difference, row });
-    used.set(row, (used.get(row) ?? 0) + 1);
+  // a difference may satisfy more than one row: the unit's end reads every task's rows and a
+  // cumulative answer (the stage listing) carries an earlier task's line and a later task's. Each
+  // matching row claims it and reads used; no matching row leaves it unexplained
+  if (matched.length > 0) {
+    claimedDifferences += 1;
+    for (const row of matched) used.set(row, (used.get(row) ?? 0) + 1);
   } else {
     unexplained.push(difference);
   }
@@ -1778,8 +1802,8 @@ if (termWindow > 0) process.stdout.write(`term window: ${termWindow} difference$
 if (initStage > 0) process.stdout.write(`init stage: ${initStage} difference${initStage === 1 ? '' : 's'} inside the init stage's length line (the stage name carries the product's pid, whose digit count moves the printed length; the line's masked path and every other byte still compare, and the length minus the pid's digits must be equal)\n`);
 if (loadFlake > 0) process.stdout.write(`live-check load flake: ${loadFlake} difference${loadFlake === 1 ? '' : 's'} from the authoring check's nested install failing under load (the file alone 31 of 31 green twice; a changed failure line, call set, or skeleton stays a difference)\n`);
 if (ideasRaceCalls > 0 || ideasRaceTrees > 0) process.stdout.write(`ideas race: ${ideasRaceCalls} call difference${ideasRaceCalls === 1 ? '' : 's'} and ${ideasRaceTrees} stored-byte delta${ideasRaceTrees === 1 ? '' : 's'} inside the ideas writers case (four concurrent adds and the three concurrent moves of an idea; each side is validated as one success and the losers' exact refusals naming the winner's status, and the record as one of the case's own outcomes; a swapped winner reads clean, a changed answer, argument set, or stored byte reads red)\n`);
-if (onList.length > 0) {
-  process.stdout.write(`on list: ${onList.length}\n`);
+if (claimedDifferences > 0) {
+  process.stdout.write(`on list: ${claimedDifferences}\n`);
   for (const [row, count] of used) process.stdout.write(`  ${listPath}:${row.line} claimed ${count} (${row.task}: ${row.reason})\n`);
 }
 const stale = rows.filter((row) => !used.has(row));
@@ -1802,6 +1826,6 @@ for (const difference of unexplained.slice(0, 40)) {
 }
 if (unexplained.length > 40) process.stdout.write(`\n${unexplained.length - 40} more differences not printed\n`);
 
-const verdict = unexplained.length > 0 ? 'different' : stale.length > 0 ? 'stale rows' : onList.length > 0 ? 'on list' : 'clean';
+const verdict = unexplained.length > 0 ? 'different' : stale.length > 0 ? 'stale rows' : claimedDifferences > 0 ? 'on list' : 'clean';
 process.stdout.write(`\n${verdict}: ${differences.length - unexplained.length} claimed, ${unexplained.length} unexplained, ${stale.length} stale rows, list ${relative(process.cwd(), listPath) || listPath}\n`);
 process.exit(unexplained.length === 0 && stale.length === 0 ? 0 : 1);

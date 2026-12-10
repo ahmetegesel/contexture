@@ -4,8 +4,13 @@
 # task that intends it. A difference a row claims passes; a difference no row claims is a break;
 # a row no difference matches is stale, and the comparer fails on it.
 #
+# The list keeps every row through the unit, each naming its task. A task's gate reads only the
+# rows of the tasks it names (compare-calls --tasks=<slug>,...), the unit's end reads every row,
+# and a row outside the read set is neither claimed nor stale. No row is cleared when its task
+# closes; a row that a later task's change overtakes is corrected by that task.
+#
 # Cells are tab separated, five of them:
-#   1 pattern   a glob over the call's identity: <file> :: <fixture> :: <cmd> <masked args>, where
+#   1 pattern   a glob over the call's label: <file> :: <fixture> :: <cmd> <masked args>, where
 #               * matches any run of characters
 #   2 channel   code, signal, stdout, stderr, stdin, tree, or call (a call that only one side made)
 #   3 expected  for code the exact exit code and signal:signal-name; for the other channels a text
@@ -14,9 +19,10 @@
 #   5 task      the task slug of unit core-separation that intends it
 #
 # The list starts empty: at the instrument's own commit nothing is intended to differ.
+tests/harness/stage.test.ts :: <none> :: git ls-files -s base	stdout	base/crates/engine/src/inputs.rs	the task adds the inputs value's source file, so the tracked base listing a test reads gains its one line; every other row of the listing and every other file are compared	hand-in-the-clock-the-seed-and-the-rest
 tests/hooks/around-verbs.test.ts :: hooks-seed-task-posix :: *	call	*	the new task-landing block cases (each landing verb's ERROR line and standing write, and the notice dropped) add calls, and their cases displace four existing calls of the same file in the concurrent ordering (the same commands the before tape holds, which the log cannot place a case for)	trial-the-task-verbs-through-core-loop-and-app
 tests/unit-verbs/storage-faults.test.ts :: faults-posix :: *	call	*	the new signal cases are calls the before side has no case for: K2 holds a task verb's turn, takes the TERM, and reads the lock gone, and K3 holds the get path's task read and takes the TERM through the handler	trial-the-task-verbs-through-core-loop-and-app
-tests/harness/stage.test.ts :: <none> :: git ls-files -s base	stdout	*	the payload listing is the trial's payload: the two new crates' sources, tests, and Cargo files, the moved model and text modules, the app's signals module, the record's door module, and the removed record tasks module	trial-the-task-verbs-through-core-loop-and-app
+tests/harness/stage.test.ts :: <none> :: git ls-files -s base	stdout	base/crates/ctx-core/src/contract.rs	the payload listing is the trial's payload: the two new crates' sources, tests, and Cargo files, the moved model and text modules, the app's signals module, the record's door module, and the removed record tasks module; the expected names the trial's first added line, so the row claims the trial's own difference and never the task-two row's inputs.rs line it overtakes	trial-the-task-verbs-through-core-loop-and-app
 tests/unit-record/module-data.test.ts :: module-data-UD1 :: *data task.add *	call	*	the new data-door case (UD-11) reads the payload's malformed refs list at today's point and is a call set the before side has no case for	trial-the-task-verbs-through-core-loop-and-app
 tests/unit-record/module-data.test.ts :: module-data-UD1 :: *data task.update *	call	*	the new data-door case (UD-11) reads the payload's malformed refs list at today's point and is a call set the before side has no case for	trial-the-task-verbs-through-core-loop-and-app
 tests/unit-record/module-data.test.ts :: module-data-UD1 :: *data task.list *	call	*	the new data-door case (UD-11) reads the payload's malformed refs list at today's point and is a call set the before side has no case for	trial-the-task-verbs-through-core-loop-and-app
