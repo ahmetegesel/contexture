@@ -479,6 +479,9 @@ pub enum Function {
     SessionClose,
     SessionReopen,
     EntryRecord,
+    EntryGet,
+    EntryList,
+    EntryClosure,
     TaskAdd,
     TaskUpdate,
     TaskStart,
@@ -499,6 +502,9 @@ impl Function {
             Function::SessionClose => b"session.close",
             Function::SessionReopen => b"session.reopen",
             Function::EntryRecord => b"entry.record",
+            Function::EntryGet => b"entry.get",
+            Function::EntryList => b"entry.list",
+            Function::EntryClosure => b"entry.closure",
             Function::TaskAdd => b"task.add",
             Function::TaskUpdate => b"task.update",
             Function::TaskStart => b"task.start",
@@ -574,6 +580,8 @@ pub enum RefusalKind {
     MissingUnit,
     /// `missing the task slug`.
     MissingTaskSlug,
+    /// `missing the entry slug`.
+    MissingEntrySlug,
     /// `unit '<unit>' not found`.
     UnitNotFound { unit: Bytes },
     /// `unit '<unit>' is CLOSED; a closed unit takes no writes`.
@@ -617,6 +625,8 @@ pub enum RefusalKind {
     },
     /// `entry '<slug>' already exists in unit '<unit>'`.
     EntryExists { slug: Bytes, unit: Bytes },
+    /// `entry '<slug>' not found in unit '<unit>'`: the last occurrence absent.
+    EntryNotFound { slug: Bytes, unit: Bytes },
     /// `knowledge takes true or false`.
     KnowledgeValue,
     /// `epoch takes digits`.
@@ -688,6 +698,11 @@ pub enum RefusalKind {
     ReposLacksElement { element: usize },
     /// `unexpected argument '<argument>'`: a data door's own check.
     UnexpectedArgument { argument: Bytes },
+    /// `unknown option '<argument>'`: an entry list filter token outside its flags, or an anchor
+    /// that is not `A<N>`.
+    UnknownOption { argument: Bytes },
+    /// `malformed group in '<argument>'`: a `--group=` value outside the token rule.
+    MalformedGroup { argument: Bytes },
     /// A read the storage failed: the call's exit code and its line, byte for byte, as values. A
     /// failed answer is never read as absent.
     ReadFailed {
@@ -1030,6 +1045,70 @@ impl Entry {
     }
 }
 
+/// One journal entry's closure fields as `entry.get` prints them: an open occurrence, or the
+/// first later closer that names it.
+#[derive(Clone, Debug)]
+pub enum EntryClosedState {
+    Open,
+    Closed { by: Bytes, reason: Bytes },
+}
+
+impl EntryClosedState {
+    pub fn of(a: &Art, i: usize) -> Option<EntryClosedState> {
+        let it = a.items.get(i)?;
+        if it.closed_by == 0 {
+            return Some(EntryClosedState::Open);
+        }
+        let closer_entry = a.items.get(it.closed_by.checked_sub(1)?)?;
+        let closer = closer_entry
+            .closers
+            .get(it.closed_by_closer.checked_sub(1)?)?;
+        let reason = match (&closer.verdict, &closer.reason) {
+            (Some(v), Some(r)) => q_join(&[v, b": ", r]),
+            (None, Some(r)) => r.clone(),
+            _ => Vec::new(),
+        };
+        Some(EntryClosedState::Closed {
+            by: closer_entry.slug().to_vec(),
+            reason,
+        })
+    }
+}
+
+/// One journal entry as `entry.list` prints it: slug, occurrence, anchor, what, group, rhythm.
+#[derive(Clone, Debug)]
+pub struct EntryItem {
+    pub slug: Bytes,
+    pub occurrence: usize,
+    pub anchor: Option<Bytes>,
+    pub what: Option<Bytes>,
+    pub group: Option<Bytes>,
+    pub rhythm: Option<Bytes>,
+}
+
+impl EntryItem {
+    pub fn of(a: &Art, i: usize) -> Option<EntryItem> {
+        let it = a.items.get(i)?;
+        Some(EntryItem {
+            slug: it.slug().to_vec(),
+            occurrence: it.occurrence,
+            anchor: it.anchor.clone(),
+            what: it.what.clone(),
+            group: it.group.clone(),
+            rhythm: it.rhythm.clone(),
+        })
+    }
+}
+
+/// One later closer naming an entry, as `entry.closure` prints it: the closing entry, its anchor,
+/// and the closer.
+#[derive(Clone, Debug)]
+pub struct EntryCloser {
+    pub by: Bytes,
+    pub by_anchor: Bytes,
+    pub closer: Closer,
+}
+
 /// One journal anchor as the record's data protocol prints it: the stamp's receipt.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Anchor {
@@ -1105,6 +1184,25 @@ pub enum Answer {
         unit: Unit,
         entry: Entry,
         rhythm: Option<RhythmGate>,
+    },
+    /// entry.get: one entry and its positional closure.
+    EntryShown {
+        unit: Unit,
+        entry: Entry,
+        closed: EntryClosedState,
+    },
+    /// entry.list: the journal's entry items in journal order, every occurrence.
+    EntryListed {
+        unit: Unit,
+        entries: Vec<EntryItem>,
+    },
+    /// entry.closure: the last occurrence and every later closer naming it.
+    EntryClosed {
+        unit: Unit,
+        slug: Bytes,
+        occurrence: usize,
+        closed: bool,
+        closers: Vec<EntryCloser>,
     },
     Task {
         unit: Unit,

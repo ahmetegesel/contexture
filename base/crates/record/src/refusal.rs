@@ -84,6 +84,7 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::MalformedUnit { unit } => q_join(&[b"malformed unit '", unit, b"'"]),
         RefusalKind::MissingUnit => b"missing the unit".to_vec(),
         RefusalKind::MissingTaskSlug => b"missing the task slug".to_vec(),
+        RefusalKind::MissingEntrySlug => b"missing the entry slug".to_vec(),
         RefusalKind::UnitNotFound { unit } => q_join(&[b"unit '", unit, b"' not found"]),
         RefusalKind::UnitClosed { unit } => q_join(&[
             b"unit '",
@@ -189,10 +190,23 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::UnexpectedArgument { argument } => {
             q_join(&[b"unexpected argument '", argument, b"'"])
         }
+        RefusalKind::UnknownOption { argument } => {
+            q_join(&[b"unknown option '", argument, b"'"])
+        }
+        RefusalKind::MalformedGroup { argument } => {
+            q_join(&[b"malformed group in '", argument, b"'"])
+        }
         RefusalKind::EntryExists { slug, unit } => q_join(&[
             b"entry '",
             slug,
             b"' already exists in unit '",
+            unit,
+            b"'",
+        ]),
+        RefusalKind::EntryNotFound { slug, unit } => q_join(&[
+            b"entry '",
+            slug,
+            b"' not found in unit '",
             unit,
             b"'",
         ]),
@@ -915,6 +929,49 @@ mod tests {
             "task.get: error: unexpected argument 'junk' (ERR_INVALID_ARGUMENT)\n"
         );
         assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn the_entry_read_kinds_read_todays_lines() {
+        let cases = [
+            (
+                Function::EntryGet,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::MissingEntrySlug,
+                "entry.get: error: missing the entry slug (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                Function::EntryGet,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::EntryNotFound {
+                    slug: b"2026-01-01-x".to_vec(),
+                    unit: b"u".to_vec(),
+                },
+                "entry.get: error: entry '2026-01-01-x' not found in unit 'u' (ERR_ENTITY_NOT_FOUND)\n",
+            ),
+            (
+                Function::EntryList,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::UnknownOption {
+                    argument: b"--anchor=x".to_vec(),
+                },
+                "entry.list: error: unknown option '--anchor=x' (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                Function::EntryList,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::MalformedGroup {
+                    argument: b"--group=bad group".to_vec(),
+                },
+                "entry.list: error: malformed group in '--group=bad group' (ERR_INVALID_ARGUMENT)\n",
+            ),
+        ];
+        for (function, code, kind, want) in cases {
+            let x = r(function, code, kind);
+            assert_eq!(line_of(&x), want);
+            assert_eq!(door_of(&x), want);
+            assert_eq!(exit_class(&x), 1);
+        }
     }
 
     #[test]

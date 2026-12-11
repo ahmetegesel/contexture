@@ -6,13 +6,94 @@
 use std::collections::HashMap;
 
 use ctx_core::contract::{Function, RefusalKind, ERR_INVALID_ARGUMENT};
-use ctx_core::job::{Caller, Closers, Job, Listed, RawCloser, Record, Refs, Rhythm};
+use ctx_core::job::{
+    Caller, Closers, EntryClosure, EntryList, EntryShow, Job, Listed, RawCloser, Record, Refs,
+    Rhythm,
+};
 use ctx_loop::run::Loop;
 use ctx_loop::store::{Fail, Store};
 
 use crate::door;
 
 pub use crate::door::Answered;
+
+/// entry.get's answer.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read
+/// failing, or a landing the storage refused.
+pub fn get_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    one_call(store, Function::EntryGet, unit, args)
+}
+
+/// entry.list's answer.
+///
+/// # Errors
+///
+/// Returns [`Fail`] as [`get_call`].
+pub fn list_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    one_call(store, Function::EntryList, unit, args)
+}
+
+/// entry.closure's answer.
+///
+/// # Errors
+///
+/// Returns [`Fail`] as [`get_call`].
+pub fn closure_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    one_call(store, Function::EntryClosure, unit, args)
+}
+
+/// The three reads' one door: today's argument rules (a second argument past the slug refuses,
+/// a missing unit refuses, a list takes its filters whole), the job, and the loop's answer. A
+/// read takes no turn and the door tells no hook, as the data program never did.
+fn one_call(
+    store: Store,
+    function: Function,
+    unit: &[u8],
+    args: &[Vec<u8>],
+) -> Result<Answered, Fail> {
+    if function != Function::EntryList {
+        if let Some(extra) = args.get(1) {
+            return Err(door::refuse(
+                function,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::UnexpectedArgument {
+                    argument: extra.clone(),
+                },
+            ));
+        }
+        if unit.is_empty() {
+            return Err(door::refuse(
+                function,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::MissingUnit,
+            ));
+        }
+    }
+    let slug = args.first().cloned().unwrap_or_default();
+    let job = match function {
+        Function::EntryGet => Job::EntryShow(EntryShow {
+            caller: Caller::default(),
+            unit: unit.to_vec(),
+            slug,
+        }),
+        Function::EntryList => Job::EntryList(EntryList {
+            caller: Caller::default(),
+            unit: unit.to_vec(),
+            filters: args.to_vec(),
+        }),
+        _ => Job::EntryClosure(EntryClosure {
+            caller: Caller::default(),
+            unit: unit.to_vec(),
+            slug,
+        }),
+    };
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, function.name())
+}
 
 /// entry.record's answer, or the refusal today's record engine printed.
 ///

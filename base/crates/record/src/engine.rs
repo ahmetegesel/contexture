@@ -13,8 +13,6 @@ const NEEDS_UNIT: &[&[u8]] = &[
     b"session.load",
     b"session.board",
     b"session.audit",
-    b"entry.get",
-    b"entry.closure",
     b"finding.add",
     b"finding.update",
     b"finding.supersede",
@@ -862,9 +860,8 @@ impl Engine {
             b"session.list" => Some(0),
             b"session.active" | b"session.load" | b"session.board" | b"session.audit"
             | b"session.units" => Some(1),
-            b"entry.get" | b"entry.closure" | b"finding.add" | b"finding.update"
-            | b"finding.drop" | b"finding.get" | b"finding.list" | b"lane.record"
-            | b"lane.write_report" => Some(2),
+            b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get"
+            | b"finding.list" | b"lane.record" | b"lane.write_report" => Some(2),
             b"finding.supersede" | b"lane.create" | b"lane.get" => Some(3),
             _ => None,
         };
@@ -877,7 +874,6 @@ impl Engine {
             return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"missing the unit"));
         }
         let required: Option<&'static [u8]> = match f.as_slice() {
-            b"entry.get" | b"entry.closure" => Some(b"missing the entry slug"),
             b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get"
             | b"finding.list" => Some(b"missing the finding NAME"),
             b"lane.create" | b"lane.record" | b"lane.write_report" | b"lane.get" => {
@@ -907,9 +903,6 @@ impl Engine {
             b"session.board" => self.f_session_board(),
             b"session.audit" => self.f_session_audit(),
             b"session.units" => self.f_session_units(),
-            b"entry.get" => self.f_entry_get(),
-            b"entry.list" => self.f_entry_list(),
-            b"entry.closure" => self.f_entry_closure(),
             b"finding.add" => self.f_finding_add(),
             b"finding.update" => self.f_finding_update(),
             b"finding.supersede" => self.f_finding_supersede(),

@@ -22,7 +22,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         ]));
         return 1;
     }
-    let a = wire::call(root, b"entry.list", unit, &[], HashMap::new());
+    let job = ctx_core::job::Job::EntryList(ctx_core::job::EntryList {
+        caller: ctx_core::job::Caller::default(),
+        unit: unit.clone(),
+        filters: Vec::new(),
+    });
+    let a = crate::unit_verbs::entry::call(inputs, &job);
     if a.rc != 0 {
         return wire::through(&a);
     }

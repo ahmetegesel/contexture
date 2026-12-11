@@ -286,6 +286,28 @@ pub fn call(
         )
         .map(|a| a.out);
     }
+    if fn_name == "entry.get" || fn_name == "entry.list" || fn_name == "entry.closure" {
+        let read = if fn_name == "entry.get" {
+            ctx_record::entries_door::get_call(
+                Store::open(&bytes(root), b"unit"),
+                unit.as_bytes(),
+                &args,
+            )
+        } else if fn_name == "entry.list" {
+            ctx_record::entries_door::list_call(
+                Store::open(&bytes(root), b"unit"),
+                unit.as_bytes(),
+                &args,
+            )
+        } else {
+            ctx_record::entries_door::closure_call(
+                Store::open(&bytes(root), b"unit"),
+                unit.as_bytes(),
+                &args,
+            )
+        };
+        return read.map(|a| a.out);
+    }
     if fn_name == "session.reopen" {
         return ctx_record::sessions_door::reopen_call(
             Store::open(&bytes(root), b"unit"),

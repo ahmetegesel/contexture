@@ -120,6 +120,16 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 slug: id.clone(),
             }),
         )
+    } else if kind == b"entry" {
+        // the entry read answers from the same core and loop, as the entry verbs do
+        super::entry::call(
+            inputs,
+            &ctx_core::job::Job::EntryShow(ctx_core::job::EntryShow {
+                caller: ctx_core::job::Caller::default(),
+                unit: unit.clone(),
+                slug: id.clone(),
+            }),
+        )
     } else {
         wire::call(root, func, &unit, &cargs, HashMap::new())
     };

@@ -5,14 +5,14 @@
 //! clock, the environment or a stream, and nothing starts a program.
 
 use crate::contract::{
-    ident_valid, Answer, Bytes, Data, Decision, Entry, Field, Function, Lacked, Landing, Part,
-    Plan, Refusal, RefusalKind, RhythmAnswer, RhythmGate, RhythmNext, Unit, Write,
-    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+    ident_valid, Answer, Bytes, Data, Decision, Entry, EntryClosedState, EntryCloser, EntryItem,
+    Field, Function, Lacked, Landing, Part, Plan, Refusal, RefusalKind, RhythmAnswer, RhythmGate,
+    RhythmNext, Unit, Write, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
 };
-use crate::job::{Closers, RawCloser, Record, Refs, Rhythm};
+use crate::job::{Closers, EntryClosure, EntryList, EntryShow, RawCloser, Record, Refs, Rhythm};
 use crate::model::{is_date, is_date_slug, item_text, Art, BlockKind, Closer, Item, Kind, State};
 use crate::tasks::{
-    address_lack, addresses_seen, append_item, fetch, gen_slug, known, need, oneline, open,
+    address_lack, addresses_seen, append_item, fetch, gen_slug, known, need, oneline, open, parse,
     present_unit, refs_check, refs_read, unit_of, want_anchor,
 };
 use crate::text::q_join;
@@ -577,5 +577,245 @@ pub fn answer_record(job: &Record, data: &Data, plan: &Plan, landing: &Landing) 
         unit,
         entry: Entry::of(&journal, at)?,
         rhythm,
+    })
+}
+
+// ---------------------------------------------------------------- the reads
+
+/// The entry slug a show or a closure stands on: present, with today's line when empty.
+fn present_entry_slug(function: Function, slug: &[u8]) -> Result<(), Decision> {
+    if slug.is_empty() {
+        return Err(Decision::refused(Refusal::new(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingEntrySlug,
+        )));
+    }
+    Ok(())
+}
+
+/// The journal a read stands on and the last occurrence of the slug it names: the state and the
+/// journal in one grouped read, the unit absent before any lookup, and today's miss line.
+fn read_journal(
+    function: Function,
+    unit: &Unit,
+    slug: &[u8],
+    data: &Data,
+) -> Result<(Art, usize), Decision> {
+    let arts = fetch(data, unit, &[Part::journal()], function)?;
+    known(&arts.state, unit, function)?;
+    let at = arts.journal.last_occurrence(slug).ok_or_else(|| {
+        Decision::refused(Refusal::new(
+            function,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::EntryNotFound {
+                slug: slug.to_vec(),
+                unit: unit.as_bytes().to_vec(),
+            },
+        ))
+    })?;
+    Ok((arts.journal, at))
+}
+
+/// The list's filters read where today's record read them: each token whole, `--anchor=A<N>` and
+/// `--group=<token>` accepted, a malformed group naming the token, everything else unknown.
+fn filters_of(
+    function: Function,
+    filters: &[Bytes],
+) -> Result<(Option<Bytes>, Option<Bytes>), Decision> {
+    let mut anchor: Option<Bytes> = None;
+    let mut group: Option<Bytes> = None;
+    for a in filters {
+        let rest = a.strip_prefix(b"--");
+        let named = rest.and_then(|r| {
+            let at = r.iter().position(|&c| c == b'=')?;
+            Some((&r[..at], &r[at + 1..]))
+        });
+        if let Some((name, value)) = named {
+            if name == b"anchor" {
+                if let Some(digits) = value.strip_prefix(b"A") {
+                    if !digits.is_empty() && digits.iter().all(u8::is_ascii_digit) {
+                        anchor = Some(value.to_vec());
+                        continue;
+                    }
+                }
+            } else if name == b"group" {
+                if !value.is_empty()
+                    && value[0].is_ascii_alphanumeric()
+                    && value
+                        .iter()
+                        .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+                {
+                    group = Some(value.to_vec());
+                    continue;
+                }
+                return Err(Decision::refused(Refusal::new(
+                    function,
+                    ERR_INVALID_ARGUMENT,
+                    RefusalKind::MalformedGroup {
+                        argument: a.clone(),
+                    },
+                )));
+            }
+        }
+        return Err(Decision::refused(Refusal::new(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnknownOption {
+                argument: a.clone(),
+            },
+        )));
+    }
+    Ok((anchor, group))
+}
+
+// ---------------------------------------------------------------- show
+
+pub fn decide_entry_show(job: &EntryShow, data: &Data) -> Decision {
+    let function = Function::EntryGet;
+    if let Err(d) = present_unit(&job.unit, function) {
+        return d;
+    }
+    if let Err(d) = present_entry_slug(function, &job.slug) {
+        return d;
+    }
+    let unit = match unit_of(&job.unit, function) {
+        Ok(u) => u,
+        Err(d) => return d,
+    };
+    if let Err(d) = read_journal(function, &unit, &job.slug, data) {
+        return d;
+    }
+    Decision::Planned(Plan::read())
+}
+
+pub fn answer_entry_show(
+    job: &EntryShow,
+    data: &Data,
+    _plan: &Plan,
+    landing: &Landing,
+) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let unit = Unit::new(&job.unit).ok()?;
+    let journal = parse(data, &unit, &Part::journal(), Some(BlockKind::Journal));
+    let at = journal.last_occurrence(&job.slug)?;
+    Some(Answer::EntryShown {
+        unit,
+        entry: Entry::of(&journal, at)?,
+        closed: EntryClosedState::of(&journal, at)?,
+    })
+}
+
+// ---------------------------------------------------------------- list
+
+pub fn decide_entry_list(job: &EntryList, data: &Data) -> Decision {
+    let function = Function::EntryList;
+    let unit = match unit_of(&job.unit, function) {
+        Ok(u) => u,
+        Err(d) => return d,
+    };
+    let arts = match fetch(data, &unit, &[Part::journal()], function) {
+        Ok(a) => a,
+        Err(d) => return d,
+    };
+    if let Err(d) = known(&arts.state, &unit, function) {
+        return d;
+    }
+    if let Err(d) = filters_of(function, &job.filters) {
+        return d;
+    }
+    Decision::Planned(Plan::read())
+}
+
+pub fn answer_entry_list(
+    job: &EntryList,
+    data: &Data,
+    _plan: &Plan,
+    landing: &Landing,
+) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let unit = Unit::new(&job.unit).ok()?;
+    let (anchor, group) = filters_of(Function::EntryList, &job.filters).ok()?;
+    let journal = parse(data, &unit, &Part::journal(), Some(BlockKind::Journal));
+    let mut entries = Vec::new();
+    for (i, it) in journal.items.iter().enumerate() {
+        if it.kind() != Kind::Entry {
+            continue;
+        }
+        if anchor
+            .as_ref()
+            .is_some_and(|x| it.anchor.as_ref() != Some(x))
+        {
+            continue;
+        }
+        if group.as_ref().is_some_and(|x| it.group.as_ref() != Some(x)) {
+            continue;
+        }
+        if let Some(item) = EntryItem::of(&journal, i) {
+            entries.push(item);
+        }
+    }
+    Some(Answer::EntryListed { unit, entries })
+}
+
+// ---------------------------------------------------------------- closure
+
+pub fn decide_entry_closure(job: &EntryClosure, data: &Data) -> Decision {
+    let function = Function::EntryClosure;
+    if let Err(d) = present_unit(&job.unit, function) {
+        return d;
+    }
+    if let Err(d) = present_entry_slug(function, &job.slug) {
+        return d;
+    }
+    let unit = match unit_of(&job.unit, function) {
+        Ok(u) => u,
+        Err(d) => return d,
+    };
+    if let Err(d) = read_journal(function, &unit, &job.slug, data) {
+        return d;
+    }
+    Decision::Planned(Plan::read())
+}
+
+pub fn answer_entry_closure(
+    job: &EntryClosure,
+    data: &Data,
+    _plan: &Plan,
+    landing: &Landing,
+) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let unit = Unit::new(&job.unit).ok()?;
+    let journal = parse(data, &unit, &Part::journal(), Some(BlockKind::Journal));
+    let at = journal.last_occurrence(&job.slug)?;
+    let entry = journal.items.get(at)?;
+    let mut closers = Vec::new();
+    for it in journal.items.iter().skip(at.checked_add(1)?) {
+        if it.kind() != Kind::Entry {
+            continue;
+        }
+        for c in &it.closers {
+            if !c.targets.iter().any(|t| t == &job.slug) {
+                continue;
+            }
+            closers.push(EntryCloser {
+                by: it.slug().to_vec(),
+                by_anchor: it.anchor.clone().unwrap_or_default(),
+                closer: c.clone(),
+            });
+        }
+    }
+    Some(Answer::EntryClosed {
+        unit,
+        slug: job.slug.clone(),
+        occurrence: entry.occurrence,
+        closed: entry.closed_by != 0,
+        closers,
     })
 }

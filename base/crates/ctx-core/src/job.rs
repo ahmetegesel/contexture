@@ -224,6 +224,31 @@ pub struct Record {
     pub epoch: Option<Bytes>,
 }
 
+/// entry show and entry closure: one entry by its slug, the last occurrence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryShow {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub slug: Bytes,
+}
+
+/// entry list: the filters the command line handed in, `--anchor=A<N>` and `--group=<token>`, in
+/// their argument order; the core reads them at today's point.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryList {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub filters: Vec<Bytes>,
+}
+
+/// entry closure: one entry's closure by its slug, the last occurrence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryClosure {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub slug: Bytes,
+}
+
 /// The unit verbs' jobs: the record's writes and the eight task verbs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Job {
@@ -234,6 +259,9 @@ pub enum Job {
     Close(Close),
     UnitReopen(UnitReopen),
     Record(Record),
+    EntryShow(EntryShow),
+    EntryList(EntryList),
+    EntryClosure(EntryClosure),
     Add(Add),
     Update(Update),
     Start(Move),
@@ -247,6 +275,7 @@ pub enum Job {
 impl Job {
     pub fn mode(&self) -> Mode {
         match self {
+            Job::EntryShow(_) | Job::EntryList(_) | Job::EntryClosure(_) => Mode::Read,
             Job::List(_) | Job::Show(_) => Mode::Read,
             Job::Bootstrap(_)
             | Job::Stamp(_)
@@ -274,6 +303,9 @@ impl Job {
             Job::Close(_) => Function::SessionClose,
             Job::UnitReopen(_) => Function::SessionReopen,
             Job::Record(_) => Function::EntryRecord,
+            Job::EntryShow(_) => Function::EntryGet,
+            Job::EntryList(_) => Function::EntryList,
+            Job::EntryClosure(_) => Function::EntryClosure,
             Job::Add(_) => Function::TaskAdd,
             Job::Update(_) => Function::TaskUpdate,
             Job::Start(_) => Function::TaskStart,
@@ -307,6 +339,9 @@ impl Job {
             Job::Close(j) => &j.unit,
             Job::UnitReopen(j) => &j.unit,
             Job::Record(j) => &j.unit,
+            Job::EntryShow(j) => &j.unit,
+            Job::EntryClosure(j) => &j.unit,
+            Job::EntryList(j) => &j.unit,
             Job::Add(j) => &j.unit,
             Job::Update(j) => &j.unit,
             Job::Start(j) | Job::Reopen(j) => &j.unit,
@@ -327,6 +362,9 @@ impl Job {
             Job::Close(j) => sessions::decide_close(j, data),
             Job::UnitReopen(j) => sessions::decide_reopen(j, data),
             Job::Record(j) => entries::decide_record(j, data),
+            Job::EntryShow(j) => entries::decide_entry_show(j, data),
+            Job::EntryList(j) => entries::decide_entry_list(j, data),
+            Job::EntryClosure(j) => entries::decide_entry_closure(j, data),
             Job::Add(j) => tasks::decide_add(j, data),
             Job::Update(j) => tasks::decide_update(j, data),
             Job::Start(j) => tasks::decide_start(j, data),
@@ -348,6 +386,9 @@ impl Job {
             Job::Close(j) => sessions::answer_close(j, data, plan, landing),
             Job::UnitReopen(j) => sessions::answer_reopen(j, data, plan, landing),
             Job::Record(j) => entries::answer_record(j, data, plan, landing),
+            Job::EntryShow(j) => entries::answer_entry_show(j, data, plan, landing),
+            Job::EntryList(j) => entries::answer_entry_list(j, data, plan, landing),
+            Job::EntryClosure(j) => entries::answer_entry_closure(j, data, plan, landing),
             Job::Add(j) => tasks::answer_add(j, data, plan, landing),
             Job::Update(j) => tasks::answer_update(j, data, plan, landing),
             Job::Start(j) => tasks::answer_start(j, data, plan, landing),

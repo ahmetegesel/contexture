@@ -3,7 +3,7 @@
 //! entries-text module's, and the protocol's bytes this module's; every human byte and every exit
 //! code is the app's.
 
-use crate::contract::{Anchor, Answer, Bytes, Entry, Task, TaskShape};
+use crate::contract::{Anchor, Answer, Bytes, Entry, EntryClosedState, Task, TaskShape};
 use crate::model;
 use crate::model::{jstr_list, kv_json, str_list_json, Kind};
 use crate::text::{jbool, jstr, jstr_opt, q_join};
@@ -57,6 +57,16 @@ impl Task {
 impl Entry {
     /// The record's data protocol bytes for this entry, without its closure fields.
     pub fn wire(&self) -> Bytes {
+        self.wire_body(None)
+    }
+
+    /// The data protocol bytes `entry.get` prints: the same entry with its closure fields before
+    /// `next`.
+    pub fn wire_shown(&self, closed: &EntryClosedState) -> Bytes {
+        self.wire_body(Some(closed))
+    }
+
+    fn wire_body(&self, closed: Option<&EntryClosedState>) -> Bytes {
         let mut closers = vec![b'['];
         for (i, c) in self.closers.iter().enumerate() {
             if i > 0 {
@@ -97,11 +107,43 @@ impl Entry {
             &jstr_opt(self.head_text.as_deref()),
             b",\"extra_lines\":",
             &str_list_json(&self.extra_lines),
-            b",\"next\":",
-            &kind_json(self.next),
         ]);
+        match closed {
+            None => {}
+            Some(EntryClosedState::Open) => {
+                o.extend_from_slice(b",\"closed\":false,\"closed_by\":null,\"close_reason\":null")
+            }
+            Some(EntryClosedState::Closed { by, reason }) => o.extend_from_slice(&q_join(&[
+                b",\"closed\":true,\"closed_by\":",
+                &jstr(by),
+                b",\"close_reason\":",
+                &jstr(reason),
+            ])),
+        }
+        o.extend_from_slice(&q_join(&[b",\"next\":", &kind_json(self.next)]));
         o.push(b'}');
         o
+    }
+}
+
+impl crate::contract::EntryItem {
+    /// The record's data protocol bytes for one `entry.list` row.
+    pub fn wire(&self) -> Bytes {
+        q_join(&[
+            b"{\"slug\":",
+            &jstr(&self.slug),
+            b",\"occurrence\":",
+            self.occurrence.to_string().as_bytes(),
+            b",\"anchor\":",
+            &jstr_opt(self.anchor.as_deref()),
+            b",\"what\":",
+            &jstr_opt(self.what.as_deref()),
+            b",\"group\":",
+            &jstr_opt(self.group.as_deref()),
+            b",\"rhythm\":",
+            &jstr_opt(self.rhythm.as_deref()),
+            b"}",
+        ])
     }
 }
 
@@ -221,6 +263,71 @@ impl Answer {
                 &entry.wire(),
                 b"}",
             ]),
+            Answer::EntryShown {
+                unit,
+                entry,
+                closed,
+            } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"entry\":",
+                &entry.wire_shown(closed),
+                b"}",
+            ]),
+            Answer::EntryListed { unit, entries } => {
+                let mut list = vec![b'['];
+                for (i, e) in entries.iter().enumerate() {
+                    if i > 0 {
+                        list.push(b',');
+                    }
+                    list.extend_from_slice(&e.wire());
+                }
+                list.push(b']');
+                q_join(&[
+                    b"{\"unit\":",
+                    &jstr(unit.as_bytes()),
+                    b",\"entries\":",
+                    &list,
+                    b"}",
+                ])
+            }
+            Answer::EntryClosed {
+                unit,
+                slug,
+                occurrence,
+                closed,
+                closers,
+            } => {
+                let mut list = vec![b'['];
+                for (i, c) in closers.iter().enumerate() {
+                    if i > 0 {
+                        list.push(b',');
+                    }
+                    list.extend_from_slice(&q_join(&[
+                        b"{\"by\":",
+                        &jstr(&c.by),
+                        b",\"by_anchor\":",
+                        &jstr(&c.by_anchor),
+                        b",\"closer\":",
+                        &model::closer_json(&c.closer),
+                        b"}",
+                    ]));
+                }
+                list.push(b']');
+                q_join(&[
+                    b"{\"unit\":",
+                    &jstr(unit.as_bytes()),
+                    b",\"slug\":",
+                    &jstr(slug),
+                    b",\"occurrence\":",
+                    occurrence.to_string().as_bytes(),
+                    b",\"closed\":",
+                    jbool(*closed),
+                    b",\"closers\":",
+                    &list,
+                    b"}",
+                ])
+            }
             Answer::Task { unit, task, shape } => q_join(&[
                 b"{\"unit\":",
                 &jstr(unit.as_bytes()),

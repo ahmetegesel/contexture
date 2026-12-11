@@ -8,7 +8,6 @@
 pub use ctx_core::audit;
 mod door;
 pub mod engine;
-pub mod entries;
 pub mod entries_door;
 pub mod findings;
 pub mod lanes;
@@ -106,6 +105,18 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         // the journal's append answers from the same core and loop; a rhythm value rides as
         // today's data program stored it, unchecked
         return finish(entries_door::record_call(store, &unit, &cargs, &payload));
+    }
+    if cmd == b"entry.get" || cmd == b"entry.list" || cmd == b"entry.closure" {
+        // the journal's three reads answer from the same core and loop, no turn taken and no hook
+        // told, and a list takes its filters whole
+        let read = if cmd == b"entry.get" {
+            entries_door::get_call(store, &unit, &cargs)
+        } else if cmd == b"entry.list" {
+            entries_door::list_call(store, &unit, &cargs)
+        } else {
+            entries_door::closure_call(store, &unit, &cargs)
+        };
+        return finish(read);
     }
     if cmd == b"session.create" {
         // the unit's first write answers from the same core and loop; the attention's branch
