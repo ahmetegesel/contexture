@@ -192,6 +192,11 @@ impl Key {
     pub fn unit_part(unit: &Unit, part: &Part) -> Key {
         Key(q_join(&[unit.as_bytes(), b"/", part.as_bytes()]))
     }
+    /// The prefix every one of a unit's keys stands under: `<unit>/`, the listing a bootstrap
+    /// reads for leftovers and a unit's parts are found under.
+    pub fn unit_prefix(unit: &Unit) -> Key {
+        Key(q_join(&[unit.as_bytes(), b"/"]))
+    }
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
     }
@@ -218,19 +223,38 @@ impl Fingerprint {
     }
 }
 
-/// What one decision lacks, by the shape of the question: a unit's state and parts, a unit's
-/// artifact listing, every unit, whether one address exists, the version-control state of the
-/// folder the loop works in, or the keys a unit's folder already holds. A lack is a request,
-/// never a failure; the loop answers it and calls the decision again from the top with the grown
-/// data.
+/// What one decision lacks, in the store contract's words over the core's own keys and, beside
+/// storage, the text of a workspace file, standard input, and a question to an owner. A lack is a
+/// request, never a failure; the loop answers it and calls the decision again from the top with
+/// the grown data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lacked {
-    Unit { unit: Unit, parts: Vec<Part> },
-    Parts { unit: Unit },
-    Units { journals: bool },
+    /// Get these keys as one group, in this order: one call, answered whole.
+    Group { keys: Vec<Key> },
+    /// List this prefix: the keys the namespace holds under it, in the store's key order.
+    Prefix { prefix: Key },
+    /// Scan the namespace whole: every key it holds with its value.
+    Scan,
+    /// Search the namespace: the mode the driver registers, the limit the app canonicalized, and
+    /// the query.
+    Search {
+        mode: Bytes,
+        limit: Option<Bytes>,
+        query: Bytes,
+    },
+    /// The capability probe: whether the driver declares this token.
+    Capability { name: Bytes },
+    /// The driver's search mode registry, one name and its description per mode.
+    Modes,
+    /// The text of a workspace file outside the store, by its workspace-relative path, absent
+    /// when the folder holds none.
+    File { path: Bytes },
+    /// Standard input's bytes.
+    Stdin,
+    /// A question put to an owner: whether this full address exists.
     Address { address: Ref },
+    /// A question put to an owner: the version-control state of the folder the loop works in.
     VersionControl,
-    UnitKeys { unit: Unit },
 }
 
 /// What an address question answered: the owner and its get verb, or the exact miss.
@@ -246,22 +270,56 @@ pub enum AddressOutcome {
     Missing,
 }
 
-/// One fetched round's answer to one ask.
+/// A read the storage answered with a refusal: the exit code the call ended with and the line it
+/// printed, byte for byte, as values. A failed answer is never read as absent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadFailed {
+    /// The exit code the call ended with: 2, 126, and 127 among them.
+    pub code: i32,
+    /// The line the call printed, the loop's bytes carried as a value.
+    pub line: Bytes,
+}
+
+/// A group's answer: every key's value in the asked order, absent recorded as such, or the group
+/// as a whole failed with the storage's exit code and line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GroupAnswer {
+    Keys(Vec<Option<Bytes>>),
+    Failed(ReadFailed),
+}
+
+/// A prefix's answer: its keys in the store's order, or the listing failed with the storage's
+/// exit code and line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ListAnswer {
+    Keys(Vec<Bytes>),
+    Failed(ReadFailed),
+}
+
+/// One fetched round's answer to one ask, one variant for each lack.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
-    /// A unit's state and the parts asked for; `None` records absence as a fact.
-    Unit {
-        unit: Unit,
-        state: Option<Bytes>,
-        parts: Vec<(Part, Option<Bytes>)>,
+    /// The group's keys in the asked order; absence is recorded, a failed call is the group's.
+    Group { keys: Vec<Key>, answer: GroupAnswer },
+    /// The prefix's keys, or its listing's failure.
+    Prefix { prefix: Key, answer: ListAnswer },
+    /// The namespace's keys and values, in the store's key order.
+    Scan { items: Vec<(Bytes, Bytes)> },
+    /// The search's raw answer, the driver's own bytes.
+    Search {
+        mode: Bytes,
+        limit: Option<Bytes>,
+        query: Bytes,
+        answer: Bytes,
     },
-    /// A unit's artifact listing.
-    Parts { unit: Unit, parts: Vec<Part> },
-    /// Every unit's state, and its journal when `journals`.
-    Units {
-        journals: bool,
-        units: Vec<(Unit, Option<Bytes>, Option<Bytes>)>,
-    },
+    /// The capability probe's answer: declared, or not.
+    Capability { name: Bytes, declared: bool },
+    /// The search mode registry, one name and its description per line.
+    Modes { registry: Bytes },
+    /// The workspace file's text, or `None` when the folder holds none.
+    File { path: Bytes, text: Option<Bytes> },
+    /// Standard input's bytes.
+    Stdin { bytes: Bytes },
     /// One address's existence.
     Address {
         address: Ref,
@@ -270,16 +328,10 @@ pub enum Ask {
     /// The version-control state of the folder the loop works in: today's branch line, or `none`
     /// when no repository answers.
     VersionControl { branch: Bytes },
-    /// The keys the unit's folder already holds, whichever kind they are: create refuses a
-    /// leftover of any sort, never a state alone.
-    UnitKeys { unit: Unit, keys: Vec<Bytes> },
 }
 
-/// One unit's fetched state and journal, as the all units ask answers them.
-pub type UnitsFetched<'a> = &'a [(Unit, Option<Bytes>, Option<Bytes>)];
-
-/// The data handed to a decision: every answer the loop gave, in ask order. A part never asked
-/// reads as `None`, told apart from a part asked and absent.
+/// The data handed to a decision: every answer the loop gave, in ask order. A key never answered
+/// reads as `None`, told apart from a key answered and absent.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Data {
     asks: Vec<Ask>,
@@ -305,47 +357,55 @@ impl Data {
     pub fn asks(&self) -> &[Ask] {
         &self.asks
     }
-    /// The state or part asked for: `None` when this data never asked, which can never be
-    /// confused with an answer that recorded absence.
-    pub fn art(&self, unit: &Unit, part: &Part) -> Option<Fetched<'_>> {
+    /// The answer to exactly this group, when that group was asked: the whole ask, its failure
+    /// included, so a failed group is never read as an absent key.
+    pub fn group(&self, keys: &[Key]) -> Option<&GroupAnswer> {
         for ask in &self.asks {
-            if let Ask::Unit {
-                unit: u,
-                state,
-                parts,
+            if let Ask::Group {
+                keys: asked,
+                answer,
             } = ask
             {
-                if u != unit {
-                    continue;
+                if asked == keys {
+                    return Some(answer);
                 }
-                if part.as_bytes() == b"state" {
-                    return Some(state.as_deref().map_or(Fetched::Absent, Fetched::Value));
+            }
+        }
+        None
+    }
+    /// The answer to exactly this prefix, when it was asked.
+    pub fn prefix(&self, prefix: &Key) -> Option<&ListAnswer> {
+        for ask in &self.asks {
+            if let Ask::Prefix {
+                prefix: asked,
+                answer,
+            } = ask
+            {
+                if asked == prefix {
+                    return Some(answer);
                 }
-                for (p, v) in parts {
-                    if p == part {
-                        return Some(v.as_deref().map_or(Fetched::Absent, Fetched::Value));
+            }
+        }
+        None
+    }
+    /// One key's answer from the first successful group that held it: `None` when no successful
+    /// group asked it, which can never be confused with a key asked and absent.
+    pub fn value(&self, key: &Key) -> Option<Fetched<'_>> {
+        for ask in &self.asks {
+            if let Ask::Group {
+                keys,
+                answer: GroupAnswer::Keys(vals),
+            } = ask
+            {
+                for (i, k) in keys.iter().enumerate() {
+                    if k == key {
+                        return Some(
+                            vals.get(i)
+                                .and_then(|v| v.as_deref())
+                                .map_or(Fetched::Absent, Fetched::Value),
+                        );
                     }
                 }
-            }
-        }
-        None
-    }
-    /// The listed parts, when the unit's listing was asked.
-    pub fn listed(&self, unit: &Unit) -> Option<&[Part]> {
-        for ask in &self.asks {
-            if let Ask::Parts { unit: u, parts } = ask {
-                if u == unit {
-                    return Some(parts);
-                }
-            }
-        }
-        None
-    }
-    /// Every unit's state and, when journals were asked, its journal.
-    pub fn units(&self) -> Option<UnitsFetched<'_>> {
-        for ask in &self.asks {
-            if let Ask::Units { units, .. } = ask {
-                return Some(units);
             }
         }
         None
@@ -369,20 +429,6 @@ impl Data {
             }
         }
         None
-    }
-    /// The keys the unit's folder held, when its key listing was asked.
-    pub fn unit_keys(&self, unit: &Unit) -> Option<&[Bytes]> {
-        for ask in &self.asks {
-            if let Ask::UnitKeys { unit: u, keys } = ask {
-                if u == unit {
-                    return Some(keys);
-                }
-            }
-        }
-        None
-    }
-    pub fn asked(&self, unit: &Unit, part: &Part) -> bool {
-        self.art(unit, part).is_some()
     }
 }
 
@@ -480,6 +526,7 @@ pub const ERR_ENTITY_NOT_FOUND: Code = Code::new(b"ERR_ENTITY_NOT_FOUND");
 pub const ERR_ENTITY_EXISTS: Code = Code::new(b"ERR_ENTITY_EXISTS");
 pub const ERR_INVALID_TRANSITION: Code = Code::new(b"ERR_INVALID_TRANSITION");
 pub const ERR_UNIT_CLOSED: Code = Code::new(b"ERR_UNIT_CLOSED");
+pub const ERR_STORAGE_READ: Code = Code::new(b"ERR_STORAGE_READ");
 pub const ERR_STORAGE_WRITE: Code = Code::new(b"ERR_STORAGE_WRITE");
 pub const ERR_STORAGE_CORRUPT: Code = Code::new(b"ERR_STORAGE_CORRUPT");
 pub const ERR_CAPABILITY_UNSUPPORTED: Code = Code::new(b"ERR_CAPABILITY_UNSUPPORTED");
@@ -490,6 +537,10 @@ pub struct Refusal {
     pub label: Label,
     pub code: Code,
     pub reason: Bytes,
+    /// The storage's own refusal of a read, when that is why this refusal stands: its exit code
+    /// and its line as values. A failed read is never absent, and the command line ends with that
+    /// code as today.
+    pub read: Option<ReadFailed>,
 }
 
 impl Refusal {
@@ -498,6 +549,17 @@ impl Refusal {
             label,
             code,
             reason: reason.to_vec(),
+            read: None,
+        }
+    }
+    /// The refusal of a read the storage failed: the call's exit code and its line travel as
+    /// values, and no sentence is made here.
+    pub fn unreadable(label: Label, failed: ReadFailed) -> Refusal {
+        Refusal {
+            label,
+            code: ERR_STORAGE_READ,
+            reason: Vec::new(),
+            read: Some(failed),
         }
     }
     /// The record's lookup miss: `<kind> '<name>' not found in unit '<unit>'`.

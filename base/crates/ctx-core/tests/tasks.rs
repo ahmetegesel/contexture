@@ -5,9 +5,10 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    AddressOutcome, Answer, Ask, Data, Decision, Function, HookPoint, Label, Lacked, Landing, Part,
-    Plan, Refusal, TaskShape, TaskVerb, Unit, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
-    ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_UNIT_CLOSED,
+    AddressOutcome, Answer, Ask, Data, Decision, Function, GroupAnswer, HookPoint, Label, Lacked,
+    Landing, Part, Plan, ReadFailed, Refusal, TaskShape, TaskVerb, Unit, ERR_ENTITY_EXISTS,
+    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_READ,
+    ERR_UNIT_CLOSED,
 };
 use ctx_core::job::{
     Add, Caller, Complete, Drop, Job, List, Listed, Mode, Move, Refs, Show, Update,
@@ -29,19 +30,52 @@ const JOURNAL: &str = "@anchor A1 1999-12-01\n\n@entry 1999-12-09-t3-completed\n
 
 fn data(status: &str, backlog: &str, journal: &str) -> Data {
     Data::with(vec![
-        Ask::Unit {
-            unit: unit(),
-            state: Some(state_bytes(status)),
-            parts: vec![
-                (Part::backlog(), Some(backlog.as_bytes().to_vec())),
-                (Part::journal(), Some(journal.as_bytes().to_vec())),
+        group(
+            &[Part::backlog()],
+            Some(state_bytes(status)),
+            vec![Some(backlog.as_bytes().to_vec())],
+        ),
+        group(
+            &[Part::backlog(), Part::journal()],
+            Some(state_bytes(status)),
+            vec![
+                Some(backlog.as_bytes().to_vec()),
+                Some(journal.as_bytes().to_vec()),
             ],
-        },
+        ),
         Ask::Address {
             address: ctx_core::contract::Ref::new(b"file#./README.md").expect("the ref"),
             outcome: AddressOutcome::Seen,
         },
     ])
+}
+
+/// The keys one task verb reads from a unit: the state first, then each part asked.
+fn keys(parts: &[Part]) -> Vec<ctx_core::contract::Key> {
+    let mut v = vec![ctx_core::contract::Key::unit_part(&unit(), &Part::state())];
+    for p in parts {
+        v.push(ctx_core::contract::Key::unit_part(&unit(), p));
+    }
+    v
+}
+
+/// One group answered: the state, then each part, in the asked order.
+fn group(parts: &[Part], state: Option<Vec<u8>>, vals: Vec<Option<Vec<u8>>>) -> Ask {
+    let mut values = vec![state];
+    values.extend(vals);
+    Ask::Group {
+        keys: keys(parts),
+        answer: GroupAnswer::Keys(values),
+    }
+}
+
+/// One unit whose state the store does not hold, its backlog asked and never read.
+fn absent_unit(parts: &[Part]) -> Data {
+    let mut vals: Vec<Option<Vec<u8>>> = Vec::new();
+    for _ in parts {
+        vals.push(None);
+    }
+    Data::with(vec![group(parts, None, vals)])
 }
 
 fn seeded() -> Data {
@@ -59,6 +93,13 @@ fn planned(d: Decision) -> Plan {
     match d {
         Decision::Planned(p) => p,
         other => panic!("expected a plan, got {other:?}"),
+    }
+}
+
+fn lack(d: Decision) -> Lacked {
+    match d {
+        Decision::Lacked(l) => l,
+        other => panic!("expected a lack, got {other:?}"),
     }
 }
 
@@ -147,17 +188,16 @@ fn add_asks_the_unit_then_each_address_before_planning() {
         ])),
     };
     match Job::Add(job.clone()).decide(&Data::new()) {
-        Decision::Lacked(Lacked::Unit { unit: u, parts }) => {
-            assert_eq!(u, unit());
-            assert_eq!(parts, vec![Part::state(), Part::backlog()]);
+        Decision::Lacked(Lacked::Group { keys: asked }) => {
+            assert_eq!(asked, keys(&[Part::backlog()]));
         }
-        other => panic!("expected the unit's lack, got {other:?}"),
+        other => panic!("expected the group's lack, got {other:?}"),
     }
-    let only_unit = Data::with(vec![Ask::Unit {
-        unit: unit(),
-        state: Some(state_bytes("ACTIVE")),
-        parts: vec![(Part::backlog(), Some(BACKLOG.as_bytes().to_vec()))],
-    }]);
+    let only_unit = Data::with(vec![group(
+        &[Part::backlog()],
+        Some(state_bytes("ACTIVE")),
+        vec![Some(BACKLOG.as_bytes().to_vec())],
+    )]);
     match Job::Add(job).decide(&only_unit) {
         Decision::Lacked(Lacked::Address { address }) => {
             assert_eq!(address.as_bytes(), b"file#./README.md")
@@ -211,11 +251,7 @@ fn add_refuses_todays_cases() {
         "unit 'u' is CLOSED; a closed unit takes no writes"
     );
 
-    let absent = Data::with(vec![Ask::Unit {
-        unit: unit(),
-        state: None,
-        parts: vec![(Part::backlog(), None)],
-    }]);
+    let absent = absent_unit(&[Part::backlog()]);
     let r = refused(Job::Add(base.clone()).decide(&absent));
     assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
     assert_eq!(String::from_utf8_lossy(&r.reason), "unit 'u' not found");
@@ -234,11 +270,11 @@ fn add_refuses_todays_cases() {
         ..base
     };
     let missing = Data::with(vec![
-        Ask::Unit {
-            unit: unit(),
-            state: Some(state_bytes("ACTIVE")),
-            parts: vec![(Part::backlog(), Some(BACKLOG.as_bytes().to_vec()))],
-        },
+        group(
+            &[Part::backlog()],
+            Some(state_bytes("ACTIVE")),
+            vec![Some(BACKLOG.as_bytes().to_vec())],
+        ),
         Ask::Address {
             address: ctx_core::contract::Ref::new(b"file#nope").expect("the ref"),
             outcome: AddressOutcome::Missing,
@@ -268,11 +304,7 @@ fn add_reads_a_listed_payload_list_at_todays_point_of_the_checks() {
         })),
     };
     // the unit's own checks run first, so a malformed count never hides them
-    let absent = Data::with(vec![Ask::Unit {
-        unit: unit(),
-        state: None,
-        parts: vec![(Part::backlog(), None)],
-    }]);
+    let absent = absent_unit(&[Part::backlog()]);
     let r = refused(Job::Add(listed(b"x", Vec::new())).decide(&absent));
     assert_eq!(String::from_utf8_lossy(&r.reason), "unit 'u' not found");
     let no_objective = Add {
@@ -675,4 +707,101 @@ fn the_answer_wire_matches_the_models_task_shapes() {
         let want = q_join(&[b"{\"unit\":", &jstr(b"u"), b",\"task\":", &inner, b"}"]);
         assert_eq!(ans.wire(), want);
     }
+}
+
+// ---------------------------------------------------------------- the failed read
+
+fn show() -> Job {
+    Job::Show(Show {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+    })
+}
+
+fn part_key(part: Part) -> Vec<ctx_core::contract::Key> {
+    vec![ctx_core::contract::Key::unit_part(&unit(), &part)]
+}
+
+fn a_failed_group() -> ReadFailed {
+    ReadFailed {
+        code: 2,
+        line: b"store.get: error: cannot read key 'u/backlog' in namespace 'unit' (ERR_STORAGE_READ)\n"
+            .to_vec(),
+    }
+}
+
+#[test]
+fn a_failed_group_asks_again_in_smaller_groups_state_then_each_part_alone() {
+    let failed = a_failed_group();
+    // the whole group failed: the state alone is the next ask
+    let whole = Data::with(vec![Ask::Group {
+        keys: keys(&[Part::backlog()]),
+        answer: GroupAnswer::Failed(failed.clone()),
+    }]);
+    assert_eq!(
+        lack(show().decide(&whole)),
+        Lacked::Group { keys: keys(&[]) }
+    );
+    // the state alone answered present: the part alone is the next ask
+    let state = Data::with(vec![
+        Ask::Group {
+            keys: keys(&[Part::backlog()]),
+            answer: GroupAnswer::Failed(failed),
+        },
+        Ask::Group {
+            keys: keys(&[]),
+            answer: GroupAnswer::Keys(vec![Some(state_bytes("ACTIVE"))]),
+        },
+    ]);
+    assert_eq!(
+        lack(show().decide(&state)),
+        Lacked::Group {
+            keys: part_key(Part::backlog())
+        }
+    );
+}
+
+#[test]
+fn a_failed_read_is_a_refusal_carrying_the_storage_exit_code_and_line() {
+    // the state gone beside a failed group: the unit is not found, and the failure is never read
+    // as an absent part
+    let state_absent = Data::with(vec![
+        Ask::Group {
+            keys: keys(&[Part::backlog()]),
+            answer: GroupAnswer::Failed(a_failed_group()),
+        },
+        Ask::Group {
+            keys: keys(&[]),
+            answer: GroupAnswer::Keys(vec![None]),
+        },
+    ]);
+    let r = refused(show().decide(&state_absent));
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(String::from_utf8_lossy(&r.reason), "unit 'u' not found");
+
+    // the state present and the part's own read failed: the core's refusal is the read's, its
+    // exit code and line as values
+    let failed = ReadFailed {
+        code: 127,
+        line: b"driver-resolver: the driver is gone (ERR_DRIVER_NOT_FOUND)\n".to_vec(),
+    };
+    let part_failed = Data::with(vec![
+        Ask::Group {
+            keys: keys(&[Part::backlog()]),
+            answer: GroupAnswer::Failed(failed.clone()),
+        },
+        Ask::Group {
+            keys: keys(&[]),
+            answer: GroupAnswer::Keys(vec![Some(state_bytes("ACTIVE"))]),
+        },
+        Ask::Group {
+            keys: part_key(Part::backlog()),
+            answer: GroupAnswer::Failed(failed.clone()),
+        },
+    ]);
+    let r = refused(show().decide(&part_failed));
+    assert_eq!(r.label, Label::Function(Function::TaskGet));
+    assert_eq!(r.code, ERR_STORAGE_READ);
+    assert_eq!(r.read, Some(failed));
 }

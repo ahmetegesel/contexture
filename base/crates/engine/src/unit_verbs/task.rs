@@ -9,7 +9,7 @@ use std::io::Write;
 use ctx_core::contract::{HookTell, Notice, Refusal};
 use ctx_core::job::{Add, Caller, Complete, Drop, Job, List, Move, Refs, Show, Update};
 use ctx_loop::hooks;
-use ctx_loop::store::{Fail, Store};
+use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::views;
 use ctx_storage::flags;
@@ -583,9 +583,9 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
             }
         }
         Outcome::Refused(r) => Ran {
-            rc: code_class(r.code.as_bytes()),
+            rc: refusal_class(&r),
             out: Vec::new(),
-            err: refusal_line(&r),
+            err: refusal_err(&r, job_label(job)),
             landed: false,
             tells: Vec::new(),
         },
@@ -596,21 +596,6 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
             landed: false,
             tells: Vec::new(),
         },
-        Outcome::FetchFailed(f) => {
-            let (rc, err) = store_fail(
-                job_label(job),
-                f,
-                b"store.get",
-                b"the storage layer read failed (ERR_STORAGE_READ)",
-            );
-            Ran {
-                rc,
-                out: Vec::new(),
-                err,
-                landed: false,
-                tells: Vec::new(),
-            }
-        }
         Outcome::TurnFailed(f) => {
             let label = job_label(job);
             let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
@@ -650,6 +635,32 @@ fn job_label(job: &Job) -> Vec<u8> {
         Job::Show(_) => b"task.get",
     };
     function.to_vec()
+}
+
+/// A refusal's one line: a failed read is today's store_fail shape over the storage's own line,
+/// its message and code kept, and every other refusal is `<label>: error: <reason> (<code>)`.
+fn refusal_err(r: &Refusal, label: Vec<u8>) -> Vec<u8> {
+    match &r.read {
+        Some(f) => {
+            store_fail(
+                label,
+                f.code,
+                &f.line,
+                b"store.get",
+                b"the storage layer read failed (ERR_STORAGE_READ)",
+            )
+            .1
+        }
+        None => refusal_line(r),
+    }
+}
+
+/// A refusal's exit code: a failed read ends with the storage's own code as today, and every
+/// other refusal with the class its code names.
+fn refusal_class(r: &Refusal) -> i32 {
+    r.read
+        .as_ref()
+        .map_or_else(|| code_class(r.code.as_bytes()), |f| f.code)
 }
 
 /// A refusal's one line: `<label>: error: <reason> (<code>)`.
@@ -708,18 +719,24 @@ fn notice(n: Option<Notice>) -> Vec<u8> {
 }
 
 /// Today's store_fail: the store call's own message, the driver resolver's line, or the fixed
-/// fallback, under the function's label.
-fn store_fail(label: Vec<u8>, f: Fail, store_fn: &[u8], fallback: &[u8]) -> (i32, Vec<u8>) {
+/// fallback, under the function's label, with the storage's own exit code.
+fn store_fail(
+    label: Vec<u8>,
+    rc: i32,
+    stderr: &[u8],
+    store_fn: &[u8],
+    fallback: &[u8],
+) -> (i32, Vec<u8>) {
     let mut msg: Vec<u8> = Vec::new();
     let prefix = cat(&[store_fn, b": error: "]);
-    for line in f.stderr.split(|&c| c == b'\n') {
+    for line in stderr.split(|&c| c == b'\n') {
         if let Some(m) = line.strip_prefix(prefix.as_slice()) {
             msg = m.to_vec();
             break;
         }
     }
     if msg.is_empty() {
-        if let Some(first) = f.stderr.split(|&c| c == b'\n').next() {
+        if let Some(first) = stderr.split(|&c| c == b'\n').next() {
             if first.starts_with(b"driver-resolver: ") {
                 msg = first.to_vec();
             }
@@ -728,7 +745,7 @@ fn store_fail(label: Vec<u8>, f: Fail, store_fn: &[u8], fallback: &[u8]) -> (i32
     if msg.is_empty() {
         msg = fallback.to_vec();
     }
-    (f.rc, cat(&[&label, b": error: ", &msg, b"\n"]))
+    (rc, cat(&[&label, b": error: ", &msg, b"\n"]))
 }
 
 /// The payload's field checks in today's order: the first field makes the verb's scratch, and

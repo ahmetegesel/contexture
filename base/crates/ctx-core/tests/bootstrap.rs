@@ -5,8 +5,9 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    Answer, Ask, Data, Decision, Function, Key, Label, Lacked, Landed, Landing, Part, Plan,
-    Refusal, Unit, Write, ERR_ENTITY_EXISTS, ERR_INVALID_ARGUMENT,
+    Answer, Ask, Data, Decision, Function, Key, Label, Lacked, Landed, Landing, ListAnswer, Part,
+    Plan, ReadFailed, Refusal, Unit, Write, ERR_ENTITY_EXISTS, ERR_INVALID_ARGUMENT,
+    ERR_STORAGE_READ,
 };
 use ctx_core::job::{Attention, Bootstrap, Caller, Job, Listed, Repos};
 
@@ -45,9 +46,9 @@ fn with_keys(keys: &[&[u8]]) -> Data {
         Ask::VersionControl {
             branch: BRANCH.to_vec(),
         },
-        Ask::UnitKeys {
-            unit: unit(),
-            keys: keys.iter().map(|k| k.to_vec()).collect(),
+        Ask::Prefix {
+            prefix: Key::unit_prefix(&unit()),
+            answer: ListAnswer::Keys(keys.iter().map(|k| k.to_vec()).collect()),
         },
     ])
 }
@@ -95,7 +96,9 @@ fn the_decision_asks_the_branch_line_then_the_units_keys() {
     assert_eq!(lack(job.decide(&Data::new())), Lacked::VersionControl);
     assert_eq!(
         lack(job.decide(&with_branch(BRANCH))),
-        Lacked::UnitKeys { unit: unit() }
+        Lacked::Prefix {
+            prefix: Key::unit_prefix(&unit())
+        }
     );
 }
 
@@ -152,9 +155,9 @@ fn the_answer_reads_a_none_branch_as_todays_attention_line() {
         Ask::VersionControl {
             branch: b"none".to_vec(),
         },
-        Ask::UnitKeys {
-            unit: unit(),
-            keys: Vec::new(),
+        Ask::Prefix {
+            prefix: Key::unit_prefix(&unit()),
+            answer: ListAnswer::Keys(Vec::new()),
         },
     ]);
     let plan = planned(job.decide(&data));
@@ -217,9 +220,9 @@ fn a_data_door_hands_todays_attention_and_asks_no_branch() {
         Repos::Handed(Vec::new()),
     );
     // only the unit keys are answered: a branch ask would leave the decision lacking
-    let data = Data::with(vec![Ask::UnitKeys {
-        unit: unit(),
-        keys: Vec::new(),
+    let data = Data::with(vec![Ask::Prefix {
+        prefix: Key::unit_prefix(&unit()),
+        answer: ListAnswer::Keys(Vec::new()),
     }]);
     let plan = planned(job.decide(&data));
     let journal = put(&plan, Part::journal());
@@ -327,4 +330,27 @@ fn a_not_whole_landing_answers_nothing() {
         notice: None,
     };
     assert!(job.answer(&Data::new(), &plan, &landing).is_none());
+}
+
+#[test]
+fn a_failed_listing_is_a_refusal_carrying_its_exit_code_and_line() {
+    let job = bootstrap(Some(b"the first unit"), handed(&[b"contexture"]));
+    let failed = ReadFailed {
+        code: 2,
+        line: b"store.list: error: cannot read key 'u/' in namespace 'unit' (ERR_STORAGE_READ)\n"
+            .to_vec(),
+    };
+    let data = Data::with(vec![
+        Ask::VersionControl {
+            branch: BRANCH.to_vec(),
+        },
+        Ask::Prefix {
+            prefix: Key::unit_prefix(&unit()),
+            answer: ListAnswer::Failed(failed.clone()),
+        },
+    ]);
+    let r = refused(job.decide(&data));
+    assert_eq!(r.label, Label::Function(Function::SessionCreate));
+    assert_eq!(r.code, ERR_STORAGE_READ);
+    assert_eq!(r.read, Some(failed));
 }

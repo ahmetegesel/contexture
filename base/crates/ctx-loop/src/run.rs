@@ -10,7 +10,7 @@ use ctx_core::contract::{
 };
 use ctx_core::job::{Job, Mode};
 
-use crate::fetch::{self, FetchError};
+use crate::fetch;
 use crate::land;
 use crate::store::{Fail, Store};
 use crate::turn::Turns;
@@ -58,16 +58,17 @@ impl Policy {
     }
 }
 
-/// A shape this build does not carry out yet: the upkeep call, or a write the store contract
-/// names but no family here uses.
+/// A shape this build does not carry out yet: the upkeep call, a write the store contract names
+/// but no family here uses, or a lack no verb asks yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unsupported {
     Upkeep,
     Write,
+    Lack,
 }
 
 /// What a run left: the answer and the landing, a refusal before any write, a landing the storage
-/// refused, a storage read or the turn failing, or a shape this build does not carry out.
+/// refused, the turn failing, or a shape this build does not carry out.
 #[expect(
     clippy::large_enum_variant,
     reason = "one outcome is built per verb and moved once to the app, never held in a collection or a loop, and the answer rides unboxed so the app destructures the core's type as it is"
@@ -86,7 +87,6 @@ pub enum Outcome {
         refusal: Refusal,
         landing: Landing,
     },
-    FetchFailed(Fail),
     TurnFailed(Fail),
     Unsupported(Unsupported),
     Unanswered(Landing),
@@ -155,8 +155,7 @@ impl Loop {
                     };
                     match answered {
                         Ok(ask) => data.add(ask),
-                        Err(FetchError::Storage(f)) => return Outcome::FetchFailed(f),
-                        Err(FetchError::Unsupported(u)) => return Outcome::Unsupported(u),
+                        Err(u) => return Outcome::Unsupported(u),
                     }
                 }
                 Decision::Planned(plan) => break plan,

@@ -42,7 +42,7 @@ fn ref_to(v: &[u8]) -> Ref {
 }
 
 fn outcome(root: &[u8], bin: &[u8], v: &[u8]) -> AddressOutcome {
-    match answer(&Store::open(root, b"unit"), bin, &ref_to(v)).expect("the answer") {
+    match answer(&Store::open(root, b"unit"), bin, &ref_to(v)) {
         Ask::Address { address, outcome } => {
             assert_eq!(address, ref_to(v));
             outcome

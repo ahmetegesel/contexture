@@ -8,8 +8,8 @@
 //! git's status as today.
 
 use crate::contract::{
-    Answer, Data, Decision, Function, Key, Label, Lacked, Landing, Part, Plan, Refusal, Unit,
-    Write, ERR_ENTITY_EXISTS, ERR_INVALID_ARGUMENT,
+    Answer, Data, Decision, Function, Key, Label, Lacked, Landing, ListAnswer, Part, Plan, Refusal,
+    Unit, Write, ERR_ENTITY_EXISTS, ERR_INVALID_ARGUMENT,
 };
 use crate::job::{Attention, Bootstrap, Listed, Repos};
 use crate::model::{item_text, Art, Item, Kind, State};
@@ -105,15 +105,20 @@ pub fn decide_bootstrap(job: &Bootstrap, data: &Data) -> Decision {
         Err(d) => return d,
     };
     // today's create refused any key under the unit's prefix, a leftover of any kind included
-    let Some(keys) = data.unit_keys(&unit) else {
-        return Decision::Lacked(Lacked::UnitKeys { unit: unit.clone() });
-    };
-    if !keys.is_empty() {
-        return Decision::Refused(Refusal::new(
-            label,
-            ERR_ENTITY_EXISTS,
-            &q_join(&[b"unit '", unit.as_bytes(), b"' already exists"]),
-        ));
+    let prefix = Key::unit_prefix(&unit);
+    match data.prefix(&prefix) {
+        None => return Decision::Lacked(Lacked::Prefix { prefix }),
+        Some(ListAnswer::Failed(f)) => {
+            return Decision::Refused(Refusal::unreadable(label, f.clone()))
+        }
+        Some(ListAnswer::Keys(keys)) if !keys.is_empty() => {
+            return Decision::Refused(Refusal::new(
+                label,
+                ERR_ENTITY_EXISTS,
+                &q_join(&[b"unit '", unit.as_bytes(), b"' already exists"]),
+            ));
+        }
+        Some(ListAnswer::Keys(_)) => {}
     }
     let state = State {
         status: b"ACTIVE".to_vec(),

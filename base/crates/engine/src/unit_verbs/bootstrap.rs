@@ -8,7 +8,7 @@ use std::io::Write;
 
 use ctx_core::contract::{Refusal, ERR_ENTITY_EXISTS};
 use ctx_core::job::{Attention, Bootstrap, Caller, Job, Repos};
-use ctx_loop::store::{Fail, Store};
+use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::text::trimb as trim;
 use ctx_record::views::Inputs as ViewInputs;
@@ -90,22 +90,24 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 line(&cat(&[b"ERROR: already exists: unit ", slug]));
                 return 1;
             }
+            // a failed read ends with the storage's own code and today's store_fail line
+            if let Some(f) = &r.read {
+                let (rc, err) = store_fail(
+                    b"session.create",
+                    f.code,
+                    &f.line,
+                    b"store.list",
+                    b"the storage layer list failed (ERR_STORAGE_READ)",
+                );
+                let _ = std::io::stderr().write_all(&err);
+                return rc;
+            }
             let _ = std::io::stderr().write_all(&refusal_line(&r));
             code_class(r.code.as_bytes())
         }
         Outcome::LandingRefused { refusal, .. } => {
             let _ = std::io::stderr().write_all(&landing_line(&refusal));
             landing_class(&refusal)
-        }
-        Outcome::FetchFailed(f) => {
-            let (rc, err) = store_fail(
-                b"session.create",
-                f,
-                b"store.list",
-                b"the storage layer list failed (ERR_STORAGE_READ)",
-            );
-            let _ = std::io::stderr().write_all(&err);
-            rc
         }
         Outcome::TurnFailed(f) => {
             let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
@@ -219,18 +221,24 @@ fn code_class(code: &[u8]) -> i32 {
 }
 
 /// Today's store_fail: the store call's own message, the driver resolver's line, or the fixed
-/// fallback, under the function's label.
-fn store_fail(label: &[u8], f: Fail, store_fn: &[u8], fallback: &[u8]) -> (i32, Vec<u8>) {
+/// fallback, under the function's label, with the storage's own exit code.
+fn store_fail(
+    label: &[u8],
+    rc: i32,
+    stderr: &[u8],
+    store_fn: &[u8],
+    fallback: &[u8],
+) -> (i32, Vec<u8>) {
     let mut msg: Vec<u8> = Vec::new();
     let prefix = cat(&[store_fn, b": error: "]);
-    for line in f.stderr.split(|&c| c == b'\n') {
+    for line in stderr.split(|&c| c == b'\n') {
         if let Some(m) = line.strip_prefix(prefix.as_slice()) {
             msg = m.to_vec();
             break;
         }
     }
     if msg.is_empty() {
-        if let Some(first) = f.stderr.split(|&c| c == b'\n').next() {
+        if let Some(first) = stderr.split(|&c| c == b'\n').next() {
             if first.starts_with(b"driver-resolver: ") {
                 msg = first.to_vec();
             }
@@ -239,5 +247,5 @@ fn store_fail(label: &[u8], f: Fail, store_fn: &[u8], fallback: &[u8]) -> (i32, 
     if msg.is_empty() {
         msg = fallback.to_vec();
     }
-    (f.rc, cat(&[label, b": error: ", &msg, b"\n"]))
+    (rc, cat(&[label, b": error: ", &msg, b"\n"]))
 }

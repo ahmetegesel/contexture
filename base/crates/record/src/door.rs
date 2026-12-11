@@ -47,17 +47,20 @@ pub fn result(
             out: answer.wire(),
             warning: landing.notice.is_some(),
         }),
-        Outcome::Refused(r) => Err(Fail {
-            rc: code_class(r.code.as_bytes()),
-            stderr: ctx_core::text::q_join(&[
-                &r.label.bytes(),
-                b": error: ",
-                &r.reason,
-                b" (",
-                r.code.as_bytes(),
-                b")\n",
-            ]),
-        }),
+        Outcome::Refused(r) => match &r.read {
+            Some(f) => Err(store_fail(fn_name, f.code, &f.line, read_fn, read_fallback)),
+            None => Err(Fail {
+                rc: code_class(r.code.as_bytes()),
+                stderr: ctx_core::text::q_join(&[
+                    &r.label.bytes(),
+                    b": error: ",
+                    &r.reason,
+                    b" (",
+                    r.code.as_bytes(),
+                    b")\n",
+                ]),
+            }),
+        },
         Outcome::LandingRefused { refusal, .. } => Err(Fail {
             rc: landing_class(&refusal.reason),
             stderr: ctx_core::text::q_join(&[
@@ -67,7 +70,6 @@ pub fn result(
                 b"\n",
             ]),
         }),
-        Outcome::FetchFailed(f) => Err(store_fail(fn_name, f, read_fn, read_fallback)),
         Outcome::TurnFailed(f) => Err(turn_fail(fn_name, f)),
         Outcome::Unsupported(_) | Outcome::Unanswered(_) => Err(Fail::refuse(
             fn_name,
@@ -107,18 +109,18 @@ fn landing_class(msg: &[u8]) -> i32 {
 }
 
 /// Today's store_fail: the store call's own message, the driver resolver's line, or the fixed
-/// fallback, under the function's label.
-fn store_fail(fn_name: &[u8], f: Fail, store_fn: &[u8], fallback: &[u8]) -> Fail {
+/// fallback, under the function's label, with the storage's own exit code.
+fn store_fail(fn_name: &[u8], rc: i32, stderr: &[u8], store_fn: &[u8], fallback: &[u8]) -> Fail {
     let mut msg: Vec<u8> = Vec::new();
     let prefix = ctx_core::text::q_join(&[store_fn, b": error: "]);
-    for line in f.stderr.split(|&c| c == b'\n') {
+    for line in stderr.split(|&c| c == b'\n') {
         if let Some(m) = line.strip_prefix(prefix.as_slice()) {
             msg = m.to_vec();
             break;
         }
     }
     if msg.is_empty() {
-        if let Some(first) = f.stderr.split(|&c| c == b'\n').next() {
+        if let Some(first) = stderr.split(|&c| c == b'\n').next() {
             if first.starts_with(b"driver-resolver: ") {
                 msg = first.to_vec();
             }
@@ -128,7 +130,7 @@ fn store_fail(fn_name: &[u8], f: Fail, store_fn: &[u8], fallback: &[u8]) -> Fail
         msg = fallback.to_vec();
     }
     Fail {
-        rc: f.rc,
+        rc,
         stderr: ctx_core::text::q_join(&[fn_name, b": error: ", &msg, b"\n"]),
     }
 }
@@ -145,7 +147,6 @@ fn turn_fail(fn_name: &[u8], f: Fail) -> Fail {
 #[cfg(test)]
 mod tests {
     use super::{landing_class, store_fail};
-    use ctx_loop::store::Fail;
 
     #[test]
     fn a_landing_refusal_reads_the_drivers_code_class() {
@@ -160,13 +161,11 @@ mod tests {
 
     #[test]
     fn a_store_failure_takes_the_calls_message_under_the_function() {
-        let f = Fail {
-            rc: 2,
-            stderr: b"store.get: error: cannot read key 'u/state' (ERR_STORAGE_READ)\n".to_vec(),
-        };
+        let line = b"store.get: error: cannot read key 'u/state' (ERR_STORAGE_READ)\n";
         let out = store_fail(
             b"task.add",
-            f,
+            2,
+            line,
             b"store.get",
             b"the storage layer read failed (ERR_STORAGE_READ)",
         );

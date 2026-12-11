@@ -4,10 +4,10 @@
 //! file, the clock, the environment or a stream, and nothing starts a program.
 
 use crate::contract::{
-    ref_shape_ok, Answer, Data, Decision, Entry, Fetched, Function, HookPoint, HookTell, Label,
-    Lacked, Landing, Part, Plan, Refusal, Task, TaskShape, Unit, Write, ERR_ENTITY_EXISTS,
-    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT,
-    ERR_UNIT_CLOSED,
+    ref_shape_ok, Answer, Data, Decision, Entry, Fetched, Function, GroupAnswer, HookPoint,
+    HookTell, Label, Lacked, Landing, Part, Plan, Refusal, Task, TaskShape, Unit, Write,
+    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
+    ERR_STORAGE_CORRUPT, ERR_UNIT_CLOSED,
 };
 use crate::contract::{AddressOutcome, Key, Ref};
 use crate::job::{Add, Complete, Drop, List, Move, Refs, Show, Update};
@@ -24,39 +24,64 @@ struct Arts {
     journal: Art,
 }
 
-/// The one lack of a round: every part the verb reads that this data has not answered, so the
-/// loop fetches them in today's one grouped read. `None` when nothing is lacking.
-fn lacking(data: &Data, unit: &Unit, parts: &[Part]) -> Option<Vec<Part>> {
-    let mut missing = Vec::new();
-    if data.art(unit, &Part::state()).is_none() {
-        missing.push(Part::state());
-    }
+/// The keys a verb reads for one unit: the state first, then each part asked, once each.
+fn keys_of(unit: &Unit, parts: &[Part]) -> Vec<Key> {
+    let mut keys = vec![Key::unit_part(unit, &Part::state())];
     for p in parts {
-        if data.art(unit, p).is_none() {
-            missing.push(p.clone());
+        let k = Key::unit_part(unit, p);
+        if !keys.contains(&k) {
+            keys.push(k);
         }
     }
-    if missing.is_empty() {
-        None
-    } else {
-        Some(missing)
-    }
+    keys
 }
 
 fn parse(data: &Data, unit: &Unit, p: &Part, block: Option<BlockKind>) -> Art {
-    match data.art(unit, p) {
+    match data.value(&Key::unit_part(unit, p)) {
         Some(Fetched::Value(v)) => Art::value(true, v, block),
         _ => Art::absent(),
     }
 }
 
-fn fetch(data: &Data, unit: &Unit, parts: &[Part]) -> Result<Arts, Decision> {
-    if let Some(missing) = lacking(data, unit, parts) {
-        return Err(Decision::Lacked(Lacked::Unit {
-            unit: unit.clone(),
-            parts: missing,
-        }));
+/// The reads a verb stands on: the whole group first, today's one batched get; when that call
+/// fails, the state alone and then each part alone, so the storage calls stay today's and a
+/// missing state still answers before an unreadable part. A read that fails is a refusal of the
+/// core's own kind carrying the storage's exit code and line as values, never an absent key.
+fn lacks(data: &Data, unit: &Unit, parts: &[Part], label: Label) -> Result<(), Decision> {
+    let keys = keys_of(unit, parts);
+    match data.group(&keys) {
+        None => return Err(Decision::Lacked(Lacked::Group { keys })),
+        Some(GroupAnswer::Keys(_)) => return Ok(()),
+        Some(GroupAnswer::Failed(_)) => {}
     }
+    let state = vec![keys[0].clone()];
+    match data.group(&state) {
+        None => return Err(Decision::Lacked(Lacked::Group { keys: state })),
+        Some(GroupAnswer::Failed(f)) => {
+            return Err(Decision::Refused(Refusal::unreadable(label, f.clone())))
+        }
+        Some(GroupAnswer::Keys(vals)) => {
+            // the state is absent: the unit is not found, and its parts are never read
+            if vals.first().is_none_or(|v| v.is_none()) {
+                return Ok(());
+            }
+        }
+    }
+    for key in &keys[1..] {
+        let one = vec![key.clone()];
+        match data.group(&one) {
+            None => return Err(Decision::Lacked(Lacked::Group { keys: one })),
+            Some(GroupAnswer::Failed(f)) => {
+                return Err(Decision::Refused(Refusal::unreadable(label, f.clone())))
+            }
+            Some(GroupAnswer::Keys(_)) => {}
+        }
+    }
+    Ok(())
+}
+
+fn fetch(data: &Data, unit: &Unit, parts: &[Part], label: Label) -> Result<Arts, Decision> {
+    lacks(data, unit, parts, label)?;
     Ok(Arts {
         state: parse(data, unit, &Part::state(), None),
         backlog: parse(data, unit, &Part::backlog(), Some(BlockKind::Backlog)),
@@ -496,7 +521,7 @@ pub fn decide_add(job: &Add, data: &Data) -> Decision {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog()]) {
+    let arts = match fetch(data, &unit, &[Part::backlog()], label) {
         Ok(a) => a,
         Err(d) => return d,
     };
@@ -609,7 +634,7 @@ pub fn decide_update(job: &Update, data: &Data) -> Decision {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog()]) {
+    let arts = match fetch(data, &unit, &[Part::backlog()], label) {
         Ok(a) => a,
         Err(d) => return d,
     };
@@ -720,7 +745,7 @@ fn decide_move(
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog()]) {
+    let arts = match fetch(data, &unit, &[Part::backlog()], label) {
         Ok(a) => a,
         Err(d) => return d,
     };
@@ -814,7 +839,7 @@ pub fn decide_complete(job: &Complete, data: &Data) -> Decision {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog(), Part::journal()]) {
+    let arts = match fetch(data, &unit, &[Part::backlog(), Part::journal()], label) {
         Ok(a) => a,
         Err(d) => return d,
     };
@@ -913,7 +938,7 @@ pub fn decide_drop(job: &Drop, data: &Data) -> Decision {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog(), Part::journal()]) {
+    let arts = match fetch(data, &unit, &[Part::backlog(), Part::journal()], label) {
         Ok(a) => a,
         Err(d) => return d,
     };
@@ -1014,7 +1039,7 @@ pub fn decide_list(job: &List, data: &Data) -> Decision {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog()]) {
+    let arts = match fetch(data, &unit, &[Part::backlog()], label) {
         Ok(a) => a,
         Err(d) => return d,
     };
@@ -1065,7 +1090,7 @@ pub fn decide_show(job: &Show, data: &Data) -> Decision {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog()]) {
+    let arts = match fetch(data, &unit, &[Part::backlog()], label) {
         Ok(a) => a,
         Err(d) => return d,
     };

@@ -1,16 +1,19 @@
-//! The fetch's grouping: one grouped read for a unit's state and named parts, the one-get-per-key
-//! fallback when the grouped read refuses, absence recorded, and the storage failure carried.
+//! The fetch's answers in the store contract's words: a group of keys is one batched get with
+//! each key's value or its recorded absence in the asked order, and a failed call is the group's
+//! whole answer carrying the storage's exit code and its line; a prefix is one listing, its
+//! failure the same way. The loop reads keys, never a state or a part.
 
 #![cfg(test)]
 
-use std::cell::RefCell;
-
-use ctx_core::contract::{Ask, Part, Unit};
-use ctx_loop::fetch::{answer_unit, FetchError};
+use ctx_core::contract::{Ask, GroupAnswer, Key, ListAnswer, ReadFailed};
+use ctx_loop::fetch::{answer_group, answer_prefix};
 use ctx_loop::store::Fail;
 
-fn unit() -> Unit {
-    Unit::new(b"u").expect("the unit")
+fn keys() -> Vec<Key> {
+    vec![
+        Key::new(b"u/state".to_vec()),
+        Key::new(b"u/backlog".to_vec()),
+    ]
 }
 
 fn fail() -> Fail {
@@ -21,87 +24,75 @@ fn fail() -> Fail {
 }
 
 #[test]
-fn a_units_state_and_parts_are_one_grouped_read_with_state_first() {
-    let grouped = RefCell::new(Vec::<Vec<Vec<u8>>>::new());
-    let singles = RefCell::new(0usize);
-    let gm = |keys: &[&[u8]]| {
-        grouped
+fn a_group_is_one_batched_get_in_the_asked_order() {
+    let asked = std::cell::RefCell::new(Vec::<Vec<Vec<u8>>>::new());
+    let a = answer_group(&keys(), |refs| {
+        asked
             .borrow_mut()
-            .push(keys.iter().map(|k| k.to_vec()).collect());
-        Ok(vec![Some(b"state".to_vec()), Some(b"backlog".to_vec())])
-    };
-    let one = |_k: &[u8]| {
-        *singles.borrow_mut() += 1;
-        Ok(None)
-    };
-    let a = answer_unit(&unit(), &[Part::backlog()], gm, one).expect("the fetched unit");
+            .push(refs.iter().map(|k| k.to_vec()).collect());
+        Ok(vec![Some(b"state".to_vec()), None])
+    });
     assert_eq!(
-        *grouped.borrow(),
+        *asked.borrow(),
         vec![vec![b"u/state".to_vec(), b"u/backlog".to_vec()]]
     );
-    assert_eq!(*singles.borrow(), 0);
-    match a {
-        Ask::Unit { state, parts, .. } => {
-            assert_eq!(state.as_deref(), Some(b"state".as_slice()));
-            assert_eq!(parts, vec![(Part::backlog(), Some(b"backlog".to_vec()))]);
-        }
-        other => panic!("expected the unit's answer, got {other:?}"),
-    }
-}
-
-#[test]
-fn a_refused_grouped_read_falls_back_to_one_get_per_key_and_records_absence() {
-    let reads = RefCell::new(Vec::<Vec<u8>>::new());
-    let gm = |_keys: &[&[u8]]| -> Result<Vec<Option<Vec<u8>>>, Fail> { Err(fail()) };
-    let one = |k: &[u8]| {
-        reads.borrow_mut().push(k.to_vec());
-        if k == b"u/state" {
-            Ok(Some(b"state".to_vec()))
-        } else {
-            Ok(None)
-        }
-    };
-    let a = answer_unit(&unit(), &[Part::backlog()], gm, one).expect("the fetched unit");
     assert_eq!(
-        *reads.borrow(),
-        vec![b"u/state".to_vec(), b"u/backlog".to_vec()]
+        a,
+        Ask::Group {
+            keys: keys(),
+            answer: GroupAnswer::Keys(vec![Some(b"state".to_vec()), None]),
+        }
     );
-    match a {
-        Ask::Unit { state, parts, .. } => {
-            assert_eq!(state.as_deref(), Some(b"state".as_slice()));
-            assert_eq!(parts, vec![(Part::backlog(), None)]);
-        }
-        other => panic!("expected the unit's answer, got {other:?}"),
-    }
 }
 
 #[test]
-fn a_missing_state_answers_the_unit_before_its_parts_are_read() {
-    let reads = RefCell::new(Vec::<Vec<u8>>::new());
-    let gm = |_keys: &[&[u8]]| -> Result<Vec<Option<Vec<u8>>>, Fail> { Err(fail()) };
-    let one = |k: &[u8]| {
-        reads.borrow_mut().push(k.to_vec());
-        Ok(None)
-    };
-    let a = answer_unit(&unit(), &[Part::backlog()], gm, one).expect("the fetched unit");
-    // the state alone was read: an unreadable part never hides a unit that does not exist, as
-    // today's fetch_unit answered required = 1
-    assert_eq!(*reads.borrow(), vec![b"u/state".to_vec()]);
-    match a {
-        Ask::Unit { state, parts, .. } => {
-            assert_eq!(state, None);
-            assert_eq!(parts, vec![(Part::backlog(), None)]);
+fn a_failed_group_carries_the_storage_exit_code_and_line_as_values() {
+    let a = answer_group(&keys(), |_refs| Err(fail()));
+    assert_eq!(
+        a,
+        Ask::Group {
+            keys: keys(),
+            answer: GroupAnswer::Failed(ReadFailed {
+                code: 2,
+                line: b"store.get: error: the read refused (ERR_STORAGE_LOCKED)\n".to_vec(),
+            }),
         }
-        other => panic!("expected the unit's answer, got {other:?}"),
-    }
+    );
 }
 
 #[test]
-fn a_fallback_read_that_refuses_carries_the_storage_failure() {
-    let gm = |_keys: &[&[u8]]| -> Result<Vec<Option<Vec<u8>>>, Fail> { Err(fail()) };
-    let one = |_k: &[u8]| -> Result<Option<Vec<u8>>, Fail> { Err(fail()) };
-    assert!(matches!(
-        answer_unit(&unit(), &[Part::backlog()], gm, one),
-        Err(FetchError::Storage(f)) if f.rc == 2
-    ));
+fn a_prefix_is_one_listing_of_the_stores_keys() {
+    let prefix = Key::new(b"u/".to_vec());
+    let a = answer_prefix(&prefix, |p| {
+        assert_eq!(p, b"u/");
+        Ok(vec![b"u/state".to_vec(), b"u/lanes/l/report".to_vec()])
+    });
+    assert_eq!(
+        a,
+        Ask::Prefix {
+            prefix,
+            answer: ListAnswer::Keys(vec![b"u/state".to_vec(), b"u/lanes/l/report".to_vec()]),
+        }
+    );
+}
+
+#[test]
+fn a_failed_listing_carries_its_exit_code_and_line_as_values() {
+    let prefix = Key::new(b"u/".to_vec());
+    let a = answer_prefix(&prefix, |_p| {
+        Err(Fail {
+            rc: 2,
+            stderr: b"store.list: error: the read refused (ERR_STORAGE_READ)\n".to_vec(),
+        })
+    });
+    assert_eq!(
+        a,
+        Ask::Prefix {
+            prefix,
+            answer: ListAnswer::Failed(ReadFailed {
+                code: 2,
+                line: b"store.list: error: the read refused (ERR_STORAGE_READ)\n".to_vec(),
+            }),
+        }
+    );
 }

@@ -9,22 +9,17 @@ use std::process::{Command, Stdio};
 use ctx_core::contract::{AddressOutcome, Ask, Ref};
 use ctx_storage::sys::{path_of, q, root_len};
 
-use crate::fetch::FetchError;
 use crate::store::Store;
 
 /// The drawer's own ctx answering the owner class: `has`, `noget`, or `none` on stdout.
 const OWNER: &[u8] = b"_owner";
 
 /// Answer one address question and record exactly what was asked.
-///
-/// # Errors
-///
-/// Returns [`FetchError`] when the answer cannot be read; the walk itself records its outcome.
-pub fn answer(store: &Store, bin: &[u8], r: &Ref) -> Result<Ask, FetchError> {
-    Ok(Ask::Address {
+pub fn answer(store: &Store, bin: &[u8], r: &Ref) -> Ask {
+    Ask::Address {
         address: r.clone(),
         outcome: walk(&store.root, bin, r.as_bytes()),
-    })
+    }
 }
 
 /// One full address's outcome, as the reference check classes it.
