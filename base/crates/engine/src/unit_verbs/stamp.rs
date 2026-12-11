@@ -1,8 +1,20 @@
 //! ctx unit stamp: the unit's anchor bumped and its anchor line appended, then the stamp point's
-//! hooks and the transition printed.
+//! hooks and the transition printed. The app parses today's arguments, the pure core decides and
+//! answers, the shared loop fetches, takes the turn, lands, and gives it back; this file makes
+//! today's bytes and order: the hook fires between the landing and both lines, the warning comes
+//! before the transition, and a block hook keeps the answer's absence as today.
+
+use std::io::Write;
+
+use ctx_core::contract::{Answer, RefusalKind, ERR_ENTITY_NOT_FOUND};
+use ctx_core::job::{Caller, Job, Stamp};
+use ctx_loop::hooks;
+use ctx_loop::store::Store;
+use ctx_loop::{Loop, Outcome};
+use ctx_record::refusal::{self, Form};
 
 use super::wire::{self, cat, line, out};
-use super::write_wire::{self, Payload};
+use super::write_wire;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     let root = &inputs.root[..];
@@ -20,33 +32,87 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         ]));
         return 1;
     }
-    let mut p = Payload::new(b"stamp");
+    // today's payload made the verb's scratch on its first key and held the date's UTF-8 check
+    let mut p = write_wire::Payload::new(b"stamp");
     if let Err(rc) = p.kv(root, b"date", &inputs.date) {
         return rc;
     }
-    let a = wire::call(root, b"session.stamp", unit, &[], p.into_map());
-    if a.rc == 1 && wire::err_has(&a, &cat(&[b"unit '", unit, b"' not found"])) {
-        line(&cat(&[b"ERROR: missing state: unit ", unit]));
-        return 1;
+    let job = Job::Stamp(Stamp {
+        caller: Caller::default(),
+        unit: unit.clone(),
+        date: p.into_map().get(b"date".as_slice()).cloned(),
+    });
+    // the moved path owns the signal cleanup: the loop registers the turn it holds and this
+    // handler removes it before the process ends by the signal, as the record engine's Work did
+    crate::signals::arm();
+    let store = Store::open(root, b"unit");
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match Loop::new(store, inputs.who, bin.clone()).run(&job) {
+        Outcome::Answered {
+            answer,
+            landing,
+            tells,
+        } => {
+            // today's order: the landing, then the point's hooks, then the warning, then the line
+            let told = hooks::tell(&bin, root, &tells);
+            if told.iter().any(|h| !h.told) {
+                line(b"ERROR: stamp point failed (block hook)");
+                return 1;
+            }
+            if landing.notice.is_some() {
+                let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+            }
+            match answer {
+                Answer::Stamped {
+                    previous_anchor,
+                    current_anchor,
+                    ..
+                } => {
+                    out(&cat(&[
+                        b"transition: ",
+                        &previous_anchor,
+                        b" -> ",
+                        &current_anchor,
+                        b"\n",
+                    ]));
+                    0
+                }
+                _ => breach(),
+            }
+        }
+        Outcome::Refused(r) => {
+            // today's rewrite of the record's miss, the one refusal the verb words
+            if let RefusalKind::UnitNotFound { .. } = &r.kind {
+                if r.code == ERR_ENTITY_NOT_FOUND {
+                    line(&cat(&[b"ERROR: missing state: unit ", unit]));
+                    return 1;
+                }
+            }
+            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            refusal::exit_class(&r)
+        }
+        Outcome::LandingRefused { refusal, .. } => {
+            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            refusal::exit_class(&refusal)
+        }
+        Outcome::TurnFailed(f) => turn_fail(&job, f),
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(),
     }
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    let cur = write_wire::field(&a.out, b"current_anchor");
-    let prev = write_wire::field(&a.out, b"previous_anchor");
-    if !write_wire::point(
-        root,
-        b"stamp",
-        &[(b"CTX_UNIT", unit), (b"CTX_ANCHOR", &cur)],
-    ) {
-        line(b"ERROR: stamp point failed (block hook)");
-        return 1;
-    }
-    let _ = std::io::Write::write_all(&mut std::io::stderr(), &a.err);
-    out(&cat(&[b"transition: ", &prev, b" -> ", &cur, b"\n"]));
-    0
 }
 
 fn usage() -> i32 {
     wire::usage(&[b"Usage: ctx unit stamp <unit>", b"help: ctx unit help"])
+}
+
+/// Today's lock failure: the turn's line under the verb's function, its code kept.
+fn turn_fail(job: &Job, f: ctx_loop::store::Fail) -> i32 {
+    let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
+    let _ = std::io::stderr().write_all(&cat(&[job.function().name(), b": error: ", msg]));
+    f.rc
+}
+
+/// A run that answers otherwise is a contract breach, not a user's refusal.
+fn breach() -> i32 {
+    line(b"session.stamp: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+    2
 }

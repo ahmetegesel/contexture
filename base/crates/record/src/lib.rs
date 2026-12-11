@@ -106,6 +106,19 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         // line is the loop's version-control answer, as bootstrap's old path read it
         return finish(sessions_door::create_call(store, &unit, &cargs, &payload));
     }
+    if cmd == b"session.stamp" {
+        // the stamp answers from the same core and loop; the door tells no hook, as the data
+        // program never did
+        return finish(sessions_door::stamp_call(store, &unit, &cargs, &payload));
+    }
+    if cmd == b"session.objective" {
+        return finish(sessions_door::objective_call(
+            store, &unit, &cargs, &payload,
+        ));
+    }
+    if cmd == b"session.refs" {
+        return finish(sessions_door::refs_call(store, &unit, &cargs, &payload));
+    }
     let work = Work::new(&root);
     let doc_size = docbytes.len();
     let mut e = Engine {

@@ -240,11 +240,16 @@ describe('the verb edge census: the five families hand their edge reads in', () 
 
 // The pid's edges (finding AMENDED_AFTER_THE_GROUND_PASS, holder and caller): the holder of a
 // lock, today the process id, is read once at an edge and handed down. The command line's edge
-// is inputs::gather; a data door, an edge of its own, reads it once at the loop it starts. The
-// loop hands it on and reads it nowhere outside its tests, where the clock's wait and the
-// resolver's environment are its own reads.
+// is inputs::gather; a data door, an edge of its own, reads it once at the loop it starts, and a
+// door file serving several functions reads it once per function. The loop hands it on and reads
+// it nowhere outside its tests, where the clock's wait and the resolver's environment are its own
+// reads.
 const LOOP = 'base/crates/ctx-loop/src';
-const DOORS = ['base/crates/record/src/tasks_door.rs', 'base/crates/record/src/sessions_door.rs'];
+// each door file and the number of functions it serves, one loop start and one pid read each
+const DOORS: readonly (readonly [string, number])[] = [
+  ['base/crates/record/src/tasks_door.rs', 1],
+  ['base/crates/record/src/sessions_door.rs', 4],
+];
 
 const loopSources = (root: string): string[] => walk(join(root, LOOP)).filter((f) => f.endsWith('.rs'));
 
@@ -271,10 +276,13 @@ describe('the pid edges: the holder is read at an edge and handed down', () => {
     expect(pidSites(ROOT, files).map((l) => `${l.file}:${l.at}`)).toEqual([]);
   });
 
-  it('[the-record-r10] each data door reads the process id once, as the holder of the loop it starts', () => {
-    for (const rel of DOORS) {
+  it('[the-record-r10] each data door reads the process id once for each function it serves, as the holder of the loop it starts', () => {
+    for (const [rel, count] of DOORS) {
       const sites = pidSites(ROOT, [join(ROOT, rel)]);
-      expect(sites.map((l) => l.text), rel).toEqual(['let outcome = Loop::door(store, std::process::id()).run(&job);']);
+      expect(sites.length, rel).toBe(count);
+      for (const site of sites) {
+        expect(site.text, rel).toBe('let outcome = Loop::door(store, std::process::id()).run(&job);');
+      }
     }
   });
 
@@ -300,11 +308,11 @@ describe('the pid edges: the holder is read at an edge and handed down', () => {
   });
 
   it('[the-record-r10] a door reading the id twice reads red, and a door reading it none reads red', () => {
-    for (const rel of DOORS) {
+    for (const [rel, count] of DOORS) {
       const twice = doorCopy(rel, (b) => b.replace('let outcome = Loop::door(store, std::process::id()).run(&job);', 'let _again = std::process::id();\n    let outcome = Loop::door(store, std::process::id()).run(&job);'));
-      expect(pidSites(twice.root, [twice.file]).length, rel).toBe(2);
+      expect(pidSites(twice.root, [twice.file]).length, rel).toBe(count + 1);
       const none = doorCopy(rel, (b) => b.replace('Loop::door(store, std::process::id())', 'Loop::door(store, 4242)'));
-      expect(pidSites(none.root, [none.file]).length, rel).toBe(0);
+      expect(pidSites(none.root, [none.file]).length, rel).toBe(count - 1);
     }
   });
 });

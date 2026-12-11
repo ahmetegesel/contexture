@@ -433,6 +433,9 @@ impl Data {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Function {
     SessionCreate,
+    SessionStamp,
+    SessionObjective,
+    SessionRefs,
     TaskAdd,
     TaskUpdate,
     TaskStart,
@@ -447,6 +450,9 @@ impl Function {
     pub fn name(&self) -> &'static [u8] {
         match self {
             Function::SessionCreate => b"session.create",
+            Function::SessionStamp => b"session.stamp",
+            Function::SessionObjective => b"session.objective",
+            Function::SessionRefs => b"session.refs",
             Function::TaskAdd => b"task.add",
             Function::TaskUpdate => b"task.update",
             Function::TaskStart => b"task.start",
@@ -546,6 +552,8 @@ pub enum RefusalKind {
     RefOwnerNoGetVerb { reference: Bytes, owner: Bytes },
     /// `the state's current_anchor '<anchor>' is not A<N>`.
     AnchorMalformed { anchor: Bytes },
+    /// `the objective is unchanged`.
+    ObjectiveUnchanged,
     /// `task '<slug>' already exists in unit '<unit>'`.
     TaskExists { slug: Bytes, unit: Bytes },
     /// `task '<slug>' not found in unit '<unit>'`.
@@ -697,12 +705,14 @@ pub struct HookTell {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HookPoint {
     TaskLanding,
+    Stamp,
 }
 
 impl HookPoint {
     pub fn name(&self) -> &'static [u8] {
         match self {
             HookPoint::TaskLanding => b"task-landing",
+            HookPoint::Stamp => b"stamp",
         }
     }
 }
@@ -885,6 +895,35 @@ impl Entry {
     }
 }
 
+/// One journal anchor as the record's data protocol prints it: the stamp's receipt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Anchor {
+    pub seq: usize,
+    pub anchor: Bytes,
+    pub date: Option<Bytes>,
+    pub continues: Option<Bytes>,
+    pub attention: Option<Bytes>,
+    pub head_text: Option<Bytes>,
+    pub extra_lines: Vec<Bytes>,
+    pub next: Option<Kind>,
+}
+
+impl Anchor {
+    pub fn of(a: &Art, i: usize) -> Option<Anchor> {
+        let it = a.items.get(i)?;
+        Some(Anchor {
+            seq: i + 1,
+            anchor: it.anchor.clone().unwrap_or_default(),
+            date: it.adate.clone(),
+            continues: it.cont.clone(),
+            attention: it.att.clone(),
+            head_text: it.head_text.clone(),
+            extra_lines: it.extra_lines.clone(),
+            next: model::next_kind(a, i),
+        })
+    }
+}
+
 /// The answer as data. `wire` is its record data protocol form, the only bytes the core makes;
 /// every human byte and every exit code is the app's.
 #[expect(
@@ -896,6 +935,26 @@ pub enum Answer {
     Bootstrapped {
         unit: Unit,
         state: State,
+    },
+    /// session.stamp: the anchor moved from A<n> to A<n+1>, its dated anchor item the receipt.
+    Stamped {
+        unit: Unit,
+        previous_anchor: Bytes,
+        current_anchor: Bytes,
+        receipt: Anchor,
+    },
+    /// session.objective: the old and new wording and the receipt entry that closes the old
+    /// live rewording receipts beside it.
+    Objective {
+        unit: Unit,
+        previous_objective: Bytes,
+        objective: Bytes,
+        receipt: Entry,
+    },
+    /// session.refs: the reference units the state now carries.
+    Refs {
+        unit: Unit,
+        ref_sessions: Vec<Bytes>,
     },
     Task {
         unit: Unit,

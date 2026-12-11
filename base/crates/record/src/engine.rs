@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::model::{item_text, next_kind, Art, BlockKind, Closer, Item, Kind, State};
+use crate::model::{item_text, next_kind, Art, BlockKind, Item, State};
 use crate::store::{Fail, Store, Work};
 use crate::text::{b64, escape, q_join};
 
@@ -13,8 +13,6 @@ const NEEDS_UNIT: &[&[u8]] = &[
     b"session.load",
     b"session.board",
     b"session.audit",
-    b"session.stamp",
-    b"session.objective",
     b"session.close",
     b"session.reopen",
     b"entry.record",
@@ -808,29 +806,6 @@ impl Engine {
         self.append(u, b"journal", BlockKind::Journal, &text, false)
     }
 
-    pub(crate) fn receipt(
-        &mut self,
-        u: &[u8],
-        what: &[u8],
-        base: &[u8],
-        closers: &[Closer],
-    ) -> Result<usize, Fail> {
-        self.want_anchor(u)?;
-        let anchor = self.state_of(u).anchor;
-        let slug = self.gen_slug(u, b"journal", base);
-        let it = Item {
-            kind: Some(Kind::Entry),
-            slug: Some(slug),
-            anchor: Some(anchor),
-            what: Some(what.to_vec()),
-            thread: Some(b"none".to_vec()),
-            closers: closers.to_vec(),
-            ..Default::default()
-        };
-        self.add_entry(u, &it)?;
-        Ok(self.art(u, b"journal").items.len())
-    }
-
     pub(crate) fn state_refs_list(&self, u: &[u8]) -> Vec<Vec<u8>> {
         self.state_of(u).ref_sessions.unwrap_or_default()
     }
@@ -911,13 +886,11 @@ impl Engine {
         let at_most = match f.as_slice() {
             b"session.list" => Some(0),
             b"session.active" | b"session.load" | b"session.board" | b"session.audit"
-            | b"session.stamp" | b"session.objective" | b"session.close" | b"session.reopen"
-            | b"session.units" | b"entry.record" => Some(1),
+            | b"session.close" | b"session.reopen" | b"session.units" | b"entry.record" => Some(1),
             b"entry.get" | b"entry.closure" | b"finding.add" | b"finding.update"
             | b"finding.drop" | b"finding.get" | b"finding.list" | b"lane.record"
             | b"lane.write_report" => Some(2),
             b"finding.supersede" | b"lane.create" | b"lane.get" => Some(3),
-            b"session.refs" => Some(99),
             _ => None,
         };
         if let Some(n) = at_most {
@@ -958,9 +931,6 @@ impl Engine {
             b"session.refload" => self.f_session_refload(),
             b"session.board" => self.f_session_board(),
             b"session.audit" => self.f_session_audit(),
-            b"session.stamp" => self.f_session_stamp(),
-            b"session.objective" => self.f_session_objective(),
-            b"session.refs" => self.f_session_refs(),
             b"session.close" => self.f_session_close(),
             b"session.reopen" => self.f_session_reopen(),
             b"session.units" => self.f_session_units(),

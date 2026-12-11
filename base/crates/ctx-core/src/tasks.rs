@@ -12,17 +12,17 @@ use crate::contract::{
 use crate::contract::{AddressOutcome, Key, Ref};
 use crate::entry_text;
 use crate::job::{Add, Complete, Drop, List, Move, Refs, Show, Update};
-use crate::model::{is_date, item_text, next_kind, Art, BlockKind, Item, Kind, State};
+use crate::model::{is_date, item_text, next_kind, Art, BlockKind, Closer, Item, Kind, State};
 use crate::text::{nb, q_join, split_text, Line};
 
 // ---------------------------------------------------------------- the fetched round
 
 /// The artifacts a task verb reads: state always, the parts it asked for, absent when the store
 /// held none.
-struct Arts {
-    state: Art,
-    backlog: Art,
-    journal: Art,
+pub(crate) struct Arts {
+    pub(crate) state: Art,
+    pub(crate) backlog: Art,
+    pub(crate) journal: Art,
 }
 
 /// The keys a verb reads for one unit: the state first, then each part asked, once each.
@@ -37,7 +37,7 @@ fn keys_of(unit: &Unit, parts: &[Part]) -> Vec<Key> {
     keys
 }
 
-fn parse(data: &Data, unit: &Unit, p: &Part, block: Option<BlockKind>) -> Art {
+pub(crate) fn parse(data: &Data, unit: &Unit, p: &Part, block: Option<BlockKind>) -> Art {
     match data.value(&Key::unit_part(unit, p)) {
         Some(Fetched::Value(v)) => Art::value(true, v, block),
         _ => Art::absent(),
@@ -89,7 +89,12 @@ fn lacks(data: &Data, unit: &Unit, parts: &[Part], function: Function) -> Result
     Ok(())
 }
 
-fn fetch(data: &Data, unit: &Unit, parts: &[Part], function: Function) -> Result<Arts, Decision> {
+pub(crate) fn fetch(
+    data: &Data,
+    unit: &Unit,
+    parts: &[Part],
+    function: Function,
+) -> Result<Arts, Decision> {
     lacks(data, unit, parts, function)?;
     Ok(Arts {
         state: parse(data, unit, &Part::state(), None),
@@ -132,7 +137,7 @@ fn present_slug(raw: &[u8], function: Function) -> Result<(), Decision> {
     Ok(())
 }
 
-fn known(state: &Art, unit: &Unit, function: Function) -> Result<(), Decision> {
+pub(crate) fn known(state: &Art, unit: &Unit, function: Function) -> Result<(), Decision> {
     if state.present {
         return Ok(());
     }
@@ -145,7 +150,7 @@ fn known(state: &Art, unit: &Unit, function: Function) -> Result<(), Decision> {
     )))
 }
 
-fn open(state: &Art, unit: &Unit, function: Function) -> Result<(), Decision> {
+pub(crate) fn open(state: &Art, unit: &Unit, function: Function) -> Result<(), Decision> {
     if State::from_art(state).status == b"CLOSED" {
         return Err(Decision::Refused(Refusal::new(
             function,
@@ -360,7 +365,7 @@ fn reread(art: &mut Art, block: BlockKind) {
 }
 
 /// Append one rendered item, with the blank separator a non-anchor append carries.
-fn append_item(art: &mut Art, block: BlockKind, text: &[u8], is_anchor: bool) {
+pub(crate) fn append_item(art: &mut Art, block: BlockKind, text: &[u8], is_anchor: bool) {
     art.present = true;
     art.block = Some(block);
     while art.lines.last().is_some_and(|l| l.body.is_empty()) {
@@ -404,7 +409,7 @@ fn drop_item(art: &mut Art, block: BlockKind, i: usize) {
     reread(art, block);
 }
 
-fn gen_slug(art: &Art, base: &[u8]) -> Vec<u8> {
+pub(crate) fn gen_slug(art: &Art, base: &[u8]) -> Vec<u8> {
     let mut s = base.to_vec();
     while art.held(&s).is_some() {
         s.extend_from_slice(b"-1");
@@ -412,7 +417,7 @@ fn gen_slug(art: &Art, base: &[u8]) -> Vec<u8> {
     s
 }
 
-fn want_anchor(state: &Art, function: Function) -> Result<(), Decision> {
+pub(crate) fn want_anchor(state: &Art, function: Function) -> Result<(), Decision> {
     let st = State::from_art(state);
     let ok = st.anchor.first() == Some(&b'A')
         && st.anchor.len() > 1
@@ -431,12 +436,24 @@ fn want_anchor(state: &Art, function: Function) -> Result<(), Decision> {
 }
 
 /// Append the receipt entry and answer its item index.
-fn receipt(
+pub(crate) fn receipt(
     journal: &mut Art,
     state: &Art,
     function: Function,
     what: &[u8],
     base: &[u8],
+) -> Result<usize, Decision> {
+    receipt_closers(journal, state, function, what, base, Vec::new())
+}
+
+/// Append one receipt entry carrying the closers it lands, and answer its item index.
+pub(crate) fn receipt_closers(
+    journal: &mut Art,
+    state: &Art,
+    function: Function,
+    what: &[u8],
+    base: &[u8],
+    closers: Vec<Closer>,
 ) -> Result<usize, Decision> {
     want_anchor(state, function)?;
     let anchor = State::from_art(state).anchor;
@@ -447,6 +464,7 @@ fn receipt(
         anchor: Some(anchor),
         what: Some(what.to_vec()),
         thread: Some(b"none".to_vec()),
+        closers,
         ..Default::default()
     };
     append_item(journal, BlockKind::Journal, &item_text(&it, None), false);

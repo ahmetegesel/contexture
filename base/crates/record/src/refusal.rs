@@ -152,6 +152,7 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             ])
         }
         RefusalKind::DateMalformed => b"date takes YYYY-MM-DD".to_vec(),
+        RefusalKind::ObjectiveUnchanged => b"the objective is unchanged".to_vec(),
         RefusalKind::DropInProgress { slug } => q_join(&[
             b"task '",
             slug,
@@ -618,6 +619,20 @@ mod tests {
             line_of(&x),
             "task.complete: error: date takes YYYY-MM-DD (ERR_INVALID_ARGUMENT)\n"
         );
+    }
+
+    #[test]
+    fn objective_unchanged_reads_todays_sentence() {
+        let x = r(
+            Function::SessionObjective,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::ObjectiveUnchanged,
+        );
+        assert_eq!(
+            line_of(&x),
+            "session.objective: error: the objective is unchanged (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
     }
 
     #[test]

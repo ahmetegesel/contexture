@@ -264,17 +264,45 @@ fn session_board_refuses_an_argument_it_does_not_take() {
 }
 
 #[test]
-fn session_stamp_refuses_an_argument_it_does_not_take() {
+fn the_stamp_door_refuses_an_argument_it_does_not_take() {
     let sb = seed("extra-session-stamp");
-    support::refused(
-        &sb,
-        "session.stamp",
-        U,
-        &["extra"],
-        &[],
-        "ERR_INVALID_ARGUMENT",
-        "unexpected argument 'extra'",
+    let root = sb.to_string_lossy().into_owned().into_bytes();
+    let store = ctx_record::store::Store::open(&root, b"unit");
+    let f = ctx_record::sessions_door::stamp_call(
+        store,
+        U.as_bytes(),
+        &[b"extra".to_vec()],
+        &std::collections::HashMap::new(),
+    )
+    .err()
+    .expect("an extra argument refuses");
+    assert_eq!(
+        String::from_utf8_lossy(&f.stderr),
+        "session.stamp: error: unexpected argument 'extra' (ERR_INVALID_ARGUMENT)
+"
     );
+    assert_eq!(f.rc, 1);
+}
+
+#[test]
+fn the_refs_door_refuses_a_malformed_unit() {
+    let sb = seed("malformed-refs");
+    let root = sb.to_string_lossy().into_owned().into_bytes();
+    let store = ctx_record::store::Store::open(&root, b"unit");
+    let f = ctx_record::sessions_door::refs_call(
+        store,
+        U.as_bytes(),
+        &[b"a.b".to_vec()],
+        &std::collections::HashMap::new(),
+    )
+    .err()
+    .expect("a malformed ref refuses");
+    assert_eq!(
+        String::from_utf8_lossy(&f.stderr),
+        "session.refs: error: malformed unit 'a.b' (ERR_INVALID_ARGUMENT)
+"
+    );
+    assert_eq!(f.rc, 1);
 }
 
 #[test]
@@ -392,15 +420,6 @@ fn the_shells_own_lines_stay_for_the_arguments_around_a_target_a_ref_and_a_reflo
     );
     let all = support::ok(&sb, "session.refs_to", U, &["all"], &[]);
     assert!(all.contains("\"unit\":\"wr\""), "{all}");
-    support::refused(
-        &sb,
-        "session.refs",
-        U,
-        &["a.b"],
-        &[("date", "2026-09-27")],
-        "ERR_INVALID_ARGUMENT",
-        "malformed unit 'a.b'",
-    );
     support::refused(
         &sb,
         "session.refload",

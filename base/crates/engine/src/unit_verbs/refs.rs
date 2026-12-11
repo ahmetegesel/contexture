@@ -1,6 +1,15 @@
-//! ctx unit refs: the read-only reference units, zero units clearing the list.
+//! ctx unit refs: the read-only reference units, zero units clearing the list. The app checks
+//! today's argument shapes and its three own refusals, the core decides and answers, the shared
+//! loop lists the namespace and reads each unit's state in the store contract's words, takes the
+//! turn, lands, and gives it back; this file makes today's bytes and exit code.
 
-use std::collections::HashMap;
+use std::io::Write;
+
+use ctx_core::contract::{Answer, RefusalKind, ERR_ENTITY_NOT_FOUND};
+use ctx_core::job::{Caller, Job, SetRefs};
+use ctx_loop::store::Store;
+use ctx_loop::{Loop, Outcome};
+use ctx_record::refusal::{self, Form};
 
 use super::wire::{self, cat, line, out};
 use super::write_wire;
@@ -33,28 +42,58 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     if let Some(rc) = write_wire::scratch(root) {
         return rc;
     }
-    let a = wire::call(root, b"session.refs", unit, refs, HashMap::new());
-    if a.rc == 1 {
-        for r in refs {
-            if wire::err_has(&a, &cat(&[b"unit '", r, b"' not found"])) {
-                line(&cat(&[b"ERROR: no such unit: ", r]));
-                return 1;
+    let job = Job::Refs(SetRefs {
+        caller: Caller::default(),
+        unit: unit.clone(),
+        units: refs.to_vec(),
+    });
+    crate::signals::arm();
+    let store = Store::open(root, b"unit");
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match Loop::new(store, inputs.who, bin).run(&job) {
+        Outcome::Answered {
+            answer, landing, ..
+        } => {
+            let mut list: Vec<u8> = Vec::new();
+            match answer {
+                Answer::Refs { ref_sessions, .. } => {
+                    for (i, r) in ref_sessions.iter().enumerate() {
+                        if i > 0 {
+                            list.extend_from_slice(b", ");
+                        }
+                        list.extend_from_slice(r);
+                    }
+                }
+                _ => return breach(),
             }
+            out(&cat(&[b"ref_sessions: [", &list, b"]\n"]));
+            if landing.notice.is_some() {
+                let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+            }
+            0
         }
-    }
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    let mut list: Vec<u8> = Vec::new();
-    for (i, r) in refs.iter().enumerate() {
-        if i > 0 {
-            list.extend_from_slice(b", ");
+        Outcome::Refused(r) => {
+            // today's rewrite of the record's miss, the one refusal the verb words
+            if let RefusalKind::UnitNotFound { unit: missing } = &r.kind {
+                if r.code == ERR_ENTITY_NOT_FOUND {
+                    line(&cat(&[b"ERROR: no such unit: ", missing]));
+                    return 1;
+                }
+            }
+            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            refusal::exit_class(&r)
         }
-        list.extend_from_slice(r);
+        Outcome::LandingRefused { refusal, .. } => {
+            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            refusal::exit_class(&refusal)
+        }
+        Outcome::TurnFailed(f) => {
+            let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
+            let _ = std::io::stderr().write_all(&cat(&[job.function().name(), b": error: ", msg]));
+            f.rc
+        }
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(),
     }
-    out(&cat(&[b"ref_sessions: [", &list, b"]\n"]));
-    let _ = std::io::Write::write_all(&mut std::io::stderr(), &a.err);
-    0
 }
 
 fn usage() -> i32 {
@@ -62,4 +101,9 @@ fn usage() -> i32 {
         b"Usage: ctx unit refs <unit> [<unit> ...]",
         b"help: ctx unit help",
     ])
+}
+
+fn breach() -> i32 {
+    line(b"session.refs: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+    2
 }

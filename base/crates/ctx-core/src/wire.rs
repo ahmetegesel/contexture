@@ -3,7 +3,7 @@
 //! entries-text module's, and the protocol's bytes this module's; every human byte and every exit
 //! code is the app's.
 
-use crate::contract::{Answer, Bytes, Entry, Task, TaskShape};
+use crate::contract::{Anchor, Answer, Bytes, Entry, Task, TaskShape};
 use crate::model;
 use crate::model::{jstr_list, kv_json, str_list_json, Kind};
 use crate::text::{jbool, jstr, jstr_opt, q_join};
@@ -105,6 +105,31 @@ impl Entry {
     }
 }
 
+impl Anchor {
+    /// The record's data protocol bytes for this anchor, as the model's `anchor_json` prints it.
+    pub fn wire(&self) -> Bytes {
+        q_join(&[
+            b"{\"kind\":\"anchor\",\"seq\":",
+            self.seq.to_string().as_bytes(),
+            b",\"anchor\":",
+            &jstr(&self.anchor),
+            b",\"date\":",
+            &jstr_opt(self.date.as_deref()),
+            b",\"continues\":",
+            &jstr_opt(self.continues.as_deref()),
+            b",\"attention\":",
+            &jstr_opt(self.attention.as_deref()),
+            b",\"head_text\":",
+            &jstr_opt(self.head_text.as_deref()),
+            b",\"extra_lines\":",
+            &str_list_json(&self.extra_lines),
+            b",\"next\":",
+            &kind_json(self.next),
+            b"}",
+        ])
+    }
+}
+
 fn kind_json(k: Option<Kind>) -> Bytes {
     match k {
         Some(Kind::Task) => jstr(b"task"),
@@ -126,6 +151,45 @@ impl Answer {
                 b",\"state\":",
                 &model::state_json(unit.as_bytes(), state),
                 b"}",
+            ]),
+            Answer::Stamped {
+                unit,
+                previous_anchor,
+                current_anchor,
+                receipt,
+            } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"previous_anchor\":",
+                &jstr(previous_anchor),
+                b",\"current_anchor\":",
+                &jstr(current_anchor),
+                b",\"receipt\":",
+                &receipt.wire(),
+                b"}",
+            ]),
+            Answer::Objective {
+                unit,
+                previous_objective,
+                objective,
+                receipt,
+            } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"previous_objective\":",
+                &jstr(previous_objective),
+                b",\"objective\":",
+                &jstr(objective),
+                b",\"receipt\":",
+                &receipt.wire(),
+                b"}",
+            ]),
+            Answer::Refs { unit, ref_sessions } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"ref_sessions\":[",
+                &jstr_list(ref_sessions),
+                b"]}",
             ]),
             Answer::Task { unit, task, shape } => q_join(&[
                 b"{\"unit\":",

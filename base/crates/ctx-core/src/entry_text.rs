@@ -19,6 +19,19 @@ pub fn default_drop_reason() -> Vec<u8> {
     b"task dropped".to_vec()
 }
 
+/// An objective's receipt: `objective reworded from "<old>" to "<new>"`.
+pub fn objective_what(previous: &[u8], objective: &[u8]) -> Vec<u8> {
+    q_join(&[OBJECTIVE_RECEIPT, previous, b"\" to \"", objective, b"\""])
+}
+
+/// The opening of an objective's receipt, the test a live one is found by.
+pub const OBJECTIVE_RECEIPT: &[u8] = b"objective reworded from \"";
+
+/// The reason a later rewording closes an earlier objective receipt with.
+pub fn reworded_again() -> Vec<u8> {
+    b"reworded again".to_vec()
+}
+
 /// A fresh unit's A1 attention: the objective and the version-control branch line.
 pub fn fresh_unit_attention(objective: &[u8], branch: &[u8]) -> Vec<u8> {
     q_join(&[b"fresh unit; objective: ", objective, b"; git: ", branch])
