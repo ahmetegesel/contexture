@@ -24,6 +24,15 @@ export const DEFAULT_BINARY = join(ROOT, 'target', 'release', CTX_FILE);
 export const TEST_BINARY_VAR = 'CTX_TEST_BINARY';
 const namedBinary = process.env[TEST_BINARY_VAR] ?? '';
 export const NATIVE_BINARY = namedBinary === '' ? DEFAULT_BINARY : resolve(ROOT, namedBinary);
+// the product's commit: the launch log's header names the commit the binary was built at, and a
+// comparison of two products built at two commits must name each. The support code's own second
+// value names it, a companion to the binary's; unset, the header reads the suite's HEAD, which is
+// the commit the default build stands at, so a run without the value changes nothing. The value
+// never reaches a child (cleanEnv's allow list is PATH, HOME, USER, TZ), and exec.ts refuses a
+// value that is not a commit
+export const PRODUCT_COMMIT_VAR = 'CTX_TEST_PRODUCT_COMMIT';
+const namedCommit = (process.env[PRODUCT_COMMIT_VAR] ?? '').trim();
+export const PRODUCT_COMMIT = namedCommit === '' ? null : namedCommit;
 export const NATIVE_REL = 'base/.contexture/ctx';
 // the drawer's runtime anchor, the one absolute link a machine drawer carries; a dev tree or a
 // staged payload holds no anchor (its seven entries are copies there), and a tracked anchor is

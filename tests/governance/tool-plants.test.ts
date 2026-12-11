@@ -4,6 +4,8 @@ import {
   applyEdit,
   buildPlant,
   execute,
+  BIN_A,
+  BIN_B,
   H40_A,
   H40_B,
   H64_A,
@@ -237,6 +239,14 @@ const CASES: readonly PlantCase[] = [
   maskCase('store-and-docs-generated-ids', textPlant('notes/2026-12-10-qwoth\n', 'notes/2026-12-10-qwotz\n')),
   maskCase('the-law-layer-source-checksum', textPlant('layer sources 3776152276-50305; end\n', 'layer sources 3776152276-18946; end\n')),
   maskCase('the-local-date-and-the-epoch-second', textPlant('@entry 2026-12-10-event-1796936030-1\n', '@entry 2026-12-10-event-1796936031-1\n')),
+  {
+    // the mask's third sub-pattern: a stamp's local time (a migrate resume line's <date>T HH:MM:SS)
+    name: 'mask: the local date mask hides a stamp\'s HH:MM:SS',
+    plant: textPlant('migrate resume 2026-12-10T12:34:56 next\n', 'migrate resume 2026-12-10T12:34:57 next\n'),
+    real: 'clean',
+    removal: oneLine(SOURCE, 'the local time sub-pattern', "const time = pattern(/(?<![\\d:])\\d{2}:\\d{2}:\\d{2}\\b/g, '<time>')(epoch);", 'const time = { text: epoch, spans: 0 };'),
+    removed: 'different',
+  },
   maskCase('the-process-id-in-scratch-locks-undo-and-backup-stamps', textPlant('scratch verb.1234.1796936018\n', 'scratch verb.1235.1796936018\n')),
   maskCase('file-times-stored-by-the-code-graph', textPlant('{"mtime": 1796865395.6210485}\n', '{"mtime": 1796865395.6210486}\n')),
   maskCase('git-hashes-a-tests-own-setup-makes', textPlant(`cached: ${H40_A}\n`, `cached: ${H40_B}\n`)),
@@ -473,6 +483,30 @@ const CASES: readonly PlantCase[] = [
 
   // the header's refusals and the log's own refusals
   {
+    // the binary path token: each side's calls carry a different build's real path, and the tool
+    // replaces its own side's header path, so a second build of one commit pairs. The header's
+    // hash and commit stay compared: the token never hides which product either side ran
+    name: 'header: the binary path token pairs a second build of one commit',
+    plant: plant(
+      [worker([{ cmd: '/builds/one/ctx', args: ['unit', 'list'], stdout: 'same\n' }], { binary: '/builds/one/ctx', hash: BIN_A, commit: 'aaaaaaa' })],
+      [worker([{ cmd: '/builds/two/ctx', args: ['unit', 'list'], stdout: 'same\n' }], { binary: '/builds/two/ctx', hash: BIN_A, commit: 'aaaaaaa' })],
+    ),
+    real: 'clean',
+    removal: insertAfter(SOURCE, 'the binary path token', 'function binaryToken(text: string, binary: string): string {', '\n  return text;'),
+    removed: 'different',
+  },
+  {
+    name: 'header: the binary path token leaves a changed commit reading',
+    plant: plant(
+      [worker([{ cmd: '/builds/one/ctx', args: ['unit', 'list'], stdout: 'same\n' }], { binary: '/builds/one/ctx', hash: BIN_A, commit: 'aaaaaaa' })],
+      [worker([{ cmd: '/builds/two/ctx', args: ['unit', 'list'], stdout: 'same\n' }], { binary: '/builds/two/ctx', hash: BIN_A, commit: 'bbbbbbb' })],
+    ),
+    real: 'refused',
+    detail: 'two commits',
+    removal: oneLine(SOURCE, 'the two-commits header refusal', 'if (pairCommits.size === 2 && pairHashes.size === 1) {', 'if (false) {'),
+    removed: 'clean',
+  },
+  {
     name: 'header: two commits and one binary is refused',
     plant: plant([worker([], { hash: 'a'.repeat(64), commit: 'aaaaaaa' })], [worker([], { hash: 'a'.repeat(64), commit: 'bbbbbbb' })]),
     real: 'refused',
@@ -621,5 +655,20 @@ describe('the compare tool\'s own plants', () => {
     const redDecoy = execute(red, writeDecoy(red));
     expect(redDecoy.code).toBe(redReal.code);
     expect(redDecoy.stdout).toBe(redReal.stdout);
+  });
+
+  it('the binary path token leaves a changed hash printing as its own product', () => {
+    // one commit, two builds: a legitimate twin reads clean, and each build's hash and commit stay
+    // printed, so a changed product is never hidden behind the tokenized path
+    const pair = buildPlant(
+      plant(
+        [worker([{ cmd: '/builds/one/ctx', args: ['unit', 'list'], stdout: 'same\n' }], { binary: '/builds/one/ctx', hash: BIN_A, commit: 'aaaaaaa' })],
+        [worker([{ cmd: '/builds/two/ctx', args: ['unit', 'list'], stdout: 'same\n' }], { binary: '/builds/two/ctx', hash: BIN_B, commit: 'aaaaaaa' })],
+      ),
+    );
+    const r = execute(pair);
+    expectReading(r, 'clean');
+    expect(r.stdout).toContain(`before binary: /builds/one/ctx sha256 ${BIN_A} commit aaaaaaa`);
+    expect(r.stdout).toContain(`after binary: /builds/two/ctx sha256 ${BIN_B} commit aaaaaaa`);
   });
 });

@@ -4,7 +4,7 @@ import { accessSync, appendFileSync, chmodSync, constants as fsConstants, copyFi
 import { constants } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { expect, inject } from 'vitest';
-import { hostCommand, NATIVE_BINARY } from './native';
+import { hostCommand, NATIVE_BINARY, PRODUCT_COMMIT, PRODUCT_COMMIT_VAR } from './native';
 import { ROOT } from './root';
 
 export interface Run {
@@ -76,10 +76,13 @@ function sandboxRoot(): string | undefined {
 // inside a stored file instead of only its hash.
 //
 // The worker's run header names the product the suite ran: the binary's path, its sha256, and the
-// commit the suite stands at (the repository's HEAD). A comparison of two builds reads one suite's
-// log on each side, so the header is where the pair's two products are told apart; the binary's
-// own path is tokenized as <binary> in a call's command, arguments, and environment, since the
-// path moves with the build while the product is what the pair compares.
+// commit it was built at. A comparison of two builds reads one suite's log on each side, so the
+// header is where the pair's two products are told apart; the commit is the support code's own
+// value CTX_TEST_PRODUCT_COMMIT when it names one (the commit the before or after product was
+// built at) and the suite's HEAD otherwise, and the comparer refuses a pair that names two
+// commits and shows one binary. The binary's own path is tokenized as <binary> in a call's
+// command, arguments, and environment by the comparer from the header's path, since the path
+// moves with the build while the product is what the pair compares.
 const LOG_VAR = 'CTX_TEST_CALL_LOG';
 // a blob is written for a file up to this size. The placed payload's binary is about 4.7 MB and is
 // the same on both sides of a comparison, and the docs and graph fixtures sit far below it, so 8
@@ -110,9 +113,20 @@ let callLog: CallLog | null | undefined;
 
 const digest = (bytes: string | Buffer): string => createHash('sha1').update(bytes).digest('hex');
 
-// the product's own commit: the suite's repository HEAD, read once per worker when the log opens.
-// A missing git or a repository that cannot answer refuses the logged run, never writes a header
-// with an empty commit
+// the product's own commit: the support code's second value when it names one (the commit the
+// before or after product was built at), else the suite's repository HEAD, read once per worker
+// when the log opens. A missing git, a repository that cannot answer, and a value that is not a
+// commit each refuse the logged run, never write a header with an empty commit
+function productCommit(): string {
+  if (PRODUCT_COMMIT !== null) {
+    if (!/^[0-9a-f]{7,40}$/.test(PRODUCT_COMMIT)) {
+      throw new Error(`the launch log cannot name the product's commit: ${PRODUCT_COMMIT_VAR}=${PRODUCT_COMMIT} is not a 7 to 40 character hex commit`);
+    }
+    return PRODUCT_COMMIT;
+  }
+  return headCommit();
+}
+
 function headCommit(): string {
   const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' });
   const out = (r.stdout ?? '').trim();
@@ -250,7 +264,7 @@ function logOf(): CallLog | null {
   mkdirSync(blobs, { recursive: true });
   // the shim's per-call line files stand in their own folder of the log
   mkdirSync(join(dir, 'storage'), { recursive: true });
-  const log: CallLog = { dir, lines: join(dir, `worker-${process.pid}.jsonl`), blobs, root, today: localDate(), binary: NATIVE_BINARY, binarySha256: binarySha256(), commit: headCommit() };
+  const log: CallLog = { dir, lines: join(dir, `worker-${process.pid}.jsonl`), blobs, root, today: localDate(), binary: NATIVE_BINARY, binarySha256: binarySha256(), commit: productCommit() };
   appendFileSync(log.lines, `${JSON.stringify({ kind: 'run', root, worktree: ROOT, today: log.today, tz: process.env.TZ ?? '', pid: process.pid, binary: log.binary, binarySha256: log.binarySha256, commit: log.commit })}\n`);
   callLog = log;
   return log;
@@ -259,9 +273,8 @@ function logOf(): CallLog | null {
 function tokens(text: string, sandbox: string | undefined, log: CallLog): string {
   let out = sandbox === undefined ? text : text.split(sandbox).join('<sandbox>');
   if (log.root !== '') out = out.split(log.root).join('<run>');
-  // the product's path is the build's own, so a second build of one commit moves it; the header
-  // names the real path, and a call's command, arguments, and environment carry the token
-  out = out.split(log.binary).join('<binary>');
+  // the product's path is the build's own, so a second build of one commit moves it: the comparer
+  // tokenizes it as <binary> from the run header's path, where the real path stays named
   return out;
 }
 

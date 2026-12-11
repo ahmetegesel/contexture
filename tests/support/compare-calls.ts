@@ -2,10 +2,13 @@
 // every difference their bytes show, after the named masks. A log is the folder launch writes
 // when CTX_TEST_CALL_LOG names it (one JSONL line per call, one file per worker, and a content
 // addressed blob folder beside them). Each worker's run header names the binary the suite ran,
-// its sha256, and the commit the suite stands at; the tool prints both sides' products and
-// refuses a pair that names two commits and shows one binary hash, since that pair tests one
-// build against itself. One suite runs two products, so a twin of one commit with a second build
-// on one side reads clean while both headers still name their binaries.
+// its sha256, and the commit the product was built at (the suite's HEAD when the support code
+// names none); the tool prints both sides' products and refuses a pair that names two commits and
+// shows one binary hash, since that pair tests one build against itself. One suite runs two
+// products, so a twin of one commit with a second build on one side reads clean while both
+// headers still name their binaries. The binary's path is the build's own, so the tool replaces
+// it with <binary> in each call's command, arguments, and environment from that side's header;
+// the header keeps the real path, and only the whole path token is replaced.
 //
 //   bun tests/support/compare-calls.ts <before-dir> <after-dir> [--list=<file>] [--tasks=<slug>,...]
 //
@@ -473,6 +476,29 @@ interface Header {
   commit?: string;
 }
 
+// the product's path moves with the build, and a pair compares two builds: the path is replaced
+// with <binary> in a call's command, arguments, and environment from the header's own path, so a
+// second build of one commit pairs on the product. Only the whole path token is replaced: a path
+// character touching it on either side (an argument naming another file that merely starts with
+// the binary's path) keeps the value compared, which the plants test holds
+const PATH_CHAR = /[A-Za-z0-9._/-]/;
+function binaryToken(text: string, binary: string): string {
+  if (binary === '') return text;
+  let out = text;
+  let at = out.indexOf(binary);
+  while (at >= 0) {
+    const before = at === 0 ? '' : (out[at - 1] as string);
+    const after = out.charAt(at + binary.length);
+    if (!PATH_CHAR.test(before) && !PATH_CHAR.test(after)) {
+      out = `${out.slice(0, at)}<binary>${out.slice(at + binary.length)}`;
+      at = out.indexOf(binary, at + '<binary>'.length);
+    } else {
+      at = out.indexOf(binary, at + 1);
+    }
+  }
+  return out;
+}
+
 // the fields a call line must carry for the comparison to read it; a line that parses but lacks
 // one is a damaged log, not a call, and the run refuses it rather than crashing on a TypeError
 function callProblem(call: Record<string, unknown>): string | null {
@@ -634,7 +660,7 @@ function readRun(dir: string): Run {
     process.exit(2);
   }
   if (commits.length !== 1) {
-    process.stderr.write(`compare-calls: ${dir} names ${commits.length} commits (${commits.join(', ')}); one side is one suite run\n`);
+    process.stderr.write(`compare-calls: ${dir} names ${commits.length} commits (${commits.join(', ')}); one side names one product\n`);
     process.exit(2);
   }
   const pids = [...new Set([...headers.map((h) => h.pid).filter((p): p is number => p !== undefined), ...calls.map((c) => c.pid).filter((p): p is number => p !== null && p !== undefined)])].map(String);
@@ -672,6 +698,14 @@ function readRun(dir: string): Run {
     payload,
     payloadChecksums,
   };
+  // the product's path is the build's own: each call's command, arguments, and environment carry
+  // the token in its place, so two builds of one commit pair on the product, never the path. The
+  // header keeps the real path, and the hash and commit stay compared and printed
+  for (const call of calls) {
+    call.cmd = binaryToken(call.cmd, side.binary);
+    call.args = call.args.map((one) => binaryToken(one, side.binary));
+    call.env = Object.fromEntries(Object.entries(call.env).map(([k, v]) => [k, binaryToken(v, side.binary)]));
+  }
   return { dir: abs, side, calls, trees, workers, unreadable };
 }
 
@@ -1820,7 +1854,7 @@ process.stdout.write(`compare-calls: ${before.dir} -> ${after.dir}\n`);
 process.stdout.write(`${describeRun('before', before)}\n`);
 process.stdout.write(`${describeRun('after', after)}\n`);
 // the pair's two products, printed before anything is read: each side's binary, its hash, and
-// the commit the suite stood at. One suite runs two products, so a normal pair reads one commit
+// the commit it was built at. One suite runs two products, so a normal pair reads one commit
 // and two builds; a pair naming two commits while showing one binary hash ran one build against
 // itself, which is the substitution the amended proof's header exists to stop
 const product = (name: string, run: Run): string => `${name} binary: ${run.side.binary} sha256 ${run.side.binarySha256} commit ${run.side.commit}`;
