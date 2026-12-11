@@ -15,6 +15,7 @@ pub mod rhythm;
 pub mod run;
 pub mod store;
 pub mod turn;
+pub mod upkeep;
 pub mod vcs;
 
 pub use run::{Loop, Outcome, Unsupported};

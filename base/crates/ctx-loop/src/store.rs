@@ -124,6 +124,15 @@ impl Store {
         self.call(b"storage.leftovers", &[], b"")
     }
 
+    /// The configured driver's health probe of its namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the probe.
+    pub fn health(&self) -> Result<Vec<u8>, Fail> {
+        self.call(b"storage.health", &[], b"")
+    }
+
     fn call(&self, method: &[u8], args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, Fail> {
         let Some(r) = &self.resolver else {
             return Err(Fail {

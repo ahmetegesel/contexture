@@ -3,10 +3,13 @@
 //! far, and answers after the landing.
 
 use crate::bootstrap;
-use crate::contract::{Answer, Bytes, Data, Decision, Function, Landing, Plan, Unit};
+use crate::contract::{
+    Answer, Bytes, Data, Decision, Function, Landing, Plan, StoreCheckForm, Unit,
+};
 use crate::entries;
 use crate::findings;
 use crate::sessions;
+use crate::store_check;
 use crate::tasks;
 use crate::transfer;
 
@@ -219,6 +222,15 @@ pub struct Transfer {
     pub date: Option<Bytes>,
     pub epoch: Option<Bytes>,
     pub extra: Vec<Bytes>,
+}
+
+/// store check's sweep forms: the leftovers probe, or the sweep with the flags the app handed in
+/// today's order (--dry-run then --delete).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreCheck {
+    pub caller: Caller,
+    pub form: StoreCheckForm,
+    pub sweep_args: Vec<Bytes>,
 }
 
 impl ListForm {
@@ -471,6 +483,7 @@ pub enum Job {
     RefsTo(RefsTo),
     Diagnose(Diagnose),
     Transfer(Transfer),
+    StoreCheck(StoreCheck),
 }
 
 impl Job {
@@ -482,6 +495,10 @@ impl Job {
             Job::Load(_) | Job::LoadRefs(_) => Mode::Read,
             Job::Board(_) | Job::Audit(_) | Job::Units(_) => Mode::Read,
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
+            Job::StoreCheck(j) => match j.form {
+                StoreCheckForm::Leftovers => Mode::Read,
+                StoreCheckForm::Sweep => Mode::Write,
+            },
             Job::Bootstrap(_)
             | Job::Stamp(_)
             | Job::Objective(_)
@@ -540,6 +557,7 @@ impl Job {
             Job::RefsTo(_) => Function::SessionRefsTo,
             Job::Diagnose(_) => Function::Diagnose,
             Job::Transfer(_) => Function::Transfer,
+            Job::StoreCheck(_) => Function::StoreCheck,
         }
     }
     /// The units whose turn the job needs, computed from what it was called with, in name order:
@@ -602,7 +620,7 @@ impl Job {
             Job::List(j) => &j.unit,
             Job::Show(j) => &j.unit,
             Job::LaneGet(j) => &j.unit,
-            Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) => &[],
+            Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
             Job::Transfer(j) => &j.source,
         };
         Unit::new(bytes).ok()
@@ -644,6 +662,7 @@ impl Job {
             Job::RefsTo(j) => crate::refs_to::decide_refs_to(j, data),
             Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
             Job::Transfer(j) => transfer::decide_transfer(j, data),
+            Job::StoreCheck(j) => store_check::decide_store_check(j, data),
         }
     }
     /// The answer after the landing: `None` when the batch did not land whole, or the plan is
@@ -684,6 +703,7 @@ impl Job {
             Job::RefsTo(j) => crate::refs_to::answer_refs_to(j, data, plan, landing),
             Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),
             Job::Transfer(j) => transfer::answer_transfer(j, data, plan, landing),
+            Job::StoreCheck(j) => store_check::answer_store_check(j, data, plan, landing),
         }
     }
 }

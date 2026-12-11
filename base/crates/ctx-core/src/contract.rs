@@ -656,6 +656,7 @@ pub enum Function {
     SessionRefsTo,
     Diagnose,
     Transfer,
+    StoreCheck,
 }
 
 impl Function {
@@ -697,6 +698,7 @@ impl Function {
             Function::SessionRefsTo => b"session.refs_to",
             Function::Diagnose => b"diagnose",
             Function::Transfer => b"unit.transfer",
+            Function::StoreCheck => b"store.check",
         }
     }
 }
@@ -725,13 +727,16 @@ pub const ERR_STORAGE_CORRUPT: Code = Code::new(b"ERR_STORAGE_CORRUPT");
 pub const ERR_CAPABILITY_UNSUPPORTED: Code = Code::new(b"ERR_CAPABILITY_UNSUPPORTED");
 
 /// Which storage call's line a storage refusal carries: a read's one group, a bootstrap's one
-/// listing, or a landing's one batch. The renderer reads the call's own word and fallback, so the
-/// kind holds no composed text.
+/// listing, a landing's one batch, or a plan's upkeep call. The renderer reads the call's own word
+/// and fallback, so the kind holds no composed text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadCall {
     Get,
     List,
     Batch,
+    Health,
+    Leftovers,
+    Sweep,
 }
 
 /// The field a one-line or carriage-return check names. The renderer holds the words, so the core
@@ -1078,6 +1083,13 @@ pub enum Upkeep {
     Sweep { args: Vec<Bytes> },
 }
 
+/// ctx store check: the two forms the sweep family answers, the leftovers probe and the sweep.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreCheckForm {
+    Leftovers,
+    Sweep,
+}
+
 /// One hook point the app tells after its answer, through the loop's telling.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HookTell {
@@ -1146,10 +1158,13 @@ pub enum Landed {
     NotAtAll { refusal: Refusal },
 }
 
-/// The upkeep call's answer, when one was asked.
+/// The upkeep call's answer, when one was asked: whether it succeeded, the call's exit code (the
+/// driver's own when it failed), and its bytes (standard output when it succeeded, the one stderr
+/// line when it did not). The core reads this and never composes a line of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UpkeepAnswer {
     pub ok: bool,
+    pub code: i32,
     pub answer: Bytes,
 }
 
@@ -1498,6 +1513,16 @@ pub enum Answer {
         active: ActiveCount,
         modes: Option<Bytes>,
         leftovers: Option<ResolverAnswer>,
+    },
+    /// store check: the upkeep's answer after the landing, its form telling the app which of
+    /// today's lines to make.
+    Checked {
+        form: StoreCheckForm,
+        upkeep: UpkeepAnswer,
+    },
+    /// store check: the upkeep the storage refused, after the landing framed and ended as today.
+    UpkeepRefused {
+        refusal: Refusal,
     },
     /// session.load: the selection the view applies and the session.load data protocol bytes.
     Loaded {

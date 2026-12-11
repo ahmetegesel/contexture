@@ -1,12 +1,13 @@
 //! The run: one job through the loop. It takes the turn set the job names before the first read,
 //! starts with no data, calls the job's decision, fetches what it lacks and calls it again from
-//! the top, lands the plan's writes within that set, gives the set back, and answers from the
-//! landed plan, handing the app the points to tell after it printed the answer, so the hooks keep
-//! today's place in the output. Nothing here prints, chooses an exit code, or tells a hook before
-//! the app's answer, and nothing here matches on a case of the job.
+//! the top, lands the plan's writes within that set, carries the plan's upkeep call, gives the set
+//! back, and answers from the landed plan, handing the app the points to tell after it printed the
+//! answer, so the hooks keep today's place in the output. Nothing here prints, chooses an exit
+//! code, or tells a hook before the app's answer, and nothing here matches on a case of the job.
 
 use ctx_core::contract::{
-    AddressOutcome, Answer, Ask, Data, Decision, HookTell, Lacked, Landed, Landing, Notice, Refusal,
+    AddressOutcome, Answer, Ask, Data, Decision, HookTell, Lacked, Landed, Landing, Notice,
+    Refusal, UpkeepAnswer,
 };
 use ctx_core::job::{Job, Mode};
 
@@ -14,6 +15,7 @@ use crate::fetch;
 use crate::land;
 use crate::store::{Fail, Store};
 use crate::turn::Turns;
+use crate::upkeep;
 
 /// How a caller treats the addresses a decision asks about. The command line owns the check
 /// (today's app walked every target); a module's own data door lands a caller-supplied address
@@ -58,11 +60,10 @@ impl Policy {
     }
 }
 
-/// A shape this build does not carry out yet: the upkeep call, a write the store contract names
-/// but no family here uses, or a lack no verb asks yet.
+/// A shape this build does not carry out yet: a write the store contract names but no family here
+/// uses, or a lack no verb asks yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unsupported {
-    Upkeep,
     Write,
     Lack,
 }
@@ -161,14 +162,33 @@ impl Loop {
                 Decision::Planned(plan) => break plan,
             }
         };
-        if plan.upkeep.is_some() {
-            return Outcome::Unsupported(Unsupported::Upkeep);
-        }
         let landed = match land::land(&self.store, &plan, job.function(), &set) {
             Ok(l) => l,
             Err(land::Stopped::Unsupported(u)) => return Outcome::Unsupported(u),
             Err(land::Stopped::OutOfTurn(r)) => return Outcome::Refused(*r),
         };
+        if let Landed::NotAtAll { refusal } = &landed {
+            let refusal = refusal.clone();
+            drop(turns);
+            let landing = Landing {
+                writes: landed,
+                upkeep: None,
+                notice: notice(&self.store),
+            };
+            return Outcome::LandingRefused { refusal, landing };
+        }
+        let upkeep = plan.upkeep.as_ref().map(|ask| match upkeep::call(&self.store, ask) {
+            Ok(answer) => UpkeepAnswer {
+                ok: true,
+                code: 0,
+                answer,
+            },
+            Err(f) => UpkeepAnswer {
+                ok: false,
+                code: f.rc,
+                answer: f.stderr,
+            },
+        });
         let all = matches!(landed, Landed::All);
         drop(turns);
         let tells: Vec<HookTell> = if all && self.policy.telling == Telling::Hooks {
@@ -178,15 +198,9 @@ impl Loop {
         };
         let landing = Landing {
             writes: landed,
-            upkeep: None,
+            upkeep,
             notice: notice(&self.store),
         };
-        if let Landed::NotAtAll { refusal } = &landing.writes {
-            return Outcome::LandingRefused {
-                refusal: refusal.clone(),
-                landing,
-            };
-        }
         match job.answer(&data, &plan, &landing) {
             Some(answer) => Outcome::Answered {
                 answer,

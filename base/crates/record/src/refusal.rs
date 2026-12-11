@@ -54,10 +54,13 @@ fn bare(kind: &RefusalKind) -> bool {
     )
 }
 
-/// The line's opening label: the function's name at the door; at the command line the task verb's
-/// words for an address refusal, as the app printed it before the walk moved into the core, and
-/// the function's name for every other kind.
+/// The line's opening label: the function's name at the door; the store check's own two words at
+/// the command line, where the task verbs' words stand for an address refusal, and the function's
+/// name for every other kind.
 pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
+    if r.function == Function::StoreCheck {
+        return b"store check".to_vec();
+    }
     if form == Form::Line && is_address(&r.kind) {
         match r.function {
             Function::TaskAdd => return b"task add".to_vec(),
@@ -506,9 +509,17 @@ fn class(code: &[u8]) -> i32 {
 }
 
 /// Today's store_fail body: the store call's own message, the driver resolver's line, or the
-/// fixed fallback for the call.
+/// fixed fallback for the call. An upkeep's failure is today's store check frame: the call's
+/// first line past its first `: error: `, or that line whole.
 fn storage_body(call: ReadCall, stderr: &[u8]) -> Vec<u8> {
     let (word, fallback): (&[u8], &[u8]) = match call {
+        ReadCall::Health | ReadCall::Leftovers | ReadCall::Sweep => {
+            let first = stderr.split(|&c| c == b'\n').next().unwrap_or_default();
+            return match first.windows(9).position(|w| w == b": error: ") {
+                Some(p) => first[p + 9..].to_vec(),
+                None => first.to_vec(),
+            };
+        }
         ReadCall::Get => (
             b"store.get",
             b"the storage layer read failed (ERR_STORAGE_READ)",
@@ -1285,6 +1296,52 @@ mod tests {
             "session.create: error: the storage layer list failed (ERR_STORAGE_READ)\n"
         );
         assert_eq!(exit_class(&fallback), 126);
+    }
+
+    #[test]
+    fn a_store_checks_failed_upkeep_is_todays_store_check_frame() {
+        let sweep = r(
+            Function::StoreCheck,
+            ERR_STORAGE_READ,
+            RefusalKind::ReadFailed {
+                call: ReadCall::Sweep,
+                code: 2,
+                line: b"storage.sweep: error: 1 entry whose name holds a newline lies in the reach (ERR_STORAGE_READ)\n".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&sweep),
+            "store check: error: 1 entry whose name holds a newline lies in the reach (ERR_STORAGE_READ)\n"
+        );
+        assert_eq!(exit_class(&sweep), 2);
+        let leftovers = r(
+            Function::StoreCheck,
+            ERR_STORAGE_READ,
+            RefusalKind::ReadFailed {
+                call: ReadCall::Leftovers,
+                code: 126,
+                line: b"/usr/bin/sh: cannot run\n".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&leftovers),
+            "store check: error: /usr/bin/sh: cannot run\n"
+        );
+        assert_eq!(exit_class(&leftovers), 126);
+        let health = r(
+            Function::StoreCheck,
+            ERR_STORAGE_READ,
+            RefusalKind::ReadFailed {
+                call: ReadCall::Health,
+                code: 1,
+                line: b"storage.health: error: the driver is gone (ERR_STORAGE_READ)\n".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&health),
+            "store check: error: the driver is gone (ERR_STORAGE_READ)\n"
+        );
+        assert_eq!(exit_class(&health), 1);
     }
 
     #[test]

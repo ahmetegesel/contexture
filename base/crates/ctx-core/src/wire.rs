@@ -271,6 +271,7 @@ impl Answer {
             | Answer::Transferred { wire } => wire.clone(),
             Answer::Searched { wire, .. } => wire.clone().unwrap_or_default(),
             Answer::Diagnosed { .. } => Vec::new(),
+            Answer::Checked { .. } | Answer::UpkeepRefused { .. } => Vec::new(),
             Answer::Stamped {
                 unit,
                 previous_anchor,

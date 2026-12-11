@@ -1,11 +1,16 @@
 //! ctx store check: every record named against its container's current declaration, or what
 //! the store's storage holds beyond its keys, swept on the human's word.
 
-use crate::views;
+use std::io::Write;
+
+use ctx_core::contract::{Answer, StoreCheckForm};
+use ctx_core::job::{Caller, Job, StoreCheck};
 use ctx_record::store::Store;
 use ctx_storage::{fields, flags, records};
 
-use super::wire::{self, State};
+use crate::views;
+
+use super::wire::{self, Ran, State};
 use ctx_storage::fields::Decl;
 
 const USAGE: &[u8] =
@@ -21,7 +26,6 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     let Some(first) = args.first() else {
         return usage(&lbl);
     };
-    let store = Store::open(root, wire::NS);
     if matches!(
         flags::classify(first),
         flags::Kind::Flag {
@@ -58,61 +62,68 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 _ => return usage(&lbl),
             }
         }
-        if !sweep {
-            if dry || del {
-                return wire::fail(
-                    &lbl,
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    b"--dry-run and --delete belong to --sweep, so they take it",
-                );
-            }
-            let ans = match store.leftovers() {
-                Ok(v) => v,
-                Err(f) => return wire::frame(&lbl, &f),
-            };
-            let flat = match ctx_storage::json::flatten(&ans) {
-                Ok(v) => v,
-                Err(_) => {
-                    return wire::fail(
-                        &lbl,
-                        2,
-                        b"ERR_STORAGE_READ",
-                        b"the leftovers answer is malformed",
-                    )
-                }
-            };
-            let text = views::leftovers_kinds(&flat);
-            wire::out(&text);
-            return i32::from(!text.is_empty());
+        if !sweep && (dry || del) {
+            return wire::fail(
+                &lbl,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                b"--dry-run and --delete belong to --sweep, so they take it",
+            );
         }
-        let mut sargs: Vec<Vec<u8>> = Vec::new();
+        let mut sweep_args: Vec<Vec<u8>> = Vec::new();
         if dry {
-            sargs.push(b"--dry-run".to_vec());
+            sweep_args.push(b"--dry-run".to_vec());
         }
         if del {
-            sargs.push(b"--delete".to_vec());
+            sweep_args.push(b"--delete".to_vec());
         }
-        let refs: Vec<&[u8]> = sargs.iter().map(|a| a.as_slice()).collect();
-        let ans = match store.sweep(&refs) {
-            Ok(v) => v,
-            Err(f) => return wire::frame(&lbl, &f),
+        let form = if sweep {
+            StoreCheckForm::Sweep
+        } else {
+            StoreCheckForm::Leftovers
         };
-        let flat = match ctx_storage::json::flatten(&ans) {
-            Ok(v) => v,
-            Err(_) => {
-                return wire::fail(
-                    &lbl,
-                    2,
-                    b"ERR_STORAGE_READ",
-                    b"the sweep answer is malformed",
-                )
+        let job = Job::StoreCheck(StoreCheck {
+            caller: Caller::default(),
+            form,
+            sweep_args,
+        });
+        let answer = match wire::job(inputs, &job) {
+            Ran::Answered { answer, .. } => *answer,
+            Ran::Refused(r) => return crate::unit_verbs::wire::refused(&r),
+            Ran::Failed { rc, err } => {
+                let _ = std::io::stderr().write_all(&err);
+                return rc;
             }
         };
-        wire::out(&views::sweep_kinds(&flat));
-        wire::out(&views::sweep_close(&[&flat]));
-        return 0;
+        let (form, upkeep) = match answer {
+            Answer::Checked { form, upkeep } => (form, upkeep),
+            Answer::UpkeepRefused { refusal } => return crate::unit_verbs::wire::refused(&refusal),
+            _ => return 2,
+        };
+        let flat = match ctx_storage::json::flatten(&upkeep.answer) {
+            Ok(v) => v,
+            Err(_) => {
+                let message: &[u8] = match form {
+                    StoreCheckForm::Leftovers => b"the leftovers answer is malformed",
+                    StoreCheckForm::Sweep => b"the sweep answer is malformed",
+                };
+                return wire::fail(&lbl, 2, b"ERR_STORAGE_READ", message);
+            }
+        };
+        match form {
+            StoreCheckForm::Leftovers => {
+                let text = views::leftovers_kinds(&flat);
+                wire::out(&text);
+                return i32::from(!text.is_empty());
+            }
+            StoreCheckForm::Sweep => {
+                wire::out(&views::sweep_kinds(&flat));
+                wire::out(&views::sweep_close(&[&flat]));
+                return 0;
+            }
+        }
     }
+    let store = Store::open(root, wire::NS);
     if first.first() == Some(&b'-') || first.contains(&b'/') {
         return usage(&lbl);
     }

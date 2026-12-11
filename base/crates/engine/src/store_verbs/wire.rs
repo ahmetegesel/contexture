@@ -434,6 +434,53 @@ fn rand_five(seed: u64, who: u32, counter: u64) -> Vec<u8> {
     o
 }
 
+/// What one job through the shared loop left, before the app's text: the core's answer and the
+/// storage's notice after a success, the core's refusal, or the loop's own failure.
+pub enum Ran {
+    Answered {
+        answer: Box<ctx_core::contract::Answer>,
+        notice: Option<ctx_core::contract::Notice>,
+    },
+    Refused(ctx_core::contract::Refusal),
+    Failed {
+        rc: i32,
+        err: Vec<u8>,
+    },
+}
+
+/// One job through the pure core and the shared loop for the store namespace, under the command
+/// line's policy: every address walked through its owner and the hooks told, though this family
+/// names neither. No signal cleanup is armed, since today's store verbs never armed one.
+pub fn job(inputs: &crate::inputs::Inputs, job: &ctx_core::job::Job) -> Ran {
+    let store = Store::open(&inputs.root, NS);
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match ctx_loop::Loop::new(store, inputs.who, bin).run(job) {
+        ctx_loop::Outcome::Answered {
+            answer, landing, ..
+        } => Ran::Answered {
+            answer: Box::new(answer),
+            notice: landing.notice,
+        },
+        ctx_loop::Outcome::Refused(r) => Ran::Refused(r),
+        ctx_loop::Outcome::LandingRefused { refusal, .. } => Ran::Refused(refusal),
+        ctx_loop::Outcome::TurnFailed(f) => {
+            let label = job.function().name().to_vec();
+            let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
+            Ran::Failed {
+                rc: f.rc,
+                err: cat(&[&label, b": error: ", msg]),
+            }
+        }
+        ctx_loop::Outcome::Unsupported(_) | ctx_loop::Outcome::Unanswered(_) => Ran::Failed {
+            rc: 2,
+            err: cat(&[
+                job.function().name(),
+                b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)\n",
+            ]),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::compose_id;
