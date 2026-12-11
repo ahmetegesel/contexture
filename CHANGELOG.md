@@ -4,6 +4,21 @@ All notable changes to contexture are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a major bump breaks existing artifacts, a minor bump adds sections or features, and a patch bump fixes wording.
 
+## [0.94.4] - 2026-12-11
+
+PATCH: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. A plugin restart could observe an in-flight step before the meter resolved the line: the restored loop's limit read the 100,000 fallback, so a step above it crossed and served the handoff far below the real line, as it did at total 350,549 on 2026-12-09 while the gauge resolved 575,000 a fraction later. The step path and the idle path now skip the crossing observation while the line is unresolved, log one `observe-skipped` row with the total, and never count the fallback as a crossing; the first cross waits for the resolved line. The plugin's bun suite reads 230 pass, 0 fail, 1,343 expect calls, 28 files, with two new cases (a step and an idle at line 0 do not cross; a resolved line crosses as before). The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions.
+
+The limits: the fix was proven by the plugin's no-model tests and the suite, with the laws and governance projects and the Windows target check as the light release evidence; the full gate was waived on the human's word, as with v0.94.2 and v0.94.3. The two manual cases (the idle auto crossing and a new unit after a closed handoff) are still TODO. The live plugin here is the deployed snapshot and takes effect on the human's restart or reload. The Windows assets follow the paired `v0.94.4-windows` tag; the four hosted Windows rows at the tagged commit are its evidence, and the human may wave them as the earlier pairs were waved.
+
+The upgrade path from v0.94.3: the base payload changes only its version stamp, so a v0.94.3 drawer needs no migration. Install the new machine ctx and apply the tag's `base/AGENTS.md` and `base/.contexture/` payload by the normal path, then run `ctx compose`; move the official catalog pin to `ahmetegesel/contexture/extensions@v0.94.4` and reinstall only if a version moved (none did). The plugin is deployed by `harness-plugins/opencode/install-live.sh` as its README says; nothing of OpenCode's own configuration is touched, and the restart is the human's.
+
+### Fixed
+
+- A plugin restart no longer false-crosses before the meter resolves the line: the step and idle paths skip the observation while the line is 0, log one row, and wait for the resolved line.
+- The idle path's observation follows the step path's rule, so a restored loop cannot order a handoff at the fallback.
+
+Commits in the range: 9a88ff7a (fix(opencode-plugin): skip the crossing until the line resolves) and the release commit.
+
 ## [0.94.3] - 2026-12-11
 
 PATCH: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. The block no longer replaces the whole ten-step boot with one line: it holds and swaps only the three steps the plugin runs, the setup of step 1, the load of step 5 (the agent's own call in a fresh session, the record itself after a compaction), and the stamp of step 8, and leaves the agent's steps 2, 3, 4, 6, 7, 9, and 10 whole, so the unit and rhythm proposal, the rhythm read, the ground check, the derived move, and the lanes are the law's own words again. The held boot text becomes three per-step copies: a change to an agent's step never touches the plugin, and a change to a held step still holds the session until its copy moves. The plugin's bun suite reads 228 pass, 0 fail, 1,328 expect calls, 28 files, with the per-step holds, the gate's split, and the block's swaps pinned. The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions.
