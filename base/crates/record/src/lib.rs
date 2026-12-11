@@ -179,6 +179,15 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if cmd == b"session.refload" {
         return finish(sessions_door::refload_call(store, &unit, &cargs));
     }
+    if cmd == b"session.board" {
+        // the board answers from the same core and loop as the command line; the door reads no
+        // hook, as the data program never did
+        return finish(sessions_door::board_call(store, &unit, &cargs));
+    }
+    if cmd == b"session.audit" {
+        // the audit answers from the same core and loop; its exit code is the command line's own
+        return finish(sessions_door::audit_call(store, &unit, &cargs));
+    }
     let work = Work::new(&root);
     let doc_size = docbytes.len();
     let mut e = Engine {

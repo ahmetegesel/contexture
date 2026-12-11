@@ -86,6 +86,11 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::MissingTaskSlug => b"missing the task slug".to_vec(),
         RefusalKind::MissingEntrySlug => b"missing the entry slug".to_vec(),
         RefusalKind::UnitNotFound { unit } => q_join(&[b"unit '", unit, b"' not found"]),
+        RefusalKind::JournalMissing { unit } => q_join(&[
+            b"artifact 'journal' not found in unit '",
+            unit,
+            b"'",
+        ]),
         RefusalKind::UnitClosed { unit } => q_join(&[
             b"unit '",
             unit,
@@ -542,6 +547,34 @@ mod tests {
             "task.list: error: unit 'u' not found (ERR_ENTITY_NOT_FOUND)\n"
         );
         assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn journal_missing_reads_todays_sentence() {
+        let x = r(
+            Function::SessionBoard,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::JournalMissing {
+                unit: b"u".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "session.board: error: artifact 'journal' not found in unit 'u' (ERR_ENTITY_NOT_FOUND)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+        // the data door's form opens with the function name alone
+        let y = r(
+            Function::SessionAudit,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::JournalMissing {
+                unit: b"u".to_vec(),
+            },
+        );
+        assert_eq!(
+            door_of(&y),
+            "session.audit: error: artifact 'journal' not found in unit 'u' (ERR_ENTITY_NOT_FOUND)\n"
+        );
     }
 
     #[test]

@@ -120,6 +120,20 @@ pub struct LoadRefs {
     pub units: Vec<Bytes>,
 }
 
+/// session.board: the unit whose live journal, open tasks, and open threads the board prints.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Board {
+    pub caller: Caller,
+    pub unit: Bytes,
+}
+
+/// session.audit: the unit whose record the audit checks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Audit {
+    pub caller: Caller,
+    pub unit: Bytes,
+}
+
 /// task add.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Add {
@@ -333,6 +347,8 @@ pub enum Job {
     UnitReopen(UnitReopen),
     Load(Load),
     LoadRefs(LoadRefs),
+    Board(Board),
+    Audit(Audit),
     Record(Record),
     EntryShow(EntryShow),
     EntryList(EntryList),
@@ -360,6 +376,7 @@ impl Job {
             Job::FindingShow(_) | Job::FindingList(_) => Mode::Read,
             Job::List(_) | Job::Show(_) => Mode::Read,
             Job::Load(_) | Job::LoadRefs(_) => Mode::Read,
+            Job::Board(_) | Job::Audit(_) => Mode::Read,
             Job::Bootstrap(_)
             | Job::Stamp(_)
             | Job::Objective(_)
@@ -391,6 +408,8 @@ impl Job {
             Job::UnitReopen(_) => Function::SessionReopen,
             Job::Load(_) => Function::SessionLoad,
             Job::LoadRefs(_) => Function::SessionRefLoad,
+            Job::Board(_) => Function::SessionBoard,
+            Job::Audit(_) => Function::SessionAudit,
             Job::Record(_) => Function::EntryRecord,
             Job::EntryShow(_) => Function::EntryGet,
             Job::EntryList(_) => Function::EntryList,
@@ -435,6 +454,8 @@ impl Job {
             Job::UnitReopen(j) => &j.unit,
             Job::Load(j) => &j.unit,
             Job::LoadRefs(j) => j.units.first().map(Vec::as_slice).unwrap_or_default(),
+            Job::Board(j) => &j.unit,
+            Job::Audit(j) => &j.unit,
             Job::Record(j) => &j.unit,
             Job::EntryShow(j) => &j.unit,
             Job::EntryClosure(j) => &j.unit,
@@ -466,6 +487,8 @@ impl Job {
             Job::UnitReopen(j) => sessions::decide_reopen(j, data),
             Job::Load(j) => crate::load::decide_load(j, data),
             Job::LoadRefs(j) => crate::load::decide_load_refs(j, data),
+            Job::Board(j) => crate::board::decide_board(j, data),
+            Job::Audit(j) => crate::board::decide_audit(j, data),
             Job::Record(j) => entries::decide_record(j, data),
             Job::EntryShow(j) => entries::decide_entry_show(j, data),
             Job::EntryList(j) => entries::decide_entry_list(j, data),
@@ -498,6 +521,8 @@ impl Job {
             Job::UnitReopen(j) => sessions::answer_reopen(j, data, plan, landing),
             Job::Load(j) => crate::load::answer_load(j, data, plan, landing),
             Job::LoadRefs(j) => crate::load::answer_load_refs(j, data, plan, landing),
+            Job::Board(j) => crate::board::answer_board(j, data, plan, landing),
+            Job::Audit(j) => crate::board::answer_audit(j, data, plan, landing),
             Job::Record(j) => entries::answer_record(j, data, plan, landing),
             Job::EntryShow(j) => entries::answer_entry_show(j, data, plan, landing),
             Job::EntryList(j) => entries::answer_entry_list(j, data, plan, landing),

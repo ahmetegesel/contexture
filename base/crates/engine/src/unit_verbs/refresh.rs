@@ -1,5 +1,6 @@
 //! ctx unit refresh: the live board, then the audit (its rc is the verb's rc), then the refresh
-//! hooks; a failing block hook fails the verb when the audit was clean.
+//! hooks; a failing block hook fails the verb when the audit was clean. Each read runs the same
+//! core and shared loop as its own verb, and this file composes their two answers as today.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -21,13 +22,13 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         return 1;
     }
     let mut relay: Vec<u8> = Vec::new();
-    if let Ok(b) = board::body(root, slug) {
+    if let Ok(b) = board::body(inputs, slug) {
         wire::out(&b.out);
         let _ = std::io::stderr().write_all(&b.err);
         relay.extend_from_slice(&b.relay);
     }
     let mut rrc;
-    match audit::body(root, slug) {
+    match audit::body(inputs, slug) {
         Ok(a) => {
             wire::out(&a.out);
             let _ = std::io::stderr().write_all(&a.err);

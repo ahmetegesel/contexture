@@ -10,8 +10,6 @@ use crate::text::{b64, escape, q_join};
 
 /// The functions that take a unit, u_want_unit's set.
 const NEEDS_UNIT: &[&[u8]] = &[
-    b"session.board",
-    b"session.audit",
     b"lane.create",
     b"lane.record",
     b"lane.write_report",
@@ -819,7 +817,7 @@ impl Engine {
         let f = self.fn_name.clone();
         let at_most = match f.as_slice() {
             b"session.list" => Some(0),
-            b"session.active" | b"session.board" | b"session.audit" | b"session.units" => Some(1),
+            b"session.active" | b"session.units" => Some(1),
             b"lane.record" | b"lane.write_report" => Some(2),
             b"lane.create" | b"lane.get" => Some(3),
             _ => None,
@@ -846,8 +844,6 @@ impl Engine {
         match f.as_slice() {
             b"session.list" => self.f_session_list(),
             b"session.active" => self.f_session_active(),
-            b"session.board" => self.f_session_board(),
-            b"session.audit" => self.f_session_audit(),
             b"session.units" => self.f_session_units(),
             b"lane.create" => self.f_lane_create(),
             b"lane.record" => self.f_lane_record(),

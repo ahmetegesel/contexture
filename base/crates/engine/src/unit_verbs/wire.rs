@@ -1,12 +1,20 @@
 //! The wire the unit module's verbs share: the record engine answered in process for the unit
 //! namespace, its stderr held until the answer is out (the shell's relay), the record's text
-//! views rendered over the flattened answer, and the refusal lines the verbs print.
+//! views rendered over the flattened answer, and the refusal lines the verbs print. The moved
+//! verbs run a job through the pure core and the shared loop instead; this module holds the one
+//! place that turns the loop's outcome into the app's facts, and the one renderer's line for a
+//! refusal.
 
 use std::collections::HashMap;
 use std::io::Write;
 
-use crate::views::{self, Inputs};
+use ctx_core::contract::{Answer as CoreAnswer, Notice, Refusal};
+use ctx_core::job::Job;
+use ctx_loop::{Loop, Outcome};
+use ctx_record::refusal::{self, Form};
 use ctx_record::store::{Fail, Store, Work};
+
+use crate::views::{self, Inputs};
 
 /// One answered record function: its stderr is the warning the verb relays after its answer.
 pub struct Answer {
@@ -87,6 +95,82 @@ fn answer(
 
 const DEPRECATED: &[u8] = b"was read from its deprecated fallback root";
 pub(crate) const DEPRECATED_WARNING: &[u8] = b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n";
+
+/// What one job through the shared loop left, before the app's text: the core's answer and the
+/// storage's notice after a success, the core's refusal, or the loop's own failure.
+pub enum Ran {
+    Answered {
+        answer: Box<CoreAnswer>,
+        notice: Option<Notice>,
+    },
+    Refused(Refusal),
+    Failed {
+        rc: i32,
+        err: Vec<u8>,
+    },
+}
+
+/// One job through the pure core and the shared loop, under the command line's policy: every
+/// address walked through its owner and the hooks told. The signal cleanup is armed for the run,
+/// as the record engine's Work armed it for the old path; the turn's failure takes the job's
+/// function name, as today's line did.
+pub fn job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
+    crate::signals::arm();
+    let store = Store::open(&inputs.root, b"unit");
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match Loop::new(store, inputs.who, bin).run(job) {
+        Outcome::Answered {
+            answer, landing, ..
+        } => Ran::Answered {
+            answer: Box::new(answer),
+            notice: landing.notice,
+        },
+        Outcome::Refused(r) => Ran::Refused(r),
+        Outcome::LandingRefused { refusal, .. } => Ran::Refused(refusal),
+        Outcome::TurnFailed(f) => {
+            let label = job.function().name().to_vec();
+            let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
+            Ran::Failed {
+                rc: f.rc,
+                err: cat(&[&label, b": error: ", msg]),
+            }
+        }
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => Ran::Failed {
+            rc: 2,
+            err: cat(&[
+                job.function().name(),
+                b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)\n",
+            ]),
+        },
+    }
+}
+
+/// A refused run through the one renderer's command line line and exit class.
+pub fn refused(r: &Refusal) -> i32 {
+    let _ = std::io::stderr().write_all(&refusal::line(r, Form::Line));
+    refusal::exit_class(r)
+}
+
+/// The board's and the audit's own line for a unit the record lacks or a unit whose journal is
+/// absent, today's `ERROR: missing journal: unit <unit>`, rc 1; `None` for every other kind,
+/// which the one renderer prints.
+pub fn missing_journal(r: &Refusal) -> Option<i32> {
+    let unit = match &r.kind {
+        ctx_core::contract::RefusalKind::UnitNotFound { unit }
+        | ctx_core::contract::RefusalKind::JournalMissing { unit } => unit,
+        _ => return None,
+    };
+    line(&cat(&[b"ERROR: missing journal: unit ", unit]));
+    Some(1)
+}
+
+/// The storage's deprecated root warning a success relays, as today's held stderr printed it.
+pub fn warning(notice: Option<Notice>) -> Vec<u8> {
+    match notice {
+        Some(Notice::DeprecatedRoot) => DEPRECATED_WARNING.to_vec(),
+        None => Vec::new(),
+    }
+}
 
 /// Bytes on stdout; a broken pipe ends the run by SIGPIPE unless the caller ignored or blocked it.
 pub fn out(b: &[u8]) {

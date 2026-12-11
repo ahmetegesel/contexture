@@ -460,7 +460,7 @@ pub fn answer_close(job: &Close, data: &Data, plan: &Plan, landing: &Landing) ->
         .filter(|it| it.kind() == Kind::Task && it.status() != b"DONE")
         .map(|it| it.slug().to_vec())
         .collect();
-    let audit = crate::audit::audit_json(unit.as_bytes(), &kb, &kj);
+    let audit = crate::audit::audit(unit.as_bytes(), &kb, &kj).wire;
     Some(Answer::Closed {
         unit,
         status,

@@ -1,10 +1,10 @@
-//! The session's reads: the listing, the active listing, the board, the audit, and every unit by
-//! repo. The unit's first write, the load and its reference units, the stamp, the objective, the
-//! refs, the close, and the reopen answer from the door over the same core and loop.
+//! The session's reads: the listing, the active listing, and every unit by repo. The unit's
+//! first write, the load and its reference units, the board and the audit, the stamp, the
+//! objective, the refs, the close, and the reopen answer from the door over the same core and
+//! loop.
 
-use crate::audit::audit_json;
 use crate::engine::{ident_valid, Engine};
-use crate::model::{board_json, jstr_list, last_event, state_json, Kind};
+use crate::model::{jstr_list, last_event, state_json, Kind};
 use crate::store::Fail;
 use crate::text::{jbool, jstr, q_join};
 
@@ -133,46 +133,6 @@ impl Engine {
         }
         o.extend_from_slice(b"]}");
         Ok(o)
-    }
-
-    pub(crate) fn fetch_journal_unit(&mut self, u: &[u8]) -> Result<(), Fail> {
-        self.fetch_unit(
-            u,
-            &[b"backlog".to_vec(), b"journal".to_vec()],
-            false,
-            false,
-            None,
-            1,
-        )?;
-        if !self.art(u, b"journal").present {
-            return Err(self.refuse(
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &q_join(&[b"artifact 'journal' not found in unit '", u, b"'"]),
-            ));
-        }
-        Ok(())
-    }
-
-    pub(crate) fn f_session_board(&mut self) -> Result<Vec<u8>, Fail> {
-        let u = self.unit.clone();
-        self.fetch_journal_unit(&u)?;
-        Ok(board_json(
-            &u,
-            self.art(&u, b"backlog"),
-            self.art(&u, b"journal"),
-            true,
-        ))
-    }
-
-    pub(crate) fn f_session_audit(&mut self) -> Result<Vec<u8>, Fail> {
-        let u = self.unit.clone();
-        self.fetch_journal_unit(&u)?;
-        Ok(audit_json(
-            &u,
-            self.art(&u, b"backlog"),
-            self.art(&u, b"journal"),
-        ))
     }
 
     pub(crate) fn f_session_units(&mut self) -> Result<Vec<u8>, Fail> {

@@ -477,6 +477,8 @@ pub enum Function {
     SessionCreate,
     SessionLoad,
     SessionRefLoad,
+    SessionBoard,
+    SessionAudit,
     SessionStamp,
     SessionObjective,
     SessionRefs,
@@ -508,6 +510,8 @@ impl Function {
             Function::SessionCreate => b"session.create",
             Function::SessionLoad => b"session.load",
             Function::SessionRefLoad => b"session.refload",
+            Function::SessionBoard => b"session.board",
+            Function::SessionAudit => b"session.audit",
             Function::SessionStamp => b"session.stamp",
             Function::SessionObjective => b"session.objective",
             Function::SessionRefs => b"session.refs",
@@ -606,6 +610,9 @@ pub enum RefusalKind {
     MissingEntrySlug,
     /// `unit '<unit>' not found`.
     UnitNotFound { unit: Bytes },
+    /// `artifact 'journal' not found in unit '<unit>'`: the board and the audit read a unit's
+    /// journal before they answer.
+    JournalMissing { unit: Bytes },
     /// `unit '<unit>' is CLOSED; a closed unit takes no writes`.
     UnitClosed { unit: Bytes },
     /// `missing payload key <key>`.
@@ -1257,6 +1264,19 @@ pub enum Answer {
         unit: Unit,
         wire: Bytes,
         selection: crate::load::Selection,
+    },
+    /// session.board: the board's data protocol bytes: the live entries, the open tasks and
+    /// threads, the backlog flag, and the rhythm stamp.
+    Boarded {
+        unit: Unit,
+        wire: Bytes,
+    },
+    /// session.audit: the audit's data protocol bytes and whether the record was clean, the
+    /// app's exit code.
+    Audited {
+        unit: Unit,
+        wire: Bytes,
+        clean: bool,
     },
     /// session.refload: the reference units' selection and the session.refload data protocol
     /// bytes.

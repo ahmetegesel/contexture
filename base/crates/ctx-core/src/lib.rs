@@ -5,6 +5,7 @@
 //! keeps no state between calls.
 
 pub mod audit;
+pub mod board;
 pub mod bootstrap;
 pub mod contract;
 pub mod entries;

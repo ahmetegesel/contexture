@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use ctx_core::contract::{Function, RefusalKind, ERR_INVALID_ARGUMENT};
 use ctx_core::job::{
-    Attention, Bootstrap, Caller, Close, Job, Listed, Load, LoadRefs, Objective, Repos, SetRefs,
-    Stamp, UnitReopen,
+    Attention, Audit, Board, Bootstrap, Caller, Close, Job, Listed, Load, LoadRefs, Objective,
+    Repos, SetRefs, Stamp, UnitReopen,
 };
 use ctx_core::text::q_join;
 use ctx_loop::run::Loop;
@@ -139,6 +139,72 @@ pub fn refload_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answe
     door::arm();
     let outcome = Loop::door(store, std::process::id()).run(&job);
     door::result(outcome, b"session.refload")
+}
+
+/// session.board's answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read or
+/// the turn failing, or a landing the storage refused; its stderr bytes are the caller's contract.
+pub fn board_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    // today's dispatch: session.board takes no argument after the unit
+    if let Some(a) = args.first() {
+        return Err(door::refuse(
+            Function::SessionBoard,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: a.clone(),
+            },
+        ));
+    }
+    if unit.is_empty() {
+        return Err(door::refuse(
+            Function::SessionBoard,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingUnit,
+        ));
+    }
+    let job = Job::Board(Board {
+        caller: Caller::default(),
+        unit: unit.to_vec(),
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"session.board")
+}
+
+/// session.audit's answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read or
+/// the turn failing, or a landing the storage refused; its stderr bytes are the caller's contract.
+pub fn audit_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    // today's dispatch: session.audit takes no argument after the unit
+    if let Some(a) = args.first() {
+        return Err(door::refuse(
+            Function::SessionAudit,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: a.clone(),
+            },
+        ));
+    }
+    if unit.is_empty() {
+        return Err(door::refuse(
+            Function::SessionAudit,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingUnit,
+        ));
+    }
+    let job = Job::Audit(Audit {
+        caller: Caller::default(),
+        unit: unit.to_vec(),
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"session.audit")
 }
 
 /// session.stamp's answer, or the refusal today's record engine printed.

@@ -38,7 +38,7 @@ describe('the loop-job census: the shared loop names no case of the job', () => 
     expect(scan(sandbox('loop-job-empty'), CASES).scanned).toEqual([]);
   });
 
-  it('the cases are the core\'s own: the twenty-six the job carries today', () => {
+  it('the cases are the core\'s own: the twenty-eight the job carries today', () => {
     expect(CASES).toEqual([
       'Bootstrap',
       'Stamp',
@@ -48,6 +48,8 @@ describe('the loop-job census: the shared loop names no case of the job', () => 
       'UnitReopen',
       'Load',
       'LoadRefs',
+      'Board',
+      'Audit',
       'Record',
       'EntryShow',
       'EntryList',

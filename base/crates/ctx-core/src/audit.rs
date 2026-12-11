@@ -15,7 +15,15 @@ struct Af {
     occurrence: Option<usize>,
 }
 
-pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> Vec<u8> {
+/// One audit's answer: the record's data protocol bytes and whether the record was clean (no
+/// error finding), the app's exit code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Verdict {
+    pub wire: Vec<u8>,
+    pub clean: bool,
+}
+
+pub fn audit(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> Verdict {
     let mut afs: Vec<Af> = Vec::new();
     let mut dirty = false;
     // group 1: the raw journal lines
@@ -261,7 +269,10 @@ pub fn audit_json(u: &[u8], kb: &crate::model::Art, kj: &crate::model::Art) -> V
         ]));
     }
     o.extend_from_slice(b"]}");
-    o
+    Verdict {
+        wire: o,
+        clean: !dirty,
+    }
 }
 
 fn inline_marker(head: &[u8]) -> bool {
