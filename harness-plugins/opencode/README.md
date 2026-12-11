@@ -223,7 +223,10 @@ changing it. New rows store `prefix: 0`.
 
 At the line the plugin fetches the record and keeps the sha256 of the load pages
 joined in page order, then serves the order as a synthetic user message, a steer
-at the next step or a message at idle. The order's first line is the one word
+at the next step or a message at idle. The crossing is observed only once the
+meter has resolved the line: a step or an idle delivered before it is skipped
+and logged, so a restored loop cannot cross at the fallback, and the first cross
+waits for the resolved line. The order's first line is the one word
 `handoff`; under it come, whole under their headings and in this order, the
 @handoff, @close, and @refresh sections of the composed law layer and then every
 block of the workspace overlay and the local overlay whose heading addresses one

@@ -184,4 +184,27 @@ describe("the event stream fallbacks", () => {
     expect(b.sent).toEqual([])
     b.stop()
   })
+
+  test("a step before the meter resolves never crosses", async () => {
+    const loop = new Loop({ line: 0, handoffSteps: 4, handoffTries: 1 })
+    const b = await bench(loop)
+    b.state.line = 0
+    b.feed.push(step(350549))
+    await tick(() => b.events.some((line) => line.event === "observe-skipped"))
+    const skipped = b.events.find((line) => line.event === "observe-skipped")
+    expect(skipped?.data.reason).toBe("unresolved-line")
+    expect(skipped?.data.total).toBe(350549)
+    const ended = b.events.find((line) => line.event === "step-ended")
+    expect(ended?.data.lineCrossed).toBe(false)
+    expect(b.sent).toEqual([])
+    expect(loop.state.phase).toBe("waiting")
+    expect(loop.state.round).toBe(0)
+    b.state.line = 1000
+    loop.limits.line = 1000
+    b.feed.push(step(1200))
+    await tick(() => b.sent.length === 1)
+    expect(b.sent).toHaveLength(1)
+    expect(b.events.some((line) => line.event === "order-injected" && line.data.via === "next-step")).toBe(true)
+    b.stop()
+  })
 })

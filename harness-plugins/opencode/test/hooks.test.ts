@@ -253,6 +253,34 @@ describe("the session hooks", () => {
     expect(b.events.some((line) => line.event === "idle-compaction-moved")).toBe(true)
   })
 
+  test("an idle before the meter resolves never crosses", async () => {
+    const loop = new Loop({ line: 0, handoffSteps: 4, handoffTries: 1 })
+    const b = await bench(
+      loop,
+      async () => {
+        loop.state.total = 575847
+        return 575847
+      },
+      {},
+      undefined,
+      undefined,
+      { recordHash: async () => ({ hash: "baseline", pages: 1 }) },
+    )
+    b.state.line = 0
+    const idle = b.handlers.get("experimental.idle")
+    await idle?.({ sessionID: "session" })
+    expect(b.sent).toEqual([])
+    expect(loop.state.phase).toBe("waiting")
+    expect(loop.state.round).toBe(0)
+    expect(b.events.some((line) => line.event === "observe-skipped" && line.data.finish === "idle")).toBe(true)
+    b.state.line = 575000
+    loop.limits.line = 575000
+    await idle?.({ sessionID: "session" })
+    expect(b.sent).toHaveLength(1)
+    expect(loop.state.phase).toBe("handoff")
+    expect(b.events.some((line) => line.event === "order-injected" && line.data.via === "idle")).toBe(true)
+  })
+
   test("a manual handoff's compaction ends with no continuation and is not retried", async () => {
     const loop = new Loop(limits)
     loop.manual("baseline")
