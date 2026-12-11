@@ -151,9 +151,10 @@ function binarySha256(): string {
 // variable (CTX_STORE_RESOLVER), and only when the log is on: with no log the value is never set
 // and the child is exactly the child a run without the log starts. It stands at one fixed path
 // under the run root and finds the real resolver and store-data under the workspace the call
-// names, so the environment a hook captures carries no per-run path. The call's own extra
-// environment wins: a test that names a resolver or a store root of its own is left alone, and its
-// calls read as not covered in the comparison
+// names, so the environment a hook captures carries no per-run path. A test that names a resolver
+// or a store root of another kind than the drawer's own is left alone, and its calls read as not
+// covered in the comparison; the data helper names the drawer's own resolver and the sandbox as
+// its root, which is what the product would find by itself, so those calls are covered.
 const STORAGE_LOG = 'STORAGE_SHIM_LOG';
 const STORAGE_SHIM_SOURCE = join(ROOT, 'tests', 'support', 'storage-shim.sh');
 const STORAGE_DATA_SHIM_SOURCE = join(ROOT, 'tests', 'support', 'storage-data-shim.sh');
@@ -197,6 +198,30 @@ function drawerResolver(cwd: string): string | null {
   }
 }
 
+// the resolver directly under one root: the same two places the shim looks under the CTX_ROOT the
+// product sets, so a call the shim covers delegates to the very resolver it named
+function resolverUnder(root: string): string | null {
+  for (const candidate of [join(root, '.contexture', 'storage', 'scripts', 'driver-resolver'), join(root, 'base', '.contexture', 'storage', 'scripts', 'driver-resolver')]) {
+    if (executable(candidate)) return candidate;
+  }
+  return null;
+}
+
+// whether a call names only what the product would find by itself: no resolver or root at all, or
+// the drawer's own resolver under its own sandbox as the root. The data helper names exactly that
+// pair, so its calls are covered like a plain call's; a resolver or a root of another kind is the
+// test's own plant, stays out of the channel, and reads as not covered
+function namesOnlyTheDrawer(cwd: string, extra: Record<string, string>, log: CallLog): boolean {
+  const namedRoot = extra.CTX_STORE_ROOT;
+  const namedResolver = extra.CTX_STORE_RESOLVER;
+  if (namedRoot === undefined && namedResolver === undefined) return drawerResolver(cwd) !== null;
+  const sandbox = sandboxOf(cwd, log);
+  if (sandbox === undefined) return false;
+  if (namedRoot !== undefined && resolve(namedRoot) !== sandbox) return false;
+  const own = namedRoot === undefined ? drawerResolver(cwd) : resolverUnder(sandbox);
+  return own !== null && (namedResolver === undefined || resolve(namedResolver) === own);
+}
+
 // one file placed from a tracked source: written beside its name and renamed, so a second worker
 // starting at the same time reads a whole file or none
 function place(dest: string, source: string): void {
@@ -228,8 +253,7 @@ function placeShim(): string | null {
 // workspace's own program
 function storageShim(cwd: string, extra: Record<string, string>, log: CallLog): StorageShim | null {
   if (WINDOWS) return null;
-  if (extra.CTX_STORE_RESOLVER !== undefined || extra.CTX_STORE_ROOT !== undefined) return null;
-  if (drawerResolver(cwd) === null) return null;
+  if (!namesOnlyTheDrawer(cwd, extra, log)) return null;
   const dir = placeShim();
   if (dir === null) return null;
   const file = join(log.dir, 'storage', `call-${process.pid}-${++storageCalls}.log`);

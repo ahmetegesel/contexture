@@ -57,6 +57,7 @@ export interface PlantCall {
   args?: readonly string[];
   // a string is the input; null is a held-open input; omitted is the empty input
   stdin?: string | null;
+  env?: Record<string, string>;
   stdout?: string;
   stderr?: string;
   code?: number;
@@ -135,6 +136,7 @@ interface Resolved {
   cmd: string;
   args: readonly string[];
   stdin: string | null;
+  env: Record<string, string>;
   stdout: string;
   stderr: string;
   code: number;
@@ -154,6 +156,7 @@ const call = (c: PlantCall): Resolved => ({
   cmd: c.cmd ?? 'ctx',
   args: c.args ?? ['unit', 'list'],
   stdin: c.stdin === undefined ? '' : c.stdin,
+  env: c.env ?? {},
   stdout: c.stdout ?? '',
   stderr: c.stderr ?? '',
   code: c.code ?? 0,
@@ -205,7 +208,7 @@ function writeSide(dir: string, workers: readonly PlantWorker[], label: 'before'
         overlap: c.overlap,
         cmd: c.cmd,
         args: [...c.args],
-        env: {},
+        env: { ...c.env },
         stdin: c.stdin === null ? null : b64(c.stdin),
         code: c.code,
         signal: c.signal,

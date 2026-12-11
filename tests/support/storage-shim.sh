@@ -7,9 +7,10 @@
 # call names (CTX_ROOT, the folder the store client set; the shell's own folder when it is empty)
 # with the same arguments, stdin, streams, and exit code. Its own path is one fixed path under the
 # run root, so the environment a hook or a stored file captures carries no per-run path. With no
-# log there is nothing to write and it is never placed; a call whose test names its own resolver is
-# left alone. The line is written before the real resolver runs, so a call killed mid-write still
-# shows the operation it attempted.
+# log there is nothing to write and it is never placed; a call whose test names a resolver or a
+# store root of another kind than the drawer's own is left alone, while the data helper's calls,
+# naming the drawer's own resolver and the sandbox as their root, are covered. The line is written
+# before the real resolver runs, so a call killed mid-write still shows the operation it attempted.
 log=${STORAGE_SHIM_LOG:-}
 root=${CTX_ROOT:-}
 if [ -z "$root" ]; then

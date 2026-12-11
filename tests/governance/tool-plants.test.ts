@@ -162,6 +162,10 @@ const initCase = (): Plant =>
     [worker([{ pid: 12345, stderr: 'the init stage /run/one/work/init.12345.0 is 272 characters, past the child-start limit of 259\n' }], { root: '/run/one' })],
   );
 
+// the data helper's named pair: the drawer's own resolver under the sandbox, exactly as
+// tests/support/data.ts names them and as the launch log tokenizes them
+const DATA_HELPER_ENV = { CTX_STORE_ROOT: '<sandbox>', CTX_STORE_RESOLVER: '<sandbox>/.contexture/storage/scripts/driver-resolver' };
+
 const checkA = [
   'pass live install',
   'pass command help',
@@ -335,6 +339,53 @@ const CASES: readonly PlantCase[] = [
     real: 'different',
     removal: oneLine(SOURCE, 'the storage channel', "storage: call.storage === null ? '<not covered>' : call.storage.join('\\n'),", "storage: '<not covered>',"),
     removed: 'clean',
+  },
+  {
+    // the data helper names the drawer's own resolver and the sandbox as its root, so its calls are
+    // covered like a plain call's: a planted extra store.get on one of them reads red, while the
+    // two excluded edges, a call naming a resolver and one naming a root of another kind, carry no
+    // storage line on either side and add no difference
+    name: 'rule: the storage channel compares a data-helper call\'s lines',
+    plant: plant(
+      [
+        worker([
+          { args: ['unit', 'list', '--data'], env: DATA_HELPER_ENV, stdout: 'same\n', storage: ['store.get', 'store.batch 1'] },
+          { args: ['unit', 'list', '--own'], env: { CTX_STORE_RESOLVER: '<sandbox>/own-resolver' }, stdout: 'left alone\n', storage: null },
+          { args: ['unit', 'list', '--root'], env: { CTX_STORE_ROOT: '<sandbox>/elsewhere' }, stdout: 'left alone\n', storage: null },
+        ]),
+      ],
+      [
+        worker([
+          { args: ['unit', 'list', '--data'], env: DATA_HELPER_ENV, stdout: 'same\n', storage: ['store.get', 'store.get', 'store.batch 1'] },
+          { args: ['unit', 'list', '--own'], env: { CTX_STORE_RESOLVER: '<sandbox>/own-resolver' }, stdout: 'left alone\n', storage: null },
+          { args: ['unit', 'list', '--root'], env: { CTX_STORE_ROOT: '<sandbox>/elsewhere' }, stdout: 'left alone\n', storage: null },
+        ]),
+      ],
+    ),
+    real: 'different',
+    removal: oneLine(SOURCE, 'the storage channel', "storage: call.storage === null ? '<not covered>' : call.storage.join('\\n'),", "storage: '<not covered>',"),
+    removed: 'clean',
+  },
+  {
+    // the null check of the excluded edges alone: a call that names a resolver and one that names
+    // a root of another kind are left out of the channel, both sides read <not covered>, and the
+    // pair is clean; the launch log's own exclusion is counted by the twin, not by this row
+    name: 'rule: a call naming a resolver or a root of another kind pairs as not covered',
+    plant: plant(
+      [
+        worker([
+          { args: ['unit', 'list', '--own'], env: { CTX_STORE_RESOLVER: '<sandbox>/own-resolver' }, stdout: 'left alone\n', storage: null },
+          { args: ['unit', 'list', '--root'], env: { CTX_STORE_ROOT: '<sandbox>/elsewhere' }, stdout: 'left alone\n', storage: null },
+        ]),
+      ],
+      [
+        worker([
+          { args: ['unit', 'list', '--own'], env: { CTX_STORE_RESOLVER: '<sandbox>/own-resolver' }, stdout: 'left alone\n', storage: null },
+          { args: ['unit', 'list', '--root'], env: { CTX_STORE_ROOT: '<sandbox>/elsewhere' }, stdout: 'left alone\n', storage: null },
+        ]),
+      ],
+    ),
+    real: 'clean',
   },
 
   // the pairing
