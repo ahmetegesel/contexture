@@ -267,7 +267,8 @@ impl Answer {
             | Answer::Audited { wire, .. }
             | Answer::Units { wire }
             | Answer::LaneGet { wire }
-            | Answer::RefsTo { wire } => wire.clone(),
+            | Answer::RefsTo { wire }
+            | Answer::Transferred { wire } => wire.clone(),
             Answer::Searched { wire, .. } => wire.clone().unwrap_or_default(),
             Answer::Diagnosed { .. } => Vec::new(),
             Answer::Stamped {

@@ -12,14 +12,13 @@ pub mod entries_door;
 pub mod findings_door;
 pub mod lanes;
 pub mod lanes_door;
-pub mod refs;
 pub mod refusal;
 pub mod search;
 pub mod sessions_door;
 pub mod store;
 pub mod sweep;
 pub mod tasks_door;
-pub mod transfer;
+pub mod transfer_door;
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
@@ -207,6 +206,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if cmd == b"lane.get" {
         // the lane read answers from the same core and loop as the command line
         return finish(lanes_door::get_call(store, &unit, &cargs));
+    }
+    if cmd == b"unit.transfer" {
+        // the move answers from the same core and loop as the command line, its two units' turn
+        // taken in name order and none on a dry run
+        return finish(transfer_door::transfer_call(store, &unit, &cargs, &payload));
     }
     let work = Work::new(&root);
     let doc_size = docbytes.len();

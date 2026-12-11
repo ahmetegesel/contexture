@@ -275,6 +275,15 @@ pub fn call(
         )
         .map(|a| a.out);
     }
+    if fn_name == "unit.transfer" {
+        return ctx_record::transfer_door::transfer_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
     if fn_name == "session.create" {
         return ctx_record::sessions_door::create_call(
             Store::open(&bytes(root), b"unit"),

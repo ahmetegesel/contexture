@@ -655,6 +655,7 @@ pub enum Function {
     Search,
     SessionRefsTo,
     Diagnose,
+    Transfer,
 }
 
 impl Function {
@@ -695,6 +696,7 @@ impl Function {
             Function::Search => b"search",
             Function::SessionRefsTo => b"session.refs_to",
             Function::Diagnose => b"diagnose",
+            Function::Transfer => b"unit.transfer",
         }
     }
 }
@@ -753,6 +755,15 @@ pub enum Field {
     Summary,
     Supersedes,
     SupersedesReason,
+}
+
+/// A selector list's own word in its shape refusal; the renderer holds the bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectorWord {
+    TaskSlug,
+    FindingName,
+    EntrySlug,
+    Group,
 }
 
 /// The kind of a refusal, with its named values copied from the job, from the data the core was
@@ -937,6 +948,27 @@ pub enum RefusalKind {
     LandingFailed { line: Bytes },
     /// A plan writing outside the units whose turn the job named: the key as a value.
     OutOfTurn { key: Bytes },
+    /// A selector outside its shape: `malformed <what> '<value>'`.
+    MalformedSelector { what: SelectorWord, value: Bytes },
+    /// `unit.transfer takes at least one selector: a task, a finding, an entry, or a group`.
+    TransferNoSelector,
+    /// `the source and the target are the same unit '<unit>'`.
+    TransferSameUnit { unit: Bytes },
+    /// `task '<slug>' is DONE; unit.transfer moves only from an open status, every status but
+    /// DONE`.
+    TransferDoneTask { slug: Bytes },
+    /// `finding '<name>' is in a supersession chain in unit '<unit>'; unit.transfer moves only a
+    /// finding that neither supersedes nor is superseded`.
+    TransferChain { name: Bytes, unit: Bytes },
+    /// `entry '<slug>' is closed in unit '<unit>'; unit.transfer moves only open entries`.
+    TransferClosedEntry { slug: Bytes, unit: Bytes },
+    /// `entry '<slug>' is a legacy duplicate in unit '<unit>'; unit.transfer moves only an entry
+    /// whose slug the journal holds once`.
+    TransferLegacyDuplicate { slug: Bytes, unit: Bytes },
+    /// `group '<group>' selects no open entry in unit '<unit>'`.
+    TransferEmptyGroup { group: Bytes, unit: Bytes },
+    /// `unit '<unit>': the state's current_anchor '<anchor>' is not A<N>`.
+    UnitAnchorMalformed { unit: Bytes, anchor: Bytes },
 }
 
 /// A refusal returned instead of a plan: the function that refuses, its code, and the kind with
@@ -1524,6 +1556,11 @@ pub enum Answer {
     Reopened {
         unit: Unit,
         status: Bytes,
+    },
+    /// unit.transfer: the plan, its census, the pointer, and the outside referrers, as the
+    /// record's data protocol prints them.
+    Transferred {
+        wire: Bytes,
     },
     /// entry.record: the appended entry and, for a stamped write, the gate line's data.
     Recorded {

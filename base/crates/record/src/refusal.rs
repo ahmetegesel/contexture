@@ -5,7 +5,7 @@
 //! line carries its own body, so no code is appended to it. The core composes no sentence of its
 //! own; this module holds every refusal byte, and its tests pin one for each kind.
 
-use ctx_core::contract::{Bytes, Field, Function, ReadCall, Refusal, RefusalKind};
+use ctx_core::contract::{Bytes, Field, Function, ReadCall, Refusal, RefusalKind, SelectorWord};
 use ctx_core::text::{escape, q_join};
 
 /// Which caller's line this is: the command line's label with the code after the sentence, or the
@@ -370,6 +370,56 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             key,
             b"' outside the units whose turn the job named",
         ]),
+        RefusalKind::MalformedSelector { what, value } => {
+            q_join(&[b"malformed ", selector_word(*what), b" '", value, b"'"])
+        }
+        RefusalKind::TransferNoSelector => {
+            b"unit.transfer takes at least one selector: a task, a finding, an entry, or a group"
+                .to_vec()
+        }
+        RefusalKind::TransferSameUnit { unit } => {
+            q_join(&[b"the source and the target are the same unit '", unit, b"'"])
+        }
+        RefusalKind::TransferDoneTask { slug } => q_join(&[
+            b"task '",
+            slug,
+            b"' is DONE; unit.transfer moves only from an open status, every status but DONE",
+        ]),
+        RefusalKind::TransferChain { name, unit } => q_join(&[
+            b"finding '",
+            name,
+            b"' is in a supersession chain in unit '",
+            unit,
+            b"'; unit.transfer moves only a finding that neither supersedes nor is superseded",
+        ]),
+        RefusalKind::TransferClosedEntry { slug, unit } => q_join(&[
+            b"entry '",
+            slug,
+            b"' is closed in unit '",
+            unit,
+            b"'; unit.transfer moves only open entries",
+        ]),
+        RefusalKind::TransferLegacyDuplicate { slug, unit } => q_join(&[
+            b"entry '",
+            slug,
+            b"' is a legacy duplicate in unit '",
+            unit,
+            b"'; unit.transfer moves only an entry whose slug the journal holds once",
+        ]),
+        RefusalKind::TransferEmptyGroup { group, unit } => q_join(&[
+            b"group '",
+            group,
+            b"' selects no open entry in unit '",
+            unit,
+            b"'",
+        ]),
+        RefusalKind::UnitAnchorMalformed { unit, anchor } => q_join(&[
+            b"unit '",
+            unit,
+            b"': the state's current_anchor '",
+            anchor,
+            b"' is not A<N>",
+        ]),
     }
 }
 
@@ -394,6 +444,16 @@ fn transition(subject: &[u8], id: &[u8], status: &[u8], allowed: &[Bytes], verb:
         b" moves only from ",
         &words,
     ])
+}
+
+/// The words a selector's shape refusal names, today's bytes.
+fn selector_word(word: SelectorWord) -> &'static [u8] {
+    match word {
+        SelectorWord::TaskSlug => b"task slug",
+        SelectorWord::FindingName => b"finding NAME",
+        SelectorWord::EntrySlug => b"entry slug",
+        SelectorWord::Group => b"group",
+    }
 }
 
 /// The words a field check names, today's bytes.
@@ -498,7 +558,7 @@ fn trailing_code(msg: &[u8]) -> Option<&[u8]> {
 mod tests {
     use super::{exit_class, Form};
     use ctx_core::contract::{
-        Field, Function, ReadCall, Refusal, RefusalKind, ERR_CAPABILITY_UNSUPPORTED,
+        Field, Function, ReadCall, Refusal, RefusalKind, SelectorWord, ERR_CAPABILITY_UNSUPPORTED,
         ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
         ERR_STORAGE_CORRUPT, ERR_STORAGE_READ, ERR_STORAGE_WRITE, ERR_UNIT_CLOSED,
     };
@@ -1537,6 +1597,107 @@ mod tests {
             assert_eq!(door_of(&x), want);
             assert_eq!(exit_class(&x), 1);
         }
+    }
+
+    #[test]
+    fn the_transfer_kinds_read_todays_lines() {
+        let function = Function::Transfer;
+        let cases = [
+            (
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::MalformedSelector {
+                    what: SelectorWord::EntrySlug,
+                    value: b"bad slug".to_vec(),
+                },
+                "unit.transfer: error: malformed entry slug 'bad slug' (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::MalformedSelector {
+                    what: SelectorWord::Group,
+                    value: b"g.x".to_vec(),
+                },
+                "unit.transfer: error: malformed group 'g.x' (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::TransferNoSelector,
+                "unit.transfer: error: unit.transfer takes at least one selector: a task, a finding, an entry, or a group (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::TransferSameUnit {
+                    unit: b"xa".to_vec(),
+                },
+                "unit.transfer: error: the source and the target are the same unit 'xa' (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                ERR_INVALID_TRANSITION,
+                RefusalKind::TransferChain {
+                    name: b"F_OLD".to_vec(),
+                    unit: b"xa".to_vec(),
+                },
+                "unit.transfer: error: finding 'F_OLD' is in a supersession chain in unit 'xa'; unit.transfer moves only a finding that neither supersedes nor is superseded (ERR_INVALID_TRANSITION)\n",
+            ),
+            (
+                ERR_INVALID_TRANSITION,
+                RefusalKind::TransferClosedEntry {
+                    slug: b"e".to_vec(),
+                    unit: b"xa".to_vec(),
+                },
+                "unit.transfer: error: entry 'e' is closed in unit 'xa'; unit.transfer moves only open entries (ERR_INVALID_TRANSITION)\n",
+            ),
+            (
+                ERR_INVALID_TRANSITION,
+                RefusalKind::TransferLegacyDuplicate {
+                    slug: b"e".to_vec(),
+                    unit: b"xa".to_vec(),
+                },
+                "unit.transfer: error: entry 'e' is a legacy duplicate in unit 'xa'; unit.transfer moves only an entry whose slug the journal holds once (ERR_INVALID_TRANSITION)\n",
+            ),
+            (
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::TransferEmptyGroup {
+                    group: b"nosuch".to_vec(),
+                    unit: b"xa".to_vec(),
+                },
+                "unit.transfer: error: group 'nosuch' selects no open entry in unit 'xa' (ERR_ENTITY_NOT_FOUND)\n",
+            ),
+            (
+                ERR_STORAGE_CORRUPT,
+                RefusalKind::UnitAnchorMalformed {
+                    unit: b"xb".to_vec(),
+                    anchor: b"B7".to_vec(),
+                },
+                "unit.transfer: error: unit 'xb': the state's current_anchor 'B7' is not A<N> (ERR_STORAGE_CORRUPT)\n",
+            ),
+        ];
+        for (code, kind, want) in cases {
+            let x = r(function, code, kind);
+            assert_eq!(line_of(&x), want);
+            assert_eq!(door_of(&x), want);
+        }
+        let done = r(
+            function,
+            ERR_INVALID_TRANSITION,
+            RefusalKind::TransferDoneTask {
+                slug: b"t3".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&done),
+            "unit.transfer: error: task 't3' is DONE; unit.transfer moves only from an open status, every status but DONE (ERR_INVALID_TRANSITION)\n"
+        );
+        assert_eq!(exit_class(&done), 1);
+        let anchor = r(
+            function,
+            ERR_STORAGE_CORRUPT,
+            RefusalKind::UnitAnchorMalformed {
+                unit: b"xb".to_vec(),
+                anchor: b"B7".to_vec(),
+            },
+        );
+        assert_eq!(exit_class(&anchor), 2);
     }
 
     #[test]

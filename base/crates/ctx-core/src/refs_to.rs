@@ -12,12 +12,12 @@ use crate::job::RefsTo;
 use crate::model::{Art, BlockKind, State};
 use crate::text::{jstr, q_join};
 
-/// One refs-to row.
-struct Row {
-    unit: Bytes,
-    kind: &'static [u8],
-    id: Bytes,
-    reference: Bytes,
+/// One refs-to row, and the transfer's one outside row.
+pub(crate) struct Row {
+    pub(crate) unit: Bytes,
+    pub(crate) kind: &'static [u8],
+    pub(crate) id: Bytes,
+    pub(crate) reference: Bytes,
 }
 
 fn strip_quotes(v: &[u8]) -> Bytes {
@@ -77,7 +77,7 @@ fn checked(job: &RefsTo) -> Result<bool, Decision> {
 }
 
 /// The namespace's units, from the listing's keys under the state suffix.
-fn unit_names(keys: &[Bytes]) -> Vec<Bytes> {
+pub(crate) fn unit_names(keys: &[Bytes]) -> Vec<Bytes> {
     let mut units: Vec<Bytes> = Vec::new();
     for k in keys {
         let Some(u) = k.strip_suffix(b"/state") else {
@@ -94,7 +94,7 @@ fn unit_names(keys: &[Bytes]) -> Vec<Bytes> {
 }
 
 /// The namespace's listing: the one prefix ask today's whole-namespace read made.
-fn listing(data: &Data, function: Function) -> Result<Vec<Bytes>, Decision> {
+pub(crate) fn listing(data: &Data, function: Function) -> Result<Vec<Bytes>, Decision> {
     let prefix = Key::new(Vec::new());
     match data.prefix(&prefix) {
         None => Err(Decision::Lacked(Lacked::Prefix { prefix })),
@@ -110,7 +110,7 @@ fn listing(data: &Data, function: Function) -> Result<Vec<Bytes>, Decision> {
 /// One key as today's single get: its value, absent, or the storage's failed read refused, never
 /// read as absent. `occurrence` reads a key today's code reads more than once, the referrers'
 /// state.
-fn one(
+pub(crate) fn one(
     data: &Data,
     key: Key,
     occurrence: usize,
@@ -230,7 +230,7 @@ fn part_rank(p: &[u8]) -> u8 {
 }
 
 /// One unit's rows over its artifacts, in today's part order.
-fn refs_rows(u: &[u8], arts: &[(Bytes, Art)], target: &[u8]) -> Vec<Row> {
+pub(crate) fn refs_rows(u: &[u8], arts: &[(Bytes, Art)], target: &[u8]) -> Vec<Row> {
     let mut parts: Vec<&(Bytes, Art)> = arts.iter().collect();
     parts.sort_by(|a, b| {
         part_rank(&a.0)

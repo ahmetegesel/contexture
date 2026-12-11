@@ -8,6 +8,7 @@ use crate::entries;
 use crate::findings;
 use crate::sessions;
 use crate::tasks;
+use crate::transfer;
 
 /// Whether an operation writes, so the loop knows to take the turn before round zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +38,14 @@ pub enum Refs {
 pub struct Listed {
     pub count: Bytes,
     pub items: Vec<Bytes>,
+}
+
+/// One transfer selector list: the command line's parsed values, or a module's own data door's raw
+/// payload list, read where today's record read it, after the units.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SelectorList {
+    Handed(Vec<Bytes>),
+    Listed(Listed),
 }
 
 /// The repositories a fresh unit names: the command line's shaped values, or a module's own data
@@ -193,6 +202,23 @@ pub struct Diagnose {
     pub env_driver: Option<Bytes>,
     pub leftovers: bool,
     pub json: bool,
+}
+
+/// unit.transfer: the source and target, the dry run, the four selector lists, the date and second
+/// the pointer carries, and the data door's positional leftovers (empty at the command line).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Transfer {
+    pub caller: Caller,
+    pub source: Bytes,
+    pub target: Bytes,
+    pub dry: bool,
+    pub tasks: SelectorList,
+    pub findings: SelectorList,
+    pub entries: SelectorList,
+    pub groups: SelectorList,
+    pub date: Option<Bytes>,
+    pub epoch: Option<Bytes>,
+    pub extra: Vec<Bytes>,
 }
 
 impl ListForm {
@@ -444,6 +470,7 @@ pub enum Job {
     Search(Search),
     RefsTo(RefsTo),
     Diagnose(Diagnose),
+    Transfer(Transfer),
 }
 
 impl Job {
@@ -471,7 +498,8 @@ impl Job {
             | Job::Start(_)
             | Job::Complete(_)
             | Job::Reopen(_)
-            | Job::Drop(_) => Mode::Write,
+            | Job::Drop(_)
+            | Job::Transfer(_) => Mode::Write,
         }
     }
     /// The record's function this job answers: the label a landing refusal carries. The loop
@@ -511,12 +539,25 @@ impl Job {
             Job::Search(_) => Function::Search,
             Job::RefsTo(_) => Function::SessionRefsTo,
             Job::Diagnose(_) => Function::Diagnose,
+            Job::Transfer(_) => Function::Transfer,
         }
     }
     /// The units whose turn the job needs, computed from what it was called with, in name order:
     /// the loop takes them before the first read. A unit that breaks the identifier rule is the
     /// core's refusal to make, so it names no turn.
     pub fn turn_set(&self) -> Vec<Unit> {
+        if let Job::Transfer(j) = self {
+            if j.dry {
+                return Vec::new();
+            }
+            let mut set: Vec<Unit> = [&j.source, &j.target]
+                .into_iter()
+                .filter_map(|u| Unit::new(u).ok())
+                .collect();
+            set.sort();
+            set.dedup();
+            return set;
+        }
         let mut set: Vec<Unit> = match self.unit() {
             Some(unit) => vec![unit],
             None => Vec::new(),
@@ -562,6 +603,7 @@ impl Job {
             Job::Show(j) => &j.unit,
             Job::LaneGet(j) => &j.unit,
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) => &[],
+            Job::Transfer(j) => &j.source,
         };
         Unit::new(bytes).ok()
     }
@@ -601,6 +643,7 @@ impl Job {
             Job::Search(j) => crate::search::decide_search(j, data),
             Job::RefsTo(j) => crate::refs_to::decide_refs_to(j, data),
             Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
+            Job::Transfer(j) => transfer::decide_transfer(j, data),
         }
     }
     /// The answer after the landing: `None` when the batch did not land whole, or the plan is
@@ -640,6 +683,7 @@ impl Job {
             Job::Search(j) => crate::search::answer_search(j, data, plan, landing),
             Job::RefsTo(j) => crate::refs_to::answer_refs_to(j, data, plan, landing),
             Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),
+            Job::Transfer(j) => transfer::answer_transfer(j, data, plan, landing),
         }
     }
 }

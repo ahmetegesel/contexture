@@ -78,16 +78,6 @@ impl Engine {
         Fail::refuse(self.label(), rc, code, msg)
     }
 
-    /// The caller's refusal for a lookup that found no item: the kind, the name and the unit
-    /// read exactly as every task and finding refusal prints them.
-    pub(crate) fn missing(&self, kind: &[u8], name: &[u8], unit: &[u8]) -> Fail {
-        self.refuse(
-            1,
-            b"ERR_ENTITY_NOT_FOUND",
-            &q_join(&[kind, b" '", name, b"' not found in unit '", unit, b"'"]),
-        )
-    }
-
     pub fn store_fail(&self, f: Fail, store_fn: &[u8], fallback: &[u8]) -> Fail {
         let mut msg: Vec<u8> = Vec::new();
         let prefix = q_join(&[store_fn, b": error: "]);
@@ -454,57 +444,6 @@ impl Engine {
         Ok(())
     }
 
-    pub(crate) fn fetch_all(&mut self, with_journal: bool) -> Result<(), Fail> {
-        let keys = match self.store.list(b"") {
-            Ok(k) => k,
-            Err(f) => {
-                return Err(self.store_fail(
-                    f,
-                    b"store.list",
-                    b"the storage layer list failed (ERR_STORAGE_READ)",
-                ))
-            }
-        };
-        let mut units: Vec<Vec<u8>> = Vec::new();
-        for sk in keys {
-            let Some(u) = sk.strip_suffix(b"/state") else {
-                continue;
-            };
-            if u.contains(&b'/') || !ident_valid(u) {
-                continue;
-            }
-            if !units.iter().any(|x| x.as_slice() == u) {
-                units.push(u.to_vec());
-            }
-        }
-        for u in &units {
-            if let Some(v) = self.get_value(&q_join(&[u, b"/state"]))? {
-                self.arts
-                    .insert(key(u, b"state"), Art::value(true, &v, None));
-                self.units.push(u.clone());
-            }
-        }
-        if with_journal {
-            for u in &units {
-                if let Some(v) = self.get_value(&q_join(&[u, b"/journal"]))? {
-                    self.arts.insert(
-                        key(u, b"journal"),
-                        Art::value(true, &v, Some(BlockKind::Journal)),
-                    );
-                }
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) fn active_units(&self) -> Vec<Vec<u8>> {
-        self.units
-            .iter()
-            .filter(|u| self.state_of(u).active())
-            .cloned()
-            .collect()
-    }
-
     pub(crate) fn held(&mut self, u: &[u8]) -> Result<bool, Fail> {
         Ok(self.get_value(&q_join(&[u, b"/state"]))?.is_some())
     }
@@ -639,21 +578,6 @@ impl Engine {
         Ok(())
     }
 
-    pub(crate) fn drop_item(&mut self, u: &[u8], part: &[u8], block: BlockKind, i: usize) {
-        let k = key(u, part);
-        let Some(art) = self.arts.get_mut(&k) else {
-            return;
-        };
-        let a = art.items[i].head_line;
-        let b = art.items[i].end_line;
-        Self::splice(art, a, b, b"");
-        while art.lines.last().is_some_and(|l| l.body.is_empty()) {
-            art.lines.pop();
-        }
-        let bytes = art.bytes();
-        self.put_art(u, part, Some(block), &bytes);
-    }
-
     pub(crate) fn lock_unit(&mut self, u: &[u8]) -> Result<(), Fail> {
         match self.work.lock(u) {
             Ok(()) => Ok(()),
@@ -680,36 +604,6 @@ impl Engine {
             }
             s.extend_from_slice(b"-1");
         }
-    }
-
-    pub(crate) fn want_anchor_named(&self, u: &[u8]) -> Result<(), Fail> {
-        self.want_anchor_impl(u, true)
-    }
-
-    fn want_anchor_impl(&self, u: &[u8], named: bool) -> Result<(), Fail> {
-        let st = self.state_of(u);
-        let ok = st.anchor.first() == Some(&b'A')
-            && st.anchor.len() > 1
-            && st.anchor[1..].iter().all(u8::is_ascii_digit)
-            && st.has_anchor_line;
-        if !ok {
-            let prefix = if named {
-                q_join(&[b"unit '", u, b"': "])
-            } else {
-                Vec::new()
-            };
-            return Err(self.refuse(
-                2,
-                b"ERR_STORAGE_CORRUPT",
-                &q_join(&[
-                    &prefix,
-                    b"the state's current_anchor '",
-                    &st.anchor,
-                    b"' is not A<N>",
-                ]),
-            ));
-        }
-        Ok(())
     }
 
     /// The retired short owners and the one full address shape, as the storage library's
@@ -815,7 +709,6 @@ impl Engine {
             b"lane.write_report" => self.f_lane_write_report(),
             b"lane.get" => self.f_lane_get(),
             b"search.query" => crate::search::run(self),
-            b"unit.transfer" => self.f_transfer(),
             b"unit.sweep" => self.f_sweep(),
             _ => Err(self.refuse(
                 2,
