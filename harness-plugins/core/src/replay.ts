@@ -180,6 +180,15 @@ const isToolResultFor = (message: unknown, callID: string): boolean => {
   })
 }
 
+// A turn with parallel tool calls stores one tool message per result, so the
+// load's result is followed by its siblings. The replay goes after the whole
+// run: a splice between them orphans every result past the first.
+const afterToolRun = (messages: readonly unknown[], index: number): number => {
+  let at = index + 1
+  while (at < messages.length && roleOf(messages[at]) === "tool") at += 1
+  return at
+}
+
 /**
  * Known unit after a compaction, a restart, or in a lane: the opening line and
  * the whole replay go in front of the stored messages. A new session's completed
@@ -204,7 +213,7 @@ export function placeMessages(
     if (tail.length === 0) return { messages: withHead, at, suffixAt: null }
     const legacyAt = withHead.findIndex((message) => isToolResultFor(message, loadCall))
     if (legacyAt < 0) return null
-    const suffixAt = legacyAt + 1
+    const suffixAt = afterToolRun(withHead, legacyAt)
     return {
       messages: [...withHead.slice(0, suffixAt), ...tail, ...withHead.slice(suffixAt)],
       at,
@@ -214,7 +223,7 @@ export function placeMessages(
   if (loadCall !== "") {
     const loadAt = stored.findIndex((message) => isToolResultFor(message, loadCall))
     if (loadAt < 0) return null
-    const at = loadAt + 1
+    const at = afterToolRun(stored, loadAt)
     return {
       messages: [...stored.slice(0, at), ...fabricated, ...stored.slice(at)],
       at,

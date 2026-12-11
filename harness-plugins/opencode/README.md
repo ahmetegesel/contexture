@@ -187,8 +187,10 @@ The four starts, with the fallback in place:
   load. Its page 1 call and result are the agent's real ones;
   `replay.ts#observeLoad` recognises the load from the command text and
   `metadata.exit`, maps the session, and `replay.ts#completeNew` builds pages
-  2..N plus the rhythm, the tree's status, and the stamp after that result.
-  Every later request splices the same array after the load call's result.
+  2..N plus the rhythm, the tree's status, and the stamp after that turn's whole
+  tool run. Every later request splices the same array after the load call's
+  result and the sibling tool results beside it, so a turn with parallel calls
+  keeps every call and result paired.
 - A period after a compaction places the opening line, the law block in the
   system prompt, and the whole replay in front of the stored messages, then the
   kept stretch and the continuation when due. The opening line names the boot as
