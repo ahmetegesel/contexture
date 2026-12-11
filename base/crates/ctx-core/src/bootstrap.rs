@@ -23,7 +23,7 @@ fn repos_read(function: Function, repos: &Repos) -> Result<Vec<Vec<u8>>, Decisio
         Repos::Handed(v) => v.clone(),
         Repos::Listed(Listed { count, items }) => {
             if count.is_empty() || !count.iter().all(u8::is_ascii_digit) {
-                return Err(Decision::Refused(Refusal::new(
+                return Err(Decision::refused(Refusal::new(
                     function,
                     ERR_INVALID_ARGUMENT,
                     RefusalKind::MalformedReposCount,
@@ -35,7 +35,7 @@ fn repos_read(function: Function, repos: &Repos) -> Result<Vec<Vec<u8>>, Decisio
                 match items.get(i - 1) {
                     Some(x) => v.push(x.clone()),
                     None => {
-                        return Err(Decision::Refused(Refusal::new(
+                        return Err(Decision::refused(Refusal::new(
                             function,
                             ERR_INVALID_ARGUMENT,
                             RefusalKind::ReposLacksElement { element: i },
@@ -71,7 +71,7 @@ pub fn decide_bootstrap(job: &Bootstrap, data: &Data) -> Decision {
     // today's payload text, which it requires as before
     let attention = match &job.attention {
         Attention::Given(None) => {
-            return Decision::Refused(Refusal::new(
+            return Decision::refused(Refusal::new(
                 function,
                 ERR_INVALID_ARGUMENT,
                 RefusalKind::MissingPayloadKey {
@@ -111,10 +111,10 @@ pub fn decide_bootstrap(job: &Bootstrap, data: &Data) -> Decision {
     match data.prefix(&prefix) {
         None => return Decision::Lacked(Lacked::Prefix { prefix }),
         Some(ListAnswer::Failed(f)) => {
-            return Decision::Refused(Refusal::unreadable(function, ReadCall::List, f.clone()))
+            return Decision::refused(Refusal::unreadable(function, ReadCall::List, f.clone()))
         }
         Some(ListAnswer::Keys(keys)) if !keys.is_empty() => {
-            return Decision::Refused(Refusal::new(
+            return Decision::refused(Refusal::new(
                 function,
                 ERR_ENTITY_EXISTS,
                 RefusalKind::UnitExists {

@@ -1,13 +1,21 @@
 //! ctx unit record: an append-only journal event with its date and active anchor, its refs, its
-//! closers, and a stamped write's next gate line.
+//! closers, and a stamped write's next gate line. The app parses today's flags and makes today's
+//! refusals, the pure core decides the entry and asks the rhythm's owner for the stamp's steps,
+//! the shared loop fetches, takes the turn, lands, and gives it back, and this file makes today's
+//! bytes: the entry line, the gate line through the second stdout handle, and the warning after
+//! the gate in today's order.
 
 use std::io::Write;
 
+use ctx_core::job::{Caller, Closers, Job, Record, Refs, Rhythm};
+use ctx_core::model::Closer;
+use ctx_loop::store::Store;
+use ctx_loop::{Loop, Outcome};
 use ctx_record::text::trimb as trim;
 
 use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
-use super::write_wire::{self, Payload};
+use super::write_wire;
 
 const VERDICTS: &[&[u8]] = &[
     b"done",
@@ -17,13 +25,6 @@ const VERDICTS: &[&[u8]] = &[
     b"harvested",
     b"discarded",
 ];
-
-struct Closer {
-    kind: Vec<u8>,
-    targets: Vec<Vec<u8>>,
-    verdict: Vec<u8>,
-    reason: Vec<u8>,
-}
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     let root = &inputs.root[..];
@@ -191,13 +192,8 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         ]));
         return 1;
     }
-    let mut gate_line: Vec<u8> = Vec::new();
-    if !rhythm.is_empty() {
-        match crate::rhythm::stamp_check(root, &rhythm) {
-            Ok(l) => gate_line = l,
-            Err(rc) => return rc,
-        }
-    }
+    // today's ref shape and suggestion check runs before the record call; the core re-checks the
+    // shape for a door's payload and asks each target's owner, where today's app walked them
     for r in &refs {
         if let Some(rc) = refs_wire::ok(root, b"record", r, unit) {
             return rc;
@@ -224,87 +220,129 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Err(rc) => return rc,
         }
     }
-
-    let mut p = Payload::new(b"record");
-    let mut staged = p.kv(root, b"what", &what);
-    if !group.is_empty() && staged.is_ok() {
-        staged = p.kv(root, b"group", &group);
+    // today's payload field checks, in the order the payload staged them: the first field makes
+    // the verb's scratch, every value is refused before the hand-in when it is not UTF-8
+    let mut fields = Fields::new(root);
+    for (key, value) in [
+        (b"what".as_slice(), &what),
+        (b"group", &group),
+        (b"thread", &thread),
+        (b"rhythm", &rhythm),
+    ] {
+        if (key != b"group" && key != b"rhythm") || !value.is_empty() {
+            if let Some(rc) = fields.kv(key, value) {
+                return rc;
+            }
+        }
     }
-    if staged.is_ok() {
-        staged = p.kv(root, b"thread", &thread);
-    }
-    if !rhythm.is_empty() && staged.is_ok() {
-        staged = p.kv(root, b"rhythm", &rhythm);
-    }
-    if staged.is_ok() {
-        staged = p.kv(
-            root,
-            b"knowledge",
-            if knowledge { b"true" } else { b"false" },
-        );
-    }
-    if let Err(rc) = staged {
+    let knowledge_value: &[u8] = if knowledge { b"true" } else { b"false" };
+    if let Some(rc) = fields.kv(b"knowledge", knowledge_value) {
         return rc;
     }
+    // today's target check ran here, before the refs were staged and so before the lock; the
+    // command line keeps that place and its owner cache, and the core's address question serves a
+    // door's unread list
     if let Some(rc) = refs_wire::exist(root, b"record", &refs) {
         return rc;
     }
-    let listed: Vec<&[u8]> = refs.iter().map(|r| r.as_slice()).collect();
-    if let Err(rc) = p.list(root, b"refs", &listed) {
+    let ref_slices: Vec<&[u8]> = refs.iter().map(|r| r.as_slice()).collect();
+    if let Some(rc) = fields.list(b"refs", &ref_slices) {
         return rc;
     }
-    let mut staged = p.kv(root, b"closers.count", parsed.len().to_string().as_bytes());
+    if let Some(rc) = fields.kv(b"closers.count", parsed.len().to_string().as_bytes()) {
+        return rc;
+    }
     for (i, c) in parsed.iter().enumerate() {
         let n = (i + 1).to_string();
         let base = |k: &[u8]| cat(&[b"closers.", n.as_bytes(), b".", k]);
-        if staged.is_ok() {
-            staged = p.kv(root, &base(b"kind"), &c.kind);
+        if let Some(rc) = fields.kv(&base(b"kind"), &c.kind) {
+            return rc;
         }
-        if staged.is_ok() {
-            staged = p.kv(
-                root,
-                &base(b"targets.count"),
-                c.targets.len().to_string().as_bytes(),
-            );
+        let targets: Vec<&[u8]> = c.targets.iter().map(|t| t.as_slice()).collect();
+        if let Some(rc) = fields.list(&base(b"targets"), &targets) {
+            return rc;
         }
-        for (j, t) in c.targets.iter().enumerate() {
-            if staged.is_ok() {
-                let key = base(&cat(&[b"targets.", (j + 1).to_string().as_bytes()]));
-                staged = p.kv(root, &key, t);
-            }
+        if let Some(rc) = fields.kv(&base(b"verdict"), c.verdict.as_deref().unwrap_or_default()) {
+            return rc;
         }
-        if staged.is_ok() {
-            staged = p.kv(root, &base(b"verdict"), &c.verdict);
-        }
-        if staged.is_ok() {
-            staged = p.kv(root, &base(b"reason"), &c.reason);
-        }
-    }
-    if let Err(rc) = staged {
-        return rc;
-    }
-    if !slug.is_empty() {
-        if let Err(rc) = p.kv(root, b"slug", &slug) {
+        if let Some(rc) = fields.kv(&base(b"reason"), c.reason.as_deref().unwrap_or_default()) {
             return rc;
         }
     }
-    let staged = p
-        .kv(root, b"date", today)
-        .and_then(|_| p.kv(root, b"epoch", &inputs.epoch));
-    if let Err(rc) = staged {
+    if !slug.is_empty() {
+        if let Some(rc) = fields.kv(b"slug", &slug) {
+            return rc;
+        }
+    }
+    if let Some(rc) = fields.kv(b"date", today) {
         return rc;
     }
-    let a = wire::call(root, b"entry.record", unit, &[], p.into_map());
-    if a.rc != 0 {
-        return wire::through(&a);
+    if let Some(rc) = fields.kv(b"epoch", &inputs.epoch) {
+        return rc;
     }
-    let recorded = write_wire::field(&a.out, b"entry.slug");
-    out(&cat(&[b"recorded entry: ", &recorded, b"\n"]));
-    if !gate_line.is_empty() {
-        let _ = std::io::stdout().write_all(&cat(&[&gate_line, b"\n"]));
+
+    let job = Job::Record(Record {
+        caller: Caller::default(),
+        unit: unit.clone(),
+        what: Some(what),
+        group: (!group.is_empty()).then_some(group),
+        thread: Some(thread),
+        rhythm: (!rhythm.is_empty()).then_some(Rhythm::Stamped(rhythm)),
+        knowledge: Some(if knowledge {
+            b"true".to_vec()
+        } else {
+            b"false".to_vec()
+        }),
+        refs: Some(Refs::Handed(refs)),
+        closers: Closers::Handed(parsed),
+        slug: (!slug.is_empty()).then_some(slug),
+        date: Some(inputs.date.clone()),
+        epoch: Some(inputs.epoch.clone()),
+    });
+    // the moved path owns the signal cleanup: the loop registers the turn it holds and this
+    // handler removes it before the process ends by the signal, as the record engine's Work did
+    crate::signals::arm();
+    let store = Store::open(root, b"unit");
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match Loop::new(store, inputs.who, bin.clone()).run(&job) {
+        Outcome::Answered {
+            answer, landing, ..
+        } => match answer {
+            ctx_core::contract::Answer::Recorded {
+                ref entry,
+                ref rhythm,
+                ..
+            } => {
+                out(&cat(&[b"recorded entry: ", &entry.slug, b"\n"]));
+                if let Some(g) = rhythm {
+                    let _ = std::io::stdout().write_all(&gate_line(g));
+                }
+                let _ = std::io::stderr().write_all(warning(landing.notice));
+                0
+            }
+            _ => breach(),
+        },
+        Outcome::Refused(r) => {
+            let _ = std::io::stderr().write_all(&ctx_record::refusal::line(
+                &r,
+                ctx_record::refusal::Form::Line,
+            ));
+            ctx_record::refusal::exit_class(&r)
+        }
+        Outcome::LandingRefused { refusal, .. } => {
+            let _ = std::io::stderr().write_all(&ctx_record::refusal::line(
+                &refusal,
+                ctx_record::refusal::Form::Line,
+            ));
+            ctx_record::refusal::exit_class(&refusal)
+        }
+        Outcome::TurnFailed(f) => {
+            let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
+            let _ = std::io::stderr().write_all(&cat(&[b"entry.record: error: ", msg]));
+            f.rc
+        }
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(),
     }
-    let _ = std::io::stderr().write_all(&a.err);
-    0
 }
 
 fn usage() -> i32 {
@@ -418,8 +456,9 @@ fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
     Ok(Closer {
         kind: kind.to_vec(),
         targets,
-        verdict: verdict.to_vec(),
-        reason: reason.to_vec(),
+        verdict: Some(verdict.to_vec()),
+        reason: Some(reason.to_vec()),
+        ..Default::default()
     })
 }
 
@@ -427,4 +466,121 @@ fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
 fn legacy_delimiter(ts: &[u8]) -> bool {
     ts.windows(3).any(|w| w == b" - " || w == b"\t-\t")
         || ts.windows(4).any(|w| w == b" -\t" || w == b"\t- ")
+}
+
+/// The payload's field checks in today's order: the first field makes the verb's scratch, and
+/// every value is refused before the hand-in when it is not UTF-8.
+struct Fields<'a> {
+    root: &'a [u8],
+    started: bool,
+}
+
+impl<'a> Fields<'a> {
+    fn new(root: &'a [u8]) -> Fields<'a> {
+        Fields {
+            root,
+            started: false,
+        }
+    }
+
+    fn touch(&mut self) -> Option<i32> {
+        if !self.started {
+            self.started = true;
+            return write_wire::scratch(self.root);
+        }
+        None
+    }
+
+    fn kv(&mut self, key: &[u8], value: &[u8]) -> Option<i32> {
+        if let Some(rc) = self.touch() {
+            return Some(rc);
+        }
+        if !wire::utf8_ok(value) {
+            line(&cat(&[
+                b"record: error: ",
+                key,
+                b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
+            ]));
+            return Some(1);
+        }
+        None
+    }
+
+    fn list(&mut self, key: &[u8], values: &[&[u8]]) -> Option<i32> {
+        if let Some(rc) = self.kv(&cat(&[key, b".count"]), values.len().to_string().as_bytes()) {
+            return Some(rc);
+        }
+        for (i, v) in values.iter().enumerate() {
+            if let Some(rc) = self.kv(&cat(&[key, b".", (i + 1).to_string().as_bytes()]), v) {
+                return Some(rc);
+            }
+        }
+        None
+    }
+}
+
+/// The gate line a stamped entry prints: today's bytes from the answer's data.
+fn gate_line(g: &ctx_core::contract::RhythmGate) -> Vec<u8> {
+    let mut line = cat(&[b"rhythm: ", &g.name, b" at ", &g.step, b" ", &g.gate]);
+    match &g.next {
+        None => line.extend_from_slice(b", its last gate\n"),
+        Some(n) => {
+            line.extend_from_slice(&cat(&[
+                b"; next gate: ",
+                n.step.to_string().as_bytes(),
+                b" ",
+                &n.gate,
+            ]));
+            if !n.outcome.is_empty() {
+                line.extend_from_slice(&cat(&[b": ", &n.outcome]));
+            }
+            line.push(b'\n');
+        }
+    }
+    line
+}
+
+/// The storage's deprecated root warning after the recorded line and the gate line.
+fn warning(n: Option<ctx_core::contract::Notice>) -> &'static [u8] {
+    match n {
+        Some(ctx_core::contract::Notice::DeprecatedRoot) => wire::DEPRECATED_WARNING,
+        None => b"",
+    }
+}
+
+/// A run that answers otherwise is a contract breach, not a user's refusal.
+fn breach() -> i32 {
+    line(b"entry.record: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+    2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_gate_line_reads_todays_words() {
+        let last = ctx_core::contract::RhythmGate {
+            name: b"probe".to_vec(),
+            step: b"2".to_vec(),
+            gate: b"CLOSE".to_vec(),
+            next: None,
+        };
+        assert_eq!(
+            gate_line(&last),
+            b"rhythm: probe at 2 CLOSE, its last gate\n".to_vec()
+        );
+        let next = ctx_core::contract::RhythmGate {
+            next: Some(ctx_core::contract::RhythmNext {
+                step: 3,
+                gate: b"LAND".to_vec(),
+                outcome: b"the land gate".to_vec(),
+            }),
+            ..last
+        };
+        assert_eq!(
+            gate_line(&next),
+            b"rhythm: probe at 2 CLOSE; next gate: 3 LAND: the land gate\n".to_vec()
+        );
+    }
 }

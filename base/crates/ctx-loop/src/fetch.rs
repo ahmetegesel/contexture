@@ -23,6 +23,10 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
         Lacked::VersionControl => Ok(Ask::VersionControl {
             branch: crate::vcs::branch(&store.root),
         }),
+        Lacked::Rhythm { name } => Ok(Ask::Rhythm {
+            name: name.clone(),
+            answer: crate::rhythm::steps(&store.root, name),
+        }),
         Lacked::Scan
         | Lacked::Search { .. }
         | Lacked::Capability { .. }

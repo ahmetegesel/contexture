@@ -252,6 +252,29 @@ pub enum Lacked {
     Address { address: Ref },
     /// A question put to an owner: the version-control state of the folder the loop works in.
     VersionControl,
+    /// A question put to the rhythm's owner: the steps the named rhythm defines, in their 1 to N
+    /// order, and the name its own declaration carries.
+    Rhythm { name: Bytes },
+}
+
+/// One step of a rhythm as its owner reads it: the step's number, its gate, and the outcome the
+/// gate names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RhythmStep {
+    pub step: u64,
+    pub gate: Bytes,
+    pub outcome: Bytes,
+}
+
+/// What the rhythm's owner answered: the effective rhythm's declared name and its steps, or that
+/// no rhythm of that name is in force.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RhythmAnswer {
+    Steps {
+        declared: Bytes,
+        steps: Vec<RhythmStep>,
+    },
+    Missing,
 }
 
 /// What an address question answered: the owner and its get verb, or the exact miss.
@@ -325,6 +348,8 @@ pub enum Ask {
     /// The version-control state of the folder the loop works in: today's branch line, or `none`
     /// when no repository answers.
     VersionControl { branch: Bytes },
+    /// The rhythm's owner's answer to the named rhythm.
+    Rhythm { name: Bytes, answer: RhythmAnswer },
 }
 
 /// The data handed to a decision: every answer the loop gave, in ask order. A key never answered
@@ -427,6 +452,21 @@ impl Data {
         }
         None
     }
+    /// The rhythm's answer for exactly this name, when it was asked.
+    pub fn rhythm(&self, name: &[u8]) -> Option<&RhythmAnswer> {
+        for ask in &self.asks {
+            if let Ask::Rhythm {
+                name: asked,
+                answer,
+            } = ask
+            {
+                if asked.as_slice() == name {
+                    return Some(answer);
+                }
+            }
+        }
+        None
+    }
 }
 
 /// The record's functions, by the name its data protocol prints.
@@ -438,6 +478,7 @@ pub enum Function {
     SessionRefs,
     SessionClose,
     SessionReopen,
+    EntryRecord,
     TaskAdd,
     TaskUpdate,
     TaskStart,
@@ -457,6 +498,7 @@ impl Function {
             Function::SessionRefs => b"session.refs",
             Function::SessionClose => b"session.close",
             Function::SessionReopen => b"session.reopen",
+            Function::EntryRecord => b"entry.record",
             Function::TaskAdd => b"task.add",
             Function::TaskUpdate => b"task.update",
             Function::TaskStart => b"task.start",
@@ -515,6 +557,10 @@ pub enum Field {
     Details,
     ReposElement,
     RefsElement,
+    What,
+    Group,
+    Thread,
+    Rhythm,
 }
 
 /// The kind of a refusal, with its named values copied from the job, from the data the core was
@@ -569,8 +615,55 @@ pub enum RefusalKind {
         allowed: Vec<Bytes>,
         verb: Bytes,
     },
-    /// `unit '<unit>' is <status>; <verb> moves only from <allowed>`: a unit's lifecycle move,
-    /// the same sentence over the unit; its verb is the refusing function's own name.
+    /// `entry '<slug>' already exists in unit '<unit>'`.
+    EntryExists { slug: Bytes, unit: Bytes },
+    /// `knowledge takes true or false`.
+    KnowledgeValue,
+    /// `epoch takes digits`.
+    EpochMalformed,
+    /// `closers.<index>.kind takes CLOSES or SUPERSEDES`.
+    CloserKind { index: usize },
+    /// `closers.<index> names no target`.
+    CloserNoTarget { index: usize },
+    /// `closers verdict takes done, superseded, dropped, folded, harvested, or discarded`.
+    CloserVerdict,
+    /// `closers reason holds a parenthesis`.
+    CloserReasonParenthesis,
+    /// `closers.<index> carries a verdict without a reason`.
+    CloserVerdictWithoutReason { index: usize },
+    /// `closers.<index> target '<target>' is not a date-slug`.
+    CloserTargetShape { index: usize, target: Bytes },
+    /// `entry '<target>' not found in unit '<unit>'`, a closer's target.
+    CloserTargetMissing { target: Bytes, unit: Bytes },
+    /// `closer target <target> carries KNOWLEDGE: true; close it harvested (with a --ref to the
+    /// finding it landed) or discarded, not <verdict>`.
+    CloserFlagged { target: Bytes, verdict: Bytes },
+    /// `a harvested closer needs a --ref naming the finding it landed,
+    /// unit#<unit>/finding/<NAME>`.
+    HarvestRefMissing,
+    /// `RHYTHM malformed: <value> (the shape: <name> <N> <GATE>)`.
+    RhythmMalformed { value: Bytes },
+    /// `RHYTHM name malformed: <name>`.
+    RhythmNameMalformed { name: Bytes },
+    /// `RHYTHM step malformed: <step>`.
+    RhythmStepMalformed { step: Bytes },
+    /// `RHYTHM gate malformed: <gate>`.
+    RhythmGateMalformed { gate: Bytes },
+    /// `no such rhythm: <name> (ctx rhythm list names them)`.
+    NoSuchRhythm { name: Bytes },
+    /// `RHYTHM <name> declares @rhythm <declared>; a rhythm's file name and its @rhythm line must
+    /// agree`.
+    RhythmDeclares { name: Bytes, declared: Bytes },
+    /// `RHYTHM step <step> not in <name>`.
+    RhythmStepMissing { step: Bytes, name: Bytes },
+    /// `RHYTHM step <step> of <name> reads <reads>, not <gate>`.
+    RhythmStepGate {
+        step: Bytes,
+        name: Bytes,
+        reads: Bytes,
+        gate: Bytes,
+    },
+    /// A unit's lifecycle move: `unit '<unit>' is <status>; <verb> moves only from <allowed>`.
     UnitTransition {
         unit: Bytes,
         status: Bytes,
@@ -585,6 +678,8 @@ pub enum RefusalKind {
     ListStatus { status: Bytes },
     /// `malformed task slug '<slug>'`.
     MalformedSlug { slug: Bytes },
+    /// `malformed slug '<slug>'`: the entry's own identifier rule.
+    MalformedEntrySlug { slug: Bytes },
     /// `unit '<unit>' already exists`.
     UnitExists { unit: Bytes },
     /// `malformed list count repos.count`.
@@ -672,8 +767,16 @@ impl Refusal {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Decision {
     Lacked(Lacked),
-    Refused(Refusal),
+    Refused(Box<Refusal>),
     Planned(Plan),
+}
+
+impl Decision {
+    /// One refusal as the decision's answer: boxed so the decision stays small on the stack and a
+    /// refusal a verb never builds on its normal path costs one allocation alone.
+    pub fn refused(r: Refusal) -> Decision {
+        Decision::Refused(Box::new(r))
+    }
 }
 
 /// The writes a decision means, in today's store contract's words: whole documents, one batch
@@ -818,6 +921,25 @@ impl Landing {
     }
 }
 
+/// The next gate a stamped entry's rhythm names: the step, its gate, and the outcome it carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RhythmNext {
+    pub step: u64,
+    pub gate: Bytes,
+    pub outcome: Bytes,
+}
+
+/// One stamped entry's gate line as data: the stamp's name, step, and gate as the entry carries
+/// them, and the next gate the rhythm names, absent at the rhythm's last step. The app makes the
+/// line; the core holds no protocolled sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RhythmGate {
+    pub name: Bytes,
+    pub step: Bytes,
+    pub gate: Bytes,
+    pub next: Option<RhythmNext>,
+}
+
 /// Which of today's two task JSON shapes an answer carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskShape {
@@ -939,10 +1061,6 @@ impl Anchor {
 
 /// The answer as data. `wire` is its record data protocol form, the only bytes the core makes;
 /// every human byte and every exit code is the app's.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "one answer is built per verb and moved once to the app, never held in a collection or a loop; boxing a variant would only hide the plain data the app destructures"
-)]
 #[derive(Clone, Debug)]
 pub enum Answer {
     Bootstrapped {
@@ -981,6 +1099,12 @@ pub enum Answer {
     Reopened {
         unit: Unit,
         status: Bytes,
+    },
+    /// entry.record: the appended entry and, for a stamped write, the gate line's data.
+    Recorded {
+        unit: Unit,
+        entry: Entry,
+        rhythm: Option<RhythmGate>,
     },
     Task {
         unit: Unit,

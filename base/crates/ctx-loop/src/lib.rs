@@ -9,6 +9,7 @@ pub mod clean;
 pub mod fetch;
 pub mod hooks;
 pub mod land;
+pub mod rhythm;
 pub mod run;
 pub mod store;
 pub mod turn;

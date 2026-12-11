@@ -277,6 +277,15 @@ pub fn call(
         )
         .map(|a| a.out);
     }
+    if fn_name == "entry.record" {
+        return ctx_record::entries_door::record_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
     if fn_name == "session.reopen" {
         return ctx_record::sessions_door::reopen_call(
             Store::open(&bytes(root), b"unit"),

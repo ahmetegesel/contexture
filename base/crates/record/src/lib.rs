@@ -9,6 +9,7 @@ pub use ctx_core::audit;
 mod door;
 pub mod engine;
 pub mod entries;
+pub mod entries_door;
 pub mod findings;
 pub mod lanes;
 pub mod refs;
@@ -100,6 +101,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         // the eight task functions answer from the pure core and the shared loop; the door lands
         // a caller-supplied address unchecked and tells no hook, as this program did before
         return finish(tasks_door::task_call(store, &cmd, &unit, &cargs, &payload));
+    }
+    if cmd == b"entry.record" {
+        // the journal's append answers from the same core and loop; a rhythm value rides as
+        // today's data program stored it, unchecked
+        return finish(entries_door::record_call(store, &unit, &cargs, &payload));
     }
     if cmd == b"session.create" {
         // the unit's first write answers from the same core and loop; the attention's branch

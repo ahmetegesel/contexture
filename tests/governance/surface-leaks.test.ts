@@ -36,8 +36,8 @@ function surfaceFiles(root: string): string[] {
   const rhythms = rhythmRoots.flatMap((dir) => walk(dir)).filter((f) => f.endsWith('.md'));
   const work = existsSync(join(root, DOCS_WORK)) ? [join(root, DOCS_WORK)] : [];
   // the builtin verbs' help bytes ship inside the binary, so a leak in them is a shipped surface too
-  const table = join(root, 'base/crates/engine/src/builtin_data');
-  const builtin = existsSync(table) ? walk(table).filter((f) => !f.endsWith('.md')) : [];
+  const tables = [join(root, 'base/crates/engine/src/builtin_data'), join(root, 'base/crates/ctx-loop/src/builtin_data')];
+  const builtin = tables.filter((t) => existsSync(t)).flatMap((t) => walk(t).filter((f) => !f.endsWith('.md')));
   // the extension guide's layers ship inside the binary and are read by agents, so their
   // sources join the same census as the builtin table
   const guide = join(root, 'base/crates/engine/src/package/guide');

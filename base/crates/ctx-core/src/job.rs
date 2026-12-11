@@ -4,6 +4,7 @@
 
 use crate::bootstrap;
 use crate::contract::{Answer, Bytes, Data, Decision, Function, Landing, Plan, Unit};
+use crate::entries;
 use crate::sessions;
 use crate::tasks;
 
@@ -174,6 +175,55 @@ pub struct Show {
     pub slug: Bytes,
 }
 
+/// A rhythm value a job carries: the command line's stamp, `<name> <N> <GATE>`, checked against
+/// the named rhythm and answered with its next gate; or a module's own data door's raw payload
+/// value, stored exactly as today's data program stored it, unchecked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Rhythm {
+    Stamped(Bytes),
+    Stored(Bytes),
+}
+
+/// One closer as the command line parsed it: its kind, targets, verdict, and reason.
+pub type CloserSpec = crate::model::Closer;
+
+/// One closer as a data door read it: each field as the payload held it, absent or present.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct RawCloser {
+    pub kind: Option<Bytes>,
+    pub targets: Option<Listed>,
+    pub verdict: Option<Bytes>,
+    pub reason: Option<Bytes>,
+}
+
+/// The closers a job carries: the command line's parsed values, or a module's own data door's
+/// payload fields read by the core.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Closers {
+    Handed(Vec<CloserSpec>),
+    Payload {
+        count: Option<Bytes>,
+        closers: Vec<RawCloser>,
+    },
+}
+
+/// unit record: the journal's append, its fields, its closers, and its rhythm stamp.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub what: Option<Bytes>,
+    pub group: Option<Bytes>,
+    pub thread: Option<Bytes>,
+    pub rhythm: Option<Rhythm>,
+    pub knowledge: Option<Bytes>,
+    pub refs: Option<Refs>,
+    pub closers: Closers,
+    pub slug: Option<Bytes>,
+    pub date: Option<Bytes>,
+    pub epoch: Option<Bytes>,
+}
+
 /// The unit verbs' jobs: the record's writes and the eight task verbs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Job {
@@ -183,6 +233,7 @@ pub enum Job {
     Refs(SetRefs),
     Close(Close),
     UnitReopen(UnitReopen),
+    Record(Record),
     Add(Add),
     Update(Update),
     Start(Move),
@@ -203,6 +254,7 @@ impl Job {
             | Job::Refs(_)
             | Job::Close(_)
             | Job::UnitReopen(_)
+            | Job::Record(_)
             | Job::Add(_)
             | Job::Update(_)
             | Job::Start(_)
@@ -221,6 +273,7 @@ impl Job {
             Job::Refs(_) => Function::SessionRefs,
             Job::Close(_) => Function::SessionClose,
             Job::UnitReopen(_) => Function::SessionReopen,
+            Job::Record(_) => Function::EntryRecord,
             Job::Add(_) => Function::TaskAdd,
             Job::Update(_) => Function::TaskUpdate,
             Job::Start(_) => Function::TaskStart,
@@ -253,6 +306,7 @@ impl Job {
             Job::Refs(j) => &j.unit,
             Job::Close(j) => &j.unit,
             Job::UnitReopen(j) => &j.unit,
+            Job::Record(j) => &j.unit,
             Job::Add(j) => &j.unit,
             Job::Update(j) => &j.unit,
             Job::Start(j) | Job::Reopen(j) => &j.unit,
@@ -272,6 +326,7 @@ impl Job {
             Job::Refs(j) => sessions::decide_refs(j, data),
             Job::Close(j) => sessions::decide_close(j, data),
             Job::UnitReopen(j) => sessions::decide_reopen(j, data),
+            Job::Record(j) => entries::decide_record(j, data),
             Job::Add(j) => tasks::decide_add(j, data),
             Job::Update(j) => tasks::decide_update(j, data),
             Job::Start(j) => tasks::decide_start(j, data),
@@ -292,6 +347,7 @@ impl Job {
             Job::Refs(j) => sessions::answer_refs(j, data, plan, landing),
             Job::Close(j) => sessions::answer_close(j, data, plan, landing),
             Job::UnitReopen(j) => sessions::answer_reopen(j, data, plan, landing),
+            Job::Record(j) => entries::answer_record(j, data, plan, landing),
             Job::Add(j) => tasks::answer_add(j, data, plan, landing),
             Job::Update(j) => tasks::answer_update(j, data, plan, landing),
             Job::Start(j) => tasks::answer_start(j, data, plan, landing),

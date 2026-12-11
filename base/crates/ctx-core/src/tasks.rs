@@ -59,7 +59,7 @@ fn lacks(data: &Data, unit: &Unit, parts: &[Part], function: Function) -> Result
     match data.group(&state) {
         None => return Err(Decision::Lacked(Lacked::Group { keys: state })),
         Some(GroupAnswer::Failed(f)) => {
-            return Err(Decision::Refused(Refusal::unreadable(
+            return Err(Decision::refused(Refusal::unreadable(
                 function,
                 ReadCall::Get,
                 f.clone(),
@@ -77,7 +77,7 @@ fn lacks(data: &Data, unit: &Unit, parts: &[Part], function: Function) -> Result
         match data.group(&one) {
             None => return Err(Decision::Lacked(Lacked::Group { keys: one })),
             Some(GroupAnswer::Failed(f)) => {
-                return Err(Decision::Refused(Refusal::unreadable(
+                return Err(Decision::refused(Refusal::unreadable(
                     function,
                     ReadCall::Get,
                     f.clone(),
@@ -107,7 +107,7 @@ pub(crate) fn fetch(
 
 pub(crate) fn unit_of(raw: &[u8], function: Function) -> Result<Unit, Decision> {
     Unit::new(raw).map_err(|_| {
-        Decision::Refused(Refusal::new(
+        Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::MalformedUnit { unit: raw.to_vec() },
@@ -117,7 +117,7 @@ pub(crate) fn unit_of(raw: &[u8], function: Function) -> Result<Unit, Decision> 
 
 pub(crate) fn present_unit(raw: &[u8], function: Function) -> Result<(), Decision> {
     if raw.is_empty() {
-        return Err(Decision::Refused(Refusal::new(
+        return Err(Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::MissingUnit,
@@ -128,7 +128,7 @@ pub(crate) fn present_unit(raw: &[u8], function: Function) -> Result<(), Decisio
 
 fn present_slug(raw: &[u8], function: Function) -> Result<(), Decision> {
     if raw.is_empty() {
-        return Err(Decision::Refused(Refusal::new(
+        return Err(Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::MissingTaskSlug,
@@ -141,7 +141,7 @@ pub(crate) fn known(state: &Art, unit: &Unit, function: Function) -> Result<(), 
     if state.present {
         return Ok(());
     }
-    Err(Decision::Refused(Refusal::new(
+    Err(Decision::refused(Refusal::new(
         function,
         ERR_ENTITY_NOT_FOUND,
         RefusalKind::UnitNotFound {
@@ -152,7 +152,7 @@ pub(crate) fn known(state: &Art, unit: &Unit, function: Function) -> Result<(), 
 
 pub(crate) fn open(state: &Art, unit: &Unit, function: Function) -> Result<(), Decision> {
     if State::from_art(state).status == b"CLOSED" {
-        return Err(Decision::Refused(Refusal::new(
+        return Err(Decision::refused(Refusal::new(
             function,
             ERR_UNIT_CLOSED,
             RefusalKind::UnitClosed {
@@ -165,14 +165,14 @@ pub(crate) fn open(state: &Art, unit: &Unit, function: Function) -> Result<(), D
 
 pub(crate) fn oneline(function: Function, field: Field, v: &[u8]) -> Result<(), Decision> {
     if v.contains(&b'\n') {
-        return Err(Decision::Refused(Refusal::new(
+        return Err(Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::TakesOneLine { field },
         )));
     }
     if v.contains(&b'\r') {
-        return Err(Decision::Refused(Refusal::new(
+        return Err(Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::HoldsCarriageReturn { field },
@@ -183,7 +183,7 @@ pub(crate) fn oneline(function: Function, field: Field, v: &[u8]) -> Result<(), 
 
 fn nocr(function: Function, field: Field, v: Option<&[u8]>) -> Result<(), Decision> {
     if v.is_some_and(|v| v.contains(&b'\r')) {
-        return Err(Decision::Refused(Refusal::new(
+        return Err(Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::HoldsCarriageReturn { field },
@@ -198,7 +198,7 @@ pub(crate) fn need<'a>(
     v: Option<&'a Vec<u8>>,
 ) -> Result<&'a [u8], Decision> {
     v.map(|v| v.as_slice()).ok_or_else(|| {
-        Decision::Refused(Refusal::new(
+        Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::MissingPayloadKey { key: key.to_vec() },
@@ -208,7 +208,7 @@ pub(crate) fn need<'a>(
 
 /// The record's ref shape check: the retired short owners refused by name, then the full
 /// address shape. The app's own shape and suggestion check runs before the call, as today.
-fn refs_check(function: Function, refs: &[Vec<u8>]) -> Result<(), Decision> {
+pub(crate) fn refs_check(function: Function, refs: &[Vec<u8>]) -> Result<(), Decision> {
     const SHORT: &[&[u8]] = &[
         b"journal#",
         b"knowledge#",
@@ -223,7 +223,7 @@ fn refs_check(function: Function, refs: &[Vec<u8>]) -> Result<(), Decision> {
     ];
     for r in refs {
         if SHORT.iter().any(|p| r.starts_with(p)) {
-            return Err(Decision::Refused(Refusal::new(
+            return Err(Decision::refused(Refusal::new(
                 function,
                 ERR_INVALID_ARGUMENT,
                 RefusalKind::RefShortForm {
@@ -232,7 +232,7 @@ fn refs_check(function: Function, refs: &[Vec<u8>]) -> Result<(), Decision> {
             )));
         }
         if !ref_shape_ok(r) {
-            return Err(Decision::Refused(Refusal::new(
+            return Err(Decision::refused(Refusal::new(
                 function,
                 ERR_INVALID_ARGUMENT,
                 RefusalKind::RefBrokenShape {
@@ -245,7 +245,7 @@ fn refs_check(function: Function, refs: &[Vec<u8>]) -> Result<(), Decision> {
 }
 
 /// The distinct refs whose shape lets the address question be asked, in first-occurrence order.
-fn askable(refs: &[Vec<u8>]) -> Vec<Ref> {
+pub(crate) fn askable(refs: &[Vec<u8>]) -> Vec<Ref> {
     let mut out: Vec<Ref> = Vec::new();
     for r in refs {
         if let Ok(rf) = Ref::new(r) {
@@ -259,7 +259,7 @@ fn askable(refs: &[Vec<u8>]) -> Vec<Ref> {
 
 /// The values a job's addresses are asked about before its list is read: every value the app
 /// handed, or the payload's elements as far as its door read them.
-fn refs_peek(refs: &Refs) -> Vec<Vec<u8>> {
+pub(crate) fn refs_peek(refs: &Refs) -> Vec<Vec<u8>> {
     match refs {
         Refs::Handed(v) => v.clone(),
         Refs::Listed(l) => l.items.clone(),
@@ -268,12 +268,16 @@ fn refs_peek(refs: &Refs) -> Vec<Vec<u8>> {
 
 /// The references read where today's record read them, so a malformed payload list refuses at
 /// today's point of the checks, under the job's function.
-fn refs_read(function: Function, key: &[u8], refs: &Refs) -> Result<Vec<Vec<u8>>, Decision> {
+pub(crate) fn refs_read(
+    function: Function,
+    key: &[u8],
+    refs: &Refs,
+) -> Result<Vec<Vec<u8>>, Decision> {
     match refs {
         Refs::Handed(v) => Ok(v.clone()),
         Refs::Listed(l) => {
             if l.count.is_empty() || !l.count.iter().all(u8::is_ascii_digit) {
-                return Err(Decision::Refused(Refusal::new(
+                return Err(Decision::refused(Refusal::new(
                     function,
                     ERR_INVALID_ARGUMENT,
                     RefusalKind::MalformedListCount { key: key.to_vec() },
@@ -285,7 +289,7 @@ fn refs_read(function: Function, key: &[u8], refs: &Refs) -> Result<Vec<Vec<u8>>
                 match l.items.get(i - 1) {
                     Some(x) => v.push(x.clone()),
                     None => {
-                        return Err(Decision::Refused(Refusal::new(
+                        return Err(Decision::refused(Refusal::new(
                             function,
                             ERR_INVALID_ARGUMENT,
                             RefusalKind::ListLacksElement {
@@ -303,7 +307,7 @@ fn refs_read(function: Function, key: &[u8], refs: &Refs) -> Result<Vec<Vec<u8>>
 
 /// One address question unanswered by this data: a lack; the refusals are examined after every
 /// address has been answered, in value order, as the app examined them before its call.
-fn address_lack(data: &Data, refs: &[Vec<u8>]) -> Option<Decision> {
+pub(crate) fn address_lack(data: &Data, refs: &[Vec<u8>]) -> Option<Decision> {
     for r in askable(refs) {
         if data.address(&r).is_none() {
             return Some(Decision::Lacked(Lacked::Address { address: r }));
@@ -312,7 +316,11 @@ fn address_lack(data: &Data, refs: &[Vec<u8>]) -> Option<Decision> {
     None
 }
 
-fn addresses_seen(data: &Data, function: Function, refs: &[Vec<u8>]) -> Result<(), Decision> {
+pub(crate) fn addresses_seen(
+    data: &Data,
+    function: Function,
+    refs: &[Vec<u8>],
+) -> Result<(), Decision> {
     for r in askable(refs) {
         let owner = r.owner();
         let kind = match data.address(&r) {
@@ -332,7 +340,7 @@ fn addresses_seen(data: &Data, function: Function, refs: &[Vec<u8>]) -> Result<(
                 reference: r.as_bytes().to_vec(),
             },
         };
-        return Err(Decision::Refused(Refusal::new(
+        return Err(Decision::refused(Refusal::new(
             function,
             ERR_ENTITY_NOT_FOUND,
             kind,
@@ -424,7 +432,7 @@ pub(crate) fn want_anchor(state: &Art, function: Function) -> Result<(), Decisio
         && st.anchor[1..].iter().all(u8::is_ascii_digit)
         && st.has_anchor_line;
     if !ok {
-        return Err(Decision::Refused(Refusal::new(
+        return Err(Decision::refused(Refusal::new(
             function,
             ERR_STORAGE_CORRUPT,
             RefusalKind::AnchorMalformed {
@@ -555,7 +563,7 @@ pub fn decide_add(job: &Add, data: &Data) -> Decision {
     }
     let mut backlog = arts.backlog;
     if backlog.find_task(&job.slug).is_ok() {
-        return Decision::Refused(Refusal::new(
+        return Decision::refused(Refusal::new(
             function,
             ERR_ENTITY_EXISTS,
             RefusalKind::TaskExists {
@@ -667,7 +675,7 @@ pub fn decide_update(job: &Update, data: &Data) -> Decision {
     let mut backlog = arts.backlog;
     let i = match backlog.find_task(&job.slug) {
         Ok(i) => i,
-        Err(_) => return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
+        Err(_) => return Decision::refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
     };
     if let Some(ob) = &job.objective {
         if let Err(d) = oneline(function, Field::Objective, ob) {
@@ -698,7 +706,7 @@ pub fn decide_update(job: &Update, data: &Data) -> Decision {
         }
     }
     let Some(art) = backlog.items.get_mut(i) else {
-        return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
+        return Decision::refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
     };
     if let Some(ob) = &job.objective {
         art.objective = Some(ob.clone());
@@ -766,14 +774,14 @@ fn decide_move(
     let mut backlog = arts.backlog;
     let i = match backlog.find_task(&job.slug) {
         Ok(i) => i,
-        Err(_) => return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
+        Err(_) => return Decision::refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
     };
     let Some(art) = backlog.items.get(i) else {
-        return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
+        return Decision::refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
     };
     let cur = art.status().to_vec();
     if !allowed.contains(&cur.as_slice()) {
-        return Decision::Refused(Refusal::transition(
+        return Decision::refused(Refusal::transition(
             function, &job.slug, &cur, allowed, verb,
         ));
     }
@@ -861,14 +869,14 @@ pub fn decide_complete(job: &Complete, data: &Data) -> Decision {
     let mut journal = arts.journal;
     let i = match backlog.find_task(&job.slug) {
         Ok(i) => i,
-        Err(_) => return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
+        Err(_) => return Decision::refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
     };
     let Some(art) = backlog.items.get(i) else {
-        return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
+        return Decision::refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
     };
     let cur = art.status().to_vec();
     if cur != b"TODO" && cur != b"IN_PROGRESS" {
-        return Decision::Refused(Refusal::transition(
+        return Decision::refused(Refusal::transition(
             function,
             &job.slug,
             &cur,
@@ -888,7 +896,7 @@ pub fn decide_complete(job: &Complete, data: &Data) -> Decision {
         return d;
     }
     if !is_date(&date) {
-        return Decision::Refused(Refusal::new(
+        return Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::DateMalformed,
@@ -958,13 +966,13 @@ pub fn decide_drop(job: &Drop, data: &Data) -> Decision {
     let mut journal = arts.journal;
     let i = match backlog.find_task(&job.slug) {
         Ok(i) => i,
-        Err(_) => return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
+        Err(_) => return Decision::refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
     };
     let Some(art) = backlog.items.get(i) else {
-        return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
+        return Decision::refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
     };
     if art.status() == b"IN_PROGRESS" {
-        return Decision::Refused(Refusal::new(
+        return Decision::refused(Refusal::new(
             function,
             ERR_INVALID_TRANSITION,
             RefusalKind::DropInProgress {
@@ -977,7 +985,7 @@ pub fn decide_drop(job: &Drop, data: &Data) -> Decision {
         Err(d) => return d,
     };
     if !is_date(&date) {
-        return Decision::Refused(Refusal::new(
+        return Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::DateMalformed,
@@ -1027,7 +1035,7 @@ pub fn decide_list(job: &List, data: &Data) -> Decision {
     }
     let st = job.status.as_slice();
     if !matches!(st, b"TODO" | b"IN_PROGRESS" | b"DONE" | b"all") {
-        return Decision::Refused(Refusal::new(
+        return Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::ListStatus {
@@ -1080,7 +1088,7 @@ pub fn decide_show(job: &Show, data: &Data) -> Decision {
         return d;
     }
     if !crate::contract::ident_valid(&job.slug) {
-        return Decision::Refused(Refusal::new(
+        return Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::MalformedSlug {
@@ -1100,7 +1108,7 @@ pub fn decide_show(job: &Show, data: &Data) -> Decision {
         return d;
     }
     if arts.backlog.find_task(&job.slug).is_err() {
-        return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
+        return Decision::refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
     }
     Decision::Planned(Plan::read())
 }

@@ -17,7 +17,7 @@ use crate::store::{Fail, Store};
 #[derive(Debug)]
 pub enum Stopped {
     Unsupported(Unsupported),
-    OutOfTurn(Refusal),
+    OutOfTurn(Box<Refusal>),
 }
 
 /// One batch's bytes in today's commit grammar: `action=put`, the escaped key, the value in base
@@ -97,7 +97,7 @@ pub fn land(
     set: &[Unit],
 ) -> Result<Landed, Stopped> {
     if let Some(refusal) = guard(plan, set, function) {
-        return Err(Stopped::OutOfTurn(refusal));
+        return Err(Stopped::OutOfTurn(Box::new(refusal)));
     }
     let writes: Vec<&Write> = plan.writes.iter().collect();
     let batch = encode(&writes).map_err(Stopped::Unsupported)?;

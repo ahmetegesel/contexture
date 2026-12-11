@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use crate::text::{is_blank, jbool, jstr, jstr_opt, lines_of, nb, text_of, trimb, Line};
 
 /// One closer line of an entry: its kind, targets, verdict, reason, and the extra text.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Closer {
     pub kind: Vec<u8>,
     pub targets: Vec<Vec<u8>>,

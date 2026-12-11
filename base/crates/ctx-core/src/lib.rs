@@ -7,6 +7,7 @@
 pub mod audit;
 pub mod bootstrap;
 pub mod contract;
+pub mod entries;
 pub mod entry_text;
 pub mod job;
 pub mod model;

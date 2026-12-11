@@ -57,7 +57,7 @@ fn want_stamp_anchor(state: &Art, function: Function) -> Result<(), Decision> {
         && st.anchor[1..].iter().all(u8::is_ascii_digit)
         && st.has_anchor_line;
     if !ok {
-        return Err(Decision::Refused(Refusal::new(
+        return Err(Decision::refused(Refusal::new(
             function,
             ERR_STORAGE_CORRUPT,
             RefusalKind::AnchorMalformed {
@@ -75,7 +75,7 @@ fn all_states(data: &Data, function: Function) -> Result<Vec<(Bytes, Option<Byte
     let keys = match data.prefix(&prefix) {
         None => return Err(Decision::Lacked(Lacked::Prefix { prefix })),
         Some(ListAnswer::Failed(f)) => {
-            return Err(Decision::Refused(Refusal::unreadable(
+            return Err(Decision::refused(Refusal::unreadable(
                 function,
                 ReadCall::List,
                 f.clone(),
@@ -102,7 +102,7 @@ fn all_states(data: &Data, function: Function) -> Result<Vec<(Bytes, Option<Byte
         match data.group(&asked) {
             None => return Err(Decision::Lacked(Lacked::Group { keys: asked })),
             Some(GroupAnswer::Failed(f)) => {
-                return Err(Decision::Refused(Refusal::unreadable(
+                return Err(Decision::refused(Refusal::unreadable(
                     function,
                     ReadCall::Get,
                     f.clone(),
@@ -143,7 +143,7 @@ pub fn decide_stamp(job: &Stamp, data: &Data) -> Decision {
         Err(d) => return d,
     };
     if !is_date(&date) {
-        return Decision::Refused(Refusal::new(
+        return Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::DateMalformed,
@@ -241,7 +241,7 @@ pub fn decide_objective(job: &Objective, data: &Data) -> Decision {
         Err(d) => return d,
     };
     if !is_date(&date) {
-        return Decision::Refused(Refusal::new(
+        return Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::DateMalformed,
@@ -250,7 +250,7 @@ pub fn decide_objective(job: &Objective, data: &Data) -> Decision {
     let mut state = State::from_art(&arts.state);
     let previous = state.objective.clone();
     if objective == previous {
-        return Decision::Refused(Refusal::new(
+        return Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::ObjectiveUnchanged,
@@ -329,7 +329,7 @@ pub fn decide_refs(job: &SetRefs, data: &Data) -> Decision {
     let function = Function::SessionRefs;
     // today's dispatch took at most ninety-nine reference units before anything else
     if job.units.len() >= 99 {
-        return Decision::Refused(Refusal::new(
+        return Decision::refused(Refusal::new(
             function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::UnexpectedArgument {
@@ -357,14 +357,14 @@ pub fn decide_refs(job: &SetRefs, data: &Data) -> Decision {
     }
     for r in &job.units {
         if !ident_valid(r) {
-            return Decision::Refused(Refusal::new(
+            return Decision::refused(Refusal::new(
                 function,
                 ERR_INVALID_ARGUMENT,
                 RefusalKind::MalformedUnit { unit: r.clone() },
             ));
         }
         if !states.iter().any(|(u, v)| u == r && v.is_some()) {
-            return Decision::Refused(Refusal::new(
+            return Decision::refused(Refusal::new(
                 function,
                 ERR_ENTITY_NOT_FOUND,
                 RefusalKind::UnitNotFound { unit: r.clone() },
@@ -397,7 +397,7 @@ pub fn answer_refs(job: &SetRefs, _data: &Data, plan: &Plan, landing: &Landing) 
 /// A unit's lifecycle move refused: today's sentence over the unit, the status it stands in, the
 /// one it must stand in, and the function that refuses.
 fn unit_transition(function: Function, unit: &Unit, status: Bytes, allowed: Bytes) -> Decision {
-    Decision::Refused(Refusal::new(
+    Decision::refused(Refusal::new(
         function,
         ERR_INVALID_TRANSITION,
         RefusalKind::UnitTransition {

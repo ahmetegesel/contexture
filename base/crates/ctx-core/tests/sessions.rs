@@ -50,7 +50,7 @@ fn planned(d: Decision) -> Plan {
 
 fn refused(d: Decision) -> Refusal {
     match d {
-        Decision::Refused(r) => r,
+        Decision::Refused(r) => *r,
         other => panic!("expected a refusal, got {other:?}"),
     }
 }

@@ -85,7 +85,7 @@ function collect(root: string, drop: readonly string[] = []): [string, string[]]
     ['the guides', walk(join(root, 'docs'), SKIP).filter((f) => f.endsWith('.md'))],
     ['the extension READMEs', EXTENSIONS.map((e) => join(root, e, 'README.md'))],
     ['the extension trees', EXTENSIONS.flatMap((e) => walk(join(root, e, '.contexture'), SKIP))],
-    ['the builtin help and authoring data', [...walk(join(root, 'base/crates/engine/src/builtin_data'), SKIP), ...walk(join(root, 'base/crates/engine/src/package/guide'), SKIP)]],
+    ['the builtin help and authoring data', [...walk(join(root, 'base/crates/engine/src/builtin_data'), SKIP), ...walk(join(root, 'base/crates/ctx-loop/src/builtin_data'), SKIP), ...walk(join(root, 'base/crates/engine/src/package/guide'), SKIP)]],
     ['the engine strings', ENGINE_FILES.map((f) => join(root, f))],
     ['the changelog', [join(root, 'CHANGELOG.md')]],
   ];

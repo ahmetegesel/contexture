@@ -140,7 +140,7 @@ impl Loop {
         let mut data = Data::new();
         let plan = loop {
             match job.decide(&data) {
-                Decision::Refused(r) => return Outcome::Refused(r),
+                Decision::Refused(r) => return Outcome::Refused(*r),
                 Decision::Lacked(lack) => {
                     let answered = if self.policy.addresses == Addresses::Given {
                         match &lack {
@@ -167,7 +167,7 @@ impl Loop {
         let landed = match land::land(&self.store, &plan, job.function(), &set) {
             Ok(l) => l,
             Err(land::Stopped::Unsupported(u)) => return Outcome::Unsupported(u),
-            Err(land::Stopped::OutOfTurn(r)) => return Outcome::Refused(r),
+            Err(land::Stopped::OutOfTurn(r)) => return Outcome::Refused(*r),
         };
         let all = matches!(landed, Landed::All);
         drop(turns);

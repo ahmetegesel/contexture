@@ -18,6 +18,13 @@ pub enum Form {
 
 /// The whole line, its newline included.
 pub fn line(r: &Refusal, form: Form) -> Vec<u8> {
+    // the rhythm's refusals were the app's bare `ERROR:` lines before the check moved into the
+    // core, so they keep that shape, no label and no code
+    if bare(&r.kind) {
+        let mut out = q_join(&[b"ERROR: ", &body(r)]);
+        out.push(b'\n');
+        return out;
+    }
     let mut out = q_join(&[&label(r, form), b": error: ", &body(r)]);
     match &r.kind {
         // the storage's body carries its own code (or the fixed fallback does), as today
@@ -32,6 +39,21 @@ pub fn line(r: &Refusal, form: Form) -> Vec<u8> {
     out
 }
 
+/// Whether the kind renders today's bare `ERROR:` line with no function label and no code.
+fn bare(kind: &RefusalKind) -> bool {
+    matches!(
+        kind,
+        RefusalKind::RhythmMalformed { .. }
+            | RefusalKind::RhythmNameMalformed { .. }
+            | RefusalKind::RhythmStepMalformed { .. }
+            | RefusalKind::RhythmGateMalformed { .. }
+            | RefusalKind::NoSuchRhythm { .. }
+            | RefusalKind::RhythmDeclares { .. }
+            | RefusalKind::RhythmStepMissing { .. }
+            | RefusalKind::RhythmStepGate { .. }
+    )
+}
+
 /// The line's opening label: the function's name at the door; at the command line the task verb's
 /// words for an address refusal, as the app printed it before the walk moved into the core, and
 /// the function's name for every other kind.
@@ -40,6 +62,7 @@ pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
         match r.function {
             Function::TaskAdd => return b"task add".to_vec(),
             Function::TaskUpdate => return b"task update".to_vec(),
+            Function::EntryRecord => return b"record".to_vec(),
             _ => {}
         }
     }
@@ -166,6 +189,108 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::UnexpectedArgument { argument } => {
             q_join(&[b"unexpected argument '", argument, b"'"])
         }
+        RefusalKind::EntryExists { slug, unit } => q_join(&[
+            b"entry '",
+            slug,
+            b"' already exists in unit '",
+            unit,
+            b"'",
+        ]),
+        RefusalKind::MalformedEntrySlug { slug } => {
+            q_join(&[b"malformed slug '", slug, b"'"])
+        }
+        RefusalKind::KnowledgeValue => b"knowledge takes true or false".to_vec(),
+        RefusalKind::EpochMalformed => b"epoch takes digits".to_vec(),
+        RefusalKind::CloserKind { index } => q_join(&[
+            b"closers.",
+            index.to_string().as_bytes(),
+            b".kind takes CLOSES or SUPERSEDES",
+        ]),
+        RefusalKind::CloserNoTarget { index } => q_join(&[
+            b"closers.",
+            index.to_string().as_bytes(),
+            b" names no target",
+        ]),
+        RefusalKind::CloserVerdict => {
+            b"closers verdict takes done, superseded, dropped, folded, harvested, or discarded"
+                .to_vec()
+        }
+        RefusalKind::CloserReasonParenthesis => {
+            b"closers reason holds a parenthesis".to_vec()
+        }
+        RefusalKind::CloserVerdictWithoutReason { index } => q_join(&[
+            b"closers.",
+            index.to_string().as_bytes(),
+            b" carries a verdict without a reason",
+        ]),
+        RefusalKind::CloserTargetShape { index, target } => q_join(&[
+            b"closers.",
+            index.to_string().as_bytes(),
+            b" target '",
+            target,
+            b"' is not a date-slug",
+        ]),
+        RefusalKind::CloserTargetMissing { target, unit } => q_join(&[
+            b"entry '",
+            target,
+            b"' not found in unit '",
+            unit,
+            b"'",
+        ]),
+        RefusalKind::CloserFlagged { target, verdict } => q_join(&[
+            b"closer target ",
+            target,
+            b" carries KNOWLEDGE: true; close it harvested (with a --ref to the finding it landed) or discarded, not ",
+            verdict,
+        ]),
+        RefusalKind::HarvestRefMissing => {
+            b"a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME>"
+                .to_vec()
+        }
+        RefusalKind::RhythmMalformed { value } => q_join(&[
+            b"RHYTHM malformed: ",
+            value,
+            b" (the shape: <name> <N> <GATE>)",
+        ]),
+        RefusalKind::RhythmNameMalformed { name } => {
+            q_join(&[b"RHYTHM name malformed: ", name])
+        }
+        RefusalKind::RhythmStepMalformed { step } => {
+            q_join(&[b"RHYTHM step malformed: ", step])
+        }
+        RefusalKind::RhythmGateMalformed { gate } => {
+            q_join(&[b"RHYTHM gate malformed: ", gate])
+        }
+        RefusalKind::NoSuchRhythm { name } => q_join(&[
+            b"no such rhythm: ",
+            name,
+            b" (ctx rhythm list names them)",
+        ]),
+        RefusalKind::RhythmDeclares { name, declared } => q_join(&[
+            b"RHYTHM ",
+            name,
+            b" declares @rhythm ",
+            declared,
+            b"; a rhythm's file name and its @rhythm line must agree",
+        ]),
+        RefusalKind::RhythmStepMissing { step, name } => {
+            q_join(&[b"RHYTHM step ", step, b" not in ", name])
+        }
+        RefusalKind::RhythmStepGate {
+            step,
+            name,
+            reads,
+            gate,
+        } => q_join(&[
+            b"RHYTHM step ",
+            step,
+            b" of ",
+            name,
+            b" reads ",
+            reads,
+            b", not ",
+            gate,
+        ]),
         RefusalKind::ReadFailed { call, line, .. } => storage_body(*call, line),
         RefusalKind::LandingFailed { line } => storage_body(ReadCall::Batch, line),
         RefusalKind::OutOfTurn { key } => q_join(&[
@@ -211,6 +336,10 @@ fn field_name(field: Field) -> &'static [u8] {
         Field::Details => b"details",
         Field::ReposElement => b"repos element",
         Field::RefsElement => b"refs element",
+        Field::What => b"what",
+        Field::Group => b"group",
+        Field::Thread => b"thread",
+        Field::Rhythm => b"rhythm",
     }
 }
 
@@ -876,6 +1005,168 @@ mod tests {
             "task.drop: error: the storage layer batch failed (ERR_STORAGE_WRITE)\n"
         );
         assert_eq!(exit_class(&fixed), 2);
+    }
+
+    #[test]
+    fn the_entry_kinds_read_todays_lines() {
+        let cases = [
+            (
+                RefusalKind::MalformedEntrySlug {
+                    slug: b"bad slug".to_vec(),
+                },
+                "entry.record: error: malformed slug 'bad slug' (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::KnowledgeValue,
+                "entry.record: error: knowledge takes true or false (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::EpochMalformed,
+                "entry.record: error: epoch takes digits (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::CloserKind { index: 2 },
+                "entry.record: error: closers.2.kind takes CLOSES or SUPERSEDES (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::CloserNoTarget { index: 2 },
+                "entry.record: error: closers.2 names no target (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::CloserVerdict,
+                "entry.record: error: closers verdict takes done, superseded, dropped, folded, harvested, or discarded (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::CloserReasonParenthesis,
+                "entry.record: error: closers reason holds a parenthesis (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::CloserVerdictWithoutReason { index: 2 },
+                "entry.record: error: closers.2 carries a verdict without a reason (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::CloserTargetShape {
+                    index: 1,
+                    target: b"t".to_vec(),
+                },
+                "entry.record: error: closers.1 target 't' is not a date-slug (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::CloserFlagged {
+                    target: b"t".to_vec(),
+                    verdict: b"done".to_vec(),
+                },
+                "entry.record: error: closer target t carries KNOWLEDGE: true; close it harvested (with a --ref to the finding it landed) or discarded, not done (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::HarvestRefMissing,
+                "entry.record: error: a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME> (ERR_INVALID_ARGUMENT)\n",
+            ),
+        ];
+        for (kind, want) in cases {
+            let x = r(Function::EntryRecord, ERR_INVALID_ARGUMENT, kind);
+            assert_eq!(line_of(&x), want);
+        }
+        let exists = r(
+            Function::EntryRecord,
+            ERR_ENTITY_EXISTS,
+            RefusalKind::EntryExists {
+                slug: b"2026-01-01-x".to_vec(),
+                unit: b"u".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&exists),
+            "entry.record: error: entry '2026-01-01-x' already exists in unit 'u' (ERR_ENTITY_EXISTS)\n"
+        );
+        assert_eq!(exit_class(&exists), 1);
+        let not_found = r(
+            Function::EntryRecord,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::CloserTargetMissing {
+                target: b"t".to_vec(),
+                unit: b"u".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&not_found),
+            "entry.record: error: entry 't' not found in unit 'u' (ERR_ENTITY_NOT_FOUND)\n"
+        );
+        assert_eq!(exit_class(&not_found), 1);
+        let flagged = r(
+            Function::EntryRecord,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::CloserFlagged {
+                target: b"t".to_vec(),
+                verdict: b"none".to_vec(),
+            },
+        );
+        assert_eq!(exit_class(&flagged), 1);
+    }
+
+    #[test]
+    fn the_rhythm_kinds_read_todays_bare_error_lines() {
+        let cases = [
+            (
+                RefusalKind::RhythmMalformed {
+                    value: b"probe".to_vec(),
+                },
+                "ERROR: RHYTHM malformed: probe (the shape: <name> <N> <GATE>)\n",
+            ),
+            (
+                RefusalKind::RhythmNameMalformed {
+                    name: b"p.b".to_vec(),
+                },
+                "ERROR: RHYTHM name malformed: p.b\n",
+            ),
+            (
+                RefusalKind::RhythmStepMalformed {
+                    step: b"x".to_vec(),
+                },
+                "ERROR: RHYTHM step malformed: x\n",
+            ),
+            (
+                RefusalKind::RhythmGateMalformed {
+                    gate: b"open".to_vec(),
+                },
+                "ERROR: RHYTHM gate malformed: open\n",
+            ),
+            (
+                RefusalKind::NoSuchRhythm {
+                    name: b"nosuch".to_vec(),
+                },
+                "ERROR: no such rhythm: nosuch (ctx rhythm list names them)\n",
+            ),
+            (
+                RefusalKind::RhythmDeclares {
+                    name: b"b".to_vec(),
+                    declared: b"beta".to_vec(),
+                },
+                "ERROR: RHYTHM b declares @rhythm beta; a rhythm's file name and its @rhythm line must agree\n",
+            ),
+            (
+                RefusalKind::RhythmStepMissing {
+                    step: b"7".to_vec(),
+                    name: b"probe".to_vec(),
+                },
+                "ERROR: RHYTHM step 7 not in probe\n",
+            ),
+            (
+                RefusalKind::RhythmStepGate {
+                    step: b"1".to_vec(),
+                    name: b"probe".to_vec(),
+                    reads: b"OPEN".to_vec(),
+                    gate: b"WRONG".to_vec(),
+                },
+                "ERROR: RHYTHM step 1 of probe reads OPEN, not WRONG\n",
+            ),
+        ];
+        for (kind, want) in cases {
+            let x = r(Function::EntryRecord, ERR_INVALID_ARGUMENT, kind);
+            assert_eq!(line_of(&x), want);
+            assert_eq!(door_of(&x), want);
+            assert_eq!(exit_class(&x), 1);
+        }
     }
 
     #[test]

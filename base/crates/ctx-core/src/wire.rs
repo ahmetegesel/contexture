@@ -214,6 +214,13 @@ impl Answer {
                 &jstr(status),
                 b"}",
             ]),
+            Answer::Recorded { unit, entry, .. } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"entry\":",
+                &entry.wire(),
+                b"}",
+            ]),
             Answer::Task { unit, task, shape } => q_join(&[
                 b"{\"unit\":",
                 &jstr(unit.as_bytes()),

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::model::{item_text, next_kind, Art, BlockKind, Item, State};
+use crate::model::{item_text, next_kind, Art, BlockKind, State};
 use crate::store::{Fail, Store, Work};
 use crate::text::{b64, escape, q_join};
 
@@ -13,7 +13,6 @@ const NEEDS_UNIT: &[&[u8]] = &[
     b"session.load",
     b"session.board",
     b"session.audit",
-    b"entry.record",
     b"entry.get",
     b"entry.closure",
     b"finding.add",
@@ -752,10 +751,6 @@ impl Engine {
         }
     }
 
-    pub(crate) fn want_anchor(&self, u: &[u8]) -> Result<(), Fail> {
-        self.want_anchor_impl(u, false)
-    }
-
     pub(crate) fn want_anchor_named(&self, u: &[u8]) -> Result<(), Fail> {
         self.want_anchor_impl(u, true)
     }
@@ -784,11 +779,6 @@ impl Engine {
             ));
         }
         Ok(())
-    }
-
-    pub(crate) fn add_entry(&mut self, u: &[u8], it: &Item) -> Result<(), Fail> {
-        let text = item_text(it, None);
-        self.append(u, b"journal", BlockKind::Journal, &text, false)
     }
 
     pub(crate) fn state_refs_list(&self, u: &[u8]) -> Vec<Vec<u8>> {
@@ -871,7 +861,7 @@ impl Engine {
         let at_most = match f.as_slice() {
             b"session.list" => Some(0),
             b"session.active" | b"session.load" | b"session.board" | b"session.audit"
-            | b"session.units" | b"entry.record" => Some(1),
+            | b"session.units" => Some(1),
             b"entry.get" | b"entry.closure" | b"finding.add" | b"finding.update"
             | b"finding.drop" | b"finding.get" | b"finding.list" | b"lane.record"
             | b"lane.write_report" => Some(2),
@@ -917,7 +907,6 @@ impl Engine {
             b"session.board" => self.f_session_board(),
             b"session.audit" => self.f_session_audit(),
             b"session.units" => self.f_session_units(),
-            b"entry.record" => self.f_entry_record(),
             b"entry.get" => self.f_entry_get(),
             b"entry.list" => self.f_entry_list(),
             b"entry.closure" => self.f_entry_closure(),
