@@ -4,6 +4,22 @@ All notable changes to contexture are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a major bump breaks existing artifacts, a minor bump adds sections or features, and a patch bump fixes wording.
 
+## [0.94.3] - 2026-12-11
+
+PATCH: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. The block no longer replaces the whole ten-step boot with one line: it holds and swaps only the three steps the plugin runs, the setup of step 1, the load of step 5 (the agent's own call in a fresh session, the record itself after a compaction), and the stamp of step 8, and leaves the agent's steps 2, 3, 4, 6, 7, 9, and 10 whole, so the unit and rhythm proposal, the rhythm read, the ground check, the derived move, and the lanes are the law's own words again. The held boot text becomes three per-step copies: a change to an agent's step never touches the plugin, and a change to a held step still holds the session until its copy moves. The plugin's bun suite reads 228 pass, 0 fail, 1,328 expect calls, 28 files, with the per-step holds, the gate's split, and the block's swaps pinned. The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions.
+
+The limits: the fix was proven by the plugin's no-model tests and the suite, with the laws and governance projects and the Windows target check as the light release evidence; the full gate was waived on the human's word, and the v0.94.2 Windows pair was skipped in favor of this one. The two remaining manual cases (the auto handoff at the line and a new unit after a closed handoff) are still TODO. The live plugin here is the deployed snapshot and takes effect on the human's restart or reload. The Windows assets follow the paired `v0.94.3-windows` tag; the four hosted Windows rows at the tagged commit are its evidence, and the human may wave them as the v0.94.2 pair was waved.
+
+The upgrade path from v0.94.2: the base payload changes only its version stamp, so a v0.94.2 drawer needs no migration. Install the new machine ctx and apply the tag's `base/AGENTS.md` and `base/.contexture/` payload by the normal path, then run `ctx compose`; move the official catalog pin to `ahmetegesel/contexture/extensions@v0.94.3` and reinstall only if a version moved (none did). The plugin is deployed by `harness-plugins/opencode/install-live.sh` as its README says; nothing of OpenCode's own configuration is touched, and the restart is the human's.
+
+### Fixed
+
+- The boot block swaps only the three steps the plugin runs and keeps the agent's seven steps whole, so the rhythm proposal, the rhythm read, the ground check, the derived move, and the lanes ride the source, never a paraphrase.
+- The rhythm duty is back in the boot: the proposal names the unit and the rhythm, the design loop applies when nothing matches, and the move runs in the confirmed rhythm or in the design loop.
+- The held texts are the loader, the three boot steps the plugin runs, and the handoff load step; a change to an agent's boot step needs no plugin move, and a change to a held step holds the session until its copy moves.
+
+Commits in the range: 8f619d63 (fix(opencode-plugin): keep the rhythm duty in the boot line); 2dfefe12 (fix(opencode-plugin): hold only the boot steps the plugin runs); and the release commit.
+
 ## [0.94.2] - 2026-12-11
 
 PATCH: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. A turn that issued `ctx unit load` beside another tool call, the lane dispatch shape, had its results stored as consecutive tool messages, and the replay was spliced after the load's result alone, so the sibling result was orphaned and Gemini rejected the next request with the function response and call count mismatch; the placement now follows the whole run of tool results that the load's turn left, in both the new-session branch and the stored prefix's split placement. The plugin's bun suite reads 224 pass, 0 fail, 1,290 expect calls, 28 files, with a new core test that pins the parallel turn (red before, green after) and a single-result control. The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions.
