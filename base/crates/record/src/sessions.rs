@@ -3,9 +3,7 @@
 
 use crate::audit::audit_json;
 use crate::engine::{ident_valid, Engine};
-use crate::model::{
-    backlog_json, board_json, jstr_list, knowledge_json, last_event, state_json, Kind,
-};
+use crate::model::{board_json, jstr_list, last_event, state_json, Kind};
 use crate::store::Fail;
 use crate::text::{jbool, jstr, q_join};
 
@@ -136,25 +134,16 @@ impl Engine {
         Ok(o)
     }
 
-    pub(crate) fn refload_out(&self, u: &[u8]) -> Vec<u8> {
-        if !self.units.iter().any(|x| x == u) {
-            return q_join(&[
-                b"{\"unit\":",
-                &jstr(u),
-                b",\"present\":false,\"knowledge\":null,\"board\":null}",
-            ]);
+    /// The load's parts as the core's wire assembler takes them: each reference unit's state that
+    /// decides its presence and its three parts, absent when the store held none.
+    fn load_ref_arts(&self, r: &[u8]) -> ctx_core::load::RefArts {
+        ctx_core::load::RefArts {
+            unit: r.to_vec(),
+            present: self.art(r, b"state").present,
+            backlog: self.art(r, b"backlog").clone(),
+            knowledge: self.art(r, b"knowledge").clone(),
+            journal: self.art(r, b"journal").clone(),
         }
-        let mut o = q_join(&[b"{\"unit\":", &jstr(u), b",\"present\":true,\"knowledge\":"]);
-        o.extend_from_slice(&knowledge_json(self.art(u, b"knowledge")));
-        o.extend_from_slice(b",\"board\":");
-        let j = self.art(u, b"journal");
-        if j.preamble.is_none() {
-            o.extend_from_slice(b"null");
-        } else {
-            o.extend_from_slice(&board_json(u, self.art(u, b"backlog"), j, false));
-        }
-        o.push(b'}');
-        o
     }
 
     pub(crate) fn f_session_load(&mut self) -> Result<Vec<u8>, Fail> {
@@ -189,28 +178,18 @@ impl Engine {
                 )?;
             }
         }
-        let mut o = q_join(&[b"{\"unit\":", &jstr(&u), b",\"state\":"]);
-        o.extend_from_slice(&state_json(&u, &self.state_of(&u)));
-        o.extend_from_slice(b",\"backlog\":");
-        o.extend_from_slice(&backlog_json(self.art(&u, b"backlog")));
-        o.extend_from_slice(b",\"knowledge\":");
-        o.extend_from_slice(&knowledge_json(self.art(&u, b"knowledge")));
-        o.extend_from_slice(b",\"board\":");
-        let j = self.art(&u, b"journal");
-        if j.preamble.is_none() {
-            o.extend_from_slice(b"null");
-        } else {
-            o.extend_from_slice(&board_json(&u, self.art(&u, b"backlog"), j, false));
-        }
-        o.extend_from_slice(b",\"refs\":[");
-        for (i, r) in refs.iter().enumerate() {
-            if i > 0 {
-                o.push(b',');
-            }
-            o.extend_from_slice(&self.refload_out(r));
-        }
-        o.extend_from_slice(b"]}");
-        Ok(o)
+        let arts = ctx_core::load::Arts {
+            state: self.art(&u, b"state").clone(),
+            backlog: self.art(&u, b"backlog").clone(),
+            knowledge: self.art(&u, b"knowledge").clone(),
+            journal: self.art(&u, b"journal").clone(),
+        };
+        let refs_arts: Vec<ctx_core::load::RefArts> = refs
+            .iter()
+            .filter(|r| ident_valid(r) && r.as_slice() != u.as_slice())
+            .map(|r| self.load_ref_arts(r))
+            .collect();
+        Ok(ctx_core::load::wire(&u, &arts, &refs_arts))
     }
 
     pub(crate) fn f_session_refload(&mut self) -> Result<Vec<u8>, Fail> {
@@ -250,15 +229,9 @@ impl Engine {
                 0,
             )?;
         }
-        let mut o = b"{\"refs\":[".to_vec();
-        for (i, r) in all.iter().enumerate() {
-            if i > 0 {
-                o.push(b',');
-            }
-            o.extend_from_slice(&self.refload_out(r));
-        }
-        o.extend_from_slice(b"]}");
-        Ok(o)
+        let arts: Vec<ctx_core::load::RefArts> =
+            all.iter().map(|r| self.load_ref_arts(r)).collect();
+        Ok(ctx_core::load::refs_wire(&arts))
     }
 
     pub(crate) fn fetch_journal_unit(&mut self, u: &[u8]) -> Result<(), Fail> {

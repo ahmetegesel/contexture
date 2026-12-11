@@ -11,6 +11,7 @@ pub mod entries;
 pub mod entry_text;
 pub mod findings;
 pub mod job;
+pub mod load;
 pub mod model;
 pub mod sessions;
 pub mod tasks;

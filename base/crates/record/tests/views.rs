@@ -43,6 +43,48 @@ fn same(golden: &str, viewname: &str, txt: &str, inp: Inputs) {
     );
 }
 
+/// The load fixture's selection, the core's answer over the same parts: one finished task loads
+/// as its one line, one finding is superseded and left out, and the one live receipt stays whole.
+fn load_selection() -> ctx_core::load::Selection {
+    use ctx_core::model::{Art, BlockKind};
+    let state = Art::value(
+        true,
+        b"status: ACTIVE\ncurrent_anchor: A2\nobjective: \"The verb fixture unit\"\nrepos: [alpha, beta]\nref_sessions: [verb-ref]\n",
+        None,
+    );
+    let backlog = Art::value(
+        true,
+        b"@task canon-task\n  STATUS: TODO\n  OBJECTIVE: \"Every section filled\"\n\n@task plain-task\n  STATUS: TODO\n  OBJECTIVE: \"Only an objective\"\n\n@task done-task\n  STATUS: DONE\n  OBJECTIVE: \"Completed in the walk\"\n\n@task active-task\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"Started in the walk\"\n",
+        Some(BlockKind::Backlog),
+    );
+    let knowledge = Art::value(
+        true,
+        b"@finding VERB_CANON\n  SUMMARY ::\n    a canonical finding\n\n@finding VERB_OLD\n  SUMMARY ::\n    the older reading\n\n@finding VERB_NEW\n  SUPERSEDES: VERB_OLD (replaced by the walk)\n  SUMMARY ::\n    the newer reading\n",
+        Some(BlockKind::Knowledge),
+    );
+    let journal = Art::value(
+        true,
+        b"@entry 2026-09-27-done-task-completed\n  ANCHOR: A1\n  WHAT: \"backlog/done-task: DONE (the walk verified it)\"\n  THREAD: none\n\n@entry 2026-09-27-verb-one\n  ANCHOR: A1\n  WHAT: \"the first verb entry\"\n\n@entry 2026-09-27-verb-four\n  ANCHOR: A2\n  WHAT: \"folds the second and the third\"\n",
+        Some(BlockKind::Journal),
+    );
+    let refs = vec![ctx_core::load::RefArts {
+        unit: b"verb-ref".to_vec(),
+        present: true,
+        backlog: Art::value(true, b"", Some(BlockKind::Backlog)),
+        knowledge: Art::value(true, b"", Some(BlockKind::Knowledge)),
+        journal: Art::value(true, b"", Some(BlockKind::Journal)),
+    }];
+    ctx_core::load::select(
+        &ctx_core::load::Arts {
+            state,
+            backlog,
+            knowledge,
+            journal,
+        },
+        &refs,
+    )
+}
+
 #[test]
 fn the_record_views_print_the_shell_renderer_bytes() {
     same(
@@ -120,6 +162,7 @@ fn the_record_views_print_the_shell_renderer_bytes() {
         "load.txt",
         Inputs {
             compress: true,
+            selection: Some(load_selection()),
             ..Inputs::default()
         },
     );

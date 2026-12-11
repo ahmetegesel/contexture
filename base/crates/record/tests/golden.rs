@@ -1,5 +1,6 @@
 //! The canonical data model's legacy golden table lives in the pure core crate with the model;
-//! the one answer here is the load, whose assembly is this crate's load path.
+//! the one answer here is the load, whose wire the core's load module assembles, read here
+//! through the data program's route.
 
 #![cfg(test)]
 

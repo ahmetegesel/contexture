@@ -379,9 +379,11 @@ impl Data {
     pub fn asks(&self) -> &[Ask] {
         &self.asks
     }
-    /// The answer to exactly this group, when that group was asked: the whole ask, its failure
-    /// included, so a failed group is never read as an absent key.
+    /// The latest answer to exactly this group, when that group was asked: the whole ask, its
+    /// failure included, so a failed group is never read as an absent key. A decision that reads a
+    /// group once more, as today's fallback did, reads the later answer here.
     pub fn group(&self, keys: &[Key]) -> Option<&GroupAnswer> {
+        let mut found = None;
         for ask in &self.asks {
             if let Ask::Group {
                 keys: asked,
@@ -389,11 +391,11 @@ impl Data {
             } = ask
             {
                 if asked == keys {
-                    return Some(answer);
+                    found = Some(answer);
                 }
             }
         }
-        None
+        found
     }
     /// The answer to exactly this prefix, when it was asked.
     pub fn prefix(&self, prefix: &Key) -> Option<&ListAnswer> {
@@ -473,6 +475,8 @@ impl Data {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Function {
     SessionCreate,
+    SessionLoad,
+    SessionRefLoad,
     SessionStamp,
     SessionObjective,
     SessionRefs,
@@ -502,6 +506,8 @@ impl Function {
     pub fn name(&self) -> &'static [u8] {
         match self {
             Function::SessionCreate => b"session.create",
+            Function::SessionLoad => b"session.load",
+            Function::SessionRefLoad => b"session.refload",
             Function::SessionStamp => b"session.stamp",
             Function::SessionObjective => b"session.objective",
             Function::SessionRefs => b"session.refs",
@@ -1245,6 +1251,18 @@ pub enum Answer {
     Bootstrapped {
         unit: Unit,
         state: State,
+    },
+    /// session.load: the selection the view applies and the session.load data protocol bytes.
+    Loaded {
+        unit: Unit,
+        wire: Bytes,
+        selection: crate::load::Selection,
+    },
+    /// session.refload: the reference units' selection and the session.refload data protocol
+    /// bytes.
+    RefLoaded {
+        wire: Bytes,
+        selection: crate::load::Selection,
     },
     /// session.stamp: the anchor moved from A<n> to A<n+1>, its dated anchor item the receipt.
     Stamped {

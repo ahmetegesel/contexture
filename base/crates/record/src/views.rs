@@ -172,10 +172,9 @@ pub struct Inputs {
     pub has_repo: bool,
     /// The storage descriptor's search mode names, comma joined, for the diagnose view.
     pub modes: Vec<u8>,
-    /// The load's completion-receipt count: `None` keeps every live entry whole (the board);
-    /// `Some(n)` renders the newest n finished tasks' latest receipts whole and the rest as one
-    /// line.
-    pub receipts: Option<usize>,
+    /// The load's selection, the core's answer as data: the picks the load view applies and the
+    /// counts its footers print. `None` renders every block whole.
+    pub selection: Option<ctx_core::load::Selection>,
 }
 
 /// The rendered run: its stdout, the warnings it printed, and its exit code.
@@ -183,8 +182,6 @@ pub struct Rendered {
     pub out: Vec<u8>,
     pub err: Vec<u8>,
     pub rc: i32,
-    /// The write scope line's repos of a load, read from the state before the sections print.
-    pub repos: Vec<u8>,
 }
 
 /// A run's refusal: the crate's one carrier, the exit code and the one stderr line.
@@ -206,7 +203,6 @@ pub fn render(flat: &[u8], inp: &Inputs) -> Result<Rendered, Refusal> {
         sec: Vec::new(),
         zp: Vec::new(),
         view: inp.view.clone(),
-        repos: Vec::new(),
         inp,
     };
     r.run()
@@ -221,7 +217,6 @@ struct Renderer<'a> {
     sec: Vec<u8>,
     zp: Vec<u8>,
     view: Vec<u8>,
-    repos: Vec<u8>,
     inp: &'a Inputs,
 }
 
@@ -282,7 +277,6 @@ impl Renderer<'_> {
             out: std::mem::take(&mut self.out),
             err: std::mem::take(&mut self.err),
             rc: self.rc,
-            repos: std::mem::take(&mut self.repos),
         })
     }
 
@@ -639,25 +633,6 @@ impl Renderer<'_> {
 
     // ---- the board ----
 
-    /// A live entry that is a completion receipt: its WHAT is one line
-    /// `backlog/<task-slug>: DONE (<evidence>)`. Answers the task slug in the WHAT; the entry
-    /// slug's suffix is never consulted.
-    fn receipt_of(&self, p: &[u8]) -> Option<Vec<u8>> {
-        if !self.f.nul(&kid(p, b"closed_by")) && self.f.num(&kid(p, b"closed_by")) != b"0" {
-            return None;
-        }
-        let what = self.f.sv(&kid(p, b"what"));
-        if what.contains(&b'\n') {
-            return None;
-        }
-        let rest = what.strip_prefix(b"backlog/")?;
-        let at = rest.windows(8).position(|w| w == b": DONE (")?;
-        if at == 0 || !what.ends_with(b")") {
-            return None;
-        }
-        Some(rest[..at].to_vec())
-    }
-
     /// The fixed head of a completion receipt's WHAT, `backlog/<task-slug>: DONE`, cut at the
     /// first `: DONE` after the task slug, never by a length; the evidence stays out of the line.
     fn receipt_head(&self, p: &[u8]) -> Vec<u8> {
@@ -669,6 +644,13 @@ impl Renderer<'_> {
     }
 
     fn v_board(&mut self, p: &[u8]) {
+        self.v_board_sel(p, None);
+    }
+
+    /// The board with the load's picks applied: a live entry the selection marks a receipt loads
+    /// as its one line; every other entry loads whole. The footer prints from the selection's
+    /// count, as the board (no selection) keeps every entry whole and prints none.
+    fn v_board_sel(&mut self, p: &[u8], sel: Option<(&[ctx_core::load::EntryPick], usize)>) {
         let u = self.f.sv(&kid(p, b"unit"));
         let live = self.f.nn(&kid(p, b"live"));
         let tasks = self.f.nn(&kid(p, b"open_tasks"));
@@ -713,26 +695,15 @@ impl Renderer<'_> {
         }
         if live > 0 {
             self.line(b"");
-            let keep = self.inp.receipts;
-            let mut whole = BTreeSet::new();
-            if let Some(n) = keep {
-                let mut latest: HashMap<Vec<u8>, usize> = HashMap::new();
-                for i in 1..=live {
-                    if let Some(slug) = self.receipt_of(&idx(&kid(p, b"live"), i)) {
-                        latest.insert(slug, i);
-                    }
-                }
-                let mut pos: Vec<usize> = latest.into_values().collect();
-                pos.sort_unstable_by(|a, b| b.cmp(a));
-                whole.extend(pos.into_iter().take(n));
-            }
-            let mut older = 0usize;
             for i in 1..=live {
                 let ip = idx(&kid(p, b"live"), i);
-                let t = self.span(&ip, b"entry");
-                let receipt = self.receipt_of(&ip);
-                let mut text = t;
-                if keep.is_some() && receipt.is_some() && !whole.contains(&i) {
+                let mut text = self.span(&ip, b"entry");
+                let short = sel.is_some_and(|(picks, _)| {
+                    picks
+                        .iter()
+                        .any(|e| e.ordinal == i && e.form == ctx_core::load::EntryForm::Receipt)
+                });
+                if short {
                     let sep: &[u8] = if text.ends_with(b"\n\n") {
                         b"\n\n"
                     } else {
@@ -747,11 +718,10 @@ impl Renderer<'_> {
                         &self.receipt_head(&ip),
                         sep
                     );
-                    older += 1;
                 }
                 self.putl(&text);
             }
-            if older > 0 {
+            if sel.is_some_and(|(_, older)| older > 0) {
                 self.line(&cat!(
                     b"  read an older completion receipt whole: ctx unit entry show ",
                     &u,
@@ -788,26 +758,21 @@ impl Renderer<'_> {
 
     // ---- the load ----
 
-    fn done_line(&self, p: &[u8], span: &[u8]) -> Option<Vec<u8>> {
-        if self.f.sv(&kid(p, b"status")) != b"DONE" || !self.f.nul(&kid(p, b"head_text")) {
-            return None;
-        }
-        let objective = self.f.sv(&kid(p, b"objective"));
-        if objective.contains(&b'\n') {
-            return None;
-        }
+    /// The one line a finished task loads as: its slug and one-line objective, with the span's
+    /// canonical separator. The core's pick says which task; this makes the line.
+    fn one_line(&self, p: &[u8], span: &[u8]) -> Vec<u8> {
         let sep: &[u8] = if span.ends_with(b"\n\n") {
             b"\n\n"
         } else {
             b"\n"
         };
-        Some(cat!(
+        cat!(
             b"  [DONE] ",
             &self.f.sv(&kid(p, b"slug")),
             b": ",
-            &objective,
+            &self.f.sv(&kid(p, b"objective")),
             sep
-        ))
+        )
     }
 
     fn done_block(&self, text: &[u8]) -> Vec<u8> {
@@ -884,14 +849,13 @@ impl Renderer<'_> {
         o
     }
 
-    fn load_backlog(&mut self, p: &[u8], u: &[u8]) {
+    fn load_backlog(&mut self, p: &[u8], u: &[u8], sel: Option<&ctx_core::load::Selection>) {
         if self.f.nul(&kid(p, b"preamble")) {
             self.warn(&cat!(b"WARNING: missing backlog: unit ", u));
             self.line(b"(no backlog yet)");
             return;
         }
         let mut any = false;
-        let mut done = 0usize;
         let t = self.f.sv(&kid(p, b"preamble"));
         if !t.is_empty() {
             self.putl(&t);
@@ -902,12 +866,13 @@ impl Renderer<'_> {
             let k = self.kind(&ip, b"task");
             let mut t = self.span(&ip, &k);
             if k == b"task" {
-                t = match self.done_line(&ip, &t) {
-                    Some(line) => {
-                        done += 1;
-                        line
-                    }
-                    None => self.done_block(&t),
+                let form = sel
+                    .and_then(|s| s.tasks.iter().find(|p| p.ordinal == i))
+                    .map(|p| p.form);
+                t = match form {
+                    Some(ctx_core::load::TaskForm::OneLine) => self.one_line(&ip, &t),
+                    Some(ctx_core::load::TaskForm::Compact) => self.done_block(&t),
+                    _ => t,
                 };
             }
             if !t.is_empty() {
@@ -915,7 +880,7 @@ impl Renderer<'_> {
                 any = true;
             }
         }
-        if done > 0 {
+        if sel.is_some_and(|s| s.counts.done > 0) {
             self.line(&cat!(
                 b"  read a finished task whole: ctx unit task show ",
                 u,
@@ -927,7 +892,12 @@ impl Renderer<'_> {
         }
     }
 
-    fn load_knowledge(&mut self, p: &[u8], u: &[u8]) {
+    fn load_knowledge(
+        &mut self,
+        p: &[u8],
+        u: &[u8],
+        sel: Option<(&[ctx_core::load::FindingPick], usize)>,
+    ) {
         if self.f.znull(p) || self.f.nul(&kid(p, b"preamble")) {
             self.warn(&cat!(b"WARNING: missing knowledge: unit ", u));
             self.line(b"(no knowledge yet)");
@@ -939,14 +909,17 @@ impl Renderer<'_> {
             self.putl(&t);
             any = true;
         }
-        let mut left_out = 0usize;
         for i in 1..=self.f.nn(&kid(p, b"findings")) {
             let ip = idx(&kid(p, b"findings"), i);
             let kind = self.kind(&ip, b"finding");
-            // `active` is the finding list's shared predicate, serialized by finding_json;
-            // an opaque item carries none and is never a finding left out.
-            if kind == b"finding" && !self.f.bv(&kid(&ip, b"active")) {
-                left_out += 1;
+            // an opaque item carries no pick and is never a finding left out
+            if kind == b"finding"
+                && sel.is_some_and(|(picks, _)| {
+                    picks
+                        .iter()
+                        .any(|f| f.ordinal == i && f.form == ctx_core::load::FindingForm::LeftOut)
+                })
+            {
                 continue;
             }
             let t = self.span(&ip, &kind);
@@ -955,7 +928,7 @@ impl Renderer<'_> {
                 any = true;
             }
         }
-        if left_out > 0 {
+        if sel.is_some_and(|(_, left_out)| left_out > 0) {
             self.line(&cat!(
                 b"  read a superseded finding whole: ctx unit finding show ",
                 u,
@@ -966,7 +939,7 @@ impl Renderer<'_> {
         }
     }
 
-    fn load_ref(&mut self, p: &[u8]) {
+    fn load_ref(&mut self, p: &[u8], sel: Option<&ctx_core::load::RefPick>) {
         let u = self.f.sv(&kid(p, b"unit"));
         self.sec = cat!(b"ref ", &u);
         self.line(&cat!(b"# === REF UNIT: ", &u, b" (READ-ONLY) ==="));
@@ -976,46 +949,58 @@ impl Renderer<'_> {
         self.line(b"# All new tasks, active events, and state changes belong exclusively to the active unit.");
         self.line(b"# --- ref knowledge ---");
         let k = kid(p, b"knowledge");
-        self.load_knowledge(&k, &u);
+        self.load_knowledge(
+            &k,
+            &u,
+            sel.map(|r| (r.findings.as_slice(), r.counts.left_out)),
+        );
         self.line(b"# --- ref live journal ---");
         let b = kid(p, b"board");
         if self.f.znull(&b) || !self.f.ex(&kid(&b, b"unit")) {
             self.warn(&cat!(b"WARNING: missing journal: unit ", &u));
             self.line(b"(no journal yet)");
         } else {
-            self.v_board(&b);
+            self.v_board_sel(&b, sel.map(|r| (r.entries.as_slice(), r.counts.older)));
         }
     }
 
     fn v_load(&mut self) {
         self.tagged = true;
         let u = self.f.sv(b"unit");
+        let sel = self.inp.selection.as_ref();
         self.sec = b"state".to_vec();
         let st = self.c_state(b"state");
         self.putl(&st);
-        self.repos = state_repos(&st);
         self.sec = b"backlog".to_vec();
-        self.load_backlog(b"backlog", &u);
+        self.load_backlog(b"backlog", &u, sel);
         self.sec = b"knowledge".to_vec();
-        self.load_knowledge(b"knowledge", &u);
+        self.load_knowledge(
+            b"knowledge",
+            &u,
+            sel.map(|s| (s.findings.as_slice(), s.counts.left_out)),
+        );
         self.sec = b"journal".to_vec();
         if self.f.znull(b"board") || !self.f.ex(b"board.unit") {
             self.warn(&cat!(b"WARNING: missing journal: unit ", &u));
             self.line(b"(no journal yet)");
         } else {
-            self.v_board(b"board");
+            self.v_board_sel(
+                b"board",
+                sel.map(|s| (s.entries.as_slice(), s.counts.older)),
+            );
         }
         for i in 1..=self.f.nn(b"refs") {
-            self.load_ref(&idx(b"refs", i));
+            let rp = sel.and_then(|s| s.refs.get(i - 1));
+            self.load_ref(&idx(b"refs", i), rp);
         }
-        self.out
-            .extend_from_slice(&cat!(b"\x01repos\t", &self.repos, b"\n"));
     }
 
     fn v_refload(&mut self) {
         self.tagged = true;
+        let sel = self.inp.selection.as_ref();
         for i in 1..=self.f.nn(b"refs") {
-            self.load_ref(&idx(b"refs", i));
+            let rp = sel.and_then(|s| s.refs.get(i - 1));
+            self.load_ref(&idx(b"refs", i), rp);
         }
     }
 
@@ -1796,25 +1781,6 @@ impl Renderer<'_> {
         o.push(b'\n');
         self.put(&o);
     }
-}
-
-fn state_repos(st: &[u8]) -> Vec<u8> {
-    for ln in split_text(st) {
-        if ln.starts_with(b"repos:") {
-            let mut r = ln[6..].to_vec();
-            while r.first().is_some_and(|&c| c == b' ' || c == b'\t') {
-                r.remove(0);
-            }
-            if r.first() == Some(&b'[') {
-                r.remove(0);
-            }
-            if let Some(p) = r.iter().position(|&c| c == b']') {
-                r.truncate(p);
-            }
-            return r;
-        }
-    }
-    Vec::new()
 }
 
 fn text(b: &[u8]) -> &str {

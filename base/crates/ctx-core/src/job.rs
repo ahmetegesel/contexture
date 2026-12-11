@@ -106,6 +106,20 @@ pub struct UnitReopen {
     pub unit: Bytes,
 }
 
+/// session.load: the unit whose parts the load reads and selects.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Load {
+    pub caller: Caller,
+    pub unit: Bytes,
+}
+
+/// session.refload: the reference units the refs form reads and selects.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoadRefs {
+    pub caller: Caller,
+    pub units: Vec<Bytes>,
+}
+
 /// task add.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Add {
@@ -317,6 +331,8 @@ pub enum Job {
     Refs(SetRefs),
     Close(Close),
     UnitReopen(UnitReopen),
+    Load(Load),
+    LoadRefs(LoadRefs),
     Record(Record),
     EntryShow(EntryShow),
     EntryList(EntryList),
@@ -343,6 +359,7 @@ impl Job {
             Job::EntryShow(_) | Job::EntryList(_) | Job::EntryClosure(_) => Mode::Read,
             Job::FindingShow(_) | Job::FindingList(_) => Mode::Read,
             Job::List(_) | Job::Show(_) => Mode::Read,
+            Job::Load(_) | Job::LoadRefs(_) => Mode::Read,
             Job::Bootstrap(_)
             | Job::Stamp(_)
             | Job::Objective(_)
@@ -372,6 +389,8 @@ impl Job {
             Job::Refs(_) => Function::SessionRefs,
             Job::Close(_) => Function::SessionClose,
             Job::UnitReopen(_) => Function::SessionReopen,
+            Job::Load(_) => Function::SessionLoad,
+            Job::LoadRefs(_) => Function::SessionRefLoad,
             Job::Record(_) => Function::EntryRecord,
             Job::EntryShow(_) => Function::EntryGet,
             Job::EntryList(_) => Function::EntryList,
@@ -414,6 +433,8 @@ impl Job {
             Job::Refs(j) => &j.unit,
             Job::Close(j) => &j.unit,
             Job::UnitReopen(j) => &j.unit,
+            Job::Load(j) => &j.unit,
+            Job::LoadRefs(j) => j.units.first().map(Vec::as_slice).unwrap_or_default(),
             Job::Record(j) => &j.unit,
             Job::EntryShow(j) => &j.unit,
             Job::EntryClosure(j) => &j.unit,
@@ -443,6 +464,8 @@ impl Job {
             Job::Refs(j) => sessions::decide_refs(j, data),
             Job::Close(j) => sessions::decide_close(j, data),
             Job::UnitReopen(j) => sessions::decide_reopen(j, data),
+            Job::Load(j) => crate::load::decide_load(j, data),
+            Job::LoadRefs(j) => crate::load::decide_load_refs(j, data),
             Job::Record(j) => entries::decide_record(j, data),
             Job::EntryShow(j) => entries::decide_entry_show(j, data),
             Job::EntryList(j) => entries::decide_entry_list(j, data),
@@ -473,6 +496,8 @@ impl Job {
             Job::Refs(j) => sessions::answer_refs(j, data, plan, landing),
             Job::Close(j) => sessions::answer_close(j, data, plan, landing),
             Job::UnitReopen(j) => sessions::answer_reopen(j, data, plan, landing),
+            Job::Load(j) => crate::load::answer_load(j, data, plan, landing),
+            Job::LoadRefs(j) => crate::load::answer_load_refs(j, data, plan, landing),
             Job::Record(j) => entries::answer_record(j, data, plan, landing),
             Job::EntryShow(j) => entries::answer_entry_show(j, data, plan, landing),
             Job::EntryList(j) => entries::answer_entry_list(j, data, plan, landing),

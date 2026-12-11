@@ -256,6 +256,7 @@ impl Answer {
                 &model::state_json(unit.as_bytes(), state),
                 b"}",
             ]),
+            Answer::Loaded { wire, .. } | Answer::RefLoaded { wire, .. } => wire.clone(),
             Answer::Stamped {
                 unit,
                 previous_anchor,

@@ -1,8 +1,9 @@
 //! The canonical data model's legacy golden table: every item's JSON, the board and the lanes,
 //! read from the committed compliance fixture straight through the model, with each record
 //! operation's wrapper rebuilt as the record builds it. The table moved here with the model; the
-//! load answer, whose assembly is the record's load path, stays in the record crate's test. The
-//! fixture's bytes are embedded at compile time, so the core's tests read no file at run time.
+//! load's wire is the core's load module's, and its golden case stays in the record crate's test,
+//! read through the data program's route. The fixture's bytes are embedded at compile time, so
+//! the core's tests read no file at run time.
 
 #![cfg(test)]
 
