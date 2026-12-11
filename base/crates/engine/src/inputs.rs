@@ -42,6 +42,9 @@ pub struct Inputs {
     /// The second a write stamps, `%s`; the process id when the clock gives no second (today's
     /// fallback).
     pub epoch: Vec<u8>,
+    /// The local date and time a file name stamps, `%Y%m%d-%H%M%S`: the sweep's backup stamp
+    /// takes its date and time from this one read, its process id from [`Inputs::who`].
+    pub datetime: Vec<u8>,
     /// The clock's nanoseconds at the start: the seed a generated id draws from, beside who is
     /// calling and the counter the minting keeps.
     pub seed: u64,
@@ -74,6 +77,7 @@ pub fn gather(root: &[u8], drawer: &[u8]) -> Inputs {
     let who = std::process::id();
     let date = local_time("%Y-%m-%d");
     let epoch = epoch_at(&local_time("%s"), who);
+    let datetime = local_time("%Y%m%d-%H%M%S");
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
@@ -95,6 +99,7 @@ pub fn gather(root: &[u8], drawer: &[u8]) -> Inputs {
         drawer: drawer.to_vec(),
         date,
         epoch,
+        datetime,
         seed,
         who,
         storage_driver,

@@ -5,7 +5,9 @@
 //! line carries its own body, so no code is appended to it. The core composes no sentence of its
 //! own; this module holds every refusal byte, and its tests pin one for each kind.
 
-use ctx_core::contract::{Bytes, Field, Function, ReadCall, Refusal, RefusalKind, SelectorWord};
+use ctx_core::contract::{
+    Bytes, Field, Function, ReadCall, Refusal, RefusalKind, SelectorWord, SweepSegment,
+};
 use ctx_core::text::{escape, q_join};
 
 /// Which caller's line this is: the command line's label with the code after the sentence, or the
@@ -28,7 +30,9 @@ pub fn line(r: &Refusal, form: Form) -> Vec<u8> {
     let mut out = q_join(&[&label(r, form), b": error: ", &body(r)]);
     match &r.kind {
         // the storage's body carries its own code (or the fixed fallback does), as today
-        RefusalKind::ReadFailed { .. } | RefusalKind::LandingFailed { .. } => {}
+        RefusalKind::ReadFailed { .. }
+        | RefusalKind::LandingFailed { .. }
+        | RefusalKind::SweepFailed { .. } => {}
         _ => {
             out.extend_from_slice(b" (");
             out.extend_from_slice(r.code.as_bytes());
@@ -423,6 +427,39 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             anchor,
             b"' is not A<N>",
         ]),
+        RefusalKind::SweepUndeclared => b"the installed unit declaration does not declare the state unsearched, so the sweep would take every unit's state for a key outside the document rules; it swept nothing (install the whole unit module first)".to_vec(),
+        RefusalKind::SweepDeclarationUnreadable => b"the installed unit declaration cannot be read, so the sweep cannot rule out taking the states; it swept nothing".to_vec(),
+        RefusalKind::SweepShadowed {
+            segment,
+            namespace,
+            count,
+        } => {
+            let name = sweep_name(segment);
+            let keys = if *count == 1 {
+                b"1 key".to_vec()
+            } else {
+                q_join(&[count.to_string().as_bytes(), b" keys"])
+            };
+            let mut prefix = sweep_what(segment);
+            prefix.extend_from_slice(b": key prefix '");
+            prefix.extend_from_slice(name);
+            prefix.extend_from_slice(b"/' is held in both roots of namespace '");
+            prefix.extend_from_slice(namespace);
+            prefix.extend_from_slice(
+                b"', so the sweep would take the deprecated root's copy of ",
+            );
+            prefix.extend_from_slice(&keys);
+            prefix.extend_from_slice(
+                b" the root holds too; it swept nothing of it (ctx unit migrate refuses it too)",
+            );
+            prefix
+        }
+        RefusalKind::SweepFailed { segment, line, .. } => {
+            let mut out = sweep_what(segment);
+            out.extend_from_slice(b": ");
+            out.extend_from_slice(line);
+            out
+        }
     }
 }
 
@@ -488,6 +525,7 @@ fn field_name(field: Field) -> &'static [u8] {
 pub fn exit_class(r: &Refusal) -> i32 {
     match &r.kind {
         RefusalKind::ReadFailed { code, .. } => *code,
+        RefusalKind::SweepFailed { code, .. } => *code,
         RefusalKind::LandingFailed { line } => {
             let body = storage_body(ReadCall::Batch, line);
             trailing_code(&body).map_or_else(|| class(r.code.as_bytes()), class)
@@ -554,6 +592,24 @@ fn storage_body(call: ReadCall, stderr: &[u8]) -> Vec<u8> {
     msg
 }
 
+/// The words a sweep segment's refusal names it by: a unit, a key segment outside the units, or
+/// the loose top of both roots.
+fn sweep_what(segment: &SweepSegment) -> Vec<u8> {
+    match segment {
+        SweepSegment::Unit(name) => q_join(&[b"unit '", name, b"'"]),
+        SweepSegment::Prefix(name) => q_join(&[b"key segment '", name, b"' outside the units"]),
+        SweepSegment::Top => b"the top of the roots".to_vec(),
+    }
+}
+
+/// The segment's own name, the one the joined refusal does not quote.
+fn sweep_name(segment: &SweepSegment) -> &[u8] {
+    match segment {
+        SweepSegment::Unit(name) | SweepSegment::Prefix(name) => name,
+        SweepSegment::Top => b"",
+    }
+}
+
 /// The `(ERR_...)` code a driver's message ends with.
 fn trailing_code(msg: &[u8]) -> Option<&[u8]> {
     let body = msg.strip_suffix(b")")?;
@@ -569,9 +625,10 @@ fn trailing_code(msg: &[u8]) -> Option<&[u8]> {
 mod tests {
     use super::{exit_class, Form};
     use ctx_core::contract::{
-        Field, Function, ReadCall, Refusal, RefusalKind, SelectorWord, ERR_CAPABILITY_UNSUPPORTED,
-        ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
-        ERR_STORAGE_CORRUPT, ERR_STORAGE_READ, ERR_STORAGE_WRITE, ERR_UNIT_CLOSED,
+        Field, Function, ReadCall, Refusal, RefusalKind, SelectorWord, SweepSegment,
+        ERR_CAPABILITY_UNSUPPORTED, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+        ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT, ERR_STORAGE_READ, ERR_STORAGE_WRITE,
+        ERR_UNIT_CLOSED,
     };
 
     fn r(function: Function, code: ctx_core::contract::Code, kind: RefusalKind) -> Refusal {
@@ -1342,6 +1399,85 @@ mod tests {
             "store check: error: the driver is gone (ERR_STORAGE_READ)\n"
         );
         assert_eq!(exit_class(&health), 1);
+    }
+
+    #[test]
+    fn a_sweeps_lines_are_todays() {
+        let shadow = r(
+            Function::UnitSweep,
+            ERR_ENTITY_EXISTS,
+            RefusalKind::SweepShadowed {
+                segment: SweepSegment::Unit(b"g-b".to_vec()),
+                namespace: b"unit".to_vec(),
+                count: 3,
+            },
+        );
+        assert_eq!(
+            line_of(&shadow),
+            "unit.sweep: error: unit 'g-b': key prefix 'g-b/' is held in both roots of namespace 'unit', so the sweep would take the deprecated root's copy of 3 keys the root holds too; it swept nothing of it (ctx unit migrate refuses it too) (ERR_ENTITY_EXISTS)\n"
+        );
+        assert_eq!(exit_class(&shadow), 1);
+        let one = r(
+            Function::UnitSweep,
+            ERR_ENTITY_EXISTS,
+            RefusalKind::SweepShadowed {
+                segment: SweepSegment::Prefix(b"nounit".to_vec()),
+                namespace: b"unit".to_vec(),
+                count: 1,
+            },
+        );
+        assert_eq!(
+            line_of(&one),
+            "unit.sweep: error: key segment 'nounit' outside the units: key prefix 'nounit/' is held in both roots of namespace 'unit', so the sweep would take the deprecated root's copy of 1 key the root holds too; it swept nothing of it (ctx unit migrate refuses it too) (ERR_ENTITY_EXISTS)\n"
+        );
+        let failed = r(
+            Function::UnitSweep,
+            ERR_STORAGE_WRITE,
+            RefusalKind::SweepFailed {
+                segment: SweepSegment::Unit(b"g-b".to_vec()),
+                code: 2,
+                line: b"the sweep could not move one of the stray files (0 items swept before it) (ERR_STORAGE_WRITE)".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&failed),
+            "unit.sweep: error: unit 'g-b': the sweep could not move one of the stray files (0 items swept before it) (ERR_STORAGE_WRITE)\n"
+        );
+        assert_eq!(exit_class(&failed), 2);
+        let top = r(
+            Function::UnitSweep,
+            ERR_STORAGE_WRITE,
+            RefusalKind::SweepFailed {
+                segment: SweepSegment::Top,
+                code: 1,
+                line: b"the sweep could not read the top (ERR_STORAGE_READ)".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&top),
+            "unit.sweep: error: the top of the roots: the sweep could not read the top (ERR_STORAGE_READ)\n"
+        );
+        assert_eq!(exit_class(&top), 1);
+        let undeclared = r(
+            Function::UnitSweep,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::SweepUndeclared,
+        );
+        assert_eq!(
+            line_of(&undeclared),
+            "unit.sweep: error: the installed unit declaration does not declare the state unsearched, so the sweep would take every unit's state for a key outside the document rules; it swept nothing (install the whole unit module first) (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&undeclared), 1);
+        let unreadable = r(
+            Function::UnitSweep,
+            ERR_STORAGE_READ,
+            RefusalKind::SweepDeclarationUnreadable,
+        );
+        assert_eq!(
+            line_of(&unreadable),
+            "unit.sweep: error: the installed unit declaration cannot be read, so the sweep cannot rule out taking the states; it swept nothing (ERR_STORAGE_READ)\n"
+        );
+        assert_eq!(exit_class(&unreadable), 2);
     }
 
     #[test]

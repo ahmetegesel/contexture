@@ -494,6 +494,23 @@ impl Data {
         }
         None
     }
+    /// The `occurrence`th answer to exactly this prefix, counting from the first ask: a decision
+    /// that lists a namespace twice, as today's sweep did, asks for each occurrence.
+    pub fn prefix_at(&self, prefix: &Key, occurrence: usize) -> Option<&ListAnswer> {
+        let mut found: Vec<&ListAnswer> = Vec::new();
+        for ask in &self.asks {
+            if let Ask::Prefix {
+                prefix: asked,
+                answer,
+            } = ask
+            {
+                if asked == prefix {
+                    found.push(answer);
+                }
+            }
+        }
+        found.get(occurrence).copied()
+    }
     /// One key's answer from the first successful group that held it: `None` when no successful
     /// group asked it, which can never be confused with a key asked and absent.
     pub fn value(&self, key: &Key) -> Option<Fetched<'_>> {
@@ -657,6 +674,7 @@ pub enum Function {
     Diagnose,
     Transfer,
     StoreCheck,
+    UnitSweep,
 }
 
 impl Function {
@@ -699,6 +717,7 @@ impl Function {
             Function::Diagnose => b"diagnose",
             Function::Transfer => b"unit.transfer",
             Function::StoreCheck => b"store.check",
+            Function::UnitSweep => b"unit.sweep",
         }
     }
 }
@@ -974,6 +993,26 @@ pub enum RefusalKind {
     TransferEmptyGroup { group: Bytes, unit: Bytes },
     /// `unit '<unit>': the state's current_anchor '<anchor>' is not A<N>`.
     UnitAnchorMalformed { unit: Bytes, anchor: Bytes },
+    /// ctx unit migrate --sweep: the installed unit declaration does not declare the state
+    /// unsearched, so the sweep would take the state for a key outside the document rules.
+    SweepUndeclared,
+    /// ctx unit migrate --sweep: the installed unit declaration cannot be read, so the sweep
+    /// cannot rule out taking the states.
+    SweepDeclarationUnreadable,
+    /// A segment's keys held in both roots of the namespace: `what`, the segment, the namespace,
+    /// and the number of keys the root holds too.
+    SweepShadowed {
+        segment: SweepSegment,
+        namespace: Bytes,
+        count: usize,
+    },
+    /// A sweep call the driver refused: the segment, the call's exit code, and its first line's
+    /// message, the code the driver wrote included.
+    SweepFailed {
+        segment: SweepSegment,
+        code: i32,
+        line: Bytes,
+    },
 }
 
 /// A refusal returned instead of a plan: the function that refuses, its code, and the kind with
@@ -1088,6 +1127,15 @@ pub enum Upkeep {
 pub enum StoreCheckForm {
     Leftovers,
     Sweep,
+}
+
+/// One segment ctx unit migrate --sweep walks: a unit's key prefix, a first key segment outside
+/// the units, or the loose keys at the top of both roots.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SweepSegment {
+    Unit(Bytes),
+    Prefix(Bytes),
+    Top,
 }
 
 /// One hook point the app tells after its answer, through the loop's telling.
@@ -1522,6 +1570,26 @@ pub enum Answer {
     },
     /// store check: the upkeep the storage refused, after the landing framed and ended as today.
     UpkeepRefused {
+        refusal: Refusal,
+    },
+    /// ctx unit migrate --sweep: the segments one plan call derived, the top of the roots last
+    /// when the caller asked for all.
+    SweepPlanned {
+        segments: Vec<SweepSegment>,
+    },
+    /// ctx unit migrate --sweep: one segment's sweep call answered after its landing.
+    Swept {
+        segment: SweepSegment,
+        upkeep: UpkeepAnswer,
+    },
+    /// ctx unit migrate --sweep: the both-roots guard's answer, whether the deprecated root was
+    /// walked and, when it was, how many keys the current root holds too.
+    SweepGuarded {
+        walked: bool,
+    },
+    /// ctx unit migrate --sweep: a segment's call or guard refused after the landing, before the
+    /// app prints the lines of the segments before it and the stopped line.
+    SweepRefused {
         refusal: Refusal,
     },
     /// session.load: the selection the view applies and the session.load data protocol bytes.

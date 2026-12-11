@@ -4,12 +4,13 @@
 
 use crate::bootstrap;
 use crate::contract::{
-    Answer, Bytes, Data, Decision, Function, Landing, Plan, StoreCheckForm, Unit,
+    Answer, Bytes, Data, Decision, Function, Landing, Plan, StoreCheckForm, SweepSegment, Unit,
 };
 use crate::entries;
 use crate::findings;
 use crate::sessions;
 use crate::store_check;
+use crate::sweep;
 use crate::tasks;
 use crate::transfer;
 
@@ -231,6 +232,35 @@ pub struct StoreCheck {
     pub caller: Caller,
     pub form: StoreCheckForm,
     pub sweep_args: Vec<Bytes>,
+}
+
+/// ctx unit migrate --sweep: the plan call that names every segment, over the named units or the
+/// whole namespace, with the declaration guard's answer handed in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SweepPlan {
+    pub caller: Caller,
+    pub units: Vec<Bytes>,
+    pub all: bool,
+    pub declared: bool,
+}
+
+/// ctx unit migrate --sweep: one segment's sweep call, its flags and the stamp the backup carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SweepCall {
+    pub caller: Caller,
+    pub segment: SweepSegment,
+    pub namespace: Bytes,
+    pub dry: bool,
+    pub del: bool,
+    pub stamp: Bytes,
+}
+
+/// ctx unit migrate --sweep: one segment's both-roots guard, a dry run before its sweep.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SweepGuard {
+    pub caller: Caller,
+    pub segment: SweepSegment,
+    pub namespace: Bytes,
 }
 
 impl ListForm {
@@ -484,6 +514,9 @@ pub enum Job {
     Diagnose(Diagnose),
     Transfer(Transfer),
     StoreCheck(StoreCheck),
+    SweepPlan(SweepPlan),
+    SweepCall(SweepCall),
+    SweepGuard(SweepGuard),
 }
 
 impl Job {
@@ -499,6 +532,7 @@ impl Job {
                 StoreCheckForm::Leftovers => Mode::Read,
                 StoreCheckForm::Sweep => Mode::Write,
             },
+            Job::SweepPlan(_) => Mode::Read,
             Job::Bootstrap(_)
             | Job::Stamp(_)
             | Job::Objective(_)
@@ -516,7 +550,9 @@ impl Job {
             | Job::Complete(_)
             | Job::Reopen(_)
             | Job::Drop(_)
-            | Job::Transfer(_) => Mode::Write,
+            | Job::Transfer(_)
+            | Job::SweepCall(_)
+            | Job::SweepGuard(_) => Mode::Write,
         }
     }
     /// The record's function this job answers: the label a landing refusal carries. The loop
@@ -558,6 +594,7 @@ impl Job {
             Job::Diagnose(_) => Function::Diagnose,
             Job::Transfer(_) => Function::Transfer,
             Job::StoreCheck(_) => Function::StoreCheck,
+            Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => Function::UnitSweep,
         }
     }
     /// The units whose turn the job needs, computed from what it was called with, in name order:
@@ -575,6 +612,15 @@ impl Job {
             set.sort();
             set.dedup();
             return set;
+        }
+        if let Job::SweepCall(j) = self {
+            if j.dry {
+                return Vec::new();
+            }
+            return segment_unit(&j.segment).into_iter().collect();
+        }
+        if let Job::SweepGuard(j) = self {
+            return segment_unit(&j.segment).into_iter().collect();
         }
         let mut set: Vec<Unit> = match self.unit() {
             Some(unit) => vec![unit],
@@ -621,6 +667,7 @@ impl Job {
             Job::Show(j) => &j.unit,
             Job::LaneGet(j) => &j.unit,
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
+            Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::Transfer(j) => &j.source,
         };
         Unit::new(bytes).ok()
@@ -663,6 +710,9 @@ impl Job {
             Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
             Job::Transfer(j) => transfer::decide_transfer(j, data),
             Job::StoreCheck(j) => store_check::decide_store_check(j, data),
+            Job::SweepPlan(j) => sweep::decide_sweep_plan(j, data),
+            Job::SweepCall(j) => sweep::decide_sweep_call(j),
+            Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
         }
     }
     /// The answer after the landing: `None` when the batch did not land whole, or the plan is
@@ -704,6 +754,18 @@ impl Job {
             Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),
             Job::Transfer(j) => transfer::answer_transfer(j, data, plan, landing),
             Job::StoreCheck(j) => store_check::answer_store_check(j, data, plan, landing),
+            Job::SweepPlan(j) => sweep::answer_sweep_plan(j, data, plan, landing),
+            Job::SweepCall(j) => sweep::answer_sweep_call(j, plan, landing),
+            Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),
         }
+    }
+}
+
+/// The unit one sweep segment names, when its name follows the unit rule: today's lock took a
+/// segment's name even outside the units, and the turn keeps it where the rule allows.
+fn segment_unit(segment: &SweepSegment) -> Option<Unit> {
+    match segment {
+        SweepSegment::Unit(u) | SweepSegment::Prefix(u) => Unit::new(u).ok(),
+        SweepSegment::Top => None,
     }
 }

@@ -3,12 +3,19 @@
 //! program behind a module's own door) removes exactly what a signal interrupts, never a path
 //! re-derived outside the loop.
 
+use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
 use std::sync::Mutex;
 
+#[cfg(unix)]
+use ctx_storage::sys::alive;
 use ctx_storage::sys::remove_tree;
 
 /// The lock folders the turns currently hold, in take order.
 static HELD: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
+
+/// The storage child a call is waiting for, or 0: the app's signal cleanup stops it, so a
+/// signal never leaves a resolver or its driver running past the verb that asked it.
+static CHILD: AtomicI32 = AtomicI32::new(0);
 
 /// Register one held turn's lock folder.
 pub fn hold(path: &[u8]) {
@@ -22,8 +29,53 @@ pub fn release(path: &[u8]) {
     held.retain(|p| p != path);
 }
 
-/// Remove every held turn's lock folder, the handler a signal's cleanup runs.
+/// Register the storage child a call is waiting for.
+pub fn child(pid: i32) {
+    CHILD.store(pid, SeqCst);
+}
+
+/// Forget the storage child once its call returned.
+pub fn release_child(pid: i32) {
+    let _ = CHILD.compare_exchange(pid, 0, SeqCst, SeqCst);
+}
+
+/// Stop the storage child a signal interrupted: a termination, a bounded wait, then a kill, as
+/// the sweep stopped its held child before the loop carried the calls.
+pub fn stop_child() {
+    let pid = CHILD.swap(0, SeqCst);
+    if pid > 1 {
+        stop(pid);
+    }
+}
+
+#[cfg(unix)]
+fn stop(pid: i32) {
+    extern "C" {
+        fn kill(pid: i32, sig: std::os::raw::c_int) -> std::os::raw::c_int;
+    }
+    // SAFETY: the pid is the child this process spawned and registered; a signal to it only
+    // reaches that child
+    unsafe {
+        kill(pid, 15);
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let p = pid.to_string();
+    while std::time::Instant::now() < deadline && alive(p.as_bytes()) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // SAFETY: the same registered child, killed when the termination did not end it
+    unsafe {
+        kill(pid, 9);
+    }
+}
+
+#[cfg(not(unix))]
+fn stop(_pid: i32) {}
+
+/// Remove every held turn's lock folder and stop the storage child, the handler a signal's
+/// cleanup runs.
 pub fn clean_now() {
+    stop_child();
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
     for path in held.drain(..) {
         remove_tree(&path);

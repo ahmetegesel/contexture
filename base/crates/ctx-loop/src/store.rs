@@ -50,6 +50,24 @@ impl std::fmt::Display for Fail {
 
 impl std::error::Error for Fail {}
 
+/// The storage child a call is waiting for, registered for the app's signal cleanup until the
+/// call returns.
+struct Flight(i32);
+
+impl Flight {
+    fn new(child: &std::process::Child) -> Flight {
+        let pid = child.id() as i32;
+        crate::clean::child(pid);
+        Flight(pid)
+    }
+}
+
+impl Drop for Flight {
+    fn drop(&mut self) {
+        crate::clean::release_child(self.0);
+    }
+}
+
 /// The record layer's store handle: the namespace the caller answers for, its workspace root,
 /// the drawer's resolver when one is installed, and the warning a call relays after its answer.
 pub struct Store {
@@ -164,6 +182,7 @@ impl Store {
                 });
             }
         };
+        let flight = Flight::new(&child);
         if let Some(mut si) = child.stdin.take() {
             let _ = si.write_all(input);
         }
@@ -176,6 +195,7 @@ impl Store {
                 })
             }
         };
+        drop(flight);
         let rc = status_rc(out.status);
         if rc != 0 {
             return Err(Fail {
@@ -529,10 +549,16 @@ impl Store {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         ctx_storage::entry::child(&mut c);
-        let out = c.output().map_err(|e| Fail {
+        let child = c.spawn().map_err(|e| Fail {
             rc: spawn_rc(&e),
             stderr: q(&[b"store-data: error: ", e.to_string().as_bytes(), b"\n"]),
         })?;
+        let flight = Flight::new(&child);
+        let out = child.wait_with_output().map_err(|e| Fail {
+            rc: spawn_rc(&e),
+            stderr: q(&[b"store-data: error: ", e.to_string().as_bytes(), b"\n"]),
+        })?;
+        drop(flight);
         if !out.status.success() {
             return Err(Fail {
                 rc: out.status.code().unwrap_or(2),

@@ -444,10 +444,6 @@ impl Engine {
         Ok(())
     }
 
-    pub(crate) fn held(&mut self, u: &[u8]) -> Result<bool, Fail> {
-        Ok(self.get_value(&q_join(&[u, b"/state"]))?.is_some())
-    }
-
     // ---- stage and commit ----
     /// The run's stage folder, made when absent: the scratch root is fixed for the run, so the
     /// stage path is the function's answer, never a field the caller reopens and unwraps.
@@ -709,7 +705,6 @@ impl Engine {
             b"lane.write_report" => self.f_lane_write_report(),
             b"lane.get" => self.f_lane_get(),
             b"search.query" => crate::search::run(self),
-            b"unit.sweep" => self.f_sweep(),
             _ => Err(self.refuse(
                 2,
                 b"ERR_CAPABILITY_UNSUPPORTED",
@@ -739,20 +734,4 @@ impl Engine {
     pub fn fetch_unit_public(&mut self, u: &[u8], all: bool) -> Result<(), Fail> {
         self.fetch_unit(u, &[], all, false, None, 2)
     }
-}
-
-pub(crate) fn find_bytes(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() || hay.len() < needle.len() {
-        return None;
-    }
-    (0..=hay.len() - needle.len()).find(|&i| &hay[i..i + needle.len()] == needle)
-}
-
-/// The first stderr line, its "<function>: error: " prefix stripped when it carries one.
-pub(crate) fn first_line_msg(stderr: &[u8]) -> Vec<u8> {
-    let first = stderr.split(|&c| c == b'\n').next().unwrap_or_default();
-    if let Some(p) = find_bytes(first, b": error: ") {
-        return first[p + 9..].to_vec();
-    }
-    first.to_vec()
 }

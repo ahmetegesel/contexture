@@ -26,7 +26,7 @@ type Kind = 'clock' | 'pid' | 'env' | 'config';
 const FILES: readonly [file: string, why: string][] = [
   [
     'base/crates/engine/src/unit_verbs/migrate.rs',
-    'the command left as it is, task separate-transfer-and-the-sweeps: the sweep backup stamps its day and pid, its held child waits on a clock read, and the sweep reads the roots CTX_STORE_ROOT and CTX_SCRATCH_ROOT; its own sites are scanned apart below, so the exclusion cannot outlive them',
+    'the command left as it is, task separate-transfer-and-the-sweeps: the leftovers mark keeps its root override, and its day and pid come from the inputs value, so the sweep reads no clock and no pid for itself; its own site is scanned apart below, so the exclusion cannot outlive it',
   ],
 ];
 
@@ -60,13 +60,7 @@ const ALLOW: readonly Allow[] = [
 // every site of an excluded file, scanned apart by the test below: the exclusion is a command
 // left as it is, never a blind reach. A row no line holds reads dead, and a new site reads red
 const EXCLUDED: readonly Allow[] = [
-  { kind: 'clock', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);', why: 'the held child\'s 10 s wait, the command left as it is: task separate-transfer-and-the-sweeps' },
-  { kind: 'clock', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'while std::time::Instant::now() < deadline && ctx_storage::sys::alive(&p) {', why: 'the held child\'s 10 s wait, the command left as it is: task separate-transfer-and-the-sweeps' },
-  { kind: 'clock', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: '&ctx_storage::sys::local_time("%Y-%m-%d"),', why: 'the sweep backup stamp\'s day, the command left as it is: task separate-transfer-and-the-sweeps' },
-  { kind: 'pid', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'let t = cat(&[&p, b".", std::process::id().to_string().as_bytes()]);', why: 'the leftovers mark\'s temp name, the command left as it is: task separate-transfer-and-the-sweeps' },
-  { kind: 'pid', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'std::process::id().to_string().as_bytes(),', why: 'the sweep backup stamp\'s pid, the command left as it is: task separate-transfer-and-the-sweeps' },
-  { kind: 'env', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'let s = env_bytes("CTX_STORE_ROOT");', why: 'the leftovers mark\'s root override, the command left as it is: task separate-transfer-and-the-sweeps' },
-  { kind: 'env', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'let given = env_bytes("CTX_SCRATCH_ROOT");', why: 'the sweep\'s scratch root override, the command left as it is: task separate-transfer-and-the-sweeps' },
+  { kind: 'env', file: 'base/crates/engine/src/unit_verbs/migrate.rs', text: 'let s = env_bytes("CTX_STORE_ROOT");', why: 'the leftovers mark\'s root override, the sweep\'s one edge read kept: task separate-transfer-and-the-sweeps' },
 ];
 
 const CLOCK = /\b(?:local_time|SystemTime::now|Instant::now)\s*\(/;
@@ -184,7 +178,6 @@ describe('the verb edge census: the five families hand their edge reads in', () 
       expect(r.hits.map(key).sort()).toEqual(rows.map(key).sort());
       const hits = r.hits.map((h) => h.text).join('\n');
       expect(hits).toContain('CTX_STORE_ROOT');
-      expect(hits).toContain('CTX_SCRATCH_ROOT');
       expect(why).toContain('separate-transfer-and-the-sweeps');
     }
   });

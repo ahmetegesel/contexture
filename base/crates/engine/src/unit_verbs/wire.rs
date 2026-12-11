@@ -112,10 +112,17 @@ pub enum Ran {
 
 /// One job through the pure core and the shared loop, under the command line's policy: every
 /// address walked through its owner and the hooks told. The signal cleanup is armed for the run,
-/// as the record engine's Work armed it for the old path; the turn's failure takes the job's
-/// function name, as today's line did.
+/// as the record engine's Work armed it for the old path, unless the caller owns the signals and
+/// arms its own; the turn's failure takes the job's function name, as today's line did.
 pub fn job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
-    crate::signals::arm();
+    job_with(inputs, job, true)
+}
+
+/// [`job`] with the caller choosing whether the shared signal cleanup is armed.
+pub fn job_with(inputs: &crate::inputs::Inputs, job: &Job, arm_signals: bool) -> Ran {
+    if arm_signals {
+        crate::signals::arm();
+    }
     let store = Store::open(&inputs.root, b"unit");
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
     match Loop::new(store, inputs.who, bin).run(job) {

@@ -177,18 +177,21 @@ impl Loop {
             };
             return Outcome::LandingRefused { refusal, landing };
         }
-        let upkeep = plan.upkeep.as_ref().map(|ask| match upkeep::call(&self.store, ask) {
-            Ok(answer) => UpkeepAnswer {
-                ok: true,
-                code: 0,
-                answer,
-            },
-            Err(f) => UpkeepAnswer {
-                ok: false,
-                code: f.rc,
-                answer: f.stderr,
-            },
-        });
+        let upkeep = plan
+            .upkeep
+            .as_ref()
+            .map(|ask| match upkeep::call(&self.store, ask) {
+                Ok(answer) => UpkeepAnswer {
+                    ok: true,
+                    code: 0,
+                    answer,
+                },
+                Err(f) => UpkeepAnswer {
+                    ok: false,
+                    code: f.rc,
+                    answer: f.stderr,
+                },
+            });
         let all = matches!(landed, Landed::All);
         drop(turns);
         let tells: Vec<HookTell> = if all && self.policy.telling == Telling::Hooks {

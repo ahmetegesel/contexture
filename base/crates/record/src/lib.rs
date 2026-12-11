@@ -2,7 +2,7 @@
 //! operations over the storage layer, one store value per artifact. The crate splits by
 //! responsibility: the engine and its fetch, stage, and commit; the model and the canon render;
 //! the store and its unit lock; the search; the migration; and the operations by the verb family
-//! they serve (sessions, tasks, entries, findings, lanes, refs, transfer, sweep, audit). The
+//! they serve (sessions, tasks, entries, findings, lanes, refs, transfer, audit). The
 //! document model and the record's text live in the pure core crate and are re-used here.
 
 pub use ctx_core::audit;
@@ -16,7 +16,6 @@ pub mod refusal;
 pub mod search;
 pub mod sessions_door;
 pub mod store;
-pub mod sweep;
 pub mod tasks_door;
 pub mod transfer_door;
 
@@ -247,10 +246,9 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let mut out = std::io::stdout();
     let _ = out.write_all(&ans);
     let _ = out.flush();
-    if cmd != b"unit.sweep"
-        && notice
-            .windows(b"was read from its deprecated fallback root".len())
-            .any(|w| w == b"was read from its deprecated fallback root")
+    if notice
+        .windows(b"was read from its deprecated fallback root".len())
+        .any(|w| w == b"was read from its deprecated fallback root")
     {
         let _ = std::io::stderr().write_all(
             b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n",
@@ -328,7 +326,6 @@ fn known(c: &[u8]) -> bool {
             | b"lane.write_report"
             | b"lane.get"
             | b"search.query"
-            | b"unit.sweep"
             | b"unit.transfer"
     )
 }

@@ -210,12 +210,6 @@ write	store	base/crates/engine/src/unit_verbs/migrate.rs	a rename or removal thr
 write	store	base/crates/engine/src/unit_verbs/migrate.rs	a rename or removal through the retrying host helper	&& ctx_storage::sys::replace(&t, &p).is_ok()
 write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep's leftovers mark beside the drawer's scratch: its folders, the stamp written through a temp, the temp removed, each written or lifted by ctx unit migrate --sweep	let _ = std::fs::remove_file(path_of(&t));
 write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep's leftovers mark beside the drawer's scratch: its folders, the stamp written through a temp, the temp removed, each written or lifted by ctx unit migrate --sweep	let _ = std::fs::remove_file(path_of(&mark(root)));
-write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep verb's scratch folder: the caller's scratch root or a folder of the verb's own under the drawer's scratch, the sweep folder, and the verb's own folder removed when the run ends, a signal's stop included	ctx_storage::sys::remove_scratch(&base);
-write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep verb's scratch folder: the caller's scratch root or a folder of the verb's own under the drawer's scratch, the sweep folder, and the verb's own folder removed when the run ends	if !given.is_empty() && ctx_storage::sys::mkdir_p(&given) && writable(&given) {
-write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep verb's scratch folder: the caller's scratch root or a folder of the verb's own under the drawer's scratch, the sweep folder, and the verb's own folder removed when the run ends	if !ctx_storage::sys::mkdir_p(&tmp) {
-write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep verb's scratch folder: the caller's scratch root or a folder of the verb's own under the drawer's scratch, the sweep folder, and the verb's own folder removed when the run ends	match ctx_storage::sys::mktemp_dir(&cat(&[&tmp, b"/rec."])) {
-write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep verb's scratch folder: the caller's scratch root or a folder of the verb's own under the drawer's scratch, the sweep folder, and the verb's own folder removed when the run ends	ctx_storage::sys::remove_scratch(&self.0);
-write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep verb's scratch folder: the caller's scratch root or a folder of the verb's own under the drawer's scratch, the sweep folder, and the verb's own folder removed when the run ends	if !ctx_storage::sys::mkdir_p(&dir) {
 write	scratch	base/crates/engine/src/unit_verbs/write_wire.rs	the drawer's tmp, the verb's scratch made before its payload, as the shell's vb_tmp made it	if ctx_storage::sys::mkdir_p(&dir) && ctx_storage::sys::writable(&dir) {
 write	scratch	base/crates/record/src/engine.rs	the record layer's engine run scratch: if !ctx_storage::sys::mkdir_p(&s) {	if !ctx_storage::sys::mkdir_p(&s) {
 write	scratch	base/crates/record/src/engine.rs	the record layer's engine run scratch: std::fs::write(ctx_storage::sys::path_of(&src), &bytes).map_	std::fs::write(ctx_storage::sys::path_of(&src), &bytes)
@@ -249,15 +243,6 @@ write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed when th
 write	lock	base/crates/ctx-loop/src/clean.rs	the held turn's unit lock removed by the signal handler an app arms	remove_tree(&path);
 literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, the unit's name, and the pid file inside	let dir = q(&[&tmp, b"/locks/unit"]);
 literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, the unit's name, and the pid file inside	let lock = q(&[&dir, b"/", unit, b".lock"]);
-write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::write(ctx_storage::sys::path_of(&q_join(&[&	let _ = std::fs::remove_file(path_of(&run_file));
-write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::remove_file(ctx_storage::sys::path_of(&run_	let _ = std::fs::remove_file(path_of(&stop_file));
-write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::write(ctx_storage::sys::path_of(&run_file),	let _ = std::fs::write(path_of(&run_file), format!("{stamp}\n"));
-write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::write(ctx_storage::sys::path_of(&run_file),	let _ = std::fs::write(path_of(&q_join(&[&sw_dir, b"/sweep.tsv"])), b"");
-write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::OpenOptions::new().append(true).open(path_o	let _ = std::fs::OpenOptions::new()
-write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::OpenOptions::new().append(true).open(path_o	let _ = std::fs::OpenOptions::new()
-write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::write(ctx_storage::sys::path_of(&q_join(&[&	let _ = std::fs::write(path_of(&q_join(&[&sw_dir, b"/sweep.tsv"])), &tsv);
-write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::write(ctx_storage::sys::path_of(&f), &ans);	let _ = std::fs::write(path_of(&f), &ans);
-write	scratch	base/crates/record/src/sweep.rs	the record layer's sweep run scratch: let _ = std::fs::write(ctx_storage::sys::path_of(&q_join(&[d	let _ = std::fs::write(path_of(&q_join(&[dir, b"/stop"])), format!("{done}\n"));
 write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whose every call is listed as its caller's write	.and_then(|t| std::os::unix::fs::symlink(t, path_of(to)))
 write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whose every call is listed as its caller's write	if std::fs::DirBuilder::new()
 write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whose every call is listed as its caller's write	if !cp_r(&q(&[from, b"/", &n]), &q(&[to, b"/", &n])) {
@@ -507,8 +492,6 @@ launch	extension	base/crates/engine/src/search.rs	a module's search verb run dir
 launch	extension	base/crates/engine/src/search.rs	a module's search verb that is not executable, run by sh as the shell ran it, as a bounded child	let mut c = Command::new("sh");
 launch	extension	base/crates/engine/src/search.rs	a module's search verb run directly when executable, as a bounded child, the platform no other arm names	Command::new(path_of(&file))
 launch	command	base/crates/engine/src/unit_verbs/load.rs	the drawer's own ctx, the load point hooks load-pre, load-post, and load-end	let mut c = Command::new(path_of(&bin));
-launch	tool	base/crates/engine/src/unit_verbs/migrate.rs	the unit module's own data program, the sweep run as the held child the shell held so a signal reaches its next step	let mut c = Command::new(path_of(&data));
-launch	tool	base/crates/engine/src/unit_verbs/migrate.rs	the held sweep child started in a process group of its own	let child = match c.spawn() {
 launch	command	base/crates/engine/src/unit_verbs/refresh.rs	the drawer's own ctx, the refresh point hook	let mut c = Command::new(path_of(&bin));
 launch	command	base/crates/engine/src/unit_verbs/refs_wire.rs	the drawer's own ctx: a ref owner's get, and the docs module's index read for a retired docs path's suggestion, the two starts the shell made	let mut c = Command::new(path_of(&bin));
 launch	command	base/crates/engine/src/unit_verbs/refs_wire.rs	the ctx's answer read: a ref target that exists, or the corpus repos the index lists	c.output().ok()
@@ -535,7 +518,7 @@ launch	resolver	base/crates/ctx-loop/src/store.rs	the resolver's capability answ
 launch	resolver	base/crates/ctx-loop/src/store.rs	the resolver asked for the search mode registry, the store search's one mode answer	let mut c = Command::new(path_of(r));
 launch	resolver	base/crates/ctx-loop/src/store.rs	the mode registry's answer read	match c.output() {
 launch	tool	base/crates/ctx-loop/src/store.rs	the storage core's data reader, asked for the declared field lines	let mut c = Command::new(path_of(&p));
-launch	tool	base/crates/ctx-loop/src/store.rs	the data reader's answer	let out = c.output().map_err(|e| Fail {
+launch	tool	base/crates/ctx-loop/src/store.rs	the data reader's answer	let child = c.spawn().map_err(|e| Fail {
 launch	resolver	base/crates/storage/src/behavior.rs	the scratch workspace's placed driver-resolver, one call per step on each side	let mut c = Command::new(path_of(&placed(&q(&[
 launch	resolver	base/crates/storage/src/clear.rs	the placed driver-resolver: the namespace's count, its listing, each delete batch	let mut c = Command::new(path_of(&self.resolver));
 launch	tool	base/crates/storage/src/mover.rs	the placed driver-resolver, store-data, and store-clear, each call of the move	let mut c = Command::new(path_of(prog));

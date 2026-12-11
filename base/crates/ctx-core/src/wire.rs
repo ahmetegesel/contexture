@@ -272,6 +272,10 @@ impl Answer {
             Answer::Searched { wire, .. } => wire.clone().unwrap_or_default(),
             Answer::Diagnosed { .. } => Vec::new(),
             Answer::Checked { .. } | Answer::UpkeepRefused { .. } => Vec::new(),
+            Answer::SweepPlanned { .. }
+            | Answer::Swept { .. }
+            | Answer::SweepGuarded { .. }
+            | Answer::SweepRefused { .. } => Vec::new(),
             Answer::Stamped {
                 unit,
                 previous_anchor,

@@ -20,6 +20,7 @@ pub mod refs_to;
 pub mod search;
 pub mod sessions;
 pub mod store_check;
+pub mod sweep;
 pub mod tasks;
 pub mod text;
 pub mod transfer;
