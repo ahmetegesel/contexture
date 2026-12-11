@@ -7,7 +7,7 @@
 
 use std::os::unix::fs::PermissionsExt;
 
-use ctx_core::contract::{Function, Key, Landed, Plan, Unit, Write};
+use ctx_core::contract::{Function, Key, Landed, Plan, RefusalKind, Unit, Write};
 use ctx_loop::land::{encode, land, Stopped};
 use ctx_loop::store::Store;
 use ctx_loop::Unsupported;
@@ -172,7 +172,12 @@ fn a_refused_batch_lands_none_and_reads_the_modules_one_batch() {
     .expect("a put lands");
     match landed {
         Landed::NotAtAll { refusal } => {
-            assert_eq!(refusal.reason, b"the batch refused (ERR_STORAGE_WRITE)");
+            assert_eq!(
+                refusal.kind,
+                RefusalKind::LandingFailed {
+                    line: b"store.batch: error: the batch refused (ERR_STORAGE_WRITE)\n".to_vec(),
+                }
+            );
         }
         other => panic!("expected the refused landing, got {other:?}"),
     }
@@ -194,8 +199,10 @@ fn a_plans_second_write_refused_lands_none_of_the_first() {
     match landed {
         Landed::NotAtAll { refusal } => {
             assert_eq!(
-                refusal.reason,
-                b"action 2 (put 'u/journal'): the storage write of key 'u/journal' failed (ERR_STORAGE_WRITE)"
+                refusal.kind,
+                RefusalKind::LandingFailed {
+                    line: b"store.batch: error: action 2 (put 'u/journal'): the storage write of key 'u/journal' failed (ERR_STORAGE_WRITE)\n".to_vec(),
+                }
             );
         }
         other => panic!("expected the refused landing, got {other:?}"),
@@ -232,13 +239,12 @@ fn a_plan_writing_outside_the_turn_set_is_refused_with_nothing_landed() {
         Stopped::OutOfTurn(refusal) => {
             assert_eq!(refusal.code.as_bytes(), b"ERR_CAPABILITY_UNSUPPORTED");
             assert_eq!(
-                refusal.reason,
-                b"the plan writes 'b/backlog' outside the units whose turn the job named"
+                refusal.kind,
+                RefusalKind::OutOfTurn {
+                    key: b"b/backlog".to_vec(),
+                }
             );
-            assert_eq!(
-                refusal.label,
-                ctx_core::contract::Label::Function(Function::TaskAdd)
-            );
+            assert_eq!(refusal.function, Function::TaskAdd);
         }
         Stopped::Unsupported(_) => panic!("expected the turn guard's refusal"),
     }

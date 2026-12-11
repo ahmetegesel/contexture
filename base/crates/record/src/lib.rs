@@ -12,6 +12,7 @@ pub mod entries;
 pub mod findings;
 pub mod lanes;
 pub mod refs;
+pub mod refusal;
 pub mod search;
 pub mod sessions;
 pub mod sessions_door;

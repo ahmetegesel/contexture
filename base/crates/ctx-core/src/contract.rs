@@ -4,8 +4,7 @@
 //! data; the core builds them, the loop carries them out, and the app renders them.
 
 use crate::model::{self, Art, Closer, Kind, State};
-use crate::model::{jstr_list, kv_json, str_list_json};
-use crate::text::{jbool, jstr, jstr_opt, q_join};
+use crate::text::q_join;
 
 /// A byte string of the data protocol.
 pub type Bytes = Vec<u8>;
@@ -87,7 +86,7 @@ impl Unit {
             Ok(Unit(b.to_vec()))
         } else {
             Err(ContractError {
-                what: "the unit's identifier rule",
+                what: "malformed-unit",
             })
         }
     }
@@ -108,7 +107,7 @@ impl Part {
         match b {
             b"state" | b"backlog" | b"knowledge" | b"journal" => Ok(Part(b.to_vec())),
             _ => Err(ContractError {
-                what: "the part vocabulary",
+                what: "part-vocabulary",
             }),
         }
     }
@@ -141,9 +140,7 @@ impl Slug {
         if ident_valid(b) {
             Ok(Slug(b.to_vec()))
         } else {
-            Err(ContractError {
-                what: "the slug rule",
-            })
+            Err(ContractError { what: "slug-rule" })
         }
     }
     pub fn as_bytes(&self) -> &[u8] {
@@ -164,7 +161,7 @@ impl Ref {
             Ok(Ref(b.to_vec()))
         } else {
             Err(ContractError {
-                what: "the full address shape",
+                what: "address-shape",
             })
         }
     }
@@ -432,42 +429,6 @@ impl Data {
     }
 }
 
-/// The layer that refuses, since two layers refuse in one verb with different prefixes today:
-/// `task add` from the app's checks, `task.add` from the record's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Label {
-    Verb(TaskVerb),
-    Function(Function),
-}
-
-/// The eight task verbs, by the app's word.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TaskVerb {
-    Add,
-    Update,
-    Start,
-    Complete,
-    Reopen,
-    Drop,
-    List,
-    Show,
-}
-
-impl TaskVerb {
-    pub fn name(&self) -> &'static [u8] {
-        match self {
-            TaskVerb::Add => b"add",
-            TaskVerb::Update => b"update",
-            TaskVerb::Start => b"start",
-            TaskVerb::Complete => b"complete",
-            TaskVerb::Reopen => b"reopen",
-            TaskVerb::Drop => b"drop",
-            TaskVerb::List => b"list",
-            TaskVerb::Show => b"show",
-        }
-    }
-}
-
 /// The record's functions, by the name its data protocol prints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Function {
@@ -498,16 +459,6 @@ impl Function {
     }
 }
 
-impl Label {
-    /// The prefix a refusal line opens with, without its colon.
-    pub fn bytes(&self) -> Bytes {
-        match self {
-            Label::Verb(v) => q_join(&[b"task ", v.name()]),
-            Label::Function(f) => f.name().to_vec(),
-        }
-    }
-}
-
 /// A stable byte code the app maps to an exit class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Code(&'static [u8]);
@@ -531,74 +482,169 @@ pub const ERR_STORAGE_WRITE: Code = Code::new(b"ERR_STORAGE_WRITE");
 pub const ERR_STORAGE_CORRUPT: Code = Code::new(b"ERR_STORAGE_CORRUPT");
 pub const ERR_CAPABILITY_UNSUPPORTED: Code = Code::new(b"ERR_CAPABILITY_UNSUPPORTED");
 
-/// A refusal returned instead of a plan: its label, its code, and the reason without either.
+/// Which storage call's line a storage refusal carries: a read's one group, a bootstrap's one
+/// listing, or a landing's one batch. The renderer reads the call's own word and fallback, so the
+/// kind holds no composed text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadCall {
+    Get,
+    List,
+    Batch,
+}
+
+/// The field a one-line or carriage-return check names. The renderer holds the words, so the core
+/// carries the field as a value and composes no name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Objective,
+    Attention,
+    Evidence,
+    Reason,
+    Desc,
+    Criteria,
+    Details,
+    ReposElement,
+    RefsElement,
+}
+
+/// The kind of a refusal, with its named values copied from the job, from the data the core was
+/// handed, or from the storage's own answer. The core composes no sentence, label, or prefix: the
+/// renderer in the record crate makes today's exact words from the kind and these values.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RefusalKind {
+    /// `malformed unit '<unit>'`.
+    MalformedUnit { unit: Bytes },
+    /// `missing the unit`.
+    MissingUnit,
+    /// `missing the task slug`.
+    MissingTaskSlug,
+    /// `unit '<unit>' not found`.
+    UnitNotFound { unit: Bytes },
+    /// `unit '<unit>' is CLOSED; a closed unit takes no writes`.
+    UnitClosed { unit: Bytes },
+    /// `missing payload key <key>`.
+    MissingPayloadKey { key: Bytes },
+    /// `<field> takes one line`.
+    TakesOneLine { field: Field },
+    /// `<field> holds a carriage return`.
+    HoldsCarriageReturn { field: Field },
+    /// A retired short form of an address: `malformed ref '<escaped>': a reference is a full
+    /// address <owner>#<path>`.
+    RefShortForm { reference: Bytes },
+    /// A malformed address: `malformed ref '<escaped>': a reference is <owner>#<path>, one token
+    /// without blanks, control characters, or double quotes`.
+    RefBrokenShape { reference: Bytes },
+    /// `malformed list count <key>.count`.
+    MalformedListCount { key: Bytes },
+    /// `the list <key> lacks element <element>`.
+    ListLacksElement { key: Bytes, element: usize },
+    /// `ref '<reference>': target not found`.
+    RefTargetMissing { reference: Bytes },
+    /// `ref '<reference>': owner '<owner>' is not installed`.
+    RefOwnerNotInstalled { reference: Bytes, owner: Bytes },
+    /// `ref '<reference>': owner '<owner>' has no get verb`.
+    RefOwnerNoGetVerb { reference: Bytes, owner: Bytes },
+    /// `the state's current_anchor '<anchor>' is not A<N>`.
+    AnchorMalformed { anchor: Bytes },
+    /// `task '<slug>' already exists in unit '<unit>'`.
+    TaskExists { slug: Bytes, unit: Bytes },
+    /// `task '<slug>' not found in unit '<unit>'`.
+    TaskNotFound { slug: Bytes, unit: Bytes },
+    /// `task '<slug>' is <status>; <verb> moves only from <allowed>`.
+    Transition {
+        slug: Bytes,
+        status: Bytes,
+        allowed: Vec<Bytes>,
+        verb: Bytes,
+    },
+    /// `date takes YYYY-MM-DD`.
+    DateMalformed,
+    /// `task '<slug>' is IN_PROGRESS; task.drop moves only from TODO or DONE; reopen an
+    /// IN_PROGRESS task before dropping it`.
+    DropInProgress { slug: Bytes },
+    /// `task.list takes TODO, IN_PROGRESS, DONE, or all: '<status>'`.
+    ListStatus { status: Bytes },
+    /// `malformed task slug '<slug>'`.
+    MalformedSlug { slug: Bytes },
+    /// `unit '<unit>' already exists`.
+    UnitExists { unit: Bytes },
+    /// `malformed list count repos.count`.
+    MalformedReposCount,
+    /// `the list repos lacks element <element>`.
+    ReposLacksElement { element: usize },
+    /// `unexpected argument '<argument>'`: a data door's own check.
+    UnexpectedArgument { argument: Bytes },
+    /// A read the storage failed: the call's exit code and its line, byte for byte, as values. A
+    /// failed answer is never read as absent.
+    ReadFailed {
+        call: ReadCall,
+        code: i32,
+        line: Bytes,
+    },
+    /// A landing the storage refused: the storage's whole line as a value.
+    LandingFailed { line: Bytes },
+    /// A plan writing outside the units whose turn the job named: the key as a value.
+    OutOfTurn { key: Bytes },
+}
+
+/// A refusal returned instead of a plan: the function that refuses, its code, and the kind with
+/// its named values. No field holds bytes the core composed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
-    pub label: Label,
+    pub function: Function,
     pub code: Code,
-    pub reason: Bytes,
-    /// The storage's own refusal of a read, when that is why this refusal stands: its exit code
-    /// and its line as values. A failed read is never absent, and the command line ends with that
-    /// code as today.
-    pub read: Option<ReadFailed>,
+    pub kind: RefusalKind,
 }
 
 impl Refusal {
-    pub fn new(label: Label, code: Code, reason: &[u8]) -> Refusal {
+    pub fn new(function: Function, code: Code, kind: RefusalKind) -> Refusal {
         Refusal {
-            label,
+            function,
             code,
-            reason: reason.to_vec(),
-            read: None,
+            kind,
         }
     }
-    /// The refusal of a read the storage failed: the call's exit code and its line travel as
-    /// values, and no sentence is made here.
-    pub fn unreadable(label: Label, failed: ReadFailed) -> Refusal {
+    /// The refusal of a read the storage failed: the call's exit code and line travel as values,
+    /// and no sentence is made here.
+    pub fn unreadable(function: Function, call: ReadCall, failed: ReadFailed) -> Refusal {
         Refusal {
-            label,
+            function,
             code: ERR_STORAGE_READ,
-            reason: Vec::new(),
-            read: Some(failed),
+            kind: RefusalKind::ReadFailed {
+                call,
+                code: failed.code,
+                line: failed.line,
+            },
         }
     }
-    /// The record's lookup miss: `<kind> '<name>' not found in unit '<unit>'`.
-    pub fn missing(label: Label, kind: &[u8], name: &[u8], unit: &[u8]) -> Refusal {
+    /// The record's lookup miss: `task '<slug>' not found in unit '<unit>'`.
+    pub fn missing(function: Function, slug: &[u8], unit: &[u8]) -> Refusal {
         Refusal::new(
-            label,
+            function,
             ERR_ENTITY_NOT_FOUND,
-            &q_join(&[kind, b" '", name, b"' not found in unit '", unit, b"'"]),
+            RefusalKind::TaskNotFound {
+                slug: slug.to_vec(),
+                unit: unit.to_vec(),
+            },
         )
     }
-    /// The record's status-move miss: `task '<slug>' is <status>; <verb> moves only from ...`.
+    /// The record's status-move miss: the values of the move and the statuses it takes.
     pub fn transition(
-        label: Label,
+        function: Function,
         slug: &[u8],
         status: &[u8],
         allowed: &[&[u8]],
         verb: &[u8],
     ) -> Refusal {
-        let words: Vec<&[u8]> = allowed.to_vec();
-        let mut joined = Vec::new();
-        for (i, w) in words.iter().enumerate() {
-            if i > 0 {
-                joined.extend_from_slice(b" or ");
-            }
-            joined.extend_from_slice(w);
-        }
         Refusal::new(
-            label,
+            function,
             ERR_INVALID_TRANSITION,
-            &q_join(&[
-                b"task '",
-                slug,
-                b"' is ",
-                status,
-                b"; ",
-                verb,
-                b" moves only from ",
-                &joined,
-            ]),
+            RefusalKind::Transition {
+                slug: slug.to_vec(),
+                status: status.to_vec(),
+                allowed: allowed.iter().map(|&a| a.to_vec()).collect(),
+                verb: verb.to_vec(),
+            },
         )
     }
 }
@@ -792,49 +838,6 @@ impl Task {
             next: model::next_kind(a, i),
         })
     }
-    fn wire(&self, shape: TaskShape) -> Bytes {
-        let item = q_join(&[
-            b"{\"slug\":",
-            &jstr(&self.slug),
-            b",\"status\":",
-            &jstr(&self.status),
-            b",\"objective\":",
-            &jstr(&self.objective),
-            b"}",
-        ]);
-        if shape == TaskShape::Item {
-            return item;
-        }
-        let mut o = q_join(&[
-            b"{\"slug\":",
-            &jstr(&self.slug),
-            b",\"ordinal\":",
-            self.ordinal.to_string().as_bytes(),
-            b",\"status\":",
-            &jstr(&self.status),
-            b",\"objective\":",
-            &jstr(&self.objective),
-            b",\"refs\":[",
-            &jstr_list(&self.refs),
-            b"]",
-            b",\"description\":",
-            &jstr_opt(self.description.as_deref()),
-            b",\"criteria\":",
-            &jstr_opt(self.criteria.as_deref()),
-            b",\"details\":",
-            &jstr_opt(self.details.as_deref()),
-            b",\"extra_fields\":",
-            &kv_json(&self.extra_fields),
-            b",\"head_text\":",
-            &jstr_opt(self.head_text.as_deref()),
-            b",\"extra_lines\":",
-            &str_list_json(&self.extra_lines),
-            b",\"next\":",
-            &kind_json(self.next),
-        ]);
-        o.push(b'}');
-        o
-    }
 }
 
 /// One journal entry as the record's data protocol prints it without its closure fields.
@@ -880,65 +883,6 @@ impl Entry {
             next: model::next_kind(a, i),
         })
     }
-    /// The record's data protocol bytes for this entry, without its closure fields.
-    pub fn wire(&self) -> Bytes {
-        let mut closers = vec![b'['];
-        for (i, c) in self.closers.iter().enumerate() {
-            if i > 0 {
-                closers.push(b',');
-            }
-            closers.extend_from_slice(&model::closer_json(c));
-        }
-        closers.push(b']');
-        let mut o = q_join(&[
-            b"{\"kind\":\"entry\",\"slug\":",
-            &jstr(&self.slug),
-            b",\"occurrence\":",
-            self.occurrence.to_string().as_bytes(),
-            b",\"seq\":",
-            self.seq.to_string().as_bytes(),
-            b",\"anchor\":",
-            &jstr_opt(self.anchor.as_deref()),
-            b",\"what\":",
-            &jstr_opt(self.what.as_deref()),
-            b",\"group\":",
-            &jstr_opt(self.group.as_deref()),
-            b",\"rhythm\":",
-            &jstr_opt(self.rhythm.as_deref()),
-            b",\"knowledge\":",
-            jbool(self.knowledge),
-            b",\"thread\":",
-            &jstr_opt(self.thread.as_deref()),
-            b",\"legacy_status\":",
-            &jstr_opt(self.legacy_status.as_deref()),
-            b",\"refs\":[",
-            &jstr_list(&self.refs),
-            b"]",
-            b",\"closers\":",
-            &closers,
-            b",\"extra_fields\":",
-            &kv_json(&self.extra_fields),
-            b",\"head_text\":",
-            &jstr_opt(self.head_text.as_deref()),
-            b",\"extra_lines\":",
-            &str_list_json(&self.extra_lines),
-            b",\"next\":",
-            &kind_json(self.next),
-        ]);
-        o.push(b'}');
-        o
-    }
-}
-
-fn kind_json(k: Option<Kind>) -> Bytes {
-    match k {
-        Some(Kind::Task) => jstr(b"task"),
-        Some(Kind::Finding) => jstr(b"finding"),
-        Some(Kind::Entry) => jstr(b"entry"),
-        Some(Kind::Anchor) => jstr(b"anchor"),
-        Some(Kind::Opaque) => jstr(b"opaque"),
-        None => b"null".to_vec(),
-    }
 }
 
 /// The answer as data. `wire` is its record data protocol form, the only bytes the core makes;
@@ -972,69 +916,4 @@ pub enum Answer {
         unit: Unit,
         tasks: Vec<Task>,
     },
-}
-
-impl Answer {
-    /// The record's data protocol bytes, no trailing newline: the app's line is its own.
-    pub fn wire(&self) -> Bytes {
-        match self {
-            Answer::Bootstrapped { unit, state } => q_join(&[
-                b"{\"unit\":",
-                &jstr(unit.as_bytes()),
-                b",\"state\":",
-                &model::state_json(unit.as_bytes(), state),
-                b"}",
-            ]),
-            Answer::Task { unit, task, shape } => q_join(&[
-                b"{\"unit\":",
-                &jstr(unit.as_bytes()),
-                b",\"task\":",
-                &task.wire(*shape),
-                b"}",
-            ]),
-            Answer::TaskCompleted {
-                unit,
-                task,
-                receipt,
-            } => q_join(&[
-                b"{\"unit\":",
-                &jstr(unit.as_bytes()),
-                b",\"task\":",
-                &task.wire(TaskShape::Item),
-                b",\"receipt\":",
-                &receipt.wire(),
-                b"}",
-            ]),
-            Answer::TaskDropped {
-                unit,
-                slug,
-                receipt,
-            } => q_join(&[
-                b"{\"unit\":",
-                &jstr(unit.as_bytes()),
-                b",\"slug\":",
-                &jstr(slug),
-                b",\"receipt\":",
-                &receipt.wire(),
-                b"}",
-            ]),
-            Answer::TaskList { unit, tasks } => {
-                let mut list = vec![b'['];
-                for (i, t) in tasks.iter().enumerate() {
-                    if i > 0 {
-                        list.push(b',');
-                    }
-                    list.extend_from_slice(&t.wire(TaskShape::Item));
-                }
-                list.push(b']');
-                q_join(&[
-                    b"{\"unit\":",
-                    &jstr(unit.as_bytes()),
-                    b",\"tasks\":",
-                    &list,
-                    b"}",
-                ])
-            }
-        }
-    }
 }

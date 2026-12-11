@@ -6,7 +6,9 @@
 
 pub mod bootstrap;
 pub mod contract;
+pub mod entry_text;
 pub mod job;
 pub mod model;
 pub mod tasks;
 pub mod text;
+pub mod wire;

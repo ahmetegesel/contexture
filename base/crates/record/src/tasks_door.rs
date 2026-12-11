@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use ctx_core::contract::{Function, RefusalKind, ERR_INVALID_ARGUMENT};
 use ctx_core::job::{Add, Caller, Complete, Drop, Job, List, Listed, Move, Refs, Show, Update};
 use ctx_core::text::q_join;
 use ctx_loop::run::Loop;
@@ -28,43 +29,37 @@ pub fn task_call(
     args: &[Vec<u8>],
     payload: &HashMap<Vec<u8>, Vec<u8>>,
 ) -> Result<Answered, Fail> {
-    argument_checks(fn_name, unit, args)?;
     let job = job(fn_name, unit, args, payload);
+    argument_checks(job.function(), unit, args)?;
     door::arm();
     let outcome = Loop::door(store, std::process::id()).run(&job);
-    door::result(
-        outcome,
-        fn_name,
-        b"store.get",
-        b"the storage layer read failed (ERR_STORAGE_READ)",
-    )
+    door::result(outcome, fn_name)
 }
 
 /// Today's dispatch checks for the eight: at most one argument, the unit present, its one
 /// argument present.
-fn argument_checks(fn_name: &[u8], unit: &[u8], args: &[Vec<u8>]) -> Result<(), Fail> {
+fn argument_checks(function: Function, unit: &[u8], args: &[Vec<u8>]) -> Result<(), Fail> {
     if args.len() >= 2 {
-        return Err(Fail::refuse(
-            fn_name,
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            &q_join(&[b"unexpected argument '", &args[1], b"'"]),
+        return Err(door::refuse(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: args[1].clone(),
+            },
         ));
     }
     if unit.is_empty() {
-        return Err(Fail::refuse(
-            fn_name,
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            b"missing the unit",
+        return Err(door::refuse(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingUnit,
         ));
     }
     if args.first().is_none_or(|a| a.is_empty()) {
-        return Err(Fail::refuse(
-            fn_name,
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            b"missing the task slug",
+        return Err(door::refuse(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingTaskSlug,
         ));
     }
     Ok(())

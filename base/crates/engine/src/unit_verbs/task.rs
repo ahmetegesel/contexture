@@ -6,11 +6,12 @@
 
 use std::io::Write;
 
-use ctx_core::contract::{HookTell, Notice, Refusal};
+use ctx_core::contract::{HookTell, Notice};
 use ctx_core::job::{Add, Caller, Complete, Drop, Job, List, Move, Refs, Show, Update};
 use ctx_loop::hooks;
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
+use ctx_record::refusal::{self, Form};
 use ctx_record::views;
 use ctx_storage::flags;
 
@@ -583,21 +584,21 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
             }
         }
         Outcome::Refused(r) => Ran {
-            rc: refusal_class(&r),
+            rc: refusal::exit_class(&r),
             out: Vec::new(),
-            err: refusal_err(&r, job_label(job)),
+            err: refusal::line(&r, Form::Line),
             landed: false,
             tells: Vec::new(),
         },
         Outcome::LandingRefused { refusal, .. } => Ran {
-            rc: landing_class(&refusal),
+            rc: refusal::exit_class(&refusal),
             out: Vec::new(),
-            err: landing_line(&refusal),
+            err: refusal::line(&refusal, Form::Line),
             landed: false,
             tells: Vec::new(),
         },
         Outcome::TurnFailed(f) => {
-            let label = job_label(job);
+            let label = job.function().name().to_vec();
             let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
             Ran {
                 rc: f.rc,
@@ -621,131 +622,12 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
     }
 }
 
-/// The record's function label a job answers, today's refusal prefix on the engine's side.
-fn job_label(job: &Job) -> Vec<u8> {
-    let function = match job {
-        Job::Bootstrap(_) => b"session.create".as_slice(),
-        Job::Add(_) => b"task.add".as_slice(),
-        Job::Update(_) => b"task.update",
-        Job::Start(_) => b"task.start",
-        Job::Complete(_) => b"task.complete",
-        Job::Reopen(_) => b"task.reopen",
-        Job::Drop(_) => b"task.drop",
-        Job::List(_) => b"task.list",
-        Job::Show(_) => b"task.get",
-    };
-    function.to_vec()
-}
-
-/// A refusal's one line: a failed read is today's store_fail shape over the storage's own line,
-/// its message and code kept, and every other refusal is `<label>: error: <reason> (<code>)`.
-fn refusal_err(r: &Refusal, label: Vec<u8>) -> Vec<u8> {
-    match &r.read {
-        Some(f) => {
-            store_fail(
-                label,
-                f.code,
-                &f.line,
-                b"store.get",
-                b"the storage layer read failed (ERR_STORAGE_READ)",
-            )
-            .1
-        }
-        None => refusal_line(r),
-    }
-}
-
-/// A refusal's exit code: a failed read ends with the storage's own code as today, and every
-/// other refusal with the class its code names.
-fn refusal_class(r: &Refusal) -> i32 {
-    r.read
-        .as_ref()
-        .map_or_else(|| code_class(r.code.as_bytes()), |f| f.code)
-}
-
-/// A refusal's one line: `<label>: error: <reason> (<code>)`.
-fn refusal_line(r: &Refusal) -> Vec<u8> {
-    cat(&[
-        &r.label.bytes(),
-        b": error: ",
-        &r.reason,
-        b" (",
-        r.code.as_bytes(),
-        b")\n",
-    ])
-}
-
-/// A landing refusal's one line, today's store_fail shape: the driver's message body exactly as
-/// it printed it, its own trailing code included, under the verb's function label.
-fn landing_line(r: &Refusal) -> Vec<u8> {
-    cat(&[&r.label.bytes(), b": error: ", &r.reason, b"\n"])
-}
-
-/// The exit class of a landing refusal: the driver's own trailing code when its message carries
-/// one, else the storage write class.
-fn landing_class(r: &Refusal) -> i32 {
-    trailing_code(&r.reason).map_or_else(|| code_class(r.code.as_bytes()), code_class)
-}
-
-/// The `(ERR_...)` code a driver's message ends with.
-fn trailing_code(msg: &[u8]) -> Option<&[u8]> {
-    let body = msg.strip_suffix(b")")?;
-    let open = body.iter().rposition(|&c| c == b'(')?;
-    if open > 0 && body[open - 1] == b' ' && body[open + 1..].starts_with(b"ERR_") {
-        Some(&body[open + 1..])
-    } else {
-        None
-    }
-}
-
-/// The exit class a code names: the storage, driver, and capability failures are 2, the rest 1.
-fn code_class(code: &[u8]) -> i32 {
-    if code.starts_with(b"ERR_STORAGE_")
-        || code.starts_with(b"ERR_DRIVER_")
-        || code.starts_with(b"ERR_CAPABILITY_")
-    {
-        2
-    } else {
-        1
-    }
-}
-
 /// The record's notice after the answer, one kind today.
 fn notice(n: Option<Notice>) -> Vec<u8> {
     match n {
         Some(Notice::DeprecatedRoot) => wire::DEPRECATED_WARNING.to_vec(),
         None => Vec::new(),
     }
-}
-
-/// Today's store_fail: the store call's own message, the driver resolver's line, or the fixed
-/// fallback, under the function's label, with the storage's own exit code.
-fn store_fail(
-    label: Vec<u8>,
-    rc: i32,
-    stderr: &[u8],
-    store_fn: &[u8],
-    fallback: &[u8],
-) -> (i32, Vec<u8>) {
-    let mut msg: Vec<u8> = Vec::new();
-    let prefix = cat(&[store_fn, b": error: "]);
-    for line in stderr.split(|&c| c == b'\n') {
-        if let Some(m) = line.strip_prefix(prefix.as_slice()) {
-            msg = m.to_vec();
-            break;
-        }
-    }
-    if msg.is_empty() {
-        if let Some(first) = stderr.split(|&c| c == b'\n').next() {
-            if first.starts_with(b"driver-resolver: ") {
-                msg = first.to_vec();
-            }
-        }
-    }
-    if msg.is_empty() {
-        msg = fallback.to_vec();
-    }
-    (rc, cat(&[&label, b": error: ", &msg, b"\n"]))
 }
 
 /// The payload's field checks in today's order: the first field makes the verb's scratch, and
@@ -834,8 +716,7 @@ fn refs_split(value: &[u8]) -> Vec<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{code_class, refs_split, trailing_code};
-    use ctx_core::contract::{Function, Label, TaskVerb};
+    use super::refs_split;
 
     #[test]
     fn the_refs_split_reads_todays_forms() {
@@ -845,28 +726,5 @@ mod tests {
         );
         assert_eq!(refs_split(b" [a, b] "), vec![b"a".to_vec(), b"b".to_vec()]);
         assert!(refs_split(b"").is_empty());
-    }
-
-    #[test]
-    fn a_landing_refusals_class_reads_the_drivers_code() {
-        assert_eq!(
-            trailing_code(b"the key is bad (ERR_INVALID_ARGUMENT)"),
-            Some(b"ERR_INVALID_ARGUMENT".as_slice())
-        );
-        assert_eq!(trailing_code(b"driver-resolver: gone"), None);
-        assert_eq!(code_class(b"ERR_INVALID_ARGUMENT"), 1);
-        assert_eq!(code_class(b"ERR_STORAGE_LOCKED"), 2);
-        assert_eq!(code_class(b"ERR_CAPABILITY_UNSUPPORTED"), 2);
-    }
-
-    // the label import is used by the refusal renderer; keep the type named here so a rename in
-    // the core fails this crate's build rather than its verb
-    #[test]
-    fn the_two_labels_read_todays_prefixes() {
-        assert_eq!(Label::Verb(TaskVerb::Add).bytes(), b"task add".to_vec());
-        assert_eq!(
-            Label::Function(Function::TaskGet).bytes(),
-            b"task.get".to_vec()
-        );
     }
 }

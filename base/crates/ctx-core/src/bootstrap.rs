@@ -8,25 +8,25 @@
 //! git's status as today.
 
 use crate::contract::{
-    Answer, Data, Decision, Function, Key, Label, Lacked, Landing, ListAnswer, Part, Plan, Refusal,
-    Unit, Write, ERR_ENTITY_EXISTS, ERR_INVALID_ARGUMENT,
+    Answer, Data, Decision, Field, Function, Key, Lacked, Landing, ListAnswer, Part, Plan,
+    ReadCall, Refusal, RefusalKind, Unit, Write, ERR_ENTITY_EXISTS, ERR_INVALID_ARGUMENT,
 };
+use crate::entry_text;
 use crate::job::{Attention, Bootstrap, Listed, Repos};
 use crate::model::{item_text, Art, Item, Kind, State};
 use crate::tasks::{need, oneline, present_unit, unit_of};
-use crate::text::q_join;
 
 /// The repositories a bootstrap lists, read where today's record read them: after the unit,
 /// objective, and attention checks, a count that is not digits refusing before its elements.
-fn repos_read(label: Label, repos: &Repos) -> Result<Vec<Vec<u8>>, Decision> {
+fn repos_read(function: Function, repos: &Repos) -> Result<Vec<Vec<u8>>, Decision> {
     let v = match repos {
         Repos::Handed(v) => v.clone(),
         Repos::Listed(Listed { count, items }) => {
             if count.is_empty() || !count.iter().all(u8::is_ascii_digit) {
                 return Err(Decision::Refused(Refusal::new(
-                    label,
+                    function,
                     ERR_INVALID_ARGUMENT,
-                    b"malformed list count repos.count",
+                    RefusalKind::MalformedReposCount,
                 )));
             }
             let n: usize = String::from_utf8_lossy(count).parse().unwrap_or(0);
@@ -36,9 +36,9 @@ fn repos_read(label: Label, repos: &Repos) -> Result<Vec<Vec<u8>>, Decision> {
                     Some(x) => v.push(x.clone()),
                     None => {
                         return Err(Decision::Refused(Refusal::new(
-                            label,
+                            function,
                             ERR_INVALID_ARGUMENT,
-                            &q_join(&[b"the list repos lacks element ", i.to_string().as_bytes()]),
+                            RefusalKind::ReposLacksElement { element: i },
                         )))
                     }
                 }
@@ -47,22 +47,22 @@ fn repos_read(label: Label, repos: &Repos) -> Result<Vec<Vec<u8>>, Decision> {
         }
     };
     for x in &v {
-        oneline(label, b"repos element", x)?;
+        oneline(function, Field::ReposElement, x)?;
     }
     Ok(v)
 }
 
 /// The bootstrap's one decision round.
 pub fn decide_bootstrap(job: &Bootstrap, data: &Data) -> Decision {
-    let label = Label::Function(Function::SessionCreate);
-    if let Err(d) = present_unit(&job.unit, label) {
+    let function = Function::SessionCreate;
+    if let Err(d) = present_unit(&job.unit, function) {
         return d;
     }
-    let unit = match unit_of(&job.unit, label) {
+    let unit = match unit_of(&job.unit, function) {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let objective = match need(label, b"objective", job.objective.as_ref()) {
+    let objective = match need(function, b"objective", job.objective.as_ref()) {
         Ok(v) => v.to_vec(),
         Err(d) => return d,
     };
@@ -72,35 +72,37 @@ pub fn decide_bootstrap(job: &Bootstrap, data: &Data) -> Decision {
     let attention = match &job.attention {
         Attention::Given(None) => {
             return Decision::Refused(Refusal::new(
-                label,
+                function,
                 ERR_INVALID_ARGUMENT,
-                b"missing payload key attention",
+                RefusalKind::MissingPayloadKey {
+                    key: b"attention".to_vec(),
+                },
             ));
         }
         Attention::Given(Some(given)) => {
-            if let Err(d) = oneline(label, b"objective", &objective) {
+            if let Err(d) = oneline(function, Field::Objective, &objective) {
                 return d;
             }
-            if let Err(d) = oneline(label, b"attention", given) {
+            if let Err(d) = oneline(function, Field::Attention, given) {
                 return d;
             }
             given.clone()
         }
         Attention::Derived => {
-            if let Err(d) = oneline(label, b"objective", &objective) {
+            if let Err(d) = oneline(function, Field::Objective, &objective) {
                 return d;
             }
             let Some(branch) = data.branch() else {
                 return Decision::Lacked(Lacked::VersionControl);
             };
-            let attention = q_join(&[b"fresh unit; objective: ", &objective, b"; git: ", branch]);
-            if let Err(d) = oneline(label, b"attention", &attention) {
+            let attention = entry_text::fresh_unit_attention(&objective, branch);
+            if let Err(d) = oneline(function, Field::Attention, &attention) {
                 return d;
             }
             attention
         }
     };
-    let repos = match repos_read(label, &job.repos) {
+    let repos = match repos_read(function, &job.repos) {
         Ok(v) => v,
         Err(d) => return d,
     };
@@ -109,13 +111,15 @@ pub fn decide_bootstrap(job: &Bootstrap, data: &Data) -> Decision {
     match data.prefix(&prefix) {
         None => return Decision::Lacked(Lacked::Prefix { prefix }),
         Some(ListAnswer::Failed(f)) => {
-            return Decision::Refused(Refusal::unreadable(label, f.clone()))
+            return Decision::Refused(Refusal::unreadable(function, ReadCall::List, f.clone()))
         }
         Some(ListAnswer::Keys(keys)) if !keys.is_empty() => {
             return Decision::Refused(Refusal::new(
-                label,
+                function,
                 ERR_ENTITY_EXISTS,
-                &q_join(&[b"unit '", unit.as_bytes(), b"' already exists"]),
+                RefusalKind::UnitExists {
+                    unit: unit.as_bytes().to_vec(),
+                },
             ));
         }
         Some(ListAnswer::Keys(_)) => {}

@@ -7,7 +7,7 @@
 
 use std::os::unix::fs::PermissionsExt;
 
-use ctx_core::contract::{HookOutcome, HookPoint, Landed};
+use ctx_core::contract::{HookOutcome, HookPoint, Landed, RefusalKind};
 use ctx_core::job::{Add, Caller, Job, Refs};
 use ctx_loop::run::{Loop, Outcome};
 use ctx_loop::store::Store;
@@ -80,8 +80,11 @@ fn the_rounds_read_the_unit_then_one_address_each_in_value_order_deduplicated() 
         Outcome::Refused(r) => {
             assert_eq!(r.code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
             assert_eq!(
-                r.reason,
-                b"ref 'missing#y': owner 'missing' is not installed"
+                r.kind,
+                RefusalKind::RefOwnerNotInstalled {
+                    reference: b"missing#y".to_vec(),
+                    owner: b"missing".to_vec(),
+                }
             );
         }
         other => panic!("expected the address refusal, got {other:?}"),
@@ -147,7 +150,12 @@ fn a_refused_landing_tells_no_hook() {
     match out {
         Outcome::LandingRefused { refusal, landing } => {
             assert_eq!(refusal.code.as_bytes(), b"ERR_STORAGE_WRITE");
-            assert_eq!(refusal.reason, b"the batch refused (ERR_STORAGE_WRITE)");
+            assert_eq!(
+                refusal.kind,
+                RefusalKind::LandingFailed {
+                    line: b"store.batch: error: the batch refused (ERR_STORAGE_WRITE)\n".to_vec(),
+                }
+            );
             assert_eq!(
                 landing.writes,
                 Landed::NotAtAll {

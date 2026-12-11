@@ -5,9 +5,9 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    Answer, Ask, Data, Decision, Function, Key, Label, Lacked, Landed, Landing, ListAnswer, Part,
-    Plan, ReadFailed, Refusal, Unit, Write, ERR_ENTITY_EXISTS, ERR_INVALID_ARGUMENT,
-    ERR_STORAGE_READ,
+    Answer, Ask, Data, Decision, Field, Function, Key, Lacked, Landed, Landing, ListAnswer, Part,
+    Plan, ReadCall, ReadFailed, Refusal, RefusalKind, Unit, Write, ERR_ENTITY_EXISTS,
+    ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
 use ctx_core::job::{Attention, Bootstrap, Caller, Job, Listed, Repos};
 
@@ -84,10 +84,10 @@ fn wire(a: Option<Answer>) -> Vec<u8> {
     a.expect("the answer").wire()
 }
 
-fn a_refusal(r: &Refusal, code: &[u8], reason: &[u8]) {
-    assert_eq!(r.label, Label::Function(Function::SessionCreate));
+fn a_refusal(r: &Refusal, code: &[u8], kind: RefusalKind) {
+    assert_eq!(r.function, Function::SessionCreate);
     assert_eq!(r.code.as_bytes(), code);
-    assert_eq!(r.reason, reason.to_vec());
+    assert_eq!(r.kind, kind);
 }
 
 #[test]
@@ -173,7 +173,13 @@ fn a_leftover_of_any_kind_refuses_exists_as_today() {
         vec![b"u/lanes/l/report".as_slice()],
     ] {
         let r = refused(job.decide(&with_keys(&keys)));
-        a_refusal(&r, ERR_ENTITY_EXISTS.as_bytes(), b"unit 'u' already exists");
+        a_refusal(
+            &r,
+            ERR_ENTITY_EXISTS.as_bytes(),
+            RefusalKind::UnitExists {
+                unit: b"u".to_vec(),
+            },
+        );
     }
 }
 
@@ -183,19 +189,25 @@ fn the_objective_is_needed_and_one_line() {
     a_refusal(
         &refused(job.decide(&with_keys(&[]))),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"missing payload key objective",
+        RefusalKind::MissingPayloadKey {
+            key: b"objective".to_vec(),
+        },
     );
     let job = bootstrap(Some(b"first\nsecond"), Repos::Handed(Vec::new()));
     a_refusal(
         &refused(job.decide(&with_keys(&[]))),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"objective takes one line",
+        RefusalKind::TakesOneLine {
+            field: Field::Objective,
+        },
     );
     let job = bootstrap(Some(b"first\rsecond"), Repos::Handed(Vec::new()));
     a_refusal(
         &refused(job.decide(&with_keys(&[]))),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"objective holds a carriage return",
+        RefusalKind::HoldsCarriageReturn {
+            field: Field::Objective,
+        },
     );
 }
 
@@ -208,7 +220,9 @@ fn a_branch_carrying_a_carriage_return_refuses_the_attention() {
     a_refusal(
         &r,
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"attention holds a carriage return",
+        RefusalKind::HoldsCarriageReturn {
+            field: Field::Attention,
+        },
     );
 }
 
@@ -236,7 +250,9 @@ fn a_data_door_hands_todays_attention_and_asks_no_branch() {
     a_refusal(
         &refused(none.decide(&Data::new())),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"missing payload key attention",
+        RefusalKind::MissingPayloadKey {
+            key: b"attention".to_vec(),
+        },
     );
     let cr = bootstrap_with(
         Some(b"the first unit"),
@@ -246,7 +262,9 @@ fn a_data_door_hands_todays_attention_and_asks_no_branch() {
     a_refusal(
         &refused(cr.decide(&Data::new())),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"attention holds a carriage return",
+        RefusalKind::HoldsCarriageReturn {
+            field: Field::Attention,
+        },
     );
 }
 
@@ -262,22 +280,26 @@ fn a_payload_repos_list_is_read_after_the_attention_check() {
     a_refusal(
         &refused(job(listed(b"x", &[])).decide(&with_keys(&[]))),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"malformed list count repos.count",
+        RefusalKind::MalformedReposCount,
     );
     a_refusal(
         &refused(job(listed(b"2", &[b"contexture"])).decide(&with_keys(&[]))),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"the list repos lacks element 2",
+        RefusalKind::ReposLacksElement { element: 2 },
     );
     a_refusal(
         &refused(job(listed(b"1", &[b"con\ntexture"])).decide(&with_keys(&[]))),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"repos element takes one line",
+        RefusalKind::TakesOneLine {
+            field: Field::ReposElement,
+        },
     );
     a_refusal(
         &refused(job(listed(b"1", &[b"con\rtexture"])).decide(&with_keys(&[]))),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"repos element holds a carriage return",
+        RefusalKind::HoldsCarriageReturn {
+            field: Field::ReposElement,
+        },
     );
     // the empty list reads as today's empty repos
     let plan = planned(job(Repos::Handed(Vec::new())).decide(&with_keys(&[])));
@@ -298,7 +320,9 @@ fn a_malformed_unit_and_a_missing_unit_refuse_before_anything() {
     a_refusal(
         &refused(malformed.decide(&Data::new())),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"malformed unit 'bad slug'",
+        RefusalKind::MalformedUnit {
+            unit: b"bad slug".to_vec(),
+        },
     );
     let missing = Job::Bootstrap(Bootstrap {
         caller: Caller::default(),
@@ -310,7 +334,7 @@ fn a_malformed_unit_and_a_missing_unit_refuse_before_anything() {
     a_refusal(
         &refused(missing.decide(&Data::new())),
         ERR_INVALID_ARGUMENT.as_bytes(),
-        b"missing the unit",
+        RefusalKind::MissingUnit,
     );
 }
 
@@ -321,9 +345,9 @@ fn a_not_whole_landing_answers_nothing() {
     let landing = Landing {
         writes: Landed::NotAtAll {
             refusal: Refusal::new(
-                Label::Function(Function::SessionCreate),
+                Function::SessionCreate,
                 ERR_INVALID_ARGUMENT,
-                b"no",
+                RefusalKind::DateMalformed,
             ),
         },
         upkeep: None,
@@ -350,7 +374,14 @@ fn a_failed_listing_is_a_refusal_carrying_its_exit_code_and_line() {
         },
     ]);
     let r = refused(job.decide(&data));
-    assert_eq!(r.label, Label::Function(Function::SessionCreate));
+    assert_eq!(r.function, Function::SessionCreate);
     assert_eq!(r.code, ERR_STORAGE_READ);
-    assert_eq!(r.read, Some(failed));
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::List,
+            code: failed.code,
+            line: failed.line.clone(),
+        }
+    );
 }

@@ -1,12 +1,15 @@
 //! The record data program's two moved doors share one outcome mapping: the shared loop's answer
 //! as the function's data-protocol bytes, or the refusal line and exit code today's record engine
 //! printed. Each door keeps its own argument and payload rules; this is the one place a loop
-//! outcome becomes a program answer.
+//! outcome becomes a program answer, and every refusal line comes from the one renderer.
 
 use std::sync::Once;
 
+use ctx_core::contract::Refusal;
 use ctx_loop::run::Outcome;
 use ctx_loop::store::Fail;
+
+use crate::refusal::{self, Form};
 
 static TRAPS: Once = Once::new();
 
@@ -27,19 +30,13 @@ pub struct Answered {
     pub warning: bool,
 }
 
-/// The loop's outcome as the function's answer or refusal; [`read_fn`] and [`read_fallback`] name
-/// the read call today's store_fail read the driver's message from.
+/// The loop's outcome as the function's answer or refusal.
 ///
 /// # Errors
 ///
 /// Returns [`Fail`] for a refusal of the core, a storage read or the turn failing, or a landing
 /// the storage refused; its stderr bytes are the caller's contract.
-pub fn result(
-    outcome: Outcome,
-    fn_name: &[u8],
-    read_fn: &[u8],
-    read_fallback: &[u8],
-) -> Result<Answered, Fail> {
+pub fn result(outcome: Outcome, fn_name: &[u8]) -> Result<Answered, Fail> {
     match outcome {
         Outcome::Answered {
             answer, landing, ..
@@ -47,29 +44,8 @@ pub fn result(
             out: answer.wire(),
             warning: landing.notice.is_some(),
         }),
-        Outcome::Refused(r) => match &r.read {
-            Some(f) => Err(store_fail(fn_name, f.code, &f.line, read_fn, read_fallback)),
-            None => Err(Fail {
-                rc: code_class(r.code.as_bytes()),
-                stderr: ctx_core::text::q_join(&[
-                    &r.label.bytes(),
-                    b": error: ",
-                    &r.reason,
-                    b" (",
-                    r.code.as_bytes(),
-                    b")\n",
-                ]),
-            }),
-        },
-        Outcome::LandingRefused { refusal, .. } => Err(Fail {
-            rc: landing_class(&refusal.reason),
-            stderr: ctx_core::text::q_join(&[
-                &refusal.label.bytes(),
-                b": error: ",
-                &refusal.reason,
-                b"\n",
-            ]),
-        }),
+        Outcome::Refused(r) => Err(refused(&r)),
+        Outcome::LandingRefused { refusal, .. } => Err(refused(&refusal)),
         Outcome::TurnFailed(f) => Err(turn_fail(fn_name, f)),
         Outcome::Unsupported(_) | Outcome::Unanswered(_) => Err(Fail::refuse(
             fn_name,
@@ -80,59 +56,21 @@ pub fn result(
     }
 }
 
-/// The exit class a code names: the storage, driver, and capability failures are 2, the rest 1.
-fn code_class(code: &[u8]) -> i32 {
-    if code.starts_with(b"ERR_STORAGE_")
-        || code.starts_with(b"ERR_DRIVER_")
-        || code.starts_with(b"ERR_CAPABILITY_")
-    {
-        2
-    } else {
-        1
-    }
-}
-
-/// The exit class of a landing refusal: the driver's own trailing code when its message carries
-/// one, else the storage write class.
-fn landing_class(msg: &[u8]) -> i32 {
-    let Some(body) = msg.strip_suffix(b")") else {
-        return 2;
-    };
-    let Some(open) = body.iter().rposition(|&c| c == b'(') else {
-        return 2;
-    };
-    if open > 0 && body[open - 1] == b' ' && body[open + 1..].starts_with(b"ERR_") {
-        code_class(&body[open + 1..])
-    } else {
-        2
-    }
-}
-
-/// Today's store_fail: the store call's own message, the driver resolver's line, or the fixed
-/// fallback, under the function's label, with the storage's own exit code.
-fn store_fail(fn_name: &[u8], rc: i32, stderr: &[u8], store_fn: &[u8], fallback: &[u8]) -> Fail {
-    let mut msg: Vec<u8> = Vec::new();
-    let prefix = ctx_core::text::q_join(&[store_fn, b": error: "]);
-    for line in stderr.split(|&c| c == b'\n') {
-        if let Some(m) = line.strip_prefix(prefix.as_slice()) {
-            msg = m.to_vec();
-            break;
-        }
-    }
-    if msg.is_empty() {
-        if let Some(first) = stderr.split(|&c| c == b'\n').next() {
-            if first.starts_with(b"driver-resolver: ") {
-                msg = first.to_vec();
-            }
-        }
-    }
-    if msg.is_empty() {
-        msg = fallback.to_vec();
-    }
+/// A refusal's line and exit class through the one renderer, in the door's function-name form.
+fn refused(r: &Refusal) -> Fail {
     Fail {
-        rc,
-        stderr: ctx_core::text::q_join(&[fn_name, b": error: ", &msg, b"\n"]),
+        rc: refusal::exit_class(r),
+        stderr: refusal::line(r, Form::Door),
     }
+}
+
+/// A refusal a door's own check makes: the same renderer, its function-name form.
+pub fn refuse(
+    function: ctx_core::contract::Function,
+    code: ctx_core::contract::Code,
+    kind: ctx_core::contract::RefusalKind,
+) -> Fail {
+    refused(&Refusal::new(function, code, kind))
 }
 
 /// Today's lock_unit: the turn's failure line under the function's label, its code kept.
@@ -141,38 +79,5 @@ fn turn_fail(fn_name: &[u8], f: Fail) -> Fail {
     Fail {
         rc: f.rc,
         stderr: ctx_core::text::q_join(&[fn_name, b": error: ", msg]),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{landing_class, store_fail};
-
-    #[test]
-    fn a_landing_refusal_reads_the_drivers_code_class() {
-        assert_eq!(landing_class(b"the key is bad (ERR_INVALID_ARGUMENT)"), 1);
-        assert_eq!(landing_class(b"held (ERR_STORAGE_LOCKED)"), 2);
-        assert_eq!(
-            landing_class(b"the storage layer batch failed (ERR_STORAGE_WRITE)"),
-            2
-        );
-        assert_eq!(landing_class(b"driver-resolver: gone"), 2);
-    }
-
-    #[test]
-    fn a_store_failure_takes_the_calls_message_under_the_function() {
-        let line = b"store.get: error: cannot read key 'u/state' (ERR_STORAGE_READ)\n";
-        let out = store_fail(
-            b"task.add",
-            2,
-            line,
-            b"store.get",
-            b"the storage layer read failed (ERR_STORAGE_READ)",
-        );
-        assert_eq!(out.rc, 2);
-        assert_eq!(
-            out.stderr,
-            b"task.add: error: cannot read key 'u/state' (ERR_STORAGE_READ)\n"
-        );
     }
 }

@@ -5,8 +5,8 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    AddressOutcome, Answer, Ask, Data, Decision, Function, GroupAnswer, HookPoint, Label, Lacked,
-    Landing, Part, Plan, ReadFailed, Refusal, TaskShape, TaskVerb, Unit, ERR_ENTITY_EXISTS,
+    AddressOutcome, Answer, Ask, Data, Decision, Function, GroupAnswer, HookPoint, Lacked, Landing,
+    Part, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, TaskShape, Unit, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_READ,
     ERR_UNIT_CLOSED,
 };
@@ -224,11 +224,14 @@ fn add_refuses_todays_cases() {
         ..base.clone()
     };
     let r = refused(Job::Add(dup).decide(&seeded()));
-    assert_eq!(r.label, Label::Function(Function::TaskAdd));
+    assert_eq!(r.function, Function::TaskAdd);
     assert_eq!(r.code, ERR_ENTITY_EXISTS);
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "task 't1' already exists in unit 'u'"
+        r.kind,
+        RefusalKind::TaskExists {
+            slug: b"t1".to_vec(),
+            unit: b"u".to_vec(),
+        }
     );
 
     let no_objective = Add {
@@ -239,22 +242,31 @@ fn add_refuses_todays_cases() {
     let r = refused(Job::Add(no_objective).decide(&seeded()));
     assert_eq!(r.code, ERR_INVALID_ARGUMENT);
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "missing payload key objective"
+        r.kind,
+        RefusalKind::MissingPayloadKey {
+            key: b"objective".to_vec(),
+        }
     );
 
     let closed = data("CLOSED", BACKLOG, JOURNAL);
     let r = refused(Job::Add(base.clone()).decide(&closed));
     assert_eq!(r.code, ERR_UNIT_CLOSED);
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "unit 'u' is CLOSED; a closed unit takes no writes"
+        r.kind,
+        RefusalKind::UnitClosed {
+            unit: b"u".to_vec(),
+        }
     );
 
     let absent = absent_unit(&[Part::backlog()]);
     let r = refused(Job::Add(base.clone()).decide(&absent));
     assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
-    assert_eq!(String::from_utf8_lossy(&r.reason), "unit 'u' not found");
+    assert_eq!(
+        r.kind,
+        RefusalKind::UnitNotFound {
+            unit: b"u".to_vec(),
+        }
+    );
 
     let empty = Add {
         caller: Caller::default(),
@@ -262,7 +274,7 @@ fn add_refuses_todays_cases() {
         ..base.clone()
     };
     let r = refused(Job::Add(empty).decide(&seeded()));
-    assert_eq!(String::from_utf8_lossy(&r.reason), "missing the unit");
+    assert_eq!(r.kind, RefusalKind::MissingUnit);
 
     let with_ref = Add {
         caller: Caller::default(),
@@ -281,10 +293,12 @@ fn add_refuses_todays_cases() {
         },
     ]);
     let r = refused(Job::Add(with_ref).decide(&missing));
-    assert_eq!(r.label, Label::Verb(TaskVerb::Add));
+    assert_eq!(r.function, Function::TaskAdd);
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "ref 'file#nope': target not found"
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"file#nope".to_vec(),
+        }
     );
 }
 
@@ -306,7 +320,12 @@ fn add_reads_a_listed_payload_list_at_todays_point_of_the_checks() {
     // the unit's own checks run first, so a malformed count never hides them
     let absent = absent_unit(&[Part::backlog()]);
     let r = refused(Job::Add(listed(b"x", Vec::new())).decide(&absent));
-    assert_eq!(String::from_utf8_lossy(&r.reason), "unit 'u' not found");
+    assert_eq!(
+        r.kind,
+        RefusalKind::UnitNotFound {
+            unit: b"u".to_vec(),
+        }
+    );
     let no_objective = Add {
         caller: Caller::default(),
         objective: None,
@@ -314,21 +333,28 @@ fn add_reads_a_listed_payload_list_at_todays_point_of_the_checks() {
     };
     let r = refused(Job::Add(no_objective).decide(&seeded()));
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "missing payload key objective"
+        r.kind,
+        RefusalKind::MissingPayloadKey {
+            key: b"objective".to_vec(),
+        }
     );
-    // the list is read after the field checks, at today's point, under the function's label
+    // the list is read after the field checks, at today's point, under the function's name
     let r = refused(Job::Add(listed(b"x", Vec::new())).decide(&seeded()));
-    assert_eq!(r.label, Label::Function(Function::TaskAdd));
+    assert_eq!(r.function, Function::TaskAdd);
     assert_eq!(r.code, ERR_INVALID_ARGUMENT);
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "malformed list count refs.count"
+        r.kind,
+        RefusalKind::MalformedListCount {
+            key: b"refs".to_vec(),
+        }
     );
     let r = refused(Job::Add(listed(b"2", vec![b"file#./README.md".to_vec()])).decide(&seeded()));
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "the list refs lacks element 2"
+        r.kind,
+        RefusalKind::ListLacksElement {
+            key: b"refs".to_vec(),
+            element: 2,
+        }
     );
     // a well-formed list is the task's refs, and an absent count is no list at all
     let p = planned(Job::Add(listed(b"1", vec![b"file#./README.md".to_vec()])).decide(&seeded()));
@@ -378,8 +404,11 @@ fn update_refuses_a_task_it_does_not_hold() {
     let r = refused(Job::Update(job).decide(&seeded()));
     assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "task 't9' not found in unit 'u'"
+        r.kind,
+        RefusalKind::TaskNotFound {
+            slug: b"t9".to_vec(),
+            unit: b"u".to_vec(),
+        }
     );
 }
 
@@ -413,8 +442,13 @@ fn start_refuses_any_other_status() {
     let r = refused(Job::Start(job).decide(&seeded()));
     assert_eq!(r.code, ERR_INVALID_TRANSITION);
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "task 't2' is IN_PROGRESS; task.start moves only from TODO"
+        r.kind,
+        RefusalKind::Transition {
+            slug: b"t2".to_vec(),
+            status: b"IN_PROGRESS".to_vec(),
+            allowed: vec![b"TODO".to_vec()],
+            verb: b"task.start".to_vec(),
+        }
     );
 }
 
@@ -439,8 +473,13 @@ fn reopen_moves_in_progress_or_done_and_refuses_todo() {
     };
     let r = refused(Job::Reopen(todo).decide(&seeded()));
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "task 't1' is TODO; task.reopen moves only from IN_PROGRESS or DONE"
+        r.kind,
+        RefusalKind::Transition {
+            slug: b"t1".to_vec(),
+            status: b"TODO".to_vec(),
+            allowed: vec![b"IN_PROGRESS".to_vec(), b"DONE".to_vec()],
+            verb: b"task.reopen".to_vec(),
+        }
     );
 }
 
@@ -507,7 +546,7 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
         date: Some(b"10-12-2026".to_vec()),
     };
     let r = refused(Job::Complete(bad_date).decide(&seeded()));
-    assert_eq!(String::from_utf8_lossy(&r.reason), "date takes YYYY-MM-DD");
+    assert_eq!(r.kind, RefusalKind::DateMalformed);
 
     let no_evidence = Complete {
         caller: Caller::default(),
@@ -518,8 +557,10 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
     };
     let r = refused(Job::Complete(no_evidence).decide(&seeded()));
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "missing payload key evidence"
+        r.kind,
+        RefusalKind::MissingPayloadKey {
+            key: b"evidence".to_vec(),
+        }
     );
 
     let done = Complete {
@@ -531,8 +572,13 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
     };
     let r = refused(Job::Complete(done).decide(&seeded()));
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "task 't3' is DONE; task.complete moves only from TODO or IN_PROGRESS"
+        r.kind,
+        RefusalKind::Transition {
+            slug: b"t3".to_vec(),
+            status: b"DONE".to_vec(),
+            allowed: vec![b"TODO".to_vec(), b"IN_PROGRESS".to_vec()],
+            verb: b"task.complete".to_vec(),
+        }
     );
 }
 
@@ -573,8 +619,10 @@ fn drop_refuses_an_in_progress_task_with_todays_line() {
     let r = refused(Job::Drop(job).decide(&seeded()));
     assert_eq!(r.code, ERR_INVALID_TRANSITION);
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "task 't2' is IN_PROGRESS; task.drop moves only from TODO or DONE; reopen an IN_PROGRESS task before dropping it"
+        r.kind,
+        RefusalKind::DropInProgress {
+            slug: b"t2".to_vec(),
+        }
     );
 }
 
@@ -603,8 +651,10 @@ fn list_filters_and_answers_items() {
     };
     let r = refused(Job::List(bogus).decide(&seeded()));
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "task.list takes TODO, IN_PROGRESS, DONE, or all: 'in_progress'"
+        r.kind,
+        RefusalKind::ListStatus {
+            status: b"in_progress".to_vec(),
+        }
     );
 }
 
@@ -625,8 +675,10 @@ fn show_answers_the_task_whole_and_refuses_a_bad_slug() {
     };
     let r = refused(Job::Show(bad).decide(&seeded()));
     assert_eq!(
-        String::from_utf8_lossy(&r.reason),
-        "malformed task slug 'bad slug'"
+        r.kind,
+        RefusalKind::MalformedSlug {
+            slug: b"bad slug".to_vec(),
+        }
     );
 }
 
@@ -671,9 +723,9 @@ fn an_answer_that_did_not_land_whole_is_none() {
     let not_at_all = Landing {
         writes: ctx_core::contract::Landed::NotAtAll {
             refusal: Refusal::new(
-                Label::Function(Function::TaskList),
+                Function::TaskList,
                 ERR_INVALID_ARGUMENT,
-                b"x",
+                RefusalKind::DateMalformed,
             ),
         },
         upkeep: None,
@@ -778,7 +830,12 @@ fn a_failed_read_is_a_refusal_carrying_the_storage_exit_code_and_line() {
     ]);
     let r = refused(show().decide(&state_absent));
     assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
-    assert_eq!(String::from_utf8_lossy(&r.reason), "unit 'u' not found");
+    assert_eq!(
+        r.kind,
+        RefusalKind::UnitNotFound {
+            unit: b"u".to_vec(),
+        }
+    );
 
     // the state present and the part's own read failed: the core's refusal is the read's, its
     // exit code and line as values
@@ -801,7 +858,14 @@ fn a_failed_read_is_a_refusal_carrying_the_storage_exit_code_and_line() {
         },
     ]);
     let r = refused(show().decide(&part_failed));
-    assert_eq!(r.label, Label::Function(Function::TaskGet));
+    assert_eq!(r.function, Function::TaskGet);
     assert_eq!(r.code, ERR_STORAGE_READ);
-    assert_eq!(r.read, Some(failed));
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: failed.code,
+            line: failed.line.clone(),
+        }
+    );
 }

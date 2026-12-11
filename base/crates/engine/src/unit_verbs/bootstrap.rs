@@ -6,10 +6,11 @@
 
 use std::io::Write;
 
-use ctx_core::contract::{Refusal, ERR_ENTITY_EXISTS};
+use ctx_core::contract::ERR_ENTITY_EXISTS;
 use ctx_core::job::{Attention, Bootstrap, Caller, Job, Repos};
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
+use ctx_record::refusal::{self, Form};
 use ctx_record::text::trimb as trim;
 use ctx_record::views::Inputs as ViewInputs;
 
@@ -90,24 +91,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 line(&cat(&[b"ERROR: already exists: unit ", slug]));
                 return 1;
             }
-            // a failed read ends with the storage's own code and today's store_fail line
-            if let Some(f) = &r.read {
-                let (rc, err) = store_fail(
-                    b"session.create",
-                    f.code,
-                    &f.line,
-                    b"store.list",
-                    b"the storage layer list failed (ERR_STORAGE_READ)",
-                );
-                let _ = std::io::stderr().write_all(&err);
-                return rc;
-            }
-            let _ = std::io::stderr().write_all(&refusal_line(&r));
-            code_class(r.code.as_bytes())
+            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            refusal::exit_class(&r)
         }
         Outcome::LandingRefused { refusal, .. } => {
-            let _ = std::io::stderr().write_all(&landing_line(&refusal));
-            landing_class(&refusal)
+            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            refusal::exit_class(&refusal)
         }
         Outcome::TurnFailed(f) => {
             let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
@@ -171,81 +160,4 @@ fn field_utf8(key: &[u8]) -> i32 {
         b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
     ]));
     1
-}
-
-/// A refusal's one line: `<label>: error: <reason> (<code>)`.
-fn refusal_line(r: &Refusal) -> Vec<u8> {
-    cat(&[
-        &r.label.bytes(),
-        b": error: ",
-        &r.reason,
-        b" (",
-        r.code.as_bytes(),
-        b")\n",
-    ])
-}
-
-/// A landing refusal's one line, today's store_fail shape: the driver's message body exactly as
-/// it printed it, its own trailing code included, under the verb's function label.
-fn landing_line(r: &Refusal) -> Vec<u8> {
-    cat(&[&r.label.bytes(), b": error: ", &r.reason, b"\n"])
-}
-
-/// The exit class of a landing refusal: the driver's own trailing code when its message carries
-/// one, else the storage write class.
-fn landing_class(r: &Refusal) -> i32 {
-    trailing_code(&r.reason).map_or_else(|| code_class(r.code.as_bytes()), code_class)
-}
-
-/// The `(ERR_...)` code a driver's message ends with.
-fn trailing_code(msg: &[u8]) -> Option<&[u8]> {
-    let body = msg.strip_suffix(b")")?;
-    let open = body.iter().rposition(|&c| c == b'(')?;
-    if open > 0 && body[open - 1] == b' ' && body[open + 1..].starts_with(b"ERR_") {
-        Some(&body[open + 1..])
-    } else {
-        None
-    }
-}
-
-/// The exit class a code names: the storage, driver, and capability failures are 2, the rest 1.
-fn code_class(code: &[u8]) -> i32 {
-    if code.starts_with(b"ERR_STORAGE_")
-        || code.starts_with(b"ERR_DRIVER_")
-        || code.starts_with(b"ERR_CAPABILITY_")
-    {
-        2
-    } else {
-        1
-    }
-}
-
-/// Today's store_fail: the store call's own message, the driver resolver's line, or the fixed
-/// fallback, under the function's label, with the storage's own exit code.
-fn store_fail(
-    label: &[u8],
-    rc: i32,
-    stderr: &[u8],
-    store_fn: &[u8],
-    fallback: &[u8],
-) -> (i32, Vec<u8>) {
-    let mut msg: Vec<u8> = Vec::new();
-    let prefix = cat(&[store_fn, b": error: "]);
-    for line in stderr.split(|&c| c == b'\n') {
-        if let Some(m) = line.strip_prefix(prefix.as_slice()) {
-            msg = m.to_vec();
-            break;
-        }
-    }
-    if msg.is_empty() {
-        if let Some(first) = stderr.split(|&c| c == b'\n').next() {
-            if first.starts_with(b"driver-resolver: ") {
-                msg = first.to_vec();
-            }
-        }
-    }
-    if msg.is_empty() {
-        msg = fallback.to_vec();
-    }
-    (rc, cat(&[label, b": error: ", &msg, b"\n"]))
 }

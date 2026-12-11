@@ -4,7 +4,7 @@
 //! as the verb's function refusal.
 
 use ctx_core::contract::{
-    Function, Label, Landed, Plan, Refusal, Unit, Write, ERR_CAPABILITY_UNSUPPORTED,
+    Function, Landed, Plan, Refusal, RefusalKind, Unit, Write, ERR_CAPABILITY_UNSUPPORTED,
     ERR_STORAGE_WRITE,
 };
 use ctx_core::text::{b64, escape, q_join};
@@ -46,30 +46,18 @@ pub fn encode(writes: &[&Write]) -> Result<Vec<u8>, Unsupported> {
     Ok(batch)
 }
 
-/// The storage's refusal as the verb's function refusal: the driver's line exactly as today's
-/// `store_fail` printed it, its own trailing code included, under the verb's function label; the
-/// refusal's own code stays the storage write class, and the app settles the exit class from the
-/// driver's code in the message.
+/// The storage's refusal as the verb's function refusal: the driver's whole line, byte for byte,
+/// travels as a value and the renderer makes today's body from it; the refusal's own code stays
+/// the storage write class, and the renderer settles the exit class from the driver's code in the
+/// line.
 fn refusal(f: Function, fail: &Fail) -> Refusal {
-    let prefix = b"store.batch: error: ";
-    let mut msg: Vec<u8> = Vec::new();
-    for line in fail.stderr.split(|&c| c == b'\n') {
-        if let Some(m) = line.strip_prefix(prefix.as_slice()) {
-            msg = m.to_vec();
-            break;
-        }
-    }
-    if msg.is_empty() {
-        if let Some(first) = fail.stderr.split(|&c| c == b'\n').next() {
-            if first.starts_with(b"driver-resolver: ") {
-                msg = first.to_vec();
-            }
-        }
-    }
-    if msg.is_empty() {
-        msg = b"the storage layer batch failed (ERR_STORAGE_WRITE)".to_vec();
-    }
-    Refusal::new(Label::Function(f), ERR_STORAGE_WRITE, &msg)
+    Refusal::new(
+        f,
+        ERR_STORAGE_WRITE,
+        RefusalKind::LandingFailed {
+            line: fail.stderr.clone(),
+        },
+    )
 }
 
 /// The guard: every write's key must lie under a unit whose turn the job named, or the loop
@@ -84,13 +72,11 @@ fn guard(plan: &Plan, set: &[Unit], function: Function) -> Option<Refusal> {
         let unit = key.first_segment();
         if !set.iter().any(|u| u.as_bytes() == unit) {
             return Some(Refusal::new(
-                Label::Function(function),
+                function,
                 ERR_CAPABILITY_UNSUPPORTED,
-                &q_join(&[
-                    b"the plan writes '",
-                    key.as_bytes(),
-                    b"' outside the units whose turn the job named",
-                ]),
+                RefusalKind::OutOfTurn {
+                    key: key.as_bytes().to_vec(),
+                },
             ));
         }
     }

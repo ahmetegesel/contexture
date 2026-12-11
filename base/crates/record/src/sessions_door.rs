@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use ctx_core::contract::{Function, RefusalKind, ERR_INVALID_ARGUMENT};
 use ctx_core::job::{Attention, Bootstrap, Caller, Job, Listed, Repos};
 use ctx_core::text::q_join;
 use ctx_loop::run::Loop;
@@ -29,19 +30,19 @@ pub fn create_call(
 ) -> Result<Answered, Fail> {
     // today's dispatch: session.create takes no argument after the unit, which it needs
     if let Some(a) = args.first() {
-        return Err(Fail::refuse(
-            b"session.create",
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            &q_join(&[b"unexpected argument '", a, b"'"]),
+        return Err(door::refuse(
+            Function::SessionCreate,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: a.clone(),
+            },
         ));
     }
     if unit.is_empty() {
-        return Err(Fail::refuse(
-            b"session.create",
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            b"missing the unit",
+        return Err(door::refuse(
+            Function::SessionCreate,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingUnit,
         ));
     }
     let job = Job::Bootstrap(Bootstrap {
@@ -53,12 +54,7 @@ pub fn create_call(
     });
     door::arm();
     let outcome = Loop::door(store, std::process::id()).run(&job);
-    door::result(
-        outcome,
-        b"session.create",
-        b"store.list",
-        b"the storage layer list failed (ERR_STORAGE_READ)",
-    )
+    door::result(outcome, b"session.create")
 }
 
 /// Today's payload repos list left for the core to read at its point: the `repos.count` line and

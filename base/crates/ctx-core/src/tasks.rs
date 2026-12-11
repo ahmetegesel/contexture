@@ -4,15 +4,16 @@
 //! file, the clock, the environment or a stream, and nothing starts a program.
 
 use crate::contract::{
-    ref_shape_ok, Answer, Data, Decision, Entry, Fetched, Function, GroupAnswer, HookPoint,
-    HookTell, Label, Lacked, Landing, Part, Plan, Refusal, Task, TaskShape, Unit, Write,
-    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
+    ref_shape_ok, Answer, Data, Decision, Entry, Fetched, Field, Function, GroupAnswer, HookPoint,
+    HookTell, Lacked, Landing, Part, Plan, ReadCall, Refusal, RefusalKind, Task, TaskShape, Unit,
+    Write, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
     ERR_STORAGE_CORRUPT, ERR_UNIT_CLOSED,
 };
 use crate::contract::{AddressOutcome, Key, Ref};
+use crate::entry_text;
 use crate::job::{Add, Complete, Drop, List, Move, Refs, Show, Update};
 use crate::model::{is_date, item_text, next_kind, Art, BlockKind, Item, Kind, State};
-use crate::text::{escape, nb, q_join, split_text, Line};
+use crate::text::{nb, q_join, split_text, Line};
 
 // ---------------------------------------------------------------- the fetched round
 
@@ -47,7 +48,7 @@ fn parse(data: &Data, unit: &Unit, p: &Part, block: Option<BlockKind>) -> Art {
 /// fails, the state alone and then each part alone, so the storage calls stay today's and a
 /// missing state still answers before an unreadable part. A read that fails is a refusal of the
 /// core's own kind carrying the storage's exit code and line as values, never an absent key.
-fn lacks(data: &Data, unit: &Unit, parts: &[Part], label: Label) -> Result<(), Decision> {
+fn lacks(data: &Data, unit: &Unit, parts: &[Part], function: Function) -> Result<(), Decision> {
     let keys = keys_of(unit, parts);
     match data.group(&keys) {
         None => return Err(Decision::Lacked(Lacked::Group { keys })),
@@ -58,7 +59,11 @@ fn lacks(data: &Data, unit: &Unit, parts: &[Part], label: Label) -> Result<(), D
     match data.group(&state) {
         None => return Err(Decision::Lacked(Lacked::Group { keys: state })),
         Some(GroupAnswer::Failed(f)) => {
-            return Err(Decision::Refused(Refusal::unreadable(label, f.clone())))
+            return Err(Decision::Refused(Refusal::unreadable(
+                function,
+                ReadCall::Get,
+                f.clone(),
+            )))
         }
         Some(GroupAnswer::Keys(vals)) => {
             // the state is absent: the unit is not found, and its parts are never read
@@ -72,7 +77,11 @@ fn lacks(data: &Data, unit: &Unit, parts: &[Part], label: Label) -> Result<(), D
         match data.group(&one) {
             None => return Err(Decision::Lacked(Lacked::Group { keys: one })),
             Some(GroupAnswer::Failed(f)) => {
-                return Err(Decision::Refused(Refusal::unreadable(label, f.clone())))
+                return Err(Decision::Refused(Refusal::unreadable(
+                    function,
+                    ReadCall::Get,
+                    f.clone(),
+                )))
             }
             Some(GroupAnswer::Keys(_)) => {}
         }
@@ -80,8 +89,8 @@ fn lacks(data: &Data, unit: &Unit, parts: &[Part], label: Label) -> Result<(), D
     Ok(())
 }
 
-fn fetch(data: &Data, unit: &Unit, parts: &[Part], label: Label) -> Result<Arts, Decision> {
-    lacks(data, unit, parts, label)?;
+fn fetch(data: &Data, unit: &Unit, parts: &[Part], function: Function) -> Result<Arts, Decision> {
+    lacks(data, unit, parts, function)?;
     Ok(Arts {
         state: parse(data, unit, &Part::state(), None),
         backlog: parse(data, unit, &Part::backlog(), Some(BlockKind::Backlog)),
@@ -91,110 +100,110 @@ fn fetch(data: &Data, unit: &Unit, parts: &[Part], label: Label) -> Result<Arts,
 
 // ---------------------------------------------------------------- the checks
 
-pub(crate) fn unit_of(raw: &[u8], label: Label) -> Result<Unit, Decision> {
+pub(crate) fn unit_of(raw: &[u8], function: Function) -> Result<Unit, Decision> {
     Unit::new(raw).map_err(|_| {
         Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            &q_join(&[b"malformed unit '", raw, b"'"]),
+            RefusalKind::MalformedUnit { unit: raw.to_vec() },
         ))
     })
 }
 
-pub(crate) fn present_unit(raw: &[u8], label: Label) -> Result<(), Decision> {
+pub(crate) fn present_unit(raw: &[u8], function: Function) -> Result<(), Decision> {
     if raw.is_empty() {
         return Err(Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            b"missing the unit",
+            RefusalKind::MissingUnit,
         )));
     }
     Ok(())
 }
 
-fn present_slug(raw: &[u8], label: Label) -> Result<(), Decision> {
+fn present_slug(raw: &[u8], function: Function) -> Result<(), Decision> {
     if raw.is_empty() {
         return Err(Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            b"missing the task slug",
+            RefusalKind::MissingTaskSlug,
         )));
     }
     Ok(())
 }
 
-fn known(state: &Art, unit: &Unit, label: Label) -> Result<(), Decision> {
+fn known(state: &Art, unit: &Unit, function: Function) -> Result<(), Decision> {
     if state.present {
         return Ok(());
     }
     Err(Decision::Refused(Refusal::new(
-        label,
+        function,
         ERR_ENTITY_NOT_FOUND,
-        &q_join(&[b"unit '", unit.as_bytes(), b"' not found"]),
+        RefusalKind::UnitNotFound {
+            unit: unit.as_bytes().to_vec(),
+        },
     )))
 }
 
-fn open(state: &Art, unit: &Unit, label: Label) -> Result<(), Decision> {
+fn open(state: &Art, unit: &Unit, function: Function) -> Result<(), Decision> {
     if State::from_art(state).status == b"CLOSED" {
         return Err(Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_UNIT_CLOSED,
-            &q_join(&[
-                b"unit '",
-                unit.as_bytes(),
-                b"' is CLOSED; a closed unit takes no writes",
-            ]),
+            RefusalKind::UnitClosed {
+                unit: unit.as_bytes().to_vec(),
+            },
         )));
     }
     Ok(())
 }
 
-pub(crate) fn oneline(label: Label, name: &[u8], v: &[u8]) -> Result<(), Decision> {
+pub(crate) fn oneline(function: Function, field: Field, v: &[u8]) -> Result<(), Decision> {
     if v.contains(&b'\n') {
         return Err(Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            &q_join(&[name, b" takes one line"]),
+            RefusalKind::TakesOneLine { field },
         )));
     }
     if v.contains(&b'\r') {
         return Err(Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            &q_join(&[name, b" holds a carriage return"]),
+            RefusalKind::HoldsCarriageReturn { field },
         )));
     }
     Ok(())
 }
 
-fn nocr(label: Label, name: &[u8], v: Option<&[u8]>) -> Result<(), Decision> {
+fn nocr(function: Function, field: Field, v: Option<&[u8]>) -> Result<(), Decision> {
     if v.is_some_and(|v| v.contains(&b'\r')) {
         return Err(Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            &q_join(&[name, b" holds a carriage return"]),
+            RefusalKind::HoldsCarriageReturn { field },
         )));
     }
     Ok(())
 }
 
 pub(crate) fn need<'a>(
-    label: Label,
+    function: Function,
     key: &[u8],
     v: Option<&'a Vec<u8>>,
 ) -> Result<&'a [u8], Decision> {
     v.map(|v| v.as_slice()).ok_or_else(|| {
         Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            &q_join(&[b"missing payload key ", key]),
+            RefusalKind::MissingPayloadKey { key: key.to_vec() },
         ))
     })
 }
 
 /// The record's ref shape check: the retired short owners refused by name, then the full
 /// address shape. The app's own shape and suggestion check runs before the call, as today.
-fn refs_check(label: Label, refs: &[Vec<u8>]) -> Result<(), Decision> {
+fn refs_check(function: Function, refs: &[Vec<u8>]) -> Result<(), Decision> {
     const SHORT: &[&[u8]] = &[
         b"journal#",
         b"knowledge#",
@@ -210,24 +219,20 @@ fn refs_check(label: Label, refs: &[Vec<u8>]) -> Result<(), Decision> {
     for r in refs {
         if SHORT.iter().any(|p| r.starts_with(p)) {
             return Err(Decision::Refused(Refusal::new(
-                label,
+                function,
                 ERR_INVALID_ARGUMENT,
-                &q_join(&[
-                    b"malformed ref '",
-                    &escape(r),
-                    b"': a reference is a full address <owner>#<path>",
-                ]),
+                RefusalKind::RefShortForm {
+                    reference: r.clone(),
+                },
             )));
         }
         if !ref_shape_ok(r) {
             return Err(Decision::Refused(Refusal::new(
-                label,
+                function,
                 ERR_INVALID_ARGUMENT,
-                &q_join(&[
-                    b"malformed ref '",
-                    &escape(r),
-                    b"': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes",
-                ]),
+                RefusalKind::RefBrokenShape {
+                    reference: r.clone(),
+                },
             )));
         }
     }
@@ -257,16 +262,16 @@ fn refs_peek(refs: &Refs) -> Vec<Vec<u8>> {
 }
 
 /// The references read where today's record read them, so a malformed payload list refuses at
-/// today's point of the checks, under the label's function.
-fn refs_read(label: Label, key: &[u8], refs: &Refs) -> Result<Vec<Vec<u8>>, Decision> {
+/// today's point of the checks, under the job's function.
+fn refs_read(function: Function, key: &[u8], refs: &Refs) -> Result<Vec<Vec<u8>>, Decision> {
     match refs {
         Refs::Handed(v) => Ok(v.clone()),
         Refs::Listed(l) => {
             if l.count.is_empty() || !l.count.iter().all(u8::is_ascii_digit) {
                 return Err(Decision::Refused(Refusal::new(
-                    label,
+                    function,
                     ERR_INVALID_ARGUMENT,
-                    &q_join(&[b"malformed list count ", key, b".count"]),
+                    RefusalKind::MalformedListCount { key: key.to_vec() },
                 )));
             }
             let n: usize = String::from_utf8_lossy(&l.count).parse().unwrap_or(0);
@@ -276,14 +281,12 @@ fn refs_read(label: Label, key: &[u8], refs: &Refs) -> Result<Vec<Vec<u8>>, Deci
                     Some(x) => v.push(x.clone()),
                     None => {
                         return Err(Decision::Refused(Refusal::new(
-                            label,
+                            function,
                             ERR_INVALID_ARGUMENT,
-                            &q_join(&[
-                                b"the list ",
-                                key,
-                                b" lacks element ",
-                                i.to_string().as_bytes(),
-                            ]),
+                            RefusalKind::ListLacksElement {
+                                key: key.to_vec(),
+                                element: i,
+                            },
                         )))
                     }
                 }
@@ -304,34 +307,30 @@ fn address_lack(data: &Data, refs: &[Vec<u8>]) -> Option<Decision> {
     None
 }
 
-fn addresses_seen(data: &Data, label: Label, refs: &[Vec<u8>]) -> Result<(), Decision> {
+fn addresses_seen(data: &Data, function: Function, refs: &[Vec<u8>]) -> Result<(), Decision> {
     for r in askable(refs) {
         let owner = r.owner();
-        let reason = match data.address(&r) {
+        let kind = match data.address(&r) {
             Some(AddressOutcome::Seen) => continue,
-            Some(AddressOutcome::Missing) => {
-                q_join(&[b"ref '", r.as_bytes(), b"': target not found"])
-            }
-            Some(AddressOutcome::NoSuchOwner) => q_join(&[
-                b"ref '",
-                r.as_bytes(),
-                b"': owner '",
-                owner,
-                b"' is not installed",
-            ]),
-            Some(AddressOutcome::NoGetVerb) => q_join(&[
-                b"ref '",
-                r.as_bytes(),
-                b"': owner '",
-                owner,
-                b"' has no get verb",
-            ]),
-            None => q_join(&[b"ref '", r.as_bytes(), b"': target not found"]),
+            Some(AddressOutcome::Missing) => RefusalKind::RefTargetMissing {
+                reference: r.as_bytes().to_vec(),
+            },
+            Some(AddressOutcome::NoSuchOwner) => RefusalKind::RefOwnerNotInstalled {
+                reference: r.as_bytes().to_vec(),
+                owner: owner.to_vec(),
+            },
+            Some(AddressOutcome::NoGetVerb) => RefusalKind::RefOwnerNoGetVerb {
+                reference: r.as_bytes().to_vec(),
+                owner: owner.to_vec(),
+            },
+            None => RefusalKind::RefTargetMissing {
+                reference: r.as_bytes().to_vec(),
+            },
         };
         return Err(Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_ENTITY_NOT_FOUND,
-            &reason,
+            kind,
         )));
     }
     Ok(())
@@ -413,7 +412,7 @@ fn gen_slug(art: &Art, base: &[u8]) -> Vec<u8> {
     s
 }
 
-fn want_anchor(state: &Art, label: Label) -> Result<(), Decision> {
+fn want_anchor(state: &Art, function: Function) -> Result<(), Decision> {
     let st = State::from_art(state);
     let ok = st.anchor.first() == Some(&b'A')
         && st.anchor.len() > 1
@@ -421,13 +420,11 @@ fn want_anchor(state: &Art, label: Label) -> Result<(), Decision> {
         && st.has_anchor_line;
     if !ok {
         return Err(Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_STORAGE_CORRUPT,
-            &q_join(&[
-                b"the state's current_anchor '",
-                &st.anchor,
-                b"' is not A<N>",
-            ]),
+            RefusalKind::AnchorMalformed {
+                anchor: st.anchor.clone(),
+            },
         )));
     }
     Ok(())
@@ -437,11 +434,11 @@ fn want_anchor(state: &Art, label: Label) -> Result<(), Decision> {
 fn receipt(
     journal: &mut Art,
     state: &Art,
-    label: Label,
+    function: Function,
     what: &[u8],
     base: &[u8],
 ) -> Result<usize, Decision> {
-    want_anchor(state, label)?;
+    want_anchor(state, function)?;
     let anchor = State::from_art(state).anchor;
     let slug = gen_slug(journal, base);
     let it = Item {
@@ -510,81 +507,77 @@ fn fetched_task(data: &Data, unit: &Unit, slug: &[u8]) -> Option<Task> {
 // ---------------------------------------------------------------- add
 
 pub fn decide_add(job: &Add, data: &Data) -> Decision {
-    let label = Label::Function(Function::TaskAdd);
-    if let Err(d) = present_unit(&job.unit, label) {
+    let function = Function::TaskAdd;
+    if let Err(d) = present_unit(&job.unit, function) {
         return d;
     }
-    if let Err(d) = present_slug(&job.slug, label) {
+    if let Err(d) = present_slug(&job.slug, function) {
         return d;
     }
-    let unit = match unit_of(&job.unit, label) {
+    let unit = match unit_of(&job.unit, function) {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog()], label) {
+    let arts = match fetch(data, &unit, &[Part::backlog()], function) {
         Ok(a) => a,
         Err(d) => return d,
     };
-    let verb = Label::Verb(crate::contract::TaskVerb::Add);
     let peek = job.refs.as_ref().map(refs_peek).unwrap_or_default();
     if let Some(d) = address_lack(data, &peek) {
         return d;
     }
-    if let Err(d) = addresses_seen(data, verb, &peek) {
+    if let Err(d) = addresses_seen(data, function, &peek) {
         return d;
     }
-    if let Err(d) = known(&arts.state, &unit, label) {
+    if let Err(d) = known(&arts.state, &unit, function) {
         return d;
     }
-    if let Err(d) = open(&arts.state, &unit, label) {
+    if let Err(d) = open(&arts.state, &unit, function) {
         return d;
     }
     let mut backlog = arts.backlog;
     if backlog.find_task(&job.slug).is_ok() {
         return Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_ENTITY_EXISTS,
-            &q_join(&[
-                b"task '",
-                &job.slug,
-                b"' already exists in unit '",
-                unit.as_bytes(),
-                b"'",
-            ]),
+            RefusalKind::TaskExists {
+                slug: job.slug.clone(),
+                unit: unit.as_bytes().to_vec(),
+            },
         ));
     }
-    let objective = match need(label, b"objective", job.objective.as_ref()) {
+    let objective = match need(function, b"objective", job.objective.as_ref()) {
         Ok(v) => v.to_vec(),
         Err(d) => return d,
     };
-    if let Err(d) = oneline(label, b"objective", &objective) {
+    if let Err(d) = oneline(function, Field::Objective, &objective) {
         return d;
     }
     let description = job.description.clone().map(|v| nb(&v));
     let criteria = job.criteria.clone().map(|v| nb(&v));
     let details = job.details.clone().map(|v| nb(&v));
-    for (name, v) in [
-        (b"desc".as_slice(), description.as_deref()),
-        (b"criteria", criteria.as_deref()),
-        (b"details", details.as_deref()),
+    for (field, v) in [
+        (Field::Desc, description.as_deref()),
+        (Field::Criteria, criteria.as_deref()),
+        (Field::Details, details.as_deref()),
     ] {
-        if let Err(d) = nocr(label, name, v) {
+        if let Err(d) = nocr(function, field, v) {
             return d;
         }
     }
     let refs = match job.refs.as_ref() {
         None => Vec::new(),
-        Some(r) => match refs_read(label, b"refs", r) {
+        Some(r) => match refs_read(function, b"refs", r) {
             Ok(v) => v,
             Err(d) => return d,
         },
     };
     for r in &refs {
-        if let Err(d) = oneline(label, b"refs element", r) {
+        if let Err(d) = oneline(function, Field::RefsElement, r) {
             return d;
         }
     }
-    if let Err(d) = refs_check(label, &refs) {
+    if let Err(d) = refs_check(function, &refs) {
         return d;
     }
     let it = Item {
@@ -623,74 +616,71 @@ pub fn answer_add(job: &Add, _data: &Data, plan: &Plan, landing: &Landing) -> Op
 // ---------------------------------------------------------------- update
 
 pub fn decide_update(job: &Update, data: &Data) -> Decision {
-    let label = Label::Function(Function::TaskUpdate);
-    if let Err(d) = present_unit(&job.unit, label) {
+    let function = Function::TaskUpdate;
+    if let Err(d) = present_unit(&job.unit, function) {
         return d;
     }
-    if let Err(d) = present_slug(&job.slug, label) {
+    if let Err(d) = present_slug(&job.slug, function) {
         return d;
     }
-    let unit = match unit_of(&job.unit, label) {
+    let unit = match unit_of(&job.unit, function) {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog()], label) {
+    let arts = match fetch(data, &unit, &[Part::backlog()], function) {
         Ok(a) => a,
         Err(d) => return d,
     };
     if job.refs.is_some() {
-        let verb = Label::Verb(crate::contract::TaskVerb::Update);
         let peek = job.refs.as_ref().map(refs_peek).unwrap_or_default();
         if let Some(d) = address_lack(data, &peek) {
             return d;
         }
-        if let Err(d) = addresses_seen(data, verb, &peek) {
+        if let Err(d) = addresses_seen(data, function, &peek) {
             return d;
         }
     }
-    if let Err(d) = known(&arts.state, &unit, label) {
+    if let Err(d) = known(&arts.state, &unit, function) {
         return d;
     }
-    if let Err(d) = open(&arts.state, &unit, label) {
+    if let Err(d) = open(&arts.state, &unit, function) {
         return d;
     }
     let mut backlog = arts.backlog;
     let i = match backlog.find_task(&job.slug) {
         Ok(i) => i,
-        Err(_) => {
-            return Decision::Refused(Refusal::missing(label, b"task", &job.slug, unit.as_bytes()))
-        }
+        Err(_) => return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
     };
     if let Some(ob) = &job.objective {
-        if let Err(d) = oneline(label, b"objective", ob) {
+        if let Err(d) = oneline(function, Field::Objective, ob) {
             return d;
         }
     }
     let refs: Option<Vec<Vec<u8>>> = match job.refs.as_ref() {
         None => None,
-        Some(r) => match refs_read(label, b"refs", r) {
+        Some(r) => match refs_read(function, b"refs", r) {
             Ok(v) => Some(v),
             Err(d) => return d,
         },
     };
     if let Some(rs) = &refs {
         for r in rs {
-            if let Err(d) = oneline(label, b"refs element", r) {
+            if let Err(d) = oneline(function, Field::RefsElement, r) {
                 return d;
             }
         }
     }
-    for (name, v) in [
-        (b"desc".as_slice(), job.description.as_deref()),
-        (b"criteria", job.criteria.as_deref()),
-        (b"details", job.details.as_deref()),
+    for (field, v) in [
+        (Field::Desc, job.description.as_deref()),
+        (Field::Criteria, job.criteria.as_deref()),
+        (Field::Details, job.details.as_deref()),
     ] {
-        if let Err(d) = nocr(label, name, v) {
+        if let Err(d) = nocr(function, field, v) {
             return d;
         }
     }
     let Some(art) = backlog.items.get_mut(i) else {
-        return Decision::Refused(Refusal::missing(label, b"task", &job.slug, unit.as_bytes()));
+        return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
     };
     if let Some(ob) = &job.objective {
         art.objective = Some(ob.clone());
@@ -729,45 +719,45 @@ pub fn answer_update(job: &Update, _data: &Data, plan: &Plan, landing: &Landing)
 fn decide_move(
     job: &Move,
     data: &Data,
-    label: Label,
+    function: Function,
     new: &[u8],
     allowed: &[&[u8]],
     verb: &[u8],
     act: &'static [u8],
 ) -> Decision {
-    if let Err(d) = present_unit(&job.unit, label) {
+    if let Err(d) = present_unit(&job.unit, function) {
         return d;
     }
-    if let Err(d) = present_slug(&job.slug, label) {
+    if let Err(d) = present_slug(&job.slug, function) {
         return d;
     }
-    let unit = match unit_of(&job.unit, label) {
+    let unit = match unit_of(&job.unit, function) {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog()], label) {
+    let arts = match fetch(data, &unit, &[Part::backlog()], function) {
         Ok(a) => a,
         Err(d) => return d,
     };
-    if let Err(d) = known(&arts.state, &unit, label) {
+    if let Err(d) = known(&arts.state, &unit, function) {
         return d;
     }
-    if let Err(d) = open(&arts.state, &unit, label) {
+    if let Err(d) = open(&arts.state, &unit, function) {
         return d;
     }
     let mut backlog = arts.backlog;
     let i = match backlog.find_task(&job.slug) {
         Ok(i) => i,
-        Err(_) => {
-            return Decision::Refused(Refusal::missing(label, b"task", &job.slug, unit.as_bytes()))
-        }
+        Err(_) => return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
     };
     let Some(art) = backlog.items.get(i) else {
-        return Decision::Refused(Refusal::missing(label, b"task", &job.slug, unit.as_bytes()));
+        return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
     };
     let cur = art.status().to_vec();
     if !allowed.contains(&cur.as_slice()) {
-        return Decision::Refused(Refusal::transition(label, &job.slug, &cur, allowed, verb));
+        return Decision::Refused(Refusal::transition(
+            function, &job.slug, &cur, allowed, verb,
+        ));
     }
     if let Some(art) = backlog.items.get_mut(i) {
         art.status = Some(new.to_vec());
@@ -781,7 +771,7 @@ pub fn decide_start(job: &Move, data: &Data) -> Decision {
     decide_move(
         job,
         data,
-        Label::Function(Function::TaskStart),
+        Function::TaskStart,
         b"IN_PROGRESS",
         &[b"TODO"],
         b"task.start",
@@ -805,7 +795,7 @@ pub fn decide_reopen(job: &Move, data: &Data) -> Decision {
     decide_move(
         job,
         data,
-        Label::Function(Function::TaskReopen),
+        Function::TaskReopen,
         b"TODO",
         &[b"IN_PROGRESS", b"DONE"],
         b"task.reopen",
@@ -828,73 +818,71 @@ pub fn answer_reopen(job: &Move, _data: &Data, plan: &Plan, landing: &Landing) -
 // ---------------------------------------------------------------- complete
 
 pub fn decide_complete(job: &Complete, data: &Data) -> Decision {
-    let label = Label::Function(Function::TaskComplete);
-    if let Err(d) = present_unit(&job.unit, label) {
+    let function = Function::TaskComplete;
+    if let Err(d) = present_unit(&job.unit, function) {
         return d;
     }
-    if let Err(d) = present_slug(&job.slug, label) {
+    if let Err(d) = present_slug(&job.slug, function) {
         return d;
     }
-    let unit = match unit_of(&job.unit, label) {
+    let unit = match unit_of(&job.unit, function) {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog(), Part::journal()], label) {
+    let arts = match fetch(data, &unit, &[Part::backlog(), Part::journal()], function) {
         Ok(a) => a,
         Err(d) => return d,
     };
-    if let Err(d) = known(&arts.state, &unit, label) {
+    if let Err(d) = known(&arts.state, &unit, function) {
         return d;
     }
-    if let Err(d) = open(&arts.state, &unit, label) {
+    if let Err(d) = open(&arts.state, &unit, function) {
         return d;
     }
     let mut backlog = arts.backlog;
     let mut journal = arts.journal;
     let i = match backlog.find_task(&job.slug) {
         Ok(i) => i,
-        Err(_) => {
-            return Decision::Refused(Refusal::missing(label, b"task", &job.slug, unit.as_bytes()))
-        }
+        Err(_) => return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
     };
     let Some(art) = backlog.items.get(i) else {
-        return Decision::Refused(Refusal::missing(label, b"task", &job.slug, unit.as_bytes()));
+        return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
     };
     let cur = art.status().to_vec();
     if cur != b"TODO" && cur != b"IN_PROGRESS" {
         return Decision::Refused(Refusal::transition(
-            label,
+            function,
             &job.slug,
             &cur,
             &[b"TODO", b"IN_PROGRESS"],
             b"task.complete",
         ));
     }
-    let evidence = match need(label, b"evidence", job.evidence.as_ref()) {
+    let evidence = match need(function, b"evidence", job.evidence.as_ref()) {
         Ok(v) => v.to_vec(),
         Err(d) => return d,
     };
-    let date = match need(label, b"date", job.date.as_ref()) {
+    let date = match need(function, b"date", job.date.as_ref()) {
         Ok(v) => v.to_vec(),
         Err(d) => return d,
     };
-    if let Err(d) = oneline(label, b"evidence", &evidence) {
+    if let Err(d) = oneline(function, Field::Evidence, &evidence) {
         return d;
     }
     if !is_date(&date) {
         return Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            b"date takes YYYY-MM-DD",
+            RefusalKind::DateMalformed,
         ));
     }
     if let Some(art) = backlog.items.get_mut(i) {
         art.status = Some(b"DONE".to_vec());
     }
     rewrite_item(&mut backlog, BlockKind::Backlog, i);
-    let what = q_join(&[b"backlog/", &job.slug, b": DONE (", &evidence, b")"]);
+    let what = entry_text::completed_what(&job.slug, &evidence);
     let base = q_join(&[&date, b"-", &job.slug, b"-completed"]);
-    if let Err(d) = receipt(&mut journal, &arts.state, label, &what, &base) {
+    if let Err(d) = receipt(&mut journal, &arts.state, function, &what, &base) {
         return d;
     }
     let plan = Plan::write(vec![
@@ -927,71 +915,67 @@ pub fn answer_complete(
 // ---------------------------------------------------------------- drop
 
 pub fn decide_drop(job: &Drop, data: &Data) -> Decision {
-    let label = Label::Function(Function::TaskDrop);
-    if let Err(d) = present_unit(&job.unit, label) {
+    let function = Function::TaskDrop;
+    if let Err(d) = present_unit(&job.unit, function) {
         return d;
     }
-    if let Err(d) = present_slug(&job.slug, label) {
+    if let Err(d) = present_slug(&job.slug, function) {
         return d;
     }
-    let unit = match unit_of(&job.unit, label) {
+    let unit = match unit_of(&job.unit, function) {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog(), Part::journal()], label) {
+    let arts = match fetch(data, &unit, &[Part::backlog(), Part::journal()], function) {
         Ok(a) => a,
         Err(d) => return d,
     };
-    if let Err(d) = known(&arts.state, &unit, label) {
+    if let Err(d) = known(&arts.state, &unit, function) {
         return d;
     }
-    if let Err(d) = open(&arts.state, &unit, label) {
+    if let Err(d) = open(&arts.state, &unit, function) {
         return d;
     }
     let mut backlog = arts.backlog;
     let mut journal = arts.journal;
     let i = match backlog.find_task(&job.slug) {
         Ok(i) => i,
-        Err(_) => {
-            return Decision::Refused(Refusal::missing(label, b"task", &job.slug, unit.as_bytes()))
-        }
+        Err(_) => return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes())),
     };
     let Some(art) = backlog.items.get(i) else {
-        return Decision::Refused(Refusal::missing(label, b"task", &job.slug, unit.as_bytes()));
+        return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
     };
     if art.status() == b"IN_PROGRESS" {
         return Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_TRANSITION,
-            &q_join(&[
-                b"task '",
-                &job.slug,
-                b"' is IN_PROGRESS; task.drop moves only from TODO or DONE; reopen an IN_PROGRESS task before dropping it",
-            ]),
+            RefusalKind::DropInProgress {
+                slug: job.slug.clone(),
+            },
         ));
     }
-    let date = match need(label, b"date", job.date.as_ref()) {
+    let date = match need(function, b"date", job.date.as_ref()) {
         Ok(v) => v.to_vec(),
         Err(d) => return d,
     };
     if !is_date(&date) {
         return Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            b"date takes YYYY-MM-DD",
+            RefusalKind::DateMalformed,
         ));
     }
     let reason = job
         .reason
         .clone()
-        .unwrap_or_else(|| b"task dropped".to_vec());
-    if let Err(d) = oneline(label, b"reason", &reason) {
+        .unwrap_or_else(entry_text::default_drop_reason);
+    if let Err(d) = oneline(function, Field::Reason, &reason) {
         return d;
     }
     drop_item(&mut backlog, BlockKind::Backlog, i);
-    let what = q_join(&[b"backlog/", &job.slug, b": DROPPED (", &reason, b")"]);
+    let what = entry_text::dropped_what(&job.slug, &reason);
     let base = q_join(&[&date, b"-", &job.slug, b"-dropped"]);
-    if let Err(d) = receipt(&mut journal, &arts.state, label, &what, &base) {
+    if let Err(d) = receipt(&mut journal, &arts.state, function, &what, &base) {
         return d;
     }
     let plan = Plan::write(vec![
@@ -1019,31 +1003,29 @@ pub fn answer_drop(job: &Drop, _data: &Data, plan: &Plan, landing: &Landing) -> 
 // ---------------------------------------------------------------- list
 
 pub fn decide_list(job: &List, data: &Data) -> Decision {
-    let label = Label::Function(Function::TaskList);
-    if let Err(d) = present_unit(&job.unit, label) {
+    let function = Function::TaskList;
+    if let Err(d) = present_unit(&job.unit, function) {
         return d;
     }
     let st = job.status.as_slice();
     if !matches!(st, b"TODO" | b"IN_PROGRESS" | b"DONE" | b"all") {
         return Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            &q_join(&[
-                b"task.list takes TODO, IN_PROGRESS, DONE, or all: '",
-                st,
-                b"'",
-            ]),
+            RefusalKind::ListStatus {
+                status: st.to_vec(),
+            },
         ));
     }
-    let unit = match unit_of(&job.unit, label) {
+    let unit = match unit_of(&job.unit, function) {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog()], label) {
+    let arts = match fetch(data, &unit, &[Part::backlog()], function) {
         Ok(a) => a,
         Err(d) => return d,
     };
-    if let Err(d) = known(&arts.state, &unit, label) {
+    if let Err(d) = known(&arts.state, &unit, function) {
         return d;
     }
     Decision::Planned(Plan::read())
@@ -1072,33 +1054,35 @@ pub fn answer_list(job: &List, data: &Data, _plan: &Plan, landing: &Landing) -> 
 // ---------------------------------------------------------------- show
 
 pub fn decide_show(job: &Show, data: &Data) -> Decision {
-    let label = Label::Function(Function::TaskGet);
-    if let Err(d) = present_unit(&job.unit, label) {
+    let function = Function::TaskGet;
+    if let Err(d) = present_unit(&job.unit, function) {
         return d;
     }
-    if let Err(d) = present_slug(&job.slug, label) {
+    if let Err(d) = present_slug(&job.slug, function) {
         return d;
     }
     if !crate::contract::ident_valid(&job.slug) {
         return Decision::Refused(Refusal::new(
-            label,
+            function,
             ERR_INVALID_ARGUMENT,
-            &q_join(&[b"malformed task slug '", &job.slug, b"'"]),
+            RefusalKind::MalformedSlug {
+                slug: job.slug.clone(),
+            },
         ));
     }
-    let unit = match unit_of(&job.unit, label) {
+    let unit = match unit_of(&job.unit, function) {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let arts = match fetch(data, &unit, &[Part::backlog()], label) {
+    let arts = match fetch(data, &unit, &[Part::backlog()], function) {
         Ok(a) => a,
         Err(d) => return d,
     };
-    if let Err(d) = known(&arts.state, &unit, label) {
+    if let Err(d) = known(&arts.state, &unit, function) {
         return d;
     }
     if arts.backlog.find_task(&job.slug).is_err() {
-        return Decision::Refused(Refusal::missing(label, b"task", &job.slug, unit.as_bytes()));
+        return Decision::Refused(Refusal::missing(function, &job.slug, unit.as_bytes()));
     }
     Decision::Planned(Plan::read())
 }
