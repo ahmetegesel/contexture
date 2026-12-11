@@ -5,6 +5,7 @@
 use crate::bootstrap;
 use crate::contract::{Answer, Bytes, Data, Decision, Function, Landing, Plan, Unit};
 use crate::entries;
+use crate::findings;
 use crate::sessions;
 use crate::tasks;
 
@@ -249,6 +250,48 @@ pub struct EntryClosure {
     pub slug: Bytes,
 }
 
+/// finding add: the name, the summary, an optional predecessor, and the refs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FindingAdd {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub name: Bytes,
+    pub summary: Option<Bytes>,
+    pub supersedes: Option<Bytes>,
+    pub supersedes_reason: Option<Bytes>,
+    pub refs: Option<Refs>,
+}
+
+/// finding update: the summary and refs a rewrite takes, each optional.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FindingUpdate {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub name: Bytes,
+    pub summary: Option<Bytes>,
+    pub refs: Option<Refs>,
+}
+
+/// finding supersede: the predecessor, the successor, and the successor's fields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FindingSupersede {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub old: Bytes,
+    pub new: Bytes,
+    pub summary: Option<Bytes>,
+    pub reason: Option<Bytes>,
+    pub refs: Option<Refs>,
+}
+
+/// finding drop: the name the knowledge no longer holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FindingDrop {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub name: Bytes,
+}
+
 /// The unit verbs' jobs: the record's writes and the eight task verbs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Job {
@@ -262,6 +305,10 @@ pub enum Job {
     EntryShow(EntryShow),
     EntryList(EntryList),
     EntryClosure(EntryClosure),
+    FindingAdd(FindingAdd),
+    FindingUpdate(FindingUpdate),
+    FindingSupersede(FindingSupersede),
+    FindingDrop(FindingDrop),
     Add(Add),
     Update(Update),
     Start(Move),
@@ -284,6 +331,10 @@ impl Job {
             | Job::Close(_)
             | Job::UnitReopen(_)
             | Job::Record(_)
+            | Job::FindingAdd(_)
+            | Job::FindingUpdate(_)
+            | Job::FindingSupersede(_)
+            | Job::FindingDrop(_)
             | Job::Add(_)
             | Job::Update(_)
             | Job::Start(_)
@@ -306,6 +357,10 @@ impl Job {
             Job::EntryShow(_) => Function::EntryGet,
             Job::EntryList(_) => Function::EntryList,
             Job::EntryClosure(_) => Function::EntryClosure,
+            Job::FindingAdd(_) => Function::FindingAdd,
+            Job::FindingUpdate(_) => Function::FindingUpdate,
+            Job::FindingSupersede(_) => Function::FindingSupersede,
+            Job::FindingDrop(_) => Function::FindingDrop,
             Job::Add(_) => Function::TaskAdd,
             Job::Update(_) => Function::TaskUpdate,
             Job::Start(_) => Function::TaskStart,
@@ -342,6 +397,10 @@ impl Job {
             Job::EntryShow(j) => &j.unit,
             Job::EntryClosure(j) => &j.unit,
             Job::EntryList(j) => &j.unit,
+            Job::FindingAdd(j) => &j.unit,
+            Job::FindingUpdate(j) => &j.unit,
+            Job::FindingSupersede(j) => &j.unit,
+            Job::FindingDrop(j) => &j.unit,
             Job::Add(j) => &j.unit,
             Job::Update(j) => &j.unit,
             Job::Start(j) | Job::Reopen(j) => &j.unit,
@@ -365,6 +424,10 @@ impl Job {
             Job::EntryShow(j) => entries::decide_entry_show(j, data),
             Job::EntryList(j) => entries::decide_entry_list(j, data),
             Job::EntryClosure(j) => entries::decide_entry_closure(j, data),
+            Job::FindingAdd(j) => findings::decide_finding_add(j, data),
+            Job::FindingUpdate(j) => findings::decide_finding_update(j, data),
+            Job::FindingSupersede(j) => findings::decide_finding_supersede(j, data),
+            Job::FindingDrop(j) => findings::decide_finding_drop(j, data),
             Job::Add(j) => tasks::decide_add(j, data),
             Job::Update(j) => tasks::decide_update(j, data),
             Job::Start(j) => tasks::decide_start(j, data),
@@ -389,6 +452,10 @@ impl Job {
             Job::EntryShow(j) => entries::answer_entry_show(j, data, plan, landing),
             Job::EntryList(j) => entries::answer_entry_list(j, data, plan, landing),
             Job::EntryClosure(j) => entries::answer_entry_closure(j, data, plan, landing),
+            Job::FindingAdd(j) => findings::answer_finding_add(j, data, plan, landing),
+            Job::FindingUpdate(j) => findings::answer_finding_update(j, data, plan, landing),
+            Job::FindingSupersede(j) => findings::answer_finding_supersede(j, data, plan, landing),
+            Job::FindingDrop(j) => findings::answer_finding_drop(j, data, plan, landing),
             Job::Add(j) => tasks::answer_add(j, data, plan, landing),
             Job::Update(j) => tasks::answer_update(j, data, plan, landing),
             Job::Start(j) => tasks::answer_start(j, data, plan, landing),

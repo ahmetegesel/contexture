@@ -10,6 +10,7 @@ mod door;
 pub mod engine;
 pub mod entries_door;
 pub mod findings;
+pub mod findings_door;
 pub mod lanes;
 pub mod refs;
 pub mod refusal;
@@ -117,6 +118,24 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             entries_door::closure_call(store, &unit, &cargs)
         };
         return finish(read);
+    }
+    if cmd == b"finding.add"
+        || cmd == b"finding.update"
+        || cmd == b"finding.supersede"
+        || cmd == b"finding.drop"
+    {
+        // the knowledge's four writes answer from the same core and loop; the door lands a
+        // caller-supplied address unchecked and tells no hook, as this program always did
+        let wrote = if cmd == b"finding.add" {
+            findings_door::add_call(store, &unit, &cargs, &payload)
+        } else if cmd == b"finding.update" {
+            findings_door::update_call(store, &unit, &cargs, &payload)
+        } else if cmd == b"finding.supersede" {
+            findings_door::supersede_call(store, &unit, &cargs, &payload)
+        } else {
+            findings_door::drop_call(store, &unit, &cargs, &payload)
+        };
+        return finish(wrote);
     }
     if cmd == b"session.create" {
         // the unit's first write answers from the same core and loop; the attention's branch

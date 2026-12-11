@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::model::{item_text, next_kind, Art, BlockKind, State};
+use crate::model::{Art, BlockKind, State};
 use crate::store::{Fail, Store, Work};
 use crate::text::{b64, escape, q_join};
 
@@ -218,17 +218,6 @@ impl Engine {
             ));
         }
         if v.contains(&b'\r') {
-            return Err(self.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &q_join(&[name, b" holds a carriage return"]),
-            ));
-        }
-        Ok(())
-    }
-
-    pub(crate) fn nocr(&self, name: &[u8], v: Option<&[u8]>) -> Result<(), Fail> {
-        if v.is_some_and(|v| v.contains(&b'\r')) {
             return Err(self.refuse(
                 1,
                 b"ERR_INVALID_ARGUMENT",
@@ -689,23 +678,6 @@ impl Engine {
         Ok(())
     }
 
-    pub(crate) fn rewrite_item(&mut self, u: &[u8], part: &[u8], block: BlockKind, i: usize) {
-        let k = key(u, part);
-        let Some(art) = self.arts.get_mut(&k) else {
-            return;
-        };
-        let text = item_text(&art.items[i], next_kind(art, i));
-        let a = art.items[i].head_line;
-        let b = art.items[i].end_line;
-        let last = i + 1 == art.items.len();
-        Self::splice(art, a, b, &text);
-        if last {
-            art.eofnl = true;
-        }
-        let bytes = art.bytes();
-        self.put_art(u, part, Some(block), &bytes);
-    }
-
     pub(crate) fn drop_item(&mut self, u: &[u8], part: &[u8], block: BlockKind, i: usize) {
         let k = key(u, part);
         let Some(art) = self.arts.get_mut(&k) else {
@@ -860,9 +832,8 @@ impl Engine {
             b"session.list" => Some(0),
             b"session.active" | b"session.load" | b"session.board" | b"session.audit"
             | b"session.units" => Some(1),
-            b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get"
-            | b"finding.list" | b"lane.record" | b"lane.write_report" => Some(2),
-            b"finding.supersede" | b"lane.create" | b"lane.get" => Some(3),
+            b"finding.get" | b"finding.list" | b"lane.record" | b"lane.write_report" => Some(2),
+            b"lane.create" | b"lane.get" => Some(3),
             _ => None,
         };
         if let Some(n) = at_most {
@@ -874,8 +845,7 @@ impl Engine {
             return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"missing the unit"));
         }
         let required: Option<&'static [u8]> = match f.as_slice() {
-            b"finding.add" | b"finding.update" | b"finding.drop" | b"finding.get"
-            | b"finding.list" => Some(b"missing the finding NAME"),
+            b"finding.get" | b"finding.list" => Some(b"missing the finding NAME"),
             b"lane.create" | b"lane.record" | b"lane.write_report" | b"lane.get" => {
                 Some(b"missing the lane")
             }
@@ -886,15 +856,6 @@ impl Engine {
                 return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", msg));
             }
         }
-        if f.as_slice() == b"finding.supersede"
-            && (self.args.len() < 2 || self.args.iter().any(|a| a.is_empty()))
-        {
-            return Err(self.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                b"finding.supersede takes the unit, OLD, and NEW",
-            ));
-        }
         match f.as_slice() {
             b"session.list" => self.f_session_list(),
             b"session.active" => self.f_session_active(),
@@ -903,10 +864,6 @@ impl Engine {
             b"session.board" => self.f_session_board(),
             b"session.audit" => self.f_session_audit(),
             b"session.units" => self.f_session_units(),
-            b"finding.add" => self.f_finding_add(),
-            b"finding.update" => self.f_finding_update(),
-            b"finding.supersede" => self.f_finding_supersede(),
-            b"finding.drop" => self.f_finding_drop(),
             b"finding.get" => self.f_finding_get(),
             b"finding.list" => self.f_finding_list(),
             b"lane.create" => self.f_lane_create(),

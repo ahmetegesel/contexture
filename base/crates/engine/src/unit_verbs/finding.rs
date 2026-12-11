@@ -1,9 +1,17 @@
-//! ctx unit finding: the knowledge's six verbs, each with its argument wire, its NAME rules, its
-//! refs, and its refusals.
+//! ctx unit finding: the knowledge's four writes and its two reads. The app parses today's
+//! arguments and makes today's refusals, the pure core decides the knowledge's write, the shared
+//! loop fetches, takes the turn, lands, and gives it back, and this file makes today's bytes: the
+//! one verb line or the JSON answer, then the deprecated-root warning. The two reads still answer
+//! through the record engine until their own lane moves them.
 
 use std::collections::HashMap;
 use std::io::Write;
 
+use ctx_core::contract::Notice;
+use ctx_core::job::{Caller, FindingAdd, FindingDrop, FindingSupersede, FindingUpdate, Job, Refs};
+use ctx_loop::store::Store;
+use ctx_loop::{Loop, Outcome};
+use ctx_record::refusal::{self, Form};
 use ctx_record::views::Inputs;
 use ctx_storage::flags;
 
@@ -20,12 +28,15 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         ]);
     };
     let rest = &args[1..];
+    // the moved writes own the signal cleanup: the loop registers the turn it holds and this
+    // handler removes it before the process ends by the signal, as the record engine's Work did
+    crate::signals::arm();
     match sub.as_slice() {
-        b"add" => add(root, rest),
+        b"add" => add(inputs, rest),
         b"show" => show(root, rest),
-        b"update" => update(root, rest),
-        b"supersede" => supersede(root, rest),
-        b"drop" => drop(root, rest),
+        b"update" => update(inputs, rest),
+        b"supersede" => supersede(inputs, rest),
+        b"drop" => drop(inputs, rest),
         b"list" => list(root, rest),
         // dispatch refuses an unknown word first, so only a dash first argument reaches this
         // arm: it is no subcommand slot, and the shell answered it with this line
@@ -171,7 +182,8 @@ fn stage_refs(root: &[u8], p: &mut Payload, refs: &[Vec<u8>]) -> Result<(), i32>
     p.list(root, b"refs", &listed)
 }
 
-fn add(root: &[u8], rest: &[Vec<u8>]) -> i32 {
+fn add(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
         line(b"finding add: error: missing unit argument");
         return 1;
@@ -220,22 +232,21 @@ fn add(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     if let Err(rc) = staged {
         return rc;
     }
-    let a = wire::call(
-        root,
-        b"finding.add",
-        unit,
-        std::slice::from_ref(&name),
-        p.into_map(),
-    );
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    if f.json {
-        return wire::ok(&a, &a.out);
-    }
-    out(&cat(&[b"finding added: ", &name, b"\n"]));
-    let _ = std::io::stderr().write_all(&a.err);
-    0
+    let job = Job::FindingAdd(FindingAdd {
+        caller: Caller::default(),
+        unit: unit.clone(),
+        name: name.clone(),
+        summary: Some(f.summary),
+        supersedes: (!f.supersedes.is_empty()).then_some(f.supersedes),
+        supersedes_reason: None,
+        refs: (!f.refs.is_empty()).then_some(Refs::Handed(f.refs)),
+    });
+    write_job(
+        inputs,
+        &job,
+        f.json,
+        &cat(&[b"finding added: ", &name, b"\n"]),
+    )
 }
 
 fn show(root: &[u8], rest: &[Vec<u8>]) -> i32 {
@@ -297,7 +308,8 @@ fn show(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     }
 }
 
-fn update(root: &[u8], rest: &[Vec<u8>]) -> i32 {
+fn update(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
         line(b"finding update: error: missing unit argument");
         return 1;
@@ -339,25 +351,23 @@ fn update(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     if let Err(rc) = staged {
         return rc;
     }
-    let a = wire::call(
-        root,
-        b"finding.update",
-        unit,
-        std::slice::from_ref(name),
-        p.into_map(),
-    );
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    if f.json {
-        return wire::ok(&a, &a.out);
-    }
-    out(&cat(&[b"finding updated: ", name, b"\n"]));
-    let _ = std::io::stderr().write_all(&a.err);
-    0
+    let job = Job::FindingUpdate(FindingUpdate {
+        caller: Caller::default(),
+        unit: unit.clone(),
+        name: name.clone(),
+        summary: (!f.summary.is_empty()).then_some(f.summary),
+        refs: (!f.refs.is_empty()).then_some(Refs::Handed(f.refs)),
+    });
+    write_job(
+        inputs,
+        &job,
+        f.json,
+        &cat(&[b"finding updated: ", name, b"\n"]),
+    )
 }
 
-fn supersede(root: &[u8], rest: &[Vec<u8>]) -> i32 {
+fn supersede(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
         line(b"finding supersede: error: missing unit argument");
         return 1;
@@ -401,31 +411,25 @@ fn supersede(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     {
         return rc;
     }
-    let a = wire::call(
-        root,
-        b"finding.supersede",
-        unit,
-        &[old_name.clone(), new_name.clone()],
-        p.into_map(),
-    );
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    if f.json {
-        return wire::ok(&a, &a.out);
-    }
-    out(&cat(&[
-        b"finding superseded: ",
-        old_name,
-        b" by ",
-        new_name,
-        b"\n",
-    ]));
-    let _ = std::io::stderr().write_all(&a.err);
-    0
+    let job = Job::FindingSupersede(FindingSupersede {
+        caller: Caller::default(),
+        unit: unit.clone(),
+        old: old_name.clone(),
+        new: new_name.clone(),
+        summary: Some(f.summary),
+        reason: None,
+        refs: (!f.refs.is_empty()).then_some(Refs::Handed(f.refs)),
+    });
+    write_job(
+        inputs,
+        &job,
+        f.json,
+        &cat(&[b"finding superseded: ", old_name, b" by ", new_name, b"\n"]),
+    )
 }
 
-fn drop(root: &[u8], rest: &[Vec<u8>]) -> i32 {
+fn drop(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
         line(b"finding drop: error: missing unit argument");
         return 1;
@@ -459,22 +463,17 @@ fn drop(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     if let Some(rc) = write_wire::scratch(root) {
         return rc;
     }
-    let a = wire::call(
-        root,
-        b"finding.drop",
-        unit,
-        std::slice::from_ref(name),
-        HashMap::new(),
-    );
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    if json {
-        return wire::ok(&a, &a.out);
-    }
-    out(&cat(&[b"finding dropped: ", name, b"\n"]));
-    let _ = std::io::stderr().write_all(&a.err);
-    0
+    let job = Job::FindingDrop(FindingDrop {
+        caller: Caller::default(),
+        unit: unit.clone(),
+        name: name.clone(),
+    });
+    write_job(
+        inputs,
+        &job,
+        json,
+        &cat(&[b"finding dropped: ", name, b"\n"]),
+    )
 }
 
 fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
@@ -519,5 +518,54 @@ fn list(root: &[u8], rest: &[Vec<u8>]) -> i32 {
     ) {
         Ok(r) => wire::ok(&a, &r.out),
         Err(rc) => rc,
+    }
+}
+
+/// One write's run through the loop and today's text: the verb line (or the answer's JSON under
+/// `--json`), then the storage's warning; a refusal through the one renderer and its exit class.
+fn write_job(inputs: &crate::inputs::Inputs, job: &Job, json: bool, ok_line: &[u8]) -> i32 {
+    let store = Store::open(&inputs.root, b"unit");
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match Loop::new(store, inputs.who, bin).run(job) {
+        Outcome::Answered {
+            answer, landing, ..
+        } => {
+            if json {
+                out(&answer.wire());
+                out(b"\n");
+            } else {
+                out(ok_line);
+            }
+            let _ = std::io::stderr().write_all(&notice(landing.notice));
+            0
+        }
+        Outcome::Refused(r) => {
+            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            refusal::exit_class(&r)
+        }
+        Outcome::LandingRefused { refusal, .. } => {
+            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            refusal::exit_class(&refusal)
+        }
+        Outcome::TurnFailed(f) => {
+            let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
+            let _ = std::io::stderr().write_all(&cat(&[job.function().name(), b": error: ", msg]));
+            f.rc
+        }
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => {
+            line(&cat(&[
+                job.function().name(),
+                b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)",
+            ]));
+            2
+        }
+    }
+}
+
+/// The record's notice after the answer, one kind today.
+fn notice(n: Option<Notice>) -> Vec<u8> {
+    match n {
+        Some(Notice::DeprecatedRoot) => wire::DEPRECATED_WARNING.to_vec(),
+        None => Vec::new(),
     }
 }

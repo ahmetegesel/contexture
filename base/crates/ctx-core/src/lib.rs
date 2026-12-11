@@ -9,6 +9,7 @@ pub mod bootstrap;
 pub mod contract;
 pub mod entries;
 pub mod entry_text;
+pub mod findings;
 pub mod job;
 pub mod model;
 pub mod sessions;

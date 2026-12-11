@@ -317,4 +317,16 @@ fn the_answer_wire_equals_the_models_legacy_bytes() {
             "entry {i} of the fixture"
         );
     }
+    let knowledge = art("knowledge.md", Some(BlockKind::Knowledge));
+    for (i, it) in knowledge.items.iter().enumerate() {
+        if it.kind() != Kind::Finding {
+            continue;
+        }
+        let finding = ctx_core::contract::Finding::of(&knowledge, i).expect("the finding");
+        assert_eq!(
+            finding.wire(),
+            finding_json(&knowledge, i),
+            "finding {i} of the fixture"
+        );
+    }
 }

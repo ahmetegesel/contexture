@@ -317,6 +317,23 @@ pub fn call(
         )
         .map(|a| a.out);
     }
+    if fn_name == "finding.add"
+        || fn_name == "finding.update"
+        || fn_name == "finding.supersede"
+        || fn_name == "finding.drop"
+    {
+        let store = Store::open(&bytes(root), b"unit");
+        let wrote = if fn_name == "finding.add" {
+            ctx_record::findings_door::add_call(store, unit.as_bytes(), &args, &p)
+        } else if fn_name == "finding.update" {
+            ctx_record::findings_door::update_call(store, unit.as_bytes(), &args, &p)
+        } else if fn_name == "finding.supersede" {
+            ctx_record::findings_door::supersede_call(store, unit.as_bytes(), &args, &p)
+        } else {
+            ctx_record::findings_door::drop_call(store, unit.as_bytes(), &args, &p)
+        };
+        return wrote.map(|a| a.out);
+    }
     let mut e = Engine {
         fn_name: fn_name.as_bytes().to_vec(),
         unit: unit.as_bytes().to_vec(),

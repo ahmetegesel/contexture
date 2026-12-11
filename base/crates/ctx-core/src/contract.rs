@@ -482,6 +482,10 @@ pub enum Function {
     EntryGet,
     EntryList,
     EntryClosure,
+    FindingAdd,
+    FindingUpdate,
+    FindingSupersede,
+    FindingDrop,
     TaskAdd,
     TaskUpdate,
     TaskStart,
@@ -505,6 +509,10 @@ impl Function {
             Function::EntryGet => b"entry.get",
             Function::EntryList => b"entry.list",
             Function::EntryClosure => b"entry.closure",
+            Function::FindingAdd => b"finding.add",
+            Function::FindingUpdate => b"finding.update",
+            Function::FindingSupersede => b"finding.supersede",
+            Function::FindingDrop => b"finding.drop",
             Function::TaskAdd => b"task.add",
             Function::TaskUpdate => b"task.update",
             Function::TaskStart => b"task.start",
@@ -567,6 +575,9 @@ pub enum Field {
     Group,
     Thread,
     Rhythm,
+    Summary,
+    Supersedes,
+    SupersedesReason,
 }
 
 /// The kind of a refusal, with its named values copied from the job, from the data the core was
@@ -627,6 +638,18 @@ pub enum RefusalKind {
     EntryExists { slug: Bytes, unit: Bytes },
     /// `entry '<slug>' not found in unit '<unit>'`: the last occurrence absent.
     EntryNotFound { slug: Bytes, unit: Bytes },
+    /// `malformed finding NAME '<name>'`.
+    MalformedFindingName { name: Bytes },
+    /// `missing the finding NAME`.
+    MissingFindingName,
+    /// `finding '<name>' already exists in unit '<unit>'`.
+    FindingExists { name: Bytes, unit: Bytes },
+    /// `finding '<name>' not found in unit '<unit>'`.
+    FindingNotFound { name: Bytes, unit: Bytes },
+    /// `supersedes takes a finding NAME: '<name>'`.
+    SupersedesName { name: Bytes },
+    /// `finding.supersede takes the unit, OLD, and NEW`.
+    SupersedeArgs,
     /// `knowledge takes true or false`.
     KnowledgeValue,
     /// `epoch takes digits`.
@@ -1109,6 +1132,50 @@ pub struct EntryCloser {
     pub closer: Closer,
 }
 
+/// The predecessor a finding's SUPERSEDES line names, with the reason it carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Supersedes {
+    pub name: Bytes,
+    pub reason: Bytes,
+}
+
+/// One finding as the record's data protocol prints it, every field the full shape holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Finding {
+    pub name: Bytes,
+    pub ordinal: usize,
+    pub supersedes: Option<Supersedes>,
+    pub refs: Vec<Bytes>,
+    pub summary: Bytes,
+    pub extra_fields: Vec<(Bytes, Bytes)>,
+    pub head_text: Option<Bytes>,
+    pub extra_lines: Vec<Bytes>,
+    pub superseded_by: Option<Bytes>,
+    pub next: Option<Kind>,
+}
+
+impl Finding {
+    /// The finding at one item of a parsed knowledge.
+    pub fn of(a: &Art, i: usize) -> Option<Finding> {
+        let it = a.items.get(i)?;
+        Some(Finding {
+            name: it.name().to_vec(),
+            ordinal: i + 1,
+            supersedes: it.sup_name.clone().map(|name| Supersedes {
+                name,
+                reason: it.sup_reason.clone().unwrap_or_default(),
+            }),
+            refs: it.refs.clone(),
+            summary: it.summary.clone().unwrap_or_default(),
+            extra_fields: it.extra_fields.clone(),
+            head_text: it.head_text.clone(),
+            extra_lines: it.extra_lines.clone(),
+            superseded_by: a.successor(it.name()).map(<[u8]>::to_vec),
+            next: model::next_kind(a, i),
+        })
+    }
+}
+
 /// One journal anchor as the record's data protocol prints it: the stamp's receipt.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Anchor {
@@ -1203,6 +1270,27 @@ pub enum Answer {
         occurrence: usize,
         closed: bool,
         closers: Vec<EntryCloser>,
+    },
+    /// finding.add and finding.update: the finding as the knowledge now holds it.
+    FindingAdded {
+        unit: Unit,
+        finding: Finding,
+    },
+    /// finding.update: the finding after its fields were rewritten.
+    FindingUpdated {
+        unit: Unit,
+        finding: Finding,
+    },
+    /// finding.supersede: the successor and the predecessor it names.
+    FindingSuperseded {
+        unit: Unit,
+        superseded: Bytes,
+        finding: Finding,
+    },
+    /// finding.drop: the name the knowledge no longer holds.
+    FindingDropped {
+        unit: Unit,
+        name: Bytes,
     },
     Task {
         unit: Unit,

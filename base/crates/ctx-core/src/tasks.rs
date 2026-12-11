@@ -391,7 +391,7 @@ pub(crate) fn append_item(art: &mut Art, block: BlockKind, text: &[u8], is_ancho
     reread(art, block);
 }
 
-fn rewrite_item(art: &mut Art, block: BlockKind, i: usize) {
+pub(crate) fn rewrite_item(art: &mut Art, block: BlockKind, i: usize) {
     let Some(it) = art.items.get(i) else {
         return;
     };
@@ -405,7 +405,7 @@ fn rewrite_item(art: &mut Art, block: BlockKind, i: usize) {
     reread(art, block);
 }
 
-fn drop_item(art: &mut Art, block: BlockKind, i: usize) {
+pub(crate) fn drop_item(art: &mut Art, block: BlockKind, i: usize) {
     let Some(it) = art.items.get(i) else {
         return;
     };

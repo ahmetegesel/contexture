@@ -213,6 +213,28 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::MalformedEntrySlug { slug } => {
             q_join(&[b"malformed slug '", slug, b"'"])
         }
+        RefusalKind::MalformedFindingName { name } => {
+            q_join(&[b"malformed finding NAME '", name, b"'"])
+        }
+        RefusalKind::MissingFindingName => b"missing the finding NAME".to_vec(),
+        RefusalKind::FindingExists { name, unit } => q_join(&[
+            b"finding '",
+            name,
+            b"' already exists in unit '",
+            unit,
+            b"'",
+        ]),
+        RefusalKind::FindingNotFound { name, unit } => q_join(&[
+            b"finding '",
+            name,
+            b"' not found in unit '",
+            unit,
+            b"'",
+        ]),
+        RefusalKind::SupersedesName { name } => {
+            q_join(&[b"supersedes takes a finding NAME: '", name, b"'"])
+        }
+        RefusalKind::SupersedeArgs => b"finding.supersede takes the unit, OLD, and NEW".to_vec(),
         RefusalKind::KnowledgeValue => b"knowledge takes true or false".to_vec(),
         RefusalKind::EpochMalformed => b"epoch takes digits".to_vec(),
         RefusalKind::CloserKind { index } => q_join(&[
@@ -354,6 +376,9 @@ fn field_name(field: Field) -> &'static [u8] {
         Field::Group => b"group",
         Field::Thread => b"thread",
         Field::Rhythm => b"rhythm",
+        Field::Summary => b"summary",
+        Field::Supersedes => b"supersedes",
+        Field::SupersedesReason => b"supersedes_reason",
     }
 }
 
@@ -1223,6 +1248,79 @@ mod tests {
             assert_eq!(line_of(&x), want);
             assert_eq!(door_of(&x), want);
             assert_eq!(exit_class(&x), 1);
+        }
+    }
+
+    #[test]
+    fn the_finding_kinds_read_todays_lines() {
+        let cases = [
+            (
+                Function::FindingAdd,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::MalformedFindingName {
+                    name: b"bad name".to_vec(),
+                },
+                "finding.add: error: malformed finding NAME 'bad name' (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                Function::FindingAdd,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::MissingFindingName,
+                "finding.add: error: missing the finding NAME (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                Function::FindingAdd,
+                ERR_ENTITY_EXISTS,
+                RefusalKind::FindingExists {
+                    name: b"F1".to_vec(),
+                    unit: b"u".to_vec(),
+                },
+                "finding.add: error: finding 'F1' already exists in unit 'u' (ERR_ENTITY_EXISTS)\n",
+            ),
+            (
+                Function::FindingSupersede,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::SupersedesName {
+                    name: b"bad name".to_vec(),
+                },
+                "finding.supersede: error: supersedes takes a finding NAME: 'bad name' (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                Function::FindingSupersede,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::SupersedeArgs,
+                "finding.supersede: error: finding.supersede takes the unit, OLD, and NEW (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                Function::FindingDrop,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::FindingNotFound {
+                    name: b"F9".to_vec(),
+                    unit: b"u".to_vec(),
+                },
+                "finding.drop: error: finding 'F9' not found in unit 'u' (ERR_ENTITY_NOT_FOUND)\n",
+            ),
+        ];
+        for (function, code, kind, want) in cases {
+            let x = r(function, code, kind);
+            assert_eq!(line_of(&x), want);
+            assert_eq!(door_of(&x), want);
+            assert_eq!(exit_class(&x), 1);
+        }
+        for (field, word) in [
+            (Field::Summary, "summary"),
+            (Field::Supersedes, "supersedes"),
+            (Field::SupersedesReason, "supersedes_reason"),
+        ] {
+            let x = r(
+                Function::FindingUpdate,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::TakesOneLine { field },
+            );
+            assert_eq!(
+                line_of(&x),
+                format!("finding.update: error: {word} takes one line (ERR_INVALID_ARGUMENT)\n")
+            );
         }
     }
 

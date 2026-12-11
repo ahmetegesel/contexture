@@ -147,6 +147,48 @@ impl crate::contract::EntryItem {
     }
 }
 
+impl crate::contract::Finding {
+    /// The record's data protocol bytes for this finding, as the model's `finding_json` prints it.
+    pub fn wire(&self) -> Bytes {
+        let sup = match &self.supersedes {
+            Some(s) => q_join(&[
+                b"{\"name\":",
+                &jstr(&s.name),
+                b",\"reason\":",
+                &jstr(&s.reason),
+                b"}",
+            ]),
+            None => b"null".to_vec(),
+        };
+        q_join(&[
+            b"{\"name\":",
+            &jstr(&self.name),
+            b",\"ordinal\":",
+            self.ordinal.to_string().as_bytes(),
+            b",\"supersedes\":",
+            &sup,
+            b",\"refs\":[",
+            &jstr_list(&self.refs),
+            b"]",
+            b",\"summary\":",
+            &jstr(&self.summary),
+            b",\"extra_fields\":",
+            &kv_json(&self.extra_fields),
+            b",\"head_text\":",
+            &jstr_opt(self.head_text.as_deref()),
+            b",\"extra_lines\":",
+            &str_list_json(&self.extra_lines),
+            b",\"superseded_by\":",
+            &jstr_opt(self.superseded_by.as_deref()),
+            b",\"active\":",
+            jbool(self.superseded_by.is_none()),
+            b",\"next\":",
+            &kind_json(self.next),
+            b"}",
+        ])
+    }
+}
+
 impl Anchor {
     /// The record's data protocol bytes for this anchor, as the model's `anchor_json` prints it.
     pub fn wire(&self) -> Bytes {
@@ -328,6 +370,40 @@ impl Answer {
                     b"}",
                 ])
             }
+            Answer::FindingAdded { unit, finding } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"finding\":",
+                &finding.wire(),
+                b"}",
+            ]),
+            Answer::FindingUpdated { unit, finding } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"finding\":",
+                &finding.wire(),
+                b"}",
+            ]),
+            Answer::FindingSuperseded {
+                unit,
+                superseded,
+                finding,
+            } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"superseded\":",
+                &jstr(superseded),
+                b",\"finding\":",
+                &finding.wire(),
+                b"}",
+            ]),
+            Answer::FindingDropped { unit, name } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"name\":",
+                &jstr(name),
+                b"}",
+            ]),
             Answer::Task { unit, task, shape } => q_join(&[
                 b"{\"unit\":",
                 &jstr(unit.as_bytes()),
