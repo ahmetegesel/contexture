@@ -1,7 +1,19 @@
 import { describe, expect, test } from "bun:test"
-import { CONTINUATION_LINE, HANDOFF_WORD, continuation, order, orderRetry, summary } from "../src/lines"
+import { CONTINUATION_LINE, HANDOFF_WORD, bootLine, continuation, order, orderRetry, summary } from "../src/lines"
 
 describe("the plugin's lines", () => {
+  test("the boot line keeps the rhythm duty the replaced boot steps carry", () => {
+    const fresh = bootLine(false)
+    expect(fresh).toContain("the rhythm the request serves")
+    expect(fresh).toContain("ctx rhythm list")
+    expect(fresh).toContain("ctx rhythm current")
+    expect(fresh).toContain("design loop")
+    const loaded = bootLine(true)
+    expect(loaded).toContain("ctx rhythm current")
+    expect(loaded).toContain("ctx rhythm show")
+    expect(loaded).toContain("design loop")
+  })
+
   test("the order opens with the one word and dictates no entry, group, or command", () => {
     expect(HANDOFF_WORD).toBe("handoff")
     expect(HANDOFF_WORD).not.toContain("ctx ")

@@ -80,9 +80,9 @@ export function guardLine(
  */
 export function bootLine(loaded: boolean): string {
   if (loaded) {
-    return "The record below is the agent's own load as of this period. It is not loaded again. The harness compacts and reloads by itself. Every lane left in flight is named with the artifact it awaits, its last journal entry, and its session handle where the harness gives one; a lane without a handle is unknown, never dead."
+    return "The record below is the agent's own load as of this period. It is not loaded again. The harness compacts and reloads by itself. Every lane left in flight is named with the artifact it awaits, its last journal entry, and its session handle where the harness gives one; a lane without a handle is unknown, never dead. The rhythm in force and its next gate are read with ctx rhythm current, and a confirmed rhythm's body with ctx rhythm show; continue from the backlog's derived move in that rhythm, or in the design loop when none is confirmed."
   }
-  return "The harness has run the core of this boot. Any other steps still listed under @boot are the agent's: find the unit this work belongs to, say which one, wait for the yes; when the work starts a new unit call unit_bootstrap and it creates and loads it, otherwise run ctx unit load <unit> once; after a reopen use unit_load; and name every lane left in flight with the artifact it awaits and its state (live, stuck, stopped, or unknown)."
+  return "The harness has run the core of this boot. Any other steps still listed under @boot are the agent's: find the unit this work belongs to and the rhythm the request serves, reading the message against ctx rhythm list (a propose match is asked, an auto match is stated as applying, no match names the design loop), say them, wait for the yes; when the work starts a new unit call unit_bootstrap and it creates and loads it, otherwise run ctx unit load <unit> once; after a reopen use unit_load; read the rhythm in force with ctx rhythm current; and name every lane left in flight with the artifact it awaits and its state (live, stuck, stopped, or unknown)."
 }
 
 /** The plugin's own load step: it replaces the one step that loads the record again. */

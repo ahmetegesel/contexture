@@ -88,7 +88,9 @@ the local overlay `AGENTS.local.md` when it exists, `ctx config load`,
 `ctx help --all`, and each `bootCommands` entry in its order. The core's ten boot
 steps are replaced in place by `core/src/lines.ts#bootLine`, which names the unit tools by role:
 `unit_bootstrap` for a new unit, one `ctx unit load` for an existing one, and
-`unit_load` after a reopen; the handoff's one load step by `#handoffLine`, through
+`unit_load` after a reopen, and keeps the rhythm duty the replaced steps carry:
+the proposal names the unit and the rhythm, the rhythm in force is read, and the
+move runs in it or in the design loop; the handoff's one load step by `#handoffLine`, through
 `hold.ts#heldSwap`; every other line of those sections, an extension's or an
 overlay's amendment included, stays exactly as written. The same build cuts the order's body: the word, the three sections,
 and the overlay blocks addressed to them, kept for the period. The block is one
