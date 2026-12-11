@@ -1,7 +1,30 @@
 import { describe, expect, test } from "bun:test"
-import { CONTINUATION_LINE, HANDOFF_WORD, continuation, order, orderRetry, summary } from "../src/lines"
+import {
+  CONTINUATION_LINE,
+  HANDOFF_WORD,
+  bootLoadLine,
+  bootSetupLine,
+  bootStampLine,
+  continuation,
+  order,
+  orderRetry,
+  summary,
+} from "../src/lines"
 
 describe("the plugin's lines", () => {
+  test("the boot step lines carry only the steps the harness runs", () => {
+    expect(bootSetupLine()).toContain("the harness has placed")
+    expect(bootSetupLine()).toContain("the workspace wins")
+    expect(bootLoadLine(false)).toContain("ctx unit load <unit> once")
+    expect(bootLoadLine(false)).toContain("pages 2 to the last")
+    expect(bootLoadLine(true)).toContain("the record below is the agent's own load")
+    expect(bootStampLine()).toContain("do not stamp it again")
+    for (const line of [bootSetupLine(), bootLoadLine(false), bootLoadLine(true), bootStampLine()]) {
+      expect(line).not.toContain("ctx rhythm list")
+      expect(line).not.toContain("design loop")
+    }
+  })
+
   test("the order opens with the one word and dictates no entry, group, or command", () => {
     expect(HANDOFF_WORD).toBe("handoff")
     expect(HANDOFF_WORD).not.toContain("ctx ")

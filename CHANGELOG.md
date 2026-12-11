@@ -4,6 +4,51 @@ All notable changes to contexture are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): a major bump breaks existing artifacts, a minor bump adds sections or features, and a patch bump fixes wording.
 
+## [0.94.4] - 2026-12-11
+
+PATCH: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. A plugin restart could observe an in-flight step before the meter resolved the line: the restored loop's limit read the 100,000 fallback, so a step above it crossed and served the handoff far below the real line, as it did at total 350,549 on 2026-12-09 while the gauge resolved 575,000 a fraction later. The step path and the idle path now skip the crossing observation while the line is unresolved, log one `observe-skipped` row with the total, and never count the fallback as a crossing; the first cross waits for the resolved line. The plugin's bun suite reads 230 pass, 0 fail, 1,343 expect calls, 28 files, with two new cases (a step and an idle at line 0 do not cross; a resolved line crosses as before). The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions.
+
+The limits: the fix was proven by the plugin's no-model tests and the suite, with the laws and governance projects and the Windows target check as the light release evidence; the full gate was waived on the human's word, as with v0.94.2 and v0.94.3. The two manual cases (the idle auto crossing and a new unit after a closed handoff) are still TODO. The live plugin here is the deployed snapshot and takes effect on the human's restart or reload. The Windows assets follow the paired `v0.94.4-windows` tag; the four hosted Windows rows at the tagged commit are its evidence, and the human may wave them as the earlier pairs were waved.
+
+The upgrade path from v0.94.3: the base payload changes only its version stamp, so a v0.94.3 drawer needs no migration. Install the new machine ctx and apply the tag's `base/AGENTS.md` and `base/.contexture/` payload by the normal path, then run `ctx compose`; move the official catalog pin to `ahmetegesel/contexture/extensions@v0.94.4` and reinstall only if a version moved (none did). The plugin is deployed by `harness-plugins/opencode/install-live.sh` as its README says; nothing of OpenCode's own configuration is touched, and the restart is the human's.
+
+### Fixed
+
+- A plugin restart no longer false-crosses before the meter resolves the line: the step and idle paths skip the observation while the line is 0, log one row, and wait for the resolved line.
+- The idle path's observation follows the step path's rule, so a restored loop cannot order a handoff at the fallback.
+
+Commits in the range: 9a88ff7a (fix(opencode-plugin): skip the crossing until the line resolves) and the release commit.
+
+## [0.94.3] - 2026-12-11
+
+PATCH: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. The block no longer replaces the whole ten-step boot with one line: it holds and swaps only the three steps the plugin runs, the setup of step 1, the load of step 5 (the agent's own call in a fresh session, the record itself after a compaction), and the stamp of step 8, and leaves the agent's steps 2, 3, 4, 6, 7, 9, and 10 whole, so the unit and rhythm proposal, the rhythm read, the ground check, the derived move, and the lanes are the law's own words again. The held boot text becomes three per-step copies: a change to an agent's step never touches the plugin, and a change to a held step still holds the session until its copy moves. The plugin's bun suite reads 228 pass, 0 fail, 1,328 expect calls, 28 files, with the per-step holds, the gate's split, and the block's swaps pinned. The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions.
+
+The limits: the fix was proven by the plugin's no-model tests and the suite, with the laws and governance projects and the Windows target check as the light release evidence; the full gate was waived on the human's word, and the v0.94.2 Windows pair was skipped in favor of this one. The two remaining manual cases (the auto handoff at the line and a new unit after a closed handoff) are still TODO. The live plugin here is the deployed snapshot and takes effect on the human's restart or reload. The Windows assets follow the paired `v0.94.3-windows` tag; the four hosted Windows rows at the tagged commit are its evidence, and the human may wave them as the v0.94.2 pair was waved.
+
+The upgrade path from v0.94.2: the base payload changes only its version stamp, so a v0.94.2 drawer needs no migration. Install the new machine ctx and apply the tag's `base/AGENTS.md` and `base/.contexture/` payload by the normal path, then run `ctx compose`; move the official catalog pin to `ahmetegesel/contexture/extensions@v0.94.3` and reinstall only if a version moved (none did). The plugin is deployed by `harness-plugins/opencode/install-live.sh` as its README says; nothing of OpenCode's own configuration is touched, and the restart is the human's.
+
+### Fixed
+
+- The boot block swaps only the three steps the plugin runs and keeps the agent's seven steps whole, so the rhythm proposal, the rhythm read, the ground check, the derived move, and the lanes ride the source, never a paraphrase.
+- The rhythm duty is back in the boot: the proposal names the unit and the rhythm, the design loop applies when nothing matches, and the move runs in the confirmed rhythm or in the design loop.
+- The held texts are the loader, the three boot steps the plugin runs, and the handoff load step; a change to an agent's boot step needs no plugin move, and a change to a held step holds the session until its copy moves.
+
+Commits in the range: 8f619d63 (fix(opencode-plugin): keep the rhythm duty in the boot line); 2dfefe12 (fix(opencode-plugin): hold only the boot steps the plugin runs); and the release commit.
+
+## [0.94.2] - 2026-12-11
+
+PATCH: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. A turn that issued `ctx unit load` beside another tool call, the lane dispatch shape, had its results stored as consecutive tool messages, and the replay was spliced after the load's result alone, so the sibling result was orphaned and Gemini rejected the next request with the function response and call count mismatch; the placement now follows the whole run of tool results that the load's turn left, in both the new-session branch and the stored prefix's split placement. The plugin's bun suite reads 224 pass, 0 fail, 1,290 expect calls, 28 files, with a new core test that pins the parallel turn (red before, green after) and a single-result control. The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions.
+
+The limits: the fix was proven by the plugin's no-model tests and the suite; the two remaining manual cases (the auto handoff at the line and a new unit after a closed handoff) are still TODO. The other machine's live snapshot was hot-patched in place before this release; this patch carries the same change upstream. The live plugin here is the deployed snapshot and takes effect on the human's restart. The Windows assets follow the paired `v0.94.2-windows` tag after both hosted Windows rows read green at the tagged commit; if they have not finished, the tag is left to the human.
+
+The upgrade path from v0.94.1: the base payload changes only its version stamp, so a v0.94.1 drawer needs no migration. Install the new machine ctx and apply the tag's `base/AGENTS.md` and `base/.contexture/` payload by the normal path, then run `ctx compose`; move the official catalog pin to `ahmetegesel/contexture/extensions@v0.94.2` and reinstall only if a version moved (none did). The plugin is deployed by `harness-plugins/opencode/install-live.sh` as its README says; nothing of OpenCode's own configuration is touched, and the restart is the human's.
+
+### Fixed
+
+- The replay placement follows the whole run of tool results that the agent's load turn stored: a turn with parallel tool calls keeps every call's result beside it, in the new-session branch and the stored prefix's split placement, instead of splicing the replay between the results and orphaning the rest.
+
+Commits in the range: cc616c12 (fix(opencode-plugin): place the replay after the whole tool run); and the release commit.
+
 ## [0.94.1] - 2026-12-10
 
 PATCH: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. A session that loaded the workspace's texts before an upgrade held as `text-loader` for its whole life, even after an app restart, because the text gate checked the workspace files once per plugin instance and the loader message gate matched any `AGENTS.md`, nested ones included. A held session now re-checks the workspace texts on its next request and clears a text hold once they match; the loader gate names only the workspace's own loader file, so a nested `AGENTS.md` a read discovered never holds a session; and the held line and the tool refusals say the session is held and name the differing text and the recovery instead of claiming the plugin is not running. The live plugin now runs from a tested snapshot deployed by `harness-plugins/opencode/install-live.sh`, so editing the development source can no longer reach a running session. The Windows Release workflow keeps the paired Windows Release out of latest. The plugin's bun suite reads 221 pass, 0 fail, 1,281 expect calls, 27 files. The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions.

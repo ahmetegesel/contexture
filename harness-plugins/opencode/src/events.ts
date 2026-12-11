@@ -159,7 +159,19 @@ export function subscribeEvents(deps: EventsDeps): AbortController {
             continue
           }
           const current = await session.loopFor(sessionID)
-          const observed = current.observe(total, event.data.finish)
+          const lineResolved = state.line > 0
+          const observed = lineResolved ? current.observe(total, event.data.finish) : { kind: "none" as const }
+          if (!lineResolved) {
+            log("observe-skipped", {
+              sessionID,
+              unit,
+              round: current.state.round,
+              phase: current.state.phase,
+              total,
+              finish: event.data.finish,
+              reason: "unresolved-line",
+            })
+          }
           await session.saveLoop(sessionID, current)
           log("step-ended", {
             sessionID,
@@ -172,7 +184,7 @@ export function subscribeEvents(deps: EventsDeps): AbortController {
             tokens: event.data.tokens,
             cost: event.data.cost,
             observed: observed.kind,
-            lineCrossed: total >= (state.line || 100000),
+            lineCrossed: lineResolved && total >= state.line,
           })
           if (observed.kind === "crossed") {
             if (current.state.stopped) {

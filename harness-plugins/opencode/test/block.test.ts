@@ -1,17 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { bootLine, handoffLine } from "../../core/src/lines"
+import { bootLoadLine, bootSetupLine, bootStampLine, handoffLine } from "../../core/src/lines"
 import { sha256 } from "../../core/src/replay"
 import { makeBlock, type BlockEvent, type BlockRuntime } from "../src/block"
 import { defaults } from "../src/config"
-import { HELD_BOOT, HELD_HANDOFF, HELD_LOADER } from "../src/hold"
+import { HELD_BOOT_LOAD, HELD_BOOT_SETUP, HELD_BOOT_STAMP, HELD_HANDOFF, HELD_LOADER } from "../src/hold"
 
 /**
  * The laws block and its request carriers.
  *
  * The block is built from ctx's output in the boot's order, each part whole
- * under a label; the core's boot steps and handoff text are replaced in place
+ * under a label; the three boot steps the plugin runs and the handoff text are replaced in place
  * by the plugin's own lines; the loader is removed from the system parts and
  * an instruction message carrying it is dropped whole. The same form builds
  * the same bytes, and a loader path whose text is not the held loader holds
@@ -25,7 +25,16 @@ const config = { ...defaults, bootCommands: ["ctx unit list", "ctx rhythm list"]
 
 const layer = () =>
   "@laws\n  a law line\n\n@boot\n" +
-  HELD_BOOT.text +
+  HELD_BOOT_SETUP.text +
+  "  2. boot is unconditional at a fresh context\n" +
+  "  3. get the field with ctx rhythm list\n" +
+  "  4. propose the unit and the rhythm; no match names the design loop\n" +
+  HELD_BOOT_LOAD.text +
+  "  6. read the rhythm in force with ctx rhythm current\n" +
+  "  7. the ground check\n" +
+  HELD_BOOT_STAMP.text +
+  "  9. continue in the confirmed rhythm or the design loop\n" +
+  "  10. new work with unit_bootstrap\n" +
   "  an extension's boot line\n\n@handoff\n" +
   HELD_HANDOFF.text +
   "  a module's handoff line\n\n@close\n  a close line\n\n@refresh\n  a refresh line\n\n@record\n  a record line\n"
@@ -127,30 +136,39 @@ describe("the laws block", () => {
     expect(textOf(parts(request)[0])).toBe(outcome.text)
   })
 
-  test("the core's boot steps and handoff load step are replaced by the plugin's lines, in place", async () => {
+  test("the plugin's lines replace only the boot steps it runs, and the agent's steps stay", async () => {
     setup()
     const place = runtime()
     const outcome = await place.place(event(), null)
     if (outcome.kind !== "placed") throw new Error("the block was not placed")
-    expect(outcome.text).toContain(bootLine(false))
-    expect(outcome.text).toContain(handoffLine())
-    expect(outcome.text).not.toContain(HELD_BOOT.text)
-    expect(outcome.text).not.toContain(HELD_HANDOFF.text)
-    expect(outcome.text).not.toContain(bootLine(true))
-    expect(outcome.text).toContain("  " + bootLine(false) + "\n  an extension's boot line")
+    expect(outcome.text).toContain("  " + bootSetupLine() + "\n  2. boot is unconditional at a fresh context")
+    expect(outcome.text).toContain("  " + bootLoadLine(false) + "\n  6. read the rhythm in force with ctx rhythm current")
+    expect(outcome.text).toContain("  " + bootStampLine() + "\n  9. continue in the confirmed rhythm or the design loop")
+    expect(outcome.text).toContain("  3. get the field with ctx rhythm list")
+    expect(outcome.text).toContain("  4. propose the unit and the rhythm; no match names the design loop")
+    expect(outcome.text).toContain("  7. the ground check")
+    expect(outcome.text).toContain("  10. new work with unit_bootstrap")
     expect(outcome.text).toContain("    " + handoffLine() + "\n  a module's handoff line")
+    expect(outcome.text).not.toContain(HELD_BOOT_SETUP.text)
+    expect(outcome.text).not.toContain(HELD_BOOT_LOAD.text)
+    expect(outcome.text).not.toContain(HELD_BOOT_STAMP.text)
+    expect(outcome.text).not.toContain(HELD_HANDOFF.text)
+    expect(outcome.text).not.toContain(bootLoadLine(true))
+    expect(outcome.text).toContain("  an extension's boot line")
     expect(outcome.text).toContain("the planted workspace line")
     expect(outcome.text).toContain("the planted local boot line")
   })
 
-  test("a unit loaded takes the other boot line", async () => {
+  test("a unit loaded takes the record's own load step", async () => {
     setup()
     const place = runtime()
     const outcome = await place.place(event(), "portable-runtime")
     if (outcome.kind !== "placed") throw new Error("the block was not placed")
     expect(outcome.form).toBe("unit")
-    expect(outcome.text).toContain(bootLine(true))
-    expect(outcome.text).not.toContain(bootLine(false))
+    expect(outcome.text).toContain("  " + bootLoadLine(true) + "\n  6. read the rhythm in force with ctx rhythm current")
+    expect(outcome.text).not.toContain(bootLoadLine(false))
+    expect(outcome.text).toContain("  " + bootSetupLine())
+    expect(outcome.text).toContain("  " + bootStampLine())
     expect(outcome.text).toContain(handoffLine())
   })
 
@@ -352,7 +370,14 @@ describe("the request carriers", () => {
 
   test("a layer without the held handoff text holds the handoff", async () => {
     setup()
-    write("AGENTS.generated.md", "@boot\n" + HELD_BOOT.text + "@handoff\n  some other text\n")
+    write(
+      "AGENTS.generated.md",
+      "@boot\n" +
+        HELD_BOOT_SETUP.text +
+        HELD_BOOT_LOAD.text +
+        HELD_BOOT_STAMP.text +
+        "@handoff\n  some other text\n",
+    )
     const place = runtime()
     const request = event()
     expect(await place.place(request, null)).toEqual({ kind: "held", text: "handoff" })

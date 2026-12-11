@@ -526,7 +526,19 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
       return
     }
     if (current.state.phase === "waiting" || current.state.phase === "continued" || current.state.phase === "ordered") {
-      current.observe(current.state.total, "idle")
+      if (state.line > 0) {
+        current.observe(current.state.total, "idle")
+      } else {
+        log("observe-skipped", {
+          sessionID: event.sessionID,
+          unit,
+          round: current.state.round,
+          phase: current.state.phase,
+          total: current.state.total,
+          finish: "idle",
+          reason: "unresolved-line",
+        })
+      }
     }
     if (current.state.awaitingStep && current.state.phase !== "compacting") {
       log("idle-awaiting-step-late", {
