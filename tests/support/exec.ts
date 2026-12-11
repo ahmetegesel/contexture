@@ -207,19 +207,37 @@ function resolverUnder(root: string): string | null {
   return null;
 }
 
+// the coverage decision as a pure function: a call is covered when it names only what the product
+// would find by itself, either nothing with a drawer resolver under its folder, or the sandbox as
+// its root with the drawer's own resolver under that root. Every other resolver or root is the
+// test's own plant, stays out of the channel, and reads as not covered
+export function coversStorage(
+  namedRoot: string | undefined,
+  namedResolver: string | undefined,
+  folderResolver: string | null,
+  sandbox: string | undefined,
+  sandboxResolver: string | null,
+): boolean {
+  if (namedRoot === undefined && namedResolver === undefined) return folderResolver !== null;
+  if (sandbox === undefined) return false;
+  if (namedRoot !== undefined && resolve(namedRoot) !== sandbox) return false;
+  const own = namedRoot === undefined ? folderResolver : sandboxResolver;
+  return own !== null && (namedResolver === undefined || resolve(namedResolver) === own);
+}
+
 // whether a call names only what the product would find by itself: no resolver or root at all, or
 // the drawer's own resolver under its own sandbox as the root. The data helper names exactly that
 // pair, so its calls are covered like a plain call's; a resolver or a root of another kind is the
 // test's own plant, stays out of the channel, and reads as not covered
 function namesOnlyTheDrawer(cwd: string, extra: Record<string, string>, log: CallLog): boolean {
-  const namedRoot = extra.CTX_STORE_ROOT;
-  const namedResolver = extra.CTX_STORE_RESOLVER;
-  if (namedRoot === undefined && namedResolver === undefined) return drawerResolver(cwd) !== null;
   const sandbox = sandboxOf(cwd, log);
-  if (sandbox === undefined) return false;
-  if (namedRoot !== undefined && resolve(namedRoot) !== sandbox) return false;
-  const own = namedRoot === undefined ? drawerResolver(cwd) : resolverUnder(sandbox);
-  return own !== null && (namedResolver === undefined || resolve(namedResolver) === own);
+  return coversStorage(
+    extra.CTX_STORE_ROOT,
+    extra.CTX_STORE_RESOLVER,
+    drawerResolver(cwd),
+    sandbox,
+    sandbox === undefined ? null : resolverUnder(sandbox),
+  );
 }
 
 // one file placed from a tracked source: written beside its name and renamed, so a second worker

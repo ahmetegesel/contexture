@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
+import { coversStorage } from '../support/exec';
 import {
   applyEdit,
   buildPlant,
@@ -721,5 +722,35 @@ describe('the compare tool\'s own plants', () => {
     expectReading(r, 'clean');
     expect(r.stdout).toContain(`before binary: /builds/one/ctx sha256 ${BIN_A} commit aaaaaaa`);
     expect(r.stdout).toContain(`after binary: /builds/two/ctx sha256 ${BIN_B} commit aaaaaaa`);
+  });
+});
+
+// The launch log's coverage rule as the master stated it: a call is covered when its named resolver
+// is the drawer's own and its named root is its sandbox, or when it names neither and the drawer's
+// resolver stands under its folder; a resolver or a root of another kind stays out. The predicate
+// is exported and read here at its edges, so a reversed or widened rule fails this case instead of
+// only moving the live count; the live count and the twin still read the integration.
+describe('the launch log\'s coverage predicate', () => {
+  const sandbox = '/run/sandbox';
+  const own = `${sandbox}/.contexture/storage/scripts/driver-resolver`;
+  const other = `${sandbox}/own-resolver`;
+
+  it('covers a plain call only when the drawer resolver stands under its folder', () => {
+    expect(coversStorage(undefined, undefined, own, sandbox, own)).toBe(true);
+    expect(coversStorage(undefined, undefined, null, sandbox, null)).toBe(false);
+  });
+
+  it('covers the data helper\'s pair and its two halves under the drawer', () => {
+    expect(coversStorage(sandbox, own, own, sandbox, own)).toBe(true);
+    expect(coversStorage(sandbox, undefined, own, sandbox, own)).toBe(true);
+    expect(coversStorage(undefined, own, own, sandbox, own)).toBe(true);
+  });
+
+  it('leaves another resolver, another root, and a folder outside a sandbox out of the channel', () => {
+    expect(coversStorage('/run/elsewhere', own, own, sandbox, own)).toBe(false);
+    expect(coversStorage(sandbox, other, own, sandbox, own)).toBe(false);
+    expect(coversStorage(undefined, other, own, sandbox, own)).toBe(false);
+    expect(coversStorage(sandbox, own, own, undefined, null)).toBe(false);
+    expect(coversStorage(sandbox, own, null, sandbox, null)).toBe(false);
   });
 });

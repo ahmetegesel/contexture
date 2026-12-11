@@ -10,8 +10,6 @@ use crate::views::{Flat, Inputs};
 use ctx_core::contract::{Answer, Notice, Refusal, RefusalKind};
 use ctx_core::job::{Caller, Job, Load, LoadRefs};
 use ctx_core::load::{paginate, PagePlan};
-use ctx_loop::store::Store;
-use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 use ctx_storage::sys::path_of;
 
@@ -84,10 +82,10 @@ fn refs_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         caller: Caller::default(),
         units: items.clone(),
     });
-    let (answer, notice) = match run_job(inputs, &job) {
-        Ran::Answered { answer, notice } => (answer, notice),
-        Ran::Refused(r) => return refused(&r, true),
-        Ran::Failed { rc, err } => {
+    let (answer, notice) = match wire::job(inputs, &job) {
+        wire::Ran::Answered { answer, notice } => (answer, notice),
+        wire::Ran::Refused(r) => return refused(&r, true),
+        wire::Ran::Failed { rc, err } => {
             let _ = std::io::stderr().write_all(&err);
             return rc;
         }
@@ -151,10 +149,10 @@ fn main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         caller: Caller::default(),
         unit: slug.clone(),
     });
-    let (answer, notice) = match run_job(inputs, &job) {
-        Ran::Answered { answer, notice } => (answer, notice),
-        Ran::Refused(r) => return refused(&r, false),
-        Ran::Failed { rc, err } => {
+    let (answer, notice) = match wire::job(inputs, &job) {
+        wire::Ran::Answered { answer, notice } => (answer, notice),
+        wire::Ran::Refused(r) => return refused(&r, false),
+        wire::Ran::Failed { rc, err } => {
             let _ = std::io::stderr().write_all(&err);
             return rc;
         }
@@ -195,51 +193,6 @@ fn main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         notice_line(notice);
     }
     rc
-}
-
-/// What one run left, before the app's text.
-enum Ran {
-    Answered {
-        answer: Box<Answer>,
-        notice: Option<Notice>,
-    },
-    Refused(Refusal),
-    Failed {
-        rc: i32,
-        err: Vec<u8>,
-    },
-}
-
-/// The loop's run turned into the app's facts: the core's answer or refusal, and the storage's
-/// notice after a success.
-fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
-    // the moved path owns the signal cleanup, as the record engine's Work did for the old path
-    crate::signals::arm();
-    let store = Store::open(&inputs.root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
-    match Loop::new(store, inputs.who, bin).run(job) {
-        Outcome::Answered {
-            answer, landing, ..
-        } => Ran::Answered {
-            answer: Box::new(answer),
-            notice: landing.notice,
-        },
-        Outcome::Refused(r) => Ran::Refused(r),
-        Outcome::LandingRefused { refusal, .. } => Ran::Refused(refusal),
-        Outcome::TurnFailed(f) => {
-            let label = job.function().name().to_vec();
-            let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
-            Ran::Failed {
-                rc: f.rc,
-                err: wire::cat(&[&label, b": error: ", msg]),
-            }
-        }
-        Outcome::Unsupported(_) | Outcome::Unanswered(_) => Ran::Failed {
-            rc: 2,
-            err: b"unit load: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)\n"
-                .to_vec(),
-        },
-    }
 }
 
 /// A refused run: the load's own missing-unit lines for a unit's absence, the one renderer's line

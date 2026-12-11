@@ -167,6 +167,27 @@ describe.concurrent('the hook points around the unit verbs', () => {
     expect(marker(sb).filter((l) => l.includes('point=load-end'))).toEqual(['FAIL aa-load-end-block point=load-end']);
   });
 
+  it('HK-S12 [the-engine-r13, modules-r5]: a failing block hook at load-post fails the load rc 1 with the banner printed and no map or body', async () => {
+    const sb = copy();
+    writeModule(sb, 'modules', 'aa-block-post', {
+      hooks: [hookFile('load-post', 'hooks/90-load-post-fail.sh', 'echo "FAIL aa-load-post-block point=$CTX_HOOK_POINT" >> marker.log\nexit 3', true)],
+    });
+    clearMarker(sb);
+    const r = await unit(sb, 'load', 'zz-unit');
+    expect(r.code).toBe(1);
+    // the banner between the pre and post points is out; the map, the page header, and the body
+    // after the blocked point are not, today's order for a block hook
+    expect(r.stdout).toContain('LOAD COMPLETE');
+    expect(r.stdout).not.toContain('unit-load zz-unit:');
+    expect(r.stdout).not.toContain('[load zz-unit |');
+    expect(r.stdout).not.toMatch(/^  state: lines /m);
+    expect(r.stdout).not.toContain('status: ACTIVE');
+    expect(r.stdout).not.toContain('load complete: pages');
+    expect(r.stderr).toContain('hook blocked the point at load-post: aa-block-post: hooks/90-load-post-fail.sh (rc=3)');
+    expect(r.stderr).toContain('ERROR: load-post point failed (block hook)');
+    expect(marker(sb).filter((l) => l.includes('point=load-post'))).toEqual(['FAIL aa-load-post-block point=load-post']);
+  });
+
   it('HK-S4 [modules-r5]: load refs fires neither load point', async () => {
     const sb = copy();
     const r = await unit(sb, 'load', 'refs', 'zz-unit');
