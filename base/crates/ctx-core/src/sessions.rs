@@ -8,13 +8,13 @@ use crate::contract::{
     ident_valid, Anchor, Answer, Bytes, Data, Decision, Entry, Field, Function, GroupAnswer,
     HookPoint, HookTell, Key, Lacked, Landing, ListAnswer, Part, Plan, ReadCall, Refusal,
     RefusalKind, Unit, Write, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
+    ERR_STORAGE_CORRUPT,
 };
 use crate::entry_text;
 use crate::job::{Close, Objective, SetRefs, Stamp, UnitReopen};
 use crate::model::{is_date, item_text, Art, BlockKind, Closer, Item, Kind, State};
 use crate::tasks::{
     append_item, fetch, known, need, oneline, open, parse, present_unit, receipt_closers, unit_of,
-    want_anchor,
 };
 use crate::text::q_join;
 
@@ -46,6 +46,26 @@ fn next_anchor(anchor: &[u8]) -> Bytes {
         .unwrap_or(0)
         + 1;
     q_join(&[b"A", n.to_string().as_bytes()])
+}
+
+/// Stamp's own anchor check, today's: an A followed by digits, the rest allowed empty, so a bare
+/// "A" bumps to "A1" as today's stamp did; the journal must carry its anchor line. The receipt
+/// path's check stays stricter, because today's receipt path always was.
+fn want_stamp_anchor(state: &Art, function: Function) -> Result<(), Decision> {
+    let st = State::from_art(state);
+    let ok = st.anchor.first() == Some(&b'A')
+        && st.anchor[1..].iter().all(u8::is_ascii_digit)
+        && st.has_anchor_line;
+    if !ok {
+        return Err(Decision::Refused(Refusal::new(
+            function,
+            ERR_STORAGE_CORRUPT,
+            RefusalKind::AnchorMalformed {
+                anchor: st.anchor.clone(),
+            },
+        )));
+    }
+    Ok(())
 }
 
 /// Every unit's state as today's whole-namespace read listed it: the namespace's keys first, then
@@ -129,7 +149,7 @@ pub fn decide_stamp(job: &Stamp, data: &Data) -> Decision {
             RefusalKind::DateMalformed,
         ));
     }
-    if let Err(d) = want_anchor(&arts.state, function) {
+    if let Err(d) = want_stamp_anchor(&arts.state, function) {
         return d;
     }
     let mut state = State::from_art(&arts.state);

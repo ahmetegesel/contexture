@@ -77,6 +77,24 @@ describe.concurrent('the hook points around the unit verbs', () => {
     expect(out.at(-1)).toBe('transition: A1 -> A2');
   });
 
+  it('HK-S1-b [the-engine-r13, modules-r5]: a block hook at stamp ends rc 1 with no transition line, its ERROR line, and the landing standing', async () => {
+    const sb = copy();
+    writeModule(sb, 'modules', 'aa-stamp-block', {
+      hooks: [hookFile('stamp', 'hooks/10-stamp-block.sh', 'echo "FAIL aa-stamp-block point=$CTX_HOOK_POINT anchor=$CTX_ANCHOR" >> marker.log\nexit 3', true)],
+    });
+    clearMarker(sb);
+    const r = await unit(sb, 'stamp', 'zz-unit');
+    expect(r.code).toBe(1);
+    expect(r.stdout).not.toContain('transition:');
+    expect(r.stderr).toContain('hook blocked the point at stamp: aa-stamp-block: hooks/10-stamp-block.sh (rc=3)');
+    expect(r.stderr).toContain('ERROR: stamp point failed (block hook)');
+    // the hook was told the landed anchor and the block ran before the later stamp hooks
+    expect(marker(sb)).toEqual(['FAIL aa-stamp-block point=stamp anchor=A2']);
+    const state = await unit(sb, 'load', 'zz-unit');
+    expect(state.code).toBe(0);
+    expect(state.stdout).toContain('current_anchor: A2');
+  });
+
   it('HK-S2 [the-engine-r13]: at stamp a failing hook warns and the rest still run, the verb rc 0', async () => {
     const sb = copy();
     const r = await exec(CTX, ['unit', 'stamp', 'zz-unit'], { cwd: sb, ...FAIL });

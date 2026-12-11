@@ -5,10 +5,10 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    Anchor, Ask, Data, Decision, Entry, Function, GroupAnswer, HookPoint, Key, Lacked, Landing,
-    ListAnswer, Part, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, Unit, ERR_ENTITY_NOT_FOUND,
-    ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT, ERR_STORAGE_READ,
-    ERR_UNIT_CLOSED,
+    Anchor, Answer, Ask, Data, Decision, Entry, Function, GroupAnswer, HookPoint, Key, Lacked,
+    Landing, ListAnswer, Part, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, Unit,
+    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT,
+    ERR_STORAGE_READ, ERR_UNIT_CLOSED,
 };
 use ctx_core::job::{Caller, Close, Job, Objective, SetRefs, Stamp, UnitReopen};
 use ctx_core::model::{anchor_json, entry_json, Art, BlockKind, Kind, State};
@@ -99,6 +99,35 @@ fn stamp_moves_the_anchor_and_appends_its_dated_line() {
     assert_eq!(plan.hooks[0].point, HookPoint::Stamp);
     assert_eq!(plan.hooks[0].pairs[0], (&b"CTX_UNIT"[..], b"u".to_vec()));
     assert_eq!(plan.hooks[0].pairs[1], (&b"CTX_ANCHOR"[..], b"A3".to_vec()));
+}
+
+#[test]
+fn stamp_bumps_a_bare_anchor_to_a_one_as_today() {
+    let data = stamp_data("ACTIVE", "a unit", "A", JOURNAL);
+    let job = Job::Stamp(stamp_job());
+    let plan = planned(job.decide(&data));
+    let state = State::from_art(&Art::value(
+        true,
+        plan.put(&Key::unit_part(&unit(), &Part::state()))
+            .expect("the state"),
+        None,
+    ));
+    assert_eq!(state.anchor, b"A1".to_vec());
+    assert_eq!(plan.hooks[0].pairs[1], (&b"CTX_ANCHOR"[..], b"A1".to_vec()));
+    let answer = job
+        .answer(&data, &plan, &Landing::all())
+        .expect("the answer");
+    match answer {
+        Answer::Stamped {
+            previous_anchor,
+            current_anchor,
+            ..
+        } => {
+            assert_eq!(previous_anchor, b"A".to_vec());
+            assert_eq!(current_anchor, b"A1".to_vec());
+        }
+        other => panic!("expected the stamp answer, got {other:?}"),
+    }
 }
 
 #[test]
@@ -621,7 +650,7 @@ fn refs_answers_a_failed_listing_and_a_failed_state_read_as_refusals() {
 }
 
 #[test]
-fn refs_refuses_the_hundredth_reference_unit_as_todays_dispatch_did() {
+fn refs_refuses_the_ninetyninth_reference_unit_as_todays_dispatch_did() {
     let units: Vec<Vec<u8>> = (0..99).map(|i| format!("u{i}").into_bytes()).collect();
     let job = Job::Refs(SetRefs {
         caller: Caller::default(),
