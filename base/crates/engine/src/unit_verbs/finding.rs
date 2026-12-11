@@ -1,8 +1,8 @@
 //! ctx unit finding: the knowledge's four writes and its two reads. The app parses today's
 //! arguments and makes today's refusals, the pure core decides the knowledge's write, the shared
 //! loop fetches, takes the turn, lands, and gives it back, and this file makes today's bytes: the
-//! one verb line or the JSON answer, then the deprecated-root warning. The two reads still answer
-//! through the record engine until their own lane moves them.
+//! one verb line or the JSON answer, then the deprecated-root warning. The two reads answer through
+//! the same core and loop, taking no turn.
 
 use std::io::Write;
 

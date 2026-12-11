@@ -1,7 +1,8 @@
-//! The entry.record function's door: the journal's append answered from the same pure core and
-//! shared loop as the command line. The door keeps today's argument checks and payload reading, its
-//! answer bytes, and its refusals; a module's own data program stores a rhythm value as today's
-//! data program stored it, unchecked, and lands a caller-supplied address unchecked.
+//! The four entry functions' door: the journal's record write and its show, list, and closure reads
+//! answered from the same pure core and shared loop as the command line. The door keeps today's
+//! argument checks and payload reading, its answer bytes, and its refusals; a module's own data
+//! program stores a rhythm value as today's data program stored it, unchecked, and lands a
+//! caller-supplied address unchecked.
 
 use std::collections::HashMap;
 

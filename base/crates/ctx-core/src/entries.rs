@@ -363,9 +363,7 @@ fn closers_of(
                         return Err(Decision::refused(Refusal::new(
                             function,
                             ERR_INVALID_ARGUMENT,
-                            RefusalKind::MalformedListCount {
-                                key: b"closers".to_vec(),
-                            },
+                            RefusalKind::MalformedClosersCount,
                         )));
                     }
                     String::from_utf8_lossy(c).parse().unwrap_or(0)
@@ -404,6 +402,9 @@ fn refs_of(function: Function, job: &Record, data: &Data) -> Result<Vec<Bytes>, 
             true,
         ),
     };
+    for r in &listed {
+        oneline(function, Field::RefsElement, r)?;
+    }
     refs_check(function, &listed)?;
     if walk {
         if let Some(d) = address_lack(data, &listed) {
@@ -436,10 +437,6 @@ pub fn decide_record(job: &Record, data: &Data) -> Decision {
         Ok(a) => a,
         Err(d) => return d,
     };
-    let refs = match refs_of(function, job, data) {
-        Ok(v) => v,
-        Err(d) => return d,
-    };
     if let Err(d) = known(&arts.state, &unit, function) {
         return d;
     }
@@ -454,6 +451,9 @@ pub fn decide_record(job: &Record, data: &Data) -> Decision {
     let given = match &job.slug {
         None => None,
         Some(s) => {
+            if let Err(d) = oneline(function, Field::Slug, s) {
+                return d;
+            }
             if !ident_valid(s) {
                 return refuse(
                     ERR_INVALID_ARGUMENT,
@@ -501,6 +501,12 @@ pub fn decide_record(job: &Record, data: &Data) -> Decision {
         None | Some(b"false") => false,
         Some(b"true") => true,
         Some(_) => return refuse(ERR_INVALID_ARGUMENT, RefusalKind::KnowledgeValue),
+    };
+    // today's record read the refs list here: after the unit, its status and anchor, the given slug
+    // and fields, and the knowledge value, and before the closers that read the harvest ref
+    let refs = match refs_of(function, job, data) {
+        Ok(v) => v,
+        Err(d) => return d,
     };
     let closers = match closers_of(function, job, &unit, &arts.journal, &refs) {
         Ok(v) => v,

@@ -1,7 +1,8 @@
-//! The four finding writes' door: the knowledge's add, update, supersede, and drop answered from
-//! the same pure core and shared loop as the command line. The door keeps today's argument checks
-//! and payload reading, its answer bytes, and its refusals; a module's own data program lands a
-//! caller-supplied address unchecked, as its finding verbs always did.
+//! The six finding functions' door: the knowledge's add, update, supersede, and drop writes and its
+//! show and list reads answered from the same pure core and shared loop as the command line. The
+//! door keeps today's argument checks and payload reading, its answer bytes, and its refusals; a
+//! module's own data program lands a caller-supplied address unchecked, as its finding verbs
+//! always did.
 
 use std::collections::HashMap;
 

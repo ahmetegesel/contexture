@@ -100,6 +100,24 @@ describe.concurrent('the unit module\'s own data cases', () => {
     expect(await slugs(sb)).toEqual(['t1']);
   });
 
+  it('UD-11b [the-record-r18]: entry.record reads a door refs list after the unit checks and keeps the one-line checks of its slug and refs elements', async () => {
+    const sb = await at();
+    // the unit's own existence refuses first, even with a malformed list count in the payload
+    const absent = await data(sb, 'entry.record', ['nope'], 'what=x\nrefs.count=x\n');
+    expect([absent.code, absent.stdout, absent.stderr]).toEqual([1, '', "entry.record: error: unit 'nope' not found (ERR_ENTITY_NOT_FOUND)\n"]);
+    // then the list is read at its point, after the unit and field checks
+    const count = await data(sb, 'entry.record', ['u1'], 'what=x\nrefs.count=x\n');
+    expect([count.code, count.stdout, count.stderr]).toEqual([1, '', 'entry.record: error: malformed list count refs.count (ERR_INVALID_ARGUMENT)\n']);
+    // a door's slug and refs elements take one line before their shape rules, so one refusal stays one line
+    const slug = await data(sb, 'entry.record', ['u1'], 'what=x\nslug=a\\nb\n');
+    expect([slug.code, slug.stdout, slug.stderr]).toEqual([1, '', 'entry.record: error: slug takes one line (ERR_INVALID_ARGUMENT)\n']);
+    const element = await data(sb, 'entry.record', ['u1'], 'what=x\nrefs.count=1\nrefs.1=a\\nb\n');
+    expect([element.code, element.stdout, element.stderr]).toEqual([1, '', 'entry.record: error: refs element takes one line (ERR_INVALID_ARGUMENT)\n']);
+    // the closers count keeps its own shorter line
+    const closers = await data(sb, 'entry.record', ['u1'], 'what=x\nclosers.count=x\n');
+    expect([closers.code, closers.stdout, closers.stderr]).toEqual([1, '', 'entry.record: error: malformed closers.count (ERR_INVALID_ARGUMENT)\n']);
+  });
+
   it('UD-12 [the-record-r11]: session.create keeps its door checks, takes the repos list at its point, and stores the attention the door hands as today', async () => {
     const sb = await at();
     // today's dispatch: no argument after the unit, and the unit is needed

@@ -109,6 +109,7 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::MalformedListCount { key } => {
             q_join(&[b"malformed list count ", key, b".count"])
         }
+        RefusalKind::MalformedClosersCount => b"malformed closers.count".to_vec(),
         RefusalKind::ListLacksElement { key, element } => q_join(&[
             b"the list ",
             key,
@@ -377,6 +378,7 @@ fn field_name(field: Field) -> &'static [u8] {
         Field::Details => b"details",
         Field::ReposElement => b"repos element",
         Field::RefsElement => b"refs element",
+        Field::Slug => b"slug",
         Field::What => b"what",
         Field::Group => b"group",
         Field::Thread => b"thread",
@@ -586,6 +588,16 @@ mod tests {
             line_of(&x),
             "task.add: error: objective takes one line (ERR_INVALID_ARGUMENT)\n"
         );
+        // the entry's slug joins the single-word fields
+        let x = r(
+            Function::EntryRecord,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::TakesOneLine { field: Field::Slug },
+        );
+        assert_eq!(
+            line_of(&x),
+            "entry.record: error: slug takes one line (ERR_INVALID_ARGUMENT)\n"
+        );
         // the two two-word fields keep today's words through the renderer's map
         for (field, word) in [
             (Field::RefsElement, "refs element"),
@@ -660,6 +672,16 @@ mod tests {
         assert_eq!(
             line_of(&x),
             "task.add: error: malformed list count refs.count (ERR_INVALID_ARGUMENT)\n"
+        );
+        // the entry's closers count keeps today's shorter line
+        let x = r(
+            Function::EntryRecord,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MalformedClosersCount,
+        );
+        assert_eq!(
+            line_of(&x),
+            "entry.record: error: malformed closers.count (ERR_INVALID_ARGUMENT)\n"
         );
     }
 

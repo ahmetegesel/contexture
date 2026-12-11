@@ -6,8 +6,8 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    Answer, Ask, Data, Decision, Function, GroupAnswer, Lacked, Landing, Refusal, RefusalKind,
-    RhythmAnswer, RhythmStep, Unit,
+    Answer, Ask, Data, Decision, Field, Function, GroupAnswer, Lacked, Landing, Refusal,
+    RefusalKind, RhythmAnswer, RhythmStep, Unit,
 };
 use ctx_core::job::{CloserSpec, Closers, Job, Listed, RawCloser, Record, Refs, Rhythm};
 use ctx_core::model::{entry_json, Art, BlockKind, Closer};
@@ -531,6 +531,96 @@ fn record_asks_each_refs_address_before_its_checks() {
     );
 }
 
+/// A door's refs list is read where today's record read it: after the unit, its status and anchor,
+/// the given slug and the fields, and the knowledge value, and before the closers.
+#[test]
+fn record_reads_a_doors_refs_list_after_the_unit_and_field_checks() {
+    let listed = |count: &[u8], items: Vec<Vec<u8>>| Record {
+        refs: Some(Refs::Listed(Listed {
+            count: count.to_vec(),
+            items,
+        })),
+        ..record()
+    };
+    // a missing unit refuses before the malformed list is read
+    assert_eq!(
+        refused(Job::Record(listed(b"abc", Vec::new())).decide(&absent())).kind,
+        RefusalKind::UnitNotFound {
+            unit: b"u".to_vec()
+        }
+    );
+    // a CLOSED unit too
+    let closed = data("CLOSED", "A2", EMPTY_JOURNAL);
+    assert_eq!(
+        refused(Job::Record(listed(b"abc", Vec::new())).decide(&closed)).kind,
+        RefusalKind::UnitClosed {
+            unit: b"u".to_vec()
+        }
+    );
+    // a malformed anchor too
+    let bad_anchor = data("ACTIVE", "Ax", EMPTY_JOURNAL);
+    assert_eq!(
+        refused(Job::Record(listed(b"abc", Vec::new())).decide(&bad_anchor)).kind,
+        RefusalKind::AnchorMalformed {
+            anchor: b"Ax".to_vec()
+        }
+    );
+    // a broken-shaped ref is not looked at either
+    let broken = listed(b"1", vec![b"a b".to_vec()]);
+    assert_eq!(
+        refused(Job::Record(broken).decide(&absent())).kind,
+        RefusalKind::UnitNotFound {
+            unit: b"u".to_vec()
+        }
+    );
+    // a held unit still reads the list at its own point
+    let count = listed(b"abc", Vec::new());
+    assert_eq!(
+        refused(Job::Record(count).decide(&data("ACTIVE", "A2", EMPTY_JOURNAL))).kind,
+        RefusalKind::MalformedListCount {
+            key: b"refs".to_vec()
+        }
+    );
+}
+
+/// A door's slug and refs elements take one line before their own shape rules, as today's record
+/// checked them, so a control byte never reaches the shape line and splits it.
+#[test]
+fn record_refuses_a_door_slug_and_ref_element_that_is_not_one_line() {
+    let d = data("ACTIVE", "A2", EMPTY_JOURNAL);
+    let mut newline_slug = record();
+    newline_slug.slug = Some(b"a\nb".to_vec());
+    assert_eq!(
+        refused(Job::Record(newline_slug).decide(&d)).kind,
+        RefusalKind::TakesOneLine { field: Field::Slug }
+    );
+    let mut carriage_slug = record();
+    carriage_slug.slug = Some(b"a\rb".to_vec());
+    assert_eq!(
+        refused(Job::Record(carriage_slug).decide(&d)).kind,
+        RefusalKind::HoldsCarriageReturn { field: Field::Slug }
+    );
+    let refs = |item: &[u8]| Record {
+        refs: Some(Refs::Listed(Listed {
+            count: b"1".to_vec(),
+            items: vec![item.to_vec()],
+        })),
+        ..record()
+    };
+    assert_eq!(
+        refused(Job::Record(refs(b"a\nb")).decide(&d)).kind,
+        RefusalKind::TakesOneLine {
+            field: Field::RefsElement
+        }
+    );
+    assert_eq!(
+        refused(Job::Record(refs(b"a\rb")).decide(&d)).kind,
+        RefusalKind::HoldsCarriageReturn {
+            field: Field::RefsElement
+        }
+    );
+}
+
 // ---------------------------------------------------------------- the closers
 
 #[test]
@@ -620,8 +710,28 @@ fn a_payload_closer_reads_todays_refusals() {
     };
     assert_eq!(
         refused(Job::Record(job).decide(&data("ACTIVE", "A2", JOURNAL))).kind,
+        RefusalKind::MalformedClosersCount
+    );
+    // a closer's own targets count keeps the longer list line
+    let job = Record {
+        closers: payload(
+            b"1",
+            vec![RawCloser {
+                kind: Some(b"CLOSES".to_vec()),
+                targets: Some(Listed {
+                    count: b"x".to_vec(),
+                    items: Vec::new(),
+                }),
+                verdict: Some(b"done".to_vec()),
+                reason: Some(b"r".to_vec()),
+            }],
+        ),
+        ..base.clone()
+    };
+    assert_eq!(
+        refused(Job::Record(job).decide(&data("ACTIVE", "A2", JOURNAL))).kind,
         RefusalKind::MalformedListCount {
-            key: b"closers".to_vec()
+            key: b"closers.1.targets".to_vec()
         }
     );
     let job = Record {

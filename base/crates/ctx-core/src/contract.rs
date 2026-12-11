@@ -575,6 +575,7 @@ pub enum Field {
     Details,
     ReposElement,
     RefsElement,
+    Slug,
     What,
     Group,
     Thread,
@@ -615,6 +616,8 @@ pub enum RefusalKind {
     RefBrokenShape { reference: Bytes },
     /// `malformed list count <key>.count`.
     MalformedListCount { key: Bytes },
+    /// `malformed closers.count`: the entry's closers count alone keeps today's shorter line.
+    MalformedClosersCount,
     /// `the list <key> lacks element <element>`.
     ListLacksElement { key: Bytes, element: usize },
     /// `ref '<reference>': target not found`.
