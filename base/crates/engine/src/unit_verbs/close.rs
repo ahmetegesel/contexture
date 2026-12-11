@@ -6,12 +6,12 @@
 
 use std::io::Write;
 
+use crate::views::Inputs;
 use ctx_core::job::{Caller, Close, Job};
 use ctx_loop::hooks;
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
-use ctx_record::views::Inputs;
 
 use super::wire::{self, line};
 use super::write_wire;

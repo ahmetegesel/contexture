@@ -1,8 +1,8 @@
 //! ctx store check: every record named against its container's current declaration, or what
 //! the store's storage holds beyond its keys, swept on the human's word.
 
+use crate::views;
 use ctx_record::store::Store;
-use ctx_record::views;
 use ctx_storage::{fields, flags, records};
 
 use super::wire::{self, State};

@@ -3,7 +3,7 @@
 
 use std::io::{IsTerminal, Read};
 
-use ctx_record::views::Inputs;
+use crate::views::Inputs;
 use ctx_storage::{flags, records};
 
 use crate::unit_verbs::wire::{self, cat, line};

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::io::Write;
 
-use ctx_record::views::{Flat, Inputs};
+use crate::views::{Flat, Inputs};
 
 use super::wire::{self, line};
 

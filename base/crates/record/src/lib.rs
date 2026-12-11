@@ -20,7 +20,6 @@ pub mod store;
 pub mod sweep;
 pub mod tasks_door;
 pub mod transfer;
-pub mod views;
 
 use std::ffi::OsString;
 use std::io::{Read, Write};

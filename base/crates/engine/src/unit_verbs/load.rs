@@ -6,13 +6,13 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+use crate::views::{Flat, Inputs};
 use ctx_core::contract::{Answer, Notice, Refusal, RefusalKind};
 use ctx_core::job::{Caller, Job, Load, LoadRefs};
 use ctx_core::load::{paginate, PagePlan};
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
-use ctx_record::views::{Flat, Inputs};
 use ctx_storage::sys::path_of;
 
 use super::wire::{self, line, out};

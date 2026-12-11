@@ -5,12 +5,12 @@
 
 use std::io::Write;
 
+use crate::views;
 use ctx_core::contract::Notice;
 use ctx_core::job::{Caller, EntryClosure, EntryList, EntryShow, Job};
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
-use ctx_record::views;
 use ctx_storage::flags;
 
 use super::wire::{self, cat, line, out, unknown};

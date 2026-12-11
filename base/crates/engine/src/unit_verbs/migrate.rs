@@ -7,7 +7,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, Once};
 
-use ctx_record::views;
+use crate::views;
 use ctx_storage::flags;
 use ctx_storage::sys::{env_bytes, is_file, path_of, placed, writable};
 

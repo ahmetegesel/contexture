@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use ctx_record::views::Inputs;
+use crate::views::Inputs;
 use ctx_storage::flags;
 use ctx_storage::sys::{path_of, placed};
 
@@ -291,7 +291,7 @@ fn modes(root: &[u8]) -> Vec<Vec<u8>> {
 /// The units and their status, from the active listing's answer.
 fn units_of(answer: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
     let flat = ctx_storage::json::flatten(answer).unwrap_or_default();
-    let f = ctx_record::views::Flat::new(&flat);
+    let f = crate::views::Flat::new(&flat);
     let mut v = Vec::new();
     let mut i = 1;
     loop {

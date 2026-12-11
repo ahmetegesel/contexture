@@ -6,13 +6,13 @@
 
 use std::io::Write;
 
+use crate::views;
 use ctx_core::contract::{HookTell, Notice};
 use ctx_core::job::{Add, Caller, Complete, Drop, Job, List, Move, Refs, Show, Update};
 use ctx_loop::hooks;
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
-use ctx_record::views;
 use ctx_storage::flags;
 
 use super::refs_wire;

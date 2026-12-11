@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
 
-use ctx_record::views::Flat;
+use crate::views::Flat;
 use ctx_storage::sys::path_of;
 
 use super::wire::{self, cat, line};

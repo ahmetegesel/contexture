@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 
+use crate::views::{Flat, Inputs};
 use ctx_record::store::Store;
-use ctx_record::views::{Flat, Inputs};
 
 use std::io::Write;
 

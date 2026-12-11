@@ -6,13 +6,13 @@
 
 use std::io::Write;
 
+use crate::views::Inputs as ViewInputs;
 use ctx_core::contract::ERR_ENTITY_EXISTS;
 use ctx_core::job::{Attention, Bootstrap, Caller, Job, Repos};
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 use ctx_record::text::trimb as trim;
-use ctx_record::views::Inputs as ViewInputs;
 
 use super::wire::{self, cat, line, out};
 use super::write_wire;

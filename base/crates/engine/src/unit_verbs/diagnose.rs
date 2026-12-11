@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use ctx_record::views::{self, Inputs};
+use crate::views::{self, Inputs};
 use ctx_storage::sys::{path_of, placed, searchable};
 
 use crate::inputs::ConfigText;

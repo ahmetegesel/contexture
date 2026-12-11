@@ -185,7 +185,7 @@ pub struct Rendered {
 }
 
 /// A run's refusal: the crate's one carrier, the exit code and the one stderr line.
-pub use crate::store::Fail as Refusal;
+pub use ctx_record::store::Fail as Refusal;
 
 /// The view named by the inputs, rendered over the flattened answer.
 ///

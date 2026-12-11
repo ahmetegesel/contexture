@@ -6,6 +6,7 @@
 
 use std::io::Write;
 
+use crate::views;
 use ctx_core::contract::Notice;
 use ctx_core::job::{
     Caller, FindingAdd, FindingDrop, FindingList, FindingShow, FindingSupersede, FindingUpdate,
@@ -14,7 +15,6 @@ use ctx_core::job::{
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
-use ctx_record::views;
 use ctx_storage::flags;
 
 use super::refs_wire;

@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 use std::io::Write;
 
+use crate::views::{self, Inputs};
 use ctx_record::store::{Fail, Store, Work};
-use ctx_record::views::{self, Inputs};
 
 /// One answered record function: its stderr is the warning the verb relays after its answer.
 pub struct Answer {

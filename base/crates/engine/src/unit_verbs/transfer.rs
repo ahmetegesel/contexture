@@ -3,7 +3,7 @@
 
 use std::io::Write;
 
-use ctx_record::views::Inputs;
+use crate::views::Inputs;
 use ctx_storage::flags;
 
 use super::wire::{self, cat, line, unknown};
