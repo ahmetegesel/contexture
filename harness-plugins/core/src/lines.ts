@@ -78,11 +78,22 @@ export function guardLine(
  * the steps left to the agent; with a unit loaded it says the record below is
  * the agent's own load and the harness compacts and reloads by itself.
  */
-export function bootLine(loaded: boolean): string {
+/** The boot step the block runs: the setup is already in the block. */
+export function bootSetupLine(): string {
+  return "1. the harness has placed AGENTS.workspace.md (the shared overlay), AGENTS.local.md (the local amendment), the workspace configuration, the help, and the boot commands in this block; read them there; may amend this order; an overlay address names a base section: replaced or appended; where workspace and local conflict, the workspace wins"
+}
+
+/** The boot step the plugin runs: the agent's own load once, or the record itself after a compaction. */
+export function bootLoadLine(loaded: boolean): string {
   if (loaded) {
-    return "The record below is the agent's own load as of this period. It is not loaded again. The harness compacts and reloads by itself. Every lane left in flight is named with the artifact it awaits, its last journal entry, and its session handle where the harness gives one; a lane without a handle is unknown, never dead. The rhythm in force and its next gate are read with ctx rhythm current, and a confirmed rhythm's body with ctx rhythm show; continue from the backlog's derived move in that rhythm, or in the design loop when none is confirmed."
+    return "5. the record below is the agent's own load for this period; it is not loaded again; the harness compacts and reloads it; read every page the record carries (state, backlog, knowledge, the live journal, the reference units read-only)"
   }
-  return "The harness has run the core of this boot. Any other steps still listed under @boot are the agent's: find the unit this work belongs to and the rhythm the request serves, reading the message against ctx rhythm list (a propose match is asked, an auto match is stated as applying, no match names the design loop), say them, wait for the yes; when the work starts a new unit call unit_bootstrap and it creates and loads it, otherwise run ctx unit load <unit> once; after a reopen use unit_load; read the rhythm in force with ctx rhythm current; and name every lane left in flight with the artifact it awaits and its state (live, stuck, stopped, or unknown)."
+  return "5. run ctx unit load <unit> once; the plugin answers that load with pages 2 to the last, the rhythm, the tree's status, and the stamp; read every page the map reports (state, backlog, knowledge, the live journal, the reference units (ref_sessions) read-only)"
+}
+
+/** The boot step the replay runs: the period's stamp is the load's last step. */
+export function bootStampLine(): string {
+  return "8. the harness stamps the new period with the load's last step; the anchor carries the period's number and date, no receipt text; a boot is a fresh context load, never a turn boundary; turns inside one working context journal under the standing anchor; do not stamp it again"
 }
 
 /** The plugin's own load step: it replaces the one step that loads the record again. */

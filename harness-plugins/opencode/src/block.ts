@@ -1,12 +1,12 @@
 import { existsSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { HANDOFF_WORD, bootLine, handoffLine } from "../../core/src/lines"
+import { HANDOFF_WORD, bootLoadLine, bootSetupLine, bootStampLine, handoffLine } from "../../core/src/lines"
 import { bootArgv, commandOf, sha256 } from "../../core/src/replay"
 import { blocksAddressedTo, sectionOf } from "../../core/src/sections"
 import type { Config } from "./config"
 import type { CtxRun } from "./ctx"
 import type { HeldText } from "./hold"
-import { HELD_BOOT, HELD_HANDOFF, HELD_LOADER, heldSwap } from "./hold"
+import { HELD_BOOT_LOAD, HELD_BOOT_SETUP, HELD_BOOT_STAMP, HELD_HANDOFF, HELD_LOADER, heldSwap } from "./hold"
 import type { Log } from "./log"
 
 /**
@@ -15,10 +15,10 @@ import type { Log } from "./log"
  * The block is built once per boot form from ctx's real output, in the boot's
  * order: compose, the composed law layer, both overlays, the configuration,
  * the help, and the workspace's boot commands. Each output is placed whole
- * under a label; nothing is parsed. The core's boot steps are replaced in place
- * by the plugin's own line, and the handoff's load step by the plugin's own
- * step, so an extension's or an overlay's lines in those sections stay as
- * written.
+ * under a label; nothing is parsed. The three boot steps the plugin runs are
+ * replaced in place by the plugin's own lines, and the handoff's load step by
+ * the plugin's own step, so the agent's other boot steps and every extension's
+ * or overlay's line stay as written.
  *
  * The request's carriers are held to the same comparison: the held loader is
  * removed from every system part, and an instruction message whose path names
@@ -199,7 +199,11 @@ export function makeBlock(deps: BlockDeps): BlockRuntime {
     const sections: string[] = []
     sections.push("[ctx compose]\n" + (await exec(["ctx", "compose"], "ctx")))
     const lawLayer = await exec(["cat", "AGENTS.generated.md"], "cat")
-    const bootedLayer = heldSwap(lawLayer, HELD_BOOT, "  " + bootLine(form === "unit") + "\n")
+    const setupLayer = heldSwap(lawLayer, HELD_BOOT_SETUP, "  " + bootSetupLine() + "\n")
+    if (setupLayer === null) throw new BlockRefusal("boot")
+    const loadLayer = heldSwap(setupLayer, HELD_BOOT_LOAD, "  " + bootLoadLine(form === "unit") + "\n")
+    if (loadLayer === null) throw new BlockRefusal("boot")
+    const bootedLayer = heldSwap(loadLayer, HELD_BOOT_STAMP, "  " + bootStampLine() + "\n")
     if (bootedLayer === null) throw new BlockRefusal("boot")
     const handedLayer = heldSwap(bootedLayer, HELD_HANDOFF, "    " + handoffLine() + "\n")
     if (handedLayer === null) throw new BlockRefusal("handoff")

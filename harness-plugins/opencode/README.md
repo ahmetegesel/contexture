@@ -85,14 +85,13 @@ held session returns before the block is placed, so nothing follows.
 the boot's order, each output whole under its label: `ctx compose`, the composed
 law layer `AGENTS.generated.md`, the workspace overlay `AGENTS.workspace.md`,
 the local overlay `AGENTS.local.md` when it exists, `ctx config load`,
-`ctx help --all`, and each `bootCommands` entry in its order. The core's ten boot
-steps are replaced in place by `core/src/lines.ts#bootLine`, which names the unit tools by role:
-`unit_bootstrap` for a new unit, one `ctx unit load` for an existing one, and
-`unit_load` after a reopen, and keeps the rhythm duty the replaced steps carry:
-the proposal names the unit and the rhythm, the rhythm in force is read, and the
-move runs in it or in the design loop; the handoff's one load step by `#handoffLine`, through
-`hold.ts#heldSwap`; every other line of those sections, an extension's or an
-overlay's amendment included, stays exactly as written. The same build cuts the order's body: the word, the three sections,
+`ctx help --all`, and each `bootCommands` entry in its order. The three boot
+steps the plugin runs are replaced in place by `core/src/lines.ts#bootSetupLine`,
+`#bootLoadLine`, and `#bootStampLine`, and the handoff's one load step by
+`#handoffLine`, through `hold.ts#heldSwap`; every other boot step and every line
+of those sections, an extension's or an overlay's amendment included, stays
+exactly as written, so the unit, rhythm, ground-check, derived-move, and lane
+duties ride the source and never a paraphrase. The same build cuts the order's body: the word, the three sections,
 and the overlay blocks addressed to them, kept for the period. The block is one
 system part with `metadata.contexture.block`, replaced rather than duplicated on
 every request, and byte identical across the sessions and lanes of a workspace
@@ -123,7 +122,7 @@ the sandbox, which carries neither a local overlay nor a boot command, measured
 49,007 and 48,930. This head's order carries the handoff law whole; the meter
 still reads the placed block's bytes at run time.
 
-## The three held texts
+## The held texts
 
 The texts the plugin intercepts are plain files beside the adapter, byte for
 byte from this tree's sources:
@@ -131,13 +130,19 @@ byte from this tree's sources:
 | file | bytes | source |
 | --- | --- | --- |
 | `hold/loader.txt` | 1,603 | `base/AGENTS.md` lines 2-6, the loader after its version line |
-| `hold/boot.txt` | 2,824 | `base/.contexture/laws/core.md` lines 30-39, the ten boot steps |
+| `hold/boot-setup.txt` | 393 | `base/.contexture/laws/core.md` line 30, the setup step |
+| `hold/boot-load.txt` | 197 | `base/.contexture/laws/core.md` line 34, the load step |
+| `hold/boot-stamp.txt` | 239 | `base/.contexture/laws/core.md` line 37, the stamp step |
 | `hold/handoff.txt` | 686 | `base/.contexture/modules/unit/laws` line 88, the handoff's load step |
 
-The held handoff is one step, the load step that reads the record again, from
-the unit module's law fragment because the core law source's `@handoff` is
-empty. The plugin swaps that one step for its own and leaves every other line of
-the @handoff, @close, and @refresh sections to the agent. `hold.ts#heldSwap` is
+The held boot is the three steps the plugin runs: the setup the block carries,
+the load the takeover and the replay answer, and the stamp the replay writes.
+The agent's other seven steps are not held: they ride the composed layer, and a
+change to them needs no plugin move. The held handoff is one step, the load step
+that reads the record again, from the unit module's law fragment because the
+core law source's `@handoff` is empty. The plugin swaps that one step for its
+own and leaves every other line of the @handoff, @close, and @refresh sections
+to the agent. `hold.ts#heldSwap` is
 the one literal read into a text: a literal replace whose search is the held
 copy, with a function replacement so no dollar pattern is interpreted. An empty
 held copy never matches; a text without the held bytes comes back unchanged and
@@ -148,16 +153,17 @@ trims a command's text.
 
 `texts.ts#makeTextGate` runs once per session, before the first change to any
 request, and compares the workspace's `AGENTS.md` for the loader and
-`AGENTS.generated.md` for the boot steps and the handoff load step. A missing or differing
-text disables the session with `state.disabled` reason `text-<name>`, sends one
-line from `lines.ts#heldLine`, and places nothing; the loader stays, no order or
-stamp follows, and the agent boots by itself. An instruction message for a
+`AGENTS.generated.md` for the three boot steps it runs and the handoff's load
+step. A missing or differing text disables the session with `state.disabled`
+reason `text-<name>`, sends one line from `lines.ts#heldLine`, and places
+nothing; the loader stays, no order or stamp follows, and the agent boots by
+itself. An agent's boot step that changed never holds the session. An instruction message for a
 loader path is held before it is dropped; the system part's held bytes are
 removed on a match, and a differing loader in that part is not identified
 without parsing, as above.
 
 `test/held-texts.test.ts` pins each copy to its source and its named line range
-and reads red on a one-byte plant in any of the three; the structural comparison
+and reads red on a one-byte plant in any held copy; the structural comparison
 catches a block that grows past its range. The guard reads the source files, not
 the composed layer.
 
@@ -454,7 +460,7 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 224 pass, 0 fail, 1290 expect calls, 28 files. It
+At this head the suite reads 228 pass, 0 fail, 1328 expect calls, 28 files. It
 includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart

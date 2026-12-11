@@ -150,7 +150,7 @@ const lineAt = (code: string, index: number) => code.slice(0, index).split("\n")
  * name and every line number stays true; any other replace, and any other
  * operation, still reads as a parse.
  */
-const HELD_COPIES = ["HELD_LOADER", "HELD_BOOT", "HELD_HANDOFF", "held"]
+const HELD_COPIES = ["HELD_LOADER", "HELD_BOOT_SETUP", "HELD_BOOT_LOAD", "HELD_BOOT_STAMP", "HELD_HANDOFF", "held"]
 
 function maskHeldReplace(code: string): string {
   const pattern = new RegExp("\\.\\s*replace\\s*\\(\\s*(?:" + HELD_COPIES.join("|") + ")\\s*\\.\\s*text\\s*,", "g")
@@ -619,7 +619,7 @@ describe("the no-parse rule", () => {
         code: [
           "const r = await run()",
           'const removed = r.stdout.replace(HELD_LOADER.text, () => "")',
-          'const boot = heldSwap(r.stdout, HELD_BOOT, "")',
+          'const boot = heldSwap(r.stdout, HELD_BOOT_SETUP, "")',
           'const handoff = heldSwap(r.stdout, HELD_HANDOFF, "")',
         ].join("\n"),
       },
