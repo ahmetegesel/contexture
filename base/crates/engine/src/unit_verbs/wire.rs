@@ -81,12 +81,11 @@ fn answer(
         out.push(b'\n');
     }
     let mut err = Vec::new();
-    if func != b"unit.sweep"
-        && e.store
-            .notice
-            .borrow()
-            .windows(DEPRECATED.len())
-            .any(|w| w == DEPRECATED)
+    if e.store
+        .notice
+        .borrow()
+        .windows(DEPRECATED.len())
+        .any(|w| w == DEPRECATED)
     {
         err.extend_from_slice(DEPRECATED_WARNING);
     }

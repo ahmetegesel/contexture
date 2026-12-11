@@ -21,14 +21,20 @@ The unit module keeps no shell library: the store, lane, and rhythm verbs answer
 too, and their ref checks, views, and payload wire are the engine crate's `refs_wire`,
 `wire`, `write_wire`, and the record crate's `views`.
 
-The record operations live in the binary's record crate, split by the verb family they
-serve: `engine` (the fetch, the stage, the commit, and each function's required
-arguments), `model` and `text` (the item shapes, the canonical render, the payload
-escape), `store` (the store doorway and the unit lock), the operations in `sessions`,
-`entries`, `tasks`, `findings`, `lanes`, `refs`, `transfer`, `sweep`, `audit`, and
-`migrate`, the text views in `views`, and the exact search in `search`. The verbs' argument
-wire, their refusals, and their answer lines are the engine crate's `unit_verbs`, one
-module per verb, with `wire`, `write_wire`, and `refs_wire` for what they share.
+The record operations live in the pure core crate (`ctx-core`), split by the verb family they
+serve, with the shared loop (`ctx-loop`) fetching, taking the turn, landing, and telling the
+hooks: the contract's types, `model` and `text` (the item shapes, the canonical render, the
+payload escape), the stored text the core composes in `entry_text`, and the moved families'
+decide and answer functions (the task verbs, the journal's record and reads, the finding
+verbs, the unit's bootstrap, stamp, objective, refs, close, reopen, load, board, audit,
+refresh, list, get, search, refs-to, diagnose, `unit.transfer`, `store check`'s leftovers
+probe and sweep, and `ctx unit migrate --sweep`'s plan and segment calls). The record crate
+keeps the data program's doors (`door`, `tasks_door`, `entries_door`, `findings_door`,
+`transfer_door`, `sessions_door`, `lanes_door`), the lane operations, the exact search, the
+store doorway and the unit lock, the renderer of refusals, and the engine the remaining
+families answer from. The verbs' argument wire, their refusals, and their answer lines are the
+engine crate's `unit_verbs`, one module per verb, with `wire`, `write_wire`, and `refs_wire`
+for what they share; the text views live in the engine crate's `views`.
 
 ## Layout
 
@@ -41,9 +47,10 @@ laws              the sweep-consent law under @laws (no sweep that writes withou
 data              the storage declaration (the namespace is the folder name, unit):
                   root .contexture/units, fallback_root .contexture/sessions, suffix .md,
                   key <unit>/<path...>, the document set as seven unsearched lines
-scripts/data      the record operations over the storage layer, and unit.sweep and
-                  unit.transfer: the native data program the build places here
-                  (private), its code in the binary's record crate
+scripts/data      the record operations over the storage layer, unit.transfer included:
+                  the native data program the build places here (private), its code in
+                  the binary's record crate, each moved family routing through the pure
+                  core and the shared loop
 ```
 
 ## The sections below
@@ -70,11 +77,15 @@ The data program answers the record operations: session (`create`, `list`, `acti
 `refload`, `board`, `audit`, `stamp`, `objective`, `refs`, `close`, `reopen`, `units`,
 `refs_to`), task (`add`, `update`, `start`, `complete`, `reopen`, `drop`, `list`,
 `get`), entry (`record`, `get`, `list`, `closure`), finding (`add`, `update`,
-`supersede`, `drop`, `get`, `list`), and lane (`create`, `record`, `write_report`,
-`get`), plus `search.query`. `capability` and `storage.health` stay the driver's, and so
-do the posix driver's `storage.leftovers`, which `diagnose --leftovers` reads in process
-through the record store for the unit namespace, and `storage.sweep`, which `migrate --sweep`
-runs in process through the record crate's `sweep.rs`. The data file declares the record's
+`supersede`, `drop`, `get`, `list`), transfer (`unit.transfer`), and lane (`create`, `record`,
+`write_report`, `get`), plus `search.query`. The record's families route through the pure
+core and the shared loop, only the lane operations and `search.query` still answered by the
+record engine; a door lands a caller-supplied address unchecked and tells no hook, as it
+answered before the loop. `capability` and `storage.health` stay the driver's, and so do the
+posix driver's `storage.leftovers`, which the `ctx unit list` nudge and `ctx store check
+--leftovers` read through the loop's upkeep for the unit namespace, and `storage.sweep`, the
+upkeep call the loop carries after `ctx store check --leftovers --sweep`'s landing and after
+each `ctx unit migrate --sweep` segment's. The data file declares the record's
 documents as seven `unsearched` lines and no search schema: the state, the backlog, the
 knowledge, the journal, and each lane's recipe, journal, and report, the documents every
 verb reads (the module's own exact search reads the canonical render, never a schema); so
@@ -197,59 +208,67 @@ prefix outside the workspace, and two prefixes where one starts with the other),
 call's usage, and a malformed unit or extra argument. The ref check's suggest classes are
 shared with `refs_wire`, which the lane verbs call in process for their own write refusals.
 
-`unit.sweep [--dry-run] [--delete] <unit>...|--all` is the sweep behind `ctx unit migrate
---sweep`, answered in process by the record crate's `sweep.rs`; the verb front is
-`engine/src/unit_verbs/migrate.rs`. Before any walk or write it reads the installed unit
-declaration through the storage core's data reader (`store-data unit --with-unsearched`)
-and refuses rc 1 `ERR_INVALID_ARGUMENT` unless it declares the state unsearched
-(`unsearched: <unit>/state`), since without that line every unit's state is a key outside
-the document rules, which the sweep would take; a declaration the reader cannot answer
-refuses rc 2. Each named unit (one the storage layer holds), or with `--all` every first
-key segment `store.list` answers in either root (a unit when it holds a `<segment>/state`
-key, else a key segment outside the units), is swept under its unit lock through
-`storage.sweep --prefix=<unit>/` (that folder of both roots), then with `--all` the top of
-each root through `--loose`; one stamp (`--stamp=<YYYYMMDD-HHMMSS>-<pid>`, none for a dry
-run or a delete) names the run's backup for every call. A segment whose keys the storage
-layer holds in both roots refuses rc 1 `ERR_ENTITY_EXISTS` before anything of it is swept,
-the dry run alike; a run asks a dry run of the segment first while the deprecated root is
-walked. It rewrites no ref and runs no other migration, so a CLOSED unit is reached. Each
-answer lands in `SW_DIR`, the sweep folder of the verb's scratch, as `<n>.json`, one
-`sweep.tsv` line naming the segment's kind (`unit`, `prefix`, or `top`), its name, and the
-file; `SW_DIR/run` holds the run's stamp once the sweep starts, a refused storage layer call
-writes `SW_DIR/stop` (the items it swept before it). The verb renders each answer through
-`views::sweep_summary` (labelled `unit <unit>:`, `outside the units, key segment
-<segment>:`, or `outside the units:`) and `views::sweep_close` once over them all. The first
-refusal stops the run naming the unit, the units swept before it staying swept; the verb
-first prints, through its own partial reader, the line of every segment swept before it and
-one line with the run total swept before the stop and the stamp: `stopped: swept <n> items
-before the stop, moved into the backup stamped <stamp>`, `..., deleted with no backup
+`ctx unit migrate --sweep [--dry-run] [--delete] <unit>...|--all` is the sweep, one job per
+segment through the pure core and the shared loop; the verb front is
+`engine/src/unit_verbs/migrate.rs`. Before any walk or write it checks the installed unit
+module's data program (`migrate: error: the unit module data script is not installed
+(ERR_DRIVER_NOT_FOUND)`, rc 2) and reads the installed unit declaration through the storage
+core's data reader (`store-data unit --with-unsearched`), refusing rc 1
+`ERR_INVALID_ARGUMENT` unless it declares the state unsearched (`unsearched: <unit>/state`),
+since without that line every unit's state is a key outside the document rules, which the
+sweep would take; a declaration the reader cannot answer refuses rc 2. The plan call
+(`Job::SweepPlan`, a read, no turn) reads each named unit (one the storage layer holds), or
+with `--all` every first key segment `store.list` answers in either root (a unit when it
+holds a `<segment>/state` key, else a key segment outside the units), and answers the
+segments with Top last. Each segment is one write job (`Job::SweepCall`) whose plan writes
+nothing and carries one upkeep call, `storage.sweep --prefix=<unit>/` (or `--loose` for Top),
+with its args in today's order: `--dry-run` then `--delete`, or `--delete` then
+`--stamp=<YYYYMMDD-HHMMSS>-<who>`, then the prefix; the loop carries the upkeep after the
+landing and before the answer, and the app prints from the answer. The stamp is the date and
+time the command read at its start and the caller's identity handed in, none for a dry run or
+a delete. A segment's turn is its unit's, taken by the loop around the call, none for Top, for
+a key segment whose name breaks the unit rule, or on a dry run. A segment whose keys the
+storage layer holds in both roots refuses rc 1 `ERR_ENTITY_EXISTS` before anything of it is
+swept, the dry run alike; a run asks a dry run of the segment first (`Job::SweepGuard`, a dry
+upkeep of its own with the segment's turn) while the deprecated root is walked. It rewrites
+no ref and runs no other migration, so a CLOSED unit is reached. The app keeps the per-unit
+line of every swept segment (`unit <unit>:`, `outside the units, key segment <segment>:`, or
+`outside the units:`) and one closing line over them all: the first refusal stops the run
+naming the unit, the units swept before it staying swept, after the lines of every segment
+swept before it and one stopped line with the run total and the stamp (`stopped: swept <n>
+items before the stop, moved into the backup stamped <stamp>`, `..., deleted with no backup
 kept`, `stopped: nothing swept before the stop`, or `dry run: would stop after sweeping <n>
-items; nothing written`; a refusal before the sweep starts prints its line alone.
-`--dry-run` takes no lock and writes nothing. The verb runs the data program as a held child
-in a process group of its own, so a hangup, an interrupt, or a termination reaches it and
-its resolver at once: the handler sends the group a termination, waits up to 10 s for the
-child to end with its locks released, kills the group, prints `migrate: stopped by a
-signal; ...` naming the run's stamp in the move form, and exits 129, 130, or 143. It removes
-a scratch folder the verb made itself, as the shell's exit trap did, so a stopped run leaves
-no work folder. Like the migrations, it prints no deprecated root warning.
+items; nothing written`) or, before the sweep starts, its line alone. No work folder carries
+the answers: the command accumulates each segment's answer and item count in memory, and no
+`run`, `stop`, `sweep.tsv`, or numbered answer is written. The leftovers mark,
+`.contexture/tmp/unit-leftovers.stamp`, reads `<YYYY-MM-DD> sweeping <who>` while the run
+holds it; the command writes it before the declaration read and lifts it on every exit and in
+the handler. The loop registers the resolver child in flight, so a hangup, an interrupt, or a
+termination reaches it at once: the handler stops it, waits up to 10 s for it to end with its
+locks released, kills it, prints `migrate: stopped by a signal; ...` naming the run's stamp in
+the move form, and exits 129, 130, or 143. Like the migrations, it prints no deprecated root
+warning. The data program's `unit.sweep` form is gone; a caller of it meets the unknown
+function refusal, and no shipped extension called it.
 
-`unit.transfer <source> <target> [--dry-run]` is answered in process: the verb front is
-`engine/src/unit_verbs/transfer.rs` and the move is the record crate's `transfer.rs` (the
-`f_unit_transfer` function). The verb checks each selector's shape and the two unit slugs,
-refuses the same unit twice and an empty selection, then sends the selector lists `tasks`,
-`findings`, `entries`, and `groups` with the pointer's `date` and `epoch` as the payload.
-The move checks both units are held and open, reads every other ACTIVE unit lock free
-through the record's refs rows to list the outside referrers, then takes both unit locks in
-bytewise name order; one manifest holds both units whole (lanes too, since the forward
-reaches them). It refuses (a CLOSED unit, an anchor that is not `A<N>`, a selection the
-source does not hold or whose state forbids the move, a slug or NAME the target holds) or
-copies each open entry to the target journal from its typed fields, moves each task and
-finding (its lines appended, the item dropped from the source), forwards the exact moved
-addresses in place over every artifact of both units (an address character before or a slug
-character after never matching), and appends the pointer entry to the source, both units in
-one `store.batch`, all or none. The answer is `{"source","target","dry_run","tasks",
-"findings","entries","pointer","forwarded","outside"}`, rendered by `views::v_transfer`;
-`--dry-run` takes no lock and writes nothing.
+`unit.transfer <source> <target> [--dry-run]` is the family's move: the verb front is
+`engine/src/unit_verbs/transfer.rs`, the decision and the answer live in the core's
+`transfer.rs` (`Job::Transfer`), and the shared loop takes both unit turns before the first
+read in bytewise name order, none on a dry run, and lands the plan's one batch. The verb
+checks each selector's shape and the two unit slugs, refuses the same unit twice and an empty
+selection, then hands the selector lists `tasks`, `findings`, `entries`, and `groups` with the
+pointer's `date` and `epoch` in. The decision checks both units are held and open, reads every
+other ACTIVE unit's artifacts for the outside referrers, and refuses (a CLOSED unit, an
+anchor that is not `A<N>`, a selection the source does not hold or whose state forbids the
+move, a slug or NAME the target holds) or plans each open entry's copy to the target journal
+from its typed fields, each task and finding moved (its lines appended, the item dropped from
+the source), the exact moved addresses forwarded in place over every artifact of both units
+(an address character before or a slug character after never matching, the state's
+ref_sessions, repos, status, and current_anchor lines and a non-document artifact's NOTE,
+CLOSES, and SUPERSEDES lines skipped), and the pointer entry appended to the source, in one
+batch, all or none. The pointer's stored text lives in the core's `entry_text`. The answer is
+`{"source","target","dry_run","tasks","findings","entries","pointer","forwarded","outside"}`,
+rendered by `views::v_transfer`; the data program's `unit.transfer` routes the same job
+through the loop's door. `--dry-run` takes no lock and writes nothing.
 
 The leftovers nudge tells the agent the sweep is due: `ctx unit list` (every form, after a
 rendered answer; a refusing render exits first) calls the native list verb's nudge, which

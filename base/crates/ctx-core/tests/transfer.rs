@@ -375,6 +375,27 @@ fn the_outside_referrers_are_listed_and_never_planned() {
 }
 
 #[test]
+fn both_payload_keys_are_needed_before_the_date_is_checked() {
+    let mut f = Fixture::new();
+    f.date = Some(b"bad".to_vec());
+    f.epoch = None;
+    let r = refused(Job::Transfer(f.job()).decide(&f.data()));
+    assert_eq!(r.code.as_bytes(), b"ERR_INVALID_ARGUMENT");
+    assert_eq!(
+        r.kind,
+        RefusalKind::MissingPayloadKey {
+            key: b"epoch".to_vec()
+        }
+    );
+
+    let mut f = Fixture::new();
+    f.date = Some(b"bad".to_vec());
+    f.epoch = Some(b"x".to_vec());
+    let r = refused(Job::Transfer(f.job()).decide(&f.data()));
+    assert_eq!(r.kind, RefusalKind::DateMalformed);
+}
+
+#[test]
 fn the_shape_refusals_name_todays_values() {
     let mut f = Fixture::new();
     f.target = b"xa".to_vec();

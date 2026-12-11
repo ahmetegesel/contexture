@@ -10,7 +10,7 @@ use std::sync::{Mutex, Once};
 use ctx_core::contract::{Answer, Function, Refusal, RefusalKind, SweepSegment, ERR_STORAGE_READ};
 use ctx_core::job::{Caller, Job, SweepCall, SweepGuard, SweepPlan};
 use ctx_storage::flags;
-use ctx_storage::sys::{env_bytes, path_of};
+use ctx_storage::sys::{env_bytes, is_file, path_of, placed};
 
 use crate::views;
 
@@ -467,6 +467,15 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             ]),
             inputs.who,
         );
+    }
+    // the install pre-check the old run made before it started the data program, today's line
+    // and class for a drawer that lost it
+    let data = placed(&cat(&[root, b"/.contexture/modules/unit/scripts/data"]));
+    if !is_file(&data) {
+        line(
+            b"migrate: error: the unit module data script is not installed (ERR_DRIVER_NOT_FOUND)",
+        );
+        return 2;
     }
     // the declaration guard's read stays at the edge, once, as the data program read it
     let store = ctx_loop::store::Store::open(root, b"unit");

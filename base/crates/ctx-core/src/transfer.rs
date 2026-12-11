@@ -326,6 +326,7 @@ fn gather(job: &Transfer, data: &Data) -> Result<World, Decision> {
         ));
     }
     let date = need(function, b"date", job.date.as_ref())?;
+    let epoch = need(function, b"epoch", job.epoch.as_ref())?;
     if !is_date(date) {
         return Err(refuse(
             function,
@@ -333,7 +334,6 @@ fn gather(job: &Transfer, data: &Data) -> Result<World, Decision> {
             RefusalKind::DateMalformed,
         ));
     }
-    let epoch = need(function, b"epoch", job.epoch.as_ref())?;
     if epoch.is_empty() || !epoch.iter().all(u8::is_ascii_digit) {
         return Err(refuse(
             function,
