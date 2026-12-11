@@ -1,0 +1,406 @@
+//! The unit listing: session.list, session.active, and session.units decided from the storage's
+//! answers and answered in the record's data protocol bytes. Every form asks the listing and the
+//! parts today's record read, in today's order: the whole namespace's state keys, each unit's
+//! state, then the journal of every candidate for the list, or each active unit's backlog for the
+//! active form; the by-repo form reads the states alone. Nothing here reads a file, the clock, the
+//! environment, or a stream, and nothing starts a program.
+
+use crate::contract::{
+    ident_valid, Answer, Bytes, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing,
+    ListAnswer, Plan, ReadCall, Refusal, RefusalKind, Unit, ERR_INVALID_ARGUMENT,
+};
+use crate::job::{ListForm, Units};
+use crate::model::{jstr_list, last_event, state_json, Art, BlockKind, Kind, State};
+use crate::text::{jbool, jstr, jstr_opt, q_join};
+
+/// The listing's key of one unit part.
+fn key(unit: &[u8], part: &[u8]) -> Key {
+    Key::new(q_join(&[unit, b"/", part]))
+}
+
+/// The units the namespace's listing holds, in the listing's order: every key under the state
+/// suffix, once, when its first segment is a unit name.
+fn unit_names(keys: &[Bytes]) -> Vec<Bytes> {
+    let mut units: Vec<Bytes> = Vec::new();
+    for k in keys {
+        let Some(u) = k.strip_suffix(b"/state") else {
+            continue;
+        };
+        if u.contains(&b'/') || !ident_valid(u) {
+            continue;
+        }
+        if !units.iter().any(|x| x.as_slice() == u) {
+            units.push(u.to_vec());
+        }
+    }
+    units
+}
+
+/// The namespace's listing: the one prefix ask today's whole-namespace read made.
+fn listing(data: &Data, function: Function) -> Result<Vec<Bytes>, Decision> {
+    let prefix = Key::new(Vec::new());
+    match data.prefix(&prefix) {
+        None => Err(Decision::Lacked(Lacked::Prefix { prefix })),
+        Some(ListAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            ReadCall::List,
+            f.clone(),
+        ))),
+        Some(ListAnswer::Keys(keys)) => Ok(unit_names(keys)),
+    }
+}
+
+/// One key as today's single get: its value, absent, or the storage's failed read refused, never
+/// read as absent.
+fn one(
+    data: &Data,
+    key: Key,
+    block: Option<BlockKind>,
+    function: Function,
+) -> Result<Option<Art>, Decision> {
+    match data.group(std::slice::from_ref(&key)) {
+        None => Err(Decision::Lacked(Lacked::Group { keys: vec![key] })),
+        Some(GroupAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
+            function,
+            ReadCall::Get,
+            f.clone(),
+        ))),
+        Some(GroupAnswer::Keys(vals)) => Ok(vals
+            .first()
+            .and_then(|v| v.as_deref())
+            .map(|v| Art::value(true, v, block))),
+    }
+}
+
+/// One present unit and the part its form reads beside the state.
+struct Listed {
+    unit: Bytes,
+    state: Art,
+    part: Art,
+}
+
+/// The fetched round: the units of the wire, and the list's journal arts by candidate unit.
+struct Gathered {
+    store: bool,
+    units: Vec<Listed>,
+    journals: Vec<(Bytes, Art)>,
+}
+
+fn absent() -> Art {
+    Art::absent()
+}
+
+/// The repo's rule, as the record's by-repo form checked it before any read.
+fn repo_ok(repo: &[u8]) -> bool {
+    !repo.is_empty()
+        && (repo[0].is_ascii_alphanumeric() || matches!(repo[0], b'.' | b'_' | b'-'))
+        && repo
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'/' | b'-'))
+}
+
+/// The form's checks, before the first read, at today's order.
+fn checked(job: &Units) -> Result<(), Decision> {
+    match &job.form {
+        ListForm::One(unit) => {
+            if unit.is_empty() {
+                return Err(Decision::refused(Refusal::new(
+                    Function::SessionActive,
+                    ERR_INVALID_ARGUMENT,
+                    RefusalKind::MissingUnit,
+                )));
+            }
+            if Unit::new(unit).is_err() {
+                return Err(Decision::refused(Refusal::new(
+                    Function::SessionActive,
+                    ERR_INVALID_ARGUMENT,
+                    RefusalKind::MalformedUnit { unit: unit.clone() },
+                )));
+            }
+        }
+        ListForm::Repo(repo) => {
+            if repo.is_empty() {
+                return Err(Decision::refused(Refusal::new(
+                    Function::SessionUnits,
+                    ERR_INVALID_ARGUMENT,
+                    RefusalKind::MissingRepo,
+                )));
+            }
+            if !repo_ok(repo) {
+                return Err(Decision::refused(Refusal::new(
+                    Function::SessionUnits,
+                    ERR_INVALID_ARGUMENT,
+                    RefusalKind::MalformedRepo { repo: repo.clone() },
+                )));
+            }
+        }
+        ListForm::List | ListForm::Active => {}
+    }
+    Ok(())
+}
+
+/// The form's fetched round, called from the top after each lack is answered.
+fn gather(job: &Units, data: &Data, function: Function) -> Result<Gathered, Decision> {
+    match &job.form {
+        ListForm::List => {
+            let candidates = listing(data, function)?;
+            let mut units = Vec::new();
+            for u in &candidates {
+                if let Some(state) = one(data, key(u, b"state"), None, function)? {
+                    units.push(Listed {
+                        unit: u.clone(),
+                        state,
+                        part: absent(),
+                    });
+                }
+            }
+            let mut journals = Vec::new();
+            for u in &candidates {
+                let journal = one(data, key(u, b"journal"), Some(BlockKind::Journal), function)?
+                    .unwrap_or_else(absent);
+                journals.push((u.clone(), journal));
+            }
+            Ok(Gathered {
+                store: !units.is_empty(),
+                units,
+                journals,
+            })
+        }
+        ListForm::Active => {
+            let candidates = listing(data, function)?;
+            let mut present: Vec<(Bytes, Art)> = Vec::new();
+            for u in &candidates {
+                if let Some(state) = one(data, key(u, b"state"), None, function)? {
+                    present.push((u.clone(), state));
+                }
+            }
+            let mut units = Vec::new();
+            for (u, state) in present {
+                let part = if State::from_art(&state).active() {
+                    one(
+                        data,
+                        key(&u, b"backlog"),
+                        Some(BlockKind::Backlog),
+                        function,
+                    )?
+                    .unwrap_or_else(absent)
+                } else {
+                    absent()
+                };
+                units.push(Listed {
+                    unit: u,
+                    state,
+                    part,
+                });
+            }
+            Ok(Gathered {
+                store: !units.is_empty(),
+                units,
+                journals: Vec::new(),
+            })
+        }
+        ListForm::One(unit) => {
+            let mut units = Vec::new();
+            if let Some(state) = one(data, key(unit, b"state"), None, function)? {
+                let part = if State::from_art(&state).active() {
+                    one(
+                        data,
+                        key(unit, b"backlog"),
+                        Some(BlockKind::Backlog),
+                        function,
+                    )?
+                    .unwrap_or_else(absent)
+                } else {
+                    absent()
+                };
+                units.push(Listed {
+                    unit: unit.clone(),
+                    state,
+                    part,
+                });
+            }
+            Ok(Gathered {
+                store: !units.is_empty(),
+                units,
+                journals: Vec::new(),
+            })
+        }
+        ListForm::Repo(_) => {
+            let candidates = listing(data, function)?;
+            let mut units = Vec::new();
+            for u in &candidates {
+                if let Some(state) = one(data, key(u, b"state"), None, function)? {
+                    units.push(Listed {
+                        unit: u.clone(),
+                        state,
+                        part: absent(),
+                    });
+                }
+            }
+            Ok(Gathered {
+                store: !units.is_empty(),
+                units,
+                journals: Vec::new(),
+            })
+        }
+    }
+}
+
+/// session.list, session.active, and session.units: a read job's plan after the fetched round.
+pub fn decide_units(job: &Units, data: &Data) -> Decision {
+    let function = job.form.function();
+    if let Err(d) = checked(job) {
+        return d;
+    }
+    match gather(job, data, function) {
+        Ok(_) => Decision::Planned(Plan::read()),
+        Err(d) => d,
+    }
+}
+
+/// The listing's answer: the form's data protocol bytes over the fetched round.
+pub fn answer_units(job: &Units, data: &Data, _plan: &Plan, landing: &Landing) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let g = gather(job, data, job.form.function()).ok()?;
+    let wire = match &job.form {
+        ListForm::List => list_wire(&g),
+        ListForm::Active | ListForm::One(_) => active_wire(&g),
+        ListForm::Repo(repo) => repo_wire(repo, &g),
+    };
+    Some(Answer::Units { wire })
+}
+
+/// The store word today's listing led with.
+fn store_word(g: &Gathered) -> &'static [u8] {
+    if g.store {
+        b"\"present\""
+    } else {
+        b"\"absent\""
+    }
+}
+
+/// session.list's wire: every unit's state with its journal's last event.
+fn list_wire(g: &Gathered) -> Bytes {
+    let mut o = q_join(&[b"{\"store\":", store_word(g), b",\"units\":["]);
+    for (i, u) in g.units.iter().enumerate() {
+        if i > 0 {
+            o.push(b',');
+        }
+        let mut state = state_json(&u.unit, &State::from_art(&u.state));
+        state.pop();
+        o.extend_from_slice(&state);
+        o.extend_from_slice(b",\"last_event\":");
+        let journal = g
+            .journals
+            .iter()
+            .find(|(name, _)| name == &u.unit)
+            .map(|(_, a)| a);
+        o.extend_from_slice(&jstr_opt(journal.and_then(last_event).as_deref()));
+        o.push(b'}');
+    }
+    o.extend_from_slice(b"]}");
+    o
+}
+
+/// session.active's wire: every unit's state and, when active, its derived next move.
+fn active_wire(g: &Gathered) -> Bytes {
+    let mut o = q_join(&[b"{\"store\":", store_word(g), b",\"units\":["]);
+    for (i, u) in g.units.iter().enumerate() {
+        if i > 0 {
+            o.push(b',');
+        }
+        o.extend_from_slice(&active_listing(&u.unit, &u.state, &u.part));
+    }
+    o.extend_from_slice(b"]}");
+    o
+}
+
+/// One unit's active listing, as today's active_listing wrote it.
+fn active_listing(unit: &[u8], state: &Art, backlog: &Art) -> Bytes {
+    let st = State::from_art(state);
+    let mut j = state_json(unit, &st);
+    j.pop();
+    if !st.active() {
+        j.extend_from_slice(b",\"next_task\":null,\"task_count\":null,\"backlog_present\":null}");
+        return j;
+    }
+    let mut next: Option<(Bytes, Bytes)> = None;
+    for it in &backlog.items {
+        if it.kind() == Kind::Task && it.status() == b"IN_PROGRESS" {
+            next = Some((it.slug().to_vec(), it.status().to_vec()));
+            break;
+        }
+    }
+    if next.is_none() {
+        for it in &backlog.items {
+            if it.kind() == Kind::Task && it.status() != b"DONE" {
+                next = Some((it.slug().to_vec(), it.status().to_vec()));
+                break;
+            }
+        }
+    }
+    let count = backlog
+        .items
+        .iter()
+        .filter(|it| it.kind() == Kind::Task)
+        .count();
+    j.extend_from_slice(b",\"next_task\":");
+    match next {
+        Some((slug, status)) => j.extend_from_slice(&q_join(&[
+            b"{\"slug\":",
+            &jstr(&slug),
+            b",\"status\":",
+            &jstr(&status),
+            b"}",
+        ])),
+        None => j.extend_from_slice(b"null"),
+    }
+    j.extend_from_slice(&q_join(&[
+        b",\"task_count\":",
+        count.to_string().as_bytes(),
+        b",\"backlog_present\":",
+        jbool(backlog.preamble.is_some()),
+    ]));
+    j.push(b'}');
+    j
+}
+
+/// session.units' wire: the units whose repos name the repo, and every repo the units know.
+fn repo_wire(repo: &[u8], g: &Gathered) -> Bytes {
+    let mut units: Vec<Bytes> = Vec::new();
+    let mut known: Vec<Bytes> = Vec::new();
+    for u in &g.units {
+        let st = State::from_art(&u.state);
+        let mut hit = false;
+        for r in &st.repos {
+            if r.as_slice() == repo {
+                hit = true;
+            }
+            if !known.contains(r) {
+                known.push(r.clone());
+            }
+        }
+        if hit {
+            units.push(state_json(&u.unit, &st));
+        }
+    }
+    known.sort();
+    let mut out = Vec::new();
+    for (i, s) in units.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(s);
+    }
+    q_join(&[
+        b"{\"repo\":",
+        &jstr(repo),
+        b",\"units\":[",
+        &out,
+        b"],\"known_repos\":[",
+        &jstr_list(&known),
+        b"]}",
+    ])
+}

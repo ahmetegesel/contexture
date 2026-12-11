@@ -475,6 +475,9 @@ impl Data {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Function {
     SessionCreate,
+    SessionList,
+    SessionActive,
+    SessionUnits,
     SessionLoad,
     SessionRefLoad,
     SessionBoard,
@@ -502,12 +505,16 @@ pub enum Function {
     TaskDrop,
     TaskGet,
     TaskList,
+    LaneGet,
 }
 
 impl Function {
     pub fn name(&self) -> &'static [u8] {
         match self {
             Function::SessionCreate => b"session.create",
+            Function::SessionList => b"session.list",
+            Function::SessionActive => b"session.active",
+            Function::SessionUnits => b"session.units",
             Function::SessionLoad => b"session.load",
             Function::SessionRefLoad => b"session.refload",
             Function::SessionBoard => b"session.board",
@@ -535,6 +542,7 @@ impl Function {
             Function::TaskDrop => b"task.drop",
             Function::TaskGet => b"task.get",
             Function::TaskList => b"task.list",
+            Function::LaneGet => b"lane.get",
         }
     }
 }
@@ -608,6 +616,18 @@ pub enum RefusalKind {
     MissingTaskSlug,
     /// `missing the entry slug`.
     MissingEntrySlug,
+    /// `missing the repo`.
+    MissingRepo,
+    /// `malformed repo '<repo>'`.
+    MalformedRepo { repo: Bytes },
+    /// `missing the lane`.
+    MissingLane,
+    /// `malformed lane '<lane>'`.
+    MalformedLane { lane: Bytes },
+    /// `lane.get takes recipe, journal, or report: '<artifact>'`.
+    LaneGetTakes { artifact: Bytes },
+    /// `lane '<lane>' not found in unit '<unit>'`.
+    LaneNotFound { lane: Bytes, unit: Bytes },
     /// `unit '<unit>' not found`.
     UnitNotFound { unit: Bytes },
     /// `artifact 'journal' not found in unit '<unit>'`: the board and the audit read a unit's
@@ -1255,9 +1275,18 @@ impl Anchor {
 /// every human byte and every exit code is the app's.
 #[derive(Clone, Debug)]
 pub enum Answer {
+    /// session.bootstrapped: the unit and its first state.
     Bootstrapped {
         unit: Unit,
         state: State,
+    },
+    /// session.list, session.active, and session.units: the listing's data protocol bytes.
+    Units {
+        wire: Bytes,
+    },
+    /// lane.get: one lane artifact's data protocol bytes.
+    LaneGet {
+        wire: Bytes,
     },
     /// session.load: the selection the view applies and the session.load data protocol bytes.
     Loaded {

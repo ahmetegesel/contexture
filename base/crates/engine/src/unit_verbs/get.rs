@@ -4,12 +4,12 @@
 use std::collections::HashMap;
 
 use crate::views::Inputs;
+use ctx_core::job::{Caller, Job, LaneGet};
 use ctx_storage::flags;
 
 use super::wire::{self, line, unknown};
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
-    let root = &inputs.root[..];
     let mut json = false;
     let Some(path) = args.first() else {
         return wire::usage(&[
@@ -103,19 +103,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         }
         _ => return malformed(&path),
     }
-    let (func, cargs): (&[u8], Vec<Vec<u8>>) = match kind {
-        b"entry" => (b"entry.get", vec![id.clone()]),
-        b"finding" => (b"finding.get", vec![id.clone()]),
-        b"lane" => (b"lane.get", vec![lane.clone(), art.clone()]),
-        b"claim" => (b"lane.get", vec![lane.clone(), art.clone()]),
-        _ => (b"lane.get", vec![lane.clone(), b"journal".to_vec()]),
-    };
     let a = if kind == b"task" {
         // the moved family answers from the shared loop, as the task verbs do
         super::task::call(
             inputs,
-            &ctx_core::job::Job::Show(ctx_core::job::Show {
-                caller: ctx_core::job::Caller::default(),
+            &Job::Show(ctx_core::job::Show {
+                caller: Caller::default(),
                 unit: unit.clone(),
                 slug: id.clone(),
             }),
@@ -124,8 +117,8 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         // the entry read answers from the same core and loop, as the entry verbs do
         super::entry::call(
             inputs,
-            &ctx_core::job::Job::EntryShow(ctx_core::job::EntryShow {
-                caller: ctx_core::job::Caller::default(),
+            &Job::EntryShow(ctx_core::job::EntryShow {
+                caller: Caller::default(),
                 unit: unit.clone(),
                 slug: id.clone(),
             }),
@@ -134,14 +127,14 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         // the finding read answers from the same core and loop, as the finding verbs do
         super::finding::call(
             inputs,
-            &ctx_core::job::Job::FindingShow(ctx_core::job::FindingShow {
-                caller: ctx_core::job::Caller::default(),
+            &Job::FindingShow(ctx_core::job::FindingShow {
+                caller: Caller::default(),
                 unit: unit.clone(),
                 name: id.clone(),
             }),
         )
     } else {
-        wire::call(root, func, &unit, &cargs, HashMap::new())
+        lane_read(inputs, &unit, &lane, &art)
     };
     if a.rc == 1 && wire::err_has(&a, b"ERR_ENTITY_NOT_FOUND") {
         return absent(&path);
@@ -240,6 +233,39 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         }
     };
     wire::ok(&a, &body)
+}
+
+/// The get verb's lane address through the core and the loop: the lane.get wire with today's
+/// newline, or the refusal line the app prints. The address walk stays the app's; the lane's read
+/// is the core's.
+fn lane_read(inputs: &crate::inputs::Inputs, unit: &[u8], lane: &[u8], art: &[u8]) -> wire::Answer {
+    let job = Job::LaneGet(LaneGet {
+        caller: Caller::default(),
+        unit: unit.to_vec(),
+        lane: lane.to_vec(),
+        art: art.to_vec(),
+    });
+    match wire::job(inputs, &job) {
+        wire::Ran::Answered { answer, notice } => {
+            let mut out = answer.wire();
+            out.push(b'\n');
+            wire::Answer {
+                rc: 0,
+                out,
+                err: wire::warning(notice),
+            }
+        }
+        wire::Ran::Refused(r) => wire::Answer {
+            rc: ctx_record::refusal::exit_class(&r),
+            out: Vec::new(),
+            err: ctx_record::refusal::line(&r, ctx_record::refusal::Form::Line),
+        },
+        wire::Ran::Failed { rc, err } => wire::Answer {
+            rc,
+            out: Vec::new(),
+            err,
+        },
+    }
 }
 
 fn malformed(path: &[u8]) -> i32 {

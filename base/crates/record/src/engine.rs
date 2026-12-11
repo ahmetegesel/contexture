@@ -817,7 +817,7 @@ impl Engine {
         let f = self.fn_name.clone();
         let at_most = match f.as_slice() {
             b"session.list" => Some(0),
-            b"session.active" | b"session.units" => Some(1),
+            b"session.active" => Some(1),
             b"lane.record" | b"lane.write_report" => Some(2),
             b"lane.create" | b"lane.get" => Some(3),
             _ => None,
@@ -844,7 +844,6 @@ impl Engine {
         match f.as_slice() {
             b"session.list" => self.f_session_list(),
             b"session.active" => self.f_session_active(),
-            b"session.units" => self.f_session_units(),
             b"lane.create" => self.f_lane_create(),
             b"lane.record" => self.f_lane_record(),
             b"lane.write_report" => self.f_lane_write_report(),

@@ -85,6 +85,22 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::MissingUnit => b"missing the unit".to_vec(),
         RefusalKind::MissingTaskSlug => b"missing the task slug".to_vec(),
         RefusalKind::MissingEntrySlug => b"missing the entry slug".to_vec(),
+        RefusalKind::MissingRepo => b"missing the repo".to_vec(),
+        RefusalKind::MalformedRepo { repo } => q_join(&[b"malformed repo '", repo, b"'"]),
+        RefusalKind::MissingLane => b"missing the lane".to_vec(),
+        RefusalKind::MalformedLane { lane } => q_join(&[b"malformed lane '", lane, b"'"]),
+        RefusalKind::LaneGetTakes { artifact } => q_join(&[
+            b"lane.get takes recipe, journal, or report: '",
+            artifact,
+            b"'",
+        ]),
+        RefusalKind::LaneNotFound { lane, unit } => q_join(&[
+            b"lane '",
+            lane,
+            b"' not found in unit '",
+            unit,
+            b"'",
+        ]),
         RefusalKind::UnitNotFound { unit } => q_join(&[b"unit '", unit, b"' not found"]),
         RefusalKind::JournalMissing { unit } => q_join(&[
             b"artifact 'journal' not found in unit '",
@@ -531,6 +547,99 @@ mod tests {
             line_of(&x),
             "task.drop: error: missing the task slug (ERR_INVALID_ARGUMENT)\n"
         );
+    }
+
+    #[test]
+    fn missing_repo_reads_todays_sentence() {
+        let x = r(
+            Function::SessionUnits,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingRepo,
+        );
+        assert_eq!(
+            line_of(&x),
+            "session.units: error: missing the repo (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn malformed_repo_reads_todays_sentence() {
+        let x = r(
+            Function::SessionUnits,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MalformedRepo {
+                repo: b"/repo".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "session.units: error: malformed repo '/repo' (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn missing_lane_reads_todays_sentence() {
+        let x = r(
+            Function::LaneGet,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingLane,
+        );
+        assert_eq!(
+            door_of(&x),
+            "lane.get: error: missing the lane (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn malformed_lane_reads_todays_sentence() {
+        let x = r(
+            Function::LaneGet,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MalformedLane {
+                lane: b"bad lane".to_vec(),
+            },
+        );
+        assert_eq!(
+            door_of(&x),
+            "lane.get: error: malformed lane 'bad lane' (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn lane_get_takes_reads_todays_sentence() {
+        let x = r(
+            Function::LaneGet,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::LaneGetTakes {
+                artifact: b"notes".to_vec(),
+            },
+        );
+        assert_eq!(
+            door_of(&x),
+            "lane.get: error: lane.get takes recipe, journal, or report: 'notes' (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn lane_not_found_reads_todays_sentence() {
+        let x = r(
+            Function::LaneGet,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::LaneNotFound {
+                lane: b"l".to_vec(),
+                unit: b"u".to_vec(),
+            },
+        );
+        assert_eq!(
+            door_of(&x),
+            "lane.get: error: lane 'l' not found in unit 'u' (ERR_ENTITY_NOT_FOUND)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
     }
 
     #[test]

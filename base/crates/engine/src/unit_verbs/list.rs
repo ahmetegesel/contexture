@@ -1,17 +1,15 @@
 //! ctx unit list: every ACTIVE unit with its derived next move, or every unit, by repo, and the
 //! leftovers nudge the day's first listing measures.
 
-use std::collections::HashMap;
+use std::io::Write;
 
 use crate::views::{Flat, Inputs};
+use ctx_core::job::{Caller, Job, ListForm, Units};
 use ctx_record::store::Store;
-
-use std::io::Write;
 
 use super::wire::{self, line, out};
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
-    let root = &inputs.root[..];
     let mut form: Option<Vec<u8>> = None;
     let mut repo: Vec<u8> = Vec::new();
     let mut has_repo = false;
@@ -57,17 +55,25 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     } else {
         b"active"
     };
-    let a = wire::call(root, b"session.active", b"", &[], HashMap::new());
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
+    let job = Job::Units(Units {
+        caller: Caller::default(),
+        form: ListForm::Active,
+    });
+    let (answered, notice) = match wire::job(inputs, &job) {
+        wire::Ran::Answered { answer, notice } => (answer.wire(), notice),
+        wire::Ran::Refused(r) => return wire::refused(&r),
+        wire::Ran::Failed { rc, err } => {
+            let _ = std::io::stderr().write_all(&err);
+            return rc;
+        }
+    };
     let inp = Inputs {
         view: view.to_vec(),
         repo: repo.clone(),
         has_repo,
         ..Inputs::default()
     };
-    let r = match wire::view(&a.out, &inp) {
+    let r = match wire::view(&answered, &inp) {
         Ok(r) => r,
         Err(rc) => return rc,
     };
@@ -77,7 +83,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     }
     out(&r.out);
     let _ = std::io::stderr().write_all(&r.err);
-    let mut relay = a.err.clone();
+    let mut relay = wire::warning(notice);
     relay.extend_from_slice(&nudge(inputs));
     let _ = std::io::stderr().write_all(&relay);
     0

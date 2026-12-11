@@ -1,10 +1,9 @@
-//! The session's reads: the listing, the active listing, and every unit by repo. The unit's
-//! first write, the load and its reference units, the board and the audit, the stamp, the
-//! objective, the refs, the close, and the reopen answer from the door over the same core and
-//! loop.
+//! The session's reads: the listing and the active listing. The unit's first write, the load and
+//! its reference units, the board and the audit, the stamp, the objective, the refs, the close,
+//! the reopen, and the by-repo listing answer from the door over the same core and loop.
 
 use crate::engine::{ident_valid, Engine};
-use crate::model::{jstr_list, last_event, state_json, Kind};
+use crate::model::{last_event, state_json, Kind};
 use crate::store::Fail;
 use crate::text::{jbool, jstr, q_join};
 
@@ -133,55 +132,5 @@ impl Engine {
         }
         o.extend_from_slice(b"]}");
         Ok(o)
-    }
-
-    pub(crate) fn f_session_units(&mut self) -> Result<Vec<u8>, Fail> {
-        let repo = self.unit.clone();
-        if repo.is_empty() {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"missing the repo"));
-        }
-        if !(repo[0].is_ascii_alphanumeric() || matches!(repo[0], b'.' | b'_' | b'-'))
-            || !repo
-                .iter()
-                .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-' | b'/'))
-        {
-            return Err(self.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &q_join(&[b"malformed repo '", &repo, b"'"]),
-            ));
-        }
-        self.fetch_all(false)?;
-        let mut known: Vec<Vec<u8>> = Vec::new();
-        let mut out = Vec::new();
-        let units = self.units.clone();
-        for u in &units {
-            let st = self.state_of(u);
-            let mut hit = false;
-            for r in &st.repos {
-                if r == &repo {
-                    hit = true;
-                }
-                if !known.iter().any(|k| k == r) {
-                    known.push(r.clone());
-                }
-            }
-            if hit {
-                if !out.is_empty() {
-                    out.push(b',');
-                }
-                out.extend_from_slice(&state_json(u, &st));
-            }
-        }
-        known.sort();
-        Ok(q_join(&[
-            b"{\"repo\":",
-            &jstr(&repo),
-            b",\"units\":[",
-            &out,
-            b"],\"known_repos\":[",
-            &jstr_list(&known),
-            b"]}",
-        ]))
     }
 }

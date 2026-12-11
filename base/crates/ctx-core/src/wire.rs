@@ -259,7 +259,9 @@ impl Answer {
             Answer::Loaded { wire, .. }
             | Answer::RefLoaded { wire, .. }
             | Answer::Boarded { wire, .. }
-            | Answer::Audited { wire, .. } => wire.clone(),
+            | Answer::Audited { wire, .. }
+            | Answer::Units { wire }
+            | Answer::LaneGet { wire } => wire.clone(),
             Answer::Stamped {
                 unit,
                 previous_anchor,

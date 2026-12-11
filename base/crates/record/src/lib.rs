@@ -11,6 +11,7 @@ pub mod engine;
 pub mod entries_door;
 pub mod findings_door;
 pub mod lanes;
+pub mod lanes_door;
 pub mod refs;
 pub mod refusal;
 pub mod search;
@@ -187,6 +188,22 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if cmd == b"session.audit" {
         // the audit answers from the same core and loop; its exit code is the command line's own
         return finish(sessions_door::audit_call(store, &unit, &cargs));
+    }
+    if cmd == b"session.list" {
+        // the listing answers from the same core and loop as the command line
+        return finish(sessions_door::list_call(store, &unit, &cargs));
+    }
+    if cmd == b"session.active" {
+        // the active listing answers from the same core and loop as the command line
+        return finish(sessions_door::active_call(store, &unit, &cargs));
+    }
+    if cmd == b"session.units" {
+        // the by-repo listing answers from the same core and loop as the command line
+        return finish(sessions_door::units_call(store, &unit, &cargs));
+    }
+    if cmd == b"lane.get" {
+        // the lane read answers from the same core and loop as the command line
+        return finish(lanes_door::get_call(store, &unit, &cargs));
     }
     let work = Work::new(&root);
     let doc_size = docbytes.len();

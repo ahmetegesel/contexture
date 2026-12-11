@@ -134,6 +134,43 @@ pub struct Audit {
     pub unit: Bytes,
 }
 
+/// The listing's form: session.list (the whole namespace with each journal's last event),
+/// session.active (the next move, every unit or one), or session.units (the units of one repo).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ListForm {
+    List,
+    Active,
+    One(Bytes),
+    Repo(Bytes),
+}
+
+/// The unit listing: the form whose read and wire the job answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Units {
+    pub caller: Caller,
+    pub form: ListForm,
+}
+
+/// lane.get: one lane artifact the get verb's address names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaneGet {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub lane: Bytes,
+    pub art: Bytes,
+}
+
+impl ListForm {
+    /// The record function the form answers.
+    pub fn function(&self) -> Function {
+        match self {
+            ListForm::List => Function::SessionList,
+            ListForm::Active | ListForm::One(_) => Function::SessionActive,
+            ListForm::Repo(_) => Function::SessionUnits,
+        }
+    }
+}
+
 /// task add.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Add {
@@ -349,6 +386,7 @@ pub enum Job {
     LoadRefs(LoadRefs),
     Board(Board),
     Audit(Audit),
+    Units(Units),
     Record(Record),
     EntryShow(EntryShow),
     EntryList(EntryList),
@@ -367,6 +405,7 @@ pub enum Job {
     Drop(Drop),
     List(List),
     Show(Show),
+    LaneGet(LaneGet),
 }
 
 impl Job {
@@ -374,9 +413,9 @@ impl Job {
         match self {
             Job::EntryShow(_) | Job::EntryList(_) | Job::EntryClosure(_) => Mode::Read,
             Job::FindingShow(_) | Job::FindingList(_) => Mode::Read,
-            Job::List(_) | Job::Show(_) => Mode::Read,
+            Job::List(_) | Job::Show(_) | Job::LaneGet(_) => Mode::Read,
             Job::Load(_) | Job::LoadRefs(_) => Mode::Read,
-            Job::Board(_) | Job::Audit(_) => Mode::Read,
+            Job::Board(_) | Job::Audit(_) | Job::Units(_) => Mode::Read,
             Job::Bootstrap(_)
             | Job::Stamp(_)
             | Job::Objective(_)
@@ -410,6 +449,7 @@ impl Job {
             Job::LoadRefs(_) => Function::SessionRefLoad,
             Job::Board(_) => Function::SessionBoard,
             Job::Audit(_) => Function::SessionAudit,
+            Job::Units(j) => j.form.function(),
             Job::Record(_) => Function::EntryRecord,
             Job::EntryShow(_) => Function::EntryGet,
             Job::EntryList(_) => Function::EntryList,
@@ -428,6 +468,7 @@ impl Job {
             Job::Drop(_) => Function::TaskDrop,
             Job::List(_) => Function::TaskList,
             Job::Show(_) => Function::TaskGet,
+            Job::LaneGet(_) => Function::LaneGet,
         }
     }
     /// The units whose turn the job needs, computed from what it was called with, in name order:
@@ -456,6 +497,10 @@ impl Job {
             Job::LoadRefs(j) => j.units.first().map(Vec::as_slice).unwrap_or_default(),
             Job::Board(j) => &j.unit,
             Job::Audit(j) => &j.unit,
+            Job::Units(j) => match &j.form {
+                ListForm::One(u) => u.as_slice(),
+                ListForm::List | ListForm::Active | ListForm::Repo(_) => &[],
+            },
             Job::Record(j) => &j.unit,
             Job::EntryShow(j) => &j.unit,
             Job::EntryClosure(j) => &j.unit,
@@ -473,6 +518,7 @@ impl Job {
             Job::Drop(j) => &j.unit,
             Job::List(j) => &j.unit,
             Job::Show(j) => &j.unit,
+            Job::LaneGet(j) => &j.unit,
         };
         Unit::new(bytes).ok()
     }
@@ -489,6 +535,7 @@ impl Job {
             Job::LoadRefs(j) => crate::load::decide_load_refs(j, data),
             Job::Board(j) => crate::board::decide_board(j, data),
             Job::Audit(j) => crate::board::decide_audit(j, data),
+            Job::Units(j) => crate::units::decide_units(j, data),
             Job::Record(j) => entries::decide_record(j, data),
             Job::EntryShow(j) => entries::decide_entry_show(j, data),
             Job::EntryList(j) => entries::decide_entry_list(j, data),
@@ -507,6 +554,7 @@ impl Job {
             Job::Drop(j) => tasks::decide_drop(j, data),
             Job::List(j) => tasks::decide_list(j, data),
             Job::Show(j) => tasks::decide_show(j, data),
+            Job::LaneGet(j) => crate::lanes::decide_lane_get(j, data),
         }
     }
     /// The answer after the landing: `None` when the batch did not land whole, or the plan is
@@ -523,6 +571,7 @@ impl Job {
             Job::LoadRefs(j) => crate::load::answer_load_refs(j, data, plan, landing),
             Job::Board(j) => crate::board::answer_board(j, data, plan, landing),
             Job::Audit(j) => crate::board::answer_audit(j, data, plan, landing),
+            Job::Units(j) => crate::units::answer_units(j, data, plan, landing),
             Job::Record(j) => entries::answer_record(j, data, plan, landing),
             Job::EntryShow(j) => entries::answer_entry_show(j, data, plan, landing),
             Job::EntryList(j) => entries::answer_entry_list(j, data, plan, landing),
@@ -541,6 +590,7 @@ impl Job {
             Job::Drop(j) => tasks::answer_drop(j, data, plan, landing),
             Job::List(j) => tasks::answer_list(j, data, plan, landing),
             Job::Show(j) => tasks::answer_show(j, data, plan, landing),
+            Job::LaneGet(j) => crate::lanes::answer_lane_get(j, data, plan, landing),
         }
     }
 }

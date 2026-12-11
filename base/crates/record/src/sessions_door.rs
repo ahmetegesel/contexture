@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use ctx_core::contract::{Function, RefusalKind, ERR_INVALID_ARGUMENT};
 use ctx_core::job::{
-    Attention, Audit, Board, Bootstrap, Caller, Close, Job, Listed, Load, LoadRefs, Objective,
-    Repos, SetRefs, Stamp, UnitReopen,
+    Attention, Audit, Board, Bootstrap, Caller, Close, Job, ListForm, Listed, Load, LoadRefs,
+    Objective, Repos, SetRefs, Stamp, UnitReopen, Units,
 };
 use ctx_core::text::q_join;
 use ctx_loop::run::Loop;
@@ -205,6 +205,89 @@ pub fn audit_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answere
     door::arm();
     let outcome = Loop::door(store, std::process::id()).run(&job);
     door::result(outcome, b"session.audit")
+}
+
+/// session.list's answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read or
+/// the turn failing, or a landing the storage refused; its stderr bytes are the caller's contract.
+pub fn list_call(store: Store, unit: &[u8], _args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    // today's dispatch: session.list takes no unit and no argument
+    if !unit.is_empty() {
+        return Err(door::refuse(
+            Function::SessionList,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: unit.to_vec(),
+            },
+        ));
+    }
+    let job = Job::Units(Units {
+        caller: Caller::default(),
+        form: ListForm::List,
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"session.list")
+}
+
+/// session.active's answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read or
+/// the turn failing, or a landing the storage refused; its stderr bytes are the caller's contract.
+pub fn active_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    // today's dispatch: session.active takes the unit and one more argument at most
+    if let Some(a) = args.first() {
+        return Err(door::refuse(
+            Function::SessionActive,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: a.clone(),
+            },
+        ));
+    }
+    let form = if unit.is_empty() {
+        ListForm::Active
+    } else {
+        ListForm::One(unit.to_vec())
+    };
+    let job = Job::Units(Units {
+        caller: Caller::default(),
+        form,
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"session.active")
+}
+
+/// session.units' answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read or
+/// the turn failing, or a landing the storage refused; its stderr bytes are the caller's contract.
+pub fn units_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    // today's dispatch: session.units takes the repo in the unit slot and one more at most
+    if let Some(a) = args.first() {
+        return Err(door::refuse(
+            Function::SessionUnits,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: a.clone(),
+            },
+        ));
+    }
+    let job = Job::Units(Units {
+        caller: Caller::default(),
+        form: ListForm::Repo(unit.to_vec()),
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"session.units")
 }
 
 /// session.stamp's answer, or the refusal today's record engine printed.
