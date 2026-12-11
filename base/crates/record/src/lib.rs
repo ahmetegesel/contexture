@@ -171,6 +171,14 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if cmd == b"session.reopen" {
         return finish(sessions_door::reopen_call(store, &unit, &cargs, &payload));
     }
+    if cmd == b"session.load" {
+        // the load answers from the same core and loop as the command line; the door reads no
+        // hook, as the data program never did
+        return finish(sessions_door::load_call(store, &unit, &cargs));
+    }
+    if cmd == b"session.refload" {
+        return finish(sessions_door::refload_call(store, &unit, &cargs));
+    }
     let work = Work::new(&root);
     let doc_size = docbytes.len();
     let mut e = Engine {

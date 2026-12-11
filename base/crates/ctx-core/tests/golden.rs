@@ -61,8 +61,8 @@ const UNIT_FILES: &[(&str, &[u8])] = &[
 ];
 
 /// Every golden name the folder holds, embedded at compile time with the table the governance
-/// census holds against that folder, `session.load` apart: its assembly is the record's load path
-/// and its case stays in the record crate.
+/// census holds against that folder, `session.load` apart: its wire is the core's load module and
+/// its case stays in the record crate's golden, read through the data program's door.
 const GOLDENS: &[(&str, &[u8])] = &[
     (
         "entry.get.2026-09-10-no-anchor",
@@ -261,7 +261,7 @@ fn the_legacy_fixture_answers_every_item_the_board_and_the_lanes() {
     let all = goldens();
     assert!(
         all.iter().any(|(b, _)| b == "session.load"),
-        "the load golden stays with the record's load path"
+        "the load golden stays in the record crate's door case"
     );
     let set: Vec<_> = all
         .into_iter()

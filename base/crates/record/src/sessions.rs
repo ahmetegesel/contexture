@@ -1,5 +1,6 @@
-//! The session's operations: the listing, the load and its reference units, the board, the audit,
-//! the close, and the reopen.
+//! The session's reads: the listing, the active listing, the board, the audit, and every unit by
+//! repo. The unit's first write, the load and its reference units, the stamp, the objective, the
+//! refs, the close, and the reopen answer from the door over the same core and loop.
 
 use crate::audit::audit_json;
 use crate::engine::{ident_valid, Engine};
@@ -132,106 +133,6 @@ impl Engine {
         }
         o.extend_from_slice(b"]}");
         Ok(o)
-    }
-
-    /// The load's parts as the core's wire assembler takes them: each reference unit's state that
-    /// decides its presence and its three parts, absent when the store held none.
-    fn load_ref_arts(&self, r: &[u8]) -> ctx_core::load::RefArts {
-        ctx_core::load::RefArts {
-            unit: r.to_vec(),
-            present: self.art(r, b"state").present,
-            backlog: self.art(r, b"backlog").clone(),
-            knowledge: self.art(r, b"knowledge").clone(),
-            journal: self.art(r, b"journal").clone(),
-        }
-    }
-
-    pub(crate) fn f_session_load(&mut self) -> Result<Vec<u8>, Fail> {
-        let u = self.unit.clone();
-        let parts: Vec<Vec<u8>> = Vec::new();
-        self.fetch_unit(&u, &parts, false, false, None, 1)?;
-        let refs = self.state_refs_list(&u);
-        self.fetch_exact(
-            &u,
-            &[
-                b"backlog".to_vec(),
-                b"knowledge".to_vec(),
-                b"journal".to_vec(),
-            ],
-        )?;
-        for r in &refs {
-            if !ident_valid(r) || r == &u {
-                continue;
-            }
-            if self.held(r)? {
-                self.fetch_unit(
-                    r,
-                    &[
-                        b"backlog".to_vec(),
-                        b"knowledge".to_vec(),
-                        b"journal".to_vec(),
-                    ],
-                    false,
-                    false,
-                    None,
-                    0,
-                )?;
-            }
-        }
-        let arts = ctx_core::load::Arts {
-            state: self.art(&u, b"state").clone(),
-            backlog: self.art(&u, b"backlog").clone(),
-            knowledge: self.art(&u, b"knowledge").clone(),
-            journal: self.art(&u, b"journal").clone(),
-        };
-        let refs_arts: Vec<ctx_core::load::RefArts> = refs
-            .iter()
-            .filter(|r| ident_valid(r) && r.as_slice() != u.as_slice())
-            .map(|r| self.load_ref_arts(r))
-            .collect();
-        Ok(ctx_core::load::wire(&u, &arts, &refs_arts))
-    }
-
-    pub(crate) fn f_session_refload(&mut self) -> Result<Vec<u8>, Fail> {
-        let u = self.unit.clone();
-        if u.is_empty() {
-            return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"missing the unit"));
-        }
-        let mut all = vec![u.clone()];
-        all.extend(self.args.iter().cloned());
-        for r in &all {
-            if !ident_valid(r) {
-                return Err(self.refuse(
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    &q_join(&[b"malformed unit '", r, b"'"]),
-                ));
-            }
-            if !self.held(r)? {
-                return Err(self.refuse(
-                    1,
-                    b"ERR_ENTITY_NOT_FOUND",
-                    &q_join(&[b"unit '", r, b"' not found"]),
-                ));
-            }
-        }
-        for r in &all {
-            self.fetch_unit(
-                r,
-                &[
-                    b"backlog".to_vec(),
-                    b"knowledge".to_vec(),
-                    b"journal".to_vec(),
-                ],
-                false,
-                false,
-                None,
-                0,
-            )?;
-        }
-        let arts: Vec<ctx_core::load::RefArts> =
-            all.iter().map(|r| self.load_ref_arts(r)).collect();
-        Ok(ctx_core::load::refs_wire(&arts))
     }
 
     pub(crate) fn fetch_journal_unit(&mut self, u: &[u8]) -> Result<(), Fail> {

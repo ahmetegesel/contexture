@@ -1,14 +1,15 @@
-//! session.create's door: the record's data protocol for the unit's first write, answered from
-//! the same pure core and shared loop as the command line. The door keeps today's argument and
-//! payload reading and the answer bytes; the core composes the A1 attention from the
-//! version-control branch line, which the loop answers by git's status, and the door tells no
-//! hook because the function has none.
+//! The session functions' door: the record's data protocol for the unit's first write, the load
+//! and its reference units, the stamp, the objective, the refs, the close, and the reopen, all
+//! answered from the same pure core and shared loop as the command line. The door keeps today's
+//! argument and payload reading and the answer bytes, and tells no hook because the data program
+//! never did; the loop's door policy lands a caller-supplied address unchecked.
 
 use std::collections::HashMap;
 
 use ctx_core::contract::{Function, RefusalKind, ERR_INVALID_ARGUMENT};
 use ctx_core::job::{
-    Attention, Bootstrap, Caller, Close, Job, Listed, Objective, Repos, SetRefs, Stamp, UnitReopen,
+    Attention, Bootstrap, Caller, Close, Job, Listed, Load, LoadRefs, Objective, Repos, SetRefs,
+    Stamp, UnitReopen,
 };
 use ctx_core::text::q_join;
 use ctx_loop::run::Loop;
@@ -78,6 +79,66 @@ fn door_repos(payload: &HashMap<Vec<u8>, Vec<u8>>) -> Repos {
         }
     }
     Repos::Listed(Listed { count, items })
+}
+
+/// session.load's answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read or
+/// the turn failing, or a landing the storage refused; its stderr bytes are the caller's contract.
+pub fn load_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    // today's dispatch: session.load takes no argument after the unit, one more refusing by name
+    if let Some(a) = args.first() {
+        return Err(door::refuse(
+            Function::SessionLoad,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: a.clone(),
+            },
+        ));
+    }
+    if unit.is_empty() {
+        return Err(door::refuse(
+            Function::SessionLoad,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingUnit,
+        ));
+    }
+    let job = Job::Load(Load {
+        caller: Caller::default(),
+        unit: unit.to_vec(),
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"session.load")
+}
+
+/// session.refload's answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read or
+/// the turn failing, or a landing the storage refused; its stderr bytes are the caller's contract.
+pub fn refload_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    // today's dispatch: session.refload takes the unit and every reference unit it names
+    if unit.is_empty() {
+        return Err(door::refuse(
+            Function::SessionRefLoad,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingUnit,
+        ));
+    }
+    let mut units = Vec::with_capacity(args.len() + 1);
+    units.push(unit.to_vec());
+    units.extend(args.iter().cloned());
+    let job = Job::LoadRefs(LoadRefs {
+        caller: Caller::default(),
+        units,
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"session.refload")
 }
 
 /// session.stamp's answer, or the refusal today's record engine printed.

@@ -317,6 +317,22 @@ pub fn call(
         )
         .map(|a| a.out);
     }
+    if fn_name == "session.load" {
+        return ctx_record::sessions_door::load_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "session.refload" {
+        return ctx_record::sessions_door::refload_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+        )
+        .map(|a| a.out);
+    }
     if fn_name == "finding.add"
         || fn_name == "finding.update"
         || fn_name == "finding.supersede"
