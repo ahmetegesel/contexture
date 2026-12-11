@@ -72,6 +72,33 @@ fn one(
     }
 }
 
+/// One key as today's named-unit fetch read it: the group, and on a failed group the single get
+/// once more, before the failure counts, as today's fallback did.
+fn one_retry(
+    data: &Data,
+    key: Key,
+    block: Option<BlockKind>,
+    function: Function,
+) -> Result<Option<Art>, Decision> {
+    match one(data, key.clone(), block, function) {
+        Err(Decision::Refused(r)) if matches!(r.kind, RefusalKind::ReadFailed { .. }) => {
+            match data.group_at(std::slice::from_ref(&key), 1) {
+                None => Err(Decision::Lacked(Lacked::Group { keys: vec![key] })),
+                Some(GroupAnswer::Failed(f)) => Err(Decision::refused(Refusal::unreadable(
+                    function,
+                    ReadCall::Get,
+                    f.clone(),
+                ))),
+                Some(GroupAnswer::Keys(vals)) => Ok(vals
+                    .first()
+                    .and_then(|v| v.as_deref())
+                    .map(|v| Art::value(true, v, block))),
+            }
+        }
+        other => other,
+    }
+}
+
 /// One present unit and the part its form reads beside the state.
 struct Listed {
     unit: Bytes,
@@ -201,7 +228,7 @@ fn gather(job: &Units, data: &Data, function: Function) -> Result<Gathered, Deci
         }
         ListForm::One(unit) => {
             let mut units = Vec::new();
-            if let Some(state) = one(data, key(unit, b"state"), None, function)? {
+            if let Some(state) = one_retry(data, key(unit, b"state"), None, function)? {
                 let part = if State::from_art(&state).active() {
                     one(
                         data,
