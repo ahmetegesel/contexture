@@ -486,6 +486,8 @@ pub enum Function {
     FindingUpdate,
     FindingSupersede,
     FindingDrop,
+    FindingGet,
+    FindingList,
     TaskAdd,
     TaskUpdate,
     TaskStart,
@@ -513,6 +515,8 @@ impl Function {
             Function::FindingUpdate => b"finding.update",
             Function::FindingSupersede => b"finding.supersede",
             Function::FindingDrop => b"finding.drop",
+            Function::FindingGet => b"finding.get",
+            Function::FindingList => b"finding.list",
             Function::TaskAdd => b"task.add",
             Function::TaskUpdate => b"task.update",
             Function::TaskStart => b"task.start",
@@ -646,6 +650,8 @@ pub enum RefusalKind {
     FindingExists { name: Bytes, unit: Bytes },
     /// `finding '<name>' not found in unit '<unit>'`.
     FindingNotFound { name: Bytes, unit: Bytes },
+    /// `finding.list takes active or all: '<word>'`.
+    FindingListWord { word: Bytes },
     /// `supersedes takes a finding NAME: '<name>'`.
     SupersedesName { name: Bytes },
     /// `finding.supersede takes the unit, OLD, and NEW`.
@@ -1176,6 +1182,30 @@ impl Finding {
     }
 }
 
+/// One finding as the finding list prints it: the summary row's fields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FindingItem {
+    pub name: Bytes,
+    pub summary: Bytes,
+    pub refs: Vec<Bytes>,
+    pub supersedes: Option<Bytes>,
+    pub active: bool,
+}
+
+impl FindingItem {
+    /// The finding item at one item of a parsed knowledge.
+    pub fn of(a: &Art, i: usize) -> Option<FindingItem> {
+        let it = a.items.get(i)?;
+        Some(FindingItem {
+            name: it.name().to_vec(),
+            summary: it.summary.clone().unwrap_or_default(),
+            refs: it.refs.clone(),
+            supersedes: it.sup_name.clone(),
+            active: a.successor(it.name()).is_none(),
+        })
+    }
+}
+
 /// One journal anchor as the record's data protocol prints it: the stamp's receipt.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Anchor {
@@ -1291,6 +1321,16 @@ pub enum Answer {
     FindingDropped {
         unit: Unit,
         name: Bytes,
+    },
+    /// finding.get: one finding as the knowledge holds it.
+    FindingShown {
+        unit: Unit,
+        finding: Finding,
+    },
+    /// finding.list: the knowledge's finding items in knowledge order.
+    FindingListed {
+        unit: Unit,
+        findings: Vec<FindingItem>,
     },
     Task {
         unit: Unit,

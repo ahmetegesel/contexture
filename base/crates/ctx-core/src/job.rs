@@ -292,6 +292,22 @@ pub struct FindingDrop {
     pub name: Bytes,
 }
 
+/// finding show: one finding by its NAME.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FindingShow {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub name: Bytes,
+}
+
+/// finding list: the `active` or `all` word the caller handed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FindingList {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub which: Bytes,
+}
+
 /// The unit verbs' jobs: the record's writes and the eight task verbs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Job {
@@ -309,6 +325,8 @@ pub enum Job {
     FindingUpdate(FindingUpdate),
     FindingSupersede(FindingSupersede),
     FindingDrop(FindingDrop),
+    FindingShow(FindingShow),
+    FindingList(FindingList),
     Add(Add),
     Update(Update),
     Start(Move),
@@ -323,6 +341,7 @@ impl Job {
     pub fn mode(&self) -> Mode {
         match self {
             Job::EntryShow(_) | Job::EntryList(_) | Job::EntryClosure(_) => Mode::Read,
+            Job::FindingShow(_) | Job::FindingList(_) => Mode::Read,
             Job::List(_) | Job::Show(_) => Mode::Read,
             Job::Bootstrap(_)
             | Job::Stamp(_)
@@ -361,6 +380,8 @@ impl Job {
             Job::FindingUpdate(_) => Function::FindingUpdate,
             Job::FindingSupersede(_) => Function::FindingSupersede,
             Job::FindingDrop(_) => Function::FindingDrop,
+            Job::FindingShow(_) => Function::FindingGet,
+            Job::FindingList(_) => Function::FindingList,
             Job::Add(_) => Function::TaskAdd,
             Job::Update(_) => Function::TaskUpdate,
             Job::Start(_) => Function::TaskStart,
@@ -401,6 +422,8 @@ impl Job {
             Job::FindingUpdate(j) => &j.unit,
             Job::FindingSupersede(j) => &j.unit,
             Job::FindingDrop(j) => &j.unit,
+            Job::FindingShow(j) => &j.unit,
+            Job::FindingList(j) => &j.unit,
             Job::Add(j) => &j.unit,
             Job::Update(j) => &j.unit,
             Job::Start(j) | Job::Reopen(j) => &j.unit,
@@ -428,6 +451,8 @@ impl Job {
             Job::FindingUpdate(j) => findings::decide_finding_update(j, data),
             Job::FindingSupersede(j) => findings::decide_finding_supersede(j, data),
             Job::FindingDrop(j) => findings::decide_finding_drop(j, data),
+            Job::FindingShow(j) => findings::decide_finding_show(j, data),
+            Job::FindingList(j) => findings::decide_finding_list(j, data),
             Job::Add(j) => tasks::decide_add(j, data),
             Job::Update(j) => tasks::decide_update(j, data),
             Job::Start(j) => tasks::decide_start(j, data),
@@ -456,6 +481,8 @@ impl Job {
             Job::FindingUpdate(j) => findings::answer_finding_update(j, data, plan, landing),
             Job::FindingSupersede(j) => findings::answer_finding_supersede(j, data, plan, landing),
             Job::FindingDrop(j) => findings::answer_finding_drop(j, data, plan, landing),
+            Job::FindingShow(j) => findings::answer_finding_show(j, data, plan, landing),
+            Job::FindingList(j) => findings::answer_finding_list(j, data, plan, landing),
             Job::Add(j) => tasks::answer_add(j, data, plan, landing),
             Job::Update(j) => tasks::answer_update(j, data, plan, landing),
             Job::Start(j) => tasks::answer_start(j, data, plan, landing),

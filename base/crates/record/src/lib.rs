@@ -9,7 +9,6 @@ pub use ctx_core::audit;
 mod door;
 pub mod engine;
 pub mod entries_door;
-pub mod findings;
 pub mod findings_door;
 pub mod lanes;
 pub mod refs;
@@ -136,6 +135,16 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             findings_door::drop_call(store, &unit, &cargs, &payload)
         };
         return finish(wrote);
+    }
+    if cmd == b"finding.get" || cmd == b"finding.list" {
+        // the knowledge's two reads answer from the same core and loop, no turn taken and no
+        // hook told
+        let read = if cmd == b"finding.get" {
+            findings_door::get_call(store, &unit, &cargs)
+        } else {
+            findings_door::list_call(store, &unit, &cargs)
+        };
+        return finish(read);
     }
     if cmd == b"session.create" {
         // the unit's first write answers from the same core and loop; the attention's branch

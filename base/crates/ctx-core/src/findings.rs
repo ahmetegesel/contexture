@@ -1,15 +1,18 @@
-//! The knowledge's four writes decided and answered: add, update, supersede, and drop. Each
-//! decision reads only the data handed to it and returns a lack, a refusal, or one plan of the
-//! whole knowledge; each answer reads the plan's landed value. The refs are the job's own values,
-//! shape-checked as today's record checked them, never walked: the command line walks them before
-//! its call and a module's data door never did. Nothing here reads a file, the clock, the
-//! environment or a stream, and nothing starts a program.
+//! The knowledge's four writes and its two reads decided and answered: add, update, supersede,
+//! drop, show, and list. Each decision reads only the data handed to it and returns a lack, a
+//! refusal, or one plan of the whole knowledge; each answer reads the plan's landed value. The
+//! refs are the job's own values, shape-checked as today's record checked them, never walked: the
+//! command line walks them before its call and a module's data door never did. Nothing here reads
+//! a file, the clock, the environment or a stream, and nothing starts a program.
 
 use crate::contract::{
-    Answer, Bytes, Code, Data, Decision, Field, Finding, Function, Landing, Part, Plan, Refusal,
-    RefusalKind, Unit, Write, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+    Answer, Bytes, Code, Data, Decision, Field, Finding, FindingItem, Function, Landing, Part,
+    Plan, Refusal, RefusalKind, Unit, Write, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
+    ERR_INVALID_ARGUMENT,
 };
-use crate::job::{FindingAdd, FindingDrop, FindingSupersede, FindingUpdate, Refs};
+use crate::job::{
+    FindingAdd, FindingDrop, FindingList, FindingShow, FindingSupersede, FindingUpdate, Refs,
+};
 use crate::model::{item_text, Art, BlockKind, Item, Kind};
 use crate::tasks::{
     append_item, drop_item, fetch, known, oneline, open, parse, present_unit, refs_check,
@@ -416,4 +419,126 @@ pub fn answer_finding_drop(
         unit,
         name: job.name.clone(),
     })
+}
+
+// ---------------------------------------------------------------- show
+
+pub fn decide_finding_show(job: &FindingShow, data: &Data) -> Decision {
+    let function = Function::FindingGet;
+    if let Err(d) = present_unit(&job.unit, function) {
+        return d;
+    }
+    if job.name.is_empty() {
+        return refuse(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingFindingName,
+        );
+    }
+    if !finding_name_ok(&job.name) {
+        return refuse(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MalformedFindingName {
+                name: job.name.clone(),
+            },
+        );
+    }
+    let unit = match unit_of(&job.unit, function) {
+        Ok(u) => u,
+        Err(d) => return d,
+    };
+    let (state, knowledge) = match knowledge_of(data, &unit, function) {
+        Ok(a) => a,
+        Err(d) => return d,
+    };
+    if let Err(d) = known(&state, &unit, function) {
+        return d;
+    }
+    if knowledge.find_finding(&job.name).is_err() {
+        return missing(function, &job.name, &unit);
+    }
+    Decision::Planned(Plan::read())
+}
+
+pub fn answer_finding_show(
+    job: &FindingShow,
+    data: &Data,
+    _plan: &Plan,
+    landing: &Landing,
+) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let unit = Unit::new(&job.unit).ok()?;
+    let knowledge = parse(data, &unit, &Part::knowledge(), Some(BlockKind::Knowledge));
+    let at = knowledge.find_finding(&job.name).ok()?;
+    Some(Answer::FindingShown {
+        unit,
+        finding: Finding::of(&knowledge, at)?,
+    })
+}
+
+// ---------------------------------------------------------------- list
+
+pub fn decide_finding_list(job: &FindingList, data: &Data) -> Decision {
+    let function = Function::FindingList;
+    if let Err(d) = present_unit(&job.unit, function) {
+        return d;
+    }
+    if job.which.is_empty() {
+        return refuse(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingFindingName,
+        );
+    }
+    if !matches!(job.which.as_slice(), b"active" | b"all") {
+        return refuse(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::FindingListWord {
+                word: job.which.clone(),
+            },
+        );
+    }
+    let unit = match unit_of(&job.unit, function) {
+        Ok(u) => u,
+        Err(d) => return d,
+    };
+    let (state, _knowledge) = match knowledge_of(data, &unit, function) {
+        Ok(a) => a,
+        Err(d) => return d,
+    };
+    if let Err(d) = known(&state, &unit, function) {
+        return d;
+    }
+    Decision::Planned(Plan::read())
+}
+
+pub fn answer_finding_list(
+    job: &FindingList,
+    data: &Data,
+    _plan: &Plan,
+    landing: &Landing,
+) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let unit = Unit::new(&job.unit).ok()?;
+    let active = job.which == b"active";
+    let knowledge = parse(data, &unit, &Part::knowledge(), Some(BlockKind::Knowledge));
+    let mut findings = Vec::new();
+    for (i, it) in knowledge.items.iter().enumerate() {
+        if it.kind() != Kind::Finding {
+            continue;
+        }
+        if active && knowledge.successor(it.name()).is_some() {
+            continue;
+        }
+        if let Some(item) = FindingItem::of(&knowledge, i) {
+            findings.push(item);
+        }
+    }
+    Some(Answer::FindingListed { unit, findings })
 }

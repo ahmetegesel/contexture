@@ -334,6 +334,15 @@ pub fn call(
         };
         return wrote.map(|a| a.out);
     }
+    if fn_name == "finding.get" || fn_name == "finding.list" {
+        let store = Store::open(&bytes(root), b"unit");
+        let read = if fn_name == "finding.get" {
+            ctx_record::findings_door::get_call(store, unit.as_bytes(), &args)
+        } else {
+            ctx_record::findings_door::list_call(store, unit.as_bytes(), &args)
+        };
+        return read.map(|a| a.out);
+    }
     let mut e = Engine {
         fn_name: fn_name.as_bytes().to_vec(),
         unit: unit.as_bytes().to_vec(),

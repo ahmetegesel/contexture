@@ -130,6 +130,16 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 slug: id.clone(),
             }),
         )
+    } else if kind == b"finding" {
+        // the finding read answers from the same core and loop, as the finding verbs do
+        super::finding::call(
+            inputs,
+            &ctx_core::job::Job::FindingShow(ctx_core::job::FindingShow {
+                caller: ctx_core::job::Caller::default(),
+                unit: unit.clone(),
+                name: id.clone(),
+            }),
+        )
     } else {
         wire::call(root, func, &unit, &cargs, HashMap::new())
     };

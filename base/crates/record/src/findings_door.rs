@@ -7,7 +7,8 @@ use std::collections::HashMap;
 
 use ctx_core::contract::{Function, RefusalKind, ERR_INVALID_ARGUMENT};
 use ctx_core::job::{
-    Caller, FindingAdd, FindingDrop, FindingSupersede, FindingUpdate, Job, Listed, Refs,
+    Caller, FindingAdd, FindingDrop, FindingList, FindingShow, FindingSupersede, FindingUpdate,
+    Job, Listed, Refs,
 };
 use ctx_loop::run::Loop;
 use ctx_loop::store::{Fail, Store};
@@ -127,6 +128,37 @@ pub fn drop_call(
         caller: Caller::default(),
         unit,
         name,
+    });
+    run(store, &job)
+}
+
+/// finding.get's answer.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read
+/// failing, or a landing the storage refused.
+pub fn get_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    let (unit, name) = one_name(Function::FindingGet, unit, args)?;
+    let job = Job::FindingShow(FindingShow {
+        caller: Caller::default(),
+        unit,
+        name,
+    });
+    run(store, &job)
+}
+
+/// finding.list's answer.
+///
+/// # Errors
+///
+/// Returns [`Fail`] as [`get_call`].
+pub fn list_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    let (unit, which) = one_name(Function::FindingList, unit, args)?;
+    let job = Job::FindingList(FindingList {
+        caller: Caller::default(),
+        unit,
+        which,
     });
     run(store, &job)
 }

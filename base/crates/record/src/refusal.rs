@@ -231,6 +231,11 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             unit,
             b"'",
         ]),
+        RefusalKind::FindingListWord { word } => q_join(&[
+            b"finding.list takes active or all: '",
+            word,
+            b"'",
+        ]),
         RefusalKind::SupersedesName { name } => {
             q_join(&[b"supersedes takes a finding NAME: '", name, b"'"])
         }
@@ -1299,6 +1304,14 @@ mod tests {
                     unit: b"u".to_vec(),
                 },
                 "finding.drop: error: finding 'F9' not found in unit 'u' (ERR_ENTITY_NOT_FOUND)\n",
+            ),
+            (
+                Function::FindingList,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::FindingListWord {
+                    word: b"some".to_vec(),
+                },
+                "finding.list: error: finding.list takes active or all: 'some' (ERR_INVALID_ARGUMENT)\n",
             ),
         ];
         for (function, code, kind, want) in cases {

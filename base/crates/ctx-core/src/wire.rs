@@ -189,6 +189,26 @@ impl crate::contract::Finding {
     }
 }
 
+impl crate::contract::FindingItem {
+    /// The record's data protocol bytes for this finding item, as the model's `findingitem_json`
+    /// prints it.
+    pub fn wire(&self) -> Bytes {
+        q_join(&[
+            b"{\"name\":",
+            &jstr(&self.name),
+            b",\"summary\":",
+            &jstr(&self.summary),
+            b",\"refs\":[",
+            &jstr_list(&self.refs),
+            b"],\"supersedes\":",
+            &jstr_opt(self.supersedes.as_deref()),
+            b",\"active\":",
+            jbool(self.active),
+            b"}",
+        ])
+    }
+}
+
 impl Anchor {
     /// The record's data protocol bytes for this anchor, as the model's `anchor_json` prints it.
     pub fn wire(&self) -> Bytes {
@@ -404,6 +424,30 @@ impl Answer {
                 &jstr(name),
                 b"}",
             ]),
+            Answer::FindingShown { unit, finding } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"finding\":",
+                &finding.wire(),
+                b"}",
+            ]),
+            Answer::FindingListed { unit, findings } => {
+                let mut list = vec![b'['];
+                for (i, f) in findings.iter().enumerate() {
+                    if i > 0 {
+                        list.push(b',');
+                    }
+                    list.extend_from_slice(&f.wire());
+                }
+                list.push(b']');
+                q_join(&[
+                    b"{\"unit\":",
+                    &jstr(unit.as_bytes()),
+                    b",\"findings\":",
+                    &list,
+                    b"}",
+                ])
+            }
             Answer::Task { unit, task, shape } => q_join(&[
                 b"{\"unit\":",
                 &jstr(unit.as_bytes()),
