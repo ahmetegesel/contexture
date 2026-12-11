@@ -13,8 +13,6 @@ const NEEDS_UNIT: &[&[u8]] = &[
     b"session.load",
     b"session.board",
     b"session.audit",
-    b"session.close",
-    b"session.reopen",
     b"entry.record",
     b"entry.get",
     b"entry.closure",
@@ -743,19 +741,6 @@ impl Engine {
         }
     }
 
-    pub(crate) fn st_write(&mut self, u: &[u8], st: &State) {
-        let k = key(u, b"state");
-        if let Some(art) = self.arts.get_mut(&k) {
-            let text = st.text();
-            Self::splice(art, 1, art.lines.len(), &text);
-            art.eofnl = true;
-        } else {
-            self.put_art(u, b"state", None, &st.text());
-        }
-        let bytes = self.art(u, b"state").bytes();
-        self.put_art(u, b"state", None, &bytes);
-    }
-
     pub(crate) fn gen_slug(&self, u: &[u8], part: &[u8], base: &[u8]) -> Vec<u8> {
         let mut s = base.to_vec();
         loop {
@@ -886,7 +871,7 @@ impl Engine {
         let at_most = match f.as_slice() {
             b"session.list" => Some(0),
             b"session.active" | b"session.load" | b"session.board" | b"session.audit"
-            | b"session.close" | b"session.reopen" | b"session.units" | b"entry.record" => Some(1),
+            | b"session.units" | b"entry.record" => Some(1),
             b"entry.get" | b"entry.closure" | b"finding.add" | b"finding.update"
             | b"finding.drop" | b"finding.get" | b"finding.list" | b"lane.record"
             | b"lane.write_report" => Some(2),
@@ -931,8 +916,6 @@ impl Engine {
             b"session.refload" => self.f_session_refload(),
             b"session.board" => self.f_session_board(),
             b"session.audit" => self.f_session_audit(),
-            b"session.close" => self.f_session_close(),
-            b"session.reopen" => self.f_session_reopen(),
             b"session.units" => self.f_session_units(),
             b"entry.record" => self.f_entry_record(),
             b"entry.get" => self.f_entry_get(),

@@ -5,7 +5,7 @@
 //! line carries its own body, so no code is appended to it. The core composes no sentence of its
 //! own; this module holds every refusal byte, and its tests pin one for each kind.
 
-use ctx_core::contract::{Field, Function, ReadCall, Refusal, RefusalKind};
+use ctx_core::contract::{Bytes, Field, Function, ReadCall, Refusal, RefusalKind};
 use ctx_core::text::{escape, q_join};
 
 /// Which caller's line this is: the command line's label with the code after the sentence, or the
@@ -132,25 +132,18 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             status,
             allowed,
             verb,
-        } => {
-            let mut words = Vec::new();
-            for (i, a) in allowed.iter().enumerate() {
-                if i > 0 {
-                    words.extend_from_slice(b" or ");
-                }
-                words.extend_from_slice(a);
-            }
-            q_join(&[
-                b"task '",
-                slug,
-                b"' is ",
-                status,
-                b"; ",
-                verb,
-                b" moves only from ",
-                &words,
-            ])
-        }
+        } => transition(b"task", slug, status, allowed, verb),
+        RefusalKind::UnitTransition {
+            unit,
+            status,
+            allowed,
+        } => transition(
+            b"unit",
+            unit,
+            status,
+            std::slice::from_ref(allowed),
+            r.function.name(),
+        ),
         RefusalKind::DateMalformed => b"date takes YYYY-MM-DD".to_vec(),
         RefusalKind::ObjectiveUnchanged => b"the objective is unchanged".to_vec(),
         RefusalKind::DropInProgress { slug } => q_join(&[
@@ -181,6 +174,29 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             b"' outside the units whose turn the job named",
         ]),
     }
+}
+
+/// The lifecycle move's sentence: `<subject> '<id>' is <status>; <verb> moves only from
+/// <allowed, joined by ' or '>`.
+fn transition(subject: &[u8], id: &[u8], status: &[u8], allowed: &[Bytes], verb: &[u8]) -> Vec<u8> {
+    let mut words = Vec::new();
+    for (i, a) in allowed.iter().enumerate() {
+        if i > 0 {
+            words.extend_from_slice(b" or ");
+        }
+        words.extend_from_slice(a);
+    }
+    q_join(&[
+        subject,
+        b" '",
+        id,
+        b"' is ",
+        status,
+        b"; ",
+        verb,
+        b" moves only from ",
+        &words,
+    ])
 }
 
 /// The words a field check names, today's bytes.
@@ -606,6 +622,37 @@ mod tests {
             "task.start: error: task 't2' is IN_PROGRESS; task.start moves only from TODO (ERR_INVALID_TRANSITION)\n"
         );
         assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn unit_transition_reads_todays_sentence() {
+        let x = r(
+            Function::SessionClose,
+            ERR_INVALID_TRANSITION,
+            RefusalKind::UnitTransition {
+                unit: b"u".to_vec(),
+                status: b"CLOSED".to_vec(),
+                allowed: b"ACTIVE".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "session.close: error: unit 'u' is CLOSED; session.close moves only from ACTIVE (ERR_INVALID_TRANSITION)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+        let y = r(
+            Function::SessionReopen,
+            ERR_INVALID_TRANSITION,
+            RefusalKind::UnitTransition {
+                unit: b"u".to_vec(),
+                status: b"ACTIVE".to_vec(),
+                allowed: b"CLOSED".to_vec(),
+            },
+        );
+        assert_eq!(
+            door_of(&y),
+            "session.reopen: error: unit 'u' is ACTIVE; session.reopen moves only from CLOSED (ERR_INVALID_TRANSITION)\n"
+        );
     }
 
     #[test]

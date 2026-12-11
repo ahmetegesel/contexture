@@ -436,6 +436,8 @@ pub enum Function {
     SessionStamp,
     SessionObjective,
     SessionRefs,
+    SessionClose,
+    SessionReopen,
     TaskAdd,
     TaskUpdate,
     TaskStart,
@@ -453,6 +455,8 @@ impl Function {
             Function::SessionStamp => b"session.stamp",
             Function::SessionObjective => b"session.objective",
             Function::SessionRefs => b"session.refs",
+            Function::SessionClose => b"session.close",
+            Function::SessionReopen => b"session.reopen",
             Function::TaskAdd => b"task.add",
             Function::TaskUpdate => b"task.update",
             Function::TaskStart => b"task.start",
@@ -564,6 +568,13 @@ pub enum RefusalKind {
         status: Bytes,
         allowed: Vec<Bytes>,
         verb: Bytes,
+    },
+    /// `unit '<unit>' is <status>; <verb> moves only from <allowed>`: a unit's lifecycle move,
+    /// the same sentence over the unit; its verb is the refusing function's own name.
+    UnitTransition {
+        unit: Bytes,
+        status: Bytes,
+        allowed: Bytes,
     },
     /// `date takes YYYY-MM-DD`.
     DateMalformed,
@@ -706,6 +717,7 @@ pub struct HookTell {
 pub enum HookPoint {
     TaskLanding,
     Stamp,
+    Close,
 }
 
 impl HookPoint {
@@ -713,6 +725,7 @@ impl HookPoint {
         match self {
             HookPoint::TaskLanding => b"task-landing",
             HookPoint::Stamp => b"stamp",
+            HookPoint::Close => b"close",
         }
     }
 }
@@ -955,6 +968,19 @@ pub enum Answer {
     Refs {
         unit: Unit,
         ref_sessions: Vec<Bytes>,
+    },
+    /// session.close: the unit moved to CLOSED, the open tasks the backlog held when it closed,
+    /// and the audit the close view warns from, its data protocol object whole.
+    Closed {
+        unit: Unit,
+        status: Bytes,
+        open_tasks: Vec<Bytes>,
+        audit: Bytes,
+    },
+    /// session.reopen: the unit moved back to ACTIVE.
+    Reopened {
+        unit: Unit,
+        status: Bytes,
     },
     Task {
         unit: Unit,

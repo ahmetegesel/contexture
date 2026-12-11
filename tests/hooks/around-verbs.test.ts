@@ -265,6 +265,32 @@ describe.concurrent('the hook points around the unit verbs', () => {
     expect(marker(sb)).toEqual([ctxLine('az-close', 'close'), ctxLine('zz-close', 'close')]);
   });
 
+  it('HK-S7-b [the-engine-r12, the-record-r21]: close prints its CLOSED line before the close hooks\' stdout', async () => {
+    const sb = copy();
+    writeModule(sb, 'modules', 'zz-close-print', {
+      hooks: [hookFile('close', 'hooks/50-close-print.sh', 'echo "HOOK close point=close"')],
+    });
+    const r = await unit(sb, 'close', 'zz-unit');
+    expect(r.code).toBe(0);
+    const out = r.stdout.split('\n');
+    const line = out.indexOf('CLOSED: zz-unit');
+    const hook = out.indexOf('HOOK close point=close');
+    expect(line).toBeGreaterThanOrEqual(0);
+    expect(hook).toBeGreaterThan(line);
+  });
+
+  it('HK-S7-c [the-engine-r13, the-record-r21]: a block hook at close keeps the CLOSED line and ends rc 1 with its ERROR line', async () => {
+    const sb = copy();
+    writeModule(sb, 'modules', 'zz-close-block', {
+      hooks: [hookFile('close', 'hooks/90-close-block.sh', 'echo "FAIL close block" >> marker.log\nexit 3', true)],
+    });
+    const r = await unit(sb, 'close', 'zz-unit');
+    expect(r.code).toBe(1);
+    expect(r.stdout).toMatch(/^CLOSED: zz-unit$/m);
+    expect(r.stderr).toContain('ERROR: close point failed (block hook)');
+    expect(marker(sb)).toContain('FAIL close block');
+  });
+
   it('HK-S8 [the-engine-r13]: a failing block hook at load-pre stops the point rc 1: no banner, no later hook', async () => {
     const sb = copy();
     const r = await exec(CTX, ['unit', 'load', 'zz-unit'], { cwd: sb, ...FAIL });

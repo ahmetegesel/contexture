@@ -4,6 +4,7 @@
 //! it reads no storage, file, environment, clock or stream, writes nothing, starts nothing, and
 //! keeps no state between calls.
 
+pub mod audit;
 pub mod bootstrap;
 pub mod contract;
 pub mod entry_text;

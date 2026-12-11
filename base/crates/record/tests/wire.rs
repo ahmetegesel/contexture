@@ -306,6 +306,67 @@ fn the_refs_door_refuses_a_malformed_unit() {
 }
 
 #[test]
+fn the_close_door_refuses_an_argument_it_does_not_take() {
+    let sb = seed("extra-session-close");
+    let root = sb.to_string_lossy().into_owned().into_bytes();
+    let store = ctx_record::store::Store::open(&root, b"unit");
+    let f = ctx_record::sessions_door::close_call(
+        store,
+        U.as_bytes(),
+        &[b"extra".to_vec()],
+        &std::collections::HashMap::new(),
+    )
+    .err()
+    .expect("an extra argument refuses");
+    assert_eq!(
+        String::from_utf8_lossy(&f.stderr),
+        "session.close: error: unexpected argument 'extra' (ERR_INVALID_ARGUMENT)
+"
+    );
+    assert_eq!(f.rc, 1);
+}
+
+#[test]
+fn the_reopen_door_refuses_a_missing_unit() {
+    let sb = seed("missing-session-reopen");
+    let root = sb.to_string_lossy().into_owned().into_bytes();
+    let store = ctx_record::store::Store::open(&root, b"unit");
+    let f =
+        ctx_record::sessions_door::reopen_call(store, b"", &[], &std::collections::HashMap::new())
+            .err()
+            .expect("a missing unit refuses");
+    assert_eq!(
+        String::from_utf8_lossy(&f.stderr),
+        "session.reopen: error: missing the unit (ERR_INVALID_ARGUMENT)
+"
+    );
+    assert_eq!(f.rc, 1);
+}
+
+#[test]
+fn the_close_and_reopen_doors_answer_todays_bytes() {
+    let sb = support::root("session-close-open");
+    support::ok(
+        &sb,
+        "session.create",
+        U,
+        &[],
+        &[
+            ("objective", "a unit that closes"),
+            ("attention", "the fixture"),
+        ],
+    );
+    assert_eq!(
+        support::ok(&sb, "session.close", U, &[], &[]),
+        "{\"unit\":\"wr\",\"status\":\"CLOSED\",\"open_tasks\":[],\"audit\":{\"unit\":\"wr\",\"clean\":true,\"findings\":[],\"open_threads\":[]}}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "session.reopen", U, &[], &[]),
+        "{\"unit\":\"wr\",\"status\":\"ACTIVE\"}\n"
+    );
+}
+
+#[test]
 fn search_query_takes_a_number_a_listed_entity_and_a_lowercase_mode() {
     let sb = seed("search");
     let q = [("query", "entry")];

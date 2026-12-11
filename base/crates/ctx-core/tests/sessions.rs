@@ -7,9 +7,10 @@
 use ctx_core::contract::{
     Anchor, Ask, Data, Decision, Entry, Function, GroupAnswer, HookPoint, Key, Lacked, Landing,
     ListAnswer, Part, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, Unit, ERR_ENTITY_NOT_FOUND,
-    ERR_INVALID_ARGUMENT, ERR_STORAGE_CORRUPT, ERR_STORAGE_READ, ERR_UNIT_CLOSED,
+    ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT, ERR_STORAGE_READ,
+    ERR_UNIT_CLOSED,
 };
-use ctx_core::job::{Caller, Job, Objective, SetRefs, Stamp};
+use ctx_core::job::{Caller, Close, Job, Objective, SetRefs, Stamp, UnitReopen};
 use ctx_core::model::{anchor_json, entry_json, Art, BlockKind, Kind, State};
 
 fn unit() -> Unit {
@@ -665,4 +666,268 @@ fn the_three_carry_their_turn_sets_and_functions() {
     assert_eq!(refs.function(), Function::SessionRefs);
     assert_eq!(stamp.mode(), ctx_core::job::Mode::Write);
     assert_eq!(refs.mode(), ctx_core::job::Mode::Write);
+}
+
+// ---------------------------------------------------------------- close and reopen
+
+const BACKLOG: &str = "@task t-open\n  STATUS: TODO\n  OBJECTIVE: \"left open\"\n\n@task t-start\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"under way\"\n";
+
+fn close_job() -> Job {
+    Job::Close(Close {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+    })
+}
+
+fn reopen_job() -> Job {
+    Job::UnitReopen(UnitReopen {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+    })
+}
+
+fn close_keys() -> Vec<Key> {
+    vec![
+        Key::unit_part(&unit(), &Part::state()),
+        Key::unit_part(&unit(), &Part::backlog()),
+        Key::unit_part(&unit(), &Part::journal()),
+    ]
+}
+
+fn close_data(status: &str, backlog: &str, journal: &str) -> Data {
+    Data::with(vec![Ask::Group {
+        keys: close_keys(),
+        answer: GroupAnswer::Keys(vec![
+            Some(state_bytes(status, "a unit", "A1")),
+            Some(backlog.as_bytes().to_vec()),
+            Some(journal.as_bytes().to_vec()),
+        ]),
+    }])
+}
+
+fn state_only(status: &str) -> Data {
+    Data::with(vec![Ask::Group {
+        keys: vec![Key::unit_part(&unit(), &Part::state())],
+        answer: GroupAnswer::Keys(vec![Some(state_bytes(status, "a unit", "A1"))]),
+    }])
+}
+
+fn not_landed(function: Function) -> Landing {
+    Landing {
+        writes: ctx_core::contract::Landed::NotAtAll {
+            refusal: Refusal::new(function, ERR_STORAGE_READ, RefusalKind::DateMalformed),
+        },
+        upkeep: None,
+        notice: None,
+    }
+}
+
+#[test]
+fn close_marks_the_unit_closed_with_its_open_tasks_and_audit() {
+    let data = close_data("ACTIVE", BACKLOG, JOURNAL);
+    let job = close_job();
+    let plan = planned(job.decide(&data));
+    assert_eq!(plan.writes.len(), 1);
+    let state = State::from_art(&Art::value(
+        true,
+        plan.put(&Key::unit_part(&unit(), &Part::state()))
+            .expect("the state"),
+        None,
+    ));
+    assert_eq!(state.status, b"CLOSED".to_vec());
+    assert_eq!(state.objective, b"a unit".to_vec());
+    assert_eq!(plan.hooks.len(), 1);
+    assert_eq!(plan.hooks[0].point, HookPoint::Close);
+    assert_eq!(plan.hooks[0].pairs[0], (&b"CTX_UNIT"[..], b"u".to_vec()));
+    let answer = job
+        .answer(&data, &plan, &Landing::all())
+        .expect("the answer");
+    assert_eq!(
+        jstr(&answer.wire()),
+        "{\"unit\":\"u\",\"status\":\"CLOSED\",\"open_tasks\":[\"t-open\",\"t-start\"],\"audit\":{\"unit\":\"u\",\"clean\":true,\"findings\":[],\"open_threads\":[]}}"
+    );
+    let again = job
+        .answer(&data, &plan, &Landing::all())
+        .expect("the answer again");
+    assert_eq!(answer.wire(), again.wire());
+    assert!(job
+        .answer(&data, &plan, &not_landed(Function::SessionClose))
+        .is_none());
+}
+
+#[test]
+fn close_carries_the_audits_findings_as_the_protocol_object() {
+    let journal = "@anchor A1 1999-12-01\n\n@entry 2026-09-19-x\n  WHAT: \"an event\"\n";
+    let data = close_data("ACTIVE", BACKLOG, journal);
+    let job = close_job();
+    let plan = planned(job.decide(&data));
+    let answer = job
+        .answer(&data, &plan, &Landing::all())
+        .expect("the answer");
+    let wire = jstr(&answer.wire());
+    assert!(wire.contains("\"clean\":false"), "{wire}");
+    assert!(wire.contains("\"code\":\"MISSING_THREAD\""), "{wire}");
+    assert!(wire.contains("\"slug\":\"2026-09-19-x\""), "{wire}");
+}
+
+#[test]
+fn close_refuses_the_moves_it_cannot_make() {
+    let r = refused(
+        Job::Close(Close {
+            caller: Caller::default(),
+            unit: Vec::new(),
+        })
+        .decide(&Data::new()),
+    );
+    assert_eq!(
+        (r.function, r.code),
+        (Function::SessionClose, ERR_INVALID_ARGUMENT)
+    );
+    assert_eq!(r.kind, RefusalKind::MissingUnit);
+    let r = refused(
+        Job::Close(Close {
+            caller: Caller::default(),
+            unit: b"a b".to_vec(),
+        })
+        .decide(&Data::new()),
+    );
+    assert_eq!(
+        r.kind,
+        RefusalKind::MalformedUnit {
+            unit: b"a b".to_vec()
+        }
+    );
+    let absent = Data::with(vec![Ask::Group {
+        keys: close_keys(),
+        answer: GroupAnswer::Keys(vec![None, None, None]),
+    }]);
+    let r = refused(close_job().decide(&absent));
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::UnitNotFound {
+            unit: b"u".to_vec()
+        }
+    );
+    let r = refused(close_job().decide(&close_data("CLOSED", BACKLOG, JOURNAL)));
+    assert_eq!(
+        (r.function, r.code),
+        (Function::SessionClose, ERR_INVALID_TRANSITION)
+    );
+    assert_eq!(
+        r.kind,
+        RefusalKind::UnitTransition {
+            unit: b"u".to_vec(),
+            status: b"CLOSED".to_vec(),
+            allowed: b"ACTIVE".to_vec(),
+        }
+    );
+}
+
+#[test]
+fn close_asks_state_backlog_and_journal_as_one_group() {
+    let d = close_job().decide(&Data::new());
+    let Decision::Lacked(Lacked::Group { keys }) = d else {
+        panic!("expected the whole group");
+    };
+    assert_eq!(keys, close_keys());
+    let failed = Data::with(vec![Ask::Group {
+        keys: close_keys(),
+        answer: GroupAnswer::Failed(ReadFailed {
+            code: 2,
+            line: b"store.get: error: x\n".to_vec(),
+        }),
+    }]);
+    let d = close_job().decide(&failed);
+    let Decision::Lacked(Lacked::Group { keys }) = d else {
+        panic!("expected the state's own group");
+    };
+    assert_eq!(keys, vec![close_keys()[0].clone()]);
+}
+
+#[test]
+fn reopen_marks_a_closed_unit_active() {
+    let data = state_only("CLOSED");
+    let job = reopen_job();
+    let plan = planned(job.decide(&data));
+    assert_eq!(plan.writes.len(), 1);
+    assert!(plan.hooks.is_empty());
+    let state = State::from_art(&Art::value(
+        true,
+        plan.put(&Key::unit_part(&unit(), &Part::state()))
+            .expect("the state"),
+        None,
+    ));
+    assert_eq!(state.status, b"ACTIVE".to_vec());
+    let answer = job
+        .answer(&data, &plan, &Landing::all())
+        .expect("the answer");
+    assert_eq!(
+        jstr(&answer.wire()),
+        "{\"unit\":\"u\",\"status\":\"ACTIVE\"}"
+    );
+    let again = job
+        .answer(&data, &plan, &Landing::all())
+        .expect("the answer again");
+    assert_eq!(answer.wire(), again.wire());
+    assert!(job
+        .answer(&data, &plan, &not_landed(Function::SessionReopen))
+        .is_none());
+}
+
+#[test]
+fn reopen_refuses_an_active_or_missing_unit() {
+    let r = refused(reopen_job().decide(&state_only("ACTIVE")));
+    assert_eq!(
+        (r.function, r.code),
+        (Function::SessionReopen, ERR_INVALID_TRANSITION)
+    );
+    assert_eq!(
+        r.kind,
+        RefusalKind::UnitTransition {
+            unit: b"u".to_vec(),
+            status: b"ACTIVE".to_vec(),
+            allowed: b"CLOSED".to_vec(),
+        }
+    );
+    let absent = Data::with(vec![Ask::Group {
+        keys: vec![Key::unit_part(&unit(), &Part::state())],
+        answer: GroupAnswer::Keys(vec![None]),
+    }]);
+    let r = refused(reopen_job().decide(&absent));
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::UnitNotFound {
+            unit: b"u".to_vec()
+        }
+    );
+    let failed = Data::with(vec![Ask::Group {
+        keys: vec![Key::unit_part(&unit(), &Part::state())],
+        answer: GroupAnswer::Failed(ReadFailed {
+            code: 127,
+            line: b"driver: error: gone\n".to_vec(),
+        }),
+    }]);
+    let r = refused(reopen_job().decide(&failed));
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 127,
+            line: b"driver: error: gone\n".to_vec(),
+        }
+    );
+}
+
+#[test]
+fn the_two_carry_their_turn_sets_and_functions() {
+    let close = close_job();
+    let reopen = reopen_job();
+    assert_eq!(close.turn_set(), vec![unit()]);
+    assert_eq!(reopen.turn_set(), vec![unit()]);
+    assert_eq!(close.function(), Function::SessionClose);
+    assert_eq!(reopen.function(), Function::SessionReopen);
+    assert_eq!(close.mode(), ctx_core::job::Mode::Write);
+    assert_eq!(reopen.mode(), ctx_core::job::Mode::Write);
 }

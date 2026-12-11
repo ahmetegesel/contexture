@@ -7,7 +7,9 @@
 use std::collections::HashMap;
 
 use ctx_core::contract::{Function, RefusalKind, ERR_INVALID_ARGUMENT};
-use ctx_core::job::{Attention, Bootstrap, Caller, Job, Listed, Objective, Repos, SetRefs, Stamp};
+use ctx_core::job::{
+    Attention, Bootstrap, Caller, Close, Job, Listed, Objective, Repos, SetRefs, Stamp, UnitReopen,
+};
 use ctx_core::text::q_join;
 use ctx_loop::run::Loop;
 use ctx_loop::store::{Fail, Store};
@@ -194,4 +196,80 @@ pub fn refs_call(
     door::arm();
     let outcome = Loop::door(store, std::process::id()).run(&job);
     door::result(outcome, b"session.refs")
+}
+
+/// session.close's answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read or
+/// the turn failing, or a landing the storage refused.
+pub fn close_call(
+    store: Store,
+    unit: &[u8],
+    args: &[Vec<u8>],
+    _payload: &HashMap<Vec<u8>, Vec<u8>>,
+) -> Result<Answered, Fail> {
+    // today's dispatch: session.close takes no argument after the unit
+    if let Some(a) = args.first() {
+        return Err(door::refuse(
+            Function::SessionClose,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: a.clone(),
+            },
+        ));
+    }
+    if unit.is_empty() {
+        return Err(door::refuse(
+            Function::SessionClose,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingUnit,
+        ));
+    }
+    let job = Job::Close(Close {
+        caller: Caller::default(),
+        unit: unit.to_vec(),
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"session.close")
+}
+
+/// session.reopen's answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read or
+/// the turn failing, or a landing the storage refused.
+pub fn reopen_call(
+    store: Store,
+    unit: &[u8],
+    args: &[Vec<u8>],
+    _payload: &HashMap<Vec<u8>, Vec<u8>>,
+) -> Result<Answered, Fail> {
+    // today's dispatch: session.reopen takes no argument after the unit
+    if let Some(a) = args.first() {
+        return Err(door::refuse(
+            Function::SessionReopen,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: a.clone(),
+            },
+        ));
+    }
+    if unit.is_empty() {
+        return Err(door::refuse(
+            Function::SessionReopen,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingUnit,
+        ));
+    }
+    let job = Job::UnitReopen(UnitReopen {
+        caller: Caller::default(),
+        unit: unit.to_vec(),
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"session.reopen")
 }

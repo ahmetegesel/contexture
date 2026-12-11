@@ -90,6 +90,20 @@ pub struct SetRefs {
     pub units: Vec<Bytes>,
 }
 
+/// session.close: the unit marked CLOSED.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Close {
+    pub caller: Caller,
+    pub unit: Bytes,
+}
+
+/// session.reopen: a CLOSED unit marked ACTIVE again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnitReopen {
+    pub caller: Caller,
+    pub unit: Bytes,
+}
+
 /// task add.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Add {
@@ -167,6 +181,8 @@ pub enum Job {
     Stamp(Stamp),
     Objective(Objective),
     Refs(SetRefs),
+    Close(Close),
+    UnitReopen(UnitReopen),
     Add(Add),
     Update(Update),
     Start(Move),
@@ -185,6 +201,8 @@ impl Job {
             | Job::Stamp(_)
             | Job::Objective(_)
             | Job::Refs(_)
+            | Job::Close(_)
+            | Job::UnitReopen(_)
             | Job::Add(_)
             | Job::Update(_)
             | Job::Start(_)
@@ -201,6 +219,8 @@ impl Job {
             Job::Stamp(_) => Function::SessionStamp,
             Job::Objective(_) => Function::SessionObjective,
             Job::Refs(_) => Function::SessionRefs,
+            Job::Close(_) => Function::SessionClose,
+            Job::UnitReopen(_) => Function::SessionReopen,
             Job::Add(_) => Function::TaskAdd,
             Job::Update(_) => Function::TaskUpdate,
             Job::Start(_) => Function::TaskStart,
@@ -231,6 +251,8 @@ impl Job {
             Job::Stamp(j) => &j.unit,
             Job::Objective(j) => &j.unit,
             Job::Refs(j) => &j.unit,
+            Job::Close(j) => &j.unit,
+            Job::UnitReopen(j) => &j.unit,
             Job::Add(j) => &j.unit,
             Job::Update(j) => &j.unit,
             Job::Start(j) | Job::Reopen(j) => &j.unit,
@@ -248,6 +270,8 @@ impl Job {
             Job::Stamp(j) => sessions::decide_stamp(j, data),
             Job::Objective(j) => sessions::decide_objective(j, data),
             Job::Refs(j) => sessions::decide_refs(j, data),
+            Job::Close(j) => sessions::decide_close(j, data),
+            Job::UnitReopen(j) => sessions::decide_reopen(j, data),
             Job::Add(j) => tasks::decide_add(j, data),
             Job::Update(j) => tasks::decide_update(j, data),
             Job::Start(j) => tasks::decide_start(j, data),
@@ -266,6 +290,8 @@ impl Job {
             Job::Stamp(j) => sessions::answer_stamp(j, data, plan, landing),
             Job::Objective(j) => sessions::answer_objective(j, data, plan, landing),
             Job::Refs(j) => sessions::answer_refs(j, data, plan, landing),
+            Job::Close(j) => sessions::answer_close(j, data, plan, landing),
+            Job::UnitReopen(j) => sessions::answer_reopen(j, data, plan, landing),
             Job::Add(j) => tasks::answer_add(j, data, plan, landing),
             Job::Update(j) => tasks::answer_update(j, data, plan, landing),
             Job::Start(j) => tasks::answer_start(j, data, plan, landing),

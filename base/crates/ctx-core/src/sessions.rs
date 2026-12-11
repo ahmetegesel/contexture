@@ -7,10 +7,10 @@
 use crate::contract::{
     ident_valid, Anchor, Answer, Bytes, Data, Decision, Entry, Field, Function, GroupAnswer,
     HookPoint, HookTell, Key, Lacked, Landing, ListAnswer, Part, Plan, ReadCall, Refusal,
-    RefusalKind, Unit, Write, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+    RefusalKind, Unit, Write, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
 use crate::entry_text;
-use crate::job::{Objective, SetRefs, Stamp};
+use crate::job::{Close, Objective, SetRefs, Stamp, UnitReopen};
 use crate::model::{is_date, item_text, Art, BlockKind, Closer, Item, Kind, State};
 use crate::tasks::{
     append_item, fetch, known, need, oneline, open, parse, present_unit, receipt_closers, unit_of,
@@ -370,4 +370,124 @@ pub fn answer_refs(job: &SetRefs, _data: &Data, plan: &Plan, landing: &Landing) 
         unit,
         ref_sessions: state.ref_sessions.unwrap_or_default(),
     })
+}
+
+// ---------------------------------------------------------------- close and reopen
+
+/// A unit's lifecycle move refused: today's sentence over the unit, the status it stands in, the
+/// one it must stand in, and the function that refuses.
+fn unit_transition(function: Function, unit: &Unit, status: Bytes, allowed: Bytes) -> Decision {
+    Decision::Refused(Refusal::new(
+        function,
+        ERR_INVALID_TRANSITION,
+        RefusalKind::UnitTransition {
+            unit: unit.as_bytes().to_vec(),
+            status,
+            allowed,
+        },
+    ))
+}
+
+pub fn decide_close(job: &Close, data: &Data) -> Decision {
+    let function = Function::SessionClose;
+    if let Err(d) = present_unit(&job.unit, function) {
+        return d;
+    }
+    let unit = match unit_of(&job.unit, function) {
+        Ok(u) => u,
+        Err(d) => return d,
+    };
+    // the backlog and the journal are read beside the state, as today's close read them: an
+    // absent journal closes the unit with no threads, never refusing
+    let arts = match fetch(data, &unit, &[Part::backlog(), Part::journal()], function) {
+        Ok(a) => a,
+        Err(d) => return d,
+    };
+    if let Err(d) = known(&arts.state, &unit, function) {
+        return d;
+    }
+    let mut state = State::from_art(&arts.state);
+    if state.status != b"ACTIVE" {
+        return unit_transition(function, &unit, state.status.clone(), b"ACTIVE".to_vec());
+    }
+    state.status = b"CLOSED".to_vec();
+    Decision::Planned(Plan {
+        writes: vec![put_state(&unit, &state)],
+        upkeep: None,
+        hooks: vec![HookTell {
+            point: HookPoint::Close,
+            pairs: vec![(b"CTX_UNIT", unit.as_bytes().to_vec())],
+        }],
+    })
+}
+
+pub fn answer_close(job: &Close, data: &Data, plan: &Plan, landing: &Landing) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let unit = Unit::new(&job.unit).ok()?;
+    let status = State::from_art(&Art::value(
+        true,
+        plan.put(&Key::unit_part(&unit, &Part::state()))?,
+        None,
+    ))
+    .status;
+    let kb = parse(data, &unit, &Part::backlog(), Some(BlockKind::Backlog));
+    let kj = parse(data, &unit, &Part::journal(), Some(BlockKind::Journal));
+    let open_tasks: Vec<Bytes> = kb
+        .items
+        .iter()
+        .filter(|it| it.kind() == Kind::Task && it.status() != b"DONE")
+        .map(|it| it.slug().to_vec())
+        .collect();
+    let audit = crate::audit::audit_json(unit.as_bytes(), &kb, &kj);
+    Some(Answer::Closed {
+        unit,
+        status,
+        open_tasks,
+        audit,
+    })
+}
+
+pub fn decide_reopen(job: &UnitReopen, data: &Data) -> Decision {
+    let function = Function::SessionReopen;
+    if let Err(d) = present_unit(&job.unit, function) {
+        return d;
+    }
+    let unit = match unit_of(&job.unit, function) {
+        Ok(u) => u,
+        Err(d) => return d,
+    };
+    let arts = match fetch(data, &unit, &[], function) {
+        Ok(a) => a,
+        Err(d) => return d,
+    };
+    if let Err(d) = known(&arts.state, &unit, function) {
+        return d;
+    }
+    let mut state = State::from_art(&arts.state);
+    if state.status != b"CLOSED" {
+        return unit_transition(function, &unit, state.status.clone(), b"CLOSED".to_vec());
+    }
+    state.status = b"ACTIVE".to_vec();
+    Decision::Planned(Plan::write(vec![put_state(&unit, &state)]))
+}
+
+pub fn answer_reopen(
+    job: &UnitReopen,
+    _data: &Data,
+    plan: &Plan,
+    landing: &Landing,
+) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let unit = Unit::new(&job.unit).ok()?;
+    let status = State::from_art(&Art::value(
+        true,
+        plan.put(&Key::unit_part(&unit, &Part::state()))?,
+        None,
+    ))
+    .status;
+    Some(Answer::Reopened { unit, status })
 }

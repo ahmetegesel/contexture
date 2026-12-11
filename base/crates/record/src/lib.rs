@@ -5,7 +5,7 @@
 //! they serve (sessions, tasks, entries, findings, lanes, refs, transfer, sweep, audit). The
 //! document model and the record's text live in the pure core crate and are re-used here.
 
-pub mod audit;
+pub use ctx_core::audit;
 mod door;
 pub mod engine;
 pub mod entries;
@@ -118,6 +118,14 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     }
     if cmd == b"session.refs" {
         return finish(sessions_door::refs_call(store, &unit, &cargs, &payload));
+    }
+    if cmd == b"session.close" {
+        // the close answers from the same core and loop; the door tells no hook, as the data
+        // program never did
+        return finish(sessions_door::close_call(store, &unit, &cargs, &payload));
+    }
+    if cmd == b"session.reopen" {
+        return finish(sessions_door::reopen_call(store, &unit, &cargs, &payload));
     }
     let work = Work::new(&root);
     let doc_size = docbytes.len();
