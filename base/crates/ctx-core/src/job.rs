@@ -160,6 +160,41 @@ pub struct LaneGet {
     pub art: Bytes,
 }
 
+/// ctx unit search: the query and the scope the app parsed, the effective mode and limit, and
+/// whether the fan-out gate was set.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Search {
+    pub caller: Caller,
+    pub query: Bytes,
+    pub unit: Bytes,
+    pub all: bool,
+    pub etype: Bytes,
+    pub mode: Bytes,
+    pub limit: Bytes,
+    pub fanout: bool,
+}
+
+/// session.refs_to: the unit or full address, and the argument words after it as the caller
+/// handed them (`all` or none).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefsTo {
+    pub caller: Caller,
+    pub target: Bytes,
+    pub args: Vec<Bytes>,
+}
+
+/// ctx unit diagnose: the configuration the edge read, the driver override, the leftovers flag,
+/// and whether the answer is the JSON form (whose rendering asks for no mode registry).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Diagnose {
+    pub caller: Caller,
+    pub config_present: bool,
+    pub config_driver: Option<Bytes>,
+    pub env_driver: Option<Bytes>,
+    pub leftovers: bool,
+    pub json: bool,
+}
+
 impl ListForm {
     /// The record function the form answers.
     pub fn function(&self) -> Function {
@@ -406,6 +441,9 @@ pub enum Job {
     List(List),
     Show(Show),
     LaneGet(LaneGet),
+    Search(Search),
+    RefsTo(RefsTo),
+    Diagnose(Diagnose),
 }
 
 impl Job {
@@ -416,6 +454,7 @@ impl Job {
             Job::List(_) | Job::Show(_) | Job::LaneGet(_) => Mode::Read,
             Job::Load(_) | Job::LoadRefs(_) => Mode::Read,
             Job::Board(_) | Job::Audit(_) | Job::Units(_) => Mode::Read,
+            Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
             Job::Bootstrap(_)
             | Job::Stamp(_)
             | Job::Objective(_)
@@ -469,6 +508,9 @@ impl Job {
             Job::List(_) => Function::TaskList,
             Job::Show(_) => Function::TaskGet,
             Job::LaneGet(_) => Function::LaneGet,
+            Job::Search(_) => Function::Search,
+            Job::RefsTo(_) => Function::SessionRefsTo,
+            Job::Diagnose(_) => Function::Diagnose,
         }
     }
     /// The units whose turn the job needs, computed from what it was called with, in name order:
@@ -519,6 +561,7 @@ impl Job {
             Job::List(j) => &j.unit,
             Job::Show(j) => &j.unit,
             Job::LaneGet(j) => &j.unit,
+            Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) => &[],
         };
         Unit::new(bytes).ok()
     }
@@ -555,6 +598,9 @@ impl Job {
             Job::List(j) => tasks::decide_list(j, data),
             Job::Show(j) => tasks::decide_show(j, data),
             Job::LaneGet(j) => crate::lanes::decide_lane_get(j, data),
+            Job::Search(j) => crate::search::decide_search(j, data),
+            Job::RefsTo(j) => crate::refs_to::decide_refs_to(j, data),
+            Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
         }
     }
     /// The answer after the landing: `None` when the batch did not land whole, or the plan is
@@ -591,6 +637,9 @@ impl Job {
             Job::List(j) => tasks::answer_list(j, data, plan, landing),
             Job::Show(j) => tasks::answer_show(j, data, plan, landing),
             Job::LaneGet(j) => crate::lanes::answer_lane_get(j, data, plan, landing),
+            Job::Search(j) => crate::search::answer_search(j, data, plan, landing),
+            Job::RefsTo(j) => crate::refs_to::answer_refs_to(j, data, plan, landing),
+            Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),
         }
     }
 }

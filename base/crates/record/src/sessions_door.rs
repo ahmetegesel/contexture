@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use ctx_core::contract::{Function, RefusalKind, ERR_INVALID_ARGUMENT};
 use ctx_core::job::{
     Attention, Audit, Board, Bootstrap, Caller, Close, Job, ListForm, Listed, Load, LoadRefs,
-    Objective, Repos, SetRefs, Stamp, UnitReopen, Units,
+    Objective, RefsTo, Repos, SetRefs, Stamp, UnitReopen, Units,
 };
 use ctx_core::text::q_join;
 use ctx_loop::run::Loop;
@@ -288,6 +288,23 @@ pub fn units_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answere
     door::arm();
     let outcome = Loop::door(store, std::process::id()).run(&job);
     door::result(outcome, b"session.units")
+}
+
+/// session.refs_to's answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] for an argument check of the door, a refusal of the core, a storage read or
+/// the turn failing, or a landing the storage refused.
+pub fn refs_to_call(store: Store, target: &[u8], args: &[Vec<u8>]) -> Result<Answered, Fail> {
+    let job = Job::RefsTo(RefsTo {
+        caller: Caller::default(),
+        target: target.to_vec(),
+        args: args.to_vec(),
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"session.refs_to")
 }
 
 /// session.stamp's answer, or the refusal today's record engine printed.

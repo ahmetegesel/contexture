@@ -27,10 +27,32 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
             name: name.clone(),
             answer: crate::rhythm::steps(&store.root, name),
         }),
+        Lacked::OwnerSearch {
+            owner,
+            unit,
+            mode,
+            query,
+        } => Ok(Ask::OwnerSearch {
+            unit: unit.clone(),
+            answer: crate::owner_search::answer(&store.root, owner, unit, mode, query),
+        }),
+        Lacked::Descriptor => Ok(Ask::Descriptor {
+            answer: crate::diagnose::call(&store.root, b"capability", &[]),
+        }),
+        Lacked::Health { namespace } => Ok(Ask::Health {
+            namespace: namespace.clone(),
+            answer: crate::diagnose::call(&store.root, b"storage.health", &[namespace]),
+        }),
+        Lacked::Leftovers { namespace } => Ok(Ask::Leftovers {
+            namespace: namespace.clone(),
+            answer: crate::diagnose::call(&store.root, b"storage.leftovers", &[namespace]),
+        }),
+        Lacked::Modes => Ok(Ask::Modes {
+            registry: crate::diagnose::modes(&store.root),
+        }),
         Lacked::Scan
         | Lacked::Search { .. }
         | Lacked::Capability { .. }
-        | Lacked::Modes
         | Lacked::File { .. }
         | Lacked::Stdin => Err(Unsupported::Lack),
     }

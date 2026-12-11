@@ -365,6 +365,14 @@ pub fn call(
         )
         .map(|a| a.out);
     }
+    if fn_name == "session.refs_to" {
+        return ctx_record::sessions_door::refs_to_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+        )
+        .map(|a| a.out);
+    }
     if fn_name == "finding.add"
         || fn_name == "finding.update"
         || fn_name == "finding.supersede"

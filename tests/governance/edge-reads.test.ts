@@ -248,7 +248,7 @@ const LOOP = 'base/crates/ctx-loop/src';
 // each door file and the number of functions it serves, one loop start and one pid read each
 const DOORS: readonly (readonly [string, number])[] = [
   ['base/crates/record/src/tasks_door.rs', 1],
-  ['base/crates/record/src/sessions_door.rs', 13],
+  ['base/crates/record/src/sessions_door.rs', 14],
   ['base/crates/record/src/lanes_door.rs', 1],
 ];
 

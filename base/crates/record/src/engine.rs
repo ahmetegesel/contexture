@@ -293,36 +293,6 @@ impl Engine {
         }
     }
 
-    pub(crate) fn fetch_exact(&mut self, u: &[u8], parts: &[Vec<u8>]) -> Result<(), Fail> {
-        if parts.is_empty() {
-            return Ok(());
-        }
-        let keys: Vec<Vec<u8>> = parts.iter().map(|p| q_join(&[u, b"/", p])).collect();
-        let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
-        let vals = match self.store.get_many(&refs) {
-            Ok(v) => v,
-            Err(f) => {
-                return Err(self.store_fail(
-                    f,
-                    b"store.get",
-                    b"the storage layer read failed (ERR_STORAGE_READ)",
-                ))
-            }
-        };
-        for (i, v) in vals.into_iter().enumerate() {
-            let Some(v) = v else { continue };
-            let part = &parts[i];
-            let block = match part.as_slice() {
-                b"backlog" => Some(BlockKind::Backlog),
-                b"knowledge" => Some(BlockKind::Knowledge),
-                b"journal" => Some(BlockKind::Journal),
-                _ => None,
-            };
-            self.arts.insert(key(u, part), Art::value(true, &v, block));
-        }
-        Ok(())
-    }
-
     /// `all` takes every artifact, `lanes` discovers the lane folders alone, `lane:<l>` one lane.
     pub(crate) fn fetch_unit(
         &mut self,
@@ -816,8 +786,6 @@ impl Engine {
     pub fn dispatch(&mut self) -> Result<Vec<u8>, Fail> {
         let f = self.fn_name.clone();
         let at_most = match f.as_slice() {
-            b"session.list" => Some(0),
-            b"session.active" => Some(1),
             b"lane.record" | b"lane.write_report" => Some(2),
             b"lane.create" | b"lane.get" => Some(3),
             _ => None,
@@ -842,14 +810,11 @@ impl Engine {
             }
         }
         match f.as_slice() {
-            b"session.list" => self.f_session_list(),
-            b"session.active" => self.f_session_active(),
             b"lane.create" => self.f_lane_create(),
             b"lane.record" => self.f_lane_record(),
             b"lane.write_report" => self.f_lane_write_report(),
             b"lane.get" => self.f_lane_get(),
             b"search.query" => crate::search::run(self),
-            b"session.refs_to" => self.f_refs_to(),
             b"unit.transfer" => self.f_transfer(),
             b"unit.sweep" => self.f_sweep(),
             _ => Err(self.refuse(

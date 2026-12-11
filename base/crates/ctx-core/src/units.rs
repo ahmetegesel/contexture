@@ -7,7 +7,7 @@
 
 use crate::contract::{
     ident_valid, Answer, Bytes, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing,
-    ListAnswer, Plan, ReadCall, Refusal, RefusalKind, Unit, ERR_INVALID_ARGUMENT,
+    ListAnswer, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, Unit, ERR_INVALID_ARGUMENT,
 };
 use crate::job::{ListForm, Units};
 use crate::model::{jstr_list, last_event, state_json, Art, BlockKind, Kind, State};
@@ -244,6 +244,52 @@ fn gather(job: &Units, data: &Data, function: Function) -> Result<Gathered, Deci
             })
         }
     }
+}
+
+/// The whole listing's wire, or the read failure that stopped it: for a verb that counts the
+/// ACTIVE units but answers the failure as data, as diagnose does.
+pub(crate) enum ListingOutcome {
+    Wire(Bytes),
+    Failed(ReadFailed),
+}
+
+/// The session.list wire over the fetched round, its failure carried as a value.
+pub(crate) fn listed_wire(data: &Data, function: Function) -> Result<ListingOutcome, Decision> {
+    let job = Units {
+        caller: crate::job::Caller::default(),
+        form: ListForm::List,
+    };
+    match gather(&job, data, function) {
+        Ok(g) => Ok(ListingOutcome::Wire(list_wire(&g))),
+        Err(Decision::Refused(r)) => match r.kind {
+            RefusalKind::ReadFailed { code, line, .. } => {
+                Ok(ListingOutcome::Failed(ReadFailed { code, line }))
+            }
+            _ => Ok(ListingOutcome::Failed(ReadFailed {
+                code: 2,
+                line: Vec::new(),
+            })),
+        },
+        Err(d) => Err(d),
+    }
+}
+
+/// The units and statuses of the active listing (all or one), in the wire's order: the same
+/// asks session.active made, for a caller that narrows or widens its own scope.
+pub(crate) fn active_units(
+    form: ListForm,
+    data: &Data,
+    function: Function,
+) -> Result<Vec<(Bytes, Bytes)>, Decision> {
+    let job = Units {
+        caller: crate::job::Caller::default(),
+        form,
+    };
+    let g = gather(&job, data, function)?;
+    Ok(g.units
+        .iter()
+        .map(|u| (u.unit.clone(), State::from_art(&u.state).status))
+        .collect())
 }
 
 /// session.list, session.active, and session.units: a read job's plan after the fetched round.

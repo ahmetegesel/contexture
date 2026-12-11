@@ -506,8 +506,6 @@ launch	command	base/crates/engine/src/search.rs	a builtin module's search verb t
 launch	extension	base/crates/engine/src/search.rs	a module's search verb run directly when executable, as a bounded child	Command::new(path_of(&file))
 launch	extension	base/crates/engine/src/search.rs	a module's search verb that is not executable, run by sh as the shell ran it, as a bounded child	let mut c = Command::new("sh");
 launch	extension	base/crates/engine/src/search.rs	a module's search verb run directly when executable, as a bounded child, the platform no other arm names	Command::new(path_of(&file))
-launch	resolver	base/crates/engine/src/unit_verbs/diagnose.rs	the storage core resolver answering capability, modes, and storage.health	let mut c = Command::new(path_of(prog));
-launch	resolver	base/crates/engine/src/unit_verbs/diagnose.rs	the resolver's answer read for the diagnose views	match c.output() {
 launch	command	base/crates/engine/src/unit_verbs/load.rs	the drawer's own ctx, the load point hooks load-pre, load-post, and load-end	let mut c = Command::new(path_of(&bin));
 launch	tool	base/crates/engine/src/unit_verbs/migrate.rs	the unit module's own data program, the sweep run as the held child the shell held so a signal reaches its next step	let mut c = Command::new(path_of(&data));
 launch	tool	base/crates/engine/src/unit_verbs/migrate.rs	the held sweep child started in a process group of its own	let child = match c.spawn() {
@@ -516,8 +514,10 @@ launch	command	base/crates/engine/src/unit_verbs/refs_wire.rs	the drawer's own c
 launch	command	base/crates/engine/src/unit_verbs/refs_wire.rs	the ctx's answer read: a ref target that exists, or the corpus repos the index lists	c.output().ok()
 launch	resolver	base/crates/engine/src/unit_verbs/search.rs	the storage core's resolver, its modes registry read before a non exact mode falls back	let mut c = Command::new(path_of(&r));
 launch	resolver	base/crates/engine/src/unit_verbs/search.rs	the storage core's resolver, its modes registry read before a non exact mode falls back	.output();
-launch	command	base/crates/engine/src/unit_verbs/search.rs	the unit module's own data program, one searched unit's answer as a child of this binary	let mut c = Command::new(path_of(&data));
-launch	command	base/crates/engine/src/unit_verbs/search.rs	the unit module's own data program, one searched unit's answer as a child of this binary	let mut child = match c.spawn() {
+launch	command	base/crates/ctx-loop/src/owner_search.rs	the unit module's own data program, one searched unit's answer as a child of this binary	let mut c = Command::new(path_of(&data));
+launch	command	base/crates/ctx-loop/src/owner_search.rs	the unit module's own data program, one searched unit's answer as a child of this binary	let mut child = match c.spawn() {
+launch	resolver	base/crates/ctx-loop/src/diagnose.rs	the diagnose verb's resolver questions: the handshake, the health probe, the leftovers probe, and the mode registry, asked of the drawer's own resolver as today	let mut c = Command::new(path_of(&prog));
+launch	resolver	base/crates/ctx-loop/src/diagnose.rs	the diagnose verb's resolver questions: the handshake, the health probe, the leftovers probe, and the mode registry, asked of the drawer's own resolver as today	match c.output() {
 launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the drawer's own ctx, a write verb's point hooks, close, stamp, or task-landing	let mut c = Command::new(path_of(&bin));
 launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the point hooks run to their exit, the caller's streams inherited	let status = c.current_dir(path_of(root)).stdin(Stdio::null()).status();
 launch	resolver	base/crates/ctx-loop/src/store.rs	the storage core resolver, the record's one store doorway	let mut c = Command::new(path_of(r));

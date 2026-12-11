@@ -15,7 +15,6 @@ pub mod lanes_door;
 pub mod refs;
 pub mod refusal;
 pub mod search;
-pub mod sessions;
 pub mod sessions_door;
 pub mod store;
 pub mod sweep;
@@ -200,6 +199,10 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if cmd == b"session.units" {
         // the by-repo listing answers from the same core and loop as the command line
         return finish(sessions_door::units_call(store, &unit, &cargs));
+    }
+    if cmd == b"session.refs_to" {
+        // the referrers answer from the same core and loop as the command line
+        return finish(sessions_door::refs_to_call(store, &unit, &cargs));
     }
     if cmd == b"lane.get" {
         // the lane read answers from the same core and loop as the command line

@@ -218,6 +218,15 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::MalformedGroup { argument } => {
             q_join(&[b"malformed group in '", argument, b"'"])
         }
+        RefusalKind::RefsToTakesTarget => b"session.refs_to takes the target and an optional all".to_vec(),
+        RefusalKind::RefsToTakesAll { argument } => q_join(&[
+            b"session.refs_to takes all or nothing after the target: '",
+            argument,
+            b"'",
+        ]),
+        RefusalKind::MalformedTarget { target } => {
+            q_join(&[b"malformed target '", target, b"'"])
+        }
         RefusalKind::EntryExists { slug, unit } => q_join(&[
             b"entry '",
             slug,
@@ -1498,6 +1507,35 @@ mod tests {
                 line_of(&x),
                 format!("finding.update: error: {word} takes one line (ERR_INVALID_ARGUMENT)\n")
             );
+        }
+    }
+
+    #[test]
+    fn the_refs_to_kinds_read_todays_lines() {
+        let function = Function::SessionRefsTo;
+        let cases = [
+            (
+                RefusalKind::RefsToTakesTarget,
+                "session.refs_to: error: session.refs_to takes the target and an optional all (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::RefsToTakesAll {
+                    argument: b"every".to_vec(),
+                },
+                "session.refs_to: error: session.refs_to takes all or nothing after the target: 'every' (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                RefusalKind::MalformedTarget {
+                    target: b"a/b".to_vec(),
+                },
+                "session.refs_to: error: malformed target 'a/b' (ERR_INVALID_ARGUMENT)\n",
+            ),
+        ];
+        for (kind, want) in cases {
+            let x = r(function, ERR_INVALID_ARGUMENT, kind);
+            assert_eq!(line_of(&x), want);
+            assert_eq!(door_of(&x), want);
+            assert_eq!(exit_class(&x), 1);
         }
     }
 

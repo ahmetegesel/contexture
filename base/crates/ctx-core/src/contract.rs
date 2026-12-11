@@ -255,6 +255,21 @@ pub enum Lacked {
     /// A question put to the rhythm's owner: the steps the named rhythm defines, in their 1 to N
     /// order, and the name its own declaration carries.
     Rhythm { name: Bytes },
+    /// A module's search over one unit, in its own data protocol: the owning module, the unit,
+    /// the effective mode, and the query.
+    OwnerSearch {
+        owner: Bytes,
+        unit: Bytes,
+        mode: Bytes,
+        query: Bytes,
+    },
+    /// The storage resolver's capability handshake: whether the configured driver is present and
+    /// what it declares.
+    Descriptor,
+    /// The storage resolver's health probe of one namespace.
+    Health { namespace: Bytes },
+    /// The storage resolver's leftovers probe of one namespace.
+    Leftovers { namespace: Bytes },
 }
 
 /// One step of a rhythm as its owner reads it: the step's number, its gate, and the outcome the
@@ -350,6 +365,56 @@ pub enum Ask {
     VersionControl { branch: Bytes },
     /// The rhythm's owner's answer to the named rhythm.
     Rhythm { name: Bytes, answer: RhythmAnswer },
+    /// A module's search over one unit: the flattened `results.<n>.<field>` lines its data
+    /// program answered, or the child's failure as values.
+    OwnerSearch {
+        unit: Bytes,
+        answer: Result<Vec<SearchLine>, ReadFailed>,
+    },
+    /// The storage resolver's capability handshake, its answer as the call left it.
+    Descriptor { answer: ResolverAnswer },
+    /// The storage resolver's health probe of one namespace.
+    Health {
+        namespace: Bytes,
+        answer: ResolverAnswer,
+    },
+    /// The storage resolver's leftovers probe of one namespace.
+    Leftovers {
+        namespace: Bytes,
+        answer: ResolverAnswer,
+    },
+}
+
+/// One flattened line of a module's search answer: its result index, its field, and its value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SearchLine {
+    pub index: usize,
+    pub field: Bytes,
+    pub value: Bytes,
+}
+
+/// One resolver call's answer: the exit code, its stdout, and its stderr, byte for byte.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolverAnswer {
+    pub code: i32,
+    pub out: Bytes,
+    pub err: Bytes,
+}
+
+/// Where a diagnose run's driver name came from; the app holds the words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DriverSource {
+    Environment,
+    Config,
+    Default,
+}
+
+/// The ACTIVE unit count diagnose reports: the listing's count, or the failed read's line as a
+/// value the app turns into its own unknown message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ActiveCount {
+    Count(u64),
+    Unread(Bytes),
 }
 
 /// The data handed to a decision: every answer the loop gave, in ask order. A key never answered
@@ -396,6 +461,23 @@ impl Data {
             }
         }
         found
+    }
+    /// The `occurrence`th answer to exactly this group, counting from the first ask: a decision
+    /// that reads a key more than once, as today's referrers do, asks for each occurrence.
+    pub fn group_at(&self, keys: &[Key], occurrence: usize) -> Option<&GroupAnswer> {
+        let mut found: Vec<&GroupAnswer> = Vec::new();
+        for ask in &self.asks {
+            if let Ask::Group {
+                keys: asked,
+                answer,
+            } = ask
+            {
+                if asked == keys {
+                    found.push(answer);
+                }
+            }
+        }
+        found.get(occurrence).copied()
     }
     /// The answer to exactly this prefix, when it was asked.
     pub fn prefix(&self, prefix: &Key) -> Option<&ListAnswer> {
@@ -469,6 +551,70 @@ impl Data {
         }
         None
     }
+    /// One unit's module search answer, when it was asked: the flattened lines or the child's
+    /// failure, never confused with an unasked unit.
+    pub fn owner_search(&self, unit: &[u8]) -> Option<&Result<Vec<SearchLine>, ReadFailed>> {
+        for ask in &self.asks {
+            if let Ask::OwnerSearch {
+                unit: asked,
+                answer,
+            } = ask
+            {
+                if asked.as_slice() == unit {
+                    return Some(answer);
+                }
+            }
+        }
+        None
+    }
+    /// The driver descriptor handshake's answer, when it was asked.
+    pub fn descriptor(&self) -> Option<&ResolverAnswer> {
+        for ask in &self.asks {
+            if let Ask::Descriptor { answer } = ask {
+                return Some(answer);
+            }
+        }
+        None
+    }
+    /// The health probe's answer for exactly this namespace, when it was asked.
+    pub fn health(&self, namespace: &[u8]) -> Option<&ResolverAnswer> {
+        for ask in &self.asks {
+            if let Ask::Health {
+                namespace: asked,
+                answer,
+            } = ask
+            {
+                if asked.as_slice() == namespace {
+                    return Some(answer);
+                }
+            }
+        }
+        None
+    }
+    /// The leftovers probe's answer for exactly this namespace, when it was asked.
+    pub fn leftovers(&self, namespace: &[u8]) -> Option<&ResolverAnswer> {
+        for ask in &self.asks {
+            if let Ask::Leftovers {
+                namespace: asked,
+                answer,
+            } = ask
+            {
+                if asked.as_slice() == namespace {
+                    return Some(answer);
+                }
+            }
+        }
+        None
+    }
+    /// The search mode registry, when it was asked.
+    pub fn modes(&self) -> Option<&[u8]> {
+        for ask in &self.asks {
+            if let Ask::Modes { registry } = ask {
+                return Some(registry);
+            }
+        }
+        None
+    }
 }
 
 /// The record's functions, by the name its data protocol prints.
@@ -506,6 +652,9 @@ pub enum Function {
     TaskGet,
     TaskList,
     LaneGet,
+    Search,
+    SessionRefsTo,
+    Diagnose,
 }
 
 impl Function {
@@ -543,6 +692,9 @@ impl Function {
             Function::TaskGet => b"task.get",
             Function::TaskList => b"task.list",
             Function::LaneGet => b"lane.get",
+            Function::Search => b"search",
+            Function::SessionRefsTo => b"session.refs_to",
+            Function::Diagnose => b"diagnose",
         }
     }
 }
@@ -768,6 +920,12 @@ pub enum RefusalKind {
     UnknownOption { argument: Bytes },
     /// `malformed group in '<argument>'`: a `--group=` value outside the token rule.
     MalformedGroup { argument: Bytes },
+    /// `session.refs_to takes the target and an optional all`.
+    RefsToTakesTarget,
+    /// `session.refs_to takes all or nothing after the target: '<argument>'`.
+    RefsToTakesAll { argument: Bytes },
+    /// `malformed target '<target>'`.
+    MalformedTarget { target: Bytes },
     /// A read the storage failed: the call's exit code and its line, byte for byte, as values. A
     /// failed answer is never read as absent.
     ReadFailed {
@@ -1287,6 +1445,27 @@ pub enum Answer {
     /// lane.get: one lane artifact's data protocol bytes.
     LaneGet {
         wire: Bytes,
+    },
+    /// ctx unit search: the merged rows' answer, or the first fan-out child's failure as values.
+    Searched {
+        wire: Option<Bytes>,
+        failure: Option<ReadFailed>,
+    },
+    /// session.refs_to: the referrers' data protocol bytes.
+    RefsTo {
+        wire: Bytes,
+    },
+    /// ctx unit diagnose: the resolver's answers and the listing's count as data.
+    Diagnosed {
+        config_present: bool,
+        config_driver: Option<Bytes>,
+        driver_name: Bytes,
+        driver_source: DriverSource,
+        descriptor: ResolverAnswer,
+        health: ResolverAnswer,
+        active: ActiveCount,
+        modes: Option<Bytes>,
+        leftovers: Option<ResolverAnswer>,
     },
     /// session.load: the selection the view applies and the session.load data protocol bytes.
     Loaded {

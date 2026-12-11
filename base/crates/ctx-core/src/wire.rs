@@ -3,10 +3,15 @@
 //! entries-text module's, and the protocol's bytes this module's; every human byte and every exit
 //! code is the app's.
 
-use crate::contract::{Anchor, Answer, Bytes, Entry, EntryClosedState, Task, TaskShape};
+use std::collections::HashMap;
+
+use crate::contract::{
+    Anchor, Answer, Bytes, Entry, EntryClosedState, SearchLine, Task, TaskShape,
+};
+use crate::job::Search;
 use crate::model;
 use crate::model::{jstr_list, kv_json, str_list_json, Kind};
-use crate::text::{jbool, jstr, jstr_opt, q_join};
+use crate::text::{jbool, jesc_body, jstr, jstr_opt, q_join, RECORD_AWK};
 
 impl Task {
     fn wire(&self, shape: TaskShape) -> Bytes {
@@ -261,7 +266,10 @@ impl Answer {
             | Answer::Boarded { wire, .. }
             | Answer::Audited { wire, .. }
             | Answer::Units { wire }
-            | Answer::LaneGet { wire } => wire.clone(),
+            | Answer::LaneGet { wire }
+            | Answer::RefsTo { wire } => wire.clone(),
+            Answer::Searched { wire, .. } => wire.clone().unwrap_or_default(),
+            Answer::Diagnosed { .. } => Vec::new(),
             Answer::Stamped {
                 unit,
                 previous_anchor,
@@ -506,4 +514,216 @@ impl Answer {
             }
         }
     }
+}
+
+/// The search's rows as search-rows.awk built them, merged in the units' order.
+pub(crate) fn search_wire(job: &Search, units: &[(Bytes, Bytes, Vec<SearchLine>)]) -> Bytes {
+    let filter: &[u8] = if job.etype == b"all" { b"" } else { &job.etype };
+    let limit: usize = String::from_utf8_lossy(&job.limit).parse().unwrap_or(0);
+    let mut out_rows: Vec<Bytes> = Vec::new();
+    for (unit, status, lines) in units {
+        let mut res: HashMap<usize, HashMap<Bytes, Bytes>> = HashMap::new();
+        let mut max = 0;
+        for line in lines {
+            if !matches!(
+                line.field.as_slice(),
+                b"entity_type" | b"entity_id" | b"section" | b"snippet"
+            ) {
+                continue;
+            }
+            max = max.max(line.index);
+            res.entry(line.index)
+                .or_default()
+                .insert(line.field.clone(), pdec(&line.value));
+        }
+        for i in 1..=max {
+            let Some(r) = res.get(&i) else { continue };
+            let ty = r
+                .get(b"entity_type".as_slice())
+                .cloned()
+                .unwrap_or_default();
+            let id = r.get(b"entity_id".as_slice()).cloned().unwrap_or_default();
+            let sec = r.get(b"section".as_slice()).cloned().unwrap_or_default();
+            let snip = r.get(b"snippet".as_slice()).cloned().unwrap_or_default();
+            if !filter.is_empty() && ty != filter {
+                continue;
+            }
+            if ty == b"task" || ty == b"entry" || ty == b"finding" {
+                let path = q_join(&[unit, b"/", &ty, b"/", &id]);
+                out_rows.push(search_row(
+                    &search_container(unit, &sec, b""),
+                    &ty,
+                    &id,
+                    &q_join(&[b"unit#", &path]),
+                    &snip,
+                    &q_join(&[b"ctx unit get ", &path]),
+                    status,
+                ));
+            } else if ty == b"lane" && (sec == b"lane_recipe" || sec == b"lane_report") {
+                let art: &[u8] = if sec == b"lane_recipe" {
+                    b"recipe"
+                } else {
+                    b"report"
+                };
+                let path = q_join(&[unit, b"/lane/", &id, b"/", art]);
+                out_rows.push(search_row(
+                    &search_container(unit, &sec, &id),
+                    &ty,
+                    &q_join(&[&id, b"/", art]),
+                    &q_join(&[b"unit#", &path]),
+                    &snip,
+                    &q_join(&[b"ctx unit get ", &path]),
+                    status,
+                ));
+            } else if job.fanout {
+                continue;
+            } else if ty == b"lane_entry" {
+                let lane = id.split(|&c| c == b'/').next().unwrap_or_default().to_vec();
+                let slug = if id.len() > lane.len() {
+                    &id[lane.len() + 1..]
+                } else {
+                    b""
+                };
+                let path = q_join(&[unit, b"/lane/", &lane, b"/journal/", slug]);
+                out_rows.push(search_row(
+                    &search_container(unit, &sec, &lane),
+                    &ty,
+                    &q_join(&[&lane, b"/journal/", slug]),
+                    &q_join(&[b"unit#", &path]),
+                    &snip,
+                    &q_join(&[b"ctx unit get ", &path]),
+                    status,
+                ));
+            } else if ty == b"lane" {
+                out_rows.push(search_row(
+                    &search_container(unit, &sec, &id),
+                    &ty,
+                    &id,
+                    b"",
+                    &snip,
+                    &q_join(&[b"ctx lane show ", unit, b" ", &id, b" journal"]),
+                    status,
+                ));
+            } else {
+                out_rows.push(search_row(
+                    &search_container(unit, &sec, b""),
+                    &ty,
+                    unit,
+                    b"",
+                    &snip,
+                    &q_join(&[b"ctx unit load ", unit]),
+                    status,
+                ));
+            }
+        }
+    }
+    let total = out_rows.len();
+    let shown = if limit > 0 && total > limit {
+        limit
+    } else {
+        total
+    };
+    let mut o = q_join(&[
+        b"{\"query\":",
+        &search_jstr(&job.query),
+        b",\"mode\":",
+        &search_jstr(&job.mode),
+        b",\"total\":",
+        total.to_string().as_bytes(),
+        b",\"rows\":[",
+    ]);
+    for (i, r) in out_rows.iter().take(shown).enumerate() {
+        if i > 0 {
+            o.push(b',');
+        }
+        o.extend_from_slice(r);
+    }
+    o.extend_from_slice(b"]}");
+    o
+}
+
+fn search_container(unit: &[u8], sec: &[u8], lane: &[u8]) -> Bytes {
+    if !lane.is_empty() && sec.starts_with(b"lane_") {
+        return q_join(&[unit, b"/lane/", lane, b"/", &sec[5..]]);
+    }
+    if matches!(sec, b"backlog" | b"knowledge" | b"journal") {
+        return q_join(&[unit, b"/", sec]);
+    }
+    unit.to_vec()
+}
+
+fn search_row(
+    cont: &[u8],
+    ty: &[u8],
+    id: &[u8],
+    addr: &[u8],
+    snip: &[u8],
+    read: &[u8],
+    status: &[u8],
+) -> Bytes {
+    let mut o = q_join(&[
+        b"{\"module\":\"unit\",\"container\":",
+        &search_jstr(cont),
+        b",\"type\":",
+        &search_jstr(ty),
+        b",\"id\":",
+        &search_jstr(id),
+    ]);
+    if !addr.is_empty() {
+        o.extend_from_slice(&q_join(&[b",\"address\":", &search_jstr(addr)]));
+    }
+    o.extend_from_slice(&q_join(&[
+        b",\"snippet\":",
+        &search_jstr(snip),
+        b",\"read\":",
+        &search_jstr(read),
+    ]));
+    if status == b"CLOSED" {
+        o.extend_from_slice(b",\"label\":\"closed\"");
+    }
+    o.push(b'}');
+    o
+}
+
+fn search_jstr(v: &[u8]) -> Bytes {
+    q_join(&[b"\"", &jesc_body(v, RECORD_AWK), b"\""])
+}
+
+/// The payload escape decoded.
+fn pdec(v: &[u8]) -> Bytes {
+    if !v.contains(&b'\\') {
+        return v.to_vec();
+    }
+    let mut o = Vec::new();
+    let mut i = 0;
+    while i < v.len() {
+        if v[i] == b'\\' {
+            match v.get(i + 1) {
+                Some(b'n') => {
+                    o.push(b'\n');
+                    i += 2;
+                }
+                Some(b't') => {
+                    o.push(b'\t');
+                    i += 2;
+                }
+                Some(b'r') => {
+                    o.push(b'\r');
+                    i += 2;
+                }
+                Some(b'\\') => {
+                    o.push(b'\\');
+                    i += 2;
+                }
+                _ => {
+                    o.push(v[i]);
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        o.push(v[i]);
+        i += 1;
+    }
+    o
 }

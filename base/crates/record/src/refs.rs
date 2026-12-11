@@ -1,8 +1,8 @@
 //! The referrers: the REF and REFS values of every unit's artifacts that name a target.
 
-use crate::engine::{ident_valid, Engine};
+use crate::engine::Engine;
 use crate::store::Fail;
-use crate::text::{jstr, q_join};
+use crate::text::q_join;
 
 /// One refs-to row.
 pub(crate) struct Row {
@@ -168,95 +168,6 @@ impl Engine {
             }
         }
         Ok(rows)
-    }
-
-    /// The referrers of a unit or a full address, one row per finding.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Fail`] when the target is empty, the flags are malformed, or a read refuses.
-    pub fn f_refs_to(&mut self) -> Result<Vec<u8>, Fail> {
-        let target = self.unit.clone();
-        if target.is_empty() || self.args.len() > 1 {
-            return Err(self.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                b"session.refs_to takes the target and an optional all",
-            ));
-        }
-        let all = match self.args.first() {
-            None => false,
-            Some(a) if a == b"all" => true,
-            Some(a) => {
-                return Err(self.refuse(
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    &q_join(&[
-                        b"session.refs_to takes all or nothing after the target: '",
-                        a,
-                        b"'",
-                    ]),
-                ));
-            }
-        };
-        if target.contains(&b'#') {
-            // a full address
-        } else if !ident_valid(&target) {
-            return Err(self.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &q_join(&[b"malformed target '", &target, b"'"]),
-            ));
-        }
-        self.fetch_all(false)?;
-        let scope: Vec<Vec<u8>> = if all {
-            self.units.clone()
-        } else {
-            self.active_units()
-        };
-        let mut referrers: Vec<Vec<u8>> = Vec::new();
-        if !target.contains(&b'#') {
-            for u in &scope {
-                if self
-                    .state_of(u)
-                    .ref_sessions
-                    .as_ref()
-                    .is_some_and(|rs| rs.iter().any(|r| r == &target))
-                {
-                    referrers.push(u.clone());
-                }
-            }
-        }
-        let mut rows: Vec<Row> = Vec::new();
-        for u in &scope {
-            rows.extend(self.refs_rows(u, &target)?);
-        }
-        let mut o = q_join(&[b"{\"unit\":", &jstr(&target), b",\"referrers\":["]);
-        for (i, r) in referrers.iter().enumerate() {
-            if i > 0 {
-                o.push(b',');
-            }
-            o.extend_from_slice(&jstr(r));
-        }
-        o.extend_from_slice(b"],\"rows\":[");
-        for (i, r) in rows.iter().enumerate() {
-            if i > 0 {
-                o.push(b',');
-            }
-            o.extend_from_slice(&q_join(&[
-                b"{\"unit\":",
-                &jstr(&r.unit),
-                b",\"kind\":",
-                &jstr(r.kind),
-                b",\"id\":",
-                &jstr(&r.id),
-                b",\"ref\":",
-                &jstr(&r.reference),
-                b"}",
-            ]));
-        }
-        o.extend_from_slice(b"]}");
-        Ok(o)
     }
 }
 

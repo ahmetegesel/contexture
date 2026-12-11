@@ -6,9 +6,11 @@
 
 pub mod address;
 pub mod clean;
+pub mod diagnose;
 pub mod fetch;
 pub mod hooks;
 pub mod land;
+pub mod owner_search;
 pub mod rhythm;
 pub mod run;
 pub mod store;
