@@ -3,19 +3,28 @@
 //! namespace, and the read only ctx config verb.
 
 use std::collections::HashSet;
+use std::io::Write;
 
+use ctx_core::config::{ConfigEntry, ConfigPlace, ConfigSchemaGroup, ConfigSource, ConfigWarning};
+use ctx_core::contract::{Answer, RefusalKind};
+use ctx_core::job::{Caller, ConfigGet, ConfigLoad, ConfigSchema, Job};
 use ctx_storage::conf::{line, parse_val, records, Line};
 use ctx_storage::datafile::awk_fields;
 use ctx_storage::flags;
 use ctx_storage::sys::{glob_names, is_dir, is_file, names, path_of, q, readable};
 
 use super::schema::{self, jq, schema_value, Key};
-use super::{ctx_dir, emit, root_dir, say, state_files, writer};
+use super::{emit, root_dir, say, state_files, writer};
 use crate::discovery::{is_builtin, name_ok, space, Reserved};
 use crate::fail::Fail;
 use crate::inputs::{ConfigText, Inputs};
+use crate::unit_verbs::wire::{self, Ran};
 
 /// One declared key of one namespace, with the alias the namespace's module was installed under.
+#[expect(
+    dead_code,
+    reason = "the read verbs answer from the core; the set and unset lane parses these rows for their keys until it moves"
+)]
 pub struct Row {
     pub ns: Vec<u8>,
     pub k: Key,
@@ -194,17 +203,19 @@ fn storage_keys(ctx: &[u8], lbl: &[u8]) -> Result<Vec<Key>, Fail> {
 pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
     let none = (Vec::new(), Vec::new());
     let search = || {
-        schema::parse_text(schema::SEARCH, &q(&[lbl, b" (search)"]))
+        schema::parse_text(&builtin_text(b"search"), &q(&[lbl, b" (search)"]))
             .map(|k| rows(b"search", k, &none))
     };
-    let run =
-        || schema::parse_text(schema::RUN, &q(&[lbl, b" (run)"])).map(|k| rows(b"run", k, &none));
+    let run = || {
+        schema::parse_text(&builtin_text(b"run"), &q(&[lbl, b" (run)"]))
+            .map(|k| rows(b"run", k, &none))
+    };
     let record = || {
-        schema::parse_text(schema::RECORD, &q(&[lbl, b" (record)"]))
+        schema::parse_text(&builtin_text(b"record"), &q(&[lbl, b" (record)"]))
             .map(|k| rows(b"record", k, &none))
     };
     let catalog = || {
-        schema::parse_text(&super::catalog_schema(), &q(&[lbl, b" (catalog)"]))
+        schema::parse_text(&builtin_text(b"catalog"), &q(&[lbl, b" (catalog)"]))
             .map(|k| rows(b"catalog", k, &none))
     };
     match ns {
@@ -252,10 +263,6 @@ pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
         all.extend(rows(&m, keys, &alias));
     }
     Ok(all)
-}
-
-fn warn(b: &[u8]) {
-    say(0, b);
 }
 
 /// One key's first non-empty value in the configuration text the edge read, the shared reader's
@@ -309,168 +316,185 @@ pub fn driver_from(config: &ConfigText, legacy: &ConfigText) -> Option<Vec<u8>> 
     None
 }
 
-/// cfg_list_file: every key's first non empty value in file order, a malformed line warned
-/// and passed over; the refusal line of a file that cannot be read.
-type Entry = (Vec<u8>, Vec<u8>);
-
-fn entries(text: &ConfigText) -> Result<Vec<Entry>, Fail> {
-    let content = match text {
-        ConfigText::Absent => return Ok(Vec::new()),
-        ConfigText::Unreadable(l) => return Err(Fail::line(2, l.clone())),
-        ConfigText::Text(c) => c,
-    };
-    let mut out: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-    for (i, raw) in records(content).into_iter().enumerate() {
-        let n = (i + 1).to_string();
-        let n = n.as_bytes();
-        match line(raw) {
-            Line::Skip => {}
-            Line::Malformed => warn(&q(&[
-                b"config: warning: ignoring malformed line ",
-                n,
-                b" in the workspace configuration",
-            ])),
-            Line::Entry(b"", _) => warn(&q(&[
-                b"config: warning: ignoring empty key at line ",
-                n,
-                b" in the workspace configuration",
-            ])),
-            Line::Entry(k, rest) => match parse_val(rest) {
-                None => warn(&q(&[
-                    b"config: warning: ignoring malformed quoted value for '",
-                    k,
-                    b"' at line ",
-                    n,
-                ])),
-                Some(v) if !v.is_empty() && !out.iter().any(|(x, _)| x == k) => {
-                    out.push((k.to_vec(), v))
-                }
-                Some(_) => {}
-            },
-        }
-    }
-    Ok(out)
+/// The drawer's folder as a path relative to the workspace root: the core asks every file by
+/// that path and the loop reads it under the root.
+fn drawer_rel(root: &[u8], drawer: &[u8]) -> Vec<u8> {
+    let r = root.strip_suffix(b"/").unwrap_or(root);
+    drawer
+        .strip_prefix(r)
+        .and_then(|rest| rest.strip_prefix(b"/"))
+        .map_or_else(|| drawer.to_vec(), <[u8]>::to_vec)
 }
 
-fn full(r: &Row) -> Vec<u8> {
-    q(&[&r.ns, b".", &r.k.key])
+/// The non-dot names one folder holds, as the edge reads them; the core filters them.
+fn names_of(dir: &[u8]) -> Vec<Vec<u8>> {
+    names(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|n| n.first() != Some(&b'.'))
+        .collect()
 }
 
-/// cfg_assembly_load: the effective value of every declared key of the module's namespace, or of
-/// every namespace, the workspace configuration over the schema's default.
-pub fn load(lbl: &[u8], inputs: &Inputs, module: &[u8], json: bool, owner: bool) -> i32 {
-    let ctx = &inputs.drawer[..];
-    let rows = match discover(ctx, module, lbl) {
-        Ok(r) => r,
-        Err(f) => return f.print(),
-    };
-    let set = match entries(&inputs.config.text) {
-        Ok(e) => e,
-        Err(f) => return f.print(),
-    };
-    if let Some((k, _)) = set.iter().find(|(k, _)| k.starts_with(b"package.")) {
-        return say(
-            1,
-            &q(&[
-                lbl,
-                b": error: '",
-                k,
-                b"' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name> (ERR_INVALID_ARGUMENT)",
-            ]),
-        );
+/// The non-dot folder names one folder holds.
+fn folders_of(dir: &[u8]) -> Vec<Vec<u8>> {
+    names_of(dir)
+        .into_iter()
+        .filter(|n| is_dir(&q(&[dir, b"/", n])))
+        .collect()
+}
+
+/// The configuration's place and the raw folder listings the configuration's jobs carry.
+fn place(inputs: &Inputs) -> ConfigPlace {
+    let drawer = &inputs.drawer;
+    ConfigPlace {
+        drawer: drawer_rel(&inputs.root, drawer),
+        official: super::official_catalog(),
+        modules: folders_of(&q(&[drawer, b"/modules"])),
+        extension_modules: folders_of(&q(&[drawer, b"/extensions/modules"])),
+        driver_dirs: names_of(&q(&[drawer, b"/extensions/storage/drivers"])),
+        state_names: names_of(&q(&[drawer, b"/extensions/.state"])),
     }
-    if !owner
-        && (module.is_empty() || module == b"storage")
-        && !matches!(&inputs.legacy, ConfigText::Absent)
-    {
-        warn(&q(&[lbl, b": warning: legacy storage configuration is deprecated; move settings into the workspace configuration"]));
-    }
-    let decl: HashSet<Vec<u8>> = rows.iter().map(full).collect();
-    let legacy = |k: &[u8]| {
-        warn(&q(&[
-            lbl,
+}
+
+/// The builtin schema text the core carries, as the set and unset path's discovery parses it.
+fn builtin_text(ns: &[u8]) -> Vec<u8> {
+    ctx_core::config::schema::builtin(ns, &super::official_catalog()).unwrap_or_default()
+}
+
+/// One configuration warning's line, in the reader's order; the fixed `config:` label for the
+/// text reader's own warnings, the verb's label for the rest.
+fn warning_line(lbl: &[u8], w: &ConfigWarning) -> Vec<u8> {
+    let label: &[u8] = if w.fixed_config_label() {
+        b"config"
+    } else {
+        lbl
+    };
+    match w {
+        ConfigWarning::MalformedLine { line } => q(&[
+            label,
+            b": warning: ignoring malformed line ",
+            line.to_string().as_bytes(),
+            b" in the workspace configuration\n",
+        ]),
+        ConfigWarning::EmptyKey { line } => q(&[
+            label,
+            b": warning: ignoring empty key at line ",
+            line.to_string().as_bytes(),
+            b" in the workspace configuration\n",
+        ]),
+        ConfigWarning::MalformedQuotedValue { key, line } => q(&[
+            label,
+            b": warning: ignoring malformed quoted value for '",
+            key,
+            b"' at line ",
+            line.to_string().as_bytes(),
+            b"\n",
+        ]),
+        ConfigWarning::LegacyStorage => q(&[
+            label,
+            b": warning: legacy storage configuration is deprecated; move settings into the workspace configuration\n",
+        ]),
+        ConfigWarning::LegacyKey { key } => q(&[
+            label,
             b": warning: legacy key '",
-            k,
+            key,
             b"' is deprecated; use 'storage.",
-            &k[16..],
-            b"'",
-        ]))
-    };
-    let undeclared = |k: &[u8]| {
-        warn(&q(&[
-            lbl,
+            key.get(16..).unwrap_or_default(),
+            b"'\n",
+        ]),
+        ConfigWarning::UndeclaredKey { key } => q(&[
+            label,
             b": warning: undeclared configuration key '",
-            k,
-            b"'",
-        ]))
+            key,
+            b"'\n",
+        ]),
+    }
+}
+
+/// A configuration refusal's lines: the warnings the refusal carries first, then the one renderer's
+/// sentence under the verb's label (the fixed `config:` label for the configuration text's own
+/// faults, and the schema scope in parentheses), then the exit code.
+fn refused(lbl: &[u8], r: &ctx_core::contract::Refusal) -> i32 {
+    let kind = match &r.kind {
+        RefusalKind::Config { kind } => Some(kind),
+        _ => None,
     };
-    for (k, _) in set.iter().filter(|(k, _)| !k.starts_with(b"extension.")) {
-        // catalog.<name> lines are declarations the extension verbs read, like extension ones
-        if k.starts_with(b"catalog.") {
-            continue;
-        }
-        let is_legacy = k.starts_with(b"session.storage.");
-        if owner || !module.is_empty() {
-            if !module.is_empty() {
-                let ns_of = k
-                    .iter()
-                    .rposition(|&c| c == b'.')
-                    .map_or(&b""[..], |i| &k[..i]);
-                if ns_of == module && !decl.contains(k) {
-                    undeclared(k);
-                }
-            }
-            if !owner && module == b"storage" && is_legacy {
-                legacy(k);
-            }
-        } else if is_legacy {
-            legacy(k);
-        } else if !decl.contains(k) {
-            undeclared(k);
+    if let Some(k) = kind {
+        for w in k.warnings() {
+            let _ = std::io::stderr().write_all(&warning_line(lbl, w));
         }
     }
+    let label: Vec<u8> = match kind {
+        Some(k) if k.fixed_config_label() => b"config".to_vec(),
+        Some(k) => match k.scope() {
+            Some(scope) => q(&[lbl, b" (", scope, b")"]),
+            None => lbl.to_vec(),
+        },
+        None => lbl.to_vec(),
+    };
+    let line = q(&[
+        &label,
+        b": error: ",
+        &ctx_record::refusal::body(r),
+        b" (",
+        r.code.as_bytes(),
+        b")\n",
+    ]);
+    let _ = std::io::stderr().write_all(&line);
+    match kind {
+        // today's malformed quoted value ends with the code word of an argument fault but rc 2
+        Some(ctx_core::config::ConfigKind::ConfigMalformedQuoted { .. }) => 2,
+        _ => ctx_record::refusal::exit_class(r),
+    }
+}
+
+/// One configuration job through the pure core and the shared loop. The read family takes no
+/// turn, so no signal cleanup is armed: today's read forms arm none.
+fn ran(inputs: &Inputs, job: &Job, lbl: &[u8]) -> Result<Answer, i32> {
+    match wire::job_with(inputs, job, false) {
+        Ran::Answered { answer, .. } => Ok(*answer),
+        Ran::Refused(r) => Err(refused(lbl, &r)),
+        Ran::Failed { rc, err } => {
+            let _ = std::io::stderr().write_all(&err);
+            Err(rc)
+        }
+    }
+}
+
+/// ctx config load's answer: the effective entries, text or JSON, the warnings already out.
+fn print_entries(entries: &[ConfigEntry], json: bool) -> i32 {
     let mut out = Vec::new();
     let mut first = true;
     if json {
         out.extend_from_slice(b"{\"entries\":[");
     }
-    for r in &rows {
-        let f = full(r);
-        let (val, src): (&[u8], &[u8]) = match (
-            set.iter()
-                .find(|(k, _)| *k == f && !k.starts_with(b"extension.")),
-            &r.k.default,
-        ) {
-            (Some((_, v)), _) => (v, b"config"),
-            (None, Some(d)) => (d, b"default"),
-            (None, None) => continue,
-        };
+    for e in entries {
         if json {
             out.extend_from_slice(if first { b"{" } else { b",{" });
             out.extend_from_slice(&q(&[
                 b"\"namespace\":",
-                &jq(&r.ns),
+                &jq(&e.ns),
                 b",\"key\":",
-                &jq(&r.k.key),
+                &jq(&e.key),
                 b",\"full_key\":",
-                &jq(&f),
+                &jq(&e.full_key),
             ]));
-            if !r.alias.is_empty() {
-                out.extend_from_slice(&q(&[b",\"alias_of\":", &jq(&r.alias)]));
+            if let Some(alias) = &e.alias {
+                out.extend_from_slice(&q(&[b",\"alias_of\":", &jq(alias)]));
             }
             out.extend_from_slice(&q(&[
                 b",\"value\":",
-                &jq(val),
+                &jq(&e.value),
                 b",\"type\":",
-                &jq(&r.k.typ),
+                &jq(&e.typ),
                 b",\"source\":",
-                &jq(src),
+                &jq(e.source.as_bytes()),
                 b"}",
             ]));
-        } else if src == b"default" {
-            out.extend_from_slice(&q(&[&f, b": ", val, b" (default)\n"]));
+        } else if e.source == ConfigSource::Default {
+            out.extend_from_slice(&q(&[&e.full_key, b": ", &e.value, b" (default)\n"]));
         } else {
-            out.extend_from_slice(&q(&[&f, b": ", val, b"\n"]));
+            out.extend_from_slice(&q(&[&e.full_key, b": ", &e.value, b"\n"]));
         }
         first = false;
     }
@@ -478,6 +502,34 @@ pub fn load(lbl: &[u8], inputs: &Inputs, module: &[u8], json: bool, owner: bool)
         out.extend_from_slice(b"]}\n");
     }
     emit(&out)
+}
+
+/// cfg_assembly_load: the effective value of every declared key of the module's namespace, or of
+/// every namespace, the workspace configuration over the schema's default. The core decides and
+/// the loop reads; this function makes today's warning order and bytes.
+pub fn run_load(lbl: &[u8], inputs: &Inputs, module: &[u8], json: bool, owner: bool) -> i32 {
+    let job = Job::ConfigLoad(ConfigLoad {
+        caller: Caller::default(),
+        place: place(inputs),
+        module: module.to_vec(),
+        owner,
+    });
+    match ran(inputs, &job, lbl) {
+        Ok(Answer::ConfigLoaded { entries, warnings }) => {
+            for w in &warnings {
+                let _ = std::io::stderr().write_all(&warning_line(lbl, w));
+            }
+            print_entries(&entries, json)
+        }
+        Ok(_) => say(
+            2,
+            &q(&[
+                lbl,
+                b": error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)",
+            ]),
+        ),
+        Err(rc) => rc,
+    }
 }
 
 fn local_key(k: &[u8]) -> bool {
@@ -556,69 +608,90 @@ pub fn get_value(ctx: &[u8], text: &ConfigText, key: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn print_get(lbl: &[u8], inputs: &Inputs, key: &[u8]) -> i32 {
-    match get(lbl, &inputs.drawer, &inputs.config.text, key) {
-        Ok(v) => emit(&q(&[&v, b"\n"])),
-        Err(f) => f.print(),
+    let job = Job::ConfigGet(ConfigGet {
+        caller: Caller::default(),
+        place: place(inputs),
+        key: key.to_vec(),
+    });
+    match ran(inputs, &job, lbl) {
+        Ok(Answer::ConfigGot { value }) => emit(&q(&[&value, b"\n"])),
+        Ok(_) => say(
+            2,
+            &q(&[
+                lbl,
+                b": error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)",
+            ]),
+        ),
+        Err(rc) => rc,
     }
 }
 
-/// cfg_assembly_schema: the declared schemas, by namespace in discovery order.
-pub fn schema(lbl: &[u8], ctx: &[u8], ns: &[u8], json: bool) -> i32 {
-    let rows = match discover(ctx, ns, lbl) {
-        Ok(r) => r,
-        Err(f) => return f.print(),
-    };
-    let mut groups: Vec<(&Row, Vec<&Row>)> = Vec::new();
-    for r in &rows {
-        match groups.iter_mut().find(|(h, _)| h.ns == r.ns) {
-            Some((_, v)) => v.push(r),
-            None => groups.push((r, vec![r])),
-        }
+/// cfg_assembly_schema: the declared schemas, by namespace in discovery order. The core decides
+/// and the loop reads; this function makes today's text or JSON.
+pub fn run_schema(lbl: &[u8], inputs: &Inputs, ns: &[u8], json: bool) -> i32 {
+    let job = Job::ConfigSchema(ConfigSchema {
+        caller: Caller::default(),
+        place: place(inputs),
+        ns: ns.to_vec(),
+    });
+    match ran(inputs, &job, lbl) {
+        Ok(Answer::ConfigSchemas { groups }) => print_groups(&groups, json),
+        Ok(_) => say(
+            2,
+            &q(&[
+                lbl,
+                b": error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)",
+            ]),
+        ),
+        Err(rc) => rc,
     }
+}
+
+/// The schema groups' answer: text or one compact JSON object, as today's form made them.
+fn print_groups(groups: &[ConfigSchemaGroup], json: bool) -> i32 {
     let mut out = Vec::new();
     if json {
         out.extend_from_slice(b"{\"schemas\":[");
-        for (i, (h, ks)) in groups.iter().enumerate() {
+        for (i, g) in groups.iter().enumerate() {
             out.extend_from_slice(&q(&[
                 if i > 0 { b"," } else { b"" },
                 b"{\"namespace\":",
-                &jq(&h.ns),
+                &jq(&g.ns),
             ]));
-            if !h.alias.is_empty() {
-                out.extend_from_slice(&q(&[b",\"alias_of\":", &jq(&h.alias)]));
+            if let Some(alias) = &g.alias {
+                out.extend_from_slice(&q(&[b",\"alias_of\":", &jq(alias)]));
             }
-            if !h.pkg.is_empty() {
-                out.extend_from_slice(&q(&[b",\"extension\":", &jq(&h.pkg)]));
+            if let Some(pkg) = &g.pkg {
+                out.extend_from_slice(&q(&[b",\"extension\":", &jq(pkg)]));
             }
             out.extend_from_slice(b",\"keys\":[");
-            for (j, r) in ks.iter().enumerate() {
-                let k = &r.k;
+            for (j, k) in g.keys.iter().enumerate() {
                 out.extend_from_slice(&q(&[
                     if j > 0 { b"," } else { b"" },
                     b"{\"key\":",
                     &jq(&k.key),
                     b",\"full_key\":",
-                    &jq(&full(r)),
+                    &jq(&k.full_key),
                     b",\"presence\":",
                     &jq(&k.presence),
                     b",\"type\":",
                     &jq(&k.typ),
                 ]));
-                if !k.one_of.is_empty() {
-                    let vs: Vec<Vec<u8>> = k.one_of.split(|&c| c == b'|').map(jq).collect();
+                if let Some(one) = &k.one_of {
+                    let vs: Vec<Vec<u8>> = one.split(|&c| c == b'|').map(jq).collect();
                     out.extend_from_slice(&q(&[b",\"one_of\":[", &vs.join(&b","[..]), b"]"]));
                 }
-                if !k.min.is_empty() {
-                    out.extend_from_slice(&q(&[b",\"min\":", &k.min]));
+                if let Some(min) = &k.min {
+                    out.extend_from_slice(&q(&[b",\"min\":", min]));
                 }
-                if !k.max.is_empty() {
-                    out.extend_from_slice(&q(&[b",\"max\":", &k.max]));
+                if let Some(max) = &k.max {
+                    out.extend_from_slice(&q(&[b",\"max\":", max]));
                 }
                 if let Some(d) = &k.default {
                     out.extend_from_slice(&q(&[b",\"default\":", &jq(d)]));
                 }
-                if !k.desc.is_empty() {
-                    out.extend_from_slice(&q(&[b",\"description\":", &jq(&k.desc)]));
+                if !k.description.is_empty() {
+                    out.extend_from_slice(&q(&[b",\"description\":", &jq(&k.description)]));
                 }
                 out.push(b'}');
             }
@@ -627,37 +700,35 @@ pub fn schema(lbl: &[u8], ctx: &[u8], ns: &[u8], json: bool) -> i32 {
         out.extend_from_slice(b"]}\n");
         return emit(&out);
     }
-    for (h, ks) in &groups {
-        if h.alias.is_empty() {
-            out.extend_from_slice(&q(&[&h.ns, b":\n"]));
-        } else {
-            out.extend_from_slice(&q(&[
-                &h.ns,
+    for g in groups {
+        match (&g.alias, &g.pkg) {
+            (Some(alias), pkg) => out.extend_from_slice(&q(&[
+                &g.ns,
                 b" (alias of ",
-                &h.alias,
+                alias,
                 b" from extension ",
-                &h.pkg,
+                pkg.as_deref().unwrap_or_default(),
                 b"):\n",
-            ]));
+            ])),
+            (None, _) => out.extend_from_slice(&q(&[&g.ns, b":\n"])),
         }
-        for r in ks {
-            let k = &r.k;
+        for k in &g.keys {
             out.extend_from_slice(&q(&[b"  ", &k.key, b": ", &k.presence, b" ", &k.typ]));
-            if !k.one_of.is_empty() {
-                out.extend_from_slice(&q(&[b" one-of ", &k.one_of]));
+            if let Some(one) = &k.one_of {
+                out.extend_from_slice(&q(&[b" one-of ", one]));
             }
-            if !k.min.is_empty() {
-                out.extend_from_slice(&q(&[b" min ", &k.min]));
+            if let Some(min) = &k.min {
+                out.extend_from_slice(&q(&[b" min ", min]));
             }
-            if !k.max.is_empty() {
-                out.extend_from_slice(&q(&[b" max ", &k.max]));
+            if let Some(max) = &k.max {
+                out.extend_from_slice(&q(&[b" max ", max]));
             }
             if let Some(d) = &k.default {
                 out.extend_from_slice(&q(&[b" default ", &schema_value(d)]));
             }
             out.push(b'\n');
-            if !k.desc.is_empty() {
-                for l in k.desc.split(|&c| c == b'\n') {
+            if !k.description.is_empty() {
+                for l in k.description.split(|&c| c == b'\n') {
                     out.extend_from_slice(&q(&[b"    ", l, b"\n"]));
                 }
             }
@@ -824,15 +895,7 @@ fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
 
 /// config_owner_verb <ns> <label> <validator> [args...]: the owner config verb over local key
 /// names; the validator storage runs the store config hook before a set or an unset writes. The
-/// drawer is found from the working folder, the command lines that answer without the edge: the
-/// value is gathered at this verb's start in the place the edge builds it.
-pub fn owner(ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
-    let ctx = ctx_dir(b"");
-    let inputs = crate::inputs::gather(&root_dir(&ctx), &ctx);
-    owner_at(&inputs, ns, lbl, validator, args)
-}
-
-/// The same verb over the value the command's edge handed in.
+/// read forms decide in the core over the place the caller hands in; the writer stays here.
 pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
     let Some((sub, rest)) = args.split_first() else {
         return owner_help(ns, lbl, b"");
@@ -860,11 +923,11 @@ pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: 
     let refuse = |m: &[u8]| say(1, &q(&[lbl, b": error: ", m, b" (ERR_INVALID_ARGUMENT)"]));
     match sub.as_slice() {
         b"load" => match json_only(lbl, rest) {
-            Ok(json) => load(lbl, inputs, ns, json, true),
+            Ok(json) => run_load(lbl, inputs, ns, json, true),
             Err(rc) => rc,
         },
         b"schema" => match json_only(lbl, rest) {
-            Ok(json) => schema(lbl, &ctx, ns, json),
+            Ok(json) => run_schema(lbl, inputs, ns, json),
             Err(rc) => rc,
         },
         b"get" => {
@@ -1109,7 +1172,7 @@ pub fn verb(inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
                     }
                 }
             }
-            load(LBL, inputs, &module, json, false)
+            run_load(LBL, inputs, &module, json, false)
         }
         b"get" => match rest {
             [k] if k.starts_with(b"-") => ctx_err(&q(&[
@@ -1120,12 +1183,12 @@ pub fn verb(inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
             [k] => print_get(LBL, inputs, k),
             _ => ctx_err(b"config get: usage: ctx config get <namespace>.<key>"),
         },
-        _ => schema_args(LBL, &inputs.drawer, rest),
+        _ => schema_args(LBL, inputs, rest),
     }
 }
 
 /// cfg_assembly_schema's arguments: one namespace and --json.
-fn schema_args(lbl: &[u8], ctx: &[u8], args: &[Vec<u8>]) -> i32 {
+fn schema_args(lbl: &[u8], inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
     let (mut ns, mut json): (&[u8], bool) = (b"", false);
     const FLAGS: &[flags::Flag] = &[flags::word(b"json")];
     let mut rd = flags::Reader::new(FLAGS, args);
@@ -1174,7 +1237,7 @@ fn schema_args(lbl: &[u8], ctx: &[u8], args: &[Vec<u8>]) -> i32 {
             }
         }
     }
-    schema(lbl, ctx, ns, json)
+    run_schema(lbl, inputs, ns, json)
 }
 
 /// The setting check's refusal, its line unprinted; none when the value passes.

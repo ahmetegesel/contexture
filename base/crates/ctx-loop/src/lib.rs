@@ -8,6 +8,7 @@ pub mod address;
 pub mod clean;
 pub mod diagnose;
 pub mod fetch;
+pub mod file;
 pub mod hooks;
 pub mod land;
 pub mod owner_search;

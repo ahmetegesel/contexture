@@ -1,0 +1,2 @@
+official: optional string default {official}
+  The official extension catalog's address, pinned to the release tag this ctx was built from; set none to turn it off.

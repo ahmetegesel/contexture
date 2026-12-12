@@ -73,6 +73,10 @@ describe('the composed-text census: the core composes no sentence outside its na
     ['a key with a slash and no space', 'let s = b"u/backlog";'],
     ['a literal whose blank is escaped', 'let s = b"a\\nb";'],
     ['a raw string of one word', 'let s = br#"refusal"#;'],
+    [
+      'a one-word literal ending in r beside another literal',
+      'let s = matches!(t, b"string" | b"integer" | b"boolean");',
+    ],
   ] as const)('%s adds no remainder', (_name, line) => {
     expect(red(line)).toEqual([]);
   });

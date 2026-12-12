@@ -437,9 +437,14 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
         }
     }
     if a.first().is_some_and(|f| f == b"config") {
-        std::env::set_var("CTX_DIR", path_of(&d.dir));
-        std::env::set_var("CTX_ROOT", path_of(&d.root));
-        return crate::config::assembly::owner(b"search", b"ctx search config", b"", &a[1..]);
+        let inputs = crate::inputs::gather(&d.root, &d.dir);
+        return crate::config::assembly::owner_at(
+            &inputs,
+            b"search",
+            b"ctx search config",
+            b"",
+            &a[1..],
+        );
     }
     let (mut query, mut qset, mut ty, mut mode, mut limit) = (
         Vec::new(),

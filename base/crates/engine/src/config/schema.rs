@@ -19,16 +19,6 @@ pub struct Key {
     pub desc: Vec<u8>,
 }
 
-/// The core search schema, declared by the engine and never stored as a module.
-pub const SEARCH: &[u8] = b"timeout: optional integer min 1 default 10\n  Maximum seconds per module during fan-out search.\n";
-
-/// The core run schema: the filters to prefer when several claim one command.
-pub const RUN: &[u8] = b"filter-prefer: optional string\n  Filters to prefer when several claim one command, as a space separated list of <module>/<filter>, the first listed winning.\n";
-
-/// The core record schema: the format number a drawer's data is written at, 0 for a shell-era
-/// drawer and an absent value reading current.
-pub const RECORD: &[u8] = b"format: optional integer min 0\n  The record format this workspace's data is written at; 0 is a shell-era drawer, and an absent value reads current.\nwritten-by: optional string\n  The ctx version that last stamped the record format; a drawer newer than the running ctx names it in the refusal.\n";
-
 fn blank(c: u8) -> bool {
     c == b' ' || c == b'\t'
 }

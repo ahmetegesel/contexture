@@ -531,6 +531,16 @@ pub enum SearchAnswer {
     Failed(ReadFailed),
 }
 
+/// A workspace file's answer: its text, its absence, or the file that is there and cannot be
+/// read. The core's own checks (a NUL byte, invalid UTF-8) run on the text; the loop composes no
+/// sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileAnswer {
+    Text(Bytes),
+    Absent,
+    Unreadable,
+}
+
 /// One fetched round's answer to one ask, one variant for each lack.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
@@ -560,8 +570,9 @@ pub enum Ask {
     Modes { registry: Bytes },
     /// The store's own mode registry: its answer, or the call's failure as values.
     StoreModes { answer: Result<Bytes, ReadFailed> },
-    /// The workspace file's text, or `None` when the folder holds none.
-    File { path: Bytes, text: Option<Bytes> },
+    /// The workspace file's answer: its text, its absence, or the read that failed. A failed
+    /// read is never read as absent.
+    File { path: Bytes, answer: FileAnswer },
     /// Standard input's bytes.
     Stdin { bytes: Bytes },
     /// One address's existence.
@@ -778,6 +789,21 @@ impl Data {
                                 .map_or(Fetched::Absent, Fetched::Value),
                         );
                     }
+                }
+            }
+        }
+        None
+    }
+    /// One workspace file's answer, when it was asked.
+    pub fn file(&self, path: &[u8]) -> Option<&FileAnswer> {
+        for ask in &self.asks {
+            if let Ask::File {
+                path: asked,
+                answer,
+            } = ask
+            {
+                if asked.as_slice() == path {
+                    return Some(answer);
                 }
             }
         }
@@ -1012,6 +1038,9 @@ pub enum Function {
     RecordPut,
     RecordSet,
     RecordCheck,
+    ConfigLoad,
+    ConfigGet,
+    ConfigSchema,
 }
 
 impl Function {
@@ -1078,6 +1107,9 @@ impl Function {
             Function::RecordPut => b"record.put",
             Function::RecordSet => b"record.set",
             Function::RecordCheck => b"record.check",
+            Function::ConfigLoad => b"config.load",
+            Function::ConfigGet => b"config.get",
+            Function::ConfigSchema => b"config.schema",
         }
     }
 }
@@ -1504,6 +1536,8 @@ pub enum RefusalKind {
         kind: crate::store_text::StoreTextKind,
         line: usize,
     },
+    /// The configuration family's refusal: the kind with its values, the renderer's sentence.
+    Config { kind: crate::config::ConfigKind },
 }
 
 /// A refusal returned instead of a plan: the function that refuses, its code, and the kind with
@@ -2341,6 +2375,19 @@ pub enum Answer {
     TaskList {
         unit: Unit,
         tasks: Vec<Task>,
+    },
+    /// ctx config load: the effective entries and the warnings in the reader's order.
+    ConfigLoaded {
+        entries: Vec<crate::config::ConfigEntry>,
+        warnings: Vec<crate::config::ConfigWarning>,
+    },
+    /// ctx config get: one effective value.
+    ConfigGot {
+        value: Bytes,
+    },
+    /// ctx config schema: the declared schemas by namespace in discovery order.
+    ConfigSchemas {
+        groups: Vec<crate::config::ConfigSchemaGroup>,
     },
     /// A module's own data operation: the doorway's whole answer as data, its text and exit code
     /// the app's.

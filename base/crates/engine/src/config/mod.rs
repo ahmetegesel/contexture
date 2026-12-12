@@ -11,7 +11,7 @@ pub(crate) mod writer;
 
 use std::io::Write;
 
-use ctx_storage::sys::{names, q, shell_pwd};
+use ctx_storage::sys::{names, q};
 
 /// The line on stderr, then the exit code.
 pub(crate) fn say(rc: i32, line: &[u8]) -> i32 {
@@ -30,19 +30,6 @@ pub(crate) fn emit(b: &[u8]) -> i32 {
             2,
             b"config: error: the answer cannot be written (ERR_STORAGE_WRITE)",
         ),
-    }
-}
-
-/// cfg_ctx_dir: the drawer given, else the shared drawer lookup from the logical working
-/// folder; a no-drawer call keeps the working folder's path for the refusal that follows.
-fn ctx_dir(given: &[u8]) -> Vec<u8> {
-    if !given.is_empty() {
-        return given.to_vec();
-    }
-    let pwd = shell_pwd();
-    match ctx_storage::drawer::find(&pwd) {
-        Ok(dir) => dir,
-        Err(_) => q(&[&pwd, b"/.contexture"]),
     }
 }
 
@@ -67,16 +54,6 @@ pub(crate) fn official_catalog() -> Vec<u8> {
     q(&[
         b"ahmetegesel/contexture/extensions@v",
         env!("CARGO_PKG_VERSION").as_bytes(),
-    ])
-}
-
-/// cfg_catalog_schema: the core catalog schema, the one declared key the official catalog's
-/// address reads as; the other catalog.<name> lines are declarations the extension verbs read.
-pub(crate) fn catalog_schema() -> Vec<u8> {
-    q(&[
-        b"official: optional string default ",
-        &official_catalog(),
-        b"\n  The official extension catalog's address, pinned to the release tag this ctx was built from; set none to turn it off.\n",
     ])
 }
 

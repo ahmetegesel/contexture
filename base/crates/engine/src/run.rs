@@ -698,9 +698,8 @@ pub fn main(d: Option<&Drawer>, args: &[OsString]) -> i32 {
             err(&q(&[&no.line(), b"\n"]));
             return 1;
         };
-        std::env::set_var("CTX_DIR", path_of(&d.dir));
-        std::env::set_var("CTX_ROOT", path_of(&d.root));
-        return crate::config::assembly::owner(b"run", b"ctx run config", b"", &a[1..]);
+        let inputs = crate::inputs::gather(&d.root, &d.dir);
+        return crate::config::assembly::owner_at(&inputs, b"run", b"ctx run config", b"", &a[1..]);
     }
     let tmpdir = match d {
         Some(d) => {

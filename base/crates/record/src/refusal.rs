@@ -755,6 +755,294 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         ]),
         RefusalKind::StoreSearchMalformed => b"the storage layer answered a malformed search".to_vec(),
         RefusalKind::StoreGrammar { kind, line } => store_text_body(kind, *line),
+        RefusalKind::Config { kind } => config_body(kind),
+    }
+}
+
+/// The configuration family's sentence for one kind: the schema grammar's words, the file
+/// faults, and the key checks, exactly as the app printed them before the decision moved into
+/// the core. The label and the code are the caller's; this function makes the body alone.
+pub fn config_body(kind: &ctx_core::config::ConfigKind) -> Vec<u8> {
+    use ctx_core::config::ConfigKind as C;
+    match kind {
+        C::UnknownNamespace { namespace } => q_join(&[
+            b"unknown configuration namespace '",
+            namespace,
+            b"'",
+        ]),
+        C::DriverCollision { driver, key } => q_join(&[
+            b"driver '",
+            driver,
+            b"' config key 'storage.",
+            key,
+            b"' collides with an existing storage key",
+        ]),
+        C::SchemaUnreadable { .. } => b"cannot read schema file".to_vec(),
+        C::SchemaNul { .. } => b"schema file contains a NUL byte".to_vec(),
+        C::Schema { kind, .. } => schema_body(kind),
+        C::ConfigUnreadable => b"cannot read the workspace configuration".to_vec(),
+        C::ConfigNul => b"the workspace configuration contains a NUL byte".to_vec(),
+        C::ConfigNotUtf8 => b"the workspace configuration is not valid UTF-8".to_vec(),
+        C::ConfigMalformedQuoted { key, line } => {
+            let n = line.to_string();
+            q_join(&[
+                b"malformed quoted value for key '",
+                key,
+                b"' at line ",
+                n.as_bytes(),
+            ])
+        }
+        C::LoadPackageRetired { key, .. } => q_join(&[
+            b"'",
+            key,
+            b"' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name>",
+        ]),
+        C::GetPackageRetired => b"'package.' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name>".to_vec(),
+        C::GetExtensionManaged => {
+            b"extension declarations are managed by 'ctx extension list'".to_vec()
+        }
+        C::GetCatalogManaged => {
+            b"catalog declarations are managed by 'ctx extension catalog list'".to_vec()
+        }
+        C::GetNeedsDot { key } => q_join(&[
+            b"expected <namespace>.<key>, got '",
+            key,
+            b"'",
+        ]),
+        C::GetMalformed { key } => q_join(&[b"malformed configuration key '", key, b"'"]),
+        C::GetUnknownKey { key } => q_join(&[b"unknown configuration key '", key, b"'"]),
+        C::GetUnset { key } => q_join(&[b"configuration key '", key, b"' is not set"]),
+    }
+}
+
+/// The schema grammar's sentence for one fault.
+fn schema_body(kind: &ctx_core::config::schema::SchemaKind) -> Vec<u8> {
+    use ctx_core::config::schema::SchemaKind as K;
+    let key = |key: &[u8]| q_join(&[b"key '", key, b"': "]);
+    match kind {
+        K::CarriageReturn { line } => {
+            let n = line.to_string();
+            q_join(&[b"line ", n.as_bytes(), b" holds a carriage return"])
+        }
+        K::NotUtf8 { line } => {
+            let n = line.to_string();
+            q_join(&[b"line ", n.as_bytes(), b" is not valid UTF-8"])
+        }
+        K::OrphanDescription { line } => {
+            let n = line.to_string();
+            q_join(&[
+                b"line ",
+                n.as_bytes(),
+                b": orphaned description line with no preceding key",
+            ])
+        }
+        K::EmptyDescription { line, key: name } => {
+            let n = line.to_string();
+            q_join(&[
+                b"line ",
+                n.as_bytes(),
+                b": empty description line for key '",
+                name,
+                b"'",
+            ])
+        }
+        K::UnexpectedIndent { line } => {
+            let n = line.to_string();
+            q_join(&[
+                b"line ",
+                n.as_bytes(),
+                b": unexpected indentation (descriptions use 2 spaces)",
+            ])
+        }
+        K::ExpectedLine { line } => {
+            let n = line.to_string();
+            q_join(&[
+                b"line ",
+                n.as_bytes(),
+                b": expected <key>: <required|optional> <type> ...",
+            ])
+        }
+        K::NamespaceLine { line } => {
+            let n = line.to_string();
+            q_join(&[
+                b"line ",
+                n.as_bytes(),
+                b": 'namespace:' is not allowed in a config schema",
+            ])
+        }
+        K::InvalidKey { line, key: name } => {
+            let n = line.to_string();
+            q_join(&[
+                b"line ",
+                n.as_bytes(),
+                b": invalid key '",
+                name,
+                b"' (expected ^[a-z][a-z0-9_-]*$)",
+            ])
+        }
+        K::DuplicateKey { line, key: name } => {
+            let n = line.to_string();
+            q_join(&[
+                b"line ",
+                n.as_bytes(),
+                b": key '",
+                name,
+                b"' declared twice",
+            ])
+        }
+        K::ExpectedSpace { key: name } => {
+            let mut out = key(name);
+            out.extend_from_slice(b"expected space after ':'");
+            out
+        }
+        K::Presence { key: name, word } => {
+            let mut out = key(name);
+            out.extend_from_slice(&q_join(&[
+                b"presence must be required or optional, not '",
+                word,
+                b"'",
+            ]));
+            out
+        }
+        K::Type { key: name, word } => {
+            let mut out = key(name);
+            out.extend_from_slice(&q_join(&[
+                b"type must be string, integer, boolean, or path, not '",
+                word,
+                b"'",
+            ]));
+            out
+        }
+        K::RequiredDefault { key: name } => {
+            let mut out = key(name);
+            out.extend_from_slice(b"required key cannot declare a default");
+            out
+        }
+        K::DefaultMissing { key: name } => {
+            let mut out = key(name);
+            out.extend_from_slice(b"default clause requires a value");
+            out
+        }
+        K::MalformedDefault { key: name } => {
+            let mut out = key(name);
+            out.extend_from_slice(b"malformed quoted default value");
+            out
+        }
+        K::DefaultNotFinal { key: name } => {
+            let mut out = key(name);
+            out.extend_from_slice(b"default must be the final clause");
+            out
+        }
+        K::OneOfTwice { key: name } => {
+            let mut out = key(name);
+            out.extend_from_slice(b"duplicate one-of clause");
+            out
+        }
+        K::OneOfMissing { key: name } => {
+            let mut out = key(name);
+            out.extend_from_slice(b"one-of clause requires values");
+            out
+        }
+        K::OneOfControl { key: name } => {
+            let mut out = key(name);
+            out.extend_from_slice(b"one-of set holds a control character");
+            out
+        }
+        K::OneOfSetEmpty { key: name, set } => {
+            let mut out = key(name);
+            out.extend_from_slice(&q_join(&[b"one-of set '", set, b"' holds an empty value"]));
+            out
+        }
+        K::ClauseAfterOneOf { key: name, clause } => {
+            let mut out = key(name);
+            out.extend_from_slice(&q_join(&[
+                b"unexpected clause '",
+                clause,
+                b"' after one-of",
+            ]));
+            out
+        }
+        K::OneOfWhitespace { key: name, value } => {
+            let mut out = key(name);
+            out.extend_from_slice(&q_join(&[
+                b"one-of value '",
+                value,
+                b"' cannot contain whitespace",
+            ]));
+            out
+        }
+        K::BoundTwice { key: name, min } => {
+            let mut out = key(name);
+            out.extend_from_slice(b"duplicate ");
+            out.extend_from_slice(if *min { b"min" } else { b"max" });
+            out.extend_from_slice(b" clause");
+            out
+        }
+        K::BoundNotInteger {
+            key: name,
+            min,
+            word,
+        } => {
+            let mut out = key(name);
+            out.extend_from_slice(if *min { b"min" } else { b"max" });
+            out.extend_from_slice(&q_join(&[b" takes an integer, not '", word, b"'"]));
+            out
+        }
+        K::UnsupportedClause {
+            key: name,
+            clause,
+            typ,
+        } => {
+            let mut out = key(name);
+            out.extend_from_slice(&q_join(&[
+                b"unsupported clause '",
+                clause,
+                b"' for type ",
+                typ,
+            ]));
+            out
+        }
+        K::MinExceedsMax {
+            key: name,
+            min,
+            max,
+        } => {
+            let mut out = key(name);
+            out.extend_from_slice(&q_join(&[b"min (", min, b") exceeds max (", max, b")"]));
+            out
+        }
+        K::InvalidDefault {
+            key: name,
+            value,
+            fault,
+        } => {
+            let mut out = key(name);
+            out.extend_from_slice(&q_join(&[
+                b"invalid default '",
+                value,
+                b"': ",
+                &value_body(fault),
+            ]));
+            out
+        }
+    }
+}
+
+/// A value's fault sentence, the schema grammar's own words.
+fn value_body(fault: &ctx_core::config::schema::ValueFault) -> Vec<u8> {
+    use ctx_core::config::schema::ValueFault as V;
+    match fault {
+        V::Newline => b"holds a newline or carriage return".to_vec(),
+        V::NotUtf8 => b"is not valid UTF-8".to_vec(),
+        V::Empty => b"cannot be empty".to_vec(),
+        V::NotOneOf { value, set } => q_join(&[b"'", value, b"' is not one of ", set]),
+        V::NotInteger { value } => q_join(&[b"takes an integer, not '", value, b"'"]),
+        V::BelowMin { value, min } => q_join(&[value, b" is less than minimum ", min]),
+        V::AboveMax { value, max } => q_join(&[value, b" exceeds maximum ", max]),
+        V::NotBoolean { value } => q_join(&[b"takes true or false, not '", value, b"'"]),
+        V::PathEmpty => b"path cannot be empty".to_vec(),
+        V::PathControl => b"path holds a control character".to_vec(),
+        V::UnknownType { typ } => q_join(&[b"unknown type ", typ]),
     }
 }
 

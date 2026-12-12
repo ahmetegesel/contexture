@@ -3,6 +3,7 @@
 //! far, and answers after the landing.
 
 use crate::bootstrap;
+use crate::config::ConfigPlace;
 use crate::contract::{
     Answer, Bytes, Data, Decision, Fingerprint, Function, Key, Landing, Plan, StoreCheckForm,
     SweepSegment, TurnSet, Unit,
@@ -296,6 +297,32 @@ pub struct RefsTo {
     pub caller: Caller,
     pub target: Bytes,
     pub args: Vec<Bytes>,
+}
+
+/// ctx config load: the module namespace or all of them, whether the owner verb calls, and the
+/// place and raw folder listings the edge handed in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfigLoad {
+    pub caller: Caller,
+    pub place: ConfigPlace,
+    pub module: Bytes,
+    pub owner: bool,
+}
+
+/// ctx config get: the full `<namespace>.<key>` the app parsed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfigGet {
+    pub caller: Caller,
+    pub place: ConfigPlace,
+    pub key: Bytes,
+}
+
+/// ctx config schema: one namespace or all of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfigSchema {
+    pub caller: Caller,
+    pub place: ConfigPlace,
+    pub ns: Bytes,
 }
 
 /// ctx unit diagnose: the configuration the edge read, the driver override, the leftovers flag,
@@ -842,6 +869,9 @@ pub enum Job {
     OwnerQuery(OwnerQuery),
     RefsTo(RefsTo),
     Diagnose(Diagnose),
+    ConfigLoad(ConfigLoad),
+    ConfigGet(ConfigGet),
+    ConfigSchema(ConfigSchema),
     Transfer(Transfer),
     StoreCheck(StoreCheck),
     StoreCheckContainer(StoreCheckContainer),
@@ -872,6 +902,7 @@ impl Job {
             Job::Load(_) | Job::LoadRefs(_) => Mode::Read,
             Job::Board(_) | Job::Audit(_) | Job::Units(_) => Mode::Read,
             Job::Search(_) | Job::OwnerQuery(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
+            Job::ConfigLoad(_) | Job::ConfigGet(_) | Job::ConfigSchema(_) => Mode::Read,
             Job::StoreCheck(j) => match j.form {
                 StoreCheckForm::Leftovers => Mode::Read,
                 StoreCheckForm::Sweep => Mode::Write,
@@ -961,6 +992,9 @@ impl Job {
             Job::OwnerQuery(_) => Function::SearchQuery,
             Job::RefsTo(_) => Function::SessionRefsTo,
             Job::Diagnose(_) => Function::Diagnose,
+            Job::ConfigLoad(_) => Function::ConfigLoad,
+            Job::ConfigGet(_) => Function::ConfigGet,
+            Job::ConfigSchema(_) => Function::ConfigSchema,
             Job::Transfer(_) => Function::Transfer,
             Job::StoreCheck(_) => Function::StoreCheck,
             Job::StoreCheckContainer(_) => Function::StoreCheck,
@@ -1101,6 +1135,7 @@ impl Job {
             Job::RhythmCurrent(j) => &j.unit,
             Job::RhythmList(_) | Job::RhythmShow(_) => &[],
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
+            Job::ConfigLoad(_) | Job::ConfigGet(_) | Job::ConfigSchema(_) => &[],
             Job::OwnerQuery(j) => &j.unit,
             Job::StoreCheckContainer(_) => &[],
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => &[],
@@ -1160,6 +1195,9 @@ impl Job {
             Job::OwnerQuery(j) => crate::owner_query::decide_owner_query(j, data),
             Job::RefsTo(j) => crate::refs_to::decide_refs_to(j, data),
             Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
+            Job::ConfigLoad(j) => crate::config::decide_load(j, data),
+            Job::ConfigGet(j) => crate::config::decide_get(j, data),
+            Job::ConfigSchema(j) => crate::config::decide_schema(j, data),
             Job::Transfer(j) => transfer::decide_transfer(j, data),
             Job::StoreCheck(j) => store_check::decide_store_check(j, data),
             Job::StoreCheckContainer(j) => store_check::decide_store_check_container(j, data),
@@ -1224,6 +1262,9 @@ impl Job {
             Job::OwnerQuery(j) => crate::owner_query::answer_owner_query(j, data, plan, landing),
             Job::RefsTo(j) => crate::refs_to::answer_refs_to(j, data, plan, landing),
             Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),
+            Job::ConfigLoad(j) => crate::config::answer_load(j, data),
+            Job::ConfigGet(j) => crate::config::answer_get(j, data),
+            Job::ConfigSchema(j) => crate::config::answer_schema(j, data),
             Job::Transfer(j) => transfer::answer_transfer(j, data, plan, landing),
             Job::StoreCheck(j) => store_check::answer_store_check(j, data, plan, landing),
             Job::StoreCheckContainer(j) => {

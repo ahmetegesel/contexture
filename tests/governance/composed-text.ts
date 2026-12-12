@@ -21,7 +21,7 @@ export const RULE = /[A-Za-z0-9][ \t]+[A-Za-z0-9]/;
 // every text literal's contents on one line: a raw string first, then the plain and byte strings
 export function literals(line: string): string[] {
   const out: string[] = [];
-  const rest = line.replace(/b?r(#*)".*?"\1/g, (m) => {
+  const rest = line.replace(/(?<![\w])b?r(#*)".*?"\1/g, (m) => {
     out.push(m.slice(m.indexOf('"') + 1, m.lastIndexOf('"')));
     return ' '.repeat(m.length);
   });

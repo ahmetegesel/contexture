@@ -558,6 +558,10 @@ impl Answer {
             }
             // the doorway's answers are not the record's data protocol: the app prints them
             Answer::Data(_) => Vec::new(),
+            // the configuration family's answers are not the record's data protocol
+            Answer::ConfigLoaded { .. }
+            | Answer::ConfigGot { .. }
+            | Answer::ConfigSchemas { .. } => Vec::new(),
         }
     }
 }

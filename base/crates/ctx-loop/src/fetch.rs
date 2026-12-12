@@ -90,11 +90,13 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
                 Err(f) => SearchAnswer::Failed(failed(f.rc, &f.stderr)),
             },
         }),
-        Lacked::Scan
-        | Lacked::Capability { .. }
-        | Lacked::File { .. }
-        | Lacked::Stdin
-        | Lacked::Fingerprint { .. } => Err(Unsupported::Lack),
+        Lacked::File { path } => Ok(Ask::File {
+            path: path.clone(),
+            answer: crate::file::read(&store.root, path),
+        }),
+        Lacked::Scan | Lacked::Capability { .. } | Lacked::Stdin | Lacked::Fingerprint { .. } => {
+            Err(Unsupported::Lack)
+        }
     }
 }
 

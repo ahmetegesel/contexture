@@ -1,0 +1,2 @@
+timeout: optional integer min 1 default 10
+  Maximum seconds per module during fan-out search.

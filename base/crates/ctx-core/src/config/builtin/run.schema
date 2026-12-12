@@ -1,0 +1,2 @@
+filter-prefer: optional string
+  Filters to prefer when several claim one command, as a space separated list of <module>/<filter>, the first listed winning.
