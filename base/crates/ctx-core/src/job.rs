@@ -316,6 +316,16 @@ pub struct StoreCheck {
     pub sweep_args: Vec<Bytes>,
 }
 
+/// store check <container>: the stored declaration the app read at its edge (absent when the
+/// container has none), and the --declaration file's canonical record when the flag named one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreCheckContainer {
+    pub caller: Caller,
+    pub container: Bytes,
+    pub declaration: Option<Bytes>,
+    pub declaration_file: Option<Bytes>,
+}
+
 /// store get: the path the app parsed and the declaration it read at the edge, absent when the
 /// container has none. The job answers the container's own declaration or the one record.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -696,6 +706,7 @@ pub enum Job {
     Diagnose(Diagnose),
     Transfer(Transfer),
     StoreCheck(StoreCheck),
+    StoreCheckContainer(StoreCheckContainer),
     StoreGet(StoreGet),
     StoreList(StoreList),
     StoreSearch(StoreSearch),
@@ -723,6 +734,7 @@ impl Job {
                 StoreCheckForm::Leftovers => Mode::Read,
                 StoreCheckForm::Sweep => Mode::Write,
             },
+            Job::StoreCheckContainer(_) => Mode::Read,
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => Mode::Read,
             Job::SweepPlan(_) => Mode::Read,
             Job::Bootstrap(_)
@@ -802,6 +814,7 @@ impl Job {
             Job::Diagnose(_) => Function::Diagnose,
             Job::Transfer(_) => Function::Transfer,
             Job::StoreCheck(_) => Function::StoreCheck,
+            Job::StoreCheckContainer(_) => Function::StoreCheck,
             Job::StoreGet(_) => Function::StoreGet,
             Job::StoreList(_) => Function::StoreList,
             Job::StoreSearch(_) => Function::StoreSearch,
@@ -903,6 +916,7 @@ impl Job {
             Job::RhythmCurrent(j) => &j.unit,
             Job::RhythmList(_) | Job::RhythmShow(_) => &[],
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
+            Job::StoreCheckContainer(_) => &[],
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => &[],
             Job::StorePut(_) | Job::StoreSet(_) => &[],
             Job::StoreDelete(_) | Job::StoreDeclare(_) | Job::StoreChange(_) => &[],
@@ -955,6 +969,7 @@ impl Job {
             Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
             Job::Transfer(j) => transfer::decide_transfer(j, data),
             Job::StoreCheck(j) => store_check::decide_store_check(j, data),
+            Job::StoreCheckContainer(j) => store_check::decide_store_check_container(j, data),
             Job::StoreGet(j) => store::decide_store_get(j, data),
             Job::StoreList(j) => store::decide_store_list(j, data),
             Job::StoreSearch(j) => store::decide_store_search(j, data),
@@ -1013,6 +1028,9 @@ impl Job {
             Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),
             Job::Transfer(j) => transfer::answer_transfer(j, data, plan, landing),
             Job::StoreCheck(j) => store_check::answer_store_check(j, data, plan, landing),
+            Job::StoreCheckContainer(j) => {
+                store_check::answer_store_check_container(j, data, plan, landing)
+            }
             Job::StoreGet(j) => store::answer_store_get(j, data, plan, landing),
             Job::StoreList(j) => store::answer_store_list(j, data, plan, landing),
             Job::StoreSearch(j) => store::answer_store_search(j, data, plan, landing),

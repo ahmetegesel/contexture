@@ -4,14 +4,13 @@
 use std::io::Write;
 
 use ctx_core::contract::{Answer, StoreCheckForm};
-use ctx_core::job::{Caller, Job, StoreCheck};
+use ctx_core::job::{Caller, Job, StoreCheck, StoreCheckContainer};
 use ctx_record::store::Store;
-use ctx_storage::{fields, flags, records};
+use ctx_storage::flags;
 
 use crate::views;
 
 use super::wire::{self, Ran, State};
-use ctx_storage::fields::Decl;
 
 const USAGE: &[u8] =
     b"usage: ctx store check <container> [--declaration=<file>] | --leftovers [--sweep [--dry-run] [--delete]]";
@@ -163,30 +162,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let decl = if decl_file.is_empty() {
-        match l.state {
-            State::Absent => {
-                return wire::fail(
-                    &lbl,
-                    1,
-                    b"ERR_ENTITY_NOT_FOUND",
-                    &wire::cat(&[b"container '", &pc, b"' is not declared"]),
-                )
-            }
-            State::Dropped => {
-                return wire::fail(
-                    &lbl,
-                    1,
-                    b"ERR_ENTITY_NOT_FOUND",
-                    &wire::cat(&[b"container '", &pc, b"' is dropped"]),
-                )
-            }
-            State::Live => {}
-        }
-        match wire::decl_of(&l, &lbl) {
-            Ok(d) => d,
-            Err(rc) => return rc,
-        }
+    let declaration = match l.state {
+        State::Absent => None,
+        State::Live | State::Dropped => Some(l.record.emit(&[])),
+    };
+    let declaration_file = if decl_file.is_empty() {
+        None
     } else {
         let bytes = match std::fs::read(ctx_storage::sys::path_of(&decl_file)) {
             Ok(v) => v,
@@ -203,8 +184,8 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 )
             }
         };
-        let canonical = match super::declaration::declaration(&bytes) {
-            Ok(v) => v,
+        match super::declaration::declaration(&bytes) {
+            Ok(v) => Some(v),
             Err(m) => {
                 return wire::fail(
                     &lbl,
@@ -218,53 +199,36 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     ]),
                 )
             }
-        };
-        let rec = match records::parse(&canonical) {
-            Ok(r) => r,
-            Err(e) => return wire::grammar(&lbl, &e),
-        };
-        match Decl::parse(&rec.values(b"fields")) {
-            Ok(d) => d,
-            Err(r) => return wire::grammar(&lbl, &r),
         }
     };
-    let keys = match wire::keys(&store, &wire::cat(&[&pc, b"/"]), &lbl) {
-        Ok(v) => v,
-        Err(rc) => return rc,
+    let job = Job::StoreCheckContainer(StoreCheckContainer {
+        caller: Caller::default(),
+        container: pc.clone(),
+        declaration,
+        declaration_file,
+    });
+    let answer = match wire::job(inputs, &job) {
+        Ran::Answered { answer, .. } => *answer,
+        Ran::Refused(r) => return crate::unit_verbs::wire::refused(&r),
+        Ran::Failed { rc, err } => {
+            let _ = std::io::stderr().write_all(&err);
+            return rc;
+        }
     };
-    let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
-    let values = match store.get_many(&refs) {
-        Ok(v) => v,
-        Err(f) => return wire::frame(&lbl, &f),
+    let rows = match answer {
+        Answer::StoreChecked { rows, .. } => rows,
+        _ => return 2,
     };
     let mut out = Vec::new();
-    let mut bad = false;
-    for (i, k) in keys.iter().enumerate() {
-        let raw = values.get(i).cloned().flatten().unwrap_or_default();
-        let core = records::parse(&raw).map(|mut r| {
-            r.remove(b"ref");
-            r
-        });
-        let core = match core {
-            Ok(r) => r.emit(&[]),
-            Err(e) => return wire::grammar(&lbl, &e),
-        };
-        let lines = match fields::conforms(&decl, &core) {
-            Ok(v) => v,
-            Err(f) => return wire::grammar(&lbl, &f),
-        };
-        if lines.is_empty() {
-            continue;
-        }
-        bad = true;
-        for line in lines {
+    for row in rows {
+        for violation in &row.violations {
             out.extend_from_slice(&wire::cat(&[
-                k,
+                &row.key,
                 b": ",
-                &ctx_record::refusal::store_violation_line(&line),
+                &ctx_record::refusal::store_violation_line(violation),
             ]));
         }
     }
     wire::out(&out);
-    i32::from(bad)
+    i32::from(!out.is_empty())
 }

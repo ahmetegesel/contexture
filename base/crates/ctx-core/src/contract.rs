@@ -1857,6 +1857,14 @@ pub struct StoreRow {
     pub snippet: Bytes,
 }
 
+/// One record the container check named, its key and the violations of its declaration in the
+/// declaration's order and the leftover fields' encounter order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreCheckRow {
+    pub key: Bytes,
+    pub violations: Vec<crate::store_text::StoreViolation>,
+}
+
 /// The answer as data. `wire` is its record data protocol form, the only bytes the core makes;
 /// every human byte and every exit code is the app's.
 #[derive(Clone, Debug)]
@@ -1938,6 +1946,12 @@ pub enum Answer {
     /// store check: the upkeep the storage refused, after the landing framed and ended as today.
     UpkeepRefused {
         refusal: Refusal,
+    },
+    /// store check <container>: every record breaking the declaration, its key and the typed
+    /// violations the app's renderer makes today's lines of, in the listing's order.
+    StoreChecked {
+        container: Bytes,
+        rows: Vec<StoreCheckRow>,
     },
     /// store get: the record the one read answered, the container's own declaration when the path
     /// named `containers/<id>`.
