@@ -4,8 +4,8 @@
 
 use crate::bootstrap;
 use crate::contract::{
-    Answer, Bytes, Data, Decision, Function, Landing, Plan, StoreCheckForm, SweepSegment, TurnSet,
-    Unit,
+    Answer, Bytes, Data, Decision, Fingerprint, Function, Key, Landing, Plan, StoreCheckForm,
+    SweepSegment, TurnSet, Unit,
 };
 use crate::entries;
 use crate::findings;
@@ -31,6 +31,13 @@ pub enum Mode {
 /// decides on, and a generated id never draws from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Caller(Bytes);
+
+impl Caller {
+    /// The caller a data door was told: the module's own name, as the doorway read it once.
+    pub fn given(name: Bytes) -> Caller {
+        Caller(name)
+    }
+}
 
 /// The references a job carries: the command line's shaped values, already walked by the app; or a
 /// module's own data door's raw payload list, read where today's record read it, after the unit
@@ -662,6 +669,66 @@ pub struct FindingList {
     pub which: Bytes,
 }
 
+/// A module's own data operation: the doorway's whole call, the namespace its storage answers
+/// for, and the caller the doorway was told once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataJob {
+    pub caller: Caller,
+    pub namespace: Bytes,
+    pub op: DataOp,
+}
+
+/// One data doorway operation's inputs, every argument the app already parsed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DataOp {
+    /// get: the form the flags chose and the keys in the caller's order.
+    Get { form: GetForm, keys: Vec<Key> },
+    /// put: the key, the condition the write carries, and the value read from stdin.
+    Put {
+        key: Key,
+        expect: Option<Fingerprint>,
+        value: Bytes,
+    },
+    /// list: the key prefix, empty for the whole namespace.
+    List { prefix: Key },
+    /// delete: the key and the condition the write carries.
+    Delete {
+        key: Key,
+        expect: Option<Fingerprint>,
+    },
+    /// batch: the action wire read whole from stdin.
+    Batch { wire: Bytes },
+    /// scan: the namespace whole.
+    Scan,
+    /// search: the one text.
+    Search { text: Bytes },
+    /// root: the declared root, and whether the built in layout serves it.
+    Root { root: Bytes, builtin: bool },
+    /// fields: the declaration's field lines.
+    Fields { fields: Vec<Bytes> },
+}
+
+impl DataOp {
+    /// Whether the operation writes, so the loop takes the doorway's set before round zero.
+    pub fn writes(&self) -> bool {
+        matches!(
+            self,
+            DataOp::Put { .. } | DataOp::Delete { .. } | DataOp::Batch { .. }
+        )
+    }
+}
+
+/// The form get's flags chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GetForm {
+    /// The raw bytes, one call for every key.
+    Bytes,
+    /// One key's raw bytes under the fingerprint header.
+    Raw,
+    /// One line per key: its fingerprint and value, or its absence.
+    Fingerprints,
+}
+
 /// The unit verbs' jobs: the record's writes and the eight task verbs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Job {
@@ -718,6 +785,7 @@ pub enum Job {
     SweepPlan(SweepPlan),
     SweepCall(SweepCall),
     SweepGuard(SweepGuard),
+    Data(DataJob),
 }
 
 impl Job {
@@ -736,6 +804,7 @@ impl Job {
             },
             Job::StoreCheckContainer(_) => Mode::Read,
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => Mode::Read,
+            Job::Data(j) if !j.op.writes() => Mode::Read,
             Job::SweepPlan(_) => Mode::Read,
             Job::Bootstrap(_)
             | Job::Stamp(_)
@@ -765,6 +834,8 @@ impl Job {
             | Job::StoreChange(_)
             | Job::SweepCall(_)
             | Job::SweepGuard(_) => Mode::Write,
+            Job::Data(j) if j.op.writes() => Mode::Write,
+            Job::Data(_) => Mode::Read,
         }
     }
     /// The record's function this job answers: the label a landing refusal carries. The loop
@@ -824,6 +895,22 @@ impl Job {
             Job::StoreDeclare(_) => Function::StorePut,
             Job::StoreChange(_) => Function::StoreSet,
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => Function::UnitSweep,
+            Job::Data(j) => match &j.op {
+                DataOp::Get { .. } => Function::StoreGet,
+                DataOp::List { .. } => Function::StoreList,
+                DataOp::Scan => Function::StoreScan,
+                DataOp::Search { .. } => Function::StoreSearch,
+                DataOp::Put {
+                    expect: Some(_), ..
+                }
+                | DataOp::Delete {
+                    expect: Some(_), ..
+                } => Function::StoreCond,
+                DataOp::Put { .. } | DataOp::Delete { .. } | DataOp::Batch { .. } => {
+                    Function::StoreBatch
+                }
+                DataOp::Root { .. } | DataOp::Fields { .. } => Function::StoreGet,
+            },
         }
     }
     /// The set whose turn the job needs, computed from what it was called with: the units in name
@@ -845,6 +932,13 @@ impl Job {
         }
         if let Job::StoreChange(j) = self {
             return TurnSet::Namespace(j.namespace.clone());
+        }
+        if let Job::Data(j) = self {
+            return if j.op.writes() {
+                TurnSet::Door(j.namespace.clone())
+            } else {
+                TurnSet::none()
+            };
         }
         let mut set: Vec<Unit> = match self {
             Job::Transfer(j) => {
@@ -921,6 +1015,7 @@ impl Job {
             Job::StorePut(_) | Job::StoreSet(_) => &[],
             Job::StoreDelete(_) | Job::StoreDeclare(_) | Job::StoreChange(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
+            Job::Data(_) => &[],
             Job::Transfer(j) => &j.source,
         };
         Unit::new(bytes).ok()
@@ -981,6 +1076,7 @@ impl Job {
             Job::SweepPlan(j) => sweep::decide_sweep_plan(j, data),
             Job::SweepCall(j) => sweep::decide_sweep_call(j),
             Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
+            Job::Data(j) => crate::data::decide_data(j, data),
         }
     }
     /// The answer after the landing: `None` when the batch did not land whole, or the plan is
@@ -1042,6 +1138,7 @@ impl Job {
             Job::SweepPlan(j) => sweep::answer_sweep_plan(j, data, plan, landing),
             Job::SweepCall(j) => sweep::answer_sweep_call(j, plan, landing),
             Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),
+            Job::Data(j) => crate::data::answer_data(j, data, plan, landing),
         }
     }
 }

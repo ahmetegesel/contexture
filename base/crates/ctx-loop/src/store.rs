@@ -346,6 +346,38 @@ impl Store {
         self.call(b"store.put", &[key], value).map(|_| ())
     }
 
+    /// The conditional write as its own call: the op, the key, the fingerprint or `absent` word,
+    /// and the value a put carries.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the condition.
+    pub fn cond(&self, op: &[u8], key: &[u8], expect: &[u8], value: &[u8]) -> Result<(), Fail> {
+        self.call(b"store.cond", &[op, key, expect], value)
+            .map(|_| ())
+    }
+
+    /// A module's own data read, in the store contract's own words: the whole call, the driver's
+    /// answer byte for byte.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the call.
+    pub fn data(&self, call: &ctx_core::contract::DataCall) -> Result<Vec<u8>, Fail> {
+        use ctx_core::contract::DataCall;
+        match call {
+            DataCall::Get { keys } => {
+                let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_bytes()).collect();
+                self.call(b"store.get", &refs, b"")
+            }
+            DataCall::List { prefix } => self.call(b"store.list", &[prefix.as_bytes()], b""),
+            DataCall::Scan => self.call(b"store.scan", &[], b""),
+            DataCall::Search { mode, limit, query } => {
+                self.search_with(mode, limit.as_deref().unwrap_or(b"0"), query)
+            }
+        }
+    }
+
     /// The exact search over the namespace, every matching row: the mode and limit in argv,
     /// the query on stdin in the payload escape.
     ///

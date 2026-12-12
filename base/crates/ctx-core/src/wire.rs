@@ -554,6 +554,8 @@ impl Answer {
                     b"}",
                 ])
             }
+            // the doorway's answers are not the record's data protocol: the app prints them
+            Answer::Data(_) => Vec::new(),
         }
     }
 }

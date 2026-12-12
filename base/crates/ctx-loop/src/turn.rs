@@ -238,6 +238,12 @@ impl Turns {
                     _library: None,
                 })
             }
+            // the door's own namespace: the land guard holds its writes inside the handle's
+            // namespace and no lock is taken above the driver, whose own call is the turn
+            TurnSet::Door(_) => Ok(Turns {
+                held: Vec::new(),
+                _library: None,
+            }),
             TurnSet::Namespace(namespace) => {
                 if namespace.as_slice() != store.ns.as_slice() {
                     return Err(Fail {

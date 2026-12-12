@@ -6,6 +6,7 @@
 //! document model and the record's text live in the pure core crate and are re-used here.
 
 pub use ctx_core::audit;
+pub mod data_door;
 mod door;
 pub mod engine;
 pub mod entries_door;

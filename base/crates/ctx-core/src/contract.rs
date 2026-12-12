@@ -105,6 +105,10 @@ pub enum TurnSet {
     /// The one namespace the job's storage answers for: its library lock is the set's filling,
     /// and a plan cannot widen it, every key lying in the handle's own namespace.
     Namespace(Bytes),
+    /// The door's own namespace: guarded as the library set is, its writes held inside the handle's
+    /// namespace, and no lock taken above the driver, whose own call is the only turn the doorway
+    /// ever took.
+    Door(Bytes),
 }
 
 impl TurnSet {
@@ -245,6 +249,9 @@ impl Fingerprint {
 /// the grown data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lacked {
+    /// A module's own data read, in the store contract's words: the whole call the doorway hands
+    /// the resolver, answered with the driver's own bytes.
+    Data { call: DataCall },
     /// Get these keys as one group, in this order: one call, answered whole.
     Group { keys: Vec<Key> },
     /// List this prefix: the keys the namespace holds under it, in the store's key order.
@@ -303,6 +310,62 @@ pub enum Lacked {
     Health { namespace: Bytes },
     /// The storage resolver's leftovers probe of one namespace.
     Leftovers { namespace: Bytes },
+}
+
+/// A module's own data read, in the store contract's words: the whole call the doorway hands the
+/// resolver, the answer the driver returned.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DataCall {
+    /// One raw get of these keys in this order: one key's bytes, or the batched items answer.
+    Get { keys: Vec<Key> },
+    /// One listing of this prefix.
+    List { prefix: Key },
+    /// One scan of the namespace.
+    Scan,
+    /// One exact search: the mode, the limit, and the query.
+    Search {
+        mode: Bytes,
+        limit: Option<Bytes>,
+        query: Bytes,
+    },
+}
+
+/// A data read's answer: the driver's whole answer, or its exit code and line as values.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DataReadAnswer {
+    Bytes(Bytes),
+    Failed(ReadFailed),
+}
+
+/// A data operation's answer as data, its text and exit code the app's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DataAnswer {
+    /// The driver's whole answer bytes: a get, list, scan, or search as the driver returned it.
+    Bytes(Bytes),
+    /// One key's fingerprint read: every key in the asked order, its raw value or its absence.
+    Fingerprints(Vec<DataEntry>),
+    /// A write the plan landed: the namespace, the key a put or delete acted on, or the batch's
+    /// action count.
+    Written {
+        namespace: Bytes,
+        key: Option<Key>,
+        actions: Option<u64>,
+    },
+    /// The doorway's root answer: the declared root while the built in layout serves it, else
+    /// empty.
+    Root { namespace: Bytes, root: Bytes },
+    /// The declaration's field lines.
+    Fields {
+        namespace: Bytes,
+        fields: Vec<Bytes>,
+    },
+}
+
+/// One key a fingerprint read answered: the key, and its raw value when the store holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataEntry {
+    pub key: Key,
+    pub value: Option<Bytes>,
 }
 
 /// One step of a rhythm as its owner reads it: the step's number, its gate, and the outcome the
@@ -449,6 +512,11 @@ pub enum SearchAnswer {
 /// One fetched round's answer to one ask, one variant for each lack.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
+    /// A module's own data read: the whole call, and the driver's answer to it.
+    Data {
+        call: DataCall,
+        answer: DataReadAnswer,
+    },
     /// The group's keys in the asked order; absence is recorded, a failed call is the group's.
     Group { keys: Vec<Key>, answer: GroupAnswer },
     /// The prefix's keys, or its listing's failure.
@@ -568,6 +636,23 @@ impl Data {
     }
     pub fn asks(&self) -> &[Ask] {
         &self.asks
+    }
+    /// The latest answer to exactly this data call, when it was asked: the whole ask, its failure
+    /// included, so a failed read is never read as an absent key.
+    pub fn data(&self, call: &DataCall) -> Option<&DataReadAnswer> {
+        let mut found = None;
+        for ask in &self.asks {
+            if let Ask::Data {
+                call: asked,
+                answer,
+            } = ask
+            {
+                if asked == call {
+                    found = Some(answer);
+                }
+            }
+        }
+        found
     }
     /// The latest answer to exactly this group, when that group was asked: the whole ask, its
     /// failure included, so a failed group is never read as an absent key. A decision that reads a
@@ -877,6 +962,9 @@ pub enum Function {
     StorePut,
     StoreSet,
     StoreDelete,
+    StoreBatch,
+    StoreScan,
+    StoreCond,
     UnitSweep,
 }
 
@@ -932,6 +1020,9 @@ impl Function {
             Function::StorePut => b"store.put",
             Function::StoreSet => b"store.set",
             Function::StoreDelete => b"store.delete",
+            Function::StoreBatch => b"store.batch",
+            Function::StoreScan => b"store.scan",
+            Function::StoreCond => b"store.cond",
             Function::UnitSweep => b"unit.sweep",
         }
     }
@@ -967,7 +1058,10 @@ pub const ERR_CAPABILITY_UNSUPPORTED: Code = Code::new(b"ERR_CAPABILITY_UNSUPPOR
 pub enum ReadCall {
     Get,
     List,
+    Scan,
+    Search,
     Batch,
+    Cond,
     Health,
     Leftovers,
     Sweep,
@@ -1431,11 +1525,34 @@ pub enum Write {
     Cond {
         key: Key,
         expect: Fingerprint,
+        op: CondOp,
         value: Bytes,
     },
     Promote {
         prefix: Key,
     },
+    /// The store contract's batch action wire as the caller handed it: the module's one batch, its
+    /// actions the driver's own grammar reads, landed whole or not at all. The doorway alone
+    /// carries it; the driver stays the wire's one parser.
+    Batch {
+        wire: Bytes,
+    },
+}
+
+/// The single conditional write's op: a put carrying the value, or a delete carrying none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CondOp {
+    Put,
+    Delete,
+}
+
+impl CondOp {
+    pub fn as_bytes(&self) -> &'static [u8] {
+        match self {
+            CondOp::Put => b"put",
+            CondOp::Delete => b"delete",
+        }
+    }
 }
 
 /// The upkeep call a verb has, none among the eight task verbs.
@@ -2144,4 +2261,7 @@ pub enum Answer {
         unit: Unit,
         tasks: Vec<Task>,
     },
+    /// A module's own data operation: the doorway's whole answer as data, its text and exit code
+    /// the app's.
+    Data(DataAnswer),
 }

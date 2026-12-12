@@ -40,7 +40,9 @@ pub fn encode(writes: &[&Write]) -> Result<Vec<u8>, Unsupported> {
                 batch.extend_from_slice(b"action=delete\n");
                 batch.extend_from_slice(&q_join(&[b"key=", &escape(key.as_bytes()), b"\n"]));
             }
-            Write::Cond { .. } | Write::Promote { .. } => return Err(Unsupported::Write),
+            Write::Cond { .. } | Write::Promote { .. } | Write::Batch { .. } => {
+                return Err(Unsupported::Write)
+            }
         }
     }
     Ok(batch)
@@ -71,6 +73,14 @@ fn guard(plan: &Plan, set: &TurnSet, store: &Store, function: Function) -> Optio
                 let key = match w {
                     Write::Put { key, .. } | Write::Delete { key } | Write::Cond { key, .. } => key,
                     Write::Promote { prefix } => prefix,
+                    // the wire's keys are the driver's to read; no unit set can guard them
+                    Write::Batch { .. } => {
+                        return Some(Refusal::new(
+                            function,
+                            ERR_CAPABILITY_UNSUPPORTED,
+                            RefusalKind::OutOfTurn { key: Vec::new() },
+                        ))
+                    }
                 };
                 let unit = key.first_segment();
                 if !units.iter().any(|u| u.as_bytes() == unit) {
@@ -85,7 +95,7 @@ fn guard(plan: &Plan, set: &TurnSet, store: &Store, function: Function) -> Optio
             }
             None
         }
-        TurnSet::Namespace(namespace) => {
+        TurnSet::Namespace(namespace) | TurnSet::Door(namespace) => {
             if namespace.as_slice() == store.ns.as_slice() {
                 return None;
             }
@@ -117,11 +127,25 @@ pub fn land(
         return Err(Stopped::OutOfTurn(Box::new(refusal)));
     }
     let writes: Vec<&Write> = plan.writes.iter().collect();
-    let batch = encode(&writes).map_err(Stopped::Unsupported)?;
-    if batch.is_empty() {
-        return Ok(Landed::All);
-    }
-    match store.batch(&batch) {
+    // the doorway's two whole-call writes: the driver's own batch wire, and one conditional write
+    // as the single call the doorway promises, each landed as itself and nothing else beside it
+    let result = match writes.as_slice() {
+        [Write::Batch { wire }] => store.batch(wire),
+        [Write::Cond {
+            key,
+            expect,
+            op,
+            value,
+        }] => store.cond(op.as_bytes(), key.as_bytes(), expect.as_bytes(), value),
+        _ => {
+            let batch = encode(&writes).map_err(Stopped::Unsupported)?;
+            if batch.is_empty() {
+                return Ok(Landed::All);
+            }
+            store.batch(&batch)
+        }
+    };
+    match result {
         Ok(()) => Ok(Landed::All),
         Err(fail) => Ok(Landed::NotAtAll {
             refusal: refusal(function, &fail),

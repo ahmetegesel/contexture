@@ -4,7 +4,9 @@
 //! an address and the version-control state are the questions their owners answer. The loop knows
 //! no module's layout: it reads keys, never a state or a part, and no fallback here names one.
 
-use ctx_core::contract::{Ask, GroupAnswer, Key, Lacked, ListAnswer, ReadFailed, SearchAnswer};
+use ctx_core::contract::{
+    Ask, DataReadAnswer, GroupAnswer, Key, Lacked, ListAnswer, ReadFailed, SearchAnswer,
+};
 
 use crate::run::Unsupported;
 use crate::store::{Fail, Store};
@@ -17,6 +19,13 @@ use crate::store::{Fail, Store};
 /// Returns [`Unsupported`] for a lack this build does not answer yet.
 pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupported> {
     match lack {
+        Lacked::Data { call } => Ok(Ask::Data {
+            call: call.clone(),
+            answer: match store.data(call) {
+                Ok(bytes) => DataReadAnswer::Bytes(bytes),
+                Err(f) => DataReadAnswer::Failed(failed(f.rc, &f.stderr)),
+            },
+        }),
         Lacked::Group { keys } => Ok(answer_group(keys, |refs| store.get_many(refs))),
         Lacked::Prefix { prefix } => Ok(answer_prefix(prefix, |p| store.list(p))),
         Lacked::PrefixChecked { prefix } => {

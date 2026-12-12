@@ -8,6 +8,7 @@ pub mod audit;
 pub mod board;
 pub mod bootstrap;
 pub mod contract;
+pub mod data;
 pub mod diagnose;
 pub mod entries;
 pub mod entry_text;

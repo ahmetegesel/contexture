@@ -30,17 +30,6 @@ pub fn write(
     c.store(b"store.cond", &[op, key, expect], value)
 }
 
-/// The same condition with this program's own stdin as the value, so a put flows through the
-/// doorway without being held. The stdin form of [`write`].
-///
-/// # Errors
-///
-/// The driver's refusal line and exit code: a stale fingerprint, an absent key, a stored key the
-/// driver cannot read, or a driver that serves no condition.
-pub fn write_stdin(c: &Call, op: &[u8], key: &[u8], expect: &[u8]) -> Result<Vec<u8>, Fail> {
-    c.store_stdin(b"store.cond", &[op, key, expect])
-}
-
 /// The condition lines' shape refusal, worded as the built in driver's batch line.
 fn batch_fail(n: usize, op: &[u8], key: &[u8], text: &[u8]) -> Fail {
     let op: &[u8] = if op.is_empty() { b"?" } else { op };

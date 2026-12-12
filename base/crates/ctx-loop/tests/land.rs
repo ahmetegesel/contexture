@@ -48,17 +48,92 @@ fn a_key_is_escaped_and_a_delete_carries_no_value() {
 }
 
 #[test]
-fn a_conditional_write_or_a_promotion_is_not_this_builds() {
-    let c = Write::Cond {
-        key: Key::new(b"u/backlog".to_vec()),
-        expect: ctx_core::contract::Fingerprint::new(b"print".to_vec()),
-        value: b"a".to_vec(),
-    };
-    assert!(matches!(encode(&[&c]), Err(Unsupported::Write)));
+fn a_promotion_or_a_mixed_plan_is_not_this_builds() {
     let p = Write::Promote {
         prefix: Key::new(b"u/".to_vec()),
     };
     assert!(matches!(encode(&[&p]), Err(Unsupported::Write)));
+    let c = cond_put(b"u/backlog", b"print", b"a");
+    let put = put(b"u/journal", b"b");
+    assert!(matches!(encode(&[&c, &put]), Err(Unsupported::Write)));
+}
+
+/// One conditional put as the doorway's write plans it.
+fn cond_put(key: &[u8], expect: &[u8], value: &[u8]) -> Write {
+    Write::Cond {
+        key: Key::new(key.to_vec()),
+        expect: ctx_core::contract::Fingerprint::new(expect.to_vec()),
+        op: ctx_core::contract::CondOp::Put,
+        value: value.to_vec(),
+    }
+}
+
+/// A resolver that records the doorway's two whole-call writes: the conditional write's op, key,
+/// and expectation beside its value, and the batch wire whole.
+const DOOR_RESOLVER: &[u8] = b"#!/bin/sh\nif [ \"$1\" = store.cond ]; then\n  printf '%s %s %s\\n' \"$3\" \"$4\" \"$5\" > \"$CTX_ROOT/cond\"\n  cat > \"$CTX_ROOT/cond-value\"\n  exit 0\nfi\nif [ \"$1\" = store.batch ]; then\n  cat > \"$CTX_ROOT/batch\"\n  exit 0\nfi\nexit 1\n";
+
+#[test]
+fn a_conditional_write_lands_as_the_doors_one_call() {
+    let root = drawer_with("cond", DOOR_RESOLVER);
+    let landed = land(
+        &Store::open(&root, b"notes"),
+        &Plan::write(vec![cond_put(b"n1", b"print", b"a\n")]),
+        Function::StoreCond,
+        &TurnSet::Door(b"notes".to_vec()),
+    )
+    .expect("the condition lands");
+    assert_eq!(landed, Landed::All);
+    assert_eq!(
+        std::fs::read_to_string(path_of(&q(&[&root, b"/cond"]))).expect("the call"),
+        "put n1 print\n"
+    );
+    assert_eq!(
+        std::fs::read(path_of(&q(&[&root, b"/cond-value"]))).expect("the value"),
+        b"a\n"
+    );
+    remove_tree(&root);
+}
+
+#[test]
+fn a_batch_wire_lands_as_the_doors_one_batch() {
+    let root = drawer_with("wire", DOOR_RESOLVER);
+    let wire = b"action=put\nkey=b1\nif-match=absent\nvalue_b64=YQo=\n".to_vec();
+    let landed = land(
+        &Store::open(&root, b"notes"),
+        &Plan::write(vec![Write::Batch { wire: wire.clone() }]),
+        Function::StoreBatch,
+        &TurnSet::Door(b"notes".to_vec()),
+    )
+    .expect("the wire lands");
+    assert_eq!(landed, Landed::All);
+    assert_eq!(
+        std::fs::read(path_of(&q(&[&root, b"/batch"]))).expect("the wire"),
+        wire
+    );
+    remove_tree(&root);
+}
+
+#[test]
+fn the_doors_guard_holds_its_writes_inside_the_one_namespace() {
+    let root = drawer_with("door-outside", DOOR_RESOLVER);
+    let stopped = land(
+        &Store::open(&root, b"notes"),
+        &Plan::write(vec![put(b"n1", b"a")]),
+        Function::StoreBatch,
+        &TurnSet::Door(b"other".to_vec()),
+    )
+    .expect_err("the guard refuses the plan");
+    match stopped {
+        Stopped::OutOfTurn(refusal) => assert_eq!(
+            refusal.kind,
+            RefusalKind::OutOfNamespace {
+                namespace: b"notes".to_vec(),
+            }
+        ),
+        Stopped::Unsupported(_) => panic!("expected the namespace guard's refusal"),
+    }
+    assert!(!ctx_storage::sys::is_file(&q(&[&root, b"/batch"])));
+    remove_tree(&root);
 }
 
 /// A resolver that records each batch it receives by its ordinal and its bytes, and refuses every

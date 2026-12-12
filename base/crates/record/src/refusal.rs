@@ -81,6 +81,10 @@ pub fn function_label(function: Function) -> Vec<u8> {
 /// the command line, where the task verbs' words stand for an address refusal, and the function's
 /// name for every other kind.
 pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
+    // the door's form is the function's contract name, two words only at the command line
+    if form == Form::Door {
+        return r.function.name().to_vec();
+    }
     match r.function {
         Function::StoreCheck
         | Function::StoreGet
@@ -432,7 +436,7 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             gate,
         ]),
         RefusalKind::ReadFailed { call, line, .. } => storage_body(*call, line),
-        RefusalKind::LandingFailed { line } => storage_body(ReadCall::Batch, line),
+        RefusalKind::LandingFailed { line } => landing_body(r.function, line),
         RefusalKind::OutOfTurn { key } => q_join(&[
             b"the plan writes '",
             key,
@@ -978,7 +982,7 @@ pub fn exit_class(r: &Refusal) -> i32 {
         RefusalKind::ReadFailed { code, .. } => *code,
         RefusalKind::SweepFailed { code, .. } => *code,
         RefusalKind::LandingFailed { line } => {
-            let body = storage_body(ReadCall::Batch, line);
+            let body = landing_body(r.function, line);
             trailing_code(&body).map_or_else(|| class(r.code.as_bytes()), class)
         }
         _ => class(r.code.as_bytes()),
@@ -1000,6 +1004,15 @@ fn class(code: &[u8]) -> i32 {
 /// Today's store_fail body: the store call's own message, the driver resolver's line, or the
 /// fixed fallback for the call. An upkeep's failure is today's store check frame: the call's
 /// first line past its first `: error: `, or that line whole.
+/// The word a landing's storage line carries: the conditional write's own call, or the module's one
+/// batch every other landing makes.
+fn landing_body(function: Function, stderr: &[u8]) -> Vec<u8> {
+    match function {
+        Function::StoreCond => storage_body(ReadCall::Cond, stderr),
+        _ => storage_body(ReadCall::Batch, stderr),
+    }
+}
+
 fn storage_body(call: ReadCall, stderr: &[u8]) -> Vec<u8> {
     let (word, fallback): (&[u8], &[u8]) = match call {
         // the store read verbs re-framed the storage's own line as today's helper did: the first
@@ -1026,9 +1039,21 @@ fn storage_body(call: ReadCall, stderr: &[u8]) -> Vec<u8> {
             b"store.list",
             b"the storage layer list failed (ERR_STORAGE_READ)",
         ),
+        ReadCall::Scan => (
+            b"store.scan",
+            b"the storage layer read failed (ERR_STORAGE_READ)",
+        ),
+        ReadCall::Search => (
+            b"store.search",
+            b"the storage layer read failed (ERR_STORAGE_READ)",
+        ),
         ReadCall::Batch => (
             b"store.batch",
             b"the storage layer batch failed (ERR_STORAGE_WRITE)",
+        ),
+        ReadCall::Cond => (
+            b"store.cond",
+            b"the storage layer write failed (ERR_STORAGE_WRITE)",
         ),
     };
     let prefix = q_join(&[word, b": error: "]);

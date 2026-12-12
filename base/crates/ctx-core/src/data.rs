@@ -1,0 +1,205 @@
+//! The private data doorway's plain operations decided from the data handed in: the keys and
+//! forms the app parsed, the namespace the caller's declaration named, and the driver's answers the
+//! shared loop fetched. The doorway's operations are the store contract's own calls, so the core
+//! asks them whole and answers the driver's bytes as data; the app keeps the flags, the JSON
+//! lines, and every exit code. Nothing here reads a file, the clock, the environment, or a stream,
+//! and nothing starts a program.
+
+use crate::contract::{
+    Answer, Bytes, CondOp, Data, DataAnswer, DataCall, DataEntry, DataReadAnswer, Decision,
+    Function, Key, Lacked, Landing, Plan, ReadCall, ReadFailed, Refusal, Write,
+};
+use crate::job::{DataJob, DataOp, GetForm};
+
+/// The marker a stored key's absence line carries, as the storage core words it.
+const ABSENT: &[u8] = b"(ERR_ENTITY_NOT_FOUND)";
+
+/// Whether a failed single-key read is today's absence: exit code 1 and the storage's own marker.
+fn absent(failed: &ReadFailed) -> bool {
+    failed.code == 1 && failed.line.windows(ABSENT.len()).any(|w| w == ABSENT)
+}
+
+/// One read's answer, when the loop fetched it: the bytes, or the storage's refusal.
+fn read(data: &Data, call: &DataCall) -> Option<DataReadAnswer> {
+    data.data(call).cloned()
+}
+
+/// The function a read's refusal names: the storage call's own name.
+fn read_function(call: &DataCall) -> Function {
+    match call {
+        DataCall::Get { .. } => Function::StoreGet,
+        DataCall::List { .. } => Function::StoreList,
+        DataCall::Scan => Function::StoreScan,
+        DataCall::Search { .. } => Function::StoreSearch,
+    }
+}
+
+fn read_call(call: &DataCall) -> ReadCall {
+    match call {
+        DataCall::Get { .. } => ReadCall::Get,
+        DataCall::List { .. } => ReadCall::List,
+        DataCall::Scan => ReadCall::Scan,
+        DataCall::Search { .. } => ReadCall::Search,
+    }
+}
+
+/// One read decided: the whole call, its driver answer as data, or its failure as a refusal.
+fn decide_read(call: DataCall, data: &Data) -> Decision {
+    match read(data, &call) {
+        None => Decision::Lacked(Lacked::Data { call }),
+        Some(DataReadAnswer::Bytes(_)) => Decision::Planned(Plan::read()),
+        Some(DataReadAnswer::Failed(failed)) => Decision::refused(Refusal::unreadable(
+            read_function(&call),
+            read_call(&call),
+            failed,
+        )),
+    }
+}
+
+/// The bytes a fetched read answered, when its answer is data and not a refusal.
+fn answered_bytes(data: &Data, call: &DataCall) -> Option<Bytes> {
+    match read(data, call) {
+        Some(DataReadAnswer::Bytes(bytes)) => Some(bytes),
+        _ => None,
+    }
+}
+
+fn fingerprint_get(key: &Key) -> DataCall {
+    DataCall::Get {
+        keys: vec![key.clone()],
+    }
+}
+
+fn listed(prefix: &Key) -> DataCall {
+    DataCall::List {
+        prefix: prefix.clone(),
+    }
+}
+
+fn searched(text: &[u8]) -> DataCall {
+    DataCall::Search {
+        mode: b"exact".to_vec(),
+        limit: Some(b"0".to_vec()),
+        query: text.to_vec(),
+    }
+}
+
+/// The operation's decision: a read's lack or plan, a write's plan, or the doorway's pure answers.
+pub fn decide_data(job: &DataJob, data: &Data) -> Decision {
+    match &job.op {
+        DataOp::Get { form, keys } => match form {
+            GetForm::Bytes | GetForm::Raw => {
+                decide_read(DataCall::Get { keys: keys.clone() }, data)
+            }
+            GetForm::Fingerprints => {
+                for key in keys {
+                    let call = fingerprint_get(key);
+                    match read(data, &call) {
+                        None => return Decision::Lacked(Lacked::Data { call }),
+                        Some(DataReadAnswer::Bytes(_)) => {}
+                        Some(DataReadAnswer::Failed(failed)) => {
+                            if absent(&failed) {
+                                continue;
+                            }
+                            return Decision::refused(Refusal::unreadable(
+                                Function::StoreGet,
+                                ReadCall::Get,
+                                failed,
+                            ));
+                        }
+                    }
+                }
+                Decision::Planned(Plan::read())
+            }
+        },
+        DataOp::List { prefix } => decide_read(listed(prefix), data),
+        DataOp::Scan => decide_read(DataCall::Scan, data),
+        DataOp::Search { text } => decide_read(searched(text), data),
+        DataOp::Root { .. } | DataOp::Fields { .. } => Decision::Planned(Plan::read()),
+        DataOp::Put { key, expect, value } => Decision::Planned(Plan::write(vec![match expect {
+            None => Write::Put {
+                key: key.clone(),
+                value: value.clone(),
+            },
+            Some(expect) => Write::Cond {
+                key: key.clone(),
+                expect: expect.clone(),
+                op: CondOp::Put,
+                value: value.clone(),
+            },
+        }])),
+        DataOp::Delete { key, expect } => Decision::Planned(Plan::write(vec![match expect {
+            None => Write::Delete { key: key.clone() },
+            Some(expect) => Write::Cond {
+                key: key.clone(),
+                expect: expect.clone(),
+                op: CondOp::Delete,
+                value: Vec::new(),
+            },
+        }])),
+        DataOp::Batch { wire } => {
+            Decision::Planned(Plan::write(vec![Write::Batch { wire: wire.clone() }]))
+        }
+    }
+}
+
+/// The fingerprints a fetched read answered, in the asked order, absence recorded.
+fn fingerprints(data: &Data, keys: &[Key]) -> Vec<DataEntry> {
+    let mut entries = Vec::with_capacity(keys.len());
+    for key in keys {
+        let value = match read(data, &fingerprint_get(key)) {
+            Some(DataReadAnswer::Bytes(bytes)) => Some(bytes),
+            _ => None,
+        };
+        entries.push(DataEntry {
+            key: key.clone(),
+            value,
+        });
+    }
+    entries
+}
+
+/// The batch wire's action count: one per `action=` line, the number the driver answers.
+fn actions(wire: &[u8]) -> u64 {
+    wire.split(|&c| c == b'\n')
+        .filter(|l| l.starts_with(b"action="))
+        .count() as u64
+}
+
+/// The operation's answer after the landing.
+pub fn answer_data(job: &DataJob, data: &Data, _plan: &Plan, landing: &Landing) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let namespace = job.namespace.clone();
+    let answer = match &job.op {
+        DataOp::Get { form, keys } => match form {
+            GetForm::Bytes | GetForm::Raw => {
+                DataAnswer::Bytes(answered_bytes(data, &DataCall::Get { keys: keys.clone() })?)
+            }
+            GetForm::Fingerprints => DataAnswer::Fingerprints(fingerprints(data, keys)),
+        },
+        DataOp::List { prefix } => DataAnswer::Bytes(answered_bytes(data, &listed(prefix))?),
+        DataOp::Scan => DataAnswer::Bytes(answered_bytes(data, &DataCall::Scan)?),
+        DataOp::Search { text } => DataAnswer::Bytes(answered_bytes(data, &searched(text))?),
+        DataOp::Root { root, builtin } => DataAnswer::Root {
+            namespace,
+            root: if *builtin { root.clone() } else { Vec::new() },
+        },
+        DataOp::Fields { fields } => DataAnswer::Fields {
+            namespace,
+            fields: fields.clone(),
+        },
+        DataOp::Put { key, .. } | DataOp::Delete { key, .. } => DataAnswer::Written {
+            namespace,
+            key: Some(key.clone()),
+            actions: None,
+        },
+        DataOp::Batch { wire } => DataAnswer::Written {
+            namespace,
+            key: None,
+            actions: Some(actions(wire)),
+        },
+    };
+    Some(Answer::Data(answer))
+}

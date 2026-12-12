@@ -104,18 +104,18 @@ describe.concurrent('ctx _data: the private doorway', () => {
     const sb = stage('posix', 'data-gates');
     notes(sb);
     const help = await data(sb, ['put', 'h1'], { input: 'x\n', env: { CTX_HELP: '1' } });
-    expect([help.code, help.stderr]).toEqual([1, 'driver-resolver: ERROR: store.put refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)\n']);
+    expect([help.code, help.stderr]).toEqual([1, 'driver-resolver: ERROR: store.batch refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)\n']);
     const marker = lockPath(sb, moveMarker());
     put(join(marker, 'pid'), `${process.pid}\n`);
     put(join(marker, 'target'), 'posix\n');
     put(join(marker, 'source'), 'fixture\n');
     const frozen = await data(sb, ['put', 'f1'], { input: 'x\n' });
-    expect([frozen.code, frozen.stderr]).toEqual([2, 'store.put: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n']);
+    expect([frozen.code, frozen.stderr]).toEqual([2, 'store.batch: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n']);
     expect((await data(sb, ['list'])).code).toBe(0);
     expect(readdirSync(marker)).toEqual(expect.arrayContaining(['pid', 'target', 'source']));
     rmSync(marker, { recursive: true, force: true });
-    expect((await data(sb, ['put', 'bad key'], { input: 'x\n' })).stderr).toBe("store.put: error: malformed key 'bad key' (ERR_INVALID_ARGUMENT)\n");
-    expect((await data(sb, ['put', 'a/b'], { input: 'x\n' })).stderr).toBe("store.put: error: key 'a/b' does not match the namespace pattern '<id>' (ERR_INVALID_ARGUMENT)\n");
+    expect((await data(sb, ['put', 'bad key'], { input: 'x\n' })).stderr).toBe("store.batch: error: action 1 (put 'bad key'): malformed key 'bad key' (ERR_INVALID_ARGUMENT)\n");
+    expect((await data(sb, ['put', 'a/b'], { input: 'x\n' })).stderr).toBe("store.batch: error: action 1 (put 'a/b'): key 'a/b' does not match the namespace pattern '<id>' (ERR_INVALID_ARGUMENT)\n");
   });
 });
 describe.concurrent('ctx _data: the conditions', () => {
