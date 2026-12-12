@@ -218,13 +218,21 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
         };
     }
     if fingerprint {
-        return done(
-            c,
-            DataOp::Get {
-                form: GetForm::Fingerprints,
-                keys,
-            },
-        );
+        // one single-key job per key in the caller's order, each answer printed as it comes, so a
+        // mid-list storage failure keeps the earlier keys' lines and returns its own code
+        for key in keys {
+            let rc = done(
+                c,
+                DataOp::Get {
+                    form: GetForm::Fingerprints,
+                    keys: vec![key],
+                },
+            );
+            if rc != 0 {
+                return rc;
+            }
+        }
+        return 0;
     }
     done(
         c,

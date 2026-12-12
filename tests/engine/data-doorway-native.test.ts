@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { lockPath, moveMarker } from '../support/drawer';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { addModule, installPkg, newPkg, uninstall, writeManifest } from '../support/packages';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
@@ -31,6 +32,9 @@ function data(sb: string, args: readonly string[], { input = '', env = {}, timeo
 }
 
 const sha = (v: string | Buffer): string => createHash('sha256').update(v).digest('hex');
+// the fault case writes a POSIX sh resolver beside the driver path, so Windows skips it and the
+// cross-platform cases above keep vitest's declarations
+const posixIt = caseSkip(CASE_SKIP_REASONS.modes).it;
 describe.concurrent('ctx _data: the private doorway', () => {
   it('answers before discovery, outside help and the laws, and refuses a caller ctx did not start', async () => {
     const sb = stage('posix', 'data-surface');
@@ -80,6 +84,30 @@ describe.concurrent('ctx _data: the private doorway', () => {
     const both = await data(sb, ['get', 'n1', '--raw', '--fingerprint']);
     expect(both.code).toBe(1);
     expect(both.stderr).toContain('get: choose --fingerprint or --raw, not both');
+  });
+
+  posixIt('keeps the fingerprint lines read before a failing key, then the storage\'s failure and its code', async () => {
+    const sb = stage('posix', 'data-fingerprint-fault');
+    notes(sb);
+    expect((await data(sb, ['put', 'r1'], { input: 'one\n' })).code).toBe(0);
+    expect((await data(sb, ['put', 'r2'], { input: 'two\n' })).code).toBe(0);
+    const real = join(sb, '.contexture/storage/scripts/driver-resolver');
+    const wrapper = join(sb, 'fail-resolver');
+    writeFileSync(wrapper, [
+      '#!/bin/sh',
+      'if [ "$1" = store.get ] && [ "$3" = r2 ]; then',
+      '  printf \'%s\\n\' \'store.get: error: stubbed store.get failure (ERR_STORAGE_READ)\' >&2',
+      '  exit 2',
+      'fi',
+      'exec "$REAL_RESOLVER" "$@"',
+      '',
+    ].join('\n'), { mode: 0o755 });
+    const fault = await data(sb, ['get', 'r1', 'r2', '--fingerprint'], { env: { CTX_STORE_RESOLVER: wrapper, REAL_RESOLVER: real } });
+    expect([fault.code, fault.stdout, fault.stderr]).toEqual([
+      2,
+      `{"key":"r1","fingerprint":"${sha('one\n')}","value":"one\\n"}\n`,
+      'store.get: error: stubbed store.get failure (ERR_STORAGE_READ)\n',
+    ]);
   });
 
   it('lists, scans, and searches the drawer through the storage layer\'s one line answers, and deletes a key', async () => {
