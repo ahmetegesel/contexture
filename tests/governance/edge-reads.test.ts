@@ -244,6 +244,7 @@ const DOORS: readonly (readonly [string, number])[] = [
   ['base/crates/record/src/sessions_door.rs', 14],
   ['base/crates/record/src/lanes_door.rs', 4],
   ['base/crates/record/src/transfer_door.rs', 1],
+  ['base/crates/record/src/search_door.rs', 1],
 ];
 
 const loopSources = (root: string): string[] => walk(join(root, LOOP)).filter((f) => f.endsWith('.rs'));

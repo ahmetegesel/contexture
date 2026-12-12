@@ -29,11 +29,10 @@ decide and answer functions (the task verbs, the journal's record and reads, the
 verbs, the unit's bootstrap, stamp, objective, refs, close, reopen, load, board, audit,
 refresh, list, get, search, refs-to, diagnose, the lane's create, record, report, and show,
 `unit.transfer`, `store check`'s leftovers probe and sweep, and `ctx unit migrate --sweep`'s plan
-and segment calls). The record crate
+and segment calls, and the unit module's own `search.query`). The record crate
 keeps the data program's doors (`door`, `tasks_door`, `entries_door`, `findings_door`,
-`transfer_door`, `sessions_door`, `lanes_door`), the exact
-search, the store doorway and the unit lock, the renderer of refusals, and the engine the
-search question alone answers from. The verbs' argument wire, their refusals, and their answer lines are the
+`transfer_door`, `sessions_door`, `lanes_door`, `search_door`), the store doorway, and the
+renderer of refusals. The verbs' argument wire, their refusals, and their answer lines are the
 engine crate's `unit_verbs`, one module per verb, with `wire`, `write_wire`, and `refs_wire`
 for what they share; the text views live in the engine crate's `views`.
 
@@ -79,9 +78,8 @@ The data program answers the record operations: session (`create`, `list`, `acti
 `refs_to`), task (`add`, `update`, `start`, `complete`, `reopen`, `drop`, `list`,
 `get`), entry (`record`, `get`, `list`, `closure`), finding (`add`, `update`,
 `supersede`, `drop`, `get`, `list`), transfer (`unit.transfer`), and lane (`create`, `record`,
-`write_report`, `get`), plus `search.query`. The record's families route through the pure
-core and the shared loop, `search.query` the one function still
-answered by the record engine; a door lands a caller-supplied address unchecked and tells no
+`write_report`, `get`), plus `search.query`. Every family routes through the pure
+core and the shared loop, `search.query` included; a door lands a caller-supplied address unchecked and tells no
 hook, as it answered before the loop; a lane create's raw recipe is stored byte for byte and its
 REFS block items are shape-checked, never asked of an owner. `capability` and `storage.health` stay the driver's, and so do the
 posix driver's `storage.leftovers`, which the `ctx unit list` nudge and `ctx store check

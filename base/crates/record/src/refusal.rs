@@ -289,6 +289,25 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::UnknownOption { argument } => {
             q_join(&[b"unknown option '", argument, b"'"])
         }
+        RefusalKind::SearchLimit { value } => q_join(&[
+            b"--limit takes a number, 0 for every result: '",
+            value,
+            b"'",
+        ]),
+        RefusalKind::SearchEntity { value } => q_join(&[
+            b"unknown entity type '",
+            value,
+            b"' (session, task, entry, finding, lane, lane_entry, all)",
+        ]),
+        RefusalKind::SearchModeMalformed { value } => {
+            q_join(&[b"malformed mode '", value, b"'"])
+        }
+        RefusalKind::SearchModeUnsupported { mode } => q_join(&[
+            b"mode '",
+            mode,
+            b"' is not supported; answerable modes: exact",
+        ]),
+        RefusalKind::SearchQueryEmpty => b"the search query is empty".to_vec(),
         RefusalKind::MalformedGroup { argument } => {
             q_join(&[b"malformed group in '", argument, b"'"])
         }
@@ -1013,6 +1032,11 @@ fn field_name(field: Field) -> &'static [u8] {
 /// driver's trailing code (else the storage write class) for a landing, and the code's class for
 /// every other kind.
 pub fn exit_class(r: &Refusal) -> i32 {
+    // the data program's own mode refusal kept today's exit 1 under the capability code, where
+    // every other capability refusal exits 2; kept as today's bytes
+    if matches!(r.kind, RefusalKind::SearchModeUnsupported { .. }) {
+        return 1;
+    }
     match &r.kind {
         RefusalKind::ReadFailed { code, .. } => *code,
         RefusalKind::SweepFailed { code, .. } => *code,
@@ -1930,6 +1954,57 @@ mod tests {
             assert_eq!(door_of(&x), want);
             assert_eq!(exit_class(&x), 1);
         }
+    }
+
+    #[test]
+    fn the_unit_searches_kinds_read_todays_lines_and_the_mode_keeps_exit_one() {
+        let cases = [
+            (
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::SearchLimit {
+                    value: b"x".to_vec(),
+                },
+                "search.query: error: --limit takes a number, 0 for every result: 'x' (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::SearchEntity {
+                    value: b"bogus".to_vec(),
+                },
+                "search.query: error: unknown entity type 'bogus' (session, task, entry, finding, lane, lane_entry, all) (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::SearchModeMalformed {
+                    value: b"Fuzzy".to_vec(),
+                },
+                "search.query: error: malformed mode 'Fuzzy' (ERR_INVALID_ARGUMENT)\n",
+            ),
+            (
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::SearchQueryEmpty,
+                "search.query: error: the search query is empty (ERR_INVALID_ARGUMENT)\n",
+            ),
+        ];
+        for (code, kind, want) in cases {
+            let x = r(Function::SearchQuery, code, kind);
+            assert_eq!(line_of(&x), want);
+            assert_eq!(door_of(&x), want);
+            assert_eq!(exit_class(&x), 1);
+        }
+        let mode = r(
+            Function::SearchQuery,
+            ERR_CAPABILITY_UNSUPPORTED,
+            RefusalKind::SearchModeUnsupported {
+                mode: b"Fuzzy".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&mode),
+            "search.query: error: mode 'Fuzzy' is not supported; answerable modes: exact (ERR_CAPABILITY_UNSUPPORTED)\n"
+        );
+        assert_eq!(door_of(&mode), line_of(&mode));
+        assert_eq!(exit_class(&mode), 1);
     }
 
     #[test]

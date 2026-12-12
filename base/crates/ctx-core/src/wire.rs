@@ -268,6 +268,7 @@ impl Answer {
             | Answer::Units { wire }
             | Answer::RefsTo { wire }
             | Answer::Transferred { wire } => wire.clone(),
+            Answer::OwnerQueried { wire } => wire.clone(),
             Answer::LaneGet { wire } => wire.clone(),
             Answer::LaneCreated { unit, lane } => q_join(&[
                 b"{\"unit\":",
@@ -559,6 +560,44 @@ impl Answer {
             Answer::Data(_) => Vec::new(),
         }
     }
+}
+
+/// The unit module's own search answer: `{unit, query, mode, total_matches, results}`, each
+/// result `{entity_type, entity_id, section, snippet, score}`, the shape `search.query` always
+/// answered.
+pub(crate) fn owner_query_wire(
+    unit: &[u8],
+    query: &[u8],
+    total: usize,
+    rows: &[(Bytes, Bytes, Bytes, Bytes)],
+) -> Bytes {
+    let mut o = q_join(&[
+        b"{\"unit\":",
+        &jstr(unit),
+        b",\"query\":",
+        &jstr(query),
+        b",\"mode\":\"exact\",\"total_matches\":",
+        total.to_string().as_bytes(),
+        b",\"results\":[",
+    ]);
+    for (i, (ty, id, sec, snip)) in rows.iter().enumerate() {
+        if i > 0 {
+            o.push(b',');
+        }
+        o.extend_from_slice(&q_join(&[
+            b"{\"entity_type\":",
+            &jstr(ty),
+            b",\"entity_id\":",
+            &jstr(id),
+            b",\"section\":",
+            &jstr(sec),
+            b",\"snippet\":",
+            &jstr(snip),
+            b",\"score\":0}",
+        ]));
+    }
+    o.extend_from_slice(b"]}");
+    o
 }
 
 /// The search's rows as search-rows.awk built them, merged in the units' order.

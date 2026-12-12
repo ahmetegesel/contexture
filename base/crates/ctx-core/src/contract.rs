@@ -989,6 +989,8 @@ pub enum Function {
     RhythmCurrent,
     RhythmShow,
     Search,
+    /// The unit module's own search over one unit: the data program's `search.query`.
+    SearchQuery,
     SessionRefsTo,
     Diagnose,
     Transfer,
@@ -1054,6 +1056,7 @@ impl Function {
             Function::RhythmCurrent => b"rhythm.current",
             Function::RhythmShow => b"rhythm.show",
             Function::Search => b"search",
+            Function::SearchQuery => b"search.query",
             Function::SessionRefsTo => b"session.refs_to",
             Function::Diagnose => b"diagnose",
             Function::Transfer => b"unit.transfer",
@@ -1342,6 +1345,17 @@ pub enum RefusalKind {
     /// `unknown option '<argument>'`: an entry list filter token outside its flags, or an anchor
     /// that is not `A<N>`.
     UnknownOption { argument: Bytes },
+    /// `--limit takes a number, 0 for every result: '<value>'`: the unit search's flag.
+    SearchLimit { value: Bytes },
+    /// `unknown entity type '<value>' (session, task, entry, finding, lane, lane_entry, all)`.
+    SearchEntity { value: Bytes },
+    /// `malformed mode '<value>'`: the unit search's mode name shape.
+    SearchModeMalformed { value: Bytes },
+    /// `mode '<mode>' is not supported; answerable modes: exact`: the unit search's own
+    /// capability refusal, which kept today's exit 1.
+    SearchModeUnsupported { mode: Bytes },
+    /// `the search query is empty`: the unit search's query check after its reads.
+    SearchQueryEmpty,
     /// `malformed group in '<argument>'`: a `--group=` value outside the token rule.
     MalformedGroup { argument: Bytes },
     /// `session.refs_to takes the target and an optional all`.
@@ -2096,6 +2110,10 @@ pub enum Answer {
     Searched {
         wire: Option<Bytes>,
         failure: Option<ReadFailed>,
+    },
+    /// The unit module's own search: the data protocol's bytes for `search.query`.
+    OwnerQueried {
+        wire: Bytes,
     },
     /// session.refs_to: the referrers' data protocol bytes.
     RefsTo {

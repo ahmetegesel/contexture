@@ -19,8 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Once;
 
-use ctx_record::engine::Engine;
-use ctx_record::store::{Fail, Store, Work};
+use ctx_record::store::{Fail, Store};
 use ctx_storage::sys::os_bytes;
 
 static ONCE: Once = Once::new();
@@ -435,24 +434,22 @@ pub fn call(
         };
         return read.map(|a| a.out);
     }
-    let mut e = Engine {
-        fn_name: fn_name.as_bytes().to_vec(),
-        unit: unit.as_bytes().to_vec(),
-        args,
-        payload: p,
-        store: Store::open(&bytes(root), b"unit"),
-        work: Work::new(&bytes(root)),
-        arts: HashMap::new(),
-        units: Vec::new(),
-        lanes: Vec::new(),
-        staged: Vec::new(),
-        notice: Vec::new(),
-        doc_size: doc.len(),
-        capture: false,
-        captured: Vec::new(),
-        doc: doc.to_vec(),
-    };
-    e.dispatch()
+    if fn_name == "search.query" {
+        return ctx_record::search_door::query_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
+    let msg = format!("unknown function '{fn_name}'");
+    Err(Fail::refuse(
+        fn_name.as_bytes(),
+        2,
+        b"ERR_CAPABILITY_UNSUPPORTED",
+        msg.as_bytes(),
+    ))
 }
 
 /// A call that must answer: its raw JSON, with the one newline the data script prints.

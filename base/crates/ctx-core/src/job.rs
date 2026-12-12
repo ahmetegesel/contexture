@@ -276,6 +276,19 @@ pub struct Search {
     pub fanout: bool,
 }
 
+/// The unit module's own search (`search.query`): the unit the data program names, the query,
+/// the entity filter, the effective mode, and the limit its flag parser read. One unit's
+/// artifacts are the loop's answer; the core reads no storage for itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnerQuery {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub query: Bytes,
+    pub entity: Bytes,
+    pub mode: Bytes,
+    pub limit: usize,
+}
+
 /// session.refs_to: the unit or full address, and the argument words after it as the caller
 /// handed them (`all` or none).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -826,6 +839,7 @@ pub enum Job {
     RhythmCurrent(RhythmCurrent),
     RhythmShow(RhythmShow),
     Search(Search),
+    OwnerQuery(OwnerQuery),
     RefsTo(RefsTo),
     Diagnose(Diagnose),
     Transfer(Transfer),
@@ -857,7 +871,7 @@ impl Job {
             Job::RhythmList(_) | Job::RhythmCurrent(_) | Job::RhythmShow(_) => Mode::Read,
             Job::Load(_) | Job::LoadRefs(_) => Mode::Read,
             Job::Board(_) | Job::Audit(_) | Job::Units(_) => Mode::Read,
-            Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
+            Job::Search(_) | Job::OwnerQuery(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
             Job::StoreCheck(j) => match j.form {
                 StoreCheckForm::Leftovers => Mode::Read,
                 StoreCheckForm::Sweep => Mode::Write,
@@ -944,6 +958,7 @@ impl Job {
             Job::RhythmCurrent(_) => Function::EntryList,
             Job::RhythmShow(_) => Function::RhythmShow,
             Job::Search(_) => Function::Search,
+            Job::OwnerQuery(_) => Function::SearchQuery,
             Job::RefsTo(_) => Function::SessionRefsTo,
             Job::Diagnose(_) => Function::Diagnose,
             Job::Transfer(_) => Function::Transfer,
@@ -1086,6 +1101,7 @@ impl Job {
             Job::RhythmCurrent(j) => &j.unit,
             Job::RhythmList(_) | Job::RhythmShow(_) => &[],
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
+            Job::OwnerQuery(j) => &j.unit,
             Job::StoreCheckContainer(_) => &[],
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => &[],
             Job::StorePut(_) | Job::StoreSet(_) => &[],
@@ -1141,6 +1157,7 @@ impl Job {
             Job::RhythmCurrent(j) => crate::rhythm::decide_rhythm_current(j, data),
             Job::RhythmShow(j) => crate::rhythm::decide_rhythm_show(j, data),
             Job::Search(j) => crate::search::decide_search(j, data),
+            Job::OwnerQuery(j) => crate::owner_query::decide_owner_query(j, data),
             Job::RefsTo(j) => crate::refs_to::decide_refs_to(j, data),
             Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
             Job::Transfer(j) => transfer::decide_transfer(j, data),
@@ -1204,6 +1221,7 @@ impl Job {
             Job::RhythmCurrent(j) => crate::rhythm::answer_rhythm_current(j, data),
             Job::RhythmShow(j) => crate::rhythm::answer_rhythm_show(j, data),
             Job::Search(j) => crate::search::answer_search(j, data, plan, landing),
+            Job::OwnerQuery(j) => crate::owner_query::answer_owner_query(j, data, plan, landing),
             Job::RefsTo(j) => crate::refs_to::answer_refs_to(j, data, plan, landing),
             Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),
             Job::Transfer(j) => transfer::answer_transfer(j, data, plan, landing),

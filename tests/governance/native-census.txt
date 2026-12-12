@@ -211,25 +211,13 @@ write	store	base/crates/engine/src/unit_verbs/migrate.rs	a rename or removal thr
 write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep's leftovers mark beside the drawer's scratch: its folders, the stamp written through a temp, the temp removed, each written or lifted by ctx unit migrate --sweep	let _ = std::fs::remove_file(path_of(&t));
 write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep's leftovers mark beside the drawer's scratch: its folders, the stamp written through a temp, the temp removed, each written or lifted by ctx unit migrate --sweep	let _ = std::fs::remove_file(path_of(&mark(root)));
 write	scratch	base/crates/engine/src/unit_verbs/write_wire.rs	the drawer's tmp, the verb's scratch made before its payload, as the shell's vb_tmp made it	if ctx_storage::sys::mkdir_p(&dir) && ctx_storage::sys::writable(&dir) {
-write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: if !mkdir_p(&dir) {	if !mkdir_p(&dir) {
-write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: if std::fs::create_dir(path_of(&lock)).is_ok() {	if std::fs::create_dir(path_of(&lock)).is_ok() {
-write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: if std::fs::write(path_of(&q(&[&lock, b"/pid"])), format!("{	if std::fs::write(
-write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
-write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
-write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
 write	lock	base/crates/ctx-loop/src/turn.rs	the library lock a store write holds from its read to its commit: its drop removes the folder	remove_tree(&self.dir);
-write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: ctx_storage::sys::remove_tree(&p);	ctx_storage::sys::remove_tree(&p);
-write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: mkdir_p(&base);	mkdir_p(&base);
-write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: mkdir_p(&base);	mkdir_p(&base);
-write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: let Some(d) = ctx_storage::sys::mktemp_dir(&q(&[&base, b"/un	let Some(d) = ctx_storage::sys::mktemp_dir(&q(&[&base, b"/unit."])) else {
 write	lock	base/crates/ctx-loop/src/turn.rs	the library lock's folder made before the lock is taken	if !mkdir_p(&dir) {
 write	lock	base/crates/ctx-loop/src/turn.rs	the library lock taken by one mkdir	if std::fs::create_dir(path_of(&lock)).is_ok() {
 write	lock	base/crates/ctx-loop/src/turn.rs	the library lock's holder pid written once it is taken	if std::fs::write(
 write	lock	base/crates/ctx-loop/src/turn.rs	the library lock removed, a failed pid write or a dead holder's folder	remove_tree(&lock);
 write	lock	base/crates/ctx-loop/src/turn.rs	the library lock removed, a failed pid write or a dead holder's folder	remove_tree(&lock);
 write	lock	base/crates/ctx-loop/src/turn.rs	the library lock removed, a failed pid write or a dead holder's folder	remove_tree(&lock);
-write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(lock);	ctx_storage::sys::remove_tree(lock);
-write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: ctx_storage::sys::remove_scratch(&d);	ctx_storage::sys::remove_scratch(&d);
 write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, made before the lock is taken	if !mkdir_p(&dir) {
 write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock taken by one mkdir	if std::fs::create_dir(path_of(&lock)).is_ok() {
 write	lock	base/crates/ctx-loop/src/turn.rs	the turn's holder id written once the lock is taken	if std::fs::write(
@@ -444,8 +432,6 @@ literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its na
 literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: the library lock of '",
 literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's own namespace refusal, a store handle answering another namespace	b"lib.lock: error: the loop's store answers namespace '",
 literal	owner	base/crates/engine/src/store_verbs/wire.rs	the turn failure's lock label, stripped before today's verb label and message	.strip_prefix(b"lib.lock: error: ")
-literal	owner	base/crates/record/src/store.rs	the unit lock folder, held from the read to the batch commit	let dir = q(&[&tmp, b"/locks/unit"]);
-literal	owner	base/crates/record/src/store.rs	the unit lock, its pid file inside	let lock = q(&[&dir, b"/", unit, b".lock"]);
 literal	owner	base/crates/storage/src/behavior.rs	the namespace lock the behavior test plants in its own scratch workspace for the locked health step (h03)	let lock = q(&[root, b"/.contexture/tmp/locks/store-flat.lock"]);
 literal	owner	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawer's scratch folder (lock_dir)	let d = q(&[&tmp_dir(ws), b"/locks"]);
 literal	owner	base/crates/storage/src/posix/mod.rs	the storage moving marker the posix driver reads for the move's own calls (move_own)	let mark = q(&[&lock_dir(&self.ws), b"/storage-moving"]);

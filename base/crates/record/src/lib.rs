@@ -1,9 +1,7 @@
-//! The record engine of the native ctx: the unit module's data script, answering the record's
-//! operations over the storage layer, one store value per artifact. The crate splits by
-//! responsibility: the engine and its fetch, stage, and commit; the model and the canon render;
-//! the store and its unit lock; the search; the migration; and the operations by the verb family
-//! they serve (sessions, tasks, entries, findings, lanes, refs, transfer, audit). The
-//! document model and the record's text live in the pure core crate and are re-used here.
+//! The unit module's data script: the unit's record operations answered by the pure core and the
+//! shared loop through the doors, and the record's data protocol rendered by the one refusal
+//! renderer. The document model and the record's text live in the pure core crate; this crate
+//! holds the entry, the doors, the renderer, and the store handle the entry opens.
 
 pub use ctx_core::audit;
 pub mod data_door;
@@ -13,7 +11,7 @@ pub mod entries_door;
 pub mod findings_door;
 pub mod lanes_door;
 pub mod refusal;
-pub mod search;
+pub mod search_door;
 pub mod sessions_door;
 pub mod store;
 pub mod tasks_door;
@@ -22,12 +20,11 @@ pub mod transfer_door;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 
-use ctx_storage::sys::{env_bytes, os_bytes};
+use ctx_storage::sys::os_bytes;
 
 pub use ctx_core::{model, text};
 
-use crate::engine::Engine;
-use crate::store::{Fail, Store, Work};
+use crate::store::{Fail, Store};
 
 /// The data script's entry: one function and its bounded arguments, a payload on stdin, and the
 /// answer on stdout.
@@ -57,7 +54,6 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
             return f.rc;
         }
     };
-    let root = store.root.clone();
     let unit = a.get(1).cloned().unwrap_or_default();
     let cargs = a.get(2..).unwrap_or_default().to_vec();
     let doc = cmd == b"lane.create" || cmd == b"lane.write_report";
@@ -68,12 +64,13 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if doc {
         docbytes = raw;
     } else if !raw.is_empty() {
-        let text = String::from_utf8_lossy(&raw);
-        for line in text.split('\n') {
+        // the payload is bytes: the escape carries any content exactly, so a byte that is not
+        // UTF-8 reaches the field as itself and is never rewritten to a replacement character
+        for line in raw.split(|&c| c == b'\n') {
             if line.is_empty() {
                 continue;
             }
-            let Some(eq) = line.find('=') else {
+            let Some(eq) = line.iter().position(|&c| c == b'=') else {
                 eprintln!(
                     "{}: error: malformed payload line (want key=value) (ERR_INVALID_ARGUMENT)",
                     lossy(&cmd)
@@ -87,10 +84,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 );
                 return 1;
             }
-            payload.insert(
-                line.as_bytes()[..eq].to_vec(),
-                text::unescape(&line.as_bytes()[eq + 1..]),
-            );
+            payload.insert(line[..eq].to_vec(), text::unescape(&line[eq + 1..]));
         }
     }
     if tasks_door::is_task(&cmd) {
@@ -228,51 +222,18 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         // taken in name order and none on a dry run
         return finish(transfer_door::transfer_call(store, &unit, &cargs, &payload));
     }
-    let work = Work::new(&root);
-    let doc_size = docbytes.len();
-    let mut e = Engine {
-        fn_name: cmd.clone(),
-        unit,
-        args: cargs,
-        payload,
-        store,
-        work,
-        arts: std::collections::HashMap::new(),
-        units: Vec::new(),
-        lanes: Vec::new(),
-        staged: Vec::new(),
-        notice: Vec::new(),
-        doc_size,
-        capture: false,
-        captured: Vec::new(),
-        doc: docbytes,
-    };
-    let ans = match e.dispatch() {
-        Ok(v) => v,
-        Err(f) => {
-            let _ = std::io::stderr().write_all(&f.stderr);
-            return f.rc;
-        }
-    };
-    e.notice = e.store.notice.borrow().clone();
-    let notice = e.notice.clone();
-    let mut ans = ans;
-    if !ans.ends_with(b"\n") {
-        ans.push(b'\n');
+    if cmd == b"search.query" {
+        // the unit module's own search answers from the same core and loop as the command line,
+        // the unit's artifacts fetched by the loop and the query's rule the core's
+        return finish(search_door::query_call(store, &unit, &cargs, &payload));
     }
-    let mut out = std::io::stdout();
-    let _ = out.write_all(&ans);
-    let _ = out.flush();
-    if notice
-        .windows(b"was read from its deprecated fallback root".len())
-        .any(|w| w == b"was read from its deprecated fallback root")
-    {
-        let _ = std::io::stderr().write_all(
-            b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n",
-        );
-    }
-    let _ = env_bytes("CTX_SCRATCH_ROOT");
-    0
+    // every known function above answers; a name reached here is none of the record's
+    eprintln!(
+        "{}: error: unknown function '{}' (ERR_CAPABILITY_UNSUPPORTED)",
+        lossy(&cmd),
+        lossy(&cmd)
+    );
+    2
 }
 
 /// One moved function's answer: its data protocol bytes and one newline, then the deprecated
