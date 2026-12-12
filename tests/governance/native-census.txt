@@ -212,7 +212,6 @@ write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep's leftovers
 write	scratch	base/crates/engine/src/unit_verbs/migrate.rs	the sweep's leftovers mark beside the drawer's scratch: its folders, the stamp written through a temp, the temp removed, each written or lifted by ctx unit migrate --sweep	let _ = std::fs::remove_file(path_of(&mark(root)));
 write	scratch	base/crates/engine/src/unit_verbs/write_wire.rs	the drawer's tmp, the verb's scratch made before its payload, as the shell's vb_tmp made it	if ctx_storage::sys::mkdir_p(&dir) && ctx_storage::sys::writable(&dir) {
 write	scratch	base/crates/record/src/engine.rs	the record layer's engine run scratch: if !ctx_storage::sys::mkdir_p(&s) {	if !ctx_storage::sys::mkdir_p(&s) {
-write	scratch	base/crates/record/src/engine.rs	the record layer's engine run scratch: std::fs::write(ctx_storage::sys::path_of(&src), &bytes).map_	std::fs::write(ctx_storage::sys::path_of(&src), &bytes)
 write	scratch	base/crates/record/src/engine.rs	the record layer's engine run scratch: std::fs::write(ctx_storage::sys::path_of(&src), doc).map_err	std::fs::write(ctx_storage::sys::path_of(&src), doc).map_err(|_| {
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: if !mkdir_p(&dir) {	if !mkdir_p(&dir) {
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: if std::fs::create_dir(path_of(&lock)).is_ok() {	if std::fs::create_dir(path_of(&lock)).is_ok() {

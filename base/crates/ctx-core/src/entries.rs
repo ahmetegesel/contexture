@@ -41,7 +41,11 @@ fn refuse(code: crate::contract::Code, kind: RefusalKind) -> Decision {
 
 /// The rhythm stamp's check: the value's shape, the owner's steps, the step and its gate, and the
 /// next gate as data. The owner is asked by name in the core's own words; the loop reads.
-fn gate_of(function: Function, value: &[u8], data: &Data) -> Result<RhythmGate, Decision> {
+pub(crate) fn gate_of(
+    function: Function,
+    value: &[u8],
+    data: &Data,
+) -> Result<RhythmGate, Decision> {
     let words: Vec<&[u8]> = value
         .split(|&c| matches!(c, b' ' | b'\t' | b'\n'))
         .filter(|w| !w.is_empty())

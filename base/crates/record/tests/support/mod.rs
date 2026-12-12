@@ -267,6 +267,24 @@ pub fn call(
         )
         .map(|a| a.out);
     }
+    if fn_name == "lane.create" {
+        return ctx_record::lanes_door::create_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            doc,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "lane.record" {
+        return ctx_record::lanes_door::record_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
     if fn_name == "lane.get" {
         return ctx_record::lanes_door::get_call(
             Store::open(&bytes(root), b"unit"),

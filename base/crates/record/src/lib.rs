@@ -202,6 +202,16 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         // the referrers answer from the same core and loop as the command line
         return finish(sessions_door::refs_to_call(store, &unit, &cargs));
     }
+    if cmd == b"lane.create" {
+        // a lane's recipe and empty journal answer from the same core and loop; the door stores
+        // its raw recipe byte for byte and lands a caller-supplied address unchecked
+        return finish(lanes_door::create_call(store, &unit, &cargs, &docbytes));
+    }
+    if cmd == b"lane.record" {
+        // a lane journal's append answers from the same core and loop; the door's raw refs list is
+        // shape-checked and its addresses left unchecked
+        return finish(lanes_door::record_call(store, &unit, &cargs, &payload));
+    }
     if cmd == b"lane.get" {
         // the lane read answers from the same core and loop as the command line
         return finish(lanes_door::get_call(store, &unit, &cargs));

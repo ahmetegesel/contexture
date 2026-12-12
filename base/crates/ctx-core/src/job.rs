@@ -173,6 +173,55 @@ pub struct LaneGet {
     pub art: Bytes,
 }
 
+/// The brief the command line's lane create parsed: the recipe's fields and the header lists, in
+/// the order the flags were given, when the recipe is composed rather than handed in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LaneBrief {
+    pub goal: Bytes,
+    pub branch: Bytes,
+    pub writes: Bytes,
+    pub rhythm: Bytes,
+    pub substrate: Bytes,
+    pub scope: Vec<Bytes>,
+    pub report: Vec<Bytes>,
+    pub refs: Vec<Bytes>,
+    pub tasks: Vec<Bytes>,
+    pub decisions: Vec<Bytes>,
+    pub facts: Vec<Bytes>,
+}
+
+/// Where a lane create's recipe comes from: the command line's brief, composed into stored text by
+/// the core, or a module's own data door's raw document, stored byte for byte as it was handed in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LaneSource {
+    Brief(Box<LaneBrief>),
+    Stored(Bytes),
+}
+
+/// lane.create: the recipe and, for a fresh lane, its empty journal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaneCreate {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub lane: Bytes,
+    pub source: LaneSource,
+    pub replace: bool,
+}
+
+/// lane.record: one appended lane journal entry, its fields, and its refs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaneRecord {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub lane: Bytes,
+    pub what: Option<Bytes>,
+    pub thread: Option<Bytes>,
+    pub refs: Option<Refs>,
+    pub slug: Option<Bytes>,
+    pub date: Option<Bytes>,
+    pub epoch: Option<Bytes>,
+}
+
 /// ctx unit search: the query and the scope the app parsed, the effective mode and limit, and
 /// whether the fan-out gate was set.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -508,6 +557,8 @@ pub enum Job {
     Drop(Drop),
     List(List),
     Show(Show),
+    LaneCreate(LaneCreate),
+    LaneRecord(LaneRecord),
     LaneGet(LaneGet),
     Search(Search),
     RefsTo(RefsTo),
@@ -550,6 +601,8 @@ impl Job {
             | Job::Complete(_)
             | Job::Reopen(_)
             | Job::Drop(_)
+            | Job::LaneCreate(_)
+            | Job::LaneRecord(_)
             | Job::Transfer(_)
             | Job::SweepCall(_)
             | Job::SweepGuard(_) => Mode::Write,
@@ -588,6 +641,8 @@ impl Job {
             Job::Drop(_) => Function::TaskDrop,
             Job::List(_) => Function::TaskList,
             Job::Show(_) => Function::TaskGet,
+            Job::LaneCreate(_) => Function::LaneCreate,
+            Job::LaneRecord(_) => Function::LaneRecord,
             Job::LaneGet(_) => Function::LaneGet,
             Job::Search(_) => Function::Search,
             Job::RefsTo(_) => Function::SessionRefsTo,
@@ -665,6 +720,8 @@ impl Job {
             Job::Drop(j) => &j.unit,
             Job::List(j) => &j.unit,
             Job::Show(j) => &j.unit,
+            Job::LaneCreate(j) => &j.unit,
+            Job::LaneRecord(j) => &j.unit,
             Job::LaneGet(j) => &j.unit,
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
@@ -704,6 +761,8 @@ impl Job {
             Job::Drop(j) => tasks::decide_drop(j, data),
             Job::List(j) => tasks::decide_list(j, data),
             Job::Show(j) => tasks::decide_show(j, data),
+            Job::LaneCreate(j) => crate::lanes::decide_lane_create(j, data),
+            Job::LaneRecord(j) => crate::lanes::decide_lane_record(j, data),
             Job::LaneGet(j) => crate::lanes::decide_lane_get(j, data),
             Job::Search(j) => crate::search::decide_search(j, data),
             Job::RefsTo(j) => crate::refs_to::decide_refs_to(j, data),
@@ -748,6 +807,8 @@ impl Job {
             Job::Drop(j) => tasks::answer_drop(j, data, plan, landing),
             Job::List(j) => tasks::answer_list(j, data, plan, landing),
             Job::Show(j) => tasks::answer_show(j, data, plan, landing),
+            Job::LaneCreate(j) => crate::lanes::answer_lane_create(j, plan, landing),
+            Job::LaneRecord(j) => crate::lanes::answer_lane_record(j, data, plan, landing),
             Job::LaneGet(j) => crate::lanes::answer_lane_get(j, data, plan, landing),
             Job::Search(j) => crate::search::answer_search(j, data, plan, landing),
             Job::RefsTo(j) => crate::refs_to::answer_refs_to(j, data, plan, landing),

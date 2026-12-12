@@ -27,12 +27,13 @@ hooks: the contract's types, `model` and `text` (the item shapes, the canonical 
 payload escape), the stored text the core composes in `entry_text`, and the moved families'
 decide and answer functions (the task verbs, the journal's record and reads, the finding
 verbs, the unit's bootstrap, stamp, objective, refs, close, reopen, load, board, audit,
-refresh, list, get, search, refs-to, diagnose, `unit.transfer`, `store check`'s leftovers
-probe and sweep, and `ctx unit migrate --sweep`'s plan and segment calls). The record crate
+refresh, list, get, search, refs-to, diagnose, the lane's create and record, `unit.transfer`,
+`store check`'s leftovers probe and sweep, and `ctx unit migrate --sweep`'s plan and segment
+calls). The record crate
 keeps the data program's doors (`door`, `tasks_door`, `entries_door`, `findings_door`,
-`transfer_door`, `sessions_door`, `lanes_door`), the lane operations, the exact search, the
-store doorway and the unit lock, the renderer of refusals, and the engine the remaining
-families answer from. The verbs' argument wire, their refusals, and their answer lines are the
+`transfer_door`, `sessions_door`, `lanes_door`), the lane report and show operations, the exact
+search, the store doorway and the unit lock, the renderer of refusals, and the engine the
+remaining families answer from. The verbs' argument wire, their refusals, and their answer lines are the
 engine crate's `unit_verbs`, one module per verb, with `wire`, `write_wire`, and `refs_wire`
 for what they share; the text views live in the engine crate's `views`.
 
@@ -79,9 +80,10 @@ The data program answers the record operations: session (`create`, `list`, `acti
 `get`), entry (`record`, `get`, `list`, `closure`), finding (`add`, `update`,
 `supersede`, `drop`, `get`, `list`), transfer (`unit.transfer`), and lane (`create`, `record`,
 `write_report`, `get`), plus `search.query`. The record's families route through the pure
-core and the shared loop, only the lane operations and `search.query` still answered by the
-record engine; a door lands a caller-supplied address unchecked and tells no hook, as it
-answered before the loop. `capability` and `storage.health` stay the driver's, and so do the
+core and the shared loop, only the lane report and show operations and `search.query` still
+answered by the record engine; a door lands a caller-supplied address unchecked and tells no
+hook, as it answered before the loop; a lane create's raw recipe is stored byte for byte and its
+REFS block items are shape-checked, never asked of an owner. `capability` and `storage.health` stay the driver's, and so do the
 posix driver's `storage.leftovers`, which the `ctx unit list` nudge and `ctx store check
 --leftovers` read through the loop's upkeep for the unit namespace, and `storage.sweep`, the
 upkeep call the loop carries after `ctx store check --leftovers --sweep`'s landing and after
@@ -96,8 +98,8 @@ rules.
 The reads of one unit fetch the exact keys with `store.get` (state, then the named
 backlog, journal, and knowledge), no list: a part the storage layer does not hold is absent, and
 the unit's absence is the same `ERR_ENTITY_NOT_FOUND` line the held probe answered. Only
-the lane reads and `search.query` take `store.list <namespace> "<unit>/"` to discover the
-lane artifacts, and the all-unit reads (`session.list`, `session.active`, `session.units`)
+the lane writes' and the lane reads' fetch and `search.query` take `store.list <namespace> "<unit>/"` to
+discover the lane artifacts, and the all-unit reads (`session.list`, `session.active`, `session.units`)
 read every unit's state (the listing also its journal, resolved in one pass), while
 `session.refs_to`, answered by the record crate's refs module, reads every state, then
 every artifact of each unit in its scope (the active units, or every unit under `all`) and
@@ -119,7 +121,8 @@ key absent from the batch reads absent exactly as its one key read did.
 
 A write fetches under the unit lock (`.contexture/tmp/locks/unit/<unit>.lock`), stages the
 changed artifacts with the record engine, and lands them through one `store.batch`, all or
-none. The staged values are read back whole by the record engine's own encoder before the
+none; the lane writes fetch through the core and the shared loop, the loop taking the turn
+before the prefix listing. The staged values are read back whole by the record engine's own encoder before the
 batch is built; a staged write it cannot read refuses rc 2 `ERR_STORAGE_WRITE` naming the
 artifact (`the staged write of <artifact> is missing`) before the batch, nothing written; the
 module keeps no encoder of its own. The multi-key writes are the batch's: `session.create`
@@ -299,27 +302,30 @@ A write's refs are full addresses, `<owner>#<path>` (`unit#<unit>/entry/<slug>`,
 `unit#<unit>/task/<slug>`, `unit#<unit>/finding/<NAME>`,
 `unit#<unit>/lane/<lane>/<recipe|journal|report>[/<SECTION or slug>]`,
 `store#<container>/<id>`, `docs#<repo>/<slug>/<id>`, `file#<path>[#<symbol>]`). The binary's
-`refs_wire` checks each in two steps before the storage call: `ok` refuses a compressed view
+`refs_wire::ok` checks each for the verbs that walk their own targets (the journal record and
+the finding writes) before the storage call: `ok` refuses a compressed view
 form, a retired short or legacy form naming its full address (the migration's suggest
 classes, the table `refs_wire` computes it from), and a value off the full
 address shape (`ctx_record::engine::ref_shape_ok`, the native ref-shape check);
-then `exist` checks each target, a `file#` path by the core (inside the workspace it must
+then `refs_wire::exist` checks each target, a `file#` path by the core (inside the workspace it must
 exist, outside it the shape alone counts, the symbol never; `inside` places the path, an
 absolute one under the workspace root or a relative one never climbing above it, the one
 rule the forward's `mg_new_inside` asks too) and every other owner through
 `ctx <owner> get <path>`, refusing
 `<verb>: error: ref '<ref>': target not found (ERR_ENTITY_NOT_FOUND)`,
 `... owner '<owner>' is not installed (ERR_ENTITY_NOT_FOUND)`, or
-`... owner '<owner>' has no get verb (ERR_ENTITY_NOT_FOUND)`. The owner is classed once per
+`... owner '<owner>' has no get verb (ERR_ENTITY_NOT_FOUND)`. The task verbs and the lane
+writes keep the same `ok` shape check and then ask each target through the shared loop's
+walk after the turn. The owner is classed once per
 verb run from the engine's own readers: a name the engine reserves is a builtin with no get
 verb or no module at all and is never dispatched (`ctx run help get` would run a command),
 any other from the drawer's listed modules and their verb tables, so only a ref target's
 own `get` is started. A path starting with a dash reads target not found before any get,
 since get would take it for an option; a ref given twice in one write is checked once. No
-lock is held during the checks: the unit lock is taken inside the record engine, which
-re-checks the shape of a payload's refs before that lock as a backstop for a direct call,
-and `lane.create` reads the recipe before the lock and puts its REFS block items through
-the same check. A value
+unit lock is held during the checks that run in the app; on the moved path the loop takes
+the turn first, and the core shape-checks a data door's payload refs after it as a backstop
+for a direct call, its addresses answered as seen; a lane create's raw recipe has its REFS
+block items put through the same shape check. A value
 already stored reads as it stands until `ctx migrate` rewrites it; `ctx unit load`
 counts the unit's REF and REFS values a migration would still rewrite (the verb's own
 `old_ref_count` over the record's kept classes) and warns once after its answer while any

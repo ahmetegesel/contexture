@@ -242,7 +242,7 @@ const LOOP = 'base/crates/ctx-loop/src';
 const DOORS: readonly (readonly [string, number])[] = [
   ['base/crates/record/src/tasks_door.rs', 1],
   ['base/crates/record/src/sessions_door.rs', 14],
-  ['base/crates/record/src/lanes_door.rs', 1],
+  ['base/crates/record/src/lanes_door.rs', 3],
   ['base/crates/record/src/transfer_door.rs', 1],
 ];
 

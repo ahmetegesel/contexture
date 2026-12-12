@@ -70,6 +70,8 @@ pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
             Function::TaskAdd => return b"task add".to_vec(),
             Function::TaskUpdate => return b"task update".to_vec(),
             Function::EntryRecord => return b"record".to_vec(),
+            Function::LaneCreate => return b"lane create".to_vec(),
+            Function::LaneRecord => return b"lane record".to_vec(),
             _ => {}
         }
     }
@@ -108,6 +110,33 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             unit,
             b"'",
         ]),
+        RefusalKind::LaneExists { lane, unit } => q_join(&[
+            b"lane '",
+            lane,
+            b"' already exists in unit '",
+            unit,
+            b"'",
+        ]),
+        RefusalKind::LaneStarted { lane } => q_join(&[
+            b"lane '",
+            lane,
+            b"' is started; lane.create replace moves only from an unstarted lane; a started lane takes a new lane",
+        ]),
+        RefusalKind::LaneCreateMode { argument } => q_join(&[
+            b"lane.create takes the mode replace: '",
+            argument,
+            b"'",
+        ]),
+        RefusalKind::LaneEntryExists { lane, slug, unit } => q_join(&[
+            b"lane entry '",
+            lane,
+            b"/",
+            slug,
+            b"' already exists in unit '",
+            unit,
+            b"'",
+        ]),
+        RefusalKind::MalformedLaneSlug { slug } => q_join(&[b"malformed slug '", slug, b"'"]),
         RefusalKind::UnitNotFound { unit } => q_join(&[b"unit '", unit, b"' not found"]),
         RefusalKind::JournalMissing { unit } => q_join(&[
             b"artifact 'journal' not found in unit '",
@@ -777,6 +806,110 @@ mod tests {
             "lane.get: error: lane 'l' not found in unit 'u' (ERR_ENTITY_NOT_FOUND)\n"
         );
         assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn lane_exists_reads_todays_sentence() {
+        let x = r(
+            Function::LaneCreate,
+            ERR_ENTITY_EXISTS,
+            RefusalKind::LaneExists {
+                lane: b"l".to_vec(),
+                unit: b"u".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "lane.create: error: lane 'l' already exists in unit 'u' (ERR_ENTITY_EXISTS)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn lane_started_reads_todays_sentence() {
+        let x = r(
+            Function::LaneCreate,
+            ERR_INVALID_TRANSITION,
+            RefusalKind::LaneStarted {
+                lane: b"l".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "lane.create: error: lane 'l' is started; lane.create replace moves only from an unstarted lane; a started lane takes a new lane (ERR_INVALID_TRANSITION)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn lane_create_mode_reads_todays_sentence() {
+        let x = r(
+            Function::LaneCreate,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::LaneCreateMode {
+                argument: b"bogus".to_vec(),
+            },
+        );
+        assert_eq!(
+            door_of(&x),
+            "lane.create: error: lane.create takes the mode replace: 'bogus' (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn lane_entry_exists_reads_todays_sentence() {
+        let x = r(
+            Function::LaneRecord,
+            ERR_ENTITY_EXISTS,
+            RefusalKind::LaneEntryExists {
+                lane: b"l".to_vec(),
+                slug: b"s".to_vec(),
+                unit: b"u".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "lane.record: error: lane entry 'l/s' already exists in unit 'u' (ERR_ENTITY_EXISTS)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn malformed_lane_slug_reads_todays_sentence() {
+        let x = r(
+            Function::LaneRecord,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MalformedLaneSlug {
+                slug: b"bad slug".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "lane.record: error: malformed slug 'bad slug' (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn the_lane_verbs_open_an_address_refusal_with_their_words() {
+        let missing = |function| {
+            r(
+                function,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::RefTargetMissing {
+                    reference: b"unit#u/task/t".to_vec(),
+                },
+            )
+        };
+        assert_eq!(
+            line_of(&missing(Function::LaneCreate)),
+            "lane create: error: ref 'unit#u/task/t': target not found (ERR_ENTITY_NOT_FOUND)\n"
+        );
+        assert_eq!(
+            line_of(&missing(Function::LaneRecord)),
+            "lane record: error: ref 'unit#u/task/t': target not found (ERR_ENTITY_NOT_FOUND)\n"
+        );
     }
 
     #[test]

@@ -668,6 +668,8 @@ pub enum Function {
     TaskDrop,
     TaskGet,
     TaskList,
+    LaneCreate,
+    LaneRecord,
     LaneGet,
     Search,
     SessionRefsTo,
@@ -711,6 +713,8 @@ impl Function {
             Function::TaskDrop => b"task.drop",
             Function::TaskGet => b"task.get",
             Function::TaskList => b"task.list",
+            Function::LaneCreate => b"lane.create",
+            Function::LaneRecord => b"lane.record",
             Function::LaneGet => b"lane.get",
             Function::Search => b"search",
             Function::SessionRefsTo => b"session.refs_to",
@@ -815,6 +819,21 @@ pub enum RefusalKind {
     LaneGetTakes { artifact: Bytes },
     /// `lane '<lane>' not found in unit '<unit>'`.
     LaneNotFound { lane: Bytes, unit: Bytes },
+    /// `lane '<lane>' already exists in unit '<unit>'`.
+    LaneExists { lane: Bytes, unit: Bytes },
+    /// `lane '<lane>' is started; lane.create replace moves only from an unstarted lane; a started
+    /// lane takes a new lane`.
+    LaneStarted { lane: Bytes },
+    /// `lane.create takes the mode replace: '<argument>'`.
+    LaneCreateMode { argument: Bytes },
+    /// `lane entry '<lane>/<slug>' already exists in unit '<unit>'`.
+    LaneEntryExists {
+        lane: Bytes,
+        slug: Bytes,
+        unit: Bytes,
+    },
+    /// `malformed slug '<slug>'`: a lane journal entry's own identifier rule.
+    MalformedLaneSlug { slug: Bytes },
     /// `unit '<unit>' not found`.
     UnitNotFound { unit: Bytes },
     /// `artifact 'journal' not found in unit '<unit>'`: the board and the audit read a unit's
@@ -1540,6 +1559,17 @@ pub enum Answer {
     /// lane.get: one lane artifact's data protocol bytes.
     LaneGet {
         wire: Bytes,
+    },
+    /// lane.create: the unit and the lane whose recipe and empty journal the plan wrote.
+    LaneCreated {
+        unit: Unit,
+        lane: Bytes,
+    },
+    /// lane.record: the unit, the lane, and the appended entry's data protocol bytes.
+    LaneRecorded {
+        unit: Unit,
+        lane: Bytes,
+        entry: Bytes,
     },
     /// ctx unit search: the merged rows' answer, or the first fan-out child's failure as values.
     Searched {

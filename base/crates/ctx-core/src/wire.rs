@@ -266,9 +266,25 @@ impl Answer {
             | Answer::Boarded { wire, .. }
             | Answer::Audited { wire, .. }
             | Answer::Units { wire }
-            | Answer::LaneGet { wire }
             | Answer::RefsTo { wire }
             | Answer::Transferred { wire } => wire.clone(),
+            Answer::LaneGet { wire } => wire.clone(),
+            Answer::LaneCreated { unit, lane } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"lane\":",
+                &jstr(lane),
+                b"}",
+            ]),
+            Answer::LaneRecorded { unit, lane, entry } => q_join(&[
+                b"{\"unit\":",
+                &jstr(unit.as_bytes()),
+                b",\"lane\":",
+                &jstr(lane),
+                b",\"entry\":",
+                entry,
+                b"}",
+            ]),
             Answer::Searched { wire, .. } => wire.clone().unwrap_or_default(),
             Answer::Diagnosed { .. } => Vec::new(),
             Answer::Checked { .. } | Answer::UpkeepRefused { .. } => Vec::new(),

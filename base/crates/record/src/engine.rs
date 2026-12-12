@@ -182,65 +182,12 @@ impl Engine {
         Ok(Some(v))
     }
 
-    pub(crate) fn recs_refs(&self, k: &[u8]) -> Result<Vec<Vec<u8>>, Fail> {
-        let v = self.plist(k)?.unwrap_or_default();
-        for x in &v {
-            self.oneline(&q_join(&[k, b" element"]), x)?;
-        }
-        Ok(v)
-    }
-
-    pub(crate) fn oneline(&self, name: &[u8], v: &[u8]) -> Result<(), Fail> {
-        if v.contains(&b'\n') {
-            return Err(self.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &q_join(&[name, b" takes one line"]),
-            ));
-        }
-        if v.contains(&b'\r') {
-            return Err(self.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &q_join(&[name, b" holds a carriage return"]),
-            ));
-        }
-        Ok(())
-    }
-
-    pub(crate) fn need(&self, k: &[u8]) -> Result<Vec<u8>, Fail> {
-        self.pv(k).ok_or_else(|| {
-            self.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &q_join(&[b"missing payload key ", k]),
-            )
-        })
-    }
-
     pub fn state_of(&self, u: &[u8]) -> State {
         State::from_art(self.arts.get(&key(u, b"state")).unwrap_or_else(|| empty()))
     }
 
     pub fn art(&self, u: &[u8], part: &[u8]) -> &Art {
         self.arts.get(&key(u, part)).unwrap_or_else(|| empty())
-    }
-
-    pub(crate) fn ensure_art(&mut self, u: &[u8], part: &[u8], block: Option<BlockKind>) {
-        self.arts
-            .entry(key(u, part))
-            .or_insert_with(|| Art::value(true, b"", block));
-    }
-
-    pub(crate) fn put_art(
-        &mut self,
-        u: &[u8],
-        part: &[u8],
-        block: Option<BlockKind>,
-        bytes: &[u8],
-    ) {
-        self.arts
-            .insert(key(u, part), Art::value(true, bytes, block));
     }
 
     pub(crate) fn not_closed(&self, u: &[u8]) -> Result<(), Fail> {
@@ -456,28 +403,6 @@ impl Engine {
         Ok(s)
     }
 
-    pub(crate) fn stage_rel(part: &[u8]) -> Vec<u8> {
-        match part.strip_prefix(b"lane/") {
-            Some(rest) => q_join(&[b"lanes/", rest, b".md"]),
-            None => q_join(&[part, b".md"]),
-        }
-    }
-
-    pub(crate) fn stage_art(&mut self, u: &[u8], part: &[u8]) -> Result<(), Fail> {
-        let n = self.staged.len() + 1;
-        let stage = self.stage_start()?;
-        let src = q_join(&[&stage, b"/", n.to_string().as_bytes()]);
-        let bytes = self.art(u, part).bytes();
-        std::fs::write(ctx_storage::sys::path_of(&src), &bytes)
-            .map_err(|_| self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot write the staged value"))?;
-        self.staged.push((
-            n.to_string().into_bytes(),
-            Self::stage_rel(part),
-            u.to_vec(),
-        ));
-        Ok(())
-    }
-
     pub(crate) fn stage_doc(&mut self, rel: &[u8], doc: &[u8]) -> Result<(), Fail> {
         let stage = self.stage_start()?;
         let src = q_join(&[&stage, b"/doc"]);
@@ -522,58 +447,6 @@ impl Engine {
         Ok(())
     }
 
-    // ---- the line edits ----
-    pub(crate) fn splice(art: &mut Art, a: usize, b: usize, text: &[u8]) {
-        art.present = true;
-        let pieces: Vec<Vec<u8>> = crate::text::split_text(text)
-            .into_iter()
-            .map(|x| x.to_vec())
-            .collect();
-        let start = a.saturating_sub(1).min(art.lines.len());
-        let after = b.min(art.lines.len());
-        let mut out: Vec<crate::text::Line> = Vec::with_capacity(art.lines.len() + pieces.len());
-        out.extend_from_slice(&art.lines[..start]);
-        for p in pieces {
-            out.push(crate::text::Line { body: p, cr: false });
-        }
-        out.extend_from_slice(&art.lines[after..]);
-        art.lines = out;
-    }
-
-    pub(crate) fn append(
-        &mut self,
-        u: &[u8],
-        part: &[u8],
-        block: BlockKind,
-        text: &[u8],
-        is_anchor: bool,
-    ) -> Result<(), Fail> {
-        self.ensure_art(u, part, Some(block));
-        let k = key(u, part);
-        let Some(art) = self.arts.get_mut(&k) else {
-            return Err(self.refuse(
-                2,
-                b"ERR_STORAGE_WRITE",
-                &q_join(&[b"the ", part, b" artifact is not loaded"]),
-            ));
-        };
-        while art.lines.last().is_some_and(|l| l.body.is_empty()) {
-            art.lines.pop();
-        }
-        if !art.lines.is_empty() && !is_anchor {
-            art.lines.push(crate::text::Line {
-                body: Vec::new(),
-                cr: false,
-            });
-        }
-        let at = art.lines.len() + 1;
-        Self::splice(art, at, at - 1, text);
-        art.eofnl = true;
-        let bytes = art.bytes();
-        self.put_art(u, part, Some(block), &bytes);
-        Ok(())
-    }
-
     pub(crate) fn lock_unit(&mut self, u: &[u8]) -> Result<(), Fail> {
         match self.work.lock(u) {
             Ok(()) => Ok(()),
@@ -591,82 +464,6 @@ impl Engine {
         }
     }
 
-    pub(crate) fn gen_slug(&self, u: &[u8], part: &[u8], base: &[u8]) -> Vec<u8> {
-        let mut s = base.to_vec();
-        loop {
-            let held = self.art(u, part).held(&s).is_some();
-            if !held {
-                return s;
-            }
-            s.extend_from_slice(b"-1");
-        }
-    }
-
-    /// The retired short owners and the one full address shape, as the storage library's
-    /// lib_ref_ok and the data script's u_refs_check read them.
-    pub(crate) fn refs_check(&self, refs: &[Vec<u8>]) -> Result<(), Fail> {
-        for r in refs {
-            let short = [
-                &b"journal#"[..],
-                b"knowledge#",
-                b"backlog#",
-                b"lane#",
-                b"task#",
-                b"finding#",
-                b"entry#",
-                b"journal.md#",
-                b"knowledge.md#",
-                b"backlog.md#",
-            ];
-            if short.iter().any(|p| r.starts_with(p)) {
-                return Err(self.refuse(
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    &q_join(&[
-                        b"malformed ref '",
-                        &escape(r),
-                        b"': a reference is a full address <owner>#<path>",
-                    ]),
-                ));
-            }
-            if !ref_shape_ok(r) {
-                return Err(self.refuse(
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    &q_join(&[b"malformed ref '", &escape(r), b"': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes"]),
-                ));
-            }
-        }
-        Ok(())
-    }
-
-    /// The REFS block items of a lane recipe: the first token of each indented line under a
-    /// column-0 REFS :: head.
-    pub(crate) fn recipe_refs_check(&self, doc: &[u8]) -> Result<(), Fail> {
-        let mut refs = Vec::new();
-        let mut in_refs = false;
-        for line in doc.split(|&c| c == b'\n') {
-            if line.first().is_some_and(|&c| c != b' ' && c != b'\t') {
-                in_refs = line.starts_with(b"REFS")
-                    && line
-                        .iter()
-                        .skip(4)
-                        .all(|&c| c == b' ' || c == b'\t' || c == b':');
-                continue;
-            }
-            if in_refs && line.first().is_some_and(|&c| c == b' ' || c == b'\t') {
-                let w = trimb_start(line);
-                let end = w
-                    .iter()
-                    .position(|&c| c == b' ' || c == b'\t')
-                    .unwrap_or(w.len());
-                if end > 0 {
-                    refs.push(w[..end].to_vec());
-                }
-            }
-        }
-        self.refs_check(&refs)
-    }
     /// Answer one record function: its argument checks, then the operation and its commit.
     ///
     /// # Errors
@@ -676,8 +473,8 @@ impl Engine {
     pub fn dispatch(&mut self) -> Result<Vec<u8>, Fail> {
         let f = self.fn_name.clone();
         let at_most = match f.as_slice() {
-            b"lane.record" | b"lane.write_report" => Some(2),
-            b"lane.create" | b"lane.get" => Some(3),
+            b"lane.write_report" => Some(2),
+            b"lane.get" => Some(3),
             _ => None,
         };
         if let Some(n) = at_most {
@@ -689,9 +486,7 @@ impl Engine {
             return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"missing the unit"));
         }
         let required: Option<&'static [u8]> = match f.as_slice() {
-            b"lane.create" | b"lane.record" | b"lane.write_report" | b"lane.get" => {
-                Some(b"missing the lane")
-            }
+            b"lane.write_report" | b"lane.get" => Some(b"missing the lane"),
             _ => None,
         };
         if let Some(msg) = required {
@@ -700,8 +495,6 @@ impl Engine {
             }
         }
         match f.as_slice() {
-            b"lane.create" => self.f_lane_create(),
-            b"lane.record" => self.f_lane_record(),
             b"lane.write_report" => self.f_lane_write_report(),
             b"lane.get" => self.f_lane_get(),
             b"search.query" => crate::search::run(self),
@@ -712,14 +505,6 @@ impl Engine {
             )),
         }
     }
-}
-
-fn trimb_start(s: &[u8]) -> &[u8] {
-    let mut i = 0;
-    while i < s.len() && (s[i] == b' ' || s[i] == b'\t') {
-        i += 1;
-    }
-    &s[i..]
 }
 
 /// The full address shape, one definition in the pure core.
