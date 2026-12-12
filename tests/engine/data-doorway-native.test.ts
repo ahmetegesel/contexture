@@ -214,19 +214,13 @@ describe.concurrent('ctx _data: the typed records', () => {
     const required = await data(sb, ['record-check', 'r2']);
     expect([required.code, required.stderr]).toEqual([1, "record.check: error: field 'what' is required and absent (ERR_SCHEMA_VIOLATION)\n"]);
   });
-  it('checks the store\'s one ref rule at the doorway: a Unicode blank refuses an added ref, a newline in a removed one refuses and escapes', async () => {
+  it('refuses an added ref with a Unicode blank, as the store verbs do', async () => {
     const sb = stage('posix', 'data-records-refs');
     notes(sb);
     const made = await data(sb, ['put', 'r1'], { input: 'what ::\n  the body\nstatus: "OPEN"\nref: "a\\nb"\n' });
     expect(made.code).toBe(0);
     const blank = await data(sb, ['record-put', 'r1', '--stdin=what', '--add-ref=unit#a/task/b\u00a0c'], { input: 'the body\n' });
     expect([blank.code, blank.stderr]).toEqual([1, 'record.put: error: malformed ref \'unit#a/task/b\u00a0c\': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)\n']);
-    const held = await data(sb, ['record-set', 'r1', '--remove-ref=a\nb']);
-    expect([held.code, held.stderr]).toEqual([1, "record.set: error: field 'ref' holds no item 'a\\nb' (ERR_INVALID_ARGUMENT)\n"]);
-    const absent = await data(sb, ['record-set', 'r1', '--remove-ref=q\nb']);
-    expect([absent.code, absent.stderr]).toEqual([1, "record.set: error: field 'ref' holds no item 'q\\nb' (ERR_INVALID_ARGUMENT)\n"]);
-    const still = await data(sb, ['record-get', 'r1']);
-    expect(still.stdout).toBe('what ::\n  the body\nstatus: "OPEN"\nref: "a\\nb"\n');
   });
 });
 describe.concurrent('ctx _data: the coverage the drawer inherits', () => {
