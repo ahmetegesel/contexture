@@ -6,7 +6,7 @@
 
 use ctx_core::contract::{
     Answer, Data, Decision, Function, Landed, Landing, Plan, ReadCall, RefusalKind, StoreCheckForm,
-    Upkeep, UpkeepAnswer, ERR_STORAGE_READ,
+    TurnSet, Upkeep, UpkeepAnswer, ERR_STORAGE_READ,
 };
 use ctx_core::job::{Caller, Job, Mode, StoreCheck};
 
@@ -31,7 +31,7 @@ fn the_leftovers_probe_plans_its_upkeep_and_no_write_and_takes_no_turn() {
     let j = job(StoreCheckForm::Leftovers, &[]);
     assert_eq!(j.mode(), Mode::Read);
     assert_eq!(j.function(), Function::StoreCheck);
-    assert!(j.turn_set().is_empty());
+    assert_eq!(j.turn_set(), TurnSet::none());
     match j.decide(&Data::default()) {
         Decision::Planned(p) => {
             assert!(p.writes.is_empty());
@@ -46,7 +46,7 @@ fn the_leftovers_probe_plans_its_upkeep_and_no_write_and_takes_no_turn() {
 fn the_sweep_plans_todays_args_in_todays_order_and_still_takes_no_unit_turn() {
     let j = job(StoreCheckForm::Sweep, &[b"--dry-run", b"--delete"]);
     assert_eq!(j.mode(), Mode::Write);
-    assert!(j.turn_set().is_empty());
+    assert_eq!(j.turn_set(), TurnSet::none());
     match j.decide(&Data::default()) {
         Decision::Planned(p) => assert_eq!(
             p.upkeep,

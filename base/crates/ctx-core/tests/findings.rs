@@ -6,7 +6,7 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Landing, Part, Plan, Refusal,
-    RefusalKind, Unit,
+    RefusalKind, TurnSet, Unit,
 };
 use ctx_core::job::{
     Caller, FindingAdd, FindingDrop, FindingSupersede, FindingUpdate, Job, Listed, Refs,
@@ -135,7 +135,7 @@ fn the_four_jobs_write_their_one_unit_and_name_their_functions() {
     ] {
         assert_eq!(job.function(), function);
         assert_eq!(job.mode(), ctx_core::job::Mode::Write);
-        assert_eq!(job.turn_set(), vec![unit()]);
+        assert_eq!(job.turn_set(), TurnSet::Units(vec![unit()]));
     }
 }
 

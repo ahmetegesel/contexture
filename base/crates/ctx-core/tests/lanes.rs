@@ -7,7 +7,7 @@
 
 use ctx_core::contract::{
     AddressOutcome, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, ListAnswer,
-    Plan, Ref, Refusal, RefusalKind, Unit, Write, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
+    Plan, Ref, Refusal, RefusalKind, TurnSet, Unit, Write, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
     ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_READ, ERR_UNIT_CLOSED,
 };
 use ctx_core::job::{
@@ -470,7 +470,7 @@ fn write_report_plans_the_body_whole_and_answers_its_byte_count() {
     assert_eq!(job.mode(), ctx_core::job::Mode::Write);
     assert_eq!(job.function(), Function::LaneWriteReport);
     assert_eq!(job.function().name(), b"lane.write_report");
-    assert_eq!(job.turn_set(), vec![unit()]);
+    assert_eq!(job.turn_set(), TurnSet::Units(vec![unit()]));
 }
 
 #[test]

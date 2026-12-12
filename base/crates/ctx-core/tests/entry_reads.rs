@@ -6,7 +6,7 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, Part, ReadCall,
-    ReadFailed, Refusal, RefusalKind, Unit,
+    ReadFailed, Refusal, RefusalKind, TurnSet, Unit,
 };
 use ctx_core::job::{EntryClosure, EntryList, EntryShow, Job, Mode};
 use ctx_core::model::{entry_json, entryitem_json, Art, BlockKind};
@@ -115,9 +115,18 @@ fn the_three_reads_are_read_mode_jobs_over_the_unit_they_name() {
         Function::EntryClosure
     );
     // a read names its unit, so the turn set is the unit; the loop takes nothing for a read
-    assert_eq!(Job::EntryShow(show(b"x")).turn_set(), vec![unit()]);
-    assert_eq!(Job::EntryList(list(&[])).turn_set(), vec![unit()]);
-    assert_eq!(Job::EntryClosure(closure(b"x")).turn_set(), vec![unit()]);
+    assert_eq!(
+        Job::EntryShow(show(b"x")).turn_set(),
+        TurnSet::Units(vec![unit()])
+    );
+    assert_eq!(
+        Job::EntryList(list(&[])).turn_set(),
+        TurnSet::Units(vec![unit()])
+    );
+    assert_eq!(
+        Job::EntryClosure(closure(b"x")).turn_set(),
+        TurnSet::Units(vec![unit()])
+    );
 }
 
 // ---------------------------------------------------------------- show

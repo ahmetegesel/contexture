@@ -6,7 +6,7 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Field, Function, Key, Lacked, Landed, Landing, ListAnswer, Part,
-    Plan, ReadCall, ReadFailed, Refusal, RefusalKind, Unit, Write, ERR_ENTITY_EXISTS,
+    Plan, ReadCall, ReadFailed, Refusal, RefusalKind, TurnSet, Unit, Write, ERR_ENTITY_EXISTS,
     ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
 use ctx_core::job::{Attention, Bootstrap, Caller, Job, Listed, Repos};
@@ -129,7 +129,7 @@ fn the_plan_writes_the_four_fresh_artifacts_in_todays_order() {
             },
         ]
     );
-    assert_eq!(job.turn_set(), vec![unit()]);
+    assert_eq!(job.turn_set(), TurnSet::Units(vec![unit()]));
     assert_eq!(job.function(), Function::SessionCreate);
     assert!(plan.hooks.is_empty() && plan.upkeep.is_none());
 }

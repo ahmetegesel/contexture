@@ -7,7 +7,7 @@
 
 use std::os::unix::fs::PermissionsExt;
 
-use ctx_core::contract::{Function, Key, Landed, Plan, RefusalKind, Unit, Write};
+use ctx_core::contract::{Function, Key, Landed, Plan, RefusalKind, TurnSet, Unit, Write};
 use ctx_loop::land::{encode, land, Stopped};
 use ctx_loop::store::Store;
 use ctx_loop::Unsupported;
@@ -132,6 +132,11 @@ fn units(names: &[&[u8]]) -> Vec<Unit> {
         .collect()
 }
 
+/// The unit set the record's jobs name.
+fn unit_set(names: &[&[u8]]) -> TurnSet {
+    TurnSet::Units(units(names))
+}
+
 /// The batches the resolver accepted: one per landing it made.
 fn accepted(root: &[u8]) -> usize {
     std::fs::read_to_string(path_of(&q(&[root, b"/accepted"])))
@@ -146,7 +151,7 @@ fn a_plan_over_two_units_lands_the_modules_one_batch() {
         &Store::open(&root, b"unit"),
         &two_units(),
         Function::TaskAdd,
-        &units(&[b"a", b"b"]),
+        &unit_set(&[b"a", b"b"]),
     )
     .expect("a put lands");
     assert_eq!(landed, Landed::All);
@@ -167,7 +172,7 @@ fn a_refused_batch_lands_none_and_reads_the_modules_one_batch() {
         &Store::open(&root, b"unit"),
         &two_units(),
         Function::TaskAdd,
-        &units(&[b"a", b"b"]),
+        &unit_set(&[b"a", b"b"]),
     )
     .expect("a put lands");
     match landed {
@@ -193,7 +198,7 @@ fn a_plans_second_write_refused_lands_none_of_the_first() {
         &Store::open(&root, b"unit"),
         &two_writes(),
         Function::TaskComplete,
-        &units(&[b"u"]),
+        &unit_set(&[b"u"]),
     )
     .expect("a put lands");
     match landed {
@@ -232,7 +237,7 @@ fn a_plan_writing_outside_the_turn_set_is_refused_with_nothing_landed() {
         &Store::open(&root, b"unit"),
         &plan,
         Function::TaskAdd,
-        &units(&[b"a"]),
+        &unit_set(&[b"a"]),
     )
     .expect_err("the guard refuses the plan");
     match stopped {
@@ -249,6 +254,57 @@ fn a_plan_writing_outside_the_turn_set_is_refused_with_nothing_landed() {
         Stopped::Unsupported(_) => panic!("expected the turn guard's refusal"),
     }
     // the guard stands before the batch: the resolver received no call at all
+    assert!(!ctx_storage::sys::is_file(&q(&[&root, b"/batches"])));
+    remove_tree(&root);
+}
+
+#[test]
+fn a_namespace_plan_lands_in_the_store_handles_one_batch() {
+    let root = drawer("namespace");
+    let plan = Plan {
+        writes: vec![put(b"items/one", b"a\n")],
+        ..Plan::default()
+    };
+    let landed = land(
+        &Store::open(&root, b"store"),
+        &plan,
+        Function::StorePut,
+        &TurnSet::Namespace(b"store".to_vec()),
+    )
+    .expect("the put lands");
+    assert_eq!(landed, Landed::All);
+    let seen = batches(&root);
+    assert_eq!(seen.len(), 1, "the namespace's one batch: {seen:?}");
+    assert_eq!(seen[0], "action=put\nkey=items/one\nvalue_b64=YQo=\n");
+    remove_tree(&root);
+}
+
+#[test]
+fn a_namespace_plan_against_another_namespace_is_the_guards_refusal() {
+    let root = drawer("namespace-other");
+    let plan = Plan {
+        writes: vec![put(b"items/one", b"a\n")],
+        ..Plan::default()
+    };
+    let stopped = land(
+        &Store::open(&root, b"store"),
+        &plan,
+        Function::StorePut,
+        &TurnSet::Namespace(b"unit".to_vec()),
+    )
+    .expect_err("the guard refuses the plan");
+    match stopped {
+        Stopped::OutOfTurn(refusal) => {
+            assert_eq!(
+                refusal.kind,
+                RefusalKind::OutOfNamespace {
+                    namespace: b"store".to_vec(),
+                }
+            );
+            assert_eq!(refusal.function, Function::StorePut);
+        }
+        Stopped::Unsupported(_) => panic!("expected the namespace guard's refusal"),
+    }
     assert!(!ctx_storage::sys::is_file(&q(&[&root, b"/batches"])));
     remove_tree(&root);
 }

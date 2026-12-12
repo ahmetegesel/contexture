@@ -23,6 +23,7 @@ pub mod sessions;
 pub mod store;
 pub mod store_check;
 pub mod store_text;
+pub mod store_write;
 pub mod sweep;
 pub mod tasks;
 pub mod text;

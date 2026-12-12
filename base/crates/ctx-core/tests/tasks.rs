@@ -6,9 +6,9 @@
 
 use ctx_core::contract::{
     AddressOutcome, Answer, Ask, Data, Decision, Function, GroupAnswer, HookPoint, Lacked, Landing,
-    Part, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, TaskShape, Unit, ERR_ENTITY_EXISTS,
-    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_READ,
-    ERR_UNIT_CLOSED,
+    Part, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, TaskShape, TurnSet, Unit,
+    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
+    ERR_STORAGE_READ, ERR_UNIT_CLOSED,
 };
 use ctx_core::job::{
     Add, Caller, Complete, Drop, Job, List, Listed, Mode, Move, Refs, Show, Update,
@@ -152,7 +152,10 @@ fn add_decides_one_put_and_lands_the_full_task() {
         refs: None,
     };
     let p = planned(Job::Add(job.clone()).decide(&seeded()));
-    assert_eq!(Job::Add(job.clone()).turn_set(), vec![unit()]);
+    assert_eq!(
+        Job::Add(job.clone()).turn_set(),
+        TurnSet::Units(vec![unit()])
+    );
     assert_eq!(Job::Add(job.clone()).function(), Function::TaskAdd);
     assert_eq!(p.writes.len(), 1);
     assert_eq!(p.hooks.len(), 1);

@@ -95,6 +95,25 @@ impl Unit {
     }
 }
 
+/// The named set a write job's turn needs before its first read: the units its plan writes, or
+/// the one namespace the store handle answers for, whose library lock is the turn's second kind
+/// of filling. A read names no set.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TurnSet {
+    /// The units, taken in name order, each once.
+    Units(Vec<Unit>),
+    /// The one namespace the job's storage answers for: its library lock is the set's filling,
+    /// and a plan cannot widen it, every key lying in the handle's own namespace.
+    Namespace(Bytes),
+}
+
+impl TurnSet {
+    /// A read's set: no turn is taken.
+    pub fn none() -> TurnSet {
+        TurnSet::Units(Vec::new())
+    }
+}
+
 /// One artifact a unit holds, by the record's part vocabulary.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Part(Bytes);
@@ -855,6 +874,8 @@ pub enum Function {
     StoreGet,
     StoreList,
     StoreSearch,
+    StorePut,
+    StoreSet,
     UnitSweep,
 }
 
@@ -907,6 +928,8 @@ impl Function {
             Function::StoreGet => b"store.get",
             Function::StoreList => b"store.list",
             Function::StoreSearch => b"store.search",
+            Function::StorePut => b"store.put",
+            Function::StoreSet => b"store.set",
             Function::UnitSweep => b"unit.sweep",
         }
     }
@@ -1184,6 +1207,9 @@ pub enum RefusalKind {
     LandingFailed { line: Bytes },
     /// A plan writing outside the units whose turn the job named: the key as a value.
     OutOfTurn { key: Bytes },
+    /// A plan writing in a namespace outside the one whose turn the job named: the store handle's
+    /// namespace, a guard that no verb's path reaches.
+    OutOfNamespace { namespace: Bytes },
     /// A selector outside its shape: `malformed <what> '<value>'`.
     MalformedSelector { what: SelectorWord, value: Bytes },
     /// `unit.transfer takes at least one selector: a task, a finding, an entry, or a group`.
@@ -1233,6 +1259,30 @@ pub enum RefusalKind {
     StoreRecordMissing { container: Bytes, id: Bytes },
     /// `record '<container>/<id>' is retired (a deleted id is never handed out again)`.
     StoreRecordRetired { container: Bytes, id: Bytes },
+    /// `container '<container>' is not declared (put containers/<container> declares it)`.
+    StoreWriteContainerAbsent { container: Bytes },
+    /// `container '<container>' is dropped (put containers/<container> declares it again)`.
+    StoreWriteContainerDropped { container: Bytes },
+    /// `container '<container>' mints its ids (generated): put <container> takes no id`.
+    StoreGeneratedTakesNoId { container: Bytes },
+    /// `container '<container>' takes given ids: put <container>/<id>`.
+    StoreGivenTakesId { container: Bytes },
+    /// `record '<container>/<id>' already exists`.
+    StoreRecordExists { container: Bytes, id: Bytes },
+    /// `record '<container>/<id>' already exists as '<container>/<twin>' (ids are unique
+    /// whatever their case)`.
+    StoreRecordExistsAs {
+        container: Bytes,
+        id: Bytes,
+        twin: Bytes,
+    },
+    /// `id '<id>' is retired in container '<container>' (a deleted id is never handed out
+    /// again)`.
+    StoreIdRetired { container: Bytes, id: Bytes },
+    /// `no free id drawn for container '<container>' in 50 draws`.
+    StoreNoFreeId { container: Bytes },
+    /// `field 'ref' holds no item '<escaped>'`: the ref list's removal, its item escaped.
+    StoreRefLacks { item: Bytes },
     /// `malformed id '<id>' (letters, digits, underscore, and dash, starting with a letter or
     /// digit)`.
     StoreMalformedId { id: Bytes },
@@ -1871,6 +1921,12 @@ pub enum Answer {
         container: Bytes,
         id: Bytes,
         record: Bytes,
+    },
+    /// store put and store set: the one record the landed plan wrote, its id as today's line
+    /// prints it.
+    StoreWrote {
+        container: Bytes,
+        id: Bytes,
     },
     /// store list: the container's keys and their raw values in the driver's order.
     StoreListed {

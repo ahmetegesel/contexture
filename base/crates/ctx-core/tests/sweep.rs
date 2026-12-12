@@ -7,8 +7,9 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Landed, Landing, ListAnswer, Plan,
-    ReadFailed, Refusal, RefusalKind, SweepSegment, Upkeep, UpkeepAnswer, ERR_ENTITY_EXISTS,
-    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ, ERR_STORAGE_WRITE,
+    ReadFailed, Refusal, RefusalKind, SweepSegment, TurnSet, Unit, Upkeep, UpkeepAnswer,
+    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
+    ERR_STORAGE_WRITE,
 };
 use ctx_core::job::{Caller, Job, Mode, SweepCall, SweepGuard, SweepPlan};
 
@@ -81,7 +82,7 @@ fn the_plan_refuses_a_declaration_that_does_not_declare_the_state_unsearched() {
     let j = plan_job(&[], true, false);
     assert_eq!(j.function(), Function::UnitSweep);
     assert_eq!(j.mode(), Mode::Read);
-    assert!(j.turn_set().is_empty());
+    assert_eq!(j.turn_set(), TurnSet::none());
     match j.decide(&Data::default()) {
         Decision::Refused(r) => {
             assert_eq!(r.code, ERR_INVALID_ARGUMENT);
@@ -236,7 +237,7 @@ fn the_whole_namespace_takes_today_s_two_listings_and_labels_a_segment_without_a
 fn a_segments_call_plans_todays_args_in_todays_order() {
     let dry = call_job(SweepSegment::Unit(b"a".to_vec()), true, true, &[]);
     assert_eq!(dry.mode(), Mode::Write);
-    assert!(dry.turn_set().is_empty());
+    assert_eq!(dry.turn_set(), TurnSet::none());
     match dry.decide(&Data::default()) {
         Decision::Planned(p) => {
             assert!(p.writes.is_empty());
@@ -260,8 +261,13 @@ fn a_segments_call_plans_todays_args_in_todays_order() {
         b"20261211-120102-9",
     );
     let turn = moved.turn_set();
-    assert_eq!(turn.len(), 1);
-    assert_eq!(turn[0].as_bytes(), b"a");
+    match &turn {
+        TurnSet::Units(units) => {
+            assert_eq!(units.len(), 1);
+            assert_eq!(units[0].as_bytes(), b"a");
+        }
+        other => panic!("expected the segment's unit turn, got {other:?}"),
+    }
     match moved.decide(&Data::default()) {
         Decision::Planned(p) => assert_eq!(
             p.upkeep,
@@ -285,7 +291,7 @@ fn a_segments_call_plans_todays_args_in_todays_order() {
         other => panic!("expected the delete plan, got {other:?}"),
     }
     let top = call_job(SweepSegment::Top, false, false, b"20261211-120102-9");
-    assert!(top.turn_set().is_empty());
+    assert_eq!(top.turn_set(), TurnSet::none());
     match top.decide(&Data::default()) {
         Decision::Planned(p) => assert_eq!(
             p.upkeep,
@@ -301,7 +307,10 @@ fn a_segments_call_plans_todays_args_in_todays_order() {
 fn a_guard_plans_its_one_dry_run_and_takes_the_segments_turn() {
     let j = guard_job(SweepSegment::Unit(b"a".to_vec()));
     assert_eq!(j.mode(), Mode::Write);
-    assert_eq!(j.turn_set().len(), 1);
+    assert_eq!(
+        j.turn_set(),
+        TurnSet::Units(vec![Unit::new(b"a").expect("the segment's unit")])
+    );
     match j.decide(&Data::default()) {
         Decision::Planned(p) => {
             assert_eq!(

@@ -4,7 +4,7 @@
 //! as the verb's function refusal.
 
 use ctx_core::contract::{
-    Function, Landed, Plan, Refusal, RefusalKind, Unit, Write, ERR_CAPABILITY_UNSUPPORTED,
+    Function, Landed, Plan, Refusal, RefusalKind, TurnSet, Write, ERR_CAPABILITY_UNSUPPORTED,
     ERR_STORAGE_WRITE,
 };
 use ctx_core::text::{b64, escape, q_join};
@@ -60,27 +60,44 @@ fn refusal(f: Function, fail: &Fail) -> Refusal {
     )
 }
 
-/// The guard: every write's key must lie under a unit whose turn the job named, or the loop
-/// refuses the whole plan before anything lands. The key's first segment is the unit for the
-/// record's keys.
-fn guard(plan: &Plan, set: &[Unit], function: Function) -> Option<Refusal> {
-    for w in &plan.writes {
-        let key = match w {
-            Write::Put { key, .. } | Write::Delete { key } | Write::Cond { key, .. } => key,
-            Write::Promote { prefix } => prefix,
-        };
-        let unit = key.first_segment();
-        if !set.iter().any(|u| u.as_bytes() == unit) {
-            return Some(Refusal::new(
+/// The guard: a unit set's every write must lie under a unit whose turn the job named; a
+/// namespace set's writes all lie in the store handle's one namespace, so the guard checks the
+/// handle answers for the namespace the job named. A plan cannot widen either set. The loop
+/// refuses the whole plan before anything lands.
+fn guard(plan: &Plan, set: &TurnSet, store: &Store, function: Function) -> Option<Refusal> {
+    match set {
+        TurnSet::Units(units) => {
+            for w in &plan.writes {
+                let key = match w {
+                    Write::Put { key, .. } | Write::Delete { key } | Write::Cond { key, .. } => key,
+                    Write::Promote { prefix } => prefix,
+                };
+                let unit = key.first_segment();
+                if !units.iter().any(|u| u.as_bytes() == unit) {
+                    return Some(Refusal::new(
+                        function,
+                        ERR_CAPABILITY_UNSUPPORTED,
+                        RefusalKind::OutOfTurn {
+                            key: key.as_bytes().to_vec(),
+                        },
+                    ));
+                }
+            }
+            None
+        }
+        TurnSet::Namespace(namespace) => {
+            if namespace.as_slice() == store.ns.as_slice() {
+                return None;
+            }
+            Some(Refusal::new(
                 function,
                 ERR_CAPABILITY_UNSUPPORTED,
-                RefusalKind::OutOfTurn {
-                    key: key.as_bytes().to_vec(),
+                RefusalKind::OutOfNamespace {
+                    namespace: store.ns.clone(),
                 },
-            ));
+            ))
         }
     }
-    None
 }
 
 /// Land a plan's writes: the module's one batch, in the plan's order, all or nothing. The store
@@ -94,9 +111,9 @@ pub fn land(
     store: &Store,
     plan: &Plan,
     function: Function,
-    set: &[Unit],
+    set: &TurnSet,
 ) -> Result<Landed, Stopped> {
-    if let Some(refusal) = guard(plan, set, function) {
+    if let Some(refusal) = guard(plan, set, store, function) {
         return Err(Stopped::OutOfTurn(Box::new(refusal)));
     }
     let writes: Vec<&Write> = plan.writes.iter().collect();

@@ -132,9 +132,9 @@ impl Loop {
         let set = if job.mode() == Mode::Write {
             job.turn_set()
         } else {
-            Vec::new()
+            ctx_core::contract::TurnSet::none()
         };
-        let turns = match Turns::take(&self.store.root, &set, self.who) {
+        let turns = match Turns::take(&self.store, &set, self.who) {
             Ok(t) => t,
             Err(f) => return Outcome::TurnFailed(f),
         };

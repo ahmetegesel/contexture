@@ -6,7 +6,7 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, Part, ReadCall,
-    ReadFailed, Refusal, RefusalKind, Unit,
+    ReadFailed, Refusal, RefusalKind, TurnSet, Unit,
 };
 use ctx_core::job::{FindingList, FindingShow, Job, Mode};
 use ctx_core::model::{finding_json, findingitem_json, Art, BlockKind, Kind};
@@ -108,8 +108,14 @@ fn the_two_reads_are_read_mode_jobs_over_the_unit_they_name() {
         Function::FindingList
     );
     // a read names its unit, so the turn set is the unit; the loop takes nothing for a read
-    assert_eq!(Job::FindingShow(show(b"F_ALPHA")).turn_set(), vec![unit()]);
-    assert_eq!(Job::FindingList(list(b"all")).turn_set(), vec![unit()]);
+    assert_eq!(
+        Job::FindingShow(show(b"F_ALPHA")).turn_set(),
+        TurnSet::Units(vec![unit()])
+    );
+    assert_eq!(
+        Job::FindingList(list(b"all")).turn_set(),
+        TurnSet::Units(vec![unit()])
+    );
 }
 
 // ---------------------------------------------------------------- show

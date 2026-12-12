@@ -300,7 +300,8 @@ impl Answer {
             Answer::StoreGot { .. }
             | Answer::StoreListed { .. }
             | Answer::StoreContainers { .. }
-            | Answer::StoreSearched { .. } => Vec::new(),
+            | Answer::StoreSearched { .. }
+            | Answer::StoreWrote { .. } => Vec::new(),
             Answer::RhythmsListed { .. }
             | Answer::RhythmCurrent { .. }
             | Answer::RhythmShown { .. }

@@ -4,13 +4,16 @@
 
 use crate::bootstrap;
 use crate::contract::{
-    Answer, Bytes, Data, Decision, Function, Landing, Plan, StoreCheckForm, SweepSegment, Unit,
+    Answer, Bytes, Data, Decision, Function, Landing, Plan, StoreCheckForm, SweepSegment, TurnSet,
+    Unit,
 };
 use crate::entries;
 use crate::findings;
 use crate::sessions;
 use crate::store;
 use crate::store_check;
+use crate::store_text::Action;
+use crate::store_write;
 use crate::sweep;
 use crate::tasks;
 use crate::transfer;
@@ -344,6 +347,34 @@ pub struct StoreSearch {
     pub fanout: bool,
 }
 
+/// store put: the namespace the job answers for, the container (or an id under it), the write
+/// forms the app read off the arguments, the block bodies it read at their flag's position, the
+/// day a default fills, and the minting's three handed sources; the app's counter base is the
+/// fourth. The declaration and the container's keys are the loop's answers, never the app's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StorePut {
+    pub caller: Caller,
+    pub namespace: Bytes,
+    pub container: Bytes,
+    pub id: Bytes,
+    pub actions: Vec<Action>,
+    pub date: Bytes,
+    pub seed: u64,
+    pub who: u32,
+    pub counter: u64,
+}
+
+/// store set: the namespace, the container and id, the write forms, and the day a default fills.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreSet {
+    pub caller: Caller,
+    pub namespace: Bytes,
+    pub container: Bytes,
+    pub id: Bytes,
+    pub actions: Vec<Action>,
+    pub date: Bytes,
+}
+
 /// ctx unit migrate --sweep: the plan call that names every segment, over the named units or the
 /// whole namespace, with the declaration guard's answer handed in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -633,6 +664,8 @@ pub enum Job {
     StoreGet(StoreGet),
     StoreList(StoreList),
     StoreSearch(StoreSearch),
+    StorePut(StorePut),
+    StoreSet(StoreSet),
     SweepPlan(SweepPlan),
     SweepCall(SweepCall),
     SweepGuard(SweepGuard),
@@ -675,6 +708,8 @@ impl Job {
             | Job::LaneRecord(_)
             | Job::LaneWriteReport(_)
             | Job::Transfer(_)
+            | Job::StorePut(_)
+            | Job::StoreSet(_)
             | Job::SweepCall(_)
             | Job::SweepGuard(_) => Mode::Write,
         }
@@ -729,41 +764,49 @@ impl Job {
             Job::StoreGet(_) => Function::StoreGet,
             Job::StoreList(_) => Function::StoreList,
             Job::StoreSearch(_) => Function::StoreSearch,
+            Job::StorePut(_) => Function::StorePut,
+            Job::StoreSet(_) => Function::StoreSet,
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => Function::UnitSweep,
         }
     }
-    /// The units whose turn the job needs, computed from what it was called with, in name order:
-    /// the loop takes them before the first read. A unit that breaks the identifier rule is the
-    /// core's refusal to make, so it names no turn.
-    pub fn turn_set(&self) -> Vec<Unit> {
-        if let Job::Transfer(j) = self {
-            if j.dry {
-                return Vec::new();
+    /// The set whose turn the job needs, computed from what it was called with: the units in name
+    /// order, or the one store namespace whose library lock the write holds. The loop takes the
+    /// set before the first read. A unit that breaks the identifier rule is the core's refusal to
+    /// make, so it names no turn; a read names the empty set and takes nothing.
+    pub fn turn_set(&self) -> TurnSet {
+        if let Job::StorePut(j) = self {
+            return TurnSet::Namespace(j.namespace.clone());
+        }
+        if let Job::StoreSet(j) = self {
+            return TurnSet::Namespace(j.namespace.clone());
+        }
+        let mut set: Vec<Unit> = match self {
+            Job::Transfer(j) => {
+                if j.dry {
+                    Vec::new()
+                } else {
+                    [&j.source, &j.target]
+                        .into_iter()
+                        .filter_map(|u| Unit::new(u).ok())
+                        .collect()
+                }
             }
-            let mut set: Vec<Unit> = [&j.source, &j.target]
-                .into_iter()
-                .filter_map(|u| Unit::new(u).ok())
-                .collect();
-            set.sort();
-            set.dedup();
-            return set;
-        }
-        if let Job::SweepCall(j) = self {
-            if j.dry {
-                return Vec::new();
+            Job::SweepCall(j) => {
+                if j.dry {
+                    Vec::new()
+                } else {
+                    segment_unit(&j.segment).into_iter().collect()
+                }
             }
-            return segment_unit(&j.segment).into_iter().collect();
-        }
-        if let Job::SweepGuard(j) = self {
-            return segment_unit(&j.segment).into_iter().collect();
-        }
-        let mut set: Vec<Unit> = match self.unit() {
-            Some(unit) => vec![unit],
-            None => Vec::new(),
+            Job::SweepGuard(j) => segment_unit(&j.segment).into_iter().collect(),
+            _ => match self.unit() {
+                Some(unit) => vec![unit],
+                None => Vec::new(),
+            },
         };
         set.sort();
         set.dedup();
-        set
+        TurnSet::Units(set)
     }
     /// The unit the job names, whichever operation it is: the core's own accessor, never the
     /// loop's.
@@ -808,6 +851,7 @@ impl Job {
             Job::RhythmList(_) | Job::RhythmShow(_) => &[],
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => &[],
+            Job::StorePut(_) | Job::StoreSet(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::Transfer(j) => &j.source,
         };
@@ -860,6 +904,8 @@ impl Job {
             Job::StoreGet(j) => store::decide_store_get(j, data),
             Job::StoreList(j) => store::decide_store_list(j, data),
             Job::StoreSearch(j) => store::decide_store_search(j, data),
+            Job::StorePut(j) => store_write::decide_store_put(j, data),
+            Job::StoreSet(j) => store_write::decide_store_set(j, data),
             Job::SweepPlan(j) => sweep::decide_sweep_plan(j, data),
             Job::SweepCall(j) => sweep::decide_sweep_call(j),
             Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
@@ -913,6 +959,8 @@ impl Job {
             Job::StoreGet(j) => store::answer_store_get(j, data, plan, landing),
             Job::StoreList(j) => store::answer_store_list(j, data, plan, landing),
             Job::StoreSearch(j) => store::answer_store_search(j, data, plan, landing),
+            Job::StorePut(j) => store_write::answer_store_put(j, plan, landing),
+            Job::StoreSet(j) => store_write::answer_store_set(j, plan, landing),
             Job::SweepPlan(j) => sweep::answer_sweep_plan(j, data, plan, landing),
             Job::SweepCall(j) => sweep::answer_sweep_call(j, plan, landing),
             Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),

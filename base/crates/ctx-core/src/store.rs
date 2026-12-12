@@ -82,7 +82,7 @@ fn container_prefix(container: &[u8]) -> Key {
     Key::new(join(&[container, b"/"]))
 }
 
-fn join(parts: &[&[u8]]) -> Bytes {
+pub(crate) fn join(parts: &[&[u8]]) -> Bytes {
     let mut out = Vec::new();
     for p in parts {
         out.extend_from_slice(p);

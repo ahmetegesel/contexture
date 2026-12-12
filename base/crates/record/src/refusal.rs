@@ -61,15 +61,31 @@ fn bare(r: &Refusal) -> bool {
         )
 }
 
-/// The line's opening label: the function's name at the door; the store check's own two words at
+/// The words a function's refusal line opens with where the loop's own failure has no refusal
+/// kind: the store verbs' two words, else the function's protocol name.
+pub fn function_label(function: Function) -> Vec<u8> {
+    match function {
+        Function::StoreCheck => b"store check".to_vec(),
+        Function::StoreGet => b"store get".to_vec(),
+        Function::StoreList => b"store list".to_vec(),
+        Function::StoreSearch => b"store search".to_vec(),
+        Function::StorePut => b"store put".to_vec(),
+        Function::StoreSet => b"store set".to_vec(),
+        _ => function.name().to_vec(),
+    }
+}
+
+/// The line's opening label: the function's name at the door; the store verbs' own two words at
 /// the command line, where the task verbs' words stand for an address refusal, and the function's
 /// name for every other kind.
 pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
     match r.function {
-        Function::StoreCheck => return b"store check".to_vec(),
-        Function::StoreGet => return b"store get".to_vec(),
-        Function::StoreList => return b"store list".to_vec(),
-        Function::StoreSearch => return b"store search".to_vec(),
+        Function::StoreCheck
+        | Function::StoreGet
+        | Function::StoreList
+        | Function::StoreSearch
+        | Function::StorePut
+        | Function::StoreSet => return function_label(r.function),
         _ => {}
     }
     if form == Form::Line && r.function == Function::RhythmShow {
@@ -419,6 +435,11 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             key,
             b"' outside the units whose turn the job named",
         ]),
+        RefusalKind::OutOfNamespace { namespace } => q_join(&[
+            b"the plan writes in namespace '",
+            namespace,
+            b"' outside the namespace whose turn the job named",
+        ]),
         RefusalKind::MalformedSelector { what, value } => {
             q_join(&[b"malformed ", selector_word(*what), b" '", value, b"'"])
         }
@@ -517,6 +538,69 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             b"/",
             id,
             b"' is retired (a deleted id is never handed out again)",
+        ]),
+        RefusalKind::StoreWriteContainerAbsent { container } => q_join(&[
+            b"container '",
+            container,
+            b"' is not declared (put containers/",
+            container,
+            b" declares it)",
+        ]),
+        RefusalKind::StoreWriteContainerDropped { container } => q_join(&[
+            b"container '",
+            container,
+            b"' is dropped (put containers/",
+            container,
+            b" declares it again)",
+        ]),
+        RefusalKind::StoreGeneratedTakesNoId { container } => q_join(&[
+            b"container '",
+            container,
+            b"' mints its ids (generated): put ",
+            container,
+            b" takes no id",
+        ]),
+        RefusalKind::StoreGivenTakesId { container } => q_join(&[
+            b"container '",
+            container,
+            b"' takes given ids: put ",
+            container,
+            b"/<id>",
+        ]),
+        RefusalKind::StoreRecordExists { container, id } => {
+            q_join(&[b"record '", container, b"/", id, b"' already exists"])
+        }
+        RefusalKind::StoreRecordExistsAs {
+            container,
+            id,
+            twin,
+        } => q_join(&[
+            b"record '",
+            container,
+            b"/",
+            id,
+            b"' already exists as '",
+            container,
+            b"/",
+            twin,
+            b"' (ids are unique whatever their case)",
+        ]),
+        RefusalKind::StoreIdRetired { container, id } => q_join(&[
+            b"id '",
+            id,
+            b"' is retired in container '",
+            container,
+            b"' (a deleted id is never handed out again)",
+        ]),
+        RefusalKind::StoreNoFreeId { container } => q_join(&[
+            b"no free id drawn for container '",
+            container,
+            b"' in 50 draws",
+        ]),
+        RefusalKind::StoreRefLacks { item } => q_join(&[
+            b"field 'ref' holds no item '",
+            &escape(item),
+            b"'",
         ]),
         RefusalKind::StoreMalformedId { id } => q_join(&[
             b"malformed id '",
@@ -2556,6 +2640,115 @@ mod tests {
         );
         assert_eq!(line_of(&plain), "store search: error: a foreign line\n");
         assert_eq!(exit_class(&plain), 2);
+    }
+
+    #[test]
+    fn the_store_write_kinds_read_todays_lines() {
+        use ctx_core::store_text::ERR_SCHEMA_VIOLATION;
+        let cases = [
+            (
+                Function::StorePut,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreWriteContainerAbsent {
+                    container: b"nope".to_vec(),
+                },
+                "store put: error: container 'nope' is not declared (put containers/nope declares it) (ERR_SCHEMA_VIOLATION)\n",
+                1,
+            ),
+            (
+                Function::StoreSet,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreWriteContainerDropped {
+                    container: b"gone".to_vec(),
+                },
+                "store set: error: container 'gone' is dropped (put containers/gone declares it again) (ERR_SCHEMA_VIOLATION)\n",
+                1,
+            ),
+            (
+                Function::StorePut,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreGeneratedTakesNoId {
+                    container: b"memos".to_vec(),
+                },
+                "store put: error: container 'memos' mints its ids (generated): put memos takes no id (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StorePut,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreGivenTakesId {
+                    container: b"ideas".to_vec(),
+                },
+                "store put: error: container 'ideas' takes given ids: put ideas/<id> (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StorePut,
+                ERR_ENTITY_EXISTS,
+                RefusalKind::StoreRecordExists {
+                    container: b"items".to_vec(),
+                    id: b"held".to_vec(),
+                },
+                "store put: error: record 'items/held' already exists (ERR_ENTITY_EXISTS)\n",
+                1,
+            ),
+            (
+                Function::StorePut,
+                ERR_ENTITY_EXISTS,
+                RefusalKind::StoreRecordExistsAs {
+                    container: b"ideas".to_vec(),
+                    id: b"alpha".to_vec(),
+                    twin: b"Alpha".to_vec(),
+                },
+                "store put: error: record 'ideas/alpha' already exists as 'ideas/Alpha' (ids are unique whatever their case) (ERR_ENTITY_EXISTS)\n",
+                1,
+            ),
+            (
+                Function::StorePut,
+                ERR_ENTITY_EXISTS,
+                RefusalKind::StoreIdRetired {
+                    container: b"items".to_vec(),
+                    id: b"ALPHA".to_vec(),
+                },
+                "store put: error: id 'ALPHA' is retired in container 'items' (a deleted id is never handed out again) (ERR_ENTITY_EXISTS)\n",
+                1,
+            ),
+            (
+                Function::StorePut,
+                ERR_STORAGE_WRITE,
+                RefusalKind::StoreNoFreeId {
+                    container: b"memos".to_vec(),
+                },
+                "store put: error: no free id drawn for container 'memos' in 50 draws (ERR_STORAGE_WRITE)\n",
+                2,
+            ),
+            (
+                Function::StoreSet,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreRefLacks {
+                    item: b"unit#a\rb".to_vec(),
+                },
+                "store set: error: field 'ref' holds no item 'unit#a\\rb' (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+        ];
+        for (function, code, kind, want, rc) in cases {
+            let x = r(function, code, kind);
+            assert_eq!(line_of(&x), want);
+            assert_eq!(exit_class(&x), rc);
+        }
+        let out = r(
+            Function::StorePut,
+            ERR_CAPABILITY_UNSUPPORTED,
+            RefusalKind::OutOfNamespace {
+                namespace: b"store".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&out),
+            "store put: error: the plan writes in namespace 'store' outside the namespace whose turn the job named (ERR_CAPABILITY_UNSUPPORTED)\n"
+        );
+        assert_eq!(exit_class(&out), 2);
     }
 
     #[test]

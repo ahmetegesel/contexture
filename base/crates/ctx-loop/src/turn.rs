@@ -1,11 +1,13 @@
-//! The turn: today's unit lock, one folder under the drawer's locks with the holder's id inside,
-//! waited for 60 s and probed for a live process before a dead holder's folder is taken. The
-//! loop's turn contract takes the job's named set in name order before the first read and gives
-//! it back when the set drops after the landing.
+//! The turn: today's unit lock and the store's library lock, the turn contract's two kinds of
+//! set. A unit's turn is one folder under the drawer's locks with the holder's id inside; a
+//! namespace's turn is the library lock under its own folder, holding the same handed-in id. Each
+//! is waited for 60 s and probed for a live process before a dead holder's folder is taken. The
+//! loop takes the job's named set in name order before the first read and gives it back when the
+//! set drops after the landing.
 
 use std::time::{Duration, Instant};
 
-use ctx_core::contract::Unit;
+use ctx_core::contract::{TurnSet, Unit};
 use ctx_storage::sys::{alive_since, mkdir_p, path_of, q, remove_tree};
 
 use crate::store::Fail;
@@ -104,33 +106,158 @@ impl Drop for Turn {
     }
 }
 
-/// The turn contract: one job's named set of units, taken in name order before the first read and
-/// given back when the set drops after the landing. An empty set takes nothing, so a read's run
-/// holds no turn. A set that cannot be taken whole gives back the turns it already took.
+/// One namespace's library lock: the folder under the drawer's locks, the file its namespace
+/// names, and the holder handed in inside. The store's write verbs hold it from before their
+/// first read to their landing; the old paths outside the turn take it too.
 #[derive(Debug)]
-pub struct Turns {
-    held: Vec<Turn>,
+pub struct LibLock {
+    dir: Vec<u8>,
 }
 
-impl Turns {
-    /// Take every unit's turn in name order, each unit once.
+impl LibLock {
+    /// Take the namespace's library lock for the caller handed in, waiting today's 60 s.
     ///
     /// # Errors
     ///
-    /// Returns [`Fail`] when a unit's turn cannot be taken; the turns already taken are given
-    /// back before the refusal returns.
-    pub fn take(root: &[u8], set: &[Unit], who: u32) -> Result<Turns, Fail> {
-        let mut units: Vec<&Unit> = set.iter().collect();
-        units.sort();
-        units.dedup();
-        let mut held = Vec::with_capacity(units.len());
-        for unit in units {
-            match Turn::take(root, unit.as_bytes(), who) {
-                Ok(t) => held.push(t),
-                Err(f) => return Err(f),
+    /// Returns [`Fail`] when the lock folder cannot be made, its holder id cannot be written, or
+    /// the lock stays held past the timeout.
+    pub fn take(root: &[u8], namespace: &[u8], who: u32) -> Result<LibLock, Fail> {
+        LibLock::take_waiting(root, namespace, who, WAIT)
+    }
+
+    pub(crate) fn take_waiting(
+        root: &[u8],
+        namespace: &[u8],
+        who: u32,
+        wait: Duration,
+    ) -> Result<LibLock, Fail> {
+        let dir = q(&[root, b"/.contexture/tmp/locks/lib"]);
+        if !mkdir_p(&dir) {
+            return Err(Fail {
+                rc: 2,
+                stderr: q(&[
+                    b"lib.lock: error: cannot create the library lock folder of '",
+                    namespace,
+                    b"' (ERR_STORAGE_WRITE)\n",
+                ]),
+            });
+        }
+        let lock = q(&[&dir, b"/", namespace, b".lock"]);
+        let deadline = Instant::now() + wait;
+        let mut missing = 0;
+        while Instant::now() < deadline {
+            if std::fs::create_dir(path_of(&lock)).is_ok() {
+                if std::fs::write(
+                    path_of(&q(&[&lock, b"/pid"])),
+                    format!("{who}\n").as_bytes(),
+                )
+                .is_err()
+                {
+                    remove_tree(&lock);
+                    return Err(Fail {
+                        rc: 2,
+                        stderr: q(&[
+                            b"lib.lock: error: cannot write the library lock holder pid of '",
+                            namespace,
+                            b"' (ERR_STORAGE_WRITE)\n",
+                        ]),
+                    });
+                }
+                crate::clean::hold(&lock);
+                return Ok(LibLock { dir: lock });
+            }
+            let pid = std::fs::read(path_of(&q(&[&lock, b"/pid"]))).unwrap_or_default();
+            let pid = pid.split(|&c| c == b'\n').next().unwrap_or_default();
+            if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) {
+                missing += 1;
+                if missing >= 10 {
+                    remove_tree(&lock);
+                    missing = 0;
+                    continue;
+                }
+            } else if alive_since(pid, &q(&[&lock, b"/pid"])) {
+                missing = 0;
+            } else {
+                remove_tree(&lock);
+                continue;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Err(Fail {
+            rc: 2,
+            stderr: q(&[
+                b"lib.lock: error: the library lock of '",
+                namespace,
+                b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n",
+            ]),
+        })
+    }
+}
+
+impl Drop for LibLock {
+    fn drop(&mut self) {
+        remove_tree(&self.dir);
+        crate::clean::release(&self.dir);
+    }
+}
+
+/// The turn contract: one job's named set, taken in name order before the first read and given
+/// back when the set drops after the landing. A unit's set takes today's unit locks; a namespace's
+/// set takes the store handle's library lock. An empty set takes nothing, so a read's run holds no
+/// turn. A set that cannot be taken whole gives back the turns it already took.
+#[derive(Debug)]
+pub struct Turns {
+    held: Vec<Turn>,
+    _library: Option<LibLock>,
+}
+
+impl Turns {
+    /// Take the job's set against the loop's store: the units in name order, or the store handle's
+    /// one namespace, whose library lock is the second filling. A namespace the handle does not
+    /// answer for is the loop's own refusal, never a verb's path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when a turn cannot be taken; the turns already taken are given back
+    /// before the refusal returns.
+    pub fn take(store: &crate::store::Store, set: &TurnSet, who: u32) -> Result<Turns, Fail> {
+        match set {
+            TurnSet::Units(units) => {
+                let mut units: Vec<&Unit> = units.iter().collect();
+                units.sort();
+                units.dedup();
+                let mut held = Vec::with_capacity(units.len());
+                for unit in units {
+                    match Turn::take(&store.root, unit.as_bytes(), who) {
+                        Ok(t) => held.push(t),
+                        Err(f) => return Err(f),
+                    }
+                }
+                Ok(Turns {
+                    held,
+                    _library: None,
+                })
+            }
+            TurnSet::Namespace(namespace) => {
+                if namespace.as_slice() != store.ns.as_slice() {
+                    return Err(Fail {
+                        rc: 2,
+                        stderr: q(&[
+                            b"lib.lock: error: the loop's store answers namespace '",
+                            &store.ns,
+                            b"', not '",
+                            namespace,
+                            b"' (ERR_CAPABILITY_UNSUPPORTED)\n",
+                        ]),
+                    });
+                }
+                let lock = LibLock::take(&store.root, &store.ns, who)?;
+                Ok(Turns {
+                    held: Vec::new(),
+                    _library: Some(lock),
+                })
             }
         }
-        Ok(Turns { held })
     }
 
     /// The units whose turn the set holds, in the order taken (name order).
@@ -192,6 +319,28 @@ mod tests {
         assert_eq!(
             err.stderr,
             b"unit: error: the unit lock of 'u' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n"
+        );
+        remove_tree(&root);
+    }
+
+    #[test]
+    fn a_live_library_holder_is_waited_for_and_refused_as_todays_library_lock() {
+        let root = scratch("lib-held");
+        let dir = q(&[&root, b"/.contexture/tmp/locks/lib"]);
+        mkdir_p(&dir);
+        let lock = q(&[&dir, b"/store.lock"]);
+        std::fs::create_dir(path_of(&lock)).expect("the lock folder");
+        std::fs::write(
+            path_of(&q(&[&lock, b"/pid"])),
+            format!("{}\n", std::process::id()).as_bytes(),
+        )
+        .expect("the holder");
+        let err = LibLock::take_waiting(&root, b"store", 4242, Duration::from_millis(150))
+            .expect_err("the held lock");
+        assert_eq!(err.rc, 2);
+        assert_eq!(
+            err.stderr,
+            b"lib.lock: error: the library lock of 'store' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n"
         );
         remove_tree(&root);
     }

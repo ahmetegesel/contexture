@@ -6,7 +6,7 @@
 
 use ctx_core::contract::{
     Ask, Data, Decision, Function, GroupAnswer, Key, Landing, ListAnswer, Plan, Refusal,
-    RefusalKind, Unit, Write,
+    RefusalKind, TurnSet, Unit, Write,
 };
 use ctx_core::job::{Caller, Job, Listed, Mode, SelectorList, Transfer};
 
@@ -273,13 +273,13 @@ fn the_transfer_writes_and_names_the_two_units_turn_in_name_order() {
     assert_eq!(job.function(), Function::Transfer);
     assert_eq!(
         job.turn_set(),
-        vec![
+        TurnSet::Units(vec![
             Unit::new(b"xa").expect("the source"),
             Unit::new(b"xb").expect("the target")
-        ]
+        ])
     );
     f.dry = true;
-    assert_eq!(Job::Transfer(f.job()).turn_set(), Vec::new());
+    assert_eq!(Job::Transfer(f.job()).turn_set(), TurnSet::none());
 }
 
 #[test]

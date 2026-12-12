@@ -6,8 +6,8 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Landed, Landing, Part, Plan,
-    ReadCall, ReadFailed, Refusal, RefusalKind, Unit, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
-    ERR_STORAGE_READ,
+    ReadCall, ReadFailed, Refusal, RefusalKind, TurnSet, Unit, ERR_ENTITY_NOT_FOUND,
+    ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
 use ctx_core::job::{Audit, Board, Caller, Job, Mode};
 
@@ -310,8 +310,8 @@ fn a_read_job_names_its_unit_and_takes_no_turn() {
     assert_eq!(Job::Board(board()).function().name(), b"session.board");
     assert_eq!(Job::Audit(audit()).function().name(), b"session.audit");
     // the set is the core's computation; the loop takes it only for a write, so a read takes none
-    assert_eq!(Job::Board(board()).turn_set(), vec![unit()]);
-    assert_eq!(Job::Audit(audit()).turn_set(), vec![unit()]);
+    assert_eq!(Job::Board(board()).turn_set(), TurnSet::Units(vec![unit()]));
+    assert_eq!(Job::Audit(audit()).turn_set(), TurnSet::Units(vec![unit()]));
 }
 
 #[test]

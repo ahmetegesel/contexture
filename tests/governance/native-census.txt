@@ -217,17 +217,17 @@ write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: i
 write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
 write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
 write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(&lock);	ctx_storage::sys::remove_tree(&lock);
-write	lock	base/crates/ctx-loop/src/store.rs	the library lock a store write holds from its read to its commit: its drop removes the folder	ctx_storage::sys::remove_tree(&self.dir);
+write	lock	base/crates/ctx-loop/src/turn.rs	the library lock a store write holds from its read to its commit: its drop removes the folder	remove_tree(&self.dir);
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: ctx_storage::sys::remove_tree(&p);	ctx_storage::sys::remove_tree(&p);
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: mkdir_p(&base);	mkdir_p(&base);
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: mkdir_p(&base);	mkdir_p(&base);
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: let Some(d) = ctx_storage::sys::mktemp_dir(&q(&[&base, b"/un	let Some(d) = ctx_storage::sys::mktemp_dir(&q(&[&base, b"/unit."])) else {
-write	lock	base/crates/ctx-loop/src/store.rs	the library lock's folder made before the lock is taken	if !mkdir_p(&dir) {
-write	lock	base/crates/ctx-loop/src/store.rs	the library lock taken by one mkdir	if std::fs::create_dir(path_of(&lock)).is_ok() {
-write	lock	base/crates/ctx-loop/src/store.rs	the library lock's holder pid written once it is taken	if std::fs::write(
-write	lock	base/crates/ctx-loop/src/store.rs	the library lock removed, a failed pid write or a dead holder's folder	ctx_storage::sys::remove_tree(&lock);
-write	lock	base/crates/ctx-loop/src/store.rs	the library lock removed, a failed pid write or a dead holder's folder	ctx_storage::sys::remove_tree(&lock);
-write	lock	base/crates/ctx-loop/src/store.rs	the library lock removed, a failed pid write or a dead holder's folder	ctx_storage::sys::remove_tree(&lock);
+write	lock	base/crates/ctx-loop/src/turn.rs	the library lock's folder made before the lock is taken	if !mkdir_p(&dir) {
+write	lock	base/crates/ctx-loop/src/turn.rs	the library lock taken by one mkdir	if std::fs::create_dir(path_of(&lock)).is_ok() {
+write	lock	base/crates/ctx-loop/src/turn.rs	the library lock's holder pid written once it is taken	if std::fs::write(
+write	lock	base/crates/ctx-loop/src/turn.rs	the library lock removed, a failed pid write or a dead holder's folder	remove_tree(&lock);
+write	lock	base/crates/ctx-loop/src/turn.rs	the library lock removed, a failed pid write or a dead holder's folder	remove_tree(&lock);
+write	lock	base/crates/ctx-loop/src/turn.rs	the library lock removed, a failed pid write or a dead holder's folder	remove_tree(&lock);
 write	lock	base/crates/record/src/store.rs	the record layer's store unit lock: ctx_storage::sys::remove_tree(lock);	ctx_storage::sys::remove_tree(lock);
 write	scratch	base/crates/record/src/store.rs	the record layer's store run scratch: ctx_storage::sys::remove_scratch(&d);	ctx_storage::sys::remove_scratch(&d);
 write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, made before the lock is taken	if !mkdir_p(&dir) {
@@ -437,11 +437,13 @@ literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's o
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock config.lock, its one name (writer::locked)	let lock = q(&[&dir, b"/config.lock"]);
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
 literal	owner	base/crates/engine/src/config/writer.rs	the configuration lock's own refusal line, labelled config.lock	return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
-literal	owner	base/crates/ctx-loop/src/store.rs	the library lock's folder, its name, and the refusals that name it	let dir = q(&[&self.root, b"/.contexture/tmp/locks/lib"]);
-literal	owner	base/crates/ctx-loop/src/store.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: cannot create the library lock folder of '",
-literal	owner	base/crates/ctx-loop/src/store.rs	the library lock's folder, its name, and the refusals that name it	let lock = q(&[&dir, b"/", &self.ns, b".lock"]);
-literal	owner	base/crates/ctx-loop/src/store.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: cannot write the library lock holder pid of '",
-literal	owner	base/crates/ctx-loop/src/store.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: the library lock of '",
+literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its name, and the refusals that name it	let dir = q(&[root, b"/.contexture/tmp/locks/lib"]);
+literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: cannot create the library lock folder of '",
+literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its name, and the refusals that name it	let lock = q(&[&dir, b"/", namespace, b".lock"]);
+literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: cannot write the library lock holder pid of '",
+literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: the library lock of '",
+literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's own namespace refusal, a store handle answering another namespace	b"lib.lock: error: the loop's store answers namespace '",
+literal	owner	base/crates/engine/src/store_verbs/wire.rs	the turn failure's lock label, stripped before today's verb label and message	.strip_prefix(b"lib.lock: error: ")
 literal	owner	base/crates/record/src/store.rs	the unit lock folder, held from the read to the batch commit	let dir = q(&[&tmp, b"/locks/unit"]);
 literal	owner	base/crates/record/src/store.rs	the unit lock, its pid file inside	let lock = q(&[&dir, b"/", unit, b".lock"]);
 literal	owner	base/crates/storage/src/behavior.rs	the namespace lock the behavior test plants in its own scratch workspace for the locked health step (h03)	let lock = q(&[root, b"/.contexture/tmp/locks/store-flat.lock"]);

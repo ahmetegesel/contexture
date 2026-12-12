@@ -7,7 +7,7 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Field, Function, GroupAnswer, Lacked, Landing, Refusal,
-    RefusalKind, RhythmAnswer, RhythmStep, Unit,
+    RefusalKind, RhythmAnswer, RhythmStep, TurnSet, Unit,
 };
 use ctx_core::job::{CloserSpec, Closers, Job, Listed, RawCloser, Record, Refs, Rhythm};
 use ctx_core::model::{entry_json, Art, BlockKind, Closer};
@@ -137,7 +137,10 @@ fn record_decides_one_put_of_the_whole_journal_and_answers_the_entry() {
     let d = data("ACTIVE", "A2", EMPTY_JOURNAL);
     let p = planned(Job::Record(job.clone()).decide(&d));
     assert_eq!(Job::Record(job.clone()).function(), Function::EntryRecord);
-    assert_eq!(Job::Record(job.clone()).turn_set(), vec![unit()]);
+    assert_eq!(
+        Job::Record(job.clone()).turn_set(),
+        TurnSet::Units(vec![unit()])
+    );
     assert_eq!(p.writes.len(), 1);
     assert!(p.hooks.is_empty());
     let want = "@anchor A1 1999-12-01\n\n@entry 1999-12-31-run\n  ANCHOR: A2\n  WHAT: \"the what\"\n  THREAD: none\n";

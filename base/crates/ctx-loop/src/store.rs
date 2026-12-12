@@ -7,8 +7,8 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 use ctx_storage::sys::{
-    alive_since, dirname, env_bytes, is_file, logical, mkdir_p, path_of, placed, q, searchable,
-    self_path, shell_pwd, status_rc,
+    dirname, env_bytes, is_file, logical, path_of, placed, q, searchable, self_path, shell_pwd,
+    status_rc,
 };
 
 /// The record layer's one refusal carrier: the exit code and the one stderr line every caller
@@ -408,66 +408,7 @@ impl Store {
     /// Returns [`Fail`] when the lock folder cannot be made, its holder pid cannot be written,
     /// or the lock stays held past the timeout.
     pub fn lock(&self, who: u32) -> Result<LibLock, Fail> {
-        let dir = q(&[&self.root, b"/.contexture/tmp/locks/lib"]);
-        if !mkdir_p(&dir) {
-            return Err(Fail {
-                rc: 2,
-                stderr: q(&[
-                    b"lib.lock: error: cannot create the library lock folder of '",
-                    &self.ns,
-                    b"' (ERR_STORAGE_WRITE)\n",
-                ]),
-            });
-        }
-        let lock = q(&[&dir, b"/", &self.ns, b".lock"]);
-        let mut polls = 0;
-        let mut missing = 0;
-        while polls < 600 {
-            if std::fs::create_dir(path_of(&lock)).is_ok() {
-                if std::fs::write(
-                    path_of(&q(&[&lock, b"/pid"])),
-                    format!("{who}\n").as_bytes(),
-                )
-                .is_err()
-                {
-                    ctx_storage::sys::remove_tree(&lock);
-                    return Err(Fail {
-                        rc: 2,
-                        stderr: q(&[
-                            b"lib.lock: error: cannot write the library lock holder pid of '",
-                            &self.ns,
-                            b"' (ERR_STORAGE_WRITE)\n",
-                        ]),
-                    });
-                }
-                return Ok(LibLock { dir: lock });
-            }
-            let pid = std::fs::read(path_of(&q(&[&lock, b"/pid"]))).unwrap_or_default();
-            let pid = pid.split(|&c| c == b'\n').next().unwrap_or_default();
-            if pid.is_empty() || !pid.iter().all(u8::is_ascii_digit) {
-                missing += 1;
-                if missing >= 10 {
-                    ctx_storage::sys::remove_tree(&lock);
-                    missing = 0;
-                    continue;
-                }
-            } else if alive_since(pid, &q(&[&lock, b"/pid"])) {
-                missing = 0;
-            } else {
-                ctx_storage::sys::remove_tree(&lock);
-                continue;
-            }
-            polls += 1;
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        Err(Fail {
-            rc: 2,
-            stderr: q(&[
-                b"lib.lock: error: the library lock of '",
-                &self.ns,
-                b"' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n",
-            ]),
-        })
+        LibLock::take(&self.root, &self.ns, who)
     }
 
     /// Whether the driver declares a capability.
@@ -581,15 +522,9 @@ impl Store {
 
 /// The library lock a write holds from its read to its commit; removed on drop, a signal
 /// included by the run's cleanup list.
-pub struct LibLock {
-    dir: Vec<u8>,
-}
-
-impl Drop for LibLock {
-    fn drop(&mut self) {
-        ctx_storage::sys::remove_tree(&self.dir);
-    }
-}
+/// The library lock a write holds from its read to its commit: the turn's namespace filling,
+/// removed on drop, a signal included by the run's cleanup list.
+pub use crate::turn::LibLock;
 
 pub fn store_root() -> Vec<u8> {
     let r = env_bytes("CTX_STORE_ROOT");

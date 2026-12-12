@@ -6,7 +6,7 @@
 
 use ctx_core::contract::{
     Anchor, Answer, Ask, Data, Decision, Entry, Function, GroupAnswer, HookPoint, Key, Lacked,
-    Landing, ListAnswer, Part, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, Unit,
+    Landing, ListAnswer, Part, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, TurnSet, Unit,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT,
     ERR_STORAGE_READ, ERR_UNIT_CLOSED,
 };
@@ -687,9 +687,9 @@ fn the_three_carry_their_turn_sets_and_functions() {
     let stamp = Job::Stamp(stamp);
     let objective = Job::Objective(objective);
     let refs = Job::Refs(refs);
-    assert_eq!(stamp.turn_set(), vec![unit()]);
-    assert_eq!(objective.turn_set(), vec![unit()]);
-    assert_eq!(refs.turn_set(), vec![unit()]);
+    assert_eq!(stamp.turn_set(), TurnSet::Units(vec![unit()]));
+    assert_eq!(objective.turn_set(), TurnSet::Units(vec![unit()]));
+    assert_eq!(refs.turn_set(), TurnSet::Units(vec![unit()]));
     assert_eq!(stamp.function(), Function::SessionStamp);
     assert_eq!(objective.function(), Function::SessionObjective);
     assert_eq!(refs.function(), Function::SessionRefs);
@@ -953,8 +953,8 @@ fn reopen_refuses_an_active_or_missing_unit() {
 fn the_two_carry_their_turn_sets_and_functions() {
     let close = close_job();
     let reopen = reopen_job();
-    assert_eq!(close.turn_set(), vec![unit()]);
-    assert_eq!(reopen.turn_set(), vec![unit()]);
+    assert_eq!(close.turn_set(), TurnSet::Units(vec![unit()]));
+    assert_eq!(reopen.turn_set(), TurnSet::Units(vec![unit()]));
     assert_eq!(close.function(), Function::SessionClose);
     assert_eq!(reopen.function(), Function::SessionReopen);
     assert_eq!(close.mode(), ctx_core::job::Mode::Write);

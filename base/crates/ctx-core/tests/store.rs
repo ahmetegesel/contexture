@@ -6,8 +6,8 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, ListAnswer, Plan,
-    ReadCall, ReadFailed, Refusal, RefusalKind, SearchAnswer, StoreRow, ERR_ENTITY_NOT_FOUND,
-    ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
+    ReadCall, ReadFailed, Refusal, RefusalKind, SearchAnswer, StoreRow, TurnSet,
+    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
 use ctx_core::job::{Caller, Job, Mode, StoreGet, StoreList, StoreSearch};
 
@@ -601,6 +601,6 @@ fn the_three_are_reads_with_their_own_functions_and_no_turn() {
     ] {
         assert_eq!(job.mode(), Mode::Read);
         assert_eq!(job.function(), function);
-        assert!(job.turn_set().is_empty());
+        assert_eq!(job.turn_set(), TurnSet::none());
     }
 }
