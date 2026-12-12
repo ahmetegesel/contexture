@@ -109,6 +109,10 @@ pub enum TurnSet {
     /// namespace, and no lock taken above the driver, whose own call is the only turn the doorway
     /// ever took.
     Door(Bytes),
+    /// One workspace file outside the store, by its workspace-relative path: the drawer's
+    /// configuration lock is taken at the file's folder before the first read, held through the
+    /// landing, and the plan writes that one file.
+    File(Bytes),
 }
 
 impl TurnSet {
@@ -278,6 +282,18 @@ pub enum Lacked {
     /// The text of a workspace file outside the store, by its workspace-relative path, absent
     /// when the folder holds none.
     File { path: Bytes },
+    /// The storage resolver's answer to whether a driver resolves at all: the configuration
+    /// hook's `driver-resolver resolve <driver>`.
+    Resolved { driver: Bytes },
+    /// The storage resolver's move state: the hook's `driver-resolver move-state`, held while a
+    /// move runs.
+    MoveState,
+    /// The storage core's declaration listing: the hook's `store-data --list`, one namespace a
+    /// line.
+    Declarations,
+    /// The storage resolver's listing of one namespace through one driver: the hook's
+    /// `driver-resolver --driver=<driver> store.list <namespace>`.
+    DriverKeys { driver: Bytes, namespace: Bytes },
     /// Standard input's bytes.
     Stdin,
     /// A question put to an owner: whether this full address exists.
@@ -573,6 +589,23 @@ pub enum Ask {
     /// The workspace file's answer: its text, its absence, or the read that failed. A failed
     /// read is never read as absent.
     File { path: Bytes, answer: FileAnswer },
+    /// The storage resolver's answer to whether a driver resolves: the driver and its call's
+    /// answer as values.
+    Resolved {
+        driver: Bytes,
+        answer: ResolverAnswer,
+    },
+    /// The storage resolver's move state, its answer as the call left it.
+    MoveState { answer: ResolverAnswer },
+    /// The storage core's declaration listing, its answer as the call left it.
+    Declarations { answer: ResolverAnswer },
+    /// The storage resolver's listing of one namespace through one driver, its answer as the
+    /// call left it.
+    DriverKeys {
+        driver: Bytes,
+        namespace: Bytes,
+        answer: ResolverAnswer,
+    },
     /// Standard input's bytes.
     Stdin { bytes: Bytes },
     /// One address's existence.
@@ -803,6 +836,55 @@ impl Data {
             } = ask
             {
                 if asked.as_slice() == path {
+                    return Some(answer);
+                }
+            }
+        }
+        None
+    }
+    /// The resolver's answer to whether this driver resolves, when it was asked.
+    pub fn resolved(&self, driver: &[u8]) -> Option<&ResolverAnswer> {
+        for ask in &self.asks {
+            if let Ask::Resolved {
+                driver: asked,
+                answer,
+            } = ask
+            {
+                if asked.as_slice() == driver {
+                    return Some(answer);
+                }
+            }
+        }
+        None
+    }
+    /// The resolver's move state, when it was asked.
+    pub fn move_state(&self) -> Option<&ResolverAnswer> {
+        for ask in &self.asks {
+            if let Ask::MoveState { answer } = ask {
+                return Some(answer);
+            }
+        }
+        None
+    }
+    /// The storage core's declaration listing, when it was asked.
+    pub fn declarations(&self) -> Option<&ResolverAnswer> {
+        for ask in &self.asks {
+            if let Ask::Declarations { answer } = ask {
+                return Some(answer);
+            }
+        }
+        None
+    }
+    /// One namespace's keys through one driver, when it was asked.
+    pub fn driver_keys(&self, driver: &[u8], namespace: &[u8]) -> Option<&ResolverAnswer> {
+        for ask in &self.asks {
+            if let Ask::DriverKeys {
+                driver: asked_driver,
+                namespace: asked_namespace,
+                answer,
+            } = ask
+            {
+                if asked_driver.as_slice() == driver && asked_namespace.as_slice() == namespace {
                     return Some(answer);
                 }
             }
@@ -1041,6 +1123,8 @@ pub enum Function {
     ConfigLoad,
     ConfigGet,
     ConfigSchema,
+    ConfigSet,
+    ConfigUnset,
 }
 
 impl Function {
@@ -1110,6 +1194,8 @@ impl Function {
             Function::ConfigLoad => b"config.load",
             Function::ConfigGet => b"config.get",
             Function::ConfigSchema => b"config.schema",
+            Function::ConfigSet => b"config.set",
+            Function::ConfigUnset => b"config.unset",
         }
     }
 }
@@ -1643,6 +1729,13 @@ pub enum Write {
     /// carries it; the driver stays the wire's one parser.
     Batch {
         wire: Bytes,
+    },
+    /// One workspace file outside the store, by its workspace-relative path, with the whole text
+    /// it is to hold: the loop stages it beside the file and renames it onto it under the drawer's
+    /// configuration lock, the turn holding the lock from before the core's first read.
+    File {
+        path: Bytes,
+        text: Bytes,
     },
 }
 
@@ -2388,6 +2481,11 @@ pub enum Answer {
     /// ctx config schema: the declared schemas by namespace in discovery order.
     ConfigSchemas {
         groups: Vec<crate::config::ConfigSchemaGroup>,
+    },
+    /// A configuration set or unset: the write landed, and the driver an unset left dangling so
+    /// the app can print today's notice after its answer.
+    ConfigWritten {
+        dangling: Option<Bytes>,
     },
     /// A module's own data operation: the doorway's whole answer as data, its text and exit code
     /// the app's.

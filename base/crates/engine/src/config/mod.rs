@@ -1,17 +1,18 @@
 //! The configuration owner: one function serving ctx config and the owner config verbs (ctx
 //! search config, ctx store config), over the reader grammar the storage core's resolver shares.
-//! A drawer argument left out is the one the shared drawer lookup finds above the logical
-//! working folder, with a CTX_DIR that names another drawer refused at the engine's gate.
+//! The reads and the sets decide in the pure core; the app makes today's bytes, keeps the writer
+//! for the installer's own paths, and asks the human where a package question needs one. A
+//! drawer argument left out is the one the shared drawer lookup finds above the logical working
+//! folder, with a CTX_DIR that names another drawer refused at the engine's gate.
 
 pub(crate) mod answer;
 pub(crate) mod assembly;
 pub(crate) mod schema;
-mod storage;
 pub(crate) mod writer;
 
 use std::io::Write;
 
-use ctx_storage::sys::{names, q};
+use ctx_storage::sys::q;
 
 /// The line on stderr, then the exit code.
 pub(crate) fn say(rc: i32, line: &[u8]) -> i32 {
@@ -33,11 +34,6 @@ pub(crate) fn emit(b: &[u8]) -> i32 {
     }
 }
 
-/// cfg_root_dir: the workspace root of a drawer.
-fn root_dir(ctx: &[u8]) -> Vec<u8> {
-    ctx_storage::drawer::workspace_root(ctx)
-}
-
 /// The configuration owner embedded in a run that takes the signals itself.
 pub(crate) fn embed() {
     writer::embed();
@@ -55,25 +51,4 @@ pub(crate) fn official_catalog() -> Vec<u8> {
         b"ahmetegesel/contexture/extensions@v",
         env!("CARGO_PKG_VERSION").as_bytes(),
     ])
-}
-
-/// The install records a glob `<state>/*.files` lists, in byte order.
-fn state_files(dir: &[u8]) -> Vec<Vec<u8>> {
-    let mut v: Vec<Vec<u8>> = names(dir)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|n| n.first() != Some(&b'.') && n.ends_with(b".files"))
-        .map(|n| q(&[dir, b"/", &n]))
-        .collect();
-    v.sort();
-    v.retain(|f| ctx_storage::sys::is_file(f));
-    v
-}
-
-/// An install record's lines, each read alike in LF and CRLF.
-fn record_lines(b: &[u8]) -> Vec<&[u8]> {
-    ctx_storage::conf::records(b)
-        .into_iter()
-        .map(|l| l.strip_suffix(b"\r").unwrap_or(l))
-        .collect()
 }

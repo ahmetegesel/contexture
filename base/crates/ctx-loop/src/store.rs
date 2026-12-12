@@ -6,9 +6,10 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+use ctx_core::contract::ResolverAnswer;
 use ctx_storage::sys::{
-    dirname, env_bytes, is_file, logical, path_of, placed, q, searchable, self_path, shell_pwd,
-    status_rc,
+    dirname, env_bytes, is_file, logical, os_bytes, path_of, placed, q, searchable, self_path,
+    shell_pwd, status_rc,
 };
 
 /// The record layer's one refusal carrier: the exit code and the one stderr line every caller
@@ -441,6 +442,99 @@ impl Store {
     /// or the lock stays held past the timeout.
     pub fn lock(&self, who: u32) -> Result<LibLock, Fail> {
         LibLock::take(&self.root, &self.ns, who)
+    }
+
+    /// The resolver the configuration hook asks: the given one when it is executable, else the
+    /// drawer's placed resolver, else the base mirror's, exactly today's hook's lookup.
+    fn hook_resolver(&self) -> Option<Vec<u8>> {
+        let given = env_bytes("CTX_STORE_RESOLVER");
+        if !given.is_empty() && searchable(&given) && is_file(&given) {
+            return Some(given);
+        }
+        [
+            placed(&q(&[
+                &self.root,
+                b"/.contexture/storage/scripts/driver-resolver",
+            ])),
+            placed(&q(&[
+                &self.root,
+                b"/base/.contexture/storage/scripts/driver-resolver",
+            ])),
+        ]
+        .into_iter()
+        .find(|c| is_file(c) && searchable(c))
+    }
+
+    /// One configuration hook call: the tool beside the resolver, run from the workspace root
+    /// with no CTX_STORAGE_ variable and no CTX_DIR, its CTX_ROOT and CTX_STORE_WORKSPACE the
+    /// root, its stdin inherited or null as today's hook started it, its stderr dropped.
+    fn hook_call(&self, tool: &[u8], args: &[&[u8]], inherit_stdin: bool) -> ResolverAnswer {
+        let Some(rsv) = self.hook_resolver() else {
+            return ResolverAnswer {
+                code: 2,
+                out: Vec::new(),
+                err: Vec::new(),
+            };
+        };
+        let prog = placed(&q(&[&dirname(&rsv), b"/", tool]));
+        let mut c = Command::new(path_of(&prog));
+        for a in args {
+            c.arg(path_of(a));
+        }
+        for (k, _) in std::env::vars_os() {
+            let k = os_bytes(&k);
+            if k.strip_prefix(b"CTX_STORAGE_")
+                .is_some_and(|r| r.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_'))
+            {
+                c.env_remove(path_of(&k));
+            }
+        }
+        c.env_remove("CTX_DIR")
+            .env("CTX_ROOT", path_of(&self.root))
+            .env("CTX_STORE_WORKSPACE", path_of(&self.root))
+            .current_dir(path_of(&self.root));
+        c.stdin(if inherit_stdin {
+            Stdio::inherit()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+        ctx_storage::entry::child(&mut c);
+        match c.output() {
+            Ok(o) => ResolverAnswer {
+                code: o.status.code().unwrap_or(2),
+                out: o.stdout,
+                err: Vec::new(),
+            },
+            Err(e) => ResolverAnswer {
+                code: spawn_rc(&e),
+                out: Vec::new(),
+                err: Vec::new(),
+            },
+        }
+    }
+
+    /// Whether the configured driver resolves at all: today's hook's `driver-resolver resolve`.
+    pub fn resolve_driver(&self, driver: &[u8]) -> ResolverAnswer {
+        self.hook_call(b"driver-resolver", &[b"resolve", driver], true)
+    }
+
+    /// The storage move's state: today's hook's `driver-resolver move-state`.
+    pub fn move_state(&self) -> ResolverAnswer {
+        self.hook_call(b"driver-resolver", &[b"move-state"], true)
+    }
+
+    /// The storage core's declaration listing: today's hook's `store-data --list`.
+    pub fn declaration_list(&self) -> ResolverAnswer {
+        self.hook_call(b"store-data", &[b"--list"], true)
+    }
+
+    /// One namespace's keys through one driver: today's hook's
+    /// `driver-resolver --driver=<driver> store.list <namespace>`.
+    pub fn driver_keys(&self, driver: &[u8], namespace: &[u8]) -> ResolverAnswer {
+        let opt = q(&[b"--driver=", driver]);
+        self.hook_call(b"driver-resolver", &[&opt, b"store.list", namespace], false)
     }
 
     /// Whether the driver declares a capability.

@@ -167,10 +167,14 @@ impl Loop {
                 Decision::Planned(plan) => break plan,
             }
         };
-        let landed = match land::land(&self.store, &plan, job.function(), &set) {
+        let landed = match land::land(&self.store, &plan, job.function(), &set, self.who) {
             Ok(l) => l,
             Err(land::Stopped::Unsupported(u)) => return Outcome::Unsupported(u),
             Err(land::Stopped::OutOfTurn(r)) => return Outcome::Refused(*r),
+            Err(land::Stopped::Failed(f)) => {
+                drop(turns);
+                return Outcome::TurnFailed(f);
+            }
         };
         if let Landed::NotAtAll { refusal } = &landed {
             let refusal = refusal.clone();

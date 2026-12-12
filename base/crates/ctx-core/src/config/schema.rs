@@ -178,7 +178,6 @@ pub enum ValueFault {
 fn blank(c: u8) -> bool {
     c == b' ' || c == b'\t'
 }
-
 fn ctl(c: u8) -> bool {
     (1..=31).contains(&c) || c == 127
 }
@@ -554,6 +553,37 @@ pub fn parse(text: &[u8]) -> Result<Vec<Key>, SchemaKind> {
         keys.push(k);
     }
     Ok(keys)
+}
+
+/// A value quoted for a configuration line, its backslashes and double quotes escaped, when
+/// `need` says it must be: the writer's line form, composed as stored text.
+fn quoted(v: &[u8], need: bool) -> Vec<u8> {
+    if v.is_empty() {
+        return b"\"\"".to_vec();
+    }
+    if !need {
+        return v.to_vec();
+    }
+    let mut o = vec![b'"'];
+    for &c in v {
+        if c == b'\\' || c == b'"' {
+            o.push(b'\\');
+        }
+        o.push(c);
+    }
+    o.push(b'"');
+    o
+}
+
+fn special(v: &[u8]) -> bool {
+    v.iter().any(|c| b"\"'\\#".contains(c))
+}
+
+/// The value a configuration line carries, quoted when it opens or ends with a blank or holds
+/// a quote, a backslash, or a hash: the writer's one line form, byte for byte as it printed it.
+pub fn line_value(v: &[u8]) -> Bytes {
+    let edge = v.first().is_some_and(|&c| blank(c)) || v.last().is_some_and(|&c| blank(c));
+    quoted(v, edge || special(v))
 }
 
 #[cfg(test)]

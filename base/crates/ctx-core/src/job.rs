@@ -325,6 +325,19 @@ pub struct ConfigSchema {
     pub ns: Bytes,
 }
 
+/// A configuration set or unset: the namespace and local key the app parsed, the value a set
+/// carries (none for an unset), whether the store config's hook runs, and the place and raw
+/// folder listings the edge handed in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfigWrite {
+    pub caller: Caller,
+    pub place: ConfigPlace,
+    pub namespace: Bytes,
+    pub key: Bytes,
+    pub value: Option<Bytes>,
+    pub hook: bool,
+}
+
 /// ctx unit diagnose: the configuration the edge read, the driver override, the leftovers flag,
 /// and whether the answer is the JSON form (whose rendering asks for no mode registry).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -872,6 +885,7 @@ pub enum Job {
     ConfigLoad(ConfigLoad),
     ConfigGet(ConfigGet),
     ConfigSchema(ConfigSchema),
+    ConfigWrite(ConfigWrite),
     Transfer(Transfer),
     StoreCheck(StoreCheck),
     StoreCheckContainer(StoreCheckContainer),
@@ -903,6 +917,7 @@ impl Job {
             Job::Board(_) | Job::Audit(_) | Job::Units(_) => Mode::Read,
             Job::Search(_) | Job::OwnerQuery(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
             Job::ConfigLoad(_) | Job::ConfigGet(_) | Job::ConfigSchema(_) => Mode::Read,
+            Job::ConfigWrite(_) => Mode::Write,
             Job::StoreCheck(j) => match j.form {
                 StoreCheckForm::Leftovers => Mode::Read,
                 StoreCheckForm::Sweep => Mode::Write,
@@ -995,6 +1010,7 @@ impl Job {
             Job::ConfigLoad(_) => Function::ConfigLoad,
             Job::ConfigGet(_) => Function::ConfigGet,
             Job::ConfigSchema(_) => Function::ConfigSchema,
+            Job::ConfigWrite(j) => crate::config::write_function(j),
             Job::Transfer(_) => Function::Transfer,
             Job::StoreCheck(_) => Function::StoreCheck,
             Job::StoreCheckContainer(_) => Function::StoreCheck,
@@ -1064,6 +1080,11 @@ impl Job {
             } else {
                 TurnSet::none()
             };
+        }
+        if let Job::ConfigWrite(j) = self {
+            let mut path = j.place.drawer.clone();
+            path.extend_from_slice(b"/config");
+            return TurnSet::File(path);
         }
         let mut set: Vec<Unit> = match self {
             Job::Transfer(j) => {
@@ -1136,6 +1157,7 @@ impl Job {
             Job::RhythmList(_) | Job::RhythmShow(_) => &[],
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
             Job::ConfigLoad(_) | Job::ConfigGet(_) | Job::ConfigSchema(_) => &[],
+            Job::ConfigWrite(_) => &[],
             Job::OwnerQuery(j) => &j.unit,
             Job::StoreCheckContainer(_) => &[],
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => &[],
@@ -1198,6 +1220,7 @@ impl Job {
             Job::ConfigLoad(j) => crate::config::decide_load(j, data),
             Job::ConfigGet(j) => crate::config::decide_get(j, data),
             Job::ConfigSchema(j) => crate::config::decide_schema(j, data),
+            Job::ConfigWrite(j) => crate::config::decide_write(j, data),
             Job::Transfer(j) => transfer::decide_transfer(j, data),
             Job::StoreCheck(j) => store_check::decide_store_check(j, data),
             Job::StoreCheckContainer(j) => store_check::decide_store_check_container(j, data),
@@ -1265,6 +1288,7 @@ impl Job {
             Job::ConfigLoad(j) => crate::config::answer_load(j, data),
             Job::ConfigGet(j) => crate::config::answer_get(j, data),
             Job::ConfigSchema(j) => crate::config::answer_schema(j, data),
+            Job::ConfigWrite(j) => crate::config::answer_write(j, data),
             Job::Transfer(j) => transfer::answer_transfer(j, data, plan, landing),
             Job::StoreCheck(j) => store_check::answer_store_check(j, data, plan, landing),
             Job::StoreCheckContainer(j) => {

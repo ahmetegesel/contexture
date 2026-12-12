@@ -11,7 +11,7 @@ use crate::contract::{
     Answer, Bytes, Code, Data, Decision, Plan, Refusal, RefusalKind, ERR_ENTITY_NOT_FOUND,
     ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
-use crate::job::{ConfigGet, ConfigLoad, ConfigSchema};
+use crate::job::{ConfigGet, ConfigLoad, ConfigSchema, ConfigWrite};
 
 use assembly::Stop;
 
@@ -152,6 +152,79 @@ pub enum ConfigKind {
     GetUnset {
         key: Bytes,
     },
+    /// A set or unset whose key is empty, the writer's first check.
+    WriteKeyEmpty {
+        key: Bytes,
+    },
+    /// A set or unset whose key carries the writer's plain fault.
+    WriteKeyPlain {
+        key: Bytes,
+        fault: PlainFault,
+    },
+    /// A set or unset whose key breaks the writer's shape rule.
+    WriteKeyMalformed {
+        key: Bytes,
+    },
+    /// A set whose value is empty, the writer's check.
+    WriteValueEmpty {
+        key: Bytes,
+    },
+    /// A set whose value carries the writer's plain fault.
+    WriteValuePlain {
+        key: Bytes,
+        fault: PlainFault,
+    },
+    /// A set or unset of a key its namespace does not declare.
+    WriteUnknownKey {
+        key: Bytes,
+    },
+    /// An unset of a key its schema declares required.
+    WriteRequiredUnset {
+        key: Bytes,
+    },
+    /// A set whose value breaks its declared type, the schema's class.
+    WriteValueSchema {
+        key: Bytes,
+        fault: schema::ValueFault,
+    },
+    /// A set whose value breaks the plain rule its type still carries.
+    WriteValueInvalid {
+        key: Bytes,
+        fault: schema::ValueFault,
+    },
+    /// storage.driver is the driver extension lifecycle's, never a plain setting.
+    HookDriverManaged,
+    /// The storage is being moved, so the setting must wait for its end.
+    HookMoveHeld,
+    /// The declaration listing the hook reads failed.
+    HookListingFailed {
+        driver: Bytes,
+    },
+    /// The driver declares the key and holds data in a namespace.
+    HookHoldsData {
+        key: Bytes,
+        driver: Bytes,
+        pkg: Bytes,
+    },
+    /// One namespace's listing through the driver failed.
+    HookNamespaceFailed {
+        namespace: Bytes,
+        driver: Bytes,
+    },
+    /// One namespace's listing through the driver answered no key list.
+    HookNamespaceNoKeys {
+        namespace: Bytes,
+        driver: Bytes,
+    },
+}
+
+/// The writer's plain rule over a key or a value: a carriage return, a newline, or bytes that
+/// are not UTF-8.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlainFault {
+    CarriageReturn,
+    Newline,
+    NotUtf8,
 }
 
 impl ConfigKind {
@@ -169,12 +242,27 @@ impl ConfigKind {
             | ConfigKind::GetExtensionManaged
             | ConfigKind::GetCatalogManaged
             | ConfigKind::GetNeedsDot { .. }
-            | ConfigKind::GetMalformed { .. } => ERR_INVALID_ARGUMENT,
+            | ConfigKind::GetMalformed { .. }
+            | ConfigKind::WriteKeyEmpty { .. }
+            | ConfigKind::WriteKeyPlain { .. }
+            | ConfigKind::WriteKeyMalformed { .. }
+            | ConfigKind::WriteValueEmpty { .. }
+            | ConfigKind::WriteValuePlain { .. }
+            | ConfigKind::WriteValueInvalid { .. }
+            | ConfigKind::HookDriverManaged
+            | ConfigKind::HookHoldsData { .. } => ERR_INVALID_ARGUMENT,
             ConfigKind::SchemaUnreadable { .. }
             | ConfigKind::ConfigUnreadable
             | ConfigKind::ConfigNul
-            | ConfigKind::ConfigNotUtf8 => ERR_STORAGE_READ,
-            ConfigKind::GetUnknownKey { .. } => schema_code(),
+            | ConfigKind::ConfigNotUtf8
+            | ConfigKind::HookListingFailed { .. }
+            | ConfigKind::HookNamespaceFailed { .. }
+            | ConfigKind::HookNamespaceNoKeys { .. } => ERR_STORAGE_READ,
+            ConfigKind::HookMoveHeld => storage_locked_code(),
+            ConfigKind::GetUnknownKey { .. }
+            | ConfigKind::WriteUnknownKey { .. }
+            | ConfigKind::WriteRequiredUnset { .. }
+            | ConfigKind::WriteValueSchema { .. } => schema_code(),
             ConfigKind::GetUnset { .. } => ERR_ENTITY_NOT_FOUND,
         }
     }
@@ -206,6 +294,11 @@ impl ConfigKind {
                 | ConfigKind::ConfigNul
                 | ConfigKind::ConfigNotUtf8
                 | ConfigKind::ConfigMalformedQuoted { .. }
+                | ConfigKind::WriteKeyEmpty { .. }
+                | ConfigKind::WriteKeyPlain { .. }
+                | ConfigKind::WriteKeyMalformed { .. }
+                | ConfigKind::WriteValueEmpty { .. }
+                | ConfigKind::WriteValuePlain { .. }
         )
     }
 }
@@ -213,6 +306,11 @@ impl ConfigKind {
 /// The configuration schema's own code, outside the core's code table.
 const fn schema_code() -> Code {
     Code::new(b"ERR_SCHEMA_VIOLATION")
+}
+
+/// The storage lock's code, outside the core's code table.
+const fn storage_locked_code() -> Code {
+    Code::new(b"ERR_STORAGE_LOCKED")
 }
 
 fn refused(function: crate::contract::Function, kind: ConfigKind) -> Decision {
@@ -264,5 +362,31 @@ pub fn decide_schema(job: &ConfigSchema, data: &Data) -> Decision {
 pub fn answer_schema(job: &ConfigSchema, data: &Data) -> Option<Answer> {
     Some(Answer::ConfigSchemas {
         groups: assembly::listed(job, data).ok()?,
+    })
+}
+
+/// The function a set or unset's refusal names: the unset when it carries no value.
+pub fn write_function(job: &ConfigWrite) -> crate::contract::Function {
+    if job.value.is_none() {
+        crate::contract::Function::ConfigUnset
+    } else {
+        crate::contract::Function::ConfigSet
+    }
+}
+
+/// A configuration set or unset: the configuration file's whole new text, or no write when an
+/// unset finds no line of its key.
+pub fn decide_write(job: &ConfigWrite, data: &Data) -> Decision {
+    match assembly::written(job, data) {
+        Ok(w) => Decision::Planned(w.plan),
+        Err(Stop::Lack(lack)) => Decision::Lacked(lack),
+        Err(Stop::Refuse(kind)) => refused(write_function(job), *kind),
+    }
+}
+
+pub fn answer_write(job: &ConfigWrite, data: &Data) -> Option<Answer> {
+    let w = assembly::written(job, data).ok()?;
+    Some(Answer::ConfigWritten {
+        dangling: w.dangling,
     })
 }

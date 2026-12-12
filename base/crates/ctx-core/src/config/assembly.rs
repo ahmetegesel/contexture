@@ -6,15 +6,15 @@
 
 use std::collections::HashSet;
 
-use crate::contract::{Bytes, Data, FileAnswer, Lacked};
-use crate::job::{ConfigGet, ConfigLoad, ConfigSchema};
+use crate::contract::{Bytes, Data, FileAnswer, Lacked, ResolverAnswer};
+use crate::job::{ConfigGet, ConfigLoad, ConfigSchema, ConfigWrite};
 use crate::text::is_space;
 
 use super::schema::{self, Key};
 use super::text::{self, Line};
 use super::{
     ConfigEntry, ConfigKeyRow, ConfigKind, ConfigPlace, ConfigSchemaGroup, ConfigSource,
-    ConfigWarning,
+    ConfigWarning, PlainFault,
 };
 
 /// Why a decision stopped before its plan: a piece it lacks, or a refusal it returns instead.
@@ -598,4 +598,401 @@ pub fn listed(job: &ConfigSchema, data: &Data) -> Step<Vec<ConfigSchemaGroup>> {
         }
     }
     Ok(groups)
+}
+
+/// The configuration file's workspace-relative path under the drawer.
+pub fn config_path(place: &ConfigPlace) -> Bytes {
+    at(place, b"config")
+}
+
+/// The configuration file's answer, asking the loop for it when the data holds none.
+fn config_answer<'a>(data: &'a Data, place: &ConfigPlace) -> Step<&'a FileAnswer> {
+    file(data, &config_path(place))
+}
+
+/// The text of the configuration answer a hook reads leniently: an unreadable or absent file is
+/// no text, never a refusal, as today's hook read the edge's value.
+fn lenient(answer: &FileAnswer) -> Option<&[u8]> {
+    match answer {
+        FileAnswer::Text(b) => Some(b),
+        FileAnswer::Absent | FileAnswer::Unreadable => None,
+    }
+}
+
+/// One key's first non-empty value in a text, a malformed quoted value on a line of the key
+/// reading as no value, as today's hook's silent reader took it.
+fn lookup(text: Option<&[u8]>, key: &[u8]) -> Option<Bytes> {
+    let content = text?;
+    for raw in text::records(content) {
+        let Line::Entry(k, rest) = text::line(raw) else {
+            continue;
+        };
+        if k != key {
+            continue;
+        }
+        let v = text::parse_val(rest)?;
+        if !v.is_empty() {
+            return Some(v);
+        }
+    }
+    None
+}
+
+/// The configured driver over the two texts, in the reader's precedence: the drawer's
+/// configuration, then its legacy storage.conf, storage.driver before session.storage.driver in
+/// each; none when neither names one.
+fn driver_from_texts(config: Option<&[u8]>, legacy: Option<&[u8]>) -> Option<Bytes> {
+    for text in [config, legacy] {
+        for key in [&b"storage.driver"[..], b"session.storage.driver"] {
+            if let Some(v) = lookup(text, key) {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+/// The plain fault of the writer's rule: a carriage return, then a newline, then invalid UTF-8.
+fn plain_fault(v: &[u8]) -> Option<PlainFault> {
+    if v.contains(&b'\r') {
+        Some(PlainFault::CarriageReturn)
+    } else if v.contains(&b'\n') {
+        Some(PlainFault::Newline)
+    } else if std::str::from_utf8(v).is_err() {
+        Some(PlainFault::NotUtf8)
+    } else {
+        None
+    }
+}
+
+/// The writer's key and value checks over the full `<namespace>.<key>`: the key cannot be empty,
+/// carries no plain fault, and breaks no shape rule; a set's value cannot be empty and carries no
+/// plain fault. Today's order, as the writer ran them.
+fn write_checks(full: &[u8], value: Option<&[u8]>) -> Step<()> {
+    if full.is_empty() {
+        return Err(Stop::refuse(ConfigKind::WriteKeyEmpty {
+            key: full.to_vec(),
+        }));
+    }
+    if let Some(fault) = plain_fault(full) {
+        return Err(Stop::refuse(ConfigKind::WriteKeyPlain {
+            key: full.to_vec(),
+            fault,
+        }));
+    }
+    if full.iter().any(|c| b" \t\x0b\x0c:=#".contains(c)) {
+        return Err(Stop::refuse(ConfigKind::WriteKeyMalformed {
+            key: full.to_vec(),
+        }));
+    }
+    if let Some(v) = value {
+        if v.is_empty() {
+            return Err(Stop::refuse(ConfigKind::WriteValueEmpty {
+                key: full.to_vec(),
+            }));
+        }
+        if let Some(fault) = plain_fault(v) {
+            return Err(Stop::refuse(ConfigKind::WriteValuePlain {
+                key: full.to_vec(),
+                fault,
+            }));
+        }
+    }
+    Ok(())
+}
+
+/// The configuration's lines with the key's lines replaced by one (in the first one's place,
+/// else appended) or removed; none when an unset finds no line of the key. The last line keeps
+/// a missing newline when it is an untouched one: the writer's own rewrite, moved whole.
+fn rewrite_text(content: &[u8], key: &[u8], new: Option<&[u8]>) -> Option<Bytes> {
+    let no_nl = content.last().is_some_and(|&c| c != b'\n');
+    let mut out: Vec<(Bytes, bool)> = Vec::new();
+    let (mut found, mut done) = (false, false);
+    for raw in text::records(content) {
+        if let Line::Entry(k, _) = text::line(raw) {
+            if k == key {
+                found = true;
+                if let (Some(l), false) = (new, done) {
+                    out.push((l.to_vec(), true));
+                    done = true;
+                }
+                continue;
+            }
+        }
+        out.push((raw.to_vec(), false));
+    }
+    match new {
+        None if !found => return None,
+        Some(l) if !done => out.push((l.to_vec(), true)),
+        _ => {}
+    }
+    let last = out.len().saturating_sub(1);
+    let mut b = Vec::with_capacity(content.len() + 64);
+    for (j, (l, modded)) in out.into_iter().enumerate() {
+        b.extend_from_slice(&l);
+        if !(j == last && no_nl && !modded) {
+            b.push(b'\n');
+        }
+    }
+    Some(b)
+}
+
+/// The configuration text the write reads strictly: absent is no text, an unreadable file, a NUL
+/// byte, and bytes that are not UTF-8 are the fixed configuration refusals, as today's writer's
+/// reader took them.
+fn strict_text(answer: &FileAnswer) -> Step<Option<&[u8]>> {
+    match answer {
+        FileAnswer::Absent => Ok(None),
+        FileAnswer::Unreadable => Err(Stop::refuse(ConfigKind::ConfigUnreadable)),
+        FileAnswer::Text(b) => {
+            if b.contains(&0) {
+                Err(Stop::refuse(ConfigKind::ConfigNul))
+            } else if std::str::from_utf8(b).is_err() {
+                Err(Stop::refuse(ConfigKind::ConfigNotUtf8))
+            } else {
+                Ok(Some(b))
+            }
+        }
+    }
+}
+
+/// One resolver answer's values, asked when the data holds none.
+fn resolved<'a>(data: &'a Data, driver: &[u8]) -> Step<&'a ResolverAnswer> {
+    data.resolved(driver).ok_or_else(|| {
+        Stop::Lack(Lacked::Resolved {
+            driver: driver.to_vec(),
+        })
+    })
+}
+
+fn move_state(data: &Data) -> Step<&ResolverAnswer> {
+    data.move_state().ok_or(Stop::Lack(Lacked::MoveState))
+}
+
+fn declarations(data: &Data) -> Step<&ResolverAnswer> {
+    data.declarations().ok_or(Stop::Lack(Lacked::Declarations))
+}
+
+fn driver_keys<'a>(data: &'a Data, driver: &[u8], namespace: &[u8]) -> Step<&'a ResolverAnswer> {
+    data.driver_keys(driver, namespace).ok_or_else(|| {
+        Stop::Lack(Lacked::DriverKeys {
+            driver: driver.to_vec(),
+            namespace: namespace.to_vec(),
+        })
+    })
+}
+
+/// The configured driver, the legacy file read beside the configuration.
+fn effective_driver(place: &ConfigPlace, data: &Data, config: Option<&[u8]>) -> Step<Bytes> {
+    let answer = file(data, &at(place, b"storage.conf"))?;
+    let legacy = lenient(answer);
+    Ok(driver_from_texts(config, legacy).unwrap_or_else(|| b"posix".to_vec()))
+}
+
+/// The driver whose config, at the extension root, declares the key; none when none does. A
+/// driver config that is absent, unreadable, or malformed declares nothing, as today's test.
+fn key_driver(data: &Data, place: &ConfigPlace, key: &[u8]) -> Step<Option<Bytes>> {
+    for drv in sorted(place.driver_dirs.clone()) {
+        if drv.as_slice() == b"posix" {
+            continue;
+        }
+        let p = at(
+            place,
+            &q(&[b"extensions/storage/drivers/", &drv, b"/config"]),
+        );
+        let text = match file(data, &p)? {
+            FileAnswer::Text(b) => b.clone(),
+            FileAnswer::Absent | FileAnswer::Unreadable => continue,
+        };
+        if schema::parse(&text).is_ok_and(|ks| ks.iter().any(|k| k.key == key)) {
+            return Ok(Some(drv));
+        }
+    }
+    Ok(None)
+}
+
+/// One install record's three fields, each the first line that names it.
+type RecordFields<'a> = (Option<&'a [u8]>, Option<&'a [u8]>, Option<&'a [u8]>);
+
+/// The installed package whose record names the driver, else the placeholder.
+fn driver_pkg(data: &Data, place: &ConfigPlace, drv: &[u8]) -> Step<Bytes> {
+    for f in sorted(place.state_names.clone()) {
+        if f.first() == Some(&b'.') || !f.ends_with(b".files") {
+            continue;
+        }
+        let p = at(place, &q(&[b"extensions/.state/", &f]));
+        let text = match file(data, &p)? {
+            FileAnswer::Text(b) => b.clone(),
+            FileAnswer::Absent | FileAnswer::Unreadable => continue,
+        };
+        let (mut pkg, mut kind, mut driver): RecordFields<'_> = (None, None, None);
+        for l in record_lines(&text) {
+            match text::fields(l).as_slice() {
+                [b"package", x] => pkg = pkg.or(Some(*x)),
+                [b"kind", x] => kind = kind.or(Some(*x)),
+                [b"driver", x] => driver = driver.or(Some(*x)),
+                _ => {}
+            }
+        }
+        if kind.is_some_and(|k| k == b"driver") && driver.is_some_and(|d| d == drv) {
+            if let Some(p) = pkg.filter(|p| !p.is_empty()) {
+                return Ok(p.to_vec());
+            }
+        }
+    }
+    Ok(b"<extension>".to_vec())
+}
+
+/// Whether the bytes hold the needle whole.
+fn holds(hay: &[u8], needle: &[u8]) -> bool {
+    hay.windows(needle.len()).any(|w| w == needle)
+}
+
+/// The store config hook's verdict over the resolver answers already asked: None when the write
+/// lands plainly, Some(old driver) when an unset of a driver that resolves nothing lands and its
+/// notice follows, else the refusal that stops the write.
+fn storage_hook(
+    job: &ConfigWrite,
+    data: &Data,
+    row: &Row,
+    config: &FileAnswer,
+) -> Step<Option<Bytes>> {
+    let place = &job.place;
+    let text = lenient(config);
+    let unset = job.value.is_none();
+    if job.key.as_slice() == b"driver" {
+        if unset {
+            let old = effective_driver(place, data, text)?;
+            if resolved(data, &old)?.code != 0 {
+                return Ok(Some(old));
+            }
+        }
+        return Err(Stop::refuse(ConfigKind::HookDriverManaged));
+    }
+    let Some(drv) = key_driver(data, place, &job.key)? else {
+        return Ok(None);
+    };
+    let full = q(&[b"storage.", &job.key]);
+    let current = lookup(text, &full);
+    if unset && current.is_none() {
+        return Ok(None);
+    }
+    if let Some(v) = job.value.as_deref() {
+        let effective = current.or_else(|| row.key.default.clone());
+        if effective.as_deref() == Some(v) {
+            return Ok(None);
+        }
+    }
+    let state = move_state(data)?;
+    if state.code == 0 && state.out.starts_with(b"held") {
+        return Err(Stop::refuse(ConfigKind::HookMoveHeld));
+    }
+    let list = declarations(data)?;
+    if list.code != 0 {
+        return Err(Stop::refuse(ConfigKind::HookListingFailed { driver: drv }));
+    }
+    for raw in text::records(&list.out) {
+        let ns = raw.split(|&c| c == b'\t').next().unwrap_or_default();
+        if ns.is_empty() {
+            continue;
+        }
+        let keys = driver_keys(data, &drv, ns)?;
+        if keys.code != 0 {
+            return Err(Stop::refuse(ConfigKind::HookNamespaceFailed {
+                namespace: ns.to_vec(),
+                driver: drv,
+            }));
+        }
+        if holds(&keys.out, br#""keys":[]"#) {
+            continue;
+        }
+        if holds(&keys.out, br#""keys":["#) {
+            let pkg = driver_pkg(data, place, &drv)?;
+            return Err(Stop::refuse(ConfigKind::HookHoldsData {
+                key: job.key.clone(),
+                driver: drv,
+                pkg,
+            }));
+        }
+        return Err(Stop::refuse(ConfigKind::HookNamespaceNoKeys {
+            namespace: ns.to_vec(),
+            driver: drv,
+        }));
+    }
+    Ok(None)
+}
+
+/// A set or unset's plan and the driver an unset left dangling for the app's notice.
+pub struct Written {
+    pub plan: crate::contract::Plan,
+    pub dangling: Option<Bytes>,
+}
+
+/// A configuration set or unset: the namespace's schema decides the key, the value checks its
+/// declaration, the storage hook asks its answers, and the configuration file's whole new text
+/// is the plan. An unset of a key the file does not hold plans no write.
+///
+/// # Errors
+///
+/// The lack of a file or a resolver answer not yet given, or the refusal that stops the write.
+pub fn written(job: &ConfigWrite, data: &Data) -> Step<Written> {
+    let place = &job.place;
+    let rows = discover(place, data, &job.namespace)?;
+    let Some(row) = rows.into_iter().find(|r| r.key.key == job.key) else {
+        return Err(Stop::refuse(ConfigKind::WriteUnknownKey {
+            key: job.key.clone(),
+        }));
+    };
+    let unset = job.value.is_none();
+    if unset && row.key.presence.as_slice() == b"required" {
+        return Err(Stop::refuse(ConfigKind::WriteRequiredUnset {
+            key: job.key.clone(),
+        }));
+    }
+    if let Some(v) = &job.value {
+        if let Some((fault, code)) = schema::validate(&row.key, v) {
+            let kind = if code == crate::contract::ERR_INVALID_ARGUMENT {
+                ConfigKind::WriteValueInvalid {
+                    key: job.key.clone(),
+                    fault,
+                }
+            } else {
+                ConfigKind::WriteValueSchema {
+                    key: job.key.clone(),
+                    fault,
+                }
+            };
+            return Err(Stop::refuse(kind));
+        }
+    }
+    let answer = config_answer(data, place)?;
+    let dangling = if job.hook {
+        storage_hook(job, data, &row, answer)?
+    } else {
+        None
+    };
+    let full = q(&[&job.namespace, b".", &job.key]);
+    write_checks(&full, job.value.as_deref())?;
+    let content = strict_text(answer)?;
+    let plan = match &job.value {
+        Some(v) => {
+            let line = q(&[&full, b": ", &schema::line_value(v)]);
+            let body = match content {
+                Some(c) => rewrite_text(c, &full, Some(&line)).unwrap_or_default(),
+                None => q(&[&line, b"\n"]),
+            };
+            crate::contract::Plan::write(vec![crate::contract::Write::File {
+                path: config_path(place),
+                text: body,
+            }])
+        }
+        None => match content.and_then(|c| rewrite_text(c, &full, None)) {
+            Some(body) => crate::contract::Plan::write(vec![crate::contract::Write::File {
+                path: config_path(place),
+                text: body,
+            }]),
+            None => crate::contract::Plan::read(),
+        },
+    };
+    Ok(Written { plan, dangling })
 }

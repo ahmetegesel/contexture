@@ -441,8 +441,6 @@ literal	owner	base/crates/storage/src/posix/write.rs	the namespace lock store-<n
 literal	owner	base/crates/storage/src/resolver/mod.rs	the storage moving marker, the freeze the resolver takes, checks, and releases (Res.mark)	mark: q(&[&ctx, b"/tmp/locks/storage-moving"]),
 launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a process group of its own: a module's search verb, or a verb's computed help	c.spawn().map(|child| (child, 0))
 launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a job of its own on Windows: a module's search verb, or a verb's computed help	let mut child = match c.spawn() {
-launch	tool	base/crates/engine/src/config/storage.rs	the store config hook's storage core tools beside the resolver (driver-resolver resolve, move-state, store.list through a driver; store-data --list), started in the caller's entry signal state	let mut c = Command::new(path_of(&placed(&q(&[&dirname(&rsv), b"/", tool]))));
-launch	tool	base/crates/engine/src/config/storage.rs	the store config hook's storage core tool run to its answer	let out = c.output().ok()?;
 launch	extension	base/crates/engine/src/ctx.rs	the dispatch: a module verb's script takes the process over in the caller's entry signal state, a script of no executable format read by the system shell through the C library's execvp, as the shell's exec read it	let e = c.exec();
 launch	extension	base/crates/engine/src/ctx.rs	the dispatch's status form off unix, the verb run to its exit	match c.status() {
 launch	tool	base/crates/engine/src/package/driver.rs	a storage core tool of the driver run (driver-resolver, store-move, store-clear), a held child from the workspace root	let mut c = Command::new(path_of(&placed(&q(&[&self.core, b"/", tool]))));
@@ -633,3 +631,15 @@ write	scratch	base/crates/engine/src/init.rs	the landing note removed when it ca
 write	scratch	base/crates/engine/src/init.rs	the landing note removed when the commit completes	let _ = std::fs::remove_file(path_of(&note));
 launch	resolver	base/crates/engine/src/migrate.rs	the migration's storage freeze: move-state read, move-freeze taken with the configured driver as its target, and move-release, through the placed resolver in the caller entry signal state	let mut c = Command::new(path_of(resolver));
 launch	resolver	base/crates/engine/src/migrate.rs	the resolver's answer read for the migration freeze state, take, and release	c.output()
+write	scratch	base/crates/ctx-loop/src/clean.rs	the stage a workspace file write holds, removed before the locks by the app's signal cleanup	let _ = std::fs::remove_file(path_of(&path));
+write	config	base/crates/ctx-loop/src/file.rs	the stage removed when its write fails or a signal interrupts it	let _ = std::fs::remove_file(path_of(self.path));
+write	config	base/crates/ctx-loop/src/file.rs	the stage made exclusively beside the file under the turn's lock	let made = create_new(stage);
+write	config	base/crates/ctx-loop/src/file.rs	a stale stage opened and truncated under the turn's lock, never made	Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::OpenOptions::new()
+write	lock	base/crates/ctx-loop/src/turn.rs	the file turn's lock folder made before its configuration lock	if !mkdir_p(&dir) {
+literal	owner	base/crates/ctx-loop/src/file.rs	the file turn's configuration lock folder, the drawer's locks beside the file	q(&[&dirname(&full(root, path)), b"/tmp/locks"])
+literal	owner	base/crates/ctx-loop/src/turn.rs	the configuration lock's folder, its name, and the refusals that name it	stderr: b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)\n".to_vec(),
+literal	owner	base/crates/ctx-loop/src/turn.rs	the configuration lock's folder, its name, and the refusals that name it	let lock = q(&[&dir, b"/config.lock"]);
+literal	owner	base/crates/ctx-loop/src/turn.rs	the configuration lock's folder, its name, and the refusals that name it	Err(lockdir::Fail::HolderPid) => Err(Fail { rc: 2, stderr: b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)\n".to_vec() }),
+literal	owner	base/crates/ctx-loop/src/turn.rs	the configuration lock's folder, its name, and the refusals that name it	stderr: b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)\n".to_vec(),
+launch	resolver	base/crates/ctx-loop/src/store.rs	the configuration hook's resolver calls: the driver resolver and the storage data reader beside it, started as today's hook started them	let mut c = Command::new(path_of(&prog));
+launch	resolver	base/crates/ctx-loop/src/store.rs	the configuration hook's child answer read whole	match c.output() {

@@ -65,6 +65,7 @@ describe('the loop-parts census: the shared loop names no part of the unit modul
     ['a bare key prefix', 'let p = b"u/";'],
     ['a longer word holding one', 'let s = b"statements";'],
     ['another module name', 'let s = b"lanes";'],
+    ['a hyphenated storage method carrying one', 'let s = b"move-state";'],
   ] as const)('a literal of %s adds no remainder', (_name, line) => {
     expect(red(line)).toEqual([]);
   });

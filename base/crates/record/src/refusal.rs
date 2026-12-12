@@ -812,6 +812,70 @@ pub fn config_body(kind: &ctx_core::config::ConfigKind) -> Vec<u8> {
         C::GetMalformed { key } => q_join(&[b"malformed configuration key '", key, b"'"]),
         C::GetUnknownKey { key } => q_join(&[b"unknown configuration key '", key, b"'"]),
         C::GetUnset { key } => q_join(&[b"configuration key '", key, b"' is not set"]),
+        C::WriteKeyEmpty { .. } => b"configuration key cannot be empty".to_vec(),
+        C::WriteKeyPlain { key: name, fault } => {
+            q_join(&[b"key '", name, b"' ", &plain_body(fault)])
+        }
+        C::WriteKeyMalformed { key } => q_join(&[b"malformed configuration key '", key, b"'"]),
+        C::WriteValueEmpty { key } => {
+            q_join(&[b"empty value for key '", key, b"' (use unset to remove a key)"])
+        }
+        C::WriteValuePlain { key: name, fault } => {
+            q_join(&[b"value for '", name, b"' ", &plain_body(fault)])
+        }
+        C::WriteUnknownKey { key } => q_join(&[b"unknown configuration key '", key, b"'"]),
+        C::WriteRequiredUnset { key } => {
+            q_join(&[b"cannot unset required configuration key '", key, b"'"])
+        }
+        C::WriteValueSchema { key: name, fault } | C::WriteValueInvalid { key: name, fault } => {
+            q_join(&[b"key '", name, b"': ", &value_body(fault)])
+        }
+        C::HookDriverManaged => b"storage.driver belongs to the driver extension lifecycle: install a driver extension (ctx extension install <extension>) or uninstall it (ctx extension uninstall <extension>) to change it".to_vec(),
+        C::HookMoveHeld => {
+            b"storage is being moved to another driver; retry after the move ends".to_vec()
+        }
+        C::HookListingFailed { driver } => q_join(&[
+            b"the declaration listing failed, so whether the driver '",
+            driver,
+            b"' holds data cannot be read",
+        ]),
+        C::HookHoldsData { key, driver, pkg } => q_join(&[
+            b"storage.",
+            key,
+            b" belongs to the driver '",
+            driver,
+            b"', which holds data; to change it, uninstall its extension (ctx extension uninstall ",
+            pkg,
+            b"), then install it again with the new setting (ctx extension install ",
+            pkg,
+            b" --driver-config=",
+            key,
+            b"=<value>)",
+        ]),
+        C::HookNamespaceFailed { namespace, driver } => q_join(&[
+            b"listing the namespace '",
+            namespace,
+            b"' through the driver '",
+            driver,
+            b"' failed, so whether it holds data cannot be read",
+        ]),
+        C::HookNamespaceNoKeys { namespace, driver } => q_join(&[
+            b"listing the namespace '",
+            namespace,
+            b"' through the driver '",
+            driver,
+            b"' answered no key list, so whether it holds data cannot be read",
+        ]),
+    }
+}
+
+/// The writer's plain fault's sentence.
+fn plain_body(fault: &ctx_core::config::PlainFault) -> Vec<u8> {
+    use ctx_core::config::PlainFault as P;
+    match fault {
+        P::CarriageReturn => b"holds a carriage return".to_vec(),
+        P::Newline => b"holds a newline".to_vec(),
+        P::NotUtf8 => b"is not valid UTF-8".to_vec(),
     }
 }
 
@@ -2508,6 +2572,73 @@ mod tests {
             "task.drop: error: the storage layer batch failed (ERR_STORAGE_WRITE)\n"
         );
         assert_eq!(exit_class(&fixed), 2);
+    }
+
+    #[test]
+    fn the_config_kinds_read_todays_lines() {
+        use ctx_core::config::schema::{SchemaKind, ValueFault};
+        use ctx_core::config::{ConfigKind as C, PlainFault as P};
+        let cases: Vec<(C, &str)> = vec![
+            (C::UnknownNamespace { namespace: b"x".to_vec() }, "config.set: error: unknown configuration namespace 'x' (ERR_ENTITY_NOT_FOUND)\n"),
+            (C::DriverCollision { driver: b"d".to_vec(), key: b"k".to_vec() }, "config.set: error: driver 'd' config key 'storage.k' collides with an existing storage key (ERR_INVALID_ARGUMENT)\n"),
+            (C::SchemaUnreadable { scope: Some(b"demo".to_vec()) }, "config.set: error: cannot read schema file (ERR_STORAGE_READ)\n"),
+            (C::SchemaNul { scope: None }, "config.set: error: schema file contains a NUL byte (ERR_INVALID_ARGUMENT)\n"),
+            (C::Schema { scope: None, kind: SchemaKind::ExpectedLine { line: 1 } }, "config.set: error: line 1: expected <key>: <required|optional> <type> ... (ERR_INVALID_ARGUMENT)\n"),
+            (C::ConfigUnreadable, "config.set: error: cannot read the workspace configuration (ERR_STORAGE_READ)\n"),
+            (C::ConfigNul, "config.set: error: the workspace configuration contains a NUL byte (ERR_STORAGE_READ)\n"),
+            (C::ConfigNotUtf8, "config.set: error: the workspace configuration is not valid UTF-8 (ERR_STORAGE_READ)\n"),
+            (C::ConfigMalformedQuoted { key: b"k".to_vec(), line: 2 }, "config.set: error: malformed quoted value for key 'k' at line 2 (ERR_INVALID_ARGUMENT)\n"),
+            (C::LoadPackageRetired { key: b"package.x".to_vec(), warnings: Vec::new() }, "config.set: error: 'package.x' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name> (ERR_INVALID_ARGUMENT)\n"),
+            (C::GetPackageRetired, "config.set: error: 'package.' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name> (ERR_INVALID_ARGUMENT)\n"),
+            (C::GetExtensionManaged, "config.set: error: extension declarations are managed by 'ctx extension list' (ERR_INVALID_ARGUMENT)\n"),
+            (C::GetCatalogManaged, "config.set: error: catalog declarations are managed by 'ctx extension catalog list' (ERR_INVALID_ARGUMENT)\n"),
+            (C::GetNeedsDot { key: b"novalue".to_vec() }, "config.set: error: expected <namespace>.<key>, got 'novalue' (ERR_INVALID_ARGUMENT)\n"),
+            (C::GetMalformed { key: b"a.b c".to_vec() }, "config.set: error: malformed configuration key 'a.b c' (ERR_INVALID_ARGUMENT)\n"),
+            (C::GetUnknownKey { key: b"x.y".to_vec() }, "config.set: error: unknown configuration key 'x.y' (ERR_SCHEMA_VIOLATION)\n"),
+            (C::GetUnset { key: b"x.y".to_vec() }, "config.set: error: configuration key 'x.y' is not set (ERR_ENTITY_NOT_FOUND)\n"),
+            (C::WriteKeyEmpty { key: b"k".to_vec() }, "config.set: error: configuration key cannot be empty (ERR_INVALID_ARGUMENT)\n"),
+            (C::WriteKeyPlain { key: b"k".to_vec(), fault: P::CarriageReturn }, "config.set: error: key 'k' holds a carriage return (ERR_INVALID_ARGUMENT)\n"),
+            (C::WriteKeyPlain { key: b"k".to_vec(), fault: P::Newline }, "config.set: error: key 'k' holds a newline (ERR_INVALID_ARGUMENT)\n"),
+            (C::WriteKeyPlain { key: b"k".to_vec(), fault: P::NotUtf8 }, "config.set: error: key 'k' is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n"),
+            (C::WriteKeyMalformed { key: b"a b".to_vec() }, "config.set: error: malformed configuration key 'a b' (ERR_INVALID_ARGUMENT)\n"),
+            (C::WriteValueEmpty { key: b"search.timeout".to_vec() }, "config.set: error: empty value for key 'search.timeout' (use unset to remove a key) (ERR_INVALID_ARGUMENT)\n"),
+            (C::WriteValuePlain { key: b"k".to_vec(), fault: P::Newline }, "config.set: error: value for 'k' holds a newline (ERR_INVALID_ARGUMENT)\n"),
+            (C::WriteUnknownKey { key: b"demo.x".to_vec() }, "config.set: error: unknown configuration key 'demo.x' (ERR_SCHEMA_VIOLATION)\n"),
+            (C::WriteRequiredUnset { key: b"demo.name".to_vec() }, "config.set: error: cannot unset required configuration key 'demo.name' (ERR_SCHEMA_VIOLATION)\n"),
+            (C::WriteValueSchema { key: b"demo.port".to_vec(), fault: ValueFault::NotInteger { value: b"ten".to_vec() } }, "config.set: error: key 'demo.port': takes an integer, not 'ten' (ERR_SCHEMA_VIOLATION)\n"),
+            (C::WriteValueInvalid { key: b"demo.name".to_vec(), fault: ValueFault::Newline }, "config.set: error: key 'demo.name': holds a newline or carriage return (ERR_INVALID_ARGUMENT)\n"),
+            (C::HookDriverManaged, "config.set: error: storage.driver belongs to the driver extension lifecycle: install a driver extension (ctx extension install <extension>) or uninstall it (ctx extension uninstall <extension>) to change it (ERR_INVALID_ARGUMENT)\n"),
+            (C::HookMoveHeld, "config.set: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n"),
+            (C::HookListingFailed { driver: b"held".to_vec() }, "config.set: error: the declaration listing failed, so whether the driver 'held' holds data cannot be read (ERR_STORAGE_READ)\n"),
+            (C::HookHoldsData { key: b"location".to_vec(), driver: b"held".to_vec(), pkg: b"storage-held".to_vec() }, "config.set: error: storage.location belongs to the driver 'held', which holds data; to change it, uninstall its extension (ctx extension uninstall storage-held), then install it again with the new setting (ctx extension install storage-held --driver-config=location=<value>) (ERR_INVALID_ARGUMENT)\n"),
+            (C::HookNamespaceFailed { namespace: b"unit".to_vec(), driver: b"held".to_vec() }, "config.set: error: listing the namespace 'unit' through the driver 'held' failed, so whether it holds data cannot be read (ERR_STORAGE_READ)\n"),
+            (C::HookNamespaceNoKeys { namespace: b"unit".to_vec(), driver: b"held".to_vec() }, "config.set: error: listing the namespace 'unit' through the driver 'held' answered no key list, so whether it holds data cannot be read (ERR_STORAGE_READ)\n"),
+        ];
+        for (kind, expected) in cases {
+            let x = r(
+                Function::ConfigSet,
+                kind.code(),
+                RefusalKind::Config { kind },
+            );
+            assert_eq!(line_of(&x), expected, "{expected}");
+        }
+        // the exit classes: the storage read class is 2, the schema and argument classes 1
+        let read = r(
+            Function::ConfigSet,
+            ctx_core::config::ConfigKind::ConfigUnreadable.code(),
+            RefusalKind::Config {
+                kind: ctx_core::config::ConfigKind::ConfigUnreadable,
+            },
+        );
+        assert_eq!(exit_class(&read), 2);
+        let schema = r(
+            Function::ConfigSet,
+            ctx_core::config::ConfigKind::WriteUnknownKey { key: b"x".to_vec() }.code(),
+            RefusalKind::Config {
+                kind: ctx_core::config::ConfigKind::WriteUnknownKey { key: b"x".to_vec() },
+            },
+        );
+        assert_eq!(exit_class(&schema), 1);
     }
 
     #[test]

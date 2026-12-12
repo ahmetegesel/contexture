@@ -8,10 +8,15 @@
 use std::os::unix::fs::PermissionsExt;
 
 use ctx_core::contract::{Function, Key, Landed, Plan, RefusalKind, TurnSet, Unit, Write};
-use ctx_loop::land::{encode, land, Stopped};
+use ctx_loop::land::{encode, land as loop_land, Stopped};
 use ctx_loop::store::Store;
 use ctx_loop::Unsupported;
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
+
+/// The test's landing over one fixed holder, the turn's id the loop hands the writer.
+fn land(store: &Store, plan: &Plan, function: Function, set: &TurnSet) -> Result<Landed, Stopped> {
+    loop_land(store, plan, function, set, 4242)
+}
 
 fn put(key: &[u8], value: &[u8]) -> Write {
     Write::Put {
@@ -131,6 +136,7 @@ fn the_doors_guard_holds_its_writes_inside_the_one_namespace() {
             }
         ),
         Stopped::Unsupported(_) => panic!("expected the namespace guard's refusal"),
+        Stopped::Failed(_) => panic!("expected the guard's refusal, not a writer failure"),
     }
     assert!(!ctx_storage::sys::is_file(&q(&[&root, b"/batch"])));
     remove_tree(&root);
@@ -327,6 +333,7 @@ fn a_plan_writing_outside_the_turn_set_is_refused_with_nothing_landed() {
             assert_eq!(refusal.function, Function::TaskAdd);
         }
         Stopped::Unsupported(_) => panic!("expected the turn guard's refusal"),
+        Stopped::Failed(_) => panic!("expected the guard's refusal, not a writer failure"),
     }
     // the guard stands before the batch: the resolver received no call at all
     assert!(!ctx_storage::sys::is_file(&q(&[&root, b"/batches"])));
@@ -379,6 +386,7 @@ fn a_namespace_plan_against_another_namespace_is_the_guards_refusal() {
             assert_eq!(refusal.function, Function::StorePut);
         }
         Stopped::Unsupported(_) => panic!("expected the namespace guard's refusal"),
+        Stopped::Failed(_) => panic!("expected the guard's refusal, not a writer failure"),
     }
     assert!(!ctx_storage::sys::is_file(&q(&[&root, b"/batches"])));
     remove_tree(&root);

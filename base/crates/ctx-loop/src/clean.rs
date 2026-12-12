@@ -8,10 +8,14 @@ use std::sync::Mutex;
 
 #[cfg(unix)]
 use ctx_storage::sys::alive;
-use ctx_storage::sys::remove_tree;
+use ctx_storage::sys::{path_of, remove_tree};
 
 /// The lock folders the turns currently hold, in take order.
 static HELD: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
+
+/// The stage files a workspace file write holds, in make order: removed before the locks on a
+/// signal, as today's writer removed its stage before its lock.
+static FILES: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
 
 /// The storage child a call is waiting for, or 0: the app's signal cleanup stops it, so a
 /// signal never leaves a resolver or its driver running past the verb that asked it.
@@ -27,6 +31,18 @@ pub fn hold(path: &[u8]) {
 pub fn release(path: &[u8]) {
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
     held.retain(|p| p != path);
+}
+
+/// Register one held stage file, before it is made, so a signal's cleanup removes it.
+pub fn hold_file(path: &[u8]) {
+    let mut files = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    files.push(path.to_vec());
+}
+
+/// Forget one held stage file, once it landed or was removed.
+pub fn release_file(path: &[u8]) {
+    let mut files = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    files.retain(|p| p != path);
 }
 
 /// Register the storage child a call is waiting for.
@@ -72,10 +88,16 @@ fn stop(pid: i32) {
 #[cfg(not(unix))]
 fn stop(_pid: i32) {}
 
-/// Remove every held turn's lock folder and stop the storage child, the handler a signal's
-/// cleanup runs.
+/// Remove every held stage file first, then every held turn's lock folder, and stop the storage
+/// child: the handler a signal's cleanup runs.
 pub fn clean_now() {
     stop_child();
+    {
+        let mut files = FILES.lock().unwrap_or_else(|e| e.into_inner());
+        for path in files.drain(..) {
+            let _ = std::fs::remove_file(path_of(&path));
+        }
+    }
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
     for path in held.drain(..) {
         remove_tree(&path);

@@ -561,7 +561,8 @@ impl Answer {
             // the configuration family's answers are not the record's data protocol
             Answer::ConfigLoaded { .. }
             | Answer::ConfigGot { .. }
-            | Answer::ConfigSchemas { .. } => Vec::new(),
+            | Answer::ConfigSchemas { .. }
+            | Answer::ConfigWritten { .. } => Vec::new(),
         }
     }
 }

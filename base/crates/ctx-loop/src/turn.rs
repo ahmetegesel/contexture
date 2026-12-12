@@ -8,6 +8,7 @@
 use std::time::{Duration, Instant};
 
 use ctx_core::contract::{TurnSet, Unit};
+use ctx_storage::lockdir;
 use ctx_storage::sys::{alive_since, mkdir_p, path_of, q, remove_tree};
 
 use crate::store::Fail;
@@ -201,19 +202,72 @@ impl Drop for LibLock {
     }
 }
 
+/// One workspace file's turn: the configuration lock the drawer's writers share, taken at the
+/// file's folder for the holder handed in, held from before the core's first read through the
+/// landing, and given back when it drops. The lock folder, its holder pid, and the 60 s wait are
+/// today's configuration writer's, byte for byte.
+#[derive(Debug)]
+pub struct FileTurn {
+    lock: Vec<u8>,
+    who: Vec<u8>,
+}
+
+impl FileTurn {
+    /// Take the configuration lock for the file's turn.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] with today's `config.lock:` line when the lock folder cannot be made,
+    /// its holder id cannot be written, or a live holder keeps it through the 60 s wait.
+    pub fn take(root: &[u8], path: &[u8], who: u32) -> Result<FileTurn, Fail> {
+        let dir = crate::file::lock_dir(root, path);
+        if !mkdir_p(&dir) {
+            return Err(Fail {
+                rc: 2,
+                stderr: b"config.lock: error: cannot create the configuration lock folder (ERR_STORAGE_WRITE)\n".to_vec(),
+            });
+        }
+        let lock = q(&[&dir, b"/config.lock"]);
+        let pid = who.to_string();
+        match lockdir::take(&lock, pid.as_bytes()) {
+            Ok(()) => {
+                crate::clean::hold(&lock);
+                Ok(FileTurn {
+                    lock,
+                    who: pid.into_bytes(),
+                })
+            }
+            Err(lockdir::Fail::HolderPid) => Err(Fail { rc: 2, stderr: b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)\n".to_vec() }),
+            Err(lockdir::Fail::Timeout) => Err(Fail {
+                rc: 2,
+                stderr: b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)\n".to_vec(),
+            }),
+        }
+    }
+}
+
+impl Drop for FileTurn {
+    fn drop(&mut self) {
+        lockdir::release(&self.lock, &self.who);
+        crate::clean::release(&self.lock);
+    }
+}
+
 /// The turn contract: one job's named set, taken in name order before the first read and given
 /// back when the set drops after the landing. A unit's set takes today's unit locks; a namespace's
-/// set takes the store handle's library lock. An empty set takes nothing, so a read's run holds no
-/// turn. A set that cannot be taken whole gives back the turns it already took.
+/// set takes the store handle's library lock; a workspace file's set takes the drawer's
+/// configuration lock at the file. An empty set takes nothing, so a read's run holds no turn. A
+/// set that cannot be taken whole gives back the turns it already took.
 #[derive(Debug)]
 pub struct Turns {
     held: Vec<Turn>,
     _library: Option<LibLock>,
+    _file: Option<FileTurn>,
 }
 
 impl Turns {
-    /// Take the job's set against the loop's store: the units in name order, or the store handle's
-    /// one namespace, whose library lock is the second filling. A namespace the handle does not
+    /// Take the job's set against the loop's store: the units in name order, the store handle's
+    /// one namespace, or the workspace file's configuration lock. A namespace the handle does not
     /// answer for is the loop's own refusal, never a verb's path.
     ///
     /// # Errors
@@ -236,6 +290,7 @@ impl Turns {
                 Ok(Turns {
                     held,
                     _library: None,
+                    _file: None,
                 })
             }
             // the door's own namespace: the land guard holds its writes inside the handle's
@@ -243,6 +298,12 @@ impl Turns {
             TurnSet::Door(_) => Ok(Turns {
                 held: Vec::new(),
                 _library: None,
+                _file: None,
+            }),
+            TurnSet::File(path) => Ok(Turns {
+                held: Vec::new(),
+                _library: None,
+                _file: Some(FileTurn::take(&store.root, path, who)?),
             }),
             TurnSet::Namespace(namespace) => {
                 if namespace.as_slice() != store.ns.as_slice() {
@@ -261,6 +322,7 @@ impl Turns {
                 Ok(Turns {
                     held: Vec::new(),
                     _library: Some(lock),
+                    _file: None,
                 })
             }
         }

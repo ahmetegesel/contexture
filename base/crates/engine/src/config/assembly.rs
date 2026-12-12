@@ -1,269 +1,20 @@
-//! Schema discovery (the core search and storage schemas, the drivers' and the modules'), the
-//! assembly of the effective configuration (load, get, schema), the owner config verb over one
-//! namespace, and the read only ctx config verb.
+//! The configuration family's read assembly (load, get, schema), its set and unset hand-in, the
+//! owner config verb over one namespace, and the read only ctx config verb.
 
-use std::collections::HashSet;
 use std::io::Write;
 
 use ctx_core::config::{ConfigEntry, ConfigPlace, ConfigSchemaGroup, ConfigSource, ConfigWarning};
 use ctx_core::contract::{Answer, RefusalKind};
 use ctx_core::job::{Caller, ConfigGet, ConfigLoad, ConfigSchema, Job};
 use ctx_storage::conf::{line, parse_val, records, Line};
-use ctx_storage::datafile::awk_fields;
 use ctx_storage::flags;
-use ctx_storage::sys::{glob_names, is_dir, is_file, names, path_of, q, readable};
+use ctx_storage::sys::{is_dir, names, q};
 
-use super::schema::{self, jq, schema_value, Key};
-use super::{emit, root_dir, say, state_files, writer};
-use crate::discovery::{is_builtin, name_ok, space, Reserved};
+use super::schema::{self, jq, schema_value};
+use super::{emit, say, writer};
 use crate::fail::Fail;
 use crate::inputs::{ConfigText, Inputs};
 use crate::unit_verbs::wire::{self, Ran};
-
-/// One declared key of one namespace, with the alias the namespace's module was installed under.
-#[expect(
-    dead_code,
-    reason = "the read verbs answer from the core; the set and unset lane parses these rows for their keys until it moves"
-)]
-pub struct Row {
-    pub ns: Vec<u8>,
-    pub k: Key,
-    pub alias: Vec<u8>,
-    pub pkg: Vec<u8>,
-}
-
-fn rows(ns: &[u8], keys: Vec<Key>, alias: &(Vec<u8>, Vec<u8>)) -> Vec<Row> {
-    keys.into_iter()
-        .map(|k| Row {
-            ns: ns.to_vec(),
-            k,
-            alias: alias.0.clone(),
-            pkg: alias.1.clone(),
-        })
-        .collect()
-}
-
-/// The configuration namespaces a module may not take: the engine's reserved module names, and
-/// storage, the storage core's own namespace.
-fn reserved_ns(r: &Reserved, name: &[u8]) -> bool {
-    r.has(name) || name == b"storage"
-}
-
-fn dir_name_ok(name: &[u8]) -> bool {
-    name.first() != Some(&b'.') && !name.iter().any(|&c| space(c)) && name_ok(name)
-}
-
-/// The folders a glob `<dir>/*/` lists, in byte order.
-fn folders(dir: &[u8]) -> Vec<Vec<u8>> {
-    let mut v: Vec<Vec<u8>> = names(dir)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|n| n.first() != Some(&b'.') && is_dir(&q(&[dir, b"/", n])))
-        .collect();
-    v.sort();
-    v
-}
-
-/// cfg_module_dir_valid: a workspace or extension module folder (a manifestless one included)
-/// whose name may be a configuration namespace.
-fn module_dir_valid(ctx: &[u8], r: &Reserved, name: &[u8]) -> bool {
-    if !dir_name_ok(name) {
-        return false;
-    }
-    if is_dir(&q(&[ctx, b"/modules/", name])) {
-        return !reserved_ns(r, name) || is_builtin(name);
-    }
-    is_dir(&q(&[ctx, b"/extensions/modules/", name])) && !is_builtin(name) && !reserved_ns(r, name)
-}
-
-/// cfg_discover_module_configs: each module's config schema by namespace, a workspace module
-/// shadowing an extension module of its name even with no config of its own; the flag marks an
-/// extension module's.
-fn module_configs(ctx: &[u8], r: &Reserved) -> Vec<(Vec<u8>, Vec<u8>, bool)> {
-    let mut out = Vec::new();
-    let mut ws: HashSet<Vec<u8>> = HashSet::new();
-    let wsd = q(&[ctx, b"/modules"]);
-    for n in folders(&wsd) {
-        if !dir_name_ok(&n) || (reserved_ns(r, &n) && !is_builtin(&n)) {
-            continue;
-        }
-        let f = q(&[&wsd, b"/", &n, b"/config"]);
-        if is_file(&f) {
-            out.push((n.clone(), f, false));
-        }
-        ws.insert(n);
-    }
-    let exd = q(&[ctx, b"/extensions/modules"]);
-    for n in folders(&exd) {
-        if !dir_name_ok(&n) || ws.contains(&n) || is_builtin(&n) || reserved_ns(r, &n) {
-            continue;
-        }
-        let f = q(&[&exd, b"/", &n, b"/config"]);
-        if is_file(&f) {
-            out.push((n, f, true));
-        }
-    }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    out
-}
-
-/// cfg_alias_of: the original name and the package of an extension module installed under
-/// another name, from the first install record naming it; empty when none does.
-fn alias_of(ctx: &[u8], name: &[u8]) -> (Vec<u8>, Vec<u8>) {
-    let dir = q(&[ctx, b"/extensions/.state"]);
-    for f in state_files(&dir) {
-        if !readable(&f) {
-            continue;
-        }
-        let b = std::fs::read(path_of(&f)).unwrap_or_default();
-        let lines = super::record_lines(&b);
-        let orig = lines.iter().find_map(|l| match awk_fields(l).as_slice() {
-            [b"module", n, o] if *n == name && *o != name => Some(o.to_vec()),
-            _ => None,
-        });
-        let Some(orig) = orig else { continue };
-        let pkg = lines.iter().find_map(|l| {
-            let w = awk_fields(l);
-            (w.first() == Some(&&b"package"[..]))
-                .then(|| w.get(1).map(|p| p.to_vec()).unwrap_or_default())
-        });
-        let pkg = match pkg {
-            Some(p) if !p.is_empty() => p,
-            _ => {
-                let base = f.rsplit(|&c| c == b'/').next().unwrap_or_default();
-                base.strip_suffix(b".files").unwrap_or(base).to_vec()
-            }
-        };
-        return (orig, pkg);
-    }
-    (Vec::new(), Vec::new())
-}
-
-/// cfg_storage_schema_rows: the storage core's schema, then the posix driver's and each
-/// installed driver package's at the extension root, a key colliding with one before refused.
-fn storage_keys(ctx: &[u8], lbl: &[u8]) -> Result<Vec<Key>, Fail> {
-    let root = root_dir(ctx);
-    let core = [
-        q(&[ctx, b"/storage/config"]),
-        q(&[&root, b"/base/.contexture/storage/config"]),
-    ]
-    .into_iter()
-    .find(|f| is_file(f));
-    let mut keys = match core {
-        Some(f) => schema::parse_file(&f, lbl)?,
-        None => Vec::new(),
-    };
-    let ext = q(&[ctx, b"/extensions/storage/drivers"]);
-    let mut files = vec![(
-        b"posix".to_vec(),
-        q(&[ctx, b"/storage/drivers/posix/config"]),
-    )];
-    files.extend(
-        glob_names(&ext, b"config")
-            .into_iter()
-            .filter(|d| d != b"posix")
-            .map(|d| {
-                let f = q(&[&ext, b"/", &d, b"/config"]);
-                (d, f)
-            }),
-    );
-    let mut seen: Vec<Vec<u8>> = Vec::new();
-    for (drv, f) in files {
-        if !is_file(&f) || seen.contains(&drv) {
-            continue;
-        }
-        seen.push(drv.clone());
-        for k in schema::parse_file(&f, &q(&[lbl, b" (", &drv, b")"]))? {
-            if keys.iter().any(|x| x.key == k.key) {
-                return Err(Fail::line(
-                    1,
-                    q(&[
-                        lbl,
-                        b": error: driver '",
-                        &drv,
-                        b"' config key 'storage.",
-                        &k.key,
-                        b"' collides with an existing storage key (ERR_INVALID_ARGUMENT)",
-                    ]),
-                ));
-            }
-            keys.push(k);
-        }
-    }
-    Ok(keys)
-}
-
-/// cfg_discover_schemas: every declared key of the namespace, or of all of them when ns is
-/// empty (search, storage, then the modules by name).
-///
-/// # Errors
-///
-/// The refusal line and its exit code: an unknown namespace, an unreadable schema, or a driver
-/// key colliding with one already declared.
-pub fn discover(ctx: &[u8], ns: &[u8], lbl: &[u8]) -> Result<Vec<Row>, Fail> {
-    let none = (Vec::new(), Vec::new());
-    let search = || {
-        schema::parse_text(&builtin_text(b"search"), &q(&[lbl, b" (search)"]))
-            .map(|k| rows(b"search", k, &none))
-    };
-    let run = || {
-        schema::parse_text(&builtin_text(b"run"), &q(&[lbl, b" (run)"]))
-            .map(|k| rows(b"run", k, &none))
-    };
-    let record = || {
-        schema::parse_text(&builtin_text(b"record"), &q(&[lbl, b" (record)"]))
-            .map(|k| rows(b"record", k, &none))
-    };
-    let catalog = || {
-        schema::parse_text(&builtin_text(b"catalog"), &q(&[lbl, b" (catalog)"]))
-            .map(|k| rows(b"catalog", k, &none))
-    };
-    match ns {
-        b"" => {}
-        b"search" => return search(),
-        b"run" => return run(),
-        b"record" => return record(),
-        b"storage" => return storage_keys(ctx, lbl).map(|k| rows(b"storage", k, &none)),
-        b"catalog" => return catalog(),
-        _ => {
-            let r = Reserved::load();
-            if !module_dir_valid(ctx, &r, ns) {
-                return Err(Fail::line(
-                    1,
-                    q(&[
-                        lbl,
-                        b": error: unknown configuration namespace '",
-                        ns,
-                        b"' (ERR_ENTITY_NOT_FOUND)",
-                    ]),
-                ));
-            }
-            let ws = q(&[ctx, b"/modules/", ns]);
-            let ex = q(&[ctx, b"/extensions/modules/", ns, b"/config"]);
-            let (f, alias) = if is_file(&q(&[&ws, b"/config"])) {
-                (q(&[&ws, b"/config"]), none.clone())
-            } else if !is_dir(&ws) && is_file(&ex) {
-                (ex, alias_of(ctx, ns))
-            } else {
-                return Ok(Vec::new());
-            };
-            return schema::parse_file(&f, &q(&[lbl, b" (", ns, b")"]))
-                .map(|k| rows(ns, k, &alias));
-        }
-    }
-    let mut all = search()?;
-    all.extend(run()?);
-    all.extend(record()?);
-    all.extend(rows(b"storage", storage_keys(ctx, lbl)?, &none));
-    all.extend(catalog()?);
-    let r = Reserved::load();
-    for (m, f, ext) in module_configs(ctx, &r) {
-        let alias = if ext { alias_of(ctx, &m) } else { none.clone() };
-        let keys = schema::parse_file(&f, &q(&[lbl, b" (", &m, b")"]))?;
-        all.extend(rows(&m, keys, &alias));
-    }
-    Ok(all)
-}
 
 /// One key's first non-empty value in the configuration text the edge read, the shared reader's
 /// grammar over bytes; a malformed quoted value carries the line the file reader would name.
@@ -354,11 +105,6 @@ fn place(inputs: &Inputs) -> ConfigPlace {
         driver_dirs: names_of(&q(&[drawer, b"/extensions/storage/drivers"])),
         state_names: names_of(&q(&[drawer, b"/extensions/.state"])),
     }
-}
-
-/// The builtin schema text the core carries, as the set and unset path's discovery parses it.
-fn builtin_text(ns: &[u8]) -> Vec<u8> {
-    ctx_core::config::schema::builtin(ns, &super::official_catalog()).unwrap_or_default()
 }
 
 /// One configuration warning's line, in the reader's order; the fixed `config:` label for the
@@ -461,6 +207,52 @@ fn ran(inputs: &Inputs, job: &Job, lbl: &[u8]) -> Result<Answer, i32> {
     }
 }
 
+/// A set or unset through the pure core and the shared loop: the write's turn is the file's, so
+/// the signal cleanup is armed for it; the loop's own writer lines print verbatim and the
+/// dangling driver's notice follows a landed write, as today.
+fn run_write(lbl: &[u8], inputs: &Inputs, job: &Job) -> i32 {
+    crate::signals::arm();
+    let store = ctx_record::store::Store::open(&inputs.root, b"unit");
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match ctx_loop::Loop::new(store, inputs.who, bin).run(job) {
+        ctx_loop::Outcome::Answered { answer, .. } => match answer {
+            Answer::ConfigWritten { dangling } => match dangling {
+                Some(old) => say(
+                    0,
+                    &q(&[
+                        b"notice: storage.driver named '",
+                        &old,
+                        b"', which resolves nothing, so it is unset and the record reads from ",
+                        &super::effective_driver(&inputs.drawer),
+                        b" again",
+                    ]),
+                ),
+                None => 0,
+            },
+            _ => say(
+                2,
+                &q(&[
+                    lbl,
+                    b": error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)",
+                ]),
+            ),
+        },
+        ctx_loop::Outcome::Refused(r) => refused(lbl, &r),
+        ctx_loop::Outcome::LandingRefused { refusal, .. } => refused(lbl, &refusal),
+        ctx_loop::Outcome::TurnFailed(f) => {
+            let _ = std::io::stderr().write_all(&f.stderr);
+            f.rc
+        }
+        ctx_loop::Outcome::Unsupported(_) | ctx_loop::Outcome::Unanswered(_) => say(
+            2,
+            &q(&[
+                lbl,
+                b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)",
+            ]),
+        ),
+    }
+}
+
 /// ctx config load's answer: the effective entries, text or JSON, the warnings already out.
 fn print_entries(entries: &[ConfigEntry], json: bool) -> i32 {
     let mut out = Vec::new();
@@ -536,75 +328,6 @@ fn local_key(k: &[u8]) -> bool {
     k.first().is_some_and(u8::is_ascii_lowercase)
         && k.iter()
             .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
-}
-
-/// cfg_assembly_get: one key's effective value, or the refusal line and its exit code.
-fn get(lbl: &[u8], ctx: &[u8], text: &ConfigText, key: &[u8]) -> Result<Vec<u8>, Fail> {
-    if key.starts_with(b"package.") {
-        return Err(Fail::line(1, q(&[lbl, b": error: 'package.' is retired by the extension rename; run 'ctx migrate' to rewrite package.<name> lines as extension.<name> (ERR_INVALID_ARGUMENT)"])));
-    }
-    if key.starts_with(b"extension.") {
-        return Err(Fail::line(1, q(&[lbl, b": error: extension declarations are managed by 'ctx extension list' (ERR_INVALID_ARGUMENT)"])));
-    }
-    if key.starts_with(b"catalog.") && key != b"catalog.official" {
-        return Err(Fail::line(1, q(&[lbl, b": error: catalog declarations are managed by 'ctx extension catalog list' (ERR_INVALID_ARGUMENT)"])));
-    }
-    let Some(dot) = key.iter().rposition(|&c| c == b'.') else {
-        return Err(Fail::line(
-            1,
-            q(&[
-                lbl,
-                b": error: expected <namespace>.<key>, got '",
-                key,
-                b"' (ERR_INVALID_ARGUMENT)",
-            ]),
-        ));
-    };
-    let (ns, k) = (&key[..dot], &key[dot + 1..]);
-    if ns.is_empty() || !local_key(k) {
-        return Err(Fail::line(
-            1,
-            q(&[
-                lbl,
-                b": error: malformed configuration key '",
-                key,
-                b"' (ERR_INVALID_ARGUMENT)",
-            ]),
-        ));
-    }
-    let rows = discover(ctx, ns, lbl)?;
-    let Some(row) = rows.into_iter().find(|r| r.k.key == k) else {
-        return Err(Fail::line(
-            1,
-            q(&[
-                lbl,
-                b": error: unknown configuration key '",
-                key,
-                b"' (ERR_SCHEMA_VIOLATION)",
-            ]),
-        ));
-    };
-    match config_get(text, key) {
-        Ok(Some(v)) => Ok(v),
-        Err(l) => Err(Fail::line(2, l)),
-        Ok(None) => row.k.default.ok_or_else(|| {
-            Fail::line(
-                1,
-                q(&[
-                    lbl,
-                    b": error: configuration key '",
-                    key,
-                    b"' is not set (ERR_ENTITY_NOT_FOUND)",
-                ]),
-            )
-        }),
-    }
-}
-
-/// The effective value of a key, silently, as the store config hook reads the one in force: the
-/// configuration text the command's edge handed in, so the hook gathers nothing a second time.
-pub fn get_value(ctx: &[u8], text: &ConfigText, key: &[u8]) -> Option<Vec<u8>> {
-    get(b"ctx store config", ctx, text, key).ok()
 }
 
 fn print_get(lbl: &[u8], inputs: &Inputs, key: &[u8]) -> i32 {
@@ -894,8 +617,8 @@ fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
 }
 
 /// config_owner_verb <ns> <label> <validator> [args...]: the owner config verb over local key
-/// names; the validator storage runs the store config hook before a set or an unset writes. The
-/// read forms decide in the core over the place the caller hands in; the writer stays here.
+/// names; the validator storage hands the store config hook in, which the core decides before a
+/// set or an unset writes. Every form decides in the core over the place the caller hands in.
 pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
     let Some((sub, rest)) = args.split_first() else {
         return owner_help(ns, lbl, b"");
@@ -919,7 +642,6 @@ pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: 
             return owner_help(ns, lbl, sub);
         }
     }
-    let ctx = inputs.drawer.clone();
     let refuse = |m: &[u8]| say(1, &q(&[lbl, b": error: ", m, b" (ERR_INVALID_ARGUMENT)"]));
     match sub.as_slice() {
         b"load" => match json_only(lbl, rest) {
@@ -950,80 +672,15 @@ pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: 
             if let Err(f) = local(lbl, k) {
                 return f.print();
             }
-            let rows = match discover(&ctx, ns, lbl) {
-                Ok(r) => r,
-                Err(f) => return f.print(),
-            };
-            let Some(row) = rows.into_iter().find(|r| r.k.key == k) else {
-                return say(
-                    1,
-                    &q(&[
-                        lbl,
-                        b": error: unknown configuration key '",
-                        k,
-                        b"' (ERR_SCHEMA_VIOLATION)",
-                    ]),
-                );
-            };
-            if unset && row.k.presence == b"required" {
-                return say(
-                    1,
-                    &q(&[
-                        lbl,
-                        b": error: cannot unset required configuration key '",
-                        k,
-                        b"' (ERR_SCHEMA_VIOLATION)",
-                    ]),
-                );
-            }
-            if !unset {
-                if let Some((why, code)) = schema::check(&row.k, v) {
-                    return say(
-                        1,
-                        &q(&[
-                            lbl,
-                            b": error: key '",
-                            k,
-                            b"': ",
-                            &why,
-                            b" (",
-                            code.as_bytes(),
-                            b")",
-                        ]),
-                    );
-                }
-            }
-            let dangling = if validator == b"storage" {
-                match super::storage::hook(unset, k, v, &ctx, &inputs.config.text) {
-                    Ok(d) => d,
-                    Err(rc) => return rc,
-                }
-            } else {
-                None
-            };
-            let key = q(&[ns, b".", k]);
-            let mode = if unset {
-                writer::Mode::Unset
-            } else {
-                writer::Mode::Set(v)
-            };
-            let rc = writer::write(&ctx, &key, mode);
-            if rc != 0 {
-                return rc;
-            }
-            if let Some(old) = dangling {
-                say(
-                    0,
-                    &q(&[
-                        b"notice: storage.driver named '",
-                        &old,
-                        b"', which resolves nothing, so it is unset and the record reads from ",
-                        &super::effective_driver(&ctx),
-                        b" again",
-                    ]),
-                );
-            }
-            0
+            let job = Job::ConfigWrite(ctx_core::job::ConfigWrite {
+                caller: Caller::default(),
+                place: place(inputs),
+                namespace: ns.to_vec(),
+                key: k.to_vec(),
+                value: if unset { None } else { Some(v.to_vec()) },
+                hook: validator == b"storage",
+            });
+            run_write(lbl, inputs, &job)
         }
         _ => say(
             1,

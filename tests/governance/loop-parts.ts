@@ -31,9 +31,11 @@ export function partWords(root: string): string[] {
   return words;
 }
 
-// a whole part word, never a longer word that holds it: `state` matches, `statements` does not
+// a whole part word, never a longer word that holds it (statements) and never a hyphenated
+// storage method that carries it (move-state, the resolver's own word): a part stands as a key
+// segment, after a slash or at the literal's edge
 export function rule(words: readonly string[]): RegExp {
-  return new RegExp(`(?:^|[^A-Za-z0-9_])(?:${words.join('|')})(?:[^A-Za-z0-9_]|$)`);
+  return new RegExp(`(?:^|[^A-Za-z0-9_-])(?:${words.join('|')})(?:[^A-Za-z0-9_-]|$)`);
 }
 
 // every text literal's contents on one line: a raw string first, then the plain and byte strings

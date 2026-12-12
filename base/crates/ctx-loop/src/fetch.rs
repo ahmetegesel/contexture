@@ -94,6 +94,21 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
             path: path.clone(),
             answer: crate::file::read(&store.root, path),
         }),
+        Lacked::Resolved { driver } => Ok(Ask::Resolved {
+            driver: driver.clone(),
+            answer: store.resolve_driver(driver),
+        }),
+        Lacked::MoveState => Ok(Ask::MoveState {
+            answer: store.move_state(),
+        }),
+        Lacked::Declarations => Ok(Ask::Declarations {
+            answer: store.declaration_list(),
+        }),
+        Lacked::DriverKeys { driver, namespace } => Ok(Ask::DriverKeys {
+            driver: driver.clone(),
+            namespace: namespace.clone(),
+            answer: store.driver_keys(driver, namespace),
+        }),
         Lacked::Scan | Lacked::Capability { .. } | Lacked::Stdin | Lacked::Fingerprint { .. } => {
             Err(Unsupported::Lack)
         }
