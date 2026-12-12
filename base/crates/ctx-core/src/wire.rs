@@ -297,6 +297,10 @@ impl Answer {
             Answer::Searched { wire, .. } => wire.clone().unwrap_or_default(),
             Answer::Diagnosed { .. } => Vec::new(),
             Answer::Checked { .. } | Answer::UpkeepRefused { .. } => Vec::new(),
+            Answer::RhythmsListed { .. }
+            | Answer::RhythmCurrent { .. }
+            | Answer::RhythmShown { .. }
+            | Answer::RhythmUnreadable { .. } => Vec::new(),
             Answer::SweepPlanned { .. }
             | Answer::Swept { .. }
             | Answer::SweepGuarded { .. }

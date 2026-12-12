@@ -17,6 +17,7 @@ pub mod lanes;
 pub mod load;
 pub mod model;
 pub mod refs_to;
+pub mod rhythm;
 pub mod search;
 pub mod sessions;
 pub mod store_check;

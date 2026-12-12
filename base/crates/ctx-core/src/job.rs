@@ -232,6 +232,24 @@ pub struct LaneWriteReport {
     pub body: Bytes,
 }
 
+/// ctx rhythm list: no operand; the workspace's rhythms are the loop's read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RhythmList;
+
+/// ctx rhythm current: one unit, read for its last stamped entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RhythmCurrent {
+    pub caller: Caller,
+    pub unit: Bytes,
+}
+
+/// ctx rhythm show: one name whose effective copy the loop reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RhythmShow {
+    pub caller: Caller,
+    pub name: Bytes,
+}
+
 /// ctx unit search: the query and the scope the app parsed, the effective mode and limit, and
 /// whether the fan-out gate was set.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -571,6 +589,9 @@ pub enum Job {
     LaneRecord(LaneRecord),
     LaneGet(LaneGet),
     LaneWriteReport(LaneWriteReport),
+    RhythmList(RhythmList),
+    RhythmCurrent(RhythmCurrent),
+    RhythmShow(RhythmShow),
     Search(Search),
     RefsTo(RefsTo),
     Diagnose(Diagnose),
@@ -587,6 +608,7 @@ impl Job {
             Job::EntryShow(_) | Job::EntryList(_) | Job::EntryClosure(_) => Mode::Read,
             Job::FindingShow(_) | Job::FindingList(_) => Mode::Read,
             Job::List(_) | Job::Show(_) | Job::LaneGet(_) => Mode::Read,
+            Job::RhythmList(_) | Job::RhythmCurrent(_) | Job::RhythmShow(_) => Mode::Read,
             Job::Load(_) | Job::LoadRefs(_) => Mode::Read,
             Job::Board(_) | Job::Audit(_) | Job::Units(_) => Mode::Read,
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
@@ -657,6 +679,11 @@ impl Job {
             Job::LaneRecord(_) => Function::LaneRecord,
             Job::LaneGet(_) => Function::LaneGet,
             Job::LaneWriteReport(_) => Function::LaneWriteReport,
+            Job::RhythmList(_) => Function::RhythmList,
+            // today's current read the entry listing first and passed its refusal through, so the
+            // one line it can print for a missing unit is still that listing's own
+            Job::RhythmCurrent(_) => Function::EntryList,
+            Job::RhythmShow(_) => Function::RhythmShow,
             Job::Search(_) => Function::Search,
             Job::RefsTo(_) => Function::SessionRefsTo,
             Job::Diagnose(_) => Function::Diagnose,
@@ -737,6 +764,8 @@ impl Job {
             Job::LaneRecord(j) => &j.unit,
             Job::LaneGet(j) => &j.unit,
             Job::LaneWriteReport(j) => &j.unit,
+            Job::RhythmCurrent(j) => &j.unit,
+            Job::RhythmList(_) | Job::RhythmShow(_) => &[],
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::Transfer(j) => &j.source,
@@ -779,6 +808,9 @@ impl Job {
             Job::LaneRecord(j) => crate::lanes::decide_lane_record(j, data),
             Job::LaneGet(j) => crate::lanes::decide_lane_get(j, data),
             Job::LaneWriteReport(j) => crate::lanes::decide_lane_write_report(j, data),
+            Job::RhythmList(j) => crate::rhythm::decide_rhythm_list(j, data),
+            Job::RhythmCurrent(j) => crate::rhythm::decide_rhythm_current(j, data),
+            Job::RhythmShow(j) => crate::rhythm::decide_rhythm_show(j, data),
             Job::Search(j) => crate::search::decide_search(j, data),
             Job::RefsTo(j) => crate::refs_to::decide_refs_to(j, data),
             Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
@@ -826,6 +858,9 @@ impl Job {
             Job::LaneRecord(j) => crate::lanes::answer_lane_record(j, data, plan, landing),
             Job::LaneGet(j) => crate::lanes::answer_lane_get(j, data, plan, landing),
             Job::LaneWriteReport(j) => crate::lanes::answer_lane_write_report(j, plan, landing),
+            Job::RhythmList(j) => crate::rhythm::answer_rhythm_list(j, data),
+            Job::RhythmCurrent(j) => crate::rhythm::answer_rhythm_current(j, data),
+            Job::RhythmShow(j) => crate::rhythm::answer_rhythm_show(j, data),
             Job::Search(j) => crate::search::answer_search(j, data, plan, landing),
             Job::RefsTo(j) => crate::refs_to::answer_refs_to(j, data, plan, landing),
             Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),

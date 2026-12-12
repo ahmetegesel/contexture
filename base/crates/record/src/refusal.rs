@@ -22,7 +22,7 @@ pub enum Form {
 pub fn line(r: &Refusal, form: Form) -> Vec<u8> {
     // the rhythm's refusals were the app's bare `ERROR:` lines before the check moved into the
     // core, so they keep that shape, no label and no code
-    if bare(&r.kind) {
+    if bare(r) {
         let mut out = q_join(&[b"ERROR: ", &body(r)]);
         out.push(b'\n');
         return out;
@@ -43,19 +43,22 @@ pub fn line(r: &Refusal, form: Form) -> Vec<u8> {
     out
 }
 
-/// Whether the kind renders today's bare `ERROR:` line with no function label and no code.
-fn bare(kind: &RefusalKind) -> bool {
-    matches!(
-        kind,
-        RefusalKind::RhythmMalformed { .. }
-            | RefusalKind::RhythmNameMalformed { .. }
-            | RefusalKind::RhythmStepMalformed { .. }
-            | RefusalKind::RhythmGateMalformed { .. }
-            | RefusalKind::NoSuchRhythm { .. }
-            | RefusalKind::RhythmDeclares { .. }
-            | RefusalKind::RhythmStepMissing { .. }
-            | RefusalKind::RhythmStepGate { .. }
-    )
+/// Whether the kind renders today's bare `ERROR:` line with no function label and no code: the
+/// rhythm's own refusals of the stamp check, printed by the record verb and by lane create when
+/// the check lived at the command line's edge.
+fn bare(r: &Refusal) -> bool {
+    matches!(r.function, Function::EntryRecord | Function::LaneCreate)
+        && matches!(
+            r.kind,
+            RefusalKind::RhythmMalformed { .. }
+                | RefusalKind::RhythmNameMalformed { .. }
+                | RefusalKind::RhythmStepMalformed { .. }
+                | RefusalKind::RhythmGateMalformed { .. }
+                | RefusalKind::NoSuchRhythm { .. }
+                | RefusalKind::RhythmDeclares { .. }
+                | RefusalKind::RhythmStepMissing { .. }
+                | RefusalKind::RhythmStepGate { .. }
+        )
 }
 
 /// The line's opening label: the function's name at the door; the store check's own two words at
@@ -64,6 +67,9 @@ fn bare(kind: &RefusalKind) -> bool {
 pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
     if r.function == Function::StoreCheck {
         return b"store check".to_vec();
+    }
+    if form == Form::Line && r.function == Function::RhythmShow {
+        return b"rhythm show".to_vec();
     }
     if form == Form::Line && is_address(&r.kind) {
         match r.function {
@@ -368,6 +374,9 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         }
         RefusalKind::RhythmGateMalformed { gate } => {
             q_join(&[b"RHYTHM gate malformed: ", gate])
+        }
+        RefusalKind::RhythmShowName { name } => {
+            q_join(&[b"malformed rhythm name '", name, b"'"])
         }
         RefusalKind::NoSuchRhythm { name } => q_join(&[
             b"no such rhythm: ",
@@ -1813,6 +1822,53 @@ mod tests {
             assert_eq!(door_of(&x), want);
             assert_eq!(exit_class(&x), 1);
         }
+    }
+
+    #[test]
+    fn the_rhythm_show_kinds_read_todays_labelled_lines() {
+        let missing = r(
+            Function::RhythmShow,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::NoSuchRhythm {
+                name: b"nosuch".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&missing),
+            "rhythm show: error: no such rhythm: nosuch (ctx rhythm list names them) (ERR_ENTITY_NOT_FOUND)\n"
+        );
+        assert_eq!(exit_class(&missing), 1);
+        let bad = r(
+            Function::RhythmShow,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RhythmShowName {
+                name: b"../x".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&bad),
+            "rhythm show: error: malformed rhythm name '../x' (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&bad), 1);
+    }
+
+    #[test]
+    fn lane_creates_rhythm_refusal_stays_bare() {
+        let x = r(
+            Function::LaneCreate,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::NoSuchRhythm {
+                name: b"nosuch".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "ERROR: no such rhythm: nosuch (ctx rhythm list names them)\n"
+        );
+        assert_eq!(
+            door_of(&x),
+            "ERROR: no such rhythm: nosuch (ctx rhythm list names them)\n"
+        );
     }
 
     #[test]

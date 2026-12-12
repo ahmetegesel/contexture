@@ -6,7 +6,9 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use ctx_core::contract::{RhythmAnswer, RhythmStep};
+use ctx_core::contract::{
+    RhythmAnswer, RhythmCatalog, RhythmLine, RhythmOrigin, RhythmSkip, RhythmStep, RhythmText,
+};
 
 use ctx_core::text::trimb as trim;
 use ctx_storage::sys::q;
@@ -36,6 +38,16 @@ impl Origin {
             Origin::Workspace => b"workspace",
             Origin::Extension => b"extension",
             Origin::Builtin => b"builtin",
+        }
+    }
+}
+
+impl From<Origin> for RhythmOrigin {
+    fn from(o: Origin) -> RhythmOrigin {
+        match o {
+            Origin::Workspace => RhythmOrigin::Workspace,
+            Origin::Extension => RhythmOrigin::Extension,
+            Origin::Builtin => RhythmOrigin::Builtin,
         }
     }
 }
@@ -316,6 +328,57 @@ pub fn steps(root: &[u8], name: &[u8]) -> RhythmAnswer {
                 step,
                 gate,
                 outcome,
+            })
+            .collect(),
+    }
+}
+
+/// The effective copy's text for the show verb: the workspace's first, then the extensions', then
+/// the builtin, absent when no rhythm of that name is in force and unreadable when the effective
+/// file was found and its read failed.
+pub fn text(root: &[u8], name: &[u8]) -> RhythmText {
+    let Some((source, _, _)) = locate(root, name) else {
+        return RhythmText::Missing;
+    };
+    match read(&source) {
+        Some(body) => RhythmText::Text(body),
+        None => RhythmText::Unreadable,
+    }
+}
+
+/// The list's catalog: every effective rhythm in list order with its origin, its shadowed copies,
+/// its `use when` and activation values, and its grammar defects, then every file passed over in
+/// file order. A name whose effective copy cannot be located or read is passed over in silence,
+/// as today's listing passed over it.
+pub fn catalog(root: &[u8]) -> RhythmCatalog {
+    let (names, skipped) = all(root);
+    let mut rhythms = Vec::new();
+    for name in names {
+        let Some((source, origin, _)) = locate(root, &name) else {
+            continue;
+        };
+        let Some(body) = read(&source) else {
+            continue;
+        };
+        let p = parse(&body, &name);
+        rhythms.push(RhythmLine {
+            name: name.clone(),
+            origin: origin.into(),
+            extension_copy: extension_present(root, &name),
+            builtin_copy: builtin_present(&name),
+            use_when: p.use_when,
+            activation: p.activation,
+            defects: p.defects,
+        });
+    }
+    RhythmCatalog {
+        rhythms,
+        skipped: skipped
+            .into_iter()
+            .map(|(kind, name, origin)| RhythmSkip {
+                name,
+                origin: origin.into(),
+                holds_rhythm: kind == b"badname",
             })
             .collect(),
     }

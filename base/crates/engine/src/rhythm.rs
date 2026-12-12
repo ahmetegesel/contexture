@@ -1,13 +1,11 @@
-//! The rhythm rule in process: the list, the line naming the rhythm in force, and the stamp check
-//! the unit and lane writes share. The grammar and the effective copy's reading live in the shared
-//! loop, the one place that reads a workspace file; this module is the command line's side of the
-//! rule, re-exporting the reader for the rhythm verbs and composing the lines they print.
+//! The rhythm rule in process: the line naming the rhythm in force that the board prints and the
+//! list's select line. The rhythm verbs themselves answer from the pure core and the shared loop;
+//! the reader the board's line still reads lives in the shared loop, the one place that reads a
+//! workspace file, and this module re-exports it here.
 
-pub use ctx_loop::rhythm::{
-    all, body, builtin_present, extension_present, gate_ok, locate, name_ok, parse, present, read,
-    roots, Origin, Parsed, Skips, Source,
-};
+pub use ctx_loop::rhythm::{locate, name_ok, parse, present, read};
 
+use ctx_core::contract::{RhythmCurrent, RhythmStep};
 use ctx_storage::sys::q;
 
 pub const SELECT_LINE: &[u8] = b"select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
@@ -85,112 +83,77 @@ pub fn state(root: &[u8], unit: &[u8], last: Option<(&[u8], &[u8])>) -> Vec<u8> 
     ])
 }
 
-/// vb_rhythm_ok: a RHYTHM value is `<name>` `<N>` `<GATE>`, a step and its gate of the named
-/// rhythm; its next gate line, or the refusal printed rc 1.
-///
-/// # Errors
-///
-/// The refusal's rc 1, its line printed: a malformed stamp or a step the rhythm does not hold.
-pub fn stamp_check(root: &[u8], value: &[u8]) -> Result<Vec<u8>, i32> {
-    let fail = |text: Vec<u8>| -> Result<Vec<u8>, i32> {
-        crate::emit::put(crate::emit::To::Err, &text);
-        crate::emit::put(crate::emit::To::Err, b"\n");
-        Err(1)
-    };
-    let words: Vec<&[u8]> = value
-        .split(|&c| matches!(c, b' ' | b'\t' | b'\n'))
-        .filter(|w| !w.is_empty())
-        .collect();
-    if words.len() != 3 {
-        return fail(q(&[
-            b"ERROR: RHYTHM malformed: ",
-            value,
-            b" (the shape: <name> <N> <GATE>)",
-        ]));
-    }
-    let (name, step, gate) = (words[0], words[1], words[2]);
-    if !name_ok(name) {
-        return fail(q(&[b"ERROR: RHYTHM name malformed: ", name]));
-    }
-    if step.is_empty() || !step.iter().all(u8::is_ascii_digit) || step.iter().all(|&c| c == b'0') {
-        return fail(q(&[b"ERROR: RHYTHM step malformed: ", step]));
-    }
-    if !gate_ok(gate) {
-        return fail(q(&[b"ERROR: RHYTHM gate malformed: ", gate]));
-    }
-    let found = if present(root) {
-        locate(root, name)
-    } else {
-        None
-    };
-    let Some((source, _, _)) = found else {
-        return fail(q(&[
-            b"ERROR: no such rhythm: ",
+/// The same line over the pure core's answer as data: what `ctx rhythm current` prints once the
+/// loop has read the journal and the named rhythm.
+pub fn current_line(unit: &[u8], current: &RhythmCurrent) -> Vec<u8> {
+    match current {
+        RhythmCurrent::Absent => Vec::new(),
+        RhythmCurrent::None => q(&[
+            b"rhythm none in force in ",
+            unit,
+            b": the design loop runs until the human confirms a rhythm (ctx rhythm list)\n",
+        ]),
+        RhythmCurrent::At {
             name,
-            b" (ctx rhythm list names them)",
-        ]));
-    };
-    let Some(text) = read(&source) else {
-        return fail(q(&[
-            b"ERROR: no such rhythm: ",
-            name,
-            b" (ctx rhythm list names them)",
-        ]));
-    };
-    let p = parse(&text, name);
-    if p.declared != name {
-        return fail(q(&[
-            b"ERROR: RHYTHM ",
-            name,
-            b" declares @rhythm ",
-            &p.declared,
-            b"; a rhythm's file name and its @rhythm line must agree",
-        ]));
-    }
-    let want: u64 = String::from_utf8_lossy(step).parse().unwrap_or(0);
-    let Some(i) = p.steps.iter().position(|(k, _, _)| *k == want) else {
-        return fail(q(&[b"ERROR: RHYTHM step ", step, b" not in ", name]));
-    };
-    if p.steps[i].1 != gate {
-        return fail(q(&[
-            b"ERROR: RHYTHM step ",
             step,
-            b" of ",
-            name,
-            b" reads ",
-            &p.steps[i].1,
-            b", not ",
             gate,
-        ]));
-    }
-    if i + 1 == p.steps.len() {
-        return Ok(q(&[
-            b"rhythm: ",
+            entry,
+            next: Some(next),
+        } => next_line(name, step, gate, entry, next),
+        RhythmCurrent::At {
             name,
-            b" at ",
+            step,
+            gate,
+            entry,
+            next: None,
+        } => q(&[
+            b"rhythm completed: ",
+            name,
+            b" at its last gate ",
             step,
             b" ",
             gate,
-            b", its last gate",
-        ]));
+            b" (entry ",
+            entry,
+            b")\n",
+        ]),
+        RhythmCurrent::Stale {
+            stamp,
+            entry,
+            first,
+        } => q(&[
+            b"rhythm stale: ",
+            stamp,
+            b" (entry ",
+            entry,
+            b") matches no step of the effective rhythm; read it: ctx rhythm show ",
+            first,
+            b"\n",
+        ]),
     }
-    let next = p.steps[i + 1].0.to_string();
+}
+
+/// An in-force line: the stamp's own step and gate, then the next gate and its outcome.
+fn next_line(name: &[u8], step: &[u8], gate: &[u8], entry: &[u8], next: &RhythmStep) -> Vec<u8> {
     let mut line = q(&[
-        b"rhythm: ",
+        b"rhythm in force: ",
         name,
         b" at ",
         step,
         b" ",
         gate,
-        b"; next gate: ",
-        next.as_bytes(),
+        b" (entry ",
+        entry,
+        b"); next gate: ",
+        next.step.to_string().as_bytes(),
         b" ",
-        &p.steps[i + 1].1,
+        &next.gate,
     ]);
-    if !p.steps[i + 1].2.is_empty() {
-        line.extend_from_slice(&q(&[b": ", &p.steps[i + 1].2]));
+    if !next.outcome.is_empty() {
+        line.extend_from_slice(&q(&[b": ", &next.outcome]));
     }
-    Ok(line)
+    line.push(b'\n');
+    line
 }
 
 #[cfg(test)]
@@ -200,5 +163,40 @@ mod tests {
     #[test]
     fn the_state_line_reads_a_missing_stamp() {
         assert!(state(b"/nonexistent", b"u", None).is_empty());
+    }
+
+    #[test]
+    fn the_current_lines_read_the_cores_data() {
+        let at = RhythmCurrent::At {
+            name: b"probe".to_vec(),
+            step: b"2".to_vec(),
+            gate: b"CLOSE".to_vec(),
+            entry: b"2026-01-01-x".to_vec(),
+            next: Some(RhythmStep {
+                step: 3,
+                gate: b"LAND".to_vec(),
+                outcome: b"the land gate".to_vec(),
+            }),
+        };
+        assert_eq!(
+            current_line(b"u", &at),
+            b"rhythm in force: probe at 2 CLOSE (entry 2026-01-01-x); next gate: 3 LAND: the land gate\n".to_vec()
+        );
+        let done = RhythmCurrent::At {
+            name: b"probe".to_vec(),
+            step: b"3".to_vec(),
+            gate: b"LAND".to_vec(),
+            entry: b"2026-01-01-x".to_vec(),
+            next: None,
+        };
+        assert_eq!(
+            current_line(b"u", &done),
+            b"rhythm completed: probe at its last gate 3 LAND (entry 2026-01-01-x)\n".to_vec()
+        );
+        assert!(current_line(b"u", &RhythmCurrent::Absent).is_empty());
+        assert_eq!(
+            current_line(b"u", &RhythmCurrent::None),
+            b"rhythm none in force in u: the design loop runs until the human confirms a rhythm (ctx rhythm list)\n".to_vec()
+        );
     }
 }

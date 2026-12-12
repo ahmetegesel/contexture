@@ -255,6 +255,14 @@ pub enum Lacked {
     /// A question put to the rhythm's owner: the steps the named rhythm defines, in their 1 to N
     /// order, and the name its own declaration carries.
     Rhythm { name: Bytes },
+    /// A question put to the rhythm's owner: whether the rhythm module is installed in this
+    /// workspace, which its line and the board's read before any rhythm file.
+    RhythmModule,
+    /// A question put to the rhythm's owner: the effective copy's text for this name.
+    RhythmText { name: Bytes },
+    /// A question put to the rhythm's owner: every effective rhythm in list order and every file
+    /// the rhythm roots hold that never lists.
+    RhythmCatalog,
     /// A module's search over one unit, in its own data protocol: the owning module, the unit,
     /// the effective mode, and the query.
     OwnerSearch {
@@ -290,6 +298,79 @@ pub enum RhythmAnswer {
         steps: Vec<RhythmStep>,
     },
     Missing,
+}
+
+/// Where a listed rhythm's effective copy was found: the workspace's own root, the extension
+/// root, or the binary's builtin body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RhythmOrigin {
+    Workspace,
+    Extension,
+    Builtin,
+}
+
+/// One rhythm the list shows: its name, the effective copy's origin, whether a copy of that name
+/// also sits under the extension root and in the binary, and what its own lines say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RhythmLine {
+    pub name: Bytes,
+    pub origin: RhythmOrigin,
+    pub extension_copy: bool,
+    pub builtin_copy: bool,
+    pub use_when: Bytes,
+    pub activation: Bytes,
+    pub defects: Vec<Bytes>,
+}
+
+/// A file the rhythm list passes over: its name, the root it sits under, and why. A file holding
+/// no `@rhythm` line carries `holds_rhythm` false; a name the rhythm rule refuses though its file
+/// holds one carries it true.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RhythmSkip {
+    pub name: Bytes,
+    pub origin: RhythmOrigin,
+    pub holds_rhythm: bool,
+}
+
+/// The rhythm list's answer: every effective rhythm in list order, then every file passed over in
+/// file order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RhythmCatalog {
+    pub rhythms: Vec<RhythmLine>,
+    pub skipped: Vec<RhythmSkip>,
+}
+
+/// The effective copy of a rhythm as the loop read it: its text, absent when no rhythm of that
+/// name is in force, or unreadable when the file was found and its read failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RhythmText {
+    Text(Bytes),
+    Missing,
+    Unreadable,
+}
+
+/// The line `ctx rhythm current` prints, as data: the rhythm module's presence, then what the last
+/// stamped entry makes of the effective rhythm.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RhythmCurrent {
+    /// The rhythm module is not installed: no line.
+    Absent,
+    /// No entry carries a stamp.
+    None,
+    /// A stamp the rhythm's steps hold; the next gate is absent at its last step.
+    At {
+        name: Bytes,
+        step: Bytes,
+        gate: Bytes,
+        entry: Bytes,
+        next: Option<RhythmStep>,
+    },
+    /// A stamp that matches no step of the effective rhythm, or a shape the grammar refuses.
+    Stale {
+        stamp: Bytes,
+        entry: Bytes,
+        first: Bytes,
+    },
 }
 
 /// What an address question answered: the owner and its get verb, or the exact miss.
@@ -365,6 +446,12 @@ pub enum Ask {
     VersionControl { branch: Bytes },
     /// The rhythm's owner's answer to the named rhythm.
     Rhythm { name: Bytes, answer: RhythmAnswer },
+    /// Whether the rhythm module is installed in this workspace.
+    RhythmModule { present: bool },
+    /// The effective copy's text for exactly this name.
+    RhythmText { name: Bytes, text: RhythmText },
+    /// The rhythms the workspace lists and the files it passes over.
+    RhythmCatalog { catalog: RhythmCatalog },
     /// A module's search over one unit: the flattened `results.<n>.<field>` lines its data
     /// program answered, or the child's failure as values.
     OwnerSearch {
@@ -568,6 +655,35 @@ impl Data {
         }
         None
     }
+    /// Whether the rhythm module is installed, when it was asked.
+    pub fn rhythm_module(&self) -> Option<bool> {
+        for ask in &self.asks {
+            if let Ask::RhythmModule { present } = ask {
+                return Some(*present);
+            }
+        }
+        None
+    }
+    /// The effective copy's text for exactly this name, when it was asked.
+    pub fn rhythm_text(&self, name: &[u8]) -> Option<&RhythmText> {
+        for ask in &self.asks {
+            if let Ask::RhythmText { name: asked, text } = ask {
+                if asked.as_slice() == name {
+                    return Some(text);
+                }
+            }
+        }
+        None
+    }
+    /// The rhythms the workspace lists, when the catalog was asked.
+    pub fn rhythm_catalog(&self) -> Option<&RhythmCatalog> {
+        for ask in &self.asks {
+            if let Ask::RhythmCatalog { catalog } = ask {
+                return Some(catalog);
+            }
+        }
+        None
+    }
     /// One unit's module search answer, when it was asked: the flattened lines or the child's
     /// failure, never confused with an unasked unit.
     pub fn owner_search(&self, unit: &[u8]) -> Option<&Result<Vec<SearchLine>, ReadFailed>> {
@@ -672,6 +788,9 @@ pub enum Function {
     LaneRecord,
     LaneGet,
     LaneWriteReport,
+    RhythmList,
+    RhythmCurrent,
+    RhythmShow,
     Search,
     SessionRefsTo,
     Diagnose,
@@ -718,6 +837,9 @@ impl Function {
             Function::LaneRecord => b"lane.record",
             Function::LaneGet => b"lane.get",
             Function::LaneWriteReport => b"lane.write_report",
+            Function::RhythmList => b"rhythm.list",
+            Function::RhythmCurrent => b"rhythm.current",
+            Function::RhythmShow => b"rhythm.show",
             Function::Search => b"search",
             Function::SessionRefsTo => b"session.refs_to",
             Function::Diagnose => b"diagnose",
@@ -932,6 +1054,8 @@ pub enum RefusalKind {
     RhythmStepMalformed { step: Bytes },
     /// `RHYTHM gate malformed: <gate>`.
     RhythmGateMalformed { gate: Bytes },
+    /// `malformed rhythm name '<name>'`: the show verb's own rule, checked before any file.
+    RhythmShowName { name: Bytes },
     /// `no such rhythm: <name> (ctx rhythm list names them)`.
     NoSuchRhythm { name: Bytes },
     /// `RHYTHM <name> declares @rhythm <declared>; a rhythm's file name and its @rhythm line must
@@ -1578,6 +1702,23 @@ pub enum Answer {
         unit: Unit,
         lane: Bytes,
         bytes: Bytes,
+    },
+    /// ctx rhythm list: every effective rhythm in list order and every file passed over.
+    RhythmsListed {
+        catalog: RhythmCatalog,
+    },
+    /// ctx rhythm current: the line's data, the app's words.
+    RhythmCurrent {
+        current: RhythmCurrent,
+    },
+    /// ctx rhythm show: the effective copy's text.
+    RhythmShown {
+        name: Bytes,
+        body: Bytes,
+    },
+    /// ctx rhythm show: the file was found and its read failed, today's rc 2 and no message.
+    RhythmUnreadable {
+        name: Bytes,
     },
     /// ctx unit search: the merged rows' answer, or the first fan-out child's failure as values.
     Searched {

@@ -27,6 +27,16 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
             name: name.clone(),
             answer: crate::rhythm::steps(&store.root, name),
         }),
+        Lacked::RhythmModule => Ok(Ask::RhythmModule {
+            present: crate::rhythm::present(&store.root),
+        }),
+        Lacked::RhythmText { name } => Ok(Ask::RhythmText {
+            name: name.clone(),
+            text: crate::rhythm::text(&store.root, name),
+        }),
+        Lacked::RhythmCatalog => Ok(Ask::RhythmCatalog {
+            catalog: crate::rhythm::catalog(&store.root),
+        }),
         Lacked::OwnerSearch {
             owner,
             unit,
