@@ -73,6 +73,8 @@ pub fn function_label(function: Function) -> Vec<u8> {
         Function::StorePut => b"store put".to_vec(),
         Function::StoreSet => b"store set".to_vec(),
         Function::StoreDelete => b"store delete".to_vec(),
+        // the private store reader's own contract line, as today's commit-framed refusals read
+        Function::StoreOwn | Function::StoreDrop | Function::StoreCount => b"ctx _store".to_vec(),
         _ => function.name().to_vec(),
     }
 }
@@ -92,7 +94,10 @@ pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
         | Function::StoreSearch
         | Function::StorePut
         | Function::StoreSet
-        | Function::StoreDelete => return function_label(r.function),
+        | Function::StoreDelete
+        | Function::StoreOwn
+        | Function::StoreDrop
+        | Function::StoreCount => return function_label(r.function),
         _ => {}
     }
     if form == Form::Line && r.function == Function::RhythmShow {
@@ -570,6 +575,36 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             ]);
             out.extend_from_slice(tail);
             out
+        }
+        RefusalKind::StoreReaderOwned { container, owner } => {
+            let who = if owner.is_empty() {
+                b"a workspace container".to_vec()
+            } else {
+                q_join(&[b"owned by extension '", owner, b"'"])
+            };
+            q_join(&[
+                b"container '",
+                container,
+                b"' is ",
+                &who,
+                b" (choose another name: --as=container:",
+                container,
+                b"=<alias>)",
+            ])
+        }
+        RefusalKind::StoreReaderNotOwned { container, held } => {
+            let who = if held.is_empty() {
+                b"a workspace container".to_vec()
+            } else {
+                q_join(&[b"owned by extension '", held, b"'"])
+            };
+            q_join(&[
+                b"container '",
+                container,
+                b"' is ",
+                &who,
+                b" (its owning extension answers for it)",
+            ])
         }
         RefusalKind::StoreFieldKept { field } => q_join(&[
             b"field '",
@@ -1117,6 +1152,7 @@ mod tests {
         ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT, ERR_STORAGE_READ,
         ERR_STORAGE_WRITE, ERR_UNIT_CLOSED,
     };
+    use ctx_core::store_text::ERR_SCHEMA_VIOLATION;
 
     fn r(function: Function, code: ctx_core::contract::Code, kind: RefusalKind) -> Refusal {
         Refusal::new(function, code, kind)
@@ -2529,6 +2565,53 @@ mod tests {
             },
         );
         assert_eq!(exit_class(&anchor), 2);
+    }
+
+    #[test]
+    fn the_private_store_reader_kinds_read_todays_lines() {
+        let cases = [
+            (
+                Function::StoreOwn,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreReaderOwned {
+                    container: b"notes".to_vec(),
+                    owner: b"pkg-notes".to_vec(),
+                },
+                "ctx _store: error: container 'notes' is owned by extension 'pkg-notes' (choose another name: --as=container:notes=<alias>) (ERR_SCHEMA_VIOLATION)\n",
+            ),
+            (
+                Function::StoreOwn,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreReaderOwned {
+                    container: b"notes".to_vec(),
+                    owner: Vec::new(),
+                },
+                "ctx _store: error: container 'notes' is a workspace container (choose another name: --as=container:notes=<alias>) (ERR_SCHEMA_VIOLATION)\n",
+            ),
+            (
+                Function::StoreDrop,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreReaderNotOwned {
+                    container: b"notes".to_vec(),
+                    held: b"pkg-notes".to_vec(),
+                },
+                "ctx _store: error: container 'notes' is owned by extension 'pkg-notes' (its owning extension answers for it) (ERR_SCHEMA_VIOLATION)\n",
+            ),
+            (
+                Function::StoreDrop,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreReaderNotOwned {
+                    container: b"notes".to_vec(),
+                    held: Vec::new(),
+                },
+                "ctx _store: error: container 'notes' is a workspace container (its owning extension answers for it) (ERR_SCHEMA_VIOLATION)\n",
+            ),
+        ];
+        for (function, code, kind, want) in cases {
+            let x = r(function, code, kind);
+            assert_eq!(line_of(&x), want);
+            assert_eq!(exit_class(&x), 1);
+        }
     }
 
     #[test]

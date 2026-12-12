@@ -427,6 +427,34 @@ pub struct StoreChange {
     pub date: Bytes,
 }
 
+/// The private store reader's own: the container, its owning extension, and the declaration the
+/// app validated from the extension's file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreOwn {
+    pub caller: Caller,
+    pub namespace: Bytes,
+    pub container: Bytes,
+    pub owner: Bytes,
+    pub declaration: Bytes,
+}
+
+/// The private store reader's drop: the container and the owner the uninstaller answers as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreDrop {
+    pub caller: Caller,
+    pub namespace: Bytes,
+    pub container: Bytes,
+    pub owner: Bytes,
+}
+
+/// The private store reader's count: the container whose prefix the number counts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreCount {
+    pub caller: Caller,
+    pub namespace: Bytes,
+    pub container: Bytes,
+}
+
 /// ctx unit migrate --sweep: the plan call that names every segment, over the named units or the
 /// whole namespace, with the declaration guard's answer handed in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -811,6 +839,9 @@ pub enum Job {
     StoreDelete(StoreDelete),
     StoreDeclare(StoreDeclare),
     StoreChange(StoreChange),
+    StoreOwn(StoreOwn),
+    StoreDrop(StoreDrop),
+    StoreCount(StoreCount),
     SweepPlan(SweepPlan),
     SweepCall(SweepCall),
     SweepGuard(SweepGuard),
@@ -833,6 +864,7 @@ impl Job {
             },
             Job::StoreCheckContainer(_) => Mode::Read,
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => Mode::Read,
+            Job::StoreCount(_) => Mode::Read,
             Job::Data(j) if !j.op.writes() => Mode::Read,
             Job::SweepPlan(_) => Mode::Read,
             Job::Bootstrap(_)
@@ -861,6 +893,8 @@ impl Job {
             | Job::StoreDelete(_)
             | Job::StoreDeclare(_)
             | Job::StoreChange(_)
+            | Job::StoreOwn(_)
+            | Job::StoreDrop(_)
             | Job::SweepCall(_)
             | Job::SweepGuard(_) => Mode::Write,
             Job::Data(j) if j.op.writes() => Mode::Write,
@@ -923,6 +957,9 @@ impl Job {
             Job::StoreDelete(_) => Function::StoreDelete,
             Job::StoreDeclare(_) => Function::StorePut,
             Job::StoreChange(_) => Function::StoreSet,
+            Job::StoreOwn(_) => Function::StoreOwn,
+            Job::StoreDrop(_) => Function::StoreDrop,
+            Job::StoreCount(_) => Function::StoreCount,
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => Function::UnitSweep,
             Job::Data(j) => match &j.op {
                 DataOp::Get { .. } => Function::StoreGet,
@@ -964,6 +1001,12 @@ impl Job {
             return TurnSet::Namespace(j.namespace.clone());
         }
         if let Job::StoreChange(j) = self {
+            return TurnSet::Namespace(j.namespace.clone());
+        }
+        if let Job::StoreOwn(j) = self {
+            return TurnSet::Namespace(j.namespace.clone());
+        }
+        if let Job::StoreDrop(j) = self {
             return TurnSet::Namespace(j.namespace.clone());
         }
         if let Job::Data(j) = self {
@@ -1046,7 +1089,12 @@ impl Job {
             Job::StoreCheckContainer(_) => &[],
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => &[],
             Job::StorePut(_) | Job::StoreSet(_) => &[],
-            Job::StoreDelete(_) | Job::StoreDeclare(_) | Job::StoreChange(_) => &[],
+            Job::StoreDelete(_)
+            | Job::StoreDeclare(_)
+            | Job::StoreChange(_)
+            | Job::StoreOwn(_)
+            | Job::StoreDrop(_)
+            | Job::StoreCount(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::Data(_) => &[],
             Job::Transfer(j) => &j.source,
@@ -1106,6 +1154,9 @@ impl Job {
             Job::StoreDelete(j) => store_decl::decide_store_delete(j, data),
             Job::StoreDeclare(j) => store_decl::decide_store_declare(j, data),
             Job::StoreChange(j) => store_decl::decide_store_change(j, data),
+            Job::StoreOwn(j) => store_decl::decide_store_own(j, data),
+            Job::StoreDrop(j) => store_decl::decide_store_drop(j, data),
+            Job::StoreCount(j) => store_decl::decide_store_count(j, data),
             Job::SweepPlan(j) => sweep::decide_sweep_plan(j, data),
             Job::SweepCall(j) => sweep::decide_sweep_call(j),
             Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
@@ -1168,6 +1219,9 @@ impl Job {
             Job::StoreDelete(j) => store_decl::answer_store_delete(j, plan, landing),
             Job::StoreDeclare(j) => store_decl::answer_store_declare(j, plan, landing),
             Job::StoreChange(j) => store_decl::answer_store_change(j, plan, landing),
+            Job::StoreOwn(j) => store_decl::answer_store_own(j, plan, landing),
+            Job::StoreDrop(j) => store_decl::answer_store_drop(j, plan, landing),
+            Job::StoreCount(j) => store_decl::answer_store_count(j, data, plan, landing),
             Job::SweepPlan(j) => sweep::answer_sweep_plan(j, data, plan, landing),
             Job::SweepCall(j) => sweep::answer_sweep_call(j, plan, landing),
             Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),

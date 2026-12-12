@@ -11,10 +11,10 @@ use crate::contract::{
     Plan, ReadCall, ReadFailed, Refusal, RefusalKind, StoreOwnedWrite, Write, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
 };
-use crate::job::{StoreChange, StoreDeclare, StoreDelete};
+use crate::job::{StoreChange, StoreCount, StoreDeclare, StoreDelete, StoreDrop, StoreOwn};
 use crate::store::join;
 use crate::store_text::{
-    apply as apply_fields, compose, containers_decl, parse, retire_into, retired_line,
+    apply as apply_fields, compose, containers_decl, owner_line, parse, retire_into, retired_line,
     retired_record, system_record, Action, Decl, Record, StoreTextError, DROPPED_STATE,
     ERR_SCHEMA_VIOLATION,
 };
@@ -433,4 +433,155 @@ pub fn answer_store_change(job: &StoreChange, plan: &Plan, landing: &Landing) ->
         container: CONTAINERS.to_vec(),
         id: job.container.clone(),
     })
+}
+
+/// The private store reader's own: declare a container under its owning extension, or change a
+/// live declaration the same extension owns. The same flow today's reader ran under the library
+/// lock, its owner and declaration records the store kept, its kept lines the declaration's own.
+pub fn decide_store_own(job: &StoreOwn, data: &Data) -> Decision {
+    let function = Function::StoreOwn;
+    let declaration = declaration_key(&job.container);
+    let old = match group_first(function, data, &declaration) {
+        Err(d) => return d,
+        Ok(v) => v,
+    };
+    let old_rec = match old {
+        None => None,
+        Some(raw) => match read_declaration(function, &raw) {
+            Ok(rec) => Some(rec),
+            Err(r) => return Decision::refused(*r),
+        },
+    };
+    let kept = match &old_rec {
+        Some(rec) if !is_dropped(rec) => {
+            let held = rec.value(b"owner");
+            if held.as_slice() != job.owner.as_slice() {
+                return refused(
+                    function,
+                    ERR_SCHEMA_VIOLATION,
+                    RefusalKind::StoreReaderOwned {
+                        container: job.container.clone(),
+                        owner: held,
+                    },
+                );
+            }
+            system_record(rec)
+        }
+        Some(rec) => {
+            let mut kept = retired_record(rec);
+            kept.extend_from_slice(&owner_line(&job.owner));
+            kept
+        }
+        None => owner_line(&job.owner),
+    };
+    Decision::Planned(Plan::write(vec![Write::Put {
+        key: declaration,
+        value: compose(&job.declaration, &kept),
+    }]))
+}
+
+/// The private store reader's drop: a live declaration the named owner holds is dropped with
+/// every record removed and every id retired; an absent or dropped name is already done.
+pub fn decide_store_drop(job: &StoreDrop, data: &Data) -> Decision {
+    let function = Function::StoreDrop;
+    let name = job.container.as_slice();
+    let declaration = declaration_key(name);
+    let rec = match group_first(function, data, &declaration) {
+        Err(d) => return d,
+        Ok(None) => return Decision::Planned(Plan::write(Vec::new())),
+        Ok(Some(raw)) => match read_declaration(function, &raw) {
+            Ok(rec) => rec,
+            Err(r) => return Decision::refused(*r),
+        },
+    };
+    if is_dropped(&rec) {
+        return Decision::Planned(Plan::write(Vec::new()));
+    }
+    let held = rec.value(b"owner");
+    if held.as_slice() != job.owner.as_slice() {
+        return refused(
+            function,
+            ERR_SCHEMA_VIOLATION,
+            RefusalKind::StoreReaderNotOwned {
+                container: job.container.clone(),
+                held,
+            },
+        );
+    }
+    let prefix = container_prefix(name);
+    let keys = match data.prefix_checked(&prefix) {
+        None => return Decision::Lacked(Lacked::PrefixChecked { prefix }),
+        Some(ListAnswer::Failed(f)) => return unreadable(function, ReadCall::StoreList, f.clone()),
+        Some(ListAnswer::Keys(keys)) => keys.clone(),
+    };
+    let head = join(&[name, b"/"]);
+    let mut added = Bytes::new();
+    for k in &keys {
+        let id = k.strip_prefix(&head[..]).unwrap_or(k);
+        added.extend_from_slice(&retired_line(id));
+    }
+    let mut value = retire_into(&rec, &added);
+    value.extend_from_slice(DROPPED_STATE);
+    let mut writes: Vec<Write> = keys
+        .into_iter()
+        .map(|k| Write::Delete { key: Key::new(k) })
+        .collect();
+    writes.push(Write::Put {
+        key: declaration,
+        value,
+    });
+    Decision::Planned(Plan::write(writes))
+}
+
+/// The private store reader's count: the keys the container's prefix holds, asked as one listing.
+pub fn decide_store_count(job: &StoreCount, data: &Data) -> Decision {
+    let prefix = container_prefix(&job.container);
+    match data.prefix_checked(&prefix) {
+        None => Decision::Lacked(Lacked::PrefixChecked { prefix }),
+        Some(ListAnswer::Failed(f)) => {
+            unreadable(Function::StoreCount, ReadCall::StoreList, f.clone())
+        }
+        Some(ListAnswer::Keys(_)) => Decision::Planned(Plan::read()),
+    }
+}
+
+/// The private store reader's own answer: the name the landed plan wrote, no line today.
+pub fn answer_store_own(job: &StoreOwn, plan: &Plan, landing: &Landing) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    plan.put(&declaration_key(&job.container))?;
+    Some(Answer::StoreWrote {
+        container: CONTAINERS.to_vec(),
+        id: job.container.clone(),
+    })
+}
+
+/// The private store reader's drop answer: the name it dropped, or the absent/dropped name the
+/// empty plan left as already done.
+pub fn answer_store_drop(job: &StoreDrop, _plan: &Plan, landing: &Landing) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    Some(Answer::StoreWrote {
+        container: CONTAINERS.to_vec(),
+        id: job.container.clone(),
+    })
+}
+
+/// The private store reader's count answer: the listed prefix's key count.
+pub fn answer_store_count(
+    job: &StoreCount,
+    data: &Data,
+    _plan: &Plan,
+    landing: &Landing,
+) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let prefix = container_prefix(&job.container);
+    match data.prefix_checked(&prefix) {
+        Some(ListAnswer::Keys(keys)) => Some(Answer::StoreCounted { count: keys.len() }),
+        _ => None,
+    }
 }

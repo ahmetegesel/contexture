@@ -1,12 +1,18 @@
 //! The containers container: a container declared as one record of the store's fixed
 //! declaration schema, changed forward only, and dropped with every id it used retired. The
 //! declaration's own verbs run through the pure core; this module keeps the installer's private
-//! entries and the declaration's grammar check.
+//! entries and the declaration's grammar check. The private reader (`ctx _store own | count |
+//! drop`) is the same core decision through the shared loop as the store verbs; the installer's
+//! in-process entries (`drop_owned`, `owned_live`, `live_lines`, `live_owner`, `count`,
+//! `declaration`) keep the installer's own path.
 
-use ctx_core::store_text::{
-    compose, containers_decl, owner_line, retire_into, retired_line, retired_record, system_record,
-    DROPPED_STATE,
-};
+use std::io::Write;
+
+use ctx_core::contract::Answer;
+use ctx_core::job::{Caller, Job, StoreCount, StoreDrop, StoreOwn};
+use ctx_core::store_text::{containers_decl, retire_into, retired_line, DROPPED_STATE};
+use ctx_loop::run::{Loop, Outcome};
+use ctx_record::refusal;
 use ctx_record::store::Store;
 use ctx_storage::fields::{self, Action, Decl};
 use ctx_storage::records::{self, Record};
@@ -152,8 +158,7 @@ pub fn live_owner(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec
 /// The refusal's message bytes: a malformed line, a duplicate field, or a bad description or
 /// minting.
 pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
-    let rec =
-        records::parse(bytes).map_err(|e| ctx_record::refusal::store_text_body(&e.kind, e.line))?;
+    let rec = records::parse(bytes).map_err(|e| refusal::store_text_body(&e.kind, e.line))?;
     let mut actions = Vec::new();
     for f in &rec.fields {
         match f.name.as_slice() {
@@ -184,76 +189,42 @@ pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
         }
     }
     let new = fields::apply(&containers_decl(), b"", &actions, b"")
-        .map_err(|f| ctx_record::refusal::store_text_body(&f.kind, f.line))?;
-    let core =
-        records::parse(&new).map_err(|e| ctx_record::refusal::store_text_body(&e.kind, e.line))?;
-    Decl::parse(&core.values(b"fields"))
-        .map_err(|r| ctx_record::refusal::store_text_body(&r.kind, r.line))?;
+        .map_err(|f| refusal::store_text_body(&f.kind, f.line))?;
+    let core = records::parse(&new).map_err(|e| refusal::store_text_body(&e.kind, e.line))?;
+    Decl::parse(&core.values(b"fields")).map_err(|r| refusal::store_text_body(&r.kind, r.line))?;
     Ok(new)
 }
 
-/// The internal entry the installer calls: declare a container under its owning extension, or
-/// change the declaration of a live one the same extension owns. A live declaration another
-/// extension (or no extension) holds refuses; a dropped name is free and keeps its retired ids.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line printed: a malformed or reserved name, the name is owned
-/// elsewhere, the declaration changed shape, or the write fails.
-pub fn own(store: &Store, name: &[u8], owner: &[u8], decl: &[u8], label: &[u8]) -> Result<(), i32> {
-    if !wire::word_ok(name) {
-        return Err(wire::fail(
-            label,
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            &wire::cat(&[
-                b"malformed container name '",
-                &wire::escape(name),
-                b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
-            ]),
-        ));
+/// One private store reader job through the shared loop: the core decides, the loop takes the
+/// store namespace's turn for a write, fetches and lands, and the one renderer makes the refusal
+/// in today's `ctx _store` line. The loop's own lock line is framed under the same label, as
+/// today's reader framed its own lock refusal.
+fn run(inputs: &crate::inputs::Inputs, job: &Job) -> Result<Answer, (i32, Vec<u8>)> {
+    let store = Store::open(&inputs.root, wire::NS);
+    match Loop::door(store, inputs.who).run(job) {
+        Outcome::Answered { answer, .. } => Ok(answer),
+        Outcome::Refused(r) | Outcome::LandingRefused { refusal: r, .. } => Err((
+            refusal::exit_class(&r),
+            refusal::line(&r, refusal::Form::Line),
+        )),
+        Outcome::TurnFailed(f) => Err((f.rc, wire::turn_line(b"ctx _store", &f))),
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => Err((
+            2,
+            b"ctx _store: error: the shared loop left no answer for this entry (ERR_CAPABILITY_UNSUPPORTED)\n"
+                .to_vec(),
+        )),
     }
-    if name == wire::CONTAINERS {
-        return Err(wire::fail(
-            label,
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            b"the container name 'containers' is the store's reserved name",
-        ));
-    }
-    let old = wire::decl_load(store, name, label)?;
-    let composed = if old.state == State::Live {
-        let held = old.record.value(b"owner");
-        if held.as_slice() != owner {
-            let who = if held.is_empty() {
-                b"a workspace container".to_vec()
-            } else {
-                wire::cat(&[b"owned by extension '", &held, b"'"])
-            };
-            return Err(wire::fail(
-                label,
-                1,
-                b"ERR_SCHEMA_VIOLATION",
-                &wire::cat(&[
-                    b"container '",
-                    name,
-                    b"' is ",
-                    &who,
-                    b" (choose another name: --as=container:",
-                    name,
-                    b"=<alias>)",
-                ]),
-            ));
+}
+
+/// The private reader's answer as today's exit code, an empty success silent.
+fn silent(answer: Result<Answer, (i32, Vec<u8>)>) -> i32 {
+    match answer {
+        Ok(_) => 0,
+        Err((rc, line)) => {
+            let _ = std::io::stderr().write_all(&line);
+            rc
         }
-        compose(decl, &system_record(&old.record))
-    } else {
-        let mut kept = retired_record(&old.record);
-        kept.extend_from_slice(&owner_line(owner));
-        compose(decl, &kept)
-    };
-    store
-        .put(&wire::cat(&[wire::CONTAINERS, b"/", name]), &composed)
-        .map_err(|f| wire::frame(label, &f))
+    }
 }
 
 /// The records a container holds, for the uninstall answer: the internal entry's count half.
@@ -305,29 +276,61 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                     &wire::cat(&[b"no container declaration at ", file]),
                 );
             }
+            if !wire::word_ok(name) {
+                return wire::fail(
+                    LABEL,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"malformed container name '",
+                        &wire::escape(name),
+                        b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
+                    ]),
+                );
+            }
+            if name.as_slice() == wire::CONTAINERS {
+                return wire::fail(
+                    LABEL,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    b"the container name 'containers' is the store's reserved name",
+                );
+            }
             let bytes = std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default();
             let decl = match declaration(&bytes) {
                 Ok(d) => d,
                 Err(m) => return wire::fail(LABEL, 1, b"ERR_INVALID_ARGUMENT", &m),
             };
-            let store = Store::open(&inputs.root, wire::NS);
-            let _lock = match store.lock(inputs.who) {
-                Ok(l) => l,
-                Err(f) => return wire::frame(LABEL, &f),
-            };
-            match own(&store, name, owner, &decl, LABEL) {
-                Ok(()) => 0,
-                Err(rc) => rc,
-            }
+            let job = Job::StoreOwn(StoreOwn {
+                caller: Caller::default(),
+                namespace: wire::NS.to_vec(),
+                container: name.clone(),
+                owner: owner.clone(),
+                declaration: decl,
+            });
+            silent(run(&inputs, &job))
         }
         [verb, name] if verb == b"count" => {
-            let store = Store::open(&inputs.root, wire::NS);
-            match count(&store, name, LABEL) {
-                Ok(n) => {
-                    wire::out(&wire::cat(&[n.to_string().as_bytes(), b"\n"]));
+            let job = Job::StoreCount(StoreCount {
+                caller: Caller::default(),
+                namespace: wire::NS.to_vec(),
+                container: name.clone(),
+            });
+            match run(&inputs, &job) {
+                Ok(Answer::StoreCounted { count }) => {
+                    wire::out(&wire::cat(&[count.to_string().as_bytes(), b"\n"]));
                     0
                 }
-                Err(rc) => rc,
+                Ok(_) => {
+                    let _ = std::io::stderr().write_all(
+                        b"ctx _store: error: the shared loop answered an unexpected shape (ERR_CAPABILITY_UNSUPPORTED)\n",
+                    );
+                    2
+                }
+                Err((rc, line)) => {
+                    let _ = std::io::stderr().write_all(&line);
+                    rc
+                }
             }
         }
         [verb, name, owner] if verb == b"drop" => {
@@ -354,15 +357,13 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                     ]),
                 );
             }
-            let store = Store::open(&inputs.root, wire::NS);
-            let _lock = match store.lock(inputs.who) {
-                Ok(l) => l,
-                Err(f) => return wire::frame(LABEL, &f),
-            };
-            match drop_owned(&store, name, owner, LABEL) {
-                Ok(()) => 0,
-                Err(rc) => rc,
-            }
+            let job = Job::StoreDrop(StoreDrop {
+                caller: Caller::default(),
+                namespace: wire::NS.to_vec(),
+                container: name.clone(),
+                owner: owner.clone(),
+            });
+            silent(run(&inputs, &job))
         }
         _ => wire::fail(
             LABEL,

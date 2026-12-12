@@ -1002,6 +1002,9 @@ pub enum Function {
     StoreBatch,
     StoreScan,
     StoreCond,
+    StoreOwn,
+    StoreDrop,
+    StoreCount,
     UnitSweep,
     RecordGet,
     RecordPut,
@@ -1064,6 +1067,9 @@ impl Function {
             Function::StoreBatch => b"store.batch",
             Function::StoreScan => b"store.scan",
             Function::StoreCond => b"store.cond",
+            Function::StoreOwn => b"store.own",
+            Function::StoreDrop => b"store.drop",
+            Function::StoreCount => b"store.count",
             Function::UnitSweep => b"unit.sweep",
             Function::RecordGet => b"record.get",
             Function::RecordPut => b"record.put",
@@ -1414,6 +1420,14 @@ pub enum RefusalKind {
         owner: Bytes,
         write: StoreOwnedWrite,
     },
+    /// The private store reader's own: `container '<container>' is owned by extension '<owner>'
+    /// (choose another name: --as=container:<container>=<alias>)`, the held owner empty for a
+    /// workspace container.
+    StoreReaderOwned { container: Bytes, owner: Bytes },
+    /// The private store reader's drop: `container '<container>' is [owned by extension
+    /// '<held>'|a workspace container] (its owning extension answers for it)`, the held owner
+    /// empty for a workspace container.
+    StoreReaderNotOwned { container: Bytes, held: Bytes },
     /// `field '<field>' is not declared (the store keeps it)`.
     StoreFieldKept { field: Bytes },
     /// `cannot read the declaration whole`.
@@ -2132,6 +2146,10 @@ pub enum Answer {
     /// printed line.
     StoreDeleted {
         id: Bytes,
+    },
+    /// The private store reader's count: how many keys the container's prefix holds.
+    StoreCounted {
+        count: usize,
     },
     /// store list: the container's keys and their raw values in the driver's order.
     StoreListed {

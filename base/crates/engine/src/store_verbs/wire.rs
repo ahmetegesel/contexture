@@ -49,6 +49,17 @@ pub fn frame(label: &[u8], f: &Fail) -> i32 {
     f.rc
 }
 
+/// The loop's own turn line under a caller's label: its `lib.lock: error: ` or `unit: error: `
+/// prefix dropped, the code kept, as today's verbs framed their lock failure.
+pub fn turn_line(label: &[u8], f: &Fail) -> Vec<u8> {
+    let msg = f
+        .stderr
+        .strip_prefix(b"lib.lock: error: ")
+        .or_else(|| f.stderr.strip_prefix(b"unit: error: "))
+        .unwrap_or(&f.stderr);
+    cat(&[label, b": error: ", msg])
+}
+
 /// The store grammar's refusal under the verb's label: the one renderer makes the sentence, the
 /// grammar's own code chooses the exit class.
 pub fn grammar(label: &[u8], e: &ctx_core::store_text::StoreTextError) -> i32 {
@@ -175,19 +186,10 @@ pub fn effective(l: &Loaded, rec: &[u8], label: &[u8]) -> Result<Vec<u8>, i32> {
     fields::effective(&d, rec).map_err(|f| grammar(label, &f))
 }
 
-/// The declared list fields and the built in ref, blank separated outputs aside.
+/// The declared list fields and the built in ref, blank separated outputs aside: the core's one
+/// scan, shared with the private doorway.
 pub fn list_names(l: &Loaded) -> Vec<Vec<u8>> {
-    let mut out = Vec::new();
-    for fl in &l.field_lines {
-        let words: Vec<&[u8]> = fl.split(|&c| c == b' ').filter(|w| !w.is_empty()).collect();
-        if words.get(3).is_some_and(|w| *w == b"list") {
-            if let Some(colon) = fl.iter().position(|&c| c == b':') {
-                out.push(fl[..colon].to_vec());
-            }
-        }
-    }
-    out.push(b"ref".to_vec());
-    out
+    ctx_core::store_text::list_names(&l.field_lines)
 }
 
 /// The app's counter base for one generated id: a block of the minting's 50 draws reserved, so a
@@ -230,14 +232,9 @@ pub fn job(inputs: &crate::inputs::Inputs, job: &ctx_core::job::Job) -> Ran {
         ctx_loop::Outcome::LandingRefused { refusal, .. } => Ran::Refused(refusal),
         ctx_loop::Outcome::TurnFailed(f) => {
             let label = ctx_record::refusal::function_label(job.function());
-            let msg = f
-                .stderr
-                .strip_prefix(b"lib.lock: error: ")
-                .or_else(|| f.stderr.strip_prefix(b"unit: error: "))
-                .unwrap_or(&f.stderr);
             Ran::Failed {
                 rc: f.rc,
-                err: cat(&[&label, b": error: ", msg]),
+                err: turn_line(&label, &f),
             }
         }
         ctx_loop::Outcome::Unsupported(_) | ctx_loop::Outcome::Unanswered(_) => Ran::Failed {
