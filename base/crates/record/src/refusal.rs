@@ -103,6 +103,9 @@ pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
     if form == Form::Line && r.function == Function::RhythmShow {
         return b"rhythm show".to_vec();
     }
+    if let Some(label) = check_label(&r.kind) {
+        return label.to_vec();
+    }
     if form == Form::Line && is_address(&r.kind) {
         match r.function {
             Function::TaskAdd => return b"task add".to_vec(),
@@ -123,6 +126,20 @@ fn is_address(kind: &RefusalKind) -> bool {
             | RefusalKind::RefOwnerNotInstalled { .. }
             | RefusalKind::RefOwnerNoGetVerb { .. }
     )
+}
+
+/// The label a reference check carries as data: the app's own words for its verb, since the same
+/// check serves the task, finding, record, lane, and refs-to verbs.
+fn check_label(kind: &RefusalKind) -> Option<&[u8]> {
+    match kind {
+        RefusalKind::RefCompressed { label, .. }
+        | RefusalKind::RefSuggested { label, .. }
+        | RefusalKind::RefCheckShape { label, .. }
+        | RefusalKind::RefCheckMissing { label, .. }
+        | RefusalKind::RefCheckOwnerNotInstalled { label, .. }
+        | RefusalKind::RefCheckOwnerNoGetVerb { label, .. } => Some(label.as_slice()),
+        _ => None,
+    }
 }
 
 /// The sentence today's line carries, without label, code, or newline.
@@ -200,6 +217,48 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             b"malformed ref '",
             &escape(reference),
             b"': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes",
+        ]),
+        RefusalKind::RefCompressed {
+            value, unit, rest, ..
+        } => q_join(&[
+            b"malformed ref '",
+            &escape(value),
+            b"': a compressed view form; a reference is a full address <owner>#<path>; write unit#",
+            unit,
+            b"/",
+            rest,
+        ]),
+        RefusalKind::RefSuggested { value, full, .. } => q_join(&[
+            b"malformed ref '",
+            &escape(value),
+            b"': a reference is a full address <owner>#<path>; write ",
+            full,
+        ]),
+        RefusalKind::RefCheckShape { value, .. } => q_join(&[
+            b"malformed ref '",
+            &escape(value),
+            b"': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes",
+        ]),
+        RefusalKind::RefCheckMissing { reference, .. } => {
+            q_join(&[b"ref '", reference, b"': target not found"])
+        }
+        RefusalKind::RefCheckOwnerNotInstalled {
+            reference, owner, ..
+        } => q_join(&[
+            b"ref '",
+            reference,
+            b"': owner '",
+            owner,
+            b"' is not installed",
+        ]),
+        RefusalKind::RefCheckOwnerNoGetVerb {
+            reference, owner, ..
+        } => q_join(&[
+            b"ref '",
+            reference,
+            b"': owner '",
+            owner,
+            b"' has no get verb",
         ]),
         RefusalKind::MalformedListCount { key } => {
             q_join(&[b"malformed list count ", key, b".count"])
@@ -1540,6 +1599,88 @@ mod tests {
 
     fn door_of(r: &Refusal) -> String {
         String::from_utf8(super::line(r, Form::Door)).expect("the door's bytes")
+    }
+
+    #[test]
+    fn the_reference_checks_kinds_read_the_apps_own_lines() {
+        let label = b"task add".to_vec();
+        let compressed = r(
+            Function::RefCheck,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RefCompressed {
+                label: label.clone(),
+                value: b"~/entry/x".to_vec(),
+                unit: b"u".to_vec(),
+                rest: b"entry/x".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&compressed),
+            "task add: error: malformed ref '~/entry/x': a compressed view form; a reference is a full address <owner>#<path>; write unit#u/entry/x (ERR_INVALID_ARGUMENT)\n"
+        );
+        let suggested = r(
+            Function::RefCheck,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RefSuggested {
+                label: label.clone(),
+                value: b"task#t".to_vec(),
+                full: b"unit#u/task/t".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&suggested),
+            "task add: error: malformed ref 'task#t': a reference is a full address <owner>#<path>; write unit#u/task/t (ERR_INVALID_ARGUMENT)\n"
+        );
+        let shape = r(
+            Function::RefCheck,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RefCheckShape {
+                label: label.clone(),
+                value: b"a b".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&shape),
+            "task add: error: malformed ref 'a b': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)\n"
+        );
+        let missing = r(
+            Function::RefCheck,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::RefCheckMissing {
+                label: label.clone(),
+                reference: b"unit#u/task/t".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&missing),
+            "task add: error: ref 'unit#u/task/t': target not found (ERR_ENTITY_NOT_FOUND)\n"
+        );
+        let uninstalled = r(
+            Function::RefCheck,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::RefCheckOwnerNotInstalled {
+                label: label.clone(),
+                reference: b"memos#x".to_vec(),
+                owner: b"memos".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&uninstalled),
+            "task add: error: ref 'memos#x': owner 'memos' is not installed (ERR_ENTITY_NOT_FOUND)\n"
+        );
+        let noget = r(
+            Function::RefCheck,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::RefCheckOwnerNoGetVerb {
+                label,
+                reference: b"rhythm#x".to_vec(),
+                owner: b"rhythm".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&noget),
+            "task add: error: ref 'rhythm#x': owner 'rhythm' has no get verb (ERR_ENTITY_NOT_FOUND)\n"
+        );
     }
 
     #[test]

@@ -563,6 +563,8 @@ impl Answer {
             | Answer::ConfigGot { .. }
             | Answer::ConfigSchemas { .. }
             | Answer::ConfigWritten { .. } => Vec::new(),
+            // the reference check's answer is nothing to say
+            Answer::RefsChecked => Vec::new(),
         }
     }
 }

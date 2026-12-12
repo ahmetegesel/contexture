@@ -32,6 +32,7 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
             Ok(answer_prefix_checked(prefix, |p| store.list_checked(p)))
         }
         Lacked::Address { address } => Ok(crate::address::answer(store, bin, address)),
+        Lacked::RefFull { value } => Ok(crate::reference::answer(store, bin, value)),
         Lacked::VersionControl => Ok(Ask::VersionControl {
             branch: crate::vcs::branch(&store.root),
         }),

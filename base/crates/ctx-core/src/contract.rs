@@ -298,6 +298,8 @@ pub enum Lacked {
     Stdin,
     /// A question put to an owner: whether this full address exists.
     Address { address: Ref },
+    /// A question put to the owner a retired spelling names: the full address it is written as.
+    RefFull { value: Bytes },
     /// A question put to an owner: the version-control state of the folder the loop works in.
     VersionControl,
     /// A question put to the rhythm's owner: the steps the named rhythm defines, in their 1 to N
@@ -512,6 +514,19 @@ pub enum AddressOutcome {
     Missing,
 }
 
+/// The answer to a retired spelling's full-address question: the owner does not spell the value,
+/// the full address it is written as, or a spelling the owner reads whose address is not an
+/// address, which is the value's own malformed shape rather than another class.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RefAnswer {
+    /// The value is no spelling of the owner's: the check reads it as another class.
+    NotOurs,
+    /// The full address the owner writes for the spelling.
+    Full(Bytes),
+    /// The value is the owner's spelling form and the address it composes is not an address.
+    Rejected,
+}
+
 /// A read the storage answered with a refusal: the exit code the call ended with and the line it
 /// printed, byte for byte, as values. A failed answer is never read as absent.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -613,6 +628,8 @@ pub enum Ask {
         address: Ref,
         outcome: AddressOutcome,
     },
+    /// A retired spelling's full address, as the owner of its first path segment spells it.
+    RefFull { value: Bytes, answer: RefAnswer },
     /// The version-control state of the folder the loop works in: today's branch line, or `none`
     /// when no repository answers.
     VersionControl { branch: Bytes },
@@ -902,6 +919,22 @@ impl Data {
         }
         None
     }
+    /// A retired spelling's full address, when it was asked: the owner does not spell it, the
+    /// full address, or the owner's malformed spelling.
+    pub fn ref_full(&self, value: &[u8]) -> Option<&RefAnswer> {
+        for ask in &self.asks {
+            if let Ask::RefFull {
+                value: asked,
+                answer,
+            } = ask
+            {
+                if asked.as_slice() == value {
+                    return Some(answer);
+                }
+            }
+        }
+        None
+    }
     /// The version-control branch line, when it was asked.
     pub fn branch(&self) -> Option<&[u8]> {
         for ask in &self.asks {
@@ -1125,6 +1158,9 @@ pub enum Function {
     ConfigSchema,
     ConfigSet,
     ConfigUnset,
+    /// The reference check the app asks before a write: the suggestion, the shape, and the
+    /// target walk for one verb's ref values.
+    RefCheck,
 }
 
 impl Function {
@@ -1196,6 +1232,7 @@ impl Function {
             Function::ConfigSchema => b"config.schema",
             Function::ConfigSet => b"config.set",
             Function::ConfigUnset => b"config.unset",
+            Function::RefCheck => b"ref.check",
         }
     }
 }
@@ -1354,6 +1391,41 @@ pub enum RefusalKind {
     RefOwnerNotInstalled { reference: Bytes, owner: Bytes },
     /// `ref '<reference>': owner '<owner>' has no get verb`.
     RefOwnerNoGetVerb { reference: Bytes, owner: Bytes },
+    /// The app's reference check, a compressed view form: `malformed ref '<escaped>': a
+    /// compressed view form; a reference is a full address <owner>#<path>; write
+    /// unit#<unit>/<rest>`.
+    RefCompressed {
+        label: Bytes,
+        value: Bytes,
+        unit: Bytes,
+        rest: Bytes,
+    },
+    /// The app's reference check, a retired form with its full address: `malformed ref
+    /// '<escaped>': a reference is a full address <owner>#<path>; write <full>`.
+    RefSuggested {
+        label: Bytes,
+        value: Bytes,
+        full: Bytes,
+    },
+    /// The app's reference check, a malformed value: `malformed ref '<escaped>': a reference is
+    /// <owner>#<path>, one token without blanks, control characters, or double quotes`.
+    RefCheckShape { label: Bytes, value: Bytes },
+    /// The app's reference check, an absent target: `ref '<reference>': target not found`.
+    RefCheckMissing { label: Bytes, reference: Bytes },
+    /// The app's reference check, an owner no module carries: `ref '<reference>': owner
+    /// '<owner>' is not installed`.
+    RefCheckOwnerNotInstalled {
+        label: Bytes,
+        reference: Bytes,
+        owner: Bytes,
+    },
+    /// The app's reference check, an installed owner with no get verb: `ref '<reference>': owner
+    /// '<owner>' has no get verb`.
+    RefCheckOwnerNoGetVerb {
+        label: Bytes,
+        reference: Bytes,
+        owner: Bytes,
+    },
     /// `the state's current_anchor '<anchor>' is not A<N>`.
     AnchorMalformed { anchor: Bytes },
     /// `the objective is unchanged`.
@@ -2482,6 +2554,9 @@ pub enum Answer {
     ConfigSchemas {
         groups: Vec<crate::config::ConfigSchemaGroup>,
     },
+    /// The app's reference check: every value was suggested, shaped, and, where asked, walked,
+    /// with nothing to answer.
+    RefsChecked,
     /// A configuration set or unset: the write landed, and the driver an unset left dangling so
     /// the app can print today's notice after its answer.
     ConfigWritten {

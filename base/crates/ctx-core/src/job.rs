@@ -537,6 +537,11 @@ pub struct SweepGuard {
     pub namespace: Bytes,
 }
 
+/// The reference check the app asks before a write: the verb's label, the writing unit, the
+/// values, and the two passes it makes. A read: the check suggests, shapes, and walks, and no
+/// write is ever its plan.
+pub type RefCheck = crate::refs::RefCheck;
+
 impl ListForm {
     /// The record function the form answers.
     pub fn function(&self) -> Function {
@@ -903,6 +908,7 @@ pub enum Job {
     SweepPlan(SweepPlan),
     SweepCall(SweepCall),
     SweepGuard(SweepGuard),
+    RefCheck(RefCheck),
     Data(DataJob),
 }
 
@@ -917,6 +923,7 @@ impl Job {
             Job::Board(_) | Job::Audit(_) | Job::Units(_) => Mode::Read,
             Job::Search(_) | Job::OwnerQuery(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
             Job::ConfigLoad(_) | Job::ConfigGet(_) | Job::ConfigSchema(_) => Mode::Read,
+            Job::RefCheck(_) => Mode::Read,
             Job::ConfigWrite(_) => Mode::Write,
             Job::StoreCheck(j) => match j.form {
                 StoreCheckForm::Leftovers => Mode::Read,
@@ -1026,6 +1033,7 @@ impl Job {
             Job::StoreDrop(_) => Function::StoreDrop,
             Job::StoreCount(_) => Function::StoreCount,
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => Function::UnitSweep,
+            Job::RefCheck(_) => Function::RefCheck,
             Job::Data(j) => match &j.op {
                 DataOp::Get { .. } => Function::StoreGet,
                 DataOp::List { .. } => Function::StoreList,
@@ -1169,6 +1177,7 @@ impl Job {
             | Job::StoreDrop(_)
             | Job::StoreCount(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
+            Job::RefCheck(_) => &[],
             Job::Data(_) => &[],
             Job::Transfer(j) => &j.source,
         };
@@ -1238,6 +1247,7 @@ impl Job {
             Job::SweepPlan(j) => sweep::decide_sweep_plan(j, data),
             Job::SweepCall(j) => sweep::decide_sweep_call(j),
             Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
+            Job::RefCheck(j) => crate::refs::decide_ref_check(j, data),
             Job::Data(j) => crate::data::decide_data(j, data),
         }
     }
@@ -1308,6 +1318,7 @@ impl Job {
             Job::SweepPlan(j) => sweep::answer_sweep_plan(j, data, plan, landing),
             Job::SweepCall(j) => sweep::answer_sweep_call(j, plan, landing),
             Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),
+            Job::RefCheck(j) => crate::refs::answer_ref_check(j, data),
             Job::Data(j) => crate::data::answer_data(j, data, plan, landing),
         }
     }

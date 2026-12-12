@@ -474,8 +474,6 @@ launch	extension	base/crates/engine/src/search.rs	a module's search verb that is
 launch	extension	base/crates/engine/src/search.rs	a module's search verb run directly when executable, as a bounded child, the platform no other arm names	Command::new(path_of(&file))
 launch	command	base/crates/engine/src/unit_verbs/load.rs	the drawer's own ctx, the load point hooks load-pre, load-post, and load-end	let mut c = Command::new(path_of(&bin));
 launch	command	base/crates/engine/src/unit_verbs/refresh.rs	the drawer's own ctx, the refresh point hook	let mut c = Command::new(path_of(&bin));
-launch	command	base/crates/engine/src/unit_verbs/refs_wire.rs	the drawer's own ctx: a ref owner's get, and the docs module's index read for a retired docs path's suggestion, the two starts the shell made	let mut c = Command::new(path_of(&bin));
-launch	command	base/crates/engine/src/unit_verbs/refs_wire.rs	the ctx's answer read: a ref target that exists, or the corpus repos the index lists	c.output().ok()
 launch	resolver	base/crates/engine/src/unit_verbs/search.rs	the storage core's resolver, its modes registry read before a non exact mode falls back	let mut c = Command::new(path_of(&r));
 launch	resolver	base/crates/engine/src/unit_verbs/search.rs	the storage core's resolver, its modes registry read before a non exact mode falls back	.output();
 launch	command	base/crates/ctx-loop/src/owner_search.rs	the unit module's own data program, one searched unit's answer as a child of this binary	let mut c = Command::new(path_of(&data));
@@ -490,6 +488,8 @@ launch	command	base/crates/ctx-loop/src/address.rs	the drawer's own ctx, the add
 launch	command	base/crates/ctx-loop/src/address.rs	the owner class's answer read	let out = c.output().ok()?;
 launch	command	base/crates/ctx-loop/src/address.rs	the drawer's own ctx, a reference owner's own get child	let mut c = Command::new(path_of(bin));
 launch	command	base/crates/ctx-loop/src/address.rs	the owner get's answer read	matches!(c.output(), Ok(o) if o.status.success())
+launch	command	base/crates/ctx-loop/src/reference.rs	the drawer's own ctx, the owner's index read for a retired spelling's full address	let mut c = Command::new(path_of(bin));
+launch	command	base/crates/ctx-loop/src/reference.rs	the owner's index answer read, its repo words parsed	match c.output() {
 launch	command	base/crates/ctx-loop/src/hooks.rs	the drawer's own ctx, a landing point's hooks	let mut c = Command::new(path_of(bin));
 launch	command	base/crates/ctx-loop/src/hooks.rs	the point hooks run to their exit, the caller's streams inherited	c.current_dir(path_of(root)).stdin(Stdio::null()).status(),
 launch	command	base/crates/ctx-loop/src/vcs.rs	the version-control answer: git status for the folder the loop works in, as today's bootstrap started it	let mut c = Command::new("git");
