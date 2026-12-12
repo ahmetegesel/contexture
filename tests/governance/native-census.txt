@@ -459,8 +459,6 @@ launch	tool	base/crates/engine/src/config/storage.rs	the store config hook's sto
 launch	tool	base/crates/engine/src/config/storage.rs	the store config hook's storage core tool run to its answer	let out = c.output().ok()?;
 launch	extension	base/crates/engine/src/ctx.rs	the dispatch: a module verb's script takes the process over in the caller's entry signal state, a script of no executable format read by the system shell through the C library's execvp, as the shell's exec read it	let e = c.exec();
 launch	extension	base/crates/engine/src/ctx.rs	the dispatch's status form off unix, the verb run to its exit	match c.status() {
-launch	resolver	base/crates/engine/src/data.rs	the placed driver-resolver: the doorway's one call per operation with the caller's namespace	let mut c = Command::new(path_of(&some));
-launch	resolver	base/crates/engine/src/data.rs	the placed driver-resolver: the doorway's one call per operation with the caller's namespace	let mut child = c.spawn().map_err(|e| Fail {
 launch	tool	base/crates/engine/src/package/driver.rs	a storage core tool of the driver run (driver-resolver, store-move, store-clear), a held child from the workspace root	let mut c = Command::new(path_of(&placed(&q(&[&self.core, b"/", tool]))));
 launch	tool	base/crates/engine/src/package/install.rs	the placed store-clear's key count, or the behavior test driver-behavior on the installed driver part, a held child	let mut c = Command::new(path_of(&bin));
 launch	tool	base/crates/engine/src/package/install.rs	the placed store-clear's key count, or the behavior test driver-behavior on the installed driver part, a held child	let mut c = Command::new(path_of(&tool));
