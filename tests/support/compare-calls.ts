@@ -29,9 +29,9 @@
 // The nondeterministic classes are settled by name, each printing its count and each recognized by
 // the case that proves it, never by a fixture alone: the store faults TERM window (the kill's
 // instant, tests/drivers/store-faults.test.ts), the authoring check's live install failing under
-// load (tests/packages/authoring.test.ts), and the init stage's printed length (the product pid's
-// digit count, tests/base/init.test.ts); a fixture's own marker file joins the named test
-// artifacts. A log folder may hold one run root per suite
+// load (tests/packages/authoring.test.ts), and the printed path lengths (the product pid's digit
+// count, tests/base/init.test.ts and tests/engine/migrate.test.ts); a fixture's own marker file
+// joins the named test artifacts. A log folder may hold one run root per suite
 // invocation (the heavy set runs one vitest invocation per entry), so every run header's root and
 // pid are read, not the first one's. Each difference is checked against the tracked list of
 // intended changes beside this script: a difference a row claims passes, a difference no row
@@ -1104,20 +1104,35 @@ function termLanding(tree: string): boolean {
   return lines.every((line) => want.has(line));
 }
 
-// THE INIT STAGE'S LENGTH (tests/base/init.test.ts, the stage past the child-start limit): the
-// refusal prints the stage path's own length, and the stage name carries the product's process id
-// (init.<pid>.0), so a run whose product pid has fewer digits prints a number one smaller. The
-// two masked lines must agree on the path and on every other byte, and the printed length minus
-// the pid's digit count must be the same on both sides: a planted length, a moved path, or any
-// other changed byte stays a difference
-const INIT_STAGE = /the init stage (.+\/init\.<pid>\.\d+) is (\d+) characters, past the child-start limit of 259/;
-function initStageLength(one: Entry, two: Entry): boolean {
+// THE PRINTED PATH LENGTHS (tests/base/init.test.ts's init stage and tests/engine/migrate.test.ts's
+// migration backup, each past the child-start limit): the refusal prints the path's own length,
+// and the path carries the product's process id (init.<pid>.0; migrate-<stamp>-<pid>, its stamp
+// masked whole), so a run whose product pid has fewer digits prints a number one smaller. The
+// two masked lines must agree on the form, the path, and every other byte, and the printed length
+// minus the pid's digit count must be the same on both sides: a planted length, a moved path, or
+// any other changed byte stays a difference
+const PRINTED_LENGTHS = [
+  {
+    name: 'init stage',
+    pattern: /the init stage (.+\/init\.<pid>\.\d+) is (\d+) characters, past the child-start limit of 259/,
+  },
+  {
+    name: 'migration backup',
+    pattern: /the migration's backup (.+\/backups\/migrate-<backup-stamp>) is (\d+) characters, past the child-start limit of 259/,
+  },
+] as const;
+
+function printedLength(one: Entry, two: Entry, form: (typeof PRINTED_LENGTHS)[number]): boolean {
   if (one.pid === null || two.pid === null) return false;
-  const a = INIT_STAGE.exec(one.channels.stderr);
-  const b = INIT_STAGE.exec(two.channels.stderr);
+  const a = form.pattern.exec(one.channels.stderr);
+  const b = form.pattern.exec(two.channels.stderr);
   if (a === null || b === null || a[1] !== b[1]) return false;
-  const rest = (e: Entry, m: RegExpExecArray): string => e.channels.stderr.split(m[0]).join('<init-stage>');
+  const rest = (e: Entry, m: RegExpExecArray): string => e.channels.stderr.split(m[0]).join(`<${form.name}>`);
   return rest(one, a) === rest(two, b) && Number(a[2]) - String(one.pid).length === Number(b[2]) - String(two.pid).length;
+}
+
+function longPathLength(one: Entry, two: Entry): boolean {
+  return PRINTED_LENGTHS.some((form) => printedLength(one, two, form));
 }
 
 // THE AUTHORING CHECK'S LIVE RUN UNDER LOAD (tests/packages/authoring.test.ts): the check installs
@@ -1481,8 +1496,8 @@ let inputRaces = 0;
 // install under load
 let termWindow = 0;
 let loadFlake = 0;
-// the init stage's length line: its number moves with the product pid's digit count
-let initStage = 0;
+// a printed path's length line: its number moves with the product pid's digit count
+let printedLengths = 0;
 // the ideas race's counts: its call differences (a swapped winner) and its stored-byte deltas
 let ideasRaceCalls = 0;
 let ideasRaceTrees = 0;
@@ -1711,10 +1726,10 @@ function compare(before: Run, after: Run): Difference[] {
   }
   for (const { one, diff } of pending) {
     if (permuted.has(one.args)) continue;
-    // the init stage's printed length moves with the product pid's digit count: the rule's own
-    // path and remainder must agree, and the length minus the pid's digits must be equal
-    if (diff.kind === 'differ' && diff.channel === 'stderr' && diff.before !== null && diff.after !== null && initStageLength(diff.before, diff.after)) {
-      initStage += 1;
+    // a printed path's length moves with the product pid's digit count: the rule's own form,
+    // path, and remainder must agree, and the length minus the pid's digits must be equal
+    if (diff.kind === 'differ' && diff.channel === 'stderr' && diff.before !== null && diff.after !== null && longPathLength(diff.before, diff.after)) {
+      printedLengths += 1;
       continue;
     }
     if (diff.kind === 'differ' && diff.before !== null && diff.after !== null && diff.before.term !== null && diff.before.term.kind === diff.after.term?.kind && termState(diff.before) && termState(diff.after)) {
@@ -1913,7 +1928,7 @@ process.stdout.write(`pairs: ${differences.length} difference${differences.lengt
 process.stdout.write(`races: ${races} call differences paired by fixture and command (their answers are a permutation or a wrapped command's line order; their arguments and stored bytes are the case's)\n`);
 if (inputRaces > 0) process.stdout.write(`input races: ${inputRaces} call differences with one argument set whose calls differ only by their input (the inputs pair one to one and the answers as one multiset: the data-cond-race-posix case's two conditioned writers, exactly one lands, so which input won is the run's order; a changed answer or input set reads red)\n`);
 if (termWindow > 0) process.stdout.write(`term window: ${termWindow} difference${termWindow === 1 ? '' : 's'} inside the store faults TERM case's accepted set (the batch rc 0 with its answer or 143 with nothing, the old keys or the batch's own: the kill's instant is the case's proof; a changed code, key, answer, or stored byte stays a difference)\n`);
-if (initStage > 0) process.stdout.write(`init stage: ${initStage} difference${initStage === 1 ? '' : 's'} inside the init stage's length line (the stage name carries the product's pid, whose digit count moves the printed length; the line's masked path and every other byte still compare, and the length minus the pid's digits must be equal)\n`);
+if (printedLengths > 0) process.stdout.write(`printed lengths: ${printedLengths} difference${printedLengths === 1 ? '' : 's'} inside a printed path's length line (the init stage's or the migration backup's path carries the product's pid, whose digit count moves the printed length; the line's masked path and every other byte still compare, and the length minus the pid's digits must be equal)\n`);
 if (loadFlake > 0) process.stdout.write(`live-check load flake: ${loadFlake} difference${loadFlake === 1 ? '' : 's'} from the authoring check's nested install failing under load (the file alone 31 of 31 green twice; a changed failure line, call set, or skeleton stays a difference)\n`);
 if (ideasRaceCalls > 0 || ideasRaceTrees > 0) process.stdout.write(`ideas race: ${ideasRaceCalls} call difference${ideasRaceCalls === 1 ? '' : 's'} and ${ideasRaceTrees} stored-byte delta${ideasRaceTrees === 1 ? '' : 's'} inside the ideas writers case (four concurrent adds and the three concurrent moves of an idea; each side is validated as one success and the losers' exact refusals naming the winner's status, and the record as one of the case's own outcomes; a swapped winner reads clean, a changed answer, argument set, or stored byte reads red)\n`);
 if (claimedDifferences > 0) {

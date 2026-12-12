@@ -163,6 +163,24 @@ const initCase = (): Plant =>
     [worker([{ pid: 12345, stderr: 'the init stage /run/one/work/init.12345.0 is 272 characters, past the child-start limit of 259\n' }], { root: '/run/one' })],
   );
 
+// the migration backup's printed length: the backup path carries the product pid inside the
+// migrate-<stamp> name the stamp mask hides, so the printed number moves with the pid's digit
+// count; the masked path and every other byte agree, and 269 - 4 = 270 - 5 = 265
+const migrateLine = (pid: number, length: number): string =>
+  `the migration's backup /run/one/work/.contexture/backups/migrate-20261212-123456-${pid} is ${length} characters, past the child-start limit of 259\n`;
+const migrateCase = (): Plant =>
+  plant(
+    [worker([{ pid: 1234, stderr: migrateLine(1234, 269) }], { root: '/run/one' })],
+    [worker([{ pid: 12345, stderr: migrateLine(12345, 270) }], { root: '/run/one' })],
+  );
+
+// the rule's null check: a number that moves by more than the pid's digit difference stays red
+const migrateChangedCase = (): Plant =>
+  plant(
+    [worker([{ pid: 1234, stderr: migrateLine(1234, 269) }], { root: '/run/one' })],
+    [worker([{ pid: 12345, stderr: migrateLine(12345, 271) }], { root: '/run/one' })],
+  );
+
 // the data helper's named pair: the drawer's own resolver under the sandbox, exactly as
 // tests/support/data.ts names them and as the launch log tokenizes them
 const DATA_HELPER_ENV = { CTX_STORE_ROOT: '<sandbox>', CTX_STORE_RESOLVER: '<sandbox>/.contexture/storage/scripts/driver-resolver' };
@@ -308,8 +326,20 @@ const CASES: readonly PlantCase[] = [
     name: 'rule: the init stage\'s printed length',
     plant: initCase(),
     real: 'clean',
-    removal: insertAfter(SOURCE, 'the init stage length', 'function initStageLength(one: Entry, two: Entry): boolean {', '\n  return false;'),
+    removal: insertAfter(SOURCE, 'the printed path lengths', 'function longPathLength(one: Entry, two: Entry): boolean {', '\n  return false;'),
     removed: 'different',
+  },
+  {
+    name: 'rule: the migration backup\'s printed length',
+    plant: migrateCase(),
+    real: 'clean',
+    removal: insertAfter(SOURCE, 'the printed path lengths', 'function longPathLength(one: Entry, two: Entry): boolean {', '\n  return false;'),
+    removed: 'different',
+  },
+  {
+    name: 'rule: the migration backup\'s printed length leaves a changed number compared',
+    plant: migrateChangedCase(),
+    real: 'different',
   },
   {
     name: 'rule: the authoring check\'s live install under load',
