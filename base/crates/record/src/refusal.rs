@@ -65,8 +65,12 @@ fn bare(r: &Refusal) -> bool {
 /// the command line, where the task verbs' words stand for an address refusal, and the function's
 /// name for every other kind.
 pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
-    if r.function == Function::StoreCheck {
-        return b"store check".to_vec();
+    match r.function {
+        Function::StoreCheck => return b"store check".to_vec(),
+        Function::StoreGet => return b"store get".to_vec(),
+        Function::StoreList => return b"store list".to_vec(),
+        Function::StoreSearch => return b"store search".to_vec(),
+        _ => {}
     }
     if form == Form::Line && r.function == Function::RhythmShow {
         return b"rhythm show".to_vec();
@@ -498,7 +502,88 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             out.extend_from_slice(line);
             out
         }
+        RefusalKind::StoreContainerAbsent { container } => {
+            q_join(&[b"container '", container, b"' is not declared"])
+        }
+        RefusalKind::StoreContainerDropped { container } => {
+            q_join(&[b"container '", container, b"' is dropped"])
+        }
+        RefusalKind::StoreRecordMissing { container, id } => {
+            q_join(&[b"record '", container, b"/", id, b"' not found"])
+        }
+        RefusalKind::StoreRecordRetired { container, id } => q_join(&[
+            b"record '",
+            container,
+            b"/",
+            id,
+            b"' is retired (a deleted id is never handed out again)",
+        ]),
+        RefusalKind::StoreMalformedId { id } => q_join(&[
+            b"malformed id '",
+            &escape(id),
+            b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
+        ]),
+        RefusalKind::StoreFilterEmpty { field } => {
+            q_join(&[b"field '", field, b"': an empty filter value"])
+        }
+        RefusalKind::StoreFilterUndeclared { field, container } => q_join(&[
+            b"field '",
+            &escape(field),
+            b"' is not declared in container '",
+            container,
+            b"'",
+        ]),
+        RefusalKind::StoreFilterBlock { field } => q_join(&[
+            b"field '",
+            &escape(field),
+            b"' is a block field: a filter takes line fields (search finds block text)",
+        ]),
+        RefusalKind::StoreFilterSet { field, value, set } => q_join(&[
+            b"field '",
+            &escape(field),
+            b"': '",
+            &escape(value),
+            b"' is not one of ",
+            set,
+        ]),
+        RefusalKind::StoreModeCannot { mode, names } => q_join(&[
+            b"mode '",
+            &escape(mode),
+            b"' cannot answer the store (it answers: ",
+            &list_of(names),
+            b")",
+        ]),
+        RefusalKind::StoreNoLiveContainer { container, live } => q_join(&[
+            b"container '",
+            &escape(container),
+            b"' is not a live container (live: ",
+            &list_of(live),
+            b")",
+        ]),
+        RefusalKind::StoreNoLiveType { etype, live } => q_join(&[
+            b"type '",
+            &escape(etype),
+            b"' names no live container (the store's types are its containers: ",
+            &list_of(live),
+            b")",
+        ]),
+        RefusalKind::StoreSearchMalformed => b"the storage layer answered a malformed search".to_vec(),
     }
+}
+
+/// A name list as today joined it, `none` when it is empty.
+fn list_of(names: &[Bytes]) -> Bytes {
+    if names.is_empty() {
+        return b"none".to_vec();
+    }
+    let mut out = Vec::new();
+    for (i, n) in names.iter().enumerate() {
+        if i > 0 {
+            out.extend_from_slice(b", ");
+        }
+        out.extend_from_slice(n);
+    }
+    out
 }
 
 /// The lifecycle move's sentence: `<subject> '<id>' is <status>; <verb> moves only from
@@ -589,6 +674,15 @@ fn class(code: &[u8]) -> i32 {
 /// first line past its first `: error: `, or that line whole.
 fn storage_body(call: ReadCall, stderr: &[u8]) -> Vec<u8> {
     let (word, fallback): (&[u8], &[u8]) = match call {
+        // the store read verbs re-framed the storage's own line as today's helper did: the first
+        // line, past its first `: error: ` when it holds one, whole otherwise, no family fallback
+        ReadCall::StoreGet | ReadCall::StoreList | ReadCall::StoreSearch => {
+            let first = stderr.split(|&c| c == b'\n').next().unwrap_or_default();
+            return match first.windows(9).position(|w| w == b": error: ") {
+                Some(p) => first[p + 9..].to_vec(),
+                None => first.to_vec(),
+            };
+        }
         ReadCall::Health | ReadCall::Leftovers | ReadCall::Sweep => {
             let first = stderr.split(|&c| c == b'\n').next().unwrap_or_default();
             return match first.windows(9).position(|w| w == b": error: ") {
@@ -2096,5 +2190,183 @@ mod tests {
             "task.add: error: the plan writes 'b/backlog' outside the units whose turn the job named (ERR_CAPABILITY_UNSUPPORTED)\n"
         );
         assert_eq!(exit_class(&x), 2);
+    }
+
+    #[test]
+    fn the_store_read_kinds_read_todays_lines() {
+        let cases = [
+            (
+                Function::StoreGet,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::StoreContainerAbsent {
+                    container: b"nope".to_vec(),
+                },
+                "store get: error: container 'nope' is not declared (ERR_ENTITY_NOT_FOUND)\n",
+                1,
+            ),
+            (
+                Function::StoreList,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::StoreContainerDropped {
+                    container: b"gone".to_vec(),
+                },
+                "store list: error: container 'gone' is dropped (ERR_ENTITY_NOT_FOUND)\n",
+                1,
+            ),
+            (
+                Function::StoreGet,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::StoreRecordMissing {
+                    container: b"ideas".to_vec(),
+                    id: b"nope".to_vec(),
+                },
+                "store get: error: record 'ideas/nope' not found (ERR_ENTITY_NOT_FOUND)\n",
+                1,
+            ),
+            (
+                Function::StoreGet,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::StoreRecordRetired {
+                    container: b"ideas".to_vec(),
+                    id: b"gone".to_vec(),
+                },
+                "store get: error: record 'ideas/gone' is retired (a deleted id is never handed out again) (ERR_ENTITY_NOT_FOUND)\n",
+                1,
+            ),
+            (
+                Function::StoreGet,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreMalformedId {
+                    id: b"-bad".to_vec(),
+                },
+                "store get: error: malformed id '-bad' (letters, digits, underscore, and dash, starting with a letter or digit) (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StoreList,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreFilterEmpty {
+                    field: b"owner".to_vec(),
+                },
+                "store list: error: field 'owner': an empty filter value (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StoreList,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreFilterUndeclared {
+                    field: b"colour".to_vec(),
+                    container: b"ideas".to_vec(),
+                },
+                "store list: error: field 'colour' is not declared in container 'ideas' (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StoreList,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreFilterBlock {
+                    field: b"what".to_vec(),
+                },
+                "store list: error: field 'what' is a block field: a filter takes line fields (search finds block text) (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StoreList,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreFilterSet {
+                    field: b"status".to_vec(),
+                    value: b"MAYBE".to_vec(),
+                    set: b"OPEN|PICKED|DROPPED".to_vec(),
+                },
+                "store list: error: field 'status': 'MAYBE' is not one of OPEN|PICKED|DROPPED (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StoreSearch,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreModeCannot {
+                    mode: b"hybrid".to_vec(),
+                    names: vec![b"exact".to_vec()],
+                },
+                "store search: error: mode 'hybrid' cannot answer the store (it answers: exact) (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StoreSearch,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreNoLiveContainer {
+                    container: b"nope".to_vec(),
+                    live: vec![b"ideas".to_vec(), b"memos".to_vec()],
+                },
+                "store search: error: container 'nope' is not a live container (live: ideas, memos) (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StoreSearch,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreNoLiveType {
+                    etype: b"gone".to_vec(),
+                    live: vec![],
+                },
+                "store search: error: type 'gone' names no live container (the store's types are its containers: none) (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StoreSearch,
+                ERR_STORAGE_READ,
+                RefusalKind::StoreSearchMalformed,
+                "store search: error: the storage layer answered a malformed search (ERR_STORAGE_READ)\n",
+                2,
+            ),
+        ];
+        for (function, code, kind, want, rc) in cases {
+            let x = r(function, code, kind);
+            assert_eq!(line_of(&x), want);
+            assert_eq!(exit_class(&x), rc);
+        }
+    }
+
+    #[test]
+    fn the_store_reads_frame_the_storage_line_as_todays_helper_did() {
+        let x = r(
+            Function::StoreList,
+            ERR_STORAGE_READ,
+            RefusalKind::ReadFailed {
+                call: ReadCall::StoreGet,
+                code: 2,
+                line: b"store.get: error: the get answer is malformed (ERR_STORAGE_READ)\n"
+                    .to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "store list: error: the get answer is malformed (ERR_STORAGE_READ)\n"
+        );
+        assert_eq!(exit_class(&x), 2);
+        let driver = r(
+            Function::StoreGet,
+            ERR_STORAGE_READ,
+            RefusalKind::ReadFailed {
+                call: ReadCall::StoreGet,
+                code: 127,
+                line: b"driver-resolver: the driver is gone\n".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&driver),
+            "store get: error: driver-resolver: the driver is gone\n"
+        );
+        assert_eq!(exit_class(&driver), 127);
+        let plain = r(
+            Function::StoreSearch,
+            ERR_STORAGE_READ,
+            RefusalKind::ReadFailed {
+                call: ReadCall::StoreSearch,
+                code: 2,
+                line: b"a foreign line\n".to_vec(),
+            },
+        );
+        assert_eq!(line_of(&plain), "store search: error: a foreign line\n");
+        assert_eq!(exit_class(&plain), 2);
     }
 }

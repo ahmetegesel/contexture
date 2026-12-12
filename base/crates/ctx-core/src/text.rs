@@ -66,6 +66,45 @@ pub fn unescape(s: &[u8]) -> Vec<u8> {
     o
 }
 
+/// The store payload escape read back, its contract: a lone trailing backslash stays, and an
+/// escape it does not know keeps its backslash, as the storage library's own reading. The store
+/// record grammar's shared home moves with the text rules task; until then the core reads a
+/// declaration's handed values with this copy, the same bytes.
+pub fn unescape_keep(s: &[u8]) -> Vec<u8> {
+    let mut o = Vec::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        if s[i] == b'\\' && i + 1 < s.len() {
+            match s[i + 1] {
+                b'\\' => {
+                    o.push(b'\\');
+                    i += 2;
+                    continue;
+                }
+                b'n' => {
+                    o.push(b'\n');
+                    i += 2;
+                    continue;
+                }
+                b't' => {
+                    o.push(b'\t');
+                    i += 2;
+                    continue;
+                }
+                b'r' => {
+                    o.push(b'\r');
+                    i += 2;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        o.push(s[i]);
+        i += 1;
+    }
+    o
+}
+
 /// The JSON encoders' three modes, one flag per byte the shell forms spell differently.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct JsonEscapes {

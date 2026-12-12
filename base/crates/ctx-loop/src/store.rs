@@ -353,8 +353,18 @@ impl Store {
     ///
     /// Returns [`Fail`] when the resolver is absent or the driver refuses the search.
     pub fn search(&self, query: &[u8]) -> Result<Vec<u8>, Fail> {
+        self.search_with(b"exact", b"0", query)
+    }
+
+    /// The search over the namespace with the mode and limit the caller names, the query on
+    /// stdin in the payload escape.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the search.
+    pub fn search_with(&self, mode: &[u8], limit: &[u8], query: &[u8]) -> Result<Vec<u8>, Fail> {
         let input = q(&[b"query=", &ctx_storage::records::esc(query), b"\n"]);
-        self.call(b"store.search", &[b"exact", b"0"], &input)
+        self.call(b"store.search", &[mode, limit], &input)
     }
 
     /// The driver's search mode registry, one name TAB description line per mode; the

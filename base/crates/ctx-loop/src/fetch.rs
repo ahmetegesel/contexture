@@ -4,7 +4,7 @@
 //! an address and the version-control state are the questions their owners answer. The loop knows
 //! no module's layout: it reads keys, never a state or a part, and no fallback here names one.
 
-use ctx_core::contract::{Ask, GroupAnswer, Key, Lacked, ListAnswer, ReadFailed};
+use ctx_core::contract::{Ask, GroupAnswer, Key, Lacked, ListAnswer, ReadFailed, SearchAnswer};
 
 use crate::run::Unsupported;
 use crate::store::{Fail, Store};
@@ -19,6 +19,9 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
     match lack {
         Lacked::Group { keys } => Ok(answer_group(keys, |refs| store.get_many(refs))),
         Lacked::Prefix { prefix } => Ok(answer_prefix(prefix, |p| store.list(p))),
+        Lacked::PrefixChecked { prefix } => {
+            Ok(answer_prefix_checked(prefix, |p| store.list_checked(p)))
+        }
         Lacked::Address { address } => Ok(crate::address::answer(store, bin, address)),
         Lacked::VersionControl => Ok(Ask::VersionControl {
             branch: crate::vcs::branch(&store.root),
@@ -60,11 +63,27 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
         Lacked::Modes => Ok(Ask::Modes {
             registry: crate::diagnose::modes(&store.root),
         }),
-        Lacked::Scan
-        | Lacked::Search { .. }
-        | Lacked::Capability { .. }
-        | Lacked::File { .. }
-        | Lacked::Stdin => Err(Unsupported::Lack),
+        Lacked::StoreModes => Ok(Ask::StoreModes {
+            answer: match store.modes() {
+                Ok(registry) => Ok(registry),
+                Err(f) => Err(failed(f.rc, &f.stderr)),
+            },
+        }),
+        Lacked::Search { mode, limit, query } => Ok(Ask::Search {
+            mode: mode.clone(),
+            limit: limit.clone(),
+            query: query.clone(),
+            answer: match store.search_with(mode, limit.as_deref().unwrap_or(b"0"), query) {
+                Ok(raw) => match ctx_storage::json::flatten(&raw) {
+                    Ok(flat) => SearchAnswer::Lines(flat),
+                    Err(_) => SearchAnswer::Malformed,
+                },
+                Err(f) => SearchAnswer::Failed(failed(f.rc, &f.stderr)),
+            },
+        }),
+        Lacked::Scan | Lacked::Capability { .. } | Lacked::File { .. } | Lacked::Stdin => {
+            Err(Unsupported::Lack)
+        }
     }
 }
 
@@ -96,6 +115,22 @@ where
         Err(f) => ListAnswer::Failed(failed(f.rc, &f.stderr)),
     };
     Ask::Prefix {
+        prefix: prefix.clone(),
+        answer,
+    }
+}
+
+/// A prefix's whole listing: the same one call, its answer a failure when the flattener cannot
+/// read it completely, never a short list.
+pub fn answer_prefix_checked<L>(prefix: &Key, list: L) -> Ask
+where
+    L: Fn(&[u8]) -> Result<Vec<Vec<u8>>, Fail>,
+{
+    let answer = match list(prefix.as_bytes()) {
+        Ok(keys) => ListAnswer::Keys(keys),
+        Err(f) => ListAnswer::Failed(failed(f.rc, &f.stderr)),
+    };
+    Ask::PrefixChecked {
         prefix: prefix.clone(),
         answer,
     }

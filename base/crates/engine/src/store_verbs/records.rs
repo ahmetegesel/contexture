@@ -1,8 +1,10 @@
 //! The store's record verbs: get, list, put, set, and delete over the typed records a
 //! container's declaration admits.
 
-use std::io::Read;
+use std::io::{Read, Write};
 
+use ctx_core::contract::Answer as CoreAnswer;
+use ctx_core::job::{Caller, Job, StoreGet, StoreList};
 use ctx_record::store::Store;
 use ctx_storage::fields::Action;
 use ctx_storage::flags;
@@ -98,25 +100,6 @@ fn live_for_write(label: &[u8], store: &Store, pc: &[u8]) -> Result<Loaded, i32>
                 pc,
                 b" declares it again)",
             ]),
-        )),
-        State::Live => Ok(l),
-    }
-}
-
-fn live_for_read(label: &[u8], store: &Store, pc: &[u8]) -> Result<Loaded, i32> {
-    let l = wire::decl_load(store, pc, label)?;
-    match l.state {
-        State::Absent => Err(wire::fail(
-            label,
-            1,
-            b"ERR_ENTITY_NOT_FOUND",
-            &wire::cat(&[b"container '", pc, b"' is not declared"]),
-        )),
-        State::Dropped => Err(wire::fail(
-            label,
-            1,
-            b"ERR_ENTITY_NOT_FOUND",
-            &wire::cat(&[b"container '", pc, b"' is dropped"]),
         )),
         State::Live => Ok(l),
     }
@@ -263,26 +246,38 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Ok(v) => v,
             Err(rc) => return rc,
         };
-        if l.state == State::Absent {
-            return wire::fail(
-                &lbl,
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &wire::cat(&[b"container '", &pi, b"' is not declared"]),
-            );
-        }
-        let rec = l.record.emit(&[]);
+        let declaration = match l.state {
+            State::Absent => None,
+            State::Live | State::Dropped => Some(l.record.emit(&[])),
+        };
+        let job = Job::StoreGet(StoreGet {
+            caller: Caller::default(),
+            container: pc.clone(),
+            id: pi.clone(),
+            declaration,
+        });
+        let rec = match run_get(inputs, &job) {
+            Ok(v) => v,
+            Err(rc) => return rc,
+        };
         wire::out(&print_record(&pc, &pi, &rec, json, &l));
         return 0;
     }
-    let l = match live_for_read(&lbl, &store, &pc) {
+    let l = match wire::decl_load(&store, &pc, &lbl) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    if let Err(rc) = id_shape(&lbl, &pi) {
-        return rc;
-    }
-    let rec = match fetch_record(&lbl, &store, &pc, &pi, &l) {
+    let declaration = match l.state {
+        State::Absent => None,
+        State::Live | State::Dropped => Some(l.record.emit(&[])),
+    };
+    let job = Job::StoreGet(StoreGet {
+        caller: Caller::default(),
+        container: pc.clone(),
+        id: pi.clone(),
+        declaration,
+    });
+    let rec = match run_get(inputs, &job) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -292,6 +287,23 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     };
     wire::out(&print_record(&pc, &pi, &eff, json, &l));
     0
+}
+
+/// One store get job through the core and the loop: the record it answers, or the refusal's exit
+/// code after the one renderer's line.
+fn run_get(inputs: &crate::inputs::Inputs, job: &Job) -> Result<Vec<u8>, i32> {
+    let answer = match wire::job(inputs, job) {
+        wire::Ran::Answered { answer, .. } => *answer,
+        wire::Ran::Refused(r) => return Err(crate::unit_verbs::wire::refused(&r)),
+        wire::Ran::Failed { rc, err } => {
+            let _ = std::io::stderr().write_all(&err);
+            return Err(rc);
+        }
+    };
+    match answer {
+        CoreAnswer::StoreGot { record, .. } => Ok(record),
+        _ => Err(2),
+    }
 }
 
 pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
@@ -369,76 +381,24 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 b"--dropped lists the dropped containers: list containers --dropped",
             );
         }
-        let l = match live_for_read(&lbl, &store, &pc) {
+        let l = match wire::decl_load(&store, &pc, &lbl) {
             Ok(v) => v,
             Err(rc) => return rc,
         };
-        let mut checked: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-        for (f, v) in &filters {
-            let f = f.clone();
-            if v.is_empty() {
-                return wire::fail(
-                    &lbl,
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    &wire::cat(&[b"field '", &f, b"': an empty filter value"]),
-                );
-            }
-            if f == b"ref" {
-                checked.push((f, v.clone()));
-                continue;
-            }
-            match filter_check(&l, &f, v) {
-                FilterCheck::Ok => checked.push((f, v.clone())),
-                FilterCheck::Undeclared => {
-                    return wire::fail(
-                        &lbl,
-                        1,
-                        b"ERR_INVALID_ARGUMENT",
-                        &wire::cat(&[
-                            b"field '",
-                            &wire::escape(&f),
-                            b"' is not declared in container '",
-                            &pc,
-                            b"'",
-                        ]),
-                    )
-                }
-                FilterCheck::Block => return wire::fail(
-                    &lbl,
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    &wire::cat(&[
-                        b"field '",
-                        &wire::escape(&f),
-                        b"' is a block field: a filter takes line fields (search finds block text)",
-                    ]),
-                ),
-                FilterCheck::Set(set) => {
-                    return wire::fail(
-                        &lbl,
-                        1,
-                        b"ERR_INVALID_ARGUMENT",
-                        &wire::cat(&[
-                            b"field '",
-                            &wire::escape(&f),
-                            b"': '",
-                            &wire::escape(v),
-                            b"' is not one of ",
-                            &set,
-                        ]),
-                    )
-                }
-            }
-        }
-        let keys = match wire::keys(&store, &wire::cat(&[&pc, b"/"]), &lbl) {
-            Ok(v) => v,
-            Err(rc) => return rc,
+        let declaration = match l.state {
+            State::Absent => None,
+            State::Live | State::Dropped => Some(l.record.emit(&[])),
         };
-        let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
-        let values = match store.get_many(&refs) {
-            Ok(v) => v,
-            Err(f) => return wire::frame(&lbl, &f),
+        let job = Job::StoreList(StoreList {
+            caller: Caller::default(),
+            container: pc.clone(),
+            declaration,
+            filters: filters.clone(),
+        });
+        let (keys, values) = match run_list(inputs, &job) {
+            Ok(CoreAnswer::StoreListed { keys, values, .. }) => (keys, values),
+            Ok(_) => return 2,
+            Err(rc) => return rc,
         };
         let mut shown = 0usize;
         let mut body = Vec::new();
@@ -456,7 +416,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 Err(rc) => return rc,
             };
             let parsed = records::parse(&eff).unwrap_or_default();
-            if !parsed.matches(&checked) {
+            if !parsed.matches(&filters) {
                 continue;
             }
             let id = k
@@ -499,14 +459,16 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"list containers takes no field filter",
         );
     }
-    let keys = match wire::keys(&store, b"containers/", &lbl) {
-        Ok(v) => v,
+    let job = Job::StoreList(StoreList {
+        caller: Caller::default(),
+        container: pc.clone(),
+        declaration: None,
+        filters: Vec::new(),
+    });
+    let (keys, values) = match run_list(inputs, &job) {
+        Ok(CoreAnswer::StoreContainers { keys, values }) => (keys, values),
+        Ok(_) => return 2,
         Err(rc) => return rc,
-    };
-    let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
-    let values = match store.get_many(&refs) {
-        Ok(v) => v,
-        Err(f) => return wire::frame(&lbl, &f),
     };
     let mut shown = 0usize;
     let mut body = Vec::new();
@@ -556,44 +518,17 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     0
 }
 
-enum FilterCheck {
-    Ok,
-    Undeclared,
-    Block,
-    Set(Vec<u8>),
-}
-
-fn filter_check(l: &Loaded, f: &[u8], v: &[u8]) -> FilterCheck {
-    let Some(line) = l
-        .field_lines
-        .iter()
-        .find(|line| line.split(|&c| c == b':').next() == Some(f))
-    else {
-        return FilterCheck::Undeclared;
-    };
-    let rest = match line.iter().position(|&c| c == b':') {
-        Some(p) => &line[p + 1..],
-        None => &[],
-    };
-    let words: Vec<&[u8]> = rest
-        .split(|&c| c == b' ')
-        .filter(|w| !w.is_empty())
-        .collect();
-    if words.get(1).is_some_and(|w| *w == b"block") {
-        return FilterCheck::Block;
-    }
-    let text = String::from_utf8_lossy(rest).into_owned();
-    if let Some(p) = text.find(" one-of ") {
-        let s = &text[p + 8..];
-        let set = match s.find(" default ") {
-            Some(q) => &s[..q],
-            None => s,
-        };
-        if !set.split('|').any(|x| x.as_bytes() == v) {
-            return FilterCheck::Set(set.as_bytes().to_vec());
+/// One store list job through the core and the loop: the answer it carries, or the refusal's exit
+/// code after the one renderer's line.
+fn run_list(inputs: &crate::inputs::Inputs, job: &Job) -> Result<CoreAnswer, i32> {
+    match wire::job(inputs, job) {
+        wire::Ran::Answered { answer, .. } => Ok(*answer),
+        wire::Ran::Refused(r) => Err(crate::unit_verbs::wire::refused(&r)),
+        wire::Ran::Failed { rc, err } => {
+            let _ = std::io::stderr().write_all(&err);
+            Err(rc)
         }
     }
-    FilterCheck::Ok
 }
 
 fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {

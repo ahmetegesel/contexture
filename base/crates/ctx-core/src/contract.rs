@@ -230,6 +230,9 @@ pub enum Lacked {
     Group { keys: Vec<Key> },
     /// List this prefix: the keys the namespace holds under it, in the store's key order.
     Prefix { prefix: Key },
+    /// List this prefix whole: the same one listing, its answer refused when the flattener cannot
+    /// read it completely, as the store verbs' key reads were.
+    PrefixChecked { prefix: Key },
     /// Scan the namespace whole: every key it holds with its value.
     Scan,
     /// Search the namespace: the mode the driver registers, the limit the app canonicalized, and
@@ -243,6 +246,9 @@ pub enum Lacked {
     Capability { name: Bytes },
     /// The driver's search mode registry, one name and its description per mode.
     Modes,
+    /// The store's own search mode registry: the same `modes` call, read through the store
+    /// client's resolver, its failure carried as values rather than read as an empty registry.
+    StoreModes,
     /// The text of a workspace file outside the store, by its workspace-relative path, absent
     /// when the folder holds none.
     File { path: Bytes },
@@ -412,6 +418,15 @@ pub enum ListAnswer {
     Failed(ReadFailed),
 }
 
+/// What a search call answered: the flattened `results.<n>.<field>` lines the driver's answer
+/// holds, a well formed driver answer the flattener could not read, or the call's own failure.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SearchAnswer {
+    Lines(Bytes),
+    Malformed,
+    Failed(ReadFailed),
+}
+
 /// One fetched round's answer to one ask, one variant for each lack.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
@@ -419,19 +434,23 @@ pub enum Ask {
     Group { keys: Vec<Key>, answer: GroupAnswer },
     /// The prefix's keys, or its listing's failure.
     Prefix { prefix: Key, answer: ListAnswer },
+    /// The prefix's whole listing: the same one call, its answer refused when incomplete.
+    PrefixChecked { prefix: Key, answer: ListAnswer },
     /// The namespace's keys and values, in the store's key order.
     Scan { items: Vec<(Bytes, Bytes)> },
-    /// The search's raw answer, the driver's own bytes.
+    /// The search's answer: the flattened lines, a malformed answer, or the call's failure.
     Search {
         mode: Bytes,
         limit: Option<Bytes>,
         query: Bytes,
-        answer: Bytes,
+        answer: SearchAnswer,
     },
     /// The capability probe's answer: declared, or not.
     Capability { name: Bytes, declared: bool },
     /// The search mode registry, one name and its description per line.
     Modes { registry: Bytes },
+    /// The store's own mode registry: its answer, or the call's failure as values.
+    StoreModes { answer: Result<Bytes, ReadFailed> },
     /// The workspace file's text, or `None` when the folder holds none.
     File { path: Bytes, text: Option<Bytes> },
     /// Standard input's bytes.
@@ -570,6 +589,21 @@ impl Data {
     pub fn prefix(&self, prefix: &Key) -> Option<&ListAnswer> {
         for ask in &self.asks {
             if let Ask::Prefix {
+                prefix: asked,
+                answer,
+            } = ask
+            {
+                if asked == prefix {
+                    return Some(answer);
+                }
+            }
+        }
+        None
+    }
+    /// The answer to exactly this checked prefix, when it was asked.
+    pub fn prefix_checked(&self, prefix: &Key) -> Option<&ListAnswer> {
+        for ask in &self.asks {
+            if let Ask::PrefixChecked {
                 prefix: asked,
                 answer,
             } = ask
@@ -748,6 +782,28 @@ impl Data {
         }
         None
     }
+    /// The store's own mode registry's answer, when it was asked: the later ask's answer when a
+    /// decision read it again.
+    pub fn store_modes(&self) -> Option<&Result<Bytes, ReadFailed>> {
+        let mut found = None;
+        for ask in &self.asks {
+            if let Ask::StoreModes { answer } = ask {
+                found = Some(answer);
+            }
+        }
+        found
+    }
+    /// The search's answer, when it was asked: the later ask's answer when a decision read it
+    /// again.
+    pub fn search(&self) -> Option<&SearchAnswer> {
+        let mut found = None;
+        for ask in &self.asks {
+            if let Ask::Search { answer, .. } = ask {
+                found = Some(answer);
+            }
+        }
+        found
+    }
 }
 
 /// The record's functions, by the name its data protocol prints.
@@ -796,6 +852,9 @@ pub enum Function {
     Diagnose,
     Transfer,
     StoreCheck,
+    StoreGet,
+    StoreList,
+    StoreSearch,
     UnitSweep,
 }
 
@@ -845,6 +904,9 @@ impl Function {
             Function::Diagnose => b"diagnose",
             Function::Transfer => b"unit.transfer",
             Function::StoreCheck => b"store.check",
+            Function::StoreGet => b"store.get",
+            Function::StoreList => b"store.list",
+            Function::StoreSearch => b"store.search",
             Function::UnitSweep => b"unit.sweep",
         }
     }
@@ -884,6 +946,11 @@ pub enum ReadCall {
     Health,
     Leftovers,
     Sweep,
+    /// The store read verbs' own calls, framed by their first line with no family fallback:
+    /// `store.get`, `store.list`, and `store.search`.
+    StoreGet,
+    StoreList,
+    StoreSearch,
 }
 
 /// The field a one-line or carriage-return check names. The renderer holds the words, so the core
@@ -1158,6 +1225,37 @@ pub enum RefusalKind {
         code: i32,
         line: Bytes,
     },
+    /// `container '<container>' is not declared`.
+    StoreContainerAbsent { container: Bytes },
+    /// `container '<container>' is dropped`.
+    StoreContainerDropped { container: Bytes },
+    /// `record '<container>/<id>' not found`.
+    StoreRecordMissing { container: Bytes, id: Bytes },
+    /// `record '<container>/<id>' is retired (a deleted id is never handed out again)`.
+    StoreRecordRetired { container: Bytes, id: Bytes },
+    /// `malformed id '<id>' (letters, digits, underscore, and dash, starting with a letter or
+    /// digit)`.
+    StoreMalformedId { id: Bytes },
+    /// `field '<field>': an empty filter value`.
+    StoreFilterEmpty { field: Bytes },
+    /// `field '<field>' is not declared in container '<container>'`.
+    StoreFilterUndeclared { field: Bytes, container: Bytes },
+    /// `field '<field>' is a block field: a filter takes line fields (search finds block text)`.
+    StoreFilterBlock { field: Bytes },
+    /// `field '<field>': '<value>' is not one of <set>`.
+    StoreFilterSet {
+        field: Bytes,
+        value: Bytes,
+        set: Bytes,
+    },
+    /// `mode '<mode>' cannot answer the store (it answers: <names>)`.
+    StoreModeCannot { mode: Bytes, names: Vec<Bytes> },
+    /// `container '<container>' is not a live container (live: <live>)`.
+    StoreNoLiveContainer { container: Bytes, live: Vec<Bytes> },
+    /// `type '<type>' names no live container (the store's types are its containers: <live>)`.
+    StoreNoLiveType { etype: Bytes, live: Vec<Bytes> },
+    /// `the storage layer answered a malformed search`.
+    StoreSearchMalformed,
 }
 
 /// A refusal returned instead of a plan: the function that refuses, its code, and the kind with
@@ -1669,6 +1767,15 @@ impl Anchor {
     }
 }
 
+/// One row the store search answered: the container and id read from the matched key, and the
+/// driver's snippet with its one leading space dropped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreRow {
+    pub container: Bytes,
+    pub id: Bytes,
+    pub snippet: Bytes,
+}
+
 /// The answer as data. `wire` is its record data protocol form, the only bytes the core makes;
 /// every human byte and every exit code is the app's.
 #[derive(Clone, Debug)]
@@ -1750,6 +1857,28 @@ pub enum Answer {
     /// store check: the upkeep the storage refused, after the landing framed and ended as today.
     UpkeepRefused {
         refusal: Refusal,
+    },
+    /// store get: the record the one read answered, the container's own declaration when the path
+    /// named `containers/<id>`.
+    StoreGot {
+        container: Bytes,
+        id: Bytes,
+        record: Bytes,
+    },
+    /// store list: the container's keys and their raw values in the driver's order.
+    StoreListed {
+        container: Bytes,
+        keys: Vec<Bytes>,
+        values: Vec<Option<Bytes>>,
+    },
+    /// store list containers: the declaration keys and their raw values.
+    StoreContainers {
+        keys: Vec<Bytes>,
+        values: Vec<Option<Bytes>>,
+    },
+    /// store search: every matching row, before the app's limit.
+    StoreSearched {
+        rows: Vec<StoreRow>,
     },
     /// ctx unit migrate --sweep: the segments one plan call derived, the top of the roots last
     /// when the caller asked for all.

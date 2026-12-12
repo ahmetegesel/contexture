@@ -9,6 +9,7 @@ use crate::contract::{
 use crate::entries;
 use crate::findings;
 use crate::sessions;
+use crate::store;
 use crate::store_check;
 use crate::sweep;
 use crate::tasks;
@@ -311,6 +312,38 @@ pub struct StoreCheck {
     pub sweep_args: Vec<Bytes>,
 }
 
+/// store get: the path the app parsed and the declaration it read at the edge, absent when the
+/// container has none. The job answers the container's own declaration or the one record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreGet {
+    pub caller: Caller,
+    pub container: Bytes,
+    pub id: Bytes,
+    pub declaration: Option<Bytes>,
+}
+
+/// store list: the container (or `containers`), its raw declaration, and the field filters whose
+/// shape the job checks before the listing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreList {
+    pub caller: Caller,
+    pub container: Bytes,
+    pub declaration: Option<Bytes>,
+    pub filters: Vec<(Bytes, Bytes)>,
+}
+
+/// store search: the query, the narrowing words, the mode the app canonicalized, and the fan-out
+/// gate the app read at its edge.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreSearch {
+    pub caller: Caller,
+    pub query: Bytes,
+    pub container: Bytes,
+    pub etype: Bytes,
+    pub mode: Bytes,
+    pub fanout: bool,
+}
+
 /// ctx unit migrate --sweep: the plan call that names every segment, over the named units or the
 /// whole namespace, with the declaration guard's answer handed in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -597,6 +630,9 @@ pub enum Job {
     Diagnose(Diagnose),
     Transfer(Transfer),
     StoreCheck(StoreCheck),
+    StoreGet(StoreGet),
+    StoreList(StoreList),
+    StoreSearch(StoreSearch),
     SweepPlan(SweepPlan),
     SweepCall(SweepCall),
     SweepGuard(SweepGuard),
@@ -616,6 +652,7 @@ impl Job {
                 StoreCheckForm::Leftovers => Mode::Read,
                 StoreCheckForm::Sweep => Mode::Write,
             },
+            Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => Mode::Read,
             Job::SweepPlan(_) => Mode::Read,
             Job::Bootstrap(_)
             | Job::Stamp(_)
@@ -689,6 +726,9 @@ impl Job {
             Job::Diagnose(_) => Function::Diagnose,
             Job::Transfer(_) => Function::Transfer,
             Job::StoreCheck(_) => Function::StoreCheck,
+            Job::StoreGet(_) => Function::StoreGet,
+            Job::StoreList(_) => Function::StoreList,
+            Job::StoreSearch(_) => Function::StoreSearch,
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => Function::UnitSweep,
         }
     }
@@ -767,6 +807,7 @@ impl Job {
             Job::RhythmCurrent(j) => &j.unit,
             Job::RhythmList(_) | Job::RhythmShow(_) => &[],
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
+            Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::Transfer(j) => &j.source,
         };
@@ -816,6 +857,9 @@ impl Job {
             Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
             Job::Transfer(j) => transfer::decide_transfer(j, data),
             Job::StoreCheck(j) => store_check::decide_store_check(j, data),
+            Job::StoreGet(j) => store::decide_store_get(j, data),
+            Job::StoreList(j) => store::decide_store_list(j, data),
+            Job::StoreSearch(j) => store::decide_store_search(j, data),
             Job::SweepPlan(j) => sweep::decide_sweep_plan(j, data),
             Job::SweepCall(j) => sweep::decide_sweep_call(j),
             Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
@@ -866,6 +910,9 @@ impl Job {
             Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),
             Job::Transfer(j) => transfer::answer_transfer(j, data, plan, landing),
             Job::StoreCheck(j) => store_check::answer_store_check(j, data, plan, landing),
+            Job::StoreGet(j) => store::answer_store_get(j, data, plan, landing),
+            Job::StoreList(j) => store::answer_store_list(j, data, plan, landing),
+            Job::StoreSearch(j) => store::answer_store_search(j, data, plan, landing),
             Job::SweepPlan(j) => sweep::answer_sweep_plan(j, data, plan, landing),
             Job::SweepCall(j) => sweep::answer_sweep_call(j, plan, landing),
             Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),

@@ -6,7 +6,7 @@
 #![cfg(test)]
 
 use ctx_core::contract::{Ask, GroupAnswer, Key, ListAnswer, ReadFailed};
-use ctx_loop::fetch::{answer_group, answer_prefix};
+use ctx_loop::fetch::{answer_group, answer_prefix, answer_prefix_checked};
 use ctx_loop::store::Fail;
 
 fn keys() -> Vec<Key> {
@@ -93,6 +93,22 @@ fn a_failed_listing_carries_its_exit_code_and_line_as_values() {
                 code: 2,
                 line: b"store.list: error: the read refused (ERR_STORAGE_READ)\n".to_vec(),
             }),
+        }
+    );
+}
+
+#[test]
+fn a_checked_prefix_answers_the_same_listing_under_its_own_ask() {
+    let prefix = Key::new(b"ideas/".to_vec());
+    let a = answer_prefix_checked(&prefix, |p| {
+        assert_eq!(p, b"ideas/");
+        Ok(vec![b"ideas/one".to_vec()])
+    });
+    assert_eq!(
+        a,
+        Ask::PrefixChecked {
+            prefix,
+            answer: ListAnswer::Keys(vec![b"ideas/one".to_vec()]),
         }
     );
 }
