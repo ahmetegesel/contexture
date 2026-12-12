@@ -1,21 +1,15 @@
-//! The record's operations: every function of the unit module's data script, answering from
-//! the parsed model and staging a write's changed artifacts for one all or none store batch.
+//! The record's operations: the search question the shared loop's fan-out starts this program
+//! for, answering from the parsed model over the storage layer.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use crate::model::{Art, BlockKind, State};
 use crate::store::{Fail, Store, Work};
-use crate::text::{b64, escape, q_join};
+use crate::text::q_join;
 
 /// The functions that take a unit, u_want_unit's set.
-const NEEDS_UNIT: &[&[u8]] = &[
-    b"lane.create",
-    b"lane.record",
-    b"lane.write_report",
-    b"lane.get",
-    b"search.query",
-];
+const NEEDS_UNIT: &[&[u8]] = &[b"lane.create", b"lane.record", b"search.query"];
 
 pub(crate) fn key(unit: &[u8], part: &[u8]) -> Vec<u8> {
     q_join(&[unit, b"|", part])
@@ -111,32 +105,6 @@ impl Engine {
     /// refuses naming it, as the shell's dispatch did before any read. `total` 0 is the function
     /// that takes nothing at all, its unit slot empty.
     ///
-    /// # Errors
-    ///
-    /// Returns [`Fail`] naming an argument past the function's count.
-    pub fn args_at_most(&self, total: usize) -> Result<(), Fail> {
-        if total == 0 {
-            if self.unit.is_empty() {
-                return Ok(());
-            }
-            let off = self.unit.clone();
-            return Err(self.refuse(
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &q_join(&[b"unexpected argument '", &off, b"'"]),
-            ));
-        }
-        if self.args.len() < total {
-            return Ok(());
-        }
-        let off = self.args[total - 1].clone();
-        Err(self.refuse(
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            &q_join(&[b"unexpected argument '", &off, b"'"]),
-        ))
-    }
-
     pub fn pv(&self, k: &[u8]) -> Option<Vec<u8>> {
         self.payload.get(k).cloned()
     }
@@ -188,18 +156,6 @@ impl Engine {
 
     pub fn art(&self, u: &[u8], part: &[u8]) -> &Art {
         self.arts.get(&key(u, part)).unwrap_or_else(|| empty())
-    }
-
-    pub(crate) fn not_closed(&self, u: &[u8]) -> Result<(), Fail> {
-        let st = self.state_of(u);
-        if st.status == b"CLOSED" {
-            return Err(self.refuse(
-                1,
-                b"ERR_UNIT_CLOSED",
-                &q_join(&[b"unit '", u, b"' is CLOSED; a closed unit takes no writes"]),
-            ));
-        }
-        Ok(())
     }
 
     // ---- fetch ----
@@ -391,79 +347,6 @@ impl Engine {
         Ok(())
     }
 
-    // ---- stage and commit ----
-    /// The run's stage folder, made when absent: the scratch root is fixed for the run, so the
-    /// stage path is the function's answer, never a field the caller reopens and unwraps.
-    pub(crate) fn stage_start(&mut self) -> Result<Vec<u8>, Fail> {
-        let d = self.work.scratch()?;
-        let s = q_join(&[&d, b"/stage"]);
-        if !ctx_storage::sys::mkdir_p(&s) {
-            return Err(self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot stage the write"));
-        }
-        Ok(s)
-    }
-
-    pub(crate) fn stage_doc(&mut self, rel: &[u8], doc: &[u8]) -> Result<(), Fail> {
-        let stage = self.stage_start()?;
-        let src = q_join(&[&stage, b"/doc"]);
-        std::fs::write(ctx_storage::sys::path_of(&src), doc).map_err(|_| {
-            self.refuse(2, b"ERR_STORAGE_WRITE", b"cannot write the staged document")
-        })?;
-        self.staged
-            .push((b"doc".to_vec(), rel.to_vec(), Vec::new()));
-        Ok(())
-    }
-
-    pub(crate) fn commit(&mut self) -> Result<(), Fail> {
-        if self.staged.is_empty() {
-            return Ok(());
-        }
-        let stage = self.stage_start()?;
-        let mut batch = Vec::new();
-        for (name, rel, u) in &self.staged {
-            let src = q_join(&[&stage, b"/", name]);
-            let bytes = std::fs::read(ctx_storage::sys::path_of(&src)).map_err(|_| {
-                self.refuse(
-                    2,
-                    b"ERR_STORAGE_WRITE",
-                    &q_join(&[b"the staged write of ", rel, b" is missing"]),
-                )
-            })?;
-            let unit = if u.is_empty() { &self.unit } else { u };
-            let rel_no_md = rel.strip_suffix(b".md").unwrap_or(rel);
-            let k = q_join(&[unit, b"/", rel_no_md]);
-            batch.extend_from_slice(b"action=put\n");
-            batch.extend_from_slice(&q_join(&[b"key=", &escape(&k), b"\n"]));
-            batch.extend_from_slice(&q_join(&[b"value_b64=", &b64(&bytes), b"\n"]));
-        }
-        if let Err(f) = self.store.batch(&batch) {
-            return Err(self.store_fail(
-                f,
-                b"store.batch",
-                b"the storage layer batch failed (ERR_STORAGE_WRITE)",
-            ));
-        }
-        self.staged.clear();
-        Ok(())
-    }
-
-    pub(crate) fn lock_unit(&mut self, u: &[u8]) -> Result<(), Fail> {
-        match self.work.lock(u) {
-            Ok(()) => Ok(()),
-            Err(f) => {
-                let msg = f
-                    .stderr
-                    .strip_prefix(b"unit: error: ")
-                    .unwrap_or(&f.stderr)
-                    .to_vec();
-                Err(Fail {
-                    rc: f.rc,
-                    stderr: q_join(&[self.label(), b": error: ", &msg]),
-                })
-            }
-        }
-    }
-
     /// Answer one record function: its argument checks, then the operation and its commit.
     ///
     /// # Errors
@@ -472,31 +355,11 @@ impl Engine {
     /// function refuses; the stderr bytes are the caller's contract.
     pub fn dispatch(&mut self) -> Result<Vec<u8>, Fail> {
         let f = self.fn_name.clone();
-        let at_most = match f.as_slice() {
-            b"lane.write_report" => Some(2),
-            b"lane.get" => Some(3),
-            _ => None,
-        };
-        if let Some(n) = at_most {
-            self.args_at_most(n)?;
-        }
-        // u_want_unit, then the function's own required argument, as the shell's dispatch read
-        // them before any storage call
+        // u_want_unit, as the shell's dispatch read it before any storage call
         if NEEDS_UNIT.contains(&f.as_slice()) && self.unit.is_empty() {
             return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", b"missing the unit"));
         }
-        let required: Option<&'static [u8]> = match f.as_slice() {
-            b"lane.write_report" | b"lane.get" => Some(b"missing the lane"),
-            _ => None,
-        };
-        if let Some(msg) = required {
-            if self.args.first().is_none_or(|a| a.is_empty()) {
-                return Err(self.refuse(1, b"ERR_INVALID_ARGUMENT", msg));
-            }
-        }
         match f.as_slice() {
-            b"lane.write_report" => self.f_lane_write_report(),
-            b"lane.get" => self.f_lane_get(),
             b"search.query" => crate::search::run(self),
             _ => Err(self.refuse(
                 2,

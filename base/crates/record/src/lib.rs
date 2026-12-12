@@ -10,7 +10,6 @@ mod door;
 pub mod engine;
 pub mod entries_door;
 pub mod findings_door;
-pub mod lanes;
 pub mod lanes_door;
 pub mod refusal;
 pub mod search;
@@ -215,6 +214,13 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if cmd == b"lane.get" {
         // the lane read answers from the same core and loop as the command line
         return finish(lanes_door::get_call(store, &unit, &cargs));
+    }
+    if cmd == b"lane.write_report" {
+        // the report's write answers from the same core and loop; its document rides whole, as
+        // the data program always handed it over
+        return finish(lanes_door::write_report_call(
+            store, &unit, &cargs, &docbytes,
+        ));
     }
     if cmd == b"unit.transfer" {
         // the move answers from the same core and loop as the command line, its two units' turn

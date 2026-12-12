@@ -1,15 +1,13 @@
 //! ctx lane show: a lane's recipe, journal, or report as stored, the journal as its preamble
-//! and every item's span.
+//! and every item's span, answered by the pure core and the shared loop.
 
-use std::collections::HashMap;
-
-use crate::views::Inputs;
+use ctx_core::job::{Caller, Job, LaneGet};
 use ctx_storage::flags;
 
 use crate::unit_verbs::wire::{self, cat, line};
+use crate::views::Inputs;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
-    let root = &inputs.root[..];
     let lbl = b"lane show".to_vec();
     if args.len() < 2 {
         line(b"usage: ctx lane show <unit> <lane-slug> [recipe|journal|report] [--json]");
@@ -47,33 +45,42 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             _ => return wire::unknown(&lbl, a),
         }
     }
-    let a = wire::call(
-        root,
-        b"lane.get",
-        &unit,
-        &[lane.clone(), artifact.to_vec()],
-        HashMap::new(),
-    );
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    if json {
-        wire::out(&a.out);
-    } else {
-        let view: &[u8] = if artifact == b"journal" {
-            b"lane_journal"
-        } else {
-            b"lane_doc"
-        };
-        let inp = Inputs {
-            view: view.to_vec(),
-            ..Inputs::default()
-        };
-        match wire::view(&a.out, &inp) {
-            Ok(r) => wire::out(&r.out),
-            Err(rc) => return rc,
+    let job = Job::LaneGet(LaneGet {
+        caller: Caller::default(),
+        unit: unit.clone(),
+        lane: lane.clone(),
+        art: artifact.to_vec(),
+    });
+    match wire::job(inputs, &job) {
+        wire::Ran::Answered { answer, notice } => {
+            let wire = answer.wire();
+            if json {
+                wire::out(&wire);
+                if !wire.ends_with(b"\n") {
+                    wire::out(b"\n");
+                }
+            } else {
+                let view: &[u8] = if artifact == b"journal" {
+                    b"lane_journal"
+                } else {
+                    b"lane_doc"
+                };
+                let inp = Inputs {
+                    view: view.to_vec(),
+                    ..Inputs::default()
+                };
+                match wire::view(&wire, &inp) {
+                    Ok(r) => wire::out(&r.out),
+                    Err(rc) => return rc,
+                }
+            }
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), &wire::warning(notice));
+            0
+        }
+        wire::Ran::Refused(r) => wire::refused(&r),
+        wire::Ran::Failed { rc, err } => {
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+            rc
         }
     }
-    let _ = std::io::Write::write_all(&mut std::io::stderr(), &a.err);
-    0
 }

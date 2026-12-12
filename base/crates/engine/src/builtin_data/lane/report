@@ -3,9 +3,8 @@
 # usage: ctx lane report <unit> <lane-slug> [--body="..." | stdin] [--json]
 # help: reads or writes the subagent lane report (lane.get report, lane.write_report)
 # help: options:
-# help:   --body="..."         report content to write
+# help:   --body="..."         report content to write; given at all, it writes even when empty
 # help:   --json               output JSON format
-# help: stdin fallback: pipe report markdown on stdin to write (any size; the body reaches the driver on stdin, normalized to end with one newline)
+# stdin fallback: pipe report markdown on stdin to write (any size; the body reaches the driver on stdin, normalized to end with one newline; a body of only newlines writes a zero-byte report)
 # help: a write prints one line with the stored size; a write into a CLOSED unit refuses rc 1; a body holding a NUL byte or bytes that are not valid UTF-8 refuses rc 1 (ERR_INVALID_ARGUMENT) before any write
-# help: scripted reads: ctx lane show <unit> <lane-slug> report never reads stdin; with no --body, report reads stdin whenever stdin is not a terminal, so under an open pipe it waits for the writer to close
-
+# help: scripted reads: ctx lane show <unit> <lane-slug> report never reads stdin; with no --body, report reads stdin whenever stdin is not a terminal, so under an open pipe it waits for the writer to close, and a stdin of no bytes at all reads the report back

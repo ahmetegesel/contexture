@@ -293,6 +293,15 @@ pub fn call(
         )
         .map(|a| a.out);
     }
+    if fn_name == "lane.write_report" {
+        return ctx_record::lanes_door::write_report_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            doc,
+        )
+        .map(|a| a.out);
+    }
     if fn_name == "unit.transfer" {
         return ctx_record::transfer_door::transfer_call(
             Store::open(&bytes(root), b"unit"),

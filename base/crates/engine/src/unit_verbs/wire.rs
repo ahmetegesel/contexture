@@ -1,18 +1,15 @@
-//! The wire the unit module's verbs share: the record engine answered in process for the unit
-//! namespace, its stderr held until the answer is out (the shell's relay), the record's text
-//! views rendered over the flattened answer, and the refusal lines the verbs print. The moved
-//! verbs run a job through the pure core and the shared loop instead; this module holds the one
-//! place that turns the loop's outcome into the app's facts, and the one renderer's line for a
-//! refusal.
+//! The wire the unit module's verbs share: one job run through the pure core and the shared loop,
+//! its stderr held until the answer is out (the shell's relay), the record's text views rendered
+//! over the answer, and the refusal lines the verbs print. This module holds the one place that
+//! turns the loop's outcome into the app's facts, and the one renderer's line for a refusal.
 
-use std::collections::HashMap;
 use std::io::Write;
 
 use ctx_core::contract::{Answer as CoreAnswer, Notice, Refusal};
 use ctx_core::job::Job;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
-use ctx_record::store::{Fail, Store, Work};
+use ctx_record::store::{Fail, Store};
 
 use crate::views::{self, Inputs};
 
@@ -23,76 +20,6 @@ pub struct Answer {
     pub err: Vec<u8>,
 }
 
-/// The record engine's one function answered in process.
-pub fn call(
-    root: &[u8],
-    func: &[u8],
-    unit: &[u8],
-    args: &[Vec<u8>],
-    payload: HashMap<Vec<u8>, Vec<u8>>,
-) -> Answer {
-    answer(root, func, unit, args, payload, Vec::new())
-}
-
-/// The record engine's one function taking a raw document on stdin.
-pub fn call_doc(root: &[u8], func: &[u8], unit: &[u8], args: &[Vec<u8>], doc: Vec<u8>) -> Answer {
-    answer(root, func, unit, args, HashMap::new(), doc)
-}
-
-fn answer(
-    root: &[u8],
-    func: &[u8],
-    unit: &[u8],
-    args: &[Vec<u8>],
-    payload: HashMap<Vec<u8>, Vec<u8>>,
-    doc: Vec<u8>,
-) -> Answer {
-    let store = Store::open(root, b"unit");
-    let work = Work::new(root);
-    let doc_size = doc.len();
-    let mut e = ctx_record::engine::Engine {
-        fn_name: func.to_vec(),
-        unit: unit.to_vec(),
-        args: args.to_vec(),
-        payload,
-        store,
-        work,
-        arts: HashMap::new(),
-        units: Vec::new(),
-        lanes: Vec::new(),
-        staged: Vec::new(),
-        notice: Vec::new(),
-        doc_size,
-        capture: false,
-        captured: Vec::new(),
-        doc,
-    };
-    let mut out = match e.dispatch() {
-        Ok(v) => v,
-        Err(f) => {
-            return Answer {
-                rc: f.rc,
-                out: Vec::new(),
-                err: f.stderr,
-            }
-        }
-    };
-    if !out.ends_with(b"\n") {
-        out.push(b'\n');
-    }
-    let mut err = Vec::new();
-    if e.store
-        .notice
-        .borrow()
-        .windows(DEPRECATED.len())
-        .any(|w| w == DEPRECATED)
-    {
-        err.extend_from_slice(DEPRECATED_WARNING);
-    }
-    Answer { rc: 0, out, err }
-}
-
-const DEPRECATED: &[u8] = b"was read from its deprecated fallback root";
 pub(crate) const DEPRECATED_WARNING: &[u8] = b"WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n";
 
 /// What one job through the shared loop left, before the app's text: the core's answer and the

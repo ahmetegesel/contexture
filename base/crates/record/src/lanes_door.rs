@@ -1,13 +1,16 @@
-//! The lane functions' door: create, record, and the get verb's lane artifact answered from the
-//! same pure core and shared loop as the command line. The door keeps today's argument reading and
-//! the answer bytes, and tells no hook because the data program never did; the loop's door policy
-//! lands a caller-supplied address unchecked, so lane create stores its recipe byte for byte and
-//! lane record's raw refs list is shape-checked but never asked of an owner.
+//! The lane functions' door: create, record, write_report, and the get verb's lane artifact
+//! answered from the same pure core and shared loop as the command line. The door keeps today's
+//! argument reading and the answer bytes, and tells no hook because the data program never did;
+//! the loop's door policy lands a caller-supplied address unchecked, so lane create stores its
+//! recipe byte for byte and lane record's raw refs list is shape-checked but never asked of an
+//! owner.
 
 use std::collections::HashMap;
 
 use ctx_core::contract::{ident_valid, Function, RefusalKind, ERR_INVALID_ARGUMENT};
-use ctx_core::job::{Caller, Job, LaneCreate, LaneGet, LaneRecord, LaneSource, Listed, Refs};
+use ctx_core::job::{
+    Caller, Job, LaneCreate, LaneGet, LaneRecord, LaneSource, LaneWriteReport, Listed, Refs,
+};
 use ctx_loop::run::Loop;
 use ctx_loop::store::{Fail, Store};
 
@@ -159,6 +162,61 @@ fn door_refs(payload: &HashMap<Vec<u8>, Vec<u8>>) -> Option<Refs> {
         }
     }
     Some(Refs::Listed(Listed { count, items }))
+}
+
+/// lane.write_report's answer, or the refusal today's record engine printed.
+///
+/// # Errors
+///
+/// Returns [`Fail`] as [`create_call`]; its one extra argument is refused before the unit, as
+/// today's dispatch read it.
+pub fn write_report_call(
+    store: Store,
+    unit: &[u8],
+    args: &[Vec<u8>],
+    doc: &[u8],
+) -> Result<Answered, Fail> {
+    // today's dispatch: the unit and one argument at most, the second refused first
+    if let Some(extra) = args.get(1) {
+        return Err(door::refuse(
+            Function::LaneWriteReport,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::UnexpectedArgument {
+                argument: extra.clone(),
+            },
+        ));
+    }
+    if unit.is_empty() {
+        return Err(door::refuse(
+            Function::LaneWriteReport,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingUnit,
+        ));
+    }
+    let lane = args.first().cloned().unwrap_or_default();
+    if lane.is_empty() {
+        return Err(door::refuse(
+            Function::LaneWriteReport,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MissingLane,
+        ));
+    }
+    if !ident_valid(&lane) {
+        return Err(door::refuse(
+            Function::LaneWriteReport,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::MalformedLane { lane },
+        ));
+    }
+    let job = Job::LaneWriteReport(LaneWriteReport {
+        caller: Caller::default(),
+        unit: unit.to_vec(),
+        lane,
+        body: doc.to_vec(),
+    });
+    door::arm();
+    let outcome = Loop::door(store, std::process::id()).run(&job);
+    door::result(outcome, b"lane.write_report")
 }
 
 /// lane.get's answer, or the refusal today's record engine printed.

@@ -27,13 +27,13 @@ hooks: the contract's types, `model` and `text` (the item shapes, the canonical 
 payload escape), the stored text the core composes in `entry_text`, and the moved families'
 decide and answer functions (the task verbs, the journal's record and reads, the finding
 verbs, the unit's bootstrap, stamp, objective, refs, close, reopen, load, board, audit,
-refresh, list, get, search, refs-to, diagnose, the lane's create and record, `unit.transfer`,
-`store check`'s leftovers probe and sweep, and `ctx unit migrate --sweep`'s plan and segment
-calls). The record crate
+refresh, list, get, search, refs-to, diagnose, the lane's create, record, report, and show,
+`unit.transfer`, `store check`'s leftovers probe and sweep, and `ctx unit migrate --sweep`'s plan
+and segment calls). The record crate
 keeps the data program's doors (`door`, `tasks_door`, `entries_door`, `findings_door`,
-`transfer_door`, `sessions_door`, `lanes_door`), the lane report and show operations, the exact
+`transfer_door`, `sessions_door`, `lanes_door`), the exact
 search, the store doorway and the unit lock, the renderer of refusals, and the engine the
-remaining families answer from. The verbs' argument wire, their refusals, and their answer lines are the
+search question alone answers from. The verbs' argument wire, their refusals, and their answer lines are the
 engine crate's `unit_verbs`, one module per verb, with `wire`, `write_wire`, and `refs_wire`
 for what they share; the text views live in the engine crate's `views`.
 
@@ -58,8 +58,8 @@ scripts/data      the record operations over the storage layer, unit.transfer in
 
 The behavior sections below were written over the shell implementations, and they name its
 functions. The rule each states is the record crate's and the engine's for the verbs that
-answer in process: the engine's fetch, stage, commit, and lock; the deprecated root notice
-`wire::call` reports; the leftovers nudge `list` runs; the ref check `refs_wire`; and the
+answer in process: the loop's fetch, turn, and landing; the deprecated root notice the loop's
+answer carries; the leftovers nudge `list` runs; the ref check `refs_wire`; and the
 exact search `search`. The three shell-era migrations (the root move, the pointer rewrite,
 and the residual scan) are not ported: `ctx unit migrate` serves `--sweep` alone and
 refuses every other form naming v0.85.0.
@@ -80,7 +80,7 @@ The data program answers the record operations: session (`create`, `list`, `acti
 `get`), entry (`record`, `get`, `list`, `closure`), finding (`add`, `update`,
 `supersede`, `drop`, `get`, `list`), transfer (`unit.transfer`), and lane (`create`, `record`,
 `write_report`, `get`), plus `search.query`. The record's families route through the pure
-core and the shared loop, only the lane report and show operations and `search.query` still
+core and the shared loop, `search.query` the one function still
 answered by the record engine; a door lands a caller-supplied address unchecked and tells no
 hook, as it answered before the loop; a lane create's raw recipe is stored byte for byte and its
 REFS block items are shape-checked, never asked of an owner. `capability` and `storage.health` stay the driver's, and so do the
@@ -119,13 +119,12 @@ the one key reads took (a unit's state first, so a unit the storage layer does n
 before any part is read), so a refusal is the very line the one key reads printed, and a
 key absent from the batch reads absent exactly as its one key read did.
 
-A write fetches under the unit lock (`.contexture/tmp/locks/unit/<unit>.lock`), stages the
-changed artifacts with the record engine, and lands them through one `store.batch`, all or
-none; the lane writes fetch through the core and the shared loop, the loop taking the turn
-before the prefix listing. The staged values are read back whole by the record engine's own encoder before the
-batch is built; a staged write it cannot read refuses rc 2 `ERR_STORAGE_WRITE` naming the
-artifact (`the staged write of <artifact> is missing`) before the batch, nothing written; the
-module keeps no encoder of its own. The multi-key writes are the batch's: `session.create`
+A write takes the unit's turn through the shared loop (the lock under
+`.contexture/tmp/locks/unit/<unit>.lock`), which fetches before the prefix listing and lands
+the plan's writes through one `store.batch`, all or none; the batch's values are the plan's own
+bytes, the plan built in the core. A write whose batch the storage layer refuses changes
+nothing; a failed storage call is the core's refusal carrying that call's code and line, never
+an absent key. The multi-key writes are the batch's: `session.create`
 the four fresh artifacts, `task.start` the backlog alone (the state no longer holds a
 next action), `task.complete` and
 `task.drop` the backlog and the journal, `session.stamp` and `session.objective` the state

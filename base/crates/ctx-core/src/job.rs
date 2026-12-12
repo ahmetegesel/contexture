@@ -222,6 +222,16 @@ pub struct LaneRecord {
     pub epoch: Option<Bytes>,
 }
 
+/// lane.write_report: the report's body, already normalized and validated by the caller, stored
+/// whole as the lane's one report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaneWriteReport {
+    pub caller: Caller,
+    pub unit: Bytes,
+    pub lane: Bytes,
+    pub body: Bytes,
+}
+
 /// ctx unit search: the query and the scope the app parsed, the effective mode and limit, and
 /// whether the fan-out gate was set.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -560,6 +570,7 @@ pub enum Job {
     LaneCreate(LaneCreate),
     LaneRecord(LaneRecord),
     LaneGet(LaneGet),
+    LaneWriteReport(LaneWriteReport),
     Search(Search),
     RefsTo(RefsTo),
     Diagnose(Diagnose),
@@ -603,6 +614,7 @@ impl Job {
             | Job::Drop(_)
             | Job::LaneCreate(_)
             | Job::LaneRecord(_)
+            | Job::LaneWriteReport(_)
             | Job::Transfer(_)
             | Job::SweepCall(_)
             | Job::SweepGuard(_) => Mode::Write,
@@ -644,6 +656,7 @@ impl Job {
             Job::LaneCreate(_) => Function::LaneCreate,
             Job::LaneRecord(_) => Function::LaneRecord,
             Job::LaneGet(_) => Function::LaneGet,
+            Job::LaneWriteReport(_) => Function::LaneWriteReport,
             Job::Search(_) => Function::Search,
             Job::RefsTo(_) => Function::SessionRefsTo,
             Job::Diagnose(_) => Function::Diagnose,
@@ -723,6 +736,7 @@ impl Job {
             Job::LaneCreate(j) => &j.unit,
             Job::LaneRecord(j) => &j.unit,
             Job::LaneGet(j) => &j.unit,
+            Job::LaneWriteReport(j) => &j.unit,
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::Transfer(j) => &j.source,
@@ -764,6 +778,7 @@ impl Job {
             Job::LaneCreate(j) => crate::lanes::decide_lane_create(j, data),
             Job::LaneRecord(j) => crate::lanes::decide_lane_record(j, data),
             Job::LaneGet(j) => crate::lanes::decide_lane_get(j, data),
+            Job::LaneWriteReport(j) => crate::lanes::decide_lane_write_report(j, data),
             Job::Search(j) => crate::search::decide_search(j, data),
             Job::RefsTo(j) => crate::refs_to::decide_refs_to(j, data),
             Job::Diagnose(j) => crate::diagnose::decide_diagnose(j, data),
@@ -810,6 +825,7 @@ impl Job {
             Job::LaneCreate(j) => crate::lanes::answer_lane_create(j, plan, landing),
             Job::LaneRecord(j) => crate::lanes::answer_lane_record(j, data, plan, landing),
             Job::LaneGet(j) => crate::lanes::answer_lane_get(j, data, plan, landing),
+            Job::LaneWriteReport(j) => crate::lanes::answer_lane_write_report(j, plan, landing),
             Job::Search(j) => crate::search::answer_search(j, data, plan, landing),
             Job::RefsTo(j) => crate::refs_to::answer_refs_to(j, data, plan, landing),
             Job::Diagnose(j) => crate::diagnose::answer_diagnose(j, data, plan, landing),

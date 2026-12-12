@@ -8,11 +8,14 @@
 use ctx_core::contract::{
     AddressOutcome, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, ListAnswer,
     Plan, Ref, Refusal, RefusalKind, Unit, Write, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
-    ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_UNIT_CLOSED,
+    ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_READ, ERR_UNIT_CLOSED,
 };
-use ctx_core::job::{Caller, LaneBrief, LaneCreate, LaneRecord, LaneSource, Listed, Refs};
+use ctx_core::job::{
+    Caller, Job, LaneBrief, LaneCreate, LaneRecord, LaneSource, LaneWriteReport, Listed, Refs,
+};
 use ctx_core::lanes::{
-    answer_lane_create, answer_lane_record, decide_lane_create, decide_lane_record,
+    answer_lane_create, answer_lane_record, answer_lane_write_report, decide_lane_create,
+    decide_lane_record, decide_lane_write_report,
 };
 
 const U: &str = "u1";
@@ -353,4 +356,175 @@ fn a_doors_listed_refs_are_read_where_todays_record_read_them() {
         r.kind,
         RefusalKind::ListLacksElement { element: 2, .. }
     ));
+}
+
+fn write_report(body: &[u8]) -> LaneWriteReport {
+    LaneWriteReport {
+        caller: Caller::default(),
+        unit: U.as_bytes().to_vec(),
+        lane: b"lane-1".to_vec(),
+        body: body.to_vec(),
+    }
+}
+
+#[test]
+fn write_report_plans_the_body_whole_and_answers_its_byte_count() {
+    let job = write_report(b"# report\nVERDICT :: done\n");
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", b"# the recipe\n")]);
+    let plan = planned(decide_lane_write_report(&job, &d));
+    assert_eq!(plan.writes.len(), 1);
+    let Write::Put { key, value } = &plan.writes[0] else {
+        panic!("the report is the one put");
+    };
+    assert_eq!(key.as_bytes(), b"u1/lanes/lane-1/report");
+    assert_eq!(value, b"# report\nVERDICT :: done\n");
+    let answer = answer_lane_write_report(&job, &plan, &Landing::all()).expect("the answer");
+    assert_eq!(
+        answer.wire(),
+        br#"{"unit":"u1","lane":"lane-1","bytes":25}"#.to_vec()
+    );
+    match answer {
+        ctx_core::contract::Answer::LaneReported { bytes, .. } => assert_eq!(bytes, b"25"),
+        other => panic!("the report's answer, got {other:?}"),
+    }
+    let job = Job::LaneWriteReport(job);
+    assert_eq!(job.mode(), ctx_core::job::Mode::Write);
+    assert_eq!(job.function(), Function::LaneWriteReport);
+    assert_eq!(job.function().name(), b"lane.write_report");
+    assert_eq!(job.turn_set(), vec![unit()]);
+}
+
+#[test]
+fn write_report_writes_an_empty_body_as_zero_bytes() {
+    let job = write_report(b"");
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", b"# the recipe\n")]);
+    let plan = planned(decide_lane_write_report(&job, &d));
+    let Write::Put { value, .. } = &plan.writes[0] else {
+        panic!("the report");
+    };
+    assert!(value.is_empty());
+    let answer = answer_lane_write_report(&job, &plan, &Landing::all()).expect("the answer");
+    assert_eq!(
+        answer.wire(),
+        br#"{"unit":"u1","lane":"lane-1","bytes":0}"#.to_vec()
+    );
+}
+
+#[test]
+fn write_report_refuses_absent_and_closed_units_and_absent_lanes() {
+    let job = write_report(b"body\n");
+    let r = refused(decide_lane_write_report(&job, &fetched(&[])));
+    assert_eq!(r.function, Function::LaneWriteReport);
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert!(matches!(r.kind, RefusalKind::UnitNotFound { .. }));
+    let r = refused(decide_lane_write_report(
+        &job,
+        &fetched(&[("state", CLOSED)]),
+    ));
+    assert_eq!(r.code, ERR_UNIT_CLOSED);
+    assert!(matches!(r.kind, RefusalKind::UnitClosed { .. }));
+    let r = refused(decide_lane_write_report(
+        &job,
+        &fetched(&[("state", STATE)]),
+    ));
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert!(matches!(r.kind, RefusalKind::LaneNotFound { .. }));
+}
+
+#[test]
+fn write_report_checks_its_unit_and_lane_shapes_for_a_door() {
+    let mut job = write_report(b"body\n");
+    job.unit = Vec::new();
+    assert!(matches!(
+        refused(decide_lane_write_report(&job, &Data::new())).kind,
+        RefusalKind::MissingUnit
+    ));
+    job.unit = b"u1".to_vec();
+    job.lane = Vec::new();
+    assert!(matches!(
+        refused(decide_lane_write_report(&job, &Data::new())).kind,
+        RefusalKind::MissingLane
+    ));
+    job.lane = b"bad lane".to_vec();
+    assert!(matches!(
+        refused(decide_lane_write_report(&job, &Data::new())).kind,
+        RefusalKind::MalformedLane { .. }
+    ));
+    job.lane = b"lane-1".to_vec();
+    job.unit = b"bad unit".to_vec();
+    assert!(matches!(
+        refused(decide_lane_write_report(&job, &Data::new())).kind,
+        RefusalKind::MalformedUnit { .. }
+    ));
+}
+
+#[test]
+fn write_report_refuses_a_failed_read_as_the_storages_refusal_never_as_absent() {
+    let job = write_report(b"body\n");
+    let mut d = Data::new();
+    d.add(Ask::Prefix {
+        prefix: prefix(),
+        answer: ListAnswer::Keys(vec![rel_key("state").as_bytes().to_vec()]),
+    });
+    d.add(Ask::Group {
+        keys: vec![rel_key("state")],
+        answer: GroupAnswer::Failed(ctx_core::contract::ReadFailed {
+            code: 2,
+            line: b"store.get: the storage layer read failed\n".to_vec(),
+        }),
+    });
+    let r = refused(decide_lane_write_report(&job, &d));
+    assert_eq!(r.code, ERR_STORAGE_READ);
+    assert!(matches!(r.kind, RefusalKind::ReadFailed { .. }));
+}
+
+#[test]
+fn write_report_reads_the_state_and_every_lanes_artifacts_in_the_listings_order() {
+    let mut job = write_report(b"body\n");
+    job.lane = b"a-lane".to_vec();
+    let listing: [(&str, &[u8]); 5] = [
+        ("state", STATE),
+        ("lanes/a-lane/recipe", b"# a\n"),
+        ("lanes/b-lane/journal", b""),
+        ("lanes/b-lane/report", b"the b report\n"),
+        ("backlog", b"@task t\n  STATUS: TODO\n"),
+    ];
+    let keys: Vec<Vec<u8>> = listing
+        .iter()
+        .map(|(rel, _)| rel_key(rel).as_bytes().to_vec())
+        .collect();
+    let mut d = Data::new();
+    d.add(Ask::Prefix {
+        prefix: prefix(),
+        answer: ListAnswer::Keys(keys),
+    });
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    loop {
+        match decide_lane_write_report(&job, &d) {
+            Decision::Lacked(Lacked::Group { keys }) => {
+                seen.push(keys[0].as_bytes().to_vec());
+                let value = listing
+                    .iter()
+                    .find(|(rel, _)| rel_key(rel) == keys[0])
+                    .map(|(_, v)| v.to_vec());
+                group(&mut d, keys, vec![value]);
+            }
+            Decision::Planned(_) => break,
+            other => panic!("expected the fetched round's lacks, got {other:?}"),
+        }
+    }
+    let named: Vec<Vec<u8>> = [
+        "state",
+        "lanes/a-lane/recipe",
+        "lanes/b-lane/journal",
+        "lanes/b-lane/report",
+    ]
+    .iter()
+    .map(|rel| rel_key(rel).as_bytes().to_vec())
+    .collect();
+    assert_eq!(seen, named);
+    assert!(
+        d.group(&[rel_key("backlog")]).is_none(),
+        "the report's read skips the unit's own parts, as today's lane fetch did"
+    );
 }

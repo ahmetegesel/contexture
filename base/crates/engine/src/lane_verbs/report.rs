@@ -1,16 +1,17 @@
-//! ctx lane report: the subagent lane's report read or written whole, the body read from
-//! stdin when no --body is given.
+//! ctx lane report: the subagent lane's report written whole from `--body` or stdin, or read
+//! back when neither names a body. A body that normalizes to nothing writes a zero-byte report;
+//! only a stdin that yields no bytes at all keeps the read.
 
 use std::io::{IsTerminal, Read};
 
-use crate::views::Inputs;
+use ctx_core::contract::Answer;
+use ctx_core::job::{Caller, Job, LaneGet, LaneWriteReport};
 use ctx_storage::{flags, records};
 
 use crate::unit_verbs::wire::{self, cat, line};
-use crate::unit_verbs::write_wire;
+use crate::views::Inputs;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
-    let root = &inputs.root[..];
     let lbl = b"lane report".to_vec();
     if args.len() < 2 {
         line(b"usage: ctx lane report <unit> <lane-slug> [--body=\"...\" | stdin] [--json]");
@@ -35,6 +36,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         return 1;
     }
     let mut body: Vec<u8> = Vec::new();
+    // whether a body source named the report: a given --body (even empty) writes, and so does a
+    // stdin that yields at least one byte; only a stdin of no bytes at all leaves the read
+    let mut given = false;
     let mut json = false;
     const FLAGS: &[flags::Flag] = &[flags::word(b"json"), flags::value(b"body")];
     let mut rd = flags::Reader::new(FLAGS, &args[2..]);
@@ -48,28 +52,33 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Ok(flags::Item::Short(b"-b")) => {
                 if let Some(v) = rd.raw() {
                     body = v.to_vec();
+                    given = true;
                 }
             }
             Ok(flags::Item::Flag {
                 name: b"body",
                 value: Some(v),
                 ..
-            }) => body = v.to_vec(),
+            }) => {
+                body = v.to_vec();
+                given = true;
+            }
             Ok(flags::Item::Short(s)) => return wire::unknown(&lbl, s),
             Ok(flags::Item::Word(w)) => return wire::unknown(&lbl, w),
             Ok(flags::Item::Flag { raw, .. }) => return wire::unknown(&lbl, raw),
             Err(raw) => return wire::unknown(&lbl, raw),
         }
     }
-    if body.is_empty() && !std::io::stdin().is_terminal() {
+    if !given && !std::io::stdin().is_terminal() {
         let mut raw = Vec::new();
         if std::io::stdin().read_to_end(&mut raw).is_err() {
             line(b"lane report: error: cannot read the report on stdin");
             return 2;
         }
+        given = !raw.is_empty();
         body = raw;
     }
-    if !body.is_empty() {
+    if given {
         if body.contains(&0) {
             line(b"lane report: error: the report holds a NUL byte (ERR_INVALID_ARGUMENT)");
             return 1;
@@ -82,57 +91,86 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             body.pop();
         }
     }
-    if !body.is_empty() {
-        body.push(b'\n');
-        let a = wire::call_doc(
-            root,
-            b"lane.write_report",
-            &unit,
-            std::slice::from_ref(&lane),
+    if given {
+        if !body.is_empty() {
+            body.push(b'\n');
+        }
+        let job = Job::LaneWriteReport(LaneWriteReport {
+            caller: Caller::default(),
+            unit: unit.clone(),
+            lane: lane.clone(),
             body,
-        );
-        if a.rc != 0 {
-            return wire::through(&a);
+        });
+        match wire::job(inputs, &job) {
+            wire::Ran::Answered { answer, notice } => {
+                if json {
+                    let wire = answer.wire();
+                    wire::out(&wire);
+                    if !wire.ends_with(b"\n") {
+                        wire::out(b"\n");
+                    }
+                } else {
+                    let bytes = match &*answer {
+                        Answer::LaneReported { bytes, .. } => bytes.clone(),
+                        _ => return breach(),
+                    };
+                    wire::out(&cat(&[
+                        b"lane report written: ",
+                        &lane,
+                        b" in ",
+                        &unit,
+                        b" (",
+                        &bytes,
+                        b" bytes)\n",
+                    ]));
+                }
+                let _ = std::io::Write::write_all(&mut std::io::stderr(), &wire::warning(notice));
+                0
+            }
+            wire::Ran::Refused(r) => wire::refused(&r),
+            wire::Ran::Failed { rc, err } => {
+                let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+                rc
+            }
         }
-        if json {
-            wire::out(&a.out);
-        } else {
-            let bytes = write_wire::field(&a.out, b"bytes");
-            wire::out(&cat(&[
-                b"lane report written: ",
-                &lane,
-                b" in ",
-                &unit,
-                b" (",
-                &bytes,
-                b" bytes)\n",
-            ]));
-        }
-        let _ = std::io::Write::write_all(&mut std::io::stderr(), &a.err);
-        return 0;
-    }
-    let a = wire::call(
-        root,
-        b"lane.get",
-        &unit,
-        &[lane.clone(), b"report".to_vec()],
-        std::collections::HashMap::new(),
-    );
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    if json {
-        wire::out(&a.out);
     } else {
-        let inp = Inputs {
-            view: b"lane_doc".to_vec(),
-            ..Inputs::default()
-        };
-        match wire::view(&a.out, &inp) {
-            Ok(r) => wire::out(&r.out),
-            Err(rc) => return rc,
+        let job = Job::LaneGet(LaneGet {
+            caller: Caller::default(),
+            unit: unit.clone(),
+            lane: lane.clone(),
+            art: b"report".to_vec(),
+        });
+        match wire::job(inputs, &job) {
+            wire::Ran::Answered { answer, notice } => {
+                let wire = answer.wire();
+                if json {
+                    wire::out(&wire);
+                    if !wire.ends_with(b"\n") {
+                        wire::out(b"\n");
+                    }
+                } else {
+                    let inp = Inputs {
+                        view: b"lane_doc".to_vec(),
+                        ..Inputs::default()
+                    };
+                    match wire::view(&wire, &inp) {
+                        Ok(r) => wire::out(&r.out),
+                        Err(rc) => return rc,
+                    }
+                }
+                let _ = std::io::Write::write_all(&mut std::io::stderr(), &wire::warning(notice));
+                0
+            }
+            wire::Ran::Refused(r) => wire::refused(&r),
+            wire::Ran::Failed { rc, err } => {
+                let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+                rc
+            }
         }
     }
-    let _ = std::io::Write::write_all(&mut std::io::stderr(), &a.err);
-    0
+}
+
+fn breach() -> i32 {
+    line(b"lane.write_report: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+    2
 }

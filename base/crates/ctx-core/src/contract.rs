@@ -671,6 +671,7 @@ pub enum Function {
     LaneCreate,
     LaneRecord,
     LaneGet,
+    LaneWriteReport,
     Search,
     SessionRefsTo,
     Diagnose,
@@ -716,6 +717,7 @@ impl Function {
             Function::LaneCreate => b"lane.create",
             Function::LaneRecord => b"lane.record",
             Function::LaneGet => b"lane.get",
+            Function::LaneWriteReport => b"lane.write_report",
             Function::Search => b"search",
             Function::SessionRefsTo => b"session.refs_to",
             Function::Diagnose => b"diagnose",
@@ -1570,6 +1572,12 @@ pub enum Answer {
         unit: Unit,
         lane: Bytes,
         entry: Bytes,
+    },
+    /// lane.write_report: the unit, the lane, and the stored report's byte count as digits.
+    LaneReported {
+        unit: Unit,
+        lane: Bytes,
+        bytes: Bytes,
     },
     /// ctx unit search: the merged rows' answer, or the first fan-out child's failure as values.
     Searched {

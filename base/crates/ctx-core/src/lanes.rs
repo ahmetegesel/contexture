@@ -9,7 +9,7 @@ use crate::contract::{
     ListAnswer, Plan, ReadCall, Refusal, RefusalKind, Unit, Write, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_UNIT_CLOSED,
 };
-use crate::job::{LaneCreate, LaneGet, LaneRecord, LaneSource, Refs};
+use crate::job::{LaneCreate, LaneGet, LaneRecord, LaneSource, LaneWriteReport, Refs};
 use crate::model::{
     anchor_json, doc_json, is_date, item_text, laneentry_json, Art, BlockKind, Item, Kind, State,
 };
@@ -409,6 +409,11 @@ fn journal_key(unit: &Unit, lane: &[u8]) -> Key {
     Key::new(q_join(&[unit.as_bytes(), b"/lanes/", lane, b"/journal"]))
 }
 
+/// The report's key: `lanes/<lane>/report` under the unit.
+fn report_key(unit: &Unit, lane: &[u8]) -> Key {
+    Key::new(q_join(&[unit.as_bytes(), b"/lanes/", lane, b"/report"]))
+}
+
 /// The REFS block items of a recipe a door handed in: the first token of each indented line under a
 /// column-0 REFS head, shape-checked as today's record checked them.
 fn recipe_refs_check(function: Function, doc: &[u8]) -> Result<(), Decision> {
@@ -726,5 +731,58 @@ pub fn answer_lane_record(
         unit,
         lane: job.lane.clone(),
         entry: laneentry_json(&journal, at, &job.lane),
+    })
+}
+
+/// lane.write_report's decision: the unit's listing and open state, the lane present, and the plan
+/// of the report body whole. The body arrives already normalized and validated by the caller.
+pub fn decide_lane_write_report(job: &LaneWriteReport, data: &Data) -> Decision {
+    let function = Function::LaneWriteReport;
+    let unit = match lane_checked(&job.unit, &job.lane, function) {
+        Ok(u) => u,
+        Err(d) => return d,
+    };
+    let read = match gather_lanes(data, &unit, None, true, function) {
+        Ok(r) => r,
+        Err(d) => return d,
+    };
+    if let Err(d) = lane_unit_open(&read, &unit, function) {
+        return d;
+    }
+    if !read
+        .names
+        .iter()
+        .any(|n| n.as_slice() == job.lane.as_slice())
+    {
+        return Decision::refused(Refusal::new(
+            function,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::LaneNotFound {
+                lane: job.lane.clone(),
+                unit: unit.as_bytes().to_vec(),
+            },
+        ));
+    }
+    Decision::Planned(Plan::write(vec![Write::Put {
+        key: report_key(&unit, &job.lane),
+        value: job.body.clone(),
+    }]))
+}
+
+/// lane.write_report's answer: the unit, the lane, and the stored report's byte count as digits.
+pub fn answer_lane_write_report(
+    job: &LaneWriteReport,
+    plan: &Plan,
+    landing: &Landing,
+) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let unit = Unit::new(&job.unit).ok()?;
+    let body = plan.put(&report_key(&unit, &job.lane))?;
+    Some(Answer::LaneReported {
+        unit,
+        lane: job.lane.clone(),
+        bytes: body.len().to_string().into_bytes(),
     })
 }

@@ -517,4 +517,30 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     waiting.child.stdin?.end();
     expect((await waiting.result).stdout).toBe('held stdin report\n');
   });
+
+  it('[the-record-r16] an empty --body writes a zero-byte report instead of reading one; an empty stdin keeps the read fallback', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'body-unit', 'the lane report body cases'));
+      await must(createLane(s, 'body-unit', 'body-lane'));
+    }, 'posix', 'lane-report-a');
+    await must(lane(sb, 'report', 'body-unit', 'body-lane', '--body=first body'));
+    const wrote = await run(sb, ['lane', 'report', 'body-unit', 'body-lane', '--body=']);
+    expect([wrote.code, wrote.stdout, wrote.stderr]).toEqual([0, written('body-unit', 'body-lane', ''), '']);
+    expect((await lane(sb, 'show', 'body-unit', 'body-lane', 'report')).stdout).toBe('\n');
+    // a stdin of no bytes at all keeps today's read fallback, listed as kept for the human
+    expect((await report(sb, 'body-unit', 'body-lane', '')).stdout).toBe('\n');
+    const echo = await run(sb, ['lane', 'report', 'body-unit', 'body-lane', '--body=echo', '--json']);
+    expect(echo.stdout).toBe('{"unit":"body-unit","lane":"body-lane","bytes":5}\n');
+  });
+
+  it('[the-record-r16] a stdin body of only newlines writes a zero-byte report instead of reading one', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'body-unit', 'the lane report body cases'));
+      await must(createLane(s, 'body-unit', 'body-lane'));
+    }, 'posix', 'lane-report-b');
+    await must(lane(sb, 'report', 'body-unit', 'body-lane', '--body=first body'));
+    const wrote = await report(sb, 'body-unit', 'body-lane', '\n\n');
+    expect([wrote.code, wrote.stdout, wrote.stderr]).toEqual([0, written('body-unit', 'body-lane', ''), '']);
+    expect((await lane(sb, 'show', 'body-unit', 'body-lane', 'report')).stdout).toBe('\n');
+  });
 });
