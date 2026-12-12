@@ -8,10 +8,9 @@
 
 use std::ffi::OsString;
 use std::io::Write;
-use std::process::{Command, Stdio};
 
 use ctx_storage::datafile::Declaration;
-use ctx_storage::sys::{env_bytes, os_bytes, path_of, placed, q, searchable, status_rc};
+use ctx_storage::sys::{env_bytes, os_bytes, path_of, q};
 
 use crate::listing::Drawer;
 
@@ -45,6 +44,11 @@ pub fn usage() -> i32 {
     1
 }
 
+/// The refusal printed as the driver worded it, its exit code the command's.
+fn printed(f: Fail) -> i32 {
+    f.print()
+}
+
 /// The caller's module, what the door's edge read once, and the declaration beside its manifest.
 pub struct Call {
     /// What the door's edge read once: the root it works from and the drawer's configuration.
@@ -61,126 +65,6 @@ impl Call {
     /// under the namespace lock in one call.
     pub fn builtin(&self) -> bool {
         self.driver == b"posix"
-    }
-
-    /// One call at the storage core's resolver with the caller's namespace as its subject; the
-    /// answer's bytes, or the refusal the resolver or driver printed with its own exit code.
-    ///
-    /// # Errors
-    ///
-    /// The resolver's or driver's refusal: its exit code and the line it printed, or this
-    /// doorway's own line when the resolver is absent or cannot start.
-    pub fn store(&self, method: &[u8], args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, Fail> {
-        self.call(method, args, Source::Bytes(input))
-    }
-
-    /// The same call with this program's own stdin handed on, so a value or an action list flows
-    /// without the doorway holding it.
-    ///
-    /// # Errors
-    ///
-    /// As [`Call::store`]: the resolver's or driver's refusal line and exit code.
-    pub fn store_stdin(&self, method: &[u8], args: &[&[u8]]) -> Result<Vec<u8>, Fail> {
-        self.call(method, args, Source::Stdin)
-    }
-
-    fn call(&self, method: &[u8], args: &[&[u8]], source: Source<'_>) -> Result<Vec<u8>, Fail> {
-        let some = resolver(&self.inputs.root).ok_or_else(|| Fail {
-            rc: 2,
-            stderr: q(&[
-                LABEL,
-                b": error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n",
-            ]),
-        })?;
-        let mut c = Command::new(path_of(&some));
-        c.arg(path_of(method)).arg(path_of(&self.ns));
-        for a in args {
-            c.arg(path_of(a));
-        }
-        c.current_dir(path_of(&self.inputs.root))
-            .env("CTX_ROOT", path_of(&self.inputs.root))
-            .env_remove("CTX_DIR")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        ctx_storage::entry::child(&mut c);
-        let mut child = c.spawn().map_err(|e| Fail {
-            rc: spawn_rc(&e),
-            stderr: q(&[LABEL, b": error: ", e.to_string().as_bytes(), b"\n"]),
-        })?;
-        if let Some(mut si) = child.stdin.take() {
-            let handed = match source {
-                Source::Bytes(b) => si.write_all(b).is_ok(),
-                Source::Stdin => std::io::copy(&mut std::io::stdin().lock(), &mut si).is_ok(),
-            };
-            // a child that refuses before reading closes its own end: its line carries the reason
-            let _ = handed;
-        }
-        let answer = child.wait_with_output().map_err(|e| Fail {
-            rc: 1,
-            stderr: q(&[LABEL, b": error: ", e.to_string().as_bytes(), b"\n"]),
-        })?;
-        let rc = status_rc(answer.status);
-        if rc != 0 {
-            return Err(Fail {
-                rc,
-                stderr: answer.stderr,
-            });
-        }
-        Ok(answer.stdout)
-    }
-
-    /// A call whose refusal ends the command: the resolver's own line and exit code printed.
-    ///
-    /// # Errors
-    ///
-    /// The refusal's exit code, its line already printed.
-    pub fn must(&self, method: &[u8], args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, i32> {
-        self.store(method, args, input).map_err(printed)
-    }
-
-    /// The stdin form of [`Call::must`].
-    ///
-    /// # Errors
-    ///
-    /// The refusal's exit code, its line already printed.
-    pub fn must_stdin(&self, method: &[u8], args: &[&[u8]]) -> Result<Vec<u8>, i32> {
-        self.store_stdin(method, args).map_err(printed)
-    }
-}
-
-/// The refusal printed as the driver worded it, its exit code the command's.
-fn printed(f: Fail) -> i32 {
-    f.print()
-}
-
-/// What a call hands its driver as stdin.
-enum Source<'a> {
-    Bytes(&'a [u8]),
-    Stdin,
-}
-
-fn resolver(root: &[u8]) -> Option<Vec<u8>> {
-    let env = env_bytes("CTX_STORE_RESOLVER");
-    if !env.is_empty() {
-        return Some(env);
-    }
-    [
-        placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])),
-        placed(&q(&[
-            root,
-            b"/base/.contexture/storage/scripts/driver-resolver",
-        ])),
-    ]
-    .into_iter()
-    .find(|p| searchable(p))
-}
-
-fn spawn_rc(e: &std::io::Error) -> i32 {
-    if e.kind() == std::io::ErrorKind::NotFound {
-        127
-    } else {
-        126
     }
 }
 

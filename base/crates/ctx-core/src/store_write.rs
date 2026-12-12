@@ -263,33 +263,25 @@ fn apply_refs(function: Function, actions: &[Action], old: &[Bytes]) -> Result<B
     Ok(lines)
 }
 
-/// The declared field names as the declaration holds them, blank separated: the ref lines compose
-/// before the first field no declaration line names.
-fn declared_names(field_lines: &[Bytes]) -> Bytes {
-    let mut out = Bytes::new();
-    for fl in field_lines {
-        if let Some(colon) = fl.iter().position(|&c| c == b':') {
-            out.extend_from_slice(&fl[..colon]);
-            out.push(b' ');
-        }
-    }
-    out
+/// A stored record the grammar cannot read, at a set: the private doorway refused the write with
+/// the record's own line, as it always did; the store set read the bytes as an empty record and
+/// wrote over them, as its app always did. One copy of the write, the policy handed in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MalformedOld {
+    Refuse,
+    Empty,
 }
 
 /// The record with its ref lines placed after the declared fields, before any other field.
-fn compose(core: &[u8], ref_lines: &[u8], field_lines: &[Bytes]) -> Bytes {
+fn compose(core: &[u8], ref_lines: &[u8], decl: &Decl) -> Bytes {
     let Ok(rec) = parse(core) else {
         return core.to_vec();
     };
-    let names = declared_names(field_lines);
-    let list: Vec<&[u8]> = names
-        .split(|&c| c == b' ')
-        .filter(|n| !n.is_empty())
-        .collect();
+    let names = decl.names();
     let mut out = Bytes::new();
     let mut done = false;
     for f in &rec.fields {
-        if !done && !list.contains(&f.name.as_slice()) {
+        if !done && !names.iter().any(|n| n == &f.name) {
             out.extend_from_slice(ref_lines);
             done = true;
         }
@@ -305,8 +297,8 @@ fn compose(core: &[u8], ref_lines: &[u8], field_lines: &[Bytes]) -> Bytes {
 }
 
 /// The declaration's field lines as the typed declaration the write forms check against.
-fn decl_of(function: Function, rec: &Record) -> Result<Decl, Stopped> {
-    Decl::parse(&rec.values(b"fields")).map_err(|e| grammar(function, e))
+pub(crate) fn decl_of(function: Function, field_lines: &[Bytes]) -> Result<Decl, Stopped> {
+    Decl::parse(field_lines).map_err(|e| grammar(function, e))
 }
 
 /// store put: the declaration's state, the minting's words, the given id's shape and freedom, the
@@ -379,7 +371,11 @@ pub fn decide_store_put(job: &StorePut, data: &Data) -> Decision {
         }
         job.id.clone()
     };
-    match put_record(function, &rec, job.actions.as_slice(), &job.date) {
+    let decl = match decl_of(function, &rec.values(b"fields")) {
+        Ok(d) => d,
+        Err(r) => return Decision::refused(*r),
+    };
+    match put_record(function, &decl, job.actions.as_slice(), &job.date) {
         Ok(value) => Decision::Planned(Plan::write(vec![Write::Put {
             key: record_key(&job.container, &id),
             value,
@@ -389,17 +385,16 @@ pub fn decide_store_put(job: &StorePut, data: &Data) -> Decision {
 }
 
 /// The field forms and the ref lines applied to a new record, its stored text composed.
-fn put_record(
+pub fn put_record(
     function: Function,
-    rec: &Record,
+    decl: &Decl,
     actions: &[Action],
     date: &[u8],
 ) -> Result<Bytes, Stopped> {
-    let decl = decl_of(function, rec)?;
     let (field_actions, ref_actions) = split(actions);
-    let new = apply_fields(&decl, b"", &field_actions, date).map_err(|e| grammar(function, e))?;
+    let new = apply_fields(decl, b"", &field_actions, date).map_err(|e| grammar(function, e))?;
     let ref_lines = apply_refs(function, &ref_actions, &[])?;
-    Ok(compose(&new, &ref_lines, &rec.values(b"fields")))
+    Ok(compose(&new, &ref_lines, decl))
 }
 
 /// store set: the declaration's state, the id's shape, the record's presence and retirement, the
@@ -459,23 +454,41 @@ pub fn decide_store_set(job: &StoreSet, data: &Data) -> Decision {
             }
         },
     };
-    match set_record(function, &rec, &old, &job.actions, &job.date) {
+    let decl = match decl_of(function, &rec.values(b"fields")) {
+        Ok(d) => d,
+        Err(r) => return Decision::refused(*r),
+    };
+    match set_record(
+        function,
+        &decl,
+        &old,
+        MalformedOld::Empty,
+        &job.actions,
+        &job.date,
+    ) {
         Ok(value) => Decision::Planned(Plan::write(vec![Write::Put { key, value }])),
         Err(r) => Decision::refused(*r),
     }
 }
 
 /// The old record's core, its ref items held apart, the field forms applied, the ref lines
-/// composed. A stored record the grammar cannot read is treated as empty, as today's app did.
-fn set_record(
+/// composed. A stored record the grammar cannot read takes the caller's policy: refused with the
+/// record's own line, or read as empty, as the two apps each did.
+pub fn set_record(
     function: Function,
-    rec: &Record,
+    decl: &Decl,
     old: &[u8],
+    unknown: MalformedOld,
     actions: &[Action],
     date: &[u8],
 ) -> Result<Bytes, Stopped> {
-    let decl = decl_of(function, rec)?;
-    let parsed = parse(old).ok();
+    let parsed = match parse(old) {
+        Ok(r) => Some(r),
+        Err(e) => match unknown {
+            MalformedOld::Refuse => return Err(grammar(function, e)),
+            MalformedOld::Empty => None,
+        },
+    };
     let old_refs = parsed
         .as_ref()
         .map(|r| r.values(b"ref"))
@@ -489,9 +502,9 @@ fn set_record(
         .unwrap_or_default();
     let (field_actions, ref_actions) = split(actions);
     let new =
-        apply_fields(&decl, &old_core, &field_actions, date).map_err(|e| grammar(function, e))?;
+        apply_fields(decl, &old_core, &field_actions, date).map_err(|e| grammar(function, e))?;
     let ref_lines = apply_refs(function, &ref_actions, &old_refs)?;
-    Ok(compose(&new, &ref_lines, &rec.values(b"fields")))
+    Ok(compose(&new, &ref_lines, decl))
 }
 
 /// The id the landed plan's one record write carries, read from the plan's own key.

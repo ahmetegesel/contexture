@@ -260,6 +260,23 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), StoreTextError> {
     Ok(())
 }
 
+/// The field names the record JSON prints as lists: every field line whose fourth word is
+/// `list`, then the reserved `ref`. The declaration's raw lines, so a read that never parsed the
+/// declaration still answers the same names; the doorway and the store verbs share it.
+pub fn list_names(field_lines: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let mut names = Vec::new();
+    for fl in field_lines {
+        let words: Vec<&[u8]> = fl.split(|&c| c == b' ').filter(|w| !w.is_empty()).collect();
+        if words.get(3).is_some_and(|w| *w == b"list") {
+            if let Some(colon) = fl.iter().position(|&c| c == b':') {
+                names.push(fl[..colon].to_vec());
+            }
+        }
+    }
+    names.push(b"ref".to_vec());
+    names
+}
+
 /// One declared field, its clauses read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldDecl {

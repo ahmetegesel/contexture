@@ -10,6 +10,7 @@ use ctx_core::contract::{
     TurnSet, Write,
 };
 use ctx_core::job::{Caller, DataJob, DataOp, GetForm, Job, Mode};
+use ctx_core::store_text::Action;
 
 fn key(b: &[u8]) -> Key {
     Key::new(b.to_vec())
@@ -457,4 +458,336 @@ fn mode_function_and_turn_set_follow_the_operation() {
     assert_eq!(batch.function(), Function::StoreBatch);
     let list = job(DataOp::List { prefix: key(b"") });
     assert_eq!(list.function(), Function::StoreList);
+}
+
+// the typed record operations: the same decisions the store verbs make, the doorway's conditional
+// write and absence predicate, and the two rules the doorway had to take from the store's copy
+
+fn notes() -> Vec<Vec<u8>> {
+    vec![
+        b"what: required block".to_vec(),
+        b"why: optional block".to_vec(),
+        b"status: optional line one-of OPEN|DONE default OPEN".to_vec(),
+        b"tags: optional line".to_vec(),
+    ]
+}
+
+fn get_call(k: &[u8]) -> DataCall {
+    DataCall::Get { keys: vec![key(k)] }
+}
+
+fn absent_read_line(key: &[u8]) -> Vec<u8> {
+    let mut v = b"store.get: error: key '".to_vec();
+    v.extend_from_slice(key);
+    v.extend_from_slice(b"' not found in namespace 'notes' (ERR_ENTITY_NOT_FOUND)\n");
+    v
+}
+
+fn absent(key: &[u8]) -> DataReadAnswer {
+    failed(1, &absent_read_line(key))
+}
+
+#[test]
+fn record_get_asks_one_read_and_answers_the_stored_record() {
+    let j = job(DataOp::RecordGet { key: key(b"r1") });
+    let call = get_call(b"r1");
+    assert_eq!(
+        lacked(j.decide(&Data::new())),
+        Lacked::Data { call: call.clone() }
+    );
+    let data = asked(call, bytes(b"what ::\n  the body\nstatus: \"OPEN\"\n"));
+    let plan = planned(j.decide(&data));
+    assert!(plan.writes.is_empty());
+    assert_eq!(
+        answered(&j, &data, &plan),
+        DataAnswer::RecordGot {
+            namespace: b"notes".to_vec(),
+            key: key(b"r1"),
+            record: b"what ::\n  the body\nstatus: \"OPEN\"\n".to_vec(),
+        }
+    );
+}
+
+#[test]
+fn record_get_reads_absence_as_the_storages_own_line_and_code() {
+    let j = job(DataOp::RecordGet {
+        key: key(b"absent"),
+    });
+    let data = asked(get_call(b"absent"), absent(b"absent"));
+    let r = refused(j.decide(&data));
+    assert_eq!(r.function, Function::RecordGet);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 1,
+            line: absent_read_line(b"absent"),
+        }
+    );
+}
+
+#[test]
+fn record_put_plans_the_absent_condition_and_the_declared_record() {
+    let j = job(DataOp::RecordPut {
+        key: key(b"r1"),
+        fields: notes(),
+        actions: vec![
+            Action::Block(b"what".to_vec(), b"the body".to_vec()),
+            Action::Add(
+                b"ref".to_vec(),
+                b"unit#portable-runtime/task/hidden-data-command".to_vec(),
+            ),
+        ],
+        date: b"1999-12-31".to_vec(),
+    });
+    let plan = planned(j.decide(&Data::new()));
+    let record =
+        b"what ::\n  the body\nstatus: \"OPEN\"\nref: \"unit#portable-runtime/task/hidden-data-command\"\n"
+            .to_vec();
+    assert_eq!(
+        plan.writes,
+        vec![Write::Cond {
+            key: key(b"r1"),
+            expect: Fingerprint::new(b"absent".to_vec()),
+            op: CondOp::Put,
+            value: record.clone(),
+        }]
+    );
+    assert_eq!(
+        answered(&j, &Data::new(), &plan),
+        DataAnswer::RecordWritten {
+            namespace: b"notes".to_vec(),
+            key: key(b"r1"),
+            record,
+        }
+    );
+}
+
+#[test]
+fn record_set_reads_the_old_record_and_conditions_on_its_fingerprint() {
+    let j = job(DataOp::RecordSet {
+        key: key(b"r1"),
+        fields: notes(),
+        actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
+        expect: None,
+        date: b"1999-12-31".to_vec(),
+    });
+    let call = get_call(b"r1");
+    assert_eq!(
+        lacked(j.decide(&Data::new())),
+        Lacked::Data { call: call.clone() }
+    );
+    let old = b"what ::\n  the body\nstatus: \"OPEN\"\nref: \"unit#a/task/b\"\n";
+    let data = asked(call, bytes(old));
+    assert_eq!(
+        lacked(j.decide(&data)),
+        Lacked::Fingerprint { key: key(b"r1") }
+    );
+    let mut data = data;
+    data.add(Ask::Fingerprint {
+        key: key(b"r1"),
+        hex: vec![b'f'; 64],
+    });
+    let plan = planned(j.decide(&data));
+    let record = b"what ::\n  the body\nstatus: \"DONE\"\nref: \"unit#a/task/b\"\n".to_vec();
+    assert_eq!(
+        plan.writes,
+        vec![Write::Cond {
+            key: key(b"r1"),
+            expect: Fingerprint::new(vec![b'f'; 64]),
+            op: CondOp::Put,
+            value: record.clone(),
+        }]
+    );
+    assert_eq!(
+        answered(&j, &data, &plan),
+        DataAnswer::RecordWritten {
+            namespace: b"notes".to_vec(),
+            key: key(b"r1"),
+            record,
+        }
+    );
+}
+
+#[test]
+fn record_set_takes_the_fingerprint_the_caller_gave() {
+    let j = job(DataOp::RecordSet {
+        key: key(b"r1"),
+        fields: notes(),
+        actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
+        expect: Some(Fingerprint::new(b"given".to_vec())),
+        date: b"1999-12-31".to_vec(),
+    });
+    let data = asked(get_call(b"r1"), bytes(b"what ::\n  x\nstatus: \"OPEN\"\n"));
+    let plan = planned(j.decide(&data));
+    assert!(matches!(
+        plan.writes.first(),
+        Some(Write::Cond { expect, .. }) if expect.as_bytes() == b"given"
+    ));
+}
+
+#[test]
+fn record_set_refuses_an_absent_key_with_the_storages_line() {
+    let j = job(DataOp::RecordSet {
+        key: key(b"absent"),
+        fields: notes(),
+        actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
+        expect: None,
+        date: b"1999-12-31".to_vec(),
+    });
+    let data = asked(get_call(b"absent"), absent(b"absent"));
+    let r = refused(j.decide(&data));
+    assert_eq!(r.function, Function::RecordSet);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 1,
+            line: absent_read_line(b"absent"),
+        }
+    );
+}
+
+#[test]
+fn record_check_answers_create_and_update_without_a_write() {
+    let create = job(DataOp::RecordCheck {
+        key: key(b"r1"),
+        fields: notes(),
+        actions: vec![Action::Block(b"what".to_vec(), b"the body".to_vec())],
+        date: b"1999-12-31".to_vec(),
+    });
+    let mut data = asked(get_call(b"r1"), absent(b"r1"));
+    let plan = planned(create.decide(&data));
+    assert!(plan.writes.is_empty());
+    assert_eq!(
+        answered(&create, &data, &plan),
+        DataAnswer::RecordChecked {
+            namespace: b"notes".to_vec(),
+            key: key(b"r1"),
+            state: b"create".to_vec(),
+            record: b"what ::\n  the body\nstatus: \"OPEN\"\n".to_vec(),
+        }
+    );
+
+    let update = job(DataOp::RecordCheck {
+        key: key(b"r1"),
+        fields: notes(),
+        actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
+        date: b"1999-12-31".to_vec(),
+    });
+    data = asked(
+        get_call(b"r1"),
+        bytes(b"what ::\n  the body\nstatus: \"OPEN\"\n"),
+    );
+    let plan = planned(update.decide(&data));
+    assert_eq!(
+        answered(&update, &data, &plan),
+        DataAnswer::RecordChecked {
+            namespace: b"notes".to_vec(),
+            key: key(b"r1"),
+            state: b"update".to_vec(),
+            record: b"what ::\n  the body\nstatus: \"DONE\"\n".to_vec(),
+        }
+    );
+}
+
+#[test]
+fn an_added_ref_with_a_unicode_blank_refuses_as_the_store_verbs_do() {
+    for op in [
+        DataOp::RecordPut {
+            key: key(b"r1"),
+            fields: notes(),
+            actions: vec![
+                Action::Block(b"what".to_vec(), b"the body".to_vec()),
+                Action::Add(b"ref".to_vec(), b"unit#a/task/b\xc2\xa0c".to_vec()),
+            ],
+            date: b"1999-12-31".to_vec(),
+        },
+        DataOp::RecordCheck {
+            key: key(b"r1"),
+            fields: notes(),
+            actions: vec![
+                Action::Block(b"what".to_vec(), b"the body".to_vec()),
+                Action::Add(b"ref".to_vec(), b"unit#a/task/b\xc2\xa0c".to_vec()),
+            ],
+            date: b"1999-12-31".to_vec(),
+        },
+    ] {
+        let j = job(op);
+        let data = asked(get_call(b"r1"), absent(b"r1"));
+        let r = refused(j.decide(&data));
+        assert_eq!(
+            r.kind,
+            RefusalKind::RefBrokenShape {
+                reference: b"unit#a/task/b\xc2\xa0c".to_vec(),
+            }
+        );
+    }
+}
+
+#[test]
+fn a_remove_ref_holding_a_newline_refuses_and_escapes_its_item() {
+    let j = job(DataOp::RecordSet {
+        key: key(b"r1"),
+        fields: notes(),
+        actions: vec![Action::Remove(b"ref".to_vec(), b"a\nb".to_vec())],
+        expect: None,
+        date: b"1999-12-31".to_vec(),
+    });
+    let data = asked(
+        get_call(b"r1"),
+        bytes(b"what ::\n  the body\nstatus: \"OPEN\"\nref: \"a\\nb\"\n"),
+    );
+    let r = refused(j.decide(&data));
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreRefLacks {
+            item: b"a\nb".to_vec(),
+        }
+    );
+}
+
+#[test]
+fn record_set_refuses_a_malformed_stored_record_as_the_doorway_always_did() {
+    let j = job(DataOp::RecordSet {
+        key: key(b"r1"),
+        fields: notes(),
+        actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
+        expect: None,
+        date: b"1999-12-31".to_vec(),
+    });
+    let data = asked(get_call(b"r1"), bytes(b"loose\n"));
+    let r = refused(j.decide(&data));
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: ctx_core::store_text::StoreTextKind::RecordMalformed { line: 1 },
+            line: 1,
+        }
+    );
+}
+
+#[test]
+fn the_record_operations_carry_their_functions_and_write_modes() {
+    let get = job(DataOp::RecordGet { key: key(b"r1") });
+    assert_eq!(get.mode(), Mode::Read);
+    assert_eq!(get.function(), Function::RecordGet);
+    assert_eq!(get.turn_set(), TurnSet::none());
+    let put = job(DataOp::RecordPut {
+        key: key(b"r1"),
+        fields: notes(),
+        actions: Vec::new(),
+        date: Vec::new(),
+    });
+    assert_eq!(put.mode(), Mode::Write);
+    assert_eq!(put.function(), Function::RecordPut);
+    assert_eq!(put.turn_set(), TurnSet::Door(b"notes".to_vec()));
+    let check = job(DataOp::RecordCheck {
+        key: key(b"r1"),
+        fields: notes(),
+        actions: Vec::new(),
+        date: Vec::new(),
+    });
+    assert_eq!(check.mode(), Mode::Read);
+    assert_eq!(check.function(), Function::RecordCheck);
 }

@@ -310,6 +310,9 @@ pub enum Lacked {
     Health { namespace: Bytes },
     /// The storage resolver's leftovers probe of one namespace.
     Leftovers { namespace: Bytes },
+    /// The fingerprint a value already read holds: the hash of the bytes the loop's read of this
+    /// key answered, so a conditional write carries exactly the value the decision saw.
+    Fingerprint { key: Key },
 }
 
 /// A module's own data read, in the store contract's words: the whole call the doorway hands the
@@ -358,6 +361,25 @@ pub enum DataAnswer {
     Fields {
         namespace: Bytes,
         fields: Vec<Bytes>,
+    },
+    /// record-get: the stored record the read answered, its text the app's.
+    RecordGot {
+        namespace: Bytes,
+        key: Key,
+        record: Bytes,
+    },
+    /// record-put and record-set: the record the conditional write landed.
+    RecordWritten {
+        namespace: Bytes,
+        key: Key,
+        record: Bytes,
+    },
+    /// record-check: the record a write would store and the state it would take.
+    RecordChecked {
+        namespace: Bytes,
+        key: Key,
+        state: Bytes,
+        record: Bytes,
     },
 }
 
@@ -576,6 +598,9 @@ pub enum Ask {
         namespace: Bytes,
         answer: ResolverAnswer,
     },
+    /// The fingerprint the loop made from the read it already answered: the asked key and the
+    /// hex of its bytes.
+    Fingerprint { key: Key, hex: Bytes },
 }
 
 /// One flattened line of a module's search answer: its result index, its field, and its value.
@@ -877,6 +902,18 @@ impl Data {
         }
         None
     }
+    /// The fingerprint the loop made for exactly this key, when it was asked: the hash of the
+    /// bytes the read of that key answered.
+    pub fn fingerprint(&self, key: &Key) -> Option<&Bytes> {
+        for ask in &self.asks {
+            if let Ask::Fingerprint { key: asked, hex } = ask {
+                if asked == key {
+                    return Some(hex);
+                }
+            }
+        }
+        None
+    }
     /// The search mode registry, when it was asked.
     pub fn modes(&self) -> Option<&[u8]> {
         for ask in &self.asks {
@@ -966,6 +1003,10 @@ pub enum Function {
     StoreScan,
     StoreCond,
     UnitSweep,
+    RecordGet,
+    RecordPut,
+    RecordSet,
+    RecordCheck,
 }
 
 impl Function {
@@ -1024,6 +1065,10 @@ impl Function {
             Function::StoreScan => b"store.scan",
             Function::StoreCond => b"store.cond",
             Function::UnitSweep => b"unit.sweep",
+            Function::RecordGet => b"record.get",
+            Function::RecordPut => b"record.put",
+            Function::RecordSet => b"record.set",
+            Function::RecordCheck => b"record.check",
         }
     }
 }

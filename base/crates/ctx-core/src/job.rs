@@ -706,6 +706,31 @@ pub enum DataOp {
     Root { root: Bytes, builtin: bool },
     /// fields: the declaration's field lines.
     Fields { fields: Vec<Bytes> },
+    /// record-get: one typed record of the caller's namespace.
+    RecordGet { key: Key },
+    /// record-put: the key, the declaration's field lines, and the write forms; create only.
+    RecordPut {
+        key: Key,
+        fields: Vec<Bytes>,
+        actions: Vec<Action>,
+        date: Bytes,
+    },
+    /// record-set: the write forms applied to a stored record, update only; the caller's
+    /// fingerprint when it gave one, the stored value's own fingerprint when it did not.
+    RecordSet {
+        key: Key,
+        fields: Vec<Bytes>,
+        actions: Vec<Action>,
+        expect: Option<Fingerprint>,
+        date: Bytes,
+    },
+    /// record-check: the write forms applied to a stored record with nothing written.
+    RecordCheck {
+        key: Key,
+        fields: Vec<Bytes>,
+        actions: Vec<Action>,
+        date: Bytes,
+    },
 }
 
 impl DataOp {
@@ -713,7 +738,11 @@ impl DataOp {
     pub fn writes(&self) -> bool {
         matches!(
             self,
-            DataOp::Put { .. } | DataOp::Delete { .. } | DataOp::Batch { .. }
+            DataOp::Put { .. }
+                | DataOp::Delete { .. }
+                | DataOp::Batch { .. }
+                | DataOp::RecordPut { .. }
+                | DataOp::RecordSet { .. }
         )
     }
 }
@@ -910,6 +939,10 @@ impl Job {
                     Function::StoreBatch
                 }
                 DataOp::Root { .. } | DataOp::Fields { .. } => Function::StoreGet,
+                DataOp::RecordGet { .. } => Function::RecordGet,
+                DataOp::RecordPut { .. } => Function::RecordPut,
+                DataOp::RecordSet { .. } => Function::RecordSet,
+                DataOp::RecordCheck { .. } => Function::RecordCheck,
             },
         }
     }

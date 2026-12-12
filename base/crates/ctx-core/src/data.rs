@@ -7,9 +7,11 @@
 
 use crate::contract::{
     Answer, Bytes, CondOp, Data, DataAnswer, DataCall, DataEntry, DataReadAnswer, Decision,
-    Function, Key, Lacked, Landing, Plan, ReadCall, ReadFailed, Refusal, Write,
+    Fingerprint, Function, Key, Lacked, Landing, Plan, ReadCall, ReadFailed, Refusal, Write,
 };
 use crate::job::{DataJob, DataOp, GetForm};
+use crate::store_text::{Action, Decl};
+use crate::store_write::{decl_of, put_record, set_record, MalformedOld};
 
 /// The marker a stored key's absence line carries, as the storage core words it.
 const ABSENT: &[u8] = b"(ERR_ENTITY_NOT_FOUND)";
@@ -140,6 +142,166 @@ pub fn decide_data(job: &DataJob, data: &Data) -> Decision {
         DataOp::Batch { wire } => {
             Decision::Planned(Plan::write(vec![Write::Batch { wire: wire.clone() }]))
         }
+        DataOp::RecordGet { key } => decide_record_get(key, data),
+        DataOp::RecordPut {
+            key,
+            fields,
+            actions,
+            date,
+        } => decide_record_put(key, fields, actions, date),
+        DataOp::RecordSet {
+            key,
+            fields,
+            actions,
+            expect,
+            date,
+        } => decide_record_set(key, fields, actions, expect.as_ref(), date, data),
+        DataOp::RecordCheck {
+            key,
+            fields,
+            actions,
+            date,
+        } => decide_record_check(key, fields, actions, date, data),
+    }
+}
+
+/// The one get a record operation reads its key with: the caller's own key, whole.
+fn record_get_call(key: &Key) -> DataCall {
+    DataCall::Get {
+        keys: vec![key.clone()],
+    }
+}
+
+/// The declaration the write forms check against: the doorway refuses a malformed one before any
+/// read, as its declaration load always did.
+fn record_decl(function: Function, fields: &[Bytes]) -> Result<Decl, Decision> {
+    decl_of(function, fields).map_err(|r| Decision::refused(*r))
+}
+
+/// record-get: one read; its absence and any other failure are the storage's own line and code,
+/// its answer the stored record's bytes.
+fn decide_record_get(key: &Key, data: &Data) -> Decision {
+    let call = record_get_call(key);
+    match read(data, &call) {
+        None => Decision::Lacked(Lacked::Data { call }),
+        Some(DataReadAnswer::Bytes(_)) => Decision::Planned(Plan::read()),
+        Some(DataReadAnswer::Failed(failed)) => Decision::refused(Refusal::unreadable(
+            Function::RecordGet,
+            ReadCall::Get,
+            failed,
+        )),
+    }
+}
+
+/// record-put: the declared forms on a new record, landed as the doorway's one conditional write
+/// with the word `absent`, so an existing key refuses and the record is never overwritten.
+fn decide_record_put(key: &Key, fields: &[Bytes], actions: &[Action], date: &[u8]) -> Decision {
+    let decl = match record_decl(Function::RecordPut, fields) {
+        Ok(d) => d,
+        Err(d) => return d,
+    };
+    match put_record(Function::RecordPut, &decl, actions, date) {
+        Ok(value) => Decision::Planned(Plan::write(vec![Write::Cond {
+            key: key.clone(),
+            expect: Fingerprint::new(b"absent".to_vec()),
+            op: CondOp::Put,
+            value,
+        }])),
+        Err(r) => Decision::refused(*r),
+    }
+}
+
+/// record-set: the declared forms on the old record, landed as the doorway's one conditional
+/// write; the caller's fingerprint when it gave one, the old value's own otherwise. A missing
+/// key refuses with the storage's own line, as the doorway always answered it.
+fn decide_record_set(
+    key: &Key,
+    fields: &[Bytes],
+    actions: &[Action],
+    expect: Option<&Fingerprint>,
+    date: &[u8],
+    data: &Data,
+) -> Decision {
+    let decl = match record_decl(Function::RecordSet, fields) {
+        Ok(d) => d,
+        Err(d) => return d,
+    };
+    let call = record_get_call(key);
+    let old = match read(data, &call) {
+        None => return Decision::Lacked(Lacked::Data { call }),
+        Some(DataReadAnswer::Bytes(b)) => b.clone(),
+        Some(DataReadAnswer::Failed(failed)) => {
+            return Decision::refused(Refusal::unreadable(
+                Function::RecordSet,
+                ReadCall::Get,
+                failed,
+            ))
+        }
+    };
+    let value = match set_record(
+        Function::RecordSet,
+        &decl,
+        &old,
+        MalformedOld::Refuse,
+        actions,
+        date,
+    ) {
+        Ok(v) => v,
+        Err(r) => return Decision::refused(*r),
+    };
+    let expect = match expect {
+        Some(f) => f.clone(),
+        None => match data.fingerprint(key) {
+            Some(hex) => Fingerprint::new(hex.clone()),
+            None => return Decision::Lacked(Lacked::Fingerprint { key: key.clone() }),
+        },
+    };
+    Decision::Planned(Plan::write(vec![Write::Cond {
+        key: key.clone(),
+        expect,
+        op: CondOp::Put,
+        value,
+    }]))
+}
+
+/// record-check: the same forms as a set, composed and answered with the state they would take,
+/// and nothing written.
+fn decide_record_check(
+    key: &Key,
+    fields: &[Bytes],
+    actions: &[Action],
+    date: &[u8],
+    data: &Data,
+) -> Decision {
+    let decl = match record_decl(Function::RecordCheck, fields) {
+        Ok(d) => d,
+        Err(d) => return d,
+    };
+    let call = record_get_call(key);
+    let old = match read(data, &call) {
+        None => return Decision::Lacked(Lacked::Data { call }),
+        Some(DataReadAnswer::Bytes(b)) => b.clone(),
+        Some(DataReadAnswer::Failed(failed)) => {
+            if !absent(&failed) {
+                return Decision::refused(Refusal::unreadable(
+                    Function::RecordCheck,
+                    ReadCall::Get,
+                    failed,
+                ));
+            }
+            Vec::new()
+        }
+    };
+    match set_record(
+        Function::RecordCheck,
+        &decl,
+        &old,
+        MalformedOld::Refuse,
+        actions,
+        date,
+    ) {
+        Ok(_) => Decision::Planned(Plan::read()),
+        Err(r) => Decision::refused(*r),
     }
 }
 
@@ -167,7 +329,7 @@ fn actions(wire: &[u8]) -> u64 {
 }
 
 /// The operation's answer after the landing.
-pub fn answer_data(job: &DataJob, data: &Data, _plan: &Plan, landing: &Landing) -> Option<Answer> {
+pub fn answer_data(job: &DataJob, data: &Data, plan: &Plan, landing: &Landing) -> Option<Answer> {
     if !landing.landed() {
         return None;
     }
@@ -200,6 +362,49 @@ pub fn answer_data(job: &DataJob, data: &Data, _plan: &Plan, landing: &Landing) 
             key: None,
             actions: Some(actions(wire)),
         },
+        DataOp::RecordGet { key } => DataAnswer::RecordGot {
+            namespace,
+            key: key.clone(),
+            record: answered_bytes(data, &record_get_call(key))?,
+        },
+        DataOp::RecordPut { key, .. } | DataOp::RecordSet { key, .. } => {
+            DataAnswer::RecordWritten {
+                namespace,
+                key: key.clone(),
+                record: plan.put(key)?.to_vec(),
+            }
+        }
+        DataOp::RecordCheck {
+            key,
+            fields,
+            actions,
+            date,
+        } => {
+            let old = match read(data, &record_get_call(key)) {
+                Some(DataReadAnswer::Bytes(b)) => Some(b.clone()),
+                _ => None,
+            };
+            let decl = Decl::parse(fields).ok()?;
+            let record = set_record(
+                Function::RecordCheck,
+                &decl,
+                old.as_deref().unwrap_or_default(),
+                MalformedOld::Refuse,
+                actions,
+                date,
+            )
+            .ok()?;
+            DataAnswer::RecordChecked {
+                namespace,
+                key: key.clone(),
+                state: if old.is_some() {
+                    b"update".to_vec()
+                } else {
+                    b"create".to_vec()
+                },
+                record,
+            }
+        }
     };
     Some(Answer::Data(answer))
 }

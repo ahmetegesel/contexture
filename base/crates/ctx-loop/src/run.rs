@@ -6,8 +6,8 @@
 //! code, or tells a hook before the app's answer, and nothing here matches on a case of the job.
 
 use ctx_core::contract::{
-    AddressOutcome, Answer, Ask, Data, Decision, HookTell, Lacked, Landed, Landing, Notice,
-    Refusal, UpkeepAnswer,
+    AddressOutcome, Answer, Ask, Data, DataCall, DataReadAnswer, Decision, HookTell, Key, Lacked,
+    Landed, Landing, Notice, Refusal, UpkeepAnswer,
 };
 use ctx_core::job::{Job, Mode};
 
@@ -143,16 +143,21 @@ impl Loop {
             match job.decide(&data) {
                 Decision::Refused(r) => return Outcome::Refused(*r),
                 Decision::Lacked(lack) => {
-                    let answered = if self.policy.addresses == Addresses::Given {
-                        match &lack {
-                            Lacked::Address { address } => Ok(Ask::Address {
-                                address: address.clone(),
-                                outcome: AddressOutcome::Seen,
-                            }),
-                            _ => fetch::answer(&self.store, &self.bin, &lack),
+                    let answered = match &lack {
+                        Lacked::Fingerprint { key } => fingerprint(&data, key),
+                        _ => {
+                            if self.policy.addresses == Addresses::Given {
+                                match &lack {
+                                    Lacked::Address { address } => Ok(Ask::Address {
+                                        address: address.clone(),
+                                        outcome: AddressOutcome::Seen,
+                                    }),
+                                    _ => fetch::answer(&self.store, &self.bin, &lack),
+                                }
+                            } else {
+                                fetch::answer(&self.store, &self.bin, &lack)
+                            }
                         }
-                    } else {
-                        fetch::answer(&self.store, &self.bin, &lack)
                     };
                     match answered {
                         Ok(ask) => data.add(ask),
@@ -212,6 +217,23 @@ impl Loop {
             },
             None => Outcome::Unanswered(landing),
         }
+    }
+}
+
+/// The fingerprint of the value a read already answered at this key: the hash of the very bytes
+/// the loop fetched, so a conditional write's expectation is the value the decision saw. It is
+/// answered from the run's data alone and makes no call of its own; a decision asking before its
+/// read is a build order the core's own tests catch.
+fn fingerprint(data: &Data, key: &Key) -> Result<Ask, Unsupported> {
+    let call = DataCall::Get {
+        keys: vec![key.clone()],
+    };
+    match data.data(&call) {
+        Some(DataReadAnswer::Bytes(bytes)) => Ok(Ask::Fingerprint {
+            key: key.clone(),
+            hex: ctx_storage::sha256::hex(bytes),
+        }),
+        _ => Err(Unsupported::Lack),
     }
 }
 

@@ -208,11 +208,25 @@ describe.concurrent('ctx _data: the typed records', () => {
     const missing = await data(sb, ['record-set', 'absent', '--status=DONE']);
     expect([missing.code, missing.stderr]).toEqual([1, "store.get: error: key 'absent' not found in namespace 'notes' (ERR_ENTITY_NOT_FOUND)\n"]);
     const badRef = await data(sb, ['record-set', 'r1', '--add-ref=nope']);
-    expect([badRef.code, badRef.stderr]).toEqual([1, 'ctx _data: error: record-set: malformed ref \'nope\': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes\n']);
+    expect([badRef.code, badRef.stderr]).toEqual([1, 'record.set: error: malformed ref \'nope\': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)\n']);
     const undeclared = await data(sb, ['record-set', 'r1', '--nope=1']);
-    expect([undeclared.code, undeclared.stderr]).toEqual([1, "ctx _data: error: field 'nope' is not declared (ERR_SCHEMA_VIOLATION)\n"]);
+    expect([undeclared.code, undeclared.stderr]).toEqual([1, "record.set: error: field 'nope' is not declared (ERR_SCHEMA_VIOLATION)\n"]);
     const required = await data(sb, ['record-check', 'r2']);
-    expect([required.code, required.stderr]).toEqual([1, "ctx _data: error: field 'what' is required and absent (ERR_SCHEMA_VIOLATION)\n"]);
+    expect([required.code, required.stderr]).toEqual([1, "record.check: error: field 'what' is required and absent (ERR_SCHEMA_VIOLATION)\n"]);
+  });
+  it('checks the store\'s one ref rule at the doorway: a Unicode blank refuses an added ref, a newline in a removed one refuses and escapes', async () => {
+    const sb = stage('posix', 'data-records-refs');
+    notes(sb);
+    const made = await data(sb, ['put', 'r1'], { input: 'what ::\n  the body\nstatus: "OPEN"\nref: "a\\nb"\n' });
+    expect(made.code).toBe(0);
+    const blank = await data(sb, ['record-put', 'r1', '--stdin=what', '--add-ref=unit#a/task/b\u00a0c'], { input: 'the body\n' });
+    expect([blank.code, blank.stderr]).toEqual([1, 'record.put: error: malformed ref \'unit#a/task/b\u00a0c\': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)\n']);
+    const held = await data(sb, ['record-set', 'r1', '--remove-ref=a\nb']);
+    expect([held.code, held.stderr]).toEqual([1, "record.set: error: field 'ref' holds no item 'a\\nb' (ERR_INVALID_ARGUMENT)\n"]);
+    const absent = await data(sb, ['record-set', 'r1', '--remove-ref=q\nb']);
+    expect([absent.code, absent.stderr]).toEqual([1, "record.set: error: field 'ref' holds no item 'q\\nb' (ERR_INVALID_ARGUMENT)\n"]);
+    const still = await data(sb, ['record-get', 'r1']);
+    expect(still.stdout).toBe('what ::\n  the body\nstatus: "OPEN"\nref: "a\\nb"\n');
   });
 });
 describe.concurrent('ctx _data: the coverage the drawer inherits', () => {

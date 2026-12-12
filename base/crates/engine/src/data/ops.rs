@@ -135,6 +135,9 @@ fn render(data: &DataAnswer) -> i32 {
             0
         }
         DataAnswer::Written { .. } => 2,
+        // the record operations' answers render in the record module, never through the plain
+        // door's renderer
+        _ => 2,
     }
 }
 

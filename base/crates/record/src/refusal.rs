@@ -1008,7 +1008,9 @@ fn class(code: &[u8]) -> i32 {
 /// batch every other landing makes.
 fn landing_body(function: Function, stderr: &[u8]) -> Vec<u8> {
     match function {
-        Function::StoreCond => storage_body(ReadCall::Cond, stderr),
+        Function::StoreCond | Function::RecordPut | Function::RecordSet => {
+            storage_body(ReadCall::Cond, stderr)
+        }
         _ => storage_body(ReadCall::Batch, stderr),
     }
 }
