@@ -678,7 +678,7 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             b"mode '",
             &escape(mode),
             b"' cannot answer the store (it answers: ",
-            &list_of(names),
+            &names_of(names),
             b")",
         ]),
         RefusalKind::StoreNoLiveContainer { container, live } => q_join(&[
@@ -884,6 +884,18 @@ pub fn store_violation_line(v: &ctx_core::store_text::StoreViolation) -> Vec<u8>
         V::Leftover { field } => q_join(&[field, b": not declared (a leftover field)"]),
     };
     out.push(b'\n');
+    out
+}
+
+/// A mode registry as today joined it, an empty registry as no text at all.
+fn names_of(names: &[Bytes]) -> Bytes {
+    let mut out = Vec::new();
+    for (i, n) in names.iter().enumerate() {
+        if i > 0 {
+            out.extend_from_slice(b", ");
+        }
+        out.extend_from_slice(n);
+    }
     out
 }
 
@@ -2605,6 +2617,16 @@ mod tests {
                     names: vec![b"exact".to_vec()],
                 },
                 "store search: error: mode 'hybrid' cannot answer the store (it answers: exact) (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+            (
+                Function::StoreSearch,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreModeCannot {
+                    mode: b"exact".to_vec(),
+                    names: vec![],
+                },
+                "store search: error: mode 'exact' cannot answer the store (it answers: ) (ERR_INVALID_ARGUMENT)\n",
                 1,
             ),
             (

@@ -144,7 +144,7 @@ describe.concurrent('the help hook: a verb declaring # help-from: code appends i
     const sb = sandbox();
     const r = await run(sb, ['hk', 'plant', '-h']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toContain('driver-resolver: ERROR: store.put refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)');
+    expect(r.stdout).toContain('driver-resolver: ERROR: store.batch refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)');
     expect(r.stdout).not.toContain('wrote');
     const listing = await run(sb, ['store', 'list', 'containers']);
     expect(listing.code).toBe(0);

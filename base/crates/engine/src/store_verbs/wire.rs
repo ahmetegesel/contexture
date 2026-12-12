@@ -92,7 +92,6 @@ pub enum State {
 pub struct Loaded {
     pub state: State,
     pub record: Record,
-    pub minting: Vec<u8>,
     pub field_lines: Vec<Vec<u8>>,
 }
 
@@ -120,7 +119,7 @@ pub fn keys(store: &Store, prefix: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, 
     }
 }
 
-/// The declaration of `name`, its state, its minting, and its field lines.
+/// The declaration of `name`, its state, and its field lines.
 ///
 /// # Errors
 ///
@@ -131,7 +130,6 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
         return Ok(Loaded {
             state: State::Absent,
             record: Record::default(),
-            minting: Vec::new(),
             field_lines: Vec::new(),
         });
     };
@@ -141,7 +139,6 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
             return Err(grammar(label, &e));
         }
     };
-    let minting = rec.value(b"minting");
     let field_lines = rec.values(b"fields");
     let state = if rec.value(b"state") == b"dropped" {
         State::Dropped
@@ -151,7 +148,6 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
     Ok(Loaded {
         state,
         record: rec,
-        minting,
         field_lines,
     })
 }
@@ -166,15 +162,6 @@ pub fn decl_of(l: &Loaded, label: &[u8]) -> Result<Decl, i32> {
         Ok(d) => Ok(d),
         Err(r) => Err(grammar(label, &r)),
     }
-}
-
-/// Whether the container's field lines parse.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line framed with the caller's label: a field line is malformed.
-pub fn decl_fields_check(l: &Loaded, label: &[u8]) -> Result<(), i32> {
-    decl_of(l, label).map(|_| ())
 }
 
 /// The record's write forms with its declared fields applied.
