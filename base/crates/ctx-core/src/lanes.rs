@@ -475,7 +475,7 @@ pub fn decide_lane_create(job: &LaneCreate, data: &Data) -> Decision {
             return d;
         }
     }
-    let read = match gather_lanes(data, &unit, Some(&job.lane), job.replace, function) {
+    let read = match gather_lanes(data, &unit, Some(&job.lane), !job.replace, function) {
         Ok(r) => r,
         Err(d) => return d,
     };

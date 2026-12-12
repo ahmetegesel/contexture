@@ -60,6 +60,38 @@ fn fetched(listing: &[(&str, &[u8])]) -> Data {
     d
 }
 
+/// A fetched round driven by the decision's own asks: the prefix listing's keys in their order,
+/// then each single-key group the decision asks, recorded and answered from the listing.
+fn asked(
+    listing: &[(&str, &[u8])],
+    decide: impl Fn(&Data) -> Decision,
+) -> (Decision, Vec<Vec<u8>>) {
+    let mut d = Data::new();
+    d.add(Ask::Prefix {
+        prefix: prefix(),
+        answer: ListAnswer::Keys(
+            listing
+                .iter()
+                .map(|(rel, _)| rel_key(rel).as_bytes().to_vec())
+                .collect(),
+        ),
+    });
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    loop {
+        match decide(&d) {
+            Decision::Lacked(Lacked::Group { keys }) => {
+                seen.push(keys[0].as_bytes().to_vec());
+                let value = listing
+                    .iter()
+                    .find(|(rel, _)| rel_key(rel) == keys[0])
+                    .map(|(_, v)| v.to_vec());
+                group(&mut d, keys, vec![value]);
+            }
+            other => return (other, seen),
+        }
+    }
+}
+
 fn brief() -> LaneBrief {
     LaneBrief {
         goal: b"the goal".to_vec(),
@@ -217,6 +249,53 @@ fn replace_rewrites_an_unstarted_lanes_recipe_alone() {
         panic!("the recipe alone");
     };
     assert_eq!(key.as_bytes(), b"u1/lanes/lane-1/recipe");
+}
+
+#[test]
+fn create_reads_the_state_and_every_lanes_artifacts_in_the_listings_order() {
+    let job = create(LaneSource::Brief(Box::new(brief())), false);
+    let listing: [(&str, &[u8]); 5] = [
+        ("state", STATE),
+        ("lanes/a-lane/recipe", b"# a\n"),
+        ("lanes/b-lane/journal", b""),
+        ("lanes/b-lane/report", b"the b report\n"),
+        ("backlog", b"@task t\n  STATUS: TODO\n"),
+    ];
+    let (decision, seen) = asked(&listing, |d| decide_lane_create(&job, d));
+    assert!(matches!(decision, Decision::Planned(_)));
+    let named: Vec<Vec<u8>> = [
+        "state",
+        "lanes/a-lane/recipe",
+        "lanes/b-lane/journal",
+        "lanes/b-lane/report",
+    ]
+    .iter()
+    .map(|rel| rel_key(rel).as_bytes().to_vec())
+    .collect();
+    assert_eq!(seen, named, "a create reads every lane's artifacts");
+}
+
+#[test]
+fn replace_reads_the_state_and_the_named_lanes_artifacts_alone() {
+    let mut job = create(LaneSource::Brief(Box::new(brief())), true);
+    job.lane = b"a-lane".to_vec();
+    let listing: [(&str, &[u8]); 5] = [
+        ("state", STATE),
+        ("lanes/a-lane/recipe", b"# a\n"),
+        ("lanes/a-lane/journal", b""),
+        ("lanes/b-lane/recipe", b"# b\n"),
+        ("lanes/b-lane/report", b"the b report\n"),
+    ];
+    let (decision, seen) = asked(&listing, |d| decide_lane_create(&job, d));
+    assert!(matches!(decision, Decision::Planned(_)));
+    let named: Vec<Vec<u8>> = ["state", "lanes/a-lane/recipe", "lanes/a-lane/journal"]
+        .iter()
+        .map(|rel| rel_key(rel).as_bytes().to_vec())
+        .collect();
+    assert_eq!(
+        seen, named,
+        "a replace reads the named lane's artifacts alone"
+    );
 }
 
 #[test]
