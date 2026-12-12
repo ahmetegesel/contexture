@@ -1160,7 +1160,7 @@ impl In {
                         b"the container declaration '",
                         k.strip_prefix(b"containers/").unwrap_or(k),
                         b"' cannot be read (",
-                        &records::malformed_message(&e),
+                        &ctx_record::refusal::store_text_body(&e.kind, e.line),
                         b")",
                     ]),
                 )

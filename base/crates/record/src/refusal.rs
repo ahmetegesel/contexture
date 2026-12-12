@@ -568,7 +568,195 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             b")",
         ]),
         RefusalKind::StoreSearchMalformed => b"the storage layer answered a malformed search".to_vec(),
+        RefusalKind::StoreGrammar { kind, line } => store_text_body(kind, *line),
     }
+}
+
+/// The store grammar's sentence for one kind at one line: the declaration check's own line
+/// numbers where today's sentence names them, and the values the kind carries. The one home of
+/// these words; the storage data file reader's reworded program line is pinned to this function
+/// by the test at the end of this module.
+pub fn store_text_body(kind: &ctx_core::store_text::StoreTextKind, line: usize) -> Vec<u8> {
+    use ctx_core::store_text::StoreTextKind as K;
+    const GRAMMAR: &[u8] =
+        b"a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]";
+    let ln = line.to_string();
+    let ln = ln.as_bytes();
+    match kind {
+        K::DeclarationCarriageReturn => q_join(&[b"declaration line ", ln, b" holds a carriage return"]),
+        K::DeclarationNotUtf8 => q_join(&[b"declaration line ", ln, b" is not valid UTF-8"]),
+        K::DeclarationEmpty => q_join(&[b"declaration line ", ln, b" is empty"]),
+        K::DeclarationGrammar => q_join(&[b"declaration line ", ln, b": ", GRAMMAR]),
+        K::FieldNameShape { field } => grammar_field(
+            field,
+            b"a field name is lowercase letters, digits, underscore, and dash, starting with a letter",
+        ),
+        K::FieldReserved { field } => grammar_field(field, &reserved_sentence()),
+        K::FieldTwice { field } => grammar_field(field, b"declared twice"),
+        K::FieldTrailingBlank { field } => grammar_field(field, b"the line ends with a blank"),
+        K::FieldDoubledBlank { field } => grammar_field(field, b"the line holds a doubled blank"),
+        K::FieldGrammar { field } => grammar_field(field, GRAMMAR),
+        K::FieldPresence { field, word } => grammar_field(
+            field,
+            &q_join(&[
+                b"the presence clause is required or optional, not '",
+                word,
+                b"'",
+            ]),
+        ),
+        K::FieldShape { field, word } => grammar_field(
+            field,
+            &q_join(&[b"the shape clause is line or block, not '", word, b"'"]),
+        ),
+        K::FieldOneOfEmpty { field } => grammar_field(field, b"the one-of clause names no value"),
+        K::FieldOneOfValueEmpty { field, set } => grammar_field(
+            field,
+            &q_join(&[b"the one-of set '", set, b"' holds an empty value"]),
+        ),
+        K::FieldClauseAfterOneOf { field, word } => grammar_field(
+            field,
+            &q_join(&[
+                b"a clause after one-of ('",
+                word,
+                b"'): only a default may follow the one-of set",
+            ]),
+        ),
+        K::FieldDefaultEmpty { field } => grammar_field(field, b"the default clause takes a value"),
+        K::FieldUnknownClause { field, rest } => grammar_field(
+            field,
+            &q_join(&[b"unknown clause '", rest, b"' (", GRAMMAR, b")"]),
+        ),
+        K::FieldBlockList { field } => grammar_field(
+            field,
+            b"a block field cannot be a list (no write form adds a block item)",
+        ),
+        K::FieldBlockOneOf { field } => grammar_field(field, b"a block field takes no one-of set"),
+        K::FieldBlockDefault { field } => grammar_field(field, b"a block field takes no default"),
+        K::FieldListDefault { field } => grammar_field(field, b"a list field takes no default"),
+        K::FieldRequiredDefault { field } => grammar_field(
+            field,
+            b"a required field takes no default (a default fills an absent optional field)",
+        ),
+        K::FieldTodayOneOf { field } => {
+            grammar_field(field, b"a today default cannot satisfy a one-of set")
+        }
+        K::FieldDefaultNotInSet {
+            field,
+            default,
+            set,
+        } => grammar_field(
+            field,
+            &q_join(&[b"the default '", default, b"' is not one of ", set]),
+        ),
+        K::ActionMalformed { line } => q_join(&[
+            b"action line ",
+            line.to_string().as_bytes(),
+            b" is malformed",
+        ]),
+        K::FieldValueNotUtf8 { field } => grammar_field(field, b"the value is not valid UTF-8"),
+        K::FieldLineNewline { field } => grammar_field(
+            field,
+            b"a line value holds a newline or a carriage return",
+        ),
+        K::FieldBlockNul { field } => grammar_field(field, b"the block body holds a NUL byte"),
+        K::FieldBlockCarriage { field } => {
+            grammar_field(field, b"the block body holds a carriage return")
+        }
+        K::FieldEmptyValue { field } => {
+            grammar_field(field, b"an empty value (unset removes a field)")
+        }
+        K::FieldNotDeclared { field } => q_join(&[b"field '", field, b"' is not declared"]),
+        K::FieldValueNotInSet { field, value, set } => grammar_field(
+            field,
+            &q_join(&[b"'", value, b"' is not one of ", set]),
+        ),
+        K::FieldLineExpectedBlock { field } => {
+            q_join(&[b"field '", field, b"' is a line field, not a block"])
+        }
+        K::FieldBlockExpectedLine { field } => q_join(&[
+            b"field '",
+            field,
+            b"' is a block field: its value comes as a block",
+        ]),
+        K::FieldListSetRefused { field } => {
+            q_join(&[b"field '", field, b"' is a list: add or remove its items"])
+        }
+        K::FieldSingleAddRefused { field } => {
+            q_join(&[b"field '", field, b"' is single: set its value"])
+        }
+        K::FieldAlreadyHolds { field, value } => {
+            q_join(&[b"field '", field, b"' already holds '", value, b"'"])
+        }
+        K::FieldHoldsNoItem { field, value } => {
+            q_join(&[b"field '", field, b"' holds no item '", value, b"'"])
+        }
+        K::FieldRequiredUnset { field } => q_join(&[
+            b"field '",
+            field,
+            b"' is required: unset would leave it absent",
+        ]),
+        K::FieldRequiredRemove { field } => q_join(&[
+            b"field '",
+            field,
+            b"' is required: remove would leave it absent",
+        ]),
+        K::FieldRequiredAbsent { field } => {
+            q_join(&[b"field '", field, b"' is required and absent"])
+        }
+        K::RecordMalformed { line } => q_join(&[
+            b"the record is malformed at line ",
+            line.to_string().as_bytes(),
+        ]),
+        K::RecordFieldTwice { line, field } => q_join(&[
+            b"the record is malformed at line ",
+            line.to_string().as_bytes(),
+            b": field '",
+            field,
+            b"' appears twice",
+        ]),
+    }
+}
+
+fn grammar_field(field: &[u8], message: &[u8]) -> Vec<u8> {
+    q_join(&[b"field '", field, b"': ", message])
+}
+
+fn reserved_sentence() -> Vec<u8> {
+    let mut s = b"the name is reserved (".to_vec();
+    s.extend_from_slice(ctx_core::store_text::RESERVED.join(", ").as_bytes());
+    for p in ctx_core::store_text::RESERVED_PREFIXES {
+        s.extend_from_slice(b", any name starting with ");
+        s.extend_from_slice(p.as_bytes());
+    }
+    s.push(b')');
+    s
+}
+
+/// The conformance check's line for one violation, the newline included: the words
+/// store-fields.awk printed, made here from the field and its values.
+pub fn store_violation_line(v: &ctx_core::store_text::StoreViolation) -> Vec<u8> {
+    use ctx_core::store_text::StoreViolation as V;
+    let mut out = match v {
+        V::RequiredAbsent { field } => q_join(&[field, b": required and absent"]),
+        V::LineForBlock { field } => {
+            q_join(&[field, b": stored as a line where a block is declared"])
+        }
+        V::BlockForLine { field } => {
+            q_join(&[field, b": stored as a block where a line is declared"])
+        }
+        V::Count { field, count } => q_join(&[
+            field,
+            b": holds ",
+            count.to_string().as_bytes(),
+            b" values where one is declared",
+        ]),
+        V::NotInSet { field, value, set } => {
+            q_join(&[field, b": '", value, b"' is not one of ", set])
+        }
+        V::Leftover { field } => q_join(&[field, b": not declared (a leftover field)"]),
+    };
+    out.push(b'\n');
+    out
 }
 
 /// A name list as today joined it, `none` when it is empty.
@@ -2368,5 +2556,60 @@ mod tests {
         );
         assert_eq!(line_of(&plain), "store search: error: a foreign line\n");
         assert_eq!(exit_class(&plain), 2);
+    }
+
+    #[test]
+    fn the_storage_data_file_rewords_the_field_sentence_identically() {
+        use super::store_text_body;
+        use ctx_core::store_text::StoreTextKind as K;
+        let f = |s: &str| s.as_bytes().to_vec();
+        let cases = vec![
+            K::FieldNameShape { field: f("a") },
+            K::FieldReserved { field: f("json") },
+            K::FieldTwice { field: f("a") },
+            K::FieldTrailingBlank { field: f("a") },
+            K::FieldDoubledBlank { field: f("a") },
+            K::FieldGrammar { field: f("a") },
+            K::FieldPresence {
+                field: f("a"),
+                word: f("need"),
+            },
+            K::FieldShape {
+                field: f("a"),
+                word: f("wide"),
+            },
+            K::FieldOneOfEmpty { field: f("a") },
+            K::FieldOneOfValueEmpty {
+                field: f("a"),
+                set: f("A||B"),
+            },
+            K::FieldClauseAfterOneOf {
+                field: f("a"),
+                word: f("list"),
+            },
+            K::FieldDefaultEmpty { field: f("a") },
+            K::FieldUnknownClause {
+                field: f("a"),
+                rest: f("wide"),
+            },
+            K::FieldBlockList { field: f("a") },
+            K::FieldBlockOneOf { field: f("a") },
+            K::FieldBlockDefault { field: f("a") },
+            K::FieldListDefault { field: f("a") },
+            K::FieldRequiredDefault { field: f("a") },
+            K::FieldTodayOneOf { field: f("a") },
+            K::FieldDefaultNotInSet {
+                field: f("a"),
+                default: f("Z"),
+                set: f("X|Y"),
+            },
+        ];
+        for kind in cases {
+            assert_eq!(
+                ctx_storage::datafile::field_body(&kind),
+                store_text_body(&kind, 0),
+                "{kind:?}"
+            );
+        }
     }
 }

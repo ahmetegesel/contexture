@@ -68,7 +68,7 @@ fn check_fields(new: &[u8], label: &[u8]) -> Result<(), i32> {
     let lines = rec.values(b"fields");
     match Decl::parse(&lines) {
         Ok(_) => Ok(()),
-        Err(r) => Err(wire::fail(label, 1, b"ERR_INVALID_ARGUMENT", &r.message)),
+        Err(r) => Err(wire::grammar(label, &r)),
     }
 }
 
@@ -105,7 +105,7 @@ pub fn declare(
     refuse_system(b"owner", actions, label)?;
     let new = match fields::apply(&containers_decl(), b"", actions, today) {
         Ok(v) => v,
-        Err(f) => return Err(wire::fail(label, 1, f.code.as_bytes(), &f.message)),
+        Err(f) => return Err(wire::grammar(label, &f)),
     };
     check_fields(&new, label)?;
     let kept = wire::retired_record(&old);
@@ -184,7 +184,7 @@ pub fn change(
     let old_core = Record { fields: core }.emit(&[]);
     let new = match fields::apply(&containers_decl(), &old_core, actions, today) {
         Ok(v) => v,
-        Err(f) => return Err(wire::fail(label, 1, f.code.as_bytes(), &f.message)),
+        Err(f) => return Err(wire::grammar(label, &f)),
     };
     check_fields(&new, label)?;
     let composed = compose(&new, &wire::system_record(&old));
@@ -411,7 +411,8 @@ pub fn retire_record(store: &Store, container: &[u8], id: &[u8], label: &[u8]) -
 /// The refusal's message bytes: a malformed line, a duplicate field, or a bad description or
 /// minting.
 pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
-    let rec = records::parse(bytes).map_err(|e| records::malformed_message(&e))?;
+    let rec =
+        records::parse(bytes).map_err(|e| ctx_record::refusal::store_text_body(&e.kind, e.line))?;
     let mut actions = Vec::new();
     for f in &rec.fields {
         match f.name.as_slice() {
@@ -441,9 +442,12 @@ pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
             }
         }
     }
-    let new = fields::apply(&containers_decl(), b"", &actions, b"").map_err(|f| f.message)?;
-    let core = records::parse(&new).map_err(|e| records::malformed_message(&e))?;
-    Decl::parse(&core.values(b"fields")).map_err(|r| r.message)?;
+    let new = fields::apply(&containers_decl(), b"", &actions, b"")
+        .map_err(|f| ctx_record::refusal::store_text_body(&f.kind, f.line))?;
+    let core =
+        records::parse(&new).map_err(|e| ctx_record::refusal::store_text_body(&e.kind, e.line))?;
+    Decl::parse(&core.values(b"fields"))
+        .map_err(|r| ctx_record::refusal::store_text_body(&r.kind, r.line))?;
     Ok(new)
 }
 

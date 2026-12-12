@@ -125,7 +125,7 @@ export function manifests(root: string): Manifest[] {
 }
 
 // the crates that may stand above the core, naming it: the loop and the two that carry it
-export const ABOVE = ['ctx-engine', 'ctx-loop', 'ctx-record'];
+export const ABOVE = ['ctx-engine', 'ctx-loop', 'ctx-record', 'ctx-storage'];
 
 // the core's manifest declares no dependency, so no edge leaves the core; every crate that names
 // the core is one of the three above it. The loop and the command line are never below it.

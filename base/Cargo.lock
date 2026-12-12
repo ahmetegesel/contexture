@@ -46,6 +46,7 @@ dependencies = [
 name = "ctx-storage"
 version = "0.94.4"
 dependencies = [
+ "ctx-core",
  "windows-sys",
 ]
 

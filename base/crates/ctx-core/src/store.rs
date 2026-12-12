@@ -12,6 +12,7 @@ use crate::contract::{
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
 };
 use crate::job::{StoreGet, StoreList, StoreSearch};
+use crate::store_text::Record;
 use crate::text::unescape_keep;
 
 const CONTAINERS: &[u8] = b"containers";
@@ -25,26 +26,13 @@ fn unreadable(function: Function, call: ReadCall, failed: ReadFailed) -> Decisio
     Decision::refused(Refusal::unreadable(function, call, failed))
 }
 
-/// One line field's values as the declaration record stores them: every `name: "value"` line, its
-/// value read back with the store's own escaping. A malformed line is passed over, since the app
-/// reads the declaration whole before it hands it in.
+/// One line field's values as the declaration record stores them: the record read with the
+/// store grammar, its value back with the store's own escape. An unreadable declaration is
+/// passed over here, since the app reads the declaration whole before it hands it in.
 fn line_values(record: &[u8], name: &[u8]) -> Vec<Bytes> {
-    let mut out = Vec::new();
-    for line in record.split(|&c| c == b'\n') {
-        let line = line.strip_suffix(b"\r").unwrap_or(line);
-        let Some(p) = find(line, b": \"") else {
-            continue;
-        };
-        if p == 0 || line.last() != Some(&b'"') || line.len() < p + 4 || &line[..p] != name {
-            continue;
-        }
-        out.push(unescape_keep(&line[p + 3..line.len() - 1]));
-    }
-    out
-}
-
-fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    hay.windows(needle.len()).position(|w| w == needle)
+    crate::store_text::parse(record)
+        .map(|rec: Record| rec.values(name))
+        .unwrap_or_default()
 }
 
 /// Whether one declaration record carries the dropped state.

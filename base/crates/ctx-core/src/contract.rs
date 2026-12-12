@@ -1256,6 +1256,13 @@ pub enum RefusalKind {
     StoreNoLiveType { etype: Bytes, live: Vec<Bytes> },
     /// `the storage layer answered a malformed search`.
     StoreSearchMalformed,
+    /// A store grammar failure: the field declaration check, the record read, or a write form.
+    /// The kind names the values, the line is the one the sentence prints when it takes one, and
+    /// the renderer makes today's words.
+    StoreGrammar {
+        kind: crate::store_text::StoreTextKind,
+        line: usize,
+    },
 }
 
 /// A refusal returned instead of a plan: the function that refuses, its code, and the kind with

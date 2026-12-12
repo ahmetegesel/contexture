@@ -17,7 +17,15 @@ fn label(verb: &[u8]) -> Vec<u8> {
 }
 
 fn field_fail(f: &fields::FieldFail) -> i32 {
-    fail(1, &q(&[&f.message, b" (", f.code.as_bytes(), b")"]))
+    fail(
+        1,
+        &q(&[
+            &ctx_record::refusal::store_text_body(&f.kind, f.line),
+            b" (",
+            f.code.as_bytes(),
+            b")",
+        ]),
+    )
 }
 
 fn decl(c: &Call) -> Result<fields::Decl, i32> {
@@ -27,7 +35,7 @@ fn decl(c: &Call) -> Result<fields::Decl, i32> {
             1,
             &q(&[
                 b"the data file's field lines refuse: ",
-                &r.message,
+                &ctx_record::refusal::store_text_body(&r.kind, r.line),
                 b" (ERR_INVALID_ARGUMENT)",
             ]),
         )),

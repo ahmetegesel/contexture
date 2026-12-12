@@ -56,6 +56,17 @@ pub fn frame(label: &[u8], f: &Fail) -> i32 {
     f.rc
 }
 
+/// The store grammar's refusal under the verb's label: the one renderer makes the sentence, the
+/// grammar's own code chooses the exit class.
+pub fn grammar(label: &[u8], e: &ctx_core::store_text::StoreTextError) -> i32 {
+    fail(
+        label,
+        1,
+        e.code.as_bytes(),
+        &ctx_record::refusal::store_text_body(&e.kind, e.line),
+    )
+}
+
 /// The verb's scratch-write refusal the shell printed when it could not stage a value.
 pub fn scratch(label: &[u8], rc: i32, code: &[u8], message: &[u8]) -> i32 {
     fail(label, rc, code, message)
@@ -134,12 +145,7 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
     let rec = match records::parse(&raw) {
         Ok(r) => r,
         Err(e) => {
-            return Err(fail(
-                label,
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &records::malformed_message(&e),
-            ))
+            return Err(grammar(label, &e));
         }
     };
     let minting = rec.value(b"minting");
@@ -165,7 +171,7 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
 pub fn decl_of(l: &Loaded, label: &[u8]) -> Result<Decl, i32> {
     match Decl::parse(&l.field_lines) {
         Ok(d) => Ok(d),
-        Err(r) => Err(fail(label, 1, b"ERR_INVALID_ARGUMENT", &r.message)),
+        Err(r) => Err(grammar(label, &r)),
     }
 }
 
@@ -186,7 +192,7 @@ pub fn decl_fields_check(l: &Loaded, label: &[u8]) -> Result<(), i32> {
 /// or breaks its declared name.
 pub fn effective(l: &Loaded, rec: &[u8], label: &[u8]) -> Result<Vec<u8>, i32> {
     let d = decl_of(l, label)?;
-    fields::effective(&d, rec).map_err(|f| fail(label, 1, f.code.as_bytes(), &f.message))
+    fields::effective(&d, rec).map_err(|f| grammar(label, &f))
 }
 
 /// The record's write form with a set of checked field actions applied.
@@ -203,8 +209,7 @@ pub fn apply(
     label: &[u8],
 ) -> Result<Vec<u8>, i32> {
     let d = decl_of(l, label)?;
-    fields::apply(&d, old, actions, today)
-        .map_err(|f| fail(label, 1, f.code.as_bytes(), &f.message))
+    fields::apply(&d, old, actions, today).map_err(|f| grammar(label, &f))
 }
 
 /// The declared list fields and the built in ref, blank separated outputs aside.

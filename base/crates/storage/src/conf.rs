@@ -16,7 +16,7 @@ pub const UTF8: &[u8] =
 pub fn trim_start(s: &[u8]) -> &[u8] {
     let i = s
         .iter()
-        .position(|c| !crate::text::is_blank(*c))
+        .position(|c| !crate::text::is_blank_byte(*c))
         .unwrap_or(s.len());
     &s[i..]
 }
@@ -25,7 +25,7 @@ pub fn trim_start(s: &[u8]) -> &[u8] {
 pub fn trim_end(s: &[u8]) -> &[u8] {
     let i = s
         .iter()
-        .rposition(|c| !crate::text::is_blank(*c))
+        .rposition(|c| !crate::text::is_blank_byte(*c))
         .map_or(0, |i| i + 1);
     &s[..i]
 }

@@ -114,7 +114,7 @@ describe('the core purity census: the pure core decides and answers, and touches
     expect(red(kind, line, TESTS)).toEqual([]);
   });
 
-  it('the manifests hold the direction: the core declares no dependency, and the loop, the record, and the engine stand above it', () => {
+  it('the manifests hold the direction: the core declares no dependency, and the storage, the loop, the record, and the engine stand above it', () => {
     expect(problems(ROOT)).toEqual([]);
     const core = manifest(ROOT, CORE_MANIFEST);
     expect(core.name).toBe('ctx-core');

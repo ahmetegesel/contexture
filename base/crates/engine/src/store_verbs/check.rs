@@ -221,18 +221,11 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         };
         let rec = match records::parse(&canonical) {
             Ok(r) => r,
-            Err(e) => {
-                return wire::fail(
-                    &lbl,
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    &records::malformed_message(&e),
-                )
-            }
+            Err(e) => return wire::grammar(&lbl, &e),
         };
         match Decl::parse(&rec.values(b"fields")) {
             Ok(d) => d,
-            Err(r) => return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", &r.message),
+            Err(r) => return wire::grammar(&lbl, &r),
         }
     };
     let keys = match wire::keys(&store, &wire::cat(&[&pc, b"/"]), &lbl) {
@@ -254,28 +247,22 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         });
         let core = match core {
             Ok(r) => r.emit(&[]),
-            Err(e) => {
-                return wire::fail(
-                    &lbl,
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    &records::malformed_message(&e),
-                )
-            }
+            Err(e) => return wire::grammar(&lbl, &e),
         };
         let lines = match fields::conforms(&decl, &core) {
             Ok(v) => v,
-            Err(f) => return wire::fail(&lbl, 1, f.code.as_bytes(), &f.message),
+            Err(f) => return wire::grammar(&lbl, &f),
         };
         if lines.is_empty() {
             continue;
         }
         bad = true;
-        for line in lines.split(|&c| c == b'\n') {
-            if line.is_empty() {
-                continue;
-            }
-            out.extend_from_slice(&wire::cat(&[k, b": ", line, b"\n"]));
+        for line in lines {
+            out.extend_from_slice(&wire::cat(&[
+                k,
+                b": ",
+                &ctx_record::refusal::store_violation_line(&line),
+            ]));
         }
     }
     wire::out(&out);
