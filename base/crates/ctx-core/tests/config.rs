@@ -313,6 +313,65 @@ fn a_schema_reads_the_alias_from_the_install_record() {
 }
 
 #[test]
+fn the_installed_drivers_sort_by_their_leaf_config_key() {
+    let mut p = place();
+    p.driver_dirs = vec![b"a".to_vec(), b"a-b".to_vec()];
+    let job = Job::ConfigSchema(ConfigSchema {
+        caller: Caller::default(),
+        place: p,
+        ns: b"storage".to_vec(),
+    });
+    // a-b/config sorts before a/config in the old glob, so a-b's keys come first
+    let d = data(&[
+        (
+            ".contexture/storage/config",
+            text("driver: optional string default posix\n  Active storage backend driver name.\n"),
+        ),
+        (
+            ".contexture/storage/drivers/posix/config",
+            FileAnswer::Absent,
+        ),
+        (
+            ".contexture/extensions/storage/drivers/a/config",
+            text("k1: optional string default x\n  One.\n"),
+        ),
+        (
+            ".contexture/extensions/storage/drivers/a-b/config",
+            text("k2: optional string default y\n  Two.\n"),
+        ),
+    ]);
+    let g = groups(&job, &d);
+    let keys: Vec<&[u8]> = g[0].keys.iter().map(|k| k.key.as_slice()).collect();
+    assert_eq!(keys, vec![&b"driver"[..], b"k2", b"k1"]);
+    // the collision names the driver the leaf order meets second, as the old glob did
+    let d = data(&[
+        (
+            ".contexture/storage/config",
+            text("driver: optional string default posix\n  Active storage backend driver name.\n"),
+        ),
+        (
+            ".contexture/storage/drivers/posix/config",
+            FileAnswer::Absent,
+        ),
+        (
+            ".contexture/extensions/storage/drivers/a/config",
+            text("location: optional string default here\n  Where.\n"),
+        ),
+        (
+            ".contexture/extensions/storage/drivers/a-b/config",
+            text("location: optional string default here\n  Where.\n"),
+        ),
+    ]);
+    match refusal(&job, &d) {
+        ConfigKind::DriverCollision { driver, key } => {
+            assert_eq!(driver, b"a");
+            assert_eq!(key, b"location");
+        }
+        other => panic!("expected the collision, got {other:?}"),
+    }
+}
+
+#[test]
 fn the_schema_and_the_configuration_faults_are_kinds_with_their_scope() {
     let mut p = place();
     p.modules = vec![b"demo".to_vec()];

@@ -205,6 +205,13 @@ fn sorted(mut names: Vec<Bytes>) -> Vec<Bytes> {
     names
 }
 
+/// The installed driver names in the old glob's leaf order: each name's `config` path is the sort
+/// key, so `a-b` comes before `a` as `a-b/config` sorts before `a/config`.
+fn sorted_drivers(mut names: Vec<Bytes>) -> Vec<Bytes> {
+    names.sort_by_cached_key(|n| q(&[n, b"/config"]));
+    names
+}
+
 /// cfg_module_dir_valid: a workspace or extension module folder (a manifestless one included)
 /// whose name may be a configuration namespace.
 fn module_dir_valid(place: &ConfigPlace, name: &[u8]) -> bool {
@@ -264,7 +271,7 @@ fn storage_keys(place: &ConfigPlace, data: &Data) -> Step<Vec<Key>> {
     }
     let mut drivers = vec![b"posix".to_vec()];
     drivers.extend(
-        sorted(place.driver_dirs.clone())
+        sorted_drivers(place.driver_dirs.clone())
             .into_iter()
             .filter(|d| d.as_slice() != b"posix"),
     );
@@ -638,6 +645,41 @@ fn lookup(text: Option<&[u8]>, key: &[u8]) -> Option<Bytes> {
     None
 }
 
+/// The value a hook's key holds in force, read as today's silent reader read it: a line of the
+/// key with a valid value, no such line (the schema's default then stands), or a line or file
+/// whose value cannot be read, which is no value and no absence.
+enum InForce {
+    Value(Bytes),
+    Absent,
+    Unreadable,
+}
+
+/// The configuration's value in force for a key, the schema default standing only for a validly
+/// absent line: a malformed quoted value and a file the edge could not read are unreadable.
+fn value_in_force(answer: &FileAnswer, key: &[u8]) -> InForce {
+    match answer {
+        FileAnswer::Absent => InForce::Absent,
+        FileAnswer::Unreadable => InForce::Unreadable,
+        FileAnswer::Text(content) => {
+            for raw in text::records(content) {
+                let Line::Entry(k, rest) = text::line(raw) else {
+                    continue;
+                };
+                if k != key {
+                    continue;
+                }
+                let Some(v) = text::parse_val(rest) else {
+                    return InForce::Unreadable;
+                };
+                if !v.is_empty() {
+                    return InForce::Value(v);
+                }
+            }
+            InForce::Absent
+        }
+    }
+}
+
 /// The configured driver over the two texts, in the reader's precedence: the drawer's
 /// configuration, then its legacy storage.conf, storage.driver before session.storage.driver in
 /// each; none when neither names one.
@@ -792,7 +834,7 @@ fn effective_driver(place: &ConfigPlace, data: &Data, config: Option<&[u8]>) -> 
 /// The driver whose config, at the extension root, declares the key; none when none does. A
 /// driver config that is absent, unreadable, or malformed declares nothing, as today's test.
 fn key_driver(data: &Data, place: &ConfigPlace, key: &[u8]) -> Step<Option<Bytes>> {
-    for drv in sorted(place.driver_dirs.clone()) {
+    for drv in sorted_drivers(place.driver_dirs.clone()) {
         if drv.as_slice() == b"posix" {
             continue;
         }
@@ -873,12 +915,16 @@ fn storage_hook(
         return Ok(None);
     };
     let full = q(&[b"storage.", &job.key]);
-    let current = lookup(text, &full);
-    if unset && current.is_none() {
+    let current = value_in_force(config, &full);
+    if unset && !matches!(&current, InForce::Value(_)) {
         return Ok(None);
     }
     if let Some(v) = job.value.as_deref() {
-        let effective = current.or_else(|| row.key.default.clone());
+        let effective = match &current {
+            InForce::Value(current) => Some(current.clone()),
+            InForce::Absent => row.key.default.clone(),
+            InForce::Unreadable => None,
+        };
         if effective.as_deref() == Some(v) {
             return Ok(None);
         }

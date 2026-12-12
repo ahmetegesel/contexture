@@ -284,6 +284,36 @@ fn the_storage_hook_asks_its_resolver_answers_in_todays_order() {
     let job = write(p.clone(), "storage", "location", Some("there"), true);
     let p1 = plan(&job, &Data::with(v.clone()));
     assert_eq!(file_write(&p1).1, b"storage.location: there\n");
+    // a malformed line for the key is no value in force: the hook runs, as today's silent
+    // reader answered None and the guards ran; only a validly absent line takes the default
+    let mut v = storage_files();
+    v.extend(held_config());
+    v.extend(files(&[(
+        ".contexture/config",
+        text("storage.location: \"open\n"),
+    )]));
+    let by_default = write(p.clone(), "storage", "location", Some("here"), true);
+    assert!(matches!(
+        wanted(&by_default, &Data::with(v)),
+        Lacked::MoveState
+    ));
+    // a configuration the edge could not read is no value in force either: the hook runs
+    let mut v = storage_files();
+    v.extend(held_config());
+    v.extend(files(&[(".contexture/config", FileAnswer::Unreadable)]));
+    assert!(matches!(
+        wanted(&by_default, &Data::with(v)),
+        Lacked::MoveState
+    ));
+    // the default still stands for a validly absent line: no resolver answer is asked
+    let mut v = storage_files();
+    v.extend(held_config());
+    v.extend(files(&[(".contexture/config", text("record.format: 1\n"))]));
+    let d = Data::with(v.clone());
+    assert_eq!(
+        file_write(&plan(&by_default, &d)).1,
+        b"record.format: 1\nstorage.location: here\n"
+    );
     // the key belongs to the driver: the move state first, then the declaration listing
     let job2 = write(p.clone(), "storage", "location", Some("elsewhere"), true);
     let d = Data::with(v.clone());
