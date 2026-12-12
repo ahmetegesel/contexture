@@ -301,7 +301,8 @@ impl Answer {
             | Answer::StoreListed { .. }
             | Answer::StoreContainers { .. }
             | Answer::StoreSearched { .. }
-            | Answer::StoreWrote { .. } => Vec::new(),
+            | Answer::StoreWrote { .. }
+            | Answer::StoreDeleted { .. } => Vec::new(),
             Answer::RhythmsListed { .. }
             | Answer::RhythmCurrent { .. }
             | Answer::RhythmShown { .. }

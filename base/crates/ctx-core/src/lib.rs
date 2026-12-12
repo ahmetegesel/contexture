@@ -22,6 +22,7 @@ pub mod search;
 pub mod sessions;
 pub mod store;
 pub mod store_check;
+pub mod store_decl;
 pub mod store_text;
 pub mod store_write;
 pub mod sweep;

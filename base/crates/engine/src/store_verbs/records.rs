@@ -4,13 +4,14 @@
 use std::io::{Read, Write};
 
 use ctx_core::contract::Answer as CoreAnswer;
-use ctx_core::job::{Caller, Job, StoreGet, StoreList, StorePut, StoreSet};
+use ctx_core::job::{
+    Caller, Job, StoreChange, StoreDeclare, StoreDelete, StoreGet, StoreList, StorePut, StoreSet,
+};
 use ctx_record::store::Store;
 use ctx_storage::fields::Action;
 use ctx_storage::flags;
 use ctx_storage::records::{self, Record};
 
-use super::declaration;
 use super::wire::{self, Loaded, State};
 
 fn label(verb: &str) -> Vec<u8> {
@@ -72,73 +73,6 @@ fn id_shape(label: &[u8], id: &[u8]) -> Result<(), i32> {
             b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
         ]),
     ))
-}
-
-fn live_for_write(label: &[u8], store: &Store, pc: &[u8]) -> Result<Loaded, i32> {
-    let l = wire::decl_load(store, pc, label)?;
-    match l.state {
-        State::Absent => Err(wire::fail(
-            label,
-            1,
-            b"ERR_SCHEMA_VIOLATION",
-            &wire::cat(&[
-                b"container '",
-                pc,
-                b"' is not declared (put containers/",
-                pc,
-                b" declares it)",
-            ]),
-        )),
-        State::Dropped => Err(wire::fail(
-            label,
-            1,
-            b"ERR_SCHEMA_VIOLATION",
-            &wire::cat(&[
-                b"container '",
-                pc,
-                b"' is dropped (put containers/",
-                pc,
-                b" declares it again)",
-            ]),
-        )),
-        State::Live => Ok(l),
-    }
-}
-
-fn record_missing(label: &[u8], l: &Loaded, pc: &[u8], pi: &[u8]) -> i32 {
-    if wire::retired_has(l, pi) {
-        return wire::fail(
-            label,
-            1,
-            b"ERR_ENTITY_NOT_FOUND",
-            &wire::cat(&[
-                b"record '",
-                pc,
-                b"/",
-                pi,
-                b"' is retired (a deleted id is never handed out again)",
-            ]),
-        );
-    }
-    wire::fail(
-        label,
-        1,
-        b"ERR_ENTITY_NOT_FOUND",
-        &wire::cat(&[b"record '", pc, b"/", pi, b"' not found"]),
-    )
-}
-
-fn fetch_record(
-    label: &[u8],
-    store: &Store,
-    pc: &[u8],
-    pi: &[u8],
-    l: &Loaded,
-) -> Result<Vec<u8>, i32> {
-    match wire::fetch(store, &wire::cat(&[pc, b"/", pi]), label)? {
-        Some(v) => Ok(v),
-        None => Err(record_missing(label, l, pc, pi)),
-    }
 }
 
 fn print_record(container: &[u8], id: &[u8], rec: &[u8], json: bool, l: &Loaded) -> Vec<u8> {
@@ -626,7 +560,6 @@ fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
 }
 
 pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
-    let root = &inputs.root[..];
     let lbl = label("put");
     let Some(pp) = args.first() else {
         return wire::fail(
@@ -647,7 +580,6 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let store = Store::open(root, wire::NS);
     if pc == wire::CONTAINERS {
         if pi.is_empty() {
             return wire::fail(
@@ -665,17 +597,14 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 b"'containers' is the store's reserved container name",
             );
         }
-        let _lock = match store.lock(inputs.who) {
-            Ok(l) => l,
-            Err(f) => return wire::frame(&lbl, &f),
-        };
-        return match declaration::declare(&store, &pi, &actions, &inputs.date, &lbl) {
-            Ok(id) => {
-                wire::out(&wire::cat(&[&id, b"\n"]));
-                0
-            }
-            Err(rc) => rc,
-        };
+        let job = Job::StoreDeclare(StoreDeclare {
+            caller: Caller::default(),
+            namespace: wire::NS.to_vec(),
+            container: pi,
+            actions,
+            date: inputs.date.clone(),
+        });
+        return run_wrote(inputs, &job);
     }
     let job = Job::StorePut(StorePut {
         caller: Caller::default(),
@@ -692,7 +621,6 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
 }
 
 pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
-    let root = &inputs.root[..];
     let lbl = label("set");
     let Some(sp) = args.first() else {
         return wire::fail(
@@ -734,19 +662,15 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"set changes one entity: <container>/<id>",
         );
     }
-    let store = Store::open(root, wire::NS);
     if pc == wire::CONTAINERS {
-        let _lock = match store.lock(inputs.who) {
-            Ok(l) => l,
-            Err(f) => return wire::frame(&lbl, &f),
-        };
-        return match declaration::change(&store, &pi, &actions, &inputs.date, &lbl) {
-            Ok(id) => {
-                wire::out(&wire::cat(&[&id, b"\n"]));
-                0
-            }
-            Err(rc) => rc,
-        };
+        let job = Job::StoreChange(StoreChange {
+            caller: Caller::default(),
+            namespace: wire::NS.to_vec(),
+            container: pi,
+            actions,
+            date: inputs.date.clone(),
+        });
+        return run_wrote(inputs, &job);
     }
     let job = Job::StoreSet(StoreSet {
         caller: Caller::default(),
@@ -779,7 +703,6 @@ fn run_wrote(inputs: &crate::inputs::Inputs, job: &Job) -> i32 {
 }
 
 pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
-    let root = &inputs.root[..];
     let lbl = label("delete");
     if args.len() != 1 || args[0].first() == Some(&b'-') {
         return wire::fail(
@@ -801,37 +724,30 @@ pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"delete removes one entity: <container>/<id>",
         );
     }
-    let store = Store::open(root, wire::NS);
-    if pc == wire::CONTAINERS {
-        let _lock = match store.lock(inputs.who) {
-            Ok(l) => l,
-            Err(f) => return wire::frame(&lbl, &f),
-        };
-        return match declaration::drop_container(&store, &pi, &lbl) {
-            Ok(id) => {
+    let job = Job::StoreDelete(StoreDelete {
+        caller: Caller::default(),
+        namespace: wire::NS.to_vec(),
+        container: pc,
+        id: pi,
+    });
+    run_deleted(inputs, &job)
+}
+
+/// One store delete job through the core and the loop: the id or name the plan removed, printed
+/// as today, or the refusal's exit code after the one renderer's line.
+fn run_deleted(inputs: &crate::inputs::Inputs, job: &Job) -> i32 {
+    match wire::job(inputs, job) {
+        wire::Ran::Answered { answer, .. } => match *answer {
+            CoreAnswer::StoreDeleted { id } => {
                 wire::out(&wire::cat(&[&id, b"\n"]));
                 0
             }
-            Err(rc) => rc,
-        };
+            _ => 2,
+        },
+        wire::Ran::Refused(r) => crate::unit_verbs::wire::refused(&r),
+        wire::Ran::Failed { rc, err } => {
+            let _ = std::io::stderr().write_all(&err);
+            rc
+        }
     }
-    let _lock = match store.lock(inputs.who) {
-        Ok(l) => l,
-        Err(f) => return wire::frame(&lbl, &f),
-    };
-    let l = match live_for_write(&lbl, &store, &pc) {
-        Ok(v) => v,
-        Err(rc) => return rc,
-    };
-    if let Err(rc) = id_shape(&lbl, &pi) {
-        return rc;
-    }
-    if let Err(rc) = fetch_record(&lbl, &store, &pc, &pi, &l) {
-        return rc;
-    }
-    if let Err(rc) = declaration::retire_record(&store, &pc, &pi, &lbl) {
-        return rc;
-    }
-    wire::out(&wire::cat(&[&pi, b"\n"]));
-    0
 }

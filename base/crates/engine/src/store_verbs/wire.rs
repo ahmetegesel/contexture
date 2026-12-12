@@ -5,18 +5,11 @@ use std::io::Write;
 
 use ctx_record::store::{Fail, Store};
 use ctx_storage::fields::{self, Decl};
-use ctx_storage::records::{self, Field, Record};
+use ctx_storage::records::{self, Record};
 
 pub const NS: &[u8] = b"store";
 
 pub const CONTAINERS: &[u8] = b"containers";
-
-/// The containers container's fixed declaration.
-pub const CONTAINERS_DECL: &[&[u8]] = &[
-    b"description: required line",
-    b"minting: required line one-of given|generated",
-    b"fields: optional line list",
-];
 
 pub fn out(b: &[u8]) {
     if let Err(e) = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
@@ -208,66 +201,6 @@ pub fn list_names(l: &Loaded) -> Vec<Vec<u8>> {
     }
     out.push(b"ref".to_vec());
     out
-}
-
-/// The declaration with the lines added after the ids it already retired, its owner beside
-/// them, and its state last.
-pub fn retire_into(l: &Loaded, added: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut retired = Vec::new();
-    let mut owner = Vec::new();
-    let mut state = Vec::new();
-    for f in &l.record.fields {
-        match f.name.as_slice() {
-            b"retired" => retired.push(f.clone()),
-            b"owner" => owner.push(f.clone()),
-            b"state" => state.push(f.clone()),
-            _ => {
-                let one = Record {
-                    fields: vec![f.clone()],
-                };
-                out.extend_from_slice(&one.emit(&[]));
-            }
-        }
-    }
-    let one = Record { fields: retired };
-    out.extend_from_slice(&one.emit(&[]));
-    out.extend_from_slice(added);
-    let one = Record { fields: owner };
-    out.extend_from_slice(&one.emit(&[]));
-    let one = Record { fields: state };
-    out.extend_from_slice(&one.emit(&[]));
-    out
-}
-
-pub fn retired_has(l: &Loaded, id: &[u8]) -> bool {
-    let want = lower(id);
-    l.record.values(b"retired").iter().any(|v| lower(v) == want)
-}
-
-/// The stored declaration's fields kept when a declaration is composed: its retired ids, its
-/// owner, and its state when a live declaration changes.
-pub fn system_record(l: &Loaded) -> Vec<u8> {
-    let keep: Vec<Field> = l
-        .record
-        .fields
-        .iter()
-        .filter(|f| matches!(f.name.as_slice(), b"retired" | b"owner" | b"state"))
-        .cloned()
-        .collect();
-    Record { fields: keep }.emit(&[])
-}
-
-/// The retired ids alone, which a declaration composed again inherits.
-pub fn retired_record(l: &Loaded) -> Vec<u8> {
-    let keep: Vec<Field> = l
-        .record
-        .fields
-        .iter()
-        .filter(|f| f.name.as_slice() == b"retired")
-        .cloned()
-        .collect();
-    Record { fields: keep }.emit(&[])
 }
 
 /// The app's counter base for one generated id: a block of the minting's 50 draws reserved, so a

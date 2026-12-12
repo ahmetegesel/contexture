@@ -12,6 +12,7 @@ use crate::findings;
 use crate::sessions;
 use crate::store;
 use crate::store_check;
+use crate::store_decl;
 use crate::store_text::Action;
 use crate::store_write;
 use crate::sweep;
@@ -375,6 +376,40 @@ pub struct StoreSet {
     pub date: Bytes,
 }
 
+/// store delete: the namespace, the container path the app parsed, and the one id (or, for the
+/// `containers` path, the declaration's name). The job answers both today's forms: the record's
+/// deletion with its id retired, or the container's drop with every key removed and its
+/// declaration kept dropped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreDelete {
+    pub caller: Caller,
+    pub namespace: Bytes,
+    pub container: Bytes,
+    pub id: Bytes,
+}
+
+/// store put containers/<name>: the declaration to declare, its write forms, and the day a
+/// default fills. The store's kept lines are the loop's read, never the app's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreDeclare {
+    pub caller: Caller,
+    pub namespace: Bytes,
+    pub container: Bytes,
+    pub actions: Vec<Action>,
+    pub date: Bytes,
+}
+
+/// store set containers/<name>: the declaration to change forward only, its write forms, and the
+/// day a default fills.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreChange {
+    pub caller: Caller,
+    pub namespace: Bytes,
+    pub container: Bytes,
+    pub actions: Vec<Action>,
+    pub date: Bytes,
+}
+
 /// ctx unit migrate --sweep: the plan call that names every segment, over the named units or the
 /// whole namespace, with the declaration guard's answer handed in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -666,6 +701,9 @@ pub enum Job {
     StoreSearch(StoreSearch),
     StorePut(StorePut),
     StoreSet(StoreSet),
+    StoreDelete(StoreDelete),
+    StoreDeclare(StoreDeclare),
+    StoreChange(StoreChange),
     SweepPlan(SweepPlan),
     SweepCall(SweepCall),
     SweepGuard(SweepGuard),
@@ -710,6 +748,9 @@ impl Job {
             | Job::Transfer(_)
             | Job::StorePut(_)
             | Job::StoreSet(_)
+            | Job::StoreDelete(_)
+            | Job::StoreDeclare(_)
+            | Job::StoreChange(_)
             | Job::SweepCall(_)
             | Job::SweepGuard(_) => Mode::Write,
         }
@@ -766,6 +807,9 @@ impl Job {
             Job::StoreSearch(_) => Function::StoreSearch,
             Job::StorePut(_) => Function::StorePut,
             Job::StoreSet(_) => Function::StoreSet,
+            Job::StoreDelete(_) => Function::StoreDelete,
+            Job::StoreDeclare(_) => Function::StorePut,
+            Job::StoreChange(_) => Function::StoreSet,
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => Function::UnitSweep,
         }
     }
@@ -778,6 +822,15 @@ impl Job {
             return TurnSet::Namespace(j.namespace.clone());
         }
         if let Job::StoreSet(j) = self {
+            return TurnSet::Namespace(j.namespace.clone());
+        }
+        if let Job::StoreDelete(j) = self {
+            return TurnSet::Namespace(j.namespace.clone());
+        }
+        if let Job::StoreDeclare(j) = self {
+            return TurnSet::Namespace(j.namespace.clone());
+        }
+        if let Job::StoreChange(j) = self {
             return TurnSet::Namespace(j.namespace.clone());
         }
         let mut set: Vec<Unit> = match self {
@@ -852,6 +905,7 @@ impl Job {
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) | Job::StoreCheck(_) => &[],
             Job::StoreGet(_) | Job::StoreList(_) | Job::StoreSearch(_) => &[],
             Job::StorePut(_) | Job::StoreSet(_) => &[],
+            Job::StoreDelete(_) | Job::StoreDeclare(_) | Job::StoreChange(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::Transfer(j) => &j.source,
         };
@@ -906,6 +960,9 @@ impl Job {
             Job::StoreSearch(j) => store::decide_store_search(j, data),
             Job::StorePut(j) => store_write::decide_store_put(j, data),
             Job::StoreSet(j) => store_write::decide_store_set(j, data),
+            Job::StoreDelete(j) => store_decl::decide_store_delete(j, data),
+            Job::StoreDeclare(j) => store_decl::decide_store_declare(j, data),
+            Job::StoreChange(j) => store_decl::decide_store_change(j, data),
             Job::SweepPlan(j) => sweep::decide_sweep_plan(j, data),
             Job::SweepCall(j) => sweep::decide_sweep_call(j),
             Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
@@ -961,6 +1018,9 @@ impl Job {
             Job::StoreSearch(j) => store::answer_store_search(j, data, plan, landing),
             Job::StorePut(j) => store_write::answer_store_put(j, plan, landing),
             Job::StoreSet(j) => store_write::answer_store_set(j, plan, landing),
+            Job::StoreDelete(j) => store_decl::answer_store_delete(j, plan, landing),
+            Job::StoreDeclare(j) => store_decl::answer_store_declare(j, plan, landing),
+            Job::StoreChange(j) => store_decl::answer_store_change(j, plan, landing),
             Job::SweepPlan(j) => sweep::answer_sweep_plan(j, data, plan, landing),
             Job::SweepCall(j) => sweep::answer_sweep_call(j, plan, landing),
             Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),

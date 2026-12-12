@@ -1,11 +1,17 @@
 //! The store's shared text rules, one home: the space classes and payload, line, and JSON
-//! escapes in `text`, the record grammar, and the field declaration grammar. The grammar's
-//! failures are kinds; the one renderer in the record crate makes today's sentence.
+//! escapes in `text`, the record grammar, the field declaration grammar, and the declaration's
+//! stored composition. The grammar's failures are kinds; the one renderer in the record crate
+//! makes today's sentence.
 
+mod declaration;
 mod error;
 mod fields;
 mod record;
 
+pub use declaration::{
+    compose, containers_decl, owner_line, retire_into, retired_line, retired_record, system_record,
+    CONTAINERS, DROPPED_STATE,
+};
 pub use error::{StoreTextError, StoreTextKind, StoreViolation};
 pub use fields::{
     apply, conforms, decl_check, effective, reserved, Action, Decl, FieldDecl, FieldFail,

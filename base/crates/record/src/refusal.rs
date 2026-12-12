@@ -6,7 +6,8 @@
 //! own; this module holds every refusal byte, and its tests pin one for each kind.
 
 use ctx_core::contract::{
-    Bytes, Field, Function, ReadCall, Refusal, RefusalKind, SelectorWord, SweepSegment,
+    Bytes, Field, Function, ReadCall, Refusal, RefusalKind, SelectorWord, StoreOwnedWrite,
+    SweepSegment,
 };
 use ctx_core::text::{escape, q_join};
 
@@ -71,6 +72,7 @@ pub fn function_label(function: Function) -> Vec<u8> {
         Function::StoreSearch => b"store search".to_vec(),
         Function::StorePut => b"store put".to_vec(),
         Function::StoreSet => b"store set".to_vec(),
+        Function::StoreDelete => b"store delete".to_vec(),
         _ => function.name().to_vec(),
     }
 }
@@ -85,7 +87,8 @@ pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
         | Function::StoreList
         | Function::StoreSearch
         | Function::StorePut
-        | Function::StoreSet => return function_label(r.function),
+        | Function::StoreSet
+        | Function::StoreDelete => return function_label(r.function),
         _ => {}
     }
     if form == Form::Line && r.function == Function::RhythmShow {
@@ -529,6 +532,47 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::StoreContainerDropped { container } => {
             q_join(&[b"container '", container, b"' is dropped"])
         }
+        RefusalKind::StoreContainerDeclared { container } => q_join(&[
+            b"container '",
+            container,
+            b"' is already declared (set containers/",
+            container,
+            b" changes it)",
+        ]),
+        RefusalKind::StoreContainerAlreadyDropped { container } => {
+            q_join(&[b"container '", container, b"' is already dropped"])
+        }
+        RefusalKind::StoreContainerOwned {
+            container,
+            owner,
+            write,
+        } => {
+            let asked: &[u8] = match write {
+                StoreOwnedWrite::Change => b"change",
+                StoreOwnedWrite::Delete => b"delete",
+            };
+            let tail: &[u8] = match write {
+                StoreOwnedWrite::Change => b"; its extension declares it)",
+                StoreOwnedWrite::Delete => b"; its extension answers for it)",
+            };
+            let mut out = q_join(&[
+                b"container '",
+                container,
+                b"' is owned by extension '",
+                owner,
+                b"' (a user write cannot ",
+                asked,
+                b" it",
+            ]);
+            out.extend_from_slice(tail);
+            out
+        }
+        RefusalKind::StoreFieldKept { field } => q_join(&[
+            b"field '",
+            field,
+            b"' is not declared (the store keeps it)",
+        ]),
+        RefusalKind::StoreDeclarationUnreadable => b"cannot read the declaration whole".to_vec(),
         RefusalKind::StoreRecordMissing { container, id } => {
             q_join(&[b"record '", container, b"/", id, b"' not found"])
         }
@@ -1029,10 +1073,10 @@ fn trailing_code(msg: &[u8]) -> Option<&[u8]> {
 mod tests {
     use super::{exit_class, Form};
     use ctx_core::contract::{
-        Field, Function, ReadCall, Refusal, RefusalKind, SelectorWord, SweepSegment,
-        ERR_CAPABILITY_UNSUPPORTED, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
-        ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT, ERR_STORAGE_READ, ERR_STORAGE_WRITE,
-        ERR_UNIT_CLOSED,
+        Field, Function, ReadCall, Refusal, RefusalKind, SelectorWord, StoreOwnedWrite,
+        SweepSegment, ERR_CAPABILITY_UNSUPPORTED, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
+        ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT, ERR_STORAGE_READ,
+        ERR_STORAGE_WRITE, ERR_UNIT_CLOSED,
     };
 
     fn r(function: Function, code: ctx_core::contract::Code, kind: RefusalKind) -> Refusal {
@@ -2747,6 +2791,133 @@ mod tests {
         assert_eq!(
             line_of(&out),
             "store put: error: the plan writes in namespace 'store' outside the namespace whose turn the job named (ERR_CAPABILITY_UNSUPPORTED)\n"
+        );
+        assert_eq!(exit_class(&out), 2);
+    }
+
+    #[test]
+    fn the_store_delete_and_declaration_kinds_read_todays_lines() {
+        use ctx_core::store_text::ERR_SCHEMA_VIOLATION;
+        let cases = [
+            (
+                Function::StoreDelete,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreWriteContainerAbsent {
+                    container: b"nope".to_vec(),
+                },
+                "store delete: error: container 'nope' is not declared (put containers/nope declares it) (ERR_SCHEMA_VIOLATION)\n",
+                1,
+            ),
+            (
+                Function::StoreDelete,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreWriteContainerDropped {
+                    container: b"gone".to_vec(),
+                },
+                "store delete: error: container 'gone' is dropped (put containers/gone declares it again) (ERR_SCHEMA_VIOLATION)\n",
+                1,
+            ),
+            (
+                Function::StoreDelete,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::StoreRecordRetired {
+                    container: b"items".to_vec(),
+                    id: b"gone".to_vec(),
+                },
+                "store delete: error: record 'items/gone' is retired (a deleted id is never handed out again) (ERR_ENTITY_NOT_FOUND)\n",
+                1,
+            ),
+            (
+                Function::StoreDelete,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::StoreRecordMissing {
+                    container: b"items".to_vec(),
+                    id: b"none".to_vec(),
+                },
+                "store delete: error: record 'items/none' not found (ERR_ENTITY_NOT_FOUND)\n",
+                1,
+            ),
+            (
+                Function::StoreDelete,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::StoreContainerAbsent {
+                    container: b"nope".to_vec(),
+                },
+                "store delete: error: container 'nope' is not declared (ERR_ENTITY_NOT_FOUND)\n",
+                1,
+            ),
+            (
+                Function::StoreDelete,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::StoreContainerAlreadyDropped {
+                    container: b"gone".to_vec(),
+                },
+                "store delete: error: container 'gone' is already dropped (ERR_ENTITY_NOT_FOUND)\n",
+                1,
+            ),
+            (
+                Function::StoreDelete,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreContainerOwned {
+                    container: b"notes".to_vec(),
+                    owner: b"pkg-notes".to_vec(),
+                    write: StoreOwnedWrite::Delete,
+                },
+                "store delete: error: container 'notes' is owned by extension 'pkg-notes' (a user write cannot delete it; its extension answers for it) (ERR_SCHEMA_VIOLATION)\n",
+                1,
+            ),
+            (
+                Function::StoreSet,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreContainerOwned {
+                    container: b"notes".to_vec(),
+                    owner: b"pkg-notes".to_vec(),
+                    write: StoreOwnedWrite::Change,
+                },
+                "store set: error: container 'notes' is owned by extension 'pkg-notes' (a user write cannot change it; its extension declares it) (ERR_SCHEMA_VIOLATION)\n",
+                1,
+            ),
+            (
+                Function::StorePut,
+                ERR_ENTITY_EXISTS,
+                RefusalKind::StoreContainerDeclared {
+                    container: b"items".to_vec(),
+                },
+                "store put: error: container 'items' is already declared (set containers/items changes it) (ERR_ENTITY_EXISTS)\n",
+                1,
+            ),
+            (
+                Function::StorePut,
+                ERR_SCHEMA_VIOLATION,
+                RefusalKind::StoreFieldKept {
+                    field: b"owner".to_vec(),
+                },
+                "store put: error: field 'owner' is not declared (the store keeps it) (ERR_SCHEMA_VIOLATION)\n",
+                1,
+            ),
+            (
+                Function::StoreSet,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreDeclarationUnreadable,
+                "store set: error: cannot read the declaration whole (ERR_INVALID_ARGUMENT)\n",
+                1,
+            ),
+        ];
+        for (function, code, kind, want, rc) in cases {
+            let x = r(function, code, kind);
+            assert_eq!(line_of(&x), want);
+            assert_eq!(exit_class(&x), rc);
+        }
+        let out = r(
+            Function::StoreDelete,
+            ERR_CAPABILITY_UNSUPPORTED,
+            RefusalKind::OutOfNamespace {
+                namespace: b"store".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&out),
+            "store delete: error: the plan writes in namespace 'store' outside the namespace whose turn the job named (ERR_CAPABILITY_UNSUPPORTED)\n"
         );
         assert_eq!(exit_class(&out), 2);
     }

@@ -876,6 +876,7 @@ pub enum Function {
     StoreSearch,
     StorePut,
     StoreSet,
+    StoreDelete,
     UnitSweep,
 }
 
@@ -930,6 +931,7 @@ impl Function {
             Function::StoreSearch => b"store.search",
             Function::StorePut => b"store.put",
             Function::StoreSet => b"store.set",
+            Function::StoreDelete => b"store.delete",
             Function::UnitSweep => b"unit.sweep",
         }
     }
@@ -1006,6 +1008,13 @@ pub enum SelectorWord {
     FindingName,
     EntrySlug,
     Group,
+}
+
+/// Which user write a declaration's owner refuses: a change or the drop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreOwnedWrite {
+    Change,
+    Delete,
 }
 
 /// The kind of a refusal, with its named values copied from the job, from the data the core was
@@ -1255,6 +1264,21 @@ pub enum RefusalKind {
     StoreContainerAbsent { container: Bytes },
     /// `container '<container>' is dropped`.
     StoreContainerDropped { container: Bytes },
+    /// `container '<container>' is already declared (set containers/<container> changes it)`.
+    StoreContainerDeclared { container: Bytes },
+    /// `container '<container>' is already dropped`.
+    StoreContainerAlreadyDropped { container: Bytes },
+    /// `container '<container>' is owned by extension '<owner>'`, the user write's own sentence:
+    /// a change says its extension declares it, a drop says its extension answers for it.
+    StoreContainerOwned {
+        container: Bytes,
+        owner: Bytes,
+        write: StoreOwnedWrite,
+    },
+    /// `field '<field>' is not declared (the store keeps it)`.
+    StoreFieldKept { field: Bytes },
+    /// `cannot read the declaration whole`.
+    StoreDeclarationUnreadable,
     /// `record '<container>/<id>' not found`.
     StoreRecordMissing { container: Bytes, id: Bytes },
     /// `record '<container>/<id>' is retired (a deleted id is never handed out again)`.
@@ -1926,6 +1950,11 @@ pub enum Answer {
     /// prints it.
     StoreWrote {
         container: Bytes,
+        id: Bytes,
+    },
+    /// store delete: the record id or the container name the landed plan removed, today's
+    /// printed line.
+    StoreDeleted {
         id: Bytes,
     },
     /// store list: the container's keys and their raw values in the driver's order.
