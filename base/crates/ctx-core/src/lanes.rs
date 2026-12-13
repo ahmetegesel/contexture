@@ -774,12 +774,23 @@ pub fn section_name_ok(name: &[u8]) -> bool {
     ident_valid(name)
 }
 
-/// A section head: the bytes before the line's first blank, a name of the one shape, then one
-/// blank and two colons. The name comes back; the bytes after the two colons are the section's own.
-fn section_head(line: &[u8]) -> Option<&[u8]> {
-    let end = line.iter().position(|&c| c == b' ')?;
-    let name = &line[..end];
-    (section_name_ok(name) && line[end..].starts_with(b" ::")).then_some(name)
+/// A section head as the section's address reads it, the one rule the report check and ctx unit
+/// get's span reader share: the bytes before the line's first blank, a name of the one shape, then
+/// one blank and two colons that end the line, its trailing blanks, tabs, and carriage returns
+/// aside, or that a blank follows. The name comes back; the bytes after the two colons are the
+/// section's own.
+pub fn section_head(line: &[u8]) -> Option<&[u8]> {
+    let mut t = line;
+    while let Some((&c, rest)) = t.split_last() {
+        if c != b' ' && c != b'\t' && c != b'\r' {
+            break;
+        }
+        t = rest;
+    }
+    let end = t.iter().position(|&c| c == b' ')?;
+    let after = &t[end..];
+    (section_name_ok(&t[..end]) && (after == b" ::" || after.starts_with(b" :: ")))
+        .then_some(&line[..end])
 }
 
 /// A recipe REPORT block's section line: exactly two spaces, then a section head.
@@ -860,18 +871,29 @@ fn family_stem(name: &[u8]) -> Option<&[u8]> {
     }
 }
 
-/// Whether a family is met: one or more body sections named the stem and digits, with content.
+/// Whether a name's last head holds content, as the name's address reads the last head; none when
+/// the body opens no section of that name.
+fn last_content(name: &[u8], sections: &[BodySection<'_>]) -> Option<bool> {
+    sections
+        .iter()
+        .rev()
+        .find(|s| s.name == name)
+        .map(|s| s.content)
+}
+
+/// Whether a family is met: one or more names of the stem and digits whose last head holds content.
 fn family_met(stem: &[u8], sections: &[BodySection<'_>]) -> bool {
     sections.iter().any(|s| {
-        s.content
-            && s.name
-                .strip_prefix(stem)
-                .and_then(|rest| rest.strip_prefix(b"_"))
-                .is_some_and(|digits| !digits.is_empty() && digits.iter().all(u8::is_ascii_digit))
+        s.name
+            .strip_prefix(stem)
+            .and_then(|rest| rest.strip_prefix(b"_"))
+            .is_some_and(|digits| !digits.is_empty() && digits.iter().all(u8::is_ascii_digit))
+            && last_content(s.name, sections) == Some(true)
     })
 }
 
-/// The recipe's names the body misses, then those it leaves empty, each in the recipe's order.
+/// The recipe's names the body misses, then those it leaves empty, each in the recipe's order; a
+/// name the body opens more than once is judged by its last head, the one its address reads.
 fn report_gaps(names: &[Bytes], sections: &[BodySection<'_>]) -> (Vec<Bytes>, Vec<Bytes>) {
     let mut missing = Vec::new();
     let mut empty = Vec::new();
@@ -882,18 +904,10 @@ fn report_gaps(names: &[Bytes], sections: &[BodySection<'_>]) -> (Vec<Bytes>, Ve
             }
             continue;
         }
-        let mut present = false;
-        let mut content = false;
-        for s in sections {
-            if s.name == name.as_slice() {
-                present = true;
-                content = content || s.content;
-            }
-        }
-        if !present {
-            missing.push(name.clone());
-        } else if !content {
-            empty.push(name.clone());
+        match last_content(name, sections) {
+            None => missing.push(name.clone()),
+            Some(false) => empty.push(name.clone()),
+            Some(true) => {}
         }
     }
     (missing, empty)
@@ -1182,5 +1196,80 @@ mod tests {
         let (missing, empty) = report_gaps(&names, &sections);
         assert_eq!(missing, vec![b"A".to_vec(), b"C".to_vec()]);
         assert_eq!(empty, vec![b"B".to_vec()]);
+    }
+
+    #[test]
+    fn a_head_takes_its_two_colons_at_the_line_end_or_before_a_blank() {
+        for line in [
+            &b"lower ::"[..],
+            b"lower :: the rest",
+            b"lower ::  two blanks",
+            b"lower :: \t",
+            b"lower ::\t",
+            b"lower ::\r",
+        ] {
+            assert_eq!(super::section_head(line), Some(&b"lower"[..]), "{line:?}");
+        }
+        for line in [
+            &b"lower ::the rest"[..],
+            b"lower ::\tthe rest",
+            b"lower :::",
+            b"lower  :: x",
+            b"lower\t:: x",
+            b"lower",
+        ] {
+            assert_eq!(super::section_head(line), None, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn a_body_head_is_read_as_the_sections_address_reads_it() {
+        let sections =
+            body_sections(b"VERDICT ::done\nlower ::\tthe rest\nkept ::  x\nend :: \t\nOK ::\r\n");
+        let names: Vec<&[u8]> = sections.iter().map(|s| s.name).collect();
+        assert_eq!(names, vec![&b"kept"[..], b"end", b"OK"]);
+        let names = vec![b"VERDICT".to_vec(), b"lower".to_vec()];
+        let (missing, empty) = report_gaps(
+            &names,
+            &body_sections(b"VERDICT ::done\nlower ::the rest\n"),
+        );
+        assert_eq!(missing, names);
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn a_glued_or_tabbed_recipe_line_names_no_section() {
+        let recipe = b"REPORT ::\n  A ::x\n  B ::\tx\n  C ::\n  D :: x\n  E :: \t\nEND ::\n";
+        assert_eq!(
+            report_sections(recipe),
+            vec![b"C".to_vec(), b"D".to_vec(), b"E".to_vec()]
+        );
+    }
+
+    #[test]
+    fn a_name_given_twice_is_judged_by_its_last_head() {
+        let names = vec![b"lower".to_vec()];
+        let (missing, empty) =
+            report_gaps(&names, &body_sections(b"lower :: the rest\nlower ::\n"));
+        assert!(missing.is_empty());
+        assert_eq!(empty, names);
+        let (missing, empty) =
+            report_gaps(&names, &body_sections(b"lower ::\nlower :: the rest\n"));
+        assert!(missing.is_empty() && empty.is_empty());
+    }
+
+    #[test]
+    fn a_family_member_given_twice_is_judged_by_its_last_head() {
+        let names = vec![b"SCENE_N".to_vec()];
+        let (missing, empty) = report_gaps(&names, &body_sections(b"SCENE_1 :: a\nSCENE_1 ::\n"));
+        assert_eq!(missing, names);
+        assert!(empty.is_empty());
+        let (missing, empty) = report_gaps(
+            &names,
+            &body_sections(b"SCENE_1 :: a\nSCENE_1 ::\nSCENE_2 :: b\n"),
+        );
+        assert!(missing.is_empty() && empty.is_empty());
+        let (missing, empty) = report_gaps(&names, &body_sections(b"SCENE_1 ::\nSCENE_1 :: a\n"));
+        assert!(missing.is_empty() && empty.is_empty());
     }
 }

@@ -683,6 +683,41 @@ fn write_report_holds_every_section_name_lane_create_admits() {
 }
 
 #[test]
+fn write_report_reads_a_head_and_a_repeat_as_the_sections_address_does() {
+    let recipe = b"REPORT ::\n  VERDICT :: one line\n  lower :: the rest\nEND ::\n";
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", recipe)]);
+    let r = refused(decide_lane_write_report(
+        &write_report(b"VERDICT ::done\nlower ::\tthe rest\n"),
+        &d,
+    ));
+    match r.kind {
+        RefusalKind::LaneReportSections { missing, empty, .. } => {
+            assert_eq!(missing, vec![b"VERDICT".to_vec(), b"lower".to_vec()]);
+            assert!(empty.is_empty());
+        }
+        other => panic!("the glued heads' kind, got {other:?}"),
+    }
+    let r = refused(decide_lane_write_report(
+        &write_report(b"VERDICT :: done\nlower :: the rest\nlower ::\n"),
+        &d,
+    ));
+    match r.kind {
+        RefusalKind::LaneReportSections { missing, empty, .. } => {
+            assert!(missing.is_empty());
+            assert_eq!(empty, vec![b"lower".to_vec()]);
+        }
+        other => panic!("the repeated section's kind, got {other:?}"),
+    }
+    assert!(matches!(
+        decide_lane_write_report(
+            &write_report(b"VERDICT :: done\nlower ::\nlower :: the rest\n"),
+            &d
+        ),
+        Decision::Planned(_)
+    ));
+}
+
+#[test]
 fn a_lane_with_no_recipe_gets_the_empty_check_alone() {
     let job = write_report(b"anything at all\n");
     let d = fetched(&[

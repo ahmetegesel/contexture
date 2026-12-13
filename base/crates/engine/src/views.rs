@@ -1697,8 +1697,6 @@ impl Renderer<'_> {
         let mut found = 0;
         let mut keyed = false;
         let at = cat!(b"@", &claim);
-        let keyed_exact = cat!(&claim, b" ::");
-        let keyed_head = cat!(&claim, b" :: ");
         for (i, raw) in lines.iter().enumerate() {
             let mut t = *raw;
             while t
@@ -1710,7 +1708,9 @@ impl Renderer<'_> {
             if t == at.as_slice() {
                 found = i + 1;
                 keyed = false;
-            } else if t == keyed_exact.as_slice() || t.starts_with(&keyed_head) {
+            } else if ctx_core::lanes::section_head(t) == Some(claim.as_slice()) {
+                // the head rule the report check holds a written report to, so a section the
+                // check passes is read at its address
                 found = i + 1;
                 keyed = true;
             } else if raw.starts_with(b"@claim")
