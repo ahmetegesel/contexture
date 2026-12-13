@@ -1,6 +1,7 @@
 //! ctx lane report: the subagent lane's report written whole from `--body` or stdin, or read
-//! back when neither names a body. A body that normalizes to nothing writes a zero-byte report;
-//! only a stdin that yields no bytes at all keeps the read.
+//! back when neither names a body. A body that normalizes to nothing is refused, never written
+//! and never read in its place, and a body must hold the sections its lane's recipe names; only
+//! a stdin that yields no bytes at all keeps the read.
 
 use std::io::{IsTerminal, Read};
 
@@ -36,8 +37,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         return 1;
     }
     let mut body: Vec<u8> = Vec::new();
-    // whether a body source named the report: a given --body (even empty) writes, and so does a
-    // stdin that yields at least one byte; only a stdin of no bytes at all leaves the read
+    // whether a body source named the report: a given --body (even empty) hands the body in to
+    // the core's rule, and so does a stdin that yields at least one byte; only a stdin of no
+    // bytes at all leaves the read
     let mut given = false;
     let mut json = false;
     const FLAGS: &[flags::Flag] = &[flags::word(b"json"), flags::value(b"body")];

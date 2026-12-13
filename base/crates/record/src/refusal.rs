@@ -103,6 +103,16 @@ pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
     if form == Form::Line && r.function == Function::RhythmShow {
         return b"rhythm show".to_vec();
     }
+    // the report's body rule is the command line's own verb at its line; the data door keeps the
+    // function's contract name, and every other lane.write_report refusal keeps today's label
+    if form == Form::Line
+        && matches!(
+            r.kind,
+            RefusalKind::LaneReportEmpty { .. } | RefusalKind::LaneReportSections { .. }
+        )
+    {
+        return b"lane report".to_vec();
+    }
     if let Some(label) = check_label(&r.kind) {
         return label.to_vec();
     }
@@ -192,6 +202,37 @@ pub fn body(r: &Refusal) -> Vec<u8> {
             b"'",
         ]),
         RefusalKind::MalformedLaneSlug { slug } => q_join(&[b"malformed slug '", slug, b"'"]),
+        RefusalKind::LaneReportEmpty { lane } => q_join(&[
+            b"the report of lane ",
+            lane,
+            b" is empty; a report is never empty, and it carries the sections its recipe names",
+        ]),
+        // each clause is named only when its list holds a section, so a one-list refusal reads as
+        // one clause; the names keep the recipe's order, joined by a comma and a blank
+        RefusalKind::LaneReportSections {
+            lane,
+            missing,
+            empty,
+        } => {
+            let mut body = q_join(&[b"the report of lane ", lane]);
+            if !missing.is_empty() {
+                body.extend_from_slice(b" lacks the sections ");
+                body.extend_from_slice(&names_of(missing));
+            }
+            if !empty.is_empty() {
+                if missing.is_empty() {
+                    body.extend_from_slice(b" leaves the sections ");
+                } else {
+                    body.extend_from_slice(b" and leaves ");
+                }
+                body.extend_from_slice(&names_of(empty));
+                body.extend_from_slice(b" empty");
+            }
+            body.extend_from_slice(
+                b", as its recipe names them; each opens at column 0 as NAME :: with its content",
+            );
+            body
+        }
         RefusalKind::UnitNotFound { unit } => q_join(&[b"unit '", unit, b"' not found"]),
         RefusalKind::JournalMissing { unit } => q_join(&[
             b"artifact 'journal' not found in unit '",
@@ -1900,6 +1941,105 @@ mod tests {
             "lane.record: error: malformed slug 'bad slug' (ERR_INVALID_ARGUMENT)\n"
         );
         assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn lane_report_sections_read_the_both_lists_form() {
+        let x = r(
+            Function::LaneWriteReport,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::LaneReportSections {
+                lane: b"replay-x".to_vec(),
+                missing: vec![b"OVERVIEW".to_vec(), b"LIMITS".to_vec()],
+                empty: vec![b"PILE".to_vec()],
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "lane report: error: the report of lane replay-x lacks the sections OVERVIEW, LIMITS and leaves PILE empty, as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+        // the data door keeps the function's contract name for the same kind
+        assert_eq!(
+            door_of(&x),
+            "lane.write_report: error: the report of lane replay-x lacks the sections OVERVIEW, LIMITS and leaves PILE empty, as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n"
+        );
+    }
+
+    #[test]
+    fn lane_report_sections_read_the_missing_only_form() {
+        let x = r(
+            Function::LaneWriteReport,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::LaneReportSections {
+                lane: b"replay-x".to_vec(),
+                missing: vec![b"OVERVIEW".to_vec(), b"LIMITS".to_vec()],
+                empty: Vec::new(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "lane report: error: the report of lane replay-x lacks the sections OVERVIEW, LIMITS, as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn lane_report_sections_read_the_empty_only_form() {
+        let x = r(
+            Function::LaneWriteReport,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::LaneReportSections {
+                lane: b"replay-x".to_vec(),
+                missing: Vec::new(),
+                empty: vec![b"PILE".to_vec()],
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "lane report: error: the report of lane replay-x leaves the sections PILE empty, as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn lane_report_empty_reads_its_sentence_and_the_lane_report_label() {
+        let x = r(
+            Function::LaneWriteReport,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::LaneReportEmpty {
+                lane: b"replay-x".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "lane report: error: the report of lane replay-x is empty; a report is never empty, and it carries the sections its recipe names (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(
+            door_of(&x),
+            "lane.write_report: error: the report of lane replay-x is empty; a report is never empty, and it carries the sections its recipe names (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(exit_class(&x), 1);
+    }
+
+    #[test]
+    fn every_other_lane_write_report_refusal_keeps_its_contract_label() {
+        let x = r(
+            Function::LaneWriteReport,
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::LaneNotFound {
+                lane: b"l".to_vec(),
+                unit: b"u".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&x),
+            "lane.write_report: error: lane 'l' not found in unit 'u' (ERR_ENTITY_NOT_FOUND)\n"
+        );
+        assert_eq!(
+            door_of(&x),
+            "lane.write_report: error: lane 'l' not found in unit 'u' (ERR_ENTITY_NOT_FOUND)\n"
+        );
     }
 
     #[test]
