@@ -9,7 +9,8 @@ import { stage } from '../support/stage';
 // the binary at that bump), the rhythm list row moved with the builtin authoring origin, the
 // unit migrate help moved with the workspace migration (the root move and pointer rewrite are
 // ctx migrate's steps now, refreshed here at that change), and the lane report help moved with
-// its body rule (a --body given at all writes, refreshed here from the binary at that change),
+// its body rule (a report is never empty and holds its recipe's sections, refreshed here from
+// the binary at that change),
 // while every other builtin row stays
 // the v0.86.0 baseline; the top
 // table's extension rows change with the installable-unit rename, pinned by

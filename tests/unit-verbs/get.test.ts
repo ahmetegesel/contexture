@@ -234,6 +234,7 @@ describe.concurrent('ctx unit get: the section and lane journal cases', () => {
     'x-unit/lane/e-lane/report/FINDINGS',
     'x-unit/lane/k-lane/report/NOPE',
     'x-unit/lane/k-lane/report/ABSENT',
+    'x-unit/lane/r-lane/report/VERDICT',
     'x-unit/lane/k-lane/report/INNER',
   ])('[the-record-r-l81i1] %s refuses rc 1, empty stdout, with the one not found line, in the text and --json views alike', async (path) => {
     const sb = fresh(sb0);

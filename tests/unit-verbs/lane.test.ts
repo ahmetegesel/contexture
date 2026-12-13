@@ -534,8 +534,9 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect((await lane(sb, 'show', 'body-unit', 'body-lane', 'report')).stdout).toBe(stored);
     // a stdin of no bytes at all keeps today's read fallback, listed as kept for the human
     expect((await report(sb, 'body-unit', 'body-lane', '')).stdout).toBe(stored);
-    const echo = await run(sb, ['lane', 'report', 'body-unit', 'body-lane', '--body=VERDICT :: echo\nFINDINGS :: f', '--json']);
-    expect(echo.stdout).toBe(`{"unit":"body-unit","lane":"body-lane","bytes":${Buffer.byteLength('VERDICT :: echo\nFINDINGS :: f\n')}}\n`);
+    const echoBody = 'VERDICT :: echo\nFINDINGS :: f\n';
+    const echo = await run(sb, ['lane', 'report', 'body-unit', 'body-lane', '--json'], { input: echoBody });
+    expect(echo.stdout).toBe(`{"unit":"body-unit","lane":"body-lane","bytes":${Buffer.byteLength(echoBody)}}\n`);
   });
 
   it('[the-record-r16] a stdin body of only newlines refuses rc 1 with the empty report line, nothing written', async () => {
