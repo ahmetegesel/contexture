@@ -156,12 +156,10 @@ pub fn unknown(label: &[u8], arg: &[u8]) -> i32 {
     1
 }
 
-/// vb_slug_ok: a letter or digit, then letters, digits, underscore, and dash.
+/// vb_slug_ok: a letter or digit, then letters, digits, underscore, and dash, the core's one
+/// address rule.
 pub fn slug_ok(v: &[u8]) -> bool {
-    !v.is_empty()
-        && v[0].is_ascii_alphanumeric()
-        && v.iter()
-            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    ctx_core::contract::ident_valid(v)
 }
 
 /// vb_unit: the unit's slug shape refused with the caller's label.
