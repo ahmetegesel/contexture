@@ -609,6 +609,39 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect(await unit(sb, 'get', 'names-unit/lane/names-lane/report/lower').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'lower :: the rest\n', '']);
   });
 
+  it('[the-record-r16, the-record-r-lane1] a head is read as the section\'s address reads it: glued or tabbed colons open no section, and a name given twice is judged by its last head, nothing written; a passing report resolves each section by name', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'heads-unit', 'the lane report head cases'));
+      await must(createLane(s, 'heads-unit', 'heads-lane', ['--report=lower :: the rest']));
+    }, 'posix', 'lane-report-heads');
+    const stored = 'VERDICT :: done\nlower :: the stored rest\n';
+    await must(report(sb, 'heads-unit', 'heads-lane', stored));
+    const tail = 'as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n';
+    for (const [body, line] of [
+      ['VERDICT ::done\nlower ::the rest\n', `lane report: error: the report of lane heads-lane lacks the sections VERDICT, lower, ${tail}`],
+      ['VERDICT :: done\nlower ::\tthe rest\n', `lane report: error: the report of lane heads-lane lacks the sections lower, ${tail}`],
+      ['VERDICT :: done\nlower :: the rest\nlower ::\n', `lane report: error: the report of lane heads-lane leaves the sections lower empty, ${tail}`],
+    ] as const) {
+      const refused = await report(sb, 'heads-unit', 'heads-lane', body);
+      expect([refused.code, refused.stdout, refused.stderr], body).toEqual([1, '', line]);
+    }
+    expect((await lane(sb, 'show', 'heads-unit', 'heads-lane', 'report')).stdout).toBe(stored);
+    const met = 'VERDICT :: done\nlower ::\nlower :: \t\n  the rest\n';
+    const wrote = await report(sb, 'heads-unit', 'heads-lane', met);
+    expect([wrote.code, wrote.stdout, wrote.stderr]).toEqual([0, written('heads-unit', 'heads-lane', met), '']);
+    expect(await unit(sb, 'get', 'heads-unit/lane/heads-lane/report/lower').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'lower :: \t\n  the rest\n', '']);
+    expect(await unit(sb, 'get', 'heads-unit/lane/heads-lane/report/VERDICT').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'VERDICT :: done\n', '']);
+  });
+
+  it('[the-record-r16] lane help report states the family form and the head rule a report is held to', async () => {
+    const sb = fresh(sb0);
+    const help = await lane(sb, 'help', 'report');
+    expect([help.code, help.stderr]).toEqual([0, '']);
+    expect(help.stdout).toContain('a name ending in _N naming a family met by one or more sections named by the stem and digits (SCENARIO_1 for SCENARIO_N; a name ending in _n or -N is a plain name)');
+    expect(help.stdout).toContain('with the two colons ending the line or followed by a blank, as the section\'s address reads it');
+    expect(help.stdout).toContain('a name given twice is judged by its last head, the one its address reads');
+  });
+
   it('[the-record-r16] a recipe naming no section gets the empty check alone: prose lands, an empty body refuses', async () => {
     const sb = await seed(async (s) => {
       await must(unit(s, 'bootstrap', 'plain-unit', 'the lane report plain cases'));
