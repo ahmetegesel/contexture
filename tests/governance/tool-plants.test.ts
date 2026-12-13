@@ -322,6 +322,17 @@ const CASES: readonly PlantCase[] = [
     plant: textPlant('same\n', 'same\n', { stderr: 'a worker 10693 reported\n' }, { stderr: 'a worker 62632 reported\n' }),
     real: 'different',
   },
+  {
+    // the rule's reach: a changed byte of the refusal around the masked pid reads red with it
+    name: 'rule: the test process id rule leaves the refusal wording compared',
+    plant: textPlant(
+      'same\n',
+      'same\n',
+      { stderr: "the holder pid '10739' names no live process\n" },
+      { stderr: "the holder pid '62679' names a live process\n" },
+    ),
+    real: 'different',
+  },
   maskCase('file-times-stored-by-the-code-graph', textPlant('{"mtime": 1796865395.6210485}\n', '{"mtime": 1796865395.6210486}\n')),
   maskCase('git-hashes-a-tests-own-setup-makes', textPlant(`cached: ${H40_A}\n`, `cached: ${H40_B}\n`)),
   maskCase('the-ephemeral-loopback-port-a-tests-server-binds', textPlant('server 127.0.0.1:54321 ready\n', 'server 127.0.0.1:54322 ready\n')),
