@@ -5,19 +5,32 @@ import { walk } from './walk';
 
 // The core's module-names census's reader (core-module-names.test.ts holds its cases): the pure
 // core asks other modules in its own words, so its sources name no other module and no verb of
-// one. The module's name and its declared verbs are read from the docs module's own manifest,
-// never a list that could drift from it; a comment, a string, a char literal, and a unit test
-// module carry no site.
+// one. Each module's name and its declared verbs are read from the module's own manifest, never a
+// list that could drift from it; a comment, a string, a char literal, and a unit test module
+// carry no site.
+//
+// Two kinds of module are read. A module the core does not implement (the docs extension module,
+// the git module) is another module: its name as a whole identifier, or its name qualifying one
+// of its declared verbs, is a site. A builtin module answers in the core's own process (the
+// rhythm module's three verbs are the core's rhythm verbs), so its name is the core's own
+// vocabulary, the record's rhythm concept among it; the site is the module's presence, the one
+// shape in which the core names the module as a module, `<Name>Module` or `<name>_module`.
 
 export const CORE = 'base/crates/ctx-core';
 export const SRC = `${CORE}/src`;
 export const DOCS_MANIFEST = 'extensions/docs-discipline/.contexture/extensions/modules/docs/module';
+export const GIT_MANIFEST = 'extensions/git/.contexture/extensions/modules/git/module';
+export const RHYTHM_MANIFEST = 'base/.contexture/modules/rhythm/module';
 
-export type Words = { name: string; verbs: string[] };
+export type Words = { name: string; verbs: string[]; builtin: boolean };
 
 // the module's own declaration: the folder name and every `# command: <verb> ...` line
-export function docsWords(root: string): Words {
-  const file = join(root, DOCS_MANIFEST);
+export function moduleWords(
+  root: string,
+  manifest: string,
+  { builtin = false, requireVerbs = false } = {},
+): Words {
+  const file = join(root, manifest);
   const source = readFileSync(file, 'utf8');
   const name = basename(join(file, '..'));
   const verbs = [
@@ -25,8 +38,25 @@ export function docsWords(root: string): Words {
       [...source.matchAll(/^# command: ([a-z][a-z-]*)\b/gm)].map((m) => m[1]!),
     ),
   ];
-  if (name === '' || verbs.length === 0) throw new Error(`${DOCS_MANIFEST} names no module or verb`);
-  return { name, verbs };
+  if (name === '') throw new Error(`${manifest} names no module`);
+  if (requireVerbs && verbs.length === 0) {
+    throw new Error(`${manifest} names no verb`);
+  }
+  return { name, verbs, builtin };
+}
+
+// the docs module's own declaration: the folder name and every `# command: <verb> ...` line; a
+// module that declares verbs but loses them throws, so the census never scans for an empty list
+export function docsWords(root: string): Words {
+  return moduleWords(root, DOCS_MANIFEST, { requireVerbs: true });
+}
+
+export function gitWords(root: string): Words {
+  return moduleWords(root, GIT_MANIFEST);
+}
+
+export function rhythmWords(root: string): Words {
+  return moduleWords(root, RHYTHM_MANIFEST, { builtin: true });
 }
 
 // z: every string, byte string, raw string, and char literal blanked at its own length, so a
@@ -38,10 +68,17 @@ function z(line: string): string {
     .replace(/'(?:\\.|[^'\\])'/g, '  ');
 }
 
-// the name alone, or the name qualifying one of its verbs: docs_query, docs::query, docs.query,
-// DocsQuery; a bare verb word is the core's own vocabulary and is not this census's site
-export function rule({ name, verbs }: Words): RegExp {
+// A module the core does not implement: the name alone, or the name qualifying one of its verbs
+// (docs_query, docs::query, docs.query, DocsQuery); a bare verb word is the core's own vocabulary
+// and is not this census's site. A builtin module: its presence, `<Name>Module` or `<name>_module`.
+export function rule({ name, verbs, builtin }: Words): RegExp {
   const cap = name.charAt(0).toUpperCase() + name.slice(1);
+  if (builtin) {
+    return new RegExp(`\\b${cap}Module\\b|\\b${name}_module\\b`);
+  }
+  if (verbs.length === 0) {
+    return new RegExp(`\\b${name}\\b|\\b${cap}\\b`);
+  }
   const verb = verbs.join('|');
   return new RegExp(
     `\\b${name}\\b|\\b${name}(?:_|::|\\.)(?:${verb})\\b|\\b${cap}(?:${verbs
