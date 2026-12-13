@@ -6,7 +6,7 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Part, Refusal, RefusalKind,
-    RhythmAnswer, RhythmCatalog, RhythmCurrent, RhythmLine, RhythmOrigin, RhythmSkip, RhythmStep,
+    RhythmCatalog, RhythmCurrent, RhythmInForce, RhythmLine, RhythmOrigin, RhythmSkip, RhythmStep,
     RhythmText, Unit,
 };
 use ctx_core::job::{Job, RhythmCurrent as CurrentJob, RhythmList, RhythmShow};
@@ -38,8 +38,8 @@ fn data() -> Data {
     )])
 }
 
-fn steps() -> RhythmAnswer {
-    RhythmAnswer::Steps {
+fn steps() -> RhythmInForce {
+    RhythmInForce::Steps {
         declared: b"probe".to_vec(),
         steps: vec![
             RhythmStep {
@@ -125,24 +125,18 @@ fn list_answers_the_loops_catalog_whole() {
 }
 
 #[test]
-fn current_asks_the_modules_presence_then_the_named_rhythms_steps() {
+fn current_asks_the_rhythm_in_force_once_for_the_last_stamps_name() {
     let job = Job::RhythmCurrent(current());
     let mut d = data();
     assert_eq!(
         job.decide(&d),
-        Decision::Lacked(Lacked::RhythmModule),
-        "the module's presence is asked after the journal's one group"
-    );
-    d.add(Ask::RhythmModule { present: true });
-    assert_eq!(
-        job.decide(&d),
-        Decision::Lacked(Lacked::Rhythm {
-            name: b"probe".to_vec()
+        Decision::Lacked(Lacked::RhythmInForce {
+            name: Some(b"probe".to_vec())
         }),
-        "the last stamped entry's name is asked once the module answers present"
+        "the last stamped entry's name is asked in the record's own words after the journal"
     );
-    d.add(Ask::Rhythm {
-        name: b"probe".to_vec(),
+    d.add(Ask::RhythmInForce {
+        name: Some(b"probe".to_vec()),
         answer: steps(),
     });
     assert!(matches!(job.decide(&d), Decision::Planned(_)));
@@ -151,9 +145,8 @@ fn current_asks_the_modules_presence_then_the_named_rhythms_steps() {
 #[test]
 fn current_reads_in_force_at_a_step_past_a_later_unstamped_entry() {
     let mut d = data();
-    d.add(Ask::RhythmModule { present: true });
-    d.add(Ask::Rhythm {
-        name: b"probe".to_vec(),
+    d.add(Ask::RhythmInForce {
+        name: Some(b"probe".to_vec()),
         answer: steps(),
     });
     assert_eq!(
@@ -176,9 +169,8 @@ fn current_reads_in_force_at_a_step_past_a_later_unstamped_entry() {
 fn current_reads_completed_at_the_last_step() {
     let last = "@anchor A1 1999-12-01\n\n@entry 1999-12-30-last\n  ANCHOR: A1\n  WHAT: \"last\"\n  RHYTHM: probe 3 LAND\n  THREAD: none\n";
     let mut d = Data::with(vec![group(Some(state()), Some(last.as_bytes().to_vec()))]);
-    d.add(Ask::RhythmModule { present: true });
-    d.add(Ask::Rhythm {
-        name: b"probe".to_vec(),
+    d.add(Ask::RhythmInForce {
+        name: Some(b"probe".to_vec()),
         answer: steps(),
     });
     assert_eq!(
@@ -194,33 +186,46 @@ fn current_reads_completed_at_the_last_step() {
 }
 
 #[test]
-fn current_reads_none_without_a_stamp_and_absent_without_the_module() {
+fn current_reads_none_without_a_stamp_and_absent_without_a_source() {
     let mut none = Data::with(vec![group(
         Some(state()),
         Some(b"@anchor A1 1999-12-01\n".to_vec()),
     )]);
-    none.add(Ask::RhythmModule { present: true });
+    assert_eq!(
+        Job::RhythmCurrent(current()).decide(&none),
+        Decision::Lacked(Lacked::RhythmInForce { name: None }),
+        "no stamp asks only whether a rhythm source is present"
+    );
+    none.add(Ask::RhythmInForce {
+        name: None,
+        answer: RhythmInForce::Present,
+    });
     assert_eq!(current_answer(&none), RhythmCurrent::None);
-    let mut absent = data();
-    absent.add(Ask::RhythmModule { present: false });
+    let mut absent = Data::with(vec![group(
+        Some(state()),
+        Some(b"@anchor A1 1999-12-01\n".to_vec()),
+    )]);
+    absent.add(Ask::RhythmInForce {
+        name: None,
+        answer: RhythmInForce::Absent,
+    });
     assert_eq!(current_answer(&absent), RhythmCurrent::Absent);
     assert_eq!(
         Job::RhythmCurrent(current()).decide(&absent),
         Decision::Planned(ctx_core::contract::Plan::read()),
-        "no rhythm file is asked when the module is absent"
+        "no rhythm file is asked when no source is present"
     );
 }
 
 #[test]
 fn current_reads_stale_for_a_changed_gate_a_missing_rhythm_and_a_legacy_stamp() {
     let mut changed = data();
-    changed.add(Ask::RhythmModule { present: true });
     let mut other = steps();
-    if let RhythmAnswer::Steps { steps, .. } = &mut other {
+    if let RhythmInForce::Steps { steps, .. } = &mut other {
         steps[1].gate = b"SHUT".to_vec();
     }
-    changed.add(Ask::Rhythm {
-        name: b"probe".to_vec(),
+    changed.add(Ask::RhythmInForce {
+        name: Some(b"probe".to_vec()),
         answer: other,
     });
     assert_eq!(
@@ -232,15 +237,22 @@ fn current_reads_stale_for_a_changed_gate_a_missing_rhythm_and_a_legacy_stamp() 
         }
     );
     let mut gone = data();
-    gone.add(Ask::RhythmModule { present: true });
-    gone.add(Ask::Rhythm {
-        name: b"probe".to_vec(),
-        answer: RhythmAnswer::Missing,
+    gone.add(Ask::RhythmInForce {
+        name: Some(b"probe".to_vec()),
+        answer: RhythmInForce::Missing,
     });
     assert!(matches!(current_answer(&gone), RhythmCurrent::Stale { .. }));
     let legacy = "@anchor A1 1999-12-01\n\n@entry 1999-12-30-old\n  ANCHOR: A1\n  WHAT: \"old\"\n  RHYTHM: oldwork\n  THREAD: none\n";
     let mut d = Data::with(vec![group(Some(state()), Some(legacy.as_bytes().to_vec()))]);
-    d.add(Ask::RhythmModule { present: true });
+    assert_eq!(
+        Job::RhythmCurrent(current()).decide(&d),
+        Decision::Lacked(Lacked::RhythmInForce { name: None }),
+        "a stamp outside the three-word shape asks only the source's presence"
+    );
+    d.add(Ask::RhythmInForce {
+        name: None,
+        answer: RhythmInForce::Present,
+    });
     assert_eq!(
         current_answer(&d),
         RhythmCurrent::Stale {

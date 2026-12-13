@@ -305,9 +305,10 @@ pub enum Lacked {
     /// A question put to the rhythm's owner: the steps the named rhythm defines, in their 1 to N
     /// order, and the name its own declaration carries.
     Rhythm { name: Bytes },
-    /// A question put to the rhythm's owner: whether the rhythm module is installed in this
-    /// workspace, which its line and the board's read before any rhythm file.
-    RhythmModule,
+    /// A question put to the rhythm's source in the record's own words: the rhythm in force for
+    /// the named stamp. No name asks only whether the workspace has a rhythm source at all, which
+    /// the line and the board read before any rhythm file.
+    RhythmInForce { name: Option<Bytes> },
     /// A question put to the rhythm's owner: the effective copy's text for this name.
     RhythmText { name: Bytes },
     /// A question put to the rhythm's owner: every effective rhythm in list order and every file
@@ -428,6 +429,24 @@ pub enum RhythmAnswer {
     Missing,
 }
 
+/// What the workspace's rhythm source answers about the rhythm in force: whether any source is
+/// there at all, and, when a name is asked, that rhythm's declared name and steps or that the
+/// name is not in force. The record's own words ask for the rhythm in force, never for a module.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RhythmInForce {
+    /// No rhythm source in this workspace: no line, and no stamp check reads a rhythm file.
+    Absent,
+    /// A rhythm source is present and no name was asked.
+    Present,
+    /// The named rhythm: its declared name and its steps in their 1 to N order.
+    Steps {
+        declared: Bytes,
+        steps: Vec<RhythmStep>,
+    },
+    /// A rhythm source is present and the named rhythm is not in force.
+    Missing,
+}
+
 /// Where a listed rhythm's effective copy was found: the workspace's own root, the extension
 /// root, or the binary's builtin body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -477,11 +496,11 @@ pub enum RhythmText {
     Unreadable,
 }
 
-/// The line `ctx rhythm current` prints, as data: the rhythm module's presence, then what the last
+/// The line `ctx rhythm current` prints, as data: the rhythm source's presence, then what the last
 /// stamped entry makes of the effective rhythm.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RhythmCurrent {
-    /// The rhythm module is not installed: no line.
+    /// No rhythm source is present: no line.
     Absent,
     /// No entry carries a stamp.
     None,
@@ -635,8 +654,12 @@ pub enum Ask {
     VersionControl { branch: Bytes },
     /// The rhythm's owner's answer to the named rhythm.
     Rhythm { name: Bytes, answer: RhythmAnswer },
-    /// Whether the rhythm module is installed in this workspace.
-    RhythmModule { present: bool },
+    /// The rhythm in force: the source's presence, and the named rhythm's declared name and
+    /// steps when a name was asked.
+    RhythmInForce {
+        name: Option<Bytes>,
+        answer: RhythmInForce,
+    },
     /// The effective copy's text for exactly this name.
     RhythmText { name: Bytes, text: RhythmText },
     /// The rhythms the workspace lists and the files it passes over.
@@ -959,11 +982,18 @@ impl Data {
         }
         None
     }
-    /// Whether the rhythm module is installed, when it was asked.
-    pub fn rhythm_module(&self) -> Option<bool> {
+    /// The rhythm in force for exactly this name, when it was asked: no name asks only whether a
+    /// rhythm source is present.
+    pub fn rhythm_in_force(&self, name: Option<&[u8]>) -> Option<&RhythmInForce> {
         for ask in &self.asks {
-            if let Ask::RhythmModule { present } = ask {
-                return Some(*present);
+            if let Ask::RhythmInForce {
+                name: asked,
+                answer,
+            } = ask
+            {
+                if asked.as_deref() == name {
+                    return Some(answer);
+                }
             }
         }
         None
@@ -2410,10 +2440,12 @@ pub enum Answer {
         selection: crate::load::Selection,
     },
     /// session.board: the board's data protocol bytes: the live entries, the open tasks and
-    /// threads, the backlog flag, and the rhythm stamp.
+    /// threads, the backlog flag, and the rhythm stamp; and the rhythm in force the board's line
+    /// names, as data, the app's words.
     Boarded {
         unit: Unit,
         wire: Bytes,
+        rhythm: RhythmCurrent,
     },
     /// session.audit: the audit's data protocol bytes and whether the record was clean, the
     /// app's exit code.

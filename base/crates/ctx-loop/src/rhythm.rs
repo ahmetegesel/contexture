@@ -7,7 +7,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use ctx_core::contract::{
-    RhythmAnswer, RhythmCatalog, RhythmLine, RhythmOrigin, RhythmSkip, RhythmStep, RhythmText,
+    RhythmAnswer, RhythmCatalog, RhythmInForce, RhythmLine, RhythmOrigin, RhythmSkip, RhythmStep,
+    RhythmText,
 };
 
 use ctx_core::text::trimb as trim;
@@ -303,6 +304,22 @@ pub fn all(root: &[u8]) -> (Vec<Vec<u8>>, Skips) {
         }
     }
     (names, skipped)
+}
+
+/// The loop's answer to the core's rhythm-in-force question: whether the workspace holds a rhythm
+/// source at all, and, when a name is asked, that rhythm's declared name and steps or that the
+/// name is not in force. The reader holds the workspace's files and the builtin copy.
+pub fn in_force(root: &[u8], name: Option<&[u8]>) -> RhythmInForce {
+    if !present(root) {
+        return RhythmInForce::Absent;
+    }
+    let Some(name) = name else {
+        return RhythmInForce::Present;
+    };
+    match steps(root, name) {
+        RhythmAnswer::Steps { declared, steps } => RhythmInForce::Steps { declared, steps },
+        RhythmAnswer::Missing => RhythmInForce::Missing,
+    }
 }
 
 /// The loop's answer to the core's rhythm question: the effective rhythm's declared name and

@@ -6,11 +6,12 @@
 //! stream, and nothing starts a program.
 
 use crate::contract::{
-    Answer, Data, Decision, Function, Landing, Part, Plan, Refusal, RefusalKind, Unit,
-    ERR_ENTITY_NOT_FOUND,
+    Answer, Data, Decision, Function, Lacked, Landing, Part, Plan, Refusal, RefusalKind,
+    RhythmCurrent, Unit, ERR_ENTITY_NOT_FOUND,
 };
 use crate::job::{Audit, Board};
 use crate::model::board_json;
+use crate::rhythm::{asked, last_stamp};
 use crate::tasks::{fetch, known, present_unit, unit_of, Arts};
 
 /// The unit and its parts, fetched as today's board and audit read them: the group first, the
@@ -33,22 +34,40 @@ fn fetched(raw: &[u8], function: Function, data: &Data) -> Result<(Unit, Arts), 
     Ok((unit, arts))
 }
 
-/// session.board's decision: a read job's plan, no write and no turn, after the fetch's lacks.
+/// session.board's decision: a read job's plan, no write and no turn, after the fetch's lacks and
+/// the rhythm in force the board's line names.
 pub fn decide_board(job: &Board, data: &Data) -> Decision {
-    match fetched(&job.unit, Function::SessionBoard, data) {
-        Ok(_) => Decision::Planned(Plan::read()),
+    let function = Function::SessionBoard;
+    match fetched(&job.unit, function, data) {
+        Ok((_, arts)) => {
+            let name = last_stamp(&arts.journal)
+                .and_then(|i| arts.journal.items[i].rhythm.as_deref())
+                .and_then(asked);
+            match data.rhythm_in_force(name.as_deref()) {
+                None => Decision::Lacked(Lacked::RhythmInForce { name }),
+                Some(_) => Decision::Planned(Plan::read()),
+            }
+        }
         Err(d) => d,
     }
 }
 
-/// session.board's answer: the board's data protocol bytes over the fetched parts.
+/// The line the board names, over the rhythm in force the loop answered: the rhythm source's
+/// presence, then what the last stamped entry makes of the effective rhythm.
+fn current_of(arts: &Arts, data: &Data) -> Option<RhythmCurrent> {
+    crate::rhythm::current_line(&arts.journal, data)
+}
+
+/// session.board's answer: the board's data protocol bytes over the fetched parts, and the rhythm
+/// in force, as data.
 pub fn answer_board(job: &Board, data: &Data, _plan: &Plan, landing: &Landing) -> Option<Answer> {
     if !landing.landed() {
         return None;
     }
     let (unit, arts) = fetched(&job.unit, Function::SessionBoard, data).ok()?;
     let wire = board_json(unit.as_bytes(), &arts.backlog, &arts.journal, true);
-    Some(Answer::Boarded { unit, wire })
+    let rhythm = current_of(&arts, data)?;
+    Some(Answer::Boarded { unit, wire, rhythm })
 }
 
 /// session.audit's decision: a read job's plan after the fetch's lacks.

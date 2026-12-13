@@ -40,8 +40,9 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
             name: name.clone(),
             answer: crate::rhythm::steps(&store.root, name),
         }),
-        Lacked::RhythmModule => Ok(Ask::RhythmModule {
-            present: crate::rhythm::present(&store.root),
+        Lacked::RhythmInForce { name } => Ok(Ask::RhythmInForce {
+            name: name.clone(),
+            answer: crate::rhythm::in_force(&store.root, name.as_deref()),
         }),
         Lacked::RhythmText { name } => Ok(Ask::RhythmText {
             name: name.clone(),

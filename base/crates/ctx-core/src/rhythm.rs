@@ -6,20 +6,21 @@
 
 use crate::contract::{
     ident_valid, Answer, Data, Decision, Function, Lacked, Part, Plan, Refusal, RefusalKind,
-    RhythmAnswer, RhythmCurrent, RhythmText, Unit, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+    RhythmCurrent, RhythmInForce, RhythmText, Unit, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
 };
 use crate::job::{RhythmCurrent as CurrentJob, RhythmList, RhythmShow};
 use crate::model::{Art, BlockKind, Kind};
 use crate::tasks::{fetch, known, parse, unit_of};
 
-/// The line the current verb prints, decided from the journal and the rhythm the last stamp names.
-fn current_of(unit: &Unit, data: &Data) -> Option<RhythmCurrent> {
-    if !data.rhythm_module()? {
-        return Some(RhythmCurrent::Absent);
-    }
-    let journal = parse(data, unit, &Part::journal(), Some(BlockKind::Journal));
-    let Some(i) = last_stamp(&journal) else {
-        return Some(RhythmCurrent::None);
+/// The line the current verb prints, decided from the journal and the rhythm in force the last
+/// stamp names: the loop answers the source's presence and, for a well-shaped stamp, the named
+/// rhythm's steps.
+pub(crate) fn current_line(journal: &Art, data: &Data) -> Option<RhythmCurrent> {
+    let Some(i) = last_stamp(journal) else {
+        return Some(match data.rhythm_in_force(None)? {
+            RhythmInForce::Absent => RhythmCurrent::Absent,
+            _ => RhythmCurrent::None,
+        });
     };
     let item = &journal.items[i];
     let entry = item.slug().to_vec();
@@ -35,11 +36,16 @@ fn current_of(unit: &Unit, data: &Data) -> Option<RhythmCurrent> {
         first: first.to_vec(),
     };
     if words.len() != 3 || !ident_valid(words[0]) {
-        return Some(stale());
+        return Some(match data.rhythm_in_force(None)? {
+            RhythmInForce::Absent => RhythmCurrent::Absent,
+            _ => stale(),
+        });
     }
     let (name, step, gate) = (words[0], words[1], words[2]);
-    let Some(RhythmAnswer::Steps { steps, .. }) = data.rhythm(name) else {
-        return Some(stale());
+    let steps = match data.rhythm_in_force(Some(name))? {
+        RhythmInForce::Absent => return Some(RhythmCurrent::Absent),
+        RhythmInForce::Steps { steps, .. } => steps,
+        RhythmInForce::Present | RhythmInForce::Missing => return Some(stale()),
     };
     let want: u64 = String::from_utf8_lossy(step).parse().unwrap_or(0);
     let Some(at) = steps.iter().position(|s| s.step == want) else {
@@ -57,16 +63,22 @@ fn current_of(unit: &Unit, data: &Data) -> Option<RhythmCurrent> {
     })
 }
 
+/// The line the current verb prints, over the journal the fetch answered.
+fn current_of(unit: &Unit, data: &Data) -> Option<RhythmCurrent> {
+    let journal = parse(data, unit, &Part::journal(), Some(BlockKind::Journal));
+    current_line(&journal, data)
+}
+
 /// The last journal entry carrying a rhythm stamp, in record order.
-fn last_stamp(journal: &Art) -> Option<usize> {
+pub(crate) fn last_stamp(journal: &Art) -> Option<usize> {
     journal
         .items
         .iter()
         .rposition(|it| it.kind() == Kind::Entry && it.rhythm.is_some())
 }
 
-/// The name a stamp's shape asks the rhythm's owner for, when it asks one at all.
-fn asked(stamp: &[u8]) -> Option<Vec<u8>> {
+/// The name a stamp's shape asks the rhythm's source for, when it asks one at all.
+pub(crate) fn asked(stamp: &[u8]) -> Option<Vec<u8>> {
     let words: Vec<&[u8]> = stamp
         .split(|&c| matches!(c, b' ' | b'\t' | b'\n'))
         .filter(|w| !w.is_empty())
@@ -92,9 +104,9 @@ pub fn answer_rhythm_list(_job: &RhythmList, data: &Data) -> Option<Answer> {
     })
 }
 
-/// ctx rhythm current: the unit's state and journal, the rhythm module's presence, and the steps
-/// the last stamp's name asks for. A unit the record lacks refuses with the entry listing's own
-/// line, as today's current did.
+/// ctx rhythm current: the unit's state and journal, and the rhythm in force the last stamp
+/// names. A unit the record lacks refuses with the entry listing's own line, as today's current
+/// did.
 pub fn decide_rhythm_current(job: &CurrentJob, data: &Data) -> Decision {
     let function = Function::EntryList;
     let unit = match unit_of(&job.unit, function) {
@@ -108,24 +120,12 @@ pub fn decide_rhythm_current(job: &CurrentJob, data: &Data) -> Decision {
     if let Err(d) = known(&arts.state, &unit, function) {
         return d;
     }
-    if data.rhythm_module().is_none() {
-        return Decision::Lacked(Lacked::RhythmModule);
-    }
-    if !data.rhythm_module().unwrap_or(false) {
-        return Decision::Planned(Plan::read());
-    }
-    let Some(i) = last_stamp(&arts.journal) else {
-        return Decision::Planned(Plan::read());
-    };
-    let Some(stamp) = arts.journal.items[i].rhythm.as_deref() else {
-        return Decision::Planned(Plan::read());
-    };
-    match asked(stamp) {
-        Some(name) => match data.rhythm(&name) {
-            Some(_) => Decision::Planned(Plan::read()),
-            None => Decision::Lacked(Lacked::Rhythm { name }),
-        },
-        None => Decision::Planned(Plan::read()),
+    let name = last_stamp(&arts.journal)
+        .and_then(|i| arts.journal.items[i].rhythm.as_deref())
+        .and_then(asked);
+    match data.rhythm_in_force(name.as_deref()) {
+        None => Decision::Lacked(Lacked::RhythmInForce { name }),
+        Some(_) => Decision::Planned(Plan::read()),
     }
 }
 

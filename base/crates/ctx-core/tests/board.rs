@@ -33,15 +33,36 @@ fn parts() -> Vec<Key> {
     ]
 }
 
+fn rhythm_answer() -> ctx_core::contract::RhythmInForce {
+    ctx_core::contract::RhythmInForce::Steps {
+        declared: b"probe".to_vec(),
+        steps: vec![ctx_core::contract::RhythmStep {
+            step: 1,
+            gate: b"DECIDE".to_vec(),
+            outcome: b"the human's verdict".to_vec(),
+        }],
+    }
+}
+
+fn rhythm_ask() -> Ask {
+    Ask::RhythmInForce {
+        name: Some(b"probe".to_vec()),
+        answer: rhythm_answer(),
+    }
+}
+
 fn data(backlog: &str, journal: &str) -> Data {
-    Data::with(vec![Ask::Group {
-        keys: parts(),
-        answer: GroupAnswer::Keys(vec![
-            Some(state()),
-            Some(backlog.as_bytes().to_vec()),
-            Some(journal.as_bytes().to_vec()),
-        ]),
-    }])
+    Data::with(vec![
+        Ask::Group {
+            keys: parts(),
+            answer: GroupAnswer::Keys(vec![
+                Some(state()),
+                Some(backlog.as_bytes().to_vec()),
+                Some(journal.as_bytes().to_vec()),
+            ]),
+        },
+        rhythm_ask(),
+    ])
 }
 
 fn board() -> Board {
@@ -101,6 +122,20 @@ fn the_board_answers_the_live_entries_the_open_tasks_the_threads_and_the_rhythm(
         ctx_core::board::answer_board(&board(), &data(BACKLOG, JOURNAL), &Plan::read(), &landed())
             .expect("the board answers");
     assert_eq!(Some(Mode::Read), Some(Job::Board(board()).mode()));
+    let Answer::Boarded {
+        rhythm: current, ..
+    } = &a
+    else {
+        panic!("expected the board's answer, got {a:?}");
+    };
+    assert!(matches!(
+        current,
+        ctx_core::contract::RhythmCurrent::At { name, step, gate, entry, next: None }
+            if name.as_slice() == b"probe"
+                && step.as_slice() == b"1"
+                && gate.as_slice() == b"DECIDE"
+                && entry.as_slice() == b"1999-12-31-gamma"
+    ));
     let wire = a.wire();
     let w = text(&wire);
     assert!(
@@ -248,6 +283,7 @@ fn a_failed_group_falls_back_to_the_state_and_then_each_part_alone() {
             answer: GroupAnswer::Keys(vec![value]),
         });
     }
+    asks.push(rhythm_ask());
     let d = Data::with(asks);
     let p = planned(ctx_core::board::decide_board(&board(), &d));
     assert!(p.writes.is_empty());

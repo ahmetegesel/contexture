@@ -4,7 +4,7 @@
 
 use std::io::Write;
 
-use crate::views::{Flat, Inputs};
+use crate::views::Inputs;
 use ctx_core::contract::Answer;
 use ctx_core::job::{Board as BoardJob, Caller, Job};
 
@@ -61,7 +61,12 @@ pub fn body(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Result<Board, i32> {
             return Err(rc);
         }
     };
-    let Answer::Boarded { wire: bytes, .. } = answer.as_ref() else {
+    let Answer::Boarded {
+        wire: bytes,
+        rhythm,
+        ..
+    } = answer.as_ref()
+    else {
         line(b"unit board: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
         return Err(2);
     };
@@ -73,15 +78,7 @@ pub fn body(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Result<Board, i32> {
     let r = wire::view(bytes, &inp)?;
     let mut out = r.out;
     if r.rc == 0 {
-        let flat = ctx_storage::json::flatten(bytes).unwrap_or_default();
-        let f = Flat::new(&flat);
-        let slug = f.field(b"rhythm.slug");
-        let line = if slug.is_empty() {
-            crate::rhythm::state(&inputs.root, unit, None)
-        } else {
-            crate::rhythm::state(&inputs.root, unit, Some((&slug, &f.field(b"rhythm.stamp"))))
-        };
-        out.extend_from_slice(&line);
+        out.extend_from_slice(&crate::rhythm::current_line(unit, rhythm));
     }
     Ok(Board {
         out,
