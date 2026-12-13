@@ -1,6 +1,7 @@
 //! ctx lane create: the recipe composed from the brief's flags, stored with an empty lane
 //! journal, and the dispatch prompt it prints; a report section name its address could not
-//! carry refuses rc 1 naming the fix.
+//! carry refuses rc 1 naming the fix, by the core's one section shape, which the report check
+//! holds the written report to.
 
 use ctx_storage::{flags, records};
 
@@ -196,7 +197,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
 
     for r in &b.report {
         let name = section_name(r);
-        if !wire::slug_ok(&name) {
+        if !ctx_core::lanes::section_name_ok(&name) {
             let fix = section_fix(&name);
             return fail(
                 &lbl,

@@ -648,6 +648,41 @@ fn write_report_allows_a_section_the_recipe_does_not_name() {
 }
 
 #[test]
+fn write_report_holds_every_section_name_lane_create_admits() {
+    let mut b = brief();
+    b.report = vec![
+        b"the-change :: what changed".to_vec(),
+        b"lower :: the rest".to_vec(),
+    ];
+    let created = planned(decide_lane_create(
+        &create(LaneSource::Brief(Box::new(b)), false),
+        &fetched(&[("state", STATE)]),
+    ));
+    let Write::Put { value: recipe, .. } = &created.writes[0] else {
+        panic!("the composed recipe is the first put");
+    };
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", recipe.as_slice())]);
+    let r = refused(decide_lane_write_report(
+        &write_report(b"VERDICT :: done\nlower ::\n"),
+        &d,
+    ));
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    match r.kind {
+        RefusalKind::LaneReportSections { missing, empty, .. } => {
+            assert_eq!(missing, vec![b"the-change".to_vec()]);
+            assert_eq!(empty, vec![b"lower".to_vec()]);
+        }
+        other => panic!("the sections' kind, got {other:?}"),
+    }
+    let body = b"VERDICT :: done\nthe-change :: the core\nlower ::\n  the rest\n";
+    let plan = planned(decide_lane_write_report(&write_report(body), &d));
+    let Write::Put { value, .. } = &plan.writes[0] else {
+        panic!("the report");
+    };
+    assert_eq!(value, body);
+}
+
+#[test]
 fn a_lane_with_no_recipe_gets_the_empty_check_alone() {
     let job = write_report(b"anything at all\n");
     let d = fetched(&[

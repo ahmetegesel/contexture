@@ -767,23 +767,24 @@ fn at_column_zero(line: &[u8]) -> bool {
     line.first().is_some_and(|&c| c != b' ' && c != b'\t')
 }
 
-/// A recipe REPORT block's section line: exactly two spaces, a name of capitals, digits, and
-/// underscores starting with a capital, one blank, and two colons. The name comes back; the rest of
-/// the line is the section's own prose.
+/// Whether a report section's name has the one shape ctx lane create admits and the report check
+/// holds: the record's address rule, a first ASCII letter or digit, then ASCII letters, digits,
+/// underscores, and dashes, so the name is the last segment of the section's address.
+pub fn section_name_ok(name: &[u8]) -> bool {
+    ident_valid(name)
+}
+
+/// A section head: the bytes before the line's first blank, a name of the one shape, then one
+/// blank and two colons. The name comes back; the bytes after the two colons are the section's own.
+fn section_head(line: &[u8]) -> Option<&[u8]> {
+    let end = line.iter().position(|&c| c == b' ')?;
+    let name = &line[..end];
+    (section_name_ok(name) && line[end..].starts_with(b" ::")).then_some(name)
+}
+
+/// A recipe REPORT block's section line: exactly two spaces, then a section head.
 fn recipe_section(line: &[u8]) -> Option<&[u8]> {
-    let rest = line.strip_prefix(b"  ")?;
-    let end = rest
-        .iter()
-        .take_while(|&&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
-        .count();
-    if end == 0 || !rest[0].is_ascii_uppercase() {
-        return None;
-    }
-    let after = &rest[end..];
-    if !after.starts_with(b" ::") {
-        return None;
-    }
-    Some(&rest[..end])
+    section_head(line.strip_prefix(b"  ")?)
 }
 
 /// The section names a recipe's REPORT block holds, in first order, a repeated name counted once.
@@ -812,23 +813,6 @@ fn report_sections(recipe: &[u8]) -> Vec<Bytes> {
     names
 }
 
-/// A report body's section head: a name at column 0, one blank, and two colons. The name comes
-/// back; the bytes after the two colons are its first content candidate.
-fn report_head(line: &[u8]) -> Option<&[u8]> {
-    let end = line
-        .iter()
-        .take_while(|&&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
-        .count();
-    if end == 0 || !line[0].is_ascii_uppercase() {
-        return None;
-    }
-    let after = &line[end..];
-    if !after.starts_with(b" ::") {
-        return None;
-    }
-    Some(&line[..end])
-}
-
 /// One section the report body opens: its name and whether it holds content, on its own line after
 /// the two colons or on an indented line before the next column-0 line.
 struct BodySection<'a> {
@@ -836,15 +820,16 @@ struct BodySection<'a> {
     content: bool,
 }
 
-/// The sections a report body opens, in the body's order. An unnamed section is read here and
-/// ignored by the check; a section's body runs until the next column-0 line.
+/// The sections a report body opens at column 0 as section heads, in the body's order. An unnamed
+/// section is read here and ignored by the check; a section's body runs until the next column-0
+/// line.
 fn body_sections(body: &[u8]) -> Vec<BodySection<'_>> {
     let lines: Vec<&[u8]> = body.split(|&c| c == b'\n').map(line_body).collect();
     let mut sections = Vec::new();
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i];
-        let Some(name) = report_head(line) else {
+        let Some(name) = section_head(line) else {
             i += 1;
             continue;
         };
@@ -999,7 +984,26 @@ pub fn answer_lane_write_report(
 
 #[cfg(test)]
 mod tests {
-    use super::{body_sections, report_gaps, report_sections};
+    use super::{body_sections, report_gaps, report_sections, section_name_ok};
+
+    #[test]
+    fn the_one_shape_is_a_letter_or_digit_then_letters_digits_underscores_and_dashes() {
+        assert!(!section_name_ok(b""));
+        for b in 0..=255u8 {
+            assert_eq!(
+                section_name_ok(&[b]),
+                b.is_ascii_alphanumeric(),
+                "first byte {b}"
+            );
+            assert_eq!(
+                section_name_ok(&[b'a', b]),
+                b.is_ascii_alphanumeric() || b == b'_' || b == b'-',
+                "later byte {b}"
+            );
+        }
+        assert!(section_name_ok(b"VERDICT"));
+        assert!(section_name_ok(b"the-change_2"));
+    }
 
     #[test]
     fn a_recipe_without_a_report_block_names_no_section() {
@@ -1018,9 +1022,102 @@ mod tests {
     }
 
     #[test]
-    fn a_section_line_takes_exactly_two_spaces_a_capital_name_a_blank_and_two_colons() {
+    fn a_section_line_takes_exactly_two_spaces_a_name_a_blank_and_two_colons() {
         let recipe = b"REPORT ::\n   A :: x\n  b :: x\n  C:: x\n  D  :: x\n  E :: x\nEND ::\n";
-        assert_eq!(report_sections(recipe), vec![b"E".to_vec()]);
+        assert_eq!(report_sections(recipe), vec![b"b".to_vec(), b"E".to_vec()]);
+    }
+
+    #[test]
+    fn a_report_block_reads_every_name_lane_create_admits() {
+        let recipe = b"REPORT ::\n  VERDICT :: x\n  the-change :: y\n  lower :: z\n  9th_pass :: w\n  Mixed-Case_2 ::\nEND ::\n";
+        assert_eq!(
+            report_sections(recipe),
+            vec![
+                b"VERDICT".to_vec(),
+                b"the-change".to_vec(),
+                b"lower".to_vec(),
+                b"9th_pass".to_vec(),
+                b"Mixed-Case_2".to_vec(),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_name_outside_the_create_shape_is_no_section_line() {
+        let recipe = "REPORT ::\n  -lead :: x\n  _lead :: x\n  dot.name :: x\n  two words :: x\n  caf\u{e9} :: x\n  KEEP :: x\nEND ::\n";
+        assert_eq!(report_sections(recipe.as_bytes()), vec![b"KEEP".to_vec()]);
+    }
+
+    #[test]
+    fn the_fixed_lines_of_a_composed_report_block_are_never_read_as_sections() {
+        let brief = crate::job::LaneBrief {
+            goal: b"the goal".to_vec(),
+            branch: b"the branch".to_vec(),
+            writes: b"read only".to_vec(),
+            rhythm: Vec::new(),
+            substrate: Vec::new(),
+            scope: vec![b"one step".to_vec()],
+            report: vec![
+                b"the-change :: what changed".to_vec(),
+                b"lower :: the rest".to_vec(),
+            ],
+            refs: Vec::new(),
+            tasks: Vec::new(),
+            decisions: Vec::new(),
+            facts: Vec::new(),
+        };
+        let recipe = crate::entry_text::lane_recipe(&brief, b"u1", b"lane-1");
+        assert_eq!(
+            report_sections(&recipe),
+            vec![
+                b"VERDICT".to_vec(),
+                b"the-change".to_vec(),
+                b"lower".to_vec()
+            ]
+        );
+        let shell_era = b"REPORT (ctx lane report u1 lane-1, the body on stdin; self-sufficient: the dispatcher reads only the report) ::\n  @report lane-1\n  VERDICT: done, partial, or drifted, with one line why\n  calls :: each call\n  The report and the journal land no matter the outcome; return a short summary only.\n";
+        assert_eq!(report_sections(shell_era), vec![b"calls".to_vec()]);
+    }
+
+    #[test]
+    fn a_body_section_head_takes_every_name_lane_create_admits() {
+        let sections =
+            body_sections(b"the-change :: x\nlower ::\n  y\n9th_pass ::\n-lead :: z\n_x :: z\n");
+        let content: Vec<(&[u8], bool)> = sections.iter().map(|s| (s.name, s.content)).collect();
+        assert_eq!(
+            content,
+            vec![
+                (&b"the-change"[..], true),
+                (&b"lower"[..], true),
+                (&b"9th_pass"[..], false),
+            ]
+        );
+    }
+
+    #[test]
+    fn lowercase_and_dashed_names_are_held_missing_and_empty_as_capitals_are() {
+        let names = vec![
+            b"VERDICT".to_vec(),
+            b"the-change".to_vec(),
+            b"lower".to_vec(),
+        ];
+        let (missing, empty) = report_gaps(&names, &body_sections(b"VERDICT :: d\nlower ::\n"));
+        assert_eq!(missing, vec![b"the-change".to_vec()]);
+        assert_eq!(empty, vec![b"lower".to_vec()]);
+        let (missing, empty) = report_gaps(
+            &names,
+            &body_sections(b"VERDICT :: d\nthe-change :: c\nlower ::\n  l\n"),
+        );
+        assert!(missing.is_empty() && empty.is_empty());
+    }
+
+    #[test]
+    fn the_family_form_stays_a_name_ending_in_capital_n() {
+        let names = vec![b"scene_N".to_vec(), b"SCENE_n".to_vec()];
+        let (missing, empty) = report_gaps(&names, &body_sections(b"scene_3 :: x\nSCENE_n :: y\n"));
+        assert!(missing.is_empty() && empty.is_empty());
+        let (missing, _) = report_gaps(&names, &body_sections(b"scene :: x\nSCENE_1 :: y\n"));
+        assert_eq!(missing, names);
     }
 
     #[test]
