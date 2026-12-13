@@ -13,6 +13,7 @@ const laneEntry = (what: string, epoch: string) => payload().kv('what', what).kv
 const NEW = '# the replaced recipe\nMISSION\n  GOAL: "the second brief"\n';
 const STRICT = '# recipe grammar\nMISSION\n  GOAL: "a strict lane"\n\nREPORT (ctx lane report compliance-tasks strict-lane, the body on stdin) ::\n  VERDICT :: one line\n  FINDINGS :: what it carries\n';
 const FAMILY = '# recipe grammar\nMISSION\n  GOAL: "a family lane"\n\nREPORT (ctx lane report compliance-tasks family-lane, the body on stdin) ::\n  VERDICT :: one line\n  SCENARIO_N :: one scene\n';
+const NAMES = '# recipe grammar\nMISSION\n  GOAL: "a names lane"\n\nREPORT (ctx lane report compliance-tasks names-lane, the body on stdin) ::\n  VERDICT :: one line\n  the-change :: what changed\n  lower :: the rest\n';
 const STARTED = "lane 'lane-worker' is started; lane.create replace moves only from an unstarted lane; a started lane takes a new lane";
 const plant = (sb: string, artifact: string, text: string): void => {
   const path = artifactPath(sb, TUNIT, artifact);
@@ -158,6 +159,16 @@ describe.concurrent('the lanes through the unit data script', () => {
     refused(await data(sb, 'lane.write_report', [TUNIT, 'strict-lane'], 'VERDICT :: done\n'), 'lane.write_report', 1, 'ERR_INVALID_ARGUMENT', 'the report of lane strict-lane lacks the sections FINDINGS, as its recipe names them; each opens at column 0 as NAME :: with its content');
     refused(await data(sb, 'lane.write_report', [TUNIT, 'strict-lane'], 'VERDICT :: done\nFINDINGS ::\n'), 'lane.write_report', 1, 'ERR_INVALID_ARGUMENT', 'the report of lane strict-lane leaves the sections FINDINGS empty, as its recipe names them; each opens at column 0 as NAME :: with its content');
     expect(answer(await data(sb, 'lane.get', [TUNIT, 'strict-lane', 'report']), 'lane.get').content).toBe('VERDICT :: done\nFINDINGS :: stored\n');
+  });
+
+  it('[the-record-r16]: lane.write_report holds every section name lane create admits, a dashed and a lowercase name missing or empty refused with its own label, a compliant write landing', async () => {
+    const sb = await at('T16');
+    await ok(sb, 'lane.create', [TUNIT, 'names-lane'], NAMES);
+    refused(await data(sb, 'lane.write_report', [TUNIT, 'names-lane'], 'VERDICT :: done\nlower ::\n'), 'lane.write_report', 1, 'ERR_INVALID_ARGUMENT', 'the report of lane names-lane lacks the sections the-change and leaves lower empty, as its recipe names them; each opens at column 0 as NAME :: with its content');
+    expect(answer(await data(sb, 'lane.get', [TUNIT, 'names-lane', 'report']), 'lane.get').content).toBeNull();
+    const body = 'VERDICT :: done\nthe-change :: the core\nlower :: the rest\n';
+    expect(answerLine(await data(sb, 'lane.write_report', [TUNIT, 'names-lane'], body), 'lane.write_report')).toBe(`{"unit":"compliance-tasks","lane":"names-lane","bytes":${Buffer.byteLength(body)}}`);
+    expect(answer(await data(sb, 'lane.get', [TUNIT, 'names-lane', 'report']), 'lane.get').content).toBe(body);
   });
 
   it('[the-record-r16]: lane.write_report meets a family by one numbered scene and a compliant write lands as before, answering its byte count', async () => {

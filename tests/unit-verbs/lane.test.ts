@@ -584,6 +584,31 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect((await lane(sb, 'show', 'fam-unit', 'fam-lane', 'report')).stdout).toBe(met);
   });
 
+  it('[the-record-r16, the-record-r-lane1] every section name lane create admits is held: a dashed and a lowercase name each refused when missing or empty, a capital name as before, and a compliant body with them written and read by name', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'names-unit', 'the lane report name cases'));
+      await must(createLane(s, 'names-unit', 'names-lane', ['--report=the-change :: what changed', '--report=lower :: the rest', '--report=CAPS :: the capital one']));
+    }, 'posix', 'lane-report-names');
+    const stored = 'VERDICT :: done\nthe-change :: the stored change\nlower :: the stored rest\nCAPS :: c\n';
+    await must(report(sb, 'names-unit', 'names-lane', stored));
+    const tail = 'as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n';
+    for (const [body, line] of [
+      ['VERDICT :: done\nlower ::\nCAPS :: c\n', `lane report: error: the report of lane names-lane lacks the sections the-change and leaves lower empty, ${tail}`],
+      ['VERDICT :: done\nthe-change ::\nCAPS :: c\n', `lane report: error: the report of lane names-lane lacks the sections lower and leaves the-change empty, ${tail}`],
+      ['VERDICT :: done\nthe-change :: x\nlower :: y\n', `lane report: error: the report of lane names-lane lacks the sections CAPS, ${tail}`],
+    ] as const) {
+      const refused = await report(sb, 'names-unit', 'names-lane', body);
+      expect([refused.code, refused.stdout, refused.stderr], body).toEqual([1, '', line]);
+    }
+    expect((await lane(sb, 'show', 'names-unit', 'names-lane', 'report')).stdout).toBe(stored);
+    const met = 'VERDICT :: done\nthe-change ::\n  the core\nlower :: the rest\nCAPS :: c\n';
+    const wrote = await report(sb, 'names-unit', 'names-lane', met);
+    expect([wrote.code, wrote.stdout, wrote.stderr]).toEqual([0, written('names-unit', 'names-lane', met), '']);
+    expect((await lane(sb, 'show', 'names-unit', 'names-lane', 'report')).stdout).toBe(met);
+    expect(await unit(sb, 'get', 'names-unit/lane/names-lane/report/the-change').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'the-change ::\n  the core\n', '']);
+    expect(await unit(sb, 'get', 'names-unit/lane/names-lane/report/lower').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'lower :: the rest\n', '']);
+  });
+
   it('[the-record-r16] a recipe naming no section gets the empty check alone: prose lands, an empty body refuses', async () => {
     const sb = await seed(async (s) => {
       await must(unit(s, 'bootstrap', 'plain-unit', 'the lane report plain cases'));
