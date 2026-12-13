@@ -83,17 +83,53 @@ describe('the core purity census: the pure core decides and answers, and touches
   });
 
   it.each([
+    ['env', 'let arg = std::env::args_os().next();'],
+    ['env', 'let tmp = std::env::temp_dir();'],
+    ['env', 'let tmp = temp_dir();'],
+    ['folder', 'let p = std::path::absolute("x");'],
+    ['stream', 'dbg!(1);'],
+    ['file', 'let here = std::path::Path::new("x").exists();'],
+    ['signal', 'sigwait(&set);'],
+  ] as const)('the sharpened %s form reads one remainder', (kind, line) => {
+    const rest = red(kind, line);
+    expect(rest).toHaveLength(1);
+    expect(rest[0]!.startsWith(`${SRC}/tasks.rs:1: `)).toBe(true);
+  });
+
+  it.each([
     ['a comment', 'pid', '// let pid = std::process::id();'],
     ['a trailing comment', 'env', 'let ok = true; // std::env::var_os("HOME")'],
+    ['a block comment', 'pid', '/* let pid = std::process::id(); */'],
+    ['a nested block comment', 'env', '/* outer /* std::env::var_os("HOME") */ inner */'],
     ['a string', 'env', 'let s = "std::env::var_os(\\"HOME\\")";'],
+    ['a raw string', 'pid', 'let s = r#"std::process::id()"#;'],
+    ['a byte raw string', 'env', 'let s = br#"std::env::var_os("HOME")"#;'],
     ['a char literal', 'pid', "let c = 's'; let t = \"std::process::id\";"],
   ] as const)('a decoy in %s adds no remainder', (_name, kind, line) => {
     expect(red(kind, line)).toEqual([]);
   });
 
+  it('a quote inside a block comment hides no site on the same line', () => {
+    const rest = red('env', '/* an odd " quote */ let home = std::env::var_os("HOME");');
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toContain('let home = std::env::var_os');
+  });
+
+  it('a multi-line block comment hides its body and no site after it', () => {
+    const p = planted(`${SRC}/tasks.rs`, ['/*', 'let pid = std::process::id();', '"', '*/', 'let home = std::env::var_os("HOME");']);
+    const rest = scan(p.root, SRC, ['env', 'pid']).remainder;
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toContain('std::env::var_os');
+  });
+
   it('a decoy in a unit test module adds no remainder', () => {
     const p = planted(`${SRC}/tasks.rs`, []);
     appendFileSync(p.file, '#[cfg(test)]\nmod more {\n    fn plant() { let _ = std::process::id(); }\n}\n');
+    expect(scan(p.root, SRC).remainder).toEqual([]);
+  });
+
+  it('a decoy in a one-line unit test module adds no remainder', () => {
+    const p = planted(`${SRC}/tasks.rs`, ['#[cfg(test)] mod more { fn plant() { let _ = std::process::id(); } }']);
     expect(scan(p.root, SRC).remainder).toEqual([]);
   });
 
@@ -126,14 +162,14 @@ describe('the core purity census: the pure core decides and answers, and touches
     expect(holders).toEqual(ABOVE);
   });
 
-  it('a dependency planted in the core\'s manifest reads red, naming the crate the core would reach', () => {
+  it.each(['ctx-loop', 'ctx-engine', 'ctx'])('a %s dependency planted in the core\'s manifest reads red, naming the crate the core would reach', (dep) => {
     const root = sandbox('core-purity-manifest');
     const file = join(root, CORE_MANIFEST);
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `[dependencies]\nctx-loop = { path = "../ctx-loop" }\n${readFileSync(join(ROOT, CORE_MANIFEST), 'utf8')}`);
+    writeFileSync(file, `[dependencies]\n${dep} = { path = "../${dep}" }\n${readFileSync(join(ROOT, CORE_MANIFEST), 'utf8')}`);
     const found = problems(root);
-    expect(found).toContain("the core's manifest declares ctx-loop");
-    expect(found).toContain('the core reaches ctx-loop');
+    expect(found).toContain(`the core's manifest declares ${dep}`);
+    expect(found).toContain(`the core reaches ${dep}`);
   });
 
   it('the golden table embeds every fixture file the legacy folder holds, so a compile-time read loses no case', () => {

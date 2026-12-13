@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { codeLines, sourceKey } from './rust-lines';
+import { sourceKey } from './rust-lines';
 import { walk } from './walk';
 
 // The purity census's reader (core-purity.test.ts holds its cases): the pure core decides and
@@ -8,8 +8,9 @@ import { walk } from './walk';
 // folder, binary path, file, or standard input, write no stream or file, exit nowhere, start no
 // program, set no signal, hold no state in a static, and name none of the loop's or the command
 // line's crates. Its tests start no program and read or write no file, and the golden table's
-// fixture bytes are embedded at compile time. The manifests hold the direction. A comment, a
-// string, a char literal, and a #[cfg(test)] module carry no site.
+// fixture bytes are embedded at compile time. The manifests hold the direction. A comment
+// (line or nested block), a string (plain, byte, raw, byte raw), a char literal, and a
+// #[cfg(test)] module carry no site.
 
 export const CORE = 'base/crates/ctx-core';
 export const SRC = `${CORE}/src`;
@@ -36,17 +37,17 @@ export type Kind =
 // the six reads the core may not make for itself, the two writes, and the five edges beside
 // them; a bare name after a use import is the same site as its path
 export const RULES: readonly [Kind, RegExp][] = [
-  ['env', /\b(?:std::)?env::(?:var|var_os|vars|vars_os|set_var|remove_var)\s*\(|\b(?:var|var_os|vars|vars_os)\s*\(/],
+  ['env', /\b(?:std::)?env::(?:var|var_os|vars|vars_os|set_var|remove_var|home_dir|temp_dir|args|args_os)\s*\(|\b(?:var|var_os|vars|vars_os|set_var|remove_var|temp_dir)\s*\(/],
   ['clock', /\b(?:SystemTime|Instant)::now\s*\(/],
   ['pid', /\bprocess::id\s*\(/],
-  ['folder', /\b(?:env::)?(?:current_dir|set_current_dir)\s*\(/],
+  ['folder', /\b(?:env::)?(?:current_dir|set_current_dir)\s*\(|\bpath::absolute\s*\(/],
   ['exe', /\bcurrent_exe\s*\(/],
   ['stdin', /\b(?:io::)?stdin\s*\(/],
-  ['stream', /\b(?:print|println|eprint|eprintln)!\s*\(|\b(?:io::)?(?:stdout|stderr)\s*\(/],
-  ['file', /(?<![\w.:])(?:std::)?fs::|\bFile::(?:open|create|create_new|options)\b|\bOpenOptions::new\s*\(/],
+  ['stream', /\b(?:print|println|eprint|eprintln|dbg)!\s*\(|\b(?:io::)?(?:stdout|stderr)\s*\(/],
+  ['file', /(?<![\w.:])(?:std::)?fs::|\bFile::(?:open|create|create_new|options)\b|\bOpenOptions::new\s*\(|\bPath::(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)\s*\(|\.(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)\s*\(/],
   ['exit', /\bprocess::(?:exit|abort)\s*\(/],
   ['spawn', /\bCommand::new\s*\(|\.(?:spawn|exec|output)\s*\(\s*\)|\bCommand(?:Ext)?::(?:spawn|output|status|exec)\s*\(/],
-  ['signal', /\b(?:signal|sigaction|sigprocmask|pthread_sigmask|sigemptyset|sigfillset|sigaddset|kill|raise)\s*\(/],
+  ['signal', /\b(?:signal|sigaction|sigprocmask|pthread_sigmask|sigemptyset|sigfillset|sigaddset|kill|raise|sigwait|sigtimedwait|sigwaitinfo|pthread_kill|sigaltstack|sigpending|sigsuspend|sigismember)\s*\(/],
   ['static', /^(?:pub(?:\([^)]*\))?\s+)?static\s+mut\b|^(?:pub(?:\([^)]*\))?\s+)?static\s+\w+\s*:[^=]*\b(?:Mutex|RwLock|Atomic\w*|Once|OnceLock|LazyLock|Cell|RefCell|UnsafeCell)\b|\bthread_local!\s*\(/],
   ['foreign', /\bctx_(?!core\b)(?:loop|engine|storage|record)\b|\bctx::|\bextern\s+crate\b/],
 ];
@@ -55,13 +56,158 @@ export const RULES: readonly [Kind, RegExp][] = [
 // written; a test that reads its data hands it in as bytes, never through the file system
 export const TEST_KINDS: readonly Kind[] = ['spawn', 'file'];
 
-// z: every string, byte string, raw string, and char literal blanked at its own length, so no
-// pattern reads text inside one and a trailing comment still cuts where it did
-function z(line: string): string {
-  return line
-    .replace(/b?r#*".*?"#*/g, (m) => ' '.repeat(m.length))
-    .replace(/b?"(?:[^"\\]|\\.)*"/g, (m) => ' '.repeat(m.length))
-    .replace(/'(?:\\.|[^'\\])'/g, '  ');
+// a raw string's opening at i: its hash count and the characters it spends (r"..." or br#"..."#)
+function rawAt(line: string, i: number): { hashes: number; width: number } | null {
+  let j = i;
+  if (line[j] === 'b') j += 1;
+  if (line[j] !== 'r') return null;
+  j += 1;
+  let hashes = 0;
+  while (line[j] === '#') {
+    hashes += 1;
+    j += 1;
+  }
+  if (line[j] !== '"') return null;
+  return { hashes, width: j - i + 1 };
+}
+
+// the code of every line with each comment, string, and char literal blanked in place: a line's
+// tail after //, a block comment even nested and across lines, a plain or byte string, a raw or
+// byte raw string, and a char literal; a lifetime is no char literal. The state runs across the
+// file, so a multi-line string or block comment blanks its body and a quote inside a comment
+// never pairs with one in code to hide a site after it.
+function lex(lines: readonly string[]): string[] {
+  const out: string[] = [];
+  let block = 0;
+  let string = false;
+  let escape = false;
+  let raw: number | null = null;
+  for (const line of lines) {
+    const code = Array.from({ length: line.length }, () => ' ');
+    for (let i = 0; i < line.length; i += 1) {
+      const c = line[i]!;
+      const d = line[i + 1];
+      if (block > 0) {
+        if (c === '/' && d === '*') {
+          block += 1;
+          i += 1;
+        } else if (c === '*' && d === '/') {
+          block -= 1;
+          i += 1;
+        }
+        continue;
+      }
+      if (raw !== null) {
+        if (c === '"') {
+          let closes = true;
+          for (let k = 0; k < raw; k += 1) {
+            if (line[i + 1 + k] !== '#') {
+              closes = false;
+              break;
+            }
+          }
+          if (closes) {
+            i += raw;
+            raw = null;
+          }
+        }
+        continue;
+      }
+      if (string) {
+        if (escape) escape = false;
+        else if (c === '\\') escape = true;
+        else if (c === '"') string = false;
+        continue;
+      }
+      if (c === '/' && d === '/') break;
+      if (c === '/' && d === '*') {
+        block = 1;
+        i += 1;
+        continue;
+      }
+      const r = rawAt(line, i);
+      if (r !== null) {
+        raw = r.hashes;
+        i += r.width - 1;
+        continue;
+      }
+      if (c === '"') {
+        string = true;
+        continue;
+      }
+      if (c === "'") {
+        let j = i + 1;
+        if (line[j] === '\\') {
+          j += 1;
+          const e = line[j];
+          if (e === 'u' || e === 'x') while (j < line.length && line[j] !== "'") j += 1;
+          else j += 1;
+        } else {
+          j += 1;
+        }
+        if (line[j] === "'" && j > i + 1) {
+          i = j;
+          continue;
+        }
+      }
+      code[i] = c;
+    }
+    out.push(code.join(''));
+  }
+  return out;
+}
+
+const CFG = /^\s*#\[cfg\(test\)\]\s*$/;
+const CFG_MOD = /^\s*#\[cfg\(test\)\]\s*mod\s+\w+\s*\{/;
+const MOD = /^\s*mod\s+\w+\s*\{/;
+const FN = /\bfn\s+(\w+)/;
+
+export type CodeLine = { file: string; at: number; text: string; fn: string; code: string };
+
+// the mod's last line: its braces balanced over the code lines, so a one-line module and a
+// module spanning lines both end where the module does
+function modEnd(code: readonly string[], head: number): number {
+  let depth = 0;
+  for (let j = head; j < code.length; j += 1) {
+    for (const ch of code[j]!) {
+      if (ch === '{') depth += 1;
+      else if (ch === '}') depth -= 1;
+    }
+    if (depth <= 0) return j;
+  }
+  return code.length - 1;
+}
+
+// one source's code lines: a #[cfg(test)] module, attributed on its own line or on the mod line,
+// left out whole; its lines still pass the lexer so no state leaks out of it; a blank or
+// comment-only line carries no code and is left out
+export function coreLines(root: string, file: string): CodeLine[] {
+  const lines = readFileSync(file, 'utf8').split('\n');
+  const code = lex(lines);
+  const out: CodeLine[] = [];
+  let fn = '';
+  for (let i = 0; i < lines.length; i += 1) {
+    let mod: RegExpExecArray | null = null;
+    let head = i;
+    if (CFG.test(lines[i]!)) {
+      const next = lines[i + 1] ?? '';
+      mod = CFG_MOD.exec(next) ?? MOD.exec(next);
+      head = i + 1;
+    } else {
+      mod = CFG_MOD.exec(lines[i]!);
+      head = i;
+    }
+    if (mod) {
+      i = modEnd(code, head);
+      continue;
+    }
+    const text = lines[i]!.trim();
+    const body = code[i]!.trim();
+    if (text === '' || body === '') continue;
+    fn = FN.exec(text)?.[1] ?? fn;
+    out.push({ file: sourceKey(root, file), at: i + 1, text, fn, code: body });
+  }
+  return out;
 }
 
 export type Hit = { kind: Kind; file: string; at: number; text: string };
@@ -75,10 +221,9 @@ export function scan(root: string, folder: string, kinds: readonly Kind[] = RULE
   const remainder: string[] = [];
   for (const file of files) {
     scanned.push(sourceKey(root, file));
-    for (const l of codeLines(root, file)) {
-      const code = z(l.text).replace(/\/\/.*$/, '');
+    for (const l of coreLines(root, file)) {
       for (const [kind, rule] of rules) {
-        if (!rule.test(code)) continue;
+        if (!rule.test(l.code)) continue;
         hits.push({ kind, file: l.file, at: l.at, text: l.text });
         remainder.push(`${l.file}:${l.at}: ${l.text}`);
       }
