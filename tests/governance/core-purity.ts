@@ -35,20 +35,22 @@ export type Kind =
   | 'foreign';
 
 // the six reads the core may not make for itself, the two writes, and the five edges beside
-// them; a bare name after a use import is the same site as its path
+// them; a bare name after a use import is the same site as its path, and a sensitive std root
+// named anywhere (an import, a value, an alias's source) is a site too, since an alias would
+// otherwise hide the call it renames
 export const RULES: readonly [Kind, RegExp][] = [
-  ['env', /\b(?:std::)?env::(?:var|var_os|vars|vars_os|set_var|remove_var|home_dir|temp_dir|args|args_os)\s*\(|\b(?:var|var_os|vars|vars_os|set_var|remove_var|temp_dir)\s*\(/],
-  ['clock', /\b(?:SystemTime|Instant)::now\s*\(/],
-  ['pid', /\bprocess::id\s*\(/],
+  ['env', /\b(?:std::)?env::(?:var|var_os|vars|vars_os|set_var|remove_var|home_dir|temp_dir|args|args_os)\s*\(|\b(?:var|var_os|vars|vars_os|set_var|remove_var|temp_dir)\s*\(|\bstd::env\b/],
+  ['clock', /\b(?:SystemTime|Instant)::now\s*\(|\bstd::time\b/],
+  ['pid', /\bprocess::id\s*\(|\bstd::process\b/],
   ['folder', /\b(?:env::)?(?:current_dir|set_current_dir)\s*\(|\bpath::absolute\s*\(/],
   ['exe', /\bcurrent_exe\s*\(/],
-  ['stdin', /\b(?:io::)?stdin\s*\(/],
-  ['stream', /\b(?:print|println|eprint|eprintln|dbg)!\s*\(|\b(?:io::)?(?:stdout|stderr)\s*\(/],
-  ['file', /(?<![\w.:])(?:std::)?fs::|\bFile::(?:open|create|create_new|options)\b|\bOpenOptions::new\s*\(|\bPath::(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)\s*\(|\.(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)\s*\(/],
-  ['exit', /\bprocess::(?:exit|abort)\s*\(/],
-  ['spawn', /\bCommand::new\s*\(|\.(?:spawn|exec|output)\s*\(\s*\)|\bCommand(?:Ext)?::(?:spawn|output|status|exec)\s*\(/],
+  ['stdin', /\b(?:io::)?stdin\s*\(|\bstd::io\b/],
+  ['stream', /\b(?:print|println|eprint|eprintln|dbg)!\s*\(|\b(?:io::)?(?:stdout|stderr)\s*\(|\bstd::io\b/],
+  ['file', /(?<![\w.])(?:std::)?fs::|\bFile::(?:open|create|create_new|options)\b|\bOpenOptions::new\s*\(|\bPath::(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)\s*\(|\.(?:exists|try_exists|is_file|is_dir|is_symlink|metadata|symlink_metadata|canonicalize|read_dir|read_link)\s*\(|\bstd::fs\b|\bstd::os\b/],
+  ['exit', /\bprocess::(?:exit|abort)\s*\(|\bstd::process\b/],
+  ['spawn', /\bCommand::new\s*\(|\.(?:spawn|exec|output)\s*\(\s*\)|\bCommand(?:Ext)?::(?:spawn|output|status|exec)\s*\(|\bstd::process\b|\bstd::os\b/],
   ['signal', /\b(?:signal|sigaction|sigprocmask|pthread_sigmask|sigemptyset|sigfillset|sigaddset|kill|raise|sigwait|sigtimedwait|sigwaitinfo|pthread_kill|sigaltstack|sigpending|sigsuspend|sigismember)\s*\(/],
-  ['static', /^(?:pub(?:\([^)]*\))?\s+)?static\s+mut\b|^(?:pub(?:\([^)]*\))?\s+)?static\s+\w+\s*:[^=]*\b(?:Mutex|RwLock|Atomic\w*|Once|OnceLock|LazyLock|Cell|RefCell|UnsafeCell)\b|\bthread_local!\s*\(/],
+  ['static', /^(?:pub(?:\([^)]*\))?\s+)?static\s+mut\b|^(?:pub(?:\([^)]*\))?\s+)?static\s+\w+\s*:[^=]*\b(?:Mutex|RwLock|Atomic\w*|Once|OnceLock|LazyLock|Cell|RefCell|UnsafeCell|Condvar|Barrier)\b|\bthread_local!\s*\(/],
   ['foreign', /\bctx_(?!core\b)(?:loop|engine|storage|record)\b|\bctx::|\bextern\s+crate\b/],
 ];
 
@@ -75,7 +77,8 @@ function rawAt(line: string, i: number): { hashes: number; width: number } | nul
 // tail after //, a block comment even nested and across lines, a plain or byte string, a raw or
 // byte raw string, and a char literal; a lifetime is no char literal. The state runs across the
 // file, so a multi-line string or block comment blanks its body and a quote inside a comment
-// never pairs with one in code to hide a site after it.
+// never pairs with one in code to hide a site after it; a string continued with a trailing
+// backslash spends the newline, so the next line's first character starts unescaped.
 function lex(lines: readonly string[]): string[] {
   const out: string[] = [];
   let block = 0;
@@ -152,6 +155,7 @@ function lex(lines: readonly string[]): string[] {
       }
       code[i] = c;
     }
+    if (string) escape = false;
     out.push(code.join(''));
   }
   return out;

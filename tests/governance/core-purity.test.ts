@@ -97,6 +97,15 @@ describe('the core purity census: the pure core decides and answers, and touches
   });
 
   it.each([
+    ['a condition variable', 'static CV: std::sync::Condvar = std::sync::Condvar::new();'],
+    ['a barrier', 'static B: std::sync::Barrier = std::sync::Barrier::new(1);'],
+  ] as const)('a static holding %s reads one remainder', (_name, line) => {
+    const rest = red('static', line);
+    expect(rest).toHaveLength(1);
+    expect(rest[0]!.startsWith(`${SRC}/tasks.rs:1: `)).toBe(true);
+  });
+
+  it.each([
     ['a comment', 'pid', '// let pid = std::process::id();'],
     ['a trailing comment', 'env', 'let ok = true; // std::env::var_os("HOME")'],
     ['a block comment', 'pid', '/* let pid = std::process::id(); */'],
@@ -115,11 +124,66 @@ describe('the core purity census: the pure core decides and answers, and touches
     expect(rest[0]).toContain('let home = std::env::var_os');
   });
 
+  it('the absolute ::std:: spelling of a file read reads one remainder', () => {
+    const rest = red('file', 'let x = ::std::fs::read("x");');
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toContain('::std::fs::read');
+  });
+
+  it('an aliased import and its call read one remainder at the import', () => {
+    const p = planted(`${SRC}/tasks.rs`, ['use std::fs as f;', 'let x = f::read("x");']);
+    const rest = scan(p.root, SRC, ['file']).remainder;
+    expect(rest).toHaveLength(1);
+    expect(rest[0]!.startsWith(`${SRC}/tasks.rs:1: `)).toBe(true);
+    expect(rest[0]).toContain('use std::fs as f');
+  });
+
+  it('an aliased process type reads one remainder', () => {
+    const rest = red('spawn', 'use std::process::Command as C;');
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toContain('use std::process::Command as C');
+  });
+
+  it('an aliased environment value reads one remainder', () => {
+    const rest = red('env', 'let f = std::env::var; f("HOME");');
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toContain('let f = std::env::var');
+  });
+
+  it.each([
+    ['stdin', 'use std::io as i;'],
+    ['clock', 'use std::time as t;'],
+    ['file', 'use std::os as o;'],
+  ] as const)('a bare %s root import reads one remainder', (kind, line) => {
+    const rest = red(kind, line);
+    expect(rest).toHaveLength(1);
+  });
+
+  it.each([
+    ['a comment', '// use std::fs as f;'],
+    ['a string', 'let s = "use std::fs as f;";'],
+  ] as const)('a decoy naming a sensitive root in %s adds no remainder', (_name, line) => {
+    expect(red('file', line)).toEqual([]);
+  });
+
+  it('a harmless std root naming adds no remainder', () => {
+    const p = planted(`${SRC}/tasks.rs`, ['use std::collections::BTreeMap;', 'let m = std::path::Path::new("x");']);
+    expect(scan(p.root, SRC).remainder).toEqual([]);
+  });
+
   it('a multi-line block comment hides its body and no site after it', () => {
     const p = planted(`${SRC}/tasks.rs`, ['/*', 'let pid = std::process::id();', '"', '*/', 'let home = std::env::var_os("HOME");']);
     const rest = scan(p.root, SRC, ['env', 'pid']).remainder;
     expect(rest).toHaveLength(1);
     expect(rest[0]).toContain('std::env::var_os');
+  });
+
+  it('a string continued with a trailing backslash closes on the next line and hides no site after it', () => {
+    const p = planted(`${SRC}/tasks.rs`, ['let s = "abc\\', '"; let pid = std::process::id();']);
+    const rest = scan(p.root, SRC, ['pid']).remainder;
+    expect(rest).toHaveLength(1);
+    expect(rest[0]!.startsWith(`${SRC}/tasks.rs:2: `)).toBe(true);
+    expect(rest[0]).toContain('std::process::id');
   });
 
   it('a decoy in a unit test module adds no remainder', () => {
