@@ -230,7 +230,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
     const lw = 'L a\\b c\\\\d \\n e\\';
     expect((await lane(sb, 'record', 'in-unit', 'in-lane', `--what=${lw}`)).code).toBe(0);
     expect((await lane(sb, 'show', 'in-unit', 'in-lane', 'journal')).stdout).toContain(lw);
-    const report = 'r1 a\\b\nr2 c\\\\d\nr3 \\n lit\n\\\nr5 trailing\\\n';
+    const report = 'r1 a\\b\nr2 c\\\\d\nr3 \\n lit\n\\\nr5 trailing\\\nVERDICT :: done, the backslash report\nFINDINGS :: the backslash findings\n';
     const echo = await run(sb, ['lane', 'report', 'in-unit', 'in-lane'], { input: report });
     expect([echo.code, echo.stdout + echo.stderr]).toEqual([0, `lane report written: in-lane in in-unit (${Buffer.byteLength(report)} bytes)\n`]);
     expect((await lane(sb, 'show', 'in-unit', 'in-lane', 'report')).stdout).toBe(report);

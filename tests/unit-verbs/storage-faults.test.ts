@@ -58,7 +58,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
   it('[the-record-r9, the-engine-r21] a lane document whose batch the storage layer refuses leaves the report as it was and no scratch behind', async () => {
     const sb = fresh(sb0);
     const before = scratch(sb);
-    const r = await data(sb, 'lane.write_report', ['w-unit', 'w-lane'], 'never lands\n', wrapResolver(sb, 'store.batch', 'silent'));
+    const r = await data(sb, 'lane.write_report', ['w-unit', 'w-lane'], 'VERDICT :: never lands\nFINDINGS :: the storage refusal case\n', wrapResolver(sb, 'store.batch', 'silent'));
     refused(r, 'lane.write_report', 2, 'ERR_STORAGE_WRITE', 'the storage layer batch failed');
     expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
     expect(added(sb, before)).toEqual([]);

@@ -12,7 +12,7 @@ import { lane, laneFlags, must, run } from '../support/unit';
 
 const D = '2026-09-27';
 const REPO = 'census-repo';
-const REPORT = ['@report cl', 'VERDICT: done', '', 'FINDINGS ::', '  F1 the census finding', '', 'OPEN ::', '  none', ''].join('\n');
+const REPORT = ['@report cl', 'VERDICT :: done', '', 'FINDINGS ::', '  F1 the census finding', '', 'OPEN ::', '  none', ''].join('\n');
 const MODULES = ['unit', 'lane', 'rhythm', 'store'];
 const REQUIRED_FLOOR = 43;
 // A held lock is refused after the contract's 600 polls of 0.1 s: 60 s of sleep, but a host that
@@ -294,7 +294,7 @@ describe('the verb output census: no unit, lane, rhythm, or store verb prints th
   it('[the-record-r14, the-record-r16] a lane report holding a planted record path, read back through ctx lane show, leaves exactly one remainder', async () => {
     const s = sb;
     const planted = `the record sits in ${RECORD_ROOT}/cu`;
-    expect((await run(s, ['lane', 'report', 'cu', 'cl'], { input: `@report cl\nVERDICT: planted\nNOTE ::\n  ${planted}\n` })).code).toBe(0);
+    expect((await run(s, ['lane', 'report', 'cu', 'cl'], { input: `@report cl\nVERDICT :: planted\nFINDINGS :: the planted path case\nNOTE ::\n  ${planted}\n` })).code).toBe(0);
     const shown = await lane(s, 'show', 'cu', 'cl', 'report');
     expect(hitsOf([{ key: 'lane show report', code: shown.code, out: shown.stdout + shown.stderr }])).toEqual([`lane show report:   ${planted}`]);
   });

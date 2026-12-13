@@ -5,7 +5,7 @@ import { createLane, lane, must, run, unit } from '../support/unit';
 
 const U = 'baseonly';
 const S1 = `${DATE}-base-probe-1`;
-const REPORT = '# probe report\n\n@claim probe-claim\n  VERDICT: "the lane claim"\n';
+const REPORT = '# probe report\n\nVERDICT :: done, the base smoke\nFINDINGS :: the lane findings\n\n@claim probe-claim\n  VERDICT: "the lane claim"\n';
 
 const snap = seedSteps('base-smoke', [
   {

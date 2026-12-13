@@ -45,7 +45,7 @@ describe.concurrent('the refusal order over a unit in the deprecated root: a ref
       await must(unit(sb, 'finding', 'add', 'lg', 'F_ONE', '--summary=one'));
       await must(unit(sb, 'record', 'lg', '--what=an entry', `--slug=${D}-lg-e1`));
       await must(createLane(sb, 'lg', 'll'));
-      await must(run(sb, ['lane', 'report', 'lg', 'll'], { input: '@report ll\nVERDICT: done\nFINDINGS ::\n  F1\n' }));
+      await must(run(sb, ['lane', 'report', 'lg', 'll'], { input: '@report ll\nVERDICT :: done\nFINDINGS ::\n  F1\n' }));
       await must(createLane(sb, 'lg', 'le'));
       mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });
       renameSync(join(sb, RECORD_ROOT, 'lg'), join(sb, FALLBACK_ROOT, 'lg'));

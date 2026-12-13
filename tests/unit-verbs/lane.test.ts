@@ -12,7 +12,7 @@ import { CTX } from '../support/ctx';
 
 const D = '2026-09-27';
 const argvCase = caseSkip(CASE_SKIP_REASONS.argv);
-const FIDELITY = '# fidelity\n\nA1 :: printf \'@task x\\n  STATUS: TODO\\n\' | ctx x\ncols\tsplit by a tab\n"a", "b" quote-comma\nends in a backslash \\\nlast line\n';
+const FIDELITY = '# fidelity\n\nA1 :: printf \'@task x\\n  STATUS: TODO\\n\' | ctx x\ncols\tsplit by a tab\n"a", "b" quote-comma\nends in a backslash \\\nlast line\nVERDICT :: the fidelity body\nFINDINGS :: the fidelity findings\n';
 const written = (u: string, l: string, body: string): string => `lane report written: ${l} in ${u} (${Buffer.byteLength(body)} bytes)\n`;
 const report = (sb: string, u: string, l: string, input: string) => run(sb, ['lane', 'report', u, l], { input });
 const recipeOf = async (sb: string, l: string): Promise<string> => (await must(lane(sb, 'show', 'sem-unit', l, 'recipe'))).stdout;
@@ -222,9 +222,9 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     const rec = await run(sb, ['lane', 'record', 'sem-unit', 'sub-lane', '-w', 'a short flag entry', '-s', `${D}-short-1`, '-t', 'the report', '-r', 'file#.contexture/config', '--json']);
     expect([rec.code, rec.stderr]).toEqual([0, '']);
     expect(JSON.parse(rec.stdout).entry.slug).toBe(`${D}-short-1`);
-    const rep = await run(sb, ['lane', 'report', 'sem-unit', 'sub-lane', '-b', 'VERDICT :: done by -b']);
+    const rep = await run(sb, ['lane', 'report', 'sem-unit', 'sub-lane', '-b', 'VERDICT :: done by -b\nFINDINGS :: the short flag findings']);
     expect([rep.code, rep.stderr]).toEqual([0, '']);
-    expect(rep.stdout).toBe(`lane report written: sub-lane in sem-unit (${Buffer.byteLength('VERDICT :: done by -b\n')} bytes)\n`);
+    expect(rep.stdout).toBe(`lane report written: sub-lane in sem-unit (${Buffer.byteLength('VERDICT :: done by -b\nFINDINGS :: the short flag findings\n')} bytes)\n`);
     for (const artifact of ['report', 'recipe', 'journal']) {
       const one = await run(sb, ['lane', 'show', 'sem-unit', 'sub-lane', artifact, '--json']);
       expect([one.code, one.stderr], artifact).toEqual([0, '']);
@@ -284,7 +284,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     }
     const ok = await createLane(sb, 'sem-unit', 'glued-ok', ['--report=A :: B']);
     expect(ok.code).toBe(0);
-    await run(sb, ['lane', 'report', 'sem-unit', 'glued-ok'], { input: 'A :: B\n' });
+    await run(sb, ['lane', 'report', 'sem-unit', 'glued-ok'], { input: 'VERDICT :: done\nA :: B\n' });
     expect((await unit(sb, 'get', 'sem-unit/lane/glued-ok/report/A')).stdout).toBe('A :: B\n');
   });
 
@@ -459,7 +459,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
 
   it('E-14 [the-record-r16, the-record-r17]: a --body report reads back; a stdin report reads back byte for byte through report and show, the write printing one line with its size', async () => {
     const sb = fresh(sb0);
-    expect((await lane(sb, 'report', 'sem-unit', 'sub-lane', '--body=lane report summary')).code).toBe(0);
+    expect((await lane(sb, 'report', 'sem-unit', 'sub-lane', '--body=VERDICT :: lane report summary\nFINDINGS :: the body report')).code).toBe(0);
     expect((await lane(sb, 'show', 'sem-unit', 'sub-lane', 'report')).stdout).toContain('lane report summary');
     const write = await report(sb, 'sem-unit', 'sub-lane', FIDELITY);
     expect(write.code).toBe(0);
@@ -491,31 +491,33 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
 
   it('X-d F6 [the-record-r16, the-record-r17]: a --body report reads back through the empty stdin read; the stdin write echo carries no JSON tail', async () => {
     const sb = fresh(sb0);
-    await must(lane(sb, 'report', 'x-unit', 'x-lane', '--body=report by the body flag'));
+    const body = 'VERDICT :: report by the body flag\nFINDINGS :: the body read\n';
+    await must(lane(sb, 'report', 'x-unit', 'x-lane', `--body=${body.slice(0, -1)}`));
     const read = await report(sb, 'x-unit', 'x-lane', '');
-    expect(read.stdout + read.stderr).toBe('report by the body flag\n');
-    const echo = await report(sb, 'x-unit', 'x-lane', '# x report\n\n@claim x1\n  VERDICT: "from stdin"\n');
+    expect(read.stdout + read.stderr).toBe(body);
+    const echo = await report(sb, 'x-unit', 'x-lane', '# x report\n\nVERDICT :: the stdin report\nFINDINGS :: the stdin findings\n\n@claim x1\n  VERDICT: "from stdin"\n');
     expect(echo.stdout + echo.stderr).not.toContain('"}');
   });
 
   it('X-p [the-engine-r9]: a 2 MB lane report lands through the verb and reads back byte for byte', async () => {
     const sb = fresh(sb0);
-    const big = Array.from({ length: 26000 }, (_, i) => `line ${String(i + 1).padStart(6, '0')} of the big report, eighty bytes wide, padded to width ....\n`).join('');
+    const big = `VERDICT :: done, the big report\nFINDINGS :: the big report findings\n${Array.from({ length: 26000 }, (_, i) => `line ${String(i + 1).padStart(6, '0')} of the big report, eighty bytes wide, padded to width ....\n`).join('')}`;
     expect((await report(sb, 'x-unit', 'x-lane', big)).code).toBe(0);
     expect((await report(sb, 'x-unit', 'x-lane', '')).bytes.equals(Buffer.from(big))).toBe(true);
   });
 
   it('[the-record-r17] lane show exits under a stdin held open, while lane report without --body waits on it', async () => {
     const sb = fresh(sb0);
-    await must(lane(sb, 'report', 'sem-unit', 'sub-lane', '--body=held stdin report'));
+    const heldBody = 'VERDICT :: held stdin report\nFINDINGS :: the held report\n';
+    await must(lane(sb, 'report', 'sem-unit', 'sub-lane', `--body=${heldBody.slice(0, -1)}`));
     const shown = launch(CTX, ['lane', 'show', 'sem-unit', 'sub-lane', 'report'], { cwd: sb, input: null });
     const done = await Promise.race([shown.result, new Promise<null>((r) => setTimeout(() => r(null), 60_000))]);
-    expect(done?.stdout).toBe('held stdin report\n');
+    expect(done?.stdout).toBe(heldBody);
     const waiting = launch(CTX, ['lane', 'report', 'sem-unit', 'sub-lane'], { cwd: sb, input: null });
     const early = await Promise.race([waiting.result, new Promise<null>((r) => setTimeout(() => r(null), 3_000))]);
     expect(early).toBeNull();
     waiting.child.stdin?.end();
-    expect((await waiting.result).stdout).toBe('held stdin report\n');
+    expect((await waiting.result).stdout).toBe(heldBody);
   });
 
   it('[the-record-r16] an empty --body refuses rc 1 with the empty report line, nothing written, the stored report untouched', async () => {
