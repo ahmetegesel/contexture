@@ -25,13 +25,27 @@ pub fn answer(store: &Store, bin: &[u8], value: &[u8]) -> Ask {
     }
 }
 
+/// The corpus owner whose retired spellings the route answers today: the docs module's own index
+/// read lists its repositories. The loop is the router and names the owner it routes to; the core
+/// asks only for the full address.
+const CORPUS_OWNER: &[u8] = b"docs";
+
 /// The full address a retired spelling is written as: the owner's index read, then the owner's
-/// address form. An absent or unreadable index reads as no repo, as today's empty repo list did.
+/// address form. An absent or unreadable index reads as no repo, as today's empty repo list did;
+/// a value under the owner's folder reads its index whatever its form, as today's check did.
 pub fn full(root: &[u8], bin: &[u8], value: &[u8]) -> RefAnswer {
+    let v = value.strip_prefix(b"./").unwrap_or(value);
+    let Some(at) = v.iter().position(|&c| c == b'/') else {
+        return RefAnswer::NotOurs;
+    };
+    let owner = &v[..at];
+    if owner != CORPUS_OWNER {
+        return RefAnswer::NotOurs;
+    }
+    let repos = index(root, bin, owner);
     let Some(form) = spelling(value) else {
         return RefAnswer::NotOurs;
     };
-    let repos = index(root, bin, &form.owner);
     if !repos.iter().any(|repo| repo == &form.repo) {
         return RefAnswer::NotOurs;
     }
