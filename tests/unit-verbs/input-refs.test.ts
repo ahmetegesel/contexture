@@ -113,6 +113,10 @@ describe.concurrent('the full address refs on every write path through the verbs
     ['docs/workspace/the-record.md#head', 'docs#workspace/the-record/head'],
     ['docs/workspace/the-record.md:3', 'docs#workspace/the-record/header'],
     ['docs/workspace/the-record.md:3,4', 'docs#workspace/the-record/header'],
+    // today's line anchor: the first byte after the colon is a digit, whatever follows
+    ['docs/workspace/the-record.md:3zz', 'docs#workspace/the-record/header'],
+    ['docs/workspace/the-record.md:3x', 'docs#workspace/the-record/header'],
+    ['docs/workspace/the-record.md:3/4', 'docs#workspace/the-record/header'],
     ['./docs/workspace/the-record.md', 'docs#workspace/the-record/header'],
     ['docs/workspace/nope.md', 'docs#workspace/nope/header'],
     ['docs/workspace/the-record.md#a_b-c.d', 'docs#workspace/the-record/a_b-c.d'],

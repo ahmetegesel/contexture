@@ -105,15 +105,9 @@ fn spelling(value: &[u8]) -> Option<Form> {
     let anchor = match anchor {
         None => Anchor::Header,
         Some(a) if a[0] == b'#' && a.len() > 1 => Anchor::Id(a[1..].to_vec()),
-        Some(a) if a[0] == b':' && a.len() > 1 && a[1].is_ascii_digit() => {
-            let line_ok = a[1..]
-                .iter()
-                .all(|&c| c.is_ascii_digit() || matches!(c, b',' | b':' | b'-'));
-            if !line_ok {
-                return None;
-            }
-            Anchor::Header
-        }
+        // today's rule: the anchor's first byte after the colon is a digit, whatever follows,
+        // so a line anchor that starts numeric and carries another byte is still the header
+        Some(a) if a[0] == b':' && a.len() > 1 && a[1].is_ascii_digit() => Anchor::Header,
         _ => return None,
     };
     Some(Form {
@@ -217,6 +211,20 @@ mod tests {
         );
         assert_eq!(
             one("docs/workspace/the-record.md:3,4").map(|f| f.anchor),
+            Some(Anchor::Header)
+        );
+        // today's anchor rule reads the first byte after the colon alone: a digit, whatever
+        // follows, is the header entity
+        assert_eq!(
+            one("docs/workspace/the-record.md:3zz").map(|f| f.anchor),
+            Some(Anchor::Header)
+        );
+        assert_eq!(
+            one("docs/workspace/the-record.md:3x").map(|f| f.anchor),
+            Some(Anchor::Header)
+        );
+        assert_eq!(
+            one("docs/workspace/the-record.md:3/4").map(|f| f.anchor),
             Some(Anchor::Header)
         );
         assert_eq!(one("docs/workspace/the-record.md#"), None);
