@@ -262,6 +262,11 @@ const encoded = (text: string): string => Buffer.from(text, 'latin1').toString('
 const encodedEntry = (epoch: number, body = 'a body'): string =>
   `{"namespace":"unit","items":[{"key":"demo/entry","value_b64":"${encoded(`@entry ${TODAY}-event-${epoch}\nWHAT: "${body}"\n`)}"}]}\n`;
 
+// the resolver's two refusal lines that echo the pid a test handed in: move-release's line and
+// move-freeze's line, each carrying the number the test's own worker or its exited child had
+const pidRefusal = (pid: number): string =>
+  `the storage moving freeze is not held by pid '${pid}'\nthe holder pid '${pid}' names no live process\n`;
+
 const CASES: readonly PlantCase[] = [
   // the masks: each carrier byte differs, the real tool hides it, and the mask removed reads red
   maskCase('sandbox-and-run-root-paths', textPlant('root /run/before/work\n', 'root /run/after/work\n')),
@@ -302,6 +307,21 @@ const CASES: readonly PlantCase[] = [
     real: 'different',
   },
   maskCase('the-process-id-in-scratch-locks-undo-and-backup-stamps', textPlant('scratch verb.1234.1796936018\n', 'scratch verb.1235.1796936018\n')),
+  {
+    // the test's own pid in the resolver's two refusal lines: the numbers are the test worker's
+    // own or a child's it let exit, never the product's, so only these carriers hide them
+    name: 'mask: the-test-process-id-echoed',
+    plant: textPlant('same\n', 'same\n', { stderr: pidRefusal(10693) }, { stderr: pidRefusal(62632) }),
+    real: 'clean',
+    removal: maskRemoval(SOURCE, 'the-test-process-id-echoed'),
+    removed: 'different',
+  },
+  {
+    // the rule's edge: a bare number outside the two refusal lines stays compared
+    name: 'narrow: the test process id rule leaves a bare number compared',
+    plant: textPlant('same\n', 'same\n', { stderr: 'a worker 10693 reported\n' }, { stderr: 'a worker 62632 reported\n' }),
+    real: 'different',
+  },
   maskCase('file-times-stored-by-the-code-graph', textPlant('{"mtime": 1796865395.6210485}\n', '{"mtime": 1796865395.6210486}\n')),
   maskCase('git-hashes-a-tests-own-setup-makes', textPlant(`cached: ${H40_A}\n`, `cached: ${H40_B}\n`)),
   maskCase('the-ephemeral-loopback-port-a-tests-server-binds', textPlant('server 127.0.0.1:54321 ready\n', 'server 127.0.0.1:54322 ready\n')),
@@ -783,6 +803,29 @@ describe('the compare tool\'s own plants', () => {
     expectReading(r, 'clean');
     expect(r.stdout).toContain(`before binary: /builds/one/ctx sha256 ${BIN_A} commit aaaaaaa`);
     expect(r.stdout).toContain(`after binary: /builds/two/ctx sha256 ${BIN_B} commit aaaaaaa`);
+  });
+
+  it('move-freeze\'s holder argument is masked in the call\'s identity and label', () => {
+    // the number is a child's pid the test started and let exit, never the product's. The pair's
+    // own answer differs, so the two calls are a difference either way; the label carries the
+    // masked argument with the rule and the real pid without it, which is the carrier's edge
+    const pair = buildPlant(
+      plant(
+        [worker([{ fixture: 'probe-abc123', args: ['move-freeze', '10739', 'posix'], stdout: 'left\n' }])],
+        [worker([{ fixture: 'probe-abc123', args: ['move-freeze', '62679', 'posix'], stdout: 'right\n' }])],
+      ),
+    );
+    const real = execute(pair);
+    expectReading(real, 'different');
+    expect(real.stdout).toContain('move-freeze <pid> posix');
+    expect(real.stdout).not.toContain('10739');
+    expect(real.stdout).not.toContain('62679');
+    const edit = oneLine(SOURCE, 'the move-freeze holder argument', "const maskedArgs = call.args.map((a, i) => (call.args[0] === 'move-freeze' && i === 1 && /^\\d+$/.test(a) ? maskHolderArg(run.side, a) : named(a)));", 'const maskedArgs = call.args.map(named);');
+    const copy = writeCopy(pair, edit, 'holder-removed');
+    const without = execute(pair, copy);
+    expectReading(without, 'different');
+    expect(without.stdout).toContain('move-freeze 10739 posix');
+    expect(without.stdout).toContain('move-freeze 62679 posix');
   });
 });
 

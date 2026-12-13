@@ -358,6 +358,16 @@ const MASKS: readonly Mask[] = [
     },
   },
   {
+    // the resolver's refusals echo the pid a test handed in: move-release's 'the storage moving
+    // freeze is not held by pid '<n>'' and move-freeze's 'the holder pid '<n>' names no live
+    // process'. The number is the test worker's own or a child's it started and let exit, never
+    // the product's, so the pid mask does not reach it; only these two carrier lines hide it, and
+    // move-freeze's holder argument is hidden where the arguments are masked, a mask seeing no
+    // command. A pid anywhere else, and any other number, stays compared
+    name: 'the-test-process-id-echoed',
+    apply: (text) => pattern(/(?<=not held by pid ')\d+(?=')|(?<=the holder pid ')\d+(?=' names no live process)/g, '<pid>')(text),
+  },
+  {
     name: 'file-times-stored-by-the-code-graph',
     // the graph stores a fractional epoch (mtime: 1796865395.6210485): the epoch mask runs
     // first and replaces the ten digits with <epoch>, leaving the fraction, which differs every
@@ -977,7 +987,11 @@ function entryOf(run: Run, call: Call): Entry {
     run.side.counts.set('sandbox-and-run-root-paths', (run.side.counts.get('sandbox-and-run-root-paths') ?? 0) + namedFixture.spans);
     return maskNames(namedFixture.text, names).text;
   };
-  const maskedArgs = call.args.map(named);
+  // the test's own process id echoed: the resolver's two refusal lines carry the pid a test handed
+  // in (its worker's own, or a child it started and let exit), and move-freeze's holder argument
+  // is the one argument a test fills with that child's pid. A mask sees no command, so the
+  // argument's number is hidden here; every other argument, and every other number, stays compared
+  const maskedArgs = call.args.map((a, i) => (call.args[0] === 'move-freeze' && i === 1 && /^\d+$/.test(a) ? maskHolderArg(run.side, a) : named(a)));
   const maskedStdin = named(latin1(call.stdin));
   const nested = nestedRunner(call);
   const streams = (bytes: string): string => {
@@ -1840,8 +1854,11 @@ function compare(before: Run, after: Run): Difference[] {
     const two = rightTrees.get(fixture) ?? new Map<string, string>();
     const onlyLeft = [...one].filter(([tree]) => !two.has(tree));
     const onlyRight = [...two].filter(([tree]) => !one.has(tree));
-    // a stored byte that changed is one difference: the closest leftover on the other side is
-    // its twin, so a single planted stored byte reads as one tree difference
+    // a stored byte that changed is one difference: the leftover on the other side whose first
+    // differing byte comes earliest is taken as its twin, so a single planted stored byte reads as
+    // one tree difference. The pairing is by earliest divergence, not by distance: the counts are
+    // unaffected, but a printed pair can join two unrelated deltas, as the final report's
+    // instrument note says
     const claimed = new Set<string>();
     for (const [tree, label] of onlyLeft) {
       let best: string | null = null;
