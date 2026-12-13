@@ -67,7 +67,11 @@ const sha1 = (b: string | Buffer): string => createHash('sha1').update(b).digest
 // mask to the epoch of a clock-named slug with its occurrence chain, to an epoch field without
 // one, and to the product's verb.<pid>.<epoch> scratch stamp; and a digits-only stored file is a
 // pid slot only when its name says pid. A mask beyond the named list is a finding with the case
-// that needed it, never a silent addition here.
+// that needed it, never a silent addition here. Two masks joined on the master's word of
+// 2026-12-13 (unit core-separation, entry
+// 2026-12-13-the-masters-word-two-narrow-rules-for-the-heavy-comparison): the epoch inside a
+// value_b64 carrier, and the test's own process id echoed by two refusal lines and move-freeze's
+// holder argument; the final report lists each with its reach.
 interface Side {
   roots: readonly string[];
   today: string;
@@ -186,6 +190,48 @@ const PAYLOAD_PATHS: readonly string[] = [
 ];
 const payloadPath = (p: string): boolean => PAYLOAD_PATHS.some((rel) => p === rel || p.endsWith(`/${rel}`));
 
+// the product's clock values in a text: the run's local date, an entry slug's epoch second with
+// its occurrence chain, an epoch field without one, the verb.<pid>.<epoch> scratch stamp, and a
+// stamp's local time. The date and epoch mask applies it to a call's bytes and the base64 rule
+// applies the same function to a decoded value, so one copy serves both carriers.
+function maskDateAndEpoch(text: string, side: Side): { text: string; spans: number } {
+  const date = replaceAll(text, side.today, '<date>');
+  // an entry slug is <date>-event-<epoch>, and a second entry minted in the same second
+  // carries an occurrence suffix whose chain the storage layer can extend (<epoch>-1, -2,
+  // -1-1, ...); the whole chain is the same clock value's and is hidden with it, so two runs
+  // whose calls straddle a second boundary compare. Elsewhere the epoch is hidden only where
+  // the product names it: an epoch field (epoch=, epoch: , "epoch":) takes the bare number
+  // with no chain, and the run's verb.<pid>.<epoch> scratch stamp its own. A ten digit value
+  // in prose, in a file size, or under any other word stays compared
+  let spans = 0;
+  const epoch = date.text.replace(/\b1[6-9]\d{8}(?:-\d+)*\b/g, (match: string, offset: number) => {
+    const before = date.text.slice(Math.max(0, offset - 24), offset);
+    if (/-event-$/.test(before)) {
+      spans += 1;
+      return '<epoch>';
+    }
+    if (/(?:^|[^a-z0-9])(?:epoch=|epoch:\s*|"epoch"\s*:\s*"?)$/.test(before) || /verb\.\d+\.$/.test(before)) {
+      if (match.includes('-')) return match;
+      spans += 1;
+      return '<epoch>';
+    }
+    return match;
+  });
+  // a stamp the product writes carries the local time of the same moment (a migrate
+  // resume line's <date>T HH:MM:SS), which is a clock value like the date
+  const time = pattern(/(?<![\d:])\d{2}:\d{2}:\d{2}\b/g, '<time>')(epoch);
+  return { text: time.text, spans: date.spans + spans + time.spans };
+}
+
+// a test's own process id in move-freeze's holder argument: the number is the pid of a child the
+// test started and let exit, so it differs between two runs of one product. A mask sees no
+// command, so the argument's number is hidden where the arguments are masked; its own carrier's
+// count rides under the mask's name, and the two refusal lines' numbers are the mask's own
+function maskHolderArg(side: Side, arg: string): string {
+  side.counts.set('the-test-process-id-echoed', (side.counts.get('the-test-process-id-echoed') ?? 0) + 1);
+  return '<pid>';
+}
+
 const MASKS: readonly Mask[] = [
   {
     name: 'sandbox-and-run-root-paths',
@@ -241,33 +287,27 @@ const MASKS: readonly Mask[] = [
   },
   {
     name: 'the-local-date-and-the-epoch-second',
+    apply: (text, side) => maskDateAndEpoch(text, side),
+  },
+  {
+    // a store answer and a storage move's scan dump carry stored values as base64 under a
+    // value_b64 field, and a record text inside one carries its entry slug's epoch second. Only
+    // that field is decoded: the decoded text takes the date and epoch mask's own function and is
+    // encoded again, so every other byte of the decoded value stays compared, and a base64 value
+    // under any other field name stays compared. A scan dump is a stored file, so the content
+    // masks reach it as a call's stream does
+    name: 'the-epoch-inside-an-encoded-value',
     apply: (text, side) => {
-      const date = replaceAll(text, side.today, '<date>');
-      // an entry slug is <date>-event-<epoch>, and a second entry minted in the same second
-      // carries an occurrence suffix whose chain the storage layer can extend (<epoch>-1, -2,
-      // -1-1, ...); the whole chain is the same clock value's and is hidden with it, so two runs
-      // whose calls straddle a second boundary compare. Elsewhere the epoch is hidden only where
-      // the product names it: an epoch field (epoch=, epoch: , "epoch":) takes the bare number
-      // with no chain, and the run's verb.<pid>.<epoch> scratch stamp its own. A ten digit value
-      // in prose, in a file size, or under any other word stays compared
       let spans = 0;
-      const epoch = date.text.replace(/\b1[6-9]\d{8}(?:-\d+)*\b/g, (match: string, offset: number) => {
-        const before = date.text.slice(Math.max(0, offset - 24), offset);
-        if (/-event-$/.test(before)) {
-          spans += 1;
-          return '<epoch>';
-        }
-        if (/(?:^|[^a-z0-9])(?:epoch=|epoch:\s*|"epoch"\s*:\s*"?)$/.test(before) || /verb\.\d+\.$/.test(before)) {
-          if (match.includes('-')) return match;
-          spans += 1;
-          return '<epoch>';
-        }
-        return match;
+      const out = text.replace(/("value_b64"\s*:\s*")([A-Za-z0-9+/]*={0,2})(")/g, (match: string, lead: string, value: string, tail: string) => {
+        if (value === '') return match;
+        const decoded = Buffer.from(value, 'base64').toString('latin1');
+        const masked = maskDateAndEpoch(decoded, side);
+        if (masked.text === decoded) return match;
+        spans += masked.spans;
+        return `${lead}${Buffer.from(masked.text, 'latin1').toString('base64')}${tail}`;
       });
-      // a stamp the product writes carries the local time of the same moment (a migrate
-      // resume line's <date>T HH:MM:SS), which is a clock value like the date
-      const time = pattern(/(?<![\d:])\d{2}:\d{2}:\d{2}\b/g, '<time>')(epoch);
-      return { text: time.text, spans: date.spans + spans + time.spans };
+      return { text: out, spans };
     },
   },
   {

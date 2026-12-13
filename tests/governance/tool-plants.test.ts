@@ -112,7 +112,7 @@ const narrowCases: readonly PlantCase[] = [
     name: 'narrow: the ten digit mask leaves a file size compared',
     plant: textPlant('-rw-r--r-- 1 u g 1610612736 Jan 1 00:00 big\n', '-rw-r--r-- 1 u g 1610612737 Jan 1 00:00 big\n'),
     real: 'different',
-    widen: maskWiden(SOURCE, 'the-local-date-and-the-epoch-second', 'if (/-event-$/.test(before)) {', 'if (true) {'),
+    widen: maskWiden(SOURCE, 'the-local-date-and-the-epoch-second', 'apply: (text, side) => maskDateAndEpoch(text, side),', "apply: (text, side) => ({ text: text.replace(/\\b1[6-9]\\d{8}(?:-\\d+)*\\b/g, '<epoch>'), spans: 1 }),"),
   },
   {
     name: 'narrow: the digits only rule leaves a stored note compared',
@@ -256,6 +256,12 @@ const ideasTreeCase = (): Plant =>
     [worker([{ fixture: 'ideas-posix', stdout: 'same\n', trees: { after: ideaTree(ideaRecord('DROPPED')) } }])],
   );
 
+// a store answer's value_b64 carrier: the encoded text is a record entry whose slug carries an
+// epoch second inside the date and epoch mask's own chain, as a store.scan answer's journal does
+const encoded = (text: string): string => Buffer.from(text, 'latin1').toString('base64');
+const encodedEntry = (epoch: number, body = 'a body'): string =>
+  `{"namespace":"unit","items":[{"key":"demo/entry","value_b64":"${encoded(`@entry ${TODAY}-event-${epoch}\nWHAT: "${body}"\n`)}"}]}\n`;
+
 const CASES: readonly PlantCase[] = [
   // the masks: each carrier byte differs, the real tool hides it, and the mask removed reads red
   maskCase('sandbox-and-run-root-paths', textPlant('root /run/before/work\n', 'root /run/after/work\n')),
@@ -269,6 +275,31 @@ const CASES: readonly PlantCase[] = [
     real: 'clean',
     removal: oneLine(SOURCE, 'the local time sub-pattern', "const time = pattern(/(?<![\\d:])\\d{2}:\\d{2}:\\d{2}\\b/g, '<time>')(epoch);", 'const time = { text: epoch, spans: 0 };'),
     removed: 'different',
+  },
+  {
+    // the encoded carrier: only a value_b64 field is decoded, and the date and epoch mask's own
+    // function runs on the decoded record text, so two runs' epochs inside the encoded slug pair
+    name: 'mask: the-epoch-inside-an-encoded-value',
+    plant: textPlant(encodedEntry(1797133843), encodedEntry(1797135423)),
+    real: 'clean',
+    removal: maskRemoval(SOURCE, 'the-epoch-inside-an-encoded-value'),
+    removed: 'different',
+  },
+  {
+    // the rule's reach: a changed byte inside the decoded value reads red with the rule on
+    name: 'rule: the epoch inside an encoded value leaves a changed decoded byte compared',
+    plant: textPlant(encodedEntry(1797133843, 'a body'), encodedEntry(1797133843, 'a bodY')),
+    real: 'different',
+  },
+  {
+    // the carrier's edge: a base64 value under another field name is not decoded, so its epoch
+    // difference stays compared
+    name: 'narrow: the epoch rule leaves another field\'s base64 compared',
+    plant: textPlant(
+      `{"blob_b64":"${encoded(`@entry ${TODAY}-event-1797133843\nWHAT: "a body"\n`)}"}\n`,
+      `{"blob_b64":"${encoded(`@entry ${TODAY}-event-1797135423\nWHAT: "a body"\n`)}"}\n`,
+    ),
+    real: 'different',
   },
   maskCase('the-process-id-in-scratch-locks-undo-and-backup-stamps', textPlant('scratch verb.1234.1796936018\n', 'scratch verb.1235.1796936018\n')),
   maskCase('file-times-stored-by-the-code-graph', textPlant('{"mtime": 1796865395.6210485}\n', '{"mtime": 1796865395.6210486}\n')),
