@@ -17,8 +17,9 @@ use assembly::Stop;
 
 /// The configuration's place and the raw folder listings the app read at its edge: the drawer's
 /// path relative to the workspace root, the official catalog's address, the module folders, the
-/// driver folders, and the install record names. The core filters the names and names every file
-/// it asks for; none of these values is a read.
+/// driver folders, the install record names, and the binary's own tables (its builtin module
+/// names and its reserved module names). The core filters the names and names every file it asks
+/// for; none of these values is a read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfigPlace {
     pub drawer: Bytes,
@@ -27,6 +28,8 @@ pub struct ConfigPlace {
     pub extension_modules: Vec<Bytes>,
     pub driver_dirs: Vec<Bytes>,
     pub state_names: Vec<Bytes>,
+    pub builtin_modules: Vec<Bytes>,
+    pub reserved_names: Vec<Bytes>,
 }
 
 /// Where an effective value came from.

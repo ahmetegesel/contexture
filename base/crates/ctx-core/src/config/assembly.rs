@@ -127,58 +127,19 @@ fn dir_name_ok(name: &[u8]) -> bool {
     name.first() != Some(&b'.') && !name.iter().any(|&c| is_space(c)) && name_ok(name)
 }
 
-fn is_builtin(name: &[u8]) -> bool {
-    matches!(name, b"unit" | b"run" | b"lane" | b"rhythm" | b"store")
+/// Whether a name is one of the binary's builtin modules, as the edge handed the table in.
+fn is_builtin(place: &ConfigPlace, name: &[u8]) -> bool {
+    place.builtin_modules.iter().any(|m| m == name)
 }
 
-/// The engine's reserved module names, the static words and the unit module's verbs.
-fn reserved_has(name: &[u8]) -> bool {
-    const STATIC: &[&[u8]] = &[
-        b"refresh",
-        b"run",
-        b"hooks",
-        b"compose",
-        b"extension",
-        b"package",
-        b"search",
-        b"config",
-        b"append",
-        b"amend",
-        b"query",
-        b"flip",
-        b"drop",
-        b"next",
-        b"resolve",
-        b"help",
-    ];
-    const UNIT: &[&[u8]] = &[
-        b"audit",
-        b"board",
-        b"bootstrap",
-        b"close",
-        b"diagnose",
-        b"entry",
-        b"finding",
-        b"get",
-        b"list",
-        b"load",
-        b"migrate",
-        b"objective",
-        b"record",
-        b"refresh",
-        b"refs",
-        b"refs-to",
-        b"reopen",
-        b"search",
-        b"stamp",
-        b"task",
-        b"transfer",
-    ];
-    STATIC.contains(&name) || UNIT.contains(&name)
+/// Whether a name is one of the binary's reserved module names, as the edge handed the set in:
+/// the static words and the unit module's verbs.
+fn reserved_has(place: &ConfigPlace, name: &[u8]) -> bool {
+    place.reserved_names.iter().any(|m| m == name)
 }
 
-fn reserved_ns(name: &[u8]) -> bool {
-    reserved_has(name) || name == b"storage"
+fn reserved_ns(place: &ConfigPlace, name: &[u8]) -> bool {
+    reserved_has(place, name) || name == b"storage"
 }
 
 /// One declared key of one namespace, with the alias the namespace's module was installed under.
@@ -219,9 +180,11 @@ fn module_dir_valid(place: &ConfigPlace, name: &[u8]) -> bool {
         return false;
     }
     if place.modules.iter().any(|m| m == name) {
-        return !reserved_ns(name) || is_builtin(name);
+        return !reserved_ns(place, name) || is_builtin(place, name);
     }
-    place.extension_modules.iter().any(|m| m == name) && !is_builtin(name) && !reserved_ns(name)
+    place.extension_modules.iter().any(|m| m == name)
+        && !is_builtin(place, name)
+        && !reserved_ns(place, name)
 }
 
 /// cfg_alias_of: the original name and the package of an extension module installed under
@@ -311,14 +274,14 @@ fn module_keys(place: &ConfigPlace, data: &Data) -> Step<Vec<Row>> {
     let mut ws: Vec<Bytes> = Vec::new();
     let mut files: Vec<(Bytes, bool)> = Vec::new();
     for n in sorted(place.modules.clone()) {
-        if !dir_name_ok(&n) || (reserved_ns(&n) && !is_builtin(&n)) {
+        if !dir_name_ok(&n) || (reserved_ns(place, &n) && !is_builtin(place, &n)) {
             continue;
         }
         files.push((n.clone(), false));
         ws.push(n);
     }
     for n in sorted(place.extension_modules.clone()) {
-        if !dir_name_ok(&n) || ws.contains(&n) || is_builtin(&n) || reserved_ns(&n) {
+        if !dir_name_ok(&n) || ws.contains(&n) || is_builtin(place, &n) || reserved_ns(place, &n) {
             continue;
         }
         files.push((n, true));

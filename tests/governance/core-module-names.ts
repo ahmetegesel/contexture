@@ -15,6 +15,11 @@ import { walk } from './walk';
 // rhythm module's three verbs are the core's rhythm verbs), so its name is the core's own
 // vocabulary, the record's rhythm concept among it; the site is the module's presence, the one
 // shape in which the core names the module as a module, `<Name>Module` or `<name>_module`.
+//
+// The configuration family is the same case from the other side: its namespaces (search, run,
+// record, storage, catalog) are the core's own schema data, and the binary's builtin module names
+// and reserved module names reach it as names handed in at the edge, so the core names no module
+// there and this census reads none of its words.
 
 export const CORE = 'base/crates/ctx-core';
 export const SRC = `${CORE}/src`;

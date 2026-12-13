@@ -12,6 +12,7 @@ use ctx_storage::sys::{is_dir, names, q};
 
 use super::schema::{self, jq, schema_value};
 use super::{emit, say, writer};
+use crate::discovery::{builtin_names, Reserved};
 use crate::fail::Fail;
 use crate::inputs::{ConfigText, Inputs};
 use crate::unit_verbs::wire::{self, Ran};
@@ -94,7 +95,9 @@ fn folders_of(dir: &[u8]) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// The configuration's place and the raw folder listings the configuration's jobs carry.
+/// The configuration's place and the raw folder listings the configuration's jobs carry, with
+/// the binary's own tables: its builtin module names and its reserved module names, which the
+/// core filters the raw listing by instead of a list of its own.
 fn place(inputs: &Inputs) -> ConfigPlace {
     let drawer = &inputs.drawer;
     ConfigPlace {
@@ -104,6 +107,8 @@ fn place(inputs: &Inputs) -> ConfigPlace {
         extension_modules: folders_of(&q(&[drawer, b"/extensions/modules"])),
         driver_dirs: names_of(&q(&[drawer, b"/extensions/storage/drivers"])),
         state_names: names_of(&q(&[drawer, b"/extensions/.state"])),
+        builtin_modules: builtin_names(),
+        reserved_names: Reserved::load().names(),
     }
 }
 

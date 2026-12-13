@@ -11,6 +11,49 @@ use ctx_core::contract::{
 };
 use ctx_core::job::{Caller, ConfigWrite, Job};
 
+const BUILTINS: &[&[u8]] = &[b"unit", b"run", b"lane", b"rhythm", b"store"];
+const RESERVED: &[&[u8]] = &[
+    b"refresh",
+    b"run",
+    b"hooks",
+    b"compose",
+    b"extension",
+    b"package",
+    b"search",
+    b"config",
+    b"append",
+    b"amend",
+    b"query",
+    b"flip",
+    b"drop",
+    b"next",
+    b"resolve",
+    b"help",
+    b"audit",
+    b"board",
+    b"bootstrap",
+    b"close",
+    b"diagnose",
+    b"entry",
+    b"finding",
+    b"get",
+    b"list",
+    b"load",
+    b"migrate",
+    b"objective",
+    b"record",
+    b"refs",
+    b"refs-to",
+    b"reopen",
+    b"stamp",
+    b"task",
+    b"transfer",
+];
+
+fn names(words: &[&[u8]]) -> Vec<Vec<u8>> {
+    words.iter().map(|n| n.to_vec()).collect()
+}
+
 fn place() -> ConfigPlace {
     ConfigPlace {
         drawer: b".contexture".to_vec(),
@@ -19,6 +62,8 @@ fn place() -> ConfigPlace {
         extension_modules: Vec::new(),
         driver_dirs: Vec::new(),
         state_names: Vec::new(),
+        builtin_modules: names(BUILTINS),
+        reserved_names: names(RESERVED),
     }
 }
 

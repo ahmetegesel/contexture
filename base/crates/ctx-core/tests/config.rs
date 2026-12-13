@@ -10,6 +10,51 @@ use ctx_core::config::{
 use ctx_core::contract::{Answer, Ask, Data, Decision, FileAnswer, Lacked, Landing};
 use ctx_core::job::{Caller, ConfigGet, ConfigLoad, ConfigSchema, Job};
 
+/// The binary's tables as its edge hands them in: its builtin module names and its reserved
+/// module names (the static words and the unit module's verbs).
+const BUILTINS: &[&[u8]] = &[b"unit", b"run", b"lane", b"rhythm", b"store"];
+const RESERVED: &[&[u8]] = &[
+    b"refresh",
+    b"run",
+    b"hooks",
+    b"compose",
+    b"extension",
+    b"package",
+    b"search",
+    b"config",
+    b"append",
+    b"amend",
+    b"query",
+    b"flip",
+    b"drop",
+    b"next",
+    b"resolve",
+    b"help",
+    b"audit",
+    b"board",
+    b"bootstrap",
+    b"close",
+    b"diagnose",
+    b"entry",
+    b"finding",
+    b"get",
+    b"list",
+    b"load",
+    b"migrate",
+    b"objective",
+    b"record",
+    b"refs",
+    b"refs-to",
+    b"reopen",
+    b"stamp",
+    b"task",
+    b"transfer",
+];
+
+fn names(words: &[&[u8]]) -> Vec<Vec<u8>> {
+    words.iter().map(|n| n.to_vec()).collect()
+}
+
 fn place() -> ConfigPlace {
     ConfigPlace {
         drawer: b".contexture".to_vec(),
@@ -18,6 +63,8 @@ fn place() -> ConfigPlace {
         extension_modules: Vec::new(),
         driver_dirs: Vec::new(),
         state_names: Vec::new(),
+        builtin_modules: names(BUILTINS),
+        reserved_names: names(RESERVED),
     }
 }
 
@@ -451,4 +498,65 @@ fn a_unit_that_is_not_a_module_namespace_is_unknown() {
         refusal(&job, &d),
         ConfigKind::UnknownNamespace { namespace } if namespace == b"unit"
     ));
+}
+
+#[test]
+fn the_builtin_table_handed_in_decides_an_extension_modules_collision() {
+    let mut p = place();
+    p.extension_modules = vec![b"unit".to_vec()];
+    let at = ".contexture/extensions/modules/unit/config";
+    let d = data(&[
+        (".contexture/modules/unit/config", FileAnswer::Absent),
+        (at, text("opt: optional string default x\n")),
+    ]);
+    // the binary's table holds unit: an extension folder of that name is no namespace
+    let job = Job::ConfigSchema(ConfigSchema {
+        caller: Caller::default(),
+        place: p.clone(),
+        ns: b"unit".to_vec(),
+    });
+    assert!(matches!(
+        refusal(&job, &d),
+        ConfigKind::UnknownNamespace { namespace } if namespace == b"unit"
+    ));
+    // the same folder is a namespace once the handed table does not name it
+    p.builtin_modules = Vec::new();
+    let job = Job::ConfigSchema(ConfigSchema {
+        caller: Caller::default(),
+        place: p,
+        ns: b"unit".to_vec(),
+    });
+    let g = groups(&job, &d);
+    assert_eq!(g.len(), 1);
+    assert_eq!(g[0].ns, b"unit");
+    assert_eq!(g[0].keys[0].key, b"opt");
+}
+
+#[test]
+fn the_reserved_table_handed_in_decides_a_unit_verbs_folders_namespace() {
+    let mut p = place();
+    p.modules = vec![b"get".to_vec()];
+    let at = ".contexture/modules/get/config";
+    let d = data(&[(at, text("opt: optional string default x\n"))]);
+    // the binary's reserved set holds the unit module's verb: the folder is no namespace
+    let job = Job::ConfigSchema(ConfigSchema {
+        caller: Caller::default(),
+        place: p.clone(),
+        ns: b"get".to_vec(),
+    });
+    assert!(matches!(
+        refusal(&job, &d),
+        ConfigKind::UnknownNamespace { namespace } if namespace == b"get"
+    ));
+    // and it is one once the handed set does not name it
+    p.reserved_names = Vec::new();
+    let job = Job::ConfigSchema(ConfigSchema {
+        caller: Caller::default(),
+        place: p,
+        ns: b"get".to_vec(),
+    });
+    let g = groups(&job, &d);
+    assert_eq!(g.len(), 1);
+    assert_eq!(g[0].ns, b"get");
+    assert_eq!(g[0].keys[0].key, b"opt");
 }

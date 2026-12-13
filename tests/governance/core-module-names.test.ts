@@ -48,6 +48,7 @@ describe('the core-module-names census: the core names no other module and no ve
           `${SRC}/job.rs`,
           `${SRC}/refs.rs`,
           `${SRC}/tasks.rs`,
+          `${SRC}/config/assembly.rs`,
         ]),
       );
       expect(r.hits).toEqual([]);

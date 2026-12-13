@@ -230,7 +230,7 @@ pub fn ref_owner(d: &Drawer, r: &Reserved, listed: &[Vec<u8>], name: &[u8]) -> &
     if !listed.iter().any(|n| n == name) {
         return b"none";
     }
-    if verb_exists(d, r, &md, b"get") {
+    if verb_exists(d, &md, b"get") {
         b"has"
     } else {
         b"noget"
@@ -276,13 +276,12 @@ pub fn verb_names(d: &Drawer, md: &[u8]) -> Vec<Vec<u8>> {
     v
 }
 
-/// verb_exists: a builtin's table, else a module's declared commands and config verb.
-pub fn verb_exists(d: &Drawer, r: &Reserved, md: &[u8], verb: &[u8]) -> bool {
+/// verb_exists: a builtin's table, else a module's own declaration (its commands and config
+/// verb). A folder answers by its own declaration; only the workspace's builtin folder answers
+/// the binary's table.
+pub fn verb_exists(d: &Drawer, md: &[u8], verb: &[u8]) -> bool {
     if let Some(b) = builtin_at(d, md) {
         return verb != b"help" && b.verb(verb).is_some();
-    }
-    if md.rsplit(|&c| c == b'/').next() == Some(b"unit") {
-        return verb != b"help" && r.has_unit_verb(verb);
     }
     manifest(&q(&[md, b"/module"])).is_ok_and(|m| {
         m.commands.iter().any(|c| c.name == verb) || (verb == b"config" && m.config.is_some())
@@ -344,7 +343,7 @@ pub fn alias_of(d: &Drawer, n: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{modules, ref_owner, Drawer};
+    use super::{modules, ref_owner, verb_exists, Drawer};
     use crate::discovery::Reserved;
     use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
 
@@ -376,6 +375,25 @@ mod tests {
         let dir = q(&[root, b"/.contexture/", at]);
         mkdir_p(&dir);
         std::fs::write(path_of(&q(&[&dir, b"/module"])), line.as_bytes()).expect("the manifest");
+    }
+
+    #[test]
+    fn a_builtin_folder_answers_the_binarys_table_not_its_own_manifest() {
+        let root = scratch("builtin-table");
+        module(
+            &root,
+            b"modules/unit",
+            "# summary: a planted unit\n# command: only scripts/only\n",
+        );
+        let d = Drawer {
+            dir: q(&[&root, b"/.contexture"]),
+            root: root.clone(),
+        };
+        let md = q(&[&root, b"/.contexture/modules/unit"]);
+        assert!(verb_exists(&d, &md, b"get"));
+        assert!(!verb_exists(&d, &md, b"only"));
+        assert!(!verb_exists(&d, &md, b"help"));
+        remove_tree(&root);
     }
 
     #[test]

@@ -628,7 +628,7 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
                 }
             }
         }
-        if !module_dir(d, &module).is_some_and(|md| verb_exists(d, &r, &md, b"search")) {
+        if !module_dir(d, &module).is_some_and(|md| verb_exists(d, &md, b"search")) {
             return refuse(&q(&[b"module ", &module, b" carries no search verb"]));
         }
         mods = vec![module];
@@ -663,7 +663,7 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
         } else {
             q(&[b"\"alias\":\"", &alias, b"\","])
         };
-        if !verb_exists(d, &r, &md, b"search") {
+        if !verb_exists(d, &md, b"search") {
             none.push(m.clone());
             groups.push(q(&[
                 b"{\"module\":\"",
