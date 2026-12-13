@@ -73,17 +73,29 @@ describe('the core-module-names census: the core names no other module and no ve
     expect(RHYTHM.builtin).toBe(true);
   });
 
-  it('the docs name alone in code reads red', () => {
+  it('the docs name alone in code reads red, in any casing', () => {
     expect(red('let docs = 1;')).toHaveLength(1);
     expect(red('fn docs() {}')).toHaveLength(1);
+    expect(red('let d: Docs;')).toHaveLength(1);
+    expect(red('const DOCS: u8 = 0;')).toHaveLength(1);
+  });
+
+  it('a capitalised identifier starting with the docs name reads red', () => {
+    expect(red('struct DocsIndex;')).toHaveLength(1);
+    expect(red('let v = DocsQuery;')).toHaveLength(1);
   });
 
   it.each(['query', 'get', 'read', 'search', 'audit', 'nudge', 'write', 'entry'])(
-    'the docs name qualifying its verb %s in code reads red',
+    'the docs name qualifying its verb %s in code reads red, in any casing',
     (verb) => {
+      const cap = verb.charAt(0).toUpperCase() + verb.slice(1);
       expect(red(`docs_${verb}();`)).toHaveLength(1);
       expect(red(`docs::${verb}();`)).toHaveLength(1);
-      expect(red(`let v = Docs${verb.charAt(0).toUpperCase()}${verb.slice(1)};`)).toHaveLength(1);
+      expect(red(`let v = Docs${cap};`)).toHaveLength(1);
+      expect(red(`let v = Docs_${cap};`)).toHaveLength(1);
+      expect(red(`let v = Docs::${cap};`)).toHaveLength(1);
+      expect(red(`const DOCS_${verb.toUpperCase()}: u8 = 0;`)).toHaveLength(1);
+      expect(red(`let v = DOCS::${verb.toUpperCase()};`)).toHaveLength(1);
     },
   );
 

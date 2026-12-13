@@ -11,7 +11,7 @@ import { walk } from './walk';
 //
 // Two kinds of module are read. A module the core does not implement (the docs extension module,
 // the git module) is another module: its name as a whole identifier, or its name qualifying one
-// of its declared verbs, is a site. A builtin module answers in the core's own process (the
+// of its declared verbs, in any casing, is a site. A builtin module answers in the core's own process (the
 // rhythm module's three verbs are the core's rhythm verbs), so its name is the core's own
 // vocabulary, the record's rhythm concept among it; the site is the module's presence, the one
 // shape in which the core names the module as a module, `<Name>Module` or `<name>_module`.
@@ -73,22 +73,31 @@ function z(line: string): string {
     .replace(/'(?:\\.|[^'\\])'/g, '  ');
 }
 
-// A module the core does not implement: the name alone, or the name qualifying one of its verbs
-// (docs_query, docs::query, docs.query, DocsQuery); a bare verb word is the core's own vocabulary
-// and is not this census's site. A builtin module: its presence, `<Name>Module` or `<name>_module`.
+// A module the core does not implement: the name alone in any casing (`docs`, `Docs`, `DOCS`), or
+// the name qualifying one of its verbs in any casing (docs_query, docs::query, docs.query,
+// DocsQuery, Docs_Query, Docs::Query, DOCS_QUERY, DOCS::QUERY); a bare verb word is the core's
+// own vocabulary and is not this census's site. A builtin module: its presence, `<Name>Module` or
+// `<name>_module`.
 export function rule({ name, verbs, builtin }: Words): RegExp {
   const cap = name.charAt(0).toUpperCase() + name.slice(1);
+  const upper = name.toUpperCase();
   if (builtin) {
     return new RegExp(`\\b${cap}Module\\b|\\b${name}_module\\b`);
   }
   if (verbs.length === 0) {
-    return new RegExp(`\\b${name}\\b|\\b${cap}\\b`);
+    return new RegExp(`\\b${name}\\b|\\b${cap}\\b|\\b${upper}\\b`);
   }
   const verb = verbs.join('|');
+  const capVerbs = verbs.map((v) => v.charAt(0).toUpperCase() + v.slice(1));
+  const upperVerbs = verbs.map((v) => v.toUpperCase());
   return new RegExp(
-    `\\b${name}\\b|\\b${name}(?:_|::|\\.)(?:${verb})\\b|\\b${cap}(?:${verbs
-      .map((v) => v.charAt(0).toUpperCase() + v.slice(1))
-      .join('|')})\\b`,
+    [
+      `\\b${name}\\b|\\b${cap}\\b|\\b${upper}\\b`,
+      `\\b${name}(?:_|::|\\.)(?:${verb})\\b`,
+      // a capitalised identifier that starts with the name is the name too: DocsIndex, DocsQuery
+      `\\b${cap}(?:[A-Z]\\w*|(?:_|::|\\.)(?:${capVerbs.join('|')}))\\b`,
+      `\\b${upper}(?:_|::|\\.)(?:${upperVerbs.join('|')})\\b`,
+    ].join('|'),
   );
 }
 
