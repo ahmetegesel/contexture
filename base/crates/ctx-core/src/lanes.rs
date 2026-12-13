@@ -16,7 +16,7 @@ use crate::model::{
 use crate::tasks::{
     address_lack, addresses_seen, append_item, gen_slug, need, oneline, refs_check, refs_read,
 };
-use crate::text::{jstr, jstr_opt, q_join};
+use crate::text::{is_space, jstr, jstr_opt, q_join};
 
 /// The lane request's checks, at today's order: the unit and lane presence the dispatch read, the
 /// lane's shape and the artifact's word the record checked, then the unit's shape the fetch read.
@@ -315,11 +315,18 @@ fn lane_rel(rel: &[u8]) -> Option<(&[u8], &[u8])> {
     }
 }
 
+/// One fetched lane artifact: the lane it belongs to, its artifact word, and its value.
+struct LanePart {
+    lane: Bytes,
+    art: Bytes,
+    value: Art,
+}
+
 /// The keys a lane create or record read: the state and, all lanes' artifacts or the named lane's,
-/// found through today's one prefix listing.
+/// found through today's one prefix listing. Every artifact part carries the lane its key names.
 struct LaneRead {
     state: Option<Art>,
-    parts: Vec<(Bytes, Art)>,
+    parts: Vec<LanePart>,
     names: Vec<Bytes>,
 }
 
@@ -334,14 +341,14 @@ fn gather_lanes(
 ) -> Result<LaneRead, Decision> {
     let prefix = Key::unit_prefix(unit);
     let keys = listing(data, &prefix, function)?;
-    let mut found: Vec<(Bytes, Key)> = Vec::new();
+    let mut found: Vec<(Bytes, Bytes, Key)> = Vec::new();
     let mut names: Vec<Bytes> = Vec::new();
     for k in keys {
         let Some(rel) = k.strip_prefix(prefix.as_bytes()) else {
             continue;
         };
         if rel == b"state" {
-            found.push((b"state".to_vec(), key(unit.as_bytes(), rel)));
+            found.push((Vec::new(), b"state".to_vec(), key(unit.as_bytes(), rel)));
             continue;
         }
         let Some((name, art)) = lane_rel(rel) else {
@@ -351,7 +358,7 @@ fn gather_lanes(
             names.push(name.to_vec());
         }
         if all || lane == Some(name) {
-            found.push((art.to_vec(), key(unit.as_bytes(), rel)));
+            found.push((name.to_vec(), art.to_vec(), key(unit.as_bytes(), rel)));
         }
     }
     let mut read = LaneRead {
@@ -359,7 +366,7 @@ fn gather_lanes(
         parts: Vec::new(),
         names,
     };
-    for (part, k) in found {
+    for (part_lane, part, k) in found {
         if part.as_slice() == b"state" {
             read.state = one(data, k, None, function)?;
         } else {
@@ -369,11 +376,31 @@ fn gather_lanes(
                 None
             };
             if let Some(a) = one(data, k, block, function)? {
-                read.parts.push((part, a));
+                read.parts.push(LanePart {
+                    lane: part_lane,
+                    art: part,
+                    value: a,
+                });
             }
         }
     }
     Ok(read)
+}
+
+/// The journal a lane's fetched parts hold, when the round found it.
+fn lane_journal<'a>(read: &'a LaneRead, lane: &[u8]) -> Option<&'a Art> {
+    read.parts
+        .iter()
+        .find(|p| p.lane.as_slice() == lane && p.art.as_slice() == b"journal")
+        .map(|p| &p.value)
+}
+
+/// The recipe a lane's fetched parts hold, when the round found it.
+fn lane_recipe<'a>(read: &'a LaneRead, lane: &[u8]) -> Option<&'a Art> {
+    read.parts
+        .iter()
+        .find(|p| p.lane.as_slice() == lane && p.art.as_slice() == b"recipe")
+        .map(|p| &p.value)
 }
 
 /// The unit absent or CLOSED checks every lane write makes, today's two lines.
@@ -502,11 +529,7 @@ pub fn decide_lane_create(job: &LaneCreate, data: &Data) -> Decision {
                 },
             ));
         }
-        let journal = read
-            .parts
-            .iter()
-            .find(|(part, _)| part.as_slice() == b"journal")
-            .map(|(_, a)| a);
+        let journal = lane_journal(&read, &job.lane);
         let started = journal.is_some_and(|j| {
             !j.items.is_empty() || j.preamble.as_ref().is_some_and(|p| !p.is_empty())
         });
@@ -600,11 +623,8 @@ pub fn decide_lane_record(job: &LaneRecord, data: &Data) -> Decision {
             },
         ));
     }
-    let mut journal = read
-        .parts
-        .iter()
-        .find(|(part, _)| part.as_slice() == b"journal")
-        .map(|(_, a)| a.clone())
+    let mut journal = lane_journal(&read, &job.lane)
+        .cloned()
         .unwrap_or_else(Art::absent);
     let given = match &job.slug {
         None => None,
@@ -734,8 +754,171 @@ pub fn answer_lane_record(
     })
 }
 
-/// lane.write_report's decision: the unit's listing and open state, the lane present, and the plan
-/// of the report body whole. The body arrives already normalized and validated by the caller.
+// ---------------------------------------------------------------- the report's shape
+
+/// One line of a stored document without its carriage return, when it carries one.
+fn line_body(line: &[u8]) -> &[u8] {
+    line.strip_suffix(b"\r").unwrap_or(line)
+}
+
+/// Whether a line opens at the document's column 0: it holds a byte, and its first is neither a
+/// space nor a tab.
+fn at_column_zero(line: &[u8]) -> bool {
+    line.first().is_some_and(|&c| c != b' ' && c != b'\t')
+}
+
+/// A recipe REPORT block's section line: exactly two spaces, a name of capitals, digits, and
+/// underscores starting with a capital, one blank, and two colons. The name comes back; the rest of
+/// the line is the section's own prose.
+fn recipe_section(line: &[u8]) -> Option<&[u8]> {
+    let rest = line.strip_prefix(b"  ")?;
+    let end = rest
+        .iter()
+        .take_while(|&&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+        .count();
+    if end == 0 || !rest[0].is_ascii_uppercase() {
+        return None;
+    }
+    let after = &rest[end..];
+    if !after.starts_with(b" ::") {
+        return None;
+    }
+    Some(&rest[..end])
+}
+
+/// The section names a recipe's REPORT block holds, in first order, a repeated name counted once.
+/// No REPORT block, or a block holding no section line, reads as no names.
+fn report_sections(recipe: &[u8]) -> Vec<Bytes> {
+    let mut names: Vec<Bytes> = Vec::new();
+    let mut in_report = false;
+    for raw in recipe.split(|&c| c == b'\n') {
+        let line = line_body(raw);
+        if at_column_zero(line) {
+            if in_report {
+                break;
+            }
+            in_report = line.starts_with(b"REPORT") && line.ends_with(b"::");
+            continue;
+        }
+        if !in_report {
+            continue;
+        }
+        if let Some(name) = recipe_section(line) {
+            if !names.iter().any(|n| n.as_slice() == name) {
+                names.push(name.to_vec());
+            }
+        }
+    }
+    names
+}
+
+/// A report body's section head: a name at column 0, one blank, and two colons. The name comes
+/// back; the bytes after the two colons are its first content candidate.
+fn report_head(line: &[u8]) -> Option<&[u8]> {
+    let end = line
+        .iter()
+        .take_while(|&&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+        .count();
+    if end == 0 || !line[0].is_ascii_uppercase() {
+        return None;
+    }
+    let after = &line[end..];
+    if !after.starts_with(b" ::") {
+        return None;
+    }
+    Some(&line[..end])
+}
+
+/// One section the report body opens: its name and whether it holds content, on its own line after
+/// the two colons or on an indented line before the next column-0 line.
+struct BodySection<'a> {
+    name: &'a [u8],
+    content: bool,
+}
+
+/// The sections a report body opens, in the body's order. An unnamed section is read here and
+/// ignored by the check; a section's body runs until the next column-0 line.
+fn body_sections(body: &[u8]) -> Vec<BodySection<'_>> {
+    let lines: Vec<&[u8]> = body.split(|&c| c == b'\n').map(line_body).collect();
+    let mut sections = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        let Some(name) = report_head(line) else {
+            i += 1;
+            continue;
+        };
+        let mut content = line[name.len() + 3..].iter().any(|&c| !is_space(c));
+        let mut j = i + 1;
+        while j < lines.len() && !at_column_zero(lines[j]) {
+            let next = lines[j];
+            if !content {
+                content = next
+                    .strip_prefix(b"  ")
+                    .is_some_and(|rest| rest.iter().any(|&c| !is_space(c)));
+            }
+            j += 1;
+        }
+        sections.push(BodySection { name, content });
+        i = j;
+    }
+    sections
+}
+
+/// The stem of a family name, a name ending in `_N`; none for any other name.
+fn family_stem(name: &[u8]) -> Option<&[u8]> {
+    let stem = name.strip_suffix(b"_N")?;
+    if stem.is_empty() {
+        None
+    } else {
+        Some(stem)
+    }
+}
+
+/// Whether a family is met: one or more body sections named the stem and digits, with content.
+fn family_met(stem: &[u8], sections: &[BodySection<'_>]) -> bool {
+    sections.iter().any(|s| {
+        s.content
+            && s.name
+                .strip_prefix(stem)
+                .and_then(|rest| rest.strip_prefix(b"_"))
+                .is_some_and(|digits| !digits.is_empty() && digits.iter().all(u8::is_ascii_digit))
+    })
+}
+
+/// The recipe's names the body misses, then those it leaves empty, each in the recipe's order.
+fn report_gaps(names: &[Bytes], sections: &[BodySection<'_>]) -> (Vec<Bytes>, Vec<Bytes>) {
+    let mut missing = Vec::new();
+    let mut empty = Vec::new();
+    for name in names {
+        if let Some(stem) = family_stem(name) {
+            if !family_met(stem, sections) {
+                missing.push(name.clone());
+            }
+            continue;
+        }
+        let mut present = false;
+        let mut content = false;
+        for s in sections {
+            if s.name == name.as_slice() {
+                present = true;
+                content = content || s.content;
+            }
+        }
+        if !present {
+            missing.push(name.clone());
+        } else if !content {
+            empty.push(name.clone());
+        }
+    }
+    (missing, empty)
+}
+
+/// lane.write_report's decision: the unit's listing and open state, the lane present, the body's
+/// rule against its lane's recipe, and the plan of the report body whole. The body arrives as the
+/// caller gave it, the command line's normalized value or the data door's raw document; the core
+/// refuses an empty body and a body that misses or empties its recipe's named sections, and the
+/// recipe is the fetched round's own part, so no new storage read is made.
 pub fn decide_lane_write_report(job: &LaneWriteReport, data: &Data) -> Decision {
     let function = Function::LaneWriteReport;
     let unit = match lane_checked(&job.unit, &job.lane, function) {
@@ -763,6 +946,33 @@ pub fn decide_lane_write_report(job: &LaneWriteReport, data: &Data) -> Decision 
             },
         ));
     }
+    if job.body.iter().all(|&c| is_space(c)) {
+        return Decision::refused(Refusal::new(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::LaneReportEmpty {
+                lane: job.lane.clone(),
+            },
+        ));
+    }
+    if let Some(recipe) = lane_recipe(&read, &job.lane) {
+        let names = report_sections(&recipe.bytes());
+        if !names.is_empty() {
+            let sections = body_sections(&job.body);
+            let (missing, empty) = report_gaps(&names, &sections);
+            if !missing.is_empty() || !empty.is_empty() {
+                return Decision::refused(Refusal::new(
+                    function,
+                    ERR_INVALID_ARGUMENT,
+                    RefusalKind::LaneReportSections {
+                        lane: job.lane.clone(),
+                        missing,
+                        empty,
+                    },
+                ));
+            }
+        }
+    }
     Decision::Planned(Plan::write(vec![Write::Put {
         key: report_key(&unit, &job.lane),
         value: job.body.clone(),
@@ -785,4 +995,95 @@ pub fn answer_lane_write_report(
         lane: job.lane.clone(),
         bytes: body.len().to_string().into_bytes(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{body_sections, report_gaps, report_sections};
+
+    #[test]
+    fn a_recipe_without_a_report_block_names_no_section() {
+        assert!(report_sections(b"@recipe lane-1\nGOAL ::\n  the goal\n").is_empty());
+    }
+
+    #[test]
+    fn a_report_block_naming_no_section_line_names_no_section() {
+        assert!(report_sections(b"REPORT ::\n  the prose alone\nEND ::\n").is_empty());
+    }
+
+    #[test]
+    fn report_sections_keep_first_order_and_drop_a_repeat() {
+        let names = report_sections(b"REPORT ::\n  B :: x\n  A :: y\n  B :: z\nEND ::\n");
+        assert_eq!(names, vec![b"B".to_vec(), b"A".to_vec()]);
+    }
+
+    #[test]
+    fn a_section_line_takes_exactly_two_spaces_a_capital_name_a_blank_and_two_colons() {
+        let recipe = b"REPORT ::\n   A :: x\n  b :: x\n  C:: x\n  D  :: x\n  E :: x\nEND ::\n";
+        assert_eq!(report_sections(recipe), vec![b"E".to_vec()]);
+    }
+
+    #[test]
+    fn a_crlf_recipe_reads_alike() {
+        let recipe = b"REPORT ::\r\n  VERDICT :: why\r\nEND ::\r\n";
+        assert_eq!(report_sections(recipe), vec![b"VERDICT".to_vec()]);
+    }
+
+    #[test]
+    fn a_body_section_holds_content_on_its_line_or_indented_below_it() {
+        let sections = body_sections(
+            b"VERDICT :: x\nWHAT_LANDED ::\n  the files\nTHE_CHECK ::\n\n  the rules\n",
+        );
+        let content: Vec<(&[u8], bool)> = sections.iter().map(|s| (s.name, s.content)).collect();
+        assert_eq!(
+            content,
+            vec![
+                (&b"VERDICT"[..], true),
+                (&b"WHAT_LANDED"[..], true),
+                (&b"THE_CHECK"[..], true),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_body_section_with_nothing_before_the_next_head_is_empty() {
+        let sections = body_sections(b"VERDICT ::\nNEXT :: x\n");
+        assert_eq!(sections.len(), 2);
+        assert!(!sections[0].content);
+        assert!(sections[1].content);
+    }
+
+    #[test]
+    fn unnamed_sections_are_read_and_ignored_by_the_gaps() {
+        let names = vec![b"VERDICT".to_vec()];
+        let sections = body_sections(b"EXTRA :: x\nVERDICT :: done\n");
+        let (missing, empty) = report_gaps(&names, &sections);
+        assert!(missing.is_empty() && empty.is_empty());
+    }
+
+    #[test]
+    fn a_family_is_met_by_one_or_more_stem_digit_sections_with_content() {
+        let names = vec![b"SCENARIO_N".to_vec()];
+        let (missing, empty) = report_gaps(&names, &body_sections(b"SCENARIO_1 :: x\n"));
+        assert!(missing.is_empty() && empty.is_empty());
+        let (missing, empty) =
+            report_gaps(&names, &body_sections(b"SCENARIO_1 ::\nSCENARIO_2 :: y\n"));
+        assert!(missing.is_empty() && empty.is_empty());
+        let (missing, empty) =
+            report_gaps(&names, &body_sections(b"SCENARIO_1 ::\nSCENARIO :: y\n"));
+        assert_eq!(missing, names);
+        assert!(empty.is_empty());
+        let (missing, empty) = report_gaps(&names, &body_sections(b"SCENARIO_N :: x\n"));
+        assert_eq!(missing, names);
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn the_gaps_keep_the_recipes_order_and_tell_missing_from_empty() {
+        let names = vec![b"A".to_vec(), b"B".to_vec(), b"C".to_vec(), b"D".to_vec()];
+        let sections = body_sections(b"B ::\nD ::\nD :: filled\n");
+        let (missing, empty) = report_gaps(&names, &sections);
+        assert_eq!(missing, vec![b"A".to_vec(), b"C".to_vec()]);
+        assert_eq!(empty, vec![b"B".to_vec()]);
+    }
 }

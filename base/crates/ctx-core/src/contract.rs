@@ -1390,6 +1390,15 @@ pub enum RefusalKind {
     },
     /// `malformed slug '<slug>'`: a lane journal entry's own identifier rule.
     MalformedLaneSlug { slug: Bytes },
+    /// The report's body is empty: zero bytes, or every byte whitespace.
+    LaneReportEmpty { lane: Bytes },
+    /// The report misses the sections its recipe names, or leaves them empty; both lists keep the
+    /// recipe's order.
+    LaneReportSections {
+        lane: Bytes,
+        missing: Vec<Bytes>,
+        empty: Vec<Bytes>,
+    },
     /// `unit '<unit>' not found`.
     UnitNotFound { unit: Bytes },
     /// `artifact 'journal' not found in unit '<unit>'`: the board and the audit read a unit's

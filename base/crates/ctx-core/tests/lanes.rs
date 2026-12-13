@@ -473,20 +473,238 @@ fn write_report_plans_the_body_whole_and_answers_its_byte_count() {
     assert_eq!(job.turn_set(), TurnSet::Units(vec![unit()]));
 }
 
+const SECTIONS_RECIPE: &[u8] = b"@recipe lane-1\nREPORT ::\n  VERDICT :: one line\n  WHAT_LANDED :: the files\n  THE_TESTS :: the cases\nEND ::\n";
+const SECTIONS_BODY: &[u8] = b"VERDICT :: done\nWHAT_LANDED :: the files\nTHE_TESTS :: the cases\n";
+
 #[test]
-fn write_report_writes_an_empty_body_as_zero_bytes() {
+fn write_report_refuses_an_empty_body() {
     let job = write_report(b"");
-    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", b"# the recipe\n")]);
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", SECTIONS_RECIPE)]);
+    let r = refused(decide_lane_write_report(&job, &d));
+    assert_eq!(r.function, Function::LaneWriteReport);
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    match r.kind {
+        RefusalKind::LaneReportEmpty { lane } => assert_eq!(lane, b"lane-1"),
+        other => panic!("the empty report's kind, got {other:?}"),
+    }
+}
+
+#[test]
+fn write_report_refuses_a_body_of_whitespace_and_newlines() {
+    for body in [&b" \t\r\n\x0b\x0c"[..], b"\n\n\n", b"   \t  "] {
+        let job = write_report(body);
+        let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", SECTIONS_RECIPE)]);
+        let r = refused(decide_lane_write_report(&job, &d));
+        assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+        assert!(
+            matches!(r.kind, RefusalKind::LaneReportEmpty { .. }),
+            "a whitespace body is empty, got {:?}",
+            r.kind
+        );
+    }
+}
+
+#[test]
+fn a_recipe_with_no_report_block_gets_the_empty_check_alone() {
+    let job = write_report(b"anything at all\n");
+    let d = fetched(&[
+        ("state", STATE),
+        (
+            "lanes/lane-1/recipe",
+            b"@recipe lane-1\nGOAL ::\n  the goal\n",
+        ),
+    ]);
+    assert!(matches!(
+        decide_lane_write_report(&job, &d),
+        Decision::Planned(_)
+    ));
+    let job = write_report(b"  \n");
+    let r = refused(decide_lane_write_report(&job, &d));
+    assert!(matches!(r.kind, RefusalKind::LaneReportEmpty { .. }));
+}
+
+#[test]
+fn a_report_block_naming_no_section_gets_the_empty_check_alone() {
+    let recipe = b"@recipe lane-1\nREPORT ::\n  the prose alone\nEND ::\n";
+    let job = write_report(b"anything at all\n");
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", recipe)]);
+    assert!(matches!(
+        decide_lane_write_report(&job, &d),
+        Decision::Planned(_)
+    ));
+    let job = write_report(b"\n");
+    let r = refused(decide_lane_write_report(&job, &d));
+    assert!(matches!(r.kind, RefusalKind::LaneReportEmpty { .. }));
+}
+
+#[test]
+fn write_report_names_the_sections_it_misses_in_the_recipes_order() {
+    let job = write_report(b"WHAT_LANDED :: the files\n");
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", SECTIONS_RECIPE)]);
+    let r = refused(decide_lane_write_report(&job, &d));
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    match r.kind {
+        RefusalKind::LaneReportSections {
+            lane,
+            missing,
+            empty,
+        } => {
+            assert_eq!(lane, b"lane-1");
+            assert_eq!(missing, vec![b"VERDICT".to_vec(), b"THE_TESTS".to_vec()]);
+            assert!(empty.is_empty());
+        }
+        other => panic!("the sections' kind, got {other:?}"),
+    }
+}
+
+#[test]
+fn write_report_names_the_sections_it_leaves_empty() {
+    let job = write_report(b"VERDICT ::\nWHAT_LANDED :: the files\nTHE_TESTS :: the cases\n");
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", SECTIONS_RECIPE)]);
+    let r = refused(decide_lane_write_report(&job, &d));
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    match r.kind {
+        RefusalKind::LaneReportSections {
+            lane,
+            missing,
+            empty,
+        } => {
+            assert_eq!(lane, b"lane-1");
+            assert!(missing.is_empty());
+            assert_eq!(empty, vec![b"VERDICT".to_vec()]);
+        }
+        other => panic!("the sections' kind, got {other:?}"),
+    }
+}
+
+#[test]
+fn write_report_counts_content_after_the_colons_or_indented_below_the_section() {
+    let job = write_report(SECTIONS_BODY);
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", SECTIONS_RECIPE)]);
     let plan = planned(decide_lane_write_report(&job, &d));
     let Write::Put { value, .. } = &plan.writes[0] else {
         panic!("the report");
     };
-    assert!(value.is_empty());
-    let answer = answer_lane_write_report(&job, &plan, &Landing::all()).expect("the answer");
+    assert_eq!(value, SECTIONS_BODY);
+    let job =
+        write_report(b"VERDICT ::\n  done\nWHAT_LANDED :: the files\nTHE_TESTS :: the cases\n");
+    let plan = planned(decide_lane_write_report(&job, &d));
+    let Write::Put { value, .. } = &plan.writes[0] else {
+        panic!("the report");
+    };
     assert_eq!(
-        answer.wire(),
-        br#"{"unit":"u1","lane":"lane-1","bytes":0}"#.to_vec()
+        value,
+        b"VERDICT ::\n  done\nWHAT_LANDED :: the files\nTHE_TESTS :: the cases\n"
     );
+}
+
+#[test]
+fn write_report_meets_a_family_by_one_or_more_stem_digit_sections_with_content() {
+    let recipe = b"REPORT ::\n  VERDICT :: one line\n  SCENARIO_N :: one or more\nEND ::\n";
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", recipe)]);
+    for body in [
+        &b"VERDICT :: done\nSCENARIO_1 :: a\n"[..],
+        b"VERDICT :: done\nSCENARIO_1 ::\n  a\nSCENARIO_2 :: b\n",
+    ] {
+        let job = write_report(body);
+        assert!(
+            matches!(decide_lane_write_report(&job, &d), Decision::Planned(_)),
+            "a met family passes"
+        );
+    }
+}
+
+#[test]
+fn write_report_names_an_unmet_family_as_missing() {
+    let recipe = b"REPORT ::\n  VERDICT :: one line\n  SCENARIO_N :: one or more\nEND ::\n";
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", recipe)]);
+    for body in [
+        &b"VERDICT :: done\nSCENARIO :: a\n"[..],
+        b"VERDICT :: done\nSCENARIO_1 ::\n",
+        b"VERDICT :: done\n",
+    ] {
+        let job = write_report(body);
+        let r = refused(decide_lane_write_report(&job, &d));
+        match r.kind {
+            RefusalKind::LaneReportSections { missing, empty, .. } => {
+                assert_eq!(missing, vec![b"SCENARIO_N".to_vec()]);
+                assert!(empty.is_empty(), "a family is met or missing, never empty");
+            }
+            other => panic!("the family's kind, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn write_report_allows_a_section_the_recipe_does_not_name() {
+    let job = write_report(
+        b"VERDICT :: done\nWHAT_LANDED :: the files\nTHE_TESTS :: the cases\nEXTRA :: allowed\n",
+    );
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", SECTIONS_RECIPE)]);
+    assert!(matches!(
+        decide_lane_write_report(&job, &d),
+        Decision::Planned(_)
+    ));
+}
+
+#[test]
+fn a_lane_with_no_recipe_gets_the_empty_check_alone() {
+    let job = write_report(b"anything at all\n");
+    let d = fetched(&[
+        ("state", STATE),
+        (
+            "lanes/lane-1/journal",
+            b"@entry 2026-09-27-event-1790000020\n  WHAT: \"x\"\n  THREAD: none\n",
+        ),
+    ]);
+    assert!(matches!(
+        decide_lane_write_report(&job, &d),
+        Decision::Planned(_)
+    ));
+    let job = write_report(b" \n");
+    let r = refused(decide_lane_write_report(&job, &d));
+    assert!(matches!(r.kind, RefusalKind::LaneReportEmpty { .. }));
+}
+
+#[test]
+fn the_recipe_checked_is_the_named_lanes_part_of_the_fetched_round() {
+    // lane-2's recipe is the lax one; lane-1's names a section the body misses, and the refusal
+    // must read lane-1's recipe alone.
+    let job = write_report(b"VERDICT :: done\n");
+    let d = fetched(&[
+        ("state", STATE),
+        (
+            "lanes/lane-1/recipe",
+            b"REPORT ::\n  VERDICT :: one line\n  WHAT_LANDED :: the files\nEND ::\n",
+        ),
+        (
+            "lanes/lane-2/recipe",
+            b"@recipe lane-2\nGOAL ::\n  the goal\n",
+        ),
+    ]);
+    let r = refused(decide_lane_write_report(&job, &d));
+    match r.kind {
+        RefusalKind::LaneReportSections { missing, .. } => {
+            assert_eq!(missing, vec![b"WHAT_LANDED".to_vec()]);
+        }
+        other => panic!("lane-1's recipe decides, got {other:?}"),
+    }
+    // and the named lane's lax recipe wins over another lane's demanding one.
+    let d = fetched(&[
+        ("state", STATE),
+        (
+            "lanes/lane-1/recipe",
+            b"@recipe lane-1\nGOAL ::\n  the goal\n",
+        ),
+        (
+            "lanes/lane-2/recipe",
+            b"REPORT ::\n  WHAT_LANDED :: the files\nEND ::\n",
+        ),
+    ]);
+    assert!(matches!(
+        decide_lane_write_report(&job, &d),
+        Decision::Planned(_)
+    ));
 }
 
 #[test]
