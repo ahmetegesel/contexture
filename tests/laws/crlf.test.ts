@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compose, layerBytes, synth } from '../support/laws';
+import { isPlaced } from '../support/native';
 
 // Every source the composer reads reads alike in LF and CRLF (LINE_ENDINGS_BOTH): the core law
 // source, each module's manifest and laws fragment, the standalone law parts and the install
@@ -12,15 +13,18 @@ import { compose, layerBytes, synth } from '../support/laws';
 const CRLF = (s: string): string => s.replace(/\r?\n/g, '\r\n');
 const LOCAL = '@append @laws\n  local-law: the local amendment\n';
 
-// every text file of the drawer the composer reads (the engine binary left as it is) and both
-// overlays, relative to the workspace root
+// every text file of the drawer the composer reads (the engine binary and the runtime entries a
+// compose places left as they are) and both overlays, relative to the workspace root
 function sources(sb: string): string[] {
   const walk = (dir: string): string[] =>
     readdirSync(dir).flatMap((n) => {
       const p = join(dir, n);
       return statSync(p).isDirectory() ? walk(p) : [p];
     });
-  const drawer = ['laws', 'modules', 'extensions'].flatMap((d) => walk(join(sb, '.contexture', d)));
+  const runtime = (p: string): boolean => isPlaced(`base/${relative(sb, p).replace(/\\/g, '/')}`);
+  const drawer = ['laws', 'modules', 'extensions']
+    .flatMap((d) => walk(join(sb, '.contexture', d)))
+    .filter((p) => !runtime(p));
   return [...drawer, join(sb, 'AGENTS.workspace.md'), join(sb, 'AGENTS.local.md')].map((p) => relative(sb, p));
 }
 

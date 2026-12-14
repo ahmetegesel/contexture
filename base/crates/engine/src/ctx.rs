@@ -225,7 +225,8 @@ fn no_drawer(args: &[OsString], a: &[Vec<u8>]) -> i32 {
 }
 
 /// compose_builtin: a sole --help or -h answered here, else the core's composer run in process
-/// over the drawer's laws folder.
+/// over the drawer's laws folder; after a successful composition the drawer's runtime is
+/// repaired from the running binary when it is not ready, and only --check is left write-free.
 fn compose(d: &Drawer, args: &[OsString]) -> i32 {
     if let [one] = args {
         if one == "--help" || one == "-h" {
@@ -233,7 +234,18 @@ fn compose(d: &Drawer, args: &[OsString]) -> i32 {
             return 0;
         }
     }
-    crate::compose::main(&q(&[&d.dir, b"/laws"]), args)
+    let check = matches!(args, [one] if one == "--check");
+    let rc = crate::compose::main(&q(&[&d.dir, b"/laws"]), args);
+    if rc != 0 || check || crate::anchor::runtime_ready(&d.dir) {
+        return rc;
+    }
+    match crate::anchor::write_running(&d.dir) {
+        Ok(()) => rc,
+        Err(_) => {
+            err(b"the runtime anchor could not be written from the running binary; check that the workspace and the drawer's runtime paths are writable and the running ctx is executable, then run ctx compose again");
+            2
+        }
+    }
 }
 
 /// The program takes the process over in the caller's entry signal state; a file of no
