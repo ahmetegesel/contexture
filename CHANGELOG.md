@@ -16,6 +16,8 @@ The upgrade path from v0.94.4: install the new machine ctx and apply the tag's `
 - A complete seven plain-copy layout with no anchor normalizes to the anchor shape; a complete plain runtime with an anchor stays as it stands.
 - `--check`, help, usage refusals, format 0 drawers, and failed compositions write no runtime; existing Windows anchors are checked structurally and not upgraded.
 
+Commits in the range: 727c7cf3 (fix(engine): repair runtime anchor on explicit ctx compose) and the release commit.
+
 ## [0.94.4] - 2026-12-11
 
 PATCH: the OpenCode plugin under `harness-plugins`, ours and experimental and promised to no one. A plugin restart could observe an in-flight step before the meter resolved the line: the restored loop's limit read the 100,000 fallback, so a step above it crossed and served the handoff far below the real line, as it did at total 350,549 on 2026-12-09 while the gauge resolved 575,000 a fraction later. The step path and the idle path now skip the crossing observation while the line is unresolved, log one `observe-skipped` row with the total, and never count the fallback as a crossing; the first cross waits for the resolved line. The plugin's bun suite reads 230 pass, 0 fail, 1,343 expect calls, 28 files, with two new cases (a step and an idle at line 0 do not cross; a resolved line crosses as before). The base payload's only change is its version stamp: no record field, law, command, configuration key, or extension payload changes, and the shipped extensions keep their versions.
