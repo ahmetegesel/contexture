@@ -273,6 +273,18 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect(await recipeOf(sb, 'section-lane')).toContain('  CALLERS_2 :: what it carries\n');
   });
 
+  it('[the-record-r-lane1] a --report value that is one name alone, with no " ::", refuses rc 1 naming the fix, nothing written; the same name with " ::" at its end passes', async () => {
+    const sb = fresh(sb0);
+    for (const name of ['FINDINGS', 'findings', 'the-rest']) {
+      const r = await createLane(sb, 'sem-unit', 'bare-lane', [`--report=${name}`]);
+      expect([r.code, r.stdout, r.stderr], name).toEqual([1, '', refusal(`report section '${name}' is a name alone: a --report value is the section's name, ' :: ', and what it carries; write '${name} :: <what it carries>'`)]);
+      expect((await lane(sb, 'show', 'sem-unit', 'bare-lane', 'recipe')).stderr).toContain('ERR_ENTITY_NOT_FOUND');
+    }
+    const ok = await createLane(sb, 'sem-unit', 'bare-lane', ['--report=FINDINGS ::']);
+    expect([ok.code, ok.stderr]).toEqual([0, '']);
+    expect(await recipeOf(sb, 'bare-lane')).toContain('  FINDINGS ::\n');
+  });
+
   it('[native-builtins criterion 3] a --report separator not followed by a space or the end refuses as unaddressable, where the section line could not resolve', async () => {
     const sb = fresh(sb0);
     for (const line of ['A ::B', 'A :::', 'A ::B ::C']) {
