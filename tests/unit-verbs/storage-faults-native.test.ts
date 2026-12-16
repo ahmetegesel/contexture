@@ -1,8 +1,9 @@
 import { beforeAll, expect, describe, it } from 'vitest';
 import { unitLock } from '../support/drawer';
 import { holdLock, holdMove, sleepShim } from '../support/locks';
+import { pictureBefore, unitPicture } from '../support/picture';
 import { fresh, seed } from '../support/snapshot';
-import { createLane, lane, must, run, seedUnit, unit, unitChecksum } from '../support/unit';
+import { createLane, lane, must, run, seedUnit, unit } from '../support/unit';
 import { refused } from '../support/wire';
 
 
@@ -16,6 +17,8 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
   // the picture of an untouched copy, taken once: every copy is a byte copy of the seed, so a
   // refusing case compares its own copy's picture after the refusal against this one
   let untouched: string;
+  const UNITS = [{ unit: 'w-unit', lanes: ['w-lane'] }];
+  const freshBefore = pictureBefore(UNITS);
   beforeAll(async () => {
     sb0 = await seed(async (sb) => {
       await seedUnit(sb, 'w-unit', 'storage failure unit');
@@ -24,14 +27,14 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
       await must(unit(sb, 'finding', 'add', 'w-unit', 'W_ONE', '--summary=One'));
       await must(createLane(sb, 'w-unit', 'w-lane'));
     }, 'posix', 'faults');
-    untouched = await unitChecksum(fresh(sb0), 'w-unit', ['w-lane']);
+    untouched = await freshBefore(sb0);
   });
 
   it('the picture taken once is the picture of every untouched copy, and a write that lands changes it', async () => {
     const sb = fresh(sb0);
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
+    expect(await unitPicture(sb, 'w-unit', ['w-lane'])).toBe(untouched);
     await must(lane(sb, 'record', 'w-unit', 'w-lane', '--what=a write that lands'));
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).not.toBe(untouched);
+    expect(await unitPicture(sb, 'w-unit', ['w-lane'])).not.toBe(untouched);
   });
 
 
@@ -101,7 +104,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     refused(await unit(sb, 'task', 'add', 'w-unit', 'w-c', '--objective=Task C'), 'task.add', 2, 'ERR_STORAGE_LOCKED', moving);
     refused(await unit(sb, 'record', 'w-unit', '--what=never lands'), 'entry.record', 2, 'ERR_STORAGE_LOCKED', moving);
     refused(await lane(sb, 'record', 'w-unit', 'w-lane', '--what=never lands'), 'lane.record', 2, 'ERR_STORAGE_LOCKED', moving);
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
+    expect(await unitPicture(sb, 'w-unit', ['w-lane'])).toBe(untouched);
   });
 
 

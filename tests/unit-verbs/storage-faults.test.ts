@@ -5,9 +5,10 @@ import { data } from '../support/data';
 import { launch } from '../support/exec';
 import { RECORD_ROOT, lockPath, unitLock } from '../support/drawer';
 import { holdLock } from '../support/locks';
+import { pictureBefore, unitPicture } from '../support/picture';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
-import { createLane, lane, must, run, seedUnit, unit, unitChecksum, waitFor } from '../support/unit';
+import { createLane, lane, must, run, seedUnit, unit, waitFor } from '../support/unit';
 import { refused } from '../support/wire';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
@@ -37,6 +38,8 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
   // the picture of an untouched copy, taken once: every copy is a byte copy of the seed, so a
   // refusing case compares its own copy's picture after the refusal against this one
   let untouched: string;
+  const UNITS = [{ unit: 'w-unit', lanes: ['w-lane'] }];
+  const freshBefore = pictureBefore(UNITS);
   beforeAll(async () => {
     sb0 = await seed(async (sb) => {
       await seedUnit(sb, 'w-unit', 'storage failure unit');
@@ -45,7 +48,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
       await must(unit(sb, 'finding', 'add', 'w-unit', 'W_ONE', '--summary=One'));
       await must(createLane(sb, 'w-unit', 'w-lane'));
     }, 'posix', 'faults');
-    untouched = await unitChecksum(fresh(sb0), 'w-unit', ['w-lane']);
+    untouched = await freshBefore(sb0);
   });
 
 
@@ -60,14 +63,14 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     const before = scratch(sb);
     const r = await data(sb, 'lane.write_report', ['w-unit', 'w-lane'], 'VERDICT :: never lands\nFINDINGS :: the storage refusal case\n', wrapResolver(sb, 'store.batch', 'silent'));
     refused(r, 'lane.write_report', 2, 'ERR_STORAGE_WRITE', 'the storage layer batch failed');
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
+    expect(await unitPicture(sb, 'w-unit', ['w-lane'])).toBe(untouched);
     expect(added(sb, before)).toEqual([]);
   });
 
   it('[the-record-r9, the-engine-r21] a session.create whose existence probe cannot be read refuses rc 2 and leaves the unit it names whole', async () => {
     const sb = fresh(sb0);
     const r = await data(sb, 'session.create', ['w-unit'], 'objective=a second unit\nattention=fresh unit\n', wrapResolver(sb, 'store.list', 'silent'));
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stderr}]`).toBe(untouched);
+    expect(await unitPicture(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stderr}]`).toBe(untouched);
     expect([r.code, r.stdout]).toEqual([2, '']);
     expect(r.stderr).toMatch(/^session\.create: error: [^\n]+ \(ERR_STORAGE_READ\)\n$/);
   });
@@ -75,7 +78,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
   it('[the-record-r9, the-engine-r21] a task.add whose fetched backlog cannot be read refuses rc 2 and never reads the backlog as absent', async () => {
     const sb = fresh(sb0);
     const r = await data(sb, 'task.add', ['w-unit', 'w-c'], 'objective=Task C\n', wrapResolver(sb, 'store.get', 'silent'));
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stderr}]`).toBe(untouched);
+    expect(await unitPicture(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stderr}]`).toBe(untouched);
     expect([r.code, r.stdout]).toEqual([2, '']);
     expect(r.stderr).toMatch(/^task\.add: error: [^\n]+ \(ERR_STORAGE_READ\)\n$/);
   });
@@ -98,7 +101,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
       for (const d of [unitDir, laneDir]) chmodSync(d, 0o755);
       for (const f of files) chmodSync(f, 0o644);
     }
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
+    expect(await unitPicture(sb, 'w-unit', ['w-lane'])).toBe(untouched);
     expect(scratch(sb).filter((f) => RESIDUE.test(f)).length).toBe(residue);
     expect((await unit(sb, 'task', 'start', 'w-unit', 'w-a')).code).toBe(0);
   });
@@ -252,7 +255,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     }
     expect([r.code, r.stdout]).toEqual([2, '']);
     expect(r.stderr).toMatch(/cannot create a scratch folder/);
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
+    expect(await unitPicture(sb, 'w-unit', ['w-lane'])).toBe(untouched);
     expect(added(sb, before)).toEqual([]);
   });
 
@@ -306,7 +309,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     const before = scratch(sb);
     const r = await run(sb, ['unit', 'task', 'complete', 'w-unit', 'w-b', '--evidence=never lands'], { env: lossyResolver(sb) });
     rmSync(join(sb, 'held.batch'), { force: true });
-    expect(await unitChecksum(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stdout}] [${r.stderr}]`).toBe(untouched);
+    expect(await unitPicture(sb, 'w-unit', ['w-lane']), `rc ${r.code} [${r.stdout}] [${r.stderr}]`).toBe(untouched);
     expect([r.code, r.stdout], r.stderr).toEqual([1, '']);
     expect(r.stderr).toMatch(/^task\.complete: error: .* \(ERR_INVALID_ARGUMENT\)\n$/);
     expect(added(sb, before)).toEqual([]);
@@ -409,19 +412,21 @@ describe.concurrent('a record function whose store call refuses: its own one lin
   let snap: string;
   // the picture of an untouched copy, taken once, as above
   let untouched: string;
+  const UNITS = [{ unit: 'r-unit' }];
+  const freshBefore = pictureBefore(UNITS);
   beforeAll(async () => {
     snap = await seed(async (sb) => {
       await seedUnit(sb, 'r-unit', 'store refusal unit');
       await must(unit(sb, 'record', 'r-unit', '--what=a seeded entry'));
     }, 'posix', 'store-refusal');
-    untouched = await unitChecksum(fresh(snap), 'r-unit');
+    untouched = await freshBefore(snap);
   });
 
   it('the picture taken once is the picture of every untouched copy, and a write that lands changes it', async () => {
     const sb = fresh(snap);
-    expect(await unitChecksum(sb, 'r-unit')).toBe(untouched);
+    expect(await unitPicture(sb, 'r-unit')).toBe(untouched);
     await must(unit(sb, 'record', 'r-unit', '--what=a write that lands'));
-    expect(await unitChecksum(sb, 'r-unit')).not.toBe(untouched);
+    expect(await unitPicture(sb, 'r-unit')).not.toBe(untouched);
   });
 
   for (const [artifact, argv, fn] of READ_ROWS) {
@@ -445,7 +450,7 @@ describe.concurrent('a record function whose store call refuses: its own one lin
       it(`[the-engine-r21] a ${call} that ${said} refuses ctx ${argv.join(' ')} with the ${fn} line carrying the call's fixed message and code, the unit unchanged`, async () => {
         const sb = fresh(snap);
         refused(await run(sb, argv, { env: wrapResolver(sb, call, mode) }), fn, 2, code, fallback);
-        expect(await unitChecksum(sb, 'r-unit')).toBe(untouched);
+        expect(await unitPicture(sb, 'r-unit')).toBe(untouched);
       });
     }
   }
@@ -454,7 +459,7 @@ describe.concurrent('a record function whose store call refuses: its own one lin
     const sb = fresh(snap);
     const said = `store.batch: error: ${LOCKED} (ERR_STORAGE_LOCKED)`;
     refused(await run(sb, ['unit', 'record', 'r-unit', '--what=never lands'], { env: saidResolver(sb, 'store.batch', said) }), 'entry.record', 2, 'ERR_STORAGE_LOCKED', LOCKED);
-    expect(await unitChecksum(sb, 'r-unit')).toBe(untouched);
+    expect(await unitPicture(sb, 'r-unit')).toBe(untouched);
   });
 
   it.skipIf(ROOT_USER)('[the-engine-r21] a foreign line before the store\'s own refusal leaves the store\'s line alone as the session.board message', async ({ onTestFinished }) => {
