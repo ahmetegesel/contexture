@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
 import { data } from '../support/data';
@@ -89,6 +89,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     const laneDir = join(unitDir, 'lanes/w-lane');
     const files = [unitDir, laneDir].flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.md')).map((f) => join(d, f)));
     const residue = scratch(sb).filter((f) => RESIDUE.test(f)).length;
+    const modes = [...[unitDir, laneDir], ...files].map((p) => [p, statSync(p).mode & 0o777] as const);
     for (const f of files) chmodSync(f, 0o444);
     for (const d of [unitDir, laneDir]) chmodSync(d, 0o555);
     try {
@@ -98,8 +99,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
       expect((await unit(sb, 'finding', 'add', 'w-unit', 'W_TWO', '--summary=Two')).code).toBe(2);
       expect((await lane(sb, 'record', 'w-unit', 'w-lane', '--what=never lands')).code).toBe(2);
     } finally {
-      for (const d of [unitDir, laneDir]) chmodSync(d, 0o755);
-      for (const f of files) chmodSync(f, 0o644);
+      for (const [p, mode] of modes) chmodSync(p, mode);
     }
     expect(await unitPicture(sb, 'w-unit', ['w-lane'])).toBe(untouched);
     expect(scratch(sb).filter((f) => RESIDUE.test(f)).length).toBe(residue);
@@ -246,12 +246,13 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     const sb = fresh(sb0);
     const tmp = join(sb, '.contexture/tmp');
     const before = scratch(sb);
+    const tmpMode = statSync(tmp).mode & 0o777;
     chmodSync(tmp, 0o555);
     let r;
     try {
       r = await unit(sb, 'task', 'start', 'w-unit', 'w-a');
     } finally {
-      chmodSync(tmp, 0o755);
+      chmodSync(tmp, tmpMode);
     }
     expect([r.code, r.stdout]).toEqual([2, '']);
     expect(r.stderr).toMatch(/cannot create a scratch folder/);

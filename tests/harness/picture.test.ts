@@ -125,4 +125,55 @@ describe.concurrent('the cheap picture helper on file-backed storage', () => {
     expect(await unitPicture(sb, UNIT)).not.toBe(was);
     expect(await unitPicture(sb, UNIT)).toBe(await unitChecksum(sb, UNIT));
   });
+
+  it('on fallback storage named by the legacy session.storage.driver key the picture asks the product', async () => {
+    const sb = stageFixture('picture-legacy-session');
+    writeFileSync(join(sb, '.contexture', 'config'), 'record.format: 1\nsession.storage.driver: fixture\n');
+    await must(unit(sb, 'bootstrap', UNIT, 'the picture unit'));
+    const was = await unitPicture(sb, UNIT);
+    expect(was).toBe(await unitChecksum(sb, UNIT));
+    await must(unit(sb, 'task', 'add', UNIT, 'legacy-task', '--objective=a task'));
+    expect(await unitPicture(sb, UNIT)).toBe(await unitChecksum(sb, UNIT));
+    expect(await unitPicture(sb, UNIT)).not.toBe(was);
+  });
+
+  it('on fallback storage named in storage.conf the picture asks the product', async () => {
+    const sb = stageFixture('picture-legacy-conf');
+    writeFileSync(join(sb, '.contexture', 'config'), 'record.format: 1\n');
+    writeFileSync(join(sb, '.contexture', 'storage.conf'), 'storage.driver: fixture\n');
+    await must(unit(sb, 'bootstrap', UNIT, 'the picture unit'));
+    const was = await unitPicture(sb, UNIT);
+    expect(was).toBe(await unitChecksum(sb, UNIT));
+    await must(unit(sb, 'task', 'add', UNIT, 'conf-task', '--objective=a task'));
+    expect(await unitPicture(sb, UNIT)).toBe(await unitChecksum(sb, UNIT));
+    expect(await unitPicture(sb, UNIT)).not.toBe(was);
+  });
+
+  it('on fallback storage named by a quoted and commented storage.driver the picture asks the product', async () => {
+    const sb = stageFixture('picture-quoted-driver');
+    writeFileSync(join(sb, '.contexture', 'config'), '# storage.driver: posix\nrecord.format: 1\nstorage.driver: "fixture" # the fixture driver\n');
+    await must(unit(sb, 'bootstrap', UNIT, 'the picture unit'));
+    const was = await unitPicture(sb, UNIT);
+    expect(was).toBe(await unitChecksum(sb, UNIT));
+    await must(unit(sb, 'task', 'add', UNIT, 'quoted-task', '--objective=a task'));
+    expect(await unitPicture(sb, UNIT)).toBe(await unitChecksum(sb, UNIT));
+    expect(await unitPicture(sb, UNIT)).not.toBe(was);
+  });
+
+  it('on fallback storage unitsPicture joins two units and forwards their lanes as unitChecksum does', async () => {
+    const sb = stageFixture('picture-units-fallback');
+    const otherLane = 'r-lane';
+    await must(unit(sb, 'bootstrap', UNIT, 'the picture unit'));
+    await must(unit(sb, 'bootstrap', OTHER, 'the other picture unit'));
+    await must(createLane(sb, UNIT, LANE));
+    await must(createLane(sb, OTHER, otherLane));
+    const targets = [{ unit: UNIT, lanes: [LANE] }, { unit: OTHER, lanes: [otherLane] }];
+    const expected = async (): Promise<string> => `${await unitChecksum(sb, UNIT, [LANE])}\n${await unitChecksum(sb, OTHER, [otherLane])}`;
+    const was = await unitsPicture(sb, targets);
+    expect(was).toBe(await expected());
+    await must(unit(sb, 'task', 'add', OTHER, 'other-task', '--objective=a task'));
+    const after = await unitsPicture(sb, targets);
+    expect(after).not.toBe(was);
+    expect(after).toBe(await expected());
+  });
 });
