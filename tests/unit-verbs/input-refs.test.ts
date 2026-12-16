@@ -5,10 +5,11 @@ import { CASE_SKIP_REASONS, caseSkip } from '../support/posix';
 import { unitLock } from '../support/drawer';
 import { holdLock } from '../support/locks';
 import { verb, writeModule } from '../support/modules';
+import { pictureBefore, unitPicture } from '../support/picture';
 import { appendArtifact } from '../support/record';
 import { ROOT } from '../support/root';
 import { fresh, seed } from '../support/snapshot';
-import { createLane, lane, laneFlags, must, run, seedUnit, unit, unitChecksum } from '../support/unit';
+import { createLane, lane, laneFlags, must, run, seedUnit, unit } from '../support/unit';
 
 // the seed installs the docs extension and drives its binary; the shipped extension's runtime is
 // out of scope on Windows, so the whole file takes the one named skip there
@@ -19,6 +20,8 @@ const U = 'e3-unit';
 const refs = (...r: string[]): string[] => r.map((v) => `--ref=${v}`);
 const SHAPE = 'a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)';
 const full = (label: string, ref: string, to: string): string => `${label}: error: malformed ref '${ref}': a reference is a full address <owner>#<path>; write ${to} (ERR_INVALID_ARGUMENT)\n`;
+const UNITS = [{ unit: U, lanes: ['e3-lane'] }];
+const freshBefore = pictureBefore(UNITS);
 
 // every full address shape the verbs land: each owner answers it through its get
 const GOOD = [
@@ -69,14 +72,14 @@ describe.concurrent('the full address refs on every write path through the verbs
       await must(unit(sb, 'task', 'add', U, 'e3-task', '--objective=a task'));
       await must(createLane(sb, U, 'e3-lane'));
     }, 'posix', 'input-refs');
-    untouched = await unitChecksum(fresh(sb0), U, ['e3-lane']);
+    untouched = await freshBefore(sb0);
   });
 
   it('the picture taken once is the picture of every untouched copy, and a write that lands changes it', async () => {
     const sb = fresh(sb0);
-    expect(await unitChecksum(sb, U, ['e3-lane'])).toBe(untouched);
+    expect(await unitPicture(sb, U, ['e3-lane'])).toBe(untouched);
     await must(lane(sb, 'record', U, 'e3-lane', '--what=a write that lands'));
-    expect(await unitChecksum(sb, U, ['e3-lane'])).not.toBe(untouched);
+    expect(await unitPicture(sb, U, ['e3-lane'])).not.toBe(untouched);
   });
 
   it.for(PATHS)('E3-a [the-record-r9, the-record-r18]: %s refuses a retired short form naming its full address, and a malformed value by the library check; nothing lands', async ([, label, argv]) => {
@@ -89,7 +92,7 @@ describe.concurrent('the full address refs on every write path through the verbs
     const nl = await run(sb, argv(`unit#${U}/entry/x\ny`));
     expect([nl.code, nl.stdout]).toEqual([1, '']);
     expect(nl.stderr.toLowerCase()).toContain('newline');
-    expect(await unitChecksum(sb, U, ['e3-lane'])).toBe(untouched);
+    expect(await unitPicture(sb, U, ['e3-lane'])).toBe(untouched);
   });
 
   it.for([
@@ -157,7 +160,7 @@ describe.concurrent('the full address refs on every write path through the verbs
     const r = await unit(sb, 'record', U, '--what=e7 probe', `--ref=unit#${U}/entry/x\fy`);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain(SHAPE);
-    expect(await unitChecksum(sb, U, ['e3-lane'])).toBe(untouched);
+    expect(await unitPicture(sb, U, ['e3-lane'])).toBe(untouched);
   });
 
   it('E3-b [the-record-r14, the-record-r18]: record lands every full address shape, each its own REF line, as written', async () => {
@@ -211,7 +214,7 @@ describe.concurrent('the full address refs on every write path through the verbs
       expect([r.code, r.stdout]).toEqual([1, '']);
       expect(r.stderr).toMatch(new RegExp(`^[a-z ]+: error: ${msg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(ERR_ENTITY_NOT_FOUND\\)\\n$`));
     }
-    expect(await unitChecksum(sb, U, ['e3-lane'])).toBe(untouched);
+    expect(await unitPicture(sb, U, ['e3-lane'])).toBe(untouched);
   });
 
   it('E3-d [the-record-r9]: the checks run before the unit lock: a write of eight refs, one dangling, refuses while a live writer holds the lock, and a write of eight good refs lands once it is released', async () => {
@@ -242,10 +245,10 @@ describe.concurrent('the full address refs on every write path through the verbs
     writeModule(sb, 'modules', 'quiet', { manifest: '# summary: an owner with no get verb\n', verbs: [verb('hi', 'say hi', 'echo hi')] });
     await must(unit(sb, 'record', U, '--what=twice', ...refs('probe#a', 'probe#a', 'probe#b', 'probe#a', 'file#.contexture/config', 'file#.contexture/config')));
     expect(readFileSync(join(sb, 'probe-gets'), 'utf8')).toBe('a\nb\n');
-    const before = await unitChecksum(sb, U, ['e3-lane']);
+    const before = await unitPicture(sb, U, ['e3-lane']);
     const q = await unit(sb, 'record', U, '--what=quiet', ...refs('quiet#x'));
     expect([q.code, q.stdout, q.stderr]).toEqual([1, '', "record: error: ref 'quiet#x': owner 'quiet' has no get verb (ERR_ENTITY_NOT_FOUND)\n"]);
-    expect(await unitChecksum(sb, U, ['e3-lane'])).toBe(before);
+    expect(await unitPicture(sb, U, ['e3-lane'])).toBe(before);
   });
 
   it('E3-e [the-record-r-xbt3g]: lane create takes --task and --decision as unit# addresses checked to exist, and refuses the retired forms naming the full one', async () => {

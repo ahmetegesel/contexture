@@ -2,10 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { pictureBefore, unitsPicture } from '../support/picture';
 import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
-import { createLane, lane, must, run, seedUnit, unit, unitChecksum } from '../support/unit';
+import { createLane, lane, must, run, seedUnit, unit } from '../support/unit';
 
 const anchor = async (sb: string, u: string): Promise<string | undefined> => (await unit(sb, 'load', u)).stdout.split('\n').find((l) => l.startsWith('current_anchor: '));
 
@@ -135,7 +136,9 @@ const OBJECTIVE_LINES = [
 
 describe.concurrent('the objective verb', () => {
   let sb0: string;
-  const picture = async (sb: string): Promise<string> => (await unitChecksum(sb, 'ob-unit')) + (await unitChecksum(sb, 'ob-closed'));
+  const UNITS = [{ unit: 'ob-unit' }, { unit: 'ob-closed' }];
+  const picture = (sb: string): Promise<string> => unitsPicture(sb, UNITS);
+  const freshBefore = pictureBefore(UNITS);
   beforeAll(async () => {
     sb0 = await seed(async (sb) => {
       await seedUnit(sb, 'ob-unit', 'the first wording');
@@ -146,7 +149,7 @@ describe.concurrent('the objective verb', () => {
 
   it('OB-a [the-record-r1, the-record-r-objv1]: objective rewords an ACTIVE unit, prints the new wording, and lands its receipt of the old and new wording with no thread', async () => {
     const sb = fresh(sb0);
-    const before = await picture(sb);
+    const before = await freshBefore(sb0);
     const r = await unit(sb, 'objective', 'ob-unit', 'the second wording');
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'objective: "the second wording"\n', '']);
     // the picture instrument's own control: the reword changes it, so the refusals' equal-after
@@ -169,7 +172,7 @@ describe.concurrent('the objective verb', () => {
     ['a CLOSED unit', ['ob-closed', 'a wording'], "session.objective: error: unit 'ob-closed' is CLOSED; a closed unit takes no writes (ERR_UNIT_CLOSED)\n"],
   ] as const)('OB-b [the-record-r-objv1]: objective refuses %s rc 1 by its exact line, nothing written', async ([, args, line]) => {
     const sb = fresh(sb0);
-    const before = await picture(sb);
+    const before = await freshBefore(sb0);
     const r = await unit(sb, 'objective', ...args);
     expect([r.code, r.stdout, r.stderr]).toEqual([1, '', line]);
     expect(await picture(sb)).toBe(before);
