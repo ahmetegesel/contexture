@@ -4,7 +4,7 @@ import { beforeAll, expect } from 'vitest';
 import { data } from '../support/data';
 import { appendArtifact, DATE, mk, ok, rec } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
-import { unitChecksum } from '../support/unit';
+import { pictureBefore, unitsPicture } from '../support/picture';
 import { answer, payload, type Payload } from '../support/wire';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
@@ -34,7 +34,9 @@ const PLANTED_ENTRY = [
 ].join('\n');
 
 const move = (p: Payload = payload(), epoch = '1790000200'): string => p.kv('date', DATE).kv('epoch', epoch).toString();
-const both = async (sb: string): Promise<string> => `${await unitChecksum(sb, S, ['l1'])}\n${await unitChecksum(sb, T)}`;
+const BOTH_UNITS = [{ unit: S, lanes: ['l1'] }, { unit: T }];
+const both = (sb: string): Promise<string> => unitsPicture(sb, BOTH_UNITS);
+const freshBefore = pictureBefore(BOTH_UNITS);
 
 async function build(sb: string): Promise<void> {
   answer(await mk(sb, S, 'source objective naming unit#xa/task/t1 and unit#xa/task/t10'), 'session.create');
@@ -78,7 +80,7 @@ describe.concurrent('ctx unit transfer through the data function unit.transfer',
 
   it('[the-record-r-xfer1] the move is one store batch over both units: a batch the resolver refuses leaves both units byte equal', async () => {
     const sb = fresh(sb0);
-    const was = await both(sb);
+    const was = await freshBefore(sb0);
     const resolver = join(sb, '.contexture/storage/scripts/driver-resolver');
     const shim = join(sb, '.contexture/tmp/shim-resolver');
     writeFileSync(shim, `#!/bin/sh\n[ "$1" = store.batch ] && { printf 'driver-resolver: ERROR: planted batch refusal (ERR_STORAGE_WRITE)\\n' >&2; exit 2; }\nexec "${resolver}" "$@"\n`, { mode: 0o755 });

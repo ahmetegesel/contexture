@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { pictureBefore, unitPicture, unitsPicture } from '../support/picture';
 import { fresh, seed } from '../support/snapshot';
-import { createLane, must, unit, unitChecksum } from '../support/unit';
+import { createLane, must, unit } from '../support/unit';
 
 const D = '2026-09-27';
 const E1 = `${D}-va-e1`;
@@ -23,6 +24,10 @@ async function build(sb: string): Promise<void> {
 }
 
 const lines = (s: string): string[] => s.split('\n');
+const VC_UNITS = [{ unit: 'vc', lanes: ['lc'] }];
+const VA_VB_UNITS = [{ unit: 'va' }, { unit: 'vb' }];
+const vcBefore = pictureBefore(VC_UNITS);
+const vaVbBefore = pictureBefore(VA_VB_UNITS);
 
 describe.concurrent('ctx unit transfer, the verb', () => {
   let sb0: string;
@@ -57,11 +62,11 @@ describe.concurrent('ctx unit transfer, the verb', () => {
 
   it('[the-record-r-xfer1] the outside referrers are listed, never rewritten: the active unit keeps its refs, a CLOSED unit is not read', async () => {
     const sb = fresh(sb0);
-    const was = await unitChecksum(sb, 'vc', ['lc']);
+    const was = await vcBefore(sb0);
     const r = await unit(sb, 'transfer', 'va', 'vb', '--task=ta1');
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(r.stdout).not.toContain('vz ');
-    expect(await unitChecksum(sb, 'vc', ['lc'])).toBe(was);
+    expect(await unitPicture(sb, 'vc', ['lc'])).toBe(was);
     expect(lines((await unit(sb, 'entry', 'show', 'vz', `${D}-vz-e1`)).stdout)).toContain('  REF: "unit#va/task/ta1"');
   });
 
@@ -73,7 +78,7 @@ describe.concurrent('ctx unit transfer, the verb', () => {
 
   it('[the-record-r-xfer1] --dry-run prints the same plan and outside rows, closes with the dry run line, and writes nothing', async () => {
     const sb = fresh(sb0);
-    const was = `${await unitChecksum(sb, 'va')}${await unitChecksum(sb, 'vb')}`;
+    const was = await vaVbBefore(sb0);
     const r = await unit(sb, 'transfer', 'va', 'vb', '--task=ta1', '--dry-run');
     expect([r.code, r.stderr]).toEqual([0, '']);
     const out = lines(r.stdout);
@@ -88,7 +93,7 @@ describe.concurrent('ctx unit transfer, the verb', () => {
       'dry run: would transfer 1 tasks, 0 findings, 0 entries from va to vb; nothing written',
       '',
     ]);
-    expect(`${await unitChecksum(sb, 'va')}${await unitChecksum(sb, 'vb')}`).toBe(was);
+    expect(await unitsPicture(sb, VA_VB_UNITS)).toBe(was);
   });
 
   it('[the-record-r-xfer1] a group selecting no open entry refuses through the data function line', async () => {
