@@ -104,6 +104,9 @@ const steps: Step[] = [
       await write(sb, 'lane.record', [SUNIT, 's-lane'], payload().kv('what', 'First').kv('thread', 'none').kv('slug', '2026-09-25-s-l1').kv('date', DATE).kv('epoch', '1790000032'));
     },
   },
+  // T16 under a label of its own: a case whose stored bytes must compare apart from another
+  // T16 case's, since the call comparison pairs stored bytes per fixture label
+  { name: 'T16N', from: 'T16', build: async () => {} },
 ];
 
 const snap = seedSteps('compliance', steps);
