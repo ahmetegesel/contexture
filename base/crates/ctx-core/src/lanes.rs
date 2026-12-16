@@ -774,6 +774,15 @@ pub fn section_name_ok(name: &[u8]) -> bool {
     ident_valid(name)
 }
 
+/// The section a --report value of ctx lane create names: the bytes before the value's first blank
+/// and two colons that end the value or that a blank follows. None when the value holds no such
+/// separator: a name alone composes a recipe line that names no section, so create refuses it.
+pub fn report_value_section(value: &[u8]) -> Option<&[u8]> {
+    (0..value.len())
+        .find(|&i| value[i..].starts_with(b" ::") && matches!(value.get(i + 3), None | Some(b' ')))
+        .map(|i| &value[..i])
+}
+
 /// A section head as the section's address reads it, the one rule the report check and ctx unit
 /// get's span reader share: the bytes before the line's first blank, a name of the one shape, then
 /// one blank and two colons that end the line, its trailing blanks, tabs, and carriage returns
@@ -998,7 +1007,10 @@ pub fn answer_lane_write_report(
 
 #[cfg(test)]
 mod tests {
-    use super::{body_sections, report_gaps, report_sections, section_name_ok};
+    use super::{
+        body_sections, recipe_section, report_gaps, report_sections, report_value_section,
+        section_name_ok,
+    };
 
     #[test]
     fn the_one_shape_is_a_letter_or_digit_then_letters_digits_underscores_and_dashes() {
@@ -1271,5 +1283,46 @@ mod tests {
         assert!(missing.is_empty() && empty.is_empty());
         let (missing, empty) = report_gaps(&names, &body_sections(b"SCENE_1 ::\nSCENE_1 :: a\n"));
         assert!(missing.is_empty() && empty.is_empty());
+    }
+
+    #[test]
+    fn a_report_value_names_its_section_before_its_separator_or_none() {
+        let named: [(&[u8], &[u8]); 5] = [
+            (b"FINDINGS :: each finding", b"FINDINGS"),
+            (b"the-change ::", b"the-change"),
+            (b"lower ::  two blanks", b"lower"),
+            (b"A :: B :: C", b"A"),
+            (b"CALLERS AND MORE :: x", b"CALLERS AND MORE"),
+        ];
+        for (value, name) in named {
+            assert_eq!(report_value_section(value), Some(name), "{value:?}");
+        }
+        for value in [
+            &b"FINDINGS"[..],
+            b"findings",
+            b"the-rest",
+            b"A ::B",
+            b"A ::\tB",
+            b"A :::",
+            b"",
+        ] {
+            assert_eq!(report_value_section(value), None, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn every_report_value_create_admits_composes_a_line_the_check_reads_as_its_section() {
+        for value in [
+            &b"FINDINGS :: each finding"[..],
+            b"the-change ::",
+            b"lower ::  two blanks",
+            b"A :: B :: C",
+            b"X :: ",
+        ] {
+            let name = report_value_section(value).filter(|n| section_name_ok(n));
+            assert!(name.is_some(), "{value:?}");
+            let line = [&b"  "[..], value].concat();
+            assert_eq!(recipe_section(&line), name, "{value:?}");
+        }
     }
 }

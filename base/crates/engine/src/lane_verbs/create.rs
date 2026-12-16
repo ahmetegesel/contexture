@@ -1,7 +1,7 @@
 //! ctx lane create: the recipe composed from the brief's flags, stored with an empty lane
-//! journal, and the dispatch prompt it prints; a report section name its address could not
-//! carry refuses rc 1 naming the fix, by the core's one section shape, which the report check
-//! holds the written report to.
+//! journal, and the dispatch prompt it prints; a --report value that is a name alone, or whose
+//! name its address could not carry, refuses rc 1 naming the fix, by the core's one section
+//! shape, which the report check holds the written report to.
 
 use ctx_storage::{flags, records};
 
@@ -196,16 +196,29 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     }
 
     for r in &b.report {
-        let name = section_name(r);
-        if !ctx_core::lanes::section_name_ok(&name) {
-            let fix = section_fix(&name);
+        let named = ctx_core::lanes::report_value_section(r);
+        let name = named.unwrap_or(r);
+        if !ctx_core::lanes::section_name_ok(name) {
+            let fix = section_fix(name);
             return fail(
                 &lbl,
                 &cat(&[
                     b"report section '",
-                    &records::esc(&name),
+                    &records::esc(name),
                     b"' is not an addressable name: a letter or digit, then letters, digits, underscore, dash; write '",
                     &fix,
+                    b" :: <what it carries>'",
+                ]),
+            );
+        }
+        if named.is_none() {
+            return fail(
+                &lbl,
+                &cat(&[
+                    b"report section '",
+                    &records::esc(name),
+                    b"' is a name alone: a --report value is the section's name, ' :: ', and what it carries; write '",
+                    name,
                     b" :: <what it carries>'",
                 ]),
             );
@@ -388,19 +401,6 @@ fn eq_flag(a: &[u8]) -> Option<(&[u8], Vec<u8>)> {
         } => Some((name, v.to_vec())),
         _ => None,
     }
-}
-
-/// The name before the first ` ::` a report section line carries, or the value whole when it
-/// carries none.
-fn section_name(v: &[u8]) -> Vec<u8> {
-    let mut i = 0;
-    while i + 3 <= v.len() {
-        if &v[i..i + 3] == b" ::" && (i + 3 == v.len() || v[i + 3] == b' ') {
-            return v[..i].to_vec();
-        }
-        i += 1;
-    }
-    v.to_vec()
 }
 
 /// The address the refusal names as the fix: the same name with every byte the address rule
