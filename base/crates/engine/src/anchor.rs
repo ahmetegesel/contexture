@@ -239,6 +239,41 @@ pub fn anchored(drawer: &[u8]) -> bool {
     }
 }
 
+/// Whether the drawer's runtime is ready to run: the anchor names a usable binary and every one
+/// of the seven entries resolves to a usable file. Under unix the anchor is an absolute symbolic
+/// link to, or a plain regular, searchable file, and each entry resolves to a searchable file;
+/// under Windows the anchor and each entry are regular nonempty files. A layout of seven plain
+/// copies with no anchor is not ready, so an explicit compose normalizes it to the anchor shape;
+/// a plain runnable anchor with its seven entries is ready and left alone.
+pub fn runtime_ready(drawer: &[u8]) -> bool {
+    #[cfg(unix)]
+    {
+        let anchor = anchor_at(drawer);
+        let ready_anchor = match fs::read_link(path_of(&anchor)) {
+            Ok(target) => {
+                let t = os_bytes(target.as_os_str());
+                target.is_absolute() && is_file(&t) && searchable(&t)
+            }
+            Err(_) => is_file(&anchor) && searchable(&anchor),
+        };
+        if !ready_anchor {
+            return false;
+        }
+        LINKS.iter().all(|&(rel, _, _)| {
+            let at = entry_at(drawer, rel);
+            is_file(&at) && searchable(&at)
+        })
+    }
+    #[cfg(not(unix))]
+    {
+        let ready = |at: &[u8]| lstat(at).is_some_and(|m| m.file_type().is_file() && m.len() > 0);
+        ready(&anchor_at(drawer))
+            && LINKS
+                .iter()
+                .all(|&(rel, _, _)| ready(&entry_at(drawer, rel)))
+    }
+}
+
 /// Whether the drawer carries a link layout at all: its anchor or one of the seven entries is a
 /// symbolic link. A runtime of plain files (a copied binary, the Windows anchor, or a hand copy
 /// placed) runs as it stands and is left alone; only a link layout that is not the anchor shape
@@ -298,6 +333,7 @@ pub fn repair_line(drawer: &[u8]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ctx_storage::sys::is_file;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static N: AtomicU64 = AtomicU64::new(0);
@@ -411,6 +447,7 @@ mod tests {
             assert!(anchored(&drawer));
             assert!(!link_shaped(&drawer));
         }
+        assert!(runtime_ready(&drawer));
         assert!(repair_line(&drawer).is_none());
         let _ = fs::remove_dir_all(&root);
     }
@@ -426,7 +463,182 @@ mod tests {
         fs::create_dir(&folder).expect("the folder is creatable");
         std::os::unix::fs::symlink(&folder, path_of(&anchor)).expect("the folder link is writable");
         assert!(!anchored(&drawer));
+        assert!(!runtime_ready(&drawer));
         assert!(repair_line(&drawer).is_some());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Writes the anchor or the seven entries as plain copies of the planted binary, with their
+    /// parent folders, optionally omitting the anchor.
+    fn plain_runtime(drawer: &[u8], bin: &[u8], with_anchor: bool) {
+        let copy = |at: &[u8]| {
+            if let Some(parent) = parent_of(at) {
+                fs::create_dir_all(path_of(&parent)).expect("the parent folder is creatable");
+            }
+            fs::copy(path_of(bin), path_of(at)).expect("the plain copy writes");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(path_of(at), fs::Permissions::from_mode(0o755))
+                    .expect("the plain copy is executable");
+            }
+        };
+        if with_anchor {
+            copy(&anchor_at(drawer));
+        }
+        for &(rel, _, _) in LINKS {
+            copy(&entry_at(drawer, rel));
+        }
+    }
+
+    #[test]
+    fn runtime_ready_reads_absent_dangling_and_partial_layouts() {
+        let (root, drawer, bin) = planted("ready-matrix");
+        assert!(!runtime_ready(&drawer), "an absent runtime is not ready");
+        write(&drawer, &bin, false).expect("the anchor writes");
+        assert!(runtime_ready(&drawer), "the anchor shape is ready");
+        fs::remove_file(path_of(&anchor_at(&drawer))).expect("the anchor is removable");
+        assert!(!runtime_ready(&drawer), "a missing anchor is not ready");
+        write(&drawer, &bin, true).expect("the replace restores it");
+        assert!(runtime_ready(&drawer));
+        let first = entry_at(&drawer, LINKS[0].0);
+        fs::remove_file(path_of(&first)).expect("one entry is removable");
+        assert!(!runtime_ready(&drawer), "a missing entry is not ready");
+        write(&drawer, &bin, true).expect("the replace restores all eight");
+        assert!(runtime_ready(&drawer));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn runtime_ready_reads_host_specific_broken_paths() {
+        let (root, drawer, bin) = planted("ready-broken");
+        write(&drawer, &bin, false).expect("the anchor writes");
+        let anchor = anchor_at(&drawer);
+        #[cfg(unix)]
+        {
+            fs::remove_file(path_of(&anchor)).expect("the link is removable");
+            let missing = bytes(&root.join("missing-binary"));
+            std::os::unix::fs::symlink(path_of(&missing), path_of(&anchor))
+                .expect("the dangling link is writable");
+            assert!(!runtime_ready(&drawer), "a dangling anchor is not ready");
+            fs::remove_file(path_of(&anchor)).expect("the dangling link is removable");
+            let relative = b"../bin";
+            std::os::unix::fs::symlink(path_of(relative), path_of(&anchor))
+                .expect("the relative link is writable");
+            assert!(
+                !runtime_ready(&drawer),
+                "a relative anchor link is not ready"
+            );
+            fs::remove_file(path_of(&anchor)).expect("the relative link is removable");
+            fs::copy(path_of(&bin), path_of(&anchor)).expect("the plain anchor writes");
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path_of(&anchor), fs::Permissions::from_mode(0o644))
+                .expect("the anchor mode is writable");
+            assert!(
+                !runtime_ready(&drawer),
+                "a non-executable anchor is not ready"
+            );
+            fs::set_permissions(path_of(&anchor), fs::Permissions::from_mode(0o755))
+                .expect("the anchor mode is restorable");
+            assert!(runtime_ready(&drawer), "a plain executable anchor is ready");
+            let entry = entry_at(&drawer, LINKS[0].0);
+            fs::remove_file(path_of(&entry)).expect("the entry link is removable");
+            fs::copy(path_of(&bin), path_of(&entry)).expect("the plain entry writes");
+            fs::set_permissions(path_of(&entry), fs::Permissions::from_mode(0o644))
+                .expect("the entry mode is writable");
+            assert!(
+                !runtime_ready(&drawer),
+                "a non-executable entry is not ready"
+            );
+            fs::set_permissions(path_of(&entry), fs::Permissions::from_mode(0o755))
+                .expect("the entry mode is restorable");
+            assert!(runtime_ready(&drawer), "a plain executable entry is ready");
+        }
+        #[cfg(windows)]
+        {
+            fs::write(path_of(&anchor), b"").expect("the zero-byte anchor writes");
+            assert!(anchored(&drawer));
+            assert!(!runtime_ready(&drawer), "a zero-byte anchor is not ready");
+            let _ = fs::remove_file(path_of(&anchor));
+            write(&drawer, &bin, true).expect("the replace restores it");
+            assert!(runtime_ready(&drawer));
+            let entry = entry_at(&drawer, LINKS[0].0);
+            let _ = fs::remove_file(path_of(&entry));
+            fs::write(path_of(&entry), b"").expect("the zero-byte entry writes");
+            assert!(anchored(&drawer));
+            assert!(!runtime_ready(&drawer), "a zero-byte entry is not ready");
+            let _ = fs::remove_file(path_of(&entry));
+            write(&drawer, &bin, true).expect("the replace restores it");
+            assert!(runtime_ready(&drawer));
+        }
+        #[cfg(not(any(unix, windows)))]
+        let _ = (&root, &anchor);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn complete_plain_copies_without_an_anchor_are_not_ready_and_normalize() {
+        let (root, drawer, bin) = planted("plain-copies");
+        plain_runtime(&drawer, &bin, false);
+        assert!(
+            !runtime_ready(&drawer),
+            "plain copies with no anchor are not ready"
+        );
+        write(&drawer, &bin, true).expect("the normalization writes");
+        assert!(runtime_ready(&drawer));
+        assert!(anchored(&drawer));
+        let _ = fs::remove_dir_all(&root);
+        let (root, drawer, bin) = planted("plain-runtime");
+        plain_runtime(&drawer, &bin, true);
+        assert!(runtime_ready(&drawer), "a complete plain runtime is ready");
+        let _ = fs::remove_dir_all(&root);
+        let (root, drawer, bin) = planted("plain-anchor-only");
+        plain_runtime(&drawer, &bin, true);
+        fs::remove_file(path_of(&entry_at(&drawer, LINKS[0].0))).expect("one entry is removable");
+        assert!(
+            !runtime_ready(&drawer),
+            "a plain anchor with a missing entry is not ready"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn write_running_repairs_missing_parent_folders_and_refuses_an_unwritable_drawer() {
+        let (root, drawer, bin) = planted("running-repair");
+        write(&drawer, &bin, false).expect("the anchor writes");
+        for rel in [b"storage".as_slice(), b"modules".as_slice()] {
+            fs::remove_dir_all(path_of(&q(&[&drawer, b"/", rel])))
+                .expect("the runtime folder is removable");
+        }
+        fs::remove_file(path_of(&anchor_at(&drawer))).expect("the anchor is removable");
+        assert!(!runtime_ready(&drawer));
+        write_running(&drawer).expect("write_running repairs the runtime");
+        assert!(runtime_ready(&drawer));
+        for &(rel, _, _) in LINKS {
+            let at = entry_at(&drawer, rel);
+            assert!(is_file(&at), "{}", String::from_utf8_lossy(rel));
+        }
+        let _ = fs::remove_dir_all(&root);
+        let root = scratch("running-refusal");
+        let blocked = root.join(".contexture");
+        fs::write(&blocked, b"not a folder\n").expect("the blocking file writes");
+        assert_eq!(write_running(&bytes(&blocked)), Err(2));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn replace_clears_a_directory_at_the_anchor_and_at_an_entry() {
+        let (root, drawer, bin) = planted("replace-dirs");
+        fs::create_dir(path_of(&anchor_at(&drawer))).expect("the anchor folder is creatable");
+        let first = entry_at(&drawer, LINKS[0].0);
+        if let Some(parent) = parent_of(&first) {
+            fs::create_dir_all(path_of(&parent)).expect("the entry parent is creatable");
+        }
+        fs::create_dir(path_of(&first)).expect("the entry folder is creatable");
+        assert!(!runtime_ready(&drawer));
+        write(&drawer, &bin, true).expect("the replace clears both folders");
+        assert!(runtime_ready(&drawer));
+        assert!(anchored(&drawer));
         let _ = fs::remove_dir_all(&root);
     }
 
