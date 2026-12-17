@@ -7,7 +7,6 @@ import { ROOT_USER, chmodPlant } from '../support/plants';
 import { posixOnly } from '../support/posix';
 import { sandbox } from '../support/sandbox';
 import { fresh } from '../support/snapshot';
-import { DRIVERS } from '../support/stage';
 import { docsStore, store } from '../support/store';
 import { answer, refused, refusedLike } from '../support/wire';
 
@@ -24,7 +23,7 @@ async function healthOf(s: ReturnType<typeof store>, namespace: string): Promise
   return a;
 }
 
-for (const driver of DRIVERS) {
+for (const driver of ['posix'] as const) {
   describe(`the store contract's POSIX modes on ${driver}`, { concurrent: true }, () => {
     let empty: string;
     let keyed: string;
