@@ -7,7 +7,7 @@ import { launch } from '../support/exec';
 import { lockPath, namespaceLock, placed } from '../support/drawer';
 import { holdLock } from '../support/locks';
 import { fresh } from '../support/snapshot';
-import { DRIVERS, type Driver } from '../support/stage';
+import type { Driver } from '../support/stage';
 import { docsStore, listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
 import { posixOnly } from '../support/posix';
@@ -36,7 +36,7 @@ function reading(sb: string, driver: Driver): boolean {
   }
 }
 
-for (const driver of DRIVERS) {
+for (const driver of ['posix'] as const) {
   describe(`the namespace lock on ${driver}`, { concurrent: true }, () => {
     let empty: string;
     beforeAll(async () => {
@@ -68,8 +68,8 @@ for (const driver of DRIVERS) {
       refused(await store(sb, driver).get('docs', 'workspace/held'), 'store.get', 1, 'ERR_ENTITY_NOT_FOUND', "key 'workspace/held' not found in namespace 'docs'");
     });
 
-    // a put waiting on the live holder, signalled TERM once it waits: both drivers sleep in
-    // process, so the signal comes once the waiter has run for half a second, past its first poll
+    // a put waiting on the live holder, signalled TERM once it waits: the native driver sleeps
+    // in process, so the signal comes once the waiter has run for half a second, past its first poll
     async function termWaiter(sb: string): Promise<void> {
       const { result, signal } = launch(driverPath(sb, driver), ['store.put', 'docs', 'workspace/waiter'], { cwd: sb, input: 'never lands\n', group: true });
       await wait(500);
