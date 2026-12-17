@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
 import { CASE_SKIP_REASONS, caseSkip } from '../support/posix';
@@ -90,6 +90,54 @@ describe.concurrent('the full address refs on every write path through the verbs
     expect([nl.code, nl.stdout]).toEqual([1, '']);
     expect(nl.stderr.toLowerCase()).toContain('newline');
     expect(await unitChecksum(sb, U, ['e3-lane'])).toBe(untouched);
+  });
+
+  it.for([
+    ['docs/workspace/the-record.md', 'docs#workspace/the-record/header'],
+    ['docs/workspace/the-record.md#head', 'docs#workspace/the-record/head'],
+    ['docs/workspace/the-record.md:3', 'docs#workspace/the-record/header'],
+    ['docs/workspace/the-record.md:3,4', 'docs#workspace/the-record/header'],
+    // today's line anchor: the first byte after the colon is a digit, whatever follows
+    ['docs/workspace/the-record.md:3zz', 'docs#workspace/the-record/header'],
+    ['docs/workspace/the-record.md:3x', 'docs#workspace/the-record/header'],
+    ['docs/workspace/the-record.md:3/4', 'docs#workspace/the-record/header'],
+    ['./docs/workspace/the-record.md', 'docs#workspace/the-record/header'],
+    ['docs/workspace/nope.md', 'docs#workspace/nope/header'],
+    ['docs/workspace/the-record.md#a_b-c.d', 'docs#workspace/the-record/a_b-c.d'],
+    ['"docs/workspace/the-record.md"', 'docs#workspace/the-record/header'],
+    ['docs/other/the-record.md', 'file#docs/other/the-record.md'],
+    ['docs/workspace/the-record.txt', 'file#docs/workspace/the-record.txt'],
+    ['docs/workspace/the-record', 'file#docs/workspace/the-record'],
+    ['docs/workspace/the-record.md#', 'file#docs/workspace/the-record.md#'],
+    ['docs/workspace/the-record.md:zz', 'file#docs/workspace/the-record.md:zz'],
+    ['docs/workspace/x y.md', 'file#docs/workspace/x y.md'],
+  ] as const)('E3-f [the-record-r18]: the docs old spelling %s suggests %s, as the docs module spells it', async ([ref, to]) => {
+    const r = await unit(fresh(sb0), 'record', U, '--what=docs form', `--ref=${ref}`);
+    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', full('record', ref, to)]);
+  });
+
+  it.for([
+    'docs/workspace/the-record.md#head/x',
+    'docs/workspace/the-record.md#a b',
+    'docs/workspace/the-record.md#%20',
+  ] as const)('E3-f [the-record-r18]: the malformed docs form %s refuses by the shape check', async (ref) => {
+    const r = await unit(fresh(sb0), 'record', U, '--what=docs shape', `--ref=${ref}`);
+    expect([r.code, r.stdout, r.stderr]).toEqual([
+      1,
+      '',
+      `record: error: malformed ref '${ref}': ${SHAPE}\n`,
+    ]);
+  });
+
+  it('E3-f [the-record-r18]: the docs module not installed answers as today, the path as a file address', async () => {
+    const sb = fresh(sb0);
+    rmSync(join(sb, '.contexture/extensions/modules/docs'), { recursive: true, force: true });
+    const r = await unit(sb, 'record', U, '--what=docs gone', '--ref=docs/workspace/the-record.md');
+    expect([r.code, r.stdout, r.stderr]).toEqual([
+      1,
+      '',
+      full('record', 'docs/workspace/the-record.md', 'file#docs/workspace/the-record.md'),
+    ]);
   });
 
   it.for(['journal x', '', '#slug', 'Owner#x'])('E3-a [the-record-r18]: %j, a value with no owner, refuses by the full address shape check', async (ref) => {

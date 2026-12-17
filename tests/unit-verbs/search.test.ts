@@ -22,7 +22,7 @@ describe.concurrent('ctx unit search on posix', () => {
       await must(unit(sb, 'finding', 'supersede', 'x-unit', 'ARCH_DECISION', 'ARCH_V2', '--summary=Architecture decision version 2'));
       await must(createLane(sb, 'x-unit', 'x-lane'));
       await must(run(sb, ['lane', 'record', 'x-unit', 'x-lane', '--what=a zzshared lane event', '--slug=2026-11-14-x-l1']));
-      await must(run(sb, ['lane', 'report', 'x-unit', 'x-lane'], { input: '@report x-lane\nVERDICT :: zzshared done\n' }));
+      await must(run(sb, ['lane', 'report', 'x-unit', 'x-lane'], { input: '@report x-lane\nVERDICT :: zzshared done\nFINDINGS :: the lane findings\n' }));
       await seedUnit(sb, 'y-unit', 'payload fidelity unit');
       await must(unit(sb, 'task', 'add', 'y-unit', 'y-keep', '--objective=Kept task'));
       await must(unit(sb, 'task', 'add', 'y-unit', 'y-shared', '--objective=zzshared term in the second unit'));
@@ -88,7 +88,7 @@ describe.concurrent('ctx unit search on posix', () => {
 
   it('X-m [the-record-r13]: a snippet holding an embedded carriage return prints it as \\r, the row encoder the shell used', async () => {
     const sb = fresh(sb0);
-    await must(run(sb, ['lane', 'report', 'x-unit', 'x-lane'], { input: '@report x-lane\nVERDICT :: alpha\rbeta zzcr needle\n' }));
+    await must(run(sb, ['lane', 'report', 'x-unit', 'x-lane'], { input: '@report x-lane\nVERDICT :: alpha\rbeta zzcr needle\nFINDINGS :: the carriage return case\n' }));
     const r = await search(sb, 'zzcr', '--unit=x-unit', '--json');
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(r.stdout).toContain('alpha\\rbeta zzcr needle');

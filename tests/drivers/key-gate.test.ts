@@ -166,11 +166,11 @@ describe('the key and value gate at the resolver\'s dispatch', { concurrent: tru
         input,
         env: { CTX_ROOT: r.sb, CTX_MODULE: 'deep', CTX_MODULE_DIR: moduleDir(r.sb, 'modules', 'deep'), CTX_BIN: CTX },
       });
-    refused(await call(['put', 'a/.b']), 'store.put', 1, 'ERR_INVALID_ARGUMENT', "malformed key 'a/.b'");
+    refused(await call(['put', 'a/.b']), 'store.batch', 1, 'ERR_INVALID_ARGUMENT', "action 1 (put 'a/.b'): malformed key 'a/.b'");
     refused(await call(['list', 'Bad prefix']), 'store.list', 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix 'Bad prefix'");
     expect(r.log()).toEqual([]);
-    answer(await call(['put', 'a/b']), 'store.put');
-    expect(r.log()).toEqual(['store.put deep a/b']);
+    answer(await call(['put', 'a/b']), 'store.batch');
+    expect(r.log()).toEqual(['store.batch deep']);
   });
 });
 

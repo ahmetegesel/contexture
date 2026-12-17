@@ -19,8 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Once;
 
-use ctx_record::engine::Engine;
-use ctx_record::store::{Fail, Store, Work};
+use ctx_record::store::{Fail, Store};
 use ctx_storage::sys::os_bytes;
 
 static ONCE: Once = Once::new();
@@ -248,24 +247,209 @@ pub fn call(
     for (k, v) in payload {
         p.insert(k.as_bytes().to_vec(), v.as_bytes().to_vec());
     }
-    let mut e = Engine {
-        fn_name: fn_name.as_bytes().to_vec(),
-        unit: unit.as_bytes().to_vec(),
-        args: args.iter().map(|a| a.as_bytes().to_vec()).collect(),
-        payload: p,
-        store: Store::open(&bytes(root), b"unit"),
-        work: Work::new(&bytes(root)),
-        arts: HashMap::new(),
-        units: Vec::new(),
-        lanes: Vec::new(),
-        staged: Vec::new(),
-        notice: Vec::new(),
-        doc_size: doc.len(),
-        capture: false,
-        captured: Vec::new(),
-        doc: doc.to_vec(),
-    };
-    e.dispatch()
+    let args: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+    if ctx_record::tasks_door::is_task(fn_name.as_bytes()) {
+        return ctx_record::tasks_door::task_call(
+            Store::open(&bytes(root), b"unit"),
+            fn_name.as_bytes(),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "session.units" {
+        return ctx_record::sessions_door::units_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "lane.create" {
+        return ctx_record::lanes_door::create_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            doc,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "lane.record" {
+        return ctx_record::lanes_door::record_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "lane.get" {
+        return ctx_record::lanes_door::get_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "lane.write_report" {
+        return ctx_record::lanes_door::write_report_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            doc,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "unit.transfer" {
+        return ctx_record::transfer_door::transfer_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "session.create" {
+        return ctx_record::sessions_door::create_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "session.close" {
+        return ctx_record::sessions_door::close_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "entry.record" {
+        return ctx_record::entries_door::record_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "entry.get" || fn_name == "entry.list" || fn_name == "entry.closure" {
+        let read = if fn_name == "entry.get" {
+            ctx_record::entries_door::get_call(
+                Store::open(&bytes(root), b"unit"),
+                unit.as_bytes(),
+                &args,
+            )
+        } else if fn_name == "entry.list" {
+            ctx_record::entries_door::list_call(
+                Store::open(&bytes(root), b"unit"),
+                unit.as_bytes(),
+                &args,
+            )
+        } else {
+            ctx_record::entries_door::closure_call(
+                Store::open(&bytes(root), b"unit"),
+                unit.as_bytes(),
+                &args,
+            )
+        };
+        return read.map(|a| a.out);
+    }
+    if fn_name == "session.reopen" {
+        return ctx_record::sessions_door::reopen_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "session.load" {
+        return ctx_record::sessions_door::load_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "session.refload" {
+        return ctx_record::sessions_door::refload_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "session.board" {
+        return ctx_record::sessions_door::board_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "session.audit" {
+        return ctx_record::sessions_door::audit_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "session.refs_to" {
+        return ctx_record::sessions_door::refs_to_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+        )
+        .map(|a| a.out);
+    }
+    if fn_name == "finding.add"
+        || fn_name == "finding.update"
+        || fn_name == "finding.supersede"
+        || fn_name == "finding.drop"
+    {
+        let store = Store::open(&bytes(root), b"unit");
+        let wrote = if fn_name == "finding.add" {
+            ctx_record::findings_door::add_call(store, unit.as_bytes(), &args, &p)
+        } else if fn_name == "finding.update" {
+            ctx_record::findings_door::update_call(store, unit.as_bytes(), &args, &p)
+        } else if fn_name == "finding.supersede" {
+            ctx_record::findings_door::supersede_call(store, unit.as_bytes(), &args, &p)
+        } else {
+            ctx_record::findings_door::drop_call(store, unit.as_bytes(), &args, &p)
+        };
+        return wrote.map(|a| a.out);
+    }
+    if fn_name == "finding.get" || fn_name == "finding.list" {
+        let store = Store::open(&bytes(root), b"unit");
+        let read = if fn_name == "finding.get" {
+            ctx_record::findings_door::get_call(store, unit.as_bytes(), &args)
+        } else {
+            ctx_record::findings_door::list_call(store, unit.as_bytes(), &args)
+        };
+        return read.map(|a| a.out);
+    }
+    if fn_name == "search.query" {
+        return ctx_record::search_door::query_call(
+            Store::open(&bytes(root), b"unit"),
+            unit.as_bytes(),
+            &args,
+            &p,
+        )
+        .map(|a| a.out);
+    }
+    let msg = format!("unknown function '{fn_name}'");
+    Err(Fail::refuse(
+        fn_name.as_bytes(),
+        2,
+        b"ERR_CAPABILITY_UNSUPPORTED",
+        msg.as_bytes(),
+    ))
 }
 
 /// A call that must answer: its raw JSON, with the one newline the data script prints.

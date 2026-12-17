@@ -334,8 +334,7 @@ impl<'a> Help<'a> {
         }
     }
 
-    /// verb_exists: the unit module's verbs the reserved set's, any other module's its own (its
-    /// warning printed).
+    /// verb_exists: a builtin's table, else the module's own declared verbs.
     pub fn verb_exists(&self, md: &[u8], verb: &[u8]) -> bool {
         if let Some(b) = builtin_at(self.d, md) {
             return verb != b"help" && b.verb(verb).is_some();

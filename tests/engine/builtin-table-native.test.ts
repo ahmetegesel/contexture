@@ -6,9 +6,14 @@ import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 // the module tables the binary carries, recorded from v0.86.0; the store module's help rows move
 // with its own version (1.2.0 added the owner line and check --declaration, refreshed here from
-// the binary at that bump), the rhythm list row moved with the builtin authoring origin, and the
+// the binary at that bump), the rhythm list row moved with the builtin authoring origin, the
 // unit migrate help moved with the workspace migration (the root move and pointer rewrite are
-// ctx migrate's steps now, refreshed here at that change), while every other builtin row stays
+// ctx migrate's steps now, refreshed here at that change), and the lane report help moved with
+// its body rule (a report is never empty and holds its recipe's sections, refreshed here from
+// the binary at that change, and again when the sections held came to every name lane create
+// admits), the lane create help moved with its refusal of a --report value that is a name
+// alone (refreshed here from the binary at that change),
+// while every other builtin row stays
 // the v0.86.0 baseline; the top
 // table's extension rows change with the installable-unit rename, pinned by
 // packages/package-verb.test.ts (the five rows) and governance/surface-leaks.test.ts (every

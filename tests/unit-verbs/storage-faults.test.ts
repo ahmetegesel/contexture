@@ -58,7 +58,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
   it('[the-record-r9, the-engine-r21] a lane document whose batch the storage layer refuses leaves the report as it was and no scratch behind', async () => {
     const sb = fresh(sb0);
     const before = scratch(sb);
-    const r = await data(sb, 'lane.write_report', ['w-unit', 'w-lane'], 'never lands\n', wrapResolver(sb, 'store.batch', 'silent'));
+    const r = await data(sb, 'lane.write_report', ['w-unit', 'w-lane'], 'VERDICT :: never lands\nFINDINGS :: the storage refusal case\n', wrapResolver(sb, 'store.batch', 'silent'));
     refused(r, 'lane.write_report', 2, 'ERR_STORAGE_WRITE', 'the storage layer batch failed');
     expect(await unitChecksum(sb, 'w-unit', ['w-lane'])).toBe(untouched);
     expect(added(sb, before)).toEqual([]);
@@ -114,6 +114,53 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
     release();
     expect(r.code).toBe(143);
     expect(await waitFor(() => added(sb, before).length === 0, CEILING_MS)).toBe(true);
+    expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('STATUS: TODO');
+  });
+
+  it('K2 [the-engine-r18]: a TERM on a task verb holding the turn exits 143, removes the lock it held, and lands nothing', async () => {
+    const sb = fresh(sb0);
+    const go = join(sb, '.contexture/tmp/resolver.go');
+    const lock = lockPath(sb, unitLock('w-unit'));
+    const before = scratch(sb);
+    // the resolver holds the first read, so the verb stands with its turn taken
+    const writer = launch(CTX, ['unit', 'task', 'start', 'w-unit', 'w-a'], { cwd: sb, env: holdResolver(sb, 'store.get', go) });
+    expect(await waitFor(() => existsSync(join(lock, 'pid')) && /^\d+$/.test(readFileSync(join(lock, 'pid'), 'utf8').trim()), CEILING_MS)).toBe(true);
+    writer.signal('SIGTERM');
+    const r = await writer.result;
+    expect(r.code).toBe(143);
+    // the handler removed the turn it held; the resolver child still waits on its file, so the
+    // group is stopped too and no process is left behind
+    expect(await waitFor(() => !existsSync(lock), CEILING_MS)).toBe(true);
+    try {
+      process.kill(-writer.child.pid!, 'SIGKILL');
+    } catch {
+      // the child already ended
+    }
+    expect(added(sb, before)).toEqual([]);
+    expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('STATUS: TODO');
+  });
+
+  it('K3 [the-engine-r18]: a TERM on the get path\'s task address ends through the handler, never by the signal, and lands nothing', async () => {
+    const sb = fresh(sb0);
+    const go = join(sb, '.contexture/tmp/resolver.go');
+    const held = join(sb, '.contexture/tmp/resolver.held');
+    const lock = lockPath(sb, unitLock('w-unit'));
+    // the resolver holds the task address's grouped read, so the get stands inside its fetch
+    const reader = launch(CTX, ['unit', 'get', 'w-unit/task/w-a'], { cwd: sb, group: true, env: holdResolver(sb, 'store.get', go, held) });
+    expect(await waitFor(() => existsSync(held), CEILING_MS)).toBe(true);
+    reader.signal('SIGTERM');
+    const r = await reader.result;
+    // 143 either way; the handler's own exit is the difference, since a death by the signal reads 'SIGTERM'
+    expect(r.code).toBe(143);
+    expect(r.signal).toBeNull();
+    // the resolver child still waits on its file, so the group is stopped too and nobody is left behind
+    try {
+      process.kill(-reader.child.pid!, 'SIGKILL');
+    } catch {
+      // the child already ended
+    }
+    // a read takes no turn, so there is no lock to remove, and nothing was written
+    expect(existsSync(lock)).toBe(false);
     expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('STATUS: TODO');
   });
 
@@ -310,17 +357,20 @@ function wrapResolver(sb: string, call: string, mode: WrapMode): Record<string, 
 
 // a resolver that waits for a file before the named call, so a test can read the unit lock's
 // pid while the verb holds it, then lets the call through
-function holdResolver(sb: string, call: string, go: string): Record<string, string> {
+function holdResolver(sb: string, call: string, go: string, held?: string): Record<string, string> {
   const path = join(sb, 'hold-resolver');
-  writeFileSync(path, [
-    '#!/bin/sh',
-    'if [ "$1" = "$WRAP_CALL" ]; then',
-    '  while [ ! -e "$WRAP_GO" ]; do sleep 0.01; done',
-    'fi',
-    'exec "$REAL_RESOLVER" "$@"',
-    '',
-  ].join('\n'), { mode: 0o755 });
-  return { CTX_STORE_RESOLVER: path, REAL_RESOLVER: join(sb, '.contexture/storage/scripts/driver-resolver'), WRAP_CALL: call, WRAP_GO: go };
+  const lines = ['#!/bin/sh', 'if [ "$1" = "$WRAP_CALL" ]; then'];
+  // a case that must know the call is standing inside the held read names a marker to see
+  if (held !== undefined) lines.push('  : > "$WRAP_HELD"');
+  lines.push('  while [ ! -e "$WRAP_GO" ]; do sleep 0.01; done', 'fi', 'exec "$REAL_RESOLVER" "$@"', '');
+  writeFileSync(path, lines.join('\n'), { mode: 0o755 });
+  return {
+    CTX_STORE_RESOLVER: path,
+    REAL_RESOLVER: join(sb, '.contexture/storage/scripts/driver-resolver'),
+    WRAP_CALL: call,
+    WRAP_GO: go,
+    ...(held === undefined ? {} : { WRAP_HELD: held }),
+  };
 }
 
 // a resolver whose batch gains one more action after the record composed it, a key the storage

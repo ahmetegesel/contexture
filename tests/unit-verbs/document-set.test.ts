@@ -50,7 +50,7 @@ describe('the unit declaration\'s document set', () => {
       await must(unit(sb, 'finding', 'add', 'ds-a', 'DS_FINDING', '--summary=a document set finding', '--ref=unit#ds-a/task/t1'));
       await must(createLane(sb, 'ds-a', 'l1'));
       await must(lane(sb, 'record', 'ds-a', 'l1', '--what=a document set lane event'));
-      await must(lane(sb, 'report', 'ds-a', 'l1', '--body=@report l1\nVERDICT :: done\n'));
+      await must(lane(sb, 'report', 'ds-a', 'l1', '--body=@report l1\nVERDICT :: done\nFINDINGS :: the document set findings\n'));
       await seedUnit(sb, 'ds-b', 'the plain unit');
       const stray = join(sb, RECORD_ROOT, 'ds-a/lanes/l1/scratch.md');
       mkdirSync(dirname(stray), { recursive: true });

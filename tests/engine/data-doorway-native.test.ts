@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { lockPath, moveMarker } from '../support/drawer';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { addModule, installPkg, newPkg, uninstall, writeManifest } from '../support/packages';
+import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
@@ -31,6 +32,9 @@ function data(sb: string, args: readonly string[], { input = '', env = {}, timeo
 }
 
 const sha = (v: string | Buffer): string => createHash('sha256').update(v).digest('hex');
+// the fault case writes a POSIX sh resolver beside the driver path, so Windows skips it and the
+// cross-platform cases above keep vitest's declarations
+const posixIt = caseSkip(CASE_SKIP_REASONS.modes).it;
 describe.concurrent('ctx _data: the private doorway', () => {
   it('answers before discovery, outside help and the laws, and refuses a caller ctx did not start', async () => {
     const sb = stage('posix', 'data-surface');
@@ -82,6 +86,30 @@ describe.concurrent('ctx _data: the private doorway', () => {
     expect(both.stderr).toContain('get: choose --fingerprint or --raw, not both');
   });
 
+  posixIt('keeps the fingerprint lines read before a failing key, then the storage\'s failure and its code', async () => {
+    const sb = stage('posix', 'data-fingerprint-fault');
+    notes(sb);
+    expect((await data(sb, ['put', 'r1'], { input: 'one\n' })).code).toBe(0);
+    expect((await data(sb, ['put', 'r2'], { input: 'two\n' })).code).toBe(0);
+    const real = join(sb, '.contexture/storage/scripts/driver-resolver');
+    const wrapper = join(sb, 'fail-resolver');
+    writeFileSync(wrapper, [
+      '#!/bin/sh',
+      'if [ "$1" = store.get ] && [ "$3" = r2 ]; then',
+      '  printf \'%s\\n\' \'store.get: error: stubbed store.get failure (ERR_STORAGE_READ)\' >&2',
+      '  exit 2',
+      'fi',
+      'exec "$REAL_RESOLVER" "$@"',
+      '',
+    ].join('\n'), { mode: 0o755 });
+    const fault = await data(sb, ['get', 'r1', 'r2', '--fingerprint'], { env: { CTX_STORE_RESOLVER: wrapper, REAL_RESOLVER: real } });
+    expect([fault.code, fault.stdout, fault.stderr]).toEqual([
+      2,
+      `{"key":"r1","fingerprint":"${sha('one\n')}","value":"one\\n"}\n`,
+      'store.get: error: stubbed store.get failure (ERR_STORAGE_READ)\n',
+    ]);
+  });
+
   it('lists, scans, and searches the drawer through the storage layer\'s one line answers, and deletes a key', async () => {
     const sb = stage('posix', 'data-reads');
     notes(sb);
@@ -104,18 +132,18 @@ describe.concurrent('ctx _data: the private doorway', () => {
     const sb = stage('posix', 'data-gates');
     notes(sb);
     const help = await data(sb, ['put', 'h1'], { input: 'x\n', env: { CTX_HELP: '1' } });
-    expect([help.code, help.stderr]).toEqual([1, 'driver-resolver: ERROR: store.put refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)\n']);
+    expect([help.code, help.stderr]).toEqual([1, 'driver-resolver: ERROR: store.batch refused in help mode: help writes nothing (ERR_INVALID_ARGUMENT)\n']);
     const marker = lockPath(sb, moveMarker());
     put(join(marker, 'pid'), `${process.pid}\n`);
     put(join(marker, 'target'), 'posix\n');
     put(join(marker, 'source'), 'fixture\n');
     const frozen = await data(sb, ['put', 'f1'], { input: 'x\n' });
-    expect([frozen.code, frozen.stderr]).toEqual([2, 'store.put: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n']);
+    expect([frozen.code, frozen.stderr]).toEqual([2, 'store.batch: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n']);
     expect((await data(sb, ['list'])).code).toBe(0);
     expect(readdirSync(marker)).toEqual(expect.arrayContaining(['pid', 'target', 'source']));
     rmSync(marker, { recursive: true, force: true });
-    expect((await data(sb, ['put', 'bad key'], { input: 'x\n' })).stderr).toBe("store.put: error: malformed key 'bad key' (ERR_INVALID_ARGUMENT)\n");
-    expect((await data(sb, ['put', 'a/b'], { input: 'x\n' })).stderr).toBe("store.put: error: key 'a/b' does not match the namespace pattern '<id>' (ERR_INVALID_ARGUMENT)\n");
+    expect((await data(sb, ['put', 'bad key'], { input: 'x\n' })).stderr).toBe("store.batch: error: action 1 (put 'bad key'): malformed key 'bad key' (ERR_INVALID_ARGUMENT)\n");
+    expect((await data(sb, ['put', 'a/b'], { input: 'x\n' })).stderr).toBe("store.batch: error: action 1 (put 'a/b'): key 'a/b' does not match the namespace pattern '<id>' (ERR_INVALID_ARGUMENT)\n");
   });
 });
 describe.concurrent('ctx _data: the conditions', () => {
@@ -208,11 +236,19 @@ describe.concurrent('ctx _data: the typed records', () => {
     const missing = await data(sb, ['record-set', 'absent', '--status=DONE']);
     expect([missing.code, missing.stderr]).toEqual([1, "store.get: error: key 'absent' not found in namespace 'notes' (ERR_ENTITY_NOT_FOUND)\n"]);
     const badRef = await data(sb, ['record-set', 'r1', '--add-ref=nope']);
-    expect([badRef.code, badRef.stderr]).toEqual([1, 'ctx _data: error: record-set: malformed ref \'nope\': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes\n']);
+    expect([badRef.code, badRef.stderr]).toEqual([1, 'record.set: error: malformed ref \'nope\': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)\n']);
     const undeclared = await data(sb, ['record-set', 'r1', '--nope=1']);
-    expect([undeclared.code, undeclared.stderr]).toEqual([1, "ctx _data: error: field 'nope' is not declared (ERR_SCHEMA_VIOLATION)\n"]);
+    expect([undeclared.code, undeclared.stderr]).toEqual([1, "record.set: error: field 'nope' is not declared (ERR_SCHEMA_VIOLATION)\n"]);
     const required = await data(sb, ['record-check', 'r2']);
-    expect([required.code, required.stderr]).toEqual([1, "ctx _data: error: field 'what' is required and absent (ERR_SCHEMA_VIOLATION)\n"]);
+    expect([required.code, required.stderr]).toEqual([1, "record.check: error: field 'what' is required and absent (ERR_SCHEMA_VIOLATION)\n"]);
+  });
+  it('refuses an added ref with a Unicode blank, as the store verbs do', async () => {
+    const sb = stage('posix', 'data-records-refs');
+    notes(sb);
+    const made = await data(sb, ['put', 'r1'], { input: 'what ::\n  the body\nstatus: "OPEN"\nref: "a\\nb"\n' });
+    expect(made.code).toBe(0);
+    const blank = await data(sb, ['record-put', 'r1', '--stdin=what', '--add-ref=unit#a/task/b\u00a0c'], { input: 'the body\n' });
+    expect([blank.code, blank.stderr]).toEqual([1, 'record.put: error: malformed ref \'unit#a/task/b\u00a0c\': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)\n']);
   });
 });
 describe.concurrent('ctx _data: the coverage the drawer inherits', () => {

@@ -1,45 +1,14 @@
-//! The conditions a write carries: the fingerprint the value was read at, or the word `absent`
-//! for a create only write. The driver checks the condition and writes in one call under the
-//! namespace lock its own put and delete take: the built in posix layout in process, an external
-//! driver through contract 4's optional `store.cond` capability. A driver that serves no
+//! The conditions a batch's wire carries: the fingerprint the value was read at, or the word
+//! `absent` for a create only write. The driver checks the condition and writes in one call under
+//! the namespace lock its own put and delete take: the built in posix layout in process, an
+//! external driver through contract 4's optional `store.cond` capability. A driver that serves no
 //! condition answers its unknown function line rc 2, never a silent overwrite, and the core holds
-//! no lock of its own around the read and the write.
+//! no lock of its own around the read and the write. The record operations' one conditional call
+//! is the core's plan landed by the loop; the shape check here answers a batch's wire.
 
 use ctx_storage::text::unescape;
 
-use super::{Call, Fail};
-
-/// The driver's refusal of a missing key, whose condition reads `absent`.
-pub fn absent(f: &Fail) -> bool {
-    f.rc == 1 && ctx_storage::sys::find(&f.stderr, b"(ERR_ENTITY_NOT_FOUND)").is_some()
-}
-
-/// The condition and the write made as one driver call under the namespace lock.
-///
-/// # Errors
-///
-/// The driver's refusal line and exit code: a stale fingerprint, an absent key, a stored key the
-/// driver cannot read, or a driver that serves no condition.
-pub fn write(
-    c: &Call,
-    op: &[u8],
-    key: &[u8],
-    expect: &[u8],
-    value: &[u8],
-) -> Result<Vec<u8>, Fail> {
-    c.store(b"store.cond", &[op, key, expect], value)
-}
-
-/// The same condition with this program's own stdin as the value, so a put flows through the
-/// doorway without being held. The stdin form of [`write`].
-///
-/// # Errors
-///
-/// The driver's refusal line and exit code: a stale fingerprint, an absent key, a stored key the
-/// driver cannot read, or a driver that serves no condition.
-pub fn write_stdin(c: &Call, op: &[u8], key: &[u8], expect: &[u8]) -> Result<Vec<u8>, Fail> {
-    c.store_stdin(b"store.cond", &[op, key, expect])
-}
+use super::Fail;
 
 /// The condition lines' shape refusal, worded as the built in driver's batch line.
 fn batch_fail(n: usize, op: &[u8], key: &[u8], text: &[u8]) -> Fail {

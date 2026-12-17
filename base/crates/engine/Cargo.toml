@@ -12,6 +12,8 @@ name = "ctx_engine"
 path = "src/lib.rs"
 
 [dependencies]
+ctx-core = { path = "../ctx-core" }
+ctx-loop = { path = "../ctx-loop" }
 ctx-storage = { path = "../storage" }
 ctx-record = { path = "../record" }
 

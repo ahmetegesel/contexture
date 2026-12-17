@@ -5,7 +5,7 @@ import { fresh, seed } from '../support/snapshot';
 import { createLane, LANE_BRIEF, must, plantArtifact, run, seedUnit, unit } from '../support/unit';
 
 const D = '2026-11-14';
-const REPORT = ['@report g-lane', 'VERDICT :: done', '', 'COMMITS ::', '  one commit', '', 'OPEN ::', '  none', ''].join('\n');
+const REPORT = ['@report g-lane', 'VERDICT :: done', '', 'COMMITS ::', '  one commit', '', 'OPEN ::', '  none', '', 'FINDINGS ::', '  F1 the get finding', ''].join('\n');
 const missing = (path: string): string => `get: error: '${path}' not found (ERR_ENTITY_NOT_FOUND)\n`;
 const malformed = (path: string): string =>
   `get: error: malformed path '${path}': <unit>/task/<slug>, <unit>/entry/<slug>, <unit>/finding/<NAME>, <unit>/lane/<lane>/<recipe|report>[/<SECTION>], or <unit>/lane/<lane>/journal[/<slug>] (ERR_INVALID_ARGUMENT)\n`;
@@ -138,7 +138,7 @@ describe.concurrent('ctx unit get', () => {
 const K = '2026-09-27';
 const K_REPORT = [
   '@report k-lane',
-  'VERDICT: done',
+  'VERDICT :: done',
   'VERDICT2 :: inline text',
   '  its continuation',
   'FINDINGS ::',
@@ -191,8 +191,8 @@ describe.concurrent('ctx unit get: the section and lane journal cases', () => {
   });
 
   it.for([
-    ['an @BOTH head, then a BOTH :: head', '@report b-lane\n@BOTH\n  the at body\nBOTH ::\n  the keyed body\n\nNEXT ::\n  after\n', 'BOTH ::\n  the keyed body\n\n'],
-    ['a BOTH :: head, then an @BOTH head', '@report b-lane\nBOTH ::\n  the keyed body\n@BOTH\n  the at body\n\nNEXT ::\n  still the at span\n@end\n', '@BOTH\n  the at body\n\nNEXT ::\n  still the at span\n'],
+    ['an @BOTH head, then a BOTH :: head', '@report b-lane\n@BOTH\n  the at body\nBOTH ::\n  the keyed body\n\nNEXT ::\n  after\n@end\nVERDICT :: done\nFINDINGS :: the both-head case\n', 'BOTH ::\n  the keyed body\n\n'],
+    ['a BOTH :: head, then an @BOTH head', '@report b-lane\nBOTH ::\n  the keyed body\n@BOTH\n  the at body\n\nNEXT ::\n  still the at span\n@end\nVERDICT :: done\nFINDINGS :: the both-head case\n', '@BOTH\n  the at body\n\nNEXT ::\n  still the at span\n'],
   ] as const)('[the-record-r-l81i1] a report naming one section in both head forms, %s, answers the span of the last head in its own form', async ([, report, span]) => {
     const sb = fresh(sb0);
     await must(createLane(sb, 'x-unit', 'b-lane'));
@@ -233,7 +233,8 @@ describe.concurrent('ctx unit get: the section and lane journal cases', () => {
     'x-unit/lane/r-lane/recipe',
     'x-unit/lane/e-lane/report/FINDINGS',
     'x-unit/lane/k-lane/report/NOPE',
-    'x-unit/lane/k-lane/report/VERDICT',
+    'x-unit/lane/k-lane/report/ABSENT',
+    'x-unit/lane/r-lane/report/VERDICT',
     'x-unit/lane/k-lane/report/INNER',
   ])('[the-record-r-l81i1] %s refuses rc 1, empty stdout, with the one not found line, in the text and --json views alike', async (path) => {
     const sb = fresh(sb0);

@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { data } from '../support/data';
-import { ok } from '../support/record';
+import { artifactPath, ok } from '../support/record';
 import { fresh, seedSteps } from '../support/snapshot';
 import { answer, payload } from '../support/wire';
 
@@ -75,6 +76,69 @@ describe.concurrent('the unit module\'s own data cases', () => {
     const sb = await at();
     const refs = ['unit#u1/task/t1', 'unit#u1/task/missing', 'unit#u1/lane/l1/report/claim', 'file#docs/the-engine.md#the-unit-module', 'store#ideas/x', 'docs#workspace/the-record/header'];
     expect((await ok(sb, 'task.add', ['u1', 't-ok'], task('full address refs', ...refs))).task.refs).toEqual(refs);
+  });
+
+  it('UD-11 [the-record-r18]: a malformed payload refs list refuses at today\'s point, after the unit and field checks, under the function label', async () => {
+    const sb = await at();
+    // the unit's own existence refuses first, even with a malformed list count in the payload
+    const absent = await data(sb, 'task.add', ['nope', 't1'], 'objective=x\nrefs.count=x\n');
+    expect([absent.code, absent.stdout, absent.stderr]).toEqual([1, '', "task.add: error: unit 'nope' not found (ERR_ENTITY_NOT_FOUND)\n"]);
+    // then the field checks, as today
+    const noObjective = await data(sb, 'task.add', ['u1', 't-new'], 'refs.count=x\n');
+    expect([noObjective.code, noObjective.stderr]).toEqual([1, "task.add: error: missing payload key objective (ERR_INVALID_ARGUMENT)\n"]);
+    // the list itself is read at its today's point, after both
+    const count = await data(sb, 'task.add', ['u1', 't-new'], 'objective=x\nrefs.count=x\n');
+    expect([count.code, count.stdout, count.stderr]).toEqual([1, '', 'task.add: error: malformed list count refs.count (ERR_INVALID_ARGUMENT)\n']);
+    const gap = await data(sb, 'task.add', ['u1', 't-new'], 'objective=x\nrefs.count=2\nrefs.1=unit#u1/task/t1\n');
+    expect(gap.stderr).toBe('task.add: error: the list refs lacks element 2 (ERR_INVALID_ARGUMENT)\n');
+    // update reads its list after the task is found, as today
+    const missing = await data(sb, 'task.update', ['u1', 'absent'], 'refs.count=x\n');
+    expect(missing.stderr).toBe("task.update: error: task 'absent' not found in unit 'u1' (ERR_ENTITY_NOT_FOUND)\n");
+    const update = await data(sb, 'task.update', ['u1', 't1'], 'refs.count=x\n');
+    expect(update.stderr).toBe('task.update: error: malformed list count refs.count (ERR_INVALID_ARGUMENT)\n');
+    // nothing landed and the unit is whole
+    expect(await slugs(sb)).toEqual(['t1']);
+  });
+
+  it('UD-11b [the-record-r18]: entry.record reads a door refs list after the unit checks and keeps the one-line checks of its slug and refs elements', async () => {
+    const sb = await at();
+    // the unit's own existence refuses first, even with a malformed list count in the payload
+    const absent = await data(sb, 'entry.record', ['nope'], 'what=x\nrefs.count=x\n');
+    expect([absent.code, absent.stdout, absent.stderr]).toEqual([1, '', "entry.record: error: unit 'nope' not found (ERR_ENTITY_NOT_FOUND)\n"]);
+    // then the list is read at its point, after the unit and field checks
+    const count = await data(sb, 'entry.record', ['u1'], 'what=x\nrefs.count=x\n');
+    expect([count.code, count.stdout, count.stderr]).toEqual([1, '', 'entry.record: error: malformed list count refs.count (ERR_INVALID_ARGUMENT)\n']);
+    // a door's slug and refs elements take one line before their shape rules, so one refusal stays one line
+    const slug = await data(sb, 'entry.record', ['u1'], 'what=x\nslug=a\\nb\n');
+    expect([slug.code, slug.stdout, slug.stderr]).toEqual([1, '', 'entry.record: error: slug takes one line (ERR_INVALID_ARGUMENT)\n']);
+    const element = await data(sb, 'entry.record', ['u1'], 'what=x\nrefs.count=1\nrefs.1=a\\nb\n');
+    expect([element.code, element.stdout, element.stderr]).toEqual([1, '', 'entry.record: error: refs element takes one line (ERR_INVALID_ARGUMENT)\n']);
+    // the closers count keeps its own shorter line
+    const closers = await data(sb, 'entry.record', ['u1'], 'what=x\nclosers.count=x\n');
+    expect([closers.code, closers.stdout, closers.stderr]).toEqual([1, '', 'entry.record: error: malformed closers.count (ERR_INVALID_ARGUMENT)\n']);
+  });
+
+  it('UD-12 [the-record-r11]: session.create keeps its door checks, takes the repos list at its point, and stores the attention the door hands as today', async () => {
+    const sb = await at();
+    // today's dispatch: no argument after the unit, and the unit is needed
+    const extra = await data(sb, 'session.create', ['u-new', 'extra'], 'objective=x\nattention=t\n');
+    expect([extra.code, extra.stdout, extra.stderr]).toEqual([1, '', "session.create: error: unexpected argument 'extra' (ERR_INVALID_ARGUMENT)\n"]);
+    const noUnit = await data(sb, 'session.create', [], 'objective=x\nattention=t\n');
+    expect([noUnit.code, noUnit.stderr]).toEqual([1, 'session.create: error: missing the unit (ERR_INVALID_ARGUMENT)\n']);
+    // the objective and the attention are needed before the repos list is read, as today
+    const noObjective = await data(sb, 'session.create', ['u-new'], 'attention=t\nrepos.count=x\n');
+    expect([noObjective.code, noObjective.stderr]).toEqual([1, 'session.create: error: missing payload key objective (ERR_INVALID_ARGUMENT)\n']);
+    const noAttention = await data(sb, 'session.create', ['u-new'], 'objective=x\nrepos.count=x\n');
+    expect([noAttention.code, noAttention.stderr]).toEqual([1, 'session.create: error: missing payload key attention (ERR_INVALID_ARGUMENT)\n']);
+    const count = await data(sb, 'session.create', ['u-new'], 'objective=x\nattention=t\nrepos.count=x\n');
+    expect([count.code, count.stderr]).toEqual([1, 'session.create: error: malformed list count repos.count (ERR_INVALID_ARGUMENT)\n']);
+    // the valid call lands the state with its repos and the attention the door handed
+    const created = await ok(sb, 'session.create', ['u-new'], payload().kv('objective', 'a door unit').kv('attention', 'the door fixture').kl('repos', 'contexture', 'hermes'));
+    expect([created.unit, created.state.status, created.state.current_anchor, created.state.repos]).toEqual(['u-new', 'ACTIVE', 'A1', ['contexture', 'hermes']]);
+    expect(readFileSync(artifactPath(sb, 'u-new', 'journal'), 'utf8')).toContain('attention: the door fixture)');
+    // the leftover refuses any key, as today
+    const again = await data(sb, 'session.create', ['u-new'], 'objective=again\nattention=t\n');
+    expect([again.code, again.stderr]).toEqual([1, "session.create: error: unit 'u-new' already exists (ERR_ENTITY_EXISTS)\n"]);
   });
 
   it('UD-10 [the-record-r1]: session.refs sets the read-only unit, session.load reads it, and the per-unit read stays inside its unit', async () => {

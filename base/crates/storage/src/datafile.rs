@@ -461,7 +461,9 @@ pub fn parse(
 }
 
 /// The field lines checked by the field declaration check; a refusal names the data file
-/// line, its message reworded as the shell reader rewords the validator's.
+/// line, its message reworded as the shell reader rewords the validator's. The core holds the
+/// rules and the kind; this program holds the reworded line its reader prints, and a test in the
+/// record crate pins it to the one renderer's sentence for every kind.
 ///
 /// # Errors
 ///
@@ -476,16 +478,100 @@ pub fn check_field_lines(d: &Declaration) -> Result<(), Vec<u8>> {
         return Ok(());
     };
     let num = d.field_lines[r.line - 1].1.to_string();
-    let mut m = r.message;
-    if let Some(rest) = m.strip_prefix(b"declaration line ".as_slice()) {
-        let digits = rest.iter().take_while(|c| c.is_ascii_digit()).count();
-        let rest = &rest[digits..];
-        m = match rest.strip_prefix(b": ".as_slice()) {
-            Some(r) => r.to_vec(),
-            None => q(&[b"the field line", rest]),
-        };
+    Err(q(&[b"line ", num.as_bytes(), b": ", &field_body(&r.kind)]))
+}
+
+/// The declaration grammar's words for one failure, before the data file line is put around it.
+/// The store verbs' renderer holds the same sentence; `refusal`'s store-grammar test reads this
+/// function against it kind by kind, so the program's reworded line cannot drift from the one
+/// renderer.
+pub fn field_body(kind: &ctx_core::store_text::StoreTextKind) -> Vec<u8> {
+    use ctx_core::store_text::StoreTextKind as K;
+    const GRAMMAR: &[u8] =
+        b"a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]";
+    match kind {
+        K::DeclarationCarriageReturn => b"the field line holds a carriage return".to_vec(),
+        K::DeclarationNotUtf8 => b"the field line is not valid UTF-8".to_vec(),
+        K::DeclarationEmpty => b"the field line is empty".to_vec(),
+        K::DeclarationGrammar => GRAMMAR.to_vec(),
+        K::FieldNameShape { field } => field_body_of(
+            field,
+            b"a field name is lowercase letters, digits, underscore, and dash, starting with a letter",
+        ),
+        K::FieldReserved { field } => field_body_of(
+            field,
+            &q(&[b"the name is reserved (", &reserved_words(), b")"]),
+        ),
+        K::FieldTwice { field } => field_body_of(field, b"declared twice"),
+        K::FieldTrailingBlank { field } => field_body_of(field, b"the line ends with a blank"),
+        K::FieldDoubledBlank { field } => field_body_of(field, b"the line holds a doubled blank"),
+        K::FieldGrammar { field } => field_body_of(field, GRAMMAR),
+        K::FieldPresence { field, word } => field_body_of(
+            field,
+            &q(&[
+                b"the presence clause is required or optional, not '",
+                word,
+                b"'",
+            ]),
+        ),
+        K::FieldShape { field, word } => field_body_of(
+            field,
+            &q(&[b"the shape clause is line or block, not '", word, b"'"]),
+        ),
+        K::FieldOneOfEmpty { field } => field_body_of(field, b"the one-of clause names no value"),
+        K::FieldOneOfValueEmpty { field, set } => field_body_of(
+            field,
+            &q(&[b"the one-of set '", set, b"' holds an empty value"]),
+        ),
+        K::FieldClauseAfterOneOf { field, word } => field_body_of(
+            field,
+            &q(&[
+                b"a clause after one-of ('",
+                word,
+                b"'): only a default may follow the one-of set",
+            ]),
+        ),
+        K::FieldDefaultEmpty { field } => {
+            field_body_of(field, b"the default clause takes a value")
+        }
+        K::FieldUnknownClause { field, rest } => field_body_of(
+            field,
+            &q(&[b"unknown clause '", rest, b"' (", GRAMMAR, b")"]),
+        ),
+        K::FieldBlockList { field } => field_body_of(
+            field,
+            b"a block field cannot be a list (no write form adds a block item)",
+        ),
+        K::FieldBlockOneOf { field } => field_body_of(field, b"a block field takes no one-of set"),
+        K::FieldBlockDefault { field } => field_body_of(field, b"a block field takes no default"),
+        K::FieldListDefault { field } => field_body_of(field, b"a list field takes no default"),
+        K::FieldRequiredDefault { field } => field_body_of(
+            field,
+            b"a required field takes no default (a default fills an absent optional field)",
+        ),
+        K::FieldTodayOneOf { field } => {
+            field_body_of(field, b"a today default cannot satisfy a one-of set")
+        }
+        K::FieldDefaultNotInSet {
+            field,
+            default,
+            set,
+        } => field_body_of(field, &q(&[b"the default '", default, b"' is not one of ", set])),
+        _ => Vec::new(),
     }
-    Err(q(&[b"line ", num.as_bytes(), b": ", &m]))
+}
+
+fn field_body_of(field: &[u8], message: &[u8]) -> Vec<u8> {
+    q(&[b"field '", field, b"': ", message])
+}
+
+fn reserved_words() -> Vec<u8> {
+    let mut s = fields::RESERVED.join(", ").into_bytes();
+    for p in fields::RESERVED_PREFIXES {
+        s.extend_from_slice(b", any name starting with ");
+        s.extend_from_slice(p.as_bytes());
+    }
+    s
 }
 
 /// The answer: the ten lines (namespace, root, suffix, key pattern, the data file, the
@@ -815,7 +901,7 @@ mod tests {
         let d = ok("key: <a>\nfield: :x\n");
         assert_eq!(
             String::from_utf8(check_field_lines(&d).unwrap_err()).unwrap(),
-            format!("line 2: {}", fields::GRAMMAR)
+            "line 2: a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]"
         );
         let d = parse(
             b"key: <a>\nfield: a: required\rline\n",

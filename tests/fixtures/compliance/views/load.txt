@@ -77,4 +77,3 @@ ref verb-ref	# --- ref knowledge ---
 ref verb-ref	(empty knowledge)
 ref verb-ref	# --- ref live journal ---
 ref verb-ref	board verb-ref: 0 live entries, 0 open tasks
-repos	alpha, beta

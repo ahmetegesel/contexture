@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { ROOT } from './root';
 
 const WINDOWS = process.platform === 'win32';
@@ -16,7 +16,23 @@ export const placedName = (rel: string, exe: boolean = WINDOWS): string =>
 // the native ctx: one multi call binary built from base/Cargo.toml into target/ at the
 // repository root. The dev source tree places it as the engine entry; a staged drawer is the
 // machine shape, its seven storage and data paths only, and the tests run this binary.
-export const NATIVE_BINARY = join(ROOT, 'target', 'release', CTX_FILE);
+// DEFAULT_BINARY is the built product; the suite runs NATIVE_BINARY, which is DEFAULT_BINARY
+// unless the support code's own value names another build. A comparison of two builds runs one
+// suite against two products: the value (a path, absolute or from the repository root) makes the
+// suite run, place, and log the named binary, and with the value unset nothing changes.
+export const DEFAULT_BINARY = join(ROOT, 'target', 'release', CTX_FILE);
+export const TEST_BINARY_VAR = 'CTX_TEST_BINARY';
+const namedBinary = process.env[TEST_BINARY_VAR] ?? '';
+export const NATIVE_BINARY = namedBinary === '' ? DEFAULT_BINARY : resolve(ROOT, namedBinary);
+// the product's commit: the launch log's header names the commit the binary was built at, and a
+// comparison of two products built at two commits must name each. The support code's own second
+// value names it, a companion to the binary's; unset, the header reads the suite's HEAD, which is
+// the commit the default build stands at, so a run without the value changes nothing. The value
+// never reaches a child (cleanEnv's allow list is PATH, HOME, USER, TZ), and exec.ts refuses a
+// value that is not a commit
+export const PRODUCT_COMMIT_VAR = 'CTX_TEST_PRODUCT_COMMIT';
+const namedCommit = (process.env[PRODUCT_COMMIT_VAR] ?? '').trim();
+export const PRODUCT_COMMIT = namedCommit === '' ? null : namedCommit;
 export const NATIVE_REL = 'base/.contexture/ctx';
 // the drawer's runtime anchor, the one absolute link a machine drawer carries; a dev tree or a
 // staged payload holds no anchor (its seven entries are copies there), and a tracked anchor is

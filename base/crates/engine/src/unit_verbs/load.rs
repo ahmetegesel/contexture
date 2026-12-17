@@ -1,28 +1,28 @@
-//! ctx unit load: the load map plus one page, its sections the state, the backlog, the knowledge,
-//! the live journal, the declared reference units, and the write scope trailer.
-
-use std::collections::HashMap;
-use std::process::{Command, Stdio};
-
-use ctx_record::views::{Flat, Inputs};
-use ctx_storage::sys::path_of;
+//! ctx unit load: the core's selection and page plan, and this app's words, pages, hook points,
+//! warnings, and exit codes. The core decides which task loads as one line, which block compacts,
+//! which finding is left out, which receipt is short, and the counts the footers need; the views
+//! make today's text from that answer, and this file prints it.
 
 use std::io::Write;
+use std::process::{Command, Stdio};
+
+use crate::views::{Flat, Inputs};
+use ctx_core::contract::{Answer, Notice, Refusal, RefusalKind};
+use ctx_core::job::{Caller, Job, Load, LoadRefs};
+use ctx_core::load::{paginate, PagePlan};
+use ctx_record::refusal::{self, Form};
+use ctx_storage::sys::path_of;
 
 use super::wire::{self, line, out};
 
-const LINE_TARGET: usize = 500;
-const BYTE_BUDGET: usize = 40960;
-const RECEIPT_COUNT: usize = 3;
-
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     let Some(first) = args.first() else {
         return usage();
     };
     if first == b"refs" {
-        refs_form(root, &args[1..])
+        refs_form(inputs, &args[1..])
     } else {
-        main_form(root, args)
+        main_form(inputs, args)
     }
 }
 
@@ -57,7 +57,7 @@ fn number(v: &[u8]) -> usize {
     String::from_utf8_lossy(v).parse().unwrap_or(0)
 }
 
-fn refs_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
+fn refs_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     let mut items = args.to_vec();
     let mut page = 1;
     if let Some(last) = items.last() {
@@ -78,30 +78,28 @@ fn refs_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
             return usage();
         }
     }
-    let a = wire::call(
-        root,
-        b"session.refload",
-        &items[0],
-        &items[1..],
-        HashMap::new(),
-    );
-    if a.rc == 1 {
-        for r in &items {
-            if wire::err_has(&a, &wire::cat(&[b"unit '", r, b"' not found"])) {
-                line(&wire::cat(&[b"ERROR: no such unit: ", r]));
-                return 1;
-            }
+    let job = Job::LoadRefs(LoadRefs {
+        caller: Caller::default(),
+        units: items.clone(),
+    });
+    let (answer, notice) = match wire::job(inputs, &job) {
+        wire::Ran::Answered { answer, notice } => (answer, notice),
+        wire::Ran::Refused(r) => return refused(&r, true),
+        wire::Ran::Failed { rc, err } => {
+            let _ = std::io::stderr().write_all(&err);
+            return rc;
         }
-    }
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
+    };
+    let (wire_bytes, selection) = match answer.as_ref() {
+        Answer::RefLoaded { wire, selection } => (wire, selection),
+        _ => return breach(),
+    };
     let inp = Inputs {
         view: b"refload".to_vec(),
-        receipts: Some(RECEIPT_COUNT),
+        selection: Some(selection.clone()),
         ..Inputs::default()
     };
-    let r = match wire::view(&a.out, &inp) {
+    let r = match wire::view(wire_bytes, &inp) {
         Ok(r) => r,
         Err(rc) => return rc,
     };
@@ -112,15 +110,16 @@ fn refs_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
         }
         refstr.extend_from_slice(r);
     }
-    let rc = pages(root, &r.out, b"refs", b"", page, &refstr);
+    let plan = paginate(&r.out);
+    let rc = pages_refs(&plan, &refstr, page);
     let _ = std::io::stderr().write_all(&r.err);
     if rc == 0 {
-        let _ = std::io::stderr().write_all(&a.err);
+        notice_line(notice);
     }
     rc
 }
 
-fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
+fn main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     if let Some(flag) = args.iter().find(|a| a.starts_with(b"--")) {
         return wire::unknown(b"unit load", flag);
     }
@@ -146,29 +145,40 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
             return usage();
         }
     }
-    let a = wire::call(root, b"session.load", &slug, &[], HashMap::new());
-    if a.rc == 1 && wire::err_has(&a, &wire::cat(&[b"unit '", &slug, b"' not found"])) {
-        line(&wire::cat(&[b"ERROR: missing state: unit ", &slug]));
-        return 1;
-    }
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
+    let job = Job::Load(Load {
+        caller: Caller::default(),
+        unit: slug.clone(),
+    });
+    let (answer, notice) = match wire::job(inputs, &job) {
+        wire::Ran::Answered { answer, notice } => (answer, notice),
+        wire::Ran::Refused(r) => return refused(&r, false),
+        wire::Ran::Failed { rc, err } => {
+            let _ = std::io::stderr().write_all(&err);
+            return rc;
+        }
+    };
+    let (wire_bytes, selection) = match answer.as_ref() {
+        Answer::Loaded {
+            wire, selection, ..
+        } => (wire, selection),
+        _ => return breach(),
+    };
     let inp = Inputs {
         view: b"load".to_vec(),
         compress: true,
-        receipts: Some(RECEIPT_COUNT),
+        selection: Some(selection.clone()),
         ..Inputs::default()
     };
-    let r = match wire::view(&a.out, &inp) {
+    let r = match wire::view(wire_bytes, &inp) {
         Ok(r) => r,
         Err(rc) => return rc,
     };
-    let old = match ctx_storage::json::flatten(&a.out) {
+    let old = match ctx_storage::json::flatten(wire_bytes) {
         Ok(flat) => old_ref_count(&flat),
         Err(_) => 0,
     };
-    let rc = pages(root, &r.out, b"main", &slug, page, b"");
+    let plan = paginate(&r.out);
+    let rc = pages_main(&plan, &slug, page, &selection.repos, &inputs.root);
     let _ = std::io::stderr().write_all(&r.err);
     if rc == 0 && old > 0 {
         line(&wire::cat(&[
@@ -180,14 +190,41 @@ fn main_form(root: &[u8], args: &[Vec<u8>]) -> i32 {
         ]));
     }
     if rc == 0 {
-        let _ = std::io::stderr().write_all(&a.err);
+        notice_line(notice);
     }
     rc
 }
 
-/// The REF and REFS values a migration would still rewrite, counted as the retired migration's check mode
-/// counts them: a value stays only when it is one address of a known owner or of another one,
-/// never an old form, a placeholder, a note, or prose.
+/// A refused run: the load's own missing-unit lines for a unit's absence, the one renderer's line
+/// and exit class for everything else.
+fn refused(r: &Refusal, refs_form: bool) -> i32 {
+    if let RefusalKind::UnitNotFound { unit } = &r.kind {
+        if refs_form {
+            line(&wire::cat(&[b"ERROR: no such unit: ", unit]));
+        } else {
+            line(&wire::cat(&[b"ERROR: missing state: unit ", unit]));
+        }
+        return 1;
+    }
+    let _ = std::io::stderr().write_all(&refusal::line(r, Form::Line));
+    refusal::exit_class(r)
+}
+
+fn breach() -> i32 {
+    line(b"unit load: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+    2
+}
+
+/// The storage's deprecated root warning after a success, as today's relay printed it.
+fn notice_line(notice: Option<Notice>) {
+    if notice == Some(Notice::DeprecatedRoot) {
+        let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+    }
+}
+
+/// The REF and REFS values a migration would still rewrite, counted as the retired migration's
+/// check mode counts them: a value stays only when it is one address of a known owner or of
+/// another one, never an old form, a placeholder, a note, or prose.
 fn old_ref_count(flat: &[u8]) -> usize {
     let f = Flat::new(flat);
     f.entries(b"")
@@ -305,186 +342,84 @@ fn kept_ref(v: &[u8]) -> bool {
             .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
 }
 
-/// The page algorithm: a page ends only before the block whose addition would pass the line
-/// target or the byte budget, whatever section that block belongs to; a page always holds its
-/// first block whole, and a block never splits across pages.
-fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refstr: &[u8]) -> i32 {
-    let mut l: Vec<Vec<u8>> = Vec::new();
-    let mut sec: Vec<Vec<u8>> = Vec::new();
-    let mut block: Vec<bool> = Vec::new();
-    let mut seclist: Vec<Vec<u8>> = Vec::new();
-    let mut secstart: HashMap<Vec<u8>, usize> = HashMap::new();
-    let mut secend: HashMap<Vec<u8>, usize> = HashMap::new();
-    let mut repos: Vec<u8> = Vec::new();
-    for raw in lines.split(|&c| c == b'\n') {
-        if raw.is_empty() {
-            continue;
-        }
-        if let Some(r) = raw.strip_prefix(b"\x01repos\t") {
-            repos = r.to_vec();
-            continue;
-        }
-        let Some(t) = raw.iter().position(|&c| c == b'\t') else {
-            continue;
+/// One page's range refusal, today's bytes.
+fn range_error(page: usize, npages: usize) -> i32 {
+    line(&wire::cat(&[
+        b"ERROR: page out of range: ",
+        page.to_string().as_bytes(),
+        b" (1-",
+        npages.to_string().as_bytes(),
+        b")",
+    ]));
+    1
+}
+
+/// The map's rows, each section's line range and the page or pages it lies on.
+fn map(out: &mut Vec<u8>, plan: &PagePlan) {
+    for s in &plan.sections {
+        let span = if s.from == s.to {
+            format!("page {}", s.from)
+        } else {
+            format!("pages {}-{}", s.from, s.to)
         };
-        let s = raw[..t].to_vec();
-        let text = raw[t + 1..].to_vec();
-        l.push(text.clone());
-        let total = l.len();
-        let first = !secstart.contains_key(&s);
-        if first {
-            seclist.push(s.clone());
-            secstart.insert(s.clone(), total);
-        }
-        secend.insert(s.clone(), total);
-        sec.push(s);
-        block.push(
-            first
-                || text.starts_with(b"@entry ")
-                || text.starts_with(b"@finding ")
-                || text.starts_with(b"@task ")
-                || text.starts_with(b"@anchor "),
+        out.extend_from_slice(
+            format!(
+                "  {}: lines {}-{} | {}\n",
+                text(&s.name),
+                s.first,
+                s.last,
+                span
+            )
+            .as_bytes(),
         );
     }
-    let total = l.len();
-    if total == 0 {
+}
+
+/// One page's header, its section and the page span.
+fn header(out: &mut Vec<u8>, plan: &PagePlan, form: &[u8], page: usize) {
+    let section = plan
+        .pages
+        .get(page.saturating_sub(1))
+        .map(|p| text(&p.section).to_string())
+        .unwrap_or_default();
+    let npages = plan.count();
+    out.extend_from_slice(
+        format!(
+            "[load {} | {} | page {}/{} | from {}]\n",
+            text(form),
+            section,
+            page,
+            npages,
+            section
+        )
+        .as_bytes(),
+    );
+}
+
+/// One page's body lines.
+fn body(out: &mut Vec<u8>, plan: &PagePlan, page: usize) {
+    let Some(p) = plan.pages.get(page.saturating_sub(1)) else {
+        return;
+    };
+    for i in p.first..=p.last {
+        if let Some(l) = plan.lines.get(i.saturating_sub(1)) {
+            out.extend_from_slice(l);
+            out.push(b'\n');
+        }
+    }
+}
+
+/// The main load's page: the banner between the pre and post points, then the map, the write
+/// scope, the legend, the page, and the end point after the last page. A blocked point prints its
+/// error line and ends the run, as today.
+fn pages_main(plan: &PagePlan, slug: &[u8], page: usize, repos: &[u8], root: &[u8]) -> i32 {
+    if plan.is_empty() {
         line(b"ERROR: nothing to load");
         return 1;
     }
-    let mut cum = vec![0usize; total + 1];
-    for j in 1..=total {
-        cum[j] = cum[j - 1] + l[j - 1].len() + 1;
-    }
-    let mut pstart: Vec<usize> = Vec::new();
-    let mut pend: Vec<usize> = Vec::new();
-    let mut psec: Vec<Vec<u8>> = Vec::new();
-    let mut start = 1;
-    while start <= total {
-        let mut end = total;
-        for j in start + 1..=total {
-            if !block[j - 1] {
-                continue;
-            }
-            let pl = j - start;
-            let pb = cum[j - 1] - cum[start - 1];
-            let mut k = j + 1;
-            while k <= total && !block[k - 1] {
-                k += 1;
-            }
-            let bl = k - j;
-            let bblk = cum[k - 1] - cum[j - 1];
-            if pl + bl > LINE_TARGET || pb + bblk > BYTE_BUDGET {
-                end = j - 1;
-                break;
-            }
-        }
-        pstart.push(start);
-        pend.push(end);
-        psec.push(sec[start - 1].clone());
-        start = end + 1;
-    }
-    let npages = pstart.len();
+    let npages = plan.count();
     if page > npages {
-        line(&wire::cat(&[
-            b"ERROR: page out of range: ",
-            page.to_string().as_bytes(),
-            b" (1-",
-            npages.to_string().as_bytes(),
-            b")",
-        ]));
-        return 1;
-    }
-    let page_of = |line: usize| -> usize {
-        (1..=npages)
-            .find(|&pi| line >= pstart[pi - 1] && line <= pend[pi - 1])
-            .unwrap_or(0)
-    };
-    let map = |out: &mut Vec<u8>| {
-        for s in &seclist {
-            let pf = page_of(secstart[s]);
-            let pl = page_of(secend[s]);
-            let span = if pf == pl {
-                format!("page {}", pf)
-            } else {
-                format!("pages {}-{}", pf, pl)
-            };
-            out.extend_from_slice(
-                format!(
-                    "  {}: lines {}-{} | {}\n",
-                    text(s),
-                    secstart[s],
-                    secend[s],
-                    span
-                )
-                .as_bytes(),
-            );
-        }
-    };
-    let header = |out: &mut Vec<u8>, form: &[u8]| {
-        let section = text(&psec[page - 1]);
-        out.extend_from_slice(
-            format!(
-                "[load {} | {} | page {}/{} | from {}]\n",
-                text(form),
-                section,
-                page,
-                npages,
-                section
-            )
-            .as_bytes(),
-        );
-    };
-    let body = |out: &mut Vec<u8>| {
-        for i in pstart[page - 1]..=pend[page - 1] {
-            out.extend_from_slice(&l[i - 1]);
-            out.push(b'\n');
-        }
-    };
-    let mut o = Vec::new();
-    if form == b"refs" {
-        if page < npages {
-            o.extend_from_slice(
-                format!(
-                    "REF LOAD INCOMPLETE (page {} of {}): keep reading the ref\n",
-                    page, npages
-                )
-                .as_bytes(),
-            );
-        } else {
-            o.extend_from_slice(
-                format!("REF LOAD COMPLETE: pages {}/{}\n", npages, npages).as_bytes(),
-            );
-        }
-        o.extend_from_slice(
-            format!(
-                "unit-load refs {}: {} lines, {} pages\n",
-                text(refstr),
-                total,
-                npages
-            )
-            .as_bytes(),
-        );
-        map(&mut o);
-        o.extend_from_slice(b"WRITE SCOPE: none; ref units READ-ONLY\n\n");
-        header(&mut o, b"refs");
-        body(&mut o);
-        if page < npages {
-            o.extend_from_slice(
-                format!(
-                    "keep reading: ctx unit load refs {} {} ({} pages remain)\n",
-                    text(refstr),
-                    page + 1,
-                    npages - page
-                )
-                .as_bytes(),
-            );
-        } else {
-            o.extend_from_slice(
-                format!("ref load complete: pages {}/{}\n", npages, npages).as_bytes(),
-            );
-        }
-        out(&o);
-        return 0;
+        return range_error(page, npages);
     }
     if !hook(root, slug, b"load-pre", page) {
         line(b"ERROR: load-pre point failed (block hook)");
@@ -516,17 +451,17 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
         format!(
             "unit-load {}: {} lines, {} pages\n",
             text(slug),
-            total,
+            plan.total(),
             npages
         )
         .as_bytes(),
     );
-    map(&mut o);
+    map(&mut o, plan);
     o.extend_from_slice(
         format!(
             "WRITE SCOPE: unit {} + repos: [{}]; ref units READ-ONLY\n",
             text(slug),
-            text(&repos)
+            text(repos)
         )
         .as_bytes(),
     );
@@ -537,8 +472,8 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
         )
         .as_bytes(),
     );
-    header(&mut o, slug);
-    body(&mut o);
+    header(&mut o, plan, slug, page);
+    body(&mut o, plan, page);
     if page < npages {
         o.extend_from_slice(
             format!(
@@ -552,12 +487,66 @@ fn pages(root: &[u8], lines: &[u8], form: &[u8], slug: &[u8], page: usize, refst
         out(&o);
         return 0;
     }
-    o.extend_from_slice(format!("load complete: pages {}/{}\n", npages, npages).as_bytes());
+    o.extend_from_slice(format!("load complete: pages {}/{}", npages, npages).as_bytes());
+    o.push(b'\n');
     out(&o);
     if !hook(root, slug, b"load-end", page) {
         line(b"ERROR: load-end point failed (block hook)");
         return 1;
     }
+    0
+}
+
+/// The refs form's page: its banners, the map, the read-only trailer, the page, and its end. No
+/// point fires for the refs form.
+fn pages_refs(plan: &PagePlan, refstr: &[u8], page: usize) -> i32 {
+    if plan.is_empty() {
+        line(b"ERROR: nothing to load");
+        return 1;
+    }
+    let npages = plan.count();
+    if page > npages {
+        return range_error(page, npages);
+    }
+    let mut o = Vec::new();
+    if page < npages {
+        o.extend_from_slice(
+            format!(
+                "REF LOAD INCOMPLETE (page {} of {}): keep reading the ref\n",
+                page, npages
+            )
+            .as_bytes(),
+        );
+    } else {
+        o.extend_from_slice(format!("REF LOAD COMPLETE: pages {}/{}\n", npages, npages).as_bytes());
+    }
+    o.extend_from_slice(
+        format!(
+            "unit-load refs {}: {} lines, {} pages\n",
+            text(refstr),
+            plan.total(),
+            npages
+        )
+        .as_bytes(),
+    );
+    map(&mut o, plan);
+    o.extend_from_slice(b"WRITE SCOPE: none; ref units READ-ONLY\n\n");
+    header(&mut o, plan, b"refs", page);
+    body(&mut o, plan, page);
+    if page < npages {
+        o.extend_from_slice(
+            format!(
+                "keep reading: ctx unit load refs {} {} ({} pages remain)\n",
+                text(refstr),
+                page + 1,
+                npages - page
+            )
+            .as_bytes(),
+        );
+    } else {
+        o.extend_from_slice(format!("ref load complete: pages {}/{}\n", npages, npages).as_bytes());
+    }
+    out(&o);
     0
 }
 

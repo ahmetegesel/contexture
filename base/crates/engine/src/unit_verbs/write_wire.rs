@@ -1,11 +1,11 @@
 //! The wire the unit module's write verbs share: the payload a record function takes with the
-//! shell's UTF-8 and one-line checks, the field an answer prints, the point hooks a write fires,
-//! and the day and second a write stamps.
+//! shell's UTF-8 and one-line checks, the field an answer prints, and the point hooks a write
+//! fires.
 
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
 
-use ctx_record::views::Flat;
+use crate::views::Flat;
 use ctx_storage::sys::path_of;
 
 use super::wire::{self, cat, line};
@@ -108,20 +108,6 @@ pub fn point(root: &[u8], name: &[u8], pairs: &[(&[u8], &[u8])]) -> bool {
     }
     let status = c.current_dir(path_of(root)).stdin(Stdio::null()).status();
     matches!(status, Ok(s) if s.success())
-}
-
-/// vb_today: the local calendar day.
-pub fn today() -> Vec<u8> {
-    ctx_storage::sys::local_time("%Y-%m-%d")
-}
-
-/// vb_epoch: the second the verb stamps, the shell's `date +%s`; its fallback is the pid.
-pub fn epoch() -> Vec<u8> {
-    let e = ctx_storage::sys::local_time("%s");
-    if e.is_empty() {
-        return std::process::id().to_string().into_bytes();
-    }
-    e
 }
 
 /// vb_want_objective: one line, neither empty nor blank; a defect refuses rc 1 naming it.

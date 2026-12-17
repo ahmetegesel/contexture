@@ -1,12 +1,19 @@
-//! ctx unit transfer: the open tasks, findings, and journal entries one unit moves to another,
-//! its plan and outside rows rendered over the record engine's answer.
+//! ctx unit transfer: the open tasks, findings, and journal entries one unit moves to another.
+//! The app parses today's arguments and makes today's refusals, the pure core decides the move
+//! and its two units' turns, the shared loop fetches, takes the turn, lands, and gives it back,
+//! and this file renders today's transfer view and warning.
 
 use std::io::Write;
 
-use ctx_record::views::Inputs;
+use crate::views::Inputs as ViewInputs;
+use ctx_core::contract::Notice;
+use ctx_core::job::{Caller, Job, SelectorList, Transfer};
+use ctx_loop::store::Store;
+use ctx_loop::{Loop, Outcome};
+use ctx_record::refusal::{self, Form};
 use ctx_storage::flags;
 
-use super::wire::{self, cat, line, unknown};
+use super::wire::{self, cat, line, out, unknown};
 use super::write_wire;
 
 const USAGE: &[u8] = b"ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]";
@@ -34,10 +41,11 @@ fn name_ok(v: &[u8]) -> bool {
             .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
-    type Artifacts = (Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>);
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
+    type Selectors = (Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>);
     let (mut src, mut tgt) = (Vec::new(), Vec::new());
-    let (mut tasks, mut findings, mut entries, mut groups): Artifacts =
+    let (mut tasks, mut findings, mut entries, mut groups): Selectors =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut dry = false;
     let mut npos = 0;
@@ -134,48 +142,64 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if let Some(rc) = write_wire::scratch(root) {
         return rc;
     }
-    let mut p = write_wire::Payload::new(b"transfer");
-    let lists: [(&[u8], &Vec<Vec<u8>>); 4] = [
-        (b"tasks", &tasks),
-        (b"findings", &findings),
-        (b"entries", &entries),
-        (b"groups", &groups),
-    ];
-    for (key, values) in lists {
-        let refs: Vec<&[u8]> = values.iter().map(|v| v.as_slice()).collect();
-        if let Err(rc) = p.list(root, key, &refs) {
-            return rc;
-        }
-    }
-    if let Err(rc) = p.kv(root, b"date", &write_wire::today()) {
-        return rc;
-    }
-    if let Err(rc) = p.kv(root, b"epoch", &write_wire::epoch()) {
-        return rc;
-    }
-    let (unit, rest): (Vec<u8>, Vec<Vec<u8>>) = if dry {
-        (b"--dry-run".to_vec(), vec![src.clone(), tgt.clone()])
-    } else {
-        (src.clone(), vec![tgt.clone()])
-    };
-    let a = wire::call(root, b"unit.transfer", &unit, &rest, p.into_map());
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    match wire::view(
-        &a.out,
-        &Inputs {
-            view: b"transfer".to_vec(),
-            ..Inputs::default()
-        },
-    ) {
-        Ok(r) => {
-            if r.rc != 0 {
-                let _ = std::io::stderr().write_all(&r.err);
-                return r.rc;
+    let job = Job::Transfer(Transfer {
+        caller: Caller::default(),
+        source: src,
+        target: tgt,
+        dry,
+        tasks: SelectorList::Handed(tasks),
+        findings: SelectorList::Handed(findings),
+        entries: SelectorList::Handed(entries),
+        groups: SelectorList::Handed(groups),
+        date: Some(inputs.date.clone()),
+        epoch: Some(inputs.epoch.clone()),
+        extra: Vec::new(),
+    });
+    crate::signals::arm();
+    let store = Store::open(&inputs.root, b"unit");
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match Loop::new(store, inputs.who, bin).run(&job) {
+        Outcome::Answered {
+            answer, landing, ..
+        } => {
+            let inp = ViewInputs {
+                view: b"transfer".to_vec(),
+                ..ViewInputs::default()
+            };
+            match wire::view(&answer.wire(), &inp) {
+                Ok(r) => {
+                    if r.rc != 0 {
+                        let _ = std::io::stderr().write_all(&r.err);
+                        return r.rc;
+                    }
+                    out(&r.out);
+                    if landing.notice == Some(Notice::DeprecatedRoot) {
+                        let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+                    }
+                    0
+                }
+                Err(rc) => rc,
             }
-            wire::ok(&a, &r.out)
         }
-        Err(rc) => rc,
+        Outcome::Refused(r) => {
+            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            refusal::exit_class(&r)
+        }
+        Outcome::LandingRefused { refusal: r, .. } => {
+            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            refusal::exit_class(&r)
+        }
+        Outcome::TurnFailed(f) => {
+            let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
+            let _ = std::io::stderr().write_all(&cat(&[job.function().name(), b": error: ", msg]));
+            f.rc
+        }
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => {
+            line(&cat(&[
+                job.function().name(),
+                b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)",
+            ]));
+            2
+        }
     }
 }

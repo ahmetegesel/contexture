@@ -11,18 +11,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctx-core"
+version = "0.94.5"
+
+[[package]]
 name = "ctx-engine"
 version = "0.94.5"
 dependencies = [
+ "ctx-core",
+ "ctx-loop",
  "ctx-record",
  "ctx-storage",
  "windows-sys",
 ]
 
 [[package]]
+name = "ctx-loop"
+version = "0.94.5"
+dependencies = [
+ "ctx-core",
+ "ctx-storage",
+]
+
+[[package]]
 name = "ctx-record"
 version = "0.94.5"
 dependencies = [
+ "ctx-core",
+ "ctx-loop",
  "ctx-storage",
 ]
 
@@ -30,6 +46,7 @@ dependencies = [
 name = "ctx-storage"
 version = "0.94.5"
 dependencies = [
+ "ctx-core",
  "windows-sys",
 ]
 

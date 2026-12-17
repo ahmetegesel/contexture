@@ -40,7 +40,7 @@ describe('the unit module reads answer in process with no script in the drawer',
     await must(unit(sb, 'bootstrap', 'rn-b', 'the unit that refs rn-u'));
     await must(unit(sb, 'record', 'rn-b', '--what=a referrer', `--slug=${D}-rn-b1`, '--thread=none', '--ref=unit#rn-u/task/rn-t1'));
     await must(createLane(sb, 'rn-u', 'rn-lane'));
-    await must(run(sb, ['lane', 'report', 'rn-u', 'rn-lane'], { input: '@report rn-lane\nVERDICT: done\n' }));
+    await must(run(sb, ['lane', 'report', 'rn-u', 'rn-lane'], { input: 'VERDICT :: done\nFINDINGS :: the reading answered in process\n' }));
     const reads: readonly (readonly string[])[] = [
       ['load', 'rn-u'],
       ['board', 'rn-u'],

@@ -4,19 +4,12 @@
 use std::io::Write;
 
 use ctx_record::store::{Fail, Store};
-use ctx_storage::fields::{self, Action, Decl};
-use ctx_storage::records::{self, Field, Record};
+use ctx_storage::fields::{self, Decl};
+use ctx_storage::records::{self, Record};
 
 pub const NS: &[u8] = b"store";
 
 pub const CONTAINERS: &[u8] = b"containers";
-
-/// The containers container's fixed declaration.
-pub const CONTAINERS_DECL: &[&[u8]] = &[
-    b"description: required line",
-    b"minting: required line one-of given|generated",
-    b"fields: optional line list",
-];
 
 pub fn out(b: &[u8]) {
     if let Err(e) = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
@@ -56,6 +49,28 @@ pub fn frame(label: &[u8], f: &Fail) -> i32 {
     f.rc
 }
 
+/// The loop's own turn line under a caller's label: its `lib.lock: error: ` or `unit: error: `
+/// prefix dropped, the code kept, as today's verbs framed their lock failure.
+pub fn turn_line(label: &[u8], f: &Fail) -> Vec<u8> {
+    let msg = f
+        .stderr
+        .strip_prefix(b"lib.lock: error: ")
+        .or_else(|| f.stderr.strip_prefix(b"unit: error: "))
+        .unwrap_or(&f.stderr);
+    cat(&[label, b": error: ", msg])
+}
+
+/// The store grammar's refusal under the verb's label: the one renderer makes the sentence, the
+/// grammar's own code chooses the exit class.
+pub fn grammar(label: &[u8], e: &ctx_core::store_text::StoreTextError) -> i32 {
+    fail(
+        label,
+        1,
+        e.code.as_bytes(),
+        &ctx_record::refusal::store_text_body(&e.kind, e.line),
+    )
+}
+
 /// The verb's scratch-write refusal the shell printed when it could not stage a value.
 pub fn scratch(label: &[u8], rc: i32, code: &[u8], message: &[u8]) -> i32 {
     fail(label, rc, code, message)
@@ -88,7 +103,6 @@ pub enum State {
 pub struct Loaded {
     pub state: State,
     pub record: Record,
-    pub minting: Vec<u8>,
     pub field_lines: Vec<Vec<u8>>,
 }
 
@@ -116,7 +130,7 @@ pub fn keys(store: &Store, prefix: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, 
     }
 }
 
-/// The declaration of `name`, its state, its minting, and its field lines.
+/// The declaration of `name`, its state, and its field lines.
 ///
 /// # Errors
 ///
@@ -127,22 +141,15 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
         return Ok(Loaded {
             state: State::Absent,
             record: Record::default(),
-            minting: Vec::new(),
             field_lines: Vec::new(),
         });
     };
     let rec = match records::parse(&raw) {
         Ok(r) => r,
         Err(e) => {
-            return Err(fail(
-                label,
-                1,
-                b"ERR_INVALID_ARGUMENT",
-                &records::malformed_message(&e),
-            ))
+            return Err(grammar(label, &e));
         }
     };
-    let minting = rec.value(b"minting");
     let field_lines = rec.values(b"fields");
     let state = if rec.value(b"state") == b"dropped" {
         State::Dropped
@@ -152,7 +159,6 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
     Ok(Loaded {
         state,
         record: rec,
-        minting,
         field_lines,
     })
 }
@@ -165,17 +171,8 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
 pub fn decl_of(l: &Loaded, label: &[u8]) -> Result<Decl, i32> {
     match Decl::parse(&l.field_lines) {
         Ok(d) => Ok(d),
-        Err(r) => Err(fail(label, 1, b"ERR_INVALID_ARGUMENT", &r.message)),
+        Err(r) => Err(grammar(label, &r)),
     }
-}
-
-/// Whether the container's field lines parse.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line framed with the caller's label: a field line is malformed.
-pub fn decl_fields_check(l: &Loaded, label: &[u8]) -> Result<(), i32> {
-    decl_of(l, label).map(|_| ())
 }
 
 /// The record's write forms with its declared fields applied.
@@ -186,238 +183,66 @@ pub fn decl_fields_check(l: &Loaded, label: &[u8]) -> Result<(), i32> {
 /// or breaks its declared name.
 pub fn effective(l: &Loaded, rec: &[u8], label: &[u8]) -> Result<Vec<u8>, i32> {
     let d = decl_of(l, label)?;
-    fields::effective(&d, rec).map_err(|f| fail(label, 1, f.code.as_bytes(), &f.message))
+    fields::effective(&d, rec).map_err(|f| grammar(label, &f))
 }
 
-/// The record's write form with a set of checked field actions applied.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line framed with the caller's label: a field is malformed, a
-/// required field is missing, or the write form is invalid.
-pub fn apply(
-    l: &Loaded,
-    old: &[u8],
-    actions: &[Action],
-    today: &[u8],
-    label: &[u8],
-) -> Result<Vec<u8>, i32> {
-    let d = decl_of(l, label)?;
-    fields::apply(&d, old, actions, today)
-        .map_err(|f| fail(label, 1, f.code.as_bytes(), &f.message))
-}
-
-/// The declared list fields and the built in ref, blank separated outputs aside.
+/// The declared list fields and the built in ref, blank separated outputs aside: the core's one
+/// scan, shared with the private doorway.
 pub fn list_names(l: &Loaded) -> Vec<Vec<u8>> {
-    let mut out = Vec::new();
-    for fl in &l.field_lines {
-        let words: Vec<&[u8]> = fl.split(|&c| c == b' ').filter(|w| !w.is_empty()).collect();
-        if words.get(3).is_some_and(|w| *w == b"list") {
-            if let Some(colon) = fl.iter().position(|&c| c == b':') {
-                out.push(fl[..colon].to_vec());
-            }
-        }
-    }
-    out.push(b"ref".to_vec());
-    out
+    ctx_core::store_text::list_names(&l.field_lines)
 }
 
-/// The declared field names, blank separated.
-pub fn declared_names(l: &Loaded) -> Vec<u8> {
-    let mut o = Vec::new();
-    for fl in &l.field_lines {
-        if let Some(colon) = fl.iter().position(|&c| c == b':') {
-            o.extend_from_slice(&fl[..colon]);
-            o.push(b' ');
-        }
-    }
-    o
-}
-
-/// The ref lines placed after the declared fields, before any other field.
-pub fn compose(core: &[u8], ref_lines: &[u8], l: &Loaded) -> Vec<u8> {
-    let Ok(rec) = records::parse(core) else {
-        return core.to_vec();
-    };
-    let names = declared_names(l);
-    let list: Vec<Vec<u8>> = names
-        .split(|&c| c == b' ')
-        .filter(|n| !n.is_empty())
-        .map(|n| n.to_vec())
-        .collect();
-    let mut out = Vec::new();
-    let mut done = false;
-    for f in &rec.fields {
-        if !done && !list.iter().any(|n| n == &f.name) {
-            out.extend_from_slice(ref_lines);
-            done = true;
-        }
-        let one = Record {
-            fields: vec![f.clone()],
-        };
-        out.extend_from_slice(&one.emit(&[]));
-    }
-    if !done {
-        out.extend_from_slice(ref_lines);
-    }
-    out
-}
-
-/// The stored record with its ref lines held apart: (core, refs).
-pub fn split_refs(rec: &[u8]) -> (Vec<u8>, Vec<Vec<u8>>) {
-    let Ok(r) = records::parse(rec) else {
-        return (rec.to_vec(), Vec::new());
-    };
-    let refs = r.values(b"ref");
-    let mut core = r;
-    core.remove(b"ref");
-    (core.emit(&[]), refs)
-}
-
-/// The declaration with the lines added after the ids it already retired, its owner beside
-/// them, and its state last.
-pub fn retire_into(l: &Loaded, added: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut retired = Vec::new();
-    let mut owner = Vec::new();
-    let mut state = Vec::new();
-    for f in &l.record.fields {
-        match f.name.as_slice() {
-            b"retired" => retired.push(f.clone()),
-            b"owner" => owner.push(f.clone()),
-            b"state" => state.push(f.clone()),
-            _ => {
-                let one = Record {
-                    fields: vec![f.clone()],
-                };
-                out.extend_from_slice(&one.emit(&[]));
-            }
-        }
-    }
-    let one = Record { fields: retired };
-    out.extend_from_slice(&one.emit(&[]));
-    out.extend_from_slice(added);
-    let one = Record { fields: owner };
-    out.extend_from_slice(&one.emit(&[]));
-    let one = Record { fields: state };
-    out.extend_from_slice(&one.emit(&[]));
-    out
-}
-
-pub fn retired_has(l: &Loaded, id: &[u8]) -> bool {
-    let want = lower(id);
-    l.record.values(b"retired").iter().any(|v| lower(v) == want)
-}
-
-/// A case twin of a record id in its container: the key holding the same id in another case, or
-/// None.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line framed with the caller's label: the container's keys cannot
-/// be listed.
-pub fn twin_of(
-    store: &Store,
-    container: &[u8],
-    id: &[u8],
-    label: &[u8],
-) -> Result<Option<Vec<u8>>, i32> {
-    let listing = keys(store, &cat(&[container, b"/"]), label)?;
-    let want = lower(id);
-    for k in listing {
-        let tail = k
-            .as_slice()
-            .strip_prefix(&cat(&[container, b"/"])[..])
-            .unwrap_or(&k);
-        if lower(tail) == want {
-            return Ok(Some(tail.to_vec()));
-        }
-    }
-    Ok(None)
-}
-
-/// The stored declaration's fields kept when a declaration is composed: its retired ids, its
-/// owner, and its state when a live declaration changes.
-pub fn system_record(l: &Loaded) -> Vec<u8> {
-    let keep: Vec<Field> = l
-        .record
-        .fields
-        .iter()
-        .filter(|f| matches!(f.name.as_slice(), b"retired" | b"owner" | b"state"))
-        .cloned()
-        .collect();
-    Record { fields: keep }.emit(&[])
-}
-
-/// The retired ids alone, which a declaration composed again inherits.
-pub fn retired_record(l: &Loaded) -> Vec<u8> {
-    let keep: Vec<Field> = l
-        .record
-        .fields
-        .iter()
-        .filter(|f| f.name.as_slice() == b"retired")
-        .cloned()
-        .collect();
-    Record { fields: keep }.emit(&[])
-}
-
-pub fn today() -> Vec<u8> {
-    ctx_storage::sys::local_time("%Y-%m-%d")
-}
-
-/// A generated id: the date then five random lowercase letters or digits, drawn until no
-/// record holds it and the declaration never retired it.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line framed with the caller's label: no free id is found or the
-/// store cannot be read.
-pub fn mint(store: &Store, container: &[u8], l: &Loaded, label: &[u8]) -> Result<Vec<u8>, i32> {
-    let listing = keys(store, &cat(&[container, b"/"]), label)?;
-    let mut held: Vec<Vec<u8>> = Vec::new();
-    for k in &listing {
-        held.push(lower(
-            k.as_slice()
-                .strip_prefix(&cat(&[container, b"/"])[..])
-                .unwrap_or(k),
-        ));
-    }
-    for _ in 0..50 {
-        let id = cat(&[&today(), b"-", &rand_five()]);
-        if !held.iter().any(|h| h == &lower(&id)) && !retired_has(l, &id) {
-            return Ok(id);
-        }
-    }
-    Err(fail(
-        label,
-        2,
-        b"ERR_STORAGE_WRITE",
-        &cat(&[
-            b"no free id drawn for container '",
-            container,
-            b"' in 50 draws",
-        ]),
-    ))
-}
-
-fn rand_five() -> Vec<u8> {
+/// The app's counter base for one generated id: a block of the minting's 50 draws reserved, so a
+/// later mint in the same process never starts in an earlier call's window. The counter is the
+/// app's process state today; the core draws from the value handed in and keeps none.
+pub fn next_counter() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
-    const C: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0);
-    let mut bits = now
-        ^ (std::process::id() as u64).rotate_left(17)
-        ^ N.fetch_add(1, Ordering::Relaxed).rotate_left(33);
-    let mut o = Vec::with_capacity(5);
-    for _ in 0..5 {
-        o.push(C[(bits % 36) as usize]);
-        bits /= 36;
-        if bits == 0 {
-            bits = now.rotate_left(7) | 1;
+    N.fetch_add(50, Ordering::Relaxed)
+}
+
+/// What one job through the shared loop left, before the app's text: the core's answer and the
+/// storage's notice after a success, the core's refusal, or the loop's own failure.
+pub enum Ran {
+    Answered {
+        answer: Box<ctx_core::contract::Answer>,
+        notice: Option<ctx_core::contract::Notice>,
+    },
+    Refused(ctx_core::contract::Refusal),
+    Failed {
+        rc: i32,
+        err: Vec<u8>,
+    },
+}
+
+/// One job through the pure core and the shared loop for the store namespace, under the command
+/// line's policy: every address walked through its owner and the hooks told, though this family
+/// names neither. No signal cleanup is armed, since today's store verbs never armed one.
+pub fn job(inputs: &crate::inputs::Inputs, job: &ctx_core::job::Job) -> Ran {
+    let store = Store::open(&inputs.root, NS);
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match ctx_loop::Loop::new(store, inputs.who, bin).run(job) {
+        ctx_loop::Outcome::Answered {
+            answer, landing, ..
+        } => Ran::Answered {
+            answer: Box::new(answer),
+            notice: landing.notice,
+        },
+        ctx_loop::Outcome::Refused(r) => Ran::Refused(r),
+        ctx_loop::Outcome::LandingRefused { refusal, .. } => Ran::Refused(refusal),
+        ctx_loop::Outcome::TurnFailed(f) => {
+            let label = ctx_record::refusal::function_label(job.function());
+            Ran::Failed {
+                rc: f.rc,
+                err: turn_line(&label, &f),
+            }
         }
+        ctx_loop::Outcome::Unsupported(_) | ctx_loop::Outcome::Unanswered(_) => Ran::Failed {
+            rc: 2,
+            err: cat(&[
+                &ctx_record::refusal::function_label(job.function()),
+                b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)\n",
+            ]),
+        },
     }
-    o
 }

@@ -3,11 +3,15 @@
 
 use ctx_storage::flags;
 
+use ctx_core::contract::Answer;
+use ctx_core::job::{Caller, Job, LaneRecord, Refs};
+
 use crate::unit_verbs::refs_wire;
 use crate::unit_verbs::wire::{self, cat, line};
 use crate::unit_verbs::write_wire::{self, Payload};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let lbl = b"lane record".to_vec();
     if args.len() < 2 {
         line(b"usage: ctx lane record <unit> <lane-slug> --what=\"...\" [--slug=...] [--thread=...] [--ref=...]");
@@ -137,9 +141,6 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             return rc;
         }
     }
-    if let Some(rc) = refs_wire::exist(root, &lbl, &refs) {
-        return rc;
-    }
     if !slug.is_empty() && !wire::slug_ok(&slug) {
         line(&cat(&[
             b"lane record: error: malformed entry slug '",
@@ -149,6 +150,8 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         return 1;
     }
 
+    // today's payload made the verb's scratch and held the UTF-8 checks; the values then ride in
+    // the job, the core decides, and the shared loop fetches, takes the turn, lands, and tells
     let mut p = Payload::new(&lbl);
     let mut staged = p.kv(root, b"what", &what);
     if staged.is_ok() {
@@ -162,40 +165,57 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         staged = p.kv(root, b"slug", &slug);
     }
     if staged.is_ok() {
-        staged = p.kv(root, b"date", &write_wire::today());
+        staged = p.kv(root, b"date", &inputs.date);
     }
     if staged.is_ok() {
-        staged = p.kv(root, b"epoch", &write_wire::epoch());
+        staged = p.kv(root, b"epoch", &inputs.epoch);
     }
     if let Err(rc) = staged {
         return rc;
     }
-    let a = wire::call(
-        root,
-        b"lane.record",
-        &unit,
-        std::slice::from_ref(&lane),
-        p.into_map(),
-    );
-    if a.rc != 0 {
-        return wire::through(&a);
+    let job = Job::LaneRecord(LaneRecord {
+        caller: Caller::default(),
+        unit: unit.clone(),
+        lane: lane.clone(),
+        what: Some(what),
+        thread: Some(thread),
+        refs: Some(Refs::Handed(refs)),
+        slug: if slug.is_empty() { None } else { Some(slug) },
+        date: Some(inputs.date.clone()),
+        epoch: Some(inputs.epoch.clone()),
+    });
+    match wire::job(inputs, &job) {
+        wire::Ran::Answered { answer, notice } => {
+            if json {
+                let wire = answer.wire();
+                wire::out(&wire);
+                if !wire.ends_with(b"\n") {
+                    wire::out(b"\n");
+                }
+            } else {
+                let recorded = match &*answer {
+                    Answer::LaneRecorded { entry, .. } => write_wire::field(entry, b"slug"),
+                    _ => Vec::new(),
+                };
+                wire::out(&cat(&[
+                    b"lane entry recorded: ",
+                    &recorded,
+                    b" in ",
+                    &unit,
+                    b"/",
+                    &lane,
+                    b"\n",
+                ]));
+            }
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), &wire::warning(notice));
+            0
+        }
+        wire::Ran::Refused(r) => wire::refused(&r),
+        wire::Ran::Failed { rc, err } => {
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+            rc
+        }
     }
-    if json {
-        wire::out(&a.out);
-    } else {
-        let recorded = write_wire::field(&a.out, b"entry.slug");
-        wire::out(&cat(&[
-            b"lane entry recorded: ",
-            &recorded,
-            b" in ",
-            &unit,
-            b"/",
-            &lane,
-            b"\n",
-        ]));
-    }
-    let _ = std::io::Write::write_all(&mut std::io::stderr(), &a.err);
-    0
 }
 
 fn fail(lbl: &[u8], m: &[u8]) -> i32 {

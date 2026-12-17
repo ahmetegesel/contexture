@@ -6,7 +6,7 @@ import { expect } from 'vitest';
 import { CTX } from '../support/ctx';
 import { configLock, lockPath } from '../support/drawer';
 import { launch } from '../support/exec';
-import { holdLock } from '../support/locks';
+import { holdLock, holdMove } from '../support/locks';
 import { chmodPlant, ROOT_USER } from '../support/plants';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
@@ -174,6 +174,18 @@ describe.concurrent('the configuration owner: the lock, its waits, and its signa
     const r = await write(sb, 'set', 'timeout', '25', LOCK_TIMEOUT.timeout);
     expect(performance.now() - t0).toBeGreaterThanOrEqual(WAIT_S * 1000 * 0.95);
     expect([r.code, r.stderr]).toEqual([2, `config.lock: error: the configuration lock is held (${WAIT_S} s timeout) (ERR_STORAGE_LOCKED)\n`]);
+  });
+});
+describe.concurrent('the configuration owner: the storage hook value in force', () => {
+  it('runs the hook on a malformed line for a driver key, as the old silent reader answered no value, refusing a held move and leaving the file untouched', async () => {
+    const sb = stage('posix', 'cfg-hook-malformed');
+    put(join(sb, '.contexture/extensions/storage/drivers/held/config'), 'location: optional string default here\n  Where the held driver keeps its store.\n');
+    writeFileSync(conf(sb), 'storage.location: "open\n');
+    const release = holdMove(sb, 'held', 'live', 'posix');
+    const r = await run(sb, ['store', 'config', 'set', 'location', 'here']);
+    release();
+    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'ctx store config: error: storage is being moved to another driver; retry after the move ends (ERR_STORAGE_LOCKED)\n']);
+    expect(readFileSync(conf(sb), 'utf8')).toBe('storage.location: "open\n');
   });
 });
 describe.concurrent('the configuration owner: schema discovery, driver collisions, and --as aliases', () => {

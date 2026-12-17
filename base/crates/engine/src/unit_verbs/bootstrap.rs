@@ -1,16 +1,24 @@
 //! ctx unit bootstrap: the unit created whole at A1 with its first anchor, an empty backlog and
-//! knowledge, its state printed, and the first task declared next.
+//! knowledge, its state printed, and the first task declared next. The app parses today's
+//! arguments, the core decides and asks the version-control question and the unit's keys as
+//! lacks, the shared loop answers by git's status and the storage layer, lands the four fresh
+//! artifacts, and the core answers the state; this file makes today's text and exit code.
 
 use std::io::Write;
-use std::process::{Command, Stdio};
 
+use crate::views::Inputs as ViewInputs;
+use ctx_core::contract::ERR_ENTITY_EXISTS;
+use ctx_core::job::{Attention, Bootstrap, Caller, Job, Repos};
+use ctx_loop::store::Store;
+use ctx_loop::{Loop, Outcome};
+use ctx_record::refusal::{self, Form};
 use ctx_record::text::trimb as trim;
-use ctx_record::views::Inputs;
 
 use super::wire::{self, cat, line, out};
-use super::write_wire::{self, Payload};
+use super::write_wire;
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     if args.len() < 2 || args.len() > 3 {
         return usage();
     }
@@ -21,77 +29,87 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     if let Some(rc) = write_wire::want_objective(objective) {
         return rc;
     }
-    let mut repos: Vec<&[u8]> = Vec::new();
-    if let Some(given) = args.get(2) {
-        if let Some(rc) = write_wire::no_nl(b"repos", given) {
-            return rc;
-        }
-        if let Some(rc) = write_wire::no_cr(given, b"repos") {
-            return rc;
-        }
-        if !given.iter().any(|&c| !matches!(c, b' ' | b'\t')) {
-            repos.clear();
-        } else {
-            if let Some(c) = given.iter().find(|c| matches!(c, b'[' | b']')) {
-                line(&cat(&[b"ERROR: bracket in repos: ", &[*c]]));
-                return 1;
-            }
-            if let Some(c) = given.iter().find(|c| matches!(c, b'"' | b'\'')) {
-                line(&cat(&[b"ERROR: quote in repos: ", &[*c]]));
-                return 1;
-            }
-            for name in given.split(|&c| c == b',') {
-                let name = trim(name);
-                if !name.is_empty() {
-                    repos.push(name);
-                }
-            }
-        }
-    }
-    let mut p = Payload::new(b"bootstrap");
-    let staged = p
-        .kv(root, b"objective", objective)
-        .and_then(|_| p.list(root, b"repos", &repos))
-        .and_then(|_| {
-            let att = cat(&[
-                b"fresh unit; objective: ",
-                objective,
-                b"; git: ",
-                &gitstate(root),
-            ]);
-            p.kv(root, b"attention", &att)
-        });
-    if let Err(rc) = staged {
+    let repos = match repos_arg(args.get(2)) {
+        Ok(v) => v,
+        Err(rc) => return rc,
+    };
+    // today's payload built its first key before the call, making the verb's scratch; the values
+    // keep their UTF-8 checks under the payload keys this verb wrote them as
+    if let Some(rc) = write_wire::scratch(root) {
         return rc;
     }
-    let a = wire::call(root, b"session.create", slug, &[], p.into_map());
-    if a.rc == 1 && wire::err_has(&a, b"ERR_ENTITY_EXISTS") {
-        line(&cat(&[b"ERROR: already exists: unit ", slug]));
-        return 1;
+    if !wire::utf8_ok(objective) {
+        return field_utf8(b"objective");
     }
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
-    match wire::view(
-        &a.out,
-        &Inputs {
-            view: b"state".to_vec(),
-            path: b"state".to_vec(),
-            ..Inputs::default()
-        },
-    ) {
-        Ok(r) => {
-            out(&r.out);
-            let _ = std::io::stderr().write_all(&r.err);
-            if r.rc != 0 {
-                return r.rc;
-            }
+    for (i, name) in repos.iter().enumerate() {
+        if !wire::utf8_ok(name) {
+            return field_utf8(&cat(&[b"repos.", (i + 1).to_string().as_bytes()]));
         }
-        Err(rc) => return rc,
     }
-    out(b"next: declare the first task\n");
-    let _ = std::io::stderr().write_all(&a.err);
-    0
+    let job = Job::Bootstrap(Bootstrap {
+        caller: Caller::default(),
+        unit: slug.clone(),
+        objective: Some(objective.clone()),
+        attention: Attention::Derived,
+        repos: Repos::Handed(repos),
+    });
+    // the moved path owns the signal cleanup: the loop registers the turn it holds and this
+    // handler removes it before the process ends by the signal, as the record engine's Work did
+    crate::signals::arm();
+    let store = Store::open(root, b"unit");
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match Loop::new(store, inputs.who, bin).run(&job) {
+        Outcome::Answered {
+            answer, landing, ..
+        } => {
+            // today's state view over the record's data protocol, then the verb's next line, then
+            // the notice the storage relayed
+            let view = ViewInputs {
+                view: b"state".to_vec(),
+                path: b"state".to_vec(),
+                ..ViewInputs::default()
+            };
+            match wire::view(&answer.wire(), &view) {
+                Ok(r) => {
+                    out(&r.out);
+                    let _ = std::io::stderr().write_all(&r.err);
+                    if r.rc != 0 {
+                        return r.rc;
+                    }
+                }
+                Err(rc) => return rc,
+            }
+            out(b"next: declare the first task\n");
+            if landing.notice.is_some() {
+                let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+            }
+            0
+        }
+        Outcome::Refused(r) => {
+            // today's rewrite of the record's exists refusal, the one failure the verb words
+            if r.code == ERR_ENTITY_EXISTS {
+                line(&cat(&[b"ERROR: already exists: unit ", slug]));
+                return 1;
+            }
+            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            refusal::exit_class(&r)
+        }
+        Outcome::LandingRefused { refusal, .. } => {
+            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            refusal::exit_class(&refusal)
+        }
+        Outcome::TurnFailed(f) => {
+            let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
+            let _ = std::io::stderr().write_all(&cat(&[b"session.create: error: ", msg]));
+            f.rc
+        }
+        // the verb asks for nothing this build refuses to carry out, and a landed plan always
+        // brings its answer; a run that answers otherwise is a contract breach, not a refusal
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => {
+            line(b"session.create: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+            2
+        }
+    }
 }
 
 fn usage() -> i32 {
@@ -101,31 +119,45 @@ fn usage() -> i32 {
     ])
 }
 
-/// The branch line of git status, "none" outside a repository: the bootstrap help states the
-/// attention line's git reading, so the verb starts the machine's git as the script did.
-fn gitstate(root: &[u8]) -> Vec<u8> {
-    let mut c = Command::new("git");
-    c.args(["-C", "."])
-        .args(["status", "-sb"])
-        .current_dir(ctx_storage::sys::path_of(root))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    ctx_storage::entry::child(&mut c);
-    let Ok(o) = c.output() else {
-        return b"none".to_vec();
+/// Today's optional repos argument: the two one-line refusals, the bracket and quote refusals,
+/// then the comma split with its blanks trimmed; an empty or blank value is no list.
+fn repos_arg(given: Option<&Vec<u8>>) -> Result<Vec<Vec<u8>>, i32> {
+    let Some(given) = given else {
+        return Ok(Vec::new());
     };
-    if !o.status.success() {
-        return b"none".to_vec();
+    if let Some(rc) = write_wire::no_nl(b"repos", given) {
+        return Err(rc);
     }
-    let first = o.stdout.split(|&c| c == b'\n').next().unwrap_or_default();
-    let first = first.strip_prefix(b"##").unwrap_or(first);
-    let mut a = 0;
-    while a < first.len() && matches!(first[a], b' ' | b'\t') {
-        a += 1;
+    if let Some(rc) = write_wire::no_cr(given, b"repos") {
+        return Err(rc);
     }
-    if a == first.len() {
-        return b"none".to_vec();
+    if !given.iter().any(|&c| !matches!(c, b' ' | b'\t')) {
+        return Ok(Vec::new());
     }
-    first[a..].to_vec()
+    if let Some(c) = given.iter().find(|c| matches!(c, b'[' | b']')) {
+        line(&cat(&[b"ERROR: bracket in repos: ", &[*c]]));
+        return Err(1);
+    }
+    if let Some(c) = given.iter().find(|c| matches!(c, b'"' | b'\'')) {
+        line(&cat(&[b"ERROR: quote in repos: ", &[*c]]));
+        return Err(1);
+    }
+    let mut repos = Vec::new();
+    for name in given.split(|&c| c == b',') {
+        let name = trim(name);
+        if !name.is_empty() {
+            repos.push(name.to_vec());
+        }
+    }
+    Ok(repos)
+}
+
+/// Today's payload UTF-8 refusal, its key named exactly as the payload key was.
+fn field_utf8(key: &[u8]) -> i32 {
+    line(&cat(&[
+        b"bootstrap: error: ",
+        key,
+        b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
+    ]));
+    1
 }

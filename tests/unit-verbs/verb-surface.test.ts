@@ -156,7 +156,7 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect(await ok(run(w, ['lane', 'create', 'help', 'help', '--goal=g', '--branch=b', '--writes=w', '--scope=s', '--report=R :: r']), 'lane create')).toContain('lane help of unit help');
     expect(await ok(run(w, ['lane', 'create', 'help', 'help', '--goal=g2', '--branch=b', '--writes=w', '--scope=s', '--report=R :: r', '--replace']), 'lane create --replace')).toContain('lane replaced: help in help');
     await ok(lane(w, 'record', 'help', 'help', '--what=a lane event'), 'lane record');
-    await ok(run(w, ['lane', 'report', 'help', 'help', '--body=@report help']), 'lane report');
+    await ok(run(w, ['lane', 'report', 'help', 'help', '--body=@report help\nVERDICT :: done\nR :: r\n']), 'lane report');
     expect(await ok(lane(w, 'show', 'help', 'help', 'journal'), 'lane show')).toContain('a lane event');
     await ok(unit(w, 'close', 'help'), 'close', 'WARNING: open tasks: h-task\n');
     await ok(unit(w, 'reopen', 'help'), 'reopen');

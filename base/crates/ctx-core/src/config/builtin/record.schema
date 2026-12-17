@@ -1,0 +1,4 @@
+format: optional integer min 0
+  The record format this workspace's data is written at; 0 is a shell-era drawer, and an absent value reads current.
+written-by: optional string
+  The ctx version that last stamped the record format; a drawer newer than the running ctx names it in the refusal.

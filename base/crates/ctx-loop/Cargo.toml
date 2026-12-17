@@ -1,0 +1,19 @@
+[package]
+name = "ctx-loop"
+description = "The shared loop of the native ctx: the storage client, the turn, the fetch, the landing, and the run that carries a pure core's decisions out"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ctx_loop"
+path = "src/lib.rs"
+
+[dependencies]
+ctx-core = { path = "../ctx-core" }
+ctx-storage = { path = "../storage" }
+
+[lints]
+workspace = true

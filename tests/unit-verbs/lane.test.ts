@@ -12,7 +12,7 @@ import { CTX } from '../support/ctx';
 
 const D = '2026-09-27';
 const argvCase = caseSkip(CASE_SKIP_REASONS.argv);
-const FIDELITY = '# fidelity\n\nA1 :: printf \'@task x\\n  STATUS: TODO\\n\' | ctx x\ncols\tsplit by a tab\n"a", "b" quote-comma\nends in a backslash \\\nlast line\n';
+const FIDELITY = '# fidelity\n\nA1 :: printf \'@task x\\n  STATUS: TODO\\n\' | ctx x\ncols\tsplit by a tab\n"a", "b" quote-comma\nends in a backslash \\\nlast line\nVERDICT :: the fidelity body\nFINDINGS :: the fidelity findings\n';
 const written = (u: string, l: string, body: string): string => `lane report written: ${l} in ${u} (${Buffer.byteLength(body)} bytes)\n`;
 const report = (sb: string, u: string, l: string, input: string) => run(sb, ['lane', 'report', u, l], { input });
 const recipeOf = async (sb: string, l: string): Promise<string> => (await must(lane(sb, 'show', 'sem-unit', l, 'recipe'))).stdout;
@@ -222,9 +222,9 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     const rec = await run(sb, ['lane', 'record', 'sem-unit', 'sub-lane', '-w', 'a short flag entry', '-s', `${D}-short-1`, '-t', 'the report', '-r', 'file#.contexture/config', '--json']);
     expect([rec.code, rec.stderr]).toEqual([0, '']);
     expect(JSON.parse(rec.stdout).entry.slug).toBe(`${D}-short-1`);
-    const rep = await run(sb, ['lane', 'report', 'sem-unit', 'sub-lane', '-b', 'VERDICT :: done by -b']);
+    const rep = await run(sb, ['lane', 'report', 'sem-unit', 'sub-lane', '-b', 'VERDICT :: done by -b\nFINDINGS :: the short flag findings']);
     expect([rep.code, rep.stderr]).toEqual([0, '']);
-    expect(rep.stdout).toBe(`lane report written: sub-lane in sem-unit (${Buffer.byteLength('VERDICT :: done by -b\n')} bytes)\n`);
+    expect(rep.stdout).toBe(`lane report written: sub-lane in sem-unit (${Buffer.byteLength('VERDICT :: done by -b\nFINDINGS :: the short flag findings\n')} bytes)\n`);
     for (const artifact of ['report', 'recipe', 'journal']) {
       const one = await run(sb, ['lane', 'show', 'sem-unit', 'sub-lane', artifact, '--json']);
       expect([one.code, one.stderr], artifact).toEqual([0, '']);
@@ -273,6 +273,18 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     expect(await recipeOf(sb, 'section-lane')).toContain('  CALLERS_2 :: what it carries\n');
   });
 
+  it('[the-record-r-lane1] a --report value that is one name alone, with no " ::", refuses rc 1 naming the fix, nothing written; the same name with " ::" at its end passes', async () => {
+    const sb = fresh(sb0);
+    for (const name of ['FINDINGS', 'findings', 'the-rest']) {
+      const r = await createLane(sb, 'sem-unit', 'bare-lane', [`--report=${name}`]);
+      expect([r.code, r.stdout, r.stderr], name).toEqual([1, '', refusal(`report section '${name}' is a name alone: a --report value is the section's name, ' :: ', and what it carries; write '${name} :: <what it carries>'`)]);
+      expect((await lane(sb, 'show', 'sem-unit', 'bare-lane', 'recipe')).stderr).toContain('ERR_ENTITY_NOT_FOUND');
+    }
+    const ok = await createLane(sb, 'sem-unit', 'bare-lane', ['--report=FINDINGS ::']);
+    expect([ok.code, ok.stderr]).toEqual([0, '']);
+    expect(await recipeOf(sb, 'bare-lane')).toContain('  FINDINGS ::\n');
+  });
+
   it('[native-builtins criterion 3] a --report separator not followed by a space or the end refuses as unaddressable, where the section line could not resolve', async () => {
     const sb = fresh(sb0);
     for (const line of ['A ::B', 'A :::', 'A ::B ::C']) {
@@ -284,7 +296,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     }
     const ok = await createLane(sb, 'sem-unit', 'glued-ok', ['--report=A :: B']);
     expect(ok.code).toBe(0);
-    await run(sb, ['lane', 'report', 'sem-unit', 'glued-ok'], { input: 'A :: B\n' });
+    await run(sb, ['lane', 'report', 'sem-unit', 'glued-ok'], { input: 'VERDICT :: done\nA :: B\n' });
     expect((await unit(sb, 'get', 'sem-unit/lane/glued-ok/report/A')).stdout).toBe('A :: B\n');
   });
 
@@ -459,7 +471,7 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
 
   it('E-14 [the-record-r16, the-record-r17]: a --body report reads back; a stdin report reads back byte for byte through report and show, the write printing one line with its size', async () => {
     const sb = fresh(sb0);
-    expect((await lane(sb, 'report', 'sem-unit', 'sub-lane', '--body=lane report summary')).code).toBe(0);
+    expect((await lane(sb, 'report', 'sem-unit', 'sub-lane', '--body=VERDICT :: lane report summary\nFINDINGS :: the body report')).code).toBe(0);
     expect((await lane(sb, 'show', 'sem-unit', 'sub-lane', 'report')).stdout).toContain('lane report summary');
     const write = await report(sb, 'sem-unit', 'sub-lane', FIDELITY);
     expect(write.code).toBe(0);
@@ -491,30 +503,182 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
 
   it('X-d F6 [the-record-r16, the-record-r17]: a --body report reads back through the empty stdin read; the stdin write echo carries no JSON tail', async () => {
     const sb = fresh(sb0);
-    await must(lane(sb, 'report', 'x-unit', 'x-lane', '--body=report by the body flag'));
+    const body = 'VERDICT :: report by the body flag\nFINDINGS :: the body read\n';
+    await must(lane(sb, 'report', 'x-unit', 'x-lane', `--body=${body.slice(0, -1)}`));
     const read = await report(sb, 'x-unit', 'x-lane', '');
-    expect(read.stdout + read.stderr).toBe('report by the body flag\n');
-    const echo = await report(sb, 'x-unit', 'x-lane', '# x report\n\n@claim x1\n  VERDICT: "from stdin"\n');
+    expect(read.stdout + read.stderr).toBe(body);
+    const echo = await report(sb, 'x-unit', 'x-lane', '# x report\n\nVERDICT :: the stdin report\nFINDINGS :: the stdin findings\n\n@claim x1\n  VERDICT: "from stdin"\n');
     expect(echo.stdout + echo.stderr).not.toContain('"}');
   });
 
   it('X-p [the-engine-r9]: a 2 MB lane report lands through the verb and reads back byte for byte', async () => {
     const sb = fresh(sb0);
-    const big = Array.from({ length: 26000 }, (_, i) => `line ${String(i + 1).padStart(6, '0')} of the big report, eighty bytes wide, padded to width ....\n`).join('');
+    const big = `VERDICT :: done, the big report\nFINDINGS :: the big report findings\n${Array.from({ length: 26000 }, (_, i) => `line ${String(i + 1).padStart(6, '0')} of the big report, eighty bytes wide, padded to width ....\n`).join('')}`;
     expect((await report(sb, 'x-unit', 'x-lane', big)).code).toBe(0);
     expect((await report(sb, 'x-unit', 'x-lane', '')).bytes.equals(Buffer.from(big))).toBe(true);
   });
 
   it('[the-record-r17] lane show exits under a stdin held open, while lane report without --body waits on it', async () => {
     const sb = fresh(sb0);
-    await must(lane(sb, 'report', 'sem-unit', 'sub-lane', '--body=held stdin report'));
+    const heldBody = 'VERDICT :: held stdin report\nFINDINGS :: the held report\n';
+    await must(lane(sb, 'report', 'sem-unit', 'sub-lane', `--body=${heldBody.slice(0, -1)}`));
     const shown = launch(CTX, ['lane', 'show', 'sem-unit', 'sub-lane', 'report'], { cwd: sb, input: null });
     const done = await Promise.race([shown.result, new Promise<null>((r) => setTimeout(() => r(null), 60_000))]);
-    expect(done?.stdout).toBe('held stdin report\n');
+    expect(done?.stdout).toBe(heldBody);
     const waiting = launch(CTX, ['lane', 'report', 'sem-unit', 'sub-lane'], { cwd: sb, input: null });
     const early = await Promise.race([waiting.result, new Promise<null>((r) => setTimeout(() => r(null), 3_000))]);
     expect(early).toBeNull();
     waiting.child.stdin?.end();
-    expect((await waiting.result).stdout).toBe('held stdin report\n');
+    expect((await waiting.result).stdout).toBe(heldBody);
+  });
+
+  it('[the-record-r16] an empty --body refuses rc 1 with the empty report line, nothing written, the stored report untouched', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'body-unit', 'the lane report body cases'));
+      await must(createLane(s, 'body-unit', 'body-lane'));
+    }, 'posix', 'lane-report-a');
+    const stored = 'VERDICT :: done, the first body\nFINDINGS :: the stored findings\n';
+    await must(report(sb, 'body-unit', 'body-lane', stored));
+    const before = readFileSync(artifactPath(sb, 'body-unit', 'lane/body-lane/report'), 'utf8');
+    const wrote = await run(sb, ['lane', 'report', 'body-unit', 'body-lane', '--body=']);
+    expect([wrote.code, wrote.stdout, wrote.stderr]).toEqual([1, '', 'lane report: error: the report of lane body-lane is empty; a report is never empty, and it carries the sections its recipe names (ERR_INVALID_ARGUMENT)\n']);
+    expect(readFileSync(artifactPath(sb, 'body-unit', 'lane/body-lane/report'), 'utf8')).toBe(before);
+    expect((await lane(sb, 'show', 'body-unit', 'body-lane', 'report')).stdout).toBe(stored);
+    // a stdin of no bytes at all keeps today's read fallback, listed as kept for the human
+    expect((await report(sb, 'body-unit', 'body-lane', '')).stdout).toBe(stored);
+    const echoBody = 'VERDICT :: echo\nFINDINGS :: f\n';
+    const echo = await run(sb, ['lane', 'report', 'body-unit', 'body-lane', '--json'], { input: echoBody });
+    expect(echo.stdout).toBe(`{"unit":"body-unit","lane":"body-lane","bytes":${Buffer.byteLength(echoBody)}}\n`);
+  });
+
+  it('[the-record-r16] a stdin body of only newlines refuses rc 1 with the empty report line, nothing written', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'body-unit', 'the lane report body cases'));
+      await must(createLane(s, 'body-unit', 'body-lane'));
+    }, 'posix', 'lane-report-b');
+    const stored = 'VERDICT :: done, the first body\nFINDINGS :: the stored findings\n';
+    await must(report(sb, 'body-unit', 'body-lane', stored));
+    const wrote = await report(sb, 'body-unit', 'body-lane', '\n\n');
+    expect([wrote.code, wrote.stdout, wrote.stderr]).toEqual([1, '', 'lane report: error: the report of lane body-lane is empty; a report is never empty, and it carries the sections its recipe names (ERR_INVALID_ARGUMENT)\n']);
+    expect((await lane(sb, 'show', 'body-unit', 'body-lane', 'report')).stdout).toBe(stored);
+  });
+
+  it('[the-record-r16] a body that misses one section and empties another refuses with both lists in the recipe order, and each one-list form, nothing written', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'rule-unit', 'the lane report rule cases'));
+      await must(createLane(s, 'rule-unit', 'rule-lane', ['--report=FINDINGS :: each answer with its grounding', '--report=OPEN :: anything the lane could not settle']));
+    }, 'posix', 'lane-report-rule');
+    const stored = 'VERDICT :: done\nFINDINGS :: the stored findings\nOPEN :: nothing\n';
+    await must(report(sb, 'rule-unit', 'rule-lane', stored));
+    const before = readFileSync(artifactPath(sb, 'rule-unit', 'lane/rule-lane/report'), 'utf8');
+    const both = await report(sb, 'rule-unit', 'rule-lane', 'VERDICT :: done\nFINDINGS ::\n');
+    expect([both.code, both.stdout, both.stderr]).toEqual([1, '', 'lane report: error: the report of lane rule-lane lacks the sections OPEN and leaves FINDINGS empty, as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n']);
+    const missing = await report(sb, 'rule-unit', 'rule-lane', 'VERDICT :: done\n');
+    expect([missing.code, missing.stdout, missing.stderr]).toEqual([1, '', 'lane report: error: the report of lane rule-lane lacks the sections FINDINGS, OPEN, as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n']);
+    const empty = await report(sb, 'rule-unit', 'rule-lane', 'VERDICT :: done\nFINDINGS :: f\nOPEN ::\n');
+    expect([empty.code, empty.stdout, empty.stderr]).toEqual([1, '', 'lane report: error: the report of lane rule-lane leaves the sections OPEN empty, as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n']);
+    expect(readFileSync(artifactPath(sb, 'rule-unit', 'lane/rule-lane/report'), 'utf8')).toBe(before);
+    expect((await lane(sb, 'show', 'rule-unit', 'rule-lane', 'report')).stdout).toBe(stored);
+  });
+
+  it('[the-record-r16] a family section is met by one numbered scene with content, and an unmet family refuses naming it as missing, never empty', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'fam-unit', 'the lane report family cases'));
+      await must(createLane(s, 'fam-unit', 'fam-lane', ['--report=SCENARIO_N :: one scene with its outcome']));
+    }, 'posix', 'lane-report-family');
+    const line = 'lane report: error: the report of lane fam-lane lacks the sections SCENARIO_N, as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n';
+    for (const body of ['VERDICT :: done\nFINDINGS :: f\n', 'VERDICT :: done\nFINDINGS :: f\nSCENARIO_1 ::\n']) {
+      const refused = await report(sb, 'fam-unit', 'fam-lane', body);
+      expect([refused.code, refused.stdout, refused.stderr], body).toEqual([1, '', line]);
+    }
+    const met = 'VERDICT :: done\nFINDINGS :: f\nSCENARIO_1 :: the first scene passed\n';
+    expect((await report(sb, 'fam-unit', 'fam-lane', met)).code).toBe(0);
+    expect((await lane(sb, 'show', 'fam-unit', 'fam-lane', 'report')).stdout).toBe(met);
+  });
+
+  it('[the-record-r16, the-record-r-lane1] every section name lane create admits is held: a dashed and a lowercase name each refused when missing or empty, a capital name as before, and a compliant body with them written and read by name', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'names-unit', 'the lane report name cases'));
+      await must(createLane(s, 'names-unit', 'names-lane', ['--report=the-change :: what changed', '--report=lower :: the rest', '--report=CAPS :: the capital one']));
+    }, 'posix', 'lane-report-names');
+    const stored = 'VERDICT :: done\nthe-change :: the stored change\nlower :: the stored rest\nCAPS :: c\n';
+    await must(report(sb, 'names-unit', 'names-lane', stored));
+    const tail = 'as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n';
+    for (const [body, line] of [
+      ['VERDICT :: done\nlower ::\nCAPS :: c\n', `lane report: error: the report of lane names-lane lacks the sections the-change and leaves lower empty, ${tail}`],
+      ['VERDICT :: done\nthe-change ::\nCAPS :: c\n', `lane report: error: the report of lane names-lane lacks the sections lower and leaves the-change empty, ${tail}`],
+      ['VERDICT :: done\nthe-change :: x\nlower :: y\n', `lane report: error: the report of lane names-lane lacks the sections CAPS, ${tail}`],
+    ] as const) {
+      const refused = await report(sb, 'names-unit', 'names-lane', body);
+      expect([refused.code, refused.stdout, refused.stderr], body).toEqual([1, '', line]);
+    }
+    expect((await lane(sb, 'show', 'names-unit', 'names-lane', 'report')).stdout).toBe(stored);
+    const met = 'VERDICT :: done\nthe-change ::\n  the core\nlower :: the rest\nCAPS :: c\n';
+    const wrote = await report(sb, 'names-unit', 'names-lane', met);
+    expect([wrote.code, wrote.stdout, wrote.stderr]).toEqual([0, written('names-unit', 'names-lane', met), '']);
+    expect((await lane(sb, 'show', 'names-unit', 'names-lane', 'report')).stdout).toBe(met);
+    expect(await unit(sb, 'get', 'names-unit/lane/names-lane/report/the-change').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'the-change ::\n  the core\n', '']);
+    expect(await unit(sb, 'get', 'names-unit/lane/names-lane/report/lower').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'lower :: the rest\n', '']);
+  });
+
+  it('[the-record-r16, the-record-r-lane1] a head is read as the section\'s address reads it: glued or tabbed colons open no section, and a name given twice is judged by its last head, nothing written; a passing report resolves each section by name', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'heads-unit', 'the lane report head cases'));
+      await must(createLane(s, 'heads-unit', 'heads-lane', ['--report=lower :: the rest']));
+    }, 'posix', 'lane-report-heads');
+    const stored = 'VERDICT :: done\nlower :: the stored rest\n';
+    await must(report(sb, 'heads-unit', 'heads-lane', stored));
+    const tail = 'as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n';
+    for (const [body, line] of [
+      ['VERDICT ::done\nlower ::the rest\n', `lane report: error: the report of lane heads-lane lacks the sections VERDICT, lower, ${tail}`],
+      ['VERDICT :: done\nlower ::\tthe rest\n', `lane report: error: the report of lane heads-lane lacks the sections lower, ${tail}`],
+      ['VERDICT :: done\nlower :: the rest\nlower ::\n', `lane report: error: the report of lane heads-lane leaves the sections lower empty, ${tail}`],
+    ] as const) {
+      const refused = await report(sb, 'heads-unit', 'heads-lane', body);
+      expect([refused.code, refused.stdout, refused.stderr], body).toEqual([1, '', line]);
+    }
+    expect((await lane(sb, 'show', 'heads-unit', 'heads-lane', 'report')).stdout).toBe(stored);
+    const met = 'VERDICT :: done\nlower ::\nlower :: \t\n  the rest\n';
+    const wrote = await report(sb, 'heads-unit', 'heads-lane', met);
+    expect([wrote.code, wrote.stdout, wrote.stderr]).toEqual([0, written('heads-unit', 'heads-lane', met), '']);
+    expect(await unit(sb, 'get', 'heads-unit/lane/heads-lane/report/lower').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'lower :: \t\n  the rest\n', '']);
+    expect(await unit(sb, 'get', 'heads-unit/lane/heads-lane/report/VERDICT').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'VERDICT :: done\n', '']);
+  });
+
+  it('[the-record-r16] lane help report states the family form and the head rule a report is held to', async () => {
+    const sb = fresh(sb0);
+    const help = await lane(sb, 'help', 'report');
+    expect([help.code, help.stderr]).toEqual([0, '']);
+    expect(help.stdout).toContain('a name ending in _N naming a family met by one or more sections named by the stem and digits (SCENARIO_1 for SCENARIO_N; a name ending in _n or -N is a plain name)');
+    expect(help.stdout).toContain('with the two colons ending the line or followed by a blank, as the section\'s address reads it');
+    expect(help.stdout).toContain('a name given twice is judged by its last head, the one its address reads');
+  });
+
+  it('[the-record-r16] a recipe naming no section gets the empty check alone: prose lands, an empty body refuses', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'plain-unit', 'the lane report plain cases'));
+      await must(createLane(s, 'plain-unit', 'plain-lane'));
+      plantArtifact(s, 'plain-unit', 'lane/plain-lane/recipe', '# a recipe with no report block\nMISSION\n  GOAL: "no sections here"\n');
+    }, 'posix', 'lane-report-plain');
+    const prose = 'plain prose, with no section head at all\n';
+    const wrote = await report(sb, 'plain-unit', 'plain-lane', prose);
+    expect([wrote.code, wrote.stdout, wrote.stderr]).toEqual([0, written('plain-unit', 'plain-lane', prose), '']);
+    expect((await lane(sb, 'show', 'plain-unit', 'plain-lane', 'report')).stdout).toBe(prose);
+    const refused = await report(sb, 'plain-unit', 'plain-lane', '\n\n');
+    expect([refused.code, refused.stdout, refused.stderr]).toEqual([1, '', 'lane report: error: the report of lane plain-lane is empty; a report is never empty, and it carries the sections its recipe names (ERR_INVALID_ARGUMENT)\n']);
+    expect((await lane(sb, 'show', 'plain-unit', 'plain-lane', 'report')).stdout).toBe(prose);
+  });
+
+  it('[the-record-r16] a compliant report lands byte for byte and reads back; a stopped lane\'s report with a section saying what was not reached and why is content', async () => {
+    const sb = await seed(async (s) => {
+      await must(unit(s, 'bootstrap', 'body-unit', 'the lane report body cases'));
+      await must(createLane(s, 'body-unit', 'body-lane'));
+    }, 'posix', 'lane-report-compliant');
+    const stopped = '@report stopped\nVERDICT :: partial, stopped after the first scope item\nFINDINGS :: the first item answered with its grounding\nNOT_REACHED :: the second scope item: the host was loaded, so the run stopped\n';
+    const wrote = await report(sb, 'body-unit', 'body-lane', stopped);
+    expect([wrote.code, wrote.stdout, wrote.stderr]).toEqual([0, written('body-unit', 'body-lane', stopped), '']);
+    expect(readFileSync(artifactPath(sb, 'body-unit', 'lane/body-lane/report'), 'utf8')).toBe(stopped);
+    expect((await lane(sb, 'show', 'body-unit', 'body-lane', 'report')).stdout).toBe(stopped);
+    expect((await report(sb, 'body-unit', 'body-lane', '')).stdout).toBe(stopped);
   });
 });

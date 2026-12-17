@@ -11,6 +11,9 @@ const LE = `{"kind":"entry","lane":"lane-worker","slug":"2026-09-27-event-179000
 const RECIPE_JSON = '"# recipe grammar\\nMISSION\\n  GOAL: \\"Subagent goal description\\"\\n"';
 const laneEntry = (what: string, epoch: string) => payload().kv('what', what).kv('thread', 'none').kv('date', DATE).kv('epoch', epoch);
 const NEW = '# the replaced recipe\nMISSION\n  GOAL: "the second brief"\n';
+const STRICT = '# recipe grammar\nMISSION\n  GOAL: "a strict lane"\n\nREPORT (ctx lane report compliance-tasks strict-lane, the body on stdin) ::\n  VERDICT :: one line\n  FINDINGS :: what it carries\n';
+const FAMILY = '# recipe grammar\nMISSION\n  GOAL: "a family lane"\n\nREPORT (ctx lane report compliance-tasks family-lane, the body on stdin) ::\n  VERDICT :: one line\n  SCENARIO_N :: one scene\n';
+const NAMES = '# recipe grammar\nMISSION\n  GOAL: "a names lane"\n\nREPORT (ctx lane report compliance-tasks names-lane, the body on stdin) ::\n  VERDICT :: one line\n  the-change :: what changed\n  lower :: the rest\n';
 const STARTED = "lane 'lane-worker' is started; lane.create replace moves only from an unstarted lane; a started lane takes a new lane";
 const plant = (sb: string, artifact: string, text: string): void => {
   const path = artifactPath(sb, TUNIT, artifact);
@@ -137,5 +140,43 @@ describe.concurrent('the lanes through the unit data script', () => {
     expect(answerLine(await data(sb, 'lane.get', [u, 'ghost', 'recipe']), 'lane.get')).toBe('{"unit":"tc79-u","lane":"ghost","artifact":"recipe","content":"# the ghost recipe\\n"}');
     expect(answerLine(await data(sb, 'lane.get', [u, 'ghost', 'journal']), 'lane.get')).toBe('{"unit":"tc79-u","lane":"ghost","artifact":"journal","preamble":"","items":[]}');
     expect(readFileSync(join(ghost, 'notes.txt'), 'utf8')).toBe('a stray file, no lane artifact\n');
+  });
+
+  it('[the-record-r16]: lane.write_report refuses an empty body and a body of whitespace, its own label, the stored report untouched', async () => {
+    const sb = await at('T16');
+    await ok(sb, 'lane.create', [TUNIT, 'strict-lane'], STRICT);
+    await ok(sb, 'lane.write_report', [TUNIT, 'strict-lane'], 'VERDICT :: done\nFINDINGS :: stored\n');
+    for (const body of ['', ' \n\t\n']) {
+      refused(await data(sb, 'lane.write_report', [TUNIT, 'strict-lane'], body), 'lane.write_report', 1, 'ERR_INVALID_ARGUMENT', 'the report of lane strict-lane is empty; a report is never empty, and it carries the sections its recipe names');
+    }
+    expect(answer(await data(sb, 'lane.get', [TUNIT, 'strict-lane', 'report']), 'lane.get').content).toBe('VERDICT :: done\nFINDINGS :: stored\n');
+  });
+
+  it('[the-record-r16]: lane.write_report names the sections a body misses or empties in the recipe order, its own label, nothing written', async () => {
+    const sb = await at('T16');
+    await ok(sb, 'lane.create', [TUNIT, 'strict-lane'], STRICT);
+    await ok(sb, 'lane.write_report', [TUNIT, 'strict-lane'], 'VERDICT :: done\nFINDINGS :: stored\n');
+    refused(await data(sb, 'lane.write_report', [TUNIT, 'strict-lane'], 'VERDICT :: done\n'), 'lane.write_report', 1, 'ERR_INVALID_ARGUMENT', 'the report of lane strict-lane lacks the sections FINDINGS, as its recipe names them; each opens at column 0 as NAME :: with its content');
+    refused(await data(sb, 'lane.write_report', [TUNIT, 'strict-lane'], 'VERDICT :: done\nFINDINGS ::\n'), 'lane.write_report', 1, 'ERR_INVALID_ARGUMENT', 'the report of lane strict-lane leaves the sections FINDINGS empty, as its recipe names them; each opens at column 0 as NAME :: with its content');
+    expect(answer(await data(sb, 'lane.get', [TUNIT, 'strict-lane', 'report']), 'lane.get').content).toBe('VERDICT :: done\nFINDINGS :: stored\n');
+  });
+
+  it('[the-record-r16]: lane.write_report holds every section name lane create admits, a dashed and a lowercase name missing or empty refused with its own label, a compliant write landing', async () => {
+    const sb = await at('T16N');
+    await ok(sb, 'lane.create', [TUNIT, 'names-lane'], NAMES);
+    refused(await data(sb, 'lane.write_report', [TUNIT, 'names-lane'], 'VERDICT :: done\nlower ::\n'), 'lane.write_report', 1, 'ERR_INVALID_ARGUMENT', 'the report of lane names-lane lacks the sections the-change and leaves lower empty, as its recipe names them; each opens at column 0 as NAME :: with its content');
+    expect(answer(await data(sb, 'lane.get', [TUNIT, 'names-lane', 'report']), 'lane.get').content).toBeNull();
+    const body = 'VERDICT :: done\nthe-change :: the core\nlower :: the rest\n';
+    expect(answerLine(await data(sb, 'lane.write_report', [TUNIT, 'names-lane'], body), 'lane.write_report')).toBe(`{"unit":"compliance-tasks","lane":"names-lane","bytes":${Buffer.byteLength(body)}}`);
+    expect(answer(await data(sb, 'lane.get', [TUNIT, 'names-lane', 'report']), 'lane.get').content).toBe(body);
+  });
+
+  it('[the-record-r16]: lane.write_report meets a family by one numbered scene and a compliant write lands as before, answering its byte count', async () => {
+    const sb = await at('T16');
+    await ok(sb, 'lane.create', [TUNIT, 'family-lane'], FAMILY);
+    refused(await data(sb, 'lane.write_report', [TUNIT, 'family-lane'], 'VERDICT :: done\n'), 'lane.write_report', 1, 'ERR_INVALID_ARGUMENT', 'the report of lane family-lane lacks the sections SCENARIO_N, as its recipe names them; each opens at column 0 as NAME :: with its content');
+    const body = 'VERDICT :: done\nSCENARIO_2 :: the second scene passed\n';
+    expect(answerLine(await data(sb, 'lane.write_report', [TUNIT, 'family-lane'], body), 'lane.write_report')).toBe(`{"unit":"compliance-tasks","lane":"family-lane","bytes":${Buffer.byteLength(body)}}`);
+    expect(answer(await data(sb, 'lane.get', [TUNIT, 'family-lane', 'report']), 'lane.get').content).toBe(body);
   });
 });

@@ -12,6 +12,7 @@ import { text, walk } from './walk';
 const UNIT = join(ROOT, 'base/.contexture/modules/unit');
 const UNIT_HEAD = join(ROOT, 'base/crates/engine/src/builtin_data/unit');
 const UNIT_VERBS_SRC = join(ROOT, 'base/crates/engine/src/unit_verbs');
+const CORE = join(ROOT, 'base/crates/ctx-core/src');
 const UNIT_VERBS = join(ROOT, 'tests/unit-verbs');
 const HOOKS = join(ROOT, 'tests/hooks');
 
@@ -62,6 +63,11 @@ function derivedPoints(): string[] {
     // a formatted call may put its arguments on their own lines: the point name is what counts
     for (const m of text(f).matchAll(/point\(\s*root,\s*b"([a-z-]+)"/g)) points.add(m[1]!);
     for (const m of text(f).matchAll(/"((?:load-pre|load-post|load-end|refresh))(?:[^"]*)"/g)) points.add(m[1]!);
+  }
+  // a moved verb's point is the core's plan: HookPoint::name is the one home the loop's telling
+  // and the app's rule read
+  for (const f of walk(CORE)) {
+    for (const m of text(f).matchAll(/HookPoint::\w+ => b"([a-z-]+)"/g)) points.add(m[1]!);
   }
   return [...points].sort();
 }

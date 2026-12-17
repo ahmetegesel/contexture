@@ -93,7 +93,7 @@ describe.concurrent('the store driver smoke set: every command family lands in t
     const sb = fresh(seeded);
     await must(createLane(sb, U, 'sq-lane', ['--goal=the fixture recipe']));
     await must(lane(sb, 'record', U, 'sq-lane', '--what=the fixture lane event'));
-    await must(run(sb, ['lane', 'report', U, 'sq-lane'], { input: '# the fixture report\n\n@claim sq-claim\n  VERDICT: "the fixture claim"\n' }));
+    await must(run(sb, ['lane', 'report', U, 'sq-lane'], { input: '# the fixture report\n\nVERDICT :: done, the fixture lane\nFINDINGS :: the fixture findings\n\n@claim sq-claim\n  VERDICT: "the fixture claim"\n' }));
     expect((await must(lane(sb, 'show', U, 'sq-lane', 'recipe'))).stdout).toContain('the fixture recipe');
     expect((await must(lane(sb, 'show', U, 'sq-lane', 'journal'))).stdout).toContain('the fixture lane event');
     expect((await must(lane(sb, 'show', U, 'sq-lane', 'report'))).stdout).toContain('the fixture report');

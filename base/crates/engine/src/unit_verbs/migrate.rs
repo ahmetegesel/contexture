@@ -1,29 +1,29 @@
-//! ctx unit migrate: the sweep the native ctx still serves, its storage layer call run as a held
-//! child so a hangup, interrupt, or termination stops it at its next step and names the stop. The
-//! root move and the pointer rewrite are ctx migrate's steps, and every non sweep form refuses
-//! naming it.
+//! ctx unit migrate: the sweep the native ctx still serves. Each segment is one job through the
+//! pure core and the shared loop, its plan one upkeep call the loop carries after the landing and
+//! its answer read back as data; the lines of every swept segment, the stopped line, the backup
+//! stamp, and the signal handling stay this command's own. The root move and the pointer rewrite
+//! are ctx migrate's steps, and every non sweep form refuses naming it.
 
 use std::io::Write;
-use std::process::{Command, Stdio};
 use std::sync::{Mutex, Once};
 
-use ctx_record::views;
+use ctx_core::contract::{Answer, Function, Refusal, RefusalKind, SweepSegment, ERR_STORAGE_READ};
+use ctx_core::job::{Caller, Job, SweepCall, SweepGuard, SweepPlan};
 use ctx_storage::flags;
-use ctx_storage::sys::{env_bytes, is_file, path_of, placed, writable};
+use ctx_storage::sys::{env_bytes, is_file, path_of, placed};
 
-use super::wire::{self, cat, line};
+use crate::views;
+
+use super::wire::{self, cat, line, Ran};
 
 const USAGE: &[u8] =
     b"Usage: ctx unit migrate --sweep [--dry-run] [--delete] (<unit> [<unit>...] | --all)";
 
-/// What the signal handler acts on: the child in flight, the sweep's scratch folder, the mark's
-/// root, and the phase (the stop line before the call ended, a silent exit after).
+/// What the signal handler acts on: the mark's root, the backup's stamp, the form, and the phase
+/// (the stop line before the sweep ended, a silent exit after).
 struct State {
     root: Vec<u8>,
-    base: Vec<u8>,
-    owned: bool,
-    dir: Vec<u8>,
-    child: i32,
+    stamp: Vec<u8>,
     dry: bool,
     del: bool,
     after: bool,
@@ -31,10 +31,7 @@ struct State {
 
 static STATE: Mutex<State> = Mutex::new(State {
     root: Vec::new(),
-    base: Vec::new(),
-    owned: false,
-    dir: Vec::new(),
-    child: 0,
+    stamp: Vec::new(),
     dry: false,
     del: false,
     after: false,
@@ -62,7 +59,7 @@ fn mark(root: &[u8]) -> Vec<u8> {
 
 /// vb_stamp_put: the mark written whole through a temp beside it; silent when the drawer cannot
 /// hold it.
-fn mark_put(root: &[u8], text: &[u8]) {
+fn mark_put(root: &[u8], text: &[u8], who: u32) {
     let p = mark(root);
     // an entry at the stamp's place that is no regular file is never renamed over
     if path_of(&p)
@@ -75,7 +72,7 @@ fn mark_put(root: &[u8], text: &[u8]) {
     if let Some(d) = path_of(&p).parent().map(|x| x.to_path_buf()) {
         let _ = std::fs::create_dir_all(&d);
     }
-    let t = cat(&[&p, b".", std::process::id().to_string().as_bytes()]);
+    let t = cat(&[&p, b".", who.to_string().as_bytes()]);
     if std::fs::write(path_of(&t), cat(&[text, b"\n"])).is_ok()
         && ctx_storage::sys::replace(&t, &p).is_ok()
     {
@@ -88,41 +85,17 @@ fn mark_clear(root: &[u8]) {
     let _ = std::fs::remove_file(path_of(&mark(root)));
 }
 
-/// mg_sweep_stop: the held child and its descendants terminated and waited for, the mark lifted,
-/// then the one stop line; a run after the call ends exits silently as the shell's later traps
-/// did.
+/// mg_sweep_stop: the storage child in flight stopped and waited for, the mark lifted, then the
+/// one stop line; a run after the sweep ends exits silently as the shell's later traps did.
 fn on_signal(code: i32) -> ! {
     STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
-    let (root, base, owned, dir, child, dry, del, after) = {
+    let (root, stamp, dry, del, after) = {
         let s = state();
-        (
-            s.root.clone(),
-            s.base.clone(),
-            s.owned,
-            s.dir.clone(),
-            s.child,
-            s.dry,
-            s.del,
-            s.after,
-        )
+        (s.root.clone(), s.stamp.clone(), s.dry, s.del, s.after)
     };
-    if child > 0 {
-        stop_tree(child);
-    }
+    ctx_loop::clean::stop_child();
     if !dry {
         mark_clear(&root);
-    }
-    let stamp = if after {
-        Vec::new()
-    } else {
-        std::fs::read(path_of(&cat(&[&dir, b"/run"])))
-            .ok()
-            .and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec()))
-            .unwrap_or_default()
-    };
-    if owned {
-        // the shell's exit trap removed its own scratch, a stop included
-        ctx_storage::sys::remove_scratch(&base);
     }
     if !after {
         let out = if dry {
@@ -144,141 +117,53 @@ fn handler(code: i32) {
     on_signal(code);
 }
 
-/// The child started in a process group of its own, so a stop reaches its resolver and the
-/// driver beyond it.
-#[cfg(unix)]
-fn new_group(c: &mut Command) {
-    use std::os::unix::process::CommandExt;
-    // SAFETY: pre_exec runs the closure in the forked child; set_group calls setpgid alone
-    unsafe {
-        c.pre_exec(set_group);
-    }
-}
-
-/// The child's own group, set after the fork and before the exec.
-#[cfg(unix)]
-fn set_group() -> std::io::Result<()> {
-    extern "C" {
-        fn setpgid(pid: i32, pgid: i32) -> i32;
-    }
-    // SAFETY: the child calls setpgid on itself; nothing else
-    unsafe { setpgid(0, 0) };
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn new_group(_c: &mut Command) {}
-
-/// vb_stop_child: the held child and its descendants sent a termination, waited for up to 10 s,
-/// then killed. The child's own trap releases its locks as it ends.
-fn stop_tree(pid: i32) {
-    let p = pid.to_string().into_bytes();
-    if pid <= 1 || !ctx_storage::sys::alive(&p) {
-        return;
-    }
-    ctx_storage::sys::kill_group(pid, 15);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while std::time::Instant::now() < deadline && ctx_storage::sys::alive(&p) {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    ctx_storage::sys::kill_group(pid, 9);
-}
-
 fn arm() {
     TRAPS.call_once(|| ctx_storage::sys::signal_loop(handler));
 }
 
-/// vb_tmp: the verb's scratch folder; the caller's root when the dispatch exported one, else a
-/// folder of the verb's own under the drawer's scratch.
-fn scratch(root: &[u8]) -> Result<(Vec<u8>, bool), i32> {
-    let given = env_bytes("CTX_SCRATCH_ROOT");
-    if !given.is_empty() && ctx_storage::sys::mkdir_p(&given) && writable(&given) {
-        return Ok((given, false));
+/// One job through the pure core and the shared loop; this command owns the signals, so the
+/// loop's own cleanup stays unarmed. A handler that took the run over parks this thread, which
+/// prints nothing more, until the handler's exit.
+fn job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
+    let ran = wire::job_with(inputs, job, false);
+    while STOPPING.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    let tmp = cat(&[root, b"/.contexture/tmp"]);
-    if !ctx_storage::sys::mkdir_p(&tmp) {
-        line(b"ERROR: cannot create a scratch folder under .contexture/tmp");
-        return Err(2);
-    }
-    match ctx_storage::sys::mktemp_dir(&cat(&[&tmp, b"/rec."])) {
-        Some(d) => Ok((d, true)),
-        None => {
-            line(b"ERROR: cannot create a scratch folder under .contexture/tmp");
-            Err(2)
-        }
-    }
+    ran
 }
 
-/// A scratch folder the verb made removed when the run ends, however it ends.
-struct Cleanup(Vec<u8>, bool);
-
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        if self.1 {
-            ctx_storage::sys::remove_scratch(&self.0);
+/// mg_sweep_label: one sweep line under its segment's label.
+fn label(segment: &SweepSegment, text: &[u8]) -> Vec<u8> {
+    match segment {
+        SweepSegment::Unit(name) => cat(&[b"unit ", name, b": ", text, b"\n"]),
+        SweepSegment::Prefix(name) => {
+            cat(&[b"outside the units, key segment ", name, b": ", text, b"\n"])
         }
-    }
-}
-
-/// mg_sweep_label: one sweep line under its label.
-fn label(kind: &[u8], name: &[u8], text: &[u8]) -> Vec<u8> {
-    match kind {
-        b"unit" => cat(&[b"unit ", name, b": ", text, b"\n"]),
-        b"prefix" => cat(&[b"outside the units, key segment ", name, b": ", text, b"\n"]),
-        _ => cat(&[b"outside the units: ", text, b"\n"]),
-    }
-}
-
-/// One sweep answer file's flattened text, or the refusal a malformed answer takes.
-fn flat_of(file: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
-    match std::fs::read(path_of(file)) {
-        Ok(b) => ctx_storage::json::flatten(&b).map_err(|_| {
-            b"store.sweep: error: the sweep answer is malformed (ERR_STORAGE_READ)".to_vec()
-        }),
-        Err(_) => {
-            Err(b"store.sweep: error: the sweep answer cannot be read (ERR_STORAGE_READ)".to_vec())
-        }
+        SweepSegment::Top => cat(&[b"outside the units: ", text, b"\n"]),
     }
 }
 
 /// mg_sweep_partial: the lines of what the run swept before a refusal, then the run total and the
 /// backup's stamp.
-fn partial(dir: &[u8], dry: bool, del: bool) {
-    let run = cat(&[dir, b"/run"]);
-    if !is_file(&run) {
-        return;
-    }
-    let stamp = std::fs::read(path_of(&run))
-        .ok()
-        .and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec()))
-        .unwrap_or_default();
-    let mut n: i64 = 0;
-    let tsv = std::fs::read(path_of(&cat(&[dir, b"/sweep.tsv"]))).unwrap_or_default();
-    for l in tsv.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
-        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-        if f.len() < 3 || f[2].is_empty() {
-            continue;
-        }
-        let Ok(flat) = flat_of(&cat(&[dir, b"/", f[2]])) else {
-            continue;
-        };
-        let text = views::sweep_summary(&flat);
+fn stopped(
+    done: &[(SweepSegment, Vec<u8>)],
+    dry: bool,
+    del: bool,
+    stamp: &[u8],
+    n: i64,
+) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (segment, flat) in done {
+        let text = views::sweep_summary(flat);
         let t = text.strip_suffix(b"\n").unwrap_or(&text).to_vec();
-        wire::out(&label(f[0], f[1], &t));
-        n += views::sweep_items(&flat);
+        out.extend_from_slice(&label(segment, &t));
     }
-    let stop = std::fs::read(path_of(&cat(&[dir, b"/stop"])))
-        .ok()
-        .and_then(|b| b.split(|&c| c == b'\n').next().map(|l| l.to_vec()))
-        .unwrap_or_default();
-    let extra: i64 = String::from_utf8_lossy(&stop).trim().parse().unwrap_or(0);
-    n += extra;
     let w = if n == 1 {
         "1 item".to_string()
     } else {
         format!("{n} items")
     };
-    let out = if dry {
+    let closing = if dry {
         if n == 0 {
             b"dry run: would stop before sweeping anything; nothing written\n".to_vec()
         } else {
@@ -291,14 +176,100 @@ fn partial(dir: &[u8], dry: bool, del: bool) {
     } else {
         format!(
             "stopped: swept {w} before the stop, moved into the backup stamped {}\n",
-            String::from_utf8_lossy(&stamp)
+            String::from_utf8_lossy(stamp)
         )
         .into_bytes()
     };
-    wire::out(&out);
+    out.extend_from_slice(&closing);
+    out
 }
 
-/// mg_bad_forward: the one refusal line of a forward that cannot run.
+/// The items the refused call swept before its stop, as today's sweep read the driver's line.
+fn swept_before(r: &Refusal) -> i64 {
+    let RefusalKind::SweepFailed { line, .. } = &r.kind else {
+        return 0;
+    };
+    const NEEDLE: &[u8] = b"items swept before it";
+    let Some(p) = line.windows(NEEDLE.len()).position(|w| w == NEEDLE) else {
+        return 0;
+    };
+    let b = &line[..p];
+    let digits: Vec<u8> = b
+        .iter()
+        .rev()
+        .skip_while(|c| **c == b' ')
+        .take_while(|c| c.is_ascii_digit())
+        .copied()
+        .collect();
+    let s: String = digits.iter().rev().map(|&c| c as char).collect();
+    s.parse().unwrap_or(0)
+}
+
+/// The declaration guard: the state is declared unsearched, as the data reader marked it.
+fn declares_unsearched(decl: &[u8]) -> bool {
+    decl.split(|&c| c == b'\n').any(|l| {
+        l.starts_with(b"@unsearched\t") && {
+            let u = &l[12..];
+            u.len() > 8
+                && u.ends_with(b">/state")
+                && u.starts_with(b"<")
+                && u[1..u.len() - 7]
+                    .iter()
+                    .all(|&c| c.is_ascii_alphanumeric() || c == b'_')
+        }
+    })
+}
+
+/// The declaration the reader could not serve, as today's one line.
+fn undeclared_read() -> i32 {
+    let r = Refusal::new(
+        Function::UnitSweep,
+        ERR_STORAGE_READ,
+        RefusalKind::SweepDeclarationUnreadable,
+    );
+    wire::refused(&r)
+}
+
+/// A flat sweep answer's item text, or today's malformed-answer line.
+fn flat_of(answer: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
+    ctx_storage::json::flatten(answer).map_err(|_| {
+        b"store.sweep: error: the sweep answer is malformed (ERR_STORAGE_READ)".to_vec()
+    })
+}
+
+/// The form's job for one segment's sweep call.
+fn call_job(segment: &SweepSegment, dry: bool, del: bool, stamp: &[u8]) -> Job {
+    Job::SweepCall(SweepCall {
+        caller: Caller::default(),
+        segment: segment.clone(),
+        namespace: b"unit".to_vec(),
+        dry,
+        del,
+        stamp: stamp.to_vec(),
+    })
+}
+
+/// The both-roots guard's job for one segment.
+fn guard_job(segment: &SweepSegment) -> Job {
+    Job::SweepGuard(SweepGuard {
+        caller: Caller::default(),
+        segment: segment.clone(),
+        namespace: b"unit".to_vec(),
+    })
+}
+
+/// Mark the sweep ended and lift the leftovers mark, before any line is printed: a signal from
+/// here on exits silently as today's later trap did.
+fn settle(root: &[u8], dry: bool) {
+    {
+        let mut s = state();
+        s.after = true;
+    }
+    if !dry {
+        mark_clear(root);
+    }
+}
+
 fn bad_forward(value: &[u8], why: &[u8]) -> i32 {
     line(&cat(&[
         b"migrate: error: malformed forward '",
@@ -361,7 +332,8 @@ fn new_inside(root: &[u8], value: &[u8], side: &[u8]) -> Option<i32> {
     }
 }
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let (mut dry, mut sweep, mut del, mut fwd) = (false, false, false, false);
     let (mut fwd_old, mut fwd_new) = (Vec::new(), Vec::new());
     let mut i = 0;
@@ -473,26 +445,15 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         line(b"migrate: error: the root move and the pointer rewrite are ctx migrate's steps; ctx unit migrate keeps --sweep (ERR_INVALID_ARGUMENT)");
         return 1;
     }
+    let all = matches!(rest.first().map(|a| a.as_slice()), Some(b"--all"));
+    let units: Vec<Vec<u8>> = if all { Vec::new() } else { rest.clone() };
 
-    let (base, owned) = match scratch(root) {
-        Ok(v) => v,
-        Err(rc) => return rc,
-    };
-    let _clean = Cleanup(base.clone(), owned);
-    let dir = cat(&[&base, b"/sweep"]);
-    if !ctx_storage::sys::mkdir_p(&dir) {
-        line(b"migrate: error: cannot create the sweep folder in the verb scratch (ERR_STORAGE_WRITE)");
-        return 2;
-    }
     {
         let mut s = state();
         s.root = root.to_vec();
-        s.base = base.clone();
-        s.owned = owned;
-        s.dir = dir.clone();
+        s.stamp = Vec::new();
         s.dry = dry;
         s.del = del;
-        s.child = 0;
         s.after = false;
     }
     arm();
@@ -500,12 +461,15 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         mark_put(
             root,
             &cat(&[
-                &ctx_storage::sys::local_time("%Y-%m-%d"),
+                &inputs.date,
                 b" sweeping ",
-                std::process::id().to_string().as_bytes(),
+                inputs.who.to_string().as_bytes(),
             ]),
+            inputs.who,
         );
     }
+    // the install pre-check the old run made before it started the data program, today's line
+    // and class for a drawer that lost it
     let data = placed(&cat(&[root, b"/.contexture/modules/unit/scripts/data"]));
     if !is_file(&data) {
         line(
@@ -513,96 +477,137 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
         );
         return 2;
     }
-    let mut argv: Vec<Vec<u8>> = vec![b"unit.sweep".to_vec()];
-    if dry {
-        argv.push(b"--dry-run".to_vec());
-    }
-    if del {
-        argv.push(b"--delete".to_vec());
-    }
-    argv.extend(rest.iter().cloned());
-    let mut c = Command::new(path_of(&data));
-    for a in &argv {
-        c.arg(path_of(a));
-    }
-    c.current_dir(path_of(root))
-        .env("CTX_ROOT", path_of(root))
-        .env("LC_ALL", "C")
-        .env("SW_DIR", path_of(&dir))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    ctx_storage::entry::child(&mut c);
-    new_group(&mut c);
-    let child = match c.spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            line(&cat(&[b"migrate: error: ", e.to_string().as_bytes()]));
-            return 2;
+    // the declaration guard's read stays at the edge, once, as the data program read it
+    let store = ctx_loop::store::Store::open(root, b"unit");
+    let declared = match store.data_reader(b"unit", b"--with-unsearched") {
+        Ok(d) => declares_unsearched(&d),
+        Err(_) => {
+            mark_clear(root);
+            let mut s = state();
+            s.after = true;
+            return undeclared_read();
         }
     };
-    {
-        let mut s = state();
-        s.child = child.id() as i32;
-    }
-    let out = child.wait_with_output();
-    // a handler that took the run over stops the child and exits; this thread only waits for it
-    // so nothing of the answer is printed after its stop line
-    while STOPPING.load(std::sync::atomic::Ordering::SeqCst) {
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
-    {
-        let mut s = state();
-        s.child = 0;
-        s.after = true;
-    }
-    if !dry {
-        mark_clear(root);
-    }
-    let out = match out {
-        Ok(o) => o,
-        Err(e) => {
-            line(&cat(&[b"migrate: error: ", e.to_string().as_bytes()]));
-            return 2;
-        }
-    };
-    let rc = out.status.code().unwrap_or(2);
-    if rc != 0 {
-        partial(&dir, dry, del);
-        let _ = std::io::stderr().write_all(&out.stderr);
-        return rc;
-    }
-    let tsv = std::fs::read(path_of(&cat(&[&dir, b"/sweep.tsv"]))).unwrap_or_default();
-    let mut flats: Vec<Vec<u8>> = Vec::new();
-    let mut emitted: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-    for l in tsv.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
-        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-        if f.len() < 3 || f[2].is_empty() {
-            continue;
-        }
-        match flat_of(&cat(&[&dir, b"/", f[2]])) {
-            Ok(flat) => {
-                emitted.push((f[0].to_vec(), f[1].to_vec()));
-                flats.push(flat);
-            }
-            Err(e) => {
-                line(&cat(&[b"migrate: error: ", &e]));
+    let plan = Job::SweepPlan(SweepPlan {
+        caller: Caller::default(),
+        units,
+        all,
+        declared,
+    });
+    let segments = match job(inputs, &plan) {
+        Ran::Answered { answer, .. } => match *answer {
+            Answer::SweepPlanned { segments } => segments,
+            _ => {
+                settle(root, dry);
+                line(b"unit.sweep: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
                 return 2;
             }
+        },
+        Ran::Refused(r) => {
+            settle(root, dry);
+            return wire::refused(&r);
+        }
+        Ran::Failed { rc, err } => {
+            settle(root, dry);
+            let _ = std::io::stderr().write_all(&err);
+            return rc;
+        }
+    };
+    let stamp = if dry || del {
+        Vec::new()
+    } else {
+        cat(&[&inputs.datetime, b"-", inputs.who.to_string().as_bytes()])
+    };
+    {
+        let mut s = state();
+        s.stamp = stamp.clone();
+    }
+
+    let mut done: Vec<(SweepSegment, Vec<u8>)> = Vec::new();
+    let mut items: i64 = 0;
+    let mut fallback_asked = false;
+    let mut fallback_walked = false;
+    for segment in &segments {
+        if !dry && !matches!(segment, SweepSegment::Top) && (!fallback_asked || fallback_walked) {
+            fallback_asked = true;
+            match job(inputs, &guard_job(segment)) {
+                Ran::Answered { answer, .. } => match *answer {
+                    Answer::SweepGuarded { walked } => fallback_walked = walked,
+                    Answer::SweepRefused { refusal } => {
+                        settle(root, dry);
+                        wire::out(&stopped(&done, dry, del, &stamp, items));
+                        return wire::refused(&refusal);
+                    }
+                    _ => {
+                        settle(root, dry);
+                        line(b"unit.sweep: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+                        return 2;
+                    }
+                },
+                Ran::Refused(r) => {
+                    settle(root, dry);
+                    wire::out(&stopped(&done, dry, del, &stamp, items));
+                    return wire::refused(&r);
+                }
+                Ran::Failed { rc, err } => {
+                    settle(root, dry);
+                    wire::out(&stopped(&done, dry, del, &stamp, items));
+                    let _ = std::io::stderr().write_all(&err);
+                    return rc;
+                }
+            }
+        }
+        match job(inputs, &call_job(segment, dry, del, &stamp)) {
+            Ran::Answered { answer, .. } => match *answer {
+                Answer::Swept { segment, upkeep } => {
+                    let flat = match flat_of(&upkeep.answer) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            settle(root, dry);
+                            line(&cat(&[b"migrate: error: ", &e]));
+                            return 2;
+                        }
+                    };
+                    items += views::sweep_items(&flat);
+                    done.push((segment, flat));
+                }
+                Answer::SweepRefused { refusal } => {
+                    settle(root, dry);
+                    let n = items + swept_before(&refusal);
+                    wire::out(&stopped(&done, dry, del, &stamp, n));
+                    return wire::refused(&refusal);
+                }
+                _ => {
+                    settle(root, dry);
+                    line(b"unit.sweep: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+                    return 2;
+                }
+            },
+            Ran::Refused(r) => {
+                settle(root, dry);
+                let n = items + swept_before(&r);
+                wire::out(&stopped(&done, dry, del, &stamp, n));
+                return wire::refused(&r);
+            }
+            Ran::Failed { rc, err } => {
+                settle(root, dry);
+                wire::out(&stopped(&done, dry, del, &stamp, items));
+                let _ = std::io::stderr().write_all(&err);
+                return rc;
+            }
         }
     }
-    if flats.is_empty() {
+    settle(root, dry);
+    if done.is_empty() {
         wire::out(b"swept: no unit to sweep\n");
-        let _ = std::io::stderr().write_all(&out.stderr);
         return 0;
     }
-    for (i, flat) in flats.iter().enumerate() {
+    for (segment, flat) in &done {
         let text = views::sweep_summary(flat);
         let t = text.strip_suffix(b"\n").unwrap_or(&text).to_vec();
-        wire::out(&label(&emitted[i].0, &emitted[i].1, &t));
+        wire::out(&label(segment, &t));
     }
-    let refs: Vec<&[u8]> = flats.iter().map(|f| f.as_slice()).collect();
-    wire::out(&views::sweep_close(&refs));
-    let _ = std::io::stderr().write_all(&out.stderr);
+    let flats: Vec<&[u8]> = done.iter().map(|(_, f)| f.as_slice()).collect();
+    wire::out(&views::sweep_close(&flats));
     0
 }

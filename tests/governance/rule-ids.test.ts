@@ -24,7 +24,7 @@ describe('the rule-id reader and the crate-side citations', () => {
     for (const id of ['the-record-r20', 'the-record-r7', 'the-record-r8', 'the-record-r11', 'the-record-r-ftait', 'the-record-p1', 'the-record-p4']) {
       expect(ids.has(id), id).toBe(true);
     }
-    expect(rust.find((c) => c.id === 'the-record-r20')?.where).toBe('base/crates/record/tests/golden.rs TC60');
+    expect(rust.find((c) => c.id === 'the-record-r20')?.where).toBe('base/crates/ctx-core/tests/golden.rs TC60');
     // the reporter names them crate-owned, not as a vitest pass
     const corpus = { root: ROOT, docs: [{ repo: 'workspace', slug: 'the-record', contract: ['the-record-r20'], responsibilities: [], pitfalls: [] }] };
     const result = coverage([], corpus, reasonsTable(''), [], rust);
@@ -35,10 +35,10 @@ describe('the rule-id reader and the crate-side citations', () => {
   });
 
   it('a citation path reads with forward slashes on both path shapes', () => {
-    expect(citationWhere('base/crates/record/tests/golden.rs', 'TC60')).toBe('base/crates/record/tests/golden.rs TC60');
+    expect(citationWhere('base/crates/ctx-core/tests/golden.rs', 'TC60')).toBe('base/crates/ctx-core/tests/golden.rs TC60');
     // the Windows relative() the hosted governance row takes, normalized to the one key spelling
-    expect(citationWhere(win32.relative('C:\\w', 'C:\\w\\base\\crates\\record\\tests\\golden.rs'), 'TC60')).toBe(
-      'base/crates/record/tests/golden.rs TC60',
+    expect(citationWhere(win32.relative('C:\\w', 'C:\\w\\base\\crates\\ctx-core\\tests\\golden.rs'), 'TC60')).toBe(
+      'base/crates/ctx-core/tests/golden.rs TC60',
     );
   });
 

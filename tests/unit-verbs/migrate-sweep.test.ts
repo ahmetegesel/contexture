@@ -411,6 +411,15 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
     expect(log.calls(), 'the instrument sees the walk once the line is declared').toContain('storage.sweep');
   });
 
+  it('[the-record-r-swp02] refuses rc 2 naming the unit module data script when a drawer has lost it, before the declaration read and any walk', async () => {
+    const sb = fresh(snap);
+    rmSync(join(sb, '.contexture/modules/unit/scripts/data'));
+    const log = resolver(sb);
+    const r = await run(sb, ['unit', 'migrate', '--sweep', '--all'], { env: log.env });
+    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', 'migrate: error: the unit module data script is not installed (ERR_DRIVER_NOT_FOUND)\n']);
+    expect(log.calls(), 'no declaration read and no walk').toEqual([]);
+  });
+
   it('[the-record-r-swp02] the run total adds the items the refused call swept before it to the units before it, in the delete form too; a dry run refused midway names what the run would have swept', async () => {
     const sb = fresh(snap);
     plant(sb, join(RECORD_ROOT, 'g-a/notes.txt'), '12345');

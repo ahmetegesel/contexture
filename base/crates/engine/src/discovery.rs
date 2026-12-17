@@ -437,9 +437,18 @@ pub fn field(bytes: &[u8], key: &[u8]) -> Vec<u8> {
     Vec::new()
 }
 
+/// The shipped builtin modules, the run module among them: its filters are the binary's, though
+/// it carries no verb.
+pub const BUILTINS: &[&[u8]] = &[b"unit", b"run", b"lane", b"rhythm", b"store"];
+
 /// is_builtin: the shipped builtin modules.
 pub fn is_builtin(name: &[u8]) -> bool {
-    matches!(name, b"unit" | b"run" | b"lane" | b"rhythm" | b"store")
+    BUILTINS.contains(&name)
+}
+
+/// The builtin module names as the configuration edge hands them to the core.
+pub fn builtin_names() -> Vec<Vec<u8>> {
+    BUILTINS.iter().map(|n| n.to_vec()).collect()
 }
 
 /// module_name_ok: lowercase letters, digits, dot, underscore, and dash, starting with a

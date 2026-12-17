@@ -8,10 +8,9 @@
 
 use std::ffi::OsString;
 use std::io::Write;
-use std::process::{Command, Stdio};
 
 use ctx_storage::datafile::Declaration;
-use ctx_storage::sys::{env_bytes, os_bytes, path_of, placed, q, searchable, status_rc};
+use ctx_storage::sys::{env_bytes, os_bytes, path_of, q};
 
 use crate::listing::Drawer;
 
@@ -45,10 +44,15 @@ pub fn usage() -> i32 {
     1
 }
 
-/// The caller's module, its folder, and the declaration beside its manifest.
+/// The refusal printed as the driver worded it, its exit code the command's.
+fn printed(f: Fail) -> i32 {
+    f.print()
+}
+
+/// The caller's module, what the door's edge read once, and the declaration beside its manifest.
 pub struct Call {
-    pub root: Vec<u8>,
-    pub dir: Vec<u8>,
+    /// What the door's edge read once: the root it works from and the drawer's configuration.
+    pub inputs: crate::inputs::Inputs,
     pub ns: Vec<u8>,
     pub decl: Declaration,
     pub fields: Vec<Vec<u8>>,
@@ -62,136 +66,17 @@ impl Call {
     pub fn builtin(&self) -> bool {
         self.driver == b"posix"
     }
-
-    /// One call at the storage core's resolver with the caller's namespace as its subject; the
-    /// answer's bytes, or the refusal the resolver or driver printed with its own exit code.
-    ///
-    /// # Errors
-    ///
-    /// The resolver's or driver's refusal: its exit code and the line it printed, or this
-    /// doorway's own line when the resolver is absent or cannot start.
-    pub fn store(&self, method: &[u8], args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, Fail> {
-        self.call(method, args, Source::Bytes(input))
-    }
-
-    /// The same call with this program's own stdin handed on, so a value or an action list flows
-    /// without the doorway holding it.
-    ///
-    /// # Errors
-    ///
-    /// As [`Call::store`]: the resolver's or driver's refusal line and exit code.
-    pub fn store_stdin(&self, method: &[u8], args: &[&[u8]]) -> Result<Vec<u8>, Fail> {
-        self.call(method, args, Source::Stdin)
-    }
-
-    fn call(&self, method: &[u8], args: &[&[u8]], source: Source<'_>) -> Result<Vec<u8>, Fail> {
-        let some = resolver(&self.root).ok_or_else(|| Fail {
-            rc: 2,
-            stderr: q(&[
-                LABEL,
-                b": error: the storage core resolver is not installed (ERR_DRIVER_NOT_FOUND)\n",
-            ]),
-        })?;
-        let mut c = Command::new(path_of(&some));
-        c.arg(path_of(method)).arg(path_of(&self.ns));
-        for a in args {
-            c.arg(path_of(a));
-        }
-        c.current_dir(path_of(&self.root))
-            .env("CTX_ROOT", path_of(&self.root))
-            .env_remove("CTX_DIR")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        ctx_storage::entry::child(&mut c);
-        let mut child = c.spawn().map_err(|e| Fail {
-            rc: spawn_rc(&e),
-            stderr: q(&[LABEL, b": error: ", e.to_string().as_bytes(), b"\n"]),
-        })?;
-        if let Some(mut si) = child.stdin.take() {
-            let handed = match source {
-                Source::Bytes(b) => si.write_all(b).is_ok(),
-                Source::Stdin => std::io::copy(&mut std::io::stdin().lock(), &mut si).is_ok(),
-            };
-            // a child that refuses before reading closes its own end: its line carries the reason
-            let _ = handed;
-        }
-        let answer = child.wait_with_output().map_err(|e| Fail {
-            rc: 1,
-            stderr: q(&[LABEL, b": error: ", e.to_string().as_bytes(), b"\n"]),
-        })?;
-        let rc = status_rc(answer.status);
-        if rc != 0 {
-            return Err(Fail {
-                rc,
-                stderr: answer.stderr,
-            });
-        }
-        Ok(answer.stdout)
-    }
-
-    /// A call whose refusal ends the command: the resolver's own line and exit code printed.
-    ///
-    /// # Errors
-    ///
-    /// The refusal's exit code, its line already printed.
-    pub fn must(&self, method: &[u8], args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, i32> {
-        self.store(method, args, input).map_err(printed)
-    }
-
-    /// The stdin form of [`Call::must`].
-    ///
-    /// # Errors
-    ///
-    /// The refusal's exit code, its line already printed.
-    pub fn must_stdin(&self, method: &[u8], args: &[&[u8]]) -> Result<Vec<u8>, i32> {
-        self.store_stdin(method, args).map_err(printed)
-    }
-}
-
-/// The refusal printed as the driver worded it, its exit code the command's.
-fn printed(f: Fail) -> i32 {
-    f.print()
-}
-
-/// What a call hands its driver as stdin.
-enum Source<'a> {
-    Bytes(&'a [u8]),
-    Stdin,
-}
-
-fn resolver(root: &[u8]) -> Option<Vec<u8>> {
-    let env = env_bytes("CTX_STORE_RESOLVER");
-    if !env.is_empty() {
-        return Some(env);
-    }
-    [
-        placed(&q(&[root, b"/.contexture/storage/scripts/driver-resolver"])),
-        placed(&q(&[
-            root,
-            b"/base/.contexture/storage/scripts/driver-resolver",
-        ])),
-    ]
-    .into_iter()
-    .find(|p| searchable(p))
-}
-
-fn spawn_rc(e: &std::io::Error) -> i32 {
-    if e.kind() == std::io::ErrorKind::NotFound {
-        127
-    } else {
-        126
-    }
 }
 
 /// The configured driver's name in the resolver's precedence: CTX_STORAGE_DRIVER, then the
-/// drawer's configuration, then the built in posix layout.
-fn driver_name(dir: &[u8]) -> Vec<u8> {
-    let env = env_bytes("CTX_STORAGE_DRIVER");
-    if !env.is_empty() {
-        return env;
+/// drawer's configuration, then its legacy storage.conf, else the built in posix layout; every
+/// text read by the door's edge.
+fn driver_name(inputs: &crate::inputs::Inputs) -> Vec<u8> {
+    if !inputs.storage_driver.is_empty() {
+        return inputs.storage_driver.clone();
     }
-    ctx_storage::conf::driver(dir).unwrap_or_else(|| b"posix".to_vec())
+    crate::config::assembly::driver_from(&inputs.config.text, &inputs.legacy)
+        .unwrap_or_else(|| b"posix".to_vec())
 }
 
 /// The caller's module and folder: neither inherited nor defaulted, and the folder must be the
@@ -276,13 +161,14 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
+    let inputs = crate::inputs::gather(&d.root, &d.dir);
+    let driver = driver_name(&inputs);
     let c = Call {
-        root: d.root.clone(),
-        dir: d.dir.clone(),
+        inputs,
         ns,
         decl,
         fields,
-        driver: driver_name(&d.dir),
+        driver,
     };
     let Some((op, rest)) = a.split_first() else {
         return usage();

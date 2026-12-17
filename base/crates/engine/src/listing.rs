@@ -215,6 +215,28 @@ pub fn module_dir(d: &Drawer, n: &[u8]) -> Option<Vec<u8>> {
         .find(|p| is_dir(p))
 }
 
+/// ref_owner: whether a reference's owner answers a get, as the reference check classes it: a
+/// reserved name is classed by the engine's readers alone (a builtin has no get, any other
+/// reserved name is not installed), else a listed module with a get verb has one, a listed
+/// module without one has none, and no module of that name is not installed. The walk asks this
+/// once per owner; the listing is the one [`modules`] returns.
+pub fn ref_owner(d: &Drawer, r: &Reserved, listed: &[Vec<u8>], name: &[u8]) -> &'static [u8] {
+    if r.has(name) {
+        return if is_builtin(name) { b"noget" } else { b"none" };
+    }
+    let Some(md) = module_dir(d, name) else {
+        return b"none";
+    };
+    if !listed.iter().any(|n| n == name) {
+        return b"none";
+    }
+    if verb_exists(d, &md, b"get") {
+        b"has"
+    } else {
+        b"noget"
+    }
+}
+
 /// config_declared: the module manifest carries the '# config: owner' line, so the engine
 /// answers its config verb.
 pub fn config_declared(md: &[u8]) -> bool {
@@ -254,13 +276,12 @@ pub fn verb_names(d: &Drawer, md: &[u8]) -> Vec<Vec<u8>> {
     v
 }
 
-/// verb_exists: a builtin's table, else a module's declared commands and config verb.
-pub fn verb_exists(d: &Drawer, r: &Reserved, md: &[u8], verb: &[u8]) -> bool {
+/// verb_exists: a builtin's table, else a module's own declaration (its commands and config
+/// verb). A folder answers by its own declaration; only the workspace's builtin folder answers
+/// the binary's table.
+pub fn verb_exists(d: &Drawer, md: &[u8], verb: &[u8]) -> bool {
     if let Some(b) = builtin_at(d, md) {
         return verb != b"help" && b.verb(verb).is_some();
-    }
-    if md.rsplit(|&c| c == b'/').next() == Some(b"unit") {
-        return verb != b"help" && r.has_unit_verb(verb);
     }
     manifest(&q(&[md, b"/module"])).is_ok_and(|m| {
         m.commands.iter().any(|c| c.name == verb) || (verb == b"config" && m.config.is_some())
@@ -322,7 +343,9 @@ pub fn alias_of(d: &Drawer, n: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
 
 #[cfg(test)]
 mod tests {
-    use super::Drawer;
+    use super::{modules, ref_owner, verb_exists, Drawer};
+    use crate::discovery::Reserved;
+    use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
 
     #[test]
     fn a_drive_root_drawers_tmp_keeps_one_separator() {
@@ -333,5 +356,84 @@ mod tests {
         assert_eq!(drawer(b"X:/").tmp(), b"X:/.contexture/tmp");
         assert_eq!(drawer(b"/").tmp(), b"/.contexture/tmp");
         assert_eq!(drawer(b"/a/b").tmp(), b"/a/b/.contexture/tmp");
+    }
+
+    fn scratch(name: &str) -> Vec<u8> {
+        let root = q(&[
+            env!("CARGO_MANIFEST_DIR").as_bytes(),
+            b"/../../../.contexture/tmp/trial-address-hooks/",
+            name.as_bytes(),
+            b"-",
+            std::process::id().to_string().as_bytes(),
+        ]);
+        remove_tree(&root);
+        mkdir_p(&root);
+        root
+    }
+
+    fn module(root: &[u8], at: &[u8], line: &str) {
+        let dir = q(&[root, b"/.contexture/", at]);
+        mkdir_p(&dir);
+        std::fs::write(path_of(&q(&[&dir, b"/module"])), line.as_bytes()).expect("the manifest");
+    }
+
+    #[test]
+    fn a_builtin_folder_answers_the_binarys_table_not_its_own_manifest() {
+        let root = scratch("builtin-table");
+        module(
+            &root,
+            b"modules/unit",
+            "# summary: a planted unit\n# command: only scripts/only\n",
+        );
+        let d = Drawer {
+            dir: q(&[&root, b"/.contexture"]),
+            root: root.clone(),
+        };
+        let md = q(&[&root, b"/.contexture/modules/unit"]);
+        assert!(verb_exists(&d, &md, b"get"));
+        assert!(!verb_exists(&d, &md, b"only"));
+        assert!(!verb_exists(&d, &md, b"help"));
+        remove_tree(&root);
+    }
+
+    #[test]
+    fn the_owner_class_reads_the_one_listing_rule() {
+        let root = scratch("owner-class");
+        module(
+            &root,
+            b"modules/withget",
+            "# summary: a get owner\n# command: get scripts/get\n",
+        );
+        module(
+            &root,
+            b"modules/noget",
+            "# summary: no get\n# command: show scripts/show\n",
+        );
+        module(
+            &root,
+            b"extensions/modules/extget",
+            "# summary: an extension get\n# command: get scripts/get\n",
+        );
+        module(
+            &root,
+            b"modules/task",
+            "# summary: a reserved workspace name\n# command: get scripts/get\n",
+        );
+        mkdir_p(&q(&[&root, b"/.contexture/modules/unit"]));
+        let d = Drawer {
+            dir: q(&[&root, b"/.contexture"]),
+            root: root.clone(),
+        };
+        let r = Reserved::load();
+        let listed = modules(&d, &r).0;
+        assert_eq!(ref_owner(&d, &r, &listed, b"withget"), b"has");
+        assert_eq!(ref_owner(&d, &r, &listed, b"extget"), b"has");
+        assert_eq!(ref_owner(&d, &r, &listed, b"noget"), b"noget");
+        assert_eq!(ref_owner(&d, &r, &listed, b"absent"), b"none");
+        assert_eq!(ref_owner(&d, &r, &listed, b"task"), b"none");
+        assert_eq!(ref_owner(&d, &r, &listed, b"unit"), b"has");
+        assert_eq!(ref_owner(&d, &r, &listed, b"run"), b"noget");
+        assert_eq!(ref_owner(&d, &r, &listed, b"lane"), b"none");
+        remove_tree(&root);
     }
 }

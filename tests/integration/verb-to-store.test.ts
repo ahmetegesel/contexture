@@ -77,7 +77,7 @@ describe.concurrent('a unit verb reaches the store through the data script, the 
     const writes: [string, string, Read][] = [
       ['recipe', 'the chain recipe', () => createLane(sb, U, 'chain-lane', ['--goal=the chain recipe'])],
       ['journal', 'the chain lane event', () => lane(sb, 'record', U, 'chain-lane', '--what=the chain lane event')],
-      ['report', 'the chain report', () => run(sb, ['lane', 'report', U, 'chain-lane'], { input: '# the chain report\n' })],
+      ['report', 'the chain report', () => run(sb, ['lane', 'report', U, 'chain-lane'], { input: 'VERDICT :: done, the chain report\nFINDINGS :: the chain findings\n' })],
     ];
     for (const [artifact, needle, write] of writes) {
       await landsEveryLayer(sb, `${U}/lanes/chain-lane/${artifact}`, needle, write,

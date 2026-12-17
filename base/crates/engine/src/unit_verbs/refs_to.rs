@@ -1,14 +1,18 @@
 //! ctx unit refs-to: the referrers of a unit or a full address, the ref_sessions that name a
-//! unit and every REF and REFS value that names it.
+//! unit and every REF and REFS value that names it. The app reads the target and walks a full
+//! address through its owner, the core decides the reads, and this file makes today's bytes.
 
-use std::collections::HashMap;
 use std::io::Write;
 
-use ctx_record::views::Inputs;
+use ctx_core::contract::Answer;
+use ctx_core::job::{Caller, Job, RefsTo};
+
+use crate::views::Inputs;
 
 use super::wire::{self, unknown};
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let Some(target) = args.first() else {
         return wire::usage(&[
             b"Usage: ctx unit refs-to <unit>|<full address> [--all] [--json]",
@@ -40,29 +44,47 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             b"help: ctx unit help refs-to",
         ]);
     }
-    let scope: Vec<Vec<u8>> = if all {
-        vec![b"all".to_vec()]
-    } else {
-        Vec::new()
+    let job = Job::RefsTo(RefsTo {
+        caller: Caller::default(),
+        target: target.clone(),
+        args: if all {
+            vec![b"all".to_vec()]
+        } else {
+            Vec::new()
+        },
+    });
+    let (body, notice) = match wire::job(inputs, &job) {
+        wire::Ran::Answered { answer, notice } => {
+            let Answer::RefsTo { wire } = *answer else {
+                return 2;
+            };
+            (wire, notice)
+        }
+        wire::Ran::Refused(r) => return wire::refused(&r),
+        wire::Ran::Failed { rc, err } => {
+            let _ = std::io::stderr().write_all(&err);
+            return rc;
+        }
     };
-    let a = wire::call(root, b"session.refs_to", &target, &scope, HashMap::new());
-    if a.rc != 0 {
-        return wire::through(&a);
-    }
     if json {
-        return wire::ok(&a, &a.out);
+        wire::out(&body);
+        wire::out(b"\n");
+        let _ = std::io::stderr().write_all(&wire::warning(notice));
+        return 0;
     }
     let inp = Inputs {
         view: b"refs_to".to_vec(),
         ..Inputs::default()
     };
-    match wire::view(&a.out, &inp) {
+    match wire::view(&body, &inp) {
         Ok(r) => {
             if r.rc != 0 {
                 let _ = std::io::stderr().write_all(&r.err);
                 return r.rc;
             }
-            wire::ok(&a, &r.out)
+            wire::out(&r.out);
+            let _ = std::io::stderr().write_all(&wire::warning(notice));
+            0
         }
         Err(rc) => rc,
     }

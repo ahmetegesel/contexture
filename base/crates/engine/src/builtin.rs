@@ -8,8 +8,9 @@ use std::ffi::OsString;
 
 use crate::discovery::{parse_manifest, Manifest};
 
-/// A native verb implementation: the workspace root and the verb's arguments after its name.
-pub type Run = fn(&[u8], &[Vec<u8>]) -> i32;
+/// A native verb implementation: what the command's edge handed in, and the verb's arguments
+/// after its name.
+pub type Run = fn(&crate::inputs::Inputs, &[Vec<u8>]) -> i32;
 
 /// A native private program: the entry's own name and its arguments.
 pub type ProgramRun = fn(&OsString, &[OsString]) -> i32;

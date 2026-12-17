@@ -28,6 +28,26 @@ pub const UNIT_VERBS: &[&[u8]] = &[
     b"transfer",
 ];
 
+/// The static verb words reserved beside the unit module's verbs.
+const STATIC: &[&[u8]] = &[
+    b"refresh",
+    b"run",
+    b"hooks",
+    b"compose",
+    b"extension",
+    b"package",
+    b"search",
+    b"config",
+    b"append",
+    b"amend",
+    b"query",
+    b"flip",
+    b"drop",
+    b"next",
+    b"resolve",
+    b"help",
+];
+
 pub struct Reserved;
 
 impl Reserved {
@@ -37,29 +57,41 @@ impl Reserved {
 
     /// is_reserved
     pub fn has(&self, name: &[u8]) -> bool {
-        const STATIC: &[&[u8]] = &[
-            b"refresh",
-            b"run",
-            b"hooks",
-            b"compose",
-            b"extension",
-            b"package",
-            b"search",
-            b"config",
-            b"append",
-            b"amend",
-            b"query",
-            b"flip",
-            b"drop",
-            b"next",
-            b"resolve",
-            b"help",
-        ];
         STATIC.contains(&name) || self.has_unit_verb(name)
     }
 
     /// One of the unit module's verbs.
     pub fn has_unit_verb(&self, name: &[u8]) -> bool {
         UNIT_VERBS.contains(&name)
+    }
+
+    /// The set's names, each once, the static words then the unit verbs: what the configuration
+    /// edge hands the core as the binary's reserved names.
+    pub fn names(&self) -> Vec<Vec<u8>> {
+        let mut v: Vec<Vec<u8>> = Vec::with_capacity(STATIC.len() + UNIT_VERBS.len());
+        for n in STATIC.iter().chain(UNIT_VERBS) {
+            if !v.iter().any(|x| x == n) {
+                v.push(n.to_vec());
+            }
+        }
+        v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_names_are_the_set_each_once() {
+        let r = super::Reserved::load();
+        let names = r.names();
+        assert_eq!(
+            names.len(),
+            names.iter().collect::<std::collections::HashSet<_>>().len()
+        );
+        for n in &names {
+            assert!(r.has(n));
+        }
+        assert_eq!(names.iter().filter(|n| *n == b"refresh").count(), 1);
+        assert!(names.iter().any(|n| n == b"run") && names.iter().any(|n| n == b"get"));
     }
 }

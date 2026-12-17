@@ -1,5 +1,8 @@
+import { mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
+import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { hookFile, writeModule } from '../support/modules';
 import { fresh } from '../support/snapshot';
 import { unit } from '../support/unit';
@@ -74,6 +77,24 @@ describe.concurrent('the hook points around the unit verbs', () => {
     expect(out.at(-1)).toBe('transition: A1 -> A2');
   });
 
+  it('HK-S1-b [the-engine-r13, modules-r5]: a block hook at stamp ends rc 1 with no transition line, its ERROR line, and the landing standing', async () => {
+    const sb = copy();
+    writeModule(sb, 'modules', 'aa-stamp-block', {
+      hooks: [hookFile('stamp', 'hooks/10-stamp-block.sh', 'echo "FAIL aa-stamp-block point=$CTX_HOOK_POINT anchor=$CTX_ANCHOR" >> marker.log\nexit 3', true)],
+    });
+    clearMarker(sb);
+    const r = await unit(sb, 'stamp', 'zz-unit');
+    expect(r.code).toBe(1);
+    expect(r.stdout).not.toContain('transition:');
+    expect(r.stderr).toContain('hook blocked the point at stamp: aa-stamp-block: hooks/10-stamp-block.sh (rc=3)');
+    expect(r.stderr).toContain('ERROR: stamp point failed (block hook)');
+    // the hook was told the landed anchor and the block ran before the later stamp hooks
+    expect(marker(sb)).toEqual(['FAIL aa-stamp-block point=stamp anchor=A2']);
+    const state = await unit(sb, 'load', 'zz-unit');
+    expect(state.code).toBe(0);
+    expect(state.stdout).toContain('current_anchor: A2');
+  });
+
   it('HK-S2 [the-engine-r13]: at stamp a failing hook warns and the rest still run, the verb rc 0', async () => {
     const sb = copy();
     const r = await exec(CTX, ['unit', 'stamp', 'zz-unit'], { cwd: sb, ...FAIL });
@@ -146,6 +167,27 @@ describe.concurrent('the hook points around the unit verbs', () => {
     expect(marker(sb).filter((l) => l.includes('point=load-end'))).toEqual(['FAIL aa-load-end-block point=load-end']);
   });
 
+  it('HK-S12 [the-engine-r13, modules-r5]: a failing block hook at load-post fails the load rc 1 with the banner printed and no map or body', async () => {
+    const sb = copy();
+    writeModule(sb, 'modules', 'aa-block-post', {
+      hooks: [hookFile('load-post', 'hooks/90-load-post-fail.sh', 'echo "FAIL aa-load-post-block point=$CTX_HOOK_POINT" >> marker.log\nexit 3', true)],
+    });
+    clearMarker(sb);
+    const r = await unit(sb, 'load', 'zz-unit');
+    expect(r.code).toBe(1);
+    // the banner between the pre and post points is out; the map, the page header, and the body
+    // after the blocked point are not, today's order for a block hook
+    expect(r.stdout).toContain('LOAD COMPLETE');
+    expect(r.stdout).not.toContain('unit-load zz-unit:');
+    expect(r.stdout).not.toContain('[load zz-unit |');
+    expect(r.stdout).not.toMatch(/^  state: lines /m);
+    expect(r.stdout).not.toContain('status: ACTIVE');
+    expect(r.stdout).not.toContain('load complete: pages');
+    expect(r.stderr).toContain('hook blocked the point at load-post: aa-block-post: hooks/90-load-post-fail.sh (rc=3)');
+    expect(r.stderr).toContain('ERROR: load-post point failed (block hook)');
+    expect(marker(sb).filter((l) => l.includes('point=load-post'))).toEqual(['FAIL aa-load-post-block point=load-post']);
+  });
+
   it('HK-S4 [modules-r5]: load refs fires neither load point', async () => {
     const sb = copy();
     const r = await unit(sb, 'load', 'refs', 'zz-unit');
@@ -194,6 +236,50 @@ describe.concurrent('the hook points around the unit verbs', () => {
     }
   });
 
+  it('HK-S6 [modules-r5, the-engine-r13]: a block hook at task-landing ends each landing verb rc 1 with its answer printed, and the write stands', async () => {
+    const block = { hooks: [hookFile('task-landing', 'hooks/10-stop.sh', 'echo BLOCK >> marker.log\nexit 3', true)] };
+    const acts: [string, string[], string][] = [
+      ['add', ['task', 'add', 'zz-unit', 'hk-block-add', '--objective=blocked add'], 'task added: hk-block-add (TODO)'],
+      ['start', ['task', 'start', 'zz-unit', 'fix-1'], 'task started: fix-1 (IN_PROGRESS)'],
+      ['complete', ['task', 'complete', 'zz-unit', 'fix-1', '--evidence=blocked complete'], 'task completed: fix-1 (DONE)'],
+      ['reopen', ['task', 'reopen', 'zz-unit', 'fix-1'], 'task reopened: fix-1 (TODO)'],
+      ['drop', ['task', 'drop', 'zz-unit', 'fix-1', '--reason=blocked drop'], 'task dropped: fix-1'],
+    ];
+    for (const [act, args, line] of acts) {
+      const sb = copy(tasked);
+      // reopen moves from IN_PROGRESS or DONE, so the task takes the start first, unhooked
+      if (act === 'reopen') expect((await unit(sb, 'task', 'start', 'zz-unit', 'fix-1')).code).toBe(0);
+      writeModule(sb, 'modules', 'zz-block-task', block);
+      clearMarker(sb);
+      const r = await unit(sb, ...args);
+      expect([r.code, r.stdout], act).toEqual([1, expect.stringContaining(line)]);
+      expect(marker(sb)).toContain('BLOCK');
+      expect(r.stderr).toContain('hook blocked the point at task-landing');
+      expect(r.stderr).toContain('ERROR: task-landing point failed (block hook)');
+      // the record already landed: the write stands after the blocked hook
+      if (act === 'drop') {
+        expect((await unit(sb, 'task', 'list', 'zz-unit', '--status=all')).stdout, act).not.toContain('fix-1');
+        expect((await unit(sb, 'board', 'zz-unit')).stdout, act).toContain('backlog/fix-1: DROPPED (blocked drop)');
+      } else {
+        expect((await unit(sb, 'task', 'show', 'zz-unit', args[3])).code, act).toBe(0);
+      }
+    }
+  });
+
+  it('HK-S6 [the-engine-r13]: a blocked task-landing hook drops the notice the landing would relay', async () => {
+    const sb = copy(tasked);
+    writeModule(sb, 'modules', 'zz-block-task', { hooks: [hookFile('task-landing', 'hooks/10-stop.sh', 'exit 3', true)] });
+    // the unit read from the deprecated root would relay its warning after the answer, and a
+    // blocked hook keeps today's rule: the ERROR line, rc 1, and the notice not relayed
+    mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });
+    renameSync(join(sb, RECORD_ROOT, 'zz-unit'), join(sb, FALLBACK_ROOT, 'zz-unit'));
+    const r = await unit(sb, 'task', 'start', 'zz-unit', 'fix-1');
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain('task started: fix-1 (IN_PROGRESS)');
+    expect(r.stderr).toContain('ERROR: task-landing point failed (block hook)');
+    expect(r.stderr).not.toContain('WARNING: the record was read from its deprecated root');
+  });
+
   it('HK-S6 [modules-r5, the-engine-r2]: the retired next refuses rc 1 naming list, and fires no hook', async () => {
     const sb = copy(tasked);
     const r = await unit(sb, 'next', 'zz-unit', 'fix-1 is next');
@@ -218,6 +304,32 @@ describe.concurrent('the hook points around the unit verbs', () => {
     expect(marker(sb)).toEqual([ctxLine('az-close', 'close'), ctxLine('zz-close', 'close')]);
   });
 
+  it('HK-S7-b [the-engine-r12, the-record-r21]: close prints its CLOSED line before the close hooks\' stdout', async () => {
+    const sb = copy();
+    writeModule(sb, 'modules', 'zz-close-print', {
+      hooks: [hookFile('close', 'hooks/50-close-print.sh', 'echo "HOOK close point=close"')],
+    });
+    const r = await unit(sb, 'close', 'zz-unit');
+    expect(r.code).toBe(0);
+    const out = r.stdout.split('\n');
+    const line = out.indexOf('CLOSED: zz-unit');
+    const hook = out.indexOf('HOOK close point=close');
+    expect(line).toBeGreaterThanOrEqual(0);
+    expect(hook).toBeGreaterThan(line);
+  });
+
+  it('HK-S7-c [the-engine-r13, the-record-r21]: a block hook at close keeps the CLOSED line and ends rc 1 with its ERROR line', async () => {
+    const sb = copy();
+    writeModule(sb, 'modules', 'zz-close-block', {
+      hooks: [hookFile('close', 'hooks/90-close-block.sh', 'echo "FAIL close block" >> marker.log\nexit 3', true)],
+    });
+    const r = await unit(sb, 'close', 'zz-unit');
+    expect(r.code).toBe(1);
+    expect(r.stdout).toMatch(/^CLOSED: zz-unit$/m);
+    expect(r.stderr).toContain('ERROR: close point failed (block hook)');
+    expect(marker(sb)).toContain('FAIL close block');
+  });
+
   it('HK-S8 [the-engine-r13]: a failing block hook at load-pre stops the point rc 1: no banner, no later hook', async () => {
     const sb = copy();
     const r = await exec(CTX, ['unit', 'load', 'zz-unit'], { cwd: sb, ...FAIL });
@@ -225,5 +337,15 @@ describe.concurrent('the hook points around the unit verbs', () => {
     expect(r.stdout).not.toContain('LOAD COMPLETE');
     expect(r.stderr).toContain('hook blocked the point at load-pre: zb-block-test: hooks/10-fail.sh (rc=3)');
     expect(marker(sb)).toEqual(['FAIL zb-block-fail point=load-pre']);
+  });
+
+  it('HK-S11 [modules-r5, the-engine-r12]: a task-landing hook that reads the record at its telling sees the landed write', async () => {
+    const sb = copy(tasked);
+    const read = '"$CTX_BIN" unit task show "$CTX_UNIT" "$CTX_SLUGS" | grep STATUS: >> "$CTX_ROOT/hook-reads.log"';
+    writeModule(sb, 'modules', 'zz-hook-read', { hooks: [hookFile('task-landing', 'hooks/10-read.sh', read)] });
+    const r = await unit(sb, 'task', 'start', 'zz-unit', 'fix-1');
+    expect(r.code).toBe(0);
+    // the hook read the record while it was told, and the write it was told about had landed
+    expect(readFileSync(join(sb, 'hook-reads.log'), 'utf8')).toBe('  STATUS: IN_PROGRESS\n');
   });
 });

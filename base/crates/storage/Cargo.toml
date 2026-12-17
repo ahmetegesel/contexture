@@ -11,6 +11,9 @@ publish.workspace = true
 name = "ctx_storage"
 path = "src/lib.rs"
 
+[dependencies]
+ctx-core = { path = "../ctx-core" }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.59.0", features = [
   "Win32_Foundation",

@@ -1,13 +1,16 @@
 //! ctx unit diagnose: the workspace configuration, the resolved storage driver and its
 //! descriptor, the storage backend health, the ACTIVE unit count, and with --leftovers what the
-//! record's storage holds beyond its documents.
+//! record's storage holds beyond its documents. The app reads the edge and makes the bytes; the
+//! core decides the resolver's questions and the listing, and the loop answers them as today.
 
-use std::collections::HashMap;
 use std::io::Write;
-use std::process::{Command, Stdio};
 
-use ctx_record::views::{self, Inputs};
-use ctx_storage::sys::{env_bytes, is_file, path_of, placed, searchable};
+use ctx_core::contract::{ActiveCount, Answer, DriverSource};
+use ctx_core::job::{Caller, Diagnose, Job};
+use ctx_storage::sys::{placed, searchable};
+
+use crate::inputs::ConfigText;
+use crate::views::{self, Inputs};
 
 use super::wire::{self, cat, line};
 
@@ -25,29 +28,6 @@ fn resolver(root: &[u8]) -> Option<Vec<u8>> {
     ]
     .into_iter()
     .find(|p| searchable(p))
-}
-
-/// One resolver command from the workspace root: its rc, stdout, and stderr.
-fn call(root: &[u8], prog: &[u8], args: &[&[u8]]) -> (i32, Vec<u8>, Vec<u8>) {
-    let mut c = Command::new(path_of(prog));
-    for a in args {
-        c.arg(path_of(a));
-    }
-    c.current_dir(path_of(root))
-        .env("CTX_ROOT", path_of(root))
-        .env_remove("CTX_DIR")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    ctx_storage::entry::child(&mut c);
-    match c.output() {
-        Ok(o) => (o.status.code().unwrap_or(2), o.stdout, o.stderr),
-        Err(e) => (
-            2,
-            Vec::new(),
-            cat(&[b"resolve: error: ", e.to_string().as_bytes(), b"\n"]),
-        ),
-    }
 }
 
 /// The first stderr line's message, the shell's `sub(/^[^ ]*: error: /, "")`.
@@ -98,7 +78,20 @@ fn relay(err: &[u8]) {
     let _ = std::io::stderr().write_all(&out);
 }
 
-pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
+/// The mode registry's names, one comma-separated list.
+fn mode_names(registry: &[u8]) -> Vec<u8> {
+    let names: Vec<Vec<u8>> = registry
+        .split(|&c| c == b'\n')
+        .filter(|l| !l.is_empty())
+        .map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec())
+        .filter(|n| !n.is_empty())
+        .collect();
+    let refs: Vec<&[u8]> = names.iter().map(|n| n.as_slice()).collect();
+    refs.join(&b", "[..])
+}
+
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+    let root = &inputs.root[..];
     let mut json = false;
     let mut leftovers = false;
     for a in args {
@@ -111,108 +104,145 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             }
         }
     }
-    let Some(rsv) = resolver(root) else {
+    let Some(_rsv) = resolver(root) else {
         line(b"ctx unit diagnose: driver-resolver not found at ");
         return 2;
     };
-    let root = root.to_vec();
-    let mut held = Vec::new();
 
-    // 1. Config status
-    let config_file = cat(&[&root, b"/.contexture/config"]);
-    let mut config_status: &[u8] = b"absent";
+    // 1. Config status, over the configuration the command's edge read
+    let mut config_present = false;
     let mut config_driver = Vec::new();
-    if is_file(&config_file) {
-        config_status = b"present";
+    if !matches!(&inputs.config.text, ConfigText::Absent) {
+        config_present = true;
         for key in [&b"storage.driver"[..], b"session.storage.driver"] {
-            if let Ok(Some(v)) = ctx_storage::conf::get_file(&config_file, key) {
+            if let Ok(Some(v)) = crate::config::assembly::config_get(&inputs.config.text, key) {
                 config_driver = v;
                 break;
             }
         }
     }
+    let env_driver = if inputs.storage_driver.is_empty() {
+        None
+    } else {
+        Some(inputs.storage_driver.clone())
+    };
+    let config_value = if config_driver.is_empty() {
+        None
+    } else {
+        Some(config_driver.clone())
+    };
+    let job = Job::Diagnose(Diagnose {
+        caller: Caller::default(),
+        config_present,
+        config_driver: config_value,
+        env_driver,
+        leftovers,
+        json,
+    });
+    let (answer, notice) = match wire::job(inputs, &job) {
+        wire::Ran::Answered { answer, notice } => (*answer, notice),
+        wire::Ran::Refused(r) => return wire::refused(&r),
+        wire::Ran::Failed { rc, err } => {
+            let _ = std::io::stderr().write_all(&err);
+            return rc;
+        }
+    };
+    let Answer::Diagnosed {
+        config_present: present,
+        config_driver: driver,
+        driver_name,
+        driver_source,
+        descriptor,
+        health,
+        active,
+        modes,
+        leftovers: leftover_answer,
+    } = answer
+    else {
+        return 2;
+    };
 
     // 2. Driver resolution
-    let env_driver = env_bytes("CTX_STORAGE_DRIVER");
-    let (driver_name, driver_source): (Vec<u8>, &[u8]) = if !env_driver.is_empty() {
-        (env_driver, b"environment (CTX_STORAGE_DRIVER)")
-    } else if !config_driver.is_empty() {
-        (config_driver.clone(), b"config")
-    } else {
-        (b"posix".to_vec(), b"default (posix)")
+    let driver_source: &[u8] = match driver_source {
+        DriverSource::Environment => b"environment (CTX_STORAGE_DRIVER)",
+        DriverSource::Config => b"config",
+        DriverSource::Default => b"default (posix)",
     };
 
     // 3. The descriptor: the resolver's capability handshake
-    let (drc, desc_out, desc_err) = call(&root, &rsv, &[b"capability"]);
-    let driver_ok = drc == 0;
-    // the shell read the handshake through $(cat), which strips the trailing newlines
+    let driver_ok = descriptor.code == 0;
     let driver_err = if driver_ok {
         Vec::new()
     } else {
-        strip_nl(cat(&[&desc_err, &desc_out]))
+        strip_nl(cat(&[&descriptor.err, &descriptor.out]))
     };
 
     // 4. Storage health and the ACTIVE count
-    let (hrc, hout, herr) = call(&root, &rsv, &[b"storage.health", b"unit"]);
-    let (health_status, health_detail, health_store): (Vec<u8>, Vec<u8>, Vec<u8>) = if hrc == 0 {
-        held.extend_from_slice(&herr);
-        let flat = ctx_storage::json::flatten(&hout).unwrap_or_default();
-        let f = views::Flat::new(&flat);
-        (f.field(b"health"), f.field(b"detail"), f.field(b"store"))
-    } else {
-        (
-            b"error".to_vec(),
-            b"the storage driver did not report its health".to_vec(),
-            b"absent".to_vec(),
-        )
-    };
-    let list = wire::call(&root, b"session.list", b"", &[], HashMap::new());
-    let (active_count, active_err): (Option<i64>, Vec<u8>) = if list.rc == 0 {
-        held.extend_from_slice(&list.err);
-        (
-            Some(
-                list.out
-                    .windows(17)
-                    .filter(|w| *w == b"\"status\":\"ACTIVE\"")
-                    .count() as i64,
-            ),
-            Vec::new(),
-        )
-    } else {
-        let e = first_msg(&list.err);
-        (
-            None,
-            if e.is_empty() {
-                b"the record's listing did not answer".to_vec()
-            } else {
-                e
-            },
-        )
+    let (health_status, health_detail, health_store): (Vec<u8>, Vec<u8>, Vec<u8>) =
+        if health.code == 0 {
+            let flat = ctx_storage::json::flatten(&health.out).unwrap_or_default();
+            let f = views::Flat::new(&flat);
+            (f.field(b"health"), f.field(b"detail"), f.field(b"store"))
+        } else {
+            (
+                b"error".to_vec(),
+                b"the storage driver did not report its health".to_vec(),
+                b"absent".to_vec(),
+            )
+        };
+    let (active_count, active_err): (Option<i64>, Vec<u8>) = match active {
+        ActiveCount::Count(n) => (Some(n as i64), Vec::new()),
+        ActiveCount::Unread(line) => {
+            let e = first_msg(&line);
+            (
+                None,
+                if e.is_empty() {
+                    b"the record's listing did not answer".to_vec()
+                } else {
+                    e
+                },
+            )
+        }
     };
 
     // 5. --leftovers
     let (mut lo_ans, mut lo_err, mut lo_text) = (Vec::new(), Vec::new(), Vec::new());
     if leftovers {
-        let (lrc, lout, lerr) = call(&root, &rsv, &[b"storage.leftovers", b"unit"]);
-        if lrc == 0 {
-            lo_text =
-                views::leftovers_summary(&ctx_storage::json::flatten(&lout).unwrap_or_default());
-            // the shell read the probe answer through $(cat), which strips its trailing newlines
-            lo_ans = strip_nl(lout);
-        } else {
-            let e = first_msg(&lerr);
-            lo_err = if e.is_empty() {
-                b"the storage layer did not answer the leftovers probe".to_vec()
+        if let Some(l) = leftover_answer {
+            if l.code == 0 {
+                lo_text = views::leftovers_summary(
+                    &ctx_storage::json::flatten(&l.out).unwrap_or_default(),
+                );
+                // the shell read the probe answer through $(cat), which strips its trailing newlines
+                lo_ans = strip_nl(l.out);
             } else {
-                e
-            };
+                let e = first_msg(&l.err);
+                lo_err = if e.is_empty() {
+                    b"the storage layer did not answer the leftovers probe".to_vec()
+                } else {
+                    e
+                };
+            }
         }
     }
+
+    // the human form names the driver's mode registry; the JSON form never asks it
+    let modes = modes.map(|m| mode_names(&m)).unwrap_or_default();
+
+    // the held warnings, then the storage's notice, one relay at the end as today
+    let mut held = Vec::new();
+    if health.code == 0 {
+        held.extend_from_slice(&health.err);
+    }
+    held.extend_from_slice(&wire::warning(notice));
+
+    let config_status: &[u8] = if present { b"present" } else { b"absent" };
+    let config_driver = driver.unwrap_or_default();
 
     if json {
         let mut o = cat(&[
             b"{\"workspace_root\":",
-            &jstr(&root),
+            &jstr(root),
             b",\"config\":{\"status\":",
             &jstr(config_status),
             b",\"driver\":",
@@ -230,7 +260,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
             b",\"descriptor\":",
         ]);
         if driver_ok {
-            o.extend_from_slice(&strip_nl(desc_out));
+            o.extend_from_slice(&strip_nl(descriptor.out));
         } else {
             o.extend_from_slice(b"null");
         }
@@ -263,7 +293,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
 
     let mut o = Vec::new();
     o.extend_from_slice(b"ctx unit: storage and configuration diagnostics\n");
-    o.extend_from_slice(&cat(&[b"  workspace root:  ", &root, b"\n"]));
+    o.extend_from_slice(&cat(&[b"  workspace root:  ", root, b"\n"]));
     o.extend_from_slice(&cat(&[b"  configuration:   ", config_status]));
     if config_driver.is_empty() {
         o.extend_from_slice(b"\n");
@@ -279,20 +309,7 @@ pub fn run(root: &[u8], args: &[Vec<u8>]) -> i32 {
     ]));
     if driver_ok {
         o.extend_from_slice(b"  driver status:   ok\n");
-        let (mrc, mout, _) = call(&root, &rsv, &[b"modes"]);
-        let modes = if mrc == 0 {
-            let names: Vec<Vec<u8>> = mout
-                .split(|&c| c == b'\n')
-                .filter(|l| !l.is_empty())
-                .map(|l| l.split(|&c| c == b'\t').next().unwrap_or_default().to_vec())
-                .filter(|n| !n.is_empty())
-                .collect();
-            let refs: Vec<&[u8]> = names.iter().map(|n| n.as_slice()).collect();
-            refs.join(&b", "[..])
-        } else {
-            Vec::new()
-        };
-        let flat = ctx_storage::json::flatten(&desc_out).unwrap_or_default();
+        let flat = ctx_storage::json::flatten(&descriptor.out).unwrap_or_default();
         match views::render(
             &flat,
             &Inputs {

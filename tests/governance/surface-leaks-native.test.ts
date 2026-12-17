@@ -34,8 +34,8 @@ function surfaceFiles(root: string): string[] {
   const rhythms = rhythmRoots.flatMap((dir) => walk(dir)).filter((f) => f.endsWith('.md'));
   const work = existsSync(join(root, DOCS_WORK)) ? [join(root, DOCS_WORK)] : [];
   // the builtin verbs' help bytes ship inside the binary, so a leak in them is a shipped surface too
-  const table = join(root, 'base/crates/engine/src/builtin_data');
-  const builtin = existsSync(table) ? walk(table).filter((f) => !f.endsWith('.md')) : [];
+  const tables = [join(root, 'base/crates/engine/src/builtin_data'), join(root, 'base/crates/ctx-loop/src/builtin_data')];
+  const builtin = tables.filter((t) => existsSync(t)).flatMap((t) => walk(t).filter((f) => !f.endsWith('.md')));
   // the extension guide's layers ship inside the binary and are read by agents, so their
   // sources join the same census as the builtin table
   const guide = join(root, 'base/crates/engine/src/package/guide');
@@ -190,7 +190,7 @@ describe.concurrent('the agent surface census: no shipped law, rhythm, or help n
   it('the file walk reads the loader, ONBOARDING, the core law source, every laws and module file, and every shipped rhythm, by directory, above its floor', () => {
     const rel = files.files.map((f) => fileKey(relative(ROOT, f)));
     expect(rel.length).toBeGreaterThanOrEqual(FILE_FLOOR);
-    for (const must of ['base/AGENTS.md', ONBOARDING, 'base/.contexture/laws/core.md', 'base/.contexture/modules/unit/laws', 'base/.contexture/modules/unit/module', 'base/.contexture/modules/lane/laws', 'extensions/docs-discipline/.contexture/extensions/modules/docs/laws', 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md', 'base/crates/engine/src/package/guide/stance', 'base/crates/engine/src/package/guide/example', 'base/crates/engine/src/builtin_data/rhythm/authoring', DOCS_WORK]) {
+    for (const must of ['base/AGENTS.md', ONBOARDING, 'base/.contexture/laws/core.md', 'base/.contexture/modules/unit/laws', 'base/.contexture/modules/unit/module', 'base/.contexture/modules/lane/laws', 'extensions/docs-discipline/.contexture/extensions/modules/docs/laws', 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md', 'base/crates/engine/src/package/guide/stance', 'base/crates/engine/src/package/guide/example', 'base/crates/ctx-loop/src/builtin_data/rhythm/authoring', DOCS_WORK]) {
       expect(rel).toContain(must);
     }
   });

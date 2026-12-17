@@ -1,10 +1,12 @@
-# the native ctx: one multi call binary (crates/ctx) over the storage crate (crates/storage);
+# the native ctx: one multi call binary (crates/ctx) over the pure core (crates/ctx-core), the
+# shared loop (crates/ctx-loop), the storage crate (crates/storage), and the record crate
+# (crates/record);
 # build it from the repository root with
 #   CARGO_TARGET_DIR=target cargo build --release --manifest-path base/Cargo.toml
 # (the test suite's global setup runs that and places the binary at each replaced path)
 [workspace]
 resolver = "2"
-members = ["crates/ctx", "crates/engine", "crates/record", "crates/storage"]
+members = ["crates/ctx", "crates/ctx-core", "crates/ctx-loop", "crates/engine", "crates/record", "crates/storage"]
 
 [workspace.package]
 version = "0.94.5"

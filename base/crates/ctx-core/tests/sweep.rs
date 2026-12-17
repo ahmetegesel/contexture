@@ -1,0 +1,477 @@
+//! ctx unit migrate --sweep called with data: the plan call reads the declaration's answer, each
+//! named unit's state and the namespace's two listings; one segment's call plans its one upkeep
+//! call and its answer reads the landing; the both-roots guard answers walked and the shadow
+//! count. Fixed data, no storage and no process.
+
+#![cfg(test)]
+
+use ctx_core::contract::{
+    Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Landed, Landing, ListAnswer, Plan,
+    ReadFailed, Refusal, RefusalKind, SweepSegment, TurnSet, Unit, Upkeep, UpkeepAnswer,
+    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
+    ERR_STORAGE_WRITE,
+};
+use ctx_core::job::{Caller, Job, Mode, SweepCall, SweepGuard, SweepPlan};
+
+fn plan_job(units: &[&[u8]], all: bool, declared: bool) -> Job {
+    Job::SweepPlan(SweepPlan {
+        caller: Caller::default(),
+        units: units.iter().map(|u| u.to_vec()).collect(),
+        all,
+        declared,
+    })
+}
+
+fn call_job(segment: SweepSegment, dry: bool, del: bool, stamp: &[u8]) -> Job {
+    Job::SweepCall(SweepCall {
+        caller: Caller::default(),
+        segment,
+        namespace: b"unit".to_vec(),
+        dry,
+        del,
+        stamp: stamp.to_vec(),
+    })
+}
+
+fn guard_job(segment: SweepSegment) -> Job {
+    Job::SweepGuard(SweepGuard {
+        caller: Caller::default(),
+        segment,
+        namespace: b"unit".to_vec(),
+    })
+}
+
+fn group(keys: Vec<Key>, values: Vec<Option<Vec<u8>>>) -> Ask {
+    Ask::Group {
+        keys,
+        answer: GroupAnswer::Keys(values),
+    }
+}
+
+fn listing(keys: &[&[u8]]) -> Ask {
+    Ask::Prefix {
+        prefix: Key::new(Vec::new()),
+        answer: ListAnswer::Keys(keys.iter().map(|k| k.to_vec()).collect()),
+    }
+}
+
+fn landing(upkeep: Option<UpkeepAnswer>) -> Landing {
+    Landing {
+        writes: Landed::All,
+        upkeep,
+        notice: None,
+    }
+}
+
+fn key(k: &[u8]) -> Key {
+    Key::new(k.to_vec())
+}
+
+fn answered(answer: &Answer) -> bool {
+    matches!(
+        answer,
+        Answer::SweepPlanned { .. }
+            | Answer::Swept { .. }
+            | Answer::SweepGuarded { .. }
+            | Answer::SweepRefused { .. }
+    )
+}
+
+#[test]
+fn the_plan_refuses_a_declaration_that_does_not_declare_the_state_unsearched() {
+    let j = plan_job(&[], true, false);
+    assert_eq!(j.function(), Function::UnitSweep);
+    assert_eq!(j.mode(), Mode::Read);
+    assert_eq!(j.turn_set(), TurnSet::none());
+    match j.decide(&Data::default()) {
+        Decision::Refused(r) => {
+            assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+            assert_eq!(r.kind, RefusalKind::SweepUndeclared);
+        }
+        other => panic!("expected the undeclared refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_named_unit_is_read_one_state_at_a_time_in_argument_order() {
+    let j = plan_job(&[b"b", b"a"], false, true);
+    match j.decide(&Data::default()) {
+        Decision::Lacked(lack) => assert_eq!(
+            lack,
+            ctx_core::contract::Lacked::Group {
+                keys: vec![key(b"b/state")]
+            }
+        ),
+        other => panic!("expected the first state ask, got {other:?}"),
+    }
+    let data = Data::with(vec![group(
+        vec![key(b"b/state")],
+        vec![Some(b"state".to_vec())],
+    )]);
+    match j.decide(&data) {
+        Decision::Lacked(lack) => assert_eq!(
+            lack,
+            ctx_core::contract::Lacked::Group {
+                keys: vec![key(b"a/state")]
+            }
+        ),
+        other => panic!("expected the second state ask, got {other:?}"),
+    }
+    let data = Data::with(vec![
+        group(vec![key(b"b/state")], vec![Some(b"state".to_vec())]),
+        group(vec![key(b"a/state")], vec![None]),
+    ]);
+    match j.decide(&data) {
+        Decision::Refused(r) => {
+            assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+            assert_eq!(
+                r.kind,
+                RefusalKind::UnitNotFound {
+                    unit: b"a".to_vec()
+                }
+            );
+        }
+        other => panic!("expected the absent unit, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_plan_answers_the_named_segments_and_a_failed_state_read_is_the_storage_refusal() {
+    let j = plan_job(&[b"a"], false, true);
+    let data = Data::with(vec![group(
+        vec![key(b"a/state")],
+        vec![Some(b"state".to_vec())],
+    )]);
+    let plan = match j.decide(&data) {
+        Decision::Planned(p) => p,
+        other => panic!("expected the plan, got {other:?}"),
+    };
+    match j.answer(&data, &plan, &landing(None)) {
+        Some(Answer::SweepPlanned { segments }) => {
+            assert_eq!(segments, vec![SweepSegment::Unit(b"a".to_vec())])
+        }
+        other => panic!("expected the named segment, got {other:?}"),
+    }
+    let failed = Data::with(vec![Ask::Group {
+        keys: vec![key(b"a/state")],
+        answer: GroupAnswer::Failed(ReadFailed {
+            code: 2,
+            line: b"store.get: error: the read failed (ERR_STORAGE_READ)\n".to_vec(),
+        }),
+    }]);
+    match j.decide(&failed) {
+        Decision::Refused(r) => assert_eq!(
+            r.kind,
+            RefusalKind::ReadFailed {
+                call: ctx_core::contract::ReadCall::Get,
+                code: 2,
+                line: b"store.get: error: the read failed (ERR_STORAGE_READ)\n".to_vec(),
+            }
+        ),
+        other => panic!("expected the failed read, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_whole_namespace_takes_today_s_two_listings_and_labels_a_segment_without_a_unit_apart() {
+    let j = plan_job(&[], true, true);
+    match j.decide(&Data::default()) {
+        Decision::Lacked(lack) => assert_eq!(
+            lack,
+            ctx_core::contract::Lacked::Prefix {
+                prefix: Key::new(Vec::new())
+            }
+        ),
+        other => panic!("expected the first listing, got {other:?}"),
+    }
+    let data = Data::with(vec![listing(&[b"a/state", b"a/backlog", b"x/old.md"])]);
+    match j.decide(&data) {
+        Decision::Lacked(lack) => assert_eq!(
+            lack,
+            ctx_core::contract::Lacked::Prefix {
+                prefix: Key::new(Vec::new())
+            }
+        ),
+        other => panic!("expected the second listing, got {other:?}"),
+    }
+    let data = Data::with(vec![
+        listing(&[b"a/state", b"a/backlog", b"x/old.md"]),
+        listing(&[b"a/state"]),
+    ]);
+    let plan = match j.decide(&data) {
+        Decision::Planned(p) => p,
+        other => panic!("expected the whole plan, got {other:?}"),
+    };
+    match j.answer(&data, &plan, &landing(None)) {
+        Some(Answer::SweepPlanned { segments }) => assert_eq!(
+            segments,
+            vec![
+                SweepSegment::Unit(b"a".to_vec()),
+                SweepSegment::Prefix(b"x".to_vec()),
+                SweepSegment::Top,
+            ]
+        ),
+        other => panic!("expected the derived segments, got {other:?}"),
+    }
+    let failed = Data::with(vec![Ask::Prefix {
+        prefix: Key::new(Vec::new()),
+        answer: ListAnswer::Failed(ReadFailed {
+            code: 2,
+            line: b"store.list: error: no (ERR_STORAGE_READ)\n".to_vec(),
+        }),
+    }]);
+    match j.decide(&failed) {
+        Decision::Refused(r) => assert_eq!(
+            r.kind,
+            RefusalKind::ReadFailed {
+                call: ctx_core::contract::ReadCall::List,
+                code: 2,
+                line: b"store.list: error: no (ERR_STORAGE_READ)\n".to_vec(),
+            }
+        ),
+        other => panic!("expected the failed listing, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_segments_call_plans_todays_args_in_todays_order() {
+    let dry = call_job(SweepSegment::Unit(b"a".to_vec()), true, true, &[]);
+    assert_eq!(dry.mode(), Mode::Write);
+    assert_eq!(dry.turn_set(), TurnSet::none());
+    match dry.decide(&Data::default()) {
+        Decision::Planned(p) => {
+            assert!(p.writes.is_empty());
+            assert_eq!(
+                p.upkeep,
+                Some(Upkeep::Sweep {
+                    args: vec![
+                        b"--dry-run".to_vec(),
+                        b"--delete".to_vec(),
+                        b"--prefix=a/".to_vec()
+                    ],
+                })
+            );
+        }
+        other => panic!("expected the dry plan, got {other:?}"),
+    }
+    let moved = call_job(
+        SweepSegment::Unit(b"a".to_vec()),
+        false,
+        false,
+        b"20261211-120102-9",
+    );
+    let turn = moved.turn_set();
+    match &turn {
+        TurnSet::Units(units) => {
+            assert_eq!(units.len(), 1);
+            assert_eq!(units[0].as_bytes(), b"a");
+        }
+        other => panic!("expected the segment's unit turn, got {other:?}"),
+    }
+    match moved.decide(&Data::default()) {
+        Decision::Planned(p) => assert_eq!(
+            p.upkeep,
+            Some(Upkeep::Sweep {
+                args: vec![
+                    b"--stamp=20261211-120102-9".to_vec(),
+                    b"--prefix=a/".to_vec(),
+                ],
+            })
+        ),
+        other => panic!("expected the move's plan, got {other:?}"),
+    }
+    let del = call_job(SweepSegment::Prefix(b"a".to_vec()), false, true, &[]);
+    match del.decide(&Data::default()) {
+        Decision::Planned(p) => assert_eq!(
+            p.upkeep,
+            Some(Upkeep::Sweep {
+                args: vec![b"--delete".to_vec(), b"--prefix=a/".to_vec()],
+            })
+        ),
+        other => panic!("expected the delete plan, got {other:?}"),
+    }
+    let top = call_job(SweepSegment::Top, false, false, b"20261211-120102-9");
+    assert_eq!(top.turn_set(), TurnSet::none());
+    match top.decide(&Data::default()) {
+        Decision::Planned(p) => assert_eq!(
+            p.upkeep,
+            Some(Upkeep::Sweep {
+                args: vec![b"--stamp=20261211-120102-9".to_vec(), b"--loose".to_vec(),],
+            })
+        ),
+        other => panic!("expected the loose plan, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_guard_plans_its_one_dry_run_and_takes_the_segments_turn() {
+    let j = guard_job(SweepSegment::Unit(b"a".to_vec()));
+    assert_eq!(j.mode(), Mode::Write);
+    assert_eq!(
+        j.turn_set(),
+        TurnSet::Units(vec![Unit::new(b"a").expect("the segment's unit")])
+    );
+    match j.decide(&Data::default()) {
+        Decision::Planned(p) => {
+            assert_eq!(
+                p.upkeep,
+                Some(Upkeep::Sweep {
+                    args: vec![b"--dry-run".to_vec(), b"--prefix=a/".to_vec()],
+                })
+            );
+        }
+        other => panic!("expected the guard plan, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_call_answers_the_landing_s_bytes_and_a_failed_upkeep_carries_the_driver_s_line() {
+    let j = call_job(
+        SweepSegment::Unit(b"a".to_vec()),
+        false,
+        false,
+        b"20261211-120102-9",
+    );
+    let plan = match j.decide(&Data::default()) {
+        Decision::Planned(p) => p,
+        other => panic!("expected a plan, got {other:?}"),
+    };
+    let answer = UpkeepAnswer {
+        ok: true,
+        code: 0,
+        answer: b"{\"root\":{\"state\":\"walked\"}}".to_vec(),
+    };
+    match j.answer(&Data::default(), &plan, &landing(Some(answer.clone()))) {
+        Some(a) => {
+            assert!(answered(&a));
+            match a {
+                Answer::Swept { segment, upkeep } => {
+                    assert_eq!(segment, SweepSegment::Unit(b"a".to_vec()));
+                    assert_eq!(upkeep, answer);
+                }
+                other => panic!("expected the swept answer, got {other:?}"),
+            }
+        }
+        None => panic!("the landed call answers"),
+    }
+    let failed = UpkeepAnswer {
+        ok: false,
+        code: 2,
+        answer:
+            b"storage.sweep: error: the sweep could not move one of the stray files (3 items swept before it) (ERR_STORAGE_WRITE)\n"
+                .to_vec(),
+    };
+    match j.answer(&Data::default(), &plan, &landing(Some(failed))) {
+        Some(Answer::SweepRefused { refusal }) => {
+            assert_eq!(refusal.code, ERR_STORAGE_WRITE);
+            assert_eq!(
+                refusal.kind,
+                RefusalKind::SweepFailed {
+                    segment: SweepSegment::Unit(b"a".to_vec()),
+                    code: 2,
+                    line: b"the sweep could not move one of the stray files (3 items swept before it) (ERR_STORAGE_WRITE)".to_vec(),
+                }
+            );
+        }
+        other => panic!("expected the driver's refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_dry_call_refuses_its_own_answer_when_the_deprecated_root_is_walked_and_the_keys_are_held() {
+    let j = call_job(SweepSegment::Unit(b"a".to_vec()), true, false, &[]);
+    let plan = match j.decide(&Data::default()) {
+        Decision::Planned(p) => p,
+        other => panic!("expected a plan, got {other:?}"),
+    };
+    let walked = UpkeepAnswer {
+        ok: true,
+        code: 0,
+        answer: b"{\"fallback\":{\"state\":\"walked\",\"shadowed_keys\":{\"count\":2}}}".to_vec(),
+    };
+    match j.answer(&Data::default(), &plan, &landing(Some(walked))) {
+        Some(Answer::SweepRefused { refusal }) => {
+            assert_eq!(refusal.code, ERR_ENTITY_EXISTS);
+            assert_eq!(
+                refusal.kind,
+                RefusalKind::SweepShadowed {
+                    segment: SweepSegment::Unit(b"a".to_vec()),
+                    namespace: b"unit".to_vec(),
+                    count: 2,
+                }
+            );
+        }
+        other => panic!("expected the shadow refusal, got {other:?}"),
+    }
+    let clean = UpkeepAnswer {
+        ok: true,
+        code: 0,
+        answer: b"{\"fallback\":{\"state\":\"walked\",\"shadowed_keys\":{\"count\":0}}}".to_vec(),
+    };
+    match j.answer(&Data::default(), &plan, &landing(Some(clean))) {
+        Some(Answer::Swept { .. }) => {}
+        other => panic!("expected the clean answer, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_guard_answers_walked_and_the_shadow_count() {
+    let j = guard_job(SweepSegment::Prefix(b"x".to_vec()));
+    let plan = match j.decide(&Data::default()) {
+        Decision::Planned(p) => p,
+        other => panic!("expected a plan, got {other:?}"),
+    };
+    let walked = UpkeepAnswer {
+        ok: true,
+        code: 0,
+        answer: b"{\"fallback\":{\"state\":\"walked\"}}".to_vec(),
+    };
+    match j.answer(&Data::default(), &plan, &landing(Some(walked))) {
+        Some(Answer::SweepGuarded { walked }) => assert!(walked),
+        other => panic!("expected the walked guard, got {other:?}"),
+    }
+    let absent = UpkeepAnswer {
+        ok: true,
+        code: 0,
+        answer: b"{\"root\":{\"state\":\"walked\"}}".to_vec(),
+    };
+    match j.answer(&Data::default(), &plan, &landing(Some(absent))) {
+        Some(Answer::SweepGuarded { walked }) => assert!(!walked),
+        other => panic!("expected the absent guard, got {other:?}"),
+    }
+    let shadowed = UpkeepAnswer {
+        ok: true,
+        code: 0,
+        answer: b"{\"fallback\":{\"state\":\"walked\",\"shadowed_keys\":{\"count\":1}}}".to_vec(),
+    };
+    match j.answer(&Data::default(), &plan, &landing(Some(shadowed))) {
+        Some(Answer::SweepRefused { refusal }) => assert_eq!(
+            refusal.kind,
+            RefusalKind::SweepShadowed {
+                segment: SweepSegment::Prefix(b"x".to_vec()),
+                namespace: b"unit".to_vec(),
+                count: 1,
+            }
+        ),
+        other => panic!("expected the guard's shadow refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_plan_and_the_calls_answer_nothing_before_the_landing() {
+    let j = call_job(SweepSegment::Top, false, false, &[]);
+    let plan = Plan::read();
+    let refused = Landing {
+        writes: Landed::NotAtAll {
+            refusal: Refusal::new(
+                Function::UnitSweep,
+                ERR_STORAGE_READ,
+                RefusalKind::SweepUndeclared,
+            ),
+        },
+        upkeep: None,
+        notice: None,
+    };
+    assert!(j.answer(&Data::default(), &plan, &refused).is_none());
+    assert!(j.answer(&Data::default(), &plan, &landing(None)).is_none());
+}

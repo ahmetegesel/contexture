@@ -1,196 +1,23 @@
 //! The containers container: a container declared as one record of the store's fixed
-//! declaration schema, changed forward only, and dropped with every id it used retired.
+//! declaration schema, changed forward only, and dropped with every id it used retired. The
+//! declaration's own verbs run through the pure core; this module keeps the installer's private
+//! entries and the declaration's grammar check. The private reader (`ctx _store own | count |
+//! drop`) is the same core decision through the shared loop as the store verbs; the installer's
+//! in-process entries (`drop_owned`, `owned_live`, `live_lines`, `live_owner`, `count`,
+//! `declaration`) keep the installer's own path.
 
+use std::io::Write;
+
+use ctx_core::contract::Answer;
+use ctx_core::job::{Caller, Job, StoreCount, StoreDrop, StoreOwn};
+use ctx_core::store_text::{containers_decl, retire_into, retired_line, DROPPED_STATE};
+use ctx_loop::run::{Loop, Outcome};
+use ctx_record::refusal;
 use ctx_record::store::Store;
 use ctx_storage::fields::{self, Action, Decl};
 use ctx_storage::records::{self, Record};
 
 use super::wire::{self, Loaded, State};
-
-fn containers_decl() -> Decl {
-    Decl::parse(wire::CONTAINERS_DECL).unwrap_or_default()
-}
-
-fn refuse_system(name: &[u8], actions: &[Action], label: &[u8]) -> Result<(), i32> {
-    for a in actions {
-        let f = match a {
-            Action::Set(f, _)
-            | Action::Add(f, _)
-            | Action::Remove(f, _)
-            | Action::Unset(f)
-            | Action::Block(f, _) => f,
-        };
-        if f.as_slice() == name {
-            return Err(wire::fail(
-                label,
-                1,
-                b"ERR_SCHEMA_VIOLATION",
-                &wire::cat(&[b"field '", name, b"' is not declared (the store keeps it)"]),
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// The declaration with the store kept lines placed after description minting fields.
-fn compose(new: &[u8], kept: &[u8]) -> Vec<u8> {
-    let Ok(rec) = records::parse(new) else {
-        return new.to_vec();
-    };
-    let names: [&[u8]; 3] = [&b"description"[..], &b"minting"[..], &b"fields"[..]];
-    let mut out = Vec::new();
-    let mut done = false;
-    for f in &rec.fields {
-        if !done && !names.contains(&f.name.as_slice()) {
-            out.extend_from_slice(kept);
-            done = true;
-        }
-        let one = Record {
-            fields: vec![f.clone()],
-        };
-        out.extend_from_slice(&one.emit(&[]));
-    }
-    if !done {
-        out.extend_from_slice(kept);
-    }
-    out
-}
-
-fn check_fields(new: &[u8], label: &[u8]) -> Result<(), i32> {
-    let Ok(rec) = records::parse(new) else {
-        return Err(wire::fail(
-            label,
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            b"cannot read the declaration whole",
-        ));
-    };
-    let lines = rec.values(b"fields");
-    match Decl::parse(&lines) {
-        Ok(_) => Ok(()),
-        Err(r) => Err(wire::fail(label, 1, b"ERR_INVALID_ARGUMENT", &r.message)),
-    }
-}
-
-/// `put containers/<name>`: declare a container, inheriting the retired ids of a dropped name.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line printed: the container is live, its stored declaration
-/// cannot be read, its fields are malformed, or the declaration write fails.
-pub fn declare(
-    store: &Store,
-    name: &[u8],
-    actions: &[Action],
-    label: &[u8],
-) -> Result<Vec<u8>, i32> {
-    let old = wire::decl_load(store, name, label)?;
-    if old.state == State::Live {
-        return Err(wire::fail(
-            label,
-            1,
-            b"ERR_ENTITY_EXISTS",
-            &wire::cat(&[
-                b"container '",
-                name,
-                b"' is already declared (set containers/",
-                name,
-                b" changes it)",
-            ]),
-        ));
-    }
-    refuse_system(b"retired", actions, label)?;
-    refuse_system(b"state", actions, label)?;
-    refuse_system(b"owner", actions, label)?;
-    let new = match fields::apply(&containers_decl(), b"", actions, &wire::today()) {
-        Ok(v) => v,
-        Err(f) => return Err(wire::fail(label, 1, f.code.as_bytes(), &f.message)),
-    };
-    check_fields(&new, label)?;
-    let kept = wire::retired_record(&old);
-    let composed = compose(&new, &kept);
-    if let Err(f) = store.put(&wire::cat(&[wire::CONTAINERS, b"/", name]), &composed) {
-        return Err(wire::frame(label, &f));
-    }
-    Ok(name.to_vec())
-}
-
-/// `set containers/<name>`: change a declaration forward only, its retired ids and state kept.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line printed: the container is absent, dropped, or owned by an
-/// extension, its stored declaration cannot be read, its fields are malformed, or the
-/// declaration write fails.
-pub fn change(
-    store: &Store,
-    name: &[u8],
-    actions: &[Action],
-    label: &[u8],
-) -> Result<Vec<u8>, i32> {
-    let old = wire::decl_load(store, name, label)?;
-    match old.state {
-        State::Absent => {
-            return Err(wire::fail(
-                label,
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &wire::cat(&[b"container '", name, b"' is not declared"]),
-            ))
-        }
-        State::Dropped => {
-            return Err(wire::fail(
-                label,
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &wire::cat(&[
-                    b"container '",
-                    name,
-                    b"' is dropped (put containers/",
-                    name,
-                    b" declares it again)",
-                ]),
-            ))
-        }
-        State::Live => {}
-    }
-    let owner = old.record.value(b"owner");
-    if !owner.is_empty() {
-        return Err(wire::fail(
-            label,
-            1,
-            b"ERR_SCHEMA_VIOLATION",
-            &wire::cat(&[
-                b"container '",
-                name,
-                b"' is owned by extension '",
-                &owner,
-                b"' (a user write cannot change it; its extension declares it)",
-            ]),
-        ));
-    }
-    refuse_system(b"retired", actions, label)?;
-    refuse_system(b"state", actions, label)?;
-    refuse_system(b"owner", actions, label)?;
-    let core: Vec<records::Field> = old
-        .record
-        .fields
-        .iter()
-        .filter(|f| !matches!(f.name.as_slice(), b"retired" | b"state" | b"owner"))
-        .cloned()
-        .collect();
-    let old_core = Record { fields: core }.emit(&[]);
-    let new = match fields::apply(&containers_decl(), &old_core, actions, &wire::today()) {
-        Ok(v) => v,
-        Err(f) => return Err(wire::fail(label, 1, f.code.as_bytes(), &f.message)),
-    };
-    check_fields(&new, label)?;
-    let composed = compose(&new, &wire::system_record(&old));
-    if let Err(f) = store.put(&wire::cat(&[wire::CONTAINERS, b"/", name]), &composed) {
-        return Err(wire::frame(label, &f));
-    }
-    Ok(name.to_vec())
-}
 
 /// The records and the declaration of a live container dropped together: every id retired,
 /// the declaration kept with state dropped.
@@ -202,10 +29,10 @@ fn drop_live(store: &Store, name: &[u8], old: &Loaded, label: &[u8]) -> Result<(
             .as_slice()
             .strip_prefix(&wire::cat(&[name, b"/"])[..])
             .unwrap_or(k);
-        added.extend_from_slice(&wire::cat(&[b"retired: \"", id, b"\"\n"]));
+        added.extend_from_slice(&retired_line(id));
     }
-    let mut declaration = wire::retire_into(old, &added);
-    declaration.extend_from_slice(b"state: \"dropped\"\n");
+    let mut declaration = retire_into(&old.record, &added);
+    declaration.extend_from_slice(DROPPED_STATE);
     let mut batch = Vec::new();
     for k in &listing {
         batch.extend_from_slice(&wire::cat(&[b"action=delete\nkey=", k, b"\n"]));
@@ -220,53 +47,6 @@ fn drop_live(store: &Store, name: &[u8], old: &Loaded, label: &[u8]) -> Result<(
         b"\n",
     ]));
     store.batch(&batch).map_err(|f| wire::frame(label, &f))
-}
-
-/// `delete containers/<name>`: every record removed and the declaration kept dropped, every id
-/// it used retired, in one batch.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line printed: an absent, already dropped, or owned container,
-/// its stored declaration cannot be read, or a failed batch.
-pub fn drop_container(store: &Store, name: &[u8], label: &[u8]) -> Result<Vec<u8>, i32> {
-    let old = wire::decl_load(store, name, label)?;
-    match old.state {
-        State::Absent => {
-            return Err(wire::fail(
-                label,
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &wire::cat(&[b"container '", name, b"' is not declared"]),
-            ))
-        }
-        State::Dropped => {
-            return Err(wire::fail(
-                label,
-                1,
-                b"ERR_ENTITY_NOT_FOUND",
-                &wire::cat(&[b"container '", name, b"' is already dropped"]),
-            ))
-        }
-        State::Live => {}
-    }
-    let owner = old.record.value(b"owner");
-    if !owner.is_empty() {
-        return Err(wire::fail(
-            label,
-            1,
-            b"ERR_SCHEMA_VIOLATION",
-            &wire::cat(&[
-                b"container '",
-                name,
-                b"' is owned by extension '",
-                &owner,
-                b"' (a user write cannot delete it; its extension answers for it)",
-            ]),
-        ));
-    }
-    drop_live(store, name, &old, label)?;
-    Ok(name.to_vec())
 }
 
 /// The internal drop the uninstaller calls: a live declaration the named extension owns is
@@ -369,37 +149,6 @@ pub fn live_owner(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec
     Ok(Some(l.record.value(b"owner")))
 }
 
-/// The declaration kept beside a record's deletion: the record's id retired.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line printed: the declaration cannot be read, or the retirement
-/// write fails.
-pub fn retire_record(store: &Store, container: &[u8], id: &[u8], label: &[u8]) -> Result<(), i32> {
-    let old: Loaded = wire::decl_load(store, container, label)?;
-    let mut added = Vec::new();
-    added.extend_from_slice(&wire::cat(&[b"retired: \"", id, b"\"\n"]));
-    let declaration = wire::retire_into(&old, &added);
-    let mut batch = Vec::new();
-    batch.extend_from_slice(&wire::cat(&[
-        b"action=delete\nkey=",
-        container,
-        b"/",
-        id,
-        b"\n",
-    ]));
-    batch.extend_from_slice(&wire::cat(&[
-        b"action=put\nkey=",
-        wire::CONTAINERS,
-        b"/",
-        container,
-        b"\nvalue_b64=",
-        &records::b64(&declaration),
-        b"\n",
-    ]));
-    store.batch(&batch).map_err(|f| wire::frame(label, &f))
-}
-
 /// The declaration a '# container:' file holds, validated as `ctx store put containers/<name>`
 /// validates its description, minting, and field lines: the record the store keeps, or the
 /// refusal's message. Read at install and update only.
@@ -409,7 +158,7 @@ pub fn retire_record(store: &Store, container: &[u8], id: &[u8], label: &[u8]) -
 /// The refusal's message bytes: a malformed line, a duplicate field, or a bad description or
 /// minting.
 pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
-    let rec = records::parse(bytes).map_err(|e| records::malformed_message(&e))?;
+    let rec = records::parse(bytes).map_err(|e| refusal::store_text_body(&e.kind, e.line))?;
     let mut actions = Vec::new();
     for f in &rec.fields {
         match f.name.as_slice() {
@@ -439,74 +188,43 @@ pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
             }
         }
     }
-    let new = fields::apply(&containers_decl(), b"", &actions, b"").map_err(|f| f.message)?;
-    let core = records::parse(&new).map_err(|e| records::malformed_message(&e))?;
-    Decl::parse(&core.values(b"fields")).map_err(|r| r.message)?;
+    let new = fields::apply(&containers_decl(), b"", &actions, b"")
+        .map_err(|f| refusal::store_text_body(&f.kind, f.line))?;
+    let core = records::parse(&new).map_err(|e| refusal::store_text_body(&e.kind, e.line))?;
+    Decl::parse(&core.values(b"fields")).map_err(|r| refusal::store_text_body(&r.kind, r.line))?;
     Ok(new)
 }
 
-/// The internal entry the installer calls: declare a container under its owning extension, or
-/// change the declaration of a live one the same extension owns. A live declaration another
-/// extension (or no extension) holds refuses; a dropped name is free and keeps its retired ids.
-///
-/// # Errors
-///
-/// The refusal's exit code, its line printed: a malformed or reserved name, the name is owned
-/// elsewhere, the declaration changed shape, or the write fails.
-pub fn own(store: &Store, name: &[u8], owner: &[u8], decl: &[u8], label: &[u8]) -> Result<(), i32> {
-    if !wire::word_ok(name) {
-        return Err(wire::fail(
-            label,
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            &wire::cat(&[
-                b"malformed container name '",
-                &wire::escape(name),
-                b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
-            ]),
-        ));
+/// One private store reader job through the shared loop: the core decides, the loop takes the
+/// store namespace's turn for a write, fetches and lands, and the one renderer makes the refusal
+/// in today's `ctx _store` line. The loop's own lock line is framed under the same label, as
+/// today's reader framed its own lock refusal.
+fn run(inputs: &crate::inputs::Inputs, job: &Job) -> Result<Answer, (i32, Vec<u8>)> {
+    let store = Store::open(&inputs.root, wire::NS);
+    match Loop::door(store, inputs.who).run(job) {
+        Outcome::Answered { answer, .. } => Ok(answer),
+        Outcome::Refused(r) | Outcome::LandingRefused { refusal: r, .. } => Err((
+            refusal::exit_class(&r),
+            refusal::line(&r, refusal::Form::Line),
+        )),
+        Outcome::TurnFailed(f) => Err((f.rc, wire::turn_line(b"ctx _store", &f))),
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => Err((
+            2,
+            b"ctx _store: error: the shared loop left no answer for this entry (ERR_CAPABILITY_UNSUPPORTED)\n"
+                .to_vec(),
+        )),
     }
-    if name == wire::CONTAINERS {
-        return Err(wire::fail(
-            label,
-            1,
-            b"ERR_INVALID_ARGUMENT",
-            b"the container name 'containers' is the store's reserved name",
-        ));
-    }
-    let old = wire::decl_load(store, name, label)?;
-    let composed = if old.state == State::Live {
-        let held = old.record.value(b"owner");
-        if held.as_slice() != owner {
-            let who = if held.is_empty() {
-                b"a workspace container".to_vec()
-            } else {
-                wire::cat(&[b"owned by extension '", &held, b"'"])
-            };
-            return Err(wire::fail(
-                label,
-                1,
-                b"ERR_SCHEMA_VIOLATION",
-                &wire::cat(&[
-                    b"container '",
-                    name,
-                    b"' is ",
-                    &who,
-                    b" (choose another name: --as=container:",
-                    name,
-                    b"=<alias>)",
-                ]),
-            ));
+}
+
+/// The private reader's answer as today's exit code, an empty success silent.
+fn silent(answer: Result<Answer, (i32, Vec<u8>)>) -> i32 {
+    match answer {
+        Ok(_) => 0,
+        Err((rc, line)) => {
+            let _ = std::io::stderr().write_all(&line);
+            rc
         }
-        compose(decl, &wire::system_record(&old))
-    } else {
-        let mut kept = wire::retired_record(&old);
-        kept.extend_from_slice(&wire::cat(&[b"owner: \"", &records::esc(owner), b"\"\n"]));
-        compose(decl, &kept)
-    };
-    store
-        .put(&wire::cat(&[wire::CONTAINERS, b"/", name]), &composed)
-        .map_err(|f| wire::frame(label, &f))
+    }
 }
 
 /// The records a container holds, for the uninstall answer: the internal entry's count half.
@@ -523,6 +241,7 @@ pub fn count(store: &Store, name: &[u8], label: &[u8]) -> Result<usize, i32> {
 /// `own` answers the installer alone, known by the tag it sets for the call.
 pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i32 {
     const LABEL: &[u8] = b"ctx _store";
+    let inputs = crate::inputs::gather(&drawer.root, &drawer.dir);
     let a: Vec<Vec<u8>> = args.iter().map(|s| ctx_storage::sys::os_bytes(s)).collect();
     match a.as_slice() {
         [verb, name, owner, file] if verb == b"own" => {
@@ -557,29 +276,61 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                     &wire::cat(&[b"no container declaration at ", file]),
                 );
             }
+            if !wire::word_ok(name) {
+                return wire::fail(
+                    LABEL,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[
+                        b"malformed container name '",
+                        &wire::escape(name),
+                        b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
+                    ]),
+                );
+            }
+            if name.as_slice() == wire::CONTAINERS {
+                return wire::fail(
+                    LABEL,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    b"the container name 'containers' is the store's reserved name",
+                );
+            }
             let bytes = std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default();
             let decl = match declaration(&bytes) {
                 Ok(d) => d,
                 Err(m) => return wire::fail(LABEL, 1, b"ERR_INVALID_ARGUMENT", &m),
             };
-            let store = Store::open(&drawer.root, wire::NS);
-            let _lock = match store.lock() {
-                Ok(l) => l,
-                Err(f) => return wire::frame(LABEL, &f),
-            };
-            match own(&store, name, owner, &decl, LABEL) {
-                Ok(()) => 0,
-                Err(rc) => rc,
-            }
+            let job = Job::StoreOwn(StoreOwn {
+                caller: Caller::default(),
+                namespace: wire::NS.to_vec(),
+                container: name.clone(),
+                owner: owner.clone(),
+                declaration: decl,
+            });
+            silent(run(&inputs, &job))
         }
         [verb, name] if verb == b"count" => {
-            let store = Store::open(&drawer.root, wire::NS);
-            match count(&store, name, LABEL) {
-                Ok(n) => {
-                    wire::out(&wire::cat(&[n.to_string().as_bytes(), b"\n"]));
+            let job = Job::StoreCount(StoreCount {
+                caller: Caller::default(),
+                namespace: wire::NS.to_vec(),
+                container: name.clone(),
+            });
+            match run(&inputs, &job) {
+                Ok(Answer::StoreCounted { count }) => {
+                    wire::out(&wire::cat(&[count.to_string().as_bytes(), b"\n"]));
                     0
                 }
-                Err(rc) => rc,
+                Ok(_) => {
+                    let _ = std::io::stderr().write_all(
+                        b"ctx _store: error: the shared loop answered an unexpected shape (ERR_CAPABILITY_UNSUPPORTED)\n",
+                    );
+                    2
+                }
+                Err((rc, line)) => {
+                    let _ = std::io::stderr().write_all(&line);
+                    rc
+                }
             }
         }
         [verb, name, owner] if verb == b"drop" => {
@@ -606,15 +357,13 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                     ]),
                 );
             }
-            let store = Store::open(&drawer.root, wire::NS);
-            let _lock = match store.lock() {
-                Ok(l) => l,
-                Err(f) => return wire::frame(LABEL, &f),
-            };
-            match drop_owned(&store, name, owner, LABEL) {
-                Ok(()) => 0,
-                Err(rc) => rc,
-            }
+            let job = Job::StoreDrop(StoreDrop {
+                caller: Caller::default(),
+                namespace: wire::NS.to_vec(),
+                container: name.clone(),
+                owner: owner.clone(),
+            });
+            silent(run(&inputs, &job))
         }
         _ => wire::fail(
             LABEL,

@@ -1,13 +1,152 @@
 //! The private doorway's plain operations: get, put, list, delete, batch, scan, search, root, and
-//! fields, each at the storage core's resolver with the caller's namespace, so every gate and
-//! every driver answer reaches the program unchanged.
+//! fields, each decided by the pure core and carried by the shared loop as the store contract's
+//! own call over the caller's namespace, so every gate and every driver answer reaches the program
+//! unchanged. The app keeps the flags and makes today's bytes from the answer as data.
 
 use std::io::{Read, Write};
 
+use ctx_core::contract::{Answer, DataAnswer, Fingerprint, Key};
+use ctx_core::job::{Caller, DataJob, DataOp, GetForm, Job};
+use ctx_loop::store::Store;
+use ctx_record::data_door;
 use ctx_storage::flags;
 use ctx_storage::sys::q;
 
 use super::{cond, fail, out, Call};
+
+/// One operation through the pure core and the shared loop, its answer as data; a refusal prints
+/// byte for byte as the storage worded it.
+fn run(c: &Call, op: DataOp) -> Result<DataAnswer, i32> {
+    let job = Job::Data(DataJob {
+        caller: Caller::given(c.ns.clone()),
+        namespace: c.ns.clone(),
+        op,
+    });
+    let store = Store::open(&c.inputs.root, &c.ns);
+    match data_door::run(store, c.inputs.who, &job) {
+        Ok(done) => match done.answer {
+            Answer::Data(data) => Ok(data),
+            _ => Err(2),
+        },
+        Err(f) => {
+            let _ = std::io::stderr().write_all(&f.stderr);
+            Err(f.rc)
+        }
+    }
+}
+
+/// One operation's answer printed by [`render`], or its refusal's code.
+fn done(c: &Call, op: DataOp) -> i32 {
+    match run(c, op) {
+        Ok(data) => render(&data),
+        Err(rc) => rc,
+    }
+}
+
+/// Today's answer bytes for the data the core decided.
+fn render(data: &DataAnswer) -> i32 {
+    match data {
+        DataAnswer::Bytes(bytes) => {
+            out(bytes);
+            0
+        }
+        DataAnswer::Fingerprints(entries) => {
+            for e in entries {
+                let name = ctx_storage::records::jesc(e.key.as_bytes());
+                match &e.value {
+                    Some(v) => {
+                        let fp = ctx_storage::sha256::hex(v);
+                        let field = if ctx_storage::records::utf8_ok(v) {
+                            q(&[b"\"value\":", &ctx_storage::records::jesc(v)])
+                        } else {
+                            q(&[b"\"value_b64\":\"", &ctx_storage::records::b64(v), b"\""])
+                        };
+                        out(&q(&[
+                            b"{\"key\":",
+                            &name,
+                            b",\"fingerprint\":\"",
+                            &fp,
+                            b"\",",
+                            &field,
+                            b"}\n",
+                        ]));
+                    }
+                    None => out(&q(&[
+                        b"{\"key\":",
+                        &name,
+                        b",\"fingerprint\":\"absent\"}\n",
+                    ])),
+                }
+            }
+            0
+        }
+        DataAnswer::Written {
+            namespace,
+            key: Some(key),
+            ..
+        } => {
+            out(&q(&[
+                b"{\"namespace\":",
+                &ctx_storage::records::jesc(namespace),
+                b",\"key\":",
+                &ctx_storage::records::jesc(key.as_bytes()),
+                b"}\n",
+            ]));
+            0
+        }
+        DataAnswer::Written {
+            namespace,
+            key: None,
+            actions: Some(n),
+        } => {
+            out(&q(&[
+                b"{\"namespace\":",
+                &ctx_storage::records::jesc(namespace),
+                b",\"actions\":",
+                n.to_string().as_bytes(),
+                b"}\n",
+            ]));
+            0
+        }
+        DataAnswer::Root { namespace, root } => {
+            out(&q(&[
+                b"{\"namespace\":",
+                &ctx_storage::records::jesc(namespace),
+                b",\"root\":",
+                &ctx_storage::records::jesc(root),
+                b"}\n",
+            ]));
+            0
+        }
+        DataAnswer::Fields { namespace, fields } => {
+            let mut line = q(&[
+                b"{\"namespace\":",
+                &ctx_storage::records::jesc(namespace),
+                b",\"fields\":[",
+            ]);
+            for (i, f) in fields.iter().enumerate() {
+                if i > 0 {
+                    line.push(b',');
+                }
+                line.extend_from_slice(&ctx_storage::records::jesc(f));
+            }
+            line.extend_from_slice(b"]}\n");
+            out(&line);
+            0
+        }
+        DataAnswer::Written { .. } => 2,
+        // the record operations' answers render in the record module, never through the plain
+        // door's renderer
+        _ => 2,
+    }
+}
+
+/// This program's whole stdin, held by the app as the write's value or the batch's wire.
+fn stdin_bytes() -> (Vec<u8>, bool) {
+    let mut body = Vec::new();
+    let ok = std::io::stdin().read_to_end(&mut body).is_ok();
+    (body, ok)
+}
 
 pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
     let (mut fingerprint, mut raw, mut keys) = (false, false, Vec::new());
@@ -50,6 +189,7 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
     if fingerprint && raw {
         return fail(1, b"get: choose --fingerprint or --raw, not both");
     }
+    let keys: Vec<Key> = keys.into_iter().map(Key::new).collect();
     if raw {
         if keys.len() != 1 {
             return fail(
@@ -57,64 +197,50 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
                 b"get --raw takes one key; its first line is the fingerprint",
             );
         }
-        let v = match c.must(b"store.get", &[&keys[0]], b"") {
-            Ok(v) => v,
-            Err(rc) => return rc,
+        return match run(
+            c,
+            DataOp::Get {
+                form: GetForm::Raw,
+                keys,
+            },
+        ) {
+            Ok(DataAnswer::Bytes(value)) => {
+                out(&q(&[
+                    b"fingerprint: ",
+                    &ctx_storage::sha256::hex(&value),
+                    b"\n",
+                ]));
+                out(&value);
+                0
+            }
+            Ok(_) => 2,
+            Err(rc) => rc,
         };
-        out(&q(&[
-            b"fingerprint: ",
-            &ctx_storage::sha256::hex(&v),
-            b"\n",
-        ]));
-        out(&v);
-        return 0;
     }
     if fingerprint {
-        for key in &keys {
-            let value = match c.store(b"store.get", &[key], b"") {
-                Ok(v) => Some(v),
-                Err(f) if cond::absent(&f) => None,
-                Err(f) => {
-                    let _ = std::io::stderr().write_all(&f.stderr);
-                    return f.rc;
-                }
-            };
-            let name = ctx_storage::records::jesc(key);
-            match value {
-                Some(v) => {
-                    let fp = ctx_storage::sha256::hex(&v);
-                    let field = if ctx_storage::records::utf8_ok(&v) {
-                        q(&[b"\"value\":", &ctx_storage::records::jesc(&v)])
-                    } else {
-                        q(&[b"\"value_b64\":\"", &ctx_storage::records::b64(&v), b"\""])
-                    };
-                    out(&q(&[
-                        b"{\"key\":",
-                        &name,
-                        b",\"fingerprint\":\"",
-                        &fp,
-                        b"\",",
-                        &field,
-                        b"}\n",
-                    ]));
-                }
-                None => out(&q(&[
-                    b"{\"key\":",
-                    &name,
-                    b",\"fingerprint\":\"absent\"}\n",
-                ])),
+        // one single-key job per key in the caller's order, each answer printed as it comes, so a
+        // mid-list storage failure keeps the earlier keys' lines and returns its own code
+        for key in keys {
+            let rc = done(
+                c,
+                DataOp::Get {
+                    form: GetForm::Fingerprints,
+                    keys: vec![key],
+                },
+            );
+            if rc != 0 {
+                return rc;
             }
         }
         return 0;
     }
-    let keys: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
-    match c.must(b"store.get", &keys, b"") {
-        Ok(v) => {
-            out(&v);
-            0
-        }
-        Err(rc) => rc,
-    }
+    done(
+        c,
+        DataOp::Get {
+            form: GetForm::Bytes,
+            keys,
+        },
+    )
 }
 
 /// The condition a write carries: none, a fingerprint it was read at, or `absent` for a create
@@ -170,24 +296,8 @@ fn condition(args: &[Vec<u8>]) -> Result<(Vec<u8>, Option<Vec<u8>>), i32> {
     }
 }
 
-fn cond_answer(r: Result<Vec<u8>, super::Fail>) -> i32 {
-    match r {
-        Ok(v) => {
-            out(&v);
-            0
-        }
-        Err(f) => super::printed(f),
-    }
-}
-
-fn wrote(r: Result<Vec<u8>, i32>) -> i32 {
-    match r {
-        Ok(v) => {
-            out(&v);
-            0
-        }
-        Err(rc) => rc,
-    }
+fn fingerprint(expect: Option<Vec<u8>>) -> Option<Fingerprint> {
+    expect.map(Fingerprint::new)
 }
 
 pub fn put(c: &Call, args: &[Vec<u8>]) -> i32 {
@@ -195,18 +305,28 @@ pub fn put(c: &Call, args: &[Vec<u8>]) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    match expect {
-        Some(expect) => cond_answer(cond::write_stdin(c, b"put", &key, &expect)),
-        None => wrote(c.must_stdin(b"store.put", &[&key])),
-    }
+    let (value, _) = stdin_bytes();
+    done(
+        c,
+        DataOp::Put {
+            key: Key::new(key),
+            expect: fingerprint(expect),
+            value,
+        },
+    )
 }
 
 pub fn list(c: &Call, args: &[Vec<u8>]) -> i32 {
     if args.len() > 1 {
         return fail(1, b"list takes at most one key prefix");
     }
-    let prefix = args.first().map(Vec::as_slice).unwrap_or_default();
-    wrote(c.must(b"store.list", &[prefix], b""))
+    let prefix = args.first().cloned().unwrap_or_default();
+    done(
+        c,
+        DataOp::List {
+            prefix: Key::new(prefix),
+        },
+    )
 }
 
 pub fn delete(c: &Call, args: &[Vec<u8>]) -> i32 {
@@ -214,10 +334,13 @@ pub fn delete(c: &Call, args: &[Vec<u8>]) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    match expect {
-        Some(expect) => cond_answer(cond::write(c, b"delete", &key, &expect, b"")),
-        None => wrote(c.must(b"store.delete", &[&key], b"")),
-    }
+    done(
+        c,
+        DataOp::Delete {
+            key: Key::new(key),
+            expect: fingerprint(expect),
+        },
+    )
 }
 
 /// The batch wire read whole: the actions land together, and each action's `if-match` line
@@ -229,8 +352,8 @@ pub fn batch(c: &Call, args: &[Vec<u8>]) -> i32 {
     if !args.is_empty() {
         return fail(1, b"batch takes no argument (the actions are on stdin)");
     }
-    let mut wire = Vec::new();
-    if std::io::stdin().read_to_end(&mut wire).is_err() {
+    let (wire, ok) = stdin_bytes();
+    if !ok {
         return fail(2, b"batch cannot read the actions on stdin");
     }
     if !c.builtin() {
@@ -238,22 +361,26 @@ pub fn batch(c: &Call, args: &[Vec<u8>]) -> i32 {
             return super::printed(f);
         }
     }
-    wrote(c.must(b"store.batch", &[], &wire))
+    done(c, DataOp::Batch { wire })
 }
 
 pub fn scan(c: &Call, args: &[Vec<u8>]) -> i32 {
     if !args.is_empty() {
         return fail(1, b"scan takes no argument");
     }
-    wrote(c.must(b"store.scan", &[], b""))
+    done(c, DataOp::Scan)
 }
 
 pub fn search(c: &Call, args: &[Vec<u8>]) -> i32 {
     if args.len() != 1 {
         return fail(1, b"search takes one text");
     }
-    let query = q(&[b"query=", &ctx_storage::records::esc(&args[0]), b"\n"]);
-    wrote(c.must(b"store.search", &[b"exact", b"0"], &query))
+    done(
+        c,
+        DataOp::Search {
+            text: args[0].clone(),
+        },
+    )
 }
 
 /// The caller's declared folder relative to the workspace while the built in posix layout serves
@@ -262,15 +389,13 @@ pub fn root(c: &Call, args: &[Vec<u8>]) -> i32 {
     if !args.is_empty() {
         return fail(1, b"root takes no argument");
     }
-    let root: &[u8] = if c.builtin() { &c.decl.root } else { b"" };
-    out(&q(&[
-        b"{\"namespace\":",
-        &ctx_storage::records::jesc(&c.ns),
-        b",\"root\":",
-        &ctx_storage::records::jesc(root),
-        b"}\n",
-    ]));
-    0
+    done(
+        c,
+        DataOp::Root {
+            root: c.decl.root.clone(),
+            builtin: c.builtin(),
+        },
+    )
 }
 
 /// The declared field lines, the shape record-put, record-set, and record-check check against.
@@ -278,18 +403,10 @@ pub fn fields(c: &Call, args: &[Vec<u8>]) -> i32 {
     if !args.is_empty() {
         return fail(1, b"fields takes no argument");
     }
-    let mut line = q(&[
-        b"{\"namespace\":",
-        &ctx_storage::records::jesc(&c.ns),
-        b",\"fields\":[",
-    ]);
-    for (i, f) in c.fields.iter().enumerate() {
-        if i > 0 {
-            line.push(b',');
-        }
-        line.extend_from_slice(&ctx_storage::records::jesc(f));
-    }
-    line.extend_from_slice(b"]}\n");
-    out(&line);
-    0
+    done(
+        c,
+        DataOp::Fields {
+            fields: c.fields.clone(),
+        },
+    )
 }
