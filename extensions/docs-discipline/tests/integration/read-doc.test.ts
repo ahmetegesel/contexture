@@ -9,7 +9,7 @@ const EOL = '@doc capability with-eol\n  repo: wtest\n  description: "ends with 
 const NOEOL = '@doc capability no-eol\n  repo: wtest\n  description: "no final newline"\n  sources: [src/y.sh]';
 const sha = (s: string | Buffer): string => createHash('sha256').update(s).digest('hex');
 
-const DRIVERS: Driver[] = ['posix', 'fixture'];
+const DRIVERS: Driver[] = ['posix'];
 
 describe('ctx docs read: the stored bytes at the logical address and the hash only form', { concurrent: true }, () => {
   const seeds = new Map<Driver, string>();

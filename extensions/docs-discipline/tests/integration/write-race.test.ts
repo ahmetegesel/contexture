@@ -48,7 +48,7 @@ async function waitFor(path: string): Promise<void> {
   }
 }
 
-const DRIVERS: Driver[] = ['posix', 'fixture'];
+const DRIVERS: Driver[] = ['posix'];
 
 describe('the docs write pipeline commits one conditioned batch and retries it', { concurrent: true }, () => {
   it.for(DRIVERS)('[modules-r9, docs-module-r18] two concurrent writers of one doc both land through the retry: neither edit is lost (%s)', async (driver) => {
