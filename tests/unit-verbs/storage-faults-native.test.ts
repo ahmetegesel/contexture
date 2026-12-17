@@ -87,7 +87,7 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
 
 
 
-  it('KR-b [the-engine-r18]: a live holder still refuses the next writer rc 2 ERR_STORAGE_LOCKED (the wait under the sleep shim)', async () => {
+  it('KR-b [the-engine-r18]: a live holder still refuses the next writer rc 2 ERR_STORAGE_LOCKED (the native lock sleeps in process and waits the full 60 s)', async () => {
     const sb = fresh(sb0);
     holdLock(sb, unitLock('w-unit'), 'live');
     const r = await run(sb, ['unit', 'task', 'complete', 'w-unit', 'w-a', '--evidence=never lands'], { env: sleepShim(), timeout: LOCK_WAIT_MS });

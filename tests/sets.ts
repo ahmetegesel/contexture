@@ -125,9 +125,10 @@ export const HEAVY: readonly SetCase[] = [
     why: 'the store move between posix and the fixture driver, 203.9 s',
   },
   {
-    file: 'drivers/store-contract.test.ts',
+    file: 'drivers/store-contract-posix.test.ts',
     project: 'drivers',
-    why: 'the store contract on both drivers, 182 cases, 122.6 s at the lock case',
+    cases: ['[the-engine-r24] finds the lock by the one folder rule'],
+    why: 'the lock found by the one folder rule, the full 60 s lock wait',
   },
   {
     file: 'drivers/store-posix-native.test.ts',
@@ -173,6 +174,12 @@ export const HEAVY: readonly SetCase[] = [
     why: 'the 4,500-file sweep mark case, 13.9 s under load',
   },
   {
+    file: 'unit-verbs/storage-faults-native.test.ts',
+    project: 'unit-verbs',
+    cases: ['KR-b [the-engine-r18]'],
+    why: 'KR-b, the full 60 s unit lock wait',
+  },
+  {
     file: 'unit-verbs/search-identity.test.ts',
     project: 'unit-verbs',
     why: 'the nine query matrices at 59 to 62 s each and their null check',
@@ -180,7 +187,7 @@ export const HEAVY: readonly SetCase[] = [
   {
     file: 'unit-verbs/verb-output-native.test.ts',
     project: 'unit-verbs',
-    why: 'the verb output census, its beforeAll 189.3 s loaded and 24 s alone',
+    why: 'the verb output census, its beforeAll 187.0 s loaded and 191.6 s alone',
   },
   {
     file: 'unit-record/transfer-native.test.ts',
