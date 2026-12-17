@@ -21,7 +21,7 @@ The rules are proposed. Each names its enforcement and the moment it binds. The 
 | --- | --- | --- | --- |
 | `testing-r1` | Behavior contract: prove the behavior from outside, the answer, the refusal, or the bytes on disk, never the exit code alone. | review checklist; the change's project | task activation |
 | `testing-r2` | Refusal and null check: a refusal pins its code and one line; "writes nothing" uses an instrument; every new instrument carries a null check that reads red. | review checklist; the change's project | task activation |
-| `testing-r3` | One layer: the outside suite is primary; a Rust test proves an invariant the outside cannot see; a test of the shell's insides retires with the piece. | review checklist; release report | task activation |
+| `testing-r3` | Logic proven once where it lives, and the outside cases prove the doors: a test reaches the logic directly, once, and never again through each verb, each write path, or each driver; an outside case proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them. | review checklist; release report | task activation |
 | `testing-r4` | What never: never test a restated constant, a mirrored branch, a third-party tool's behavior, a timing number as a verdict, a text marker whose only claim is existence, or the live drawer. | review checklist | task activation |
 | `testing-r5` | Red before, green after: a fix lands with the case that would have caught it, both readings named in the report. | review report | review |
 | `testing-r6` | Case budget: a case over 10 s names its reason; no unnamed case over 30 s; the 240 s test timeout is a hang guard, never a target. | timing reporter; review | activation and release |
@@ -41,7 +41,7 @@ A test earns its place when it proves one of these:
 
 - A user-visible behavior: the answer, the refusal with its stable code, the exit status beside its data, or the bytes a write lands. The assertion is the whole answer or the exact line, not an exit code alone.
 - A promise a refusal makes: nothing written, no scratch left, the target untouched. "Writes nothing" is proved through an instrument such as `treeState`, `unitChecksum`, or a byte compare, never by the visible answer alone.
-- An internal invariant the outside cannot see: a Rust unit test beside the code, for a rule a child process cannot observe. The outside case remains the primary regression surface.
+- Logic proven once where it lives: a test that reaches it directly proves it once, never again through each verb, each write path, or each driver. An outside case drives the built ctx as a child and proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them.
 - A regression: the exact input that failed, red on the old tree and green on the fix. The report names the plant and both readings.
 - A portability claim: the Windows counterpart runs, or the skip names its reason and its owner.
 - A contract rule: the rule id rides the title of the case that asserts it, in the canonical form (`[the-engine-r7]`), so coverage is one grep away. Coverage is by rule id, never by line count.
@@ -49,7 +49,7 @@ A test earns its place when it proves one of these:
 
 ## What never deserves a test
 
-- The internals twice: a Rust unit test and an outside case for the same invariant. One layer owns it; the duplicate is trimmed only with evidence.
+- The logic twice: a piece of logic proven by a test that reaches it directly and again through each verb, each write path, or each driver. Prove it once where it lives; an outside case proves the door, and where two drivers are needed, prove the switch between them.
 - The shell's insides: a test that reads the shell text, its seams, or an awk subset retires or is rewritten with the piece it reads. The frozen shell comparison is one-time scratch evidence, never a retained case.
 - A restated constant or a mirrored branch: a case that compares a grammar with itself, or reimplements the parser in the test, proves the copy. The test ties an input to an observable answer.
 - A third-party program: git, tar, curl, sqlite3, or an external tool's behavior. The host need is probed and skipped by name; the product's contract is what the test proves.
@@ -109,7 +109,7 @@ The ten slowest cases (all over the 30 s ceiling; the cause is the class, named 
 | 89.4 | drivers | `storage-freeze-native.test.ts`, the drain: a live lock on a namespace only this workspace declares holds the take to the bound |
 | 89.2 | drivers | `lock-wait.test.ts`, the namespace lock wait (posix): a live holder refuses the put after its 60 s wait |
 
-The ten are the lock-wait, kill and move classes: the engine configuration lock waits, the drivers storage freeze and lock waits (the product's 60 s bound is what these wait out), the two batch-crash kill cases in this run, and the packages driver-lifecycle cleanup. The four batch-crash cases read 78.9 to 113.0 s. The verb output census `beforeAll` read 179.1 s loaded (24 s alone), and the search fan-out's file read 23.7 s in this run (about 30 s under load by design). The measured case distribution is 129 cases over 10 s (3.6 percent, so the 95th percentile is under 10 s), 28 over 30 s, 19 over 60 s and 1 over 120 s.
+The ten are the lock-wait, kill and move classes: the engine configuration lock waits, the drivers storage freeze and lock waits (the product's 60 s bound is what these wait out), the two batch-crash kill cases in this run, and the packages driver-lifecycle cleanup. The four batch-crash cases read 78.9 to 113.0 s. The verb output census `beforeAll` read 179.1 s loaded (191.6 s alone at the current head), and the search fan-out's file read 23.7 s in this run (about 30 s under load by design). The measured case distribution is 129 cases over 10 s (3.6 percent, so the 95th percentile is under 10 s), 28 over 30 s, 19 over 60 s and 1 over 120 s.
 
 Historical reference: the 2026-11-27 artifact read 536 s for 4,035 tests; the 2026-12-05 shape read 3,965 tests and 6 skips; the release gate at `3184f47f` read 553.92 s at load 3.39 for 3,843 tests. The suite has since retired the moved and trimmed cases (3,843 to 3,589), so those rows are order-of-magnitude references, not the current baseline.
 
@@ -133,7 +133,7 @@ The current suite carries these named slow classes:
 - the four batch crash cases, 78.9 to 113.0 s in the measured run under a 300 s product bound, over the case ceiling and named; the known concurrent-load timeouts are the class (owner: the drivers project; the witness orphan is task batch-crash-witness-orphan);
 - the packages driver-lifecycle move and cleanup cases, the top case 128.1 s in the measured run, waiting out the move's lock and cleanup bounds (owner: the packages project);
 - the search fan-out file, 23.7 s in the measured run (about 30 s under load), from about 1,300 process starts by design (finding `SEARCH_FANOUT_COST`);
-- the verb output census's `beforeAll`, 179.1 s loaded and about 24 s alone, under its own 300 s bound (owner: the unit-verbs project);
+- the verb output census's `beforeAll`, 179.1 s loaded in the 2026-12-09 run and 191.6 s alone at the current head, under its own 300 s bound (owner: the unit-verbs project);
 - the load-sensitive installer take back and data doorway cases, whose lock waits took up to 105 s under a load of 128 in the earlier run (owners: the packages and engine projects).
 
 A case that exceeds the budget either names its reason and stays in its project, or moves to the release project (`driver-smoke` is the existing example). The default inner loop stays fast; the release gate runs everything.
@@ -167,7 +167,7 @@ The mechanics live in `tests/README.md`; the rules are these.
 - Stage, never borrow. `stage()` copies the shipped `base/` into a fresh sandbox, `seed()` builds a snapshot once per file in `beforeAll`, and `fresh()` gives each case its own copy. No product call runs inside a snapshot; every call runs in a fresh copy under the run root.
 - No fixed names. A sandbox is a fresh folder under the run root, and every lock, store, scratch and cache stays inside it. Two runs may share the host; a fixed path is a finding.
 - Concurrency is the default. A file's cases run concurrently unless they must keep their order (`{ concurrent: false }`), and a case that shares a sandbox only reads it. A skip by condition is `describe.skipIf(cond)(name, { concurrent: true }, fn)`.
-- Wait, never sleep. A deadline is a `waitFor` poll; a lock holder is planted with `holdLock` and shortened with `sleepShim`; a signal reaches a waiter only after `catShim` shows it read the planted pid file; a docs writer is held at its conditioned batch; a sweep is held between two batches, never at its first move.
+- Wait, never sleep. A deadline is a `waitFor` poll; a lock holder is planted with `holdLock`, `sleepShim` shortens only a shell waiter's lock wait while the native lock sleeps in process and waits the full bound; a signal reaches a waiter only after `catShim` shows it read the planted pid file; a docs writer is held at its conditioned batch; a sweep is held between two batches, never at its first move.
 - Kill the group. Every child a test launches is tracked, in its own process group or Windows job, and a hung call's whole tree is stopped at its timeout. `setup.ts` sweeps after each file, and a case that kills a writer kills its group. An orphan witness is a harness defect (task batch-crash-witness-orphan).
 - Run it alone first. A new case is run with `bun run test:<project> <file> -t "<name>"`, then its project, then `bun run typecheck`. Through `ctx run` the console is compacted, so read `.reports/last.json` for the result and the failure message. A changed test guide or harness file runs the projects its change reaches, and the full suite only at the release gate, per the overlay's test scope law.
 - The environment is explicit. `exec.ts` passes `LC_ALL=C`, a sandbox `TMPDIR` with `TEMP` and `TMP`, a sandbox `CTX_CACHE`, and a sandbox ceiling, and nothing else inherited. A case that needs another variable adds it to its call, never to the process environment.
@@ -185,7 +185,7 @@ A reviewer of a test change answers these questions, in this order. Each cites t
 
 1. What behavior does this prove, and would it fail if the behavior were absent? (`testing-r1`)
 2. Is the assertion the data, not the exit code alone? Does a refusal pin its code and one line, and does "writes nothing" use an instrument? (`testing-r1`, `testing-r2`)
-3. Is this the one layer that owns it? Is a Rust test proving an invariant the outside cannot see, or duplicating one it can? Does a shell-inside test retire with its piece? (`testing-r3`)
+3. Is the logic proven once, where it lives, and does each outside case prove a door, with the switch between two drivers proved as the switch? Does a shell-inside test retire with its piece? (`testing-r3`)
 4. Is the assertion the behavior, not a restated constant, a mirrored branch, a timing number, a text marker, or the live drawer? (`testing-r4`)
 5. Does every new instrument carry a null check that reads red? (`testing-r2`)
 6. Is the case under its budget, and if over, does it name its reason and its owner? (`testing-r6`)

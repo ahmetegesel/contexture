@@ -7,7 +7,7 @@ import { exec, launch } from '../support/exec';
 import { lockPath, namespaceLock, placed } from '../support/drawer';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh } from '../support/snapshot';
-import { DRIVERS, type Driver } from '../support/stage';
+import type { Driver } from '../support/stage';
 import { batchPayload, docsStore, store } from '../support/store';
 import { answer, refused, refusedLike } from '../support/wire';
 import { posixOnly } from '../support/posix';
@@ -120,7 +120,7 @@ describe.skipIf(ROOT_USER)('posix write faults', { concurrent: true }, () => {
   });
 });
 
-for (const driver of DRIVERS) {
+for (const driver of ['posix'] as const) {
   describe.skipIf(ROOT_USER)(`a read-only store on ${driver}`, () => {
     it('[the-engine-r18, the-engine-r21] refuses put, delete, and batch rc 2 with one line each and keeps its bytes; writable again, it serves', async ({ onTestFinished }) => {
       const sb = await seeded(await docsStore(driver, false), driver, OLD);
@@ -145,7 +145,7 @@ for (const driver of DRIVERS) {
   });
 }
 
-for (const driver of DRIVERS) {
+for (const driver of ['posix'] as const) {
   describe.skipIf(ROOT_USER)(`a write into a folder the ${driver} driver just made fails with its one refusal line`, { concurrent: true }, () => {
     let empty: string;
     beforeAll(async () => {

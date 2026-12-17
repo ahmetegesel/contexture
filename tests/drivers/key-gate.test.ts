@@ -174,7 +174,7 @@ describe('the key and value gate at the resolver\'s dispatch', { concurrent: tru
   });
 });
 
-for (const driver of DRIVERS) {
+for (const driver of ['posix'] as const) {
   describe(`the key and value rule at its boundaries on ${driver}, through the resolver`, { concurrent: true }, () => {
     const seg = (c: string, n: number) => c.repeat(n);
     const sandboxOf = (label: string) => {

@@ -151,13 +151,21 @@ async function writeCorpus(sb: string): Promise<void> {
   if (pending.length) throw new Error(`the store seed refused: ${pending.map(([k]) => k).join(', ')}`);
 }
 
-export const storeCorpus = seedSteps('docs-store', [
-  {
-    name: 'corpus',
-    build: async (sb) => {
-      addDocs(sb);
-      await writeCorpus(sb);
-      rmSync(join(sb, CORPUS), { recursive: true });
+export function storeCorpus(label: string, driver: Driver = 'fixture'): Promise<string> {
+  const id = driver === 'posix' ? 'docs-store-posix' : 'docs-store';
+  return seedSteps(id, [
+    {
+      name: 'corpus',
+      build: async (sb) => {
+        if (driver === 'posix') {
+          addModule(sb);
+          await writeCorpus(sb);
+          return;
+        }
+        addDocs(sb);
+        await writeCorpus(sb);
+        rmSync(join(sb, CORPUS), { recursive: true });
+      },
     },
-  },
-], 'fixture');
+  ], driver)(label);
+}

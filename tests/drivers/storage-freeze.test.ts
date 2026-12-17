@@ -10,7 +10,7 @@ import { ROOT_USER, chmodPlant, shimPath } from '../support/plants';
 import { alive } from '../support/procs';
 import { sandbox } from '../support/sandbox';
 import { fresh, seed } from '../support/snapshot';
-import { DRIVERS, type Driver, stage } from '../support/stage';
+import { type Driver, stage } from '../support/stage';
 import { batchPayload, listAnswer } from '../support/store';
 import { waitFor } from '../support/unit';
 import { answer, overridden, refused } from '../support/wire';
@@ -204,7 +204,7 @@ describe('the move\'s own writes between two drivers', { concurrent: true }, () 
   }
 });
 
-for (const driver of DRIVERS) {
+for (const driver of ['posix'] as const) {
   describe(`the storage moving freeze on ${driver}`, { concurrent: true }, () => {
     let base: string;
     let shims: string;

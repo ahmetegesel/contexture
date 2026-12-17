@@ -6,7 +6,7 @@ import { RECORD_ROOT, namespaceLock, placed } from '../support/drawer';
 import { holdLock } from '../support/locks';
 import { NEEDLE_ROWS, SEARCH_DATA, SEARCH_VALUES, modeList, searchAnswer } from '../support/search-fixture';
 import { fresh } from '../support/snapshot';
-import { DRIVERS, stage } from '../support/stage';
+import { stage } from '../support/stage';
 import { DOCS_KEYS, docsStore, listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
 
@@ -29,7 +29,7 @@ async function healthOf(s: ReturnType<typeof store>, namespace: string): Promise
   return a;
 }
 
-for (const driver of DRIVERS) {
+for (const driver of ['posix'] as const) {
   describe(`the store contract on ${driver}`, { concurrent: true }, () => {
     let empty: string;
     let keyed: string;

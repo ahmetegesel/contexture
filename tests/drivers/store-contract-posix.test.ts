@@ -7,15 +7,14 @@ import { ROOT_USER, chmodPlant } from '../support/plants';
 import { posixOnly } from '../support/posix';
 import { sandbox } from '../support/sandbox';
 import { fresh } from '../support/snapshot';
-import { DRIVERS } from '../support/stage';
 import { docsStore, store } from '../support/store';
 import { answer, refused, refusedLike } from '../support/wire';
 
 // store-contract's POSIX-only half: the three cases whose plants need file modes, a value the
 // store cannot read, an unreadable module declaration, and the lock found by the one folder rule
 // with an unwritable scratch folder. The contract itself lives unmarked in
-// store-contract.test.ts, so the hosted Windows rows run it on the native posix driver; the
-// fixture half joins that walk locally, where both drivers are selected.
+// store-contract.test.ts, which holds it on posix alone; the fixture driver keeps its own
+// subject cases elsewhere.
 const { describe, it } = posixOnly('modes');
 
 async function healthOf(s: ReturnType<typeof store>, namespace: string): Promise<{ driver: string; health: string; detail: string; store: string }> {
@@ -24,7 +23,7 @@ async function healthOf(s: ReturnType<typeof store>, namespace: string): Promise
   return a;
 }
 
-for (const driver of DRIVERS) {
+for (const driver of ['posix'] as const) {
   describe(`the store contract's POSIX modes on ${driver}`, { concurrent: true }, () => {
     let empty: string;
     let keyed: string;

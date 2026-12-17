@@ -46,20 +46,6 @@ const PATHS: readonly [string, string, (bad: string) => string[]][] = [
   ['task update --refs', 'task update', (v) => ['unit', 'task', 'update', U, 'e3-task', `--refs=${v}`]],
 ];
 
-// the retired forms, each refused naming the full address ctx unit migrate writes
-const RETIRED: readonly (readonly [string, string])[] = [
-  [`journal#${D}-e3-t`, `unit#${U}/entry/${D}-e3-t`],
-  ['knowledge#E3_ONE', `unit#${U}/finding/E3_ONE`],
-  ['backlog#e3-task', `unit#${U}/task/e3-task`],
-  ['lane#e3-lane/report', `unit#${U}/lane/e3-lane/report`],
-  ['lane#e3-lane/report#VERDICT', `unit#${U}/lane/e3-lane/report/VERDICT`],
-  ['lanes/e3-lane/recipe', `unit#${U}/lane/e3-lane/recipe`],
-  ['./README.md', 'file#./README.md'],
-  ['README.md', 'file#./README.md'],
-  ['src/a.sh#fn', 'file#src/a.sh#fn'],
-  ['IDEAS.md#rust-driver', 'store#ideas/rust-driver'],
-];
-
 describe.concurrent('the full address refs on every write path through the verbs', () => {
   let sb0: string;
   // the picture of an untouched copy, taken once: every copy is a byte copy of the seed, so a
@@ -100,12 +86,10 @@ describe.concurrent('the full address refs on every write path through the verbs
     const bare = await run(sb, argv('bareword'));
     expect([bare.code, bare.stdout]).toEqual([1, '']);
     expect(bare.stderr).toContain(`malformed ref 'bareword': `);
+    const nl = await run(sb, argv(`unit#${U}/entry/x\ny`));
+    expect([nl.code, nl.stdout]).toEqual([1, '']);
+    expect(nl.stderr.toLowerCase()).toContain('newline');
     expect(await unitChecksum(sb, U, ['e3-lane'])).toBe(untouched);
-  });
-
-  it.for(RETIRED)('E3-a [the-record-r18]: the retired form %s refuses, naming %s', async ([ref, to]) => {
-    const r = await unit(fresh(sb0), 'record', U, '--what=retired', `--ref=${ref}`);
-    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', full('record', ref, to)]);
   });
 
   it.for(['journal x', '', '#slug', 'Owner#x'])('E3-a [the-record-r18]: %j, a value with no owner, refuses by the full address shape check', async (ref) => {
@@ -173,7 +157,8 @@ describe.concurrent('the full address refs on every write path through the verbs
     ['compose#x', "ref 'compose#x': owner 'compose' is not installed"],
   ] as const)('E3-d [the-record-r9]: %s refuses rc 1 ERR_ENTITY_NOT_FOUND naming the ref, nothing written', async ([ref, msg]) => {
     const sb = fresh(sb0);
-    for (const argv of PATHS.map(([, , a]) => a(ref))) {
+    const paths = ref === `unit#${U}/entry/${D}-nope` ? PATHS : PATHS.slice(0, 1);
+    for (const argv of paths.map(([, , a]) => a(ref))) {
       const r = await run(sb, argv);
       expect([r.code, r.stdout]).toEqual([1, '']);
       expect(r.stderr).toMatch(new RegExp(`^[a-z ]+: error: ${msg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(ERR_ENTITY_NOT_FOUND\\)\\n$`));

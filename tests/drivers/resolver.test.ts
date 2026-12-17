@@ -427,24 +427,26 @@ for (const driver of DRIVERS) {
       expect(check.stdout).toBe(`OK: storage driver '${driver}' verified at ${driverPath(sb, driver)}\n`);
     });
 
-    it('[the-engine-r8] serves a complete store card, configured, and lands a write through it', async () => {
-      const sb = fresh(snap);
-      const w = plant(sb, 'storecard', driverPath(sb, driver), { optional: ['store'] });
-      writeFileSync(join(sb, '.contexture/config'), `storage.driver: ${w}\n`);
-      answer(await rsv(sb, ['store.put', 'unit', 'unit/probe/x'], 'resolver fixture\n'), 'store.put');
-      expect((await rsv(sb, [`--driver=${w}`, 'store.list', 'unit'])).stdout).toBe('{"namespace":"unit","keys":["unit/probe/x"]}\n');
-    });
+    if (driver === 'posix') {
+      it('[the-engine-r8] serves a complete store card, configured, and lands a write through it', async () => {
+        const sb = fresh(snap);
+        const w = plant(sb, 'storecard', driverPath(sb, driver), { optional: ['store'] });
+        writeFileSync(join(sb, '.contexture/config'), `storage.driver: ${w}\n`);
+        answer(await rsv(sb, ['store.put', 'unit', 'unit/probe/x'], 'resolver fixture\n'), 'store.put');
+        expect((await rsv(sb, [`--driver=${w}`, 'store.list', 'unit'])).stdout).toBe('{"namespace":"unit","keys":["unit/probe/x"]}\n');
+      });
 
-    // the 16 card-shape refusals live in storage::resolver::card's tests; the shipped resolver
-    // keeps one bad card through its handshake
-    it('[the-engine-r8] halts a card declaring contract 3 rc 2 ERR_DRIVER_PROTOCOL, naming what is wrong', async () => {
-      const sb = fresh(snap);
-      const w = plant(sb, 'bad', driverPath(sb, driver), { contract: '3' });
-      const r = await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']);
-      expect([r.code, r.stdout]).toEqual([2, '']);
-      expect(r.stderr).toMatch(/\(ERR_DRIVER_PROTOCOL\)\n$/);
-      expect(r.stderr).toContain("declares contract '3', not 4");
-    });
+      // the 16 card-shape refusals live in storage::resolver::card's tests; the shipped resolver
+      // keeps one bad card through its handshake
+      it('[the-engine-r8] halts a card declaring contract 3 rc 2 ERR_DRIVER_PROTOCOL, naming what is wrong', async () => {
+        const sb = fresh(snap);
+        const w = plant(sb, 'bad', driverPath(sb, driver), { contract: '3' });
+        const r = await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']);
+        expect([r.code, r.stdout]).toEqual([2, '']);
+        expect(r.stderr).toMatch(/\(ERR_DRIVER_PROTOCOL\)\n$/);
+        expect(r.stderr).toContain("declares contract '3', not 4");
+      });
+    }
   });
 }
 
