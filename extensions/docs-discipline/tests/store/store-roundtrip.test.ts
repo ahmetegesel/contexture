@@ -7,7 +7,7 @@ import { docs, stagedDocs, storeCorpus } from '../support/corpus';
 describe('the corpus in a store driver\'s store', { concurrent: true }, () => {
   let corpus: string;
   beforeAll(async () => {
-    corpus = await storeCorpus('corpus');
+    corpus = await storeCorpus('corpus', 'posix');
   });
 
   it('RS8 [docs-module-r1, plugins-r2] every staged doc was written through ctx docs write, and the docs folder is gone', async () => {
