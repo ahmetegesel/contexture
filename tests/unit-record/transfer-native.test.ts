@@ -7,7 +7,8 @@ import type { Run } from '../support/exec';
 import { holdLock, sleepShim } from '../support/locks';
 import { appendArtifact, artifactPath, DATE, mk, ok, readArtifact, rec } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
-import { plantArtifact, unitChecksum } from '../support/unit';
+import { pictureBefore, unitsPicture } from '../support/picture';
+import { plantArtifact } from '../support/unit';
 import { answer, payload, refused, type Payload } from '../support/wire';
 
 
@@ -39,7 +40,9 @@ const PLANTED_ENTRY = [
 const move = (p: Payload = payload(), epoch = '1790000200'): string => p.kv('date', DATE).kv('epoch', epoch).toString();
 const transfer = (sb: string, args: readonly string[], p: string): Promise<Run> => data(sb, 'unit.transfer', args, p);
 const text = (sb: string, unit: string, artifact: string): string => readArtifact(sb, unit, artifact).toString('utf8');
-const both = async (sb: string): Promise<string> => `${await unitChecksum(sb, S, ['l1'])}\n${await unitChecksum(sb, T)}`;
+const BOTH_UNITS = [{ unit: S, lanes: ['l1'] }, { unit: T }];
+const both = (sb: string): Promise<string> => unitsPicture(sb, BOTH_UNITS);
+const freshBefore = pictureBefore(BOTH_UNITS);
 
 async function build(sb: string): Promise<void> {
   answer(await mk(sb, S, 'source objective naming unit#xa/task/t1 and unit#xa/task/t10'), 'session.create');
@@ -232,7 +235,7 @@ describe.concurrent('ctx unit transfer through the data function unit.transfer',
 
   it('[the-record-r-xfer1] --dry-run takes no lock, writes nothing, and answers the same plan', async () => {
     const sb = fresh(sb0);
-    const was = await both(sb);
+    const was = await freshBefore(sb0);
     const release = holdLock(sb, unitLock(S), 'live');
     const r = answer(await transfer(sb, ['--dry-run', S, T], move(MAIN)), 'unit.transfer');
     release();
@@ -258,7 +261,7 @@ describe.concurrent('ctx unit transfer through the data function unit.transfer',
 
   it.for(REFUSALS)('[the-record-r-xfer1] %s refuses with one line and writes nothing', async ([, args, p, rc, code, message]) => {
     const sb = fresh(sb0);
-    const was = await both(sb);
+    const was = await freshBefore(sb0);
     refused(await transfer(sb, args, p), 'unit.transfer', rc, code, message);
     expect(await both(sb)).toBe(was);
   });
@@ -298,7 +301,7 @@ describe.concurrent('ctx unit transfer through the data function unit.transfer',
 
   it('[the-record-r-xfer1] a unit lock held past the wait refuses rc 2 naming it, the lock already taken freed, nothing written', async () => {
     const sb = fresh(sb0);
-    const was = await both(sb);
+    const was = await freshBefore(sb0);
     const release = holdLock(sb, unitLock(T), 'live');
     // the shim shortens the shell wait on POSIX; the native wait on a Windows host sleeps in
     // process, and the shim's true binary is a POSIX path, so the case passes no env there
