@@ -121,15 +121,17 @@ own. The chosen list is the three rows with `kind=door`, `door=data-program`,
 2. `tests/unit-record/refusals.test.ts` :: `the refusals through the unit data script TC75 [the-record-r9, the-engine-r21]: refusals print one fixed stderr line and nothing on stdout` proves the started program answers refusals on its streams and exits right across functions (`task.get`, `session.create`, `entry.record`).
 3. `tests/unit-record/module-data.test.ts` :: `the unit module's own data cases UD-3 [the-record-r18]: the data level takes every full address shape as written; the target check is the verbs', through each owner's get, before the call` proves the door's first own rule: a caller's full address lands unchecked at the data level, the target check belonging to the verbs through each owner's get before the call.
 
-The second own rule, that no hook is told at the data program's door, has no outside case today:
-no case in the eight families installs a hook module around a data program write, and this is a
-pending gap named here. The policy is code in `base/crates/ctx-loop/src/run.rs` (`Policy::door`,
-`Telling::None`), and its only in-process holder is
-`base/crates/ctx-loop/tests/run.rs::a_refused_landing_tells_no_hook`, which is unix-only at the
-cut and proves a refused landing tells no hook. The three kept door-wide rows in
-`tests/ledger/task-verbs.tsv` carry the same pending gap note in their `plants` column. A
-portable in-process test of the door policy and an outside no-hook-told door-wide case remain
-pending for a family task or the master unit. No
+The second own rule, that no hook is told at the data program's door, has no outside case and
+adds none: no family adds a fourth outside door-wide case. The rule is held on every platform by
+a portable in-process test, `base/crates/record/tests/door_policy.rs::a_door_run_tells_no_hook`
+(a `Loop::door` run answers with an empty `tells` list after its write landed) and
+`base/crates/record/tests/door_policy.rs::an_installed_task_landing_hook_writes_no_marker_on_a_door_write`
+(an installed task-landing hook module writes no marker when a data-door write lands, and the
+same hook writes its marker when told through the real `_hooks` runner). The policy is code in
+`base/crates/ctx-loop/src/run.rs` (`Policy::door`, `Telling::None`); the unix-only
+`base/crates/ctx-loop/tests/run.rs::a_refused_landing_tells_no_hook` remains the refused-landing
+holder and is no longer the only in-process holder. The three kept door-wide rows in
+`tests/ledger/task-verbs.tsv` carry the same statement in their `plants` column. No
 fallback is claimed or expected for any verb: all record door functions are public and reachable
 in process without a product change, so no verb keeps a per-verb outside case at the data
 program's door by fallback. The only kept `door`/`data-program` rows are the three above; the

@@ -176,9 +176,12 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
 - The data-door door-wide cases are chosen once in `tests/ledger/README.md` and stand for every
   family: three kept `door`/`data-program` rows in `tests/ledger/task-verbs.tsv` cover the
   started program, its wire and exit, and a caller's full address landing unchecked; the
-  no-hook-told rule is named there and in those rows' `plants` as a pending gap with its only
-  in-process holder `base/crates/ctx-loop/tests/run.rs::a_refused_landing_tells_no_hook`
-  (unix-only at the cut). No family adds its own door-wide case, and no fallback is claimed.
+  no-hook-told rule is named there and in those rows' `plants` as held in process on every
+  platform by the portable `base/crates/record/tests/door_policy.rs::a_door_run_tells_no_hook`
+  and `base/crates/record/tests/door_policy.rs::an_installed_task_landing_hook_writes_no_marker_on_a_door_write`,
+  not by an outside case (the unix-only `base/crates/ctx-loop/tests/run.rs::a_refused_landing_tells_no_hook`
+  remains the refused-landing holder). No family adds its own door-wide case, and no fallback is
+  claimed.
 - The baseline: `tests/ledger/baseline.tsv` is generated beside the ledgers by
   `tests/support/ledger-baseline.ts` from the raw logs named by workspace-relative path and
   sha256 (`--write` writes it, `--check` reads it byte for byte). It carries each project wall
