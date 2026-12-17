@@ -165,9 +165,23 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   findings, reading verbs, transfer and sweeps, lanes and rhythms, store verbs and configuration,
   and reference check and turns last after its unix loop stand-ins are replaced; a later
   measured dependency may swap two only when the swap is named with its reason.
+- The data-door door-wide cases are chosen once in `tests/ledger/README.md` and stand for every
+  family: three kept `door`/`data-program` rows in `tests/ledger/task-verbs.tsv` cover the
+  started program, its wire and exit, and a caller's full address landing unchecked; the
+  no-hook-told rule is named there as a pending gap with its only in-process holder
+  `base/crates/ctx-loop/tests/run.rs::a_refused_landing_tells_no_hook` (unix-only at the cut).
+  No family adds its own door-wide case, and no fallback is claimed.
+- The baseline: `tests/ledger/baseline.tsv` is generated beside the ledgers by
+  `tests/support/ledger-baseline.ts` from the raw logs named by workspace-relative path and
+  sha256 (`--write` writes it, `--check` reads it byte for byte). It carries each project wall
+  with its run marker (a single run is written as a single run; a gain quotes three readings on
+  each side), each family's and family-file's outside cases and product calls, and the project
+  distinct-case sums and remainders. A family file absent from the stored launch logs is run
+  logged, never left as a gap. The sums, remainders, multiplicity limits, unix loop stand-in
+  condition, and pending family-stage findings live in `tests/ledger/README.md`.
 - A family change lands its ledger rows, its staying tests and plants, and every touched guide
-  in the same change; a project's kinds sum to the run's expanded case count, with any non-family
-  remainder named per project.
+  in the same change; a project's distinct cases sum to the run's count, with any non-family
+  remainder named per project in `tests/ledger/README.md` and `tests/ledger/baseline.tsv`.
 
 ## Roots
 
