@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
-import { FAMILIES, parseLedger } from '../support/check-ledger';
+import { FAMILIES, checkLedgerOwnership, parseLedger } from '../support/check-ledger';
 import { baselineConsistencyErrors } from '../support/ledger-baseline';
 
 const baseline = (): string => readFileSync(join(ROOT, 'tests/ledger/baseline.tsv'), 'utf8');
@@ -40,6 +40,34 @@ describe.concurrent('the outside-case ledger baseline: tracked counts agree with
     expect(broken).not.toBe(baseline());
     const errors = baselineConsistencyErrors(broken, ledgers());
     expect(errors.some((e) => e.startsWith('raw row fast-after-end: sha256 must be 64 lowercase hex digits'))).toBe(true);
+  });
+
+  it('the eight ledgers give every case one owning family and no shared row remains', () => {
+    expect(checkLedgerOwnership(ledgers())).toEqual([]);
+    for (const [family, text] of ledgers()) {
+      const parsed = parseLedger(text, family);
+      expect(parsed.errors).toEqual([]);
+      expect(parsed.rows.filter((r) => r.kind === 'shared')).toEqual([]);
+    }
+  });
+
+  it('a planted case listed in two family ledgers reads red naming one owning family', () => {
+    const header = 'family\tfile\tfull_title\tkind\tdoor\tdisposition\towner_family\tstaying_tests\tplants';
+    const row = 'tests/unit-verbs/demo.test.ts\tthe demo shared case\tlogic\tcommand-line\tkept\t-\t-\t-';
+    const planted = new Map([
+      ['task-verbs', `${header}\ntask-verbs\t${row}\n`],
+      ['reading-verbs', `${header}\nreading-verbs\t${row}\n`],
+    ]);
+    const errors = checkLedgerOwnership(planted);
+    expect(errors.some((e) => e.includes('appears in 2 family ledgers (reading-verbs, task-verbs): one case has one owning family'))).toBe(true);
+  });
+
+  it('a planted shared row that remains after its owner family is taken reads red', () => {
+    const header = 'family\tfile\tfull_title\tkind\tdoor\tdisposition\towner_family\tstaying_tests\tplants';
+    const row = 'tests/unit-verbs/demo.test.ts\tthe demo shared case\tshared\tcommand-line\tkept\treading-verbs\t-\t-';
+    const planted = new Map([['task-verbs', `${header}\ntask-verbs\t${row}\n`]]);
+    const errors = checkLedgerOwnership(planted);
+    expect(errors.some((e) => e.includes('shared row') && e.includes('remains although all eight families are taken'))).toBe(true);
   });
 
   it('the data-door door-wide cases chosen once are the only kept door data-program rows and are named in the ledger README', () => {

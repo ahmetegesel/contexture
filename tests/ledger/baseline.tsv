@@ -74,73 +74,57 @@ project	heavy-entry		tests/engine/config.test.ts	engine							89.1	heavy-after		
 project	heavy-entry		tests/driver-smoke/families.test.ts	driver-smoke							1.9	heavy-after		9					single run					heavy set entry wall at cut de8ffb61; rc=0
 project	heavy-entry		tests/driver-smoke/planted-bypass.test.ts	driver-smoke							0.8	heavy-after		1					single run					heavy set entry wall at cut de8ffb61; rc=0
 project	heavy-total			(all-heavy)							1511	heavy-summary	30	270					single run					30 entries, all rc 0; start 19:43:19, end 20:08:30; sum of entry timing walls 1474.9 s; no heavy per-project wall exists in the raw output
-family		task-verbs			125	130	3713	598	7259				31											distinct cases in this family ledger; product calls are the sum over the family's distinct files
+family		task-verbs			58	63	1056	188	1702				15											distinct cases in this family ledger; product calls are the sum over the family's distinct files
 file		task-verbs	tests/base/record-lane-smoke.test.ts	base	1	1	39	0	101	fast-after-end	2.2	gate-fast-nolog												
-file		task-verbs	tests/driver-smoke/families.test.ts	driver-smoke	3	3	75	12	149	heavy-after-end	1.9	heavy-after												
-file		task-verbs	tests/drivers/lock-wait.test.ts	drivers	4	4	16	5	20	heavy-after-end	90.2	heavy-after												
+file		task-verbs	tests/driver-smoke/families.test.ts	driver-smoke	2	2	75	12	149	heavy-after-end	1.9	heavy-after												
 file		task-verbs	tests/engine/machine.test.ts	engine	1	1	6	1	10	fast-after-end	210.7	engine-timing												
 file		task-verbs	tests/hooks/around-verbs.test.ts	hooks	6	6	50	1	93	fast-after-end	5.0	hooks-timing												
 file		task-verbs	tests/hooks/identity.test.ts	hooks	1	1	13	8	10	fast-after-end	5.0	hooks-timing												
 file		task-verbs	tests/integration/verb-to-store-native.test.ts	integration	1	1	33	12	30	fast-after-end	1.1	gate-fast-nolog												
-file		task-verbs	tests/unit-record/fresh-store.test.ts	unit-record	1	1	8	6	2	fast-after-end	81.7	unit-record-timing												
-file		task-verbs	tests/unit-record/listings.test.ts	unit-record	4	4	81	2	293	fast-after-end	81.7	unit-record-timing												
-file		task-verbs	tests/unit-record/module-data.test.ts	unit-record	12	12	58	5	91	fast-after-end	81.7	unit-record-timing												
-file		task-verbs	tests/unit-record/refusals.test.ts	unit-record	5	5	82	0	144	fast-after-end	81.7	unit-record-timing												
-file		task-verbs	tests/unit-record/search.test.ts	unit-record	1	1	47	4	200	fast-after-end	81.7	unit-record-timing												
+file		task-verbs	tests/unit-record/module-data.test.ts	unit-record	2	2	58	5	91	fast-after-end	81.7	unit-record-timing												
+file		task-verbs	tests/unit-record/refusals.test.ts	unit-record	2	2	82	0	144	fast-after-end	81.7	unit-record-timing												
 file		task-verbs	tests/unit-record/tasks.test.ts	unit-record	10	10	79	0	126	fast-after-end	81.7	unit-record-timing												
-file		task-verbs	tests/unit-record/transfer-native.test.ts	unit-record	3	3	1006	98	2050	fast-after-end,heavy-after-end	81.7	unit-record-timing												
-file		task-verbs	tests/unit-record/transfer.test.ts	unit-record	1	1	97	9	171	fast-after-end	81.7	unit-record-timing												
 file		task-verbs	tests/unit-record/wire-refusals.test.ts	unit-record	1	1	3	1	4	fast-after-end	81.7	unit-record-timing												
-file		task-verbs	tests/unit-verbs/canonical-layout.test.ts	unit-verbs	4	4	32	1	58	fast-after-end	164.0	unit-verbs-timing												
-file		task-verbs	tests/unit-verbs/compressed-views.test.ts	unit-verbs	6	6	33	18	31	fast-after-end	164.0	unit-verbs-timing												
 file		task-verbs	tests/unit-verbs/concurrency.test.ts	unit-verbs	11	11	79	0	154	concurrency-log	164.0	unit-verbs-timing												
-file		task-verbs	tests/unit-verbs/input-bytes.test.ts	unit-verbs	10	10	357	64	666	fast-after-end	164.0	unit-verbs-timing												
-file		task-verbs	tests/unit-verbs/input-refs.test.ts	unit-verbs	1	1	350	70	719	fast-after-end	164.0	unit-verbs-timing												
-file		task-verbs	tests/unit-verbs/list-native.test.ts	unit-verbs	2	2	85	22	198	fast-after-end	164.0	unit-verbs-timing												
 file		task-verbs	tests/unit-verbs/load.test.ts	unit-verbs	2	2	183	2	378	fast-after-end	164.0	unit-verbs-timing												
-file		task-verbs	tests/unit-verbs/quote-rule.test.ts	unit-verbs	1	1	34	1	73	fast-after-end	164.0	unit-verbs-timing												
-file		task-verbs	tests/unit-verbs/search.test.ts	unit-verbs	1	1	52	11	372	fast-after-end	164.0	unit-verbs-timing												
-file		task-verbs	tests/unit-verbs/storage-faults-native.test.ts	unit-verbs	2	2	55	6	121	fast-after-end,heavy-after-end	164.0	unit-verbs-timing												
-file		task-verbs	tests/unit-verbs/storage-faults.test.ts	unit-verbs	11	11	168	36	247	fast-after-end	164.0	unit-verbs-timing												
+file		task-verbs	tests/unit-verbs/storage-faults.test.ts	unit-verbs	3	3	168	36	247	fast-after-end	164.0	unit-verbs-timing												
 file		task-verbs	tests/unit-verbs/task.test.ts	unit-verbs	14	19	59	7	79	fast-after-end	164.0	unit-verbs-timing												
-file		task-verbs	tests/unit-verbs/transfer.test.ts	unit-verbs	1	1	82	22	221	fast-after-end	164.0	unit-verbs-timing												
-file		task-verbs	tests/unit-verbs/unit-lifecycle.test.ts	unit-verbs	3	3	322	71	362	fast-after-end	164.0	unit-verbs-timing												
 file		task-verbs	tests/unit-verbs/verb-surface.test.ts	unit-verbs	1	1	129	103	86	fast-after-end	164.0	unit-verbs-timing												
-family		unit-writing-verbs			62	62	1313	299	1977				11											distinct cases in this family ledger; product calls are the sum over the family's distinct files
+family		unit-writing-verbs			55	55	1030	236	1437				11											distinct cases in this family ledger; product calls are the sum over the family's distinct files
 file		unit-writing-verbs	tests/base/record-lane-smoke.test.ts	base	1	1	39	0	101	fast-after-end	2.2	gate-fast-nolog												
-file		unit-writing-verbs	tests/driver-smoke/families.test.ts	driver-smoke	2	2	75	12	149	heavy-after-end	1.9	heavy-after												
-file		unit-writing-verbs	tests/drivers/lock-wait.test.ts	drivers	5	5	16	5	20	heavy-after-end	90.2	heavy-after												
-file		unit-writing-verbs	tests/hooks/around-verbs.test.ts	hooks	8	8	50	1	93	fast-after-end	5.0	hooks-timing												
+file		unit-writing-verbs	tests/driver-smoke/families.test.ts	driver-smoke	1	1	75	12	149	heavy-after-end	1.9	heavy-after												
+file		unit-writing-verbs	tests/hooks/around-verbs.test.ts	hooks	7	7	50	1	93	fast-after-end	5.0	hooks-timing												
+file		unit-writing-verbs	tests/unit-record/fresh-store.test.ts	unit-record	1	1	8	6	2	fast-after-end	81.7	unit-record-timing												
 file		unit-writing-verbs	tests/unit-record/module-data.test.ts	unit-record	2	2	58	5	91	fast-after-end	81.7	unit-record-timing												
+file		unit-writing-verbs	tests/unit-record/refusals.test.ts	unit-record	1	1	82	0	144	fast-after-end	81.7	unit-record-timing												
 file		unit-writing-verbs	tests/unit-record/unit-lifecycle.test.ts	unit-record	7	7	67	0	107	fast-after-end	81.7	unit-record-timing												
-file		unit-writing-verbs	tests/unit-verbs/input-bytes.test.ts	unit-verbs	2	2	357	64	666	fast-after-end	164.0	unit-verbs-timing												
 file		unit-writing-verbs	tests/unit-verbs/storage-faults.test.ts	unit-verbs	1	1	168	36	247	fast-after-end	164.0	unit-verbs-timing												
-file		unit-writing-verbs	tests/unit-verbs/unit-lifecycle.test.ts	unit-verbs	24	24	322	71	362	fast-after-end	164.0	unit-verbs-timing												
-file		unit-writing-verbs	tests/unit-verbs/verb-surface.test.ts	unit-verbs	8	8	129	103	86	fast-after-end	164.0	unit-verbs-timing												
+file		unit-writing-verbs	tests/unit-verbs/unit-lifecycle.test.ts	unit-verbs	25	25	322	71	362	fast-after-end	164.0	unit-verbs-timing												
+file		unit-writing-verbs	tests/unit-verbs/verb-surface.test.ts	unit-verbs	7	7	129	103	86	fast-after-end	164.0	unit-verbs-timing												
 file		unit-writing-verbs	tests/unit-verbs/writes-native.test.ts	unit-verbs	2	2	32	2	55	fast-after-end	164.0	unit-verbs-timing												
-family		entries-and-findings			154	156	1599	216	2843				14											distinct cases in this family ledger; product calls are the sum over the family's distinct files
-file		entries-and-findings	tests/base/record-lane-smoke.test.ts	base	2	2	39	0	101	fast-after-end	2.2	gate-fast-nolog												
-file		entries-and-findings	tests/driver-smoke/families.test.ts	driver-smoke	3	3	75	12	149	heavy-after-end	1.9	heavy-after												
+family		entries-and-findings			93	95	1225	149	1830				14											distinct cases in this family ledger; product calls are the sum over the family's distinct files
+file		entries-and-findings	tests/base/record-lane-smoke.test.ts	base	1	1	39	0	101	fast-after-end	2.2	gate-fast-nolog												
+file		entries-and-findings	tests/driver-smoke/families.test.ts	driver-smoke	2	2	75	12	149	heavy-after-end	1.9	heavy-after												
 file		entries-and-findings	tests/hooks/around-verbs.test.ts	hooks	2	2	50	1	93	fast-after-end	5.0	hooks-timing												
 file		entries-and-findings	tests/unit-record/entries.test.ts	unit-record	18	18	140	0	215	fast-after-end	81.7	unit-record-timing												
 file		entries-and-findings	tests/unit-record/findings.test.ts	unit-record	5	5	24	0	38	fast-after-end	81.7	unit-record-timing												
 file		entries-and-findings	tests/unit-record/module-data.test.ts	unit-record	1	1	58	5	91	fast-after-end	81.7	unit-record-timing												
-file		entries-and-findings	tests/unit-record/refusals.test.ts	unit-record	1	1	82	0	144	fast-after-end	81.7	unit-record-timing												
+file		entries-and-findings	tests/unit-record/refusals.test.ts	unit-record	3	3	82	0	144	fast-after-end	81.7	unit-record-timing												
+file		entries-and-findings	tests/unit-verbs/canonical-layout.test.ts	unit-verbs	4	4	32	1	58	fast-after-end	164.0	unit-verbs-timing												
 file		entries-and-findings	tests/unit-verbs/finding.test.ts	unit-verbs	7	8	40	4	52	fast-after-end	164.0	unit-verbs-timing												
 file		entries-and-findings	tests/unit-verbs/folded-record.test.ts	unit-verbs	3	3	25	0	34	fast-after-end	164.0	unit-verbs-timing												
-file		entries-and-findings	tests/unit-verbs/input-bytes.test.ts	unit-verbs	14	14	357	64	666	fast-after-end	164.0	unit-verbs-timing												
-file		entries-and-findings	tests/unit-verbs/input-refs.test.ts	unit-verbs	50	50	350	70	719	fast-after-end	164.0	unit-verbs-timing												
-file		entries-and-findings	tests/unit-verbs/record.test.ts	unit-verbs	42	43	136	18	173	fast-after-end	164.0	unit-verbs-timing												
-file		entries-and-findings	tests/unit-verbs/storage-faults-native.test.ts	unit-verbs	1	1	55	6	121	fast-after-end,heavy-after-end	164.0	unit-verbs-timing												
-file		entries-and-findings	tests/unit-verbs/storage-faults.test.ts	unit-verbs	5	5	168	36	247	fast-after-end	164.0	unit-verbs-timing												
-family		reading-verbs			242	244	1450	228	11672				26											distinct cases in this family ledger; product calls are the sum over the family's distinct files
+file		entries-and-findings	tests/unit-verbs/quote-rule.test.ts	unit-verbs	1	1	34	1	73	fast-after-end	164.0	unit-verbs-timing												
+file		entries-and-findings	tests/unit-verbs/record.test.ts	unit-verbs	41	42	136	18	173	fast-after-end	164.0	unit-verbs-timing												
+file		entries-and-findings	tests/unit-verbs/storage-faults.test.ts	unit-verbs	4	4	168	36	247	fast-after-end	164.0	unit-verbs-timing												
+file		entries-and-findings	tests/unit-verbs/unit-lifecycle.test.ts	unit-verbs	1	1	322	71	362	fast-after-end	164.0	unit-verbs-timing												
+family		reading-verbs			238	240	1618	264	11919				27											distinct cases in this family ledger; product calls are the sum over the family's distinct files
 file		reading-verbs	tests/base/record-lane-smoke.test.ts	base	1	1	39	0	101	fast-after-end	2.2	gate-fast-nolog												
 file		reading-verbs	tests/driver-smoke/families.test.ts	driver-smoke	2	2	75	12	149	heavy-after-end	1.9	heavy-after												
 file		reading-verbs	tests/hooks/around-verbs.test.ts	hooks	6	6	50	1	93	fast-after-end	5.0	hooks-timing												
 file		reading-verbs	tests/unit-record/audit.test.ts	unit-record	2	2	6	0	8	fast-after-end	81.7	unit-record-timing												
 file		reading-verbs	tests/unit-record/canonical-model.test.ts	unit-record	1	1	44	0	99	fast-after-end	81.7	unit-record-timing												
 file		reading-verbs	tests/unit-record/fresh-store.test.ts	unit-record	1	1	8	6	2	fast-after-end	81.7	unit-record-timing												
-file		reading-verbs	tests/unit-record/listings.test.ts	unit-record	6	6	81	2	293	fast-after-end	81.7	unit-record-timing												
+file		reading-verbs	tests/unit-record/listings.test.ts	unit-record	7	7	81	2	293	fast-after-end	81.7	unit-record-timing												
 file		reading-verbs	tests/unit-record/module-data.test.ts	unit-record	1	1	58	5	91	fast-after-end	81.7	unit-record-timing												
 file		reading-verbs	tests/unit-record/search.test.ts	unit-record	5	5	47	4	200	fast-after-end	81.7	unit-record-timing												
 file		reading-verbs	tests/unit-record/unit-lifecycle.test.ts	unit-record	1	1	67	0	107	fast-after-end	81.7	unit-record-timing												
@@ -155,11 +139,12 @@ file		reading-verbs	tests/unit-verbs/list.test.ts	unit-verbs	1	1	12	0	53	fast-af
 file		reading-verbs	tests/unit-verbs/load.test.ts	unit-verbs	38	39	183	2	378	fast-after-end	164.0	unit-verbs-timing												
 file		reading-verbs	tests/unit-verbs/reads-native.test.ts	unit-verbs	3	3	37	0	151	fast-after-end	164.0	unit-verbs-timing												
 file		reading-verbs	tests/unit-verbs/refresh.test.ts	unit-verbs	2	2	12	0	23	fast-after-end	164.0	unit-verbs-timing												
-file		reading-verbs	tests/unit-verbs/refs-to.test.ts	unit-verbs	14	14	41	15	203	fast-after-end	164.0	unit-verbs-timing												
+file		reading-verbs	tests/unit-verbs/refs-to.test.ts	unit-verbs	9	9	41	15	203	fast-after-end	164.0	unit-verbs-timing												
 file		reading-verbs	tests/unit-verbs/search-identity.test.ts	unit-verbs	10	10	184	0	8386	heavy-after-end	164.0	unit-verbs-timing												
 file		reading-verbs	tests/unit-verbs/search-mode.test.ts	unit-verbs	4	4	6	4	3	fast-after-end	164.0	unit-verbs-timing												
 file		reading-verbs	tests/unit-verbs/search.test.ts	unit-verbs	23	23	52	11	372	fast-after-end	164.0	unit-verbs-timing												
-file		reading-verbs	tests/unit-verbs/verb-surface.test.ts	unit-verbs	12	12	129	103	86	fast-after-end	164.0	unit-verbs-timing												
+file		reading-verbs	tests/unit-verbs/storage-faults.test.ts	unit-verbs	1	1	168	36	247	fast-after-end	164.0	unit-verbs-timing												
+file		reading-verbs	tests/unit-verbs/verb-surface.test.ts	unit-verbs	11	11	129	103	86	fast-after-end	164.0	unit-verbs-timing												
 family		transfer-and-sweeps			89	91	1415	189	3128				10											distinct cases in this family ledger; product calls are the sum over the family's distinct files
 file		transfer-and-sweeps	tests/store-module/leftovers-native.test.ts	store-module	7	7	25	8	28	fast-after-end	9.6	store-module-timing												
 file		transfer-and-sweeps	tests/store-module/leftovers.test.ts	store-module	2	2	11	0	16	fast-after-end	9.6	store-module-timing												
@@ -171,12 +156,11 @@ file		transfer-and-sweeps	tests/unit-verbs/list-nudge.test.ts	unit-verbs	7	7	31	
 file		transfer-and-sweeps	tests/unit-verbs/migrate-sweep-native.test.ts	unit-verbs	9	10	97	21	406	fast-after-end	164.0	unit-verbs-timing												
 file		transfer-and-sweeps	tests/unit-verbs/migrate-sweep.test.ts	unit-verbs	6	7	41	11	80	fast-after-end,heavy-after-end	164.0	unit-verbs-timing												
 file		transfer-and-sweeps	tests/unit-verbs/transfer.test.ts	unit-verbs	19	19	82	22	221	fast-after-end	164.0	unit-verbs-timing												
-family		lanes-and-rhythms			139	139	663	150	1576				7											distinct cases in this family ledger; product calls are the sum over the family's distinct files
+family		lanes-and-rhythms			126	126	605	145	1485				6											distinct cases in this family ledger; product calls are the sum over the family's distinct files
 file		lanes-and-rhythms	tests/base/record-lane-smoke.test.ts	base	1	1	39	0	101	fast-after-end	2.2	gate-fast-nolog												
 file		lanes-and-rhythms	tests/driver-smoke/families.test.ts	driver-smoke	1	1	75	12	149	heavy-after-end	1.9	heavy-after												
 file		lanes-and-rhythms	tests/unit-record/lanes.test.ts	unit-record	17	17	126	4	412	fast-after-end	81.7	unit-record-timing												
-file		lanes-and-rhythms	tests/unit-record/module-data.test.ts	unit-record	5	5	58	5	91	fast-after-end	81.7	unit-record-timing												
-file		lanes-and-rhythms	tests/unit-verbs/lane.test.ts	unit-verbs	88	88	257	76	740	fast-after-end	164.0	unit-verbs-timing												
+file		lanes-and-rhythms	tests/unit-verbs/lane.test.ts	unit-verbs	80	80	257	76	740	fast-after-end	164.0	unit-verbs-timing												
 file		lanes-and-rhythms	tests/unit-verbs/rhythm-native.test.ts	unit-verbs	26	26	95	53	61	fast-after-end	164.0	unit-verbs-timing												
 file		lanes-and-rhythms	tests/unit-verbs/rhythm.test.ts	unit-verbs	1	1	13	0	22	fast-after-end	164.0	unit-verbs-timing												
 family		store-verbs-and-configuration			208	210	702	281	837				18											distinct cases in this family ledger; product calls are the sum over the family's distinct files
@@ -198,30 +182,26 @@ file		store-verbs-and-configuration	tests/store-module/refusals.test.ts	store-mo
 file		store-verbs-and-configuration	tests/store-module/scratch-faults-native.test.ts	store-module	2	2	22	0	57	fast-after-end	9.6	store-module-timing												
 file		store-verbs-and-configuration	tests/store-module/scratch-faults.test.ts	store-module	4	4	9	4	13	fast-after-end	9.6	store-module-timing												
 file		store-verbs-and-configuration	tests/store-module/search.test.ts	store-module	14	14	50	4	141	fast-after-end	9.6	store-module-timing												
-family		reference-check-and-turns			207	207	5170	2701	6107				19											distinct cases in this family ledger; product calls are the sum over the family's distinct files
+family		reference-check-and-turns			193	193	3882	2590	3548				15											distinct cases in this family ledger; product calls are the sum over the family's distinct files
 file		reference-check-and-turns	tests/drivers/lock-wait.test.ts	drivers	8	8	16	5	20	heavy-after-end	90.2	heavy-after												
 file		reference-check-and-turns	tests/drivers/storage-freeze-native.test.ts	drivers	1	1	2	2	0	heavy-after-end	86.9	heavy-after												
 file		reference-check-and-turns	tests/drivers/storage-freeze.test.ts	drivers	31	31	176	176	0	heavy-after-end	95.5	heavy-after												
 file		reference-check-and-turns	tests/drivers/store-contract-posix.test.ts	drivers	3	3	18	18	0	fast-after-end,heavy-after-end	83.8	heavy-after												
 file		reference-check-and-turns	tests/engine/data-lock-race.test.ts	engine	2	2	2026	2025	1	heavy-after-end	210.7	engine-timing												
 file		reference-check-and-turns	tests/unit-record/module-data.test.ts	unit-record	14	14	58	5	91	fast-after-end	81.7	unit-record-timing												
-file		reference-check-and-turns	tests/unit-record/transfer-native.test.ts	unit-record	3	3	1006	98	2050	fast-after-end,heavy-after-end	81.7	unit-record-timing												
-file		reference-check-and-turns	tests/unit-verbs/compressed-views.test.ts	unit-verbs	7	7	33	18	31	fast-after-end	164.0	unit-verbs-timing												
-file		reference-check-and-turns	tests/unit-verbs/finding.test.ts	unit-verbs	3	3	40	4	52	fast-after-end	164.0	unit-verbs-timing												
+file		reference-check-and-turns	tests/unit-verbs/compressed-views.test.ts	unit-verbs	6	6	33	18	31	fast-after-end	164.0	unit-verbs-timing												
 file		reference-check-and-turns	tests/unit-verbs/input-bytes.test.ts	unit-verbs	42	42	357	64	666	fast-after-end	164.0	unit-verbs-timing												
 file		reference-check-and-turns	tests/unit-verbs/input-refs.test.ts	unit-verbs	57	57	350	70	719	fast-after-end	164.0	unit-verbs-timing												
-file		reference-check-and-turns	tests/unit-verbs/lane.test.ts	unit-verbs	10	10	257	76	740	fast-after-end	164.0	unit-verbs-timing												
-file		reference-check-and-turns	tests/unit-verbs/load.test.ts	unit-verbs	1	1	183	2	378	fast-after-end	164.0	unit-verbs-timing												
-file		reference-check-and-turns	tests/unit-verbs/record.test.ts	unit-verbs	2	2	136	18	173	fast-after-end	164.0	unit-verbs-timing												
-file		reference-check-and-turns	tests/unit-verbs/refs-to.test.ts	unit-verbs	6	6	41	15	203	fast-after-end	164.0	unit-verbs-timing												
+file		reference-check-and-turns	tests/unit-verbs/lane.test.ts	unit-verbs	8	8	257	76	740	fast-after-end	164.0	unit-verbs-timing												
+file		reference-check-and-turns	tests/unit-verbs/record.test.ts	unit-verbs	1	1	136	18	173	fast-after-end	164.0	unit-verbs-timing												
+file		reference-check-and-turns	tests/unit-verbs/refs-to.test.ts	unit-verbs	5	5	41	15	203	fast-after-end	164.0	unit-verbs-timing												
 file		reference-check-and-turns	tests/unit-verbs/storage-faults-native.test.ts	unit-verbs	3	3	55	6	121	fast-after-end,heavy-after-end	164.0	unit-verbs-timing												
 file		reference-check-and-turns	tests/unit-verbs/storage-faults.test.ts	unit-verbs	7	7	168	36	247	fast-after-end	164.0	unit-verbs-timing												
-file		reference-check-and-turns	tests/unit-verbs/task.test.ts	unit-verbs	2	2	59	7	79	fast-after-end	164.0	unit-verbs-timing												
 file		reference-check-and-turns	tests/unit-verbs/verb-output-native.test.ts	unit-verbs	5	5	189	56	536	heavy-after-end	164.0	unit-verbs-timing												
-sum				unit-record																140	140	137	3	distinct report file::full_title cases minus distinct ledger cases; a case in two ledgers or split by assertion counts once
-sum				unit-verbs																724	720	624	96	distinct report file::full_title cases minus distinct ledger cases; expanded results exceed distinct keys by duplicate-title multiplicity named in tests/ledger/README.md
-sum				store-module																156	156	156	0	distinct report file::full_title cases minus distinct ledger cases; a case in two ledgers or split by assertion counts once
-sum				engine																363	363	64	299	distinct report file::full_title cases minus distinct ledger cases; a case in two ledgers or split by assertion counts once
-sum				hooks																46	46	22	24	distinct report file::full_title cases minus distinct ledger cases; a case in two ledgers or split by assertion counts once
-sum				(five-projects)																1429	1425	1003	422	unit-record + unit-verbs + store-module + engine + hooks distinct report cases 1425; expanded results 1429 with unit-verbs multiplicity 4; union of distinct ledger cases 1003; remainder 422
+sum				unit-record																140	140	137	3	distinct report file::full_title cases minus distinct ledger cases; one owning family per case and a mixed case split by assertion counts once
+sum				unit-verbs																724	720	624	96	distinct report file::full_title cases minus distinct ledger cases; one owning family per case and expanded results exceed distinct keys by duplicate-title multiplicity named in tests/ledger/README.md
+sum				store-module																156	156	156	0	distinct report file::full_title cases minus distinct ledger cases; one owning family per case and a mixed case split by assertion counts once
+sum				engine																363	363	64	299	distinct report file::full_title cases minus distinct ledger cases; one owning family per case and a mixed case split by assertion counts once
+sum				hooks																46	46	22	24	distinct report file::full_title cases minus distinct ledger cases; one owning family per case and a mixed case split by assertion counts once
+sum				(five-projects)																1429	1425	1003	422	unit-record + unit-verbs + store-module + engine + hooks distinct report cases 1425; expanded results 1429 with unit-verbs multiplicity 4; one owning family per case, distinct ledger cases 1003; remainder 422
 sum				(other-projects)																-	57	57	0	distinct ledger cases outside the five fresh family projects: base 5, driver-smoke 8, drivers 43, integration 1

@@ -33,14 +33,50 @@ family	file	full_title	kind	door	disposition	owner_family	staying_tests	plants
 - `kind`: one of the six kinds: `logic`, `door`, `command-line-own` (the command line's own), `process`, `setup`, `shared`. `shared` means logic shared by every family; `setup` means a verb used only to prepare another subject. A mixed case is split per assertion into rows that share `file` and `full_title`.
 - `door`: `command-line`, `data-program`, `other`, or `private`.
 - `disposition`: `kept` or `retired`. Only `logic` and `door` rows retire; a case of the command line's own, of a process, of setup, or shared is kept untouched.
-- `owner_family`: on a non-shared row, `-`. On a `shared` row, the family that owns its logic, one of the eight family slugs: `task-verbs`, `unit-writing-verbs`, `entries-and-findings`, `reading-verbs`, `transfer-and-sweeps`, `lanes-and-rhythms`, `store-verbs-and-configuration`, `reference-check-and-turns`. A shared row is sorted into that family's ledger, as logic, a door's proof, or the command line's own, when that family is taken; until then it is untouched.
+- `owner_family`: `-` on every row under the reconciled one-owner convention: all eight families are taken, no `shared` row remains, and each case belongs to exactly one family ledger, whose `family` column names its owner (see "One owner for every case"). While a family is untaken, a `shared` row names the family that owns its logic, one of the eight family slugs: `task-verbs`, `unit-writing-verbs`, `entries-and-findings`, `reading-verbs`, `transfer-and-sweeps`, `lanes-and-rhythms`, `store-verbs-and-configuration`, `reference-check-and-turns`, and is sorted into that family's ledger as logic, a door's proof, or the command line's own when the family is taken; the checker still validates that form in its fixture.
 - `staying_tests`: for a retired row, the staying test of each layer the row crosses, separated by `||`: `vitest:<file>::<full_title>` (a test present and passed in the report) or `rust:<path>::<fn name>` (a test declared in that source file). A retired `data-program` door row names at least one `rust:` entry, the record crate's in-process door wiring test. A kept row writes `-`.
-- `plants`: for a retired row, its plants separated by `||` (the plant's diff or scratch kept by the retiring lane). A kept row writes `-`.
+- `plants`: for a retired row, its plants separated by `||` (the plant's diff or scratch kept by the retiring lane). A kept row writes `-` unless it carries a pending gap note in `plants`, as the three kept door-wide rows do for the no-hook-told rule. A retired `data-program` door row whose cited in-process wiring test only refuses before the job is built, or whose planned in-process wiring test is missing at the cut, carries a `pending-positive:` entry in `plants` naming the verb and the positive round-trip wiring test still needed.
 
 Every field escapes backslash, tab, newline, and carriage return as `\\`, `\t`, `\n`, and `\r`.
 Rows sort by `file`, then `full_title`, ties broken by `kind`, `door`, and `disposition`.
 A mixed case whose rows include a kept row must be present and passed in the report; only a case
 whose rows are all retired must be absent.
+
+## One owner for every case
+
+All eight families are taken, so the shared-row stage is over and no `shared` row remains. Every
+case `file :: full_title` belongs to exactly one family ledger, its owner; the ledger's `family`
+column names that owner and `owner_family` is `-` on every row. The cross-ledger duplicates the
+second reader found were settled to this convention:
+
+- The 85 shared rows whose owner family already carried the classified row were removed from the
+  non-owner ledgers; the owner's classified row (logic, a door's proof, or the command line's own)
+  stands alone.
+- The 9 kept-vs-retired conflicts went to the owner's retired logic row (the lock wait to
+  reference-check-and-turns, the listing and search forms to reading-verbs, session.refs to
+  unit-writing-verbs, the transfer collision to transfer-and-sweeps); the kept mirror rows in the
+  other ledgers were removed.
+- The 13 shared rows absent from their owner ledger were classified in the owner ledger: the
+  data-program refusals and answer rules as logic retired with their core tests and pending
+  positive wiring where the data door wiring is refusal-only or missing; the canonical-layout and
+  quote-rule view cases as command-line-own command-line kept; the storage state-gone fault case as
+  process command-line kept. Their shared rows in the earlier ledger were removed.
+- The 58 same-disposition cross-family duplicates were settled to one owner: the family whose
+  subject the case tests, preferring a non-setup row and then the earliest declared family for a
+  setup-only smoke case (the driver smoke set's SF6 read views case is owned by task-verbs and
+  classified as a door proof); for each, the other ledgers' rows were removed.
+- The two writes-native shared rows in unit-writing-verbs are a door's proof, command line door,
+  kept, with their owner family taken, so they are classified as `door` rows in that ledger.
+
+No case carries both a kept and a retired row across ledgers, and no case appears in two family
+ledgers. A mixed case split by assertion keeps its kept assertion under the owner's rule inside
+its one owning ledger; 13 such cases carry two rows each (1,073 rows over 1,060 distinct cases).
+`tests/support/check-ledger.ts` enforces the convention with `checkLedgerOwnership`: any case in
+two family ledgers or any surviving `shared` row reads red, and `tests/support/ledger-baseline.ts`
+refuses the same and sums distinct cases over the owner families. A family-scoped report carries
+cases owned by another family when the report's files overlap; `--complete` accepts a case named
+in a sibling ledger, and a row for a file the report does not cover is checked by the report that
+covers it.
 
 ## The two doors
 
@@ -90,8 +126,10 @@ no case in the eight families installs a hook module around a data program write
 pending gap named here. The policy is code in `base/crates/ctx-loop/src/run.rs` (`Policy::door`,
 `Telling::None`), and its only in-process holder is
 `base/crates/ctx-loop/tests/run.rs::a_refused_landing_tells_no_hook`, which is unix-only at the
-cut and proves a refused landing tells no hook. A portable in-process test of the door policy and
-an outside no-hook-told door-wide case remain pending for a family task or the master unit. No
+cut and proves a refused landing tells no hook. The three kept door-wide rows in
+`tests/ledger/task-verbs.tsv` carry the same pending gap note in their `plants` column. A
+portable in-process test of the door policy and an outside no-hook-told door-wide case remain
+pending for a family task or the master unit. No
 fallback is claimed or expected for any verb: all record door functions are public and reachable
 in process without a product change, so no verb keeps a per-verb outside case at the data
 program's door by fallback. The only kept `door`/`data-program` rows are the three above; the
@@ -147,15 +185,14 @@ the 30 entry readings. No family file of the 84 ledger files is left as a gap.
 
 ## Project sums, remainders, and named multiplicity
 
-The project sum is taken over distinct `file :: full_title` cases, not over ledger rows: a case
-listed in two families' ledgers or split by assertion counts once, with one family named as its
-owner. A shared row names the family that owns its logic in `owner_family`; the owner family's
-ledger carries the classified row (as logic, a door's proof, or the command line's own) when that
-family is taken, and earlier shared rows stay as history. There are 100 shared rows left in five
-ledgers (task-verbs 29, unit-writing-verbs 2, entries-and-findings 51, reading-verbs 5,
-lanes-and-rhythms 13) with owners reference-check-and-turns 85, entries-and-findings 8,
-unit-writing-verbs 5, and reading-verbs 2. The eight ledgers carry 1,239 rows over 1,060 distinct
-cases; 152 cases appear in more than one family ledger and count once.
+The project sum is taken over distinct `file :: full_title` cases, not over ledger rows: a mixed
+case split by assertion counts once, and its rows all sit in the one owner ledger. Under the
+one-owner convention (see "One owner for every case") no shared row remains and no case appears
+in two family ledgers. The eight ledgers carry 1,073 rows over 1,060 distinct cases; the 13
+extra rows are the mixed assertion splits of 13 cases inside their owner ledger. The family
+ledgers' distinct cases sum to the 1,060 union cases (63 + 55 + 95 + 240 + 91 + 126 + 210 + 193
+rows; 58 + 55 + 93 + 238 + 89 + 126 + 208 + 193 distinct cases). The tracked baseline regenerates
+these counts from the raw logs and refuses a cross-family duplicate or a surviving shared row.
 
 | project | expanded run results | distinct `file :: full_title` keys | ledger distinct cases | remainder (distinct unnamed) |
 | --- | --- | --- | --- | --- |
@@ -205,6 +242,12 @@ what replacing it takes (from `base/crates/ctx-loop/tests/`):
 | `turn.rs` | none (no sh script, no `PermissionsExt`) | remove `#![cfg(unix)]` after Windows lock folder and pid semantics verification |
 | `upkeep.rs` | `#!/bin/sh` resolver script answering leftovers, sweep, and health JSON, `PermissionsExt` | cross-platform executable resolver helper returning the same bytes and exit 2 line |
 
+The rows citing these seven files carry the unix stand-in precondition in their `plants` column:
+the `sh` stand-in is replaced with a cross-platform helper before the case leans on the test. At
+the cut eight rows cite them: the task-verbs row X-l (`land.rs`) and seven transfer-and-sweeps
+rows (`land.rs` in the one-batch transfer row and `upkeep.rs` in the leftovers and document-set
+rows); no other ledger row cites one of the seven.
+
 The stand-in form is the family lane's choice recorded with its reason, under one condition:
 what a release build makes does not change (the product's sha256 stays equal and no new program
 appears among what a release build or an archive holds); a form that cannot meet it comes back as
@@ -221,12 +264,37 @@ in process, so no fallback is claimed): `task.update`, `task.start`, `task.compl
 `task.reopen`, `task.drop`, `session.objective`, `session.list`, `session.active`,
 `entry.closure`, `finding.update`, `finding.drop`, `lane.create`, `lane.get`, `lane.record`,
 `lane.write_report`, and `unit.transfer`. Positive job-built-and-answer round trips are also a
-named gap for the existing refusal-only invocations `task.add`, `session.stamp`, `session.refs`,
-`session.board`, `session.refload`, `session.units`, `entry.get`, `finding.get`, `finding.list`,
-`finding.supersede`, and `lane.get`. The checker over the family-scoped cut reports reads exit 1
-only with these expected family-stage findings (retired cases still present and absent staying
-rust wiring tests), every kept case present and passed, every existing staying test present or
-declared, and every scoped report case named:
+named gap for the twelve existing refusal-only invocations: `task.add`, `task.get`,
+`session.stamp`, `session.refs`, `entry.get`, `finding.get`, `finding.list`,
+`finding.supersede`, `session.board`, `session.refload`, `session.units`, and `lane.get`.
+`task.get` is named here as the gap the second reader found missing. Every retired
+`data-program` door row whose cited in-process record test only refuses before the job is built,
+or whose planned wiring test is missing at the cut, carries an explicit `pending-positive:` entry
+in its `plants` column naming the verb, the refusing or missing test, and the positive round-trip
+wiring test still needed; 102 retired data-program rows carry the marker and 28 cite an existing
+positive round-trip test, with no unmarked row left. The existing positive round-trip wiring
+tests per verb are:
+
+| verb | positive in-process record-crate test |
+| --- | --- |
+| `session.create`, `session.close`, `session.reopen` | `base/crates/record/tests/wire.rs::the_close_and_reopen_doors_answer_todays_bytes` |
+| `session.load` | `base/crates/record/tests/golden.rs::the_legacy_fixture_answers_the_load` |
+| `session.audit`, `entry.record` | `base/crates/record/tests/audit.rs::tc63_each_record_check_a_verb_built_unit_can_carry_yields_exactly_its_finding` |
+| `session.refs_to` | positive branch of `base/crates/record/tests/wire.rs::the_shells_own_lines_stay_for_the_arguments_around_a_target_a_ref_and_a_refload` |
+| `search.query` | `base/crates/record/tests/wire.rs::search_query_takes_a_number_a_listed_entity_and_a_lowercase_mode` |
+| `entry.list` | `base/crates/record/tests/wire.rs::entry_list_takes_anchor_and_group_alone_and_reads_them` |
+| `task.list` | `base/crates/record/tests/wire.rs::task_list_takes_the_four_words_it_took_never_any_other` |
+| `finding.add` | seed-based `base/crates/record/tests/wire.rs::task_list_takes_the_four_words_it_took_never_any_other` invoking `support::ok` `finding.add` |
+
+The three `finding.add` rows in `entries-and-findings.tsv` (TC13, TC72, TC32) no longer cite
+`the_close_and_reopen_doors_answer_todays_bytes`, which never calls `finding.add`; they cite the
+seed-based test above. The verbs that still need a positive round-trip wiring test are the
+sixteen planned wiring tests above and the twelve refusal-only verbs: `task.add`, `task.get`,
+`session.stamp`, `session.refs`, `entry.get`, `finding.get`, `finding.list`, `finding.supersede`,
+`session.board`, `session.refload`, `session.units`, and `lane.get`. The checker over the
+family-scoped cut reports reads exit 1 only with these expected family-stage findings (retired
+cases still present and absent staying rust wiring tests), every kept case present and passed,
+every existing staying test present or declared, and every scoped report case named:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |

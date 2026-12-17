@@ -18,7 +18,10 @@
 // its plants. A retired data-program door row names at least one rust: staying test, the
 // record crate's in-process door wiring test the master's data-door word requires.
 // Owner families: a shared row names the family that owns its logic, one of the eight family
-// slugs; every non-shared row writes '-' for owner_family.
+// slugs; every non-shared row writes '-' for owner_family. Once all eight families are taken no
+// shared row remains and every case appears in exactly one family ledger, its owner, so the
+// family column of its single row names the owner; checkLedgerOwnership enforces that cross-ledger
+// rule and the baseline's distinct-case sums rely on it.
 // A mixed case is split per assertion into rows sharing file and full_title: if any row of the
 // case is kept the case must be present and passed in the report, and only a case whose rows
 // are all retired must be absent.
@@ -29,7 +32,7 @@
 // empty column. With --complete every test in the report must be named by a ledger row, so a row
 // deleted from a clean ledger reads red. Exit 0 clean, 1 a finding, 2 usage or read failure.
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const HEADER = ['family', 'file', 'full_title', 'kind', 'door', 'disposition', 'owner_family', 'staying_tests', 'plants'] as const;
@@ -218,9 +221,41 @@ export const parseLedger = (text: string, family: string): { rows: LedgerRow[]; 
   return { rows, errors };
 };
 
+// The one-owner convention across the eight family ledgers: all eight families are taken, so no
+// shared row remains; every case belongs to exactly one family ledger, whose family column names
+// the owner. A case may carry several rows inside that one ledger only when it is a mixed case
+// split by assertion. Returns every violation, empty when the convention holds.
+export const checkLedgerOwnership = (ledgerTexts: ReadonlyMap<string, string>): string[] => {
+  const errors: string[] = [];
+  const keyFamilies = new Map<string, Set<string>>();
+  for (const [family, text] of ledgerTexts) {
+    const { rows, errors: ledgerErrors } = parseLedger(text, family);
+    if (ledgerErrors.length > 0) {
+      errors.push(...ledgerErrors.map((e) => `${family}: ${e}`));
+      continue;
+    }
+    for (const row of rows) {
+      if (row.kind === 'shared') {
+        errors.push(`ledger ${family} line ${row.line}: shared row ${row.file} :: ${row.fullTitle} remains although all eight families are taken; classify it in the owner family ledger ${row.ownerFamily}`);
+      }
+      const key = `${row.file} :: ${row.fullTitle}`;
+      const families = keyFamilies.get(key) ?? new Set<string>();
+      families.add(family);
+      keyFamilies.set(key, families);
+    }
+  }
+  for (const [key, families] of [...keyFamilies.entries()].sort()) {
+    if (families.size > 1) {
+      errors.push(`case ${key} appears in ${families.size} family ledgers (${[...families].sort().join(', ')}): one case has one owning family`);
+    }
+  }
+  return errors;
+};
+
 export interface CheckOptions {
   readonly complete?: boolean;
   readonly root?: string;
+  readonly siblingLedgers?: ReadonlyMap<string, string>;
 }
 
 export const checkLedger = (reportText: string, ledgerText: string, family: string, options: CheckOptions = {}): LedgerResult => {
@@ -236,7 +271,9 @@ export const checkLedger = (reportText: string, ledgerText: string, family: stri
   errors.push(...ledgerErrors);
 
   const byKey = new Map<string, ReportTest[]>();
+  const reportFiles = new Set<string>();
   for (const t of tests) {
+    reportFiles.add(t.file);
     const key = `${t.file} :: ${t.fullTitle}`;
     const arr = byKey.get(key) ?? [];
     arr.push(t);
@@ -247,6 +284,14 @@ export const checkLedger = (reportText: string, ledgerText: string, family: stri
     const key = `${row.file} :: ${row.fullTitle}`;
     namedKeys.add(key);
   }
+  // A family-scoped report covers its own files; a case its report carries that belongs to
+  // another family's ledger is named there, so --complete accepts it as owned elsewhere.
+  const siblingKeys = new Set<string>();
+  for (const [sibFamily, sibText] of options.siblingLedgers ?? new Map<string, string>()) {
+    const parsed = parseLedger(sibText, sibFamily);
+    if (parsed.errors.length > 0) continue;
+    for (const row of parsed.rows) siblingKeys.add(`${row.file} :: ${row.fullTitle}`);
+  }
   const group = new Map<string, LedgerRow[]>();
   for (const row of rows) {
     const key = `${row.file} :: ${row.fullTitle}`;
@@ -256,16 +301,19 @@ export const checkLedger = (reportText: string, ledgerText: string, family: stri
   }
   for (const [key, groupRows] of group) {
     const present = byKey.get(key);
-    const anyKept = groupRows.some((r) => r.disposition === 'kept');
-    if (anyKept) {
-      if (present === undefined) {
-        errors.push(`ABSENT kept case ${key}`);
-      } else if (present.some((t) => t.status !== 'passed')) {
-        const statuses = [...new Set(present.map((t) => t.status))].join(',');
-        errors.push(`NOT PASSED kept case ${key} (${statuses})`);
+    const covered = groupRows.some((r) => reportFiles.has(r.file));
+    if (covered) {
+      const anyKept = groupRows.some((r) => r.disposition === 'kept');
+      if (anyKept) {
+        if (present === undefined) {
+          errors.push(`ABSENT kept case ${key}`);
+        } else if (present.some((t) => t.status !== 'passed')) {
+          const statuses = [...new Set(present.map((t) => t.status))].join(',');
+          errors.push(`NOT PASSED kept case ${key} (${statuses})`);
+        }
+      } else if (present !== undefined) {
+        errors.push(`RETIRED case still present ${key}`);
       }
-    } else if (present !== undefined) {
-      errors.push(`RETIRED case still present ${key}`);
     }
     for (const row of groupRows) {
       for (const entry of row.stayingTests) {
@@ -274,6 +322,7 @@ export const checkLedger = (reportText: string, ledgerText: string, family: stri
           const sep = rest.indexOf('::');
           const sFile = rest.slice(0, sep);
           const sTitle = rest.slice(sep + 2);
+          if (!reportFiles.has(sFile)) continue;
           const sKey = `${sFile} :: ${sTitle}`;
           const sTests = byKey.get(sKey);
           if (sTests === undefined) errors.push(`ABSENT staying test ${sKey} (line ${row.line})`);
@@ -299,7 +348,7 @@ export const checkLedger = (reportText: string, ledgerText: string, family: stri
   }
   if (options.complete) {
     for (const key of [...byKey.keys()].sort()) {
-      if (!namedKeys.has(key)) errors.push(`UNNAMED present case ${key}`);
+      if (!namedKeys.has(key) && !siblingKeys.has(key)) errors.push(`UNNAMED present case ${key}`);
     }
   }
   const kept = rows.filter((r) => r.disposition === 'kept').length;
@@ -336,9 +385,22 @@ const main = (): void => {
     process.exit(2);
   }
   const family = basename(ledgerPath).replace(/\.tsv$/, '');
-  const result = checkLedger(reportText, ledgerText, family, { complete });
-  if (!result.ok) {
-    for (const e of result.errors) process.stderr.write(`${e}\n`);
+  const ledgerDir = dirname(resolve(ledgerPath));
+  const siblings = new Map<string, string>();
+  for (const f of FAMILIES) {
+    if (f === family) continue;
+    const p = join(ledgerDir, `${f}.tsv`);
+    if (existsSync(p)) siblings.set(f, readFileSync(p, 'utf8'));
+  }
+  const result = checkLedger(reportText, ledgerText, family, { complete, siblingLedgers: siblings });
+  const errors = [...result.errors];
+  if (siblings.size === FAMILIES.length - 1) {
+    const all = new Map<string, string>(siblings);
+    all.set(family, ledgerText);
+    errors.push(...checkLedgerOwnership(all));
+  }
+  if (errors.length > 0) {
+    for (const e of errors) process.stderr.write(`${e}\n`);
     process.exit(1);
   }
   process.stdout.write(`ledger ${family}: ok (${result.kept} kept, ${result.retired} retired, ${result.reportTests} report tests)\n`);

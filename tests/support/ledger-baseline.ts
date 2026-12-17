@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { FAMILIES, parseLedger } from './check-ledger';
+import { FAMILIES, checkLedgerOwnership, parseLedger } from './check-ledger';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 const OUT = join(ROOT, 'tests/ledger/baseline.tsv');
@@ -458,12 +458,16 @@ export const generateBaseline = (): BaselineData => {
 
   // ledger rows grouped by family and file
   const familyRows = new Map<string, ReturnType<typeof parseLedger>['rows']>();
+  const ledgerTexts = new Map<string, string>();
   for (const family of FAMILIES) {
     const text = readFileSync(join(ROOT, 'tests/ledger', `${family}.tsv`), 'utf8');
+    ledgerTexts.set(family, text);
     const parsed = parseLedger(text, family);
     if (parsed.errors.length > 0) throw new Error(`ledger-baseline: ${family}.tsv has errors: ${parsed.errors[0]}`);
     familyRows.set(family, parsed.rows);
   }
+  const ownershipErrors = checkLedgerOwnership(ledgerTexts);
+  if (ownershipErrors.length > 0) throw new Error(`ledger-baseline: ${ownershipErrors[0]}`);
 
   interface FileCallTotals {
     calls: number;
@@ -577,8 +581,8 @@ export const generateBaseline = (): BaselineData => {
     row.ledger_distinct = String(distinct);
     row.remainder = String(distinctReport - distinct);
     row.note = expanded === distinctReport
-      ? 'distinct report file::full_title cases minus distinct ledger cases; a case in two ledgers or split by assertion counts once'
-      : 'distinct report file::full_title cases minus distinct ledger cases; expanded results exceed distinct keys by duplicate-title multiplicity named in tests/ledger/README.md';
+      ? 'distinct report file::full_title cases minus distinct ledger cases; one owning family per case and a mixed case split by assertion counts once'
+      : 'distinct report file::full_title cases minus distinct ledger cases; one owning family per case and expanded results exceed distinct keys by duplicate-title multiplicity named in tests/ledger/README.md';
     rows.push(row);
   }
   {
@@ -588,7 +592,7 @@ export const generateBaseline = (): BaselineData => {
     row.report_distinct = String(totalDistinct);
     row.ledger_distinct = String(totalLedgerDistinct);
     row.remainder = String(totalDistinct - totalLedgerDistinct);
-    row.note = `unit-record + unit-verbs + store-module + engine + hooks distinct report cases ${totalDistinct}; expanded results ${totalExpanded} with unit-verbs multiplicity 4; union of distinct ledger cases ${totalLedgerDistinct}; remainder ${totalDistinct - totalLedgerDistinct}`;
+    row.note = `unit-record + unit-verbs + store-module + engine + hooks distinct report cases ${totalDistinct}; expanded results ${totalExpanded} with unit-verbs multiplicity 4; one owning family per case, distinct ledger cases ${totalLedgerDistinct}; remainder ${totalDistinct - totalLedgerDistinct}`;
     rows.push(row);
   }
   {
@@ -675,6 +679,7 @@ export const baselineConsistencyErrors = (text: string, ledgerTexts: ReadonlyMap
   const parsed = parseBaseline(text);
   const errors = [...parsed.errors];
   if (errors.length > 0) return errors;
+  errors.push(...checkLedgerOwnership(ledgerTexts));
   const raw = parsed.rows.filter((r) => r.record === 'raw');
   const projects = parsed.rows.filter((r) => r.record === 'project');
   const families = parsed.rows.filter((r) => r.record === 'family');

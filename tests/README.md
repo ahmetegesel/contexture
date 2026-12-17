@@ -126,10 +126,12 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
 
 - Columns and format: `family`, `file`, `full_title` (the vitest JSON reporter's `fullName`),
   `kind`, `door`, `disposition`, `owner_family`, `staying_tests`, `plants`, with backslash, tab,
-  newline, and carriage return escaped as `\\`, `\t`, `\n`, `\r`. `owner_family` is `-` on a
-  non-shared row, and on a `shared` row the family slug that owns its logic, one of the eight
-  family slugs. Rows sort by `file`, then `full_title`, ties broken by `kind`, `door`,
-  `disposition`.
+  newline, and carriage return escaped as `\\`, `\t`, `\n`, `\r`. Under the reconciled one-owner
+  convention all eight families are taken, no `shared` row remains, every case belongs to exactly
+  one family ledger whose `family` column names its owner, and `owner_family` is `-` on every
+  row; the checker still validates the `shared` owner form in its fixture. A mixed case is split
+  per assertion inside its one owner ledger. Rows sort by `file`, then `full_title`, ties broken
+  by `kind`, `door`, `disposition`.
 - Kinds: `logic` (a rule the core decides), `door` (what only a door can show: its parser or
   wiring reaches the logic and what it prints, lands, and exits with), `command-line-own` (the
   command line's argument, byte, refusal-label, confirmation, and help logic, which stays),
@@ -146,7 +148,9 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   test of the record crate on every platform. A verb whose door wiring cannot be reached in
   process without a product change keeps its one outside case there, marked kept with its
   `fallback:` reason in the row's `plants` column. A retired data-program door row names the
-  record crate's in-process `rust:` wiring test among its `staying_tests`.
+  record crate's in-process `rust:` wiring test among its `staying_tests`; when that wiring test
+  only refuses before the job is built or is still missing at the cut, the row carries a
+  `pending-positive:` entry in `plants` naming the positive round-trip wiring test still needed.
 - Disposition and the retire rule: only `logic` and `door` rows retire; a case of the command
   line's own, a process, setup, or shared stays untouched. Before a case goes, each layer it
   crosses is held by a named staying test (`vitest:<file>::<full_title>` in the report, or
@@ -158,9 +162,13 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   reads a named vitest JSON report (`tests/.reports/last.json` is the run's report) and exits 0
   only when the ledger is well formed, every kept case is present and passed, every retired case
   is absent, every staying test is present and passed (vitest) or declared (rust), and with
-  `--complete` every case the report carries is named in the ledger. A deleted row reads red
-  under `--complete`. `tests/governance/check-ledger.test.ts` reads the clean fixture under
-  `tests/ledger/fixtures/` green and the planted missing row red.
+  `--complete` every case the report carries is named in the ledger or in a sibling family ledger
+  that owns it. A family-scoped report's rows are checked where the report covers their file; the
+  checker also enforces `checkLedgerOwnership` over all eight ledgers: a case in two family
+  ledgers or a surviving `shared` row reads red. A deleted row reads red under `--complete`.
+  `tests/governance/check-ledger.test.ts` reads the clean fixture under `tests/ledger/fixtures/`
+  green and the planted missing row red; `tests/governance/ledger-baseline.test.ts` holds the
+  ownership convention and its plants.
 - Family order: task verbs first as the sorted pattern, then unit writing verbs, entries and
   findings, reading verbs, transfer and sweeps, lanes and rhythms, store verbs and configuration,
   and reference check and turns last after its unix loop stand-ins are replaced; a later
@@ -168,17 +176,19 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
 - The data-door door-wide cases are chosen once in `tests/ledger/README.md` and stand for every
   family: three kept `door`/`data-program` rows in `tests/ledger/task-verbs.tsv` cover the
   started program, its wire and exit, and a caller's full address landing unchecked; the
-  no-hook-told rule is named there as a pending gap with its only in-process holder
-  `base/crates/ctx-loop/tests/run.rs::a_refused_landing_tells_no_hook` (unix-only at the cut).
-  No family adds its own door-wide case, and no fallback is claimed.
+  no-hook-told rule is named there and in those rows' `plants` as a pending gap with its only
+  in-process holder `base/crates/ctx-loop/tests/run.rs::a_refused_landing_tells_no_hook`
+  (unix-only at the cut). No family adds its own door-wide case, and no fallback is claimed.
 - The baseline: `tests/ledger/baseline.tsv` is generated beside the ledgers by
   `tests/support/ledger-baseline.ts` from the raw logs named by workspace-relative path and
   sha256 (`--write` writes it, `--check` reads it byte for byte). It carries each project wall
   with its run marker (a single run is written as a single run; a gain quotes three readings on
   each side), each family's and family-file's outside cases and product calls, and the project
-  distinct-case sums and remainders. A family file absent from the stored launch logs is run
-  logged, never left as a gap. The sums, remainders, multiplicity limits, unix loop stand-in
-  condition, and pending family-stage findings live in `tests/ledger/README.md`.
+  distinct-case sums and remainders; it refuses a cross-family duplicate or a surviving shared
+  row. A family file absent from the stored launch logs is run logged, never left as a gap. The
+  one-owner convention, sums, remainders, multiplicity limits, unix loop stand-in condition and
+  its rows' precondition, positive round-trip wiring gaps, and pending family-stage findings
+  live in `tests/ledger/README.md`.
 - A family change lands its ledger rows, its staying tests and plants, and every touched guide
   in the same change; a project's distinct cases sum to the run's count, with any non-family
   remainder named per project in `tests/ledger/README.md` and `tests/ledger/baseline.tsv`.
