@@ -9,7 +9,7 @@ import { stage } from '../support/stage';
 import { answer, payload, refused } from '../support/wire';
 
 const WAIT_S = 60;
-// a shell wait polls 600 times, one sleep 0.1 between polls
+// the native lock polls 600 times with an in-process sleep 0.1 between polls
 
 async function timed<T>(call: () => Promise<T>): Promise<[T, number]> {
   const t0 = performance.now();
@@ -29,7 +29,7 @@ async function lockedUnit(): Promise<string> {
 
 describe.concurrent('the unit lock wait', () => {
   // the native record layer sleeps in process, so its wait is the whole 60 s wall clock, a lower
-  // bound no load breaks; the shell's poll count is not the promise, the wall clock is
+  // bound no load breaks; the native lock's 600 polls are not the promise, the wall clock is
   it(`[the-engine-r18] a live holder refuses the next writer ERR_STORAGE_LOCKED after its ${WAIT_S} s wall clock, and nothing lands`, { timeout: (WAIT_S + 60) * 1000 }, async () => {
     const sb = await lockedUnit();
     const release = holdLock(sb, unitLock('lw-unit'), 'live');

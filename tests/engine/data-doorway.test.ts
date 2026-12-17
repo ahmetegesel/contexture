@@ -36,7 +36,7 @@ function data(sb: string, args: readonly string[], { input = '', env = {}, timeo
 
 const sha = (v: string | Buffer): string => createHash('sha256').update(v).digest('hex');
 describe.concurrent('ctx _data: the conditions', () => {
-  it.skipIf(process.platform === 'win32')('refuses the condition, writing nothing, when a stored key cannot be read, under both drivers (POSIX only: a Windows read-only attribute denies no read)', async () => {
+  it.skipIf(process.platform === 'win32')('refuses the condition, writing nothing, when a stored key cannot be read, on posix (POSIX only: a Windows read-only attribute denies no read)', async () => {
     for (const driver of ['posix'] as const) {
       const sb = stage(driver, `data-cond-read-${driver}`);
       notes(sb);
@@ -94,7 +94,7 @@ describe.concurrent('ctx _data: the conditions', () => {
     expect(existsSync(dirname(lockPath(sb, dataLock('notes'))))).toBe(false);
     expect(existsSync(lockPath(sb, namespaceLock('notes')))).toBe(false);
   });
-  it('refuses a batch condition line naming no fingerprint, a second one, or one outside an action, under both drivers', async () => {
+  it('refuses a batch condition line naming no fingerprint, a second one, or one outside an action, on posix', async () => {
     for (const driver of ['posix'] as const) {
       const sb = stage(driver, `data-wire-${driver}`);
       notes(sb);

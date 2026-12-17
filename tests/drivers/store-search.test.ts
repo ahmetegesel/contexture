@@ -5,7 +5,7 @@ import { stage } from '../support/stage';
 import { store } from '../support/store';
 import { answer } from '../support/wire';
 
-// the exact search rule, the one engine every driver answers, read through each driver's
+// the exact search rule, the one engine every driver answers, read through posix
 // store.search over the values its own store holds
 for (const driver of ['posix'] as const) {
   describe.concurrent(`the exact search rule on ${driver}`, () => {

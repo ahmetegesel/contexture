@@ -7,9 +7,8 @@ import { refused } from '../support/wire';
 
 
 const CEILING_MS = 60_000;
-// A held lock is refused after about 60 s: the record's wait is a 60 s wall clock, and a host
-// that stretches a 100 ms sleep reaches it later, so the bound leaves room for the wait, never
-// for a hang.
+// A held lock is refused after about 60 s: the native lock sleeps in process and waits the full
+// 60 s bound, so the call bound leaves room for the wait, never for a hang.
 const LOCK_WAIT_MS = 300_000;
 
 describe.concurrent('the unit verbs under storage faults: a read-only store, an interrupt, a killed writer, a held lock', () => {
