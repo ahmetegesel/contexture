@@ -188,6 +188,184 @@ fn a_failed_listing_reads_as_an_unknown_count_carrying_the_call_s_line() {
     }
 }
 
+/// A loop over a fixed namespace: answers every lack the decision names, one storage call for
+/// each key and for each listing, and counts how often the decision is run.
+fn drive(j: &Diagnose, listing: &[String], values: &[(String, Vec<u8>)]) -> (Data, usize, usize) {
+    let mut d = Data::new();
+    let (mut rounds, mut calls) = (0, 0);
+    loop {
+        rounds += 1;
+        assert!(rounds < 10_000, "the decision never planned");
+        match decide_diagnose(j, &d) {
+            Decision::Planned(_) => return (d, rounds, calls),
+            Decision::Lacked(Lacked::Descriptor) => {
+                d.add(Ask::Descriptor {
+                    answer: ok("{\"driver\":\"posix\"}"),
+                });
+            }
+            Decision::Lacked(Lacked::Health { namespace }) => {
+                d.add(Ask::Health {
+                    namespace,
+                    answer: ok("{\"health\":\"ok\",\"detail\":\"\",\"store\":\"present\"}"),
+                });
+            }
+            Decision::Lacked(Lacked::Prefix { prefix }) => {
+                calls += 1;
+                let under: Vec<Vec<u8>> = listing
+                    .iter()
+                    .filter(|k| k.as_bytes().starts_with(prefix.as_bytes()))
+                    .map(|k| k.as_bytes().to_vec())
+                    .collect();
+                d.add(Ask::Prefix {
+                    prefix,
+                    answer: ListAnswer::Keys(under),
+                });
+            }
+            Decision::Lacked(Lacked::Group { keys }) => {
+                calls += 1;
+                let k = &keys[0];
+                let v = values
+                    .iter()
+                    .find(|(n, _)| n.as_bytes() == k.as_bytes())
+                    .map(|(_, v)| v.clone());
+                d.add(Ask::Group {
+                    keys,
+                    answer: GroupAnswer::Keys(vec![v]),
+                });
+            }
+            Decision::Lacked(Lacked::Groups { groups }) => {
+                for keys in groups {
+                    assert_eq!(keys.len(), 1, "every group is one key");
+                    calls += 1;
+                    let k = &keys[0];
+                    let v = values
+                        .iter()
+                        .find(|(n, _)| n.as_bytes() == k.as_bytes())
+                        .map(|(_, v)| v.clone());
+                    d.add(Ask::Group {
+                        keys,
+                        answer: GroupAnswer::Keys(vec![v]),
+                    });
+                }
+            }
+            Decision::Lacked(Lacked::Modes) => {
+                d.add(Ask::Modes {
+                    registry: b"exact\tan exact match\n".to_vec(),
+                });
+            }
+            other => panic!("an unexpected decision {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_listing_decision_runs_once_for_each_set_and_never_once_for_each_key() {
+    let j = job(true, false);
+    let listing: Vec<String> = [
+        "u-a/journal",
+        "u-a/state",
+        "u-b/journal",
+        "u-b/state",
+        "u-c/journal",
+        "u-c/state",
+        "u-d/journal",
+        "u-d/state",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let journal = b"@entry 2026-09-20-e\n  ANCHOR: A1\n  WHAT: \"an event\"\n  THREAD: none\n".to_vec();
+    let values: Vec<(String, Vec<u8>)> = vec![
+        ("u-a/state".into(), state("ACTIVE")),
+        ("u-a/journal".into(), journal.clone()),
+        ("u-b/journal".into(), journal.clone()),
+        ("u-c/state".into(), state("CLOSED")),
+        ("u-d/state".into(), state("ACTIVE")),
+        ("u-d/journal".into(), journal),
+    ];
+    let (d, rounds, calls) = drive(&j, &listing, &values);
+    // The listing, the four states, and the four journals: today's single calls, one for each key.
+    assert_eq!(calls, 1 + 4 + 4);
+    // The descriptor and the health, the listing, the states as one set, the journals as one set,
+    // then the plan: never a run of the decision for each key.
+    assert_eq!(rounds, 6);
+    assert_eq!(d.asks().len(), 2 + 1 + 4 + 4);
+    match answer(&j, &d) {
+        Answer::Diagnosed { active, .. } => assert_eq!(active, ActiveCount::Count(2)),
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_failed_group_inside_the_state_set_reads_as_an_unknown_count_and_no_later_key_is() {
+    let j = job(true, false);
+    let line = b"store.get: error: cannot read key 'u-b/state' in namespace 'unit' (ERR_STORAGE_READ)\n"
+        .to_vec();
+    let mut d = Data::new();
+    d.add(Ask::Descriptor {
+        answer: ok("{\"driver\":\"posix\"}"),
+    });
+    d.add(Ask::Health {
+        namespace: b"unit".to_vec(),
+        answer: ok("{}"),
+    });
+    prefix(&mut d, &["u-a/state", "u-b/state", "u-c/state"]);
+    one(&mut d, key("u-a", "state"), Some(state("ACTIVE")));
+    d.add(Ask::Group {
+        keys: vec![key("u-b", "state")],
+        answer: GroupAnswer::Failed(ReadFailed {
+            code: 2,
+            line: line.clone(),
+        }),
+    });
+    let asks = d.asks().len();
+    planned(decide_diagnose(&j, &d));
+    match answer(&j, &d) {
+        Answer::Diagnosed { active, .. } => assert_eq!(active, ActiveCount::Unread(line)),
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+    assert_eq!(d.asks().len(), asks, "no later key was asked");
+}
+
+#[test]
+fn a_failed_group_inside_the_journal_set_reads_as_an_unknown_count_and_no_later_key_is() {
+    let j = job(true, false);
+    let line = b"store.get: error: cannot read key 'u-c/journal' in namespace 'unit' (ERR_STORAGE_READ)\n"
+        .to_vec();
+    let mut d = Data::new();
+    d.add(Ask::Descriptor {
+        answer: ok("{\"driver\":\"posix\"}"),
+    });
+    d.add(Ask::Health {
+        namespace: b"unit".to_vec(),
+        answer: ok("{}"),
+    });
+    prefix(&mut d, &["u-a/state", "u-b/state", "u-c/state"]);
+    one(&mut d, key("u-a", "state"), Some(state("ACTIVE")));
+    one(&mut d, key("u-b", "state"), Some(state("CLOSED")));
+    one(&mut d, key("u-c", "state"), Some(state("ACTIVE")));
+    one(
+        &mut d,
+        key("u-a", "journal"),
+        Some(b"@entry 2026-09-20-e\n  WHAT: \"an event\"\n  THREAD: none\n".to_vec()),
+    );
+    one(&mut d, key("u-b", "journal"), None);
+    d.add(Ask::Group {
+        keys: vec![key("u-c", "journal")],
+        answer: GroupAnswer::Failed(ReadFailed {
+            code: 2,
+            line: line.clone(),
+        }),
+    });
+    let asks = d.asks().len();
+    planned(decide_diagnose(&j, &d));
+    match answer(&j, &d) {
+        Answer::Diagnosed { active, .. } => assert_eq!(active, ActiveCount::Unread(line)),
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+    assert_eq!(d.asks().len(), asks, "no later key was asked");
+}
+
 #[test]
 fn the_driver_name_falls_from_the_environment_to_the_configuration_to_the_default() {
     let mut j = job(false, false);

@@ -99,6 +99,36 @@ fn one_retry(
     }
 }
 
+/// A set of keys read in order, each a lone single-key group at its first occurrence, as today's
+/// one-at-a-time reads read them: each answered key's bytes or its absence; the rest from the
+/// first key not asked named at once as one lack; or the first failed read refused, never read as
+/// absent.
+fn read_set<'a>(
+    data: &'a Data,
+    keys: &[Key],
+    function: Function,
+) -> Result<Vec<Option<&'a [u8]>>, Decision> {
+    let mut values = Vec::with_capacity(keys.len());
+    for (i, key) in keys.iter().enumerate() {
+        match data.group_at(std::slice::from_ref(key), 0) {
+            None => {
+                return Err(Decision::Lacked(Lacked::Groups {
+                    groups: keys[i..].iter().map(|k| vec![k.clone()]).collect(),
+                }))
+            }
+            Some(GroupAnswer::Failed(f)) => {
+                return Err(Decision::refused(Refusal::unreadable(
+                    function,
+                    ReadCall::Get,
+                    f.clone(),
+                )))
+            }
+            Some(GroupAnswer::Keys(vals)) => values.push(vals.first().and_then(|v| v.as_deref())),
+        }
+    }
+    Ok(values)
+}
+
 /// One present unit and the part its form reads beside the state.
 struct Listed {
     unit: Bytes,
@@ -171,21 +201,26 @@ fn gather(job: &Units, data: &Data, function: Function) -> Result<Gathered, Deci
     match &job.form {
         ListForm::List => {
             let candidates = listing(data, function)?;
+            let state_keys: Vec<Key> = candidates.iter().map(|u| key(u, b"state")).collect();
+            let states = read_set(data, &state_keys, function)?;
             let mut units = Vec::new();
-            for u in &candidates {
-                if let Some(state) = one(data, key(u, b"state"), None, function)? {
+            for (u, state) in candidates.iter().zip(states) {
+                if let Some(v) = state {
                     units.push(Listed {
                         unit: u.clone(),
-                        state,
+                        state: Art::value(true, v, None),
                         part: absent(),
                     });
                 }
             }
+            let journal_keys: Vec<Key> = candidates.iter().map(|u| key(u, b"journal")).collect();
+            let journals_raw = read_set(data, &journal_keys, function)?;
             let mut journals = Vec::new();
-            for u in &candidates {
-                let journal = one(data, key(u, b"journal"), Some(BlockKind::Journal), function)?
-                    .unwrap_or_else(absent);
-                journals.push((u.clone(), journal));
+            for (u, journal) in candidates.iter().zip(journals_raw) {
+                let art = journal.map_or_else(absent, |v| {
+                    Art::value(true, v, Some(BlockKind::Journal))
+                });
+                journals.push((u.clone(), art));
             }
             Ok(Gathered {
                 store: !units.is_empty(),

@@ -303,6 +303,62 @@ fn the_repo_and_unit_refusals_are_kinds_with_their_values() {
 }
 
 #[test]
+fn a_failed_group_inside_either_list_set_is_a_read_refusal_and_no_later_key_is_read() {
+    for (state_failure, listing) in [
+        (true, ["u-a/state", "u-b/state", "u-c/state"].to_vec()),
+        (false, ["u-a/state", "u-b/state"].to_vec()),
+    ] {
+        let line: &[u8] = if state_failure {
+            b"store.get: error: cannot read key 'u-b/state' in namespace 'unit' (ERR_STORAGE_READ)\n"
+        } else {
+            b"store.get: error: cannot read key 'u-b/journal' in namespace 'unit' (ERR_STORAGE_READ)\n"
+        };
+        let mut d = Data::new();
+        prefix(&mut d, &listing);
+        one(
+            &mut d,
+            key("u-a", "state"),
+            Some(state("ACTIVE", "A1", "a unit", "")),
+        );
+        if state_failure {
+            d.add(Ask::Group {
+                keys: vec![key("u-b", "state")],
+                answer: GroupAnswer::Failed(ReadFailed {
+                    code: 2,
+                    line: line.to_vec(),
+                }),
+            });
+        } else {
+            one(
+                &mut d,
+                key("u-b", "state"),
+                Some(state("CLOSED", "A1", "a unit", "")),
+            );
+            one(&mut d, key("u-a", "journal"), Some(journal_a()));
+            d.add(Ask::Group {
+                keys: vec![key("u-b", "journal")],
+                answer: GroupAnswer::Failed(ReadFailed {
+                    code: 2,
+                    line: line.to_vec(),
+                }),
+            });
+        }
+        let asks = d.asks().len();
+        let r = refused(decide_units(&units(ListForm::List), &d));
+        assert_eq!(r.code, ERR_STORAGE_READ);
+        assert_eq!(
+            r.kind,
+            RefusalKind::ReadFailed {
+                call: ReadCall::Get,
+                code: 2,
+                line: line.to_vec(),
+            }
+        );
+        assert_eq!(d.asks().len(), asks, "no later key was asked");
+    }
+}
+
+#[test]
 fn a_failed_prefix_and_a_failed_group_are_storage_read_refusals_with_the_calls_line() {
     let mut d = Data::new();
     d.add(Ask::Prefix {
