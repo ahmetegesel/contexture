@@ -306,7 +306,7 @@ fn the_repo_and_unit_refusals_are_kinds_with_their_values() {
 fn a_failed_group_inside_either_list_set_is_a_read_refusal_and_no_later_key_is_read() {
     for (state_failure, listing) in [
         (true, ["u-a/state", "u-b/state", "u-c/state"].to_vec()),
-        (false, ["u-a/state", "u-b/state"].to_vec()),
+        (false, ["u-a/state", "u-b/state", "u-c/state"].to_vec()),
     ] {
         let line: &[u8] = if state_failure {
             b"store.get: error: cannot read key 'u-b/state' in namespace 'unit' (ERR_STORAGE_READ)\n"
@@ -333,6 +333,11 @@ fn a_failed_group_inside_either_list_set_is_a_read_refusal_and_no_later_key_is_r
                 &mut d,
                 key("u-b", "state"),
                 Some(state("CLOSED", "A1", "a unit", "")),
+            );
+            one(
+                &mut d,
+                key("u-c", "state"),
+                Some(state("ACTIVE", "A1", "a unit", "")),
             );
             one(&mut d, key("u-a", "journal"), Some(journal_a()));
             d.add(Ask::Group {

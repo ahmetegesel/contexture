@@ -333,7 +333,7 @@ fn a_failed_group_inside_the_state_set_reads_as_an_unknown_count_and_no_later_ke
 fn a_failed_group_inside_the_journal_set_reads_as_an_unknown_count_and_no_later_key_is() {
     let j = job(true, false);
     let line =
-        b"store.get: error: cannot read key 'u-c/journal' in namespace 'unit' (ERR_STORAGE_READ)\n"
+        b"store.get: error: cannot read key 'u-b/journal' in namespace 'unit' (ERR_STORAGE_READ)\n"
             .to_vec();
     let mut d = Data::new();
     d.add(Ask::Descriptor {
@@ -352,9 +352,8 @@ fn a_failed_group_inside_the_journal_set_reads_as_an_unknown_count_and_no_later_
         key("u-a", "journal"),
         Some(b"@entry 2026-09-20-e\n  WHAT: \"an event\"\n  THREAD: none\n".to_vec()),
     );
-    one(&mut d, key("u-b", "journal"), None);
     d.add(Ask::Group {
-        keys: vec![key("u-c", "journal")],
+        keys: vec![key("u-b", "journal")],
         answer: GroupAnswer::Failed(ReadFailed {
             code: 2,
             line: line.clone(),
