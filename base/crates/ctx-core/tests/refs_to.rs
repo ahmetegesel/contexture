@@ -71,7 +71,8 @@ fn journal() -> Vec<u8> {
     b"@entry 2026-09-20-b1\n  ANCHOR: A1\n  WHAT: \"refs a\"\n  THREAD: none\n  REF: \"unit#u-a/task/ta\"\n".to_vec()
 }
 
-/// The namespace, both states, and each active unit's prefix and artifacts.
+/// The namespace, both states, and each active unit's prefix and artifacts: the states named as
+/// one set, then each unit's prefix and its artifacts as one set, each key its own group.
 fn ready(j: &RefsTo, all: bool) -> Data {
     let mut d = Data::new();
     assert_eq!(
@@ -81,16 +82,16 @@ fn ready(j: &RefsTo, all: bool) -> Data {
         }
     );
     prefix(&mut d, Key::new(Vec::new()), &["u-a/state", "u-b/state"]);
+    assert_eq!(
+        lacked(decide_refs_to(j, &d)),
+        Lacked::Groups {
+            groups: vec![vec![key("u-a", "state")], vec![key("u-b", "state")]]
+        }
+    );
     for (u, st) in [
         ("u-a", "ACTIVE"),
         ("u-b", if all { "CLOSED" } else { "ACTIVE" }),
     ] {
-        assert_eq!(
-            lacked(decide_refs_to(j, &d)),
-            Lacked::Group {
-                keys: vec![key(u, "state")]
-            }
-        );
         one(&mut d, key(u, "state"), Some(state(st, "null")));
     }
     for u in ["u-a", "u-b"] {
@@ -106,13 +107,16 @@ fn ready(j: &RefsTo, all: bool) -> Data {
         };
         let refs: Vec<&str> = keys.iter().map(|k| k.as_str()).collect();
         prefix(&mut d, p, &refs);
+        assert_eq!(
+            lacked(decide_refs_to(j, &d)),
+            Lacked::Groups {
+                groups: refs
+                    .iter()
+                    .map(|k| vec![Key::new(k.as_bytes().to_vec())])
+                    .collect()
+            }
+        );
         for k in refs {
-            assert_eq!(
-                lacked(decide_refs_to(j, &d)),
-                Lacked::Group {
-                    keys: vec![Key::new(k.as_bytes().to_vec())]
-                }
-            );
             let value = if k.ends_with("/state") {
                 Some(state(
                     if u == "u-b" && all {
@@ -131,6 +135,102 @@ fn ready(j: &RefsTo, all: bool) -> Data {
         }
     }
     d
+}
+
+/// A loop over a fixed namespace: answers every lack the decision names, one storage call for each
+/// key and for each listing, and counts how often the decision is run.
+fn drive(j: &RefsTo, listing: &[String], values: &[(String, Vec<u8>)]) -> (Data, usize, usize) {
+    let mut d = Data::new();
+    let (mut rounds, mut calls) = (0, 0);
+    loop {
+        rounds += 1;
+        assert!(rounds < 10_000, "the decision never planned");
+        match decide_refs_to(j, &d) {
+            Decision::Planned(_) => return (d, rounds, calls),
+            Decision::Lacked(Lacked::Prefix { prefix: p }) => {
+                calls += 1;
+                let under: Vec<&str> = listing
+                    .iter()
+                    .filter(|k| k.as_bytes().starts_with(p.as_bytes()))
+                    .map(|k| k.as_str())
+                    .collect();
+                prefix(&mut d, p, &under);
+            }
+            Decision::Lacked(Lacked::Group { keys }) => {
+                calls += 1;
+                let k = keys[0].clone();
+                let v = values.iter().find(|(n, _)| n.as_bytes() == k.as_bytes());
+                one(&mut d, k, v.map(|(_, v)| v.clone()));
+            }
+            Decision::Lacked(Lacked::Groups { groups }) => {
+                for keys in groups {
+                    calls += 1;
+                    let k = keys[0].clone();
+                    let v = values.iter().find(|(n, _)| n.as_bytes() == k.as_bytes());
+                    one(&mut d, k, v.map(|(_, v)| v.clone()));
+                }
+            }
+            other => panic!("an unexpected decision {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_decision_runs_once_for_each_set_and_never_once_for_each_key() {
+    let j = job("u-0", false);
+    let units = ["u-0", "u-1", "u-2"];
+    let mut listing = Vec::new();
+    let mut values = Vec::new();
+    for u in units {
+        listing.push(format!("{u}/state"));
+        values.push((format!("{u}/state"), state("ACTIVE", "null")));
+        for part in ["backlog", "journal", "knowledge"] {
+            listing.push(format!("{u}/{part}"));
+        }
+        values.push((format!("{u}/journal"), journal()));
+        for lane in 0..10 {
+            for art in ["recipe", "journal", "report"] {
+                listing.push(format!("{u}/lanes/l{lane}/{art}"));
+            }
+        }
+    }
+    let (d, rounds, calls) = drive(&j, &listing, &values);
+    // The listing, the three states, and for each unit its prefix and its state, three parts,
+    // and thirty lane artifacts: today's single calls, one for each key.
+    assert_eq!(calls, 1 + 3 + 3 * (1 + 1 + 3 + 30));
+    // The listing, the states as one set, each unit's prefix and its artifacts as one set, then
+    // the plan: never a run of the decision for each key.
+    assert_eq!(rounds, 1 + 1 + 3 * 2 + 1);
+    assert_eq!(d.asks().len(), calls);
+    assert_eq!(
+        answer(&j, &d).matches("\"kind\":\"entry\"").count(),
+        0,
+        "the journals name u-a, never u-0"
+    );
+}
+
+#[test]
+fn a_failed_read_in_a_set_is_the_refusal_and_no_later_key_is_read() {
+    let j = job("u-a", false);
+    let mut d = Data::new();
+    prefix(&mut d, Key::new(Vec::new()), &["u-a/state", "u-b/state"]);
+    d.add(Ask::Group {
+        keys: vec![key("u-a", "state")],
+        answer: GroupAnswer::Failed(ReadFailed {
+            code: 2,
+            line: b"store.get: error: cannot read (ERR_STORAGE_READ)\n".to_vec(),
+        }),
+    });
+    let r = refused(decide_refs_to(&j, &d));
+    assert_eq!(r.code, ERR_STORAGE_READ);
+    assert!(matches!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ctx_core::contract::ReadCall::Get,
+            code: 2,
+            ..
+        }
+    ));
 }
 
 fn text(b: &[u8]) -> String {

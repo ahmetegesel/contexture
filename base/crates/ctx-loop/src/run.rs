@@ -144,23 +144,27 @@ impl Loop {
                 Decision::Refused(r) => return Outcome::Refused(*r),
                 Decision::Lacked(lack) => {
                     let answered = match &lack {
-                        Lacked::Fingerprint { key } => fingerprint(&data, key),
+                        Lacked::Fingerprint { key } => fingerprint(&data, key).map(|a| vec![a]),
                         _ => {
                             if self.policy.addresses == Addresses::Given {
                                 match &lack {
-                                    Lacked::Address { address } => Ok(Ask::Address {
+                                    Lacked::Address { address } => Ok(vec![Ask::Address {
                                         address: address.clone(),
                                         outcome: AddressOutcome::Seen,
-                                    }),
-                                    _ => fetch::answer(&self.store, &self.bin, &lack),
+                                    }]),
+                                    _ => fetch::answers(&self.store, &self.bin, &lack),
                                 }
                             } else {
-                                fetch::answer(&self.store, &self.bin, &lack)
+                                fetch::answers(&self.store, &self.bin, &lack)
                             }
                         }
                     };
                     match answered {
-                        Ok(ask) => data.add(ask),
+                        Ok(asks) => {
+                            for ask in asks {
+                                data.add(ask);
+                            }
+                        }
                         Err(u) => return Outcome::Unsupported(u),
                     }
                 }

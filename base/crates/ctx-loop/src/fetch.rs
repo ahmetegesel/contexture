@@ -27,6 +27,7 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
             },
         }),
         Lacked::Group { keys } => Ok(answer_group(keys, |refs| store.get_many(refs))),
+        Lacked::Groups { .. } => Err(Unsupported::Lack),
         Lacked::Prefix { prefix } => Ok(answer_prefix(prefix, |p| store.list(p))),
         Lacked::PrefixChecked { prefix } => {
             Ok(answer_prefix_checked(prefix, |p| store.list_checked(p)))
@@ -120,6 +121,39 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
 /// A group of keys as today's one batched get: the values in the asked order with absence
 /// recorded, or the call's exit code and line when it failed. A failed read is never read as an
 /// absent key: the failure is the group's whole answer.
+/// Every answer one lack takes: a set of groups answered one group a call, in order, up to and
+/// with the first that fails; any other lack its one answer.
+pub fn answers(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Vec<Ask>, Unsupported> {
+    match lack {
+        Lacked::Groups { groups } => Ok(answer_groups(groups, |refs| store.get_many(refs))),
+        _ => answer(store, bin, lack).map(|ask| vec![ask]),
+    }
+}
+
+/// Each group as its own call through `get_many`, in order, each answered as a lone group is; the
+/// calls stop after the first group that fails, whose failure is the last answer.
+pub fn answer_groups<G>(groups: &[Vec<Key>], get_many: G) -> Vec<Ask>
+where
+    G: Fn(&[&[u8]]) -> Result<Vec<Option<Vec<u8>>>, Fail>,
+{
+    let mut asks = Vec::new();
+    for keys in groups {
+        let ask = answer_group(keys, &get_many);
+        let failed = matches!(
+            ask,
+            Ask::Group {
+                answer: GroupAnswer::Failed(_),
+                ..
+            }
+        );
+        asks.push(ask);
+        if failed {
+            break;
+        }
+    }
+    asks
+}
+
 pub fn answer_group<G>(keys: &[Key], get_many: G) -> Ask
 where
     G: Fn(&[&[u8]]) -> Result<Vec<Option<Vec<u8>>>, Fail>,

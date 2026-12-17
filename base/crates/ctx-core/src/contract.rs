@@ -3,6 +3,8 @@
 //! and the typed answer whose wire form is the record's data protocol. Every type here is plain
 //! data; the core builds them, the loop carries them out, and the app renders them.
 
+use std::collections::HashMap;
+
 use crate::model::{self, Art, Closer, Kind, State};
 use crate::text::q_join;
 
@@ -258,6 +260,11 @@ pub enum Lacked {
     Data { call: DataCall },
     /// Get these keys as one group, in this order: one call, answered whole.
     Group { keys: Vec<Key> },
+    /// Get each of these groups in this order, each its own call as a lone group is asked, and
+    /// each answered as one: a set named at once, so the decision is not run again for every
+    /// group while the storage calls stay the same. The loop stops at the first group that
+    /// fails, as a decision that reads one at a time stops at its refusal.
+    Groups { groups: Vec<Vec<Key>> },
     /// List this prefix: the keys the namespace holds under it, in the store's key order.
     Prefix { prefix: Key },
     /// List this prefix whole: the same one listing, its answer refused when the flattener cannot
@@ -724,6 +731,11 @@ pub enum ActiveCount {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Data {
     asks: Vec<Ask>,
+    /// Where each group was asked, by its keys, in ask order: the lookups' index, kept with the
+    /// asks so a decision run again from the top finds an answer without reading every ask.
+    groups: HashMap<Vec<Key>, Vec<usize>>,
+    /// Where each prefix was listed, in ask order.
+    prefixes: HashMap<Key, Vec<usize>>,
 }
 
 /// One fetched artifact's bytes, or its recorded absence.
@@ -738,10 +750,36 @@ impl Data {
         Data::default()
     }
     pub fn with(asks: Vec<Ask>) -> Data {
-        Data { asks }
+        let mut data = Data::default();
+        for ask in asks {
+            data.add(ask);
+        }
+        data
     }
     pub fn add(&mut self, ask: Ask) {
+        let at = self.asks.len();
+        match &ask {
+            Ask::Group { keys, .. } => self.groups.entry(keys.clone()).or_default().push(at),
+            Ask::Prefix { prefix, .. } => self.prefixes.entry(prefix.clone()).or_default().push(at),
+            _ => {}
+        }
         self.asks.push(ask);
+    }
+    /// The `occurrence`th group asked with exactly these keys, from the index.
+    fn group_nth(&self, keys: &[Key], occurrence: usize) -> Option<&GroupAnswer> {
+        let at = *self.groups.get(keys)?.get(occurrence)?;
+        match self.asks.get(at) {
+            Some(Ask::Group { answer, .. }) => Some(answer),
+            _ => None,
+        }
+    }
+    /// The `occurrence`th listing of exactly this prefix, from the index.
+    fn prefix_nth(&self, prefix: &Key, occurrence: usize) -> Option<&ListAnswer> {
+        let at = *self.prefixes.get(prefix)?.get(occurrence)?;
+        match self.asks.get(at) {
+            Some(Ask::Prefix { answer, .. }) => Some(answer),
+            _ => None,
+        }
     }
     pub fn asks(&self) -> &[Ask] {
         &self.asks
@@ -767,51 +805,17 @@ impl Data {
     /// failure included, so a failed group is never read as an absent key. A decision that reads a
     /// group once more, as today's fallback did, reads the later answer here.
     pub fn group(&self, keys: &[Key]) -> Option<&GroupAnswer> {
-        let mut found = None;
-        for ask in &self.asks {
-            if let Ask::Group {
-                keys: asked,
-                answer,
-            } = ask
-            {
-                if asked == keys {
-                    found = Some(answer);
-                }
-            }
-        }
-        found
+        let n = self.groups.get(keys)?.len();
+        self.group_nth(keys, n.checked_sub(1)?)
     }
     /// The `occurrence`th answer to exactly this group, counting from the first ask: a decision
     /// that reads a key more than once, as today's referrers do, asks for each occurrence.
     pub fn group_at(&self, keys: &[Key], occurrence: usize) -> Option<&GroupAnswer> {
-        let mut found: Vec<&GroupAnswer> = Vec::new();
-        for ask in &self.asks {
-            if let Ask::Group {
-                keys: asked,
-                answer,
-            } = ask
-            {
-                if asked == keys {
-                    found.push(answer);
-                }
-            }
-        }
-        found.get(occurrence).copied()
+        self.group_nth(keys, occurrence)
     }
     /// The answer to exactly this prefix, when it was asked.
     pub fn prefix(&self, prefix: &Key) -> Option<&ListAnswer> {
-        for ask in &self.asks {
-            if let Ask::Prefix {
-                prefix: asked,
-                answer,
-            } = ask
-            {
-                if asked == prefix {
-                    return Some(answer);
-                }
-            }
-        }
-        None
+        self.prefix_nth(prefix, 0)
     }
     /// The answer to exactly this checked prefix, when it was asked.
     pub fn prefix_checked(&self, prefix: &Key) -> Option<&ListAnswer> {
@@ -831,19 +835,7 @@ impl Data {
     /// The `occurrence`th answer to exactly this prefix, counting from the first ask: a decision
     /// that lists a namespace twice, as today's sweep did, asks for each occurrence.
     pub fn prefix_at(&self, prefix: &Key, occurrence: usize) -> Option<&ListAnswer> {
-        let mut found: Vec<&ListAnswer> = Vec::new();
-        for ask in &self.asks {
-            if let Ask::Prefix {
-                prefix: asked,
-                answer,
-            } = ask
-            {
-                if asked == prefix {
-                    found.push(answer);
-                }
-            }
-        }
-        found.get(occurrence).copied()
+        self.prefix_nth(prefix, occurrence)
     }
     /// One key's answer from the first successful group that held it: `None` when no successful
     /// group asked it, which can never be confused with a key asked and absent.

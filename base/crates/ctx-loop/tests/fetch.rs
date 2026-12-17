@@ -6,7 +6,7 @@
 #![cfg(test)]
 
 use ctx_core::contract::{Ask, GroupAnswer, Key, ListAnswer, ReadFailed};
-use ctx_loop::fetch::{answer_group, answer_prefix, answer_prefix_checked};
+use ctx_loop::fetch::{answer_group, answer_groups, answer_prefix, answer_prefix_checked};
 use ctx_loop::store::Fail;
 
 fn keys() -> Vec<Key> {
@@ -111,4 +111,46 @@ fn a_checked_prefix_answers_the_same_listing_under_its_own_ask() {
             answer: ListAnswer::Keys(vec![b"ideas/one".to_vec()]),
         }
     );
+}
+
+#[test]
+fn a_set_of_groups_is_one_call_for_each_group_in_order_and_stops_at_the_first_failure() {
+    let groups: Vec<Vec<Key>> = ["u/state", "u/backlog", "u/journal"]
+        .iter()
+        .map(|k| vec![Key::new(k.as_bytes().to_vec())])
+        .collect();
+    let asked = std::cell::RefCell::new(Vec::<Vec<Vec<u8>>>::new());
+    let asks = answer_groups(&groups, |refs| {
+        asked
+            .borrow_mut()
+            .push(refs.iter().map(|k| k.to_vec()).collect());
+        if refs[0] == b"u/backlog" {
+            Err(fail())
+        } else {
+            Ok(vec![Some(refs[0].to_vec())])
+        }
+    });
+    assert_eq!(
+        *asked.borrow(),
+        vec![vec![b"u/state".to_vec()], vec![b"u/backlog".to_vec()]],
+        "one call a group, in order, none after the failed one"
+    );
+    assert_eq!(
+        asks,
+        vec![
+            Ask::Group {
+                keys: groups[0].clone(),
+                answer: GroupAnswer::Keys(vec![Some(b"u/state".to_vec())]),
+            },
+            Ask::Group {
+                keys: groups[1].clone(),
+                answer: GroupAnswer::Failed(ReadFailed {
+                    code: 2,
+                    line: b"store.get: error: the read refused (ERR_STORAGE_LOCKED)\n".to_vec(),
+                }),
+            },
+        ]
+    );
+    let all = answer_groups(&groups, |refs| Ok(vec![Some(refs[0].to_vec())]));
+    assert_eq!(all.len(), 3, "every group answered when none fails");
 }

@@ -137,21 +137,69 @@ struct UnitState {
     state: Art,
 }
 
+/// One scope unit's artifacts as fetched: each part's name, its block, and its bytes, parsed only
+/// by the answer, since the decision is run again from the top after every lack.
+type Parts<'a> = Vec<(Bytes, Option<BlockKind>, &'a [u8])>;
+
 /// The fetched round: every unit's state, the scope, and each scope unit's artifacts.
-struct Gathered {
+struct Gathered<'a> {
     units: Vec<UnitState>,
-    arts: Vec<(Bytes, Vec<(Bytes, Art)>)>,
+    arts: Vec<(Bytes, Parts<'a>)>,
 }
 
-fn gathered(_job: &RefsTo, data: &Data, all: bool) -> Result<Gathered, Decision> {
+/// A set of keys read in order, each a lone group at its occurrence, as today's single gets
+/// read them: each answered key's bytes or its absence; the rest from the first key not asked
+/// named at once as one lack; or the first failed read refused, never read as absent.
+fn read_set<'a>(
+    data: &'a Data,
+    keys: &[(Key, usize)],
+    function: Function,
+) -> Result<Vec<Option<&'a [u8]>>, Decision> {
+    let mut values = Vec::with_capacity(keys.len());
+    for (i, (key, occurrence)) in keys.iter().enumerate() {
+        match data.group_at(std::slice::from_ref(key), *occurrence) {
+            None => {
+                return Err(Decision::Lacked(Lacked::Groups {
+                    groups: keys[i..].iter().map(|(k, _)| vec![k.clone()]).collect(),
+                }))
+            }
+            Some(GroupAnswer::Failed(f)) => {
+                return Err(Decision::refused(Refusal::unreadable(
+                    function,
+                    ReadCall::Get,
+                    f.clone(),
+                )))
+            }
+            Some(GroupAnswer::Keys(vals)) => values.push(vals.first().and_then(|v| v.as_deref())),
+        }
+    }
+    Ok(values)
+}
+
+fn block_of(part: &[u8]) -> Option<BlockKind> {
+    match part {
+        b"backlog" => Some(BlockKind::Backlog),
+        b"knowledge" => Some(BlockKind::Knowledge),
+        b"journal" => Some(BlockKind::Journal),
+        p if p.starts_with(b"lane/") && p.ends_with(b"/journal") => Some(BlockKind::LaneJournal),
+        _ => None,
+    }
+}
+
+fn gathered(data: &Data, all: bool) -> Result<Gathered<'_>, Decision> {
     let function = Function::SessionRefsTo;
     let candidates = listing(data, function)?;
+    let state_keys: Vec<(Key, usize)> = candidates
+        .iter()
+        .map(|u| (Key::new(q_join(&[u, b"/state"])), 0))
+        .collect();
+    let states = read_set(data, &state_keys, function)?;
     let mut units = Vec::new();
-    for u in &candidates {
-        if let Some(state) = one(data, Key::new(q_join(&[u, b"/state"])), 0, None, function)? {
+    for (u, v) in candidates.iter().zip(states) {
+        if let Some(v) = v {
             units.push(UnitState {
                 unit: u.clone(),
-                state,
+                state: Art::value(true, v, None),
             });
         }
     }
@@ -178,15 +226,16 @@ fn gathered(_job: &RefsTo, data: &Data, all: bool) -> Result<Gathered, Decision>
                     f.clone(),
                 )))
             }
-            Some(ListAnswer::Keys(keys)) => keys.clone(),
+            Some(ListAnswer::Keys(keys)) => keys,
         };
-        let mut found: Vec<(Bytes, Key)> = Vec::new();
+        let mut found: Vec<Bytes> = Vec::new();
+        let mut set: Vec<(Key, usize)> = Vec::new();
         for k in keys {
             let Some(rel) = k.strip_prefix(prefix.as_bytes()) else {
                 continue;
             };
-            if rel == b"state" || matches!(rel, b"backlog" | b"knowledge" | b"journal") {
-                found.push((rel.to_vec(), Key::new(k.clone())));
+            let part = if rel == b"state" || matches!(rel, b"backlog" | b"knowledge" | b"journal") {
+                rel.to_vec()
             } else if let Some(rest) = rel.strip_prefix(b"lanes/") {
                 let Some(slash) = rest.iter().position(|&c| c == b'/') else {
                     continue;
@@ -195,23 +244,19 @@ fn gathered(_job: &RefsTo, data: &Data, all: bool) -> Result<Gathered, Decision>
                 if !matches!(art, b"recipe" | b"journal" | b"report") || !ident_valid(lane) {
                     continue;
                 }
-                found.push((q_join(&[b"lane/", lane, b"/", art]), Key::new(k.clone())));
-            }
-        }
-        let mut read = Vec::new();
-        for (part, key) in found {
-            let block = match part.as_slice() {
-                b"backlog" => Some(BlockKind::Backlog),
-                b"knowledge" => Some(BlockKind::Knowledge),
-                b"journal" => Some(BlockKind::Journal),
-                p if p.starts_with(b"lane/") && p.ends_with(b"/journal") => {
-                    Some(BlockKind::LaneJournal)
-                }
-                _ => None,
+                q_join(&[b"lane/", lane, b"/", art])
+            } else {
+                continue;
             };
-            let occurrence = usize::from(part == b"state");
-            if let Some(a) = one(data, key, occurrence, block, function)? {
-                read.push((part, a));
+            set.push((Key::new(k.clone()), usize::from(part == b"state")));
+            found.push(part);
+        }
+        let values = read_set(data, &set, function)?;
+        let mut read = Vec::new();
+        for (part, v) in found.into_iter().zip(values) {
+            if let Some(v) = v {
+                let block = block_of(&part);
+                read.push((part, block, v));
             }
         }
         arts.push((u.clone(), read));
@@ -368,7 +413,7 @@ pub fn decide_refs_to(job: &RefsTo, data: &Data) -> Decision {
         Ok(a) => a,
         Err(d) => return d,
     };
-    match gathered(job, data, all) {
+    match gathered(data, all) {
         Ok(_) => Decision::Planned(Plan::read()),
         Err(d) => d,
     }
@@ -385,7 +430,7 @@ pub fn answer_refs_to(
         return None;
     }
     let all = checked(job).ok()?;
-    let g = gathered(job, data, all).ok()?;
+    let g = gathered(data, all).ok()?;
     let mut referrers: Vec<Bytes> = Vec::new();
     if !job.target.contains(&b'#') {
         for u in &g.units {
@@ -401,8 +446,12 @@ pub fn answer_refs_to(
         }
     }
     let mut rows: Vec<Row> = Vec::new();
-    for (u, arts) in &g.arts {
-        rows.extend(refs_rows(u, arts, &job.target));
+    for (u, parts) in &g.arts {
+        let arts: Vec<(Bytes, Art)> = parts
+            .iter()
+            .map(|(part, block, v)| (part.clone(), Art::value(true, v, *block)))
+            .collect();
+        rows.extend(refs_rows(u, &arts, &job.target));
     }
     let mut referrer_list = Vec::new();
     for (i, r) in referrers.iter().enumerate() {
