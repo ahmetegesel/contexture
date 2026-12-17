@@ -151,6 +151,9 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   record crate's in-process `rust:` wiring test among its `staying_tests`; when that wiring test
   only refuses before the job is built or is still missing at the cut, the row carries a
   `pending-positive:` entry in `plants` naming the positive round-trip wiring test still needed.
+  The task-verbs family is retired and green: its five missing wiring tests and its positive
+  `task.add` and `task.get` round trips have landed, so it carries no `pending-positive:` entry
+  and its family-stage pending findings are zero.
 - Disposition and the retire rule: only `logic` and `door` rows retire; a case of the command
   line's own, a process, setup, or shared stays untouched. Before a case goes, each layer it
   crosses is held by a named staying test (`vitest:<file>::<full_title>` in the report, or

@@ -18,11 +18,6 @@ describe.concurrent('the refusals through the unit data script', () => {
     expect(await reads(sb, TUNIT)).toBe(before);
   });
 
-  it('TC23 [the-record-r9, the-engine-r21]: a missing task refuses rc1 with the fixed ERR_ENTITY_NOT_FOUND line', async () => {
-    const sb = await at('T0');
-    refused(await data(sb, 'task.get', [TUNIT, 'nonexistent-task-slug']), 'task.get', 1, 'ERR_ENTITY_NOT_FOUND', "task 'nonexistent-task-slug' not found in unit 'compliance-tasks'");
-  });
-
   it('TC32 [the-record-r11]: a repeated finding NAME and lane entry slug refuse rc1 ERR_ENTITY_EXISTS', async () => {
     const sb = await at('SS31');
     await ok(sb, 'finding.add', [SUNIT, 'STORE_F'], payload().kv('summary', 'First'));

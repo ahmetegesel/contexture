@@ -92,6 +92,9 @@ door row also names the record crate's in-process wiring test, whose planted wro
 reads red on the outside case first and then red on the in-process test; where that wiring test
 only refuses before the job is built or is missing at the cut, the row carries a
 `pending-positive:` entry in `plants` naming the positive round-trip wiring test still needed.
+The task-verbs family is retired and green: its five missing wiring tests and its positive
+`task.add` and `task.get` round trips have landed, so it carries no `pending-positive:` entry
+and its family-stage pending findings are zero.
 The ledger is checked by
 `tests/support/check-ledger.ts` against a named vitest JSON report: it exits 0 only when every
 kept case is present and passed, every retired case is absent, every staying test is present and
