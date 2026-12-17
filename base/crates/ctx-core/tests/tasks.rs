@@ -139,6 +139,12 @@ fn wants_item(backlog: &[u8], slug: &[u8]) -> Vec<u8> {
 
 // ---------------------------------------------------------------- add
 
+// TC05 [the-record-r11, the-record-r12]
+// TC09 [the-record-r11]
+// TC35 [the-record-r14]
+// E-2 [the-engine-r16]
+// X-b [the-record-r14]
+// X-k [the-record-r12]
 #[test]
 fn add_decides_one_put_and_lands_the_full_task() {
     let job = Add {
@@ -209,6 +215,10 @@ fn add_asks_the_unit_then_each_address_before_planning() {
     }
 }
 
+// TC05 [the-record-r11, the-record-r12]
+// TC56 [the-record-r11]
+// E-2 [the-engine-r16]
+// X-k [the-record-r12]
 #[test]
 fn add_refuses_todays_cases() {
     let base = Add {
@@ -305,6 +315,9 @@ fn add_refuses_todays_cases() {
     );
 }
 
+// TC35 [the-record-r14]
+// UD-11 [the-record-r18]
+// X-b [the-record-r14]
 #[test]
 fn add_reads_a_listed_payload_list_at_todays_point_of_the_checks() {
     let listed = |count: &[u8], items: Vec<Vec<u8>>| Add {
@@ -362,10 +375,124 @@ fn add_reads_a_listed_payload_list_at_todays_point_of_the_checks() {
     // a well-formed list is the task's refs, and an absent count is no list at all
     let p = planned(Job::Add(listed(b"1", vec![b"file#./README.md".to_vec()])).decide(&seeded()));
     assert!(String::from_utf8_lossy(&put(&p, Part::backlog())).contains("REFS: [file#./README.md]"));
+    let ans = wire(
+        Job::Add(listed(b"1", vec![b"file#./README.md".to_vec()])).answer(
+            &seeded(),
+            &p,
+            &Landing::all(),
+        ),
+    );
+    assert!(
+        String::from_utf8_lossy(&ans).contains("\"refs\":[\"file#./README.md\"]"),
+        "{}",
+        String::from_utf8_lossy(&ans)
+    );
+}
+
+// TC05 [the-record-r11, the-record-r12]
+// TC35 [the-record-r14]
+// X-b [the-record-r14]
+#[test]
+fn add_lands_block_scalars_and_refs_and_answers_the_full_task() {
+    let job = Add {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t4".to_vec(),
+        objective: Some(b"fourth".to_vec()),
+        description: Some(b"first line\nsecond line".to_vec()),
+        criteria: Some(b"one criterion\ntwo criteria".to_vec()),
+        details: Some(b"step one\nstep two".to_vec()),
+        refs: Some(Refs::Handed(vec![b"file#./README.md".to_vec()])),
+    };
+    let p = planned(Job::Add(job.clone()).decide(&seeded()));
+    assert_eq!(p.writes.len(), 1);
+    let got = put(&p, Part::backlog());
+    let want = q_join(&[
+        BACKLOG.as_bytes(),
+        b"\n@task t4\n  STATUS: TODO\n  OBJECTIVE: \"fourth\"\n  REFS: [file#./README.md]\n  DESCRIPTION ::\n    first line\n    second line\n  ACCEPTANCE CRITERIA ::\n    one criterion\n    two criteria\n  IMPLEMENTATION DETAILS ::\n    step one\n    step two\n",
+    ]);
+    assert_eq!(
+        String::from_utf8_lossy(&got),
+        String::from_utf8_lossy(&want)
+    );
+    let ans = wire(Job::Add(job).answer(&seeded(), &p, &Landing::all()));
+    assert_eq!(ans, wants(&got, b"t4"));
+    let s = String::from_utf8_lossy(&ans);
+    assert!(s.contains("\"ordinal\":4"), "{s}");
+    assert!(s.contains("\"refs\":[\"file#./README.md\"]"), "{s}");
+    assert!(
+        s.contains("\"description\":\"first line\\nsecond line\""),
+        "{s}"
+    );
+    assert!(
+        s.contains("\"criteria\":\"one criterion\\ntwo criteria\""),
+        "{s}"
+    );
+    assert!(s.contains("\"details\":\"step one\\nstep two\""), "{s}");
+}
+
+// X-k [the-record-r12]
+#[test]
+fn add_stores_a_quoted_objective_whole_and_a_prefix_slug_after_a_longer_one() {
+    let quoted = Add {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"x-quote".to_vec(),
+        objective: Some(b"Text with a/slash & an ampersand and \"quotes\"".to_vec()),
+        description: None,
+        criteria: None,
+        details: None,
+        refs: None,
+    };
+    let p = planned(Job::Add(quoted.clone()).decide(&seeded()));
+    let got = put(&p, Part::backlog());
+    let s = String::from_utf8_lossy(&got);
+    assert!(
+        s.contains("  OBJECTIVE: \"Text with a/slash & an ampersand and \"quotes\"\"\n"),
+        "{s}"
+    );
+    let ans = wire(Job::Add(quoted).answer(&seeded(), &p, &Landing::all()));
+    assert!(
+        String::from_utf8_lossy(&ans)
+            .contains("\"objective\":\"Text with a/slash & an ampersand and \\\"quotes\\\"\""),
+        "{}",
+        String::from_utf8_lossy(&ans)
+    );
+
+    let long = Add {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"x-pre-long".to_vec(),
+        objective: Some(b"Long slug".to_vec()),
+        description: None,
+        criteria: None,
+        details: None,
+        refs: None,
+    };
+    let p = planned(Job::Add(long).decide(&seeded()));
+    let with_long = put(&p, Part::backlog());
+    let d = data("ACTIVE", &String::from_utf8_lossy(&with_long), JOURNAL);
+    let prefix = Add {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"x-pre".to_vec(),
+        objective: Some(b"Prefix slug".to_vec()),
+        description: None,
+        criteria: None,
+        details: None,
+        refs: None,
+    };
+    let p = planned(Job::Add(prefix).decide(&d));
+    let both = String::from_utf8_lossy(&put(&p, Part::backlog())).to_string();
+    assert!(both.contains("@task x-pre-long\n"), "{both}");
+    assert!(both.contains("@task x-pre\n"), "{both}");
 }
 
 // ---------------------------------------------------------------- update
 
+// TC06 [the-record-r11]
+// TC35 [the-record-r14]
+// X-g [the-record-r11]
 #[test]
 fn update_rewrites_the_named_fields_and_answers_the_full_task() {
     let job = Update {
@@ -390,6 +517,139 @@ fn update_rewrites_the_named_fields_and_answers_the_full_task() {
     let ans = wire(Job::Update(job).answer(&seeded(), &p, &Landing::all()));
     assert_eq!(ans, wants(&got, b"t1"));
     assert!(String::from_utf8_lossy(&ans).contains("first, reworded"));
+}
+
+// TC06 [the-record-r11]
+// TC35 [the-record-r14]
+// X-g [the-record-r11]
+#[test]
+fn update_sets_and_clears_every_field_and_keeps_another_task_unchanged() {
+    let set = Update {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+        objective: Some(b"new objective".to_vec()),
+        description: Some(b"new description".to_vec()),
+        criteria: Some(b"new criteria".to_vec()),
+        details: Some(b"new details".to_vec()),
+        refs: Some(Refs::Handed(vec![b"file#./README.md".to_vec()])),
+    };
+    let p = planned(Job::Update(set.clone()).decide(&seeded()));
+    assert_eq!(p.writes.len(), 1);
+    let got = put(&p, Part::backlog());
+    let want = "@task t1\n  STATUS: TODO\n  OBJECTIVE: \"new objective\"\n  REFS: [file#./README.md]\n  DESCRIPTION ::\n    new description\n  ACCEPTANCE CRITERIA ::\n    new criteria\n  IMPLEMENTATION DETAILS ::\n    new details\n\n@task t2\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"second\"\n\n@task t3\n  STATUS: DONE\n  OBJECTIVE: \"third\"\n";
+    assert_eq!(String::from_utf8_lossy(&got), want);
+    let ans = wire(Job::Update(set).answer(&seeded(), &p, &Landing::all()));
+    assert_eq!(ans, wants(&got, b"t1"));
+    let a = String::from_utf8_lossy(&ans);
+    assert!(a.contains("\"objective\":\"new objective\""), "{a}");
+    assert!(a.contains("\"description\":\"new description\""), "{a}");
+    assert!(a.contains("\"criteria\":\"new criteria\""), "{a}");
+    assert!(a.contains("\"details\":\"new details\""), "{a}");
+    assert!(a.contains("\"refs\":[\"file#./README.md\"]"), "{a}");
+
+    let updated = data("ACTIVE", &String::from_utf8_lossy(&got), JOURNAL);
+    let clear = Update {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+        objective: None,
+        description: None,
+        criteria: None,
+        details: None,
+        refs: Some(Refs::Handed(Vec::new())),
+    };
+    let p = planned(Job::Update(clear.clone()).decide(&updated));
+    let got = put(&p, Part::backlog());
+    let want = "@task t1\n  STATUS: TODO\n  OBJECTIVE: \"new objective\"\n  DESCRIPTION ::\n    new description\n  ACCEPTANCE CRITERIA ::\n    new criteria\n  IMPLEMENTATION DETAILS ::\n    new details\n\n@task t2\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"second\"\n\n@task t3\n  STATUS: DONE\n  OBJECTIVE: \"third\"\n";
+    assert_eq!(String::from_utf8_lossy(&got), want);
+    let ans = wire(Job::Update(clear).answer(&updated, &p, &Landing::all()));
+    assert_eq!(ans, wants(&got, b"t1"));
+    assert!(
+        String::from_utf8_lossy(&ans).contains("\"refs\":[]"),
+        "{}",
+        String::from_utf8_lossy(&ans)
+    );
+}
+
+// UD-11 [the-record-r18]
+#[test]
+fn update_reads_a_listed_payload_list_at_todays_point_of_the_checks() {
+    let listed = |slug: &[u8], count: &[u8], items: Vec<Vec<u8>>| Update {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: slug.to_vec(),
+        objective: Some(b"fourth".to_vec()),
+        description: None,
+        criteria: None,
+        details: None,
+        refs: Some(Refs::Listed(Listed {
+            count: count.to_vec(),
+            items,
+        })),
+    };
+    // the missing task refuses first, before the malformed list is read
+    let r = refused(Job::Update(listed(b"t9", b"x", Vec::new())).decide(&seeded()));
+    assert_eq!(r.function, Function::TaskUpdate);
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::TaskNotFound {
+            slug: b"t9".to_vec(),
+            unit: b"u".to_vec(),
+        }
+    );
+    // the field checks run before the list is read
+    let bad_objective = Update {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+        objective: Some(b"two\nlines".to_vec()),
+        description: None,
+        criteria: None,
+        details: None,
+        refs: Some(Refs::Listed(Listed {
+            count: b"x".to_vec(),
+            items: Vec::new(),
+        })),
+    };
+    let r = refused(Job::Update(bad_objective).decide(&seeded()));
+    assert_eq!(r.function, Function::TaskUpdate);
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::TakesOneLine {
+            field: ctx_core::contract::Field::Objective,
+        }
+    );
+    // the list is read after the field checks, at today's point, under the function's name
+    let r = refused(Job::Update(listed(b"t1", b"x", Vec::new())).decide(&seeded()));
+    assert_eq!(r.function, Function::TaskUpdate);
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::MalformedListCount {
+            key: b"refs".to_vec(),
+        }
+    );
+    let r = refused(
+        Job::Update(listed(b"t1", b"2", vec![b"file#./README.md".to_vec()])).decide(&seeded()),
+    );
+    assert_eq!(r.function, Function::TaskUpdate);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ListLacksElement {
+            key: b"refs".to_vec(),
+            element: 2,
+        }
+    );
+    // a well-formed list sets the refs
+    let p = planned(
+        Job::Update(listed(b"t1", b"1", vec![b"file#./README.md".to_vec()])).decide(&seeded()),
+    );
+    assert!(
+        String::from_utf8_lossy(&put(&p, Part::backlog())).contains("  REFS: [file#./README.md]\n")
+    );
 }
 
 #[test]
@@ -417,6 +677,8 @@ fn update_refuses_a_task_it_does_not_hold() {
 
 // ---------------------------------------------------------------- start and reopen
 
+// TC07 [the-record-r1, the-record-r11]
+// TC56 [the-record-r11]
 #[test]
 fn start_moves_todo_and_answers_the_item() {
     let job = Move {
@@ -425,6 +687,16 @@ fn start_moves_todo_and_answers_the_item() {
         slug: b"t1".to_vec(),
     };
     let p = planned(Job::Start(job.clone()).decide(&seeded()));
+    assert_eq!(p.writes.len(), 1);
+    assert!(p
+        .put(&ctx_core::contract::Key::unit_part(
+            &unit(),
+            &Part::backlog()
+        ))
+        .is_some());
+    assert!(p
+        .put(&ctx_core::contract::Key::unit_part(&unit(), &Part::state()))
+        .is_none());
     let got = put(&p, Part::backlog());
     assert!(String::from_utf8_lossy(&got).contains("@task t1\n  STATUS: IN_PROGRESS"));
     let ans = wire(Job::Start(job).answer(&seeded(), &p, &Landing::all()));
@@ -435,6 +707,8 @@ fn start_moves_todo_and_answers_the_item() {
     );
 }
 
+// TC07 [the-record-r1, the-record-r11]
+// TC53 [the-record-r11]
 #[test]
 fn start_refuses_any_other_status() {
     let job = Move {
@@ -455,6 +729,9 @@ fn start_refuses_any_other_status() {
     );
 }
 
+// TC09 [the-record-r11]
+// TC53 [the-record-r11]
+// TC56 [the-record-r11]
 #[test]
 fn reopen_moves_in_progress_or_done_and_refuses_todo() {
     let done = Move {
@@ -488,6 +765,8 @@ fn reopen_moves_in_progress_or_done_and_refuses_todo() {
 
 // ---------------------------------------------------------------- complete
 
+// TC08 [the-record-r8]
+// TC55 [the-record-r8]
 #[test]
 fn complete_lands_the_task_and_its_receipt_in_one_batch() {
     let job = Complete {
@@ -525,6 +804,9 @@ fn complete_lands_the_task_and_its_receipt_in_one_batch() {
     assert_eq!(ans, want);
 }
 
+// TC08 [the-record-r8]
+// TC53 [the-record-r11]
+// TC55 [the-record-r8]
 #[test]
 fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
     let journal = JOURNAL.to_owned()
@@ -587,6 +869,9 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
 
 // ---------------------------------------------------------------- drop
 
+// TC09 [the-record-r11]
+// TC56 [the-record-r11]
+// X-l [the-record-r11]
 #[test]
 fn drop_removes_the_task_and_lands_its_receipt() {
     let job = Drop {
@@ -610,6 +895,8 @@ fn drop_removes_the_task_and_lands_its_receipt() {
     );
 }
 
+// TC53 [the-record-r11]
+// TC56 [the-record-r11]
 #[test]
 fn drop_refuses_an_in_progress_task_with_todays_line() {
     let job = Drop {
@@ -629,8 +916,256 @@ fn drop_refuses_an_in_progress_task_with_todays_line() {
     );
 }
 
+// TC09 [the-record-r11]
+// TC56 [the-record-r11]
+#[test]
+fn drop_then_add_answers_a_fresh_ordinal_and_reopen_before_drop_succeeds() {
+    let drop = Drop {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+        reason: None,
+        date: Some(b"1999-12-31".to_vec()),
+    };
+    let p = planned(Job::Drop(drop).decide(&seeded()));
+    let dropped = put(&p, Part::backlog());
+    let after_drop = data("ACTIVE", &String::from_utf8_lossy(&dropped), JOURNAL);
+    let add = Add {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+        objective: Some(b"again".to_vec()),
+        description: None,
+        criteria: None,
+        details: None,
+        refs: None,
+    };
+    let p = planned(Job::Add(add.clone()).decide(&after_drop));
+    let got = put(&p, Part::backlog());
+    let s = String::from_utf8_lossy(&got);
+    assert!(
+        s.contains("@task t1\n  STATUS: TODO\n  OBJECTIVE: \"again\"\n"),
+        "{s}"
+    );
+    let ans = wire(Job::Add(add).answer(&after_drop, &p, &Landing::all()));
+    assert!(
+        String::from_utf8_lossy(&ans).contains("\"ordinal\":3"),
+        "{}",
+        String::from_utf8_lossy(&ans)
+    );
+
+    // start from TODO then drop refuses IN_PROGRESS and leaves the status unchanged
+    let start = Move {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+    };
+    let p = planned(Job::Start(start).decide(&seeded()));
+    let started = put(&p, Part::backlog());
+    let in_progress = data("ACTIVE", &String::from_utf8_lossy(&started), JOURNAL);
+    let drop = Drop {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+        reason: None,
+        date: Some(b"1999-12-31".to_vec()),
+    };
+    let r = refused(Job::Drop(drop).decide(&in_progress));
+    assert_eq!(r.code, ERR_INVALID_TRANSITION);
+    assert_eq!(
+        r.kind,
+        RefusalKind::DropInProgress {
+            slug: b"t1".to_vec(),
+        }
+    );
+    let show = Show {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+    };
+    let p = planned(Job::Show(show.clone()).decide(&in_progress));
+    let ans = wire(Job::Show(show).answer(&in_progress, &p, &Landing::all()));
+    assert!(
+        String::from_utf8_lossy(&ans).contains("\"status\":\"IN_PROGRESS\""),
+        "{}",
+        String::from_utf8_lossy(&ans)
+    );
+
+    // reopen from IN_PROGRESS to TODO then drop succeeds
+    let reopen = Move {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+    };
+    let p = planned(Job::Reopen(reopen).decide(&in_progress));
+    let reopened = put(&p, Part::backlog());
+    let todo = data("ACTIVE", &String::from_utf8_lossy(&reopened), JOURNAL);
+    let drop = Drop {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+        reason: None,
+        date: Some(b"1999-12-31".to_vec()),
+    };
+    let p = planned(Job::Drop(drop).decide(&todo));
+    let b = String::from_utf8_lossy(&put(&p, Part::backlog())).to_string();
+    assert!(!b.contains("@task t1"), "{b}");
+    assert!(String::from_utf8_lossy(&put(&p, Part::journal()))
+        .contains("backlog/t1: DROPPED (task dropped)"));
+}
+
+// X-l [the-record-r11]
+#[test]
+fn drop_writes_the_custom_reason_into_the_receipt() {
+    let job = Drop {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+        reason: Some(b"suite drop".to_vec()),
+        date: Some(b"1999-12-31".to_vec()),
+    };
+    let p = planned(Job::Drop(job.clone()).decide(&seeded()));
+    let journal = String::from_utf8_lossy(&put(&p, Part::journal())).to_string();
+    assert!(
+        journal.contains(
+            "@entry 1999-12-31-t1-dropped\n  ANCHOR: A2\n  WHAT: \"backlog/t1: DROPPED (suite drop)\"\n  THREAD: none\n"
+        ),
+        "{journal}"
+    );
+    let ans = wire(Job::Drop(job).answer(&seeded(), &p, &Landing::all()));
+    assert!(
+        String::from_utf8_lossy(&ans).contains("backlog/t1: DROPPED (suite drop)"),
+        "{}",
+        String::from_utf8_lossy(&ans)
+    );
+}
+
+// TC53 [the-record-r11]
+#[test]
+fn the_move_matrix_lands_every_allowed_move_and_refuses_every_other() {
+    let status_in = |backlog: &[u8], slug: &[u8]| -> String {
+        let b = Art::value(true, backlog, Some(BlockKind::Backlog));
+        let i = b.find_task(slug).expect("the task");
+        let t = ctx_core::contract::Task::of(&b, i).expect("the task value");
+        String::from_utf8_lossy(&t.status).to_string()
+    };
+    let moves: &[(&str, &str, bool, Option<&str>)] = &[
+        ("start", "TODO", true, Some("IN_PROGRESS")),
+        ("start", "IN_PROGRESS", false, None),
+        ("start", "DONE", false, None),
+        ("reopen", "TODO", false, None),
+        ("reopen", "IN_PROGRESS", true, Some("TODO")),
+        ("reopen", "DONE", true, Some("TODO")),
+        ("complete", "TODO", true, Some("DONE")),
+        ("complete", "IN_PROGRESS", true, Some("DONE")),
+        ("complete", "DONE", false, None),
+        ("drop", "TODO", true, None),
+        ("drop", "IN_PROGRESS", false, None),
+        ("drop", "DONE", true, None),
+    ];
+    for &(verb, current, allowed, target) in moves {
+        let slug: &[u8] = match current {
+            "TODO" => b"t1",
+            "IN_PROGRESS" => b"t2",
+            _ => b"t3",
+        };
+        let job = Move {
+            caller: Caller::default(),
+            unit: b"u".to_vec(),
+            slug: slug.to_vec(),
+        };
+        let d = match verb {
+            "start" => Job::Start(job).decide(&seeded()),
+            "reopen" => Job::Reopen(job).decide(&seeded()),
+            "complete" => Job::Complete(Complete {
+                caller: Caller::default(),
+                unit: b"u".to_vec(),
+                slug: slug.to_vec(),
+                evidence: Some(b"ran".to_vec()),
+                date: Some(b"1999-12-31".to_vec()),
+            })
+            .decide(&seeded()),
+            "drop" => Job::Drop(Drop {
+                caller: Caller::default(),
+                unit: b"u".to_vec(),
+                slug: slug.to_vec(),
+                reason: None,
+                date: Some(b"1999-12-31".to_vec()),
+            })
+            .decide(&seeded()),
+            _ => panic!("verb {verb}"),
+        };
+        if allowed {
+            let p = planned(d);
+            assert_eq!(
+                p.writes.len(),
+                1 + usize::from(matches!(verb, "complete" | "drop"))
+            );
+            assert_eq!(p.hooks.len(), 1);
+            let backlog = put(&p, Part::backlog());
+            if verb == "drop" {
+                let b = String::from_utf8_lossy(&backlog);
+                assert!(
+                    !b.contains(&format!("@task {}", String::from_utf8_lossy(slug))),
+                    "{verb} {current}: {b}"
+                );
+                assert!(
+                    String::from_utf8_lossy(&put(&p, Part::journal())).contains("DROPPED"),
+                    "{verb} {current}"
+                );
+            } else {
+                assert_eq!(
+                    status_in(&backlog, slug),
+                    target.expect("the target status"),
+                    "{verb} {current}"
+                );
+                if verb == "complete" {
+                    assert!(
+                        String::from_utf8_lossy(&put(&p, Part::journal())).contains(": DONE (ran)"),
+                        "{verb} {current}"
+                    );
+                }
+            }
+        } else {
+            let r = refused(d);
+            assert_eq!(
+                r.function,
+                match verb {
+                    "start" => Function::TaskStart,
+                    "reopen" => Function::TaskReopen,
+                    "complete" => Function::TaskComplete,
+                    _ => Function::TaskDrop,
+                }
+            );
+            assert_eq!(r.code, ERR_INVALID_TRANSITION, "{verb} {current}");
+            if verb == "drop" {
+                assert_eq!(
+                    r.kind,
+                    RefusalKind::DropInProgress {
+                        slug: slug.to_vec(),
+                    }
+                );
+            } else {
+                assert!(
+                    matches!(&r.kind, RefusalKind::Transition { .. }),
+                    "{verb} {current}: {:?}",
+                    r.kind
+                );
+            }
+            assert_eq!(
+                status_in(BACKLOG.as_bytes(), slug),
+                current,
+                "{verb} {current}"
+            );
+        }
+    }
+}
+
 // ---------------------------------------------------------------- list and show
 
+// TC09 [the-record-r11]
+// TC34 [the-record-r11]
+// X-a [the-record-r11]
 #[test]
 fn list_filters_and_answers_items() {
     let job = List {
@@ -661,6 +1196,41 @@ fn list_filters_and_answers_items() {
     );
 }
 
+// TC34 [the-record-r11]
+// X-a [the-record-r11]
+#[test]
+fn list_answers_each_status_and_all_exactly() {
+    let ask = |status: &[u8]| List {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        status: status.to_vec(),
+    };
+    for (status, want) in [
+        (
+            b"TODO".as_slice(),
+            "{\"unit\":\"u\",\"tasks\":[{\"slug\":\"t1\",\"status\":\"TODO\",\"objective\":\"first\"}]}",
+        ),
+        (
+            b"IN_PROGRESS".as_slice(),
+            "{\"unit\":\"u\",\"tasks\":[{\"slug\":\"t2\",\"status\":\"IN_PROGRESS\",\"objective\":\"second\"}]}",
+        ),
+        (
+            b"DONE".as_slice(),
+            "{\"unit\":\"u\",\"tasks\":[{\"slug\":\"t3\",\"status\":\"DONE\",\"objective\":\"third\"}]}",
+        ),
+        (
+            b"all".as_slice(),
+            "{\"unit\":\"u\",\"tasks\":[{\"slug\":\"t1\",\"status\":\"TODO\",\"objective\":\"first\"},{\"slug\":\"t2\",\"status\":\"IN_PROGRESS\",\"objective\":\"second\"},{\"slug\":\"t3\",\"status\":\"DONE\",\"objective\":\"third\"}]}",
+        ),
+    ] {
+        let job = ask(status);
+        let p = planned(Job::List(job.clone()).decide(&seeded()));
+        let ans = wire(Job::List(job).answer(&seeded(), &p, &Landing::all()));
+        assert_eq!(String::from_utf8_lossy(&ans), want, "{status:?}");
+    }
+}
+
+// TC23 [the-record-r9, the-engine-r21]
 #[test]
 fn show_answers_the_task_whole_and_refuses_a_bad_slug() {
     let job = Show {
@@ -681,6 +1251,26 @@ fn show_answers_the_task_whole_and_refuses_a_bad_slug() {
         r.kind,
         RefusalKind::MalformedSlug {
             slug: b"bad slug".to_vec(),
+        }
+    );
+}
+
+// TC23 [the-record-r9, the-engine-r21]
+#[test]
+fn show_refuses_a_missing_task_by_name_under_the_get_function() {
+    let job = Show {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t9".to_vec(),
+    };
+    let r = refused(Job::Show(job).decide(&seeded()));
+    assert_eq!(r.function, Function::TaskGet);
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::TaskNotFound {
+            slug: b"t9".to_vec(),
+            unit: b"u".to_vec(),
         }
     );
 }
@@ -786,6 +1376,7 @@ fn a_failed_group() -> ReadFailed {
     }
 }
 
+// storage-faults [the-record-r9, the-engine-r21]
 #[test]
 fn a_failed_group_asks_again_in_smaller_groups_state_then_each_part_alone() {
     let failed = a_failed_group();
@@ -817,6 +1408,7 @@ fn a_failed_group_asks_again_in_smaller_groups_state_then_each_part_alone() {
     );
 }
 
+// storage-faults [the-record-r9, the-engine-r21]
 #[test]
 fn a_failed_read_is_a_refusal_carrying_the_storage_exit_code_and_line() {
     // the state gone beside a failed group: the unit is not found, and the failure is never read
@@ -862,6 +1454,96 @@ fn a_failed_read_is_a_refusal_carrying_the_storage_exit_code_and_line() {
     ]);
     let r = refused(show().decide(&part_failed));
     assert_eq!(r.function, Function::TaskGet);
+    assert_eq!(r.code, ERR_STORAGE_READ);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: failed.code,
+            line: failed.line.clone(),
+        }
+    );
+}
+
+// storage-faults [the-record-r9, the-engine-r21]
+#[test]
+fn add_reads_a_failed_group_and_part_as_the_storage_refusal_under_the_add_function() {
+    let job = Add {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t4".to_vec(),
+        objective: Some(b"fourth".to_vec()),
+        description: None,
+        criteria: None,
+        details: None,
+        refs: None,
+    };
+    let failed = a_failed_group();
+    // the whole group failed: the state alone is the next ask
+    let whole = Data::with(vec![Ask::Group {
+        keys: keys(&[Part::backlog()]),
+        answer: GroupAnswer::Failed(failed.clone()),
+    }]);
+    assert_eq!(
+        lack(Job::Add(job.clone()).decide(&whole)),
+        Lacked::Group { keys: keys(&[]) }
+    );
+    // the state alone answered present: the part alone is the next ask
+    let state_only = Data::with(vec![
+        Ask::Group {
+            keys: keys(&[Part::backlog()]),
+            answer: GroupAnswer::Failed(failed.clone()),
+        },
+        Ask::Group {
+            keys: keys(&[]),
+            answer: GroupAnswer::Keys(vec![Some(state_bytes("ACTIVE"))]),
+        },
+    ]);
+    assert_eq!(
+        lack(Job::Add(job.clone()).decide(&state_only)),
+        Lacked::Group {
+            keys: part_key(Part::backlog())
+        }
+    );
+    // the state's own read failed: the refusal carries its exit code and line under the add job
+    let state_failed = Data::with(vec![
+        Ask::Group {
+            keys: keys(&[Part::backlog()]),
+            answer: GroupAnswer::Failed(failed.clone()),
+        },
+        Ask::Group {
+            keys: keys(&[]),
+            answer: GroupAnswer::Failed(failed.clone()),
+        },
+    ]);
+    let r = refused(Job::Add(job.clone()).decide(&state_failed));
+    assert_eq!(r.function, Function::TaskAdd);
+    assert_eq!(r.code, ERR_STORAGE_READ);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: failed.code,
+            line: failed.line.clone(),
+        }
+    );
+    // the state present and the part's own read failed: the refusal is the read's, with values
+    let part_failed = Data::with(vec![
+        Ask::Group {
+            keys: keys(&[Part::backlog()]),
+            answer: GroupAnswer::Failed(failed.clone()),
+        },
+        Ask::Group {
+            keys: keys(&[]),
+            answer: GroupAnswer::Keys(vec![Some(state_bytes("ACTIVE"))]),
+        },
+        Ask::Group {
+            keys: part_key(Part::backlog()),
+            answer: GroupAnswer::Failed(failed.clone()),
+        },
+    ]);
+    let r = refused(Job::Add(job).decide(&part_failed));
+    assert_eq!(r.function, Function::TaskAdd);
     assert_eq!(r.code, ERR_STORAGE_READ);
     assert_eq!(
         r.kind,
