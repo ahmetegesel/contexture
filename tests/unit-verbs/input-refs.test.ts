@@ -86,6 +86,9 @@ describe.concurrent('the full address refs on every write path through the verbs
     const bare = await run(sb, argv('bareword'));
     expect([bare.code, bare.stdout]).toEqual([1, '']);
     expect(bare.stderr).toContain(`malformed ref 'bareword': `);
+    const nl = await run(sb, argv(`unit#${U}/entry/x\ny`));
+    expect([nl.code, nl.stdout]).toEqual([1, '']);
+    expect(nl.stderr.toLowerCase()).toContain('newline');
     expect(await unitChecksum(sb, U, ['e3-lane'])).toBe(untouched);
   });
 
