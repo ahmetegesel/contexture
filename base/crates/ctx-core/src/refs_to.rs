@@ -150,7 +150,7 @@ struct Gathered<'a> {
 /// A set of keys read in order, each a lone group at its occurrence, as today's single gets
 /// read them: each answered key's bytes or its absence; the rest from the first key not asked
 /// named at once as one lack; or the first failed read refused, never read as absent.
-pub(crate) fn read_set<'a>(
+fn read_set<'a>(
     data: &'a Data,
     keys: &[(Key, usize)],
     function: Function,

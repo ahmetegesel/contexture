@@ -5,17 +5,17 @@
 //! the clock, the environment, or a stream, and nothing starts a program.
 
 use crate::contract::{
-    ident_valid, Answer, Bytes, Code, Data, Decision, Function, Key, Lacked, Landing, ListAnswer,
-    Part, Plan, ReadCall, Refusal, RefusalKind, SelectorWord, Unit, Write, ERR_ENTITY_EXISTS,
-    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT,
-    ERR_UNIT_CLOSED,
+    ident_valid, Answer, Bytes, Code, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing,
+    ListAnswer, Part, Plan, ReadCall, Refusal, RefusalKind, SelectorWord, Unit, Write,
+    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
+    ERR_STORAGE_CORRUPT, ERR_UNIT_CLOSED,
 };
 use crate::entry_text::{transfer_reason, transfer_what};
 use crate::job::{SelectorList, Transfer};
 use crate::model::{
     c_join, is_date, item_lines, item_text, Art, BlockKind, Closer, Item, Kind, State,
 };
-use crate::refs_to::{listing, one, read_set, refs_rows, Row};
+use crate::refs_to::{listing, one, refs_rows, Row};
 use crate::tasks::{append_item, drop_item, gen_slug, need, unit_of};
 use crate::text::{jstr, q_join};
 
@@ -72,6 +72,35 @@ fn storage_key(unit: &Unit, part: &[u8]) -> Bytes {
 /// One unit's artifact: its part name, its block kind, and its stored bytes, kept unparsed while
 /// deciding so a decision run from the top after each lack parses nothing of the referrers.
 type RawPart<'a> = (Bytes, Option<BlockKind>, &'a [u8]);
+
+/// A set of keys read in order, each a lone single-key group at its occurrence, as today's single
+/// gets read them: each answered key's bytes or its absence; the rest from the first key not asked
+/// named at once as one lack; or the first failed read refused, never read as absent.
+fn read_set<'a>(
+    data: &'a Data,
+    keys: &[(Key, usize)],
+    function: Function,
+) -> Result<Vec<Option<&'a [u8]>>, Decision> {
+    let mut values = Vec::with_capacity(keys.len());
+    for (i, (key, occurrence)) in keys.iter().enumerate() {
+        match data.group_at(std::slice::from_ref(key), *occurrence) {
+            None => {
+                return Err(Decision::Lacked(Lacked::Groups {
+                    groups: keys[i..].iter().map(|(k, _)| vec![k.clone()]).collect(),
+                }))
+            }
+            Some(GroupAnswer::Failed(f)) => {
+                return Err(Decision::refused(Refusal::unreadable(
+                    function,
+                    ReadCall::Get,
+                    f.clone(),
+                )))
+            }
+            Some(GroupAnswer::Keys(vals)) => values.push(vals.first().and_then(|v| v.as_deref())),
+        }
+    }
+    Ok(values)
+}
 
 /// One unit's artifacts read as today's fetch_unit(all) did: the prefix listing, then one get per
 /// key in the listing's order as one set, the state at the occurrence its earlier reads left it
@@ -157,15 +186,15 @@ fn part_art(parts: &[RawPart<'_>], part: &[u8]) -> Art {
 
 /// The source or target unit's artifacts the decision's checks read: the state and the three
 /// block artifacts. Lane artifacts stay raw until simulate runs, since no check reads them.
-struct Docs {
+struct Needed {
     state: Art,
     backlog: Art,
     knowledge: Art,
     journal: Art,
 }
 
-fn docs(parts: &[RawPart<'_>]) -> Docs {
-    Docs {
+fn needed(parts: &[RawPart<'_>]) -> Needed {
+    Needed {
         state: part_art(parts, b"state"),
         backlog: part_art(parts, b"backlog"),
         knowledge: part_art(parts, b"knowledge"),
@@ -173,17 +202,17 @@ fn docs(parts: &[RawPart<'_>]) -> Docs {
     }
 }
 
-/// All of one unit's artifacts parsed once: the decision's docs reused and each lane artifact
+/// All of one unit's artifacts parsed once: the decision's needed artifacts reused and each lane artifact
 /// parsed here, when simulate runs.
-fn build_arts(parts: &[RawPart<'_>], docs: &Docs) -> Vec<(Bytes, Art)> {
+fn build_arts(parts: &[RawPart<'_>], needed: &Needed) -> Vec<(Bytes, Art)> {
     parts
         .iter()
         .map(|(part, block, v)| {
             let art = match part.as_slice() {
-                b"state" => docs.state.clone(),
-                b"backlog" => docs.backlog.clone(),
-                b"knowledge" => docs.knowledge.clone(),
-                b"journal" => docs.journal.clone(),
+                b"state" => needed.state.clone(),
+                b"backlog" => needed.backlog.clone(),
+                b"knowledge" => needed.knowledge.clone(),
+                b"journal" => needed.journal.clone(),
                 _ => Art::value(true, v, *block),
             };
             (part.clone(), art)
@@ -275,15 +304,15 @@ fn want_anchor(state: &Art, unit: &Unit, function: Function) -> Result<(), Decis
     Ok(())
 }
 
-/// The fetched round: both units' parts raw with the checks' docs, the selected items, and the
+/// The fetched round: both units' parts raw with the checks' needed, the selected items, and the
 /// outside referrers, each active unit's artifacts kept as bytes until the answer parses them.
 struct World<'a> {
     src: Unit,
     tgt: Unit,
     src_parts: Vec<RawPart<'a>>,
     tgt_parts: Vec<RawPart<'a>>,
-    src_docs: Docs,
-    tgt_docs: Docs,
+    src_needed: Needed,
+    tgt_needed: Needed,
     tasks: Vec<usize>,
     findings: Vec<usize>,
     entries: Vec<usize>,
@@ -339,10 +368,10 @@ fn gather<'a>(job: &Transfer, data: &'a Data) -> Result<World<'a>, Decision> {
     }
     let src_parts = unit_parts(data, &src, 1, function)?;
     let tgt_parts = unit_parts(data, &tgt, 1, function)?;
-    let src_docs = docs(&src_parts);
-    let tgt_docs = docs(&tgt_parts);
-    for (unit, docs) in [(&src, &src_docs), (&tgt, &tgt_docs)] {
-        if State::from_art(&docs.state).status == b"CLOSED" {
+    let src_needed = needed(&src_parts);
+    let tgt_needed = needed(&tgt_parts);
+    for (unit, needed) in [(&src, &src_needed), (&tgt, &tgt_needed)] {
+        if State::from_art(&needed.state).status == b"CLOSED" {
             return Err(refuse(
                 function,
                 ERR_UNIT_CLOSED,
@@ -352,8 +381,8 @@ fn gather<'a>(job: &Transfer, data: &'a Data) -> Result<World<'a>, Decision> {
             ));
         }
     }
-    want_anchor(&src_docs.state, &src, function)?;
-    want_anchor(&tgt_docs.state, &tgt, function)?;
+    want_anchor(&src_needed.state, &src, function)?;
+    want_anchor(&tgt_needed.state, &tgt, function)?;
     let tasks = selector_list(
         function,
         b"tasks",
@@ -405,12 +434,12 @@ fn gather<'a>(job: &Transfer, data: &'a Data) -> Result<World<'a>, Decision> {
             RefusalKind::EpochMalformed,
         ));
     }
-    let src_backlog = &src_docs.backlog;
-    let src_knowledge = &src_docs.knowledge;
-    let src_journal = &src_docs.journal;
-    let tgt_backlog = &tgt_docs.backlog;
-    let tgt_knowledge = &tgt_docs.knowledge;
-    let tgt_journal = &tgt_docs.journal;
+    let src_backlog = &src_needed.backlog;
+    let src_knowledge = &src_needed.knowledge;
+    let src_journal = &src_needed.journal;
+    let tgt_backlog = &tgt_needed.backlog;
+    let tgt_knowledge = &tgt_needed.knowledge;
+    let tgt_journal = &tgt_needed.journal;
     let mut ti = Vec::new();
     for t in &tasks {
         let i = match src_backlog.find_task(t) {
@@ -620,8 +649,8 @@ fn gather<'a>(job: &Transfer, data: &'a Data) -> Result<World<'a>, Decision> {
         tgt,
         src_parts,
         tgt_parts,
-        src_docs,
-        tgt_docs,
+        src_needed,
+        tgt_needed,
         tasks: ti,
         findings: fi,
         entries: sel_entries,
@@ -640,8 +669,8 @@ fn simulate(w: World<'_>, job: &Transfer) -> Moved {
         tgt,
         src_parts,
         tgt_parts,
-        src_docs,
-        tgt_docs,
+        src_needed,
+        tgt_needed,
         tasks,
         findings,
         entries,
@@ -650,8 +679,8 @@ fn simulate(w: World<'_>, job: &Transfer) -> Moved {
         entry_slugs,
         outside: _,
     } = w;
-    let mut src_arts = build_arts(&src_parts, &src_docs);
-    let mut tgt_arts = build_arts(&tgt_parts, &tgt_docs);
+    let mut src_arts = build_arts(&src_parts, &src_needed);
+    let mut tgt_arts = build_arts(&tgt_parts, &tgt_needed);
     let mut changed: Vec<(Unit, Bytes)> = Vec::new();
     let tanchor = State::from_art(&art_clone(&tgt_arts, b"state")).anchor;
     let src_state = art_clone(&src_arts, b"state");
