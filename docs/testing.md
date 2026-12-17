@@ -21,7 +21,7 @@ The rules are proposed. Each names its enforcement and the moment it binds. The 
 | --- | --- | --- | --- |
 | `testing-r1` | Behavior contract: prove the behavior from outside, the answer, the refusal, or the bytes on disk, never the exit code alone. | review checklist; the change's project | task activation |
 | `testing-r2` | Refusal and null check: a refusal pins its code and one line; "writes nothing" uses an instrument; every new instrument carries a null check that reads red. | review checklist; the change's project | task activation |
-| `testing-r3` | One layer: the outside suite is primary; a Rust test proves an invariant the outside cannot see; a test of the shell's insides retires with the piece. | review checklist; release report | task activation |
+| `testing-r3` | Logic proven once where it lives, and the outside cases prove the doors: a test reaches the logic directly, once, and never again through each verb, each write path, or each driver; an outside case proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them. | review checklist; release report | task activation |
 | `testing-r4` | What never: never test a restated constant, a mirrored branch, a third-party tool's behavior, a timing number as a verdict, a text marker whose only claim is existence, or the live drawer. | review checklist | task activation |
 | `testing-r5` | Red before, green after: a fix lands with the case that would have caught it, both readings named in the report. | review report | review |
 | `testing-r6` | Case budget: a case over 10 s names its reason; no unnamed case over 30 s; the 240 s test timeout is a hang guard, never a target. | timing reporter; review | activation and release |
@@ -41,7 +41,7 @@ A test earns its place when it proves one of these:
 
 - A user-visible behavior: the answer, the refusal with its stable code, the exit status beside its data, or the bytes a write lands. The assertion is the whole answer or the exact line, not an exit code alone.
 - A promise a refusal makes: nothing written, no scratch left, the target untouched. "Writes nothing" is proved through an instrument such as `treeState`, `unitChecksum`, or a byte compare, never by the visible answer alone.
-- An internal invariant the outside cannot see: a Rust unit test beside the code, for a rule a child process cannot observe. The outside case remains the primary regression surface.
+- Logic proven once where it lives: a test that reaches it directly proves it once, never again through each verb, each write path, or each driver. An outside case drives the built ctx as a child and proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them.
 - A regression: the exact input that failed, red on the old tree and green on the fix. The report names the plant and both readings.
 - A portability claim: the Windows counterpart runs, or the skip names its reason and its owner.
 - A contract rule: the rule id rides the title of the case that asserts it, in the canonical form (`[the-engine-r7]`), so coverage is one grep away. Coverage is by rule id, never by line count.
@@ -49,7 +49,7 @@ A test earns its place when it proves one of these:
 
 ## What never deserves a test
 
-- The internals twice: a Rust unit test and an outside case for the same invariant. One layer owns it; the duplicate is trimmed only with evidence.
+- The logic twice: a piece of logic proven by a test that reaches it directly and again through each verb, each write path, or each driver. Prove it once where it lives; an outside case proves the door, and where two drivers are needed, prove the switch between them.
 - The shell's insides: a test that reads the shell text, its seams, or an awk subset retires or is rewritten with the piece it reads. The frozen shell comparison is one-time scratch evidence, never a retained case.
 - A restated constant or a mirrored branch: a case that compares a grammar with itself, or reimplements the parser in the test, proves the copy. The test ties an input to an observable answer.
 - A third-party program: git, tar, curl, sqlite3, or an external tool's behavior. The host need is probed and skipped by name; the product's contract is what the test proves.
@@ -185,7 +185,7 @@ A reviewer of a test change answers these questions, in this order. Each cites t
 
 1. What behavior does this prove, and would it fail if the behavior were absent? (`testing-r1`)
 2. Is the assertion the data, not the exit code alone? Does a refusal pin its code and one line, and does "writes nothing" use an instrument? (`testing-r1`, `testing-r2`)
-3. Is this the one layer that owns it? Is a Rust test proving an invariant the outside cannot see, or duplicating one it can? Does a shell-inside test retire with its piece? (`testing-r3`)
+3. Is the logic proven once, where it lives, and does each outside case prove a door, with the switch between two drivers proved as the switch? Does a shell-inside test retire with its piece? (`testing-r3`)
 4. Is the assertion the behavior, not a restated constant, a mirrored branch, a timing number, a text marker, or the live drawer? (`testing-r4`)
 5. Does every new instrument carry a null check that reads red? (`testing-r2`)
 6. Is the case under its budget, and if over, does it name its reason and its owner? (`testing-r6`)
