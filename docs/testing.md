@@ -64,8 +64,10 @@ The suite's outside cases are sorted by subject in one tracked TSV per verb fami
 `tests/ledger/<family>.tsv`, with the schema and family order recorded in
 `tests/ledger/README.md` and the mechanics in `tests/README.md`. Each row names the family, the
 file, the case's full title as the vitest JSON report names it, the kind, the door, the
-disposition, and for a case that goes the staying test of each layer it crosses and that layer's
-plant. The six kinds are `logic`, `door`, `command-line-own`, `process`, `setup`, and `shared`;
+disposition, the owner family (`-` on a non-shared row, or on a `shared` row the family slug that
+owns its logic), and for a case that goes the staying test of each layer it crosses and that
+layer's plant. The six kinds are `logic`, `door`, `command-line-own`, `process`, `setup`, and
+`shared`;
 `shared` means logic shared by every family and `setup` a verb used only to prepare another
 subject. A mixed case is split per assertion. Only `logic` and `door` rows retire; a case of the
 command line's own, a process, setup, or shared stays untouched.

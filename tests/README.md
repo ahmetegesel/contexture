@@ -125,9 +125,11 @@ per family, `tests/ledger/<family>.tsv` (its schema and family order are recorde
 doors keep the cases only they can show, and the gain is measured from raw rows before and after.
 
 - Columns and format: `family`, `file`, `full_title` (the vitest JSON reporter's `fullName`),
-  `kind`, `door`, `disposition`, `staying_tests`, `plants`, with backslash, tab, newline, and
-  carriage return escaped as `\\`, `\t`, `\n`, `\r`. Rows sort by `file`, then `full_title`, ties
-  broken by `kind`, `door`, `disposition`.
+  `kind`, `door`, `disposition`, `owner_family`, `staying_tests`, `plants`, with backslash, tab,
+  newline, and carriage return escaped as `\\`, `\t`, `\n`, `\r`. `owner_family` is `-` on a
+  non-shared row, and on a `shared` row the family slug that owns its logic, one of the eight
+  family slugs. Rows sort by `file`, then `full_title`, ties broken by `kind`, `door`,
+  `disposition`.
 - Kinds: `logic` (a rule the core decides), `door` (what only a door can show: its parser or
   wiring reaches the logic and what it prints, lands, and exits with), `command-line-own` (the
   command line's argument, byte, refusal-label, confirmation, and help logic, which stays),
