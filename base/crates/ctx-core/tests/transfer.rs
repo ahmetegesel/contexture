@@ -630,6 +630,7 @@ fn drive(job: &Transfer, listing: &[String], values: &[(String, Vec<u8>)]) -> (D
             }
             Decision::Lacked(Lacked::Groups { groups }) => {
                 for keys in groups {
+                    assert_eq!(keys.len(), 1, "every group is one key");
                     calls += 1;
                     let k = &keys[0];
                     let v = values
@@ -729,6 +730,48 @@ fn the_decision_runs_once_for_each_set_and_never_once_for_each_key() {
         "{\"unit\":\"o2\",\"kind\":\"entry\",\"id\":\"o2e\",\"ref\":\"unit#xa/task/t1\"}"
     ));
     assert!(!wire.contains("o4"));
+}
+
+#[test]
+fn a_failed_read_in_a_set_is_the_refusal_and_no_later_key_is_read() {
+    let f = Fixture::new();
+    let line = b"store.get: error: cannot read key 'xa/backlog' (ERR_STORAGE_READ)\n".to_vec();
+    let src_state = state("A1", "ACTIVE").into_bytes();
+    let asks = vec![
+        group(&[b"xa/state"], vec![Some(src_state.clone())]),
+        group(
+            &[b"xb/state"],
+            vec![Some(state("A2", "ACTIVE").into_bytes())],
+        ),
+        prefix(
+            b"xa/",
+            &[
+                b"xa/state".to_vec(),
+                b"xa/backlog".to_vec(),
+                b"xa/journal".to_vec(),
+                b"xa/knowledge".to_vec(),
+                b"xa/lanes/l1/recipe".to_vec(),
+            ],
+        ),
+        group(&[b"xa/state"], vec![Some(src_state)]),
+        Ask::Group {
+            keys: vec![Key::new(b"xa/backlog".to_vec())],
+            answer: GroupAnswer::Failed(ctx_core::contract::ReadFailed {
+                code: 2,
+                line: line.clone(),
+            }),
+        },
+    ];
+    let r = refused(Job::Transfer(f.job()).decide(&Data::with(asks)));
+    assert_eq!(r.code.as_bytes(), b"ERR_STORAGE_READ");
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ctx_core::contract::ReadCall::Get,
+            code: 2,
+            line,
+        }
+    );
 }
 
 #[test]
