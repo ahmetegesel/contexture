@@ -244,9 +244,12 @@ what replacing it takes (from `base/crates/ctx-loop/tests/`):
 
 The rows citing these seven files carry the unix stand-in precondition in their `plants` column:
 the `sh` stand-in is replaced with a cross-platform helper before the case leans on the test. At
-the cut eight rows cite them: the task-verbs row X-l (`land.rs`) and seven transfer-and-sweeps
+the cut eight rows cited them: the task-verbs row X-l (`land.rs`) and seven transfer-and-sweeps
 rows (`land.rs` in the one-batch transfer row and `upkeep.rs` in the leftovers and document-set
-rows); no other ledger row cites one of the seven.
+rows); no other ledger row cited one of the seven. The task-verbs row X-l now cites the portable
+`land_encode.rs::puts_keep_the_plans_order_in_one_batch`, whose pure encode test moved out of
+`land.rs` without `#![cfg(unix)]`, no shell stand-in, and no product change; the seven
+transfer-and-sweeps rows remain on the unix loop files above.
 
 The stand-in form is the family lane's choice recorded with its reason, under one condition:
 what a release build makes does not change (the product's sha256 stays equal and no new program
