@@ -274,7 +274,8 @@ fn the_listing_decision_runs_once_for_each_set_and_never_once_for_each_key() {
     .iter()
     .map(|s| s.to_string())
     .collect();
-    let journal = b"@entry 2026-09-20-e\n  ANCHOR: A1\n  WHAT: \"an event\"\n  THREAD: none\n".to_vec();
+    let journal =
+        b"@entry 2026-09-20-e\n  ANCHOR: A1\n  WHAT: \"an event\"\n  THREAD: none\n".to_vec();
     let values: Vec<(String, Vec<u8>)> = vec![
         ("u-a/state".into(), state("ACTIVE")),
         ("u-a/journal".into(), journal.clone()),
@@ -299,8 +300,9 @@ fn the_listing_decision_runs_once_for_each_set_and_never_once_for_each_key() {
 #[test]
 fn a_failed_group_inside_the_state_set_reads_as_an_unknown_count_and_no_later_key_is() {
     let j = job(true, false);
-    let line = b"store.get: error: cannot read key 'u-b/state' in namespace 'unit' (ERR_STORAGE_READ)\n"
-        .to_vec();
+    let line =
+        b"store.get: error: cannot read key 'u-b/state' in namespace 'unit' (ERR_STORAGE_READ)\n"
+            .to_vec();
     let mut d = Data::new();
     d.add(Ask::Descriptor {
         answer: ok("{\"driver\":\"posix\"}"),
@@ -330,8 +332,9 @@ fn a_failed_group_inside_the_state_set_reads_as_an_unknown_count_and_no_later_ke
 #[test]
 fn a_failed_group_inside_the_journal_set_reads_as_an_unknown_count_and_no_later_key_is() {
     let j = job(true, false);
-    let line = b"store.get: error: cannot read key 'u-c/journal' in namespace 'unit' (ERR_STORAGE_READ)\n"
-        .to_vec();
+    let line =
+        b"store.get: error: cannot read key 'u-c/journal' in namespace 'unit' (ERR_STORAGE_READ)\n"
+            .to_vec();
     let mut d = Data::new();
     d.add(Ask::Descriptor {
         answer: ok("{\"driver\":\"posix\"}"),

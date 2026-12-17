@@ -217,9 +217,8 @@ fn gather(job: &Units, data: &Data, function: Function) -> Result<Gathered, Deci
             let journals_raw = read_set(data, &journal_keys, function)?;
             let mut journals = Vec::new();
             for (u, journal) in candidates.iter().zip(journals_raw) {
-                let art = journal.map_or_else(absent, |v| {
-                    Art::value(true, v, Some(BlockKind::Journal))
-                });
+                let art =
+                    journal.map_or_else(absent, |v| Art::value(true, v, Some(BlockKind::Journal)));
                 journals.push((u.clone(), art));
             }
             Ok(Gathered {

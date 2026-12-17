@@ -328,9 +328,7 @@ fn drive_grouped(
         rounds += 1;
         assert!(rounds < 1_000, "the decision never finished");
         match decide(&data) {
-            d @ Decision::Planned(_) | d @ Decision::Refused(_) => {
-                return (data, rounds, calls, d)
-            }
+            d @ Decision::Planned(_) | d @ Decision::Refused(_) => return (data, rounds, calls, d),
             Decision::Lacked(Lacked::Group { keys }) => {
                 let names: Vec<String> = keys
                     .iter()
@@ -365,7 +363,10 @@ fn drive_grouped(
 
 fn load_values(u: &str) -> Vec<(String, Vec<u8>)> {
     vec![
-        (format!("{u}/backlog"), b"@task one\n  STATUS: TODO\n  OBJECTIVE: \"one\"\n".to_vec()),
+        (
+            format!("{u}/backlog"),
+            b"@task one\n  STATUS: TODO\n  OBJECTIVE: \"one\"\n".to_vec(),
+        ),
         (
             format!("{u}/knowledge"),
             b"@finding A\n  SUMMARY ::\n    a\n".to_vec(),
@@ -389,8 +390,7 @@ fn the_load_job_keeps_main_s_read_order_and_rounds_with_refs_and_an_absent_ref()
         values.push((format!("{r}/state"), state()));
         values.extend(load_values(r));
     }
-    let (data, rounds, calls, decision) =
-        drive_grouped(|d| decide_load(j, d), &values, None);
+    let (data, rounds, calls, decision) = drive_grouped(|d| decide_load(j, d), &values, None);
     planned(decision);
     let u = unit();
     let want: Vec<Vec<Key>> = vec![
@@ -516,8 +516,7 @@ fn the_refs_form_keeps_main_s_read_order_and_rounds_for_several_units() {
         values.push((format!("{u}/state"), state()));
         values.extend(load_values(u));
     }
-    let (data, rounds, calls, decision) =
-        drive_grouped(|d| decide_load_refs(j, d), &values, None);
+    let (data, rounds, calls, decision) = drive_grouped(|d| decide_load_refs(j, d), &values, None);
     planned(decision);
     let want: Vec<Vec<Key>> = vec![
         vec![unit_key("a", "state")],
@@ -544,7 +543,9 @@ fn the_refs_form_keeps_main_s_read_order_and_rounds_for_several_units() {
     assert_eq!(answer.1.refs.len(), 2);
     assert!(answer.1.refs[0].present);
     assert!(answer.1.refs[1].present);
-    assert!(answer.0.starts_with(b"{\"refs\":[{\"unit\":\"a\",\"present\":true"));
+    assert!(answer
+        .0
+        .starts_with(b"{\"refs\":[{\"unit\":\"a\",\"present\":true"));
 }
 
 #[test]
@@ -561,8 +562,7 @@ fn a_missing_ref_unit_stops_at_its_state_and_reads_no_later_unit() {
         values.push((format!("{u}/state"), state()));
         values.extend(load_values(u));
     }
-    let (_, rounds, calls, decision) =
-        drive_grouped(|d| decide_load_refs(j, d), &values, None);
+    let (_, rounds, calls, decision) = drive_grouped(|d| decide_load_refs(j, d), &values, None);
     let r = refused(decision);
     assert_eq!(r.code.as_bytes(), ERR_ENTITY_NOT_FOUND.as_bytes());
     assert_eq!(
@@ -633,8 +633,7 @@ fn a_failed_state_group_in_the_refs_form_refuses_without_a_retry() {
         panic!("expected the load job")
     };
     let fail = vec!["a/state".to_string()];
-    let (_, rounds, calls, decision) =
-        drive_grouped(|d| decide_load_refs(j, d), &[], Some(&fail));
+    let (_, rounds, calls, decision) = drive_grouped(|d| decide_load_refs(j, d), &[], Some(&fail));
     let r = refused(decision);
     assert_eq!(r.code.as_bytes(), ERR_STORAGE_READ.as_bytes());
     assert!(matches!(
