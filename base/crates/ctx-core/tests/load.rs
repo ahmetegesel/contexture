@@ -300,6 +300,355 @@ fn a_missing_state_is_unit_not_found_and_a_failed_parts_group_is_its_own_refusal
     }
 }
 
+fn unit_key(u: &str, part: &str) -> Key {
+    Key::new(format!("{u}/{part}").into_bytes())
+}
+
+fn state_with_refs(refs: &[&str]) -> Vec<u8> {
+    format!(
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"a load\"\nrepos: [alpha]\nref_sessions: [{}]\n",
+        refs.join(", ")
+    )
+    .into_bytes()
+}
+
+/// A loop over a fixed namespace for the load jobs: answers every group lack the decision names,
+/// records each call's keys in order, and counts the deciding rounds. A named group fails once,
+/// as a failed storage call, so a fallback path's smaller asks are read next.
+fn drive_grouped(
+    decide: impl Fn(&Data) -> Decision,
+    values: &[(String, Vec<u8>)],
+    fail_group: Option<&[String]>,
+) -> (Data, usize, Vec<Vec<Key>>, Decision) {
+    let mut data = Data::new();
+    let mut calls: Vec<Vec<Key>> = Vec::new();
+    let mut rounds = 0usize;
+    let mut failed = false;
+    loop {
+        rounds += 1;
+        assert!(rounds < 1_000, "the decision never finished");
+        match decide(&data) {
+            d @ Decision::Planned(_) | d @ Decision::Refused(_) => {
+                return (data, rounds, calls, d)
+            }
+            Decision::Lacked(Lacked::Group { keys }) => {
+                let names: Vec<String> = keys
+                    .iter()
+                    .map(|k| String::from_utf8_lossy(k.as_bytes()).to_string())
+                    .collect();
+                let want_fail = !failed && fail_group.is_some_and(|f| f == names.as_slice());
+                let answer = if want_fail {
+                    failed = true;
+                    GroupAnswer::Failed(ReadFailed {
+                        code: 2,
+                        line: b"store.get: error: cannot read (ERR_STORAGE_READ)\n".to_vec(),
+                    })
+                } else {
+                    GroupAnswer::Keys(
+                        keys.iter()
+                            .map(|k| {
+                                values
+                                    .iter()
+                                    .find(|(n, _)| n.as_bytes() == k.as_bytes())
+                                    .map(|(_, v)| v.clone())
+                            })
+                            .collect(),
+                    )
+                };
+                calls.push(keys.clone());
+                data.add(Ask::Group { keys, answer });
+            }
+            other => panic!("an unexpected decision {other:?}"),
+        }
+    }
+}
+
+fn load_values(u: &str) -> Vec<(String, Vec<u8>)> {
+    vec![
+        (format!("{u}/backlog"), b"@task one\n  STATUS: TODO\n  OBJECTIVE: \"one\"\n".to_vec()),
+        (
+            format!("{u}/knowledge"),
+            b"@finding A\n  SUMMARY ::\n    a\n".to_vec(),
+        ),
+        (
+            format!("{u}/journal"),
+            b"@entry e\n  ANCHOR: A1\n  WHAT: \"backlog/one: DONE (e)\"\n  THREAD: none\n".to_vec(),
+        ),
+    ]
+}
+
+#[test]
+fn the_load_job_keeps_main_s_read_order_and_rounds_with_refs_and_an_absent_ref() {
+    let job = load_job();
+    let Job::Load(j) = &job else {
+        panic!("expected the load job")
+    };
+    let mut values = vec![("u/state".to_string(), state_with_refs(&["r1", "r2", "r3"]))];
+    values.extend(load_values("u"));
+    for r in ["r1", "r3"] {
+        values.push((format!("{r}/state"), state()));
+        values.extend(load_values(r));
+    }
+    let (data, rounds, calls, decision) =
+        drive_grouped(|d| decide_load(j, d), &values, None);
+    planned(decision);
+    let u = unit();
+    let want: Vec<Vec<Key>> = vec![
+        vec![Key::unit_part(&u, &Part::state())],
+        part_keys(),
+        vec![unit_key("r1", "state")],
+        vec![
+            unit_key("r1", "state"),
+            unit_key("r1", "backlog"),
+            unit_key("r1", "knowledge"),
+            unit_key("r1", "journal"),
+        ],
+        vec![unit_key("r2", "state")],
+        vec![unit_key("r3", "state")],
+        vec![
+            unit_key("r3", "state"),
+            unit_key("r3", "backlog"),
+            unit_key("r3", "knowledge"),
+            unit_key("r3", "journal"),
+        ],
+    ];
+    assert_eq!(calls, want);
+    assert_eq!(rounds, 8);
+    let answer = match job.answer(&data, &Plan::read(), &Landing::all()) {
+        Some(Answer::Loaded {
+            wire, selection, ..
+        }) => (wire, selection),
+        other => panic!("expected a loaded answer, got {other:?}"),
+    };
+    assert_eq!(answer.1.refs.len(), 3);
+    assert!(answer.1.refs[0].present);
+    assert!(!answer.1.refs[1].present);
+    assert!(answer.1.refs[2].present);
+    assert!(String::from_utf8_lossy(&answer.0).contains("\"unit\":\"r2\",\"present\":false"));
+}
+
+#[test]
+fn a_failed_four_key_ref_group_falls_back_to_the_state_and_three_parts_in_today_s_order() {
+    let job = load_job();
+    let Job::Load(j) = &job else {
+        panic!("expected the load job")
+    };
+    let mut values = vec![("u/state".to_string(), state_with_refs(&["r1"]))];
+    values.extend(load_values("u"));
+    values.push(("r1/state".to_string(), state()));
+    values.extend(load_values("r1"));
+    let fail = vec![
+        "r1/state".to_string(),
+        "r1/backlog".to_string(),
+        "r1/knowledge".to_string(),
+        "r1/journal".to_string(),
+    ];
+    let (data, rounds, calls, decision) =
+        drive_grouped(|d| decide_load(j, d), &values, Some(&fail));
+    planned(decision);
+    let u = unit();
+    let want: Vec<Vec<Key>> = vec![
+        vec![Key::unit_part(&u, &Part::state())],
+        part_keys(),
+        vec![unit_key("r1", "state")],
+        vec![
+            unit_key("r1", "state"),
+            unit_key("r1", "backlog"),
+            unit_key("r1", "knowledge"),
+            unit_key("r1", "journal"),
+        ],
+        vec![unit_key("r1", "state")],
+        vec![unit_key("r1", "backlog")],
+        vec![unit_key("r1", "knowledge")],
+        vec![unit_key("r1", "journal")],
+    ];
+    assert_eq!(calls, want);
+    assert_eq!(rounds, 9);
+    let answer = match job.answer(&data, &Plan::read(), &Landing::all()) {
+        Some(Answer::Loaded {
+            wire, selection, ..
+        }) => (wire, selection),
+        other => panic!("expected a loaded answer, got {other:?}"),
+    };
+    assert_eq!(answer.1.refs.len(), 1);
+    assert!(answer.1.refs[0].present);
+    assert!(String::from_utf8_lossy(&answer.0).contains("\"unit\":\"r1\",\"present\":true"));
+}
+
+#[test]
+fn a_missing_main_unit_refuses_after_its_state_call_and_a_malformed_one_reads_nothing() {
+    let job = load_job();
+    let Job::Load(j) = &job else {
+        panic!("expected the load job")
+    };
+    let (_, rounds, calls, decision) = drive_grouped(|d| decide_load(j, d), &[], None);
+    let r = refused(decision);
+    assert_eq!(r.code.as_bytes(), ERR_ENTITY_NOT_FOUND.as_bytes());
+    assert!(matches!(r.kind, RefusalKind::UnitNotFound { .. }));
+    assert_eq!(calls, vec![main_keys()]);
+    assert_eq!(rounds, 2);
+
+    let bad = Job::Load(Load {
+        caller: Caller::default(),
+        unit: b"bad unit".to_vec(),
+    });
+    let Job::Load(bj) = &bad else {
+        panic!("expected the load job")
+    };
+    let (_, rounds, calls, decision) = drive_grouped(|d| decide_load(bj, d), &[], None);
+    let r = refused(decision);
+    assert!(matches!(r.kind, RefusalKind::MalformedUnit { .. }));
+    assert!(calls.is_empty(), "a malformed unit reads nothing");
+    assert_eq!(rounds, 1);
+}
+
+#[test]
+fn the_refs_form_keeps_main_s_read_order_and_rounds_for_several_units() {
+    let job = Job::LoadRefs(LoadRefs {
+        caller: Caller::default(),
+        units: vec![b"a".to_vec(), b"b".to_vec()],
+    });
+    let Job::LoadRefs(j) = &job else {
+        panic!("expected the load job")
+    };
+    let mut values = Vec::new();
+    for u in ["a", "b"] {
+        values.push((format!("{u}/state"), state()));
+        values.extend(load_values(u));
+    }
+    let (data, rounds, calls, decision) =
+        drive_grouped(|d| decide_load_refs(j, d), &values, None);
+    planned(decision);
+    let want: Vec<Vec<Key>> = vec![
+        vec![unit_key("a", "state")],
+        vec![unit_key("b", "state")],
+        vec![
+            unit_key("a", "state"),
+            unit_key("a", "backlog"),
+            unit_key("a", "knowledge"),
+            unit_key("a", "journal"),
+        ],
+        vec![
+            unit_key("b", "state"),
+            unit_key("b", "backlog"),
+            unit_key("b", "knowledge"),
+            unit_key("b", "journal"),
+        ],
+    ];
+    assert_eq!(calls, want);
+    assert_eq!(rounds, 5);
+    let answer = match job.answer(&data, &Plan::read(), &Landing::all()) {
+        Some(Answer::RefLoaded { wire, selection }) => (wire, selection),
+        other => panic!("expected a ref answer, got {other:?}"),
+    };
+    assert_eq!(answer.1.refs.len(), 2);
+    assert!(answer.1.refs[0].present);
+    assert!(answer.1.refs[1].present);
+    assert!(answer.0.starts_with(b"{\"refs\":[{\"unit\":\"a\",\"present\":true"));
+}
+
+#[test]
+fn a_missing_ref_unit_stops_at_its_state_and_reads_no_later_unit() {
+    let job = Job::LoadRefs(LoadRefs {
+        caller: Caller::default(),
+        units: vec![b"a".to_vec(), b"b".to_vec(), b"c".to_vec()],
+    });
+    let Job::LoadRefs(j) = &job else {
+        panic!("expected the load job")
+    };
+    let mut values = Vec::new();
+    for u in ["a", "c"] {
+        values.push((format!("{u}/state"), state()));
+        values.extend(load_values(u));
+    }
+    let (_, rounds, calls, decision) =
+        drive_grouped(|d| decide_load_refs(j, d), &values, None);
+    let r = refused(decision);
+    assert_eq!(r.code.as_bytes(), ERR_ENTITY_NOT_FOUND.as_bytes());
+    assert_eq!(
+        r.kind,
+        RefusalKind::UnitNotFound {
+            unit: b"b".to_vec()
+        }
+    );
+    assert_eq!(
+        calls,
+        vec![vec![unit_key("a", "state")], vec![unit_key("b", "state")]]
+    );
+    assert_eq!(rounds, 3);
+}
+
+#[test]
+fn a_failed_four_key_ref_group_in_the_refs_form_falls_back_in_today_s_order() {
+    let job = Job::LoadRefs(LoadRefs {
+        caller: Caller::default(),
+        units: vec![b"a".to_vec()],
+    });
+    let Job::LoadRefs(j) = &job else {
+        panic!("expected the load job")
+    };
+    let mut values = vec![("a/state".to_string(), state())];
+    values.extend(load_values("a"));
+    let fail = vec![
+        "a/state".to_string(),
+        "a/backlog".to_string(),
+        "a/knowledge".to_string(),
+        "a/journal".to_string(),
+    ];
+    let (data, rounds, calls, decision) =
+        drive_grouped(|d| decide_load_refs(j, d), &values, Some(&fail));
+    planned(decision);
+    let want: Vec<Vec<Key>> = vec![
+        vec![unit_key("a", "state")],
+        vec![
+            unit_key("a", "state"),
+            unit_key("a", "backlog"),
+            unit_key("a", "knowledge"),
+            unit_key("a", "journal"),
+        ],
+        vec![unit_key("a", "state")],
+        vec![unit_key("a", "backlog")],
+        vec![unit_key("a", "knowledge")],
+        vec![unit_key("a", "journal")],
+    ];
+    assert_eq!(calls, want);
+    assert_eq!(rounds, 7);
+    let answer = match job.answer(&data, &Plan::read(), &Landing::all()) {
+        Some(Answer::RefLoaded { wire, selection }) => (wire, selection),
+        other => panic!("expected a ref answer, got {other:?}"),
+    };
+    assert_eq!(answer.1.refs.len(), 1);
+    assert!(answer.1.refs[0].present);
+    assert_eq!(answer.1.refs[0].entries.len(), 1);
+    assert!(String::from_utf8_lossy(&answer.0).contains("\"board\":"));
+}
+
+#[test]
+fn a_failed_state_group_in_the_refs_form_refuses_without_a_retry() {
+    let job = Job::LoadRefs(LoadRefs {
+        caller: Caller::default(),
+        units: vec![b"a".to_vec()],
+    });
+    let Job::LoadRefs(j) = &job else {
+        panic!("expected the load job")
+    };
+    let fail = vec!["a/state".to_string()];
+    let (_, rounds, calls, decision) =
+        drive_grouped(|d| decide_load_refs(j, d), &[], Some(&fail));
+    let r = refused(decision);
+    assert_eq!(r.code.as_bytes(), ERR_STORAGE_READ.as_bytes());
+    assert!(matches!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 2,
+            ..
+        }
+    ));
+    assert_eq!(calls, vec![vec![unit_key("a", "state")]]);
+    assert_eq!(rounds, 2);
+}
+
 // ---------------------------------------------------------------- the refs form
 
 fn ref_keys(r: &str) -> Vec<Key> {

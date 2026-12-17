@@ -435,6 +435,25 @@ fn ref_arts_after_group(
     }
 }
 
+/// A reference unit's raw values: its name and the four fetched values, unparsed until the answer
+/// builds the arts.
+struct RawRef {
+    unit: Bytes,
+    values: RefValues,
+}
+
+/// The main load's raw fetched bytes: the state, the three block parts, and each reference unit's
+/// raw values, in today's read order. Deciding keeps the block bytes raw; the answer parses each
+/// artifact once.
+struct RawMain {
+    unit: Unit,
+    state: Bytes,
+    backlog: Option<Bytes>,
+    knowledge: Option<Bytes>,
+    journal: Option<Bytes>,
+    refs: Vec<RawRef>,
+}
+
 /// A reference unit's artifacts from its four values.
 fn ref_arts(unit: &[u8], v: RefValues) -> RefArts {
     if v.state.is_none() {
@@ -449,9 +468,34 @@ fn ref_arts(unit: &[u8], v: RefValues) -> RefArts {
     }
 }
 
-/// The main load's fetched parts: the state, the three block parts, and each reference unit's
-/// parts, in today's read order.
-fn fetch_main(job: &Load, data: &Data) -> Result<(Unit, Arts, Vec<RefArts>), Decision> {
+/// The main load's raw parts, parsed once for the answer: every artifact's bytes become its art
+/// here, and the reference units' present states decide their presence.
+fn parsed_main(raw: RawMain) -> (Unit, Arts, Vec<RefArts>) {
+    let state = Art::value(true, &raw.state, None);
+    let arts = Arts {
+        state,
+        backlog: art_of(raw.backlog.as_deref(), Some(BlockKind::Backlog)),
+        knowledge: art_of(raw.knowledge.as_deref(), Some(BlockKind::Knowledge)),
+        journal: art_of(raw.journal.as_deref(), Some(BlockKind::Journal)),
+    };
+    let refs = raw
+        .refs
+        .into_iter()
+        .map(|r| ref_arts(&r.unit, r.values))
+        .collect();
+    (raw.unit, arts, refs)
+}
+
+/// The refs form's raw units parsed once for the answer.
+fn parsed_refs(raw: Vec<RawRef>) -> Vec<RefArts> {
+    raw.into_iter()
+        .map(|r| ref_arts(&r.unit, r.values))
+        .collect()
+}
+
+/// The main load's fetched parts, kept raw while deciding: the state, the three block parts, and
+/// each reference unit's parts, in today's read order.
+fn fetch_main(job: &Load, data: &Data) -> Result<RawMain, Decision> {
     let function = Function::SessionLoad;
     if job.unit.is_empty() {
         return Err(Decision::refused(Refusal::new(
@@ -464,22 +508,14 @@ fn fetch_main(job: &Load, data: &Data) -> Result<(Unit, Arts, Vec<RefArts>), Dec
     let Some(state_bytes) = main_state(data, &unit, function)? else {
         return Err(unit_not_found(function, unit.as_bytes()));
     };
-    let state = Art::value(true, &state_bytes, None);
     let parts = [Part::backlog(), Part::knowledge(), Part::journal()];
     let vals = parts_group(data, &unit, &parts, function)?;
-    let backlog = art_of(
-        vals.first().and_then(Option::as_deref),
-        Some(BlockKind::Backlog),
-    );
-    let knowledge = art_of(
-        vals.get(1).and_then(Option::as_deref),
-        Some(BlockKind::Knowledge),
-    );
-    let journal = art_of(
-        vals.get(2).and_then(Option::as_deref),
-        Some(BlockKind::Journal),
-    );
-    let refs_list = State::from_art(&state).ref_sessions.unwrap_or_default();
+    let backlog = vals.first().cloned().flatten();
+    let knowledge = vals.get(1).cloned().flatten();
+    let journal = vals.get(2).cloned().flatten();
+    let refs_list = State::from_art(&Art::value(true, &state_bytes, None))
+        .ref_sessions
+        .unwrap_or_default();
     let mut refs = Vec::new();
     for r in refs_list {
         if !ident_valid(&r) || r == unit.as_bytes() {
@@ -489,27 +525,36 @@ fn fetch_main(job: &Load, data: &Data) -> Result<(Unit, Arts, Vec<RefArts>), Dec
             continue;
         };
         let Some(_) = one_state(data, &ru, function)? else {
-            refs.push(RefArts::absent(&r));
+            refs.push(RawRef {
+                unit: r,
+                values: RefValues {
+                    state: None,
+                    backlog: None,
+                    knowledge: None,
+                    journal: None,
+                },
+            });
             continue;
         };
         let rv = ref_arts_after_group(data, &ru, function)?;
-        refs.push(ref_arts(&r, rv));
+        refs.push(RawRef {
+            unit: r,
+            values: rv,
+        });
     }
-    Ok((
+    Ok(RawMain {
         unit,
-        Arts {
-            state,
-            backlog,
-            knowledge,
-            journal,
-        },
+        state: state_bytes,
+        backlog,
+        knowledge,
+        journal,
         refs,
-    ))
+    })
 }
 
-/// The refs form's fetched parts: every unit's state first, then every unit's parts, as today's
-/// `session.refload` read them.
-fn fetch_refs(job: &LoadRefs, data: &Data) -> Result<Vec<RefArts>, Decision> {
+/// The refs form's fetched parts, kept raw while deciding: every unit's state first, then every
+/// unit's parts, as today's `session.refload` read them.
+fn fetch_refs(job: &LoadRefs, data: &Data) -> Result<Vec<RawRef>, Decision> {
     let function = Function::SessionRefLoad;
     if job.units.is_empty() {
         return Err(Decision::refused(Refusal::new(
@@ -532,7 +577,10 @@ fn fetch_refs(job: &LoadRefs, data: &Data) -> Result<Vec<RefArts>, Decision> {
     let mut refs = Vec::new();
     for unit in &held {
         let rv = ref_arts_after_group(data, unit, function)?;
-        refs.push(ref_arts(unit.as_bytes(), rv));
+        refs.push(RawRef {
+            unit: unit.as_bytes().to_vec(),
+            values: rv,
+        });
     }
     Ok(refs)
 }
@@ -550,7 +598,8 @@ pub fn answer_load(job: &Load, data: &Data, _plan: &Plan, landing: &Landing) -> 
     if !landing.landed() {
         return None;
     }
-    let (unit, arts, refs) = fetch_main(job, data).ok()?;
+    let raw = fetch_main(job, data).ok()?;
+    let (unit, arts, refs) = parsed_main(raw);
     let bytes = wire(unit.as_bytes(), &arts, &refs);
     Some(Answer::Loaded {
         unit,
@@ -577,7 +626,7 @@ pub fn answer_load_refs(
     if !landing.landed() {
         return None;
     }
-    let refs = fetch_refs(job, data).ok()?;
+    let refs = parsed_refs(fetch_refs(job, data).ok()?);
     let selection = Selection {
         refs: refs.iter().map(ref_pick).collect(),
         ..Selection::default()
