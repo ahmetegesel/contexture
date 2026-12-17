@@ -24,7 +24,7 @@ dependency may swap two only when the swap is named with its reason.
 The header row is exact, tab-separated:
 
 ```
-family	file	full_title	kind	door	disposition	staying_tests	plants
+family	file	full_title	kind	door	disposition	owner_family	staying_tests	plants
 ```
 
 - `family`: the family id, equal to the ledger file's stem.
@@ -33,6 +33,7 @@ family	file	full_title	kind	door	disposition	staying_tests	plants
 - `kind`: one of the six kinds: `logic`, `door`, `command-line-own` (the command line's own), `process`, `setup`, `shared`. `shared` means logic shared by every family; `setup` means a verb used only to prepare another subject. A mixed case is split per assertion into rows that share `file` and `full_title`.
 - `door`: `command-line`, `data-program`, `other`, or `private`.
 - `disposition`: `kept` or `retired`. Only `logic` and `door` rows retire; a case of the command line's own, of a process, of setup, or shared is kept untouched.
+- `owner_family`: on a non-shared row, `-`. On a `shared` row, the family that owns its logic, one of the eight family slugs: `task-verbs`, `unit-writing-verbs`, `entries-and-findings`, `reading-verbs`, `transfer-and-sweeps`, `lanes-and-rhythms`, `store-verbs-and-configuration`, `reference-check-and-turns`. A shared row is sorted into that family's ledger, as logic, a door's proof, or the command line's own, when that family is taken; until then it is untouched.
 - `staying_tests`: for a retired row, the staying test of each layer the row crosses, separated by `||`: `vitest:<file>::<full_title>` (a test present and passed in the report) or `rust:<path>::<fn name>` (a test declared in that source file). A retired `data-program` door row names at least one `rust:` entry, the record crate's in-process door wiring test. A kept row writes `-`.
 - `plants`: for a retired row, its plants separated by `||` (the plant's diff or scratch kept by the retiring lane). A kept row writes `-`.
 
@@ -67,7 +68,7 @@ bun tests/support/check-ledger.ts <report.json> <ledger.tsv> [--complete]
 
 The checker reads a named vitest JSON report (`tests/.reports/last.json` is the run's report)
 and one ledger file. It exits 0 only when the ledger's header, escapes, kinds, doors,
-dispositions, and order are valid, every kept case is present and passed in the report, every
+dispositions, owner families, and order are valid, every kept case is present and passed in the report, every
 case whose rows are all retired is absent from the report, and every staying test is present and
 passed (vitest entries) or declared (rust entries). With `--complete`, every test the report
 carries must be named by a ledger row, so a row deleted from a clean ledger reads red. Exit 1

@@ -6,7 +6,7 @@
 //   bun tests/support/check-ledger.ts <report.json> <ledger.tsv> [--complete]
 //
 // The ledger is one TSV per family with the header row
-//   family  file  full_title  kind  door  disposition  staying_tests  plants
+//   family  file  full_title  kind  door  disposition  owner_family  staying_tests  plants
 // and every field escapes backslash, tab, newline, and carriage return as \\, \t, \n, and \r.
 // Rows are sorted by file then full_title, ties broken by kind, door, and disposition.
 // A file's family cell equals its file stem. full_title is the vitest JSON reporter's
@@ -17,6 +17,8 @@
 // and door rows may retire; a retired row names the staying test of every layer it crosses and
 // its plants. A retired data-program door row names at least one rust: staying test, the
 // record crate's in-process door wiring test the master's data-door word requires.
+// Owner families: a shared row names the family that owns its logic, one of the eight family
+// slugs; every non-shared row writes '-' for owner_family.
 // A mixed case is split per assertion into rows sharing file and full_title: if any row of the
 // case is kept the case must be present and passed in the report, and only a case whose rows
 // are all retired must be absent.
@@ -30,10 +32,20 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const HEADER = ['family', 'file', 'full_title', 'kind', 'door', 'disposition', 'staying_tests', 'plants'] as const;
+export const HEADER = ['family', 'file', 'full_title', 'kind', 'door', 'disposition', 'owner_family', 'staying_tests', 'plants'] as const;
 export const KINDS = ['logic', 'door', 'command-line-own', 'process', 'setup', 'shared'] as const;
 export const DOORS = ['command-line', 'data-program', 'other', 'private'] as const;
 export const DISPOSITIONS = ['kept', 'retired'] as const;
+export const FAMILIES = [
+  'task-verbs',
+  'unit-writing-verbs',
+  'entries-and-findings',
+  'reading-verbs',
+  'transfer-and-sweeps',
+  'lanes-and-rhythms',
+  'store-verbs-and-configuration',
+  'reference-check-and-turns',
+] as const;
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 const NONE = '-';
@@ -46,6 +58,7 @@ export interface LedgerRow {
   readonly kind: string;
   readonly door: string;
   readonly disposition: string;
+  readonly ownerFamily: string;
   readonly stayingTests: readonly string[];
   readonly plants: readonly string[];
   readonly stayingRaw: string;
@@ -151,14 +164,23 @@ export const parseLedger = (text: string, family: string): { rows: LedgerRow[]; 
       errors.push(`line ${i + 1}: ${(err as Error).message}`);
       continue;
     }
-    const [fam, file, fullTitle, kind, door, disposition, stayingRaw, plantsRaw] = fields as [
-      string, string, string, string, string, string, string, string,
+    const [fam, file, fullTitle, kind, door, disposition, ownerFamily, stayingRaw, plantsRaw] = fields as [
+      string, string, string, string, string, string, string, string, string,
     ];
     if (fam !== family) errors.push(`line ${i + 1}: family '${fam}' does not equal the ledger file stem '${family}'`);
     if (!/^(?:tests|extensions)\/.+\.test\.ts$/.test(file)) errors.push(`line ${i + 1}: file '${file}' is not a test path from the repository root`);
     if (!(KINDS as readonly string[]).includes(kind)) errors.push(`line ${i + 1}: kind '${kind}' is not one of ${KINDS.join(', ')}`);
     if (!(DOORS as readonly string[]).includes(door)) errors.push(`line ${i + 1}: door '${door}' is not one of ${DOORS.join(', ')}`);
     if (!(DISPOSITIONS as readonly string[]).includes(disposition)) errors.push(`line ${i + 1}: disposition '${disposition}' is not one of ${DISPOSITIONS.join(', ')}`);
+    if (kind === 'shared') {
+      if (ownerFamily === NONE) {
+        errors.push(`line ${i + 1}: a shared row must name its owner_family, one of the eight family slugs, not '-'`);
+      } else if (!(FAMILIES as readonly string[]).includes(ownerFamily)) {
+        errors.push(`line ${i + 1}: owner_family '${ownerFamily}' is not one of the eight family slugs: ${FAMILIES.join(', ')}`);
+      }
+    } else if (ownerFamily !== NONE) {
+      errors.push(`line ${i + 1}: a non-shared row writes '-' for owner_family, not '${ownerFamily}'`);
+    }
     const retired = disposition === 'retired';
     if (retired && kind !== 'logic' && kind !== 'door') errors.push(`line ${i + 1}: only a logic or door row may retire, not kind '${kind}'`);
     const stayingTests = stayingRaw === NONE ? [] : splitEntries(stayingRaw);
@@ -179,7 +201,7 @@ export const parseLedger = (text: string, family: string): { rows: LedgerRow[]; 
         errors.push(`line ${i + 1}: staying test '${entry}' starts with vitest: or rust:`);
       }
     }
-    rows.push({ line: i + 1, family: fam, file, fullTitle, kind, door, disposition, stayingTests, plants, stayingRaw, plantsRaw });
+    rows.push({ line: i + 1, family: fam, file, fullTitle, kind, door, disposition, ownerFamily, stayingTests, plants, stayingRaw, plantsRaw });
   }
   const seen = new Set<string>();
   for (let i = 0; i < rows.length; i += 1) {

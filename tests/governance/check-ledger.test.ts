@@ -31,13 +31,13 @@ describe.concurrent('the outside-case ledger checker: staying present, retired a
     const r = checkLedger(report(), clean(), 'task-verbs', { complete: true });
     expect(r.errors).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rows).toHaveLength(5);
-    expect(r.kept).toBe(4);
+    expect(r.rows).toHaveLength(6);
+    expect(r.kept).toBe(5);
     expect(r.retired).toBe(1);
-    expect(r.reportTests).toBe(4);
+    expect(r.reportTests).toBe(5);
     const cli = runChecker(REPORT, CLEAN);
     expect([cli.status, cli.stderr]).toEqual([0, '']);
-    expect(cli.stdout).toContain('ledger task-verbs: ok (4 kept, 1 retired, 4 report tests)');
+    expect(cli.stdout).toContain('ledger task-verbs: ok (5 kept, 1 retired, 5 report tests)');
   });
 
   it('the planted missing row reads red: deleting a kept row leaves its report case unnamed', () => {
@@ -101,9 +101,39 @@ describe.concurrent('the outside-case ledger checker: staying present, retired a
     expect(r.errors.some((e) => e.includes('retired data-program door row names the record crate'))).toBe(true);
   });
 
+  it('a shared row with a missing owner_family reads red', () => {
+    const content = clean().replace(
+      'the demo shared logic case\tshared\tdata-program\tkept\treading-verbs',
+      'the demo shared logic case\tshared\tdata-program\tkept\t-',
+    );
+    const r = checkLedger(report(), content, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes('a shared row must name its owner_family'))).toBe(true);
+  });
+
+  it('a shared row with an invalid owner_family reads red', () => {
+    const content = clean().replace(
+      'the demo shared logic case\tshared\tdata-program\tkept\treading-verbs',
+      'the demo shared logic case\tshared\tdata-program\tkept\tnot-a-family',
+    );
+    const r = checkLedger(report(), content, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes("owner_family 'not-a-family' is not one of the eight family slugs"))).toBe(true);
+  });
+
+  it('a non-shared row naming an owner_family reads red', () => {
+    const content = clean().replace(
+      'the demo record core case\tlogic\tdata-program\tkept\t-',
+      'the demo record core case\tlogic\tdata-program\tkept\ttask-verbs',
+    );
+    const r = checkLedger(report(), content, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes("a non-shared row writes '-' for owner_family"))).toBe(true);
+  });
+
   it('an unsorted ledger and a family mismatch read red', () => {
     const lines = clean().split('\n');
-    const swapped = [lines[0], lines[3], lines[2], lines[1], lines[4], lines[5], ''].join('\n');
+    const swapped = [lines[0], lines[3], lines[2], lines[1], lines[4], lines[5], lines[6], ''].join('\n');
     const r = checkLedger(report(), swapped, 'task-verbs', { complete: false });
     expect(r.ok).toBe(false);
     expect(r.errors.some((e) => e.includes('rows must sort by file, full_title'))).toBe(true);
@@ -115,7 +145,7 @@ describe.concurrent('the outside-case ledger checker: staying present, retired a
   it('escapes backslash, tab, newline, and carriage return round trip, and an unknown escape refuses', () => {
     const value = 'a\\b\tc\nd\re';
     expect(unescapeField(escapeField(value))).toBe(value);
-    expect(() => parseLedger('family\tfile\tfull_title\tkind\tdoor\tdisposition\tstaying_tests\tplants\n', 'task-verbs')).not.toThrow();
+    expect(() => parseLedger('family\tfile\tfull_title\tkind\tdoor\tdisposition\towner_family\tstaying_tests\tplants\n', 'task-verbs')).not.toThrow();
     const bad = parseLedger(clean().replace('the demo record core case', 'the demo \\q case'), 'task-verbs');
     expect(bad.errors.some((e) => e.includes('an unknown escape'))).toBe(true);
   });

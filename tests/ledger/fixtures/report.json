@@ -3,8 +3,8 @@
   "numPassedTestSuites": 2,
   "numFailedTestSuites": 0,
   "numPendingTestSuites": 0,
-  "numTotalTests": 4,
-  "numPassedTests": 4,
+  "numTotalTests": 5,
+  "numPassedTests": 5,
   "numFailedTests": 0,
   "numPendingTests": 0,
   "numTodoTests": 0,
@@ -23,6 +23,16 @@
           ],
           "title": "record core case",
           "fullName": "the demo record core case",
+          "status": "passed",
+          "duration": 1,
+          "failureMessages": []
+        },
+        {
+          "ancestorTitles": [
+            "the demo"
+          ],
+          "title": "shared logic case",
+          "fullName": "the demo shared logic case",
           "status": "passed",
           "duration": 1,
           "failureMessages": []
