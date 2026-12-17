@@ -15,7 +15,7 @@ use crate::job::{SelectorList, Transfer};
 use crate::model::{
     c_join, is_date, item_lines, item_text, Art, BlockKind, Closer, Item, Kind, State,
 };
-use crate::refs_to::{listing, one, refs_rows, Row};
+use crate::refs_to::{listing, one, read_set, refs_rows, Row};
 use crate::tasks::{append_item, drop_item, gen_slug, need, unit_of};
 use crate::text::{jstr, q_join};
 
@@ -69,14 +69,19 @@ fn storage_key(unit: &Unit, part: &[u8]) -> Bytes {
     }
 }
 
+/// One unit's artifact: its part name, its block kind, and its stored bytes, kept unparsed while
+/// deciding so a decision run from the top after each lack parses nothing of the referrers.
+type RawPart<'a> = (Bytes, Option<BlockKind>, &'a [u8]);
+
 /// One unit's artifacts read as today's fetch_unit(all) did: the prefix listing, then one get per
-/// key in the listing's order, the state at the occurrence its earlier reads left it at.
-fn unit_all(
-    data: &Data,
+/// key in the listing's order as one set, the state at the occurrence its earlier reads left it
+/// at. The artifacts stay unparsed while deciding; the caller parses each once.
+fn unit_parts<'a>(
+    data: &'a Data,
     unit: &Unit,
     state_occurrence: usize,
     function: Function,
-) -> Result<Vec<(Bytes, Art)>, Decision> {
+) -> Result<Vec<RawPart<'a>>, Decision> {
     let prefix = Key::unit_prefix(unit);
     let keys = match data.prefix(&prefix) {
         None => return Err(Decision::Lacked(Lacked::Prefix { prefix })),
@@ -90,7 +95,7 @@ fn unit_all(
         Some(ListAnswer::Keys(keys)) => keys.clone(),
     };
     let uprefix = q_join(&[unit.as_bytes(), b"/"]);
-    let mut found: Vec<(Bytes, Key, Option<BlockKind>)> = Vec::new();
+    let mut found: Vec<(Bytes, Key, Option<BlockKind>, usize)> = Vec::new();
     let mut state_listed = false;
     for k in keys {
         let Some(rel) = k.strip_prefix(uprefix.as_slice()) else {
@@ -98,9 +103,14 @@ fn unit_all(
         };
         if rel == b"state" {
             state_listed = true;
-            found.push((b"state".to_vec(), Key::new(k.clone()), None));
+            found.push((
+                b"state".to_vec(),
+                Key::new(k.clone()),
+                None,
+                state_occurrence,
+            ));
         } else if matches!(rel, b"backlog" | b"knowledge" | b"journal") {
-            found.push((rel.to_vec(), Key::new(k.clone()), block_of(rel)));
+            found.push((rel.to_vec(), Key::new(k.clone()), block_of(rel), 0));
         } else if let Some(rest) = rel.strip_prefix(b"lanes/") {
             let Some(slash) = rest.iter().position(|&c| c == b'/') else {
                 continue;
@@ -111,24 +121,74 @@ fn unit_all(
             }
             let part = q_join(&[b"lane/", lane, b"/", art]);
             let block = block_of(&part);
-            found.push((part, Key::new(k.clone()), block));
+            found.push((part, Key::new(k.clone()), block, 0));
         }
     }
     if !state_listed {
         return Err(unit_not_found(function, unit));
     }
+    let ask_keys: Vec<(Key, usize)> = found
+        .iter()
+        .map(|(_, key, _, occurrence)| (key.clone(), *occurrence))
+        .collect();
+    let values = read_set(data, &ask_keys, function)?;
     let mut out = Vec::new();
-    for (part, key, block) in found {
-        let occurrence = if part == b"state" {
-            state_occurrence
-        } else {
-            0
-        };
-        if let Some(a) = one(data, key, occurrence, block, function)? {
-            out.push((part, a));
+    for ((part, _, block, _), v) in found.into_iter().zip(values) {
+        if let Some(v) = v {
+            out.push((part, block, v));
         }
     }
     Ok(out)
+}
+
+fn parsed(parts: &[RawPart<'_>]) -> Vec<(Bytes, Art)> {
+    parts
+        .iter()
+        .map(|(part, block, v)| (part.clone(), Art::value(true, v, *block)))
+        .collect()
+}
+
+fn part_art(parts: &[RawPart<'_>], part: &[u8]) -> Art {
+    parts
+        .iter()
+        .find(|(p, _, _)| p.as_slice() == part)
+        .map_or_else(Art::absent, |(_, block, v)| Art::value(true, v, *block))
+}
+
+/// The source or target unit's artifacts the decision's checks read: the state and the three
+/// block artifacts. Lane artifacts stay raw until simulate runs, since no check reads them.
+struct Docs {
+    state: Art,
+    backlog: Art,
+    knowledge: Art,
+    journal: Art,
+}
+
+fn docs(parts: &[RawPart<'_>]) -> Docs {
+    Docs {
+        state: part_art(parts, b"state"),
+        backlog: part_art(parts, b"backlog"),
+        knowledge: part_art(parts, b"knowledge"),
+        journal: part_art(parts, b"journal"),
+    }
+}
+
+/// All of one unit's artifacts parsed once: the decision's docs reused and each lane artifact
+/// parsed here, when simulate runs.
+fn build_arts(parts: &[RawPart<'_>], docs: &Docs) -> Vec<(Bytes, Art)> {
+    parts
+        .iter()
+        .map(|(part, block, v)| {
+            let art = match part.as_slice() {
+                b"state" => docs.state.clone(),
+                b"backlog" => docs.backlog.clone(),
+                b"knowledge" => docs.knowledge.clone(),
+                b"journal" => docs.journal.clone(),
+                _ => Art::value(true, v, *block),
+            };
+            (part.clone(), art)
+        })
+        .collect()
 }
 
 /// Today's sel_list rule for a finding NAME: a first ASCII alphanumeric or underscore, then ASCII
@@ -196,8 +256,8 @@ fn selector_list(
 }
 
 /// The state's current anchor as today's want_anchor_named read it, naming the unit.
-fn want_anchor(arts: &[(Bytes, Art)], unit: &Unit, function: Function) -> Result<(), Decision> {
-    let st = State::from_art(&art_clone(arts, b"state"));
+fn want_anchor(state: &Art, unit: &Unit, function: Function) -> Result<(), Decision> {
+    let st = State::from_art(state);
     let ok = st.anchor.first() == Some(&b'A')
         && st.anchor.len() > 1
         && st.anchor[1..].iter().all(u8::is_ascii_digit)
@@ -215,37 +275,39 @@ fn want_anchor(arts: &[(Bytes, Art)], unit: &Unit, function: Function) -> Result
     Ok(())
 }
 
-/// The fetched round: both units' artifacts, the selected items, and the outside referrers.
-struct World {
+/// The fetched round: both units' parts raw with the checks' docs, the selected items, and the
+/// outside referrers, each active unit's artifacts kept as bytes until the answer parses them.
+struct World<'a> {
     src: Unit,
     tgt: Unit,
-    src_arts: Vec<(Bytes, Art)>,
-    tgt_arts: Vec<(Bytes, Art)>,
+    src_parts: Vec<RawPart<'a>>,
+    tgt_parts: Vec<RawPart<'a>>,
+    src_docs: Docs,
+    tgt_docs: Docs,
     tasks: Vec<usize>,
     findings: Vec<usize>,
     entries: Vec<usize>,
     task_slugs: Vec<Bytes>,
     finding_names: Vec<Bytes>,
     entry_slugs: Vec<Bytes>,
-    outside: Vec<Row>,
+    outside: Vec<(Bytes, Vec<RawPart<'a>>)>,
 }
 
-/// The transfer's plan and answer data: the selected names, the pointer, the forward count, the
-/// outside rows, and one put per changed artifact.
+/// The transfer's plan and answer data: the selected names, the pointer, the forward count, and
+/// one put per changed artifact.
 struct Moved {
     tasks: Vec<Bytes>,
     findings: Vec<Bytes>,
     entries: Vec<Bytes>,
     pointer: Bytes,
     forwarded: usize,
-    outside: Vec<Row>,
     writes: Vec<Write>,
 }
 
 /// The reads and checks one decision stands on, asked in today's order: the two states, both
 /// units' artifacts, the selectors, the date and second, the collisions, then every unit's state
 /// and every other active unit's artifacts for the outside referrers.
-fn gather(job: &Transfer, data: &Data) -> Result<World, Decision> {
+fn gather<'a>(job: &Transfer, data: &'a Data) -> Result<World<'a>, Decision> {
     let function = Function::Transfer;
     let src = unit_of(&job.source, function)?;
     let tgt = unit_of(&job.target, function)?;
@@ -275,10 +337,12 @@ fn gather(job: &Transfer, data: &Data) -> Result<World, Decision> {
     if one(data, tgt_state, 0, None, function)?.is_none() {
         return Err(unit_not_found(function, &tgt));
     }
-    let src_arts = unit_all(data, &src, 1, function)?;
-    let tgt_arts = unit_all(data, &tgt, 1, function)?;
-    for (unit, arts) in [(&src, &src_arts), (&tgt, &tgt_arts)] {
-        if State::from_art(&art_clone(arts, b"state")).status == b"CLOSED" {
+    let src_parts = unit_parts(data, &src, 1, function)?;
+    let tgt_parts = unit_parts(data, &tgt, 1, function)?;
+    let src_docs = docs(&src_parts);
+    let tgt_docs = docs(&tgt_parts);
+    for (unit, docs) in [(&src, &src_docs), (&tgt, &tgt_docs)] {
+        if State::from_art(&docs.state).status == b"CLOSED" {
             return Err(refuse(
                 function,
                 ERR_UNIT_CLOSED,
@@ -288,8 +352,8 @@ fn gather(job: &Transfer, data: &Data) -> Result<World, Decision> {
             ));
         }
     }
-    want_anchor(&src_arts, &src, function)?;
-    want_anchor(&tgt_arts, &tgt, function)?;
+    want_anchor(&src_docs.state, &src, function)?;
+    want_anchor(&tgt_docs.state, &tgt, function)?;
     let tasks = selector_list(
         function,
         b"tasks",
@@ -341,12 +405,12 @@ fn gather(job: &Transfer, data: &Data) -> Result<World, Decision> {
             RefusalKind::EpochMalformed,
         ));
     }
-    let src_backlog = art_clone(&src_arts, b"backlog");
-    let src_knowledge = art_clone(&src_arts, b"knowledge");
-    let src_journal = art_clone(&src_arts, b"journal");
-    let tgt_backlog = art_clone(&tgt_arts, b"backlog");
-    let tgt_knowledge = art_clone(&tgt_arts, b"knowledge");
-    let tgt_journal = art_clone(&tgt_arts, b"journal");
+    let src_backlog = &src_docs.backlog;
+    let src_knowledge = &src_docs.knowledge;
+    let src_journal = &src_docs.journal;
+    let tgt_backlog = &tgt_docs.backlog;
+    let tgt_knowledge = &tgt_docs.knowledge;
+    let tgt_journal = &tgt_docs.journal;
     let mut ti = Vec::new();
     for t in &tasks {
         let i = match src_backlog.find_task(t) {
@@ -518,24 +582,23 @@ fn gather(job: &Transfer, data: &Data) -> Result<World, Decision> {
         }
         fsl.push(s);
     }
-    let mut moved_refs = Vec::new();
-    for s in &tsl {
-        moved_refs.push(q_join(&[b"unit#", src.as_bytes(), b"/task/", s]));
-    }
-    for s in &fsl {
-        moved_refs.push(q_join(&[b"unit#", src.as_bytes(), b"/finding/", s]));
-    }
     let names = listing(data, function)?;
+    let state_keys: Vec<(Key, usize)> = names
+        .iter()
+        .map(|u| {
+            let occurrence = if u.as_slice() == src.as_bytes() || u.as_slice() == tgt.as_bytes() {
+                2
+            } else {
+                0
+            };
+            (Key::new(q_join(&[u, b"/state"])), occurrence)
+        })
+        .collect();
+    let state_values = read_set(data, &state_keys, function)?;
     let mut states = Vec::new();
-    for u in &names {
-        let key = Key::new(q_join(&[u, b"/state"]));
-        let occurrence = if u.as_slice() == src.as_bytes() || u.as_slice() == tgt.as_bytes() {
-            2
-        } else {
-            0
-        };
-        if let Some(st) = one(data, key, occurrence, None, function)? {
-            states.push((u.clone(), st));
+    for (u, v) in names.iter().zip(state_values) {
+        if let Some(st) = v {
+            states.push((u.clone(), Art::value(true, st, None)));
         }
     }
     let mut outside = Vec::new();
@@ -549,18 +612,16 @@ fn gather(job: &Transfer, data: &Data) -> Result<World, Decision> {
         let Ok(unit) = Unit::new(u) else {
             continue;
         };
-        let arts = unit_all(data, &unit, 1, function)?;
-        for r in refs_rows(u, &arts, src.as_bytes()) {
-            if moved_refs.iter().any(|m| m == &r.reference) {
-                outside.push(r);
-            }
-        }
+        let parts = unit_parts(data, &unit, 1, function)?;
+        outside.push((u.clone(), parts));
     }
     Ok(World {
         src,
         tgt,
-        src_arts,
-        tgt_arts,
+        src_parts,
+        tgt_parts,
+        src_docs,
+        tgt_docs,
         tasks: ti,
         findings: fi,
         entries: sel_entries,
@@ -573,20 +634,24 @@ fn gather(job: &Transfer, data: &Data) -> Result<World, Decision> {
 
 /// The move simulated over the fetched artifacts: the copies, the pointer, the forwards, and the
 /// changed keys' final bytes, without writing one.
-fn simulate(w: World, job: &Transfer) -> Moved {
+fn simulate(w: World<'_>, job: &Transfer) -> Moved {
     let World {
         src,
         tgt,
-        mut src_arts,
-        mut tgt_arts,
+        src_parts,
+        tgt_parts,
+        src_docs,
+        tgt_docs,
         tasks,
         findings,
         entries,
         task_slugs,
         finding_names,
         entry_slugs,
-        outside,
+        outside: _,
     } = w;
+    let mut src_arts = build_arts(&src_parts, &src_docs);
+    let mut tgt_arts = build_arts(&tgt_parts, &tgt_docs);
     let mut changed: Vec<(Unit, Bytes)> = Vec::new();
     let tanchor = State::from_art(&art_clone(&tgt_arts, b"state")).anchor;
     let src_state = art_clone(&src_arts, b"state");
@@ -757,7 +822,6 @@ fn simulate(w: World, job: &Transfer) -> Moved {
         entries: entry_slugs,
         pointer,
         forwarded,
-        outside,
         writes,
     }
 }
@@ -879,9 +943,25 @@ pub fn answer_transfer(
         return None;
     }
     let w = gather(job, data).ok()?;
+    let mut moved_refs = Vec::new();
+    for s in &w.task_slugs {
+        moved_refs.push(q_join(&[b"unit#", w.src.as_bytes(), b"/task/", s]));
+    }
+    for s in &w.finding_names {
+        moved_refs.push(q_join(&[b"unit#", w.src.as_bytes(), b"/finding/", s]));
+    }
+    let mut outside_rows: Vec<Row> = Vec::new();
+    for (u, parts) in &w.outside {
+        let arts = parsed(parts);
+        for r in refs_rows(u, &arts, w.src.as_bytes()) {
+            if moved_refs.iter().any(|m| m == &r.reference) {
+                outside_rows.push(r);
+            }
+        }
+    }
     let m = simulate(w, job);
     let mut outside = Vec::new();
-    for (i, r) in m.outside.iter().enumerate() {
+    for (i, r) in outside_rows.iter().enumerate() {
         if i > 0 {
             outside.push(b',');
         }

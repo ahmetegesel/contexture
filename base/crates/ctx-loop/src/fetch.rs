@@ -118,9 +118,6 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
     }
 }
 
-/// A group of keys as today's one batched get: the values in the asked order with absence
-/// recorded, or the call's exit code and line when it failed. A failed read is never read as an
-/// absent key: the failure is the group's whole answer.
 /// Every answer one lack takes: a set of groups answered one group a call, in order, up to and
 /// with the first that fails; any other lack its one answer.
 pub fn answers(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Vec<Ask>, Unsupported> {
@@ -154,6 +151,9 @@ where
     asks
 }
 
+/// A group of keys as today's one batched get: the values in the asked order with absence
+/// recorded, or the call's exit code and line when it failed. A failed read is never read as an
+/// absent key: the failure is the group's whole answer.
 pub fn answer_group<G>(keys: &[Key], get_many: G) -> Ask
 where
     G: Fn(&[&[u8]]) -> Result<Vec<Option<Vec<u8>>>, Fail>,
