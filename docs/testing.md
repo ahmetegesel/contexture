@@ -21,7 +21,7 @@ The rules are proposed. Each names its enforcement and the moment it binds. The 
 | --- | --- | --- | --- |
 | `testing-r1` | Behavior contract: prove the behavior from outside, the answer, the refusal, or the bytes on disk, never the exit code alone. | review checklist; the change's project | task activation |
 | `testing-r2` | Refusal and null check: a refusal pins its code and one line; "writes nothing" uses an instrument; every new instrument carries a null check that reads red. | review checklist; the change's project | task activation |
-| `testing-r3` | Logic proven once where it lives, and the outside cases prove the doors: a test reaches the logic directly, once, and never again through each verb, each write path, or each driver; an outside case proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them. | review checklist; release report | task activation |
+| `testing-r3` | Logic proven once where it lives, and the outside cases prove the doors: a test reaches the logic directly, once, and never again through each verb, each write path, or each driver; an outside case proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them. Of the two doors, the command line keeps one outside case for each verb, the cheapest that crosses its wiring and shows its answer on the streams and its exit code; the data program's door keeps only a few cases for the door as a whole (the program starts, answers on its wire, exits right, a caller's full address lands unchecked, and no hook is told), and each verb's wiring there is held by an in-process test of the record crate on every platform, with the named fallback keeping one outside case there where the wiring cannot be reached in process. | review checklist; the ledger's checker; release report | task activation |
 | `testing-r4` | What never: never test a restated constant, a mirrored branch, a third-party tool's behavior, a timing number as a verdict, a text marker whose only claim is existence, or the live drawer. | review checklist | task activation |
 | `testing-r5` | Red before, green after: a fix lands with the case that would have caught it, both readings named in the report. | review report | review |
 | `testing-r6` | Case budget: a case over 10 s names its reason; no unnamed case over 30 s; the 240 s test timeout is a hang guard, never a target. | timing reporter; review | activation and release |
@@ -57,6 +57,40 @@ A test earns its place when it proves one of these:
 - A text marker whose only claim is existence: a title, a comment, a heading, or a census table entry is not behavior. When the shipped text is the contract (a help line, a refusal line, a law line), it is asserted as bytes, and its null check is the plant that changes it.
 - The live drawer: no case reads or writes the checkout's record. Every product call runs in a sandbox under the run root.
 - A known defect pinned with `it.fails` and no repair task: an `it.fails` is a stopgap; the fix flips it into an ordinary case, and the flipped expectation is read against a green run first.
+
+## The outside-case ledger and the two doors
+
+The suite's outside cases are sorted by subject in one tracked TSV per verb family,
+`tests/ledger/<family>.tsv`, with the schema and family order recorded in
+`tests/ledger/README.md` and the mechanics in `tests/README.md`. Each row names the family, the
+file, the case's full title as the vitest JSON report names it, the kind, the door, the
+disposition, and for a case that goes the staying test of each layer it crosses and that layer's
+plant. The six kinds are `logic`, `door`, `command-line-own`, `process`, `setup`, and `shared`;
+`shared` means logic shared by every family and `setup` a verb used only to prepare another
+subject. A mixed case is split per assertion. Only `logic` and `door` rows retire; a case of the
+command line's own, a process, setup, or shared stays untouched.
+
+The two doors are the command line and the unit module's data program. The command line keeps
+one outside case for each verb, the cheapest that crosses that verb's own wiring and shows its
+answer on the streams and its exit code. The data program's door keeps no outside case for each
+verb, only a few for the door as a whole: that the program starts, answers on its wire, exits
+right, and holds its two own rules, a caller's full address landing unchecked and no hook told.
+Each verb's wiring at that door, the job built from the wire call and the answer put back on the
+wire, is held by an in-process test of the record crate on every platform. A verb whose wiring
+cannot be reached in process without a change of the product keeps its one outside case there
+and names the fallback with its reason in the ledger.
+
+Before a case goes, the retire rule names a staying test for each layer it crosses and plants a
+break in a scratch copy of the sources: the outside case reads red on the plant first, then the
+staying test reads red, then both read green once the source is restored. A retired data-program
+door row also names the record crate's in-process wiring test, whose planted wrong-job break
+reads red on the outside case first and then red on the in-process test. The ledger is checked by
+`tests/support/check-ledger.ts` against a named vitest JSON report: it exits 0 only when every
+kept case is present and passed, every retired case is absent, every staying test is present and
+passed or declared, and, under `--complete`, every case the report carries is named; a deleted
+row reads red. A project's kinds sum to the run's expanded case count, with any non-family
+remainder named per project. The ledger files are tracked under `tests/ledger/` and their
+fixtures under `tests/ledger/fixtures/`.
 
 ## The budgets
 
@@ -185,7 +219,7 @@ A reviewer of a test change answers these questions, in this order. Each cites t
 
 1. What behavior does this prove, and would it fail if the behavior were absent? (`testing-r1`)
 2. Is the assertion the data, not the exit code alone? Does a refusal pin its code and one line, and does "writes nothing" use an instrument? (`testing-r1`, `testing-r2`)
-3. Is the logic proven once, where it lives, and does each outside case prove a door, with the switch between two drivers proved as the switch? Does a shell-inside test retire with its piece? (`testing-r3`)
+3. Is the logic proven once, where it lives, and does each outside case prove a door, with the switch between two drivers proved as the switch? Does the command line keep one outside case for each verb and the data program's door only its few door-wide cases, each verb's wiring held by an in-process record-crate test with the named fallback? Does the ledger row carry its kind, door, disposition, staying tests, and plants, and does its plant read the outside case red first and then the staying test red? Does a shell-inside test retire with its piece? (`testing-r3`)
 4. Is the assertion the behavior, not a restated constant, a mirrored branch, a timing number, a text marker, or the live drawer? (`testing-r4`)
 5. Does every new instrument carry a null check that reads red? (`testing-r2`)
 6. Is the case under its budget, and if over, does it name its reason and its owner? (`testing-r6`)
@@ -199,11 +233,12 @@ A reviewer of a test change answers these questions, in this order. Each cites t
 
 ## The test guide link
 
-The harness mechanics, the helpers, the projects, the commands, the roots, the timing reporter and the maintenance recipes live in `tests/README.md`, sections "The vitest harness", "Writing a test", and "How to maintain". This guide is the standard those sections serve. A reader who writes a test reads both: this page for what and why, the test guide for how.
+The harness mechanics, the helpers, the projects, the commands, the roots, the timing reporter, the outside-case ledger, and the maintenance recipes live in `tests/README.md`, sections "The vitest harness", "Writing a test", "The outside-case ledger", and "How to maintain". This guide is the standard those sections serve. A reader who writes a test reads both: this page for what and why, the test guide for how.
 
 ## The standard's own enforcement
 
 - The review checklist is the point-of-write enforcement. The lane recipe or task that writes a test carries this guide as a REF and the checklist as the review's first pass.
+- The outside-case ledger checker (`tests/support/check-ledger.ts`) is the ledger instrument: it reads a named vitest JSON report and a family's ledger, exits 0 only on present-and-passed kept cases, absent retired cases, and present staying tests, and reads red on a deleted row under `--complete`; `tests/governance/check-ledger.test.ts` holds its clean fixture green and its planted missing row red.
 - The timing reporter is the budget instrument. The release report records its numbers and names every breach and every named slow case.
 - The `posix-only` census is the platform instrument, with five plants and a floor.
 - The rule id coverage reporter is the contract coverage instrument, at the release gate only. It never fails the run by itself; an uncovered id without a reason is a release finding, read with the report.

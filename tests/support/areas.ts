@@ -15,6 +15,7 @@ export const AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['tests/bun.lock', [EVERY]],
   ['tests/tsconfig.json', [EVERY]],
   ['tests/README.md', ['governance']],
+  ['tests/ledger/**', ['governance']],
   ...CORE.map((p): readonly [string, readonly string[]] => [`tests/${p}/**`, [p]]),
   ['tests/fixtures/compliance/**', ['unit-record']],
   ['tests/fixtures/worked-package/**', ['packages', 'driver-smoke', 'governance']],

@@ -1,0 +1,72 @@
+{
+  "numTotalTestSuites": 2,
+  "numPassedTestSuites": 2,
+  "numFailedTestSuites": 0,
+  "numPendingTestSuites": 0,
+  "numTotalTests": 4,
+  "numPassedTests": 4,
+  "numFailedTests": 0,
+  "numPendingTests": 0,
+  "numTodoTests": 0,
+  "success": true,
+  "testResults": [
+    {
+      "name": "/repo/tests/unit-record/demo.test.ts",
+      "status": "passed",
+      "startTime": 0,
+      "endTime": 1,
+      "message": "",
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "the demo"
+          ],
+          "title": "record core case",
+          "fullName": "the demo record core case",
+          "status": "passed",
+          "duration": 1,
+          "failureMessages": []
+        }
+      ]
+    },
+    {
+      "name": "/repo/tests/unit-verbs/demo.test.ts",
+      "status": "passed",
+      "startTime": 0,
+      "endTime": 1,
+      "message": "",
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "the demo"
+          ],
+          "title": "keeps the one command line door case for task add",
+          "fullName": "the demo keeps the one command line door case for task add",
+          "status": "passed",
+          "duration": 1,
+          "failureMessages": []
+        },
+        {
+          "ancestorTitles": [
+            "the demo"
+          ],
+          "title": "keeps the door-wide data program case",
+          "fullName": "the demo keeps the door-wide data program case",
+          "status": "passed",
+          "duration": 1,
+          "failureMessages": []
+        },
+        {
+          "ancestorTitles": [
+            "the demo"
+          ],
+          "title": "keeps the staying renderer golden",
+          "fullName": "the demo keeps the staying renderer golden",
+          "status": "passed",
+          "duration": 1,
+          "failureMessages": []
+        }
+      ]
+    }
+  ]
+}

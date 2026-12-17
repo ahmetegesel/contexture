@@ -116,6 +116,57 @@ The rules every lane of the port settled:
 - Titles carry the ids they prove, so a rule's proof is one grep away. A contract rule id goes on the test that asserts the rule, never on a describe that merely contains it, in one canonical form: the full id in brackets, `[the-engine-r7]`, or several in one group, `[the-engine-r4, modules-r2]` (a comma and a blank between ids); an opaque id, the form a new corpus entry takes (`<slug>-<letter>-<5 lowercase letters or digits>`), reads beside the numbered one, `[docs-module-r-k3x9m]` or `[docs-module-r22, docs-module-p-a1b2c]`; no abbreviation (`r5` for `the-engine-r5`), no prefix form (`modules-r3:`), no parentheses. A responsibility or pitfall id takes the same form and is reported apart. An old case id (`TC22`, `E-11a`) stays beside it for a ported case. The coverage report names every title outside this form.
 - Run it alone first (`bun run test:<project> <file> -t "<name>"`), then the area's project and `bun run typecheck`. Through `ctx run` the console is compacted, so read `.reports/last.json` for every result and failure message.
 
+## The outside-case ledger
+
+An outside case drives the built `ctx` as a child in a workspace of its own. The second phase
+sorts every outside case of the unit's eight verb families by its subject into one tracked TSV
+per family, `tests/ledger/<family>.tsv` (its schema and family order are recorded in
+`tests/ledger/README.md`), so that the logic the core decides is proven once in the core, the
+doors keep the cases only they can show, and the gain is measured from raw rows before and after.
+
+- Columns and format: `family`, `file`, `full_title` (the vitest JSON reporter's `fullName`),
+  `kind`, `door`, `disposition`, `staying_tests`, `plants`, with backslash, tab, newline, and
+  carriage return escaped as `\\`, `\t`, `\n`, `\r`. Rows sort by `file`, then `full_title`, ties
+  broken by `kind`, `door`, `disposition`.
+- Kinds: `logic` (a rule the core decides), `door` (what only a door can show: its parser or
+  wiring reaches the logic and what it prints, lands, and exits with), `command-line-own` (the
+  command line's argument, byte, refusal-label, confirmation, and help logic, which stays),
+  `process` (a lock held, kill, signal, crash window, file mode, install; stays), `setup` (a verb
+  used only to prepare another subject; untouched), and `shared` (logic shared by every family;
+  untouched). A mixed case is split per assertion into rows sharing file and `full_title`.
+- Doors: `command-line`, `data-program`, `other`, `private`. The master's word on the data door
+  governs the kept cases. The command line keeps one outside case for each verb, the cheapest
+  that crosses that verb's own wiring and shows its answer on the streams and its exit code. The
+  data program's door keeps no outside case for each verb, only a few for the door as a whole:
+  that the program starts, answers on its wire, exits right, and holds its two own rules, a
+  caller's full address landing unchecked and no hook told. Each verb's wiring at that door, the
+  job built from the wire call and the answer put back on the wire, is held by an in-process
+  test of the record crate on every platform. A verb whose door wiring cannot be reached in
+  process without a product change keeps its one outside case there, marked kept with its
+  `fallback:` reason in the row's `plants` column. A retired data-program door row names the
+  record crate's in-process `rust:` wiring test among its `staying_tests`.
+- Disposition and the retire rule: only `logic` and `door` rows retire; a case of the command
+  line's own, a process, setup, or shared stays untouched. Before a case goes, each layer it
+  crosses is held by a named staying test (`vitest:<file>::<full_title>` in the report, or
+  `rust:<path>::<fn name>` in the crate's sources) and a plant in a scratch copy of the sources:
+  the outside case reads red on the plant first, then the staying test reads red, then both read
+  green once the source is restored. A retired data-program door case also names its planted
+  wrong-job break reading red on the outside case first and then red on the in-process test.
+- The checker: `bun tests/support/check-ledger.ts <report.json> <ledger.tsv> [--complete]`
+  reads a named vitest JSON report (`tests/.reports/last.json` is the run's report) and exits 0
+  only when the ledger is well formed, every kept case is present and passed, every retired case
+  is absent, every staying test is present and passed (vitest) or declared (rust), and with
+  `--complete` every case the report carries is named in the ledger. A deleted row reads red
+  under `--complete`. `tests/governance/check-ledger.test.ts` reads the clean fixture under
+  `tests/ledger/fixtures/` green and the planted missing row red.
+- Family order: task verbs first as the sorted pattern, then unit writing verbs, entries and
+  findings, reading verbs, transfer and sweeps, lanes and rhythms, store verbs and configuration,
+  and reference check and turns last after its unix loop stand-ins are replaced; a later
+  measured dependency may swap two only when the swap is named with its reason.
+- A family change lands its ledger rows, its staying tests and plants, and every touched guide
+  in the same change; a project's kinds sum to the run's expanded case count, with any non-family
+  remainder named per project.
+
 ## Roots
 
 Core pairs (`filters/pairs/`):
