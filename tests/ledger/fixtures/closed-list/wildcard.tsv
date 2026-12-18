@@ -1,0 +1,3 @@
+project	file	full_title	kind	reason
+unit-verbs	tests/unit-verbs/siblings.test.ts	a shared prefix [r7] *	logic	the fixture table case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/siblings.test.ts	a shared prefix [r7] a pair reads red when its filter is not staged	door	the fixture case starts the built program so it needs a real run

@@ -84,6 +84,41 @@ function sandboxRoot(): string | undefined {
 // command, arguments, and environment by the comparer from the header's path, since the path
 // moves with the build while the product is what the pair compares.
 const LOG_VAR = 'CTX_TEST_CALL_LOG';
+// the case census: under CTX_TEST_CASE_CENSUS=1 every launch appends one compact line naming the
+// source file, the exact full case title or hook suite, the place, and the command's basename to
+// the census file. It is separate from the call log and changes no call log byte when off. The
+// file is CTX_TEST_CASE_CENSUS_FILE, else the workspace scratch default
+const CENSUS_VAR = 'CTX_TEST_CASE_CENSUS';
+const CENSUS_FILE_VAR = 'CTX_TEST_CASE_CENSUS_FILE';
+let censusActiveCase: string | null = null;
+let censusFilePath: string | undefined;
+
+export function setCensusActiveCase(title: string | null): void {
+  censusActiveCase = title;
+}
+
+function censusFile(): string {
+  if (censusFilePath !== undefined) return censusFilePath;
+  const named = process.env[CENSUS_FILE_VAR];
+  const file = named === undefined || named === '' ? join(ROOT, '.contexture', 'tmp', 'closed-list-instrument', 'census.jsonl') : named;
+  mkdirSync(dirname(file), { recursive: true });
+  censusFilePath = file;
+  return file;
+}
+
+function censusLine(cmd: string): void {
+  if (process.env[CENSUS_VAR] !== '1') return;
+  const state = expect.getState() as { testPath?: string; currentTestName?: string };
+  const worker = (globalThis as { __vitest_worker__?: { current?: { type?: string; fullTestName?: string } } }).__vitest_worker__;
+  const file = state.testPath === undefined || state.testPath === '' ? '' : relative(ROOT, state.testPath).split(sep).join('/');
+  const active = censusActiveCase ?? state.currentTestName ?? '';
+  const suite = worker?.current?.fullTestName ?? '';
+  // a body (and a per-case hook, which vitest reports as the test) carries its case title; a
+  // suite-level hook carries no case and is recorded once under its suite title or file
+  const place: 'body' | 'hook' = active !== '' ? 'body' : 'hook';
+  const title = place === 'body' ? active : `hook:${suite !== '' ? suite : file}`;
+  appendFileSync(censusFile(), `${JSON.stringify({ file, case: title, place, cmd: basename(cmd) })}\n`);
+}
 // a blob is written for a file up to this size. The placed payload's binary is about 4.7 MB and is
 // the same on both sides of a comparison, and the docs and graph fixtures sit far below it, so 8
 // MiB blobs every stored file the product's answers can mask inside; a file over the limit is
@@ -611,6 +646,7 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
   // the log's target and the call's place are read before the child starts: a concurrent case may
   // have moved vitest's state by the time the child closes, and the before tree must be the one
   // the call starts on
+  censusLine(cmd);
   const log = logOf();
   const at = log === null ? null : currentPlace(log, cwd);
   // the storage shim is placed before the child starts, and only when the log is on: its own

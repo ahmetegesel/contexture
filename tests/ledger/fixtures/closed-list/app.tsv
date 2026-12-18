@@ -1,0 +1,19 @@
+project	file	full_title	kind	reason
+cargo-ast-doc-graph	extensions/ast-doc-graph/rust/crates/graph-cli/tests/cli.rs	an_extension_cargo_start_runs_the_cli	logic	the fixture cargo test starts a built or placed product program
+cargo-base	base/crates/probe/tests/probe.rs	a_cargo_start_uses_a_placed_script	logic	the fixture cargo test starts a built or placed product program
+cargo-base	base/crates/probe/tests/probe.rs	a_cargo_start_uses_the_built_ctx	logic	the fixture cargo test starts a built or placed product program
+docs-discipline	extensions/docs-discipline/tests/unit/ext.test.ts	an extension case starts the program	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	a posix only suite starts under the posix wrapper	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	starts under the case skip wrapper	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	starts under the fixture only wrapper	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	the fixture suite a for loop case for * starts	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	the fixture suite a table case for * starts	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	the fixture suite nested describe starts in a nested describe	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	the fixture suite spawns a placed storage script directly	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	the fixture suite spawns the built ctx directly	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	the fixture suite starts inside a callback passed to a helper	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	the fixture suite starts through a support wrapper	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	the fixture suite starts through a unit helper	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/cases.test.ts	the fixture suite starts through launch directly	logic	the fixture case starts the built program so it needs a real run
+unit-verbs	tests/unit-verbs/hooks.test.ts	hook:suite hooks	setup	the fixture hook starts the built program before its suite runs
+unit-verbs	tests/unit-verbs/hooks.test.ts	hook:tests/unit-verbs/hooks.test.ts	setup	the fixture hook starts the built program before its suite runs
