@@ -2,8 +2,9 @@
 //! no topic; blocks, patterns, formats, example, names, and docs each print one layer. The guide
 //! is agent facing, reads no workspace data, and is versioned with the binary.
 
-use crate::emit::err;
+use ctx_storage::sys::q;
 
+use crate::stream::Output;
 const STANCE: &[u8] = include_bytes!("guide/stance");
 
 const TOPICS: &[(&[u8], &[u8], &[u8])] = &[
@@ -47,11 +48,11 @@ exit codes: 0 the layer printed; 1 an unknown topic or an argument after the lay
 
 const USAGE: &[u8] = b"ctx extension guide: usage: ctx extension guide [<topic>]";
 
-fn out(b: &[u8]) -> i32 {
-    super::answer(b)
+fn out(b: &[u8], sink: &mut Output) -> i32 {
+    super::answer(b, sink)
 }
 
-fn unknown(topic: &[u8]) -> i32 {
+fn unknown(topic: &[u8], sink: &mut Output) -> i32 {
     let mut text = crate::unit_verbs::wire::cat(&[
         b"extension guide: unknown topic '",
         topic,
@@ -59,11 +60,11 @@ fn unknown(topic: &[u8]) -> i32 {
     ]);
     text.extend_from_slice(USAGE);
     text.push(b'\n');
-    err(&text);
+    sink.err(&q(&[b"ctx: ", text.as_slice(), b"\n"]));
     1
 }
 
-pub fn run(args: &[Vec<u8>]) -> i32 {
+pub fn run(args: &[Vec<u8>], sink: &mut Output) -> i32 {
     if args.is_empty() {
         let mut body = STANCE.to_vec();
         body.extend_from_slice(b"\ntopics:\n");
@@ -73,18 +74,18 @@ pub fn run(args: &[Vec<u8>]) -> i32 {
             ]));
         }
         body.extend_from_slice(b"read one: ctx extension guide <topic>\n");
-        return out(&body);
+        return out(&body, sink);
     }
     if args.len() != 1 {
-        err(USAGE);
-        err(b"\n");
+        sink.err(&q(&[b"ctx: ", USAGE, b"\n"]));
+        sink.err(&q(&[b"ctx: ", &b"\n"[..], b"\n"]));
         return 1;
     }
     let topic = args[0].as_slice();
     for (name, body, _) in TOPICS {
         if *name == topic {
-            return out(body);
+            return out(body, sink);
         }
     }
-    unknown(topic)
+    unknown(topic, sink)
 }

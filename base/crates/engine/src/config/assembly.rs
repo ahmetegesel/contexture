@@ -1,8 +1,6 @@
 //! The configuration family's read assembly (load, get, schema), its set and unset hand-in, the
 //! owner config verb over one namespace, and the read only ctx config verb.
 
-use std::io::Write;
-
 use ctx_core::config::{ConfigEntry, ConfigPlace, ConfigSchemaGroup, ConfigSource, ConfigWarning};
 use ctx_core::contract::{Answer, RefusalKind};
 use ctx_core::job::{Caller, ConfigGet, ConfigLoad, ConfigSchema, Job};
@@ -15,6 +13,7 @@ use super::{emit, say, writer};
 use crate::discovery::{builtin_names, Reserved};
 use crate::fail::Fail;
 use crate::inputs::{ConfigText, Inputs};
+use crate::stream::Output;
 use crate::unit_verbs::wire::{self, Ran};
 
 /// One key's first non-empty value in the configuration text the edge read, the shared reader's
@@ -165,14 +164,14 @@ fn warning_line(lbl: &[u8], w: &ConfigWarning) -> Vec<u8> {
 /// A configuration refusal's lines: the warnings the refusal carries first, then the one renderer's
 /// sentence under the verb's label (the fixed `config:` label for the configuration text's own
 /// faults, and the schema scope in parentheses), then the exit code.
-fn refused(lbl: &[u8], r: &ctx_core::contract::Refusal) -> i32 {
+fn refused(lbl: &[u8], r: &ctx_core::contract::Refusal, sink: &mut Output) -> i32 {
     let kind = match &r.kind {
         RefusalKind::Config { kind } => Some(kind),
         _ => None,
     };
     if let Some(k) = kind {
         for w in k.warnings() {
-            let _ = std::io::stderr().write_all(&warning_line(lbl, w));
+            sink.err(&warning_line(lbl, w));
         }
     }
     let label: Vec<u8> = match kind {
@@ -191,7 +190,7 @@ fn refused(lbl: &[u8], r: &ctx_core::contract::Refusal) -> i32 {
         r.code.as_bytes(),
         b")\n",
     ]);
-    let _ = std::io::stderr().write_all(&line);
+    sink.err(&line);
     match kind {
         // today's malformed quoted value ends with the code word of an argument fault but rc 2
         Some(ctx_core::config::ConfigKind::ConfigMalformedQuoted { .. }) => 2,
@@ -201,12 +200,12 @@ fn refused(lbl: &[u8], r: &ctx_core::contract::Refusal) -> i32 {
 
 /// One configuration job through the pure core and the shared loop. The read family takes no
 /// turn, so no signal cleanup is armed: today's read forms arm none.
-fn ran(inputs: &Inputs, job: &Job, lbl: &[u8]) -> Result<Answer, i32> {
+fn ran(inputs: &Inputs, job: &Job, lbl: &[u8], sink: &mut Output) -> Result<Answer, i32> {
     match wire::job_with(inputs, job, false) {
         Ran::Answered { answer, .. } => Ok(*answer),
-        Ran::Refused(r) => Err(refused(lbl, &r)),
+        Ran::Refused(r) => Err(refused(lbl, &r, sink)),
         Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             Err(rc)
         }
     }
@@ -215,7 +214,7 @@ fn ran(inputs: &Inputs, job: &Job, lbl: &[u8]) -> Result<Answer, i32> {
 /// A set or unset through the pure core and the shared loop: the write's turn is the file's, so
 /// the signal cleanup is armed for it; the loop's own writer lines print verbatim and the
 /// dangling driver's notice follows a landed write, as today.
-fn run_write(lbl: &[u8], inputs: &Inputs, job: &Job) -> i32 {
+fn run_write(lbl: &[u8], inputs: &Inputs, job: &Job, sink: &mut Output) -> i32 {
     crate::signals::arm();
     let store = ctx_record::store::Store::open(&inputs.root, b"unit");
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
@@ -231,6 +230,7 @@ fn run_write(lbl: &[u8], inputs: &Inputs, job: &Job) -> i32 {
                         &super::effective_driver(&inputs.drawer),
                         b" again",
                     ]),
+                    sink,
                 ),
                 None => 0,
             },
@@ -240,12 +240,13 @@ fn run_write(lbl: &[u8], inputs: &Inputs, job: &Job) -> i32 {
                     lbl,
                     b": error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)",
                 ]),
+                sink,
             ),
         },
-        ctx_loop::Outcome::Refused(r) => refused(lbl, &r),
-        ctx_loop::Outcome::LandingRefused { refusal, .. } => refused(lbl, &refusal),
+        ctx_loop::Outcome::Refused(r) => refused(lbl, &r, sink),
+        ctx_loop::Outcome::LandingRefused { refusal, .. } => refused(lbl, &refusal, sink),
         ctx_loop::Outcome::TurnFailed(f) => {
-            let _ = std::io::stderr().write_all(&f.stderr);
+            sink.err(&f.stderr);
             f.rc
         }
         ctx_loop::Outcome::Unsupported(_) | ctx_loop::Outcome::Unanswered(_) => say(
@@ -254,12 +255,13 @@ fn run_write(lbl: &[u8], inputs: &Inputs, job: &Job) -> i32 {
                 lbl,
                 b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)",
             ]),
+            sink,
         ),
     }
 }
 
 /// ctx config load's answer: the effective entries, text or JSON, the warnings already out.
-fn print_entries(entries: &[ConfigEntry], json: bool) -> i32 {
+fn print_entries(entries: &[ConfigEntry], json: bool, sink: &mut Output) -> i32 {
     let mut out = Vec::new();
     let mut first = true;
     if json {
@@ -298,25 +300,32 @@ fn print_entries(entries: &[ConfigEntry], json: bool) -> i32 {
     if json {
         out.extend_from_slice(b"]}\n");
     }
-    emit(&out)
+    emit(&out, sink)
 }
 
 /// cfg_assembly_load: the effective value of every declared key of the module's namespace, or of
 /// every namespace, the workspace configuration over the schema's default. The core decides and
 /// the loop reads; this function makes today's warning order and bytes.
-pub fn run_load(lbl: &[u8], inputs: &Inputs, module: &[u8], json: bool, owner: bool) -> i32 {
+pub fn run_load(
+    lbl: &[u8],
+    inputs: &Inputs,
+    module: &[u8],
+    json: bool,
+    owner: bool,
+    sink: &mut Output,
+) -> i32 {
     let job = Job::ConfigLoad(ConfigLoad {
         caller: Caller::default(),
         place: place(inputs),
         module: module.to_vec(),
         owner,
     });
-    match ran(inputs, &job, lbl) {
+    match ran(inputs, &job, lbl, sink) {
         Ok(Answer::ConfigLoaded { entries, warnings }) => {
             for w in &warnings {
-                let _ = std::io::stderr().write_all(&warning_line(lbl, w));
+                sink.err(&warning_line(lbl, w));
             }
-            print_entries(&entries, json)
+            print_entries(&entries, json, sink)
         }
         Ok(_) => say(
             2,
@@ -324,6 +333,7 @@ pub fn run_load(lbl: &[u8], inputs: &Inputs, module: &[u8], json: bool, owner: b
                 lbl,
                 b": error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)",
             ]),
+            sink,
         ),
         Err(rc) => rc,
     }
@@ -335,20 +345,21 @@ fn local_key(k: &[u8]) -> bool {
             .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
 }
 
-fn print_get(lbl: &[u8], inputs: &Inputs, key: &[u8]) -> i32 {
+fn print_get(lbl: &[u8], inputs: &Inputs, key: &[u8], sink: &mut Output) -> i32 {
     let job = Job::ConfigGet(ConfigGet {
         caller: Caller::default(),
         place: place(inputs),
         key: key.to_vec(),
     });
-    match ran(inputs, &job, lbl) {
-        Ok(Answer::ConfigGot { value }) => emit(&q(&[&value, b"\n"])),
+    match ran(inputs, &job, lbl, sink) {
+        Ok(Answer::ConfigGot { value }) => emit(&q(&[&value, b"\n"]), sink),
         Ok(_) => say(
             2,
             &q(&[
                 lbl,
                 b": error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)",
             ]),
+            sink,
         ),
         Err(rc) => rc,
     }
@@ -356,27 +367,28 @@ fn print_get(lbl: &[u8], inputs: &Inputs, key: &[u8]) -> i32 {
 
 /// cfg_assembly_schema: the declared schemas, by namespace in discovery order. The core decides
 /// and the loop reads; this function makes today's text or JSON.
-pub fn run_schema(lbl: &[u8], inputs: &Inputs, ns: &[u8], json: bool) -> i32 {
+pub fn run_schema(lbl: &[u8], inputs: &Inputs, ns: &[u8], json: bool, sink: &mut Output) -> i32 {
     let job = Job::ConfigSchema(ConfigSchema {
         caller: Caller::default(),
         place: place(inputs),
         ns: ns.to_vec(),
     });
-    match ran(inputs, &job, lbl) {
-        Ok(Answer::ConfigSchemas { groups }) => print_groups(&groups, json),
+    match ran(inputs, &job, lbl, sink) {
+        Ok(Answer::ConfigSchemas { groups }) => print_groups(&groups, json, sink),
         Ok(_) => say(
             2,
             &q(&[
                 lbl,
                 b": error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)",
             ]),
+            sink,
         ),
         Err(rc) => rc,
     }
 }
 
 /// The schema groups' answer: text or one compact JSON object, as today's form made them.
-fn print_groups(groups: &[ConfigSchemaGroup], json: bool) -> i32 {
+fn print_groups(groups: &[ConfigSchemaGroup], json: bool, sink: &mut Output) -> i32 {
     let mut out = Vec::new();
     if json {
         out.extend_from_slice(b"{\"schemas\":[");
@@ -426,7 +438,7 @@ fn print_groups(groups: &[ConfigSchemaGroup], json: bool) -> i32 {
             out.extend_from_slice(b"]}");
         }
         out.extend_from_slice(b"]}\n");
-        return emit(&out);
+        return emit(&out, sink);
     }
     for g in groups {
         match (&g.alias, &g.pkg) {
@@ -462,7 +474,7 @@ fn print_groups(groups: &[ConfigSchemaGroup], json: bool) -> i32 {
             }
         }
     }
-    emit(&out)
+    emit(&out, sink)
 }
 
 fn owner_table(ns: &[u8], lbl: &[u8]) -> Vec<u8> {
@@ -499,12 +511,12 @@ fn owner_section(ns: &[u8], lbl: &[u8], sub: &[u8]) -> Option<Vec<u8>> {
     })
 }
 
-fn owner_help(ns: &[u8], lbl: &[u8], sub: &[u8]) -> i32 {
+fn owner_help(ns: &[u8], lbl: &[u8], sub: &[u8], sink: &mut Output) -> i32 {
     if sub.is_empty() {
-        return emit(&owner_table(ns, lbl));
+        return emit(&owner_table(ns, lbl), sink);
     }
     match owner_section(ns, lbl, sub) {
-        Some(t) => emit(&t),
+        Some(t) => emit(&t, sink),
         None => say(
             1,
             &q(&[
@@ -513,6 +525,7 @@ fn owner_help(ns: &[u8], lbl: &[u8], sub: &[u8]) -> i32 {
                 sub,
                 b"' (ERR_INVALID_ARGUMENT)",
             ]),
+            sink,
         ),
     }
 }
@@ -560,6 +573,15 @@ fn local(lbl: &[u8], k: &[u8]) -> Result<(), Fail> {
     ))
 }
 
+/// An argument refusal under the verb's label.
+fn arg_refuse(lbl: &[u8], m: &[u8], sink: &mut Output) -> i32 {
+    say(
+        1,
+        &q(&[lbl, b": error: ", m, b" (ERR_INVALID_ARGUMENT)"]),
+        sink,
+    )
+}
+
 /// `--help` or `-h`, the layer's one help form.
 fn is_help(a: &[u8]) -> bool {
     matches!(
@@ -572,7 +594,7 @@ fn is_help(a: &[u8]) -> bool {
 }
 
 /// The --json flag alone, else the refusal of the first other argument.
-fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
+fn json_only(lbl: &[u8], args: &[Vec<u8>], sink: &mut Output) -> Result<bool, i32> {
     let mut json = false;
     const FLAGS: &[flags::Flag] = &[flags::word(b"json")];
     let mut rd = flags::Reader::new(FLAGS, args);
@@ -592,6 +614,7 @@ fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
                         s,
                         b"' (ERR_INVALID_ARGUMENT)",
                     ]),
+                    sink,
                 ));
             }
             Ok(flags::Item::Word(w)) => {
@@ -603,6 +626,7 @@ fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
                         w,
                         b"' (ERR_INVALID_ARGUMENT)",
                     ]),
+                    sink,
                 ));
             }
             Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
@@ -614,6 +638,7 @@ fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
                         raw,
                         b"' (ERR_INVALID_ARGUMENT)",
                     ]),
+                    sink,
                 ));
             }
         }
@@ -624,9 +649,16 @@ fn json_only(lbl: &[u8], args: &[Vec<u8>]) -> Result<bool, i32> {
 /// config_owner_verb <ns> <label> <validator> [args...]: the owner config verb over local key
 /// names; the validator storage hands the store config hook in, which the core decides before a
 /// set or an unset writes. Every form decides in the core over the place the caller hands in.
-pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: &[Vec<u8>]) -> i32 {
+pub fn owner_at(
+    inputs: &Inputs,
+    ns: &[u8],
+    lbl: &[u8],
+    validator: &[u8],
+    args: &[Vec<u8>],
+    sink: &mut Output,
+) -> i32 {
     let Some((sub, rest)) = args.split_first() else {
-        return owner_help(ns, lbl, b"");
+        return owner_help(ns, lbl, b"", sink);
     };
     if is_help(sub) {
         if let Some(x) = rest.first() {
@@ -638,44 +670,44 @@ pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: 
                     x,
                     b"' (ERR_INVALID_ARGUMENT)",
                 ]),
+                sink,
             );
         }
-        return owner_help(ns, lbl, b"");
+        return owner_help(ns, lbl, b"", sink);
     }
     if let [h] = rest {
         if is_help(h) {
-            return owner_help(ns, lbl, sub);
+            return owner_help(ns, lbl, sub, sink);
         }
     }
-    let refuse = |m: &[u8]| say(1, &q(&[lbl, b": error: ", m, b" (ERR_INVALID_ARGUMENT)"]));
     match sub.as_slice() {
-        b"load" => match json_only(lbl, rest) {
-            Ok(json) => run_load(lbl, inputs, ns, json, true),
+        b"load" => match json_only(lbl, rest, sink) {
+            Ok(json) => run_load(lbl, inputs, ns, json, true, sink),
             Err(rc) => rc,
         },
-        b"schema" => match json_only(lbl, rest) {
-            Ok(json) => run_schema(lbl, inputs, ns, json),
+        b"schema" => match json_only(lbl, rest, sink) {
+            Ok(json) => run_schema(lbl, inputs, ns, json, sink),
             Err(rc) => rc,
         },
         b"get" => {
             let [k] = rest else {
-                return refuse(b"get takes one local key name");
+                return arg_refuse(lbl, b"get takes one local key name", sink);
             };
             if let Err(f) = local(lbl, k) {
-                return f.print();
+                return f.print(sink);
             }
-            print_get(lbl, inputs, &q(&[ns, b".", k]))
+            print_get(lbl, inputs, &q(&[ns, b".", k]), sink)
         }
         b"set" | b"unset" => {
             let unset = sub == b"unset";
             let (k, v): (&[u8], &[u8]) = match (unset, rest) {
                 (false, [k, v]) => (k, v),
                 (true, [k]) => (k, b""),
-                (false, _) => return refuse(b"set takes <key> and <value>"),
-                (true, _) => return refuse(b"unset takes one local key name"),
+                (false, _) => return arg_refuse(lbl, b"set takes <key> and <value>", sink),
+                (true, _) => return arg_refuse(lbl, b"unset takes one local key name", sink),
             };
             if let Err(f) = local(lbl, k) {
-                return f.print();
+                return f.print(sink);
             }
             let job = Job::ConfigWrite(ctx_core::job::ConfigWrite {
                 caller: Caller::default(),
@@ -685,7 +717,7 @@ pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: 
                 value: if unset { None } else { Some(v.to_vec()) },
                 hook: validator == b"storage",
             });
-            run_write(lbl, inputs, &job)
+            run_write(lbl, inputs, &job, sink)
         }
         _ => say(
             1,
@@ -695,6 +727,7 @@ pub fn owner_at(inputs: &Inputs, ns: &[u8], lbl: &[u8], validator: &[u8], args: 
                 sub,
                 b"' (ERR_INVALID_ARGUMENT)",
             ]),
+            sink,
         ),
     }
 }
@@ -737,55 +770,71 @@ exit codes: 0 help printed; 1 unknown sub-verb or extra argument
     })
 }
 
-fn ctx_err(m: &[u8]) -> i32 {
-    say(1, &q(&[b"ctx: ", m]))
+fn ctx_err(m: &[u8], sink: &mut Output) -> i32 {
+    say(1, &q(&[b"ctx: ", m]), sink)
 }
 
 /// ctx config: the read only verb over the drawer the edge handed in.
-pub fn verb(inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn verb(inputs: &Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let first = args.first().map(Vec::as_slice).unwrap_or_default();
     if first.is_empty() || is_help(first) {
         if args.len() > 1 {
-            return ctx_err(&q(&[
-                b"config: ",
-                first,
-                b" takes no argument; ctx config help <sub-verb> prints one sub-verb's detail",
-            ]));
+            return ctx_err(
+                &q(&[
+                    b"config: ",
+                    first,
+                    b" takes no argument; ctx config help <sub-verb> prints one sub-verb's detail",
+                ]),
+                sink,
+            );
         }
-        return emit(CONFIG_HELP);
+        return emit(CONFIG_HELP, sink);
     }
     match first {
         b"help" => {
             return match &args[1..] {
-                [] => emit(CONFIG_HELP),
-                [h] if is_help(h) => emit(verb_help(b"help").unwrap_or_default()),
+                [] => emit(CONFIG_HELP, sink),
+                [h] if is_help(h) => emit(verb_help(b"help").unwrap_or_default(), sink),
                 [v] => match verb_help(v) {
-                    Some(t) => emit(t),
-                    None => ctx_err(&q(&[
-                        b"config help: unknown sub-verb '",
-                        v,
-                        b"' (load, get, schema, or help)",
-                    ])),
+                    Some(t) => emit(t, sink),
+                    None => ctx_err(
+                        &q(&[
+                            b"config help: unknown sub-verb '",
+                            v,
+                            b"' (load, get, schema, or help)",
+                        ]),
+                        sink,
+                    ),
                 },
-                _ => ctx_err(b"config help: takes at most one sub-verb name"),
+                _ => ctx_err(b"config help: takes at most one sub-verb name", sink),
             };
         }
         b"set" | b"unset" => {
-            return ctx_err(&q(&[b"config ", first, b": ctx config is read only; use the owning domain verb: ctx store config, ctx search config, ctx extension, or ctx <module> config"]));
+            return ctx_err(
+                &q(&[
+                    b"config ",
+                    first,
+                    b": ctx config is read only; use the owning domain verb: ctx store config, ctx search config, ctx extension, or ctx <module> config",
+                ]),
+                sink,
+            );
         }
         b"load" | b"get" | b"schema" => {}
         _ => {
-            return ctx_err(&q(&[
-                b"config: unknown sub-verb: ",
-                first,
-                b" (ctx config load, ctx config get, ctx config schema, or ctx config help)",
-            ]))
+            return ctx_err(
+                &q(&[
+                    b"config: unknown sub-verb: ",
+                    first,
+                    b" (ctx config load, ctx config get, ctx config schema, or ctx config help)",
+                ]),
+                sink,
+            )
         }
     }
     let rest = &args[1..];
     if let [h] = rest {
         if is_help(h) {
-            return emit(verb_help(first).unwrap_or_default());
+            return emit(verb_help(first).unwrap_or_default(), sink);
         }
     }
     const LBL: &[u8] = b"ctx config";
@@ -802,7 +851,7 @@ pub fn verb(inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
                         ..
                     }) => {
                         if m.is_empty() {
-                            return ctx_err(b"config load: --module= names no namespace");
+                            return ctx_err(b"config load: --module= names no namespace", sink);
                         }
                         module = m.to_vec();
                     }
@@ -812,45 +861,57 @@ pub fn verb(inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
                         ..
                     }) => json = true,
                     Ok(flags::Item::Short(s)) => {
-                        return ctx_err(&q(&[
-                            b"config load: unknown option '",
-                            s,
-                            b"' (ctx config load [--module=<ns>] [--json])",
-                        ]));
+                        return ctx_err(
+                            &q(&[
+                                b"config load: unknown option '",
+                                s,
+                                b"' (ctx config load [--module=<ns>] [--json])",
+                            ]),
+                            sink,
+                        );
                     }
                     Ok(flags::Item::Word(w)) => {
-                        return ctx_err(&q(&[
-                            b"config load: unexpected argument '",
-                            w,
-                            b"' (ctx config load [--module=<ns>] [--json])",
-                        ]));
+                        return ctx_err(
+                            &q(&[
+                                b"config load: unexpected argument '",
+                                w,
+                                b"' (ctx config load [--module=<ns>] [--json])",
+                            ]),
+                            sink,
+                        );
                     }
                     Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
-                        return ctx_err(&q(&[
-                            b"config load: unknown option '",
-                            raw,
-                            b"' (ctx config load [--module=<ns>] [--json])",
-                        ]));
+                        return ctx_err(
+                            &q(&[
+                                b"config load: unknown option '",
+                                raw,
+                                b"' (ctx config load [--module=<ns>] [--json])",
+                            ]),
+                            sink,
+                        );
                     }
                 }
             }
-            run_load(LBL, inputs, &module, json, false)
+            run_load(LBL, inputs, &module, json, false, sink)
         }
         b"get" => match rest {
-            [k] if k.starts_with(b"-") => ctx_err(&q(&[
-                b"config get: unknown option '",
-                k,
-                b"' (ctx config get <namespace>.<key>)",
-            ])),
-            [k] => print_get(LBL, inputs, k),
-            _ => ctx_err(b"config get: usage: ctx config get <namespace>.<key>"),
+            [k] if k.starts_with(b"-") => ctx_err(
+                &q(&[
+                    b"config get: unknown option '",
+                    k,
+                    b"' (ctx config get <namespace>.<key>)",
+                ]),
+                sink,
+            ),
+            [k] => print_get(LBL, inputs, k, sink),
+            _ => ctx_err(b"config get: usage: ctx config get <namespace>.<key>", sink),
         },
-        _ => schema_args(LBL, inputs, rest),
+        _ => schema_args(LBL, inputs, rest, sink),
     }
 }
 
 /// cfg_assembly_schema's arguments: one namespace and --json.
-fn schema_args(lbl: &[u8], inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
+fn schema_args(lbl: &[u8], inputs: &Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let (mut ns, mut json): (&[u8], bool) = (b"", false);
     const FLAGS: &[flags::Flag] = &[flags::word(b"json")];
     let mut rd = flags::Reader::new(FLAGS, args);
@@ -870,6 +931,7 @@ fn schema_args(lbl: &[u8], inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
                         s,
                         b"' (ERR_INVALID_ARGUMENT)",
                     ]),
+                    sink,
                 );
             }
             Ok(flags::Item::Word(w)) => {
@@ -882,6 +944,7 @@ fn schema_args(lbl: &[u8], inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
                             w,
                             b"' (ERR_INVALID_ARGUMENT)",
                         ]),
+                        sink,
                     );
                 }
                 ns = w;
@@ -895,11 +958,12 @@ fn schema_args(lbl: &[u8], inputs: &Inputs, args: &[Vec<u8>]) -> i32 {
                         raw,
                         b"' (ERR_INVALID_ARGUMENT)",
                     ]),
+                    sink,
                 );
             }
         }
     }
-    run_schema(lbl, inputs, ns, json)
+    run_schema(lbl, inputs, ns, json, sink)
 }
 
 /// The setting check's refusal, its line unprinted; none when the value passes.

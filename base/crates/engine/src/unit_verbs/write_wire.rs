@@ -9,6 +9,7 @@ use crate::views::Flat;
 use ctx_storage::sys::path_of;
 
 use super::wire::{self, cat, line};
+use crate::stream::Output;
 
 /// The payload a record function takes: `key=value` pairs staged in the script's order, each
 /// value refused before any call when it is not UTF-8 or the key takes one line.
@@ -34,20 +35,29 @@ impl Payload {
     ///
     /// The refusal's exit code, its line printed: the scratch cannot be made, or the value is not
     /// valid UTF-8.
-    pub fn kv(&mut self, root: &[u8], key: &[u8], value: &[u8]) -> Result<(), i32> {
+    pub fn kv(
+        &mut self,
+        root: &[u8],
+        key: &[u8],
+        value: &[u8],
+        sink: &mut Output,
+    ) -> Result<(), i32> {
         if !self.started {
-            if let Some(rc) = scratch(root) {
+            if let Some(rc) = scratch(root, sink) {
                 return Err(rc);
             }
             self.started = true;
         }
         if !wire::utf8_ok(value) {
-            line(&cat(&[
-                &self.label,
-                b": error: ",
-                key,
-                b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
-            ]));
+            line(
+                &cat(&[
+                    &self.label,
+                    b": error: ",
+                    key,
+                    b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
+                ]),
+                sink,
+            );
             return Err(1);
         }
         self.map.insert(key.to_vec(), value.to_vec());
@@ -60,14 +70,26 @@ impl Payload {
     ///
     /// The refusal's exit code, its line printed, from [`Payload::kv`] over the count or one
     /// element.
-    pub fn list(&mut self, root: &[u8], key: &[u8], values: &[&[u8]]) -> Result<(), i32> {
+    pub fn list(
+        &mut self,
+        root: &[u8],
+        key: &[u8],
+        values: &[&[u8]],
+        sink: &mut Output,
+    ) -> Result<(), i32> {
         self.kv(
             root,
             &cat(&[key, b".count"]),
             values.len().to_string().as_bytes(),
+            sink,
         )?;
         for (i, v) in values.iter().enumerate() {
-            self.kv(root, &cat(&[key, b".", (i + 1).to_string().as_bytes()]), v)?;
+            self.kv(
+                root,
+                &cat(&[key, b".", (i + 1).to_string().as_bytes()]),
+                v,
+                sink,
+            )?;
         }
         Ok(())
     }
@@ -78,12 +100,15 @@ impl Payload {
 }
 
 /// vb_tmp: the verb's scratch under the drawer; a drawer that cannot hold it refuses rc 2.
-pub fn scratch(root: &[u8]) -> Option<i32> {
+pub fn scratch(root: &[u8], sink: &mut Output) -> Option<i32> {
     let dir = cat(&[root, b"/.contexture/tmp"]);
     if ctx_storage::sys::mkdir_p(&dir) && ctx_storage::sys::writable(&dir) {
         return None;
     }
-    line(b"ERROR: cannot create a scratch folder under .contexture/tmp");
+    line(
+        b"ERROR: cannot create a scratch folder under .contexture/tmp",
+        sink,
+    );
     Some(2)
 }
 
@@ -111,47 +136,52 @@ pub fn point(root: &[u8], name: &[u8], pairs: &[(&[u8], &[u8])]) -> bool {
 }
 
 /// vb_want_objective: one line, neither empty nor blank; a defect refuses rc 1 naming it.
-pub fn want_objective(v: &[u8]) -> Option<i32> {
+pub fn want_objective(v: &[u8], sink: &mut Output) -> Option<i32> {
     if v.is_empty() {
-        line(b"ERROR: empty objective");
+        line(b"ERROR: empty objective", sink);
         return Some(1);
     }
     if v.contains(&b'\n') {
-        line(b"ERROR: embedded newline in objective");
+        line(b"ERROR: embedded newline in objective", sink);
         return Some(1);
     }
     if v.contains(&b'\r') {
-        line(b"ERROR: embedded carriage return in objective (the dialect is LF)");
+        line(
+            b"ERROR: embedded carriage return in objective (the dialect is LF)",
+            sink,
+        );
         return Some(1);
     }
     if !v.iter().any(|&c| !matches!(c, b'\r' | b' ' | b'\t')) {
-        line(b"ERROR: whitespace-only objective");
+        line(b"ERROR: whitespace-only objective", sink);
         return Some(1);
     }
     None
 }
 
 /// vb_refuse_nl: a one-line field takes no newline.
-pub fn no_nl(field: &[u8], v: &[u8]) -> Option<i32> {
+pub fn no_nl(field: &[u8], v: &[u8], sink: &mut Output) -> Option<i32> {
     if v.contains(&b'\n') {
-        line(&cat(&[
-            b"ERROR: embedded newline in ",
-            field,
-            b" (one line)",
-        ]));
+        line(
+            &cat(&[b"ERROR: embedded newline in ", field, b" (one line)"]),
+            sink,
+        );
         return Some(1);
     }
     None
 }
 
 /// vb_refuse_cr: the dialect is LF, a carriage return refuses before any call.
-pub fn no_cr(v: &[u8], what: &[u8]) -> Option<i32> {
+pub fn no_cr(v: &[u8], what: &[u8], sink: &mut Output) -> Option<i32> {
     if v.contains(&b'\r') {
-        line(&cat(&[
-            b"ERROR: embedded carriage return in ",
-            what,
-            b" (the dialect is LF)",
-        ]));
+        line(
+            &cat(&[
+                b"ERROR: embedded carriage return in ",
+                what,
+                b" (the dialect is LF)",
+            ]),
+            sink,
+        );
         return Some(1);
     }
     None

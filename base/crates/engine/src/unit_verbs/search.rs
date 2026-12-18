@@ -3,7 +3,6 @@
 //! core decides the scope and asks each unit's module search through the loop, and this file
 //! makes today's rows, their view, and the exit code.
 
-use std::io::Write;
 use std::process::{Command, Stdio};
 
 use ctx_core::contract::Answer;
@@ -11,13 +10,14 @@ use ctx_core::job::{Caller, Job, Search};
 use ctx_storage::flags;
 use ctx_storage::sys::{path_of, placed};
 
+use crate::stream::Output;
 use crate::views::Inputs;
 
 use super::wire::{self, line};
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
-    let usage = |rc: i32| -> i32 {
+    let usage = |rc: i32, sink: &mut Output| -> i32 {
         wire::usage(&[
             b"usage: ctx unit search \"<query>\" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]",
             b"searches the record entities (tasks, entries, findings, lanes) of the active units, one unit, or every unit",
@@ -28,17 +28,16 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"  --mode=<mode>       exact, the one mode (the default)",
             b"  --limit=N           the rows shown, a positive whole number (default 20)",
             b"  --json              the answer {query, mode, total, rows}",
-        ]) + rc
+        ], sink) + rc
     };
     if args.is_empty() {
-        return usage(0);
+        return usage(0, sink);
     }
-    let refuse = |m: &[u8]| -> i32 {
-        line(&wire::cat(&[
-            b"search: error: ",
-            m,
-            b" (ERR_INVALID_ARGUMENT)",
-        ]));
+    let refuse = |m: &[u8], sink: &mut Output| -> i32 {
+        line(
+            &wire::cat(&[b"search: error: ", m, b" (ERR_INVALID_ARGUMENT)"]),
+            sink,
+        );
         1
     };
     let mut query: Option<Vec<u8>> = None;
@@ -94,22 +93,23 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Ok(flags::Item::Flag {
                 name: b"entity", ..
             }) => {
-                return refuse(b"--entity is retired: use --type=<type> (ctx unit search \"<query>\" --type=<type>)");
+                return refuse(b"--entity is retired: use --type=<type> (ctx unit search \"<query>\" --type=<type>)", sink);
             }
             Ok(flags::Item::Short(s)) if s == b"-l" => {
-                return refuse(b"-l is retired: use --limit=N");
+                return refuse(b"-l is retired: use --limit=N", sink);
             }
             Ok(flags::Item::Short(s)) => {
                 return refuse(&wire::cat(&[
                     b"unknown option '",
                     s,
                     b"' (the --flag=value forms: --unit=, --all, --type=, --mode=, --limit=, and --json)",
-                ]));
+                ]), sink);
             }
             Ok(flags::Item::Word(w)) => {
                 if query.is_some() {
                     return refuse(
                         b"the unit is a flag now: ctx unit search \"<query>\" --unit=<unit>",
+                        sink,
                     );
                 }
                 query = Some(w.to_vec());
@@ -119,43 +119,51 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     b"unknown option '",
                     raw,
                     b"' (the --flag=value forms: --unit=, --all, --type=, --mode=, --limit=, and --json)",
-                ]));
+                ]), sink);
             }
             Ok(flags::Item::Flag { .. }) => {}
         }
     }
     let Some(query) = query else {
-        return refuse(b"a query is required: ctx unit search \"<query>\"");
+        return refuse(b"a query is required: ctx unit search \"<query>\"", sink);
     };
     if query.contains(&b'\r') {
-        line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+        line(
+            b"ERROR: embedded carriage return in a field value (the dialect is LF)",
+            sink,
+        );
         return 1;
     }
     if query.contains(&b'\n') {
-        line(b"ERROR: embedded newline in query (one line)");
+        line(b"ERROR: embedded newline in query (one line)", sink);
         return 1;
     }
     if query.iter().all(|&c| c == b' ' || c == b'\t') {
-        line(b"search.query: error: empty query (ERR_INVALID_ARGUMENT)");
+        line(
+            b"search.query: error: empty query (ERR_INVALID_ARGUMENT)",
+            sink,
+        );
         return 1;
     }
     if all && !only.is_empty() {
-        return refuse(b"--all and --unit=<unit> contradict each other");
+        return refuse(b"--all and --unit=<unit> contradict each other", sink);
     }
     if !only.is_empty() && !wire::slug_ok(&only) {
-        line(&wire::cat(&[
-            b"search: error: malformed unit '",
-            &only,
-            b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        line(
+            &wire::cat(&[
+                b"search: error: malformed unit '",
+                &only,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+            sink,
+        );
         return 1;
     }
     if limit.is_empty() || !limit.iter().all(u8::is_ascii_digit) || limit[0] == b'0' {
-        return refuse(&wire::cat(&[
-            b"--limit takes a positive whole number: '",
-            &limit,
-            b"'",
-        ]));
+        return refuse(
+            &wire::cat(&[b"--limit takes a positive whole number: '", &limit, b"'"]),
+            sink,
+        );
     }
     let fanout = std::env::var_os("CTX_SEARCH_FANOUT")
         .map(|v| v == "1")
@@ -164,11 +172,14 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         b"" | b"all" | b"session" | b"task" | b"entry" | b"finding" | b"lane" | b"lane_entry" => {}
         other => {
             if !fanout {
-                return refuse(&wire::cat(&[
-                    b"unknown type '",
-                    other,
-                    b"' (task, entry, finding, lane, lane_entry, session, all)",
-                ]));
+                return refuse(
+                    &wire::cat(&[
+                        b"unknown type '",
+                        other,
+                        b"' (task, entry, finding, lane, lane_entry, session, all)",
+                    ]),
+                    sink,
+                );
             }
         }
     }
@@ -178,10 +189,13 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             .iter()
             .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
     {
-        return refuse(&wire::cat(&[b"malformed mode '", &mode, b"'"]));
+        return refuse(&wire::cat(&[b"malformed mode '", &mode, b"'"]), sink);
     }
     if !wire::utf8_ok(&query) {
-        line(b"search: error: query is not valid UTF-8 (ERR_INVALID_ARGUMENT)");
+        line(
+            b"search: error: query is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
+            sink,
+        );
         return 1;
     }
     if mode != b"exact" {
@@ -191,11 +205,14 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 mode = b"exact".to_vec();
             }
         } else {
-            line(&wire::cat(&[
-                b"search.query: error: mode '",
-                &mode,
-                b"' is not supported; answerable modes: exact (ERR_CAPABILITY_UNSUPPORTED)",
-            ]));
+            line(
+                &wire::cat(&[
+                    b"search.query: error: mode '",
+                    &mode,
+                    b"' is not supported; answerable modes: exact (ERR_CAPABILITY_UNSUPPORTED)",
+                ]),
+                sink,
+            );
             return 1;
         }
     }
@@ -215,22 +232,22 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 return 2;
             };
             if let Some(f) = failure {
-                let _ = std::io::stderr().write_all(&f.line);
+                sink.err(&f.line);
                 return f.code;
             }
             let Some(body) = wire else { return 2 };
             (body, notice)
         }
-        wire::Ran::Refused(r) => return wire::refused(&r),
+        wire::Ran::Refused(r) => return wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return rc;
         }
     };
     if json {
-        wire::out(&body);
-        wire::out(b"\n");
-        let _ = std::io::stderr().write_all(&wire::warning(notice));
+        wire::out(&body, sink);
+        wire::out(b"\n", sink);
+        sink.err(&wire::warning(notice));
         return 0;
     }
     let inp = Inputs {
@@ -238,14 +255,14 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         query,
         ..Inputs::default()
     };
-    match wire::view(&body, &inp) {
+    match wire::view(&body, &inp, sink) {
         Ok(r) => {
             if r.rc != 0 {
-                let _ = std::io::stderr().write_all(&r.err);
+                sink.err(&r.err);
                 return r.rc;
             }
-            wire::out(&r.out);
-            let _ = std::io::stderr().write_all(&wire::warning(notice));
+            wire::out(&r.out, sink);
+            sink.err(&wire::warning(notice));
             0
         }
         Err(rc) => rc,

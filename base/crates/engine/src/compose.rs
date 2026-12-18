@@ -12,7 +12,6 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::io::Write;
 use std::sync::Mutex;
 
 use ctx_storage::sys::{
@@ -22,6 +21,7 @@ use ctx_storage::sys::{
 
 use crate::discovery::{is_builtin, manifest, name_ok, space, Manifest, Reserved};
 use crate::fail::Fail;
+use crate::stream::Output;
 
 const BLOCKS: &[&[u8]] = &[
     b"laws",
@@ -59,19 +59,19 @@ fn refuse<T>(rc: i32, msg: &[u8]) -> Run<T> {
     Err(Fail::new(rc, stderr))
 }
 
-fn say(b: &[u8]) {
-    let _ = std::io::stderr().write_all(b);
+fn say(b: &[u8], sink: &mut Output) {
+    sink.err(b);
 }
 
 /// ctx compose over the drawer's laws folder: the composition, or the check under --check. A
 /// laws folder it cannot enter refuses naming the core law source, the line the loader stops on.
-pub fn main(laws_dir: &[u8], args: &[OsString]) -> i32 {
+pub fn main(laws_dir: &[u8], args: &[OsString], sink: &mut Output) -> i32 {
     let check = match args {
         [] => false,
         [a] if a.is_empty() => false,
         [a] if a == "--check" => true,
         _ => {
-            say(b"compose: error: usage: compose [--check]\n");
+            say(b"compose: error: usage: compose [--check]\n", sink);
             return 1;
         }
     };
@@ -85,32 +85,32 @@ pub fn main(laws_dir: &[u8], args: &[OsString]) -> i32 {
             b"compose: error: ",
             why,
             b" core law source of this workspace; restore it or reinstall the base payload, then run ctx compose\n",
-        ]));
+        ]), sink);
         return 2;
     };
-    compose(&dir, check, true)
+    compose(&dir, check, true, sink)
 }
 
-/// The composition the package installer runs in process after it changes the installed set,
+/// The in-process composition the package installer runs after it changes the installed set,
 /// over the drawer's laws folder: the stderr notes and refusals as the composer prints them, the
 /// run's own signal thread taking the place of the composer's.
-pub fn embedded(laws_dir: &[u8]) -> i32 {
-    compose(laws_dir, false, false)
+pub fn embedded_in(laws_dir: &[u8], sink: &mut Output) -> i32 {
+    compose(laws_dir, false, false, sink)
 }
 
-fn compose(dir: &[u8], check: bool, traps: bool) -> i32 {
+fn compose(dir: &[u8], check: bool, traps: bool, sink: &mut Output) -> i32 {
     let mut notes: Vec<&[u8]> = Vec::new();
-    let r = run(dir, check, traps, &mut notes);
+    let r = run(dir, check, traps, &mut notes, sink);
     if let Some(w) = WORK.lock().ok().and_then(|mut w| w.take()) {
         remove_tree(&w);
     }
     for n in notes {
-        say(n);
+        say(n, sink);
     }
     match r {
         Ok(()) => 0,
         Err(f) if f.stderr.is_empty() => f.rc,
-        Err(f) => f.print(),
+        Err(f) => f.print(sink),
     }
 }
 
@@ -139,14 +139,14 @@ fn lf(b: &[u8]) -> Vec<u8> {
 /// pauses, and the read refuses a fragment that vanished or changed since the stamp, so a
 /// fragment found readable can never compose as an empty clause. `who` names the fragment in
 /// the refusal: the module with its laws fragment, or the standalone law fragment by its leaf.
-fn read_fragment(abs: &[u8], rel: &[u8], who: &[u8]) -> Run<Vec<u8>> {
+fn read_fragment(abs: &[u8], rel: &[u8], who: &[u8], sink: &mut Output) -> Run<Vec<u8>> {
     let Some(before) = std::fs::metadata(path_of(abs)).ok() else {
         return refuse(
             2,
             &q(&[who, b" vanished while composing; run ctx compose again"]),
         );
     };
-    seam(rel)?;
+    seam(rel, sink)?;
     let Ok(bytes) = std::fs::read(path_of(abs)) else {
         return refuse(
             2,
@@ -169,11 +169,11 @@ fn read_fragment(abs: &[u8], rel: &[u8], who: &[u8]) -> Run<Vec<u8>> {
 /// fragment's path from the root, the run marks the check on stderr and waits for one line on
 /// stdin, so the test's swap lands between a fragment's check and its read deterministically.
 /// Without both variables it does nothing; the shipped composer sets neither.
-fn seam(rel: &[u8]) -> Run<()> {
+fn seam(rel: &[u8], sink: &mut Output) -> Run<()> {
     if env_bytes(SEAM).is_empty() || env_bytes(SEAM_AT) != rel {
         return Ok(());
     }
-    say(&q(&[b"compose: seam: ", rel, b"\n"]));
+    say(&q(&[b"compose: seam: ", rel, b"\n"]), sink);
     let (done, wait) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut line = String::new();
@@ -220,7 +220,7 @@ fn listed(dir: &[u8]) -> Vec<Vec<u8>> {
 
 /// The composition; its stderr notes are printed by the caller once the scratch is gone, so a
 /// broken pipe that ends the run on a note leaves no scratch behind.
-fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> {
+fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>, sink: &mut Output) -> Run<()> {
     let Some(root) = enter(&q(&[dir, b"/../.."])) else {
         return refuse(2, b"");
     };
@@ -341,7 +341,7 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
                 );
             }
             let who = q(&[b"module '", &name, b"': the laws fragment"]);
-            let text = read_fragment(&lawfile, &r, &who)?;
+            let text = read_fragment(&lawfile, &r, &who, sink)?;
             laws.push(Law {
                 name: name.clone(),
                 renamed: renamed.get(&name).cloned(),
@@ -373,7 +373,7 @@ fn run(dir: &[u8], check: bool, traps: bool, notes: &mut Vec<&[u8]>) -> Run<()> 
             );
         }
         let who = q(&[b"standalone law fragment '", leaf(&r), b"'"]);
-        let text = read_fragment(&abs, &r, &who)?;
+        let text = read_fragment(&abs, &r, &who, sink)?;
         laws.push(Law {
             name: Vec::new(),
             renamed: None,

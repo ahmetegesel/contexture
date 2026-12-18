@@ -3,13 +3,12 @@
 //! record's storage holds beyond its documents. The app reads the edge and makes the bytes; the
 //! core decides the resolver's questions and the listing, and the loop answers them as today.
 
-use std::io::Write;
-
 use ctx_core::contract::{ActiveCount, Answer, DriverSource};
 use ctx_core::job::{Caller, Diagnose, Job};
 use ctx_storage::sys::{placed, searchable};
 
 use crate::inputs::ConfigText;
+use crate::stream::Output;
 use crate::views::{self, Inputs};
 
 use super::wire::{self, cat, line};
@@ -65,7 +64,7 @@ fn strip_nl(mut v: Vec<u8>) -> Vec<u8> {
 }
 
 /// vb_cleanup: the held warnings, one line each, unique in the order they were held.
-fn relay(err: &[u8]) {
+fn relay(err: &[u8], sink: &mut Output) {
     let mut seen: Vec<&[u8]> = Vec::new();
     let mut out = Vec::new();
     for l in err.split(|&c| c == b'\n') {
@@ -75,7 +74,7 @@ fn relay(err: &[u8]) {
         seen.push(l);
         out.extend_from_slice(&cat(&[l, b"\n"]));
     }
-    let _ = std::io::stderr().write_all(&out);
+    sink.err(&out);
 }
 
 /// The mode registry's names, one comma-separated list.
@@ -90,7 +89,7 @@ fn mode_names(registry: &[u8]) -> Vec<u8> {
     refs.join(&b", "[..])
 }
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let mut json = false;
     let mut leftovers = false;
@@ -99,13 +98,16 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"--json" => json = true,
             b"--leftovers" => leftovers = true,
             _ => {
-                line(&cat(&[b"ctx unit diagnose: unrecognized option: ", a]));
+                line(
+                    &cat(&[b"ctx unit diagnose: unrecognized option: ", a]),
+                    sink,
+                );
                 return 1;
             }
         }
     }
     let Some(_rsv) = resolver(root) else {
-        line(b"ctx unit diagnose: driver-resolver not found at ");
+        line(b"ctx unit diagnose: driver-resolver not found at ", sink);
         return 2;
     };
 
@@ -141,9 +143,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     });
     let (answer, notice) = match wire::job(inputs, &job) {
         wire::Ran::Answered { answer, notice } => (*answer, notice),
-        wire::Ran::Refused(r) => return wire::refused(&r),
+        wire::Ran::Refused(r) => return wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return rc;
         }
     };
@@ -286,8 +288,8 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             }
         }
         o.extend_from_slice(b"}}\n");
-        wire::out(&o);
-        relay(&held);
+        wire::out(&o, sink);
+        relay(&held, sink);
         return 0;
     }
 
@@ -353,7 +355,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             }
         }
     }
-    wire::out(&o);
-    relay(&held);
+    wire::out(&o, sink);
+    relay(&held, sink);
     0
 }

@@ -4,7 +4,6 @@
 //! stamp, and the signal handling stay this command's own. The root move and the pointer rewrite
 //! are ctx migrate's steps, and every non sweep form refuses naming it.
 
-use std::io::Write;
 use std::sync::{Mutex, Once};
 
 use ctx_core::contract::{Answer, Function, Refusal, RefusalKind, SweepSegment, ERR_STORAGE_READ};
@@ -12,6 +11,7 @@ use ctx_core::job::{Caller, Job, SweepCall, SweepGuard, SweepPlan};
 use ctx_storage::flags;
 use ctx_storage::sys::{env_bytes, is_file, path_of, placed};
 
+use crate::stream::Output;
 use crate::views;
 
 use super::wire::{self, cat, line, Ran};
@@ -108,7 +108,7 @@ fn on_signal(code: i32) -> ! {
         } else {
             b"migrate: stopped by a signal before the sweep moved anything\n".to_vec()
         };
-        let _ = std::io::stderr().write_all(&out);
+        crate::stream::emergency_err(&out);
     }
     std::process::exit(code)
 }
@@ -221,13 +221,13 @@ fn declares_unsearched(decl: &[u8]) -> bool {
 }
 
 /// The declaration the reader could not serve, as today's one line.
-fn undeclared_read() -> i32 {
+fn undeclared_read(sink: &mut Output) -> i32 {
     let r = Refusal::new(
         Function::UnitSweep,
         ERR_STORAGE_READ,
         RefusalKind::SweepDeclarationUnreadable,
     );
-    wire::refused(&r)
+    wire::refused(&r, sink)
 }
 
 /// A flat sweep answer's item text, or today's malformed-answer line.
@@ -270,22 +270,25 @@ fn settle(root: &[u8], dry: bool) {
     }
 }
 
-fn bad_forward(value: &[u8], why: &[u8]) -> i32 {
-    line(&cat(&[
-        b"migrate: error: malformed forward '",
-        value,
-        b"': ",
-        why,
-        b" (ERR_INVALID_ARGUMENT)",
-    ]));
+fn bad_forward(value: &[u8], why: &[u8], sink: &mut Output) -> i32 {
+    line(
+        &cat(&[
+            b"migrate: error: malformed forward '",
+            value,
+            b"': ",
+            why,
+            b" (ERR_INVALID_ARGUMENT)",
+        ]),
+        sink,
+    );
     1
 }
 
 /// mg_prefix_ok: a side of a forward is a full address prefix, names no retired short form, holds
 /// no placeholder, and ends in a slash or a hash.
-fn prefix_ok(root: &[u8], value: &[u8], side: &[u8]) -> Option<i32> {
+fn prefix_ok(root: &[u8], value: &[u8], side: &[u8], sink: &mut Output) -> Option<i32> {
     if !ctx_record::engine::ref_shape_ok(&cat(&[side, b"x"])) {
-        return Some(bad_forward(value, b"the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes"));
+        return Some(bad_forward(value, b"the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes", sink));
     }
     if super::refs_wire::suggest(root, &cat(&[side, b"x"]), b"<unit>").is_some() {
         return Some(bad_forward(
@@ -295,11 +298,12 @@ fn prefix_ok(root: &[u8], value: &[u8], side: &[u8]) -> Option<i32> {
                 side,
                 b"' is a retired short form, never a full address",
             ]),
+            sink,
         ));
     }
     if side.iter().any(|c| matches!(c, b'<' | b'>' | b'*')) || side.windows(3).any(|w| w == b"...")
     {
-        return Some(bad_forward(value, &cat(&[b"the prefix '", side, b"' holds a placeholder character (an angle bracket, a star, or three dots), which the rewrite never forwards"])));
+        return Some(bad_forward(value, &cat(&[b"the prefix '", side, b"' holds a placeholder character (an angle bracket, a star, or three dots), which the rewrite never forwards"]), sink));
     }
     if side.last() != Some(&b'/') && side.last() != Some(&b'#') {
         return Some(bad_forward(
@@ -309,13 +313,14 @@ fn prefix_ok(root: &[u8], value: &[u8], side: &[u8]) -> Option<i32> {
                 side,
                 b"' ends in neither a slash nor a hash, so it cuts inside a name",
             ]),
+            sink,
         ));
     }
     None
 }
 
 /// mg_new_inside: a file# new prefix names a path inside the workspace.
-fn new_inside(root: &[u8], value: &[u8], side: &[u8]) -> Option<i32> {
+fn new_inside(root: &[u8], value: &[u8], side: &[u8], sink: &mut Output) -> Option<i32> {
     let p = side.strip_prefix(b"file#")?;
     let p = p.split(|&c| c == b'#').next().unwrap_or_default();
     if super::refs_wire::inside(root, p) {
@@ -328,11 +333,12 @@ fn new_inside(root: &[u8], value: &[u8], side: &[u8]) -> Option<i32> {
                 side,
                 b"' names a path outside the workspace, where no forwarded target is checked",
             ]),
+            sink,
         ))
     }
 }
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let (mut dry, mut sweep, mut del, mut fwd) = (false, false, false, false);
     let (mut fwd_old, mut fwd_new) = (Vec::new(), Vec::new());
@@ -345,7 +351,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 value: None,
             } => {
                 if dry {
-                    return wire::unknown(b"migrate", a);
+                    return wire::unknown(b"migrate", a, sink);
                 }
                 dry = true;
             }
@@ -354,7 +360,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 value: None,
             } => {
                 if sweep {
-                    return wire::unknown(b"migrate", a);
+                    return wire::unknown(b"migrate", a, sink);
                 }
                 sweep = true;
             }
@@ -363,7 +369,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 value: None,
             } => {
                 if del {
-                    return wire::unknown(b"migrate", a);
+                    return wire::unknown(b"migrate", a, sink);
                 }
                 del = true;
             }
@@ -372,7 +378,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 value,
             } => {
                 if fwd {
-                    line(b"migrate: error: --forward is given once per run (ERR_INVALID_ARGUMENT)");
+                    line(
+                        b"migrate: error: --forward is given once per run (ERR_INVALID_ARGUMENT)",
+                        sink,
+                    );
                     return 1;
                 }
                 fwd = true;
@@ -382,21 +391,22 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     fwd_new = v[e + 1..].to_vec();
                 }
                 if fwd_old.is_empty() || fwd_new.is_empty() {
-                    return bad_forward(v, b"the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes");
+                    return bad_forward(v, b"the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes", sink);
                 }
-                if let Some(rc) = prefix_ok(root, v, &fwd_old) {
+                if let Some(rc) = prefix_ok(root, v, &fwd_old, sink) {
                     return rc;
                 }
-                if let Some(rc) = prefix_ok(root, v, &fwd_new) {
+                if let Some(rc) = prefix_ok(root, v, &fwd_new, sink) {
                     return rc;
                 }
-                if let Some(rc) = new_inside(root, v, &fwd_new) {
+                if let Some(rc) = new_inside(root, v, &fwd_new, sink) {
                     return rc;
                 }
                 if fwd_new.starts_with(&fwd_old[..]) || fwd_old.starts_with(&fwd_new[..]) {
                     return bad_forward(
                         v,
                         b"one prefix starts with the other, so a second run would forward again",
+                        sink,
                     );
                 }
             }
@@ -405,16 +415,16 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         i += 1;
     }
     if del && !sweep {
-        line(b"migrate: error: --delete removes what the sweep finds, so it takes --sweep (ERR_INVALID_ARGUMENT)");
+        line(b"migrate: error: --delete removes what the sweep finds, so it takes --sweep (ERR_INVALID_ARGUMENT)", sink);
         return 1;
     }
     if sweep && fwd {
-        line(b"migrate: error: --sweep runs no other migration, so it takes no --forward (ERR_INVALID_ARGUMENT)");
+        line(b"migrate: error: --sweep runs no other migration, so it takes no --forward (ERR_INVALID_ARGUMENT)", sink);
         return 1;
     }
     let rest: Vec<Vec<u8>> = args[i..].to_vec();
     if rest.is_empty() {
-        return wire::usage(&[USAGE, b"help: ctx unit help migrate"]);
+        return wire::usage(&[USAGE, b"help: ctx unit help migrate"], sink);
     }
     if matches!(
         flags::classify(&rest[0]),
@@ -424,25 +434,28 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         }
     ) {
         if rest.len() > 1 {
-            return wire::unknown(b"migrate", &rest[1]);
+            return wire::unknown(b"migrate", &rest[1], sink);
         }
     } else {
         for u in &rest {
             if u.first() == Some(&b'-') {
-                return wire::unknown(b"migrate", u);
+                return wire::unknown(b"migrate", u, sink);
             }
             if !wire::slug_ok(u) {
-                line(&cat(&[
-                    b"migrate: error: malformed unit '",
-                    u,
-                    b"' (ERR_INVALID_ARGUMENT)",
-                ]));
+                line(
+                    &cat(&[
+                        b"migrate: error: malformed unit '",
+                        u,
+                        b"' (ERR_INVALID_ARGUMENT)",
+                    ]),
+                    sink,
+                );
                 return 1;
             }
         }
     }
     if !sweep {
-        line(b"migrate: error: the root move and the pointer rewrite are ctx migrate's steps; ctx unit migrate keeps --sweep (ERR_INVALID_ARGUMENT)");
+        line(b"migrate: error: the root move and the pointer rewrite are ctx migrate's steps; ctx unit migrate keeps --sweep (ERR_INVALID_ARGUMENT)", sink);
         return 1;
     }
     let all = matches!(rest.first().map(|a| a.as_slice()), Some(b"--all"));
@@ -474,6 +487,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     if !is_file(&data) {
         line(
             b"migrate: error: the unit module data script is not installed (ERR_DRIVER_NOT_FOUND)",
+            sink,
         );
         return 2;
     }
@@ -485,7 +499,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             mark_clear(root);
             let mut s = state();
             s.after = true;
-            return undeclared_read();
+            return undeclared_read(sink);
         }
     };
     let plan = Job::SweepPlan(SweepPlan {
@@ -499,17 +513,17 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Answer::SweepPlanned { segments } => segments,
             _ => {
                 settle(root, dry);
-                line(b"unit.sweep: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+                line(b"unit.sweep: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
                 return 2;
             }
         },
         Ran::Refused(r) => {
             settle(root, dry);
-            return wire::refused(&r);
+            return wire::refused(&r, sink);
         }
         Ran::Failed { rc, err } => {
             settle(root, dry);
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return rc;
         }
     };
@@ -535,24 +549,24 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     Answer::SweepGuarded { walked } => fallback_walked = walked,
                     Answer::SweepRefused { refusal } => {
                         settle(root, dry);
-                        wire::out(&stopped(&done, dry, del, &stamp, items));
-                        return wire::refused(&refusal);
+                        wire::out(&stopped(&done, dry, del, &stamp, items), sink);
+                        return wire::refused(&refusal, sink);
                     }
                     _ => {
                         settle(root, dry);
-                        line(b"unit.sweep: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+                        line(b"unit.sweep: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
                         return 2;
                     }
                 },
                 Ran::Refused(r) => {
                     settle(root, dry);
-                    wire::out(&stopped(&done, dry, del, &stamp, items));
-                    return wire::refused(&r);
+                    wire::out(&stopped(&done, dry, del, &stamp, items), sink);
+                    return wire::refused(&r, sink);
                 }
                 Ran::Failed { rc, err } => {
                     settle(root, dry);
-                    wire::out(&stopped(&done, dry, del, &stamp, items));
-                    let _ = std::io::stderr().write_all(&err);
+                    wire::out(&stopped(&done, dry, del, &stamp, items), sink);
+                    sink.err(&err);
                     return rc;
                 }
             }
@@ -564,7 +578,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         Ok(v) => v,
                         Err(e) => {
                             settle(root, dry);
-                            line(&cat(&[b"migrate: error: ", &e]));
+                            line(&cat(&[b"migrate: error: ", &e]), sink);
                             return 2;
                         }
                     };
@@ -574,40 +588,40 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 Answer::SweepRefused { refusal } => {
                     settle(root, dry);
                     let n = items + swept_before(&refusal);
-                    wire::out(&stopped(&done, dry, del, &stamp, n));
-                    return wire::refused(&refusal);
+                    wire::out(&stopped(&done, dry, del, &stamp, n), sink);
+                    return wire::refused(&refusal, sink);
                 }
                 _ => {
                     settle(root, dry);
-                    line(b"unit.sweep: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+                    line(b"unit.sweep: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
                     return 2;
                 }
             },
             Ran::Refused(r) => {
                 settle(root, dry);
                 let n = items + swept_before(&r);
-                wire::out(&stopped(&done, dry, del, &stamp, n));
-                return wire::refused(&r);
+                wire::out(&stopped(&done, dry, del, &stamp, n), sink);
+                return wire::refused(&r, sink);
             }
             Ran::Failed { rc, err } => {
                 settle(root, dry);
-                wire::out(&stopped(&done, dry, del, &stamp, items));
-                let _ = std::io::stderr().write_all(&err);
+                wire::out(&stopped(&done, dry, del, &stamp, items), sink);
+                sink.err(&err);
                 return rc;
             }
         }
     }
     settle(root, dry);
     if done.is_empty() {
-        wire::out(b"swept: no unit to sweep\n");
+        wire::out(b"swept: no unit to sweep\n", sink);
         return 0;
     }
     for (segment, flat) in &done {
         let text = views::sweep_summary(flat);
         let t = text.strip_suffix(b"\n").unwrap_or(&text).to_vec();
-        wire::out(&label(segment, &t));
+        wire::out(&label(segment, &t), sink);
     }
     let flats: Vec<&[u8]> = done.iter().map(|(_, f)| f.as_slice()).collect();
-    wire::out(&views::sweep_close(&flats));
+    wire::out(&views::sweep_close(&flats), sink);
     0
 }

@@ -4,8 +4,7 @@
 //! gives the turn back, the core answers with data, and this file makes today's text, tells the
 //! task-landing hooks through the loop's telling after that text, and chooses the exit code.
 
-use std::io::Write;
-
+use crate::stream::Output;
 use crate::views;
 use ctx_core::contract::{HookTell, Notice};
 use ctx_core::job::{Add, Caller, Complete, Drop, Job, List, Move, Refs, Show, Update};
@@ -19,25 +18,28 @@ use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
 use super::write_wire;
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let Some(sub) = args.first() else {
-        return wire::usage(&[
-            b"usage: ctx unit task <subcommand> <unit> [args...]",
-            b"subcommands: add, update, start, complete, reopen, drop, list, show",
-        ]);
+        return wire::usage(
+            &[
+                b"usage: ctx unit task <subcommand> <unit> [args...]",
+                b"subcommands: add, update, start, complete, reopen, drop, list, show",
+            ],
+            sink,
+        );
     };
     let rest = &args[1..];
     // the moved path owns the signal cleanup: the loop registers the turn it holds and this
     // handler removes it before the process ends by the signal, as the record engine's Work did
     crate::signals::arm();
     match sub.as_slice() {
-        b"add" | b"update" => field(inputs, sub, rest),
-        b"start" | b"complete" | b"reopen" | b"drop" | b"show" => status(inputs, sub, rest),
-        b"list" => list(inputs, rest),
+        b"add" | b"update" => field(inputs, sub, rest, sink),
+        b"start" | b"complete" | b"reopen" | b"drop" | b"show" => status(inputs, sub, rest, sink),
+        b"list" => list(inputs, rest, sink),
         // dispatch refuses an unknown word first, so only a dash first argument reaches this
         // arm: it is no subcommand slot, and the shell answered it with this line
         other if other.first() == Some(&b'-') => {
-            line(&cat(&[b"task: error: unknown subcommand '", other, b"' (add, update, start, complete, reopen, drop, list, show) (ERR_INVALID_ARGUMENT)"]));
+            line(&cat(&[b"task: error: unknown subcommand '", other, b"' (add, update, start, complete, reopen, drop, list, show) (ERR_INVALID_ARGUMENT)"]), sink);
             1
         }
         _ => 1,
@@ -45,14 +47,14 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
 }
 
 /// task add, task update: the declared fields, an update's no-field refusal, and the landing hooks.
-fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
+fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let label = cat(&[b"task ", sub]);
     let Some(unit) = rest.first() else {
-        line(&cat(&[&label, b": error: missing unit argument"]));
+        line(&cat(&[&label, b": error: missing unit argument"]), sink);
         return 1;
     };
-    if wire::unit_ok(&label, unit) != 0 {
+    if wire::unit_ok(&label, unit, sink) != 0 {
         return 1;
     }
     let mut i = 1;
@@ -139,14 +141,14 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 value: None,
                 ..
             }) => json = true,
-            Ok(flags::Item::Short(s)) => return unknown(&label, s),
-            Ok(flags::Item::Word(w)) => return unknown(&label, w),
-            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw),
-            Err(raw) => return unknown(&label, raw),
+            Ok(flags::Item::Short(s)) => return unknown(&label, s, sink),
+            Ok(flags::Item::Word(w)) => return unknown(&label, w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw, sink),
+            Err(raw) => return unknown(&label, raw, sink),
         }
     }
     if slug.is_empty() {
-        line(&cat(&[&label, b": error: missing task slug"]));
+        line(&cat(&[&label, b": error: missing task slug"]), sink);
         return 1;
     }
     if !wire::slug_ok(&slug) {
@@ -154,27 +156,33 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             b"task: error: malformed task slug '",
             &slug,
             b"' (letters, digits, underscore, dash; starts alphanumeric) (ERR_INVALID_ARGUMENT)",
-        ]));
+        ]), sink);
         return 1;
     }
     if sub == b"add" && objective.is_empty() {
-        line(b"task add: error: missing required --objective parameter");
+        line(
+            b"task add: error: missing required --objective parameter",
+            sink,
+        );
         return 1;
     }
     for v in [&objective, &desc, &criteria, &details, &refs] {
         if v.contains(&b'\r') {
-            line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+            line(
+                b"ERROR: embedded carriage return in a field value (the dialect is LF)",
+                sink,
+            );
             return 1;
         }
     }
-    if let Some(rc) = write_wire::no_nl(b"--objective", &objective)
-        .or_else(|| write_wire::no_nl(b"--refs", &refs))
+    if let Some(rc) = write_wire::no_nl(b"--objective", &objective, sink)
+        .or_else(|| write_wire::no_nl(b"--refs", &refs, sink))
     {
         return rc;
     }
     let mut fields = Fields::new(root);
     if sub == b"add" {
-        if let Some(rc) = fields.kv(b"objective", &objective) {
+        if let Some(rc) = fields.kv(b"objective", &objective, sink) {
             return rc;
         }
         for (k, v) in [
@@ -183,16 +191,16 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             (b"details", &details),
         ] {
             if !v.is_empty() {
-                if let Some(rc) = fields.kv(k, v) {
+                if let Some(rc) = fields.kv(k, v, sink) {
                     return rc;
                 }
             }
         }
         let split = refs_split(&refs);
-        if let Some(rc) = refs_check(root, &label, unit, &split) {
+        if let Some(rc) = refs_check(root, &label, unit, &split, sink) {
             return rc;
         }
-        if let Some(rc) = fields.list(b"refs", &split) {
+        if let Some(rc) = fields.list(b"refs", &split, sink) {
             return rc;
         }
         let text = cat(&[b"task added: ", &slug, b" (TODO)\n"]);
@@ -206,11 +214,11 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             details: (!details.is_empty()).then_some(details),
             refs: Some(Refs::Handed(split)),
         });
-        return carry(inputs, &job, json, Some(&text), None);
+        return carry(inputs, &job, json, Some(&text), None, sink);
     }
     let mut nfield = 0;
     if has_objective && !objective.is_empty() {
-        if let Some(rc) = fields.kv(b"objective", &objective) {
+        if let Some(rc) = fields.kv(b"objective", &objective, sink) {
             return rc;
         }
         nfield = 1;
@@ -221,7 +229,7 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         (b"details", &details),
     ] {
         if !v.is_empty() {
-            if let Some(rc) = fields.kv(k, v) {
+            if let Some(rc) = fields.kv(k, v, sink) {
                 return rc;
             }
             nfield = 1;
@@ -229,16 +237,16 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
     }
     let split = refs_split(&refs);
     if has_refs {
-        if let Some(rc) = refs_check(root, &label, unit, &split) {
+        if let Some(rc) = refs_check(root, &label, unit, &split, sink) {
             return rc;
         }
-        if let Some(rc) = fields.list(b"refs", &split) {
+        if let Some(rc) = fields.list(b"refs", &split, sink) {
             return rc;
         }
         nfield = 1;
     }
     if nfield == 0 {
-        line(b"task update: error: no field to update (give --objective, --desc, --criteria, --details, or --refs) (ERR_INVALID_ARGUMENT)");
+        line(b"task update: error: no field to update (give --objective, --desc, --criteria, --details, or --refs) (ERR_INVALID_ARGUMENT)", sink);
         return 1;
     }
     let text = cat(&[b"task updated: ", &slug, b"\n"]);
@@ -252,22 +260,22 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
         details: (!details.is_empty()).then_some(details),
         refs: has_refs.then_some(Refs::Handed(split)),
     });
-    carry(inputs, &job, json, Some(&text), None)
+    carry(inputs, &job, json, Some(&text), None, sink)
 }
 
 /// task start, complete, reopen, drop, show: one status move per verb, its receipt, and its hook.
-fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
+fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let label = cat(&[b"task ", sub]);
     let Some(unit) = rest.first() else {
-        line(&cat(&[&label, b": error: missing unit argument"]));
+        line(&cat(&[&label, b": error: missing unit argument"]), sink);
         return 1;
     };
-    if wire::unit_ok(&label, unit) != 0 {
+    if wire::unit_ok(&label, unit, sink) != 0 {
         return 1;
     }
     let Some(slug) = rest.get(1) else {
-        line(&cat(&[&label, b": error: missing task slug"]));
+        line(&cat(&[&label, b": error: missing task slug"]), sink);
         return 1;
     };
     let mut evidence: Vec<u8> = Vec::new();
@@ -307,11 +315,11 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 value: None,
                 ..
             }) => json = true,
-            Ok(flags::Item::Short(s)) => return unknown(&label, s),
+            Ok(flags::Item::Short(s)) => return unknown(&label, s, sink),
             Ok(flags::Item::Word(w)) if sub == b"complete" || sub == b"drop" => {
                 npos += 1;
                 if npos != 1 {
-                    return unknown(&label, w);
+                    return unknown(&label, w, sink);
                 }
                 if sub == b"complete" {
                     if evidence.is_empty() {
@@ -321,9 +329,9 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                     reason = w.to_vec();
                 }
             }
-            Ok(flags::Item::Word(w)) => return unknown(&label, w),
-            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw),
-            Err(raw) => return unknown(&label, raw),
+            Ok(flags::Item::Word(w)) => return unknown(&label, w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw, sink),
+            Err(raw) => return unknown(&label, raw, sink),
         }
     }
     if !wire::slug_ok(slug) {
@@ -331,12 +339,12 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             b"task: error: malformed task slug '",
             slug,
             b"' (letters, digits, underscore, dash; starts alphanumeric) (ERR_INVALID_ARGUMENT)",
-        ]));
+        ]), sink);
         return 1;
     }
     match sub {
         b"start" | b"reopen" => {
-            if let Some(rc) = write_wire::scratch(root) {
+            if let Some(rc) = write_wire::scratch(root, sink) {
                 return rc;
             }
             let job = if sub == b"start" {
@@ -357,10 +365,10 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             } else {
                 cat(&[b"task reopened: ", slug, b" (TODO)\n"])
             };
-            carry(inputs, &job, json, Some(&text), None)
+            carry(inputs, &job, json, Some(&text), None, sink)
         }
         b"show" => {
-            if let Some(rc) = write_wire::scratch(root) {
+            if let Some(rc) = write_wire::scratch(root, sink) {
                 return rc;
             }
             let job = Job::Show(Show {
@@ -368,25 +376,31 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 unit: unit.clone(),
                 slug: slug.clone(),
             });
-            carry(inputs, &job, json, None, Some(b"task_show"))
+            carry(inputs, &job, json, None, Some(b"task_show"), sink)
         }
         b"complete" => {
             if evidence.is_empty() {
-                line(b"task complete: error: missing required --evidence parameter");
+                line(
+                    b"task complete: error: missing required --evidence parameter",
+                    sink,
+                );
                 return 1;
             }
             if evidence.contains(&b'\r') {
-                line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+                line(
+                    b"ERROR: embedded carriage return in a field value (the dialect is LF)",
+                    sink,
+                );
                 return 1;
             }
-            if let Some(rc) = write_wire::no_nl(b"--evidence", &evidence) {
+            if let Some(rc) = write_wire::no_nl(b"--evidence", &evidence, sink) {
                 return rc;
             }
             let mut fields = Fields::new(root);
-            if let Some(rc) = fields.kv(b"evidence", &evidence) {
+            if let Some(rc) = fields.kv(b"evidence", &evidence, sink) {
                 return rc;
             }
-            if let Some(rc) = fields.kv(b"date", &inputs.date) {
+            if let Some(rc) = fields.kv(b"date", &inputs.date, sink) {
                 return rc;
             }
             let job = Job::Complete(Complete {
@@ -397,21 +411,24 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 date: Some(inputs.date.clone()),
             });
             let text = cat(&[b"task completed: ", slug, b" (DONE)\n"]);
-            carry(inputs, &job, json, Some(&text), None)
+            carry(inputs, &job, json, Some(&text), None, sink)
         }
         _ => {
             if reason.contains(&b'\r') {
-                line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+                line(
+                    b"ERROR: embedded carriage return in a field value (the dialect is LF)",
+                    sink,
+                );
                 return 1;
             }
-            if let Some(rc) = write_wire::no_nl(b"--reason", &reason) {
+            if let Some(rc) = write_wire::no_nl(b"--reason", &reason, sink) {
                 return rc;
             }
             let mut fields = Fields::new(root);
-            if let Some(rc) = fields.kv(b"reason", &reason) {
+            if let Some(rc) = fields.kv(b"reason", &reason, sink) {
                 return rc;
             }
-            if let Some(rc) = fields.kv(b"date", &inputs.date) {
+            if let Some(rc) = fields.kv(b"date", &inputs.date, sink) {
                 return rc;
             }
             let job = Job::Drop(Drop {
@@ -422,19 +439,19 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 date: Some(inputs.date.clone()),
             });
             let text = cat(&[b"task dropped: ", slug, b"\n"]);
-            carry(inputs, &job, json, Some(&text), None)
+            carry(inputs, &job, json, Some(&text), None, sink)
         }
     }
 }
 
 /// task list: the status filter's vocabulary and the backlog view.
-fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
-        line(b"task list: error: missing unit argument");
+        line(b"task list: error: missing unit argument", sink);
         return 1;
     };
-    if wire::unit_ok(b"task list", unit) != 0 {
+    if wire::unit_ok(b"task list", unit, sink) != 0 {
         return 1;
     }
     let mut filter: Vec<u8> = Vec::new();
@@ -458,10 +475,10 @@ fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
                 value: None,
                 ..
             }) => json = true,
-            Ok(flags::Item::Short(s)) => return unknown(b"task list", s),
-            Ok(flags::Item::Word(w)) => return unknown(b"task list", w),
-            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"task list", raw),
-            Err(raw) => return unknown(b"task list", raw),
+            Ok(flags::Item::Short(s)) => return unknown(b"task list", s, sink),
+            Ok(flags::Item::Word(w)) => return unknown(b"task list", w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"task list", raw, sink),
+            Err(raw) => return unknown(b"task list", raw, sink),
         }
     }
     let canon: &[u8] = match filter.as_slice() {
@@ -470,15 +487,18 @@ fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         b"progress" | b"in_progress" | b"IN_PROGRESS" => b"IN_PROGRESS",
         b"done" | b"DONE" => b"DONE",
         _ => {
-            line(&cat(&[
-                b"task list: error: unknown status '",
-                &filter,
-                b"' (todo, progress, done, all) (ERR_INVALID_ARGUMENT)",
-            ]));
+            line(
+                &cat(&[
+                    b"task list: error: unknown status '",
+                    &filter,
+                    b"' (todo, progress, done, all) (ERR_INVALID_ARGUMENT)",
+                ]),
+                sink,
+            );
             return 1;
         }
     };
-    if let Some(rc) = write_wire::scratch(root) {
+    if let Some(rc) = write_wire::scratch(root, sink) {
         return rc;
     }
     let job = Job::List(List {
@@ -486,7 +506,7 @@ fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         unit: unit.clone(),
         status: canon.to_vec(),
     });
-    carry(inputs, &job, json, None, Some(b"task_list"))
+    carry(inputs, &job, json, None, Some(b"task_list"), sink)
 }
 
 /// The eight task verbs' answer from the core and the loop, for a caller that renders it itself
@@ -513,10 +533,11 @@ fn carry(
     json: bool,
     text: Option<&[u8]>,
     view: Option<&[u8]>,
+    sink: &mut Output,
 ) -> i32 {
     let ran = run_job(inputs, job);
     if !ran.landed {
-        let _ = std::io::stderr().write_all(&ran.err);
+        sink.err(&ran.err);
         return ran.rc;
     }
     let body: Vec<u8> = if json {
@@ -526,14 +547,14 @@ fn carry(
             view: name.to_vec(),
             ..views::Inputs::default()
         };
-        match wire::view(&ran.out, &inp) {
+        match wire::view(&ran.out, &inp, sink) {
             Ok(rendered) => rendered.out,
             Err(rc) => return rc,
         }
     } else {
         text.unwrap_or_default().to_vec()
     };
-    out(&body);
+    out(&body, sink);
     // the answer is out; the hooks are told now, though the landing gave the turn back before it
     // returned, so today's order holds: answer, hook output, the rule, the notice
     let told = hooks::tell(
@@ -544,10 +565,10 @@ fn carry(
     if told.iter().any(|h| !h.told) {
         // the record's rule: a block hook after its landing keeps the answer and the write, ends
         // the command rc 1 with this line, and the notice is not relayed
-        line(b"ERROR: task-landing point failed (block hook)");
+        line(b"ERROR: task-landing point failed (block hook)", sink);
         return 1;
     }
-    let _ = std::io::stderr().write_all(&ran.err);
+    sink.err(&ran.err);
     0
 }
 
@@ -645,35 +666,42 @@ impl<'a> Fields<'a> {
         }
     }
 
-    fn touch(&mut self) -> Option<i32> {
+    fn touch(&mut self, sink: &mut Output) -> Option<i32> {
         if !self.started {
             self.started = true;
-            return write_wire::scratch(self.root);
+            return write_wire::scratch(self.root, sink);
         }
         None
     }
 
-    fn kv(&mut self, key: &[u8], value: &[u8]) -> Option<i32> {
-        if let Some(rc) = self.touch() {
+    fn kv(&mut self, key: &[u8], value: &[u8], sink: &mut Output) -> Option<i32> {
+        if let Some(rc) = self.touch(sink) {
             return Some(rc);
         }
         if !wire::utf8_ok(value) {
-            line(&cat(&[
-                b"task: error: ",
-                key,
-                b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
-            ]));
+            line(
+                &cat(&[
+                    b"task: error: ",
+                    key,
+                    b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
+                ]),
+                sink,
+            );
             return Some(1);
         }
         None
     }
 
-    fn list(&mut self, key: &[u8], values: &[Vec<u8>]) -> Option<i32> {
-        if let Some(rc) = self.kv(&cat(&[key, b".count"]), values.len().to_string().as_bytes()) {
+    fn list(&mut self, key: &[u8], values: &[Vec<u8>], sink: &mut Output) -> Option<i32> {
+        if let Some(rc) = self.kv(
+            &cat(&[key, b".count"]),
+            values.len().to_string().as_bytes(),
+            sink,
+        ) {
             return Some(rc);
         }
         for (i, v) in values.iter().enumerate() {
-            if let Some(rc) = self.kv(&cat(&[key, b".", (i + 1).to_string().as_bytes()]), v) {
+            if let Some(rc) = self.kv(&cat(&[key, b".", (i + 1).to_string().as_bytes()]), v, sink) {
                 return Some(rc);
             }
         }
@@ -683,9 +711,15 @@ impl<'a> Fields<'a> {
 
 /// refs_check: the app's own shape and suggestion check per value, before the hand-in; the
 /// target's existence is the loop's address walk after it, as today.
-fn refs_check(root: &[u8], label: &[u8], unit: &[u8], refs: &[Vec<u8>]) -> Option<i32> {
+fn refs_check(
+    root: &[u8],
+    label: &[u8],
+    unit: &[u8],
+    refs: &[Vec<u8>],
+    sink: &mut Output,
+) -> Option<i32> {
     for r in refs {
-        if let Some(rc) = refs_wire::ok(root, label, r, unit) {
+        if let Some(rc) = refs_wire::ok(root, label, r, unit, sink) {
             return Some(rc);
         }
     }

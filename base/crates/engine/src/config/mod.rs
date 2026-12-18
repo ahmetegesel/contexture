@@ -10,27 +10,29 @@ pub(crate) mod assembly;
 pub(crate) mod schema;
 pub(crate) mod writer;
 
-use std::io::Write;
-
 use ctx_storage::sys::q;
 
+use crate::stream::Output;
+
 /// The line on stderr, then the exit code.
-pub(crate) fn say(rc: i32, line: &[u8]) -> i32 {
-    let _ = std::io::stderr().write_all(&q(&[line, b"\n"]));
+pub(crate) fn say(rc: i32, line: &[u8], sink: &mut Output) -> i32 {
+    sink.err(&q(&[line, b"\n"]));
     rc
 }
 
 /// The answer on stdout: rc 0, or rc 2 when it cannot be written.
-pub(crate) fn emit(b: &[u8]) -> i32 {
+pub(crate) fn emit(b: &[u8], sink: &mut Output) -> i32 {
     if b.is_empty() {
         return 0;
     }
-    match ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
-        Ok(()) => 0,
-        Err(_) => say(
+    if sink.out_checked(b).is_ok() {
+        0
+    } else {
+        say(
             2,
             b"config: error: the answer cannot be written (ERR_STORAGE_WRITE)",
-        ),
+            sink,
+        )
     }
 }
 

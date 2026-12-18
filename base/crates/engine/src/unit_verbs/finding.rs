@@ -4,8 +4,7 @@
 //! one verb line or the JSON answer, then the deprecated-root warning. The two reads answer through
 //! the same core and loop, taking no turn.
 
-use std::io::Write;
-
+use crate::stream::Output;
 use crate::views;
 use ctx_core::contract::Notice;
 use ctx_core::job::{
@@ -21,32 +20,38 @@ use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
 use super::write_wire::{self, Payload};
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let Some(sub) = args.first() else {
-        return wire::usage(&[
-            b"usage: ctx unit finding <subcommand> <unit> [args...]",
-            b"subcommands: add, show, update, supersede, drop, list",
-        ]);
+        return wire::usage(
+            &[
+                b"usage: ctx unit finding <subcommand> <unit> [args...]",
+                b"subcommands: add, show, update, supersede, drop, list",
+            ],
+            sink,
+        );
     };
     let rest = &args[1..];
     // the moved writes own the signal cleanup: the loop registers the turn it holds and this
     // handler removes it before the process ends by the signal, as the record engine's Work did
     crate::signals::arm();
     match sub.as_slice() {
-        b"add" => add(inputs, rest),
-        b"show" => show(inputs, rest),
-        b"update" => update(inputs, rest),
-        b"supersede" => supersede(inputs, rest),
-        b"drop" => drop(inputs, rest),
-        b"list" => list(inputs, rest),
+        b"add" => add(inputs, rest, sink),
+        b"show" => show(inputs, rest, sink),
+        b"update" => update(inputs, rest, sink),
+        b"supersede" => supersede(inputs, rest, sink),
+        b"drop" => drop(inputs, rest, sink),
+        b"list" => list(inputs, rest, sink),
         // dispatch refuses an unknown word first, so only a dash first argument reaches this
         // arm: it is no subcommand slot, and the shell answered it with this line
         other if other.first() == Some(&b'-') => {
-            line(&cat(&[
-                b"finding: error: unknown subcommand '",
-                other,
-                b"' (add, show, update, supersede, drop, list) (ERR_INVALID_ARGUMENT)",
-            ]));
+            line(
+                &cat(&[
+                    b"finding: error: unknown subcommand '",
+                    other,
+                    b"' (add, show, update, supersede, drop, list) (ERR_INVALID_ARGUMENT)",
+                ]),
+                sink,
+            );
             1
         }
         _ => 1,
@@ -54,35 +59,41 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
 }
 
 /// The uppercase NAME a new finding takes.
-fn valid_name(name: &[u8]) -> Option<i32> {
+fn valid_name(name: &[u8], sink: &mut Output) -> Option<i32> {
     if name.is_empty()
         || !name
             .iter()
             .all(|&c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
     {
-        line(&cat(&[
-            b"finding: error: finding name '",
-            name,
-            b"' must be uppercase alphanumeric and underscores only",
-        ]));
+        line(
+            &cat(&[
+                b"finding: error: finding name '",
+                name,
+                b"' must be uppercase alphanumeric and underscores only",
+            ]),
+            sink,
+        );
         return Some(1);
     }
     None
 }
 
 /// The NAME a read or an update addresses: the legacy lowercase names stay addressable.
-fn read_name(name: &[u8]) -> Option<i32> {
+fn read_name(name: &[u8], sink: &mut Output) -> Option<i32> {
     if name.is_empty()
         || !name[0].is_ascii_alphanumeric()
         || !name
             .iter()
             .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
     {
-        line(&cat(&[
-            b"finding: error: malformed finding NAME '",
-            name,
-            b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        line(
+            &cat(&[
+                b"finding: error: malformed finding NAME '",
+                name,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+            sink,
+        );
         return Some(1);
     }
     None
@@ -101,6 +112,7 @@ fn parse_flags(
     rest: &[Vec<u8>],
     from: usize,
     supersedes_ok: bool,
+    sink: &mut Output,
 ) -> Result<Flags, i32> {
     let mut f = Flags {
         summary: Vec::new(),
@@ -143,7 +155,7 @@ fn parse_flags(
                 value: Some(v),
             }) => {
                 if !supersedes_ok {
-                    return Err(unknown(label, raw));
+                    return Err(unknown(label, raw, sink));
                 }
                 f.supersedes = v.to_vec();
             }
@@ -152,44 +164,52 @@ fn parse_flags(
                 value: None,
                 ..
             }) => f.json = true,
-            Ok(flags::Item::Short(s)) => return Err(unknown(label, s)),
-            Ok(flags::Item::Word(w)) => return Err(unknown(label, w)),
-            Ok(flags::Item::Flag { raw, .. }) => return Err(unknown(label, raw)),
-            Err(raw) => return Err(unknown(label, raw)),
+            Ok(flags::Item::Short(s)) => return Err(unknown(label, s, sink)),
+            Ok(flags::Item::Word(w)) => return Err(unknown(label, w, sink)),
+            Ok(flags::Item::Flag { raw, .. }) => return Err(unknown(label, raw, sink)),
+            Err(raw) => return Err(unknown(label, raw, sink)),
         }
     }
     Ok(f)
 }
 
 /// check_refs: each ref one line, a full address, its target existing.
-fn check_refs(root: &[u8], refs: &[Vec<u8>], unit: &[u8]) -> Option<i32> {
+fn check_refs(root: &[u8], refs: &[Vec<u8>], unit: &[u8], sink: &mut Output) -> Option<i32> {
     for r in refs {
         if r.contains(&b'\r') {
-            line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+            line(
+                b"ERROR: embedded carriage return in a field value (the dialect is LF)",
+                sink,
+            );
             return Some(1);
         }
-        if let Some(rc) = write_wire::no_nl(b"--ref", r) {
+        if let Some(rc) = write_wire::no_nl(b"--ref", r, sink) {
             return Some(rc);
         }
-        if let Some(rc) = refs_wire::ok(root, b"finding", r, unit) {
+        if let Some(rc) = refs_wire::ok(root, b"finding", r, unit, sink) {
             return Some(rc);
         }
     }
-    refs_wire::exist(root, b"finding", refs)
+    refs_wire::exist(root, b"finding", refs, sink)
 }
 
-fn stage_refs(root: &[u8], p: &mut Payload, refs: &[Vec<u8>]) -> Result<(), i32> {
+fn stage_refs(
+    root: &[u8],
+    p: &mut Payload,
+    refs: &[Vec<u8>],
+    sink: &mut Output,
+) -> Result<(), i32> {
     let listed: Vec<&[u8]> = refs.iter().map(|r| r.as_slice()).collect();
-    p.list(root, b"refs", &listed)
+    p.list(root, b"refs", &listed, sink)
 }
 
-fn add(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+fn add(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
-        line(b"finding add: error: missing unit argument");
+        line(b"finding add: error: missing unit argument", sink);
         return 1;
     };
-    if wire::unit_ok(b"finding add", unit) != 0 {
+    if wire::unit_ok(b"finding add", unit, sink) != 0 {
         return 1;
     }
     let mut i = 1;
@@ -198,37 +218,43 @@ fn add(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         name = n.clone();
         i += 1;
     }
-    let f = match parse_flags(b"finding add", rest, i, true) {
+    let f = match parse_flags(b"finding add", rest, i, true, sink) {
         Ok(f) => f,
         Err(rc) => return rc,
     };
     if name.is_empty() {
-        line(b"finding add: error: missing finding name");
+        line(b"finding add: error: missing finding name", sink);
         return 1;
     }
-    if let Some(rc) = valid_name(&name) {
+    if let Some(rc) = valid_name(&name, sink) {
         return rc;
     }
     if f.summary.is_empty() {
-        line(b"finding add: error: missing required --summary parameter");
+        line(
+            b"finding add: error: missing required --summary parameter",
+            sink,
+        );
         return 1;
     }
     if f.summary.contains(&b'\r') || f.supersedes.contains(&b'\r') {
-        line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+        line(
+            b"ERROR: embedded carriage return in a field value (the dialect is LF)",
+            sink,
+        );
         return 1;
     }
-    if let Some(rc) = check_refs(root, &f.refs, unit) {
+    if let Some(rc) = check_refs(root, &f.refs, unit, sink) {
         return rc;
     }
-    if let Some(rc) = write_wire::no_nl(b"--supersedes", &f.supersedes) {
+    if let Some(rc) = write_wire::no_nl(b"--supersedes", &f.supersedes, sink) {
         return rc;
     }
     let mut p = Payload::new(b"finding");
     let mut staged = p
-        .kv(root, b"summary", &f.summary)
-        .and_then(|_| stage_refs(root, &mut p, &f.refs));
+        .kv(root, b"summary", &f.summary, sink)
+        .and_then(|_| stage_refs(root, &mut p, &f.refs, sink));
     if !f.supersedes.is_empty() && staged.is_ok() {
-        staged = p.kv(root, b"supersedes", &f.supersedes);
+        staged = p.kv(root, b"supersedes", &f.supersedes, sink);
     }
     if let Err(rc) = staged {
         return rc;
@@ -247,23 +273,24 @@ fn add(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         &job,
         f.json,
         &cat(&[b"finding added: ", &name, b"\n"]),
+        sink,
     )
 }
 
-fn show(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+fn show(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
-        line(b"finding show: error: missing unit argument");
+        line(b"finding show: error: missing unit argument", sink);
         return 1;
     };
-    if wire::unit_ok(b"finding show", unit) != 0 {
+    if wire::unit_ok(b"finding show", unit, sink) != 0 {
         return 1;
     }
     let Some(name) = rest.get(1) else {
-        line(b"finding show: error: missing finding name");
+        line(b"finding show: error: missing finding name", sink);
         return 1;
     };
-    if let Some(rc) = read_name(name) {
+    if let Some(rc) = read_name(name, sink) {
         return rc;
     }
     let mut json = false;
@@ -276,13 +303,13 @@ fn show(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
                 value: None,
                 ..
             }) => json = true,
-            Ok(flags::Item::Short(s)) => return unknown(b"finding show", s),
-            Ok(flags::Item::Word(w)) => return unknown(b"finding show", w),
-            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"finding show", raw),
-            Err(raw) => return unknown(b"finding show", raw),
+            Ok(flags::Item::Short(s)) => return unknown(b"finding show", s, sink),
+            Ok(flags::Item::Word(w)) => return unknown(b"finding show", w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"finding show", raw, sink),
+            Err(raw) => return unknown(b"finding show", raw, sink),
         }
     }
-    if let Some(rc) = write_wire::scratch(root) {
+    if let Some(rc) = write_wire::scratch(root, sink) {
         return rc;
     }
     let job = Job::FindingShow(FindingShow {
@@ -290,48 +317,51 @@ fn show(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         unit: unit.clone(),
         name: name.clone(),
     });
-    carry(inputs, &job, json, b"finding_show")
+    carry(inputs, &job, json, b"finding_show", sink)
 }
 
-fn update(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+fn update(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
-        line(b"finding update: error: missing unit argument");
+        line(b"finding update: error: missing unit argument", sink);
         return 1;
     };
-    if wire::unit_ok(b"finding update", unit) != 0 {
+    if wire::unit_ok(b"finding update", unit, sink) != 0 {
         return 1;
     }
     let Some(name) = rest.get(1) else {
-        line(b"finding update: error: missing finding name");
+        line(b"finding update: error: missing finding name", sink);
         return 1;
     };
-    if let Some(rc) = read_name(name) {
+    if let Some(rc) = read_name(name, sink) {
         return rc;
     }
-    let f = match parse_flags(b"finding update", rest, 2, false) {
+    let f = match parse_flags(b"finding update", rest, 2, false, sink) {
         Ok(f) => f,
         Err(rc) => return rc,
     };
     if f.summary.contains(&b'\r') {
-        line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+        line(
+            b"ERROR: embedded carriage return in a field value (the dialect is LF)",
+            sink,
+        );
         return 1;
     }
-    if let Some(rc) = check_refs(root, &f.refs, unit) {
+    if let Some(rc) = check_refs(root, &f.refs, unit, sink) {
         return rc;
     }
     if f.summary.is_empty() && f.refs.is_empty() {
-        line(b"finding update: error: no field to update (give --summary or --ref) (ERR_INVALID_ARGUMENT)");
+        line(b"finding update: error: no field to update (give --summary or --ref) (ERR_INVALID_ARGUMENT)", sink);
         return 1;
     }
     let mut p = Payload::new(b"finding");
     let mut staged = if f.summary.is_empty() {
         Ok(())
     } else {
-        p.kv(root, b"summary", &f.summary)
+        p.kv(root, b"summary", &f.summary, sink)
     };
     if !f.refs.is_empty() && staged.is_ok() {
-        staged = stage_refs(root, &mut p, &f.refs);
+        staged = stage_refs(root, &mut p, &f.refs, sink);
     }
     if let Err(rc) = staged {
         return rc;
@@ -348,51 +378,58 @@ fn update(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         &job,
         f.json,
         &cat(&[b"finding updated: ", name, b"\n"]),
+        sink,
     )
 }
 
-fn supersede(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+fn supersede(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
-        line(b"finding supersede: error: missing unit argument");
+        line(b"finding supersede: error: missing unit argument", sink);
         return 1;
     };
-    if wire::unit_ok(b"finding supersede", unit) != 0 {
+    if wire::unit_ok(b"finding supersede", unit, sink) != 0 {
         return 1;
     }
     let Some(old_name) = rest.get(1) else {
-        line(b"finding supersede: error: missing old finding name");
+        line(b"finding supersede: error: missing old finding name", sink);
         return 1;
     };
     let Some(new_name) = rest.get(2) else {
-        line(b"finding supersede: error: missing new finding name");
+        line(b"finding supersede: error: missing new finding name", sink);
         return 1;
     };
-    let f = match parse_flags(b"finding supersede", rest, 3, false) {
+    let f = match parse_flags(b"finding supersede", rest, 3, false, sink) {
         Ok(f) => f,
         Err(rc) => return rc,
     };
-    if let Some(rc) = read_name(old_name) {
+    if let Some(rc) = read_name(old_name, sink) {
         return rc;
     }
-    if let Some(rc) = valid_name(new_name) {
+    if let Some(rc) = valid_name(new_name, sink) {
         return rc;
     }
     if f.summary.is_empty() {
-        line(b"finding supersede: error: missing required --summary parameter");
+        line(
+            b"finding supersede: error: missing required --summary parameter",
+            sink,
+        );
         return 1;
     }
     if f.summary.contains(&b'\r') {
-        line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+        line(
+            b"ERROR: embedded carriage return in a field value (the dialect is LF)",
+            sink,
+        );
         return 1;
     }
-    if let Some(rc) = check_refs(root, &f.refs, unit) {
+    if let Some(rc) = check_refs(root, &f.refs, unit, sink) {
         return rc;
     }
     let mut p = Payload::new(b"finding");
     if let Err(rc) = p
-        .kv(root, b"summary", &f.summary)
-        .and_then(|_| stage_refs(root, &mut p, &f.refs))
+        .kv(root, b"summary", &f.summary, sink)
+        .and_then(|_| stage_refs(root, &mut p, &f.refs, sink))
     {
         return rc;
     }
@@ -410,23 +447,24 @@ fn supersede(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         &job,
         f.json,
         &cat(&[b"finding superseded: ", old_name, b" by ", new_name, b"\n"]),
+        sink,
     )
 }
 
-fn drop(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+fn drop(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
-        line(b"finding drop: error: missing unit argument");
+        line(b"finding drop: error: missing unit argument", sink);
         return 1;
     };
-    if wire::unit_ok(b"finding drop", unit) != 0 {
+    if wire::unit_ok(b"finding drop", unit, sink) != 0 {
         return 1;
     }
     let Some(name) = rest.get(1) else {
-        line(b"finding drop: error: missing finding name");
+        line(b"finding drop: error: missing finding name", sink);
         return 1;
     };
-    if let Some(rc) = read_name(name) {
+    if let Some(rc) = read_name(name, sink) {
         return rc;
     }
     let mut json = false;
@@ -439,13 +477,13 @@ fn drop(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
                 value: None,
                 ..
             }) => json = true,
-            Ok(flags::Item::Short(s)) => return unknown(b"finding drop", s),
-            Ok(flags::Item::Word(w)) => return unknown(b"finding drop", w),
-            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"finding drop", raw),
-            Err(raw) => return unknown(b"finding drop", raw),
+            Ok(flags::Item::Short(s)) => return unknown(b"finding drop", s, sink),
+            Ok(flags::Item::Word(w)) => return unknown(b"finding drop", w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"finding drop", raw, sink),
+            Err(raw) => return unknown(b"finding drop", raw, sink),
         }
     }
-    if let Some(rc) = write_wire::scratch(root) {
+    if let Some(rc) = write_wire::scratch(root, sink) {
         return rc;
     }
     let job = Job::FindingDrop(FindingDrop {
@@ -458,16 +496,17 @@ fn drop(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         &job,
         json,
         &cat(&[b"finding dropped: ", name, b"\n"]),
+        sink,
     )
 }
 
-fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
-        line(b"finding list: error: missing unit argument");
+        line(b"finding list: error: missing unit argument", sink);
         return 1;
     };
-    if wire::unit_ok(b"finding list", unit) != 0 {
+    if wire::unit_ok(b"finding list", unit, sink) != 0 {
         return 1;
     }
     let mut which: &[u8] = b"all";
@@ -476,10 +515,10 @@ fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         match a.as_slice() {
             b"--active-only" => which = b"active",
             b"--json" => json = true,
-            _ => return unknown(b"finding list", a),
+            _ => return unknown(b"finding list", a, sink),
         }
     }
-    if let Some(rc) = write_wire::scratch(root) {
+    if let Some(rc) = write_wire::scratch(root, sink) {
         return rc;
     }
     let job = Job::FindingList(FindingList {
@@ -487,7 +526,7 @@ fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         unit: unit.clone(),
         which: which.to_vec(),
     });
-    carry(inputs, &job, json, b"finding_list")
+    carry(inputs, &job, json, b"finding_list", sink)
 }
 
 /// The two reads' answer from the core and the loop, for a caller that renders it itself (the
@@ -506,10 +545,16 @@ pub(crate) fn call(inputs: &crate::inputs::Inputs, job: &Job) -> wire::Answer {
 
 /// One read's run through the loop and today's rendering: the answer's wire bytes or the view's
 /// text, then the storage's notice; a refusal through the one renderer and its exit class.
-fn carry(inputs: &crate::inputs::Inputs, job: &Job, json: bool, view: &[u8]) -> i32 {
+fn carry(
+    inputs: &crate::inputs::Inputs,
+    job: &Job,
+    json: bool,
+    view: &[u8],
+    sink: &mut Output,
+) -> i32 {
     let ran = run_job(inputs, job);
     if !ran.answered {
-        let _ = std::io::stderr().write_all(&ran.err);
+        sink.err(&ran.err);
         return ran.rc;
     }
     let body: Vec<u8> = if json {
@@ -519,10 +564,10 @@ fn carry(inputs: &crate::inputs::Inputs, job: &Job, json: bool, view: &[u8]) -> 
             view: view.to_vec(),
             ..views::Inputs::default()
         };
-        match wire::view(&ran.out, &inp) {
+        match wire::view(&ran.out, &inp, sink) {
             Ok(r) => {
                 if r.rc != 0 {
-                    let _ = std::io::stderr().write_all(&r.err);
+                    sink.err(&r.err);
                     return r.rc;
                 }
                 r.out
@@ -530,8 +575,8 @@ fn carry(inputs: &crate::inputs::Inputs, job: &Job, json: bool, view: &[u8]) -> 
             Err(rc) => return rc,
         }
     };
-    out(&body);
-    let _ = std::io::stderr().write_all(&ran.err);
+    out(&body, sink);
+    sink.err(&ran.err);
     0
 }
 
@@ -597,7 +642,13 @@ fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
 
 /// One write's run through the loop and today's text: the verb line (or the answer's JSON under
 /// `--json`), then the storage's warning; a refusal through the one renderer and its exit class.
-fn write_job(inputs: &crate::inputs::Inputs, job: &Job, json: bool, ok_line: &[u8]) -> i32 {
+fn write_job(
+    inputs: &crate::inputs::Inputs,
+    job: &Job,
+    json: bool,
+    ok_line: &[u8],
+    sink: &mut Output,
+) -> i32 {
     let store = Store::open(&inputs.root, b"unit");
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
     match Loop::new(store, inputs.who, bin).run(job) {
@@ -605,32 +656,34 @@ fn write_job(inputs: &crate::inputs::Inputs, job: &Job, json: bool, ok_line: &[u
             answer, landing, ..
         } => {
             if json {
-                out(&answer.wire());
-                out(b"\n");
+                out(&answer.wire(), sink);
+                out(b"\n", sink);
             } else {
-                out(ok_line);
+                out(ok_line, sink);
             }
-            let _ = std::io::stderr().write_all(&notice(landing.notice));
+            sink.err(&notice(landing.notice));
             0
         }
         Outcome::Refused(r) => {
-            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            sink.err(&refusal::line(&r, Form::Line));
             refusal::exit_class(&r)
         }
         Outcome::LandingRefused { refusal, .. } => {
-            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            sink.err(&refusal::line(&refusal, Form::Line));
             refusal::exit_class(&refusal)
         }
         Outcome::TurnFailed(f) => {
             let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
-            let _ = std::io::stderr().write_all(&cat(&[job.function().name(), b": error: ", msg]));
+            sink.err(&cat(&[job.function().name(), b": error: ", msg]));
             f.rc
         }
         Outcome::Unsupported(_) | Outcome::Unanswered(_) => {
-            line(&cat(&[
-                job.function().name(),
-                b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)",
-            ]));
+            line(
+                &cat(&[
+                    job.function().name(),
+                    b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)",
+                ]),
+                sink);
             2
         }
     }

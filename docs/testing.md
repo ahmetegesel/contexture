@@ -21,7 +21,7 @@ The rules are proposed. Each names its enforcement and the moment it binds. The 
 | --- | --- | --- | --- |
 | `testing-r1` | Behavior contract: prove the behavior from outside, the answer, the refusal, or the bytes on disk, never the exit code alone. | review checklist; the change's project | task activation |
 | `testing-r2` | Refusal and null check: a refusal pins its code and one line; "writes nothing" uses an instrument; every new instrument carries a null check that reads red. | review checklist; the change's project | task activation |
-| `testing-r3` | Logic proven once where it lives, and the outside cases prove the doors: a test reaches the logic directly, once, and never again through each verb, each write path, or each driver; an outside case proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them. Of the two doors, the command line keeps one outside case for each verb, the cheapest that crosses its wiring and shows its answer on the streams and its exit code; the data program's door keeps only a few cases for the door as a whole (the program starts, answers on its wire, exits right, a caller's full address lands unchecked, and no hook is told), and each verb's wiring there is held by an in-process test of the record crate on every platform, with the named fallback keeping one outside case there where the wiring cannot be reached in process. | review checklist; the ledger's checker; release report | task activation |
+| `testing-r3` | Logic proven once where it lives, and the outside cases prove the doors: a test reaches the logic directly, once, and never again through each verb, each write path, or each driver; an outside case proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them. The command line's own logic (argument checks, byte checks, relabelled refusals, confirmation lines, help forms) is proven by direct calls of the command line's functions in the engine crate on every platform, and its `command-line-own` rows retire to those direct tests with their plants; of the two doors, the command line keeps one outside case for each verb, the cheapest that crosses its wiring and shows its answer on the streams and its exit code; the data program's door keeps only a few cases for the door as a whole (the program starts, answers on its wire, exits right, a caller's full address lands unchecked, and no hook is told), and each verb's wiring there is held by an in-process test of the record crate on every platform, with the named fallback keeping one outside case there where the wiring cannot be reached in process. | review checklist; the ledger's checker; release report | task activation |
 | `testing-r4` | What never: never test a restated constant, a mirrored branch, a third-party tool's behavior, a timing number as a verdict, a text marker whose only claim is existence, or the live drawer. | review checklist | task activation |
 | `testing-r5` | Red before, green after: a fix lands with the case that would have caught it, both readings named in the report. | review report | review |
 | `testing-r6` | Case budget: a case over 10 s names its reason; no unnamed case over 30 s; the 240 s test timeout is a hang guard, never a target. | timing reporter; review | activation and release |
@@ -41,7 +41,7 @@ A test earns its place when it proves one of these:
 
 - A user-visible behavior: the answer, the refusal with its stable code, the exit status beside its data, or the bytes a write lands. The assertion is the whole answer or the exact line, not an exit code alone.
 - A promise a refusal makes: nothing written, no scratch left, the target untouched. "Writes nothing" is proved through an instrument such as `treeState`, `unitPicture`, `unitsPicture`, or a byte compare, never by the visible answer alone: the picture helper in `tests/support/picture.ts` compares a unit's stored files under both declared roots with path, kind or mode (the POSIX mode on non-Windows hosts and the entry type on Windows), and content hash and no product call where the storage is file-backed, keeps `unitChecksum` as the product fallback on other storage, and takes the picture before once per starting state through `pictureBefore` where every case starts from an untouched copy of the same seeded snapshot, while a case that modifies the pictured unit folders first keeps a local before. Its null checks live in `tests/harness/picture.test.ts`.
-- Logic proven once where it lives: a test that reaches it directly proves it once, never again through each verb, each write path, or each driver. An outside case drives the built ctx as a child and proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them.
+- Logic proven once where it lives: a test that reaches it directly proves it once, never again through each verb, each write path, or each driver. The command line's own logic is reached by direct calls of the command line's functions in the engine crate on every platform, reading its two texts and its exit code; one outside case stays for each verb at the command line for what only a started program shows. An outside case drives the built ctx as a child and proves what only a door can show, that the door reaches its logic and what it prints, lands, and exits with; where two drivers are needed, prove the switch between them.
 - A regression: the exact input that failed, red on the old tree and green on the fix. The report names the plant and both readings.
 - A portability claim: the Windows counterpart runs, or the skip names its reason and its owner.
 - A contract rule: the rule id rides the title of the case that asserts it, in the canonical form (`[the-engine-r7]`), so coverage is one grep away. Coverage is by rule id, never by line count.
@@ -72,8 +72,11 @@ layer's plant. The six kinds are `logic`, `door`, `command-line-own`, `process`,
 `shared`;
 `shared` means logic shared by every family before its owner family is taken and `setup` a verb
 used only to prepare another subject. A mixed case is split per assertion inside its one owner
-ledger. Only `logic` and `door` rows retire; a case of the command line's own, a process, setup,
-or shared stays untouched.
+ledger. Only `logic`, `door`, and `command-line-own` rows retire; a process, setup, or shared
+row stays untouched. A retired `command-line-own` row names a direct engine-crate test under
+`base/crates/engine/tests/` and a plant; the command line's own logic (argument checks, byte
+checks, relabelled refusals, confirmation lines, help forms) is proven by those direct calls on
+every platform, one outside case staying for each verb at the command line.
 
 The two doors are the command line and the unit module's data program. The command line keeps
 one outside case for each verb, the cheapest that crosses that verb's own wiring and shows its
@@ -87,7 +90,11 @@ and names the fallback with its reason in the ledger.
 
 Before a case goes, the retire rule names a staying test for each layer it crosses and plants a
 break in a scratch copy of the sources: the outside case reads red on the plant first, then the
-staying test reads red, then both read green once the source is restored. A retired data-program
+staying test reads red, then both read green once the source is restored. A retired
+`command-line-own` row likewise names a direct engine-crate test under
+`base/crates/engine/tests/` (a `rust:` staying test that calls the command line's function and
+reads its two texts and its exit code) and at least one plant, while process, setup, and shared
+rows stay non-retirable; one outside case stays for each verb at the command line. A retired data-program
 door row also names the record crate's in-process wiring test, whose planted wrong-job break
 reads red on the outside case first and then red on the in-process test; where that wiring test
 only refuses before the job is built or is missing at the cut, the row carries a
@@ -144,7 +151,8 @@ shell script started through the product); host tools such as git, awk, date, ps
 and bun start none. A row may be a wildcard (`*` in `full_title` matches any run of characters):
 the two storage-freeze hook rows use wildcard titles; expanded exact titles are recommended, and
 `--report=<json>` checks every expanded report title a starting row claims. The family ledgers
-keep their nine-column schema and their checker `tests/support/check-ledger.ts` (not edited), and
+keep their nine-column schema and their checker `tests/support/check-ledger.ts`, which enforces
+the family schema and its retirement rules, and
 `tests/ledger/baseline.tsv` is frozen at cut `de8ffb61` (product sha256
 `83d93455683c7cc2823ba611ea26668f91195c5b5961eaea1b9658096fc39a72`); family rows move as their
 retirements land: a kept family row that starts the program appears in both files, and a retired
@@ -322,7 +330,7 @@ The harness mechanics, the helpers, the projects, the commands, the roots, the t
 ## The standard's own enforcement
 
 - The review checklist is the point-of-write enforcement. The lane recipe or task that writes a test carries this guide as a REF and the checklist as the review's first pass.
-- The outside-case ledger checker (`tests/support/check-ledger.ts`) is the ledger instrument: it reads a named vitest JSON report and a family's ledger, exits 0 only on present-and-passed kept cases, absent retired cases, and present staying tests, and reads red on a deleted row under `--complete`; `tests/governance/check-ledger.test.ts` holds its clean fixture green and its planted missing row red.
+- The outside-case ledger checker (`tests/support/check-ledger.ts`) is the ledger instrument: it reads a named vitest JSON report and a family's ledger, exits 0 only on present-and-passed kept cases, absent retired cases, and present staying tests, refuses the retirement of process, setup, and shared rows and of a command-line-own row without a `rust:` staying test under `base/crates/engine/tests/` and a plant, and reads red on a deleted row under `--complete`; `tests/governance/check-ledger.test.ts` holds its clean fixture green, a seeded command-line-own retirement green, the planted missing row red, and the command-line-own refusal readings red.
 - The timing reporter is the budget instrument. The release report records its numbers and names every breach and every named slow case.
 - The `posix-only` census is the platform instrument, with five plants and a floor.
 - The rule id coverage reporter is the contract coverage instrument, at the release gate only. It never fails the run by itself; an uncovered id without a reason is a release finding, read with the report.

@@ -3,24 +3,24 @@
 //! lands, and gives it back; this file makes today's bytes and order: the REOPENED line, then the
 //! storage's notice. Reopen tells no hook, as today.
 
-use std::io::Write;
-
 use ctx_core::contract::Answer;
 use ctx_core::job::{Caller, Job, UnitReopen};
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 
+use crate::stream::Output;
+
 use super::wire::{self, cat, line, out};
 use super::write_wire;
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
-    let [unit] = args else { return usage() };
+    let [unit] = args else { return usage(sink) };
     if !wire::slug_ok(unit) {
-        return usage();
+        return usage(sink);
     }
-    if let Some(rc) = write_wire::scratch(root) {
+    if let Some(rc) = write_wire::scratch(root, sink) {
         return rc;
     }
     let job = Job::UnitReopen(UnitReopen {
@@ -41,41 +41,44 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             debug_assert!(tells.is_empty());
             match answer {
                 Answer::Reopened { .. } => {
-                    out(&cat(&[b"REOPENED: ", unit, b"\n"]));
+                    out(&cat(&[b"REOPENED: ", unit, b"\n"]), sink);
                     if landing.notice.is_some() {
-                        let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+                        sink.err(wire::DEPRECATED_WARNING);
                     }
                     0
                 }
-                _ => breach(),
+                _ => breach(sink),
             }
         }
         Outcome::Refused(r) => {
-            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            sink.err(&refusal::line(&r, Form::Line));
             refusal::exit_class(&r)
         }
         Outcome::LandingRefused { refusal, .. } => {
-            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            sink.err(&refusal::line(&refusal, Form::Line));
             refusal::exit_class(&refusal)
         }
-        Outcome::TurnFailed(f) => turn_fail(&job, f),
-        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(),
+        Outcome::TurnFailed(f) => turn_fail(&job, f, sink),
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(sink),
     }
 }
 
-fn usage() -> i32 {
-    wire::usage(&[b"Usage: ctx unit reopen <unit>", b"help: ctx unit help"])
+fn usage(sink: &mut Output) -> i32 {
+    wire::usage(
+        &[b"Usage: ctx unit reopen <unit>", b"help: ctx unit help"],
+        sink,
+    )
 }
 
 /// Today's lock failure: the turn's line under the verb's function, its code kept.
-fn turn_fail(job: &Job, f: ctx_loop::store::Fail) -> i32 {
+fn turn_fail(job: &Job, f: ctx_loop::store::Fail, sink: &mut Output) -> i32 {
     let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
-    let _ = std::io::stderr().write_all(&cat(&[job.function().name(), b": error: ", msg]));
+    sink.err(&cat(&[job.function().name(), b": error: ", msg]));
     f.rc
 }
 
 /// A run that answers otherwise is a contract breach, not a user's refusal.
-fn breach() -> i32 {
-    line(b"session.reopen: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+fn breach(sink: &mut Output) -> i32 {
+    line(b"session.reopen: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
     2
 }

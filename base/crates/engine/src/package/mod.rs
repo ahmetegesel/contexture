@@ -31,11 +31,11 @@ mod source;
 pub(crate) mod uninstall;
 pub(crate) mod verbs;
 
-use std::io::Write;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::SeqCst};
 use std::sync::{Mutex, Once};
 
+use crate::stream::Output;
 use ctx_storage::sys::{lstat, os_bytes, path_of, q, remove_scratch, remove_tree, status_rc};
 
 /// Why a step stopped: a signal the run now acts on, or an exit whose line is printed.
@@ -47,13 +47,13 @@ pub(crate) enum Stop {
 pub(crate) type S<T> = Result<T, Stop>;
 
 /// One stderr line under the label.
-pub(crate) fn say(label: &[u8], msg: &[u8]) {
-    let _ = std::io::stderr().write_all(&q(&[label, b": ", msg, b"\n"]));
+pub(crate) fn say(label: &[u8], msg: &[u8], sink: &mut Output) {
+    sink.err(&q(&[label, b": ", msg, b"\n"]));
 }
 
 /// The line printed, then the exit it ends the run with.
-pub(crate) fn die(label: &[u8], rc: i32, msg: &[u8]) -> Stop {
-    say(label, msg);
+pub(crate) fn die(label: &[u8], rc: i32, msg: &[u8], sink: &mut Output) -> Stop {
+    say(label, msg, sink);
     Stop::Exit(rc)
 }
 
@@ -109,12 +109,11 @@ pub(crate) fn cleanup() {
 /// An answer on stdout. A broken pipe ends the run by SIGPIPE once its scratch is removed, as
 /// the shell's write ended it, unless the caller ignored or blocked the signal; any other
 /// refused write is passed over, as the shell's printf was.
-pub(crate) fn answer(b: &[u8]) -> i32 {
-    let r = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b));
-    if let Err(e) = r {
+pub(crate) fn answer(b: &[u8], sink: &mut Output) -> i32 {
+    if let Err(e) = sink.out_checked(b) {
         if e.kind() == std::io::ErrorKind::BrokenPipe && ctx_storage::entry::pipe_kills() {
             cleanup();
-            ctx_storage::sys::die_by(13);
+            sink.die_broken_pipe();
         }
     }
     0
@@ -309,10 +308,10 @@ pub(crate) fn probe_part(pkg: &[u8], program: &[u8], setup: &dyn Fn(&mut Command
 
 /// A foreground child, its exit code: the first form, the second when the first has no
 /// executable format.
-pub(crate) fn foreground(part: Part, stdin_null: bool) -> i32 {
+pub(crate) fn foreground(part: Part, stdin_null: bool, sink: &mut Output) -> i32 {
     let (mut a, mut b) = match part {
         Part::Missing(line) => {
-            say(b"ctx", &line);
+            say(b"ctx", &line, sink);
             return 127;
         }
         Part::Forms(forms) => *forms,
@@ -335,10 +334,10 @@ pub(crate) fn foreground(part: Part, stdin_null: bool) -> i32 {
 /// A foreground child with stdin the null device and both streams into one file (the readiness
 /// probe's capture), its exit code: the first form, the second when the first has no
 /// executable format.
-pub(crate) fn captured(part: Part, file: &std::fs::File) -> i32 {
+pub(crate) fn captured(part: Part, file: &std::fs::File, sink: &mut Output) -> i32 {
     let (mut a, mut b) = match part {
         Part::Missing(line) => {
-            say(b"ctx", &line);
+            say(b"ctx", &line, sink);
             return 127;
         }
         Part::Forms(forms) => *forms,
@@ -385,10 +384,10 @@ fn create(p: &[u8]) -> Option<std::fs::File> {
 /// A held step: the child started in a process group of its own with stdin the null device,
 /// its group noted in the note folder (the driver run's, else the scratch) while it runs, and
 /// waited for; a signal that arrived meanwhile stops it and is answered instead of its status.
-pub(crate) fn held(part: impl Into<Part>, out: Out<'_>, note: &[u8]) -> S<i32> {
+pub(crate) fn held(part: impl Into<Part>, out: Out<'_>, note: &[u8], sink: &mut Output) -> S<i32> {
     let (mut a, mut b) = match part.into() {
         Part::Missing(line) => {
-            say(b"ctx", &line);
+            say(b"ctx", &line, sink);
             return Ok(127);
         }
         Part::Forms(forms) => *forms,
@@ -438,12 +437,6 @@ pub(crate) fn held(part: impl Into<Part>, out: Out<'_>, note: &[u8]) -> S<i32> {
         return Err(Stop::Sig(sig));
     }
     Ok(rc)
-}
-
-/// A dead run's held group, noted in its folder, stopped before the folder goes, under the
-/// bounded children's guard against a reused id.
-pub(crate) fn stop_noted(folder: &[u8]) {
-    crate::children::stop_noted(folder);
 }
 
 /// The variables of the engine's own runs and of the other hook kinds that no package hook,

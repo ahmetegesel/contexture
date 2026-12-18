@@ -7,12 +7,12 @@
 //! drawer unchanged.
 
 use std::ffi::OsString;
-use std::io::Write;
 
 use ctx_storage::datafile::Declaration;
 use ctx_storage::sys::{env_bytes, os_bytes, path_of, q};
 
 use crate::listing::Drawer;
+use crate::stream::Output;
 
 mod cond;
 mod ops;
@@ -25,28 +25,25 @@ pub const USAGE: &[u8] = b"usage: ctx _data get <key>... [--fingerprint | --raw]
 /// The refusal a call ends with, its exit code and the one line already worded.
 pub use crate::fail::Fail;
 
-pub fn out(b: &[u8]) {
-    if let Err(e) = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
-        if e.kind() == std::io::ErrorKind::BrokenPipe && ctx_storage::entry::pipe_kills() {
-            ctx_storage::sys::die_by(13);
-        }
-    }
+/// Bytes on stdout; a broken pipe ends the run by SIGPIPE unless the caller ignored or blocked it.
+pub fn out(b: &[u8], sink: &mut Output) {
+    sink.out(b);
 }
 
 /// The call's own refusal: `ctx _data: error: <message>`, rc 1 or 2.
-pub fn fail(rc: i32, message: &[u8]) -> i32 {
-    let _ = std::io::stderr().write_all(&crate::refuse::line(LABEL, None, message));
+pub fn fail(rc: i32, message: &[u8], sink: &mut Output) -> i32 {
+    sink.err(&crate::refuse::line(LABEL, None, message));
     rc
 }
 
-pub fn usage() -> i32 {
-    let _ = std::io::stderr().write_all(&q(&[USAGE, b"\n"]));
+pub fn usage(sink: &mut Output) -> i32 {
+    sink.err(&q(&[USAGE, b"\n"]));
     1
 }
 
 /// The refusal printed as the driver worded it, its exit code the command's.
-fn printed(f: Fail) -> i32 {
-    f.print()
+fn printed(f: Fail, sink: &mut Output) -> i32 {
+    f.print(sink)
 }
 
 /// The caller's module, what the door's edge read once, and the declaration beside its manifest.
@@ -81,17 +78,18 @@ fn driver_name(inputs: &crate::inputs::Inputs) -> Vec<u8> {
 
 /// The caller's module and folder: neither inherited nor defaulted, and the folder must be the
 /// module's own.
-fn identity() -> Result<(Vec<u8>, Vec<u8>), i32> {
+fn identity(sink: &mut Output) -> Result<(Vec<u8>, Vec<u8>), i32> {
     let ns = env_bytes("CTX_MODULE");
     if ns.is_empty() {
         return Err(fail(
             1,
             b"no caller module: ctx _data serves a module's own programs, and ctx names the module it starts one for in CTX_MODULE",
+            sink,
         ));
     }
     let dir = env_bytes("CTX_MODULE_DIR");
     if dir.is_empty() {
-        return Err(fail(1, &q(&[b"module '", &ns, b"' has no folder: ctx names the folder it starts a module's program in CTX_MODULE_DIR"])));
+        return Err(fail(1, &q(&[b"module '", &ns, b"' has no folder: ctx names the folder it starts a module's program in CTX_MODULE_DIR"]), sink));
     }
     let base = path_of(&dir).file_name().map(os_bytes).unwrap_or_default();
     if base != ns {
@@ -102,6 +100,7 @@ fn identity() -> Result<(Vec<u8>, Vec<u8>), i32> {
                 &ns,
                 b"': ctx names the module's own folder",
             ]),
+            sink,
         ));
     }
     Ok((ns, dir))
@@ -109,7 +108,11 @@ fn identity() -> Result<(Vec<u8>, Vec<u8>), i32> {
 
 /// The caller's data file read through the storage core's reader, with the field lines its
 /// declaration carries.
-fn declaration(root: &[u8], ns: &[u8]) -> Result<(Declaration, Vec<Vec<u8>>), i32> {
+fn declaration(
+    root: &[u8],
+    ns: &[u8],
+    sink: &mut Output,
+) -> Result<(Declaration, Vec<Vec<u8>>), i32> {
     let (rc, answer, stderr) = ctx_storage::store_data::call(root, &[ns, b"--with-fields"]);
     if rc != 0 {
         let first = stderr.split(|&c| c == b'\n').next().unwrap_or_default();
@@ -118,9 +121,10 @@ fn declaration(root: &[u8], ns: &[u8]) -> Result<(Declaration, Vec<Vec<u8>>), i3
             return Err(fail(
                 1,
                 b"the module declares no data file: put one beside its manifest, declaring its key pattern, its root, and its fields",
+                sink,
             ));
         }
-        let _ = std::io::stderr().write_all(&q(&[LABEL, b": error: ", line, b"\n"]));
+        sink.err(&q(&[LABEL, b": error: ", line, b"\n"]));
         return Err(if rc == 2 { 2 } else { 1 });
     }
     let mut lines = answer
@@ -146,18 +150,18 @@ fn declaration(root: &[u8], ns: &[u8]) -> Result<(Declaration, Vec<Vec<u8>>), i3
         }
     }
     if decl.key.is_empty() {
-        return Err(fail(1, b"the data file declares no key pattern"));
+        return Err(fail(1, b"the data file declares no key pattern", sink));
     }
     Ok((decl, fields))
 }
 
-pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
+pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
-    let (ns, _dir) = match identity() {
+    let (ns, _dir) = match identity(sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let (decl, fields) = match declaration(&d.root, &ns) {
+    let (decl, fields) = match declaration(&d.root, &ns, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -171,26 +175,26 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
         driver,
     };
     let Some((op, rest)) = a.split_first() else {
-        return usage();
+        return usage(sink);
     };
     match op.as_slice() {
-        b"get" => ops::get(&c, rest),
-        b"put" => ops::put(&c, rest),
-        b"list" => ops::list(&c, rest),
-        b"delete" => ops::delete(&c, rest),
-        b"batch" => ops::batch(&c, rest),
-        b"scan" => ops::scan(&c, rest),
-        b"search" => ops::search(&c, rest),
-        b"root" => ops::root(&c, rest),
-        b"fields" => ops::fields(&c, rest),
-        b"record-get" => record::get(&c, rest),
-        b"record-put" => record::put(&c, rest),
-        b"record-set" => record::set(&c, rest),
-        b"record-check" => record::check(&c, rest),
+        b"get" => ops::get(&c, rest, sink),
+        b"put" => ops::put(&c, rest, sink),
+        b"list" => ops::list(&c, rest, sink),
+        b"delete" => ops::delete(&c, rest, sink),
+        b"batch" => ops::batch(&c, rest, sink),
+        b"scan" => ops::scan(&c, rest, sink),
+        b"search" => ops::search(&c, rest, sink),
+        b"root" => ops::root(&c, rest, sink),
+        b"fields" => ops::fields(&c, rest, sink),
+        b"record-get" => record::get(&c, rest, sink),
+        b"record-put" => record::put(&c, rest, sink),
+        b"record-set" => record::set(&c, rest, sink),
+        b"record-check" => record::check(&c, rest, sink),
         b"--help" | b"-h" => {
-            out(&q(&[USAGE, b"\n"]));
+            out(&q(&[USAGE, b"\n"]), sink);
             0
         }
-        _ => usage(),
+        _ => usage(sink),
     }
 }

@@ -24,6 +24,7 @@ use super::{
 use crate::config::writer::{apply, Mode};
 use crate::store_verbs::declaration;
 use crate::store_verbs::wire as swire;
+use crate::stream::Output;
 use ctx_record::store::Store;
 
 const L: &[u8] = b"extension-uninstall";
@@ -87,13 +88,13 @@ struct Un {
     note: Option<settle::Note>,
 }
 
-pub fn main(root: &[u8], args: &[OsString]) -> i32 {
+pub fn main(root: &[u8], args: &[OsString], sink: &mut Output) -> i32 {
     super::traps();
     let mut u = Un::default();
-    let rc = match u.run(root, args) {
+    let rc = match u.run(root, args, sink) {
         Ok(()) => 0,
         Err(Stop::Exit(rc)) => rc,
-        Err(Stop::Sig(c)) => u.on_sig(c),
+        Err(Stop::Sig(c)) => u.on_sig(c, sink),
     };
     super::cleanup();
     rc
@@ -139,14 +140,14 @@ impl Un {
 
     /// The live container declarations the extension owns: the store's owner line is the key,
     /// so a container whose record line an update dropped is still answered for.
-    fn owned_names(&self) -> S<Vec<Vec<u8>>> {
+    fn owned_names(&self, sink: &mut Output) -> S<Vec<Vec<u8>>> {
         let store = Store::open(&self.ws, swire::NS);
-        declaration::owned_live(&store, &self.pkg, L).map_err(Stop::Exit)
+        declaration::owned_live(&store, &self.pkg, L, sink).map_err(Stop::Exit)
     }
 
     /// The live owned containers with their record counts and the original name the record's
     /// line gives them (the installed name when no line holds).
-    fn cons(&self, owned: &[Vec<u8>]) -> S<Vec<Cons>> {
+    fn cons(&self, owned: &[Vec<u8>], sink: &mut Output) -> S<Vec<Cons>> {
         let store = Store::open(&self.ws, swire::NS);
         let mut v = Vec::new();
         for name in owned {
@@ -157,7 +158,7 @@ impl Un {
                 .find(|r| r.f.len() == 3 && r.f[0] == b"container" && r.f[1] == *name)
                 .map(|r| r.f[2].clone())
                 .unwrap_or_else(|| name.clone());
-            let n = match declaration::count(&store, name, L) {
+            let n = match declaration::count(&store, name, L, sink) {
                 Ok(n) => n.to_string().into_bytes(),
                 Err(_) => b"unknown".to_vec(),
             };
@@ -187,7 +188,7 @@ impl Un {
 
     /// Drop one live owned container through the private entry: every record removed, the
     /// declaration kept dropped with its ids retired.
-    fn drop_cons(&mut self, name: &[u8]) -> S<()> {
+    fn drop_cons(&mut self, name: &[u8], sink: &mut Output) -> S<()> {
         let mut drop_cmd = Command::new(path_of(&self.ctx_bin));
         drop_cmd
             .arg("_store")
@@ -207,6 +208,7 @@ impl Un {
                     L,
                     2,
                     &q(&[b"cannot start dropping the container '", name, b"'"]),
+                    sink,
                 ))
             }
         };
@@ -217,6 +219,7 @@ impl Un {
                     L,
                     2,
                     &q(&[b"cannot read the container drop answer of '", name, b"'"]),
+                    sink,
                 ))
             }
         };
@@ -236,6 +239,7 @@ impl Un {
                     first,
                     b"; run the uninstall again to finish",
                 ]),
+                sink,
             ));
         }
         Ok(())
@@ -245,18 +249,19 @@ impl Un {
         q(&[&self.scratch, b"/", name])
     }
 
-    fn run(&mut self, root: &[u8], args: &[OsString]) -> S<()> {
+    fn run(&mut self, root: &[u8], args: &[OsString], sink: &mut Output) -> S<()> {
         let [arg] = args else {
             say(
                 L,
                 b"usage: extension-uninstall <extension-root|extension-name>",
+                sink,
             );
             return Err(Stop::Exit(1));
         };
         let arg = os_bytes(arg);
         if is_dir(&arg) {
             self.pkg_root =
-                enter(&arg).ok_or_else(|| die(L, 2, &q(&[b"cannot resolve ", &arg])))?;
+                enter(&arg).ok_or_else(|| die(L, 2, &q(&[b"cannot resolve ", &arg]), sink))?;
             self.pkg = self
                 .pkg_root
                 .rsplit(|&c| c == b'/')
@@ -281,6 +286,7 @@ impl Un {
                     p,
                     b"' (letters, digits, dot, underscore, hyphen; not starting with a dot)",
                 ]),
+                sink,
             ));
         }
         let answer0 = env_bytes("CTX_PACKAGE_DATA");
@@ -289,10 +295,11 @@ impl Un {
                 L,
                 1,
                 &q(&[b"malformed data answer '", &answer0, b"' (keep or delete)"]),
+                sink,
             ));
         }
-        self.ws =
-            enter(root).ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root])))?;
+        self.ws = enter(root)
+            .ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root]), sink))?;
         // the drawer entry when present, else the running binary: a machine workspace keeps no
         // runtime copy in the drawer
         self.ctx_bin = ctx_storage::drawer::engine_bin(&under(&self.ws, b".contexture"));
@@ -301,9 +308,9 @@ impl Un {
         self.state_file = q(&[&self.state_root, b"/", &self.pkg, b".files"]);
         self.stash = q(&[&self.state_root, b"/", &self.pkg, b".uninstall"]);
         self.kept_root = q(&[&self.state_root, b"/retained"]);
-        settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"uninstall")?;
+        settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"uninstall", sink)?;
         self.installed = is_file(&self.state_file);
-        let owned = self.owned_names()?;
+        let owned = self.owned_names(sink)?;
         if !self.installed {
             if self.own_kept().is_empty() && owned.is_empty() {
                 return Err(die(
@@ -314,22 +321,23 @@ impl Un {
                         &self.pkg,
                         b"' is not installed; check the name or install it first",
                     ]),
+                    sink,
                 ));
             }
         } else {
             if !(writable(&self.state_root) && searchable(&self.state_root)) {
-                return Err(die(L, 2, b"the install record area is not writable (nothing removed); make it writable, then retry"));
+                return Err(die(L, 2, b"the install record area is not writable (nothing removed); make it writable, then retry", sink));
             }
             if !(writable(&self.ext) && searchable(&self.ext)) {
                 return Err(die(
                     L,
                     2,
                     b"the extension root is not writable (nothing removed); make it writable, then retry",
-                ));
+                 sink));
             }
         }
         self.scratch = super::install::scratch(&self.ws, b"pkg-uninstall.")
-            .ok_or_else(|| die(L, 2, b"cannot create a scratch folder"))?;
+            .ok_or_else(|| die(L, 2, b"cannot create a scratch folder", sink))?;
         super::hold_scratch(&self.scratch);
         self.phase = b"pre";
         if self.installed {
@@ -341,10 +349,10 @@ impl Un {
                 .and_then(|r| r.f.get(1).cloned())
                 .unwrap_or_default();
         }
-        self.cons = self.cons(&owned)?;
+        self.cons = self.cons(&owned, sink)?;
         self.absent = self.absent_recorded(&owned)?;
         check()?;
-        let counts = self.data()?;
+        let counts = self.data(sink)?;
         let mut held: Vec<Vec<u8>> = counts
             .iter()
             .filter(|c| c.n != b"0")
@@ -384,6 +392,7 @@ impl Un {
                 b"--keep-data",
                 b"delete",
                 b"--delete-data",
+                sink,
             )
             .map_err(Stop::Exit)?;
         }
@@ -393,11 +402,11 @@ impl Un {
             Vec::new()
         };
         if kind == b"driver" {
-            self.driver_pre()?;
+            self.driver_pre(sink)?;
         }
         check()?;
         if !self.installed {
-            return self.not_installed(&answer, &counts);
+            return self.not_installed(&answer, &counts, sink);
         }
         if is_file(&self.stash) && !super::migrating() {
             let rc = foreground(
@@ -405,6 +414,7 @@ impl Un {
                     self.hook_env(c, None)
                 }),
                 true,
+                sink,
             );
             check()?;
             if rc != 0 {
@@ -418,6 +428,7 @@ impl Un {
                         rc.to_string().as_bytes(),
                         b"); nothing removed",
                     ]),
+                    sink,
                 ));
             }
         }
@@ -437,9 +448,14 @@ impl Un {
             }
             let md = q(&[&self.ext, b"/modules/", &m]);
             for h in crate::program::lifecycle(&md, b"uninstall") {
-                let rc = crate::program::run(&md, &h.program, &h.args, true, &|c: &mut Command| {
-                    self.hook_env(c, Some(&m))
-                });
+                let rc = crate::program::run_sink(
+                    &md,
+                    &h.program,
+                    &h.args,
+                    true,
+                    &|c: &mut Command| self.hook_env(c, Some(&m)),
+                    sink,
+                );
                 check()?;
                 if rc != 0 {
                     return Err(die(
@@ -452,36 +468,37 @@ impl Un {
                             rc.to_string().as_bytes(),
                             b"); nothing removed",
                         ]),
+                        sink,
                     ));
                 }
             }
         }
         match self.mode {
             b"out" => {
-                self.move_back()?;
-                self.finish_out()?;
+                self.move_back(sink)?;
+                self.finish_out(sink)?;
                 self.phase = b"done";
             }
             b"idle" => {
                 if holding(&self.old_counts).is_empty() {
-                    self.settings_unset();
+                    self.settings_unset(sink);
                 } else {
-                    self.finish_out()?;
+                    self.finish_out(sink)?;
                 }
             }
             _ => {}
         }
         check()?;
-        self.make_note(&answer, &counts)?;
-        let kept_data = self.act(&answer, &counts)?;
-        self.remove(&kept_data)?;
+        self.make_note(&answer, &counts, sink)?;
+        let kept_data = self.act(&answer, &counts, sink)?;
+        self.remove(&kept_data, sink)?;
         Ok(())
     }
 
     /// The data namespaces: each installed module whose data file the record lists and the
     /// folder holds, then the extension's kept data; each with its key count through the
     /// configured driver, unknown when the count fails.
-    fn data(&mut self) -> S<Vec<Ns>> {
+    fn data(&mut self, sink: &mut Output) -> S<Vec<Ns>> {
         let mut rows: Vec<(Vec<u8>, Vec<u8>, bool)> = Vec::new();
         if self.installed {
             let mut orig: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
@@ -530,6 +547,7 @@ impl Un {
                 self.clear_cmd(b"count", &ns),
                 Out::Files(&self.scr(b"count.out"), &self.scr(b"count.err")),
                 &self.scratch,
+                sink,
             )?;
             let n = slurp(&self.scr(b"count.out"));
             v.push(Ns {
@@ -546,21 +564,22 @@ impl Un {
         Ok(v)
     }
 
-    fn not_installed(&mut self, answer: &[u8], counts: &[Ns]) -> S<()> {
+    fn not_installed(&mut self, answer: &[u8], counts: &[Ns], sink: &mut Output) -> S<()> {
         if answer == b"delete" {
             if !(writable(&self.kept_root) && searchable(&self.kept_root)) {
                 return Err(die(
                     L,
                     2,
                     b"the kept data declarations are not writable (nothing deleted)",
+                    sink,
                 ));
             }
             for c in counts {
-                self.delete_ns(&c.ns, true, false)?;
+                self.delete_ns(&c.ns, true, false, sink)?;
             }
             let cons = self.cons.clone();
             for c in cons {
-                self.drop_cons(&c.name)?;
+                self.drop_cons(&c.name, sink)?;
                 self.outcome.extend_from_slice(&q(&[
                     b"extension-uninstall: deleted the container '",
                     &c.orig,
@@ -571,56 +590,69 @@ impl Un {
             }
             let _ = std::fs::remove_dir(path_of(&self.kept_root));
             let _ = std::fs::remove_dir(path_of(&self.state_root));
-            super::answer(&self.outcome);
-            super::answer(&q(&[
-                b"extension-uninstall: deleted the kept data of '",
-                &self.pkg,
-                b"', which is not installed\n",
-            ]));
+            super::answer(&self.outcome, sink);
+            super::answer(
+                &q(&[
+                    b"extension-uninstall: deleted the kept data of '",
+                    &self.pkg,
+                    b"', which is not installed\n",
+                ]),
+                sink,
+            );
             return Ok(());
         }
         for c in counts {
-            super::answer(&q(&[
-                b"extension-uninstall: kept the data of ",
-                &c.ns,
-                b" (",
-                &keys_text(&c.n),
-                b"); install ",
-                &self.pkg,
-                b" again to use it\n",
-            ]));
+            super::answer(
+                &q(&[
+                    b"extension-uninstall: kept the data of ",
+                    &c.ns,
+                    b" (",
+                    &keys_text(&c.n),
+                    b"); install ",
+                    &self.pkg,
+                    b" again to use it\n",
+                ]),
+                sink,
+            );
         }
         for c in &self.cons {
-            super::answer(&q(&[
-                b"extension-uninstall: kept the container '",
-                &c.orig,
-                b"' (",
-                &records_text(&c.n),
-                b"); it stays owned by '",
-                &self.pkg,
-                b"'\n",
-            ]));
+            super::answer(
+                &q(&[
+                    b"extension-uninstall: kept the container '",
+                    &c.orig,
+                    b"' (",
+                    &records_text(&c.n),
+                    b"); it stays owned by '",
+                    &self.pkg,
+                    b"'\n",
+                ]),
+                sink,
+            );
         }
-        super::answer(&q(&[
-            b"extension-uninstall: '",
-            &self.pkg,
-            b"' is not installed; its kept data stays\n",
-        ]));
+        super::answer(
+            &q(&[
+                b"extension-uninstall: '",
+                &self.pkg,
+                b"' is not installed; its kept data stays\n",
+            ]),
+            sink,
+        );
         Ok(())
     }
 
     /// Every key of a namespace deleted through the configured driver of this workspace, then a
     /// kept declaration's folder; the outcome line staged, a failure stopping rc 2 after the
     /// lines of the namespaces it already emptied.
-    fn delete_ns(&mut self, ns: &[u8], kept: bool, post: bool) -> S<()> {
+    fn delete_ns(&mut self, ns: &[u8], kept: bool, post: bool, sink: &mut Output) -> S<()> {
         let rc = held(
             self.clear_cmd(b"namespace", ns),
             Out::Files(&self.scr(b"clear.out"), &self.scr(b"clear.err")),
             &self.scratch,
+            sink,
         )?;
         let dn = slurp(&self.scr(b"clear.out"));
         if rc != 0 {
-            super::answer(&self.outcome);
+            super::answer(&self.outcome, sink);
             if kept {
                 let (src, _, err) = ctx_storage::store_data::call(&self.ws, &[ns]);
                 if src != 0 {
@@ -640,7 +672,7 @@ impl Un {
                             &self.pkg,
                             b" again to take it back, which repairs it, then uninstall it with --delete-data",
                         ]),
-                    ));
+                     sink));
                 }
             }
             let line = crate::discovery::sh_lines(
@@ -657,10 +689,10 @@ impl Un {
                 return Err(die(L,
                     2,
                     &q(&[b"the extension is removed and its record is gone, but deleting the data of '", ns, b"' stopped (", &why, b"); run the uninstall again to finish"]),
-                ));
+                 sink));
             }
             if self.installed {
-                return Err(die(L, 2, &q(&[b"deleting the data of '", ns, b"' stopped (", &why, b"); no file and no record removed, so the extension stays installed: run the uninstall again to finish"])));
+                return Err(die(L, 2, &q(&[b"deleting the data of '", ns, b"' stopped (", &why, b"); no file and no record removed, so the extension stays installed: run the uninstall again to finish"]), sink));
             }
             return Err(die(
                 L,
@@ -672,13 +704,14 @@ impl Un {
                     &why,
                     b"); run the uninstall again to finish",
                 ]),
+                sink,
             ));
         }
         if kept {
             let k = q(&[&self.kept_root, b"/", ns]);
             remove_tree(&k);
             if exists(&k) {
-                return Err(die(L, 2, &q(&[b"deleted every key of '", ns, b"', but its kept declaration cannot be removed; run the uninstall again to finish"])));
+                return Err(die(L, 2, &q(&[b"deleted every key of '", ns, b"', but its kept declaration cannot be removed; run the uninstall again to finish"]), sink));
             }
         }
         self.outcome.extend_from_slice(&q(&[
@@ -693,7 +726,7 @@ impl Un {
 
     /// The uninstall note: every recorded file it will remove backed up, the kept declarations
     /// staged, the plan and its backups on stable storage, all before the first removal.
-    fn make_note(&mut self, answer: &[u8], counts: &[Ns]) -> S<()> {
+    fn make_note(&mut self, answer: &[u8], counts: &[Ns], sink: &mut Output) -> S<()> {
         let stage = q(&[
             &self.state_root,
             b"/.stage.",
@@ -703,14 +736,19 @@ impl Un {
             return Err(die(L,
                 2,
                 b"the uninstall stage of an earlier run still stands for this extension; no run of it settled the stage, so this one removes nothing over it (remove the stale uninstall stage, then retry)",
-            ));
+             sink));
         }
         if ctx_storage::sys::mkdir_private(&stage).is_err() || !mkdir_p(&q(&[&stage, b"/backup"])) {
-            return Err(die(L, 2, b"cannot create the uninstall staging folder"));
+            return Err(die(
+                L,
+                2,
+                b"cannot create the uninstall staging folder",
+                sink,
+            ));
         }
-        let fail = |msg: &[u8]| -> Stop {
+        let mut fail = |msg: &[u8]| -> Stop {
             remove_tree(&stage);
-            die(L, 2, msg)
+            die(L, 2, msg, sink)
         };
         let kept_data: Vec<Vec<u8>> = if answer == b"keep" {
             counts
@@ -880,7 +918,7 @@ impl Un {
 
     /// A failure after the note landed: its own plan rolled back, its stage removed when every
     /// step stood, then the refusal the run would have printed.
-    fn fail_note(&mut self, msg: &[u8], rc: i32) -> Stop {
+    fn fail_note(&mut self, msg: &[u8], rc: i32, sink: &mut Output) -> Stop {
         ignore_signals();
         let ok = match &self.note {
             Some(n) => settle::undo(&self.ws, &self.state_root, &self.pkg, &self.stage, n),
@@ -889,15 +927,15 @@ impl Un {
         if ok {
             settle::discard(&self.stage);
         } else {
-            say(L, b"warning: the uninstall's rollback stopped; its stage is kept, and the next run of this extension settles it");
+            say(L, b"warning: the uninstall's rollback stopped; its stage is kept, and the next run of this extension settles it", sink);
         }
-        die(L, rc, msg)
+        die(L, rc, msg, sink)
     }
 
     /// The keep answer acts while each module's data file still declares its namespace: each
     /// staged declaration replaces the live one before the record goes; delete waits for the
     /// record's removal.
-    fn act(&mut self, answer: &[u8], counts: &[Ns]) -> S<Vec<Vec<u8>>> {
+    fn act(&mut self, answer: &[u8], counts: &[Ns], sink: &mut Output) -> S<Vec<Vec<u8>>> {
         let mut kept_data = Vec::new();
         for a in &self.absent {
             self.outcome.extend_from_slice(&q(&[
@@ -911,8 +949,11 @@ impl Un {
                 let ns = &c.ns;
                 let live = q(&[&self.kept_root, b"/", ns]);
                 if !mkdir_p(&self.kept_root) {
-                    return Err(self
-                        .fail_note(&q(&[b"cannot keep the data declaration of '", ns, b"'"]), 2));
+                    return Err(self.fail_note(
+                        &q(&[b"cannot keep the data declaration of '", ns, b"'"]),
+                        2,
+                        sink,
+                    ));
                 }
                 if exists(&live) {
                     let old = q(&[&self.stage, b"/backup/.kept.old"]);
@@ -926,12 +967,16 @@ impl Un {
                                 b"'",
                             ]),
                             2,
+                            sink,
                         ));
                     }
                 }
                 if ctx_storage::sys::replace(&q(&[&self.stage, b"/kept/", ns]), &live).is_err() {
-                    return Err(self
-                        .fail_note(&q(&[b"cannot keep the data declaration of '", ns, b"'"]), 2));
+                    return Err(self.fail_note(
+                        &q(&[b"cannot keep the data declaration of '", ns, b"'"]),
+                        2,
+                        sink,
+                    ));
                 }
                 kept_data.push(q(&[b".contexture/extensions/modules/", ns, b"/data"]));
             }
@@ -964,7 +1009,7 @@ impl Un {
     /// The recorded files removed (a changed one preserved and reported, save a kept module's
     /// data file), then the record (the commit point), the deletes after it, the empty folders,
     /// the stash, and the compose.
-    fn remove(&mut self, kept_data: &[Vec<u8>]) -> S<()> {
+    fn remove(&mut self, kept_data: &[Vec<u8>], sink: &mut Output) -> S<()> {
         let (mut removed, mut preserved, mut absent) = (0, 0, 0);
         let mut dirs: Vec<Vec<u8>> = Vec::new();
         let mut unignore: Vec<Vec<u8>> = Vec::new();
@@ -996,14 +1041,11 @@ impl Un {
                 continue;
             }
             let (mode, crc, p) = (&f[1], &f[2], &f[3]);
-            let say_pre = |why: &[u8]| {
-                super::answer(&q(&[
-                    b"extension-uninstall: preserved ",
-                    p,
-                    b" (",
-                    why,
-                    b")\n",
-                ]))
+            let mut say_pre = |why: &[u8]| {
+                super::answer(
+                    &q(&[b"extension-uninstall: preserved ", p, b" (", why, b")\n"]),
+                    sink,
+                )
             };
             if !p.starts_with(b".contexture/extensions/") {
                 say_pre(b"outside the extension root; never an extension file");
@@ -1042,11 +1084,14 @@ impl Un {
                 || cksum_of(&t).as_deref() != Some(crc.as_slice())
             {
                 if kept_data.contains(p) {
-                    super::answer(&q(&[
-                        b"extension-uninstall: removed ",
-                        p,
-                        b" (changed since install; its bytes are the kept data declaration)\n",
-                    ]));
+                    super::answer(
+                        &q(&[
+                            b"extension-uninstall: removed ",
+                            p,
+                            b" (changed since install; its bytes are the kept data declaration)\n",
+                        ]),
+                        sink,
+                    );
                 } else {
                     say_pre(b"changed since install");
                     preserved += 1;
@@ -1054,14 +1099,14 @@ impl Un {
                 }
             }
             if std::fs::remove_file(path_of(&t)).is_err() {
-                return Err(self.fail_note(&q(&[b"cannot remove ", p]), 2));
+                return Err(self.fail_note(&q(&[b"cannot remove ", p]), 2, sink));
             }
             dirs.push(dirname(&t));
             removed += 1;
             unignore.push(p.clone());
         }
         if exists(&self.state_file) && std::fs::remove_file(path_of(&self.state_file)).is_err() {
-            return Err(self.fail_note(b"cannot remove the install record", 2));
+            return Err(self.fail_note(b"cannot remove the install record", 2, sink));
         }
         settle::commit(&self.stage);
         self.phase = b"removed";
@@ -1084,7 +1129,7 @@ impl Un {
             })
             .unwrap_or_default();
         for (ns, kept) in delns {
-            self.delete_ns(&ns, kept, true)?;
+            self.delete_ns(&ns, kept, true, sink)?;
         }
         let drops: Vec<Vec<u8>> = self
             .note
@@ -1109,7 +1154,7 @@ impl Un {
                 .find(|c| c.name == name)
                 .map(|c| (c.orig.clone(), c.n.clone()))
                 .unwrap_or((name.clone(), b"unknown".to_vec()));
-            self.drop_cons(&name)?;
+            self.drop_cons(&name, sink)?;
             let (orig, n) = found;
             self.outcome.extend_from_slice(&q(&[
                 b"extension-uninstall: deleted the container '",
@@ -1131,6 +1176,7 @@ impl Un {
                             p,
                             b" cannot be removed; run the uninstall again to finish",
                         ]),
+                        sink,
                     ));
                 }
                 dirs.push(dirname(&t));
@@ -1148,8 +1194,8 @@ impl Un {
                 dd = dirname(&dd);
             }
         }
-        if crate::compose::embedded(&under(&self.ws, b".contexture/laws")) != 0 {
-            return Err(die(L, 2, b"the law layer did not recompose after the removal; run ctx compose and fix what it names (the extension is removed)"));
+        if crate::compose::embedded_in(&under(&self.ws, b".contexture/laws"), sink) != 0 {
+            return Err(die(L, 2, b"the law layer did not recompose after the removal; run ctx compose and fix what it names (the extension is removed)", sink));
         }
         settle::discard(&self.stage);
         let _ = std::fs::remove_dir(path_of(&self.state_root));
@@ -1160,20 +1206,23 @@ impl Un {
             b""
         };
         let n = |x: usize| x.to_string().into_bytes();
-        super::answer(&q(&[
-            b"extension-uninstall: removed ",
-            &self.pkg,
-            b" from .contexture/extensions (",
-            &n(removed),
-            b" removed, ",
-            &n(preserved),
-            b" preserved, ",
-            &n(absent),
-            b" already absent)",
-            said,
-            b"\n",
-        ]));
-        super::answer(&self.outcome);
+        super::answer(
+            &q(&[
+                b"extension-uninstall: removed ",
+                &self.pkg,
+                b" from .contexture/extensions (",
+                &n(removed),
+                b" removed, ",
+                &n(preserved),
+                b" preserved, ",
+                &n(absent),
+                b" already absent)",
+                said,
+                b"\n",
+            ]),
+            sink,
+        );
+        super::answer(&self.outcome, sink);
         Ok(())
     }
 
@@ -1202,7 +1251,7 @@ impl Un {
         }
     }
 
-    fn driver_pre(&mut self) -> S<()> {
+    fn driver_pre(&mut self, sink: &mut Output) -> S<()> {
         self.driver = super::first2(&self.record, b"driver");
         let old = env_bytes("CTX_PACKAGE_OLD");
         if !matches!(old.as_slice(), b"" | b"backup" | b"delete") {
@@ -1214,6 +1263,7 @@ impl Un {
                     &old,
                     b"' (backup or delete)",
                 ]),
+                sink,
             ));
         }
         self.dl = Some(Dl::new(
@@ -1236,13 +1286,14 @@ impl Un {
                     &v,
                     b"; a storage variable can point a driver elsewhere, so unset it and run again",
                 ]),
+                sink,
             ));
         }
         if !self.dl().run_make() {
-            return Err(die(L, 2, b"the drawer's scratch folder cannot hold the driver run, and a driver run never uses the system temp (nothing removed)"));
+            return Err(die(L, 2, b"the drawer's scratch folder cannot hold the driver run, and a driver run never uses the system temp (nothing removed)", sink));
         }
         self.phase = b"traps";
-        let rc = self.dl().recover()?;
+        let rc = self.dl().recover(sink)?;
         if rc != 0 {
             return Err(Stop::Exit(rc));
         }
@@ -1267,22 +1318,22 @@ impl Un {
                 ])
             };
         let driver = self.driver.clone();
-        let Some(counts) = self.dl().count(&driver)? else {
-            return Err(die(L, 2, b"the namespaces cannot be listed, so the driver's storage cannot be counted (nothing removed)"));
+        let Some(counts) = self.dl().count(&driver, sink)? else {
+            return Err(die(L, 2, b"the namespaces cannot be listed, so the driver's storage cannot be counted (nothing removed)", sink));
         };
-        self.dl().ask(&counts, &lead)?;
+        self.dl().ask(&counts, &lead, sink)?;
         self.old_counts = counts;
         Ok(())
     }
 
-    fn move_back(&mut self) -> S<()> {
+    fn move_back(&mut self, sink: &mut Output) -> S<()> {
         self.phase = b"out";
         let driver = self.driver.clone();
-        if self.dl().out(&driver)? != 0 {
+        if self.dl().out(&driver, sink)? != 0 {
             let (step, why) = (self.dl().step.clone(), self.dl().line.clone());
             ignore_signals();
             self.phase = b"unwinding";
-            self.dl().out_unwind();
+            self.dl().out_unwind(sink);
             let u = self.dl().unwound.clone();
             let tail = if u.is_empty() {
                 Vec::new()
@@ -1303,16 +1354,18 @@ impl Un {
                     &self.pkg,
                     b" stays installed and configured",
                 ]),
+                sink,
             ));
         }
         self.phase = b"out-past";
         let lines = self.dl().out_lines.clone();
-        super::answer(&q(&[&lines, b"\n"]));
-        if self.dl().release()? != 0 {
+        super::answer(&q(&[&lines, b"\n"]), sink);
+        if self.dl().release(sink)? != 0 {
             let w = first(&self.dl().scr_file(b"release.err"));
             say(
                 L,
                 &q(&[b"warning: the move's freeze cannot be released (", &w, b")"]),
+                sink,
             );
         }
         Ok(())
@@ -1320,7 +1373,7 @@ impl Un {
 
     /// The driver's own storage, the old copy, backed up or deleted as answered, then every
     /// setting its config schema declares unset; a failure keeps the extension.
-    fn finish_out(&mut self) -> S<()> {
+    fn finish_out(&mut self, sink: &mut Output) -> S<()> {
         let mut ans = self.dl().answer.clone();
         if ans.is_empty() {
             let moved = if self.mode == b"out" {
@@ -1335,7 +1388,7 @@ impl Un {
             };
         }
         let (driver, version) = (self.driver.clone(), self.version.clone());
-        if self.dl().finish_out(&driver, &version, &ans)? != 0 {
+        if self.dl().finish_out(&driver, &version, &ans, sink)? != 0 {
             let line = self.dl().line.clone();
             if self.mode == b"out" {
                 return Err(die(L,
@@ -1349,7 +1402,7 @@ impl Un {
                         &self.pkg,
                         b" stays installed, not configured; uninstall it again with the human's answer to finish",
                     ]),
-                ));
+                 sink));
             }
             return Err(die(
                 L,
@@ -1363,21 +1416,25 @@ impl Un {
                     &self.pkg,
                     b" again with the human's answer to finish",
                 ]),
+                sink,
             ));
         }
         let done = self.dl().done.clone();
-        super::answer(&q(&[
-            b"extension-uninstall: the '",
-            &driver,
-            b"' driver's own storage, the old copy, ",
-            &done,
-            b"\n",
-        ]));
-        self.settings_unset();
+        super::answer(
+            &q(&[
+                b"extension-uninstall: the '",
+                &driver,
+                b"' driver's own storage, the old copy, ",
+                &done,
+                b"\n",
+            ]),
+            sink,
+        );
+        self.settings_unset(sink);
         Ok(())
     }
 
-    fn settings_unset(&mut self) {
+    fn settings_unset(&mut self, sink: &mut Output) {
         let cf = q(&[&self.part, b"/config"]);
         if !is_file(&cf) {
             return;
@@ -1396,19 +1453,21 @@ impl Un {
                         b" cannot be unset; unset it with ctx store config unset ",
                         &k.key,
                     ]),
+                    sink,
                 );
             }
         }
     }
 
     /// The trap: what a signal does at the phase the run reached; the exit code.
-    fn on_sig(&mut self, sig: i32) -> i32 {
+    fn on_sig(&mut self, sig: i32, sink: &mut Output) -> i32 {
         ignore_signals();
         match self.phase {
             b"pre" => {
                 say(
                     L,
                     b"stopped by a signal before anything was removed; nothing changed",
+                    sink,
                 );
                 sig
             }
@@ -1420,12 +1479,12 @@ impl Un {
                         &self.pkg,
                         b" again to make the declaration true, or remove that line to finish the uninstall",
                     ]),
-                );
+                 sink);
                 sig
             }
             b"out" => {
                 self.phase = b"unwinding";
-                self.dl().out_unwind();
+                self.dl().out_unwind(sink);
                 let u = self.dl().unwound.clone();
                 let tail = if u.is_empty() {
                     Vec::new()
@@ -1441,11 +1500,12 @@ impl Un {
                         &self.pkg,
                         b" stays installed and configured",
                     ]),
+                    sink,
                 );
                 sig
             }
             b"out-past" => {
-                self.dl().release_now();
+                self.dl().release_now(sink);
                 say(
                     L,
                     &q(&[
@@ -1453,7 +1513,7 @@ impl Un {
                         &self.pkg,
                         b" stays installed, not configured; uninstall it again to finish",
                     ]),
-                );
+                 sink);
                 sig
             }
             _ => sig,

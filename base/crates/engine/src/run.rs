@@ -29,33 +29,28 @@ use crate::ere::Ere;
 use crate::filter_rules;
 use crate::listing::{filter_modules, module_dir, Drawer};
 use crate::run_filters;
+use crate::stream::Output;
 
 const USAGE: &[u8] = b"usage: ctx run [--filter=NAME] [--stats] [--diagnose] [cmd [args...]]\n       ctx run config <load|get|set|unset|schema> [args...]\nenv: COMPACT_DISABLE=1 bypasses compaction; COMPACT_DEBUG=1 reports the selection\n";
 
 /// Bytes on stdout as the shell's printf wrote a filtered output: a broken pipe ends the run by
 /// SIGPIPE unless the caller ignored or blocked it; any other refused write is passed over.
-fn out(b: &[u8]) {
+fn out(b: &[u8], sink: &mut Output) {
     if b.is_empty() {
         return;
     }
-    if let Err(e) = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
-        if e.kind() == std::io::ErrorKind::BrokenPipe && ctx_storage::entry::pipe_kills() {
-            ctx_storage::sys::die_by(13);
-        }
-    }
+    sink.out(b);
 }
 
 /// Bytes on stdout as the shell's `cat <&7 || :` passed the raw stream: a refused write, a
 /// broken pipe included, ends the copy and never the run, which still writes the command's
 /// stderr and answers its exit code.
-fn out_raw(b: &[u8]) {
-    if let Ok(mut o) = ctx_storage::sys::stdout_writer() {
-        let _ = o.write_all(b);
-    }
+fn out_raw(b: &[u8], sink: &mut Output) {
+    sink.out_quiet(b);
 }
 
-fn err(b: &[u8]) {
-    let _ = std::io::stderr().write_all(b);
+fn err(b: &[u8], sink: &mut Output) {
+    sink.err(b);
 }
 
 /// A command substitution's value: NUL bytes dropped, trailing newlines removed.
@@ -219,7 +214,7 @@ impl Run {
             .is_some_and(|d| is_dir(&d.modules_root()) || is_dir(&d.extension_root()))
     }
 
-    fn diagnose(&self) {
+    fn diagnose(&self, sink: &mut Output) {
         let mut o = q(&[
             b"ctx run: runner compaction diagnostics\n  workspace root:  ",
             self.d
@@ -277,17 +272,17 @@ impl Run {
         if count == 0 {
             o.extend_from_slice(b"  module filters:  (none)\n");
         }
-        out(&o);
+        out(&o, sink);
     }
 
-    fn debug(&self, line: &[u8]) {
+    fn debug(&self, line: &[u8], sink: &mut Output) {
         if self.debug {
-            err(&q(&[b"[ctx: debug: ", line, b"]\n"]));
+            err(&q(&[b"[ctx: debug: ", line, b"]\n"]), sink);
         }
     }
 
     /// A manifest filter's rules file, or empty rules when it has none.
-    fn rules(&self, bn: &[u8], fd: &[u8], name: &[u8]) -> filter_rules::Rules {
+    fn rules(&self, bn: &[u8], fd: &[u8], name: &[u8], sink: &mut Output) -> filter_rules::Rules {
         let file = q(&[fd, b"/filter-rules/", name]);
         if !is_file(&file) {
             return filter_rules::Rules::default();
@@ -295,22 +290,25 @@ impl Run {
         match filter_rules::read(&file) {
             Ok(r) => r,
             Err(e) => {
-                err(&q(&[
-                    b"ctx: filter ",
-                    bn,
-                    b"/",
-                    name,
-                    b": ",
-                    &e,
-                    b"; the filter claims nothing",
-                ]));
+                err(
+                    &q(&[
+                        b"ctx: filter ",
+                        bn,
+                        b"/",
+                        name,
+                        b": ",
+                        &e,
+                        b"; the filter claims nothing",
+                    ]),
+                    sink,
+                );
                 filter_rules::Rules::default()
             }
         }
     }
 
     /// locate_filter: an explicit name over the binary's builtin filters first, then the modules.
-    fn locate(&self, name: &[u8]) -> Option<Pick> {
+    fn locate(&self, name: &[u8], sink: &mut Output) -> Option<Pick> {
         if let Some(s) = run_filters::find(name) {
             return Some(Pick::Stream(s));
         }
@@ -319,7 +317,7 @@ impl Run {
                 continue;
             };
             if let Some(f) = m.filters.into_iter().find(|f| f.name == name) {
-                let rules = self.rules(&bn, &fd, &f.name);
+                let rules = self.rules(&bn, &fd, &f.name, sink);
                 let label = q(&[&bn, b"/", name]);
                 return Some(Pick::Decl {
                     label,
@@ -335,7 +333,12 @@ impl Run {
 
     /// One kind's claimants in discovery order, each with the pattern it claimed by: the builtin
     /// filters first, then the workspace modules and the extension modules by name.
-    fn candidates(&self, kind: u8, hit: impl Fn(&[u8]) -> bool) -> Vec<(Pick, Vec<u8>)> {
+    fn candidates(
+        &self,
+        kind: u8,
+        hit: impl Fn(&[u8]) -> bool,
+        sink: &mut Output,
+    ) -> Vec<(Pick, Vec<u8>)> {
         let mut out: Vec<(Pick, Vec<u8>)> = Vec::new();
         for s in run_filters::streams() {
             let pattern = if kind == b'c' { s.command } else { s.signature };
@@ -349,7 +352,7 @@ impl Run {
                     continue;
                 };
                 for f in m.filters {
-                    let rules = self.rules(&bn, &fd, &f.name);
+                    let rules = self.rules(&bn, &fd, &f.name, sink);
                     let pattern = if kind == b'c' {
                         rules.command.clone()
                     } else {
@@ -377,7 +380,12 @@ impl Run {
 
     /// The filter that serves: run.filter-prefer's first listed claimant silently, else the first
     /// by order with one warning per other claimant naming both and the setting.
-    fn settle(&self, mut picks: Vec<(Pick, Vec<u8>)>, how: &[u8]) -> Option<Pick> {
+    fn settle(
+        &self,
+        mut picks: Vec<(Pick, Vec<u8>)>,
+        how: &[u8],
+        sink: &mut Output,
+    ) -> Option<Pick> {
         if picks.is_empty() {
             return None;
         }
@@ -392,48 +400,57 @@ impl Run {
                 if i == idx {
                     continue;
                 }
-                err(&q(&[
-                    b"[ctx: filter clash: ",
-                    &first,
-                    b" and ",
-                    &p.identity(),
-                    b" both claim: ",
-                    shown,
-                    b"; ",
-                    &first,
-                    b" serves, and run.filter-prefer settles it]\n",
-                ]));
+                err(
+                    &q(&[
+                        b"[ctx: filter clash: ",
+                        &first,
+                        b" and ",
+                        &p.identity(),
+                        b" both claim: ",
+                        shown,
+                        b"; ",
+                        &first,
+                        b" serves, and run.filter-prefer settles it]\n",
+                    ]),
+                    sink,
+                );
             }
         }
         let (pick, shown) = picks.remove(idx);
         if chosen.is_some() {
-            self.debug(&q(&[b"selected ", &pick.name(), b" (run.filter-prefer)"]));
+            self.debug(
+                &q(&[b"selected ", &pick.name(), b" (run.filter-prefer)"]),
+                sink,
+            );
         } else {
-            self.debug(&q(&[b"selected ", &pick.name(), b" (", how, &shown, b")"]));
+            self.debug(
+                &q(&[b"selected ", &pick.name(), b" (", how, &shown, b")"]),
+                sink,
+            );
         }
         Some(pick)
     }
 
     /// The selection by the command line's identity, the builtin filters first, then the modules.
-    fn by_command(&self, line: &[u8]) -> Option<Pick> {
-        let mut picks = self.candidates(b'c', |pat| first_match(pat, line).is_some());
+    fn by_command(&self, line: &[u8], sink: &mut Output) -> Option<Pick> {
+        let mut picks = self.candidates(b'c', |pat| first_match(pat, line).is_some(), sink);
         for (_, shown) in &mut picks {
             *shown = line.to_vec();
         }
-        self.settle(picks, b"command match: ")
+        self.settle(picks, b"command match: ", sink)
     }
 
     /// A manifest filter declaring default, the first in module order and line order.
-    fn declared_default(&self) -> Option<Pick> {
+    fn declared_default(&self, sink: &mut Output) -> Option<Pick> {
         for (bn, fd) in self.filter_modules() {
             let Ok(m) = discovery::manifest(&q(&[&fd, b"/module"])) else {
                 continue;
             };
             for f in m.filters {
-                let rules = self.rules(&bn, &fd, &f.name);
+                let rules = self.rules(&bn, &fd, &f.name, sink);
                 if rules.default {
                     let label = q(&[&bn, b"/", &f.name]);
-                    self.debug(&q(&[b"selected ", &label, b" (default)"]));
+                    self.debug(&q(&[b"selected ", &label, b" (default)"]), sink);
                     return Some(Pick::Decl {
                         label,
                         md: fd,
@@ -448,19 +465,20 @@ impl Run {
     }
 
     /// The selection by the stream's signature over its first 40 lines, then the default.
-    fn by_signature(&self, clean: &[u8]) -> Option<Pick> {
+    fn by_signature(&self, clean: &[u8], sink: &mut Output) -> Option<Pick> {
         let lines: Vec<&[u8]> = clean.split(|&c| c == b'\n').take(40).collect();
         let sample = cmdsub(&lines.join(&b'\n'));
         let mut sel = self.settle(
-            self.candidates(b'm', |pat| first_match(pat, &sample).is_some()),
+            self.candidates(b'm', |pat| first_match(pat, &sample).is_some(), sink),
             b"signature match: ",
+            sink,
         );
         if sel.is_none() {
-            sel = self.declared_default();
+            sel = self.declared_default(sink);
         }
         if sel.is_none() {
             if let Some(s) = run_filters::fallback() {
-                self.debug(&q(&[b"selected ", s.name, b" (default)"]));
+                self.debug(&q(&[b"selected ", s.name, b" (default)"]), sink);
                 sel = Some(Pick::Stream(s));
             }
         }
@@ -645,12 +663,12 @@ fn notice_state(v: &[u8]) -> (bool, bool) {
 }
 
 /// run.filter-prefer through the configuration owner's reader: each entry a <module>/<filter>.
-fn preferred(d: &Drawer) -> Result<Vec<Vec<u8>>, i32> {
+fn preferred(d: &Drawer, sink: &mut Output) -> Result<Vec<Vec<u8>>, i32> {
     let v = match ctx_storage::conf::get_file(&q(&[&d.dir, b"/config"]), b"run.filter-prefer") {
         Ok(Some(v)) if !v.is_empty() => v,
         Ok(_) => return Ok(Vec::new()),
         Err(l) => {
-            err(&l);
+            err(&l, sink);
             return Err(2);
         }
     };
@@ -664,11 +682,14 @@ fn preferred(d: &Drawer) -> Result<Vec<Vec<u8>>, i32> {
             || t.iter().filter(|&&c| c == b'/').count() != 1
             || t.iter().any(|&c| c < 32 || c == 127)
         {
-            err(&q(&[
-                b"ctx run: run.filter-prefer takes a space separated list of <module>/<filter>: '",
-                t,
-                b"' is malformed\n",
-            ]));
+            err(
+                &q(&[
+                    b"ctx run: run.filter-prefer takes a space separated list of <module>/<filter>: '",
+                    t,
+                    b"' is malformed\n",
+                ]),
+                sink,
+            );
             return Err(1);
         }
         out.push(t.to_vec());
@@ -686,7 +707,7 @@ fn tmpdir_env() -> Vec<u8> {
     }
 }
 
-pub fn main(d: Option<&Drawer>, args: &[OsString]) -> i32 {
+pub fn main(d: Option<&Drawer>, args: &[OsString], sink: &mut Output) -> i32 {
     ctx_storage::sys::ignore_sigpipe();
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     if a.first().is_some_and(|f| f == b"config") {
@@ -695,11 +716,18 @@ pub fn main(d: Option<&Drawer>, args: &[OsString]) -> i32 {
                 cwd: shell_pwd(),
                 ceilings: ctx_storage::drawer::ceilings(),
             };
-            err(&q(&[&no.line(), b"\n"]));
+            err(&q(&[&no.line(), b"\n"]), sink);
             return 1;
         };
         let inputs = crate::inputs::gather(&d.root, &d.dir);
-        return crate::config::assembly::owner_at(&inputs, b"run", b"ctx run config", b"", &a[1..]);
+        return crate::config::assembly::owner_at(
+            &inputs,
+            b"run",
+            b"ctx run config",
+            b"",
+            &a[1..],
+            sink,
+        );
     }
     let tmpdir = match d {
         Some(d) => {
@@ -730,17 +758,20 @@ pub fn main(d: Option<&Drawer>, args: &[OsString]) -> i32 {
     while let Some(a) = args.get(i).map(|a| os_bytes(a)) {
         match a.as_slice() {
             b"--help" | b"-h" => {
-                out(USAGE);
+                out(USAGE, sink);
                 return 0;
             }
             b"--diagnose" => {
-                run.diagnose();
+                run.diagnose(sink);
                 return 0;
             }
             b"--stats" => run.stats = true,
             x if x.starts_with(b"--filter=") => {
                 if x.len() == 9 {
-                    err(b"ctx run: --filter= needs a filter name (ctx run --filter=<name>)\n");
+                    err(
+                        b"ctx run: --filter= needs a filter name (ctx run --filter=<name>)\n",
+                        sink,
+                    );
                     return 1;
                 }
                 explicit = x[9..].to_vec();
@@ -750,7 +781,7 @@ pub fn main(d: Option<&Drawer>, args: &[OsString]) -> i32 {
                 break;
             }
             x if x.first() == Some(&b'-') => {
-                err(&q(&[b"ctx run: unrecognized option: ", x, b"\n"]));
+                err(&q(&[b"ctx run: unrecognized option: ", x, b"\n"]), sink);
                 return 1;
             }
             _ => break,
@@ -773,7 +804,7 @@ pub fn main(d: Option<&Drawer>, args: &[OsString]) -> i32 {
     }
     run.note = note;
     crate::children::arm();
-    let rc = execute(&mut run, cmd, &explicit);
+    let rc = execute(&mut run, cmd, &explicit, sink);
     if noted {
         remove_scratch(&run.note);
         crate::children::release(&run.note);
@@ -782,46 +813,56 @@ pub fn main(d: Option<&Drawer>, args: &[OsString]) -> i32 {
 }
 
 /// The run after its arguments: the bypass, the wrapped command's capture, then its filter.
-fn execute(run: &mut Run, cmd: &[OsString], explicit: &[u8]) -> i32 {
+fn execute(run: &mut Run, cmd: &[OsString], explicit: &[u8], sink: &mut Output) -> i32 {
     if env_bytes("COMPACT_DISABLE") == b"1" {
-        run.debug(b"bypassed (COMPACT_DISABLE=1)");
+        run.debug(b"bypassed (COMPACT_DISABLE=1)", sink);
         if cmd.is_empty() {
-            return pass_stdin();
+            return pass_stdin(sink);
         }
         return run_command(
             cmd,
             Stdio::inherit(),
             Stdio::inherit(),
             &run.note,
-            &mut |l| err(l),
+            &mut |l| err(l, sink),
         );
     }
-    run.prefer = match run.d.as_ref().map_or(Ok(Vec::new()), preferred) {
+    run.prefer = match run
+        .d
+        .as_ref()
+        .map_or(Ok(Vec::new()), |d| preferred(d, sink))
+    {
         Ok(p) => p,
         Err(rc) => return rc,
     };
     runner_descriptors();
     let cap = if cmd.is_empty() {
         let Some((mut w, r)) = capture_file(&run.tmpdir, b"stdout") else {
-            err(&q(&[
-                b"ctx run: cannot create a capture file in ",
-                &run.tmpdir,
-                b"\n",
-            ]));
-            return pass_stdin();
+            err(
+                &q(&[
+                    b"ctx run: cannot create a capture file in ",
+                    &run.tmpdir,
+                    b"\n",
+                ]),
+                sink,
+            );
+            return pass_stdin(sink);
         };
         let copied =
             ctx_storage::sys::stdin_reader().and_then(|mut i| std::io::copy(&mut i, &mut w));
         if let Err(e) = copied {
-            err(&q(&[
-                b"ctx run: cannot read stdin: ",
-                e.to_string()
-                    .split(" (os error")
-                    .next()
-                    .unwrap_or_default()
-                    .as_bytes(),
-                b"\n",
-            ]));
+            err(
+                &q(&[
+                    b"ctx run: cannot read stdin: ",
+                    e.to_string()
+                        .split(" (os error")
+                        .next()
+                        .unwrap_or_default()
+                        .as_bytes(),
+                    b"\n",
+                ]),
+                sink,
+            );
             return 1;
         }
         Capture {
@@ -836,21 +877,27 @@ fn execute(run: &mut Run, cmd: &[OsString], explicit: &[u8]) -> i32 {
             capture_file(&run.tmpdir, b"stdout"),
             capture_file(&run.tmpdir, b"stderr"),
         ) else {
-            err(&q(&[
-                b"ctx run: cannot create a capture file in ",
-                &run.tmpdir,
-                b"\n",
-            ]));
+            err(
+                &q(&[
+                    b"ctx run: cannot create a capture file in ",
+                    &run.tmpdir,
+                    b"\n",
+                ]),
+                sink,
+            );
             return 2;
         };
         let mut ew2 = match ew.try_clone() {
             Ok(f) => f,
             Err(_) => {
-                err(&q(&[
-                    b"ctx run: cannot create a capture file in ",
-                    &run.tmpdir,
-                    b"\n",
-                ]));
+                err(
+                    &q(&[
+                        b"ctx run: cannot create a capture file in ",
+                        &run.tmpdir,
+                        b"\n",
+                    ]),
+                    sink,
+                );
                 return 2;
             }
         };
@@ -867,7 +914,7 @@ fn execute(run: &mut Run, cmd: &[OsString], explicit: &[u8]) -> i32 {
             raw: Vec::new(),
         }
     };
-    compact(run, cap, cmd, explicit)
+    compact(run, cap, cmd, explicit, sink)
 }
 
 /// Descriptors 3 to 8 belong to the runner: one the caller left open reaches neither the wrapped
@@ -891,51 +938,60 @@ fn runner_descriptors() {
 fn runner_descriptors() {}
 
 /// cat: stdin passed to stdout; rc 1 with the read error when stdin cannot be read.
-fn pass_stdin() -> i32 {
+fn pass_stdin(sink: &mut Output) -> i32 {
     let mut b = Vec::new();
     match ctx_storage::sys::stdin_reader().and_then(|mut i| i.read_to_end(&mut b)) {
         Ok(_) => {
-            out(&b);
+            out(&b, sink);
             0
         }
         Err(e) => {
-            out(&b);
-            err(&q(&[
-                b"ctx run: cannot read stdin: ",
-                e.to_string()
-                    .split(" (os error")
-                    .next()
-                    .unwrap_or_default()
-                    .as_bytes(),
-                b"\n",
-            ]));
+            out(&b, sink);
+            err(
+                &q(&[
+                    b"ctx run: cannot read stdin: ",
+                    e.to_string()
+                        .split(" (os error")
+                        .next()
+                        .unwrap_or_default()
+                        .as_bytes(),
+                    b"\n",
+                ]),
+                sink,
+            );
             1
         }
     }
 }
 
-fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i32 {
+fn compact(
+    run: &Run,
+    mut cap: Capture,
+    cmd: &[OsString],
+    explicit: &[u8],
+    sink: &mut Output,
+) -> i32 {
     let status = cap.status;
     let bytes = read_all(&mut cap.stdout);
     let head = &bytes[..bytes.len().min(8000)];
-    let emit_stderr = |cap: &Capture, head_empty: bool| {
+    let emit_stderr = |cap: &Capture, head_empty: bool, sink: &mut Output| {
         if cap.stderr.is_empty() {
             return;
         }
         let lines = cap.stderr.iter().filter(|&&c| c == b'\n').count() + 1;
         if status != 0 || head_empty || lines <= 10 {
-            err(&q(&[&cap.stderr, b"\n"]));
+            err(&q(&[&cap.stderr, b"\n"]), sink);
             return;
         }
-        err(format!("[ctx: stderr capped: showing the last 10 of {lines} lines; COMPACT_DISABLE=1 for the full stream]\n").as_bytes());
+        err(format!("[ctx: stderr capped: showing the last 10 of {lines} lines; COMPACT_DISABLE=1 for the full stream]\n").as_bytes(), sink);
         let all: Vec<&[u8]> = cap.stderr.split(|&c| c == b'\n').collect();
-        err(&q(&[&all[all.len() - 10..].join(&b'\n'), b"\n"]));
+        err(&q(&[&all[all.len() - 10..].join(&b'\n'), b"\n"]), sink);
     };
-    let emit_raw = |cap: &mut Capture| {
+    let emit_raw = |cap: &mut Capture, sink: &mut Output| {
         if cap.merged {
-            out(&q(&[&cap.raw, b"\n"]));
+            out(&q(&[&cap.raw, b"\n"]), sink);
         } else {
-            out_raw(&read_all(&mut cap.stdout));
+            out_raw(&read_all(&mut cap.stdout), sink);
         }
     };
     if head.is_empty() && cap.stderr.is_empty() {
@@ -943,12 +999,12 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
     }
     let head_empty = head.is_empty();
     if head.contains(&0) {
-        out_raw(&bytes);
+        out_raw(&bytes, sink);
         if run.stats {
-            err(b"[ctx: binary stream passed through unchanged]\n");
+            err(b"[ctx: binary stream passed through unchanged]\n", sink);
         }
-        run.debug(b"binary stream passed through unchanged");
-        emit_stderr(&cap, head_empty);
+        run.debug(b"binary stream passed through unchanged", sink);
+        emit_stderr(&cap, head_empty, sink);
         return status;
     }
     cap.raw = cmdsub(&bytes);
@@ -958,17 +1014,17 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
         cap.raw.clone()
     };
     let selected = if !explicit.is_empty() {
-        match run.locate(explicit) {
+        match run.locate(explicit, sink) {
             Some(f) => {
-                run.debug(&q(&[b"selected ", &f.name(), b" (explicit)"]));
+                run.debug(&q(&[b"selected ", &f.name(), b" (explicit)"]), sink);
                 Some(f)
             }
             None => {
-                err(&q(&[b"ctx run: filter not found: ", explicit, b"\n"]));
+                err(&q(&[b"ctx run: filter not found: ", explicit, b"\n"]), sink);
                 if !head_empty {
-                    emit_raw(&mut cap);
+                    emit_raw(&mut cap, sink);
                 }
-                emit_stderr(&cap, head_empty);
+                emit_stderr(&cap, head_empty, sink);
                 return status;
             }
         }
@@ -981,9 +1037,9 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
                 line.push(b' ');
                 line.extend_from_slice(&os_bytes(a));
             }
-            run.by_command(&line)
+            run.by_command(&line, sink)
         };
-        by_cmd.or_else(|| run.by_signature(&clean))
+        by_cmd.or_else(|| run.by_signature(&clean, sink))
     };
     if selected.as_ref().is_some_and(|f| f.merged()) && !cap.stderr.is_empty() {
         cap.merged = true;
@@ -1001,13 +1057,13 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
     }
     let Some(filter) = selected else {
         if !head_empty {
-            emit_raw(&mut cap);
+            emit_raw(&mut cap, sink);
         }
-        emit_stderr(&cap, head_empty);
+        emit_stderr(&cap, head_empty, sink);
         return status;
     };
     if !cap.merged && head_empty {
-        emit_stderr(&cap, head_empty);
+        emit_stderr(&cap, head_empty, sink);
         return status;
     }
     let filtered = filter.run(&clean, status, &run.note);
@@ -1017,40 +1073,42 @@ fn compact(run: &Run, mut cap: Capture, cmd: &[OsString], explicit: &[u8]) -> i3
     let name = filter.name();
     let (has_notice, notice_only) = notice_state(&filtered);
     let format_only = filter.format_only();
-    let stat = |line: String| {
+    let stat = |line: String, sink: &mut Output| {
         if run.stats {
-            err(&q(&[b"[ctx: ", &name, line.as_bytes(), b"]\n"]));
+            err(&q(&[b"[ctx: ", &name, line.as_bytes(), b"]\n"]), sink);
         }
     };
-    let emit_filtered = |cap: &mut Capture| {
+    let emit_filtered = |cap: &mut Capture, sink: &mut Output| {
         if filtered == cap.raw {
-            emit_raw(cap);
+            emit_raw(cap, sink);
         } else {
-            out(&q(&[&filtered, b"\n"]));
+            out(&q(&[&filtered, b"\n"]), sink);
         }
     };
     if filtered.is_empty() {
-        emit_raw(&mut cap);
-        stat(format!(" (fail-safe passthrough: {raw_bytes} bytes)"));
+        emit_raw(&mut cap, sink);
+        stat(format!(" (fail-safe passthrough: {raw_bytes} bytes)"), sink);
     } else if notice_only {
-        emit_filtered(&mut cap);
-        stat(" (notice-only output passed through)".to_string());
+        emit_filtered(&mut cap, sink);
+        stat(" (notice-only output passed through)".to_string(), sink);
     } else if out_bytes > raw_bytes {
-        emit_raw(&mut cap);
-        stat(format!(" (fail-safe passthrough: {raw_bytes} bytes)"));
+        emit_raw(&mut cap, sink);
+        stat(format!(" (fail-safe passthrough: {raw_bytes} bytes)"), sink);
     } else if out_bytes < clean_bytes && !has_notice && !format_only {
-        emit_raw(&mut cap);
-        stat(format!(
-            " (recovery fallback: {clean_bytes} -> {out_bytes} bytes, no notice)"
-        ));
+        emit_raw(&mut cap, sink);
+        stat(
+            format!(" (recovery fallback: {clean_bytes} -> {out_bytes} bytes, no notice)"),
+            sink,
+        );
     } else {
-        emit_filtered(&mut cap);
+        emit_filtered(&mut cap, sink);
         let pct = (raw_bytes - out_bytes) * 100 / raw_bytes;
-        stat(format!(
-            ", {raw_bytes} -> {out_bytes} bytes ({pct}% reduction)"
-        ));
+        stat(
+            format!(", {raw_bytes} -> {out_bytes} bytes ({pct}% reduction)"),
+            sink,
+        );
     }
-    emit_stderr(&cap, head_empty);
+    emit_stderr(&cap, head_empty, sink);
     status
 }
 

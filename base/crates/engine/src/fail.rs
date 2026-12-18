@@ -2,9 +2,9 @@
 //! Each layer words its own line; the bytes stay the contract (the parity tests pin them), and
 //! [`Display`](std::fmt::Display) is the lossy, human-facing form.
 
-use std::io::Write;
-
 use ctx_storage::sys::q;
+
+use crate::stream::Output;
 
 /// The refusal a layer hands up: the exit code and the bytes that carry the message. A layer
 /// that owns its line stores the framed line it prints; a helper whose caller frames the line
@@ -27,8 +27,8 @@ impl Fail {
     }
 
     /// The line printed, then the exit it ends the run with.
-    pub fn print(self) -> i32 {
-        let _ = std::io::stderr().write_all(&self.stderr);
+    pub fn print(self, sink: &mut Output) -> i32 {
+        sink.err(&self.stderr);
         self.rc
     }
 }

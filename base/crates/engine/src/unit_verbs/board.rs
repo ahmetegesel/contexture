@@ -2,8 +2,7 @@
 //! the rhythm in force line. The pure core decides the read over the unit's state, backlog, and
 //! journal; the views make today's words from its answer, and this file prints them.
 
-use std::io::Write;
-
+use crate::stream::Output;
 use crate::views::Inputs;
 use ctx_core::contract::Answer;
 use ctx_core::job::{Board as BoardJob, Caller, Job};
@@ -18,14 +17,14 @@ pub struct Board {
     pub rc: i32,
 }
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
-    let [unit] = args else { return usage() };
-    match body(inputs, unit) {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let [unit] = args else { return usage(sink) };
+    match body(inputs, unit, sink) {
         Ok(b) => {
-            wire::out(&b.out);
-            let _ = std::io::stderr().write_all(&b.err);
+            wire::out(&b.out, sink);
+            sink.err(&b.err);
             if b.rc == 0 {
-                let _ = std::io::stderr().write_all(&b.relay);
+                sink.err(&b.relay);
             }
             b.rc
         }
@@ -33,8 +32,11 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     }
 }
 
-pub fn usage() -> i32 {
-    wire::usage(&[b"Usage: ctx unit board <unit>", b"help: ctx unit help"])
+pub fn usage(sink: &mut Output) -> i32 {
+    wire::usage(
+        &[b"Usage: ctx unit board <unit>", b"help: ctx unit help"],
+        sink,
+    )
 }
 
 /// The live board's answer, or its refusal.
@@ -43,9 +45,9 @@ pub fn usage() -> i32 {
 ///
 /// The refusal's exit code: a malformed unit slug, or the core's refusal, the unit's absence and
 /// its absent journal printed as today's missing-journal line.
-pub fn body(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Result<Board, i32> {
+pub fn body(inputs: &crate::inputs::Inputs, unit: &[u8], sink: &mut Output) -> Result<Board, i32> {
     if !wire::slug_ok(unit) {
-        return Err(usage());
+        return Err(usage(sink));
     }
     let job = Job::Board(BoardJob {
         caller: Caller::default(),
@@ -54,10 +56,10 @@ pub fn body(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Result<Board, i32> {
     let (answer, notice) = match wire::job(inputs, &job) {
         wire::Ran::Answered { answer, notice } => (answer, notice),
         wire::Ran::Refused(r) => {
-            return Err(wire::missing_journal(&r).unwrap_or_else(|| wire::refused(&r)))
+            return Err(wire::missing_journal(&r, sink).unwrap_or_else(|| wire::refused(&r, sink)))
         }
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return Err(rc);
         }
     };
@@ -67,7 +69,7 @@ pub fn body(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Result<Board, i32> {
         ..
     } = answer.as_ref()
     else {
-        line(b"unit board: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+        line(b"unit board: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
         return Err(2);
     };
     let inp = Inputs {
@@ -75,7 +77,7 @@ pub fn body(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Result<Board, i32> {
         compress: true,
         ..Inputs::default()
     };
-    let r = wire::view(bytes, &inp)?;
+    let r = wire::view(bytes, &inp, sink)?;
     let mut out = r.out;
     if r.rc == 0 {
         out.extend_from_slice(&crate::rhythm::current_line(unit, rhythm));

@@ -1,0 +1,7 @@
+family	file	full_title	kind	door	disposition	owner_family	staying_tests	plants
+cli-own	tests/unit-record/demo.test.ts	the demo record core case	logic	data-program	kept	-	-	-
+cli-own	tests/unit-record/demo.test.ts	the demo shared logic case	shared	data-program	kept	reading-verbs	-	-
+cli-own	tests/unit-verbs/demo.test.ts	ctx unit demo: a retired command-line-own case	command-line-own	command-line	retired	-	rust:base/crates/engine/tests/command_line.rs::task_list_refuses_a_bogus_status_with_the_fixed_line_and_rc_one	command line: task.rs list status canon plant demo-canon (.contexture/tmp/demo/demo-canon.diff sha256 0000000000000000000000000000000000000000000000000000000000000000); outside demo red rc 1; staying base/crates/engine/tests/command_line.rs::task_list_refuses_a_bogus_status_with_the_fixed_line_and_rc_one red rc 101; both green restored
+cli-own	tests/unit-verbs/demo.test.ts	the demo keeps the door-wide data program case	door	data-program	kept	-	-	-
+cli-own	tests/unit-verbs/demo.test.ts	the demo keeps the one command line door case for task add	door	command-line	kept	-	-	-
+cli-own	tests/unit-verbs/demo.test.ts	the demo keeps the staying renderer golden	command-line-own	command-line	kept	-	-	-

@@ -1,7 +1,7 @@
 //! The store's record verbs: get, list, put, set, and delete over the typed records a
 //! container's declaration admits.
 
-use std::io::{Read, Write};
+use std::io::Read;
 
 use ctx_core::contract::Answer as CoreAnswer;
 use ctx_core::job::{
@@ -13,13 +13,14 @@ use ctx_storage::flags;
 use ctx_storage::records::{self, Record};
 
 use super::wire::{self, Loaded, State};
+use crate::stream::Output;
 
 fn label(verb: &str) -> Vec<u8> {
     wire::cat(&[b"store ", verb.as_bytes()])
 }
 
-fn split_path(label: &[u8], path: &[u8]) -> Result<(Vec<u8>, Vec<u8>), i32> {
-    let malformed = || {
+fn split_path(label: &[u8], path: &[u8], sink: &mut Output) -> Result<(Vec<u8>, Vec<u8>), i32> {
+    let malformed = |sink: &mut Output| {
         Err(wire::fail(
             label,
             1,
@@ -29,13 +30,14 @@ fn split_path(label: &[u8], path: &[u8]) -> Result<(Vec<u8>, Vec<u8>), i32> {
                 &wire::escape(path),
                 b"' (a path is <container>/<id>)",
             ]),
+            sink,
         ))
     };
     if path.iter().filter(|&&c| c == b'/').count() > 1
         || path.starts_with(b"/")
         || path.ends_with(b"/")
     {
-        return malformed();
+        return malformed(sink);
     }
     let (pc, pi) = match path.iter().position(|&c| c == b'/') {
         Some(p) => (path[..p].to_vec(), path[p + 1..].to_vec()),
@@ -51,15 +53,16 @@ fn split_path(label: &[u8], path: &[u8]) -> Result<(Vec<u8>, Vec<u8>), i32> {
                 &wire::escape(&pc),
                 b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
             ]),
+            sink,
         ));
     }
     if pc == wire::CONTAINERS {
-        id_shape(label, &pi)?;
+        id_shape(label, &pi, sink)?;
     }
     Ok((pc, pi))
 }
 
-fn id_shape(label: &[u8], id: &[u8]) -> Result<(), i32> {
+fn id_shape(label: &[u8], id: &[u8], sink: &mut Output) -> Result<(), i32> {
     if id.is_empty() || wire::word_ok(id) {
         return Ok(());
     }
@@ -72,6 +75,7 @@ fn id_shape(label: &[u8], id: &[u8]) -> Result<(), i32> {
             &wire::escape(id),
             b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
         ]),
+        sink,
     ))
 }
 
@@ -99,7 +103,7 @@ fn print_record(container: &[u8], id: &[u8], rec: &[u8], json: bool, l: &Loaded)
     out
 }
 
-pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let lbl = label("get");
     let mut json = false;
@@ -120,6 +124,7 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         1,
                         b"ERR_INVALID_ARGUMENT",
                         b"get takes one path (usage: ctx store get <container>/<id> [--json])",
+                        sink,
                     );
                 }
                 gp = Some(w);
@@ -134,6 +139,7 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         &wire::escape(s),
                         b"' (usage: ctx store get <container>/<id> [--json])",
                     ]),
+                    sink,
                 );
             }
             Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
@@ -146,6 +152,7 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         &wire::escape(raw),
                         b"' (usage: ctx store get <container>/<id> [--json])",
                     ]),
+                    sink,
                 );
             }
         }
@@ -156,9 +163,10 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             1,
             b"ERR_INVALID_ARGUMENT",
             b"usage: ctx store get <container>/<id> [--json]",
+            sink,
         );
     };
-    let (pc, pi) = match split_path(&lbl, gp) {
+    let (pc, pi) = match split_path(&lbl, gp, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -172,11 +180,12 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 &pc,
                 b" lists the container)",
             ]),
+            sink,
         );
     }
     let store = Store::open(root, wire::NS);
     if pc == wire::CONTAINERS {
-        let l = match wire::decl_load(&store, &pi, &lbl) {
+        let l = match wire::decl_load(&store, &pi, &lbl, sink) {
             Ok(v) => v,
             Err(rc) => return rc,
         };
@@ -190,14 +199,14 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             id: pi.clone(),
             declaration,
         });
-        let rec = match run_get(inputs, &job) {
+        let rec = match run_get(inputs, &job, sink) {
             Ok(v) => v,
             Err(rc) => return rc,
         };
-        wire::out(&print_record(&pc, &pi, &rec, json, &l));
+        wire::out(&print_record(&pc, &pi, &rec, json, &l), sink);
         return 0;
     }
-    let l = match wire::decl_load(&store, &pc, &lbl) {
+    let l = match wire::decl_load(&store, &pc, &lbl, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -211,26 +220,26 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         id: pi.clone(),
         declaration,
     });
-    let rec = match run_get(inputs, &job) {
+    let rec = match run_get(inputs, &job, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let eff = match wire::effective(&l, &rec, &lbl) {
+    let eff = match wire::effective(&l, &rec, &lbl, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    wire::out(&print_record(&pc, &pi, &eff, json, &l));
+    wire::out(&print_record(&pc, &pi, &eff, json, &l), sink);
     0
 }
 
 /// One store get job through the core and the loop: the record it answers, or the refusal's exit
 /// code after the one renderer's line.
-fn run_get(inputs: &crate::inputs::Inputs, job: &Job) -> Result<Vec<u8>, i32> {
+fn run_get(inputs: &crate::inputs::Inputs, job: &Job, sink: &mut Output) -> Result<Vec<u8>, i32> {
     let answer = match wire::job(inputs, job) {
         wire::Ran::Answered { answer, .. } => *answer,
-        wire::Ran::Refused(r) => return Err(crate::unit_verbs::wire::refused(&r)),
+        wire::Ran::Refused(r) => return Err(crate::unit_verbs::wire::refused(&r, sink)),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return Err(rc);
         }
     };
@@ -240,7 +249,7 @@ fn run_get(inputs: &crate::inputs::Inputs, job: &Job) -> Result<Vec<u8>, i32> {
     }
 }
 
-pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let lbl = label("list");
     let mut json = false;
@@ -263,7 +272,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             } => filters.push((name.to_vec(), v.to_vec())),
             flags::Kind::Word(w) => {
                 if container.is_some() {
-                    return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"list takes one container (usage: ctx store list <container> [--<field>=<value>]... [--json])");
+                    return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"list takes one container (usage: ctx store list <container> [--<field>=<value>]... [--json])", sink);
                 }
                 container = Some(w);
             }
@@ -277,6 +286,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         &wire::escape(a),
                         b"' (a filter is --<field>=<value>)",
                     ]),
+                    sink,
                 );
             }
         }
@@ -287,6 +297,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             1,
             b"ERR_INVALID_ARGUMENT",
             b"usage: ctx store list <container> [--<field>=<value>]... [--json]",
+            sink,
         );
     };
     if lc.contains(&b'/') {
@@ -299,9 +310,10 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 &wire::escape(lc),
                 b"')",
             ]),
+            sink,
         );
     }
-    let (pc, _) = match split_path(&lbl, lc) {
+    let (pc, _) = match split_path(&lbl, lc, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -313,9 +325,10 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 1,
                 b"ERR_INVALID_ARGUMENT",
                 b"--dropped lists the dropped containers: list containers --dropped",
+                sink,
             );
         }
-        let l = match wire::decl_load(&store, &pc, &lbl) {
+        let l = match wire::decl_load(&store, &pc, &lbl, sink) {
             Ok(v) => v,
             Err(rc) => return rc,
         };
@@ -329,7 +342,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             declaration,
             filters: filters.clone(),
         });
-        let (keys, values) = match run_list(inputs, &job) {
+        let (keys, values) = match run_list(inputs, &job, sink) {
             Ok(CoreAnswer::StoreListed { keys, values, .. }) => (keys, values),
             Ok(_) => return 2,
             Err(rc) => return rc,
@@ -345,7 +358,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         }
         for (i, k) in keys.iter().enumerate() {
             let raw = values.get(i).cloned().flatten().unwrap_or_default();
-            let eff = match wire::effective(&l, &raw, &lbl) {
+            let eff = match wire::effective(&l, &raw, &lbl, sink) {
                 Ok(v) => v,
                 Err(rc) => return rc,
             };
@@ -382,7 +395,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 b"}\n",
             ]));
         }
-        wire::out(&body);
+        wire::out(&body, sink);
         return 0;
     }
     if !filters.is_empty() {
@@ -391,6 +404,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             1,
             b"ERR_INVALID_ARGUMENT",
             b"list containers takes no field filter",
+            sink,
         );
     }
     let job = Job::StoreList(StoreList {
@@ -399,7 +413,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         declaration: None,
         filters: Vec::new(),
     });
-    let (keys, values) = match run_list(inputs, &job) {
+    let (keys, values) = match run_list(inputs, &job, sink) {
         Ok(CoreAnswer::StoreContainers { keys, values }) => (keys, values),
         Ok(_) => return 2,
         Err(rc) => return rc,
@@ -448,24 +462,28 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"}\n",
         ]));
     }
-    wire::out(&body);
+    wire::out(&body, sink);
     0
 }
 
 /// One store list job through the core and the loop: the answer it carries, or the refusal's exit
 /// code after the one renderer's line.
-fn run_list(inputs: &crate::inputs::Inputs, job: &Job) -> Result<CoreAnswer, i32> {
+fn run_list(
+    inputs: &crate::inputs::Inputs,
+    job: &Job,
+    sink: &mut Output,
+) -> Result<CoreAnswer, i32> {
     match wire::job(inputs, job) {
         wire::Ran::Answered { answer, .. } => Ok(*answer),
-        wire::Ran::Refused(r) => Err(crate::unit_verbs::wire::refused(&r)),
+        wire::Ran::Refused(r) => Err(crate::unit_verbs::wire::refused(&r, sink)),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             Err(rc)
         }
     }
 }
 
-fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
+fn parse_writes(lbl: &[u8], args: &[Vec<u8>], sink: &mut Output) -> Result<Vec<Action>, i32> {
     let mut actions = Vec::new();
     let mut stdin_field: Vec<u8> = Vec::new();
     for a in args {
@@ -497,8 +515,7 @@ fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
                         b"unknown argument '",
                         &wire::escape(a),
                         b"' (a write takes --<field>=<value>, --add-<field>=<item>, --remove-<field>=<item>, --unset=<field>, or --stdin=<field>)",
-                    ]),
-                ));
+                    ]), sink));
             }
         };
         if f.is_empty() {
@@ -507,6 +524,7 @@ fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
                 1,
                 b"ERR_INVALID_ARGUMENT",
                 &wire::cat(&[b"argument '", &wire::escape(a), b"' names no field"]),
+                sink,
             ));
         }
         if f.contains(&b'\n') || f.contains(&b'\t') || f.contains(&b'\r') {
@@ -519,6 +537,7 @@ fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
                     &wire::escape(a),
                     b"' names a malformed field",
                 ]),
+                sink,
             ));
         }
         match op {
@@ -534,6 +553,7 @@ fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
                             &stdin_field,
                             b"' already",
                         ]),
+                        sink,
                     ));
                 }
                 stdin_field = f.to_vec();
@@ -544,6 +564,7 @@ fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
                         2,
                         b"ERR_STORAGE_READ",
                         b"cannot read the block on stdin",
+                        sink,
                     ));
                 }
                 if body.last() == Some(&b'\n') {
@@ -559,24 +580,23 @@ fn parse_writes(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
     Ok(actions)
 }
 
-pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = label("put");
     let Some(pp) = args.first() else {
         return wire::fail(
             &lbl,
             1,
             b"ERR_INVALID_ARGUMENT",
-            b"usage: ctx store put <container>/<id> | <container> [--<field>=<value>]... [--add-<field>=<item>]... [--unset=<field>]... [--stdin=<field>]",
-        );
+            b"usage: ctx store put <container>/<id> | <container> [--<field>=<value>]... [--add-<field>=<item>]... [--unset=<field>]... [--stdin=<field>]", sink);
     };
     if pp.first() == Some(&b'-') {
-        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"put takes the path first (usage: ctx store put <container>/<id> | <container> [flags])");
+        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", b"put takes the path first (usage: ctx store put <container>/<id> | <container> [flags])", sink);
     }
-    let actions = match parse_writes(&lbl, &args[1..]) {
+    let actions = match parse_writes(&lbl, &args[1..], sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let (pc, pi) = match split_path(&lbl, pp) {
+    let (pc, pi) = match split_path(&lbl, pp, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -587,6 +607,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 1,
                 b"ERR_INVALID_ARGUMENT",
                 b"put containers/<name> declares a container",
+                sink,
             );
         }
         if pi == wire::CONTAINERS {
@@ -595,6 +616,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 1,
                 b"ERR_INVALID_ARGUMENT",
                 b"'containers' is the store's reserved container name",
+                sink,
             );
         }
         let job = Job::StoreDeclare(StoreDeclare {
@@ -604,7 +626,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             actions,
             date: inputs.date.clone(),
         });
-        return run_wrote(inputs, &job);
+        return run_wrote(inputs, &job, sink);
     }
     let job = Job::StorePut(StorePut {
         caller: Caller::default(),
@@ -617,18 +639,17 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         who: inputs.who,
         counter: wire::next_counter(),
     });
-    run_wrote(inputs, &job)
+    run_wrote(inputs, &job, sink)
 }
 
-pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = label("set");
     let Some(sp) = args.first() else {
         return wire::fail(
             &lbl,
             1,
             b"ERR_INVALID_ARGUMENT",
-            b"usage: ctx store set <container>/<id> [--<field>=<value>]... [--add-<field>=<item>]... [--remove-<field>=<item>]... [--unset=<field>]... [--stdin=<field>]",
-        );
+            b"usage: ctx store set <container>/<id> [--<field>=<value>]... [--add-<field>=<item>]... [--remove-<field>=<item>]... [--unset=<field>]... [--stdin=<field>]", sink);
     };
     if sp.first() == Some(&b'-') {
         return wire::fail(
@@ -636,9 +657,10 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             1,
             b"ERR_INVALID_ARGUMENT",
             b"set takes the path first (usage: ctx store set <container>/<id> [flags])",
+            sink,
         );
     }
-    let actions = match parse_writes(&lbl, &args[1..]) {
+    let actions = match parse_writes(&lbl, &args[1..], sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -648,9 +670,10 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             1,
             b"ERR_INVALID_ARGUMENT",
             b"set takes at least one field flag",
+            sink,
         );
     }
-    let (pc, pi) = match split_path(&lbl, sp) {
+    let (pc, pi) = match split_path(&lbl, sp, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -660,6 +683,7 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             1,
             b"ERR_INVALID_ARGUMENT",
             b"set changes one entity: <container>/<id>",
+            sink,
         );
     }
     if pc == wire::CONTAINERS {
@@ -670,7 +694,7 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             actions,
             date: inputs.date.clone(),
         });
-        return run_wrote(inputs, &job);
+        return run_wrote(inputs, &job, sink);
     }
     let job = Job::StoreSet(StoreSet {
         caller: Caller::default(),
@@ -680,29 +704,29 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         actions,
         date: inputs.date.clone(),
     });
-    run_wrote(inputs, &job)
+    run_wrote(inputs, &job, sink)
 }
 
 /// One put or set job through the core and the loop: the id the plan wrote, printed as today, or
 /// the refusal's exit code after the one renderer's line.
-fn run_wrote(inputs: &crate::inputs::Inputs, job: &Job) -> i32 {
+fn run_wrote(inputs: &crate::inputs::Inputs, job: &Job, sink: &mut Output) -> i32 {
     match wire::job(inputs, job) {
         wire::Ran::Answered { answer, .. } => match *answer {
             CoreAnswer::StoreWrote { id, .. } => {
-                wire::out(&wire::cat(&[&id, b"\n"]));
+                wire::out(&wire::cat(&[&id, b"\n"]), sink);
                 0
             }
             _ => 2,
         },
-        wire::Ran::Refused(r) => crate::unit_verbs::wire::refused(&r),
+        wire::Ran::Refused(r) => crate::unit_verbs::wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             rc
         }
     }
 }
 
-pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = label("delete");
     if args.len() != 1 || args[0].first() == Some(&b'-') {
         return wire::fail(
@@ -710,9 +734,10 @@ pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             1,
             b"ERR_INVALID_ARGUMENT",
             b"usage: ctx store delete <container>/<id>",
+            sink,
         );
     }
-    let (pc, pi) = match split_path(&lbl, &args[0]) {
+    let (pc, pi) = match split_path(&lbl, &args[0], sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -722,6 +747,7 @@ pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             1,
             b"ERR_INVALID_ARGUMENT",
             b"delete removes one entity: <container>/<id>",
+            sink,
         );
     }
     let job = Job::StoreDelete(StoreDelete {
@@ -730,23 +756,23 @@ pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         container: pc,
         id: pi,
     });
-    run_deleted(inputs, &job)
+    run_deleted(inputs, &job, sink)
 }
 
 /// One store delete job through the core and the loop: the id or name the plan removed, printed
 /// as today, or the refusal's exit code after the one renderer's line.
-fn run_deleted(inputs: &crate::inputs::Inputs, job: &Job) -> i32 {
+fn run_deleted(inputs: &crate::inputs::Inputs, job: &Job, sink: &mut Output) -> i32 {
     match wire::job(inputs, job) {
         wire::Ran::Answered { answer, .. } => match *answer {
             CoreAnswer::StoreDeleted { id } => {
-                wire::out(&wire::cat(&[&id, b"\n"]));
+                wire::out(&wire::cat(&[&id, b"\n"]), sink);
                 0
             }
             _ => 2,
         },
-        wire::Ran::Refused(r) => crate::unit_verbs::wire::refused(&r),
+        wire::Ran::Refused(r) => crate::unit_verbs::wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             rc
         }
     }

@@ -9,9 +9,12 @@ import { checkLedger, escapeField, parseLedger, unescapeField } from '../support
 const CHECKER = join(ROOT, 'tests/support/check-ledger.ts');
 const REPORT = join(ROOT, 'tests/ledger/fixtures/report.json');
 const CLEAN = join(ROOT, 'tests/ledger/fixtures/task-verbs.tsv');
+const CLI_OWN = join(ROOT, 'tests/ledger/fixtures/cli-own.tsv');
 
 const report = (): string => readFileSync(REPORT, 'utf8');
 const clean = (): string => readFileSync(CLEAN, 'utf8');
+const cliOwn = (): string => readFileSync(CLI_OWN, 'utf8');
+const CLI_OWN_STAY = 'rust:base/crates/engine/tests/command_line.rs::task_list_refuses_a_bogus_status_with_the_fixed_line_and_rc_one';
 
 const runChecker = (reportPath: string, ledgerPath: string, complete = true): { status: number | null; stdout: string; stderr: string } => {
   const args = [CHECKER, reportPath, ledgerPath, ...(complete ? ['--complete'] : [])];
@@ -140,6 +143,64 @@ describe.concurrent('the outside-case ledger checker: staying present, retired a
     const wrongFamily = clean().replace(/^task-verbs\t/m, 'other-family\t');
     const r2 = checkLedger(report(), wrongFamily, 'task-verbs', { complete: false });
     expect(r2.errors.some((e) => e.includes("does not equal the ledger file stem 'task-verbs'"))).toBe(true);
+  });
+
+  it('a retired command-line-own row with a direct engine rust staying test and a plant reads green', () => {
+    const r = checkLedger(report(), cliOwn(), 'cli-own', { complete: true });
+    expect(r.errors).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(r.rows).toHaveLength(6);
+    expect(r.kept).toBe(5);
+    expect(r.retired).toBe(1);
+    const dir = sandbox('check-ledger-cli-own');
+    const file = join(dir, 'cli-own.tsv');
+    writeFileSync(file, cliOwn());
+    const cli = runChecker(REPORT, file);
+    expect([cli.status, cli.stderr]).toEqual([0, '']);
+    expect(cli.stdout).toContain('ledger cli-own: ok (5 kept, 1 retired, 5 report tests)');
+  });
+
+  it('a retired command-line-own row with only a vitest staying test reads red', () => {
+    const content = cliOwn().replace(
+      CLI_OWN_STAY,
+      'vitest:tests/unit-verbs/demo.test.ts::the demo keeps the staying renderer golden',
+    );
+    const r = checkLedger(report(), content, 'cli-own', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes('a retired command-line-own row names a direct engine test under base/crates/engine/tests/'))).toBe(true);
+  });
+
+  it('a retired command-line-own row with no plant reads red', () => {
+    const content = cliOwn().replace(/\tcommand line: task\.rs list status canon plant demo-canon [^\n]*/m, '\t-');
+    expect(content).not.toBe(cliOwn());
+    const r = checkLedger(report(), content, 'cli-own', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes('a retired row names its plants'))).toBe(true);
+  });
+
+  it('a retired command-line-own row with a rust staying test outside base/crates/engine/tests reads red', () => {
+    const content = cliOwn().replace(
+      CLI_OWN_STAY,
+      'rust:base/crates/ctx-core/tests/tasks.rs::list_filters_and_answers_items',
+    );
+    expect(content).not.toBe(cliOwn());
+    const r = checkLedger(report(), content, 'cli-own', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes('a retired command-line-own row names a direct engine test under base/crates/engine/tests/'))).toBe(true);
+  });
+
+  it('a retired process, setup, or shared row reads red', () => {
+    for (const kind of ['process', 'setup', 'shared']) {
+      const owner = kind === 'shared' ? 'reading-verbs' : '-';
+      const content = cliOwn().replace(
+        'the demo keeps the staying renderer golden\tcommand-line-own\tcommand-line\tkept\t-\t-\t-',
+        `the demo keeps the staying renderer golden\t${kind}\tcommand-line\tretired\t${owner}\t${CLI_OWN_STAY}\tplant:demo`,
+      );
+      expect(content).not.toBe(cliOwn());
+      const r = checkLedger(report(), content, 'cli-own', { complete: false });
+      expect(r.ok).toBe(false);
+      expect(r.errors.some((e) => e.includes(`only a logic, door, or command-line-own row may retire, not kind '${kind}'`))).toBe(true);
+    }
   });
 
   it('escapes backslash, tab, newline, and carriage return round trip, and an unknown escape refuses', () => {

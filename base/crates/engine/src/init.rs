@@ -20,12 +20,12 @@ use ctx_storage::sys::{
 
 use crate::anchor;
 use crate::console;
-use crate::emit::{err, put, To};
 #[cfg(test)]
 pub(crate) use crate::lf::lf_block;
 pub(crate) use crate::lf::seed_lf;
 use crate::listing::Drawer;
 use crate::refuse;
+use crate::stream::{Output, To};
 
 /// The record format a workspace initialized by this binary writes.
 pub const RECORD_FORMAT: &[u8] = b"1";
@@ -65,17 +65,21 @@ struct Opts {
     help: bool,
 }
 
-fn line(rc: i32, code: &[u8], message: &[u8]) -> i32 {
-    err(&refuse::line(b"ctx init", Some(code), message));
+fn emit_err(text: &[u8], sink: &mut Output) {
+    sink.err(&q(&[b"ctx: ", text, b"\n"]));
+}
+
+fn line(rc: i32, code: &[u8], message: &[u8], sink: &mut Output) -> i32 {
+    emit_err(&refuse::line(b"ctx init", Some(code), message), sink);
     rc
 }
 
-fn invalid(message: &[u8]) -> i32 {
-    line(1, b"ERR_INVALID_ARGUMENT", message)
+fn invalid(message: &[u8], sink: &mut Output) -> i32 {
+    line(1, b"ERR_INVALID_ARGUMENT", message, sink)
 }
 
-fn write_fail(message: &[u8]) -> i32 {
-    line(2, b"ERR_STORAGE_WRITE", message)
+fn write_fail(message: &[u8], sink: &mut Output) -> i32 {
+    line(2, b"ERR_STORAGE_WRITE", message, sink)
 }
 
 /// A workspace-relative path's parent made, then the bytes written.
@@ -210,7 +214,7 @@ fn parse(args: &[Vec<u8>]) -> Result<Opts, (i32, Vec<u8>)> {
     Ok(o)
 }
 
-fn shell_era(target: &[u8]) -> i32 {
+fn shell_era(target: &[u8], sink: &mut Output) -> i32 {
     line(
         1,
         b"ERR_INVALID_TRANSITION",
@@ -219,10 +223,11 @@ fn shell_era(target: &[u8]) -> i32 {
             target,
             b"; run ctx migrate to move it to the machine install",
         ]),
+        sink,
     )
 }
 
-fn already(target: &[u8], format: &[u8]) -> i32 {
+fn already(target: &[u8], format: &[u8], sink: &mut Output) -> i32 {
     line(
         1,
         b"ERR_ENTITY_EXISTS",
@@ -233,13 +238,14 @@ fn already(target: &[u8], format: &[u8]) -> i32 {
             target,
             b"; nothing for ctx init to set up",
         ]),
+        sink,
     )
 }
 
 /// A drawer with a configuration, no record.format and no shell-era engine entry: the lookup reads
 /// it as format 1, and the AMEND verdict calls it current, so init says so instead of sending it to
 /// ctx migrate.
-fn current(target: &[u8]) -> i32 {
+fn current(target: &[u8], sink: &mut Output) -> i32 {
     line(
         1,
         b"ERR_ENTITY_EXISTS",
@@ -248,12 +254,13 @@ fn current(target: &[u8]) -> i32 {
             target,
             b" (no record.format; a current drawer needs none); nothing for ctx init to set up",
         ]),
+        sink,
     )
 }
 
 /// A record.format value that is not a number: ctx migrate refuses it as malformed, so the fresh
 /// workspace guard does too, rather than reading it as the shell era.
-fn malformed(target: &[u8], value: &[u8]) -> i32 {
+fn malformed(target: &[u8], value: &[u8], sink: &mut Output) -> i32 {
     line(
         1,
         b"ERR_INVALID_ARGUMENT",
@@ -263,14 +270,13 @@ fn malformed(target: &[u8], value: &[u8]) -> i32 {
             b"' at ",
             target,
             b" (a record format is a number); set it in .contexture/config or initialize a fresh workspace, then retry",
-        ]),
-    )
+        ]), sink)
 }
 
 /// A record.format value beside a shell-era engine entry: the lookup's format gate reads the entry
 /// as format 0 whatever the format says, so every verb but ctx migrate refuses the drawer. The guard
 /// names the stray entry rather than claiming there is nothing to set up.
-fn stray_entry(target: &[u8], format: &[u8]) -> i32 {
+fn stray_entry(target: &[u8], format: &[u8], sink: &mut Output) -> i32 {
     line(
         1,
         b"ERR_INVALID_TRANSITION",
@@ -280,8 +286,7 @@ fn stray_entry(target: &[u8], format: &[u8]) -> i32 {
             b" beside a shell-era engine entry at ",
             target,
             b", so the format gate reads it as format 0 and refuses every verb but ctx migrate; remove the engine entry, or move the workspace through ctx migrate, then retry",
-        ]),
-    )
+        ]), sink)
 }
 
 /// Whether the drawer carries the shell-era engine entry, the one marker the lookup's format gate
@@ -303,21 +308,27 @@ fn enclosing(target: &[u8]) -> Option<Vec<u8>> {
 
 /// The target's own state: a fresh folder, an initialized drawer, or a shell-era one whose fix is
 /// ctx migrate. Only the harness scratch and a planted catalog may sit under .contexture.
-fn own_state(target: &[u8]) -> Option<i32> {
+fn own_state(target: &[u8], sink: &mut Output) -> Option<i32> {
     let dot = q(&[target, b"/.contexture"]);
     if is_reparse(&dot) {
-        return Some(invalid(&q(&[
-            b"the .contexture entry at ",
-            target,
-            b" is a symbolic link or a junction; initialize a folder without one",
-        ])));
+        return Some(invalid(
+            &q(&[
+                b"the .contexture entry at ",
+                target,
+                b" is a symbolic link or a junction; initialize a folder without one",
+            ]),
+            sink,
+        ));
     }
     if present(&dot) && !is_dir(&dot) {
-        return Some(invalid(&q(&[
-            b"the .contexture entry at ",
-            target,
-            b" is not a folder; initialize a fresh workspace",
-        ])));
+        return Some(invalid(
+            &q(&[
+                b"the .contexture entry at ",
+                target,
+                b" is not a folder; initialize a fresh workspace",
+            ]),
+            sink,
+        ));
     }
     let conf = q(&[&dot, b"/config"]);
     if is_file(&conf) {
@@ -332,23 +343,26 @@ fn own_state(target: &[u8]) -> Option<i32> {
                         &conf,
                         b"; fix its permissions or contents, then retry",
                     ]),
+                    sink,
                 ))
             }
         };
         return Some(match format {
-            Some(v) if engine_entry(&dot) && integer(&v) != Some(0) => stray_entry(target, &v),
-            Some(_) if engine_entry(&dot) => shell_era(target),
+            Some(v) if engine_entry(&dot) && integer(&v) != Some(0) => {
+                stray_entry(target, &v, sink)
+            }
+            Some(_) if engine_entry(&dot) => shell_era(target, sink),
             Some(v) => match integer(&v) {
-                Some(0) => shell_era(target),
-                Some(_) => already(target, &v),
-                None => malformed(target, &v),
+                Some(0) => shell_era(target, sink),
+                Some(_) => already(target, &v, sink),
+                None => malformed(target, &v, sink),
             },
-            None if engine_entry(&dot) => shell_era(target),
-            None => current(target),
+            None if engine_entry(&dot) => shell_era(target, sink),
+            None => current(target, sink),
         });
     }
     if engine_entry(&dot) {
-        return Some(shell_era(target));
+        return Some(shell_era(target, sink));
     }
     let tmp = q(&[&dot, b"/tmp"]);
     if present(&tmp) && (is_reparse(&tmp) || !is_dir(&tmp)) {
@@ -356,28 +370,34 @@ fn own_state(target: &[u8]) -> Option<i32> {
             b"the .contexture/tmp entry at ",
             target,
             b" is not a directory (a symbolic link, a junction, or a file); replace it with a directory, then retry",
-        ])));
+        ]), sink));
     }
     if is_dir(&dot) {
         for n in names(&dot).unwrap_or_default() {
             if n.first() == Some(&b'.') || n == b"tmp" || n == b"catalog" {
                 continue;
             }
-            return Some(invalid(&q(&[
-                b"not a fresh workspace: .contexture holds '",
-                &n,
-                b"' at ",
-                target,
-                b"; move it out or choose another folder, then retry",
-            ])));
+            return Some(invalid(
+                &q(&[
+                    b"not a fresh workspace: .contexture holds '",
+                    &n,
+                    b"' at ",
+                    target,
+                    b"; move it out or choose another folder, then retry",
+                ]),
+                sink,
+            ));
         }
     }
     if is_dir(&q(&[target, b"/AGENTS.md"])) {
-        return Some(invalid(&q(&[
-            b"AGENTS.md is a directory in ",
-            target,
-            b"; remove it or initialize another folder",
-        ])));
+        return Some(invalid(
+            &q(&[
+                b"AGENTS.md is a directory in ",
+                target,
+                b"; remove it or initialize another folder",
+            ]),
+            sink,
+        ));
     }
     for shared in [&b".gitattributes"[..], &b"AGENTS.generated.md"[..]] {
         if is_reparse(&q(&[target, b"/", shared])) {
@@ -387,7 +407,7 @@ fn own_state(target: &[u8]) -> Option<i32> {
                 b"/",
                 shared,
                 b" is a symbolic link or a junction; replace it with a regular file, then retry",
-            ])));
+            ]), sink));
         }
     }
     None
@@ -456,7 +476,13 @@ fn ext_line(opts: &Opts) -> Vec<u8> {
     }
 }
 
-fn print_plan(target: &[u8], disp: Disp, lf: &Result<Option<Vec<u8>>, u8>, opts: &Opts) {
+fn print_plan(
+    target: &[u8],
+    disp: Disp,
+    lf: &Result<Option<Vec<u8>>, u8>,
+    opts: &Opts,
+    sink: &mut Output,
+) {
     let mut b = b"ctx init: dry-run plan\n".to_vec();
     b.extend_from_slice(&q(&[b"  target: ", target, b"\n"]));
     b.extend_from_slice(&q(&[
@@ -482,7 +508,7 @@ fn print_plan(target: &[u8], disp: Disp, lf: &Result<Option<Vec<u8>>, u8>, opts:
     });
     b.extend_from_slice(b"  ");
     b.extend_from_slice(&ext_line(opts));
-    put(To::Out, &b);
+    sink.put(To::Out, &b);
 }
 
 fn yes(v: &[u8]) -> Option<bool> {
@@ -499,17 +525,17 @@ fn affirmed(v: &[u8]) -> bool {
     matches!(v, b"y" | b"Y" | b"yes" | b"Yes" | b"YES")
 }
 
-fn pause(tty: &mut console::Tty, target: &[u8], disp: Disp) -> Option<bool> {
+fn pause(tty: &mut console::Tty, target: &[u8], disp: Disp, sink: &mut Output) -> Option<bool> {
     let mut b = q(&[b"This will set up contexture in ", target, b".\n"]);
     b.extend_from_slice(&q(&[b"  ", &disp_line(disp, target)]));
     b.extend_from_slice(b"It writes the loader, AGENTS.generated.md, and .contexture/ (law source, builtins, configuration, onboarding, the runtime anchor and its storage links), plus the LF block in .gitattributes; no other project file changes.\n");
-    put(To::Out, &b);
+    sink.put(To::Out, &b);
     loop {
-        put(To::Out, b"Proceed? [Y/n]: ");
+        sink.put(To::Out, b"Proceed? [Y/n]: ");
         let v = console::read_answer(tty)?;
         match yes(&v) {
             Some(y) => return Some(y),
-            None => put(To::Out, b"Please enter y or n.\n"),
+            None => sink.put(To::Out, b"Please enter y or n.\n"),
         }
     }
 }
@@ -537,25 +563,25 @@ fn kind_of(drawer: &[u8], name: &[u8]) -> Vec<u8> {
     Vec::new()
 }
 
-fn menu(tty: &mut console::Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
+fn menu(tty: &mut console::Tty, drawer: &[u8], sink: &mut Output) -> Vec<Vec<u8>> {
     let names = catalog_names(drawer);
     if names.is_empty() {
-        put(To::Out, b"\nNo local catalog extensions are staged; after init, ctx extension search lists the catalogs and ctx extension install installs a name.\n");
+        sink.put(To::Out, b"\nNo local catalog extensions are staged; after init, ctx extension search lists the catalogs and ctx extension install installs a name.\n");
         if cfg!(windows) {
-            put(To::Out, b"On Windows the menu reads the local .contexture/catalog folder only, so a fresh workspace installs core; the shipped shell extensions are out of scope on Windows, and a native or no-code extension is added after init on the human's go.\n");
+            sink.put(To::Out, b"On Windows the menu reads the local .contexture/catalog folder only, so a fresh workspace installs core; the shipped shell extensions are out of scope on Windows, and a native or no-code extension is added after init on the human's go.\n");
         }
         return Vec::new();
     }
-    put(To::Out, b"\nCore is ready now: unit memory, subagent lanes, workflow rhythms, the store, and command compaction need no install.\nOptional extensions add project capabilities; pick below or press Enter for core only.\n\n");
+    sink.put(To::Out, b"\nCore is ready now: unit memory, subagent lanes, workflow rhythms, the store, and command compaction need no install.\nOptional extensions add project capabilities; pick below or press Enter for core only.\n\n");
     for (i, n) in names.iter().enumerate() {
-        put(
+        sink.put(
             To::Out,
             &q(&[b"  ", (i + 1).to_string().as_bytes(), b") ", n, b"\n"]),
         );
     }
-    put(To::Out, b"\n");
+    sink.put(To::Out, b"\n");
     loop {
-        put(To::Out, b"Select extensions to install (names or numbers separated by commas/spaces, or Enter for core only): ");
+        sink.put(To::Out, b"Select extensions to install (names or numbers separated by commas/spaces, or Enter for core only): ");
         let Some(v) = console::read_answer(tty) else {
             return Vec::new();
         };
@@ -584,7 +610,7 @@ fn menu(tty: &mut console::Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
             }
         }
         if let Some(b) = bad {
-            put(
+            sink.put(
                 To::Out,
                 &q(&[
                     b"Unknown extension selection '",
@@ -601,14 +627,14 @@ fn menu(tty: &mut console::Tty, drawer: &[u8]) -> Vec<Vec<u8>> {
             }
             list.extend_from_slice(n);
         }
-        put(To::Out, &q(&[b"Install ", &list, b"? [y/N]: "]));
+        sink.put(To::Out, &q(&[b"Install ", &list, b"? [y/N]: "]));
         let Some(a) = console::read_answer(tty) else {
             return Vec::new();
         };
         if affirmed(&a) {
             return picked;
         }
-        put(To::Out, b"Selection cancelled.\n");
+        sink.put(To::Out, b"Selection cancelled.\n");
     }
 }
 
@@ -715,7 +741,11 @@ fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32
     Ok(())
 }
 
-fn install_extensions(stage: &Stage, names: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, i32> {
+fn install_extensions(
+    stage: &Stage,
+    names: &[Vec<u8>],
+    sink: &mut Output,
+) -> Result<Vec<Vec<u8>>, i32> {
     let mut drivers = Vec::new();
     let mut features = Vec::new();
     for n in names {
@@ -732,15 +762,18 @@ fn install_extensions(stage: &Stage, names: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, 
     };
     let mut done = Vec::new();
     for n in drivers {
-        let rc = crate::package::verbs::main(&d, &[b"install".to_vec(), n.clone()]);
+        let rc = crate::package::verbs::main(&d, &[b"install".to_vec(), n.clone()], sink);
         if rc != 0 {
-            err(&q(&[
-                b"ctx init: error: extension install failed for '",
-                &n,
-                b"'; the workspace was not written (rc ",
-                rc.to_string().as_bytes(),
-                b")\n",
-            ]));
+            emit_err(
+                &q(&[
+                    b"ctx init: error: extension install failed for '",
+                    &n,
+                    b"'; the workspace was not written (rc ",
+                    rc.to_string().as_bytes(),
+                    b")\n",
+                ]),
+                sink,
+            );
             return Err(rc);
         }
         done.push(n);
@@ -1053,7 +1086,7 @@ fn commit(stage: &Stage, target: &[u8], disp: Disp, lf: &Option<Vec<u8>>) -> Res
     Ok(())
 }
 
-fn summary(target: &[u8], disp: Disp, installed: &[Vec<u8>], driver: &[u8]) {
+fn summary(target: &[u8], disp: Disp, installed: &[Vec<u8>], driver: &[u8], sink: &mut Output) {
     let mut b = q(&[
         b"\nContexture ",
         env!("CARGO_PKG_VERSION").as_bytes(),
@@ -1092,28 +1125,28 @@ fn summary(target: &[u8], disp: Disp, installed: &[Vec<u8>], driver: &[u8]) {
         b.extend_from_slice(b"\nNOTICE: existing AGENTS.md was preserved untouched.\n  Contexture loader was staged at .contexture/tmp/AGENTS.loader.md.\n  Onboarding will migrate your existing rules into AGENTS.workspace.md and swap the loader into AGENTS.md;\n  start a fresh agent session once onboarding closes so the new loader boots on turn 1.\n");
     }
     b.extend_from_slice(b"\nNext steps:\n  1. Prompt your AI agent to finish workspace setup:\n     Guided (new to contexture; plain-English walkthrough, one confirmation, closing orientation):\n       \"Read .contexture/ONBOARDING.md and onboard this workspace in guided mode.\"\n     Fast (already familiar; crisp plan, single confirmation, brief receipt):\n       \"Read .contexture/ONBOARDING.md and onboard this workspace in familiar mode.\"\n  2. Once onboarding closes, start a fresh chat so your agent boots from AGENTS.md on turn 1.\n  3. Inspect or add optional extensions anytime with: ctx extension search\n");
-    put(To::Out, &b);
+    sink.put(To::Out, &b);
 }
 
-pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
+pub fn main(_argv0: &OsString, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     {
         let opts = match parse(args) {
             Ok(o) => o,
-            Err((rc, msg)) => return line(rc, b"ERR_INVALID_ARGUMENT", &msg),
+            Err((rc, msg)) => return line(rc, b"ERR_INVALID_ARGUMENT", &msg, sink),
         };
         if opts.help {
-            put(To::Out, HELP);
+            sink.put(To::Out, HELP);
             return 0;
         }
         let Some(target) = enter(&opts.dir) else {
-            return invalid(&q(&[b"target directory does not exist: ", &opts.dir]));
+            return invalid(&q(&[b"target directory does not exist: ", &opts.dir]), sink);
         };
         if let Some(out) = long_path_refusal(b"the target", &target) {
-            return invalid(&out);
+            return invalid(&out, sink);
         }
         let drawer = q(&[&target, b"/.contexture"]);
         if let Some(out) = long_path_refusal(b"the runtime anchor", &anchor::anchor_at(&drawer)) {
-            return invalid(&out);
+            return invalid(&out, sink);
         }
         let stage_probe = q(&[
             &target,
@@ -1122,30 +1155,33 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
             b".0",
         ]);
         if let Some(out) = long_path_refusal(b"the init stage", &stage_probe) {
-            return invalid(&out);
+            return invalid(&out, sink);
         }
         if !writable(&target) {
-            return write_fail(&q(&[b"target directory is not writable: ", &target]));
+            return write_fail(&q(&[b"target directory is not writable: ", &target]), sink);
         }
         if let Some(root) = enclosing(&target) {
-            return invalid(&q(&[
-                b"cannot initialize ",
-                &target,
-                b": it is inside the contexture drawer at ",
-                &root,
-                b"; initialize a workspace outside it, or the drawer's own root",
-            ]));
+            return invalid(
+                &q(&[
+                    b"cannot initialize ",
+                    &target,
+                    b": it is inside the contexture drawer at ",
+                    &root,
+                    b"; initialize a workspace outside it, or the drawer's own root",
+                ]),
+                sink,
+            );
         }
         // a dry run writes nothing, so a dead landing waits for the real run that settles it
         if !opts.dry_run {
             settle_dead(&target);
         }
-        if let Some(rc) = own_state(&target) {
+        if let Some(rc) = own_state(&target, sink) {
             return rc;
         }
         let disp = match disposition(&target) {
             Ok(d) => d,
-            Err(e) => return invalid(&e),
+            Err(e) => return invalid(&e, sink),
         };
         let attrs = q(&[&target, b"/.gitattributes"]);
         let lf = match seed_lf(&attrs) {
@@ -1155,14 +1191,14 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
                     b"the ",
                     &attrs,
                     b" holds the LF block's begin line without its end line; add the end line or remove the begin line, then retry",
-                ]))
+                ]), sink)
             }
             Err(_) => {
-                return write_fail(&q(&[b"cannot read or write the ", &attrs]))
+                return write_fail(&q(&[b"cannot read or write the ", &attrs]), sink)
             }
         };
         if opts.dry_run {
-            print_plan(&target, disp, &Ok(lf.clone()), &opts);
+            print_plan(&target, disp, &Ok(lf.clone()), &opts, sink);
             return 0;
         }
 
@@ -1170,28 +1206,34 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
         if !opts.non_interactive && opts.extensions.is_none() {
             match console::open() {
                 Some(mut t) => {
-                    match pause(&mut t, &target, disp) {
+                    match pause(&mut t, &target, disp, sink) {
                         Some(true) => tty = Some(t),
                         Some(false) | None => {
-                            put(To::Out, b"Installation cancelled.\n");
+                            sink.put(To::Out, b"Installation cancelled.\n");
                             return 0;
                         }
                     }
                 }
-                None => err(b"ctx init: no interactive terminal; installing core only (pass --non-interactive to silence or --extensions=<list> to install extensions)\n"),
+                None => emit_err(b"ctx init: no interactive terminal; installing core only (pass --non-interactive to silence or --extensions=<list> to install extensions)\n", sink),
             }
         }
 
         let Some(bin) = machine_bin() else {
-            return write_fail(b"cannot find the running ctx binary to link the storage core");
+            return write_fail(
+                b"cannot find the running ctx binary to link the storage core",
+                sink,
+            );
         };
         let dot_existed = present(&q(&[&target, b"/.contexture"]));
         let Some(stage) = new_stage(&target) else {
-            return write_fail(&q(&[
-                b"cannot create the init stage under ",
-                &target,
-                b"/.contexture/tmp",
-            ]));
+            return write_fail(
+                &q(&[
+                    b"cannot create the init stage under ",
+                    &target,
+                    b"/.contexture/tmp",
+                ]),
+                sink,
+            );
         };
         console::install(&stage.root);
         let cleanup = |stage: &Stage| {
@@ -1200,20 +1242,20 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
                 let _ = remove_tree(&q(&[&target, b"/.contexture"]));
             }
         };
-        let outcome = (|| -> Result<Vec<Vec<u8>>, i32> {
+        let outcome = (|sink: &mut Output| -> Result<Vec<Vec<u8>>, i32> {
             build(&stage, &target, disp, &bin)?;
-            if crate::compose::main(&q(&[&stage.drawer, b"/laws"]), &[]) != 0 {
+            if crate::compose::main(&q(&[&stage.drawer, b"/laws"]), &[], sink) != 0 {
                 return Err(1);
             }
             let chosen = match &opts.extensions {
                 Some(list) => list.clone(),
                 None => match tty.as_mut() {
-                    Some(t) => menu(t, &stage.drawer),
+                    Some(t) => menu(t, &stage.drawer, sink),
                     None => Vec::new(),
                 },
             };
-            install_extensions(&stage, &chosen)
-        })();
+            install_extensions(&stage, &chosen, sink)
+        })(sink);
         let installed = match outcome {
             Ok(v) => v,
             Err(rc) => {
@@ -1237,7 +1279,7 @@ pub fn main(_argv0: &OsString, args: &[Vec<u8>]) -> i32 {
         } else {
             Vec::new()
         };
-        summary(&target, disp, &installed, &driver);
+        summary(&target, disp, &installed, &driver, sink);
         0
     }
 }
@@ -1326,7 +1368,8 @@ mod tests {
         let dot = dir.join(".contexture");
         fs::create_dir_all(&dot).ok();
         fs::write(dot.join("config"), b"record.format: 1\0\n").ok();
-        assert_eq!(own_state(&os_bytes(dir.as_os_str())), Some(2));
+        let mut sink = crate::stream::Output::capture();
+        assert_eq!(own_state(&os_bytes(dir.as_os_str()), &mut sink), Some(2));
     }
 
     #[test]
@@ -1379,8 +1422,9 @@ mod tests {
             !dot.join("tmp/init.4000000000.landed").exists(),
             "the landing note is removed"
         );
+        let mut sink = crate::stream::Output::capture();
         assert_eq!(
-            own_state(&target),
+            own_state(&target, &mut sink),
             None,
             "the drawer reads fresh after the settle"
         );

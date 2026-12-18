@@ -11,16 +11,15 @@ use crate::listing::{
     alias_of, builtin_at, config_declared, module_dir, modules, verb_names, Drawer,
 };
 
-/// The output streams, the leaf's one definition.
-pub use crate::emit::{err, put, To};
 pub use crate::help_texts::{
     PACKAGE_CATALOG, PACKAGE_CHECK, PACKAGE_GUIDE, PACKAGE_INFO, PACKAGE_INSTALL, PACKAGE_LIST,
     PACKAGE_NEW, PACKAGE_SEARCH, PACKAGE_UNINSTALL, PACKAGE_UPDATE,
 };
+use crate::stream::{Output, To};
 
 /// The top table's head, the base command lines, and the modules heading; a caller adds the
 /// discovered modules or the none line.
-fn top_head(to: To) {
+fn top_head(to: To, sink: &mut Output) {
     let mut o = TOP_HEAD.to_vec();
     for l in [
         CONFIG_LOAD,
@@ -42,14 +41,14 @@ fn top_head(to: To) {
     }
     o.extend_from_slice(TOP_TAIL);
     o.extend_from_slice(b"\nmodules:\n");
-    put(to, &o);
+    sink.put(to, &o);
 }
 
 /// The top table without a drawer: the base commands and `(none discovered)`, as a drawer that
 /// lists no module prints it.
-pub fn top_none(to: To) {
-    top_head(to);
-    put(to, b"  (none discovered)\n");
+pub fn top_none(to: To, sink: &mut Output) {
+    top_head(to, sink);
+    sink.put(to, b"  (none discovered)\n");
 }
 
 /// printf '%-10s': the value padded with blanks to ten bytes.
@@ -291,10 +290,10 @@ impl<'a> Help<'a> {
     }
 
     /// module_names: the listed modules, discovery's warnings printed.
-    pub fn listed(&self) -> Vec<Vec<u8>> {
+    pub fn listed(&self, sink: &mut Output) -> Vec<Vec<u8>> {
         let (mods, warns) = modules(self.d, self.r);
         for w in warns {
-            err(&w);
+            sink.err(&q(&[b"ctx: ", &w, b"\n"]));
         }
         mods
     }
@@ -357,11 +356,11 @@ impl<'a> Help<'a> {
         }
     }
 
-    pub fn top(&self, to: To) {
-        top_head(to);
-        let mods = self.listed();
+    pub fn top(&self, to: To, sink: &mut Output) {
+        top_head(to, sink);
+        let mods = self.listed(sink);
         if mods.is_empty() {
-            put(to, b"  (none discovered)\n");
+            sink.put(to, b"  (none discovered)\n");
             return;
         }
         let mut o = Vec::new();
@@ -376,13 +375,13 @@ impl<'a> Help<'a> {
                 b"\n",
             ]));
         }
-        put(to, &o);
+        sink.put(to, &o);
     }
 
-    pub fn module(&self, m: &[u8], to: To) {
+    pub fn module(&self, m: &[u8], to: To, sink: &mut Output) {
         let md = self.dir_of(m);
         let s = self.module_summary(&md);
-        put(
+        sink.put(
             to,
             &q(&[
                 b"ctx ",
@@ -401,7 +400,7 @@ impl<'a> Help<'a> {
         let mut o = b"\nverbs:\n".to_vec();
         if verbs.is_empty() {
             o.extend_from_slice(b"  (none)\n");
-            put(to, &o);
+            sink.put(to, &o);
             return;
         }
         for v in &verbs {
@@ -414,7 +413,7 @@ impl<'a> Help<'a> {
             ]));
         }
         o.extend_from_slice(&q(&[b"\ndetail: ctx ", m, b" help <verb>\n"]));
-        put(to, &o);
+        sink.put(to, &o);
     }
 
     /// A verb's header block: the binary's table for a builtin, the help file for a declared
@@ -427,11 +426,11 @@ impl<'a> Help<'a> {
         }
     }
 
-    fn head(&self, m: &[u8], md: &[u8], v: &[u8], quiet: bool) -> Head {
+    fn head(&self, m: &[u8], md: &[u8], v: &[u8], quiet: bool, sink: &mut Output) -> Head {
         let h = self.read_head(md, v);
         if !quiet {
             for w in &h.warns {
-                put(To::Err, &q(&[b"ctx: ", m, b" ", v, b": ", w, b"\n"]));
+                sink.put(To::Err, &q(&[b"ctx: ", m, b" ", v, b": ", w, b"\n"]));
             }
         }
         h
@@ -445,10 +444,10 @@ impl<'a> Help<'a> {
         self.said = q(&[md, b"/", v]);
     }
 
-    pub fn verb(&mut self, m: &[u8], v: &[u8], to: To) {
+    pub fn verb(&mut self, m: &[u8], v: &[u8], to: To, sink: &mut Output) {
         let md = self.dir_of(m);
         if v == b"config" && config_declared(&md) {
-            put(
+            sink.put(
                 to,
                 &q(&[
                     b"ctx ",
@@ -456,14 +455,14 @@ impl<'a> Help<'a> {
                     b" config: module configuration (load, get, set, unset, schema)\n",
                 ]),
             );
-            put(
+            sink.put(
                 to,
                 &crate::config::assembly::module_table(m, &q(&[b"ctx ", m, b" config"])),
             );
             self.mark(&md, v);
             return;
         }
-        put(
+        sink.put(
             to,
             &q(&[
                 b"ctx ",
@@ -475,34 +474,34 @@ impl<'a> Help<'a> {
                 b"\n",
             ]),
         );
-        let h = self.head(m, &md, v, self.quiet(&md, v));
-        put(to, &h.table(m, v));
+        let h = self.head(m, &md, v, self.quiet(&md, v), sink);
+        sink.put(to, &h.table(m, v));
         self.mark(&md, v);
-        self.hook(m, &md, v, b"", to);
+        self.hook(m, &md, v, b"", to, sink);
     }
 
     /// show_sub_help: a declared section's table, then the verb's computed help for it.
-    pub fn sub(&mut self, m: &[u8], v: &[u8], s: &[u8], to: To) {
+    pub fn sub(&mut self, m: &[u8], v: &[u8], s: &[u8], to: To, sink: &mut Output) {
         let md = self.dir_of(m);
         if v == b"config" && config_declared(&md) {
             if let Some(t) =
                 crate::config::assembly::module_section(m, &q(&[b"ctx ", m, b" config"]), s)
             {
-                put(to, &t);
+                sink.put(to, &t);
             }
             self.mark(&md, v);
             return;
         }
-        let h = self.head(m, &md, v, self.quiet(&md, v));
+        let h = self.head(m, &md, v, self.quiet(&md, v), sink);
         if let Some(t) = h.section(m, v, s) {
-            put(to, &t);
+            sink.put(to, &t);
         }
         self.mark(&md, v);
-        self.hook(m, &md, v, s, to);
+        self.hook(m, &md, v, s, to, sink);
     }
 
     /// verb_subs: the declared section names, their warnings printed once in this run.
-    pub fn subs(&mut self, m: &[u8], md: &[u8], v: &[u8]) -> Vec<Vec<u8>> {
+    pub fn subs(&mut self, m: &[u8], md: &[u8], v: &[u8], sink: &mut Output) -> Vec<Vec<u8>> {
         if v == b"config" && config_declared(md) {
             return vec![
                 b"load".to_vec(),
@@ -512,25 +511,26 @@ impl<'a> Help<'a> {
                 b"schema".to_vec(),
             ];
         }
-        let h = self.head(m, md, v, self.quiet(md, v));
+        let h = self.head(m, md, v, self.quiet(md, v), sink);
         self.mark(md, v);
         h.subs.into_iter().map(|(n, _)| n).collect()
     }
 
     /// verb_help_hook: a verb declaring 'help-from: code' run once in help mode, in process;
     /// any other value warns and the table stands.
-    fn hook(&self, m: &[u8], md: &[u8], v: &[u8], s: &[u8], to: To) {
+    fn hook(&self, m: &[u8], md: &[u8], v: &[u8], s: &[u8], to: To, sink: &mut Output) {
         let Some(from) = self.read_head(md, v).from.filter(|f| !f.is_empty()) else {
             return;
         };
         if from != b"code" {
-            err(&q(&[
+            sink.err(&q(&[
+                b"ctx: ",
                 m,
                 b" ",
                 v,
                 b": help-from '",
                 &from,
-                b"' is not code; the header table stands",
+                b"' is not code; the header table stands\n",
             ]));
             return;
         }
@@ -538,24 +538,28 @@ impl<'a> Help<'a> {
             .ok()
             .and_then(|man| man.commands.into_iter().find(|c| c.name == v))
         {
-            crate::helphook::run_decl(self.d, m, md, v, s, to == To::Err, &c);
+            crate::helphook::run_decl(self.d, m, md, v, s, to == To::Err, &c, sink);
         }
     }
 
     /// show_module_help_blocks: every listed module's table under its `module <name>:` line,
     /// from the workspace root; false when the root cannot be entered.
-    pub fn blocks(&self) -> bool {
-        let mods = self.listed();
+    pub fn blocks(&self, sink: &mut Output) -> bool {
+        let mods = self.listed(sink);
         if mods.is_empty() {
             return true;
         }
         if !crate::root::enter_root(&self.d.root) {
-            err(&q(&[b"cannot enter workspace root: ", &self.d.root]));
+            sink.err(&q(&[
+                b"ctx: cannot enter workspace root: ",
+                &self.d.root,
+                b"\n",
+            ]));
             return false;
         }
         for n in mods {
-            put(To::Out, &q(&[b"\nmodule ", &n, b":\n"]));
-            self.module(&n, To::Out);
+            sink.put(To::Out, &q(&[b"\nmodule ", &n, b":\n"]));
+            self.module(&n, To::Out, sink);
         }
         true
     }

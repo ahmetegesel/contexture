@@ -15,6 +15,8 @@ use ctx_storage::sys::{
     alive_since, is_dir, kill_group, mkdir_p, names, path_of, q, remove_scratch, remove_tree,
 };
 
+use crate::stream::Output;
+
 /// The shell's $? of a waited child, the platform layer's one definition.
 pub use ctx_storage::sys::status_rc;
 
@@ -113,7 +115,7 @@ pub fn note(folder: &[u8], group: i32) {
 /// not carry cannot be told from one, and neither can a group whose leader is gone (its id may
 /// name a later group whose own leader exited), so each is left running and said; a group no
 /// process holds any more needs nothing.
-pub fn stop_noted(folder: &[u8]) {
+pub fn stop_noted(folder: &[u8], sink: &mut Output) {
     let Ok(b) = std::fs::read(path_of(&q(&[folder, b"/held"]))) else {
         return;
     };
@@ -128,12 +130,8 @@ pub fn stop_noted(folder: &[u8]) {
         return;
     };
     let noted = w.next().unwrap_or(b"-");
-    let left = |why: &str| {
-        use std::io::Write;
-        let _ = writeln!(
-            std::io::stderr(),
-            "ctx: left process group {group} running: {why}"
-        );
+    let mut left = |why: &str| {
+        sink.err(format!("ctx: left process group {group} running: {why}\n").as_bytes());
     };
     match leader(group) {
         Some((_, start)) if noted != b"-" && start == noted => kill_group(group, KILL),
@@ -201,25 +199,25 @@ fn run_pid(name: &[u8]) -> Option<&[u8]> {
 
 /// The dead root sweep: every run folder whose pid is gone has its noted group stopped, then
 /// goes; a live run's folder and a name carrying no pid stay.
-pub fn sweep(tmp: &[u8]) {
+pub fn sweep(tmp: &[u8], sink: &mut Output) {
     for n in names(tmp).unwrap_or_default() {
         let Some(pid) = run_pid(&n) else { continue };
         let f = q(&[tmp, b"/", &n]);
         if !is_dir(&f) || alive_since(pid, &f) {
             continue;
         }
-        stop_noted(&f);
+        stop_noted(&f, sink);
         remove_tree(&f);
     }
 }
 
 /// verb_scratch: the dead roots swept, then this run's root named `verb.<pid>.<epoch>` (not
 /// made); none when the drawer's tmp cannot be made.
-pub fn scratch_root(tmp: &[u8]) -> Option<Vec<u8>> {
+pub fn scratch_root(tmp: &[u8], sink: &mut Output) -> Option<Vec<u8>> {
     if !mkdir_p(tmp) {
         return None;
     }
-    sweep(tmp);
+    sweep(tmp, sink);
     let epoch = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())

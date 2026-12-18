@@ -5,7 +5,7 @@
 //! store verbs' own record decisions, called in the pure core and carried by the shared loop: the
 //! app keeps the arguments, the conditional write's guard, and today's bytes.
 
-use std::io::{Read, Write};
+use std::io::Read;
 
 use ctx_core::contract::{Answer, DataAnswer, Fingerprint, Key};
 use ctx_core::job::{Caller, DataJob, DataOp, Job};
@@ -16,6 +16,8 @@ use ctx_storage::flags;
 use ctx_storage::records;
 use ctx_storage::sys::q;
 
+use crate::stream::Output;
+
 use super::{fail, out, Call};
 
 fn label(verb: &[u8]) -> Vec<u8> {
@@ -23,7 +25,7 @@ fn label(verb: &[u8]) -> Vec<u8> {
 }
 
 /// The write forms in order, `--stdin=<field>` reading this program's whole stdin as the block.
-fn forms(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
+fn forms(lbl: &[u8], args: &[Vec<u8>], sink: &mut Output) -> Result<Vec<Action>, i32> {
     let mut actions = Vec::new();
     let mut block = false;
     for a in args {
@@ -54,17 +56,21 @@ fn forms(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
                         b": unknown argument '",
                         a,
                         b"' (a write takes --<field>=<value>, --add-<field>=<item>, --remove-<field>=<item>, --unset=<field>, --stdin=<field>, --add-ref=<ref>, --remove-ref=<ref>, or --unset=ref)",
-                    ]),
-                ));
+                    ]), sink));
             }
         };
         if f.is_empty() {
-            return Err(fail(1, &q(&[lbl, b": argument '", a, b"' names no field"])));
+            return Err(fail(
+                1,
+                &q(&[lbl, b": argument '", a, b"' names no field"]),
+                sink,
+            ));
         }
         if f.contains(&b'\n') || f.contains(&b'\t') || f.contains(&b'\r') {
             return Err(fail(
                 1,
                 &q(&[lbl, b": argument '", a, b"' names a malformed field"]),
+                sink,
             ));
         }
         let action = match op {
@@ -74,12 +80,13 @@ fn forms(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
                     return Err(fail(
                         1,
                         b"one block per call: --stdin names a field already",
+                        sink,
                     ));
                 }
                 block = true;
                 let mut body = Vec::new();
                 if std::io::stdin().read_to_end(&mut body).is_err() {
-                    return Err(fail(2, b"cannot read the block on stdin"));
+                    return Err(fail(2, b"cannot read the block on stdin", sink));
                 }
                 if body.last() == Some(&b'\n') {
                     body.pop();
@@ -97,7 +104,7 @@ fn forms(lbl: &[u8], args: &[Vec<u8>]) -> Result<Vec<Action>, i32> {
 
 /// One operation through the pure core and the shared loop, its answer as data; a refusal prints
 /// byte for byte as the storage or the one renderer worded it.
-fn run(c: &Call, op: DataOp) -> Result<DataAnswer, i32> {
+fn run(c: &Call, op: DataOp, sink: &mut Output) -> Result<DataAnswer, i32> {
     let job = Job::Data(DataJob {
         caller: Caller::given(c.ns.clone()),
         namespace: c.ns.clone(),
@@ -110,37 +117,40 @@ fn run(c: &Call, op: DataOp) -> Result<DataAnswer, i32> {
             _ => Err(2),
         },
         Err(f) => {
-            let _ = std::io::stderr().write_all(&f.stderr);
+            sink.err(&f.stderr);
             Err(f.rc)
         }
     }
 }
 
 /// One operation's answer printed by [`render`], or its refusal's code.
-fn done(c: &Call, op: DataOp) -> i32 {
-    match run(c, op) {
-        Ok(data) => render(&data),
+fn done(c: &Call, op: DataOp, sink: &mut Output) -> i32 {
+    match run(c, op, sink) {
+        Ok(data) => render(&data, sink),
         Err(rc) => rc,
     }
 }
 
 /// Today's answer bytes for the record the core decided.
-fn render(data: &DataAnswer) -> i32 {
+fn render(data: &DataAnswer, sink: &mut Output) -> i32 {
     match data {
         DataAnswer::RecordWritten {
             namespace,
             key,
             record,
         } => {
-            out(&q(&[
-                b"{\"namespace\":",
-                &records::jesc(namespace),
-                b",\"key\":",
-                &records::jesc(key.as_bytes()),
-                b",\"fingerprint\":\"",
-                &ctx_storage::sha256::hex(record),
-                b"\"}\n",
-            ]));
+            out(
+                &q(&[
+                    b"{\"namespace\":",
+                    &records::jesc(namespace),
+                    b",\"key\":",
+                    &records::jesc(key.as_bytes()),
+                    b",\"fingerprint\":\"",
+                    &ctx_storage::sha256::hex(record),
+                    b"\"}\n",
+                ]),
+                sink,
+            );
             0
         }
         DataAnswer::RecordChecked {
@@ -149,17 +159,20 @@ fn render(data: &DataAnswer) -> i32 {
             state,
             record,
         } => {
-            out(&q(&[
-                b"{\"namespace\":",
-                &records::jesc(namespace),
-                b",\"key\":",
-                &records::jesc(key.as_bytes()),
-                b",\"state\":\"",
-                state,
-                b"\",\"record\":",
-                &records::jesc(record),
-                b"}\n",
-            ]));
+            out(
+                &q(&[
+                    b"{\"namespace\":",
+                    &records::jesc(namespace),
+                    b",\"key\":",
+                    &records::jesc(key.as_bytes()),
+                    b",\"state\":\"",
+                    state,
+                    b"\",\"record\":",
+                    &records::jesc(record),
+                    b"}\n",
+                ]),
+                sink,
+            );
             0
         }
         _ => 2,
@@ -167,44 +180,55 @@ fn render(data: &DataAnswer) -> i32 {
 }
 
 /// The key the write forms act on: the first argument, which is not a flag.
-fn split_key(lbl: &[u8], args: &[Vec<u8>]) -> Result<(Vec<Action>, Vec<u8>), i32> {
+fn split_key(
+    lbl: &[u8],
+    args: &[Vec<u8>],
+    sink: &mut Output,
+) -> Result<(Vec<Action>, Vec<u8>), i32> {
     let Some(first) = args.first() else {
         return Err(fail(
             1,
             &q(&[lbl, b" takes the key first, then its write forms"]),
+            sink,
         ));
     };
     if first.first() == Some(&b'-') {
         return Err(fail(
             1,
             &q(&[lbl, b" takes the key first, then its write forms"]),
+            sink,
         ));
     }
-    let forms = forms(lbl, &args[1..])?;
+    let forms = forms(lbl, &args[1..], sink)?;
     Ok((forms, first.clone()))
 }
 
-pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
+pub fn get(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = label(b"get");
     let (mut json, mut key) = (false, None);
     for a in args {
         match a.as_slice() {
             b"--json" => json = true,
             _ if a.first() == Some(&b'-') => {
-                return fail(1, &q(&[&lbl, b": unknown argument '", a, b"' (--json)"]))
+                return fail(
+                    1,
+                    &q(&[&lbl, b": unknown argument '", a, b"' (--json)"]),
+                    sink,
+                )
             }
-            _ if key.is_some() => return fail(1, &q(&[&lbl, b": reads one key"])),
+            _ if key.is_some() => return fail(1, &q(&[&lbl, b": reads one key"]), sink),
             _ => key = Some(a.clone()),
         }
     }
     let Some(key) = key else {
-        return fail(1, &q(&[&lbl, b" takes the key"]));
+        return fail(1, &q(&[&lbl, b" takes the key"]), sink);
     };
     match run(
         c,
         DataOp::RecordGet {
             key: Key::new(key.clone()),
         },
+        sink,
     ) {
         Ok(DataAnswer::RecordGot {
             namespace,
@@ -212,7 +236,7 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
             record,
         }) => {
             if !json {
-                out(&record);
+                out(&record, sink);
                 return 0;
             }
             let parsed = parse_record(&record).unwrap_or_default();
@@ -225,7 +249,7 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
             ]);
             line.extend_from_slice(&parsed.json(&list_names(&c.fields)));
             line.extend_from_slice(b"}\n");
-            out(&line);
+            out(&line, sink);
             0
         }
         Ok(_) => 2,
@@ -233,9 +257,9 @@ pub fn get(c: &Call, args: &[Vec<u8>]) -> i32 {
     }
 }
 
-pub fn put(c: &Call, args: &[Vec<u8>]) -> i32 {
+pub fn put(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = label(b"put");
-    let (actions, key) = match split_key(&lbl, args) {
+    let (actions, key) = match split_key(&lbl, args, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -247,10 +271,11 @@ pub fn put(c: &Call, args: &[Vec<u8>]) -> i32 {
             actions,
             date: c.inputs.date.clone(),
         },
+        sink,
     )
 }
 
-pub fn set(c: &Call, args: &[Vec<u8>]) -> i32 {
+pub fn set(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = label(b"set");
     let mut expect: Option<Vec<u8>> = None;
     let mut rest: Vec<Vec<u8>> = Vec::new();
@@ -261,19 +286,19 @@ pub fn set(c: &Call, args: &[Vec<u8>]) -> i32 {
                 value: Some(m),
             } => {
                 if expect.is_some() {
-                    return fail(1, &q(&[&lbl, b": --if-match is given twice"]));
+                    return fail(1, &q(&[&lbl, b": --if-match is given twice"]), sink);
                 }
                 expect = Some(m.to_vec());
             }
             _ => rest.push(a.clone()),
         }
     }
-    let (actions, key) = match split_key(&lbl, &rest) {
+    let (actions, key) = match split_key(&lbl, &rest, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
     if actions.is_empty() {
-        return fail(1, &q(&[&lbl, b" takes at least one field flag"]));
+        return fail(1, &q(&[&lbl, b" takes at least one field flag"]), sink);
     }
     done(
         c,
@@ -284,12 +309,13 @@ pub fn set(c: &Call, args: &[Vec<u8>]) -> i32 {
             expect: expect.map(Fingerprint::new),
             date: c.inputs.date.clone(),
         },
+        sink,
     )
 }
 
-pub fn check(c: &Call, args: &[Vec<u8>]) -> i32 {
+pub fn check(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = label(b"check");
-    let (actions, key) = match split_key(&lbl, args) {
+    let (actions, key) = match split_key(&lbl, args, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -301,5 +327,6 @@ pub fn check(c: &Call, args: &[Vec<u8>]) -> i32 {
             actions,
             date: c.inputs.date.clone(),
         },
+        sink,
     )
 }

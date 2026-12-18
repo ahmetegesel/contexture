@@ -3,9 +3,9 @@
 //! which finding is left out, which receipt is short, and the counts the footers need; the views
 //! make today's text from that answer, and this file prints it.
 
-use std::io::Write;
 use std::process::{Command, Stdio};
 
+use crate::stream::Output;
 use crate::views::{Flat, Inputs};
 use ctx_core::contract::{Answer, Notice, Refusal, RefusalKind};
 use ctx_core::job::{Caller, Job, Load, LoadRefs};
@@ -15,37 +15,46 @@ use ctx_storage::sys::path_of;
 
 use super::wire::{self, line, out};
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let Some(first) = args.first() else {
-        return usage();
+        return usage(sink);
     };
     if first == b"refs" {
-        refs_form(inputs, &args[1..])
+        refs_form(inputs, &args[1..], sink)
     } else {
-        main_form(inputs, args)
+        main_form(inputs, args, sink)
     }
 }
 
-fn usage() -> i32 {
-    wire::usage(&[
-        b"Usage: ctx unit load <unit> [<page>]",
-        b"       ctx unit load refs <ref_1> ... <ref_N> [<page>]",
-        b"help: ctx unit help",
-    ])
+fn usage(sink: &mut Output) -> i32 {
+    wire::usage(
+        &[
+            b"Usage: ctx unit load <unit> [<page>]",
+            b"       ctx unit load refs <ref_1> ... <ref_N> [<page>]",
+            b"help: ctx unit help",
+        ],
+        sink,
+    )
 }
 
-fn ref_hint() -> i32 {
-    line(b"to read a reference unit: ctx unit load refs <ref-slug>");
-    usage()
+fn ref_hint(sink: &mut Output) -> i32 {
+    line(
+        b"to read a reference unit: ctx unit load refs <ref-slug>",
+        sink,
+    );
+    usage(sink)
 }
 
 /// A second argument that is neither a page nor a ref slug: one line naming the page form.
-fn page_hint(v: &[u8]) -> i32 {
-    line(&wire::cat(&[
-        b"unit load: '",
-        v,
-        b"' is not a page; the page is a positive whole number: ctx unit load <unit> [<page>]",
-    ]));
+fn page_hint(v: &[u8], sink: &mut Output) -> i32 {
+    line(
+        &wire::cat(&[
+            b"unit load: '",
+            v,
+            b"' is not a page; the page is a positive whole number: ctx unit load <unit> [<page>]",
+        ]),
+        sink,
+    );
     1
 }
 
@@ -57,25 +66,25 @@ fn number(v: &[u8]) -> usize {
     String::from_utf8_lossy(v).parse().unwrap_or(0)
 }
 
-fn refs_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+fn refs_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let mut items = args.to_vec();
     let mut page = 1;
     if let Some(last) = items.last() {
         if numeric(last) {
             let p = number(last);
             if p < 1 {
-                return usage();
+                return usage(sink);
             }
             page = p;
             items.pop();
         }
     }
     if items.is_empty() {
-        return usage();
+        return usage(sink);
     }
     for a in &items {
         if !wire::slug_ok(a) || numeric(a) {
-            return usage();
+            return usage(sink);
         }
     }
     let job = Job::LoadRefs(LoadRefs {
@@ -84,22 +93,22 @@ fn refs_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     });
     let (answer, notice) = match wire::job(inputs, &job) {
         wire::Ran::Answered { answer, notice } => (answer, notice),
-        wire::Ran::Refused(r) => return refused(&r, true),
+        wire::Ran::Refused(r) => return refused(&r, true, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return rc;
         }
     };
     let (wire_bytes, selection) = match answer.as_ref() {
         Answer::RefLoaded { wire, selection } => (wire, selection),
-        _ => return breach(),
+        _ => return breach(sink),
     };
     let inp = Inputs {
         view: b"refload".to_vec(),
         selection: Some(selection.clone()),
         ..Inputs::default()
     };
-    let r = match wire::view(wire_bytes, &inp) {
+    let r = match wire::view(wire_bytes, &inp, sink) {
         Ok(r) => r,
         Err(rc) => return rc,
     };
@@ -111,38 +120,38 @@ fn refs_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         refstr.extend_from_slice(r);
     }
     let plan = paginate(&r.out);
-    let rc = pages_refs(&plan, &refstr, page);
-    let _ = std::io::stderr().write_all(&r.err);
+    let rc = pages_refs(&plan, &refstr, page, sink);
+    sink.err(&r.err);
     if rc == 0 {
-        notice_line(notice);
+        notice_line(notice, sink);
     }
     rc
 }
 
-fn main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+fn main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     if let Some(flag) = args.iter().find(|a| a.starts_with(b"--")) {
-        return wire::unknown(b"unit load", flag);
+        return wire::unknown(b"unit load", flag, sink);
     }
     if args.len() > 2 {
-        return usage();
+        return usage(sink);
     }
     let Some(slug) = args.first().cloned() else {
-        return usage();
+        return usage(sink);
     };
     if !wire::slug_ok(&slug) {
-        return usage();
+        return usage(sink);
     }
     let mut page = 1;
     if let Some(p) = args.get(1) {
         if !numeric(p) {
             if wire::slug_ok(p) {
-                return ref_hint();
+                return ref_hint(sink);
             }
-            return page_hint(p);
+            return page_hint(p, sink);
         }
         page = number(p);
         if page < 1 {
-            return usage();
+            return usage(sink);
         }
     }
     let job = Job::Load(Load {
@@ -151,9 +160,9 @@ fn main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     });
     let (answer, notice) = match wire::job(inputs, &job) {
         wire::Ran::Answered { answer, notice } => (answer, notice),
-        wire::Ran::Refused(r) => return refused(&r, false),
+        wire::Ran::Refused(r) => return refused(&r, false, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return rc;
         }
     };
@@ -161,7 +170,7 @@ fn main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         Answer::Loaded {
             wire, selection, ..
         } => (wire, selection),
-        _ => return breach(),
+        _ => return breach(sink),
     };
     let inp = Inputs {
         view: b"load".to_vec(),
@@ -169,7 +178,7 @@ fn main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         selection: Some(selection.clone()),
         ..Inputs::default()
     };
-    let r = match wire::view(wire_bytes, &inp) {
+    let r = match wire::view(wire_bytes, &inp, sink) {
         Ok(r) => r,
         Err(rc) => return rc,
     };
@@ -178,47 +187,53 @@ fn main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         Err(_) => 0,
     };
     let plan = paginate(&r.out);
-    let rc = pages_main(&plan, &slug, page, &selection.repos, &inputs.root);
-    let _ = std::io::stderr().write_all(&r.err);
+    let rc = pages_main(&plan, &slug, page, &selection.repos, &inputs.root, sink);
+    sink.err(&r.err);
     if rc == 0 && old > 0 {
-        line(&wire::cat(&[
-            b"WARNING: unit ",
-            &slug,
-            b" holds ",
-            old.to_string().as_bytes(),
-            b" refs in an old form; ctx migrate rewrites them",
-        ]));
+        line(
+            &wire::cat(&[
+                b"WARNING: unit ",
+                &slug,
+                b" holds ",
+                old.to_string().as_bytes(),
+                b" refs in an old form; ctx migrate rewrites them",
+            ]),
+            sink,
+        );
     }
     if rc == 0 {
-        notice_line(notice);
+        notice_line(notice, sink);
     }
     rc
 }
 
 /// A refused run: the load's own missing-unit lines for a unit's absence, the one renderer's line
 /// and exit class for everything else.
-fn refused(r: &Refusal, refs_form: bool) -> i32 {
+fn refused(r: &Refusal, refs_form: bool, sink: &mut Output) -> i32 {
     if let RefusalKind::UnitNotFound { unit } = &r.kind {
         if refs_form {
-            line(&wire::cat(&[b"ERROR: no such unit: ", unit]));
+            line(&wire::cat(&[b"ERROR: no such unit: ", unit]), sink);
         } else {
-            line(&wire::cat(&[b"ERROR: missing state: unit ", unit]));
+            line(&wire::cat(&[b"ERROR: missing state: unit ", unit]), sink);
         }
         return 1;
     }
-    let _ = std::io::stderr().write_all(&refusal::line(r, Form::Line));
+    sink.err(&refusal::line(r, Form::Line));
     refusal::exit_class(r)
 }
 
-fn breach() -> i32 {
-    line(b"unit load: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+fn breach(sink: &mut Output) -> i32 {
+    line(
+        b"unit load: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)",
+        sink,
+    );
     2
 }
 
 /// The storage's deprecated root warning after a success, as today's relay printed it.
-fn notice_line(notice: Option<Notice>) {
+fn notice_line(notice: Option<Notice>, sink: &mut Output) {
     if notice == Some(Notice::DeprecatedRoot) {
-        let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+        sink.err(wire::DEPRECATED_WARNING);
     }
 }
 
@@ -343,14 +358,17 @@ fn kept_ref(v: &[u8]) -> bool {
 }
 
 /// One page's range refusal, today's bytes.
-fn range_error(page: usize, npages: usize) -> i32 {
-    line(&wire::cat(&[
-        b"ERROR: page out of range: ",
-        page.to_string().as_bytes(),
-        b" (1-",
-        npages.to_string().as_bytes(),
-        b")",
-    ]));
+fn range_error(page: usize, npages: usize, sink: &mut Output) -> i32 {
+    line(
+        &wire::cat(&[
+            b"ERROR: page out of range: ",
+            page.to_string().as_bytes(),
+            b" (1-",
+            npages.to_string().as_bytes(),
+            b")",
+        ]),
+        sink,
+    );
     1
 }
 
@@ -412,17 +430,24 @@ fn body(out: &mut Vec<u8>, plan: &PagePlan, page: usize) {
 /// The main load's page: the banner between the pre and post points, then the map, the write
 /// scope, the legend, the page, and the end point after the last page. A blocked point prints its
 /// error line and ends the run, as today.
-fn pages_main(plan: &PagePlan, slug: &[u8], page: usize, repos: &[u8], root: &[u8]) -> i32 {
+fn pages_main(
+    plan: &PagePlan,
+    slug: &[u8],
+    page: usize,
+    repos: &[u8],
+    root: &[u8],
+    sink: &mut Output,
+) -> i32 {
     if plan.is_empty() {
-        line(b"ERROR: nothing to load");
+        line(b"ERROR: nothing to load", sink);
         return 1;
     }
     let npages = plan.count();
     if page > npages {
-        return range_error(page, npages);
+        return range_error(page, npages, sink);
     }
     if !hook(root, slug, b"load-pre", page) {
-        line(b"ERROR: load-pre point failed (block hook)");
+        line(b"ERROR: load-pre point failed (block hook)", sink);
         return 1;
     }
     let mut o = Vec::new();
@@ -441,9 +466,9 @@ fn pages_main(plan: &PagePlan, slug: &[u8], page: usize, repos: &[u8], root: &[u
             .as_bytes(),
         );
     }
-    out(&o);
+    out(&o, sink);
     if !hook(root, slug, b"load-post", page) {
-        line(b"ERROR: load-post point failed (block hook)");
+        line(b"ERROR: load-post point failed (block hook)", sink);
         return 1;
     }
     let mut o = Vec::new();
@@ -484,14 +509,14 @@ fn pages_main(plan: &PagePlan, slug: &[u8], page: usize, repos: &[u8], root: &[u
             )
             .as_bytes(),
         );
-        out(&o);
+        out(&o, sink);
         return 0;
     }
     o.extend_from_slice(format!("load complete: pages {}/{}", npages, npages).as_bytes());
     o.push(b'\n');
-    out(&o);
+    out(&o, sink);
     if !hook(root, slug, b"load-end", page) {
-        line(b"ERROR: load-end point failed (block hook)");
+        line(b"ERROR: load-end point failed (block hook)", sink);
         return 1;
     }
     0
@@ -499,14 +524,14 @@ fn pages_main(plan: &PagePlan, slug: &[u8], page: usize, repos: &[u8], root: &[u
 
 /// The refs form's page: its banners, the map, the read-only trailer, the page, and its end. No
 /// point fires for the refs form.
-fn pages_refs(plan: &PagePlan, refstr: &[u8], page: usize) -> i32 {
+fn pages_refs(plan: &PagePlan, refstr: &[u8], page: usize, sink: &mut Output) -> i32 {
     if plan.is_empty() {
-        line(b"ERROR: nothing to load");
+        line(b"ERROR: nothing to load", sink);
         return 1;
     }
     let npages = plan.count();
     if page > npages {
-        return range_error(page, npages);
+        return range_error(page, npages, sink);
     }
     let mut o = Vec::new();
     if page < npages {
@@ -546,7 +571,7 @@ fn pages_refs(plan: &PagePlan, refstr: &[u8], page: usize) -> i32 {
     } else {
         o.extend_from_slice(format!("ref load complete: pages {}/{}\n", npages, npages).as_bytes());
     }
-    out(&o);
+    out(&o, sink);
     0
 }
 
