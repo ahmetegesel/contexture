@@ -10,7 +10,10 @@ const here = (path: string): string => fileURLToPath(new URL(path, import.meta.u
 // tests in 10 files, 2,961 s against d65b9664's 754.94 s on the same 1,492 cases, every failure a
 // timeout at the 180 s child or 240 s test bound; unit-record and unit-verbs had crossed the same
 // way. The POSIX suite keeps its 16, where each test is a few independent processes.
-const MAX_CONCURRENCY = process.platform === 'win32' ? 1 : 16;
+// The case census reads vitest's current test title for each launch call, which is accurate only
+// one case at a time in a file; CTX_TEST_CASE_CENSUS=1 therefore sets every project to one case
+// at a time per file. The normal suite keeps its measured concurrency.
+const MAX_CONCURRENCY = process.env.CTX_TEST_CASE_CENSUS === '1' ? 1 : process.platform === 'win32' ? 1 : 16;
 
 const area = (name: string, include = [`${name}/**/*.test.ts`], test: Record<string, unknown> = {}) => ({
   extends: true,
