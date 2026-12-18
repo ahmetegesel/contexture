@@ -1312,6 +1312,7 @@ fn list_answers_each_status_and_all_exactly() {
 
 // TC23 [the-record-r9, the-engine-r21]
 // TC24 [the-engine-r9]
+// GET-TASK-REFS [the-record-r-l81i1]
 #[test]
 fn show_answers_the_task_whole_and_refuses_a_bad_slug() {
     let job = Show {

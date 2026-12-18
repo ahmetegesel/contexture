@@ -244,6 +244,7 @@ fn answer(j: &RefsTo, data: &Data) -> String {
     }
 }
 
+// REFS-TO-READS [the-record-r14]
 #[test]
 fn the_refs_to_asks_the_listing_then_states_then_each_unit_s_prefix_and_artifacts() {
     let j = job("u-a", false);
@@ -257,6 +258,7 @@ fn the_refs_to_asks_the_listing_then_states_then_each_unit_s_prefix_and_artifact
     );
 }
 
+// TC67 [the-record-r-lst33, the-record-r-knrac]
 #[test]
 fn the_referrers_list_the_units_whose_ref_sessions_name_a_unit() {
     let j = job("u-a", false);
@@ -286,6 +288,7 @@ fn the_referrers_list_the_units_whose_ref_sessions_name_a_unit() {
     ));
 }
 
+// REFS-TO-ALL [the-record-r14]
 #[test]
 fn all_widens_to_a_closed_referrer_and_the_default_leaves_it_out() {
     let j = job("u-a", true);
@@ -320,6 +323,7 @@ fn all_widens_to_a_closed_referrer_and_the_default_leaves_it_out() {
     assert!(!answer(&j, &default).contains("u-b"));
 }
 
+// CV-REFS-TO-FULL [the-record-r14]
 #[test]
 fn the_target_and_word_refusals_are_kinds_with_their_values() {
     let d = Data::new();
@@ -377,6 +381,7 @@ fn a_failed_read_is_the_refs_to_refusal_with_the_calls_line_and_code() {
     ));
 }
 
+// REFS-TO-FILE-TARGET [the-record-r14]
 #[test]
 fn a_file_target_matches_refs_carrying_a_symbol_below_it_and_never_a_sibling_prefix() {
     let j = job("file#docs/a.md", false);
@@ -400,6 +405,7 @@ fn a_file_target_matches_refs_carrying_a_symbol_below_it_and_never_a_sibling_pre
     );
 }
 
+// REFS-TO-FULL-TARGET [the-record-r14]
 #[test]
 fn a_full_address_target_matches_itself_and_every_address_below_it_with_its_exact_rows() {
     let j = job("unit#u-a/task/ta", false);

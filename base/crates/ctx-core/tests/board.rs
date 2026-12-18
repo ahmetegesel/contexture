@@ -107,6 +107,7 @@ fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).to_string()
 }
 
+// TC03 [the-record-r1]
 #[test]
 fn the_board_decides_a_read_with_no_write_and_no_hook() {
     let p = planned(ctx_core::board::decide_board(
@@ -118,6 +119,7 @@ fn the_board_decides_a_read_with_no_write_and_no_hook() {
     assert!(p.upkeep.is_none());
 }
 
+// R6 [the-record-r8]
 #[test]
 fn the_board_answers_the_live_entries_the_open_tasks_the_threads_and_the_rhythm() {
     let a =
@@ -168,6 +170,7 @@ fn the_board_answers_the_live_entries_the_open_tasks_the_threads_and_the_rhythm(
     );
 }
 
+// RA-0 [the-record-r-ftait]
 #[test]
 fn the_audit_answers_clean_over_a_clean_journal() {
     let a =
@@ -397,6 +400,7 @@ fn entry_slugs(wire: &str) -> Vec<String> {
     out
 }
 
+// R-d [the-record-r-ftait]
 #[test]
 fn a_missing_unit_refuses_the_audit_with_session_audit_and_unit_not_found() {
     let d = Data::with(vec![Ask::Group {
@@ -437,6 +441,7 @@ fn a_missing_unit_refuses_the_audit_with_session_audit_and_unit_not_found() {
     );
 }
 
+// FOLD-LOAD-BOARD [the-record-r3, the-record-r-agqjp]
 #[test]
 fn a_folded_record_boards_and_loads_its_live_entries_only() {
     let a = ctx_core::board::answer_board(
@@ -507,6 +512,7 @@ fn a_folded_record_boards_and_loads_its_live_entries_only() {
     );
 }
 
+// FOLD-AUDIT [the-record-r-ftait]
 #[test]
 fn a_folded_record_audits_clean_with_the_carried_thread_in_its_tail() {
     let a = ctx_core::board::answer_audit(
@@ -563,6 +569,7 @@ fn a_folded_record_audits_clean_with_the_carried_thread_in_its_tail() {
     );
 }
 
+// S1-e [the-record-r6]
 #[test]
 fn a_legacy_repeated_slug_warns_in_the_audit_and_keeps_the_record_clean() {
     let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-31-dup\n  ANCHOR: A1\n  WHAT: \"first\"\n  THREAD: none\n\n@entry 1999-12-31-closer\n  ANCHOR: A1\n  WHAT: \"closes the first\"\n  THREAD: none\n  CLOSES: 1999-12-31-dup (done: resolved)\n\n@entry 1999-12-31-dup\n  ANCHOR: A1\n  WHAT: \"second\"\n  THREAD: none\n";

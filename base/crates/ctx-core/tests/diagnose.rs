@@ -95,6 +95,10 @@ fn answer(j: &Diagnose, data: &Data) -> Answer {
     answer_diagnose(j, data, &Plan::read(), &Landing::all()).expect("the diagnose answers")
 }
 
+// X-f-STORE [the-engine-r24]
+// X-q-ACTIVE [the-engine-r24]
+// DIAG-LEFTOVERS [the-engine-r-lf7vr]
+// X-f-HEALTH [the-engine-r24]
 #[test]
 fn the_diagnose_asks_the_handshake_the_health_the_listing_the_probes_and_the_modes() {
     let j = job(false, true);
@@ -152,6 +156,7 @@ fn the_json_form_never_asks_the_mode_registry() {
     }
 }
 
+// X-q-UNREAD [the-engine-r24]
 #[test]
 fn a_failed_listing_reads_as_an_unknown_count_carrying_the_call_s_line() {
     let j = job(true, false);
@@ -400,6 +405,7 @@ fn the_driver_name_falls_from_the_environment_to_the_configuration_to_the_defaul
     }
 }
 
+// X-q-ZERO [the-engine-r24]
 #[test]
 fn zero_active_units_are_counted_when_every_unit_is_closed() {
     let j = job(true, false);
@@ -423,6 +429,8 @@ fn zero_active_units_are_counted_when_every_unit_is_closed() {
     }
 }
 
+// X-f-STORE [the-engine-r24]
+// X-q-ACTIVE [the-engine-r24]
 #[test]
 fn a_healthy_answer_with_active_units_carries_the_health_and_the_count_unchanged() {
     let j = job(true, false);
@@ -441,6 +449,7 @@ fn a_healthy_answer_with_active_units_carries_the_health_and_the_count_unchanged
     }
 }
 
+// X-f-LOCK [the-engine-r24]
 #[test]
 fn only_the_unit_namespaces_health_answer_is_read() {
     let j = job(true, false);
@@ -477,6 +486,7 @@ fn only_the_unit_namespaces_health_answer_is_read() {
     }
 }
 
+// DIAG-NO-LEFTOVERS [the-engine-r-lf7vr]
 #[test]
 fn without_leftovers_the_answer_carries_no_leftovers() {
     let j = job(true, false);
@@ -500,6 +510,7 @@ fn without_leftovers_the_answer_carries_no_leftovers() {
     }
 }
 
+// DIAG-LEFTOVERS-FAILED [the-engine-r-lf7vr]
 #[test]
 fn a_failed_leftovers_probe_is_carried_as_its_answer_and_never_refused() {
     let j = job(true, true);

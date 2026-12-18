@@ -131,6 +131,16 @@ fn answer(job: &Search, data: &Data) -> Answer {
     answer_search(job, data, &Plan::read(), &Landing::all()).expect("the search answers")
 }
 
+// TC20 [the-record-r13]
+// SEARCH-ID-BACKSLASH [the-record-r13]
+// SEARCH-ID-COMMON [the-record-r13]
+// SEARCH-ID-ENTRY-SLUG [the-record-r13]
+// SEARCH-ID-FIELD [the-record-r13]
+// SEARCH-ID-FINDING [the-record-r13]
+// SEARCH-ID-RARE [the-record-r13]
+// SEARCH-ID-SUCCESSOR [the-record-r13]
+// SEARCH-ID-TASK-SLUG [the-record-r13]
+// SEARCH-ID-ZERO [the-record-r13]
 #[test]
 fn the_search_asks_the_listing_then_the_scope_then_one_module_search_in_unit_order() {
     let job = search("needle");
@@ -144,6 +154,7 @@ fn the_search_asks_the_listing_then_the_scope_then_one_module_search_in_unit_ord
     );
 }
 
+// X-m-SCOPE [the-record-r13]
 #[test]
 fn all_widens_to_the_closed_unit_and_its_row_carries_the_closed_label() {
     let mut job = search("needle");
@@ -160,6 +171,7 @@ fn all_widens_to_the_closed_unit_and_its_row_carries_the_closed_label() {
     assert!(wire.contains("\"label\":\"closed\""), "{wire}");
 }
 
+// SEARCH-MODE-UNIT [the-record-r13]
 #[test]
 fn the_named_unit_is_searched_even_when_the_listing_lacks_it() {
     let mut job = search("needle");
@@ -228,6 +240,7 @@ fn a_failed_child_stops_the_fan_out_and_the_answer_carries_its_line_and_code() {
     ));
 }
 
+// X-m-FANOUT [the-record-r13]
 #[test]
 fn the_fan_out_s_unknown_type_asks_no_unit_and_answers_zero_rows() {
     let mut job = search("needle");
@@ -244,6 +257,16 @@ fn the_fan_out_s_unknown_type_asks_no_unit_and_answers_zero_rows() {
     );
 }
 
+// SEARCH-ID-BACKSLASH [the-record-r13]
+// SEARCH-ID-COMMON [the-record-r13]
+// SEARCH-ID-ENTRY-SLUG [the-record-r13]
+// SEARCH-ID-FIELD [the-record-r13]
+// SEARCH-ID-FINDING [the-record-r13]
+// SEARCH-ID-RARE [the-record-r13]
+// SEARCH-ID-SUCCESSOR [the-record-r13]
+// SEARCH-ID-TASK-SLUG [the-record-r13]
+// SEARCH-ID-ZERO [the-record-r13]
+// X-m-LIMIT [the-record-r13]
 #[test]
 fn the_limit_applies_once_over_the_merged_rows_and_total_counts_every_one() {
     let mut job = search("needle");
@@ -265,6 +288,7 @@ fn the_limit_applies_once_over_the_merged_rows_and_total_counts_every_one() {
     assert!(!wire.contains("u-a-second"), "{wire}");
 }
 
+// X-m-TYPE [the-record-r13]
 #[test]
 fn the_exact_wire_rows_cover_entity_types_and_lane_artifacts() {
     let mut job = search("needle");
@@ -300,6 +324,7 @@ fn the_exact_wire_rows_cover_entity_types_and_lane_artifacts() {
     );
 }
 
+// X-m-TYPE [the-record-r13]
 #[test]
 fn the_entity_type_filter_keeps_one_type_and_the_anchor_row_carries_no_address() {
     let mut job = search("needle");
@@ -331,6 +356,7 @@ fn the_entity_type_filter_keeps_one_type_and_the_anchor_row_carries_no_address()
     );
 }
 
+// X-m-ZERO-HITS [the-record-r13]
 #[test]
 fn zero_hits_is_an_answer_with_the_empty_rows_wire_and_no_failure() {
     let job = search("needle");
@@ -348,6 +374,7 @@ fn zero_hits_is_an_answer_with_the_empty_rows_wire_and_no_failure() {
     }
 }
 
+// X-m-FANOUT [the-record-r13]
 #[test]
 fn a_registered_fan_out_type_asks_the_unit_and_the_fan_out_keeps_entities_only() {
     let mut job = search("needle");
@@ -410,6 +437,8 @@ fn a_registered_fan_out_type_asks_the_unit_and_the_fan_out_keeps_entities_only()
     );
 }
 
+// X-m-CASE-TWIN [the-record-r13]
+// X-m-MISSING-UNIT [the-record-r13]
 #[test]
 fn a_named_unit_the_store_lacks_is_asked_and_its_owner_refusal_is_carried() {
     let mut job = search("needle");
@@ -451,6 +480,7 @@ fn a_named_unit_the_store_lacks_is_asked_and_its_owner_refusal_is_carried() {
     }
 }
 
+// X-m-SCOPE [the-record-r13]
 #[test]
 fn the_scope_forms_are_the_active_units_all_units_and_one_named_unit() {
     let job = search("needle");

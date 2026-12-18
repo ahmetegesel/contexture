@@ -172,6 +172,13 @@ fn the_decision_asks_the_listing_then_one_group_per_artifact_in_listing_order() 
     );
 }
 
+// TC39 [the-record-r13]
+// UD-11 [the-record-r13]
+// SEARCH-MODE-ALL [the-record-r13]
+// SEARCH-MODE-JSON [the-record-r13]
+// SEARCH-MODE-ACTIVE [the-record-r13]
+// SEARCH-MODE-UNIT [the-record-r13]
+// X-m-RANKED [the-record-r13]
 #[test]
 fn a_mode_other_than_exact_refuses_before_any_read_as_todays_program_did() {
     let mut job = owner("needle");
@@ -185,6 +192,9 @@ fn a_mode_other_than_exact_refuses_before_any_read_as_todays_program_did() {
     );
 }
 
+// UD-11 [the-record-r13]
+// X-m-CASE-TWIN [the-record-r13]
+// X-m-MISSING-UNIT [the-record-r13]
 #[test]
 fn a_malformed_unit_refuses_before_the_listing_and_a_missing_one_after_it() {
     let mut job = owner("needle");
@@ -213,6 +223,8 @@ fn a_malformed_unit_refuses_before_the_listing_and_a_missing_one_after_it() {
     );
 }
 
+// TC38 [the-record-r13]
+// X-m-EMPTY-QUERY [the-record-r13]
 #[test]
 fn a_blank_query_refuses_after_the_reads() {
     let job = owner("  \t ");
@@ -272,6 +284,19 @@ fn a_failed_listing_or_group_is_the_storage_refusal_with_its_code() {
     }
 }
 
+// TC20 [the-record-r13]
+// TC39 [the-record-r13]
+// TC69 [the-record-r13]
+// SEARCH-ID-BACKSLASH [the-record-r13]
+// SEARCH-ID-COMMON [the-record-r13]
+// SEARCH-ID-ENTRY-SLUG [the-record-r13]
+// SEARCH-ID-FIELD [the-record-r13]
+// SEARCH-ID-FINDING [the-record-r13]
+// SEARCH-ID-RARE [the-record-r13]
+// SEARCH-ID-SUCCESSOR [the-record-r13]
+// SEARCH-ID-TASK-SLUG [the-record-r13]
+// SEARCH-ID-ZERO [the-record-r13]
+// X-m-TYPE [the-record-r13]
 #[test]
 fn the_answer_is_the_data_protocols_bytes_over_the_artifacts_and_the_lane() {
     let job = owner("needle");
@@ -290,6 +315,8 @@ fn the_answer_is_the_data_protocols_bytes_over_the_artifacts_and_the_lane() {
     );
 }
 
+// TC38 [the-record-r13]
+// X-m-TYPE [the-record-r13]
 #[test]
 fn the_entity_filter_and_the_limit_narrow_the_shown_rows_never_the_total() {
     let mut job = owner("needle");
@@ -306,6 +333,8 @@ fn the_entity_filter_and_the_limit_narrow_the_shown_rows_never_the_total() {
     assert_eq!(text.matches("\"score\":0").count(), 2);
 }
 
+// TC38 [the-record-r13]
+// X-m-STATE [the-record-r13]
 #[test]
 fn the_state_is_read_and_never_searched_and_a_comment_line_never_matches() {
     let job = owner("state");
@@ -325,6 +354,7 @@ fn the_search_is_a_read_whose_plan_carries_no_write() {
     assert_eq!(plan.hooks, Vec::new());
 }
 
+// X-m-STATE [the-record-r13]
 #[test]
 fn an_anchor_line_is_a_session_row_and_the_state_is_never_searched() {
     let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-31-lane-1\n  ANCHOR: A1\n  WHAT: \"a lane needle\"\n  THREAD: none\n";

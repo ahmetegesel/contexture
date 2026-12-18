@@ -165,6 +165,9 @@ fn active_data() -> Data {
     d
 }
 
+// TC54 [the-record-r1]
+// UD-5 [the-record-r1]
+// UD-6 [the-record-r1, the-record-r13]
 #[test]
 fn the_active_listing_asks_the_listing_then_each_state_then_each_active_backlog() {
     let job = units(ListForm::Active);
@@ -203,6 +206,14 @@ fn the_active_listing_asks_the_listing_then_each_state_then_each_active_backlog(
     assert_eq!(Mode::Read, Job::Units(job.clone()).mode());
 }
 
+// TC54 [the-record-r1]
+// UD-5 [the-record-r1]
+// DP-UNKNOWN-STATUS [the-record-r1, the-record-r11]
+// DP-NO-BACKLOG [the-record-r1, the-record-r14]
+// DP-NEXT-ACTION [the-record-r1]
+// DP-FIRST-MOVE [the-record-r1]
+// DP-NO-WORK-FORMS [the-record-r1]
+// S1-c [the-record-r1]
 #[test]
 fn the_active_listing_answers_todays_wire_with_the_next_move_and_the_nulls() {
     let job = units(ListForm::Active);
@@ -238,6 +249,10 @@ fn the_active_listing_answers_todays_wire_with_the_next_move_and_the_nulls() {
     assert_eq!(Function::SessionActive.name(), b"session.active");
 }
 
+// TC74 [the-record-r-lst33]
+// TC28 [the-record-r11]
+// TC80 [the-record-r-lst33]
+// UD-1 [the-record-r1]
 #[test]
 fn the_list_answers_each_journal_s_last_event_after_each_state() {
     let mut d = Data::new();
@@ -265,6 +280,10 @@ fn the_list_answers_each_journal_s_last_event_after_each_state() {
     assert!(wire.ends_with("]}"), "{wire}");
 }
 
+// TC67 [the-record-r-lst33, the-record-r-knrac]
+// TC80 [the-record-r-lst33]
+// LIST-REPO-FILTER [the-record-r-lst33]
+// LIST-REPO-ALL-SHOW [the-record-r-lst33]
 #[test]
 fn the_by_repo_form_answers_the_match_in_store_order_and_every_known_repo_sorted() {
     let mut d = Data::new();
@@ -300,6 +319,8 @@ fn the_by_repo_form_answers_the_match_in_store_order_and_every_known_repo_sorted
     );
 }
 
+// TC28 [the-record-r11]
+// UD-6 [the-record-r1, the-record-r13]
 #[test]
 fn the_named_active_form_answers_an_absent_unit_as_the_absent_store_and_takes_no_backlog_for_a_closed_one(
 ) {
@@ -320,6 +341,9 @@ fn the_named_active_form_answers_an_absent_unit_as_the_absent_store_and_takes_no
     );
 }
 
+// LIST-REPO-MALFORMED [the-record-r-lst33]
+// LIST-REPO-UNKNOWN [the-record-r-lst33]
+// LIST-REPO-ALL-MISSING [the-record-r-lst33]
 #[test]
 fn the_repo_and_unit_refusals_are_kinds_with_their_values() {
     let d = Data::new();
@@ -448,6 +472,7 @@ fn a_failed_prefix_and_a_failed_group_are_storage_read_refusals_with_the_calls_l
     );
 }
 
+// UD-1 [the-record-r1]
 #[test]
 fn two_active_units_and_a_task_answer_the_listing_exactly() {
     let mut d = Data::new();
@@ -509,6 +534,7 @@ fn two_active_units_and_a_task_answer_the_listing_exactly() {
     );
 }
 
+// TC54 [the-record-r1]
 #[test]
 fn the_active_listing_derives_the_first_in_progress_task_and_never_asks_a_journal() {
     let backlog = b"@task t-todo\n  STATUS: TODO\n  OBJECTIVE: \"later\"\n\n@task t-run\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"running\"\n\n@task t-run2\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"second running\"\n".to_vec();
@@ -541,6 +567,7 @@ fn the_active_listing_derives_the_first_in_progress_task_and_never_asks_a_journa
     );
 }
 
+// UD-5 [the-record-r1]
 #[test]
 fn the_first_open_todo_is_the_move_when_none_is_in_progress() {
     let backlog = b"@task t-done\n  STATUS: DONE\n  OBJECTIVE: \"done\"\n\n@task t-first\n  STATUS: TODO\n  OBJECTIVE: \"first open\"\n\n@task t-second\n  STATUS: TODO\n  OBJECTIVE: \"second open\"\n".to_vec();
@@ -557,6 +584,7 @@ fn the_first_open_todo_is_the_move_when_none_is_in_progress() {
     assert!(!wire.contains("\"slug\":\"t-done\""), "{wire}");
 }
 
+// DP-UNKNOWN-STATUS [the-record-r1, the-record-r11]
 #[test]
 fn an_unknown_task_status_is_the_first_open_task_printed_as_stored() {
     let backlog = b"@task t-blocked\n  STATUS: BLOCKED\n  OBJECTIVE: \"blocked\"\n\n@task t-todo\n  STATUS: TODO\n  OBJECTIVE: \"todo\"\n".to_vec();
@@ -572,6 +600,7 @@ fn an_unknown_task_status_is_the_first_open_task_printed_as_stored() {
     );
 }
 
+// DP-NO-BACKLOG [the-record-r1, the-record-r14]
 #[test]
 fn an_active_unit_without_a_backlog_reads_the_none_form() {
     let d = active_only_data(state("ACTIVE", "A1", "a unit", ""), None);
@@ -587,6 +616,7 @@ fn an_active_unit_without_a_backlog_reads_the_none_form() {
     }
 }
 
+// DP-NO-WORK-FORMS [the-record-r1]
 #[test]
 fn the_no_work_forms_read_in_the_unit_block_and_a_stamped_unit_stays_backlog_free() {
     let cases: [(&str, Option<Vec<u8>>, &str); 4] = [
@@ -623,6 +653,7 @@ fn the_no_work_forms_read_in_the_unit_block_and_a_stamped_unit_stays_backlog_fre
     }
 }
 
+// DP-NEXT-ACTION [the-record-r1]
 #[test]
 fn a_legacy_next_action_line_is_ignored_by_the_listing() {
     let st = b"status: ACTIVE\ncurrent_anchor: A1\nobjective: \"a unit\"\nrepos: []\nnext_action: \"t-legacy\"\n".to_vec();
@@ -639,6 +670,7 @@ fn a_legacy_next_action_line_is_ignored_by_the_listing() {
     );
 }
 
+// UD-6 [the-record-r1, the-record-r13]
 #[test]
 fn the_named_active_form_narrows_to_that_unit_with_the_same_entry_bytes() {
     let full = text(&answer(&units(ListForm::Active), &active_data()));

@@ -75,6 +75,23 @@ fn lacked(d: Decision) -> Lacked {
 
 // ---------------------------------------------------------------- the selection
 
+// T1 [the-record-r-agqjp]
+// T9 [the-record-r-agqjp]
+// R1 [the-record-r8]
+// R2 [the-record-r8]
+// R3 [the-record-r8]
+// R4 [the-record-r8]
+// R5 [the-record-r-agqjp]
+// R7 [the-record-r8]
+// R8 [the-record-r8]
+// S1 [the-record-r14]
+// S2 [the-record-r14]
+// S3 [the-record-r14]
+// S5 [the-record-r14]
+// S6 [the-record-r14]
+// S7 [the-record-r14]
+// S8 [the-record-r14]
+// S9 [the-record-r14]
 #[test]
 fn the_selection_loads_finished_tasks_by_their_rule_and_leaves_superseded_findings_out() {
     let sel = select(&arts(), &[]);
@@ -121,6 +138,13 @@ fn the_selection_loads_finished_tasks_by_their_rule_and_leaves_superseded_findin
     assert_eq!(sel.repos, b"alpha, beta".to_vec());
 }
 
+// R1 [the-record-r8]
+// R2 [the-record-r8]
+// R3 [the-record-r8]
+// R4 [the-record-r8]
+// R5 [the-record-r-agqjp]
+// R7 [the-record-r8]
+// R8 [the-record-r8]
 #[test]
 fn a_receipts_newest_three_group_by_the_task_slug_and_never_the_entry_slug() {
     let mut a = arts();
@@ -184,6 +208,8 @@ fn main_data() -> Data {
     data
 }
 
+// TC28 [the-record-r11]
+// TC03 [the-record-r1]
 #[test]
 fn the_load_job_asks_the_state_then_the_three_parts_and_answers_the_selection_and_wire() {
     let mut data = Data::new();
@@ -506,6 +532,7 @@ fn a_failed_four_key_ref_group_falls_back_to_the_state_and_three_parts_in_today_
 }
 
 // TC24 [the-engine-r9]
+// R-b [the-record-r14]
 #[test]
 fn a_missing_main_unit_refuses_after_its_state_call_and_a_malformed_one_reads_nothing() {
     let job = load_job();
@@ -733,6 +760,9 @@ fn the_refs_form_reads_every_state_before_every_part_and_refuses_the_first_absen
     assert!(matches!(r.kind, RefusalKind::UnitNotFound { .. }));
 }
 
+// TC65 [the-record-r1]
+// F-REF-UNIT [the-record-r1]
+// F-REFS-FORM [the-record-r14]
 #[test]
 fn the_refs_form_answers_the_ref_selection_and_the_refload_wire() {
     let job = Job::LoadRefs(LoadRefs {
@@ -776,6 +806,11 @@ fn tagged(section: &str, lines: &[String]) -> String {
     lines.iter().map(|l| format!("{section}\t{l}\n")).collect()
 }
 
+// F2 [the-record-r-agqjp]
+// F3 [the-record-r-agqjp]
+// F4 [the-record-r-agqjp]
+// F5 [the-record-r-agqjp]
+// P [the-record-r-agqjp]
 #[test]
 fn the_page_plan_splits_a_section_between_its_blocks_and_names_each_span() {
     let mut lines = vec!["status: ACTIVE".to_string()];
@@ -812,6 +847,10 @@ fn an_empty_tagged_text_plans_no_page() {
     assert_eq!(plan.count(), 0);
 }
 
+// F2 [the-record-r-agqjp]
+// F3 [the-record-r-agqjp]
+// F4 [the-record-r-agqjp]
+// F5 [the-record-r-agqjp]
 #[test]
 fn one_block_past_both_budgets_keeps_its_own_page_whole() {
     let mut lines = vec!["status: ACTIVE".to_string()];
@@ -828,6 +867,19 @@ fn one_block_past_both_budgets_keeps_its_own_page_whole() {
     assert_eq!(plan.pages[2].first, 903);
 }
 
+// F2 [the-record-r-agqjp]
+// F3 [the-record-r-agqjp]
+// F4 [the-record-r-agqjp]
+// F5 [the-record-r-agqjp]
+// F-REF-UNIT [the-record-r1]
+// R6 [the-record-r8]
+// S1 [the-record-r14]
+// S2 [the-record-r14]
+// S3 [the-record-r14]
+// S5 [the-record-r14]
+// S7 [the-record-r14]
+// S8 [the-record-r14]
+// S9 [the-record-r14]
 #[test]
 fn the_ref_arts_read_the_same_rules_and_the_selection_carries_their_picks() {
     let refs = vec![RefArts {
@@ -898,6 +950,7 @@ fn receipt_journal_five() -> String {
     "@entry 1999-12-31-r1\n  WHAT: \"backlog/t1: DONE (e1)\"\n\n@entry 1999-12-31-r2\n  WHAT: \"backlog/t2: DONE (e2)\"\n\n@entry 1999-12-31-r3\n  WHAT: \"backlog/t3: DONE (e3)\"\n\n@entry 1999-12-31-r4\n  WHAT: \"backlog/t4: DONE (e4)\"\n\n@entry 1999-12-31-r5\n  WHAT: \"backlog/t5: DONE (e5)\"\n".to_string()
 }
 
+// R1 [the-record-r8]
 #[test]
 fn five_live_receipts_keep_the_newest_three_whole_and_the_older_two_short() {
     let journal = receipt_journal_five();
@@ -918,6 +971,7 @@ fn five_live_receipts_keep_the_newest_three_whole_and_the_older_two_short() {
     assert_eq!(sel.counts.left_out, 0);
 }
 
+// R5 [the-record-r-agqjp]
 #[test]
 fn the_receipt_footer_count_is_exactly_the_older_receipt_picks() {
     let five = receipt_journal_five();
@@ -946,6 +1000,7 @@ fn the_receipt_footer_count_is_exactly_the_older_receipt_picks() {
     );
 }
 
+// R4 [the-record-r8]
 #[test]
 fn a_closed_receipt_is_not_live_never_picked_and_never_counted() {
     let journal = "@entry 1999-12-31-r1\n  WHAT: \"backlog/t1: DONE (e1)\"\n\n@entry 1999-12-31-r2\n  WHAT: \"backlog/t2: DONE (e2)\"\n  CLOSES: 1999-12-31-r1 (discarded: the later evidence stands)\n\n@entry 1999-12-31-r3\n  WHAT: \"backlog/t3: DONE (e3)\"\n\n@entry 1999-12-31-r4\n  WHAT: \"backlog/t4: DONE (e4)\"\n\n@entry 1999-12-31-r5\n  WHAT: \"backlog/t5: DONE (e5)\"\n";
@@ -966,6 +1021,7 @@ fn a_closed_receipt_is_not_live_never_picked_and_never_counted() {
     assert_eq!(sel.counts.older, 1);
 }
 
+// R2 [the-record-r8]
 #[test]
 fn a_reopened_and_recompleted_task_groups_by_the_what_and_keeps_the_third_whole() {
     let journal = "@entry 1999-12-31-repeat-completed\n  WHAT: \"backlog/repeat: DONE (the first evidence)\"\n\n@entry 1999-12-31-task-alpha-completed\n  WHAT: \"backlog/task-alpha: DONE (alpha)\"\n\n@entry 1999-12-31-repeat-completed-1\n  WHAT: \"backlog/repeat: DONE (the second evidence)\"\n\n@entry 1999-12-31-task-beta-completed\n  WHAT: \"backlog/task-beta: DONE (beta)\"\n\n@entry 1999-12-31-repeat-completed-1-1\n  WHAT: \"backlog/repeat: DONE (the third evidence)\"\n";
@@ -1001,6 +1057,7 @@ fn a_reopened_and_recompleted_task_groups_by_the_what_and_keeps_the_third_whole(
     );
 }
 
+// R6 [the-record-r8]
 #[test]
 fn the_refs_form_and_ref_units_apply_the_newest_three_rule_while_the_board_keeps_every_entry_whole()
 {
@@ -1079,6 +1136,7 @@ fn the_refs_form_and_ref_units_apply_the_newest_three_rule_while_the_board_keeps
     }
 }
 
+// R7 [the-record-r8]
 #[test]
 fn a_legacy_receipt_without_an_anchor_reads_null_and_one_before_an_anchor_keeps_one_newline() {
     let journal = "@entry 1999-12-31-legacy-receipt\n  WHAT: \"backlog/legacy-task: DONE (the legacy evidence)\"\n\n@entry 1999-12-31-before-completed\n  ANCHOR: A1\n  WHAT: \"backlog/before-task: DONE (the before evidence)\"\n\n@anchor A2 1999-12-31\n\n@entry 1999-12-31-mid-one-completed\n  ANCHOR: A2\n  WHAT: \"backlog/mid-one-task: DONE (the mid one evidence)\"\n\n@entry 1999-12-31-newest-completed\n  ANCHOR: A2\n  WHAT: \"backlog/newest-task: DONE (the newest evidence)\"\n";
@@ -1141,6 +1199,7 @@ fn a_legacy_receipt_without_an_anchor_reads_null_and_one_before_an_anchor_keeps_
     assert_eq!(sel.counts.older, 1);
 }
 
+// R8 [the-record-r8]
 #[test]
 fn a_long_evidence_cuts_at_the_first_colon_space_done_after_the_task_slug() {
     let long_a = "backlog/task-one: DONE (review at 3: DONE (a) and more (b: c), the tail stays long 0123456789 0123456789 0123456789)";
@@ -1170,6 +1229,7 @@ fn a_long_evidence_cuts_at_the_first_colon_space_done_after_the_task_slug() {
     assert_eq!(sel.counts.older, 2);
 }
 
+// S2 [the-record-r14]
 #[test]
 fn a_chain_of_two_supersessions_leaves_only_the_last_finding_and_counts_one_footer() {
     let knowledge = "@finding F_ONE\n  SUMMARY ::\n    first\n\n@finding F_TWO\n  SUPERSEDES: F_ONE (superseded)\n  SUMMARY ::\n    second\n\n@finding F_THREE\n  SUPERSEDES: F_TWO (superseded)\n  SUMMARY ::\n    third\n";
@@ -1207,6 +1267,7 @@ fn a_chain_of_two_supersessions_leaves_only_the_last_finding_and_counts_one_foot
     );
 }
 
+// S3 [the-record-r14]
 #[test]
 fn the_load_and_finding_list_active_name_the_same_set() {
     let knowledge = "@finding F_A\n  SUMMARY ::\n    a\n\n@finding F_B\n  SUPERSEDES: F_A (superseded)\n  SUMMARY ::\n    b\n\n@finding F_C\n  SUMMARY ::\n    c\n\n@finding F_D\n  SUPERSEDES: F_C (superseded)\n  SUMMARY ::\n    d\n\n@finding F_E\n  SUPERSEDES: F_D (superseded)\n  SUMMARY ::\n    e\n\n@finding F_LIVE\n  SUMMARY ::\n    live\n";
@@ -1245,6 +1306,7 @@ fn the_load_and_finding_list_active_name_the_same_set() {
     assert_eq!(loaded, listed);
 }
 
+// S5 [the-record-r14]
 #[test]
 fn the_refs_form_and_a_mounted_reference_unit_leave_the_superseded_finding_out_under_one_footer() {
     let knowledge = "@finding REF_OLD\n  SUMMARY ::\n    old\n\n@finding REF_NEW\n  SUPERSEDES: REF_OLD (superseded)\n  SUMMARY ::\n    new\n";
@@ -1307,6 +1369,7 @@ fn the_refs_form_and_a_mounted_reference_unit_leave_the_superseded_finding_out_u
     );
 }
 
+// S7 [the-record-r14]
 #[test]
 fn opaque_knowledge_renders_with_the_finding_and_never_counts_as_left_out() {
     let knowledge = "@finding ACTIVE_FINDING\n  SUMMARY ::\n    an active decision\n\n@note an opaque knowledge item\n  free text the grammar does not know as a finding\n";
@@ -1325,6 +1388,7 @@ fn opaque_knowledge_renders_with_the_finding_and_never_counts_as_left_out() {
     );
 }
 
+// S8 [the-record-r14]
 #[test]
 fn an_opaque_item_beside_a_superseded_finding_leaves_the_old_finding_out_under_one_footer() {
     let knowledge = "@finding OLD_FINDING\n  SUMMARY ::\n    old\n\n@finding NEW_FINDING\n  SUPERSEDES: OLD_FINDING (superseded)\n  SUMMARY ::\n    new\n\n@note an opaque knowledge item\n  free text the grammar does not know as a finding\n";
@@ -1351,6 +1415,7 @@ fn an_opaque_item_beside_a_superseded_finding_leaves_the_old_finding_out_under_o
     );
 }
 
+// S9 [the-record-r14]
 #[test]
 fn the_refs_form_and_ref_units_render_opaque_knowledge_and_count_only_left_out_findings() {
     let superseded = "@finding REF_OLD\n  SUMMARY ::\n    old\n\n@finding REF_NEW\n  SUPERSEDES: REF_OLD (superseded)\n  SUMMARY ::\n    new\n\n@note an opaque knowledge item\n  free text the grammar does not know as a finding\n";
@@ -1447,6 +1512,7 @@ fn the_refs_form_and_ref_units_render_opaque_knowledge_and_count_only_left_out_f
     );
 }
 
+// T9 [the-record-r-agqjp]
 #[test]
 fn a_statusless_task_stays_a_whole_block_and_never_takes_the_one_line_form() {
     let backlog = "@task statusless-task\n  OBJECTIVE: \"the statusless objective\"\n  DESCRIPTION ::\n    the statusless body\n\n@task done-line\n  STATUS: DONE\n  OBJECTIVE: \"the shipped objective\"\n";
@@ -1459,6 +1525,7 @@ fn a_statusless_task_stays_a_whole_block_and_never_takes_the_one_line_form() {
     assert!(json.contains("\"status\":\"TODO\""), "{json}");
 }
 
+// F5 [the-record-r-agqjp]
 #[test]
 fn the_reference_units_sections_fill_the_same_page_plan() {
     let small = "ref ref-fill-a\tstatus: ACTIVE\nref ref-fill-a\tcurrent_anchor: A1\nref ref-fill-b\tstatus: ACTIVE\nref ref-fill-b\tcurrent_anchor: A1\n";
@@ -1526,6 +1593,8 @@ fn the_reference_units_sections_fill_the_same_page_plan() {
     }
 }
 
+// P [the-record-r-agqjp]
+// R-b [the-record-r14]
 #[test]
 fn the_page_plan_numbers_every_page_so_one_past_the_end_is_out_of_range() {
     let mut lines = vec!["status: ACTIVE".to_string()];

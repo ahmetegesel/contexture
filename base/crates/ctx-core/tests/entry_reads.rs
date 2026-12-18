@@ -137,6 +137,7 @@ fn the_three_reads_are_read_mode_jobs_over_the_unit_they_name() {
 // E-10b [the-record-r12]
 // RF2 [the-record-r14]
 // FOLDED-SHOW [the-record-r14, the-record-r4]
+// GET-ENTITY-ENTRY [the-record-r-l81i1]
 #[test]
 fn show_answers_the_entry_with_its_positional_closure() {
     let job = show(b"1999-12-30-alpha");
@@ -182,6 +183,27 @@ fn show_answers_an_open_entry_with_the_null_closure_fields() {
 }
 
 // TC11 [the-record-r20]
+// GET-MISS-ENTRY [the-record-r-l81i1]
+// GET-MISS-FINDING [the-record-r-l81i1]
+// GET-MISS-LANE-REPORT [the-record-r-l81i1]
+// GET-MISS-JOURNAL-ENTRY [the-record-r-l81i1]
+// GET-MISS-REPORT-SECTION [the-record-r-l81i1]
+// GET-MISS-TASK [the-record-r-l81i1]
+// GET-MISS-UNIT [the-record-r-l81i1]
+// GET-MISS-SECTION-REPORT-FINDINGS [the-record-r-l81i1]
+// GET-MISS-JOURNAL-KL9 [the-record-r-l81i1]
+// GET-MISS-JOURNAL-FINDINGS [the-record-r-l81i1]
+// GET-MISS-RECIPE-FINDINGS [the-record-r-l81i1]
+// GET-MISS-REPORT-ABSENT [the-record-r-l81i1]
+// GET-MISS-REPORT-INNER [the-record-r-l81i1]
+// GET-MISS-REPORT-NOPE [the-record-r-l81i1]
+// GET-MISS-NOSUCH-JOURNAL [the-record-r-l81i1]
+// GET-MISS-NOSUCH-JOURNAL-ENTRY [the-record-r-l81i1]
+// GET-MISS-NOSUCH-RECIPE [the-record-r-l81i1]
+// GET-MISS-NOSUCH-RECIPE-GOAL [the-record-r-l81i1]
+// GET-MISS-RLANE-RECIPE [the-record-r-l81i1]
+// GET-MISS-RLANE-RECIPE-GOAL [the-record-r-l81i1]
+// GET-MISS-RLANE-REPORT-VERDICT [the-record-r-l81i1]
 #[test]
 fn show_refuses_todays_missing_unit_slug_and_entry() {
     let empty = EntryShow {
@@ -448,6 +470,7 @@ fn closure_answers_the_last_occurrence_and_every_later_closer() {
 }
 
 // TC57 [the-record-r6]
+// S1-e [the-record-r6]
 #[test]
 fn show_reads_the_last_occurrence_of_a_legacy_repeated_slug() {
     let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-30-dup\n  ANCHOR: A1\n  WHAT: \"first\"\n  THREAD: none\n\n@entry 1999-12-30-dup\n  ANCHOR: A1\n  WHAT: \"second\"\n  THREAD: none\n";

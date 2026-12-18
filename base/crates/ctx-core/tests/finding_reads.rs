@@ -121,6 +121,8 @@ fn the_two_reads_are_read_mode_jobs_over_the_unit_they_name() {
 // ---------------------------------------------------------------- show
 
 // TC14 [the-record-r20]
+// GET-ENTITY-FINDING [the-record-r-l81i1]
+// S6 [the-record-r14]
 #[test]
 fn show_answers_the_finding_with_its_chain_fields() {
     let job = show(b"F_ALPHA");
@@ -165,6 +167,27 @@ fn show_answers_an_active_finding_with_the_null_successor() {
 }
 
 // TC14 [the-record-r20]
+// GET-MISS-ENTRY [the-record-r-l81i1]
+// GET-MISS-FINDING [the-record-r-l81i1]
+// GET-MISS-LANE-REPORT [the-record-r-l81i1]
+// GET-MISS-JOURNAL-ENTRY [the-record-r-l81i1]
+// GET-MISS-REPORT-SECTION [the-record-r-l81i1]
+// GET-MISS-TASK [the-record-r-l81i1]
+// GET-MISS-UNIT [the-record-r-l81i1]
+// GET-MISS-SECTION-REPORT-FINDINGS [the-record-r-l81i1]
+// GET-MISS-JOURNAL-KL9 [the-record-r-l81i1]
+// GET-MISS-JOURNAL-FINDINGS [the-record-r-l81i1]
+// GET-MISS-RECIPE-FINDINGS [the-record-r-l81i1]
+// GET-MISS-REPORT-ABSENT [the-record-r-l81i1]
+// GET-MISS-REPORT-INNER [the-record-r-l81i1]
+// GET-MISS-REPORT-NOPE [the-record-r-l81i1]
+// GET-MISS-NOSUCH-JOURNAL [the-record-r-l81i1]
+// GET-MISS-NOSUCH-JOURNAL-ENTRY [the-record-r-l81i1]
+// GET-MISS-NOSUCH-RECIPE [the-record-r-l81i1]
+// GET-MISS-NOSUCH-RECIPE-GOAL [the-record-r-l81i1]
+// GET-MISS-RLANE-RECIPE [the-record-r-l81i1]
+// GET-MISS-RLANE-RECIPE-GOAL [the-record-r-l81i1]
+// GET-MISS-RLANE-REPORT-VERDICT [the-record-r-l81i1]
 #[test]
 fn show_refuses_todays_missing_unit_name_and_finding() {
     let empty = FindingShow {
