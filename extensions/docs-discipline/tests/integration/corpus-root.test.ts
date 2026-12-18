@@ -1,7 +1,8 @@
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
+import { copyExtensionTree, placeHostBinary } from '@support/extension-copy';
 import { sandbox } from '@support/sandbox';
 import { fresh, seed } from '@support/snapshot';
 import { CORPUS, placeDist, PLUGIN } from '../support/corpus';
@@ -173,7 +174,8 @@ describe('a declared folder holding a dollar sign and glob brackets', () => {
   it('[docs-module-r12, docs-module-r14, docs-module-r17] reaches git as its own bytes: the tracked claimant reads STALE DOC, then FRESH, and --since counts no untracked doc', async () => {
     const sb = await seed(async (s) => {
       const pkg = join(sandbox('docs-literal-root'), 'docs-discipline');
-      cpSync(PLUGIN, pkg, { recursive: true, filter: (src) => src !== join(PLUGIN, 'tests') });
+      copyExtensionTree(PLUGIN, pkg, (src) => src !== join(PLUGIN, 'tests'));
+      placeHostBinary(PLUGIN, pkg);
       writeFileSync(join(pkg, '.contexture/extensions/modules/docs/data'), `root: ${root}\nsuffix: .md\nkey: <repo>/<slug>\n`);
       await must(exec(CTX, ['extension', 'install', pkg], { cwd: s, env: { GIT_CEILING_DIRECTORIES: dirname(s) } }), 'install');
       mkdirSync(join(s, 'src'));
@@ -207,7 +209,8 @@ describe('a declared folder holding a double quote, which git quotes in every pa
   it('[docs-module-r12, docs-module-r16, docs-module-r17] reads the corpus paths git lists as their bytes: --since counts no untracked doc, and an untracked doc beside a tracked claimant never rides', async () => {
     const sb = await seed(async (s) => {
       const pkg = join(sandbox('docs-quote-root'), 'docs-discipline');
-      cpSync(PLUGIN, pkg, { recursive: true, filter: (src) => src !== join(PLUGIN, 'tests') });
+      copyExtensionTree(PLUGIN, pkg, (src) => src !== join(PLUGIN, 'tests'));
+      placeHostBinary(PLUGIN, pkg);
       writeFileSync(join(pkg, '.contexture/extensions/modules/docs/data'), `root: ${root}\nsuffix: .md\nkey: <repo>/<slug>\n`);
       await must(exec(CTX, ['extension', 'install', pkg], { cwd: s, env: { GIT_CEILING_DIRECTORIES: dirname(s) } }), 'install');
       mkdirSync(join(s, 'src'));

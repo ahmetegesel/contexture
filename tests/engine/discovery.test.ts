@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { scriptText, verb, writeModule } from '../support/modules';
 import type { Run } from '../support/exec';
-import { stage } from '../support/stage';
+import { stage, stageCopy } from '../support/stage';
 import { run } from '../support/unit';
 import { engineSandbox, listed, MANIFESTS, verbs, writeManifests } from './fixture';
 
@@ -43,7 +43,7 @@ describe.concurrent('discovery over both module roots', () => {
   });
 
   it('CT-D1 [the-engine-r1, modules-r1, modules-r19]: a module name holding an uppercase letter warns in each root with the lowercase rule and never lists, and the compose leaves its laws out', async () => {
-    const sb = stage('posix', 'discovery-upper');
+    const sb = stageCopy('posix', 'discovery-upper');
     writeModule(sb, 'modules', 'Upper', { manifest: '# summary: an uppercase fixture module\n', verbs: [verb('hi', 'say hi', 'echo hi')], files: { laws: '@append @laws\n  upper-law: an uppercase module law\n' } });
     writeModule(sb, 'extensions', 'ExtUpper', { manifest: '# summary: an uppercase extension module\n', verbs: [verb('hi', 'say hi', 'echo hi')] });
     const r = await run(sb, ['help']);
@@ -59,7 +59,7 @@ describe.concurrent('discovery over both module roots', () => {
   });
 
   it('CT-D1 [the-engine-r1, modules-r1, modules-r19]: a module name starting with an underscore or a dash warns in each root with the module name rule and never lists, and the compose leaves its laws out', async () => {
-    const sb = stage('posix', 'discovery-lead');
+    const sb = stageCopy('posix', 'discovery-lead');
     writeModule(sb, 'modules', '_lead', { manifest: '# summary: a leading underscore fixture module\n', verbs: [verb('hi', 'say hi', 'echo hi')], files: { laws: '@append @laws\n  lead-law: a leading underscore module law\n' } });
     writeModule(sb, 'extensions', '-dash', { manifest: '# summary: a leading dash extension module\n', verbs: [verb('hi', 'say hi', 'echo hi')], files: { laws: '@append @laws\n  dash-law: a leading dash module law\n' } });
     const r = await run(sb, ['help']);

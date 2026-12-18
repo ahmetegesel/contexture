@@ -6,6 +6,7 @@ import { driverPath } from '../support/driver';
 import { exec } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
 import { ROOT_USER, chmodPlant } from '../support/plants';
+import { detachPlaced } from '../support/placed';
 import { plant, recording, wrap } from '../support/record-driver';
 import { sandbox } from '../support/sandbox';
 import { fresh, seed } from '../support/snapshot';
@@ -81,10 +82,11 @@ describe('the resolver', { concurrent: true }, () => {
   });
 
   it('[the-engine-r8, the-engine-r15] caches a require verdict per driver path and capability set, apart from the dispatch verdict, and re-takes it for a touched driver', async () => {
-    const sb = fresh(posix);
+    const sb = fresh(posix, 'copy');
     // the verdict is fresh only while strictly newer than the driver, the resolver, and the
     // configuration, in whole seconds (card.rs's newer); a fresh copy writes all three now, so
     // pin them into the past or a same-second verdict never reads fresh
+    detachPlaced(resolver(sb));
     utimesSync(resolver(sb), PAST, PAST);
     utimesSync(join(sb, '.contexture/config'), PAST, PAST);
     const w = plant(sb, 'store', driverPath(sb, 'posix'));
@@ -102,7 +104,8 @@ describe('the resolver', { concurrent: true }, () => {
   });
 
   it('[the-engine-r8] takes the dispatch verdict again when the workspace configuration changes', async () => {
-    const sb = fresh(posix);
+    const sb = fresh(posix, 'copy');
+    detachPlaced(resolver(sb));
     utimesSync(resolver(sb), PAST, PAST);
     utimesSync(join(sb, '.contexture/config'), PAST, PAST);
     const w = plant(sb, 'conf', driverPath(sb, 'posix'));
@@ -117,7 +120,8 @@ describe('the resolver', { concurrent: true }, () => {
   });
 
   it('[the-engine-r8] a core update expires the dispatch verdict: a fresh verdict of a contract 3 driver serves until the resolver is newer, then the handshake refuses it', async () => {
-    const sb = fresh(posix);
+    const sb = fresh(posix, 'copy');
+    detachPlaced(resolver(sb));
     utimesSync(resolver(sb), PAST, PAST);
     if (existsSync(join(sb, '.contexture/config'))) utimesSync(join(sb, '.contexture/config'), PAST, PAST);
     const w = plant(sb, 'old', driverPath(sb, 'posix'), { contract: '3', store: SEVEN });
@@ -127,6 +131,7 @@ describe('the resolver', { concurrent: true }, () => {
     writeFileSync(file, `verified ${extPath(sb, w)}\n`);
     utimesSync(file, MID, MID);
     answer(await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']), 'store.list');
+    detachPlaced(resolver(sb));
     utimesSync(resolver(sb), FUTURE, FUTURE);
     const r = await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']);
     expect([r.code, r.stdout, r.stderr]).toEqual([2, '', `driver-resolver: ERROR: driver '${w}' declares contract '3', not 4 (ERR_DRIVER_PROTOCOL)\n`]);

@@ -4,7 +4,7 @@ import { expect, describe, it } from 'vitest';
 import { driverPath } from '../support/driver';
 import { exec, type Run } from '../support/exec';
 import { addModule, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
-import { stage } from '../support/stage';
+import { stage, stageCopy } from '../support/stage';
 import { twinPkg } from '../support/twin';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
@@ -185,7 +185,7 @@ describe.concurrent('the extension declaration in the workspace configuration', 
   });
 
   it('[the-engine-r22] a bare install with nothing declared prints one plain line rc 0 and writes nothing, and the compose never installs a declared extension', async () => {
-    const sb = sandbox();
+    const sb = stageCopy('posix', 'pkg-decl');
     writeFileSync(conf(sb), PRESET);
     const before = treeState(sb);
     const r = await ctx(sb, ['extension', 'install']);

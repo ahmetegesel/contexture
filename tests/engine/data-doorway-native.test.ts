@@ -7,7 +7,7 @@ import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { addModule, installPkg, newPkg, uninstall, writeManifest } from '../support/packages';
 import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
-import { stage } from '../support/stage';
+import { stage, stageCopy } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
 // ctx _data, the private doorway a module's own programs reach their drawer through: answered
@@ -37,7 +37,7 @@ const sha = (v: string | Buffer): string => createHash('sha256').update(v).diges
 const posixIt = caseSkip(CASE_SKIP_REASONS.modes).it;
 describe.concurrent('ctx _data: the private doorway', () => {
   it('answers before discovery, outside help and the laws, and refuses a caller ctx did not start', async () => {
-    const sb = stage('posix', 'data-surface');
+    const sb = stageCopy('posix', 'data-surface');
     notes(sb);
     expect((await run(sb, ['compose'])).code).toBe(0);
     expect((await run(sb, ['help', '--all'])).stdout).not.toContain('_data');

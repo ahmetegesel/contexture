@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { exec, type Run } from './exec';
+import { copyExtensionTree, placeHostBinary } from './extension-copy';
 import { ROOT } from './root';
 import { put } from './tree';
 import { CTX } from './ctx';
@@ -86,7 +87,11 @@ export function uninstall(sb: string, target: string, answer: '' | '--keep-data'
 }
 
 export function catalogCopy(sb: string, plugin: string): string {
-  cpSync(join(ROOT, 'extensions', plugin), join(sb, 'extensions', plugin), { recursive: true });
+  const from = join(ROOT, 'extensions', plugin);
+  const to = join(sb, 'extensions', plugin);
+  copyExtensionTree(from, to);
+  // a copied package carries its host binary as a release archive does, the placed file alone
+  placeHostBinary(from, to);
   return plugin;
 }
 

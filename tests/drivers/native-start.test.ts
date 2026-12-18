@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { stage } from '../support/stage';
+import { stage, stageCopy } from '../support/stage';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('sh', 'modes', 'signals');
 
@@ -83,7 +83,7 @@ describe('the native start keeps the caller state', { concurrent: true }, () => 
   });
 
   it("the storage tools start the resolver through run_files with the caller's state: the blocked mask and an ignored SIGPIPE reach it, and a caller that resets them is seen as it is", async () => {
-    const sb = stage('posix', 'start-tool');
+    const sb = stageCopy('posix', 'start-tool');
     const log = loggedResolver(sb);
     expect((await tool(sb, ['count', 'store'], BLOCKED)).code).toBe(0);
     const blocked = readFileSync(log, 'utf8').split('\n').filter(Boolean);

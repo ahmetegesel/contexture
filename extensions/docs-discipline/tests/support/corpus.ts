@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { exec, type Run } from '@support/exec';
 import { ROOT } from '@support/root';
@@ -46,22 +46,16 @@ export const HOST_TRIPLE =
       : 'x86_64-unknown-linux-musl';
 
 // The extension install reads the matching '# binary:' file from the source tree before the
-// overlay; the release build is placed at rust/dist/<triple>/docs once. A folder-source install
-// also refuses a payload file at the installed binary's path, so the module itself never keeps
-// bin/docs in the source tree; the sandbox copies get it from here.
+// overlay; the suite's global setup builds and places rust/dist/<triple>/docs once before workers
+// (tests/support/global-setup.ts). Workers never write the shared dist: a placeDist call verifies
+// the placed file and returns it, refusing when the global setup did not place it. A folder-source
+// install also refuses a payload file at the installed binary's path, so the module itself never
+// keeps bin/docs in the source tree; the sandbox copies get it from here.
 export function placeDist(): string {
-  const built = join(PLUGIN, 'rust', 'target', 'release', `docs${BIN_SUFFIX}`);
-  const dev = join(MODULE, 'bin', `docs${BIN_SUFFIX}`);
-  const source = existsSync(built) ? built : existsSync(dev) ? dev : undefined;
-  if (!source) {
-    throw new Error('the docs binary is not built: run cargo build --release in extensions/docs-discipline/rust (or place it at the module bin/docs) before the project');
-  }
   const dest = join(PLUGIN, 'rust', 'dist', HOST_TRIPLE, `docs${BIN_SUFFIX}`);
-  mkdirSync(dirname(dest), { recursive: true });
-  // the project's files run in parallel: stage then rename, so a reader never opens a half copy
-  const stage = `${dest}.tmp-${process.pid}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
-  copyFileSync(source, stage);
-  renameSync(stage, dest);
+  if (!existsSync(dest)) {
+    throw new Error(`the docs binary is not placed at rust/dist/${HOST_TRIPLE}/docs${BIN_SUFFIX}: the suite global setup builds and places it before workers (tests/support/global-setup.ts)`);
+  }
   return dest;
 }
 

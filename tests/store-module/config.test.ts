@@ -2,8 +2,9 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, wr
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec } from '../support/exec';
+import { detachPlaced } from '../support/placed';
 import { holdMove } from '../support/locks';
-import { stage } from '../support/stage';
+import { stage, stageCopy } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { run } from '../support/unit';
 import { posixOnly } from '../support/posix';
@@ -91,7 +92,7 @@ describe.concurrent('ctx store config', () => {
   });
 
   it('[store-r-0s40c] refuses unsetting a required driver key and, for a driver holding nothing, a setting change updates config mtime so resolver verdict cache invalidates', async () => {
-    const sb = stage('posix', 'store-config-verdict');
+    const sb = stageCopy('posix', 'store-config-verdict');
     writeFakeDriver(sb, 'alt', true);
     writeFakeDriver(sb, 'reqdrv', true, 'endpoint: required string\n  Required endpoint.\n');
 
@@ -127,6 +128,7 @@ describe.concurrent('ctx store config', () => {
 
     const midTime = new Date(baseSec - 10_000);
     utimesSync(join(sb, '.contexture/extensions/storage/drivers/reqdrv/driver'), oldTime, oldTime);
+    detachPlaced(join(sb, '.contexture/storage/scripts/driver-resolver'));
     utimesSync(join(sb, '.contexture/storage/scripts/driver-resolver'), oldTime, oldTime);
     utimesSync(join(sb, '.contexture/config'), oldTime, oldTime);
     for (const f of reqFiles) utimesSync(join(verdictsDir, f), midTime, midTime);

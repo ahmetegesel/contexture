@@ -128,7 +128,7 @@ describe.concurrent('the discovery filters and the docs composition', () => {
     const sb = await seed(async (s) => {
       cpSync(DOCS_MOD, join(s, '.contexture/extensions/modules/docs'), { recursive: true });
       run = await compose(s);
-    }, 'posix', 'laws-docs');
+    }, 'posix', 'laws-docs', 'copy');
     expect(run!.code).toBe(0);
     const g = layer(sb);
     expect(count(g, /^@module docs$/)).toBe(1);

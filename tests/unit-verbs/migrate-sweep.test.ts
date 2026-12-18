@@ -412,7 +412,7 @@ describe.concurrent('ctx unit migrate --sweep: the guards', () => {
   });
 
   it('[the-record-r-swp02] refuses rc 2 naming the unit module data script when a drawer has lost it, before the declaration read and any walk', async () => {
-    const sb = fresh(snap);
+    const sb = fresh(snap, 'copy');
     rmSync(join(sb, '.contexture/modules/unit/scripts/data'));
     const log = resolver(sb);
     const r = await run(sb, ['unit', 'migrate', '--sweep', '--all'], { env: log.env });

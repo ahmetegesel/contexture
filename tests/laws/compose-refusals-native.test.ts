@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { beforeAll, expect, describe, it } from 'vitest';
 import { compose, DOCS_MOD, layer, layerBytes, synth, SYNTH } from '../support/laws';
 import { fresh } from '../support/snapshot';
-import { stage } from '../support/stage';
+import { stageCopy } from '../support/stage';
 
 
 const readable = (path: string): boolean => {
@@ -146,7 +146,7 @@ describe.concurrent('the compose refusals', () => {
   });
 
   it("[modules-r19] refuses rc1 an old overlay's docs-first beside the composed docs module, writing no layer", async () => {
-    const sb = stage('posix', 'laws-docs-overlay');
+    const sb = stageCopy('posix', 'laws-docs-overlay');
     cpSync(DOCS_MOD, join(sb, '.contexture/extensions/modules/docs'), { recursive: true });
     writeFileSync(join(sb, 'AGENTS.workspace.md'), '@append @laws\n  docs-first: the overlay twin\n');
     const r = await compose(sb);

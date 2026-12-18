@@ -2,7 +2,7 @@ import { accessSync, appendFileSync, constants, existsSync, lstatSync, renameSyn
 import { join } from 'node:path';
 import { expect, describe, it } from 'vitest';
 import { compose, count, layer, layerBytes, layerPath } from '../support/laws';
-import { stage } from '../support/stage';
+import { stageCopy } from '../support/stage';
 import { firstByteDifference } from '../support/tree';
 
 
@@ -26,7 +26,7 @@ function plantLegacy(sb: string): string {
 
 describe.concurrent("the loader's step 1 at boot (ctx compose from the workspace root)", () => {
   it('[modules-r19] reads an absent layer as stale for --check writing nothing, then composes it, and verifies it current silently', async () => {
-    const sb = stage('posix', 'laws-boot-absent');
+    const sb = stageCopy('posix', 'laws-boot-absent');
     expect(layerBytes(sb)).toBeUndefined();
     const check = await compose(sb, '--check');
     expect(check.code).toBe(1);
@@ -44,7 +44,7 @@ describe.concurrent("the loader's step 1 at boot (ctx compose from the workspace
   });
 
   it('[modules-r19] reads a stale layer red for --check writing nothing, recomposes it with the late clause, and then verifies it current', async () => {
-    const sb = stage('posix', 'laws-boot-stale');
+    const sb = stageCopy('posix', 'laws-boot-stale');
     expect((await compose(sb)).code).toBe(0);
     const current = layerBytes(sb)!;
     appendFileSync(join(sb, '.contexture/modules/unit/laws'), '\n@append @record\n  boot-stale: a later clause\n');
@@ -58,7 +58,7 @@ describe.concurrent("the loader's step 1 at boot (ctx compose from the workspace
 
 describe.concurrent('the legacy layer cleanup (the composer default mode, until the idea legacy-sunset retires it)', () => {
   it('[modules-r19] removes a legacy layer after writing the root layer, the composed line first, rc 0', async () => {
-    const sb = stage('posix', 'laws-legacy-write');
+    const sb = stageCopy('posix', 'laws-legacy-write');
     const legacy = plantLegacy(sb);
     const r = await compose(sb);
     expect(r.code).toBe(0);
@@ -68,7 +68,7 @@ describe.concurrent('the legacy layer cleanup (the composer default mode, until 
   });
 
   it('[modules-r19] removes a legacy layer when the root layer is already current, printing only the removal and leaving the root bytes', async () => {
-    const sb = stage('posix', 'laws-legacy-equal');
+    const sb = stageCopy('posix', 'laws-legacy-equal');
     expect((await compose(sb)).code).toBe(0);
     const current = layerBytes(sb)!;
     const legacy = plantLegacy(sb);
@@ -83,7 +83,7 @@ describe.concurrent('the legacy layer cleanup (the composer default mode, until 
   });
 
   it('[modules-r19] replaces a root layer that is a symlink into the legacy path before the cleanup, so the root layer survives it', async () => {
-    const sb = stage('posix', 'laws-legacy-rootlink');
+    const sb = stageCopy('posix', 'laws-legacy-rootlink');
     expect((await compose(sb)).code).toBe(0);
     const current = layerBytes(sb)!;
     renameSync(layerPath(sb), join(sb, LEGACY));
@@ -102,7 +102,7 @@ describe.concurrent('the legacy layer cleanup (the composer default mode, until 
   });
 
   it('[modules-r19] leaves a legacy layer in place under --check, printing no removal', async () => {
-    const sb = stage('posix', 'laws-legacy-check');
+    const sb = stageCopy('posix', 'laws-legacy-check');
     expect((await compose(sb)).code).toBe(0);
     const legacy = plantLegacy(sb);
     const r = await compose(sb, '--check');

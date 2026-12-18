@@ -107,7 +107,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
   });
 
   it('lane show answers in process with no data script in the drawer', async () => {
-    const sb = fresh(sb0);
+    const sb = fresh(sb0, 'copy');
     for (const name of ['data', 'data.exe']) rmSync(join(sb, '.contexture/modules/unit/scripts', name), { force: true });
     const r = await lane(sb, 'show', 'in-unit', 'in-lane', 'recipe');
     expect([r.code, r.stderr]).toEqual([0, '']);

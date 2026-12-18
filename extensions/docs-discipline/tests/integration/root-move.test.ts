@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, wri
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { exec, type Run } from '@support/exec';
+import { copyExtensionTree, placeHostBinary } from '@support/extension-copy';
 import { sandbox } from '@support/sandbox';
 import { fresh, seed } from '@support/snapshot';
 import { CORPUS, docs, placeDist, PLUGIN, SAMPLE } from '../support/corpus';
@@ -26,7 +27,8 @@ async function must(r: Promise<Run>, what: string): Promise<Run> {
 // the extension as an earlier release shipped it: the same module, its corpus at root docs
 function oldPackage(): string {
   const pkg = join(sandbox('docs-old-root'), 'docs-discipline');
-  cpSync(PLUGIN, pkg, { recursive: true, filter: (src) => src !== join(PLUGIN, 'tests') });
+  copyExtensionTree(PLUGIN, pkg, (src) => src !== join(PLUGIN, 'tests'));
+  placeHostBinary(PLUGIN, pkg);
   writeFileSync(join(pkg, '.contexture/extensions/modules/docs/data'), 'root: docs\nsuffix: .md\nkey: <repo>/<slug>\n');
   return pkg;
 }

@@ -14,7 +14,7 @@ describe.concurrent('the base-only composition (unit, lane, and rhythm, no docs)
   beforeAll(async () => {
     base = await seed(async (sb) => {
       first = await compose(sb);
-    }, 'posix', 'laws-base');
+    }, 'posix', 'laws-base', 'copy');
   });
 
   it('[modules-r19] composes rc0 and writes a layer byte-equal to the golden', () => {

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { ROOT } from '../support/root';
-import { stage } from '../support/stage';
+import { stage, stageCopy } from '../support/stage';
 // the module tables the binary carries, recorded from v0.86.0; the store module's help rows move
 // with its own version (1.2.0 added the owner line and check --declaration, refreshed here from
 // the binary at that bump), the rhythm list row moved with the builtin authoring origin, the
@@ -50,7 +50,7 @@ describe('the builtin table the binary carries', () => {
     expect(await replay(sb)).toEqual([]);
   });
   it('lists and helps a builtin from the binary with no scripts, lib, or manifest in the drawer', async () => {
-    const sb = stage('posix', 'builtin-noscripts');
+    const sb = stageCopy('posix', 'builtin-noscripts');
     for (const m of BUILTINS) {
       rmSync(join(sb, '.contexture/modules', m, 'scripts'), { recursive: true, force: true });
       rmSync(join(sb, '.contexture/modules', m, 'lib'), { recursive: true, force: true });
