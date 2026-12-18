@@ -317,6 +317,8 @@ fn replace_refuses_a_started_lane_and_a_missing_lane() {
     assert!(matches!(r.kind, RefusalKind::LaneNotFound { .. }));
 }
 
+// TC52 [the-record-r9, the-record-r11]
+// X-o [the-record-r11]
 #[test]
 fn a_closed_unit_refuses_every_lane_write() {
     let job = create(LaneSource::Brief(Box::new(brief())), false);

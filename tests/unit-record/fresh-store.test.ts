@@ -1,19 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { data } from '../support/data';
-import { answer, answerLine, refused, refusedLike } from '../support/wire';
+import { answer, answerLine, refused } from '../support/wire';
 import { at, TUNIT } from './chain';
 
 describe.concurrent('the fresh store through the unit data script', () => {
   it('TC74: before any write session.list answers the store absent and no unit', async () => {
     const sb = await at('empty');
     expect(answerLine(await data(sb, 'session.list'), 'session.list')).toBe('{"store":"absent","units":[]}');
-  });
-
-  it('TC24 [the-engine-r9]: a missing or malformed identifier refuses rc1 ERR_INVALID_ARGUMENT', async () => {
-    const sb = await at('empty');
-    refusedLike(await data(sb, 'session.create'), 'session.create', 1, 'ERR_INVALID_ARGUMENT');
-    refusedLike(await data(sb, 'task.get', [TUNIT, 'bad slug!']), 'task.get', 1, 'ERR_INVALID_ARGUMENT');
-    refusedLike(await data(sb, 'session.load', ['../escape']), 'session.load', 1, 'ERR_INVALID_ARGUMENT');
   });
 
   it('TC25 [the-engine-r17, the-engine-r18]: an unknown function refuses rc2 ERR_CAPABILITY_UNSUPPORTED, unit.export and unit.import among them', async () => {

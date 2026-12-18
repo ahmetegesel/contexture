@@ -1,23 +1,12 @@
-import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { pictureBefore, unitsPicture } from '../support/picture';
 import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
-import { createLane, lane, must, run, seedUnit, unit } from '../support/unit';
+import { must, seedUnit, unit } from '../support/unit';
 
 const anchor = async (sb: string, u: string): Promise<string | undefined> => (await unit(sb, 'load', u)).stdout.split('\n').find((l) => l.startsWith('current_anchor: '));
-
-// the branch line today's bootstrap stores, read by the test's own git as the verb's git answers
-// it: the first status line, its ## dropped, the leading blanks trimmed, none when git refuses
-function branchLine(sb: string): string {
-  const r = spawnSync('git', ['-C', sb, 'status', '-sb'], { encoding: 'utf8' });
-  if (r.status !== 0) return 'none';
-  const first = (r.stdout.split('\n')[0] ?? '').replace(/^##/, '').replace(/^[ \t]+/, '');
-  return first === '' ? 'none' : first;
-}
 
 describe.concurrent('the unit lifecycle verbs: bootstrap, stamp, close, reopen, refs', () => {
   it('R-a [the-record-r11]: bootstrap refuses no argument, an existing slug, and a malformed slug rc 1', async () => {
@@ -26,23 +15,6 @@ describe.concurrent('the unit lifecycle verbs: bootstrap, stamp, close, reopen, 
     expect((await unit(sb, 'bootstrap', 'u1', 'refusal unit')).code).toBe(0);
     expect((await unit(sb, 'bootstrap', 'u1', 'again')).code).toBe(1);
     expect((await unit(sb, 'bootstrap', 'bad slug', 'x')).code).toBe(1);
-  });
-
-  it('R-b [the-record-r11]: bootstrap stores the branch line of git status in the A1 attention, and none when git answers no repository', async () => {
-    const sb = stage('posix', 'life-git');
-    const objective = 'the branch line unit';
-    expect((await unit(sb, 'bootstrap', 'git-unit', objective)).code).toBe(0);
-    const line = branchLine(sb);
-    expect(line).not.toBe('none');
-    expect(readFileSync(artifactPath(sb, 'git-unit', 'journal'), 'utf8')).toContain(
-      `@anchor A1 ("continues A0", attention: fresh unit; objective: ${objective}; git: ${line})`,
-    );
-    const away = stage('posix', 'life-no-git');
-    const r = await run(away, ['unit', 'bootstrap', 'no-git', 'a unit with no repository'], { env: { GIT_CEILING_DIRECTORIES: dirname(away) } });
-    expect(r.code).toBe(0);
-    expect(readFileSync(artifactPath(away, 'no-git', 'journal'), 'utf8')).toContain(
-      '@anchor A1 ("continues A0", attention: fresh unit; objective: a unit with no repository; git: none)',
-    );
   });
 
   it('R-h: refs refuses the unit itself and a missing unit rc 1', async () => {
@@ -112,18 +84,6 @@ describe.concurrent('the unit lifecycle verbs: bootstrap, stamp, close, reopen, 
     expect((await unit(sb, 'search', 'a legacy receipt kept', '--unit=e3-unit', '--json')).stdout).toContain('"snippet":"@anchor A3 (\\"continues A2\\", attention: a legacy receipt kept)"');
   });
 
-  it('X-o [the-record-r11]: a CLOSED unit refuses typed writes through the verbs and nothing lands', async () => {
-    const sb = stage('posix', 'life-closed');
-    await seedUnit(sb, 'x-closed', 'closed unit');
-    await must(createLane(sb, 'x-closed', 'x-cl'));
-    await must(unit(sb, 'close', 'x-closed'));
-    expect((await unit(sb, 'task', 'add', 'x-closed', 'x-late', '--objective=Added while closed')).code).toBe(1);
-    expect((await unit(sb, 'task', 'show', 'x-closed', 'x-late')).code).toBe(1);
-    expect((await unit(sb, 'finding', 'add', 'x-closed', 'X_LATE', '--summary=Added while closed')).code).toBe(1);
-    expect((await lane(sb, 'record', 'x-closed', 'x-cl', '--what=Lane event while closed', '--slug=2026-09-27-x-late')).code).toBe(1);
-    const shown = await lane(sb, 'show', 'x-closed', 'x-cl', 'journal');
-    expect(shown.stdout + shown.stderr).not.toContain('while closed');
-  });
 });
 
 const USAGE = 'Usage: ctx unit objective <unit> "<objective>"\nhelp: ctx unit help\n';
@@ -136,14 +96,12 @@ const OBJECTIVE_LINES = [
 
 describe.concurrent('the objective verb', () => {
   let sb0: string;
-  const UNITS = [{ unit: 'ob-unit' }, { unit: 'ob-closed' }];
+  const UNITS = [{ unit: 'ob-unit' }];
   const picture = (sb: string): Promise<string> => unitsPicture(sb, UNITS);
   const freshBefore = pictureBefore(UNITS);
   beforeAll(async () => {
     sb0 = await seed(async (sb) => {
       await seedUnit(sb, 'ob-unit', 'the first wording');
-      await seedUnit(sb, 'ob-closed', 'the closed wording');
-      await must(unit(sb, 'close', 'ob-closed'));
     }, 'posix', 'objective');
   });
 
@@ -168,8 +126,6 @@ describe.concurrent('the objective verb', () => {
     ['the bare help word alone', ['help'], USAGE],
     ['three arguments', ['ob-unit', 'a wording', 'extra'], USAGE],
     ['a missing unit', ['nosuch', 'a wording'], 'ERROR: missing state: unit nosuch\n'],
-    ['an unchanged objective', ['ob-unit', 'the first wording'], 'session.objective: error: the objective is unchanged (ERR_INVALID_ARGUMENT)\n'],
-    ['a CLOSED unit', ['ob-closed', 'a wording'], "session.objective: error: unit 'ob-closed' is CLOSED; a closed unit takes no writes (ERR_UNIT_CLOSED)\n"],
   ] as const)('OB-b [the-record-r-objv1]: objective refuses %s rc 1 by its exact line, nothing written', async ([, args, line]) => {
     const sb = fresh(sb0);
     const before = await freshBefore(sb0);

@@ -90,6 +90,7 @@ fn a_refusal(r: &Refusal, code: &[u8], kind: RefusalKind) {
     assert_eq!(r.kind, kind);
 }
 
+// R-b [the-record-r11]
 #[test]
 fn the_decision_asks_the_branch_line_then_the_units_keys() {
     let job = bootstrap(Some(b"the first unit"), handed(&[b"contexture"]));
@@ -100,8 +101,13 @@ fn the_decision_asks_the_branch_line_then_the_units_keys() {
             prefix: Key::unit_prefix(&unit())
         }
     );
+    let plan = planned(job.decide(&with_keys(&[])));
+    let journal = put(&plan, Part::journal());
+    assert!(String::from_utf8_lossy(&journal).contains("git: feature/x"));
 }
 
+// TC01 [the-record-r1]
+// R-b [the-record-r11]
 #[test]
 fn the_plan_writes_the_four_fresh_artifacts_in_todays_order() {
     let job = bootstrap(Some(b"the first unit"), handed(&[b"contexture", b"hermes"]));
@@ -134,6 +140,7 @@ fn the_plan_writes_the_four_fresh_artifacts_in_todays_order() {
     assert!(plan.hooks.is_empty() && plan.upkeep.is_none());
 }
 
+// TC01 [the-record-r1]
 #[test]
 fn the_answer_reads_the_landed_state_and_reads_the_same_twice() {
     let job = bootstrap(Some(b"the first unit"), handed(&[b"contexture"]));
@@ -148,6 +155,7 @@ fn the_answer_reads_the_landed_state_and_reads_the_same_twice() {
     );
 }
 
+// R-b [the-record-r11]
 #[test]
 fn the_answer_reads_a_none_branch_as_todays_attention_line() {
     let job = bootstrap(Some(b"the first unit"), Repos::Handed(Vec::new()));
@@ -165,6 +173,7 @@ fn the_answer_reads_a_none_branch_as_todays_attention_line() {
     assert!(String::from_utf8_lossy(&journal).contains("git: none"));
 }
 
+// TC02 [the-record-r11]
 #[test]
 fn a_leftover_of_any_kind_refuses_exists_as_today() {
     let job = bootstrap(Some(b"the first unit"), Repos::Handed(Vec::new()));
@@ -226,6 +235,7 @@ fn a_branch_carrying_a_carriage_return_refuses_the_attention() {
     );
 }
 
+// UD-12 [the-record-r11]
 #[test]
 fn a_data_door_hands_todays_attention_and_asks_no_branch() {
     let job = bootstrap_with(
@@ -268,6 +278,7 @@ fn a_data_door_hands_todays_attention_and_asks_no_branch() {
     );
 }
 
+// UD-12 [the-record-r11]
 #[test]
 fn a_payload_repos_list_is_read_after_the_attention_check() {
     let job = |repos: Repos| bootstrap(Some(b"the first unit"), repos);
@@ -308,6 +319,8 @@ fn a_payload_repos_list_is_read_after_the_attention_check() {
         .any(|w| w == b"repos: []"));
 }
 
+// UD-12 [the-record-r11]
+// TC24 [the-engine-r9]
 #[test]
 fn a_malformed_unit_and_a_missing_unit_refuse_before_anything() {
     let malformed = Job::Bootstrap(Bootstrap {
@@ -356,6 +369,7 @@ fn a_not_whole_landing_answers_nothing() {
     assert!(job.answer(&Data::new(), &plan, &landing).is_none());
 }
 
+// storage-faults [the-record-r9, the-engine-r21]
 #[test]
 fn a_failed_listing_is_a_refusal_carrying_its_exit_code_and_line() {
     let job = bootstrap(Some(b"the first unit"), handed(&[b"contexture"]));

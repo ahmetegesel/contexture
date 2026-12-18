@@ -69,6 +69,8 @@ fn stamp_job() -> Stamp {
     }
 }
 
+// TC04 [the-record-r3, the-record-r21]
+// TC73 [the-record-r3]
 #[test]
 fn stamp_moves_the_anchor_and_appends_its_dated_line() {
     let data = stamp_data("ACTIVE", "a unit", "A2", JOURNAL);
@@ -130,6 +132,7 @@ fn stamp_bumps_a_bare_anchor_to_a_one_as_today() {
     }
 }
 
+// TC04 [the-record-r3, the-record-r21]
 #[test]
 fn stamp_answers_todays_wire_and_reads_one_answer_twice() {
     let data = stamp_data("ACTIVE", "a unit", "A2", JOURNAL);
@@ -176,6 +179,8 @@ fn stamp_answers_todays_wire_and_reads_one_answer_twice() {
         .is_none());
 }
 
+// TC73 [the-record-r3]
+// TC52 [the-record-r9, the-record-r11]
 #[test]
 fn stamp_refuses_todays_lines() {
     let job = |date: &[u8], u: &[u8]| Stamp {
@@ -320,6 +325,7 @@ fn objective_job(objective: &[u8]) -> Job {
     })
 }
 
+// TC87 [the-record-r1, the-record-r-objv1]
 #[test]
 fn objective_rewrites_the_state_and_appends_its_receipt() {
     let data = stamp_data("ACTIVE", "the old wording", "A2", JOURNAL);
@@ -363,9 +369,61 @@ fn objective_rewrites_the_state_and_appends_its_receipt() {
     );
 }
 
+// TC88 [the-record-r-objv1]
 #[test]
 fn a_rewording_closes_the_live_objective_receipts_oldest_first() {
-    let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-02-objective\n  ANCHOR: A1\n  WHAT: \"objective reworded from \"\" to \"one\"\"\n  THREAD: none\n";
+    let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-02-objective\n  ANCHOR: A1\n  WHAT: \"objective reworded from \"\" to \"first\"\"\n  THREAD: none\n\n@entry 1999-12-05-objective\n  ANCHOR: A1\n  WHAT: \"objective reworded from \"first\" to \"one\"\"\n  THREAD: none\n";
+    let data = stamp_data("ACTIVE", "one", "A1", journal);
+    let plan = planned(objective_job(b"two").decide(&data));
+    let bytes = plan
+        .put(&Key::unit_part(&unit(), &Part::journal()))
+        .expect("the journal")
+        .to_vec();
+    let text = String::from_utf8_lossy(&bytes);
+    assert_eq!(
+        text.matches("  CLOSES:").count(),
+        1,
+        "one CLOSES line for every live receipt: {text}"
+    );
+    assert!(
+        text.contains(
+            "  CLOSES: 1999-12-02-objective 1999-12-05-objective (superseded: reworded again)\n"
+        ),
+        "oldest first: {text}"
+    );
+    let art = Art::value(true, &bytes, Some(BlockKind::Journal));
+    let last = art.items[art.items.len() - 1].clone();
+    assert_eq!(last.slug(), b"1999-12-31-objective");
+    assert_eq!(last.closers.len(), 1);
+    assert_eq!(
+        last.closers[0].targets,
+        vec![
+            b"1999-12-02-objective".to_vec(),
+            b"1999-12-05-objective".to_vec()
+        ]
+    );
+    assert_eq!(last.closers[0].verdict.as_deref(), Some(&b"superseded"[..]));
+    assert_eq!(
+        last.closers[0].reason.as_deref(),
+        Some(&b"reworded again"[..])
+    );
+    for slug in [
+        b"1999-12-02-objective".as_slice(),
+        b"1999-12-05-objective".as_slice(),
+    ] {
+        let rewritten = art
+            .items
+            .iter()
+            .find(|i| i.slug() == slug)
+            .expect("the old receipt");
+        assert_eq!(rewritten.closed_by, art.items.len());
+    }
+}
+
+// TC87 [the-record-r1, the-record-r-objv1]
+#[test]
+fn a_held_same_day_objective_receipt_takes_the_suffix_one() {
+    let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-31-objective\n  ANCHOR: A1\n  WHAT: \"objective reworded from \"\" to \"one\"\"\n  THREAD: none\n";
     let data = stamp_data("ACTIVE", "one", "A1", journal);
     let plan = planned(objective_job(b"two").decide(&data));
     let art = Art::value(
@@ -375,25 +433,22 @@ fn a_rewording_closes_the_live_objective_receipts_oldest_first() {
         Some(BlockKind::Journal),
     );
     let last = art.items[art.items.len() - 1].clone();
-    assert_eq!(last.slug(), b"1999-12-31-objective");
+    assert_eq!(last.slug(), b"1999-12-31-objective-1");
+    assert_eq!(last.anchor.as_deref(), Some(&b"A1"[..]));
+    assert_eq!(
+        last.what.as_deref(),
+        Some(&b"objective reworded from \"one\" to \"two\""[..])
+    );
     assert_eq!(last.closers.len(), 1);
     assert_eq!(
         last.closers[0].targets,
-        vec![b"1999-12-02-objective".to_vec()]
+        vec![b"1999-12-31-objective".to_vec()]
     );
-    assert_eq!(last.closers[0].verdict.as_deref(), Some(&b"superseded"[..]));
-    assert_eq!(
-        last.closers[0].reason.as_deref(),
-        Some(&b"reworded again"[..])
-    );
-    let rewritten = art
-        .items
-        .iter()
-        .find(|i| i.slug() == b"1999-12-02-objective")
-        .expect("the old receipt");
-    assert_eq!(rewritten.closed_by, art.items.len());
 }
 
+// TC52 [the-record-r9, the-record-r11]
+// TC87 [the-record-r1, the-record-r-objv1]
+// OB-b [the-record-r-objv1]
 #[test]
 fn objective_refuses_todays_lines() {
     let closed = stamp_data("CLOSED", "one", "A1", JOURNAL);
@@ -472,6 +527,7 @@ fn refs_job(units: &[&[u8]]) -> Job {
     })
 }
 
+// UD-10 [the-record-r1]
 #[test]
 fn refs_lists_the_namespace_and_sets_the_state() {
     let data = refs_data(&[
@@ -557,6 +613,8 @@ fn refs_asks_the_prefix_and_each_state_in_the_listings_order() {
     assert_eq!(keys, vec![Key::new(b"v/state".to_vec())]);
 }
 
+// TC52 [the-record-r9, the-record-r11]
+// UD-10 [the-record-r1]
 #[test]
 fn refs_refuses_a_malformed_or_missing_unit_and_a_closed_target() {
     let data = refs_data(&[
@@ -751,6 +809,7 @@ fn not_landed(function: Function) -> Landing {
     }
 }
 
+// TC04 [the-record-r3, the-record-r21]
 #[test]
 fn close_marks_the_unit_closed_with_its_open_tasks_and_audit() {
     let data = close_data("ACTIVE", BACKLOG, JOURNAL);
@@ -799,6 +858,7 @@ fn close_carries_the_audits_findings_as_the_protocol_object() {
     assert!(wire.contains("\"slug\":\"2026-09-19-x\""), "{wire}");
 }
 
+// TC66 [the-record-r21]
 #[test]
 fn close_refuses_the_moves_it_cannot_make() {
     let r = refused(
@@ -904,6 +964,7 @@ fn reopen_marks_a_closed_unit_active() {
         .is_none());
 }
 
+// TC66 [the-record-r21]
 #[test]
 fn reopen_refuses_an_active_or_missing_unit() {
     let r = refused(reopen_job().decide(&state_only("ACTIVE")));

@@ -219,6 +219,8 @@ fn add_asks_the_unit_then_each_address_before_planning() {
 // TC56 [the-record-r11]
 // E-2 [the-engine-r16]
 // X-k [the-record-r12]
+// TC52 [the-record-r9, the-record-r11]
+// X-o [the-record-r11]
 #[test]
 fn add_refuses_todays_cases() {
     let base = Add {
@@ -1231,6 +1233,7 @@ fn list_answers_each_status_and_all_exactly() {
 }
 
 // TC23 [the-record-r9, the-engine-r21]
+// TC24 [the-engine-r9]
 #[test]
 fn show_answers_the_task_whole_and_refuses_a_bad_slug() {
     let job = Show {
