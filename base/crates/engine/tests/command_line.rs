@@ -133,7 +133,7 @@ fn refs_list_splits_with_blanks_round_its_brackets() {
     );
 }
 
-fn help_flags_print_the_table(verb: &str) {
+fn help_flags_print_the_table(verb: &str, usage: &str, details: &[&str]) {
     let case = support::case(&format!("h-{verb}"));
     let flag = case.cli(&["unit", verb, "--help"]);
     let short = case.cli(&["unit", verb, "-h"]);
@@ -147,12 +147,21 @@ fn help_flags_print_the_table(verb: &str) {
         );
         assert_eq!(String::from_utf8_lossy(&got.1), "", "{verb} {form} stderr");
         assert!(!got.0.is_empty(), "{verb} {form} printed no table");
+        let text = String::from_utf8_lossy(&got.0);
         let head = format!("ctx unit {verb}:");
+        assert!(text.starts_with(&head), "{verb} {form} table head: {text}");
+        let block = format!("\nusage:\n  {usage}\n\nhelp:\n");
         assert!(
-            String::from_utf8_lossy(&got.0).starts_with(&head),
-            "{verb} {form} table head: {}",
-            String::from_utf8_lossy(&got.0)
+            text.contains(&block),
+            "{verb} {form} table usage block missing: {text}"
         );
+        for detail in details {
+            let line = format!("  {detail}\n");
+            assert!(
+                text.contains(&line),
+                "{verb} {form} table line missing {detail:?}: {text}"
+            );
+        }
     }
     assert_eq!(flag.0, short.0, "{verb} --help and -h bytes differ");
     assert_eq!(flag.0, table.0, "{verb} --help and help bytes differ");
@@ -162,20 +171,52 @@ fn help_flags_print_the_table(verb: &str) {
 #[test]
 fn record_and_reopen_help_flags_print_the_help_tables() {
     let _serial = support::serial();
-    help_flags_print_the_table("record");
-    help_flags_print_the_table("reopen");
+    help_flags_print_the_table(
+        "record",
+        r#"ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes=...]... [--supersedes=...]... [--knowledge] [--slug=...]"#,
+        &[
+            "options:",
+            "a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME> (any unit): without one it refuses rc 1 (ERR_INVALID_ARGUMENT), nothing written",
+            "every flag value is one line: an embedded newline or carriage return refuses before any write",
+        ],
+    );
+    help_flags_print_the_table(
+        "reopen",
+        "ctx unit reopen <slug>",
+        &[
+            "the unit module reopens the unit (session.reopen); the unit lifecycle resumes; use when closed work needs another pass (a fix to verify, a finding to test)",
+            "exit codes: 0 unit marked ACTIVE; 1 unit not found, not CLOSED, or bad slug",
+            "example: ctx unit reopen my-unit",
+        ],
+    );
 }
 
 // H2 [the-engine-r7]
 #[test]
 fn refresh_help_flags_print_the_help_table() {
     let _serial = support::serial();
-    help_flags_print_the_table("refresh");
+    help_flags_print_the_table(
+        "refresh",
+        "ctx unit refresh <slug>",
+        &[
+            "runs the live board, then the audit (its rc is the verb's rc), then the refresh hooks; a failing block hook fails the verb when the audit was clean",
+            "exit codes: 0 board and audit clean; 1 audit failure or failing block hook",
+            "example: ctx unit refresh my-unit",
+        ],
+    );
 }
 
 // H3 [the-record-r-xfer1, the-engine-r7]
 #[test]
 fn transfer_help_flags_print_the_help_table() {
     let _serial = support::serial();
-    help_flags_print_the_table("transfer");
+    help_flags_print_the_table(
+        "transfer",
+        "ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]",
+        &[
+            "a split is ctx unit bootstrap <new unit> \"<objective>\" then ctx unit transfer <unit> <new unit> with the selection",
+            "exit codes: 0 transferred, or the dry run printed; 1 a refusal; 2 a storage failure, a target anchor that is not A<N>, or a unit lock held past its 60 s wait",
+            "example: ctx unit transfer my-unit my-split --group=topic --task=topic-task --dry-run",
+        ],
+    );
 }
