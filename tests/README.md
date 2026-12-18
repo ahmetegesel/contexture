@@ -201,6 +201,23 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
 - A family change lands its ledger rows, its staying tests and plants, and every touched guide
   in the same change; a project's distinct cases sum to the run's count, with any non-family
   remainder named per project in `tests/ledger/README.md` and `tests/ledger/baseline.tsv`.
+- The whole-suite closed list: `tests/ledger/closed-list.tsv` names every case of the whole suite
+  that starts the built program, across the 17 vitest projects and the four `cargo-*` project
+  values, with the exact header `project`, `file`, `full_title`, `kind`, `reason` and the
+  escaping and sort order `tests/ledger/README.md` records. A family row that is kept and starts
+  the program appears in both files; a retired row leaves here in its retirement commit, and the
+  eight family files and `tests/ledger/baseline.tsv` stay untouched. `kind` is one of the six
+  kinds of `tests/support/check-ledger.ts` (a new kind is a question for the master), `reason` is
+  a non-empty one-line sentence saying why the case needs a real run (for a process case why it
+  earns its keep), and hook starts are `hook:<name>` rows keyed by file. Add a row as a visible
+  tracked edit in the same commit as the test change, reconcile the case-attributed census
+  (`cd tests && bun support/case-census.ts` under `CTX_TEST_CASE_CENSUS=1`) with the static
+  scanner, and run the check `bun tests/support/closed-list.ts` from the repository root: it
+  prints `closed list: ok (<N> starting cases, <H> hook starts, <C> cargo starts, <P> projects, <R> rows)`
+  and exits 0, with findings one per line on stderr exit 1; `--report=<json>` checks expanded
+  titles against a vitest JSON report. The live check is `tests/governance/closed-list.test.ts`
+  in the governance project, and `tests/ledger/README.md` records the schema, instrument, and
+  blind spots.
 
 ## Roots
 

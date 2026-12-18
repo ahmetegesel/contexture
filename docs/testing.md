@@ -123,6 +123,52 @@ row; `tests/ledger/README.md` holds the one-owner convention, sums, remainders, 
 limits, unix loop stand-in condition and row precondition, positive round-trip wiring gaps, and
 pending family-stage findings.
 
+### The whole-suite closed list
+
+Every case of the suite that starts the built program is named in one tracked whole-suite list,
+`tests/ledger/closed-list.tsv`, with its kind and its reason, and a case that starts the program
+and is not named fails the governance project. The list covers the 17 vitest projects and the
+four `cargo-*` project values (`cargo-base`, `cargo-ast-doc-graph`, `cargo-docs-discipline`,
+`cargo-toolchain-filters`); its header is exact: `project`, `file`, `full_title`, `kind`,
+`reason`, with backslash, tab, newline, and carriage return escaped as `\\`, `\t`, `\n`, and
+`\r`, and rows sorted by `project`, `file`, `full_title`, ties broken by `kind`. The six kinds
+are the retire-rule kinds imported from `tests/support/check-ledger.ts` (`logic`, `door`,
+`command-line-own`, `process`, `setup`, `shared`); a new kind is refused and is a question for
+the master. `reason` is a non-empty one-line sentence saying why the case needs a real run, and
+for a process case (a wait, kill, signal, lock, or install) why it earns its keep; placeholders
+are refused. Hook starts are rows keyed by file plus `hook:<name>`, and cargo starts are rows
+under the `cargo-*` project values whose `full_title` is the `#[test]` function name. A built
+program is any built or placed product executable staged from `base/` or an extension (the ctx
+binary, the placed storage and data scripts, the extension CLI binaries, and a shipped payload
+shell script started through the product); host tools such as git, awk, date, ps, sleep, cargo,
+and bun start none. The eight family ledgers, `tests/support/check-ledger.ts`, and
+`tests/ledger/baseline.tsv` stay untouched: a kept family row that starts the program appears in
+both files, a retired row is removed from `closed-list.tsv` in the same commit that marks its
+family row retired, and the family checker's `--complete` stays family-scoped in use.
+
+How a row is added: a new or changed case that starts the built program lands its row as a
+visible tracked edit to `tests/ledger/closed-list.tsv` in the same commit as the change, never
+auto-generated. Reconcile the two legs first: the case-attributed census runs under
+`CTX_TEST_CASE_CENSUS=1` through `cd tests && bun support/case-census.ts` (one case at a time per
+file, a separate compact census line from each launch, no change to the compare launch log when
+the variable is off), and the static scanner over TypeScript and Rust runs as
+`bun tests/support/closed-list.ts` on the live tree. Every census starting case must be
+scanner-flagged or named as a scanner exception, and every scanner hit must appear in the census
+or be explained (platform-only, skipped, or a wrapper never reached); a mismatch stops the
+change until fixed or named. Then run `bun tests/support/closed-list.ts` from the repository
+root: it exits 0 and prints
+`closed list: ok (<N> starting cases, <H> hook starts, <C> cargo starts, <P> projects, <R> rows)`,
+prints findings one per line on stderr with exit 1, and exits 2 on a usage or read failure;
+`--report=<json>` also checks every expanded report title a starting declaration claims. The
+live-tree check is `tests/governance/closed-list.test.ts` in the governance project. The schema
+and the instrument's blind spots are recorded in `tests/ledger/README.md`: the census misses
+platform-only and skipped cases, direct child processes outside the launch helper, and the cargo
+and bun suites, while the static scan can miss dynamic dispatch, string-built shell commands,
+re-exports through an unexpected wrapper, and table expansion counts. `tests/ledger/baseline.tsv`
+stays frozen at cut `de8ffb61` (product sha256
+`83d93455683c7cc2823ba611ea26668f91195c5b5961eaea1b9658096fc39a72`); the live count is the
+check's count line, not the cut baseline table.
+
 ## The budgets
 
 The instrument is `tests/support/timing.ts`. It prints the run's wall, each project's wall and its window in the run, and the ten slowest tests, and it writes `.reports/timing.json` with every test's duration and every `beforeAll` hook.

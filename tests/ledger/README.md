@@ -78,6 +78,91 @@ cases owned by another family when the report's files overlap; `--complete` acce
 in a sibling ledger, and a row for a file the report does not cover is checked by the report that
 covers it.
 
+## The whole-suite closed list
+
+`tests/ledger/closed-list.tsv` is the whole-suite closed list: every case of the suite that starts
+the built program is named there with its kind and its reason, across the 17 vitest projects and
+the four cargo project values. It stands beside the eight family ledgers and does not replace
+them.
+
+- Header, escape, and order: the header row is exact, tab-separated:
+  `project	file	full_title	kind	reason`. Every field escapes backslash, tab, newline, and
+  carriage return as `\\`, `\t`, `\n`, and `\r`. Rows sort by `project`, then `file`, then
+  `full_title`, ties broken by `kind`, with no blank rows and no duplicate `project`, `file`,
+  `full_title` key.
+- Projects and files: `project` is one of the 17 vitest project names (`harness`, `drivers`,
+  `unit-record`, `unit-verbs`, `governance`, `filters`, `engine`, `hooks`, `laws`, `packages`,
+  `base`, `store-module`, `integration`, `driver-smoke`, `ast-doc-graph`, `docs-discipline`,
+  `toolchain-filters`) or one of the four cargo project values (`cargo-base`,
+  `cargo-ast-doc-graph`, `cargo-docs-discipline`, `cargo-toolchain-filters`). A vitest `file`
+  sits under the project's own folder (`tests/<project>/`, `extensions/<project>/tests/`, or
+  `tests/fixtures/worked-package/tests/` for the packages project); a cargo `file` is a Rust test
+  path under `base/crates/.../tests/` or `extensions/<name>/rust/.../tests/`.
+- `full_title`: for a vitest case the full title as the vitest JSON reporter names it
+  (`assertionResult.fullName`, ancestor titles and the case title joined by one space); for a
+  hook start `hook:<name>` keyed by `file` plus the hook name (the suite path space-joined, or
+  the file path for a file-level hook); for a cargo start the `#[test]` function name (the
+  checker also accepts `<file>::<fn>`).
+- Kinds: `kind` is one of the six retire-rule kinds imported from `tests/support/check-ledger.ts`
+  (`KINDS`): `logic`, `door`, `command-line-own`, `process`, `setup`, and `shared`. A new kind is
+  refused by the checker and is a question for the master; the list does not add one on its own.
+- Reason: `reason` is a non-empty one-line sentence saying why the case needs a real run, and for
+  a process case (a wait, kill, signal, lock, or install) why it earns its keep. Placeholders
+  (`-`, `TBD`, `TODO`, `n/a`, `none`, `similar to ...`, `as appropriate`, and the like) are
+  refused, and so is a reason that spans lines.
+- What starts the built program: a built or placed product executable staged from `base/` or an
+  extension: the ctx binary, the placed storage and data scripts, the extension CLI binaries
+  (such as `ast-doc-graph`, `docs`, and the toolchain filter program), and a shipped payload
+  shell script started through the product. Host tools started by tests (`git`, `sh` without a
+  product script, `awk`, `date`, `ps`, `mkfifo`, `sleep`, `true`, `cargo`, `bun`, and their like)
+  start none. The `harness-plugins` bun suite (28 files) is not a vitest project and is excluded
+  with the verified reading that it starts no built program; its files carry no rows.
+- Relation to the eight family ledgers: the family ledgers under `tests/ledger/<family>.tsv`
+  keep their nine columns, their checker `tests/support/check-ledger.ts`, and
+  `tests/ledger/baseline.tsv` untouched. A case kept in a family ledger that starts the built
+  program appears in both files: its family row keeps `family`, `kind`, `door`, `disposition`,
+  `owner_family`, `staying_tests`, and `plants`, and its closed-list row keeps `project`, `file`,
+  `full_title`, `kind`, and `reason`. A case retired in a family task is removed from
+  `closed-list.tsv` in the same commit that marks its family row retired, so the closed list
+  equals the cases present in the suite that start the built program. `closed-list.ts` imports
+  `KINDS` from `check-ledger.ts` without editing it, and `check-ledger.ts --complete` stays
+  family-scoped in use (over a whole-suite report it flags every non-family case UNNAMED).
+- Adding a row: a row is added by a visible tracked edit to `tests/ledger/closed-list.tsv` in the
+  same commit as the test change that starts the program or the case that retires; there is no
+  auto-generation. Use the two reconciled legs first. The case-attributed census runs the suite
+  under `CTX_TEST_CASE_CENSUS=1` (one case at a time per file, a separate compact census line
+  from each launch, no change to the compare launch log when the variable is off) through
+  `cd tests && bun support/case-census.ts`, which prints candidate starting cases and hook rows
+  and writes its raw files under `.contexture/tmp/` (a lane's own scratch folder may be named
+  with `--out=` under `.contexture/tmp/`); `--project=<name>` and `--file=<text>` narrow a run.
+  The static scanner runs over the live tree as `bun tests/support/closed-list.ts` (TypeScript
+  compiler 6.0.3, already pinned, over the vitest projects and their support modules, plus Rust
+  test files for the cargo projects; about 300 ms on the tree). Every census starting case must
+  be scanner-flagged or named as a scanner exception, and every scanner hit must appear in the
+  census or be explained (platform-only, skipped, or a wrapper never reached); a mismatch stops
+  the change until fixed or named.
+- Check: `bun tests/support/closed-list.ts` (optional `--report=<json>` from a vitest JSON
+  report, `--root=<dir>`, `--ledger=<path>`) exits 0 and prints one count line on stdout:
+  `closed list: ok (<N> starting cases, <H> hook starts, <C> cargo starts, <P> projects, <R> rows)`
+  where N counts starting declarations (a table declaration counts once while each expanded title
+  carries its own row), H the hook starts, C the cargo starts, P the projects, and R every ledger
+  row. With `--report` it also checks every expanded report title a starting declaration claims
+  and never lets a starting wildcard claim a report title matching a non-starting declaration in
+  the same file. Findings are one per line on stderr (UNNAMED starting case, STALE row, UNKNOWN
+  kind, EMPTY reason, DUPLICATE, UNSORTED, UNKNOWN project, ABSENT rust fn, an unnamed hook or
+  cargo start) with exit 1; a usage, read, or parse failure exits 2. The live check runs in the
+  governance project as `tests/governance/closed-list.test.ts`, which checks the real ledger and
+  tree and asserts the exact count line; its plants cover the unnamed starting case, a planted
+  row removal, schema, helper, hook, cargo, extension, and host cases.
+- Instrument and blind spots: the census is the factual leg of the two, and its cost is a wall
+  (one case at a time plus the heavy entries on their own); it misses a case skipped or run only
+  on another platform, a direct child process outside the launch helper, and the cargo and bun
+  suites that have no launch log. The static scanner is the fast enforcement leg: it can miss
+  dynamic dispatch, a string-built shell command, a re-export through an unexpected wrapper, or a
+  table expansion count. Reconciliation between the two legs names each such gap; a platform-only
+  or skipped case is explained there, never silently dropped. On this tree the check prints
+  `closed list: ok (2058 starting cases, 104 hook starts, 127 cargo starts, 21 projects, 3114 rows)`.
+
 ## The two doors
 
 The command line keeps one outside case for each verb, the cheapest that crosses that verb's own
@@ -143,9 +228,11 @@ grounding stands as the master's answer records, with the test support not moved
 
 ## The ledger baseline
 
-`tests/ledger/baseline.tsv` is the tracked baseline beside the ledgers, at cut `de8ffb61`
+`tests/ledger/baseline.tsv` is the tracked baseline beside the ledgers, frozen at cut `de8ffb61`
 (product sha256 `83d93455683c7cc2823ba611ea26668f91195c5b5961eaea1b9658096fc39a72`), generated by
-`tests/support/ledger-baseline.ts` from the raw logs it names. Commands:
+`tests/support/ledger-baseline.ts` from the raw logs it names. It is the cut's record, not a
+live count: the live counts are the closed list's (see "The whole-suite closed list") and fresh
+reports. Commands:
 
 ```
 bun tests/support/ledger-baseline.ts            print the generated baseline
@@ -187,6 +274,13 @@ the 30 entry readings. No family file of the 84 ledger files is left as a gap.
 
 ## Project sums, remainders, and named multiplicity
 
+This section records the cut baseline at `de8ffb61`: the suite counts and remainders below are
+the cut's, and `tests/ledger/baseline.tsv` stays frozen there. They are not live counts. The
+families' retirements since the cut (task-verbs and unit-writing-verbs retired 35 cases) and the
+everyday-set fixes changed the suite's expanded counts, so for live counts read the closed
+list's count line (`bun tests/support/closed-list.ts`) and fresh reports; the eight family
+ledgers still carry 1,073 rows over 1,060 distinct cases.
+
 The project sum is taken over distinct `file :: full_title` cases, not over ledger rows: a mixed
 case split by assertion counts once, and its rows all sit in the one owner ledger. Under the
 one-owner convention (see "One owner for every case") no shared row remains and no case appears
@@ -196,6 +290,8 @@ ledgers' distinct cases sum to the 1,060 union cases (63 + 55 + 95 + 240 + 91 + 
 rows; 58 + 55 + 93 + 238 + 89 + 126 + 208 + 193 distinct cases). The tracked baseline regenerates
 these counts from the raw logs and refuses a cross-family duplicate or a surviving shared row.
 
+The table below is the cut baseline at `de8ffb61`, not a live reading:
+
 | project | expanded run results | distinct `file :: full_title` keys | ledger distinct cases | remainder (distinct unnamed) |
 | --- | --- | --- | --- | --- |
 | unit-record | 140 | 140 | 137 | 3 |
@@ -204,17 +300,20 @@ these counts from the raw logs and refuses a cross-family duplicate or a survivi
 | engine | 363 | 363 | 64 | 299 |
 | hooks | 46 | 46 | 22 | 24 |
 | five projects | 1,429 | 1,425 | 1,003 | 422 |
-| other projects (base 5, driver-smoke 8, drivers 43, integration 1) | n/a | 57 | 57 | 0 |
+| other projects, ledger-owned cases only (base 5, driver-smoke 8, drivers 43, integration 1) | not measured at the cut | 57 owned | 57 | not measured (the cut read 0 for the unnamed remainder of the owned cases only; base alone ran 68 cases, so 57 is not a run remainder) |
 
-The remainder named per project: unit-record 3, `tests/unit-record/concurrency.test.ts` TC22,
+The remainder named per project at the cut: unit-record 3, `tests/unit-record/concurrency.test.ts` TC22,
 `tests/unit-record/fresh-store.test.ts` TC25 unknown function, and
 `tests/unit-record/data-payload-native.test.ts` UD-12 payload bytes; unit-verbs 96 distinct
 unnamed cases (720 distinct keys minus 624 ledger distinct; 724 expanded results with the 4
 duplicate-title results named below); store-module 0; engine 299 (363 minus 64, non-family engine
 files); hooks 24 (46 minus 22); five projects 422 (3 + 96 + 0 + 299 + 24, 1,425 distinct keys
-minus 1,003 ledger distinct, 1,429 expanded results); other projects 57, all owned by ledgers
-(base 5, driver-smoke 8, drivers 43, integration 1). The 57 other-project cases plus the 1,003
-five-project cases are the 1,060 distinct cases of the eight ledgers.
+minus 1,003 ledger distinct, 1,429 expanded results). The 57 other-project cases are the cut's
+ledger-owned cases (base 5, driver-smoke 8, drivers 43, integration 1), not a whole-project run
+count or a remainder of those projects; the 57 owned other-project cases plus the 1,003
+five-project cases are the 1,060 distinct cases of the eight ledgers. The live whole-suite
+counts are the closed list's: the check prints its count line, and its rows in
+`tests/ledger/closed-list.tsv` name every case that starts the built program.
 
 Named multiplicity limits: `tests/unit-verbs/list-native.test.ts` emits the ledger-named key
 `ctx unit list: the forms, the repo filter, the refusals, and the retired verbs [the-record-r-lst33] list --active refuses rc 1 with the usage on stderr` twice (one duplicate result) and the
