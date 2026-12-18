@@ -2,9 +2,7 @@ import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, read
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
-import { NATIVE_BINARY } from '../support/native';
 import { isExec } from '../support/packages';
-import { sandbox as newSandbox } from '../support/sandbox';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
@@ -13,27 +11,11 @@ const { describe, it } = posixOnly('sh', 'modes');
 
 
 const sandbox = (label: string) => stage('posix', `authoring-${label}`);
-// ctx extension check places the running binary as hard links in its own scratch workspaces and
-// removes them on drop; run it from a private copy per sandbox so those unlinks never reach a
-// link to the shared target binary while concurrent tests execute it (the copy-mode rule for a
-// product command that replaces or removes a placed path)
-const CHECK_CTX = new Map<string, string>();
-function checkCtx(sb: string): string {
-  const known = CHECK_CTX.get(sb);
-  if (known !== undefined) return known;
-  const dir = newSandbox('authoring-check-ctx');
-  const bin = join(dir, 'ctx');
-  copyFileSync(NATIVE_BINARY, bin);
-  chmodSync(bin, 0o755);
-  CHECK_CTX.set(sb, bin);
-  return bin;
-}
-
 // the packages project runs the heavy driver-lifecycle cases beside this file, and the suite's
 // 90 s POSIX child bound killed a trivial extension new at rc 137 in the integrated gate; these
 // verbs get a named 180 s budget, inside the suite's 240 s case bound
 const verb = (sb: string, cwd: string, args: string[]): Promise<Run> =>
-  exec(args[0] === 'check' ? checkCtx(sb) : CTX, ['extension', ...args], { cwd, timeout: 180_000 });
+  exec(CTX, ['extension', ...args], { cwd, timeout: 180_000 });
 
 const created = (lang: string): string =>
   `extension new: created ./notes (${lang}), ${lang === 'none' ? 4 : 6} files\nextension new: next: ctx extension check ./notes\n`;
@@ -471,7 +453,7 @@ describe.concurrent('ctx extension check: a pass, the static failures, and the l
       'printf "hello, %s\\n" "${1:-world}"',
       '',
     ].join('\n'), 0o755);
-    const r = await exec(checkCtx(sb), ['extension', 'check', './notes'], {
+    const r = await exec(CTX, ['extension', 'check', './notes'], {
       cwd: join(sb, 'work'),
       env: { CTX_STORE_ROOT: sentinel, CTX_STORE_WORKSPACE: sentinel, CTX_EXTENSION_INSTALL: 'notes' },
     });
