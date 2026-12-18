@@ -3,33 +3,33 @@
 //! own pre-call refusals, the core decides and answers, the shared loop fetches, takes the turn,
 //! lands, and gives it back; this file makes today's bytes and exit codes.
 
-use std::io::Write;
-
 use ctx_core::contract::{Answer, RefusalKind, ERR_ENTITY_NOT_FOUND};
 use ctx_core::job::{Caller, Job, Objective};
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 
+use crate::stream::Output;
+
 use super::wire::{self, cat, out};
 use super::write_wire;
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let [unit, objective] = args else {
-        return usage();
+        return usage(sink);
     };
     if !wire::slug_ok(unit) {
-        return usage();
+        return usage(sink);
     }
-    if let Some(rc) = write_wire::want_objective(objective) {
+    if let Some(rc) = write_wire::want_objective(objective, sink) {
         return rc;
     }
     // today's payload made the verb's scratch on its first key and held both UTF-8 checks
     let mut p = write_wire::Payload::new(b"objective");
     if let Err(rc) = p
-        .kv(root, b"objective", objective)
-        .and_then(|_| p.kv(root, b"date", &inputs.date))
+        .kv(root, b"objective", objective, sink)
+        .and_then(|_| p.kv(root, b"date", &inputs.date, sink))
     {
         return rc;
     }
@@ -49,12 +49,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         } => {
             match answer {
                 Answer::Objective { objective, .. } => {
-                    out(&cat(&[b"objective: \"", &objective, b"\"\n"]));
+                    out(&cat(&[b"objective: \"", &objective, b"\"\n"]), sink);
                 }
-                _ => return breach(),
+                _ => return breach(sink),
             }
             if landing.notice.is_some() {
-                let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+                sink.err(wire::DEPRECATED_WARNING);
             }
             0
         }
@@ -62,38 +62,37 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             // today's rewrite of the record's miss, the one refusal the verb words
             if let RefusalKind::UnitNotFound { .. } = &r.kind {
                 if r.code == ERR_ENTITY_NOT_FOUND {
-                    let _ = std::io::stderr().write_all(&cat(&[
-                        b"ERROR: missing state: unit ",
-                        unit,
-                        b"\n",
-                    ]));
+                    sink.err(&cat(&[b"ERROR: missing state: unit ", unit, b"\n"]));
                     return 1;
                 }
             }
-            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            sink.err(&refusal::line(&r, Form::Line));
             refusal::exit_class(&r)
         }
         Outcome::LandingRefused { refusal, .. } => {
-            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            sink.err(&refusal::line(&refusal, Form::Line));
             refusal::exit_class(&refusal)
         }
         Outcome::TurnFailed(f) => {
             let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
-            let _ = std::io::stderr().write_all(&cat(&[job.function().name(), b": error: ", msg]));
+            sink.err(&cat(&[job.function().name(), b": error: ", msg]));
             f.rc
         }
-        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(),
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(sink),
     }
 }
 
-fn usage() -> i32 {
-    wire::usage(&[
-        b"Usage: ctx unit objective <unit> \"<objective>\"",
-        b"help: ctx unit help",
-    ])
+fn usage(sink: &mut Output) -> i32 {
+    wire::usage(
+        &[
+            b"Usage: ctx unit objective <unit> \"<objective>\"",
+            b"help: ctx unit help",
+        ],
+        sink,
+    )
 }
 
-fn breach() -> i32 {
-    wire::line(b"session.objective: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+fn breach(sink: &mut Output) -> i32 {
+    wire::line(b"session.objective: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
     2
 }

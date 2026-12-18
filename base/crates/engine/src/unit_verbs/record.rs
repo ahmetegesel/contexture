@@ -5,8 +5,6 @@
 //! bytes: the entry line, the gate line through the second stdout handle, and the warning after
 //! the gate in today's order.
 
-use std::io::Write;
-
 use ctx_core::job::{Caller, Closers, Job, Record, Refs, Rhythm};
 use ctx_core::model::Closer;
 use ctx_loop::store::Store;
@@ -16,6 +14,7 @@ use ctx_record::text::trimb as trim;
 use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
 use super::write_wire;
+use crate::stream::Output;
 
 const VERDICTS: &[&[u8]] = &[
     b"done",
@@ -26,13 +25,13 @@ const VERDICTS: &[&[u8]] = &[
     b"discarded",
 ];
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = args.first() else {
-        return usage();
+        return usage(sink);
     };
     if !wire::slug_ok(unit) {
-        return usage();
+        return usage(sink);
     }
     let mut what: Vec<u8> = Vec::new();
     let mut has_what = false;
@@ -56,7 +55,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"--what" | b"-w" => {
                 what = match next_value(rest, &mut i) {
                     Some(v) => v,
-                    None => return need(a),
+                    None => return need(a, sink),
                 };
                 has_what = true;
                 kept = Some(what.clone());
@@ -64,28 +63,28 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"--group" | b"-g" => {
                 group = match next_value(rest, &mut i) {
                     Some(v) => v,
-                    None => return need(a),
+                    None => return need(a, sink),
                 };
                 kept = Some(group.clone());
             }
             b"--thread" | b"-t" => {
                 thread = match next_value(rest, &mut i) {
                     Some(v) => v,
-                    None => return need(a),
+                    None => return need(a, sink),
                 };
                 kept = Some(thread.clone());
             }
             b"--rhythm" => {
                 rhythm = match next_value(rest, &mut i) {
                     Some(v) => v,
-                    None => return need(a),
+                    None => return need(a, sink),
                 };
                 kept = Some(rhythm.clone());
             }
             b"--ref" | b"-r" => {
                 let v = match next_value(rest, &mut i) {
                     Some(v) => v,
-                    None => return need(a),
+                    None => return need(a, sink),
                 };
                 refs.push(v.clone());
                 kept = Some(v);
@@ -93,7 +92,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"--closes" => {
                 let v = match next_value(rest, &mut i) {
                     Some(v) => v,
-                    None => return need(a),
+                    None => return need(a, sink),
                 };
                 closers.push((b"CLOSES".to_vec(), v.clone()));
                 kept = Some(v);
@@ -101,7 +100,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"--supersedes" => {
                 let v = match next_value(rest, &mut i) {
                     Some(v) => v,
-                    None => return need(a),
+                    None => return need(a, sink),
                 };
                 closers.push((b"SUPERSEDES".to_vec(), v.clone()));
                 kept = Some(v);
@@ -110,7 +109,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"--slug" => {
                 slug = match next_value(rest, &mut i) {
                     Some(v) => v,
-                    None => return need(a),
+                    None => return need(a, sink),
                 };
                 kept = Some(slug.clone());
             }
@@ -151,7 +150,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     slug = inline(b"--slug=").unwrap_or_default();
                     kept = Some(slug.clone());
                 }
-                _ => return unknown(b"record", a),
+                _ => return unknown(b"record", a, sink),
             },
         }
         if let Some(v) = kept {
@@ -162,40 +161,55 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
 
     for v in &vals {
         if v.contains(&b'\r') {
-            line(b"ERROR: embedded carriage return in a record flag value (the dialect is LF)");
+            line(
+                b"ERROR: embedded carriage return in a record flag value (the dialect is LF)",
+                sink,
+            );
             return 1;
         }
     }
     for v in &vals {
         if v.contains(&b'\n') {
-            line(b"ERROR: embedded newline in a record flag value (one line)");
+            line(
+                b"ERROR: embedded newline in a record flag value (one line)",
+                sink,
+            );
             return 1;
         }
     }
     if !has_what || what.is_empty() {
-        line(b"record: error: missing required --what parameter (ERR_INVALID_ARGUMENT)");
+        line(
+            b"record: error: missing required --what parameter (ERR_INVALID_ARGUMENT)",
+            sink,
+        );
         return 1;
     }
     if !group.is_empty() && !wire::slug_ok(&group) {
-        line(&cat(&[
-            b"ERROR: GROUP malformed: ",
-            &group,
-            b" (letters, digits, underscore, dash; starts alphanumeric)",
-        ]));
+        line(
+            &cat(&[
+                b"ERROR: GROUP malformed: ",
+                &group,
+                b" (letters, digits, underscore, dash; starts alphanumeric)",
+            ]),
+            sink,
+        );
         return 1;
     }
     if thread.is_empty() || thread == b"true" || thread == b"false" {
-        line(&cat(&[
-            b"ERROR: THREAD malformed: [",
-            &thread,
-            b"] (what the unit awaits, or none)",
-        ]));
+        line(
+            &cat(&[
+                b"ERROR: THREAD malformed: [",
+                &thread,
+                b"] (what the unit awaits, or none)",
+            ]),
+            sink,
+        );
         return 1;
     }
     // today's ref shape and suggestion check runs before the record call; the core re-checks the
     // shape for a door's payload and asks each target's owner, where today's app walked them
     for r in &refs {
-        if let Some(rc) = refs_wire::ok(root, b"record", r, unit) {
+        if let Some(rc) = refs_wire::ok(root, b"record", r, unit, sink) {
             return rc;
         }
     }
@@ -205,17 +219,20 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             slug = cat(&[today, b"-", &slug]);
         }
         if !date_slug_ok(&slug) {
-            line(&cat(&[
-                b"ERROR: malformed entry slug: ",
-                &slug,
-                b" (a date-slug like 2026-09-17-example)",
-            ]));
+            line(
+                &cat(&[
+                    b"ERROR: malformed entry slug: ",
+                    &slug,
+                    b" (a date-slug like 2026-09-17-example)",
+                ]),
+                sink,
+            );
             return 1;
         }
     }
     let mut parsed: Vec<Closer> = Vec::new();
     for (kind, value) in &closers {
-        match parse_closer(kind, value) {
+        match parse_closer(kind, value, sink) {
             Ok(c) => parsed.push(c),
             Err(rc) => return rc,
         }
@@ -230,54 +247,62 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         (b"rhythm", &rhythm),
     ] {
         if (key != b"group" && key != b"rhythm") || !value.is_empty() {
-            if let Some(rc) = fields.kv(key, value) {
+            if let Some(rc) = fields.kv(key, value, sink) {
                 return rc;
             }
         }
     }
     let knowledge_value: &[u8] = if knowledge { b"true" } else { b"false" };
-    if let Some(rc) = fields.kv(b"knowledge", knowledge_value) {
+    if let Some(rc) = fields.kv(b"knowledge", knowledge_value, sink) {
         return rc;
     }
     // today's target check ran here, before the refs were staged and so before the lock; the
     // command line keeps that place and its owner cache, and the core's address question serves a
     // door's unread list
-    if let Some(rc) = refs_wire::exist(root, b"record", &refs) {
+    if let Some(rc) = refs_wire::exist(root, b"record", &refs, sink) {
         return rc;
     }
     let ref_slices: Vec<&[u8]> = refs.iter().map(|r| r.as_slice()).collect();
-    if let Some(rc) = fields.list(b"refs", &ref_slices) {
+    if let Some(rc) = fields.list(b"refs", &ref_slices, sink) {
         return rc;
     }
-    if let Some(rc) = fields.kv(b"closers.count", parsed.len().to_string().as_bytes()) {
+    if let Some(rc) = fields.kv(b"closers.count", parsed.len().to_string().as_bytes(), sink) {
         return rc;
     }
     for (i, c) in parsed.iter().enumerate() {
         let n = (i + 1).to_string();
         let base = |k: &[u8]| cat(&[b"closers.", n.as_bytes(), b".", k]);
-        if let Some(rc) = fields.kv(&base(b"kind"), &c.kind) {
+        if let Some(rc) = fields.kv(&base(b"kind"), &c.kind, sink) {
             return rc;
         }
         let targets: Vec<&[u8]> = c.targets.iter().map(|t| t.as_slice()).collect();
-        if let Some(rc) = fields.list(&base(b"targets"), &targets) {
+        if let Some(rc) = fields.list(&base(b"targets"), &targets, sink) {
             return rc;
         }
-        if let Some(rc) = fields.kv(&base(b"verdict"), c.verdict.as_deref().unwrap_or_default()) {
+        if let Some(rc) = fields.kv(
+            &base(b"verdict"),
+            c.verdict.as_deref().unwrap_or_default(),
+            sink,
+        ) {
             return rc;
         }
-        if let Some(rc) = fields.kv(&base(b"reason"), c.reason.as_deref().unwrap_or_default()) {
+        if let Some(rc) = fields.kv(
+            &base(b"reason"),
+            c.reason.as_deref().unwrap_or_default(),
+            sink,
+        ) {
             return rc;
         }
     }
     if !slug.is_empty() {
-        if let Some(rc) = fields.kv(b"slug", &slug) {
+        if let Some(rc) = fields.kv(b"slug", &slug, sink) {
             return rc;
         }
     }
-    if let Some(rc) = fields.kv(b"date", today) {
+    if let Some(rc) = fields.kv(b"date", today, sink) {
         return rc;
     }
-    if let Some(rc) = fields.kv(b"epoch", &inputs.epoch) {
+    if let Some(rc) = fields.kv(b"epoch", &inputs.epoch, sink) {
         return rc;
     }
 
@@ -313,24 +338,24 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 ref rhythm,
                 ..
             } => {
-                out(&cat(&[b"recorded entry: ", &entry.slug, b"\n"]));
+                out(&cat(&[b"recorded entry: ", &entry.slug, b"\n"]), sink);
                 if let Some(g) = rhythm {
-                    let _ = std::io::stdout().write_all(&gate_line(g));
+                    sink.out_quiet(&gate_line(g));
                 }
-                let _ = std::io::stderr().write_all(warning(landing.notice));
+                sink.err(warning(landing.notice));
                 0
             }
-            _ => breach(),
+            _ => breach(sink),
         },
         Outcome::Refused(r) => {
-            let _ = std::io::stderr().write_all(&ctx_record::refusal::line(
+            sink.err(&ctx_record::refusal::line(
                 &r,
                 ctx_record::refusal::Form::Line,
             ));
             ctx_record::refusal::exit_class(&r)
         }
         Outcome::LandingRefused { refusal, .. } => {
-            let _ = std::io::stderr().write_all(&ctx_record::refusal::line(
+            sink.err(&ctx_record::refusal::line(
                 &refusal,
                 ctx_record::refusal::Form::Line,
             ));
@@ -338,15 +363,18 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         }
         Outcome::TurnFailed(f) => {
             let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
-            let _ = std::io::stderr().write_all(&cat(&[b"entry.record: error: ", msg]));
+            sink.err(&cat(&[b"entry.record: error: ", msg]));
             f.rc
         }
-        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(),
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(sink),
     }
 }
 
-fn usage() -> i32 {
-    wire::usage(&[b"usage: ctx unit record <unit> --what=\"...\" [flags...]"])
+fn usage(sink: &mut Output) -> i32 {
+    wire::usage(
+        &[b"usage: ctx unit record <unit> --what=\"...\" [flags...]"],
+        sink,
+    )
 }
 
 /// The next argument as a flag's value.
@@ -355,12 +383,15 @@ fn next_value(rest: &[Vec<u8>], i: &mut usize) -> Option<Vec<u8>> {
     rest.get(*i).cloned()
 }
 
-fn need(flag: &[u8]) -> i32 {
-    line(&cat(&[
-        b"record: error: ",
-        flag,
-        b" needs a value (ERR_INVALID_ARGUMENT)",
-    ]));
+fn need(flag: &[u8], sink: &mut Output) -> i32 {
+    line(
+        &cat(&[
+            b"record: error: ",
+            flag,
+            b" needs a value (ERR_INVALID_ARGUMENT)",
+        ]),
+        sink,
+    );
     1
 }
 
@@ -388,8 +419,8 @@ fn date_slug_ok(v: &[u8]) -> bool {
 }
 
 /// The closer form: one or more date-slug targets, then (<verdict>: <reason>).
-fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
-    let fail = |why: &[u8]| -> i32 {
+fn parse_closer(kind: &[u8], value: &[u8], sink: &mut Output) -> Result<Closer, i32> {
+    let fail = |sink: &mut Output, why: &[u8]| -> i32 {
         let lower: &[u8] = if kind == b"CLOSES" {
             b"closes"
         } else {
@@ -403,38 +434,38 @@ fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
             b": '",
             value,
             b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        ]), sink);
         1
     };
     let Some(open) = value.iter().position(|&c| c == b'(') else {
-        return Err(fail(b"no (<verdict>: <reason>) given"));
+        return Err(fail(sink, b"no (<verdict>: <reason>) given"));
     };
     let ts = &value[..open];
     let inner = &value[open + 1..];
     let Some(close) = inner.iter().position(|&c| c == b')') else {
-        return Err(fail(b"an unclosed reason"));
+        return Err(fail(sink, b"an unclosed reason"));
     };
     let after = &inner[close + 1..];
     if after.iter().any(|&c| matches!(c, b'(' | b')')) || inner[..close].contains(&b'(') {
-        return Err(fail(b"a closer reason holds no parenthesis"));
+        return Err(fail(sink, b"a closer reason holds no parenthesis"));
     }
     if after.iter().any(|&c| !matches!(c, b' ' | b'\t')) {
-        return Err(fail(b"text after the reason"));
+        return Err(fail(sink, b"text after the reason"));
     }
     let body = &inner[..close];
     let Some(colon) = body.iter().position(|&c| c == b':') else {
-        return Err(fail(b"no verdict before the reason"));
+        return Err(fail(sink, b"no verdict before the reason"));
     };
     let verdict = trim(&body[..colon]);
     let reason = trim(&body[colon + 1..]);
     if !VERDICTS.contains(&verdict) {
-        return Err(fail(&cat(&[b"unknown verdict '", verdict, b"'"])));
+        return Err(fail(sink, &cat(&[b"unknown verdict '", verdict, b"'"])));
     }
     if reason.is_empty() {
-        return Err(fail(b"an empty reason"));
+        return Err(fail(sink, b"an empty reason"));
     }
     if legacy_delimiter(ts) {
-        return Err(fail(b"the legacy spaced-hyphen delimiter"));
+        return Err(fail(sink, b"the legacy spaced-hyphen delimiter"));
     }
     let targets: Vec<Vec<u8>> = ts
         .split(|&c| matches!(c, b' ' | b'\t' | b'\n'))
@@ -442,15 +473,18 @@ fn parse_closer(kind: &[u8], value: &[u8]) -> Result<Closer, i32> {
         .map(|t| t.to_vec())
         .collect();
     if targets.is_empty() {
-        return Err(fail(b"no target slug"));
+        return Err(fail(sink, b"no target slug"));
     }
     for t in &targets {
         if !date_slug_ok(t) {
-            return Err(fail(&cat(&[
-                b"the target '",
-                t,
-                b"' is not a date-slug like 2026-09-17-example",
-            ])));
+            return Err(fail(
+                sink,
+                &cat(&[
+                    b"the target '",
+                    t,
+                    b"' is not a date-slug like 2026-09-17-example",
+                ]),
+            ));
         }
     }
     Ok(Closer {
@@ -483,35 +517,42 @@ impl<'a> Fields<'a> {
         }
     }
 
-    fn touch(&mut self) -> Option<i32> {
+    fn touch(&mut self, sink: &mut Output) -> Option<i32> {
         if !self.started {
             self.started = true;
-            return write_wire::scratch(self.root);
+            return write_wire::scratch(self.root, sink);
         }
         None
     }
 
-    fn kv(&mut self, key: &[u8], value: &[u8]) -> Option<i32> {
-        if let Some(rc) = self.touch() {
+    fn kv(&mut self, key: &[u8], value: &[u8], sink: &mut Output) -> Option<i32> {
+        if let Some(rc) = self.touch(sink) {
             return Some(rc);
         }
         if !wire::utf8_ok(value) {
-            line(&cat(&[
-                b"record: error: ",
-                key,
-                b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
-            ]));
+            line(
+                &cat(&[
+                    b"record: error: ",
+                    key,
+                    b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
+                ]),
+                sink,
+            );
             return Some(1);
         }
         None
     }
 
-    fn list(&mut self, key: &[u8], values: &[&[u8]]) -> Option<i32> {
-        if let Some(rc) = self.kv(&cat(&[key, b".count"]), values.len().to_string().as_bytes()) {
+    fn list(&mut self, key: &[u8], values: &[&[u8]], sink: &mut Output) -> Option<i32> {
+        if let Some(rc) = self.kv(
+            &cat(&[key, b".count"]),
+            values.len().to_string().as_bytes(),
+            sink,
+        ) {
             return Some(rc);
         }
         for (i, v) in values.iter().enumerate() {
-            if let Some(rc) = self.kv(&cat(&[key, b".", (i + 1).to_string().as_bytes()]), v) {
+            if let Some(rc) = self.kv(&cat(&[key, b".", (i + 1).to_string().as_bytes()]), v, sink) {
                 return Some(rc);
             }
         }
@@ -549,8 +590,8 @@ fn warning(n: Option<ctx_core::contract::Notice>) -> &'static [u8] {
 }
 
 /// A run that answers otherwise is a contract breach, not a user's refusal.
-fn breach() -> i32 {
-    line(b"entry.record: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+fn breach(sink: &mut Output) -> i32 {
+    line(b"entry.record: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
     2
 }
 

@@ -3,25 +3,24 @@
 //! grammar defects are the pure core's answer over the shared loop's read; this file makes today's
 //! bytes, and a failed stdout write is passed over as the shell's list passed over it.
 
-use std::io::Write;
-
 use ctx_core::contract::{Answer, RhythmLine, RhythmOrigin, RhythmSkip};
 use ctx_core::job::{Job, RhythmList};
 
 use crate::rhythm;
+use crate::stream::Output;
 use crate::unit_verbs::wire::{self, cat, line};
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     if !args.is_empty() {
-        line(b"Usage: ctx rhythm list");
-        line(b"help: ctx rhythm help");
+        line(b"Usage: ctx rhythm list", sink);
+        line(b"help: ctx rhythm help", sink);
         return 1;
     }
     let job = Job::RhythmList(RhythmList);
     match wire::job(inputs, &job) {
         wire::Ran::Answered { answer, .. } => {
             let Answer::RhythmsListed { catalog } = *answer else {
-                line(b"rhythm list: error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)");
+                line(b"rhythm list: error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
                 return 2;
             };
             let mut out = Vec::new();
@@ -45,13 +44,13 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             }
             out.extend_from_slice(rhythm::SELECT_LINE);
             out.push(b'\n');
-            let _ = std::io::stdout().write_all(&out);
-            let _ = std::io::stderr().write_all(&err);
+            sink.out_quiet(&out);
+            sink.err(&err);
             0
         }
-        wire::Ran::Refused(r) => wire::refused(&r),
+        wire::Ran::Refused(r) => wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             rc
         }
     }

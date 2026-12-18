@@ -10,7 +10,6 @@
 //! bad argument, 2 a module failed.
 
 use std::ffi::OsString;
-use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -22,6 +21,7 @@ use ctx_storage::sys::{
 use crate::children::{bounded, End};
 use crate::discovery::space;
 use crate::listing::{alias_of, builtin_at, module_dir, modules, verb_exists, Drawer};
+use crate::stream::Output;
 
 const HELP: &[u8] = b"usage: ctx search \"<query>\" [--type=<type>] [--mode=<mode>] [--limit=N] [--json] [--module=<name>]
        ctx search --modes [--json]
@@ -33,23 +33,19 @@ ctx search config manages search settings (load, get, set, unset, schema) in the
 exit codes: 0 every searched module answered (zero hits included, or no module carries a search verb); 1 a bad argument; 2 a module failed, the other groups still printed
 ";
 
-fn line(b: &[u8]) {
-    let _ = std::io::stderr().write_all(&q(&[b, b"\n"]));
+fn line(b: &[u8], sink: &mut Output) {
+    sink.err(&q(&[b, b"\n"]));
 }
 
-fn refuse(m: &[u8]) -> i32 {
-    line(&q(&[b"ctx search: ", m]));
+fn refuse(m: &[u8], sink: &mut Output) -> i32 {
+    line(&q(&[b"ctx search: ", m]), sink);
     1
 }
 
 /// Bytes on stdout: a broken pipe ends the run by SIGPIPE unless the caller ignored or blocked
 /// it.
-fn out(b: &[u8]) {
-    if let Err(e) = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
-        if e.kind() == std::io::ErrorKind::BrokenPipe && ctx_storage::entry::pipe_kills() {
-            ctx_storage::sys::die_by(13);
-        }
-    }
+fn out(b: &[u8], sink: &mut Output) {
+    sink.out(b);
 }
 
 /// The first line of a text, its newline left out.
@@ -317,11 +313,12 @@ impl Answer {
 
 /// The mode registry through the storage core's resolver, one name TAB description line per
 /// mode; rc 2 when it cannot answer, its line on stderr.
-fn modes_list(d: &Drawer) -> Result<Vec<u8>, i32> {
+fn modes_list(d: &Drawer, sink: &mut Output) -> Result<Vec<u8>, i32> {
     let r = placed(&q(&[&d.dir, b"/storage/scripts/driver-resolver"]));
     if !searchable(&r) {
         line(
             b"ctx search: the storage core resolver is missing, so the mode registry cannot answer",
+            sink,
         );
         return Err(2);
     }
@@ -401,28 +398,31 @@ fn modes_answer(reg: &[u8], json: bool) -> Vec<u8> {
 
 /// search.timeout through the configuration owner's reader: 10 when absent or empty; a value
 /// that is not a positive whole number refuses rc 1, a configuration the reader refuses rc 2.
-fn timeout(d: &Drawer) -> Result<Duration, i32> {
+fn timeout(d: &Drawer, sink: &mut Output) -> Result<Duration, i32> {
     let v = match ctx_storage::conf::get_file(&q(&[&d.dir, b"/config"]), b"search.timeout") {
         Ok(Some(v)) if !v.is_empty() => v,
         Ok(_) => b"10".to_vec(),
         Err(l) => {
-            line(&l);
+            line(&l, sink);
             return Err(2);
         }
     };
     if !digits(&v) || v[0] == b'0' {
-        return Err(refuse(&q(&[
-            b"search.timeout takes a positive whole number of seconds: '",
-            &v,
-            b"'",
-        ])));
+        return Err(refuse(
+            &q(&[
+                b"search.timeout takes a positive whole number of seconds: '",
+                &v,
+                b"'",
+            ]),
+            sink,
+        ));
     }
     Ok(Duration::from_secs(
         u64::try_from(num(&v)).unwrap_or(u64::MAX),
     ))
 }
 
-pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
+pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     if let [h] = a.as_slice() {
         if matches!(
@@ -432,7 +432,7 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
                 value: None
             } | flags::Kind::Short(b"-h")
         ) {
-            out(HELP);
+            out(HELP, sink);
             return 0;
         }
     }
@@ -444,6 +444,7 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
             b"ctx search config",
             b"",
             &a[1..],
+            sink,
         );
     }
     let (mut query, mut qset, mut ty, mut mode, mut limit) = (
@@ -514,11 +515,11 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
                     b"unknown option '",
                     s,
                     b"' (the --flag=value forms: --type=, --mode=, --limit=, --module=, and --json; or --modes)",
-                ]));
+                ]), sink);
             }
             Ok(flags::Item::Word(w)) => {
                 if qset {
-                    return refuse(&q(&[b"unexpected argument '", w, b"' (one query)"]));
+                    return refuse(&q(&[b"unexpected argument '", w, b"' (one query)"]), sink);
                 }
                 query = w.to_vec();
                 qset = true;
@@ -528,77 +529,82 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
                     b"unknown option '",
                     raw,
                     b"' (the --flag=value forms: --type=, --mode=, --limit=, --module=, and --json; or --modes)",
-                ]));
+                ]), sink);
             }
             Err(raw) => {
                 return refuse(&q(&[
                     b"unknown option '",
                     raw,
                     b"' (the --flag=value forms: --type=, --mode=, --limit=, --module=, and --json; or --modes)",
-                ]));
+                ]), sink);
             }
         }
     }
     if modes {
         if qset || flags {
-            return refuse(b"--modes takes no query and no flag but --json");
+            return refuse(b"--modes takes no query and no flag but --json", sink);
         }
-        return match modes_list(d) {
+        return match modes_list(d, sink) {
             Ok(reg) => {
-                out(&modes_answer(&reg, json));
+                out(&modes_answer(&reg, json), sink);
                 0
             }
             Err(rc) => rc,
         };
     }
     if !qset {
-        return refuse(b"a query is required: ctx search \"<query>\" (or ctx search --modes)");
+        return refuse(
+            b"a query is required: ctx search \"<query>\" (or ctx search --modes)",
+            sink,
+        );
     }
     if query.contains(&b'\r') {
-        return refuse(b"a carriage return in the query");
+        return refuse(b"a carriage return in the query", sink);
     }
     if query.contains(&b'\n') {
-        return refuse(b"a newline in the query (one line)");
+        return refuse(b"a newline in the query (one line)", sink);
     }
     if query.iter().all(|&c| space(c)) {
-        return refuse(b"empty query");
+        return refuse(b"empty query", sink);
     }
     if !digits(&limit) || limit[0] == b'0' {
-        return refuse(&q(&[
-            b"--limit takes a positive whole number: '",
-            &limit,
-            b"'",
-        ]));
+        return refuse(
+            &q(&[b"--limit takes a positive whole number: '", &limit, b"'"]),
+            sink,
+        );
     }
     if !mode.first().is_some_and(u8::is_ascii_lowercase)
         || !mode
             .iter()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_' || *c == b'-')
     {
-        return refuse(&q(&[b"malformed mode '", &mode, b"'"]));
+        return refuse(&q(&[b"malformed mode '", &mode, b"'"]), sink);
     }
     if !ty
         .iter()
         .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(c))
     {
-        return refuse(&q(&[b"malformed type '", &ty, b"'"]));
+        return refuse(&q(&[b"malformed type '", &ty, b"'"]), sink);
     }
     if mode != b"exact" {
-        let reg = match modes_list(d) {
+        let reg = match modes_list(d, sink) {
             Ok(r) => r,
             Err(rc) => return rc,
         };
         let names = mode_names(&reg);
         if !names.contains(&mode.as_slice()) {
-            return refuse(&q(&[
-                b"mode '",
-                &mode,
-                b"' is not registered; registered modes: ",
-                &names.join(&b", "[..]),
-            ]));
+            return refuse(
+                &q(&[
+                    b"mode '",
+                    &mode,
+                    b"' is not registered; registered modes: ",
+                    &names.join(&b", "[..]),
+                ]),
+                sink,
+            );
         }
     }
-    let bound = match timeout(d) {
+    let bound = match timeout(d, sink) {
         Ok(b) => b,
         Err(rc) => return rc,
     };
@@ -606,7 +612,7 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
     let mut mods = modules(d, &r).0;
     if modset {
         if module.is_empty() {
-            return refuse(b"--module= names no module");
+            return refuse(b"--module= names no module", sink);
         }
         if !mods.contains(&module) {
             let by: Vec<Vec<u8>> = mods
@@ -615,30 +621,36 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
                 .cloned()
                 .collect();
             match by.as_slice() {
-                [] => return refuse(&q(&[b"unknown module ", &module])),
+                [] => return refuse(&q(&[b"unknown module ", &module]), sink),
                 [one] => module = one.clone(),
                 _ => {
-                    return refuse(&q(&[
-                        b"module ",
-                        &module,
-                        b" is installed under several aliases (",
-                        &by.join(&b' '),
-                        b"); name one",
-                    ]))
+                    return refuse(
+                        &q(&[
+                            b"module ",
+                            &module,
+                            b" is installed under several aliases (",
+                            &by.join(&b' '),
+                            b"); name one",
+                        ]),
+                        sink,
+                    )
                 }
             }
         }
         if !module_dir(d, &module).is_some_and(|md| verb_exists(d, &md, b"search")) {
-            return refuse(&q(&[b"module ", &module, b" carries no search verb"]));
+            return refuse(&q(&[b"module ", &module, b" carries no search verb"]), sink);
         }
         mods = vec![module];
     }
     if enter(&d.root).is_none() {
-        line(&q(&[b"ctx search: cannot enter workspace root: ", &d.root]));
+        line(
+            &q(&[b"ctx search: cannot enter workspace root: ", &d.root]),
+            sink,
+        );
         return 2;
     }
     let tmp = d.tmp();
-    let own = crate::children::scratch_root(&tmp);
+    let own = crate::children::scratch_root(&tmp, sink);
     let pid = std::process::id().to_string();
     if let Some(o) = &own {
         crate::children::hold(o);
@@ -767,13 +779,16 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
         remove_scratch(o);
     }
     if json {
-        out(&q(&[
-            b"{\"query\":",
-            &jq_query(&query),
-            b",\"groups\":[",
-            &groups.join(&b','),
-            b"]}\n",
-        ]));
+        out(
+            &q(&[
+                b"{\"query\":",
+                &jq_query(&query),
+                b",\"groups\":[",
+                &groups.join(&b','),
+                b"]}\n",
+            ]),
+            sink,
+        );
     } else {
         let names = |v: &[Vec<u8>]| {
             if v.is_empty() {
@@ -791,10 +806,10 @@ pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
             t.extend_from_slice(b": no module carries a search verb");
         }
         t.push(b'\n');
-        out(&t);
+        out(&t, sink);
     }
     if !errs.is_empty() {
-        let _ = std::io::stderr().write_all(&errs);
+        sink.err(&errs);
     }
     if failed.is_empty() {
         0

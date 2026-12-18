@@ -4,31 +4,41 @@
 use ctx_core::job::{Caller, Job, LaneGet};
 use ctx_storage::flags;
 
+use crate::stream::Output;
 use crate::unit_verbs::wire::{self, cat, line};
 use crate::views::Inputs;
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = b"lane show".to_vec();
     if args.len() < 2 {
-        line(b"usage: ctx lane show <unit> <lane-slug> [recipe|journal|report] [--json]");
+        line(
+            b"usage: ctx lane show <unit> <lane-slug> [recipe|journal|report] [--json]",
+            sink,
+        );
         return 1;
     }
     let unit = args[0].clone();
     if !wire::slug_ok(&unit) {
-        line(&cat(&[
-            b"lane show: error: malformed unit '",
-            &unit,
-            b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        line(
+            &cat(&[
+                b"lane show: error: malformed unit '",
+                &unit,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+            sink,
+        );
         return 1;
     }
     let lane = args[1].clone();
     if !wire::slug_ok(&lane) {
-        line(&cat(&[
-            b"lane show: error: malformed lane '",
-            &lane,
-            b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        line(
+            &cat(&[
+                b"lane show: error: malformed lane '",
+                &lane,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+            sink,
+        );
         return 1;
     }
     let mut artifact: &[u8] = b"report";
@@ -42,7 +52,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             flags::Kind::Word(w) if w.starts_with(b"recipe") => artifact = b"recipe",
             flags::Kind::Word(w) if w.starts_with(b"journal") => artifact = b"journal",
             flags::Kind::Word(w) if w.starts_with(b"report") => artifact = b"report",
-            _ => return wire::unknown(&lbl, a),
+            _ => return wire::unknown(&lbl, a, sink),
         }
     }
     let job = Job::LaneGet(LaneGet {
@@ -55,9 +65,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         wire::Ran::Answered { answer, notice } => {
             let wire = answer.wire();
             if json {
-                wire::out(&wire);
+                wire::out(&wire, sink);
                 if !wire.ends_with(b"\n") {
-                    wire::out(b"\n");
+                    wire::out(b"\n", sink);
                 }
             } else {
                 let view: &[u8] = if artifact == b"journal" {
@@ -69,17 +79,17 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     view: view.to_vec(),
                     ..Inputs::default()
                 };
-                match wire::view(&wire, &inp) {
-                    Ok(r) => wire::out(&r.out),
+                match wire::view(&wire, &inp, sink) {
+                    Ok(r) => wire::out(&r.out, sink),
                     Err(rc) => return rc,
                 }
             }
-            let _ = std::io::Write::write_all(&mut std::io::stderr(), &wire::warning(notice));
+            sink.err(&wire::warning(notice));
             0
         }
-        wire::Ran::Refused(r) => wire::refused(&r),
+        wire::Ran::Refused(r) => wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+            sink.err(&err);
             rc
         }
     }

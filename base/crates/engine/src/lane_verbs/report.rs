@@ -9,31 +9,41 @@ use ctx_core::contract::Answer;
 use ctx_core::job::{Caller, Job, LaneGet, LaneWriteReport};
 use ctx_storage::{flags, records};
 
+use crate::stream::Output;
 use crate::unit_verbs::wire::{self, cat, line};
 use crate::views::Inputs;
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = b"lane report".to_vec();
     if args.len() < 2 {
-        line(b"usage: ctx lane report <unit> <lane-slug> [--body=\"...\" | stdin] [--json]");
+        line(
+            b"usage: ctx lane report <unit> <lane-slug> [--body=\"...\" | stdin] [--json]",
+            sink,
+        );
         return 1;
     }
     let unit = args[0].clone();
     if !wire::slug_ok(&unit) {
-        line(&cat(&[
-            b"lane report: error: malformed unit '",
-            &unit,
-            b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        line(
+            &cat(&[
+                b"lane report: error: malformed unit '",
+                &unit,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+            sink,
+        );
         return 1;
     }
     let lane = args[1].clone();
     if !wire::slug_ok(&lane) {
-        line(&cat(&[
-            b"lane report: error: malformed lane '",
-            &lane,
-            b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        line(
+            &cat(&[
+                b"lane report: error: malformed lane '",
+                &lane,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+            sink,
+        );
         return 1;
     }
     let mut body: Vec<u8> = Vec::new();
@@ -65,16 +75,16 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 body = v.to_vec();
                 given = true;
             }
-            Ok(flags::Item::Short(s)) => return wire::unknown(&lbl, s),
-            Ok(flags::Item::Word(w)) => return wire::unknown(&lbl, w),
-            Ok(flags::Item::Flag { raw, .. }) => return wire::unknown(&lbl, raw),
-            Err(raw) => return wire::unknown(&lbl, raw),
+            Ok(flags::Item::Short(s)) => return wire::unknown(&lbl, s, sink),
+            Ok(flags::Item::Word(w)) => return wire::unknown(&lbl, w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return wire::unknown(&lbl, raw, sink),
+            Err(raw) => return wire::unknown(&lbl, raw, sink),
         }
     }
     if !given && !std::io::stdin().is_terminal() {
         let mut raw = Vec::new();
         if std::io::stdin().read_to_end(&mut raw).is_err() {
-            line(b"lane report: error: cannot read the report on stdin");
+            line(b"lane report: error: cannot read the report on stdin", sink);
             return 2;
         }
         given = !raw.is_empty();
@@ -82,11 +92,17 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     }
     if given {
         if body.contains(&0) {
-            line(b"lane report: error: the report holds a NUL byte (ERR_INVALID_ARGUMENT)");
+            line(
+                b"lane report: error: the report holds a NUL byte (ERR_INVALID_ARGUMENT)",
+                sink,
+            );
             return 1;
         }
         if !records::utf8_ok(&body) {
-            line(b"lane report: error: the report is not valid UTF-8 (ERR_INVALID_ARGUMENT)");
+            line(
+                b"lane report: error: the report is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
+                sink,
+            );
             return 1;
         }
         while body.last() == Some(&b'\n') {
@@ -107,31 +123,34 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             wire::Ran::Answered { answer, notice } => {
                 if json {
                     let wire = answer.wire();
-                    wire::out(&wire);
+                    wire::out(&wire, sink);
                     if !wire.ends_with(b"\n") {
-                        wire::out(b"\n");
+                        wire::out(b"\n", sink);
                     }
                 } else {
                     let bytes = match &*answer {
                         Answer::LaneReported { bytes, .. } => bytes.clone(),
-                        _ => return breach(),
+                        _ => return breach(sink),
                     };
-                    wire::out(&cat(&[
-                        b"lane report written: ",
-                        &lane,
-                        b" in ",
-                        &unit,
-                        b" (",
-                        &bytes,
-                        b" bytes)\n",
-                    ]));
+                    wire::out(
+                        &cat(&[
+                            b"lane report written: ",
+                            &lane,
+                            b" in ",
+                            &unit,
+                            b" (",
+                            &bytes,
+                            b" bytes)\n",
+                        ]),
+                        sink,
+                    );
                 }
-                let _ = std::io::Write::write_all(&mut std::io::stderr(), &wire::warning(notice));
+                sink.err(&wire::warning(notice));
                 0
             }
-            wire::Ran::Refused(r) => wire::refused(&r),
+            wire::Ran::Refused(r) => wire::refused(&r, sink),
             wire::Ran::Failed { rc, err } => {
-                let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+                sink.err(&err);
                 rc
             }
         }
@@ -146,33 +165,33 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             wire::Ran::Answered { answer, notice } => {
                 let wire = answer.wire();
                 if json {
-                    wire::out(&wire);
+                    wire::out(&wire, sink);
                     if !wire.ends_with(b"\n") {
-                        wire::out(b"\n");
+                        wire::out(b"\n", sink);
                     }
                 } else {
                     let inp = Inputs {
                         view: b"lane_doc".to_vec(),
                         ..Inputs::default()
                     };
-                    match wire::view(&wire, &inp) {
-                        Ok(r) => wire::out(&r.out),
+                    match wire::view(&wire, &inp, sink) {
+                        Ok(r) => wire::out(&r.out, sink),
                         Err(rc) => return rc,
                     }
                 }
-                let _ = std::io::Write::write_all(&mut std::io::stderr(), &wire::warning(notice));
+                sink.err(&wire::warning(notice));
                 0
             }
-            wire::Ran::Refused(r) => wire::refused(&r),
+            wire::Ran::Refused(r) => wire::refused(&r, sink),
             wire::Ran::Failed { rc, err } => {
-                let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+                sink.err(&err);
                 rc
             }
         }
     }
 }
 
-fn breach() -> i32 {
-    line(b"lane.write_report: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+fn breach(sink: &mut Output) -> i32 {
+    line(b"lane.write_report: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
     2
 }

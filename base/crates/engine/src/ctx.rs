@@ -17,9 +17,13 @@ use std::process::Command;
 use ctx_storage::flags;
 use ctx_storage::sys::{os_bytes, path_of, q};
 
-use crate::emit::{err, put, To};
 use crate::help::Help;
 use crate::listing::{builtin_at, module_dir, Drawer};
+use crate::stream::{Output, To};
+
+fn emit_err(text: &[u8], sink: &mut Output) {
+    sink.err(&q(&[b"ctx: ", text, b"\n"]));
+}
 
 /// `--help` or `-h`, the top layer's one help form.
 fn is_help(a: &[u8]) -> bool {
@@ -56,13 +60,12 @@ exit codes: 0 current or composed; 1 stale under --check, or a content refusal; 
 ";
 
 /// The engine's entry: the ctx binary's argv0 and arguments. It answers --version, ctx init
-/// before a drawer exists, opening help, compose, config, run, migrate, search, the extension
-/// verbs, the private readers, and every module verb; it gates a format 0 drawer toward ctx
-/// migrate and answers a missing drawer's own smaller set. Returns the process exit code.
-pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
+/// before a drawer exists, then runs the command over the located drawer through [`run_in`].
+/// Returns the process exit code.
+pub fn main(argv0: &OsString, args: &[OsString], sink: &mut Output) -> i32 {
     if let [one] = args {
         if one == "--version" {
-            put(
+            sink.put(
                 To::Out,
                 concat!("ctx ", env!("CARGO_PKG_VERSION"), "\n").as_bytes(),
             );
@@ -73,46 +76,62 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     // init sets a workspace up before one exists: it answers without a drawer, from its --dir
     // or the working folder, never from the entry's own location.
     if a.first().map(Vec::as_slice) == Some(b"init") {
-        return crate::init::main(argv0, a.get(1..).unwrap_or_default());
+        return crate::init::main(argv0, a.get(1..).unwrap_or_default(), sink);
     }
     let (d, format) = match Drawer::locate() {
         Ok(found) => found,
-        Err(ctx_storage::drawer::LookupError::NoDrawer { .. }) => return no_drawer(args, &a),
+        Err(ctx_storage::drawer::LookupError::NoDrawer { .. }) => return no_drawer(args, &a, sink),
         Err(e) => {
-            err(&e.line());
+            emit_err(&e.line(), sink);
             return e.rc();
         }
     };
+    run_in(&d, format, argv0, args, sink)
+}
+
+/// The command over a located drawer and its record format: the format gate and the top level
+/// case in the shell engine's order, the private entries, and a module target's dispatch. The
+/// process edge calls it with the located drawer; an engine test calls it in process.
+pub fn run_in(
+    d: &Drawer,
+    format: u64,
+    _argv0: &OsString,
+    args: &[OsString],
+    sink: &mut Output,
+) -> i32 {
+    let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     if format == 0 && a.first().map(Vec::as_slice) != Some(b"migrate") {
-        err(b"this workspace is a shell-era drawer (record format 0); run ctx migrate to move it to the machine install (ERR_INVALID_TRANSITION)");
+        emit_err(b"this workspace is a shell-era drawer (record format 0); run ctx migrate to move it to the machine install (ERR_INVALID_TRANSITION)", sink);
         return 1;
     }
     let r = std::cell::OnceCell::new();
-    let help = || Help::new(&d, r.get_or_init(|| d.reserved()));
     let rest = args.get(1..).unwrap_or_default();
     let words = a.get(1..).unwrap_or_default();
     match a.first().map(Vec::as_slice) {
         None => {
-            help().top(To::Out);
+            Help::new(d, r.get_or_init(|| d.reserved())).top(To::Out, sink);
             0
         }
         Some(f) if is_help(f) => {
             if let Some(extra) = a.get(1) {
-                err(&q(&[
-                    b"unexpected argument '",
-                    extra,
-                    b"' after ",
-                    f,
-                    b" (ctx --help prints the summary)",
-                ]));
+                emit_err(
+                    &q(&[
+                        b"unexpected argument '",
+                        extra,
+                        b"' after ",
+                        f,
+                        b" (ctx --help prints the summary)",
+                    ]),
+                    sink,
+                );
                 return 1;
             }
-            help().top(To::Out);
+            Help::new(d, r.get_or_init(|| d.reserved())).top(To::Out, sink);
             0
         }
         Some(b"help") => match words {
             [] => {
-                help().top(To::Out);
+                Help::new(d, r.get_or_init(|| d.reserved())).top(To::Out, sink);
                 0
             }
             [all]
@@ -124,37 +143,42 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                     }
                 ) =>
             {
-                let h = help();
-                h.top(To::Out);
-                i32::from(!h.blocks())
+                let h = Help::new(d, r.get_or_init(|| d.reserved()));
+                h.top(To::Out, sink);
+                i32::from(!h.blocks(sink))
             }
             _ => {
-                err(b"help accepts only --all as an extra argument");
+                emit_err(b"help accepts only --all as an extra argument", sink);
                 1
             }
         },
-        Some(b"run") => crate::run::main(Some(&d), rest),
-        Some(b"compose") => compose(&d, rest),
-        Some(b"extension") => crate::package::verbs::main(&d, words),
+        Some(b"run") => crate::run::main(Some(d), rest, sink),
+        Some(b"compose") => compose(d, rest, sink),
+        Some(b"extension") => crate::package::verbs::main(d, words),
         Some(b"package") => {
-            put(To::Err, b"ctx package retired: use ctx extension\n");
+            sink.put(To::Err, b"ctx package retired: use ctx extension\n");
             1
         }
-        Some(b"migrate") => crate::migrate::main(&d, format, rest),
-        Some(b"search") => crate::search::main(&d, rest),
+        Some(b"migrate") => crate::migrate::main(d, format, rest, sink),
+        Some(b"search") => crate::search::main(d, rest, sink),
         Some(b"config") => {
             let inputs = crate::inputs::gather(&d.root, &d.dir);
-            crate::config::assembly::verb(&inputs, words)
+            crate::config::assembly::verb(&inputs, words, sink)
         }
-        Some(b"_hooks") => crate::hooks::main(&d, rest),
-        Some(b"_data") => crate::data::main(&d, rest),
-        Some(b"_module") => crate::private::module(rest),
-        Some(b"_reserved") => crate::private::reserved(rest),
-        Some(b"_builtin") => crate::private::builtin(rest),
-        Some(b"_owner") => crate::private::owner(&d, rest),
+        Some(b"_hooks") => crate::hooks::main(d, rest, sink),
+        Some(b"_data") => crate::data::main(d, rest, sink),
+        Some(b"_module") => crate::private::module(rest, sink),
+        Some(b"_reserved") => crate::private::reserved(rest, sink),
+        Some(b"_builtin") => crate::private::builtin(rest, sink),
+        Some(b"_owner") => crate::private::owner(d, rest, sink),
         Some(b"_package") => crate::package::manifest::reader(rest),
-        Some(b"_store") => crate::store_verbs::declaration::reader(&d, rest),
-        Some(target) => dispatch(help(), target, words),
+        Some(b"_store") => crate::store_verbs::declaration::reader(d, rest, sink),
+        Some(target) => dispatch(
+            Help::new(d, r.get_or_init(|| d.reserved())),
+            target,
+            words,
+            sink,
+        ),
     }
 }
 
@@ -162,7 +186,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
 /// help --all, run, and the private readers that take their input as an argument. Every other
 /// public verb and the private _hooks, _data, _owner, and _store entries refuse one line naming
 /// the working folder, the ceiling, and ctx init.
-fn no_drawer(args: &[OsString], a: &[Vec<u8>]) -> i32 {
+fn no_drawer(args: &[OsString], a: &[Vec<u8>], sink: &mut Output) -> i32 {
     let no = ctx_storage::drawer::LookupError::NoDrawer {
         cwd: ctx_storage::sys::shell_pwd(),
         ceilings: ctx_storage::drawer::ceilings(),
@@ -171,26 +195,29 @@ fn no_drawer(args: &[OsString], a: &[Vec<u8>]) -> i32 {
     let words = a.get(1..).unwrap_or_default();
     match a.first().map(Vec::as_slice) {
         None => {
-            crate::help::top_none(To::Out);
+            crate::help::top_none(To::Out, sink);
             0
         }
         Some(f) if is_help(f) => {
             if let Some(extra) = a.get(1) {
-                err(&q(&[
-                    b"unexpected argument '",
-                    extra,
-                    b"' after ",
-                    f,
-                    b" (ctx --help prints the summary)",
-                ]));
+                emit_err(
+                    &q(&[
+                        b"unexpected argument '",
+                        extra,
+                        b"' after ",
+                        f,
+                        b" (ctx --help prints the summary)",
+                    ]),
+                    sink,
+                );
                 return 1;
             }
-            crate::help::top_none(To::Out);
+            crate::help::top_none(To::Out, sink);
             0
         }
         Some(b"help") => match words {
             [] => {
-                crate::help::top_none(To::Out);
+                crate::help::top_none(To::Out, sink);
                 0
             }
             [all]
@@ -202,27 +229,27 @@ fn no_drawer(args: &[OsString], a: &[Vec<u8>]) -> i32 {
                     }
                 ) =>
             {
-                crate::help::top_none(To::Out);
+                crate::help::top_none(To::Out, sink);
                 0
             }
             _ => {
-                err(b"help accepts only --all as an extra argument");
+                emit_err(b"help accepts only --all as an extra argument", sink);
                 1
             }
         },
         Some(b"run") => {
             if words.first().is_some_and(|f| f == b"config") {
-                err(&line);
+                emit_err(&line, sink);
                 return 1;
             }
-            crate::run::main(None, args.get(1..).unwrap_or_default())
+            crate::run::main(None, args.get(1..).unwrap_or_default(), sink)
         }
-        Some(b"_module") => crate::private::module(args.get(1..).unwrap_or_default()),
+        Some(b"_module") => crate::private::module(args.get(1..).unwrap_or_default(), sink),
         Some(b"_package") => crate::package::manifest::reader(args.get(1..).unwrap_or_default()),
-        Some(b"_reserved") => crate::private::reserved(args.get(1..).unwrap_or_default()),
-        Some(b"_builtin") => crate::private::builtin(args.get(1..).unwrap_or_default()),
+        Some(b"_reserved") => crate::private::reserved(args.get(1..).unwrap_or_default(), sink),
+        Some(b"_builtin") => crate::private::builtin(args.get(1..).unwrap_or_default(), sink),
         _ => {
-            err(&line);
+            emit_err(&line, sink);
             1
         }
     }
@@ -231,22 +258,22 @@ fn no_drawer(args: &[OsString], a: &[Vec<u8>]) -> i32 {
 /// compose_builtin: a sole --help or -h answered here, else the core's composer run in process
 /// over the drawer's laws folder; after a successful composition the drawer's runtime is
 /// repaired from the running binary when it is not ready, and only --check is left write-free.
-fn compose(d: &Drawer, args: &[OsString]) -> i32 {
+fn compose(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
     if let [one] = args {
         if one == "--help" || one == "-h" {
-            put(To::Out, COMPOSE_HELP);
+            sink.put(To::Out, COMPOSE_HELP);
             return 0;
         }
     }
     let check = matches!(args, [one] if one == "--check");
-    let rc = crate::compose::main(&q(&[&d.dir, b"/laws"]), args);
+    let rc = crate::compose::main(&q(&[&d.dir, b"/laws"]), args, sink);
     if rc != 0 || check || crate::anchor::runtime_ready(&d.dir) {
         return rc;
     }
     match crate::anchor::write_running(&d.dir) {
         Ok(()) => rc,
         Err(_) => {
-            err(b"the runtime anchor could not be written from the running binary; check that the workspace and the drawer's runtime paths are writable and the running ctx is executable, then run ctx compose again");
+            emit_err(b"the runtime anchor could not be written from the running binary; check that the workspace and the drawer's runtime paths are writable and the running ctx is executable, then run ctx compose again", sink);
             2
         }
     }
@@ -256,7 +283,7 @@ fn compose(d: &Drawer, args: &[OsString]) -> i32 {
 /// executable format runs by the system shell, as the shell's exec ran it (the C library's
 /// execvp reads it as a script). Returns only when it cannot start, with the shell's status:
 /// 127 not found, else 126.
-fn exec(mut c: Command, file: &[u8]) -> i32 {
+fn exec(mut c: Command, file: &[u8], sink: &mut Output) -> i32 {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -267,7 +294,7 @@ fn exec(mut c: Command, file: &[u8]) -> i32 {
         } else {
             "Permission denied"
         };
-        err(&q(&[file, b": ", why.as_bytes()]));
+        emit_err(&q(&[file, b": ", why.as_bytes()]), sink);
         if e.kind() == std::io::ErrorKind::NotFound {
             127
         } else {
@@ -280,7 +307,7 @@ fn exec(mut c: Command, file: &[u8]) -> i32 {
         match c.status() {
             Ok(s) => crate::children::status_rc(s),
             Err(e) => {
-                err(&q(&[file, b": ", e.to_string().as_bytes()]));
+                emit_err(&q(&[file, b": ", e.to_string().as_bytes()]), sink);
                 if e.kind() == std::io::ErrorKind::NotFound {
                     127
                 } else {
@@ -293,15 +320,15 @@ fn exec(mut c: Command, file: &[u8]) -> i32 {
 
 /// A module target: discovery's warnings on every attempt, then its help forms, --diagnose, or
 /// a verb.
-fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
-    let mods = h.listed();
+fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let mods = h.listed(sink);
     if target == b"session" {
-        put(To::Err, b"ctx session retired: use ctx unit\n");
+        sink.put(To::Err, b"ctx session retired: use ctx unit\n");
         return 1;
     }
     let d = h.d;
     if !enter_root(&d.root) {
-        err(&q(&[b"cannot enter workspace root: ", &d.root]));
+        emit_err(&q(&[b"cannot enter workspace root: ", &d.root]), sink);
         return 1;
     }
     // A config verb the manifest declares answers for a module the commandless listing rule
@@ -325,17 +352,17 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
         None
     };
     let Some(md) = md else {
-        err(&q(&[b"unknown command: ", target]));
+        emit_err(&q(&[b"unknown command: ", target]), sink);
         return 1;
     };
     let Some((first, rest)) = args.split_first() else {
-        h.module(target, To::Out);
+        h.module(target, To::Out, sink);
         return 0;
     };
     if first.as_slice() == b"config" && crate::listing::config_declared(&md) {
         let help_flag = rest.first().is_some_and(|f| is_help(f));
         if !help_flag {
-            if let Some(rc) = sub_first(&mut h, target, &md, b"config", rest) {
+            if let Some(rc) = sub_first(&mut h, target, &md, b"config", rest, sink) {
                 return rc;
             }
             let inputs = crate::inputs::gather(&d.root, &d.dir);
@@ -345,48 +372,49 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
                 &q(&[b"ctx ", target, b" config"]),
                 b"",
                 rest,
+                sink,
             );
         }
     }
     match first.as_slice() {
         f if f == b"help" || is_help(f) => {
             let Some((v, more)) = rest.split_first() else {
-                h.module(target, To::Out);
+                h.module(target, To::Out, sink);
                 return 0;
             };
             if h.verb_exists(&md, v) {
                 if more.is_empty() {
-                    h.verb(target, v, To::Out);
+                    h.verb(target, v, To::Out, sink);
                     return 0;
                 }
-                return help_sub(&mut h, target, &md, v, more);
+                return help_sub(&mut h, target, &md, v, more, sink);
             }
             if more.is_empty() && target == b"unit" {
                 if let Some(repl) = retired(v) {
-                    put(To::Err, &q(&[b"ctx unit ", v, b" retired: ", repl, b"\n"]));
+                    sink.put(To::Err, &q(&[b"ctx unit ", v, b" retired: ", repl, b"\n"]));
                     return 1;
                 }
             }
-            err(&q(&[b"unknown verb: ", v]));
-            h.module(target, To::Err);
+            emit_err(&q(&[b"unknown verb: ", v]), sink);
+            h.module(target, To::Err, sink);
             1
         }
         b"--diagnose" => {
             if !h.verb_exists(&md, b"diagnose") {
-                err(&q(&[target, b" does not support --diagnose"]));
+                emit_err(&q(&[target, b" does not support --diagnose"]), sink);
                 return 1;
             }
-            if let Some(rc) = help_first(&mut h, target, b"diagnose", rest)
-                .or_else(|| sub_first(&mut h, target, &md, b"diagnose", rest))
+            if let Some(rc) = help_first(&mut h, target, b"diagnose", rest, sink)
+                .or_else(|| sub_first(&mut h, target, &md, b"diagnose", rest, sink))
             {
                 return rc;
             }
-            run(d, target, &md, b"diagnose", rest, None)
+            run(d, target, &md, b"diagnose", rest, None, sink)
         }
         verb => {
             if target == b"unit" {
                 if let Some(repl) = retired(verb) {
-                    put(
+                    sink.put(
                         To::Err,
                         &q(&[b"ctx unit ", verb, b" retired: ", repl, b"\n"]),
                     );
@@ -394,17 +422,17 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>]) -> i32 {
                 }
             }
             if !h.verb_exists(&md, verb) {
-                err(&q(&[b"unknown verb: ", verb]));
-                h.module(target, To::Err);
+                emit_err(&q(&[b"unknown verb: ", verb]), sink);
+                h.module(target, To::Err, sink);
                 return 1;
             }
-            if let Some(rc) = help_first(&mut h, target, verb, rest)
-                .or_else(|| sub_first(&mut h, target, &md, verb, rest))
+            if let Some(rc) = help_first(&mut h, target, verb, rest, sink)
+                .or_else(|| sub_first(&mut h, target, &md, verb, rest, sink))
             {
                 return rc;
             }
-            let scratch = crate::children::scratch_root(&d.tmp());
-            run(d, target, &md, verb, rest, scratch)
+            let scratch = crate::children::scratch_root(&d.tmp(), sink);
+            run(d, target, &md, verb, rest, scratch, sink)
         }
     }
 }
@@ -430,24 +458,25 @@ fn run(
     verb: &[u8],
     args: &[Vec<u8>],
     scratch: Option<Vec<u8>>,
+    sink: &mut Output,
 ) -> i32 {
     if builtin_at(d, md).is_some_and(|b| b.verb(verb).is_some()) {
         if let Some(f) = crate::native::verb(m, verb) {
             let inputs = crate::inputs::gather(&d.root, &d.dir);
-            return f(&inputs, args);
+            return f(&inputs, args, sink);
         }
     }
     let Some(cmd) = crate::discovery::manifest(&q(&[md, b"/module"]))
         .ok()
         .and_then(|man| man.commands.into_iter().find(|c| c.name == verb))
     else {
-        err(&q(&[b"unknown verb: ", verb]));
+        emit_err(&q(&[b"unknown verb: ", verb]), sink);
         return 1;
     };
     let (mut c, label) = match crate::program::command(md, &cmd.program, &cmd.args) {
         Ok(c) => (c, cmd.program),
         Err(line) => {
-            err(&line);
+            emit_err(&line, sink);
             return 127;
         }
     };
@@ -456,31 +485,40 @@ fn run(
     if let Some(s) = scratch {
         c.env("CTX_SCRATCH_ROOT", path_of(&s));
     }
-    exec(c, &label)
+    exec(c, &label, sink)
 }
 
 /// verb_help_first: a sole -h or --help after the verb prints its table rc 0; followed by
 /// anything it refuses rc 1.
-fn help_first(h: &mut Help<'_>, m: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32> {
+fn help_first(
+    h: &mut Help<'_>,
+    m: &[u8],
+    v: &[u8],
+    args: &[Vec<u8>],
+    sink: &mut Output,
+) -> Option<i32> {
     let f = args.first().filter(|f| is_help(f))?;
     if args.len() == 1 {
-        h.verb(m, v, To::Out);
+        h.verb(m, v, To::Out, sink);
         return Some(0);
     }
-    err(&q(&[
-        m,
-        b" ",
-        v,
-        b": ",
-        f,
-        b" takes no further argument; help is ctx ",
-        m,
-        b" ",
-        v,
-        b" ",
-        f,
-        b" alone",
-    ]));
+    emit_err(
+        &q(&[
+            m,
+            b" ",
+            v,
+            b": ",
+            f,
+            b" takes no further argument; help is ctx ",
+            m,
+            b" ",
+            v,
+            b" ",
+            f,
+            b" alone",
+        ]),
+        sink,
+    );
     Some(1)
 }
 
@@ -488,69 +526,89 @@ fn help_first(h: &mut Help<'_>, m: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<
 /// is its subcommand slot: an unknown word refuses rc 1 with the verb's table on stderr; after
 /// a declared one a sole -h or --help prints the section's table rc 0, followed by anything it
 /// refuses rc 1.
-fn sub_first(h: &mut Help<'_>, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> Option<i32> {
+fn sub_first(
+    h: &mut Help<'_>,
+    m: &[u8],
+    md: &[u8],
+    v: &[u8],
+    args: &[Vec<u8>],
+    sink: &mut Output,
+) -> Option<i32> {
     let s = args.first().filter(|s| s.first() != Some(&b'-'))?;
-    let names = h.subs(m, md, v);
+    let names = h.subs(m, md, v, sink);
     if names.is_empty() {
         return None;
     }
     if !names.contains(s) {
-        err(&q(&[m, b" ", v, b": unknown subcommand: ", s]));
-        h.verb(m, v, To::Err);
+        emit_err(&q(&[m, b" ", v, b": unknown subcommand: ", s]), sink);
+        h.verb(m, v, To::Err, sink);
         return Some(1);
     }
     let f = args.get(1).filter(|f| is_help(f))?;
     if args.len() == 2 {
-        h.sub(m, v, s, To::Out);
+        h.sub(m, v, s, To::Out, sink);
         return Some(0);
     }
-    err(&q(&[
-        m,
-        b" ",
-        v,
-        b" ",
-        s,
-        b": ",
-        f,
-        b" takes no further argument; help is ctx ",
-        m,
-        b" ",
-        v,
-        b" ",
-        s,
-        b" ",
-        f,
-        b" alone",
-    ]));
+    emit_err(
+        &q(&[
+            m,
+            b" ",
+            v,
+            b" ",
+            s,
+            b": ",
+            f,
+            b" takes no further argument; help is ctx ",
+            m,
+            b" ",
+            v,
+            b" ",
+            s,
+            b" ",
+            f,
+            b" alone",
+        ]),
+        sink,
+    );
     Some(1)
 }
 
 /// verb_help_sub: ctx <module> help <verb> <sub> prints the section's table rc 0; a name no
 /// section declares refuses rc 1 with the verb's table on stderr; a further argument refuses.
-fn help_sub(h: &mut Help<'_>, m: &[u8], md: &[u8], v: &[u8], args: &[Vec<u8>]) -> i32 {
-    let names = h.subs(m, md, v);
+fn help_sub(
+    h: &mut Help<'_>,
+    m: &[u8],
+    md: &[u8],
+    v: &[u8],
+    args: &[Vec<u8>],
+    sink: &mut Output,
+) -> i32 {
+    let names = h.subs(m, md, v, sink);
     let Some(s) = args.first() else { return 1 };
     if !names.contains(s) {
-        err(&q(&[m, b" ", v, b": unknown subcommand: ", s]));
-        h.verb(m, v, To::Err);
+        emit_err(&q(&[m, b" ", v, b": unknown subcommand: ", s]), sink);
+        h.verb(m, v, To::Err, sink);
         return 1;
     }
     if args.len() > 1 {
-        err(&q(&[
-            m,
-            b" ",
-            v,
-            b" ",
-            s,
-            b": help takes no further argument; help is ctx ",
-            m,
-            b" help ",
-            v,
-            b" ",
-            s,
-        ]));
+        emit_err(
+            &q(&[
+                m,
+                b" ",
+                v,
+                b" ",
+                s,
+                b": help takes no further argument; help is ctx ",
+                m,
+                b" help ",
+                v,
+                b" ",
+                s,
+            ]),
+            sink,
+        );
         return 1;
     }
-    h.sub(m, v, s, To::Out);
+    h.sub(m, v, s, To::Out, sink);
     0
 }

@@ -2,22 +2,24 @@
 //! unit and every REF and REFS value that names it. The app reads the target and walks a full
 //! address through its owner, the core decides the reads, and this file makes today's bytes.
 
-use std::io::Write;
-
 use ctx_core::contract::Answer;
 use ctx_core::job::{Caller, Job, RefsTo};
 
+use crate::stream::Output;
 use crate::views::Inputs;
 
 use super::wire::{self, unknown};
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let Some(target) = args.first() else {
-        return wire::usage(&[
-            b"Usage: ctx unit refs-to <unit>|<full address> [--all] [--json]",
-            b"help: ctx unit help refs-to",
-        ]);
+        return wire::usage(
+            &[
+                b"Usage: ctx unit refs-to <unit>|<full address> [--all] [--json]",
+                b"help: ctx unit help refs-to",
+            ],
+            sink,
+        );
     };
     let mut json = false;
     let mut all = false;
@@ -25,24 +27,27 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         match a.as_slice() {
             b"--json" => json = true,
             b"--all" => all = true,
-            _ => return unknown(b"refs-to", a),
+            _ => return unknown(b"refs-to", a, sink),
         }
     }
     let target = target.clone();
     if target.first() == Some(&b'-') {
-        return unknown(b"refs-to", &target);
+        return unknown(b"refs-to", &target, sink);
     }
     let has_hash = target.contains(&b'#');
     let compressed = target.starts_with(b"~/") || target.starts_with(b"\"~/");
     if has_hash || compressed {
-        if let Some(rc) = super::refs_wire::ok(root, b"refs-to", &target, b"<unit>") {
+        if let Some(rc) = super::refs_wire::ok(root, b"refs-to", &target, b"<unit>", sink) {
             return rc;
         }
     } else if !wire::slug_ok(&target) {
-        return wire::usage(&[
-            b"Usage: ctx unit refs-to <unit>|<full address> [--all] [--json]",
-            b"help: ctx unit help refs-to",
-        ]);
+        return wire::usage(
+            &[
+                b"Usage: ctx unit refs-to <unit>|<full address> [--all] [--json]",
+                b"help: ctx unit help refs-to",
+            ],
+            sink,
+        );
     }
     let job = Job::RefsTo(RefsTo {
         caller: Caller::default(),
@@ -60,30 +65,30 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             };
             (wire, notice)
         }
-        wire::Ran::Refused(r) => return wire::refused(&r),
+        wire::Ran::Refused(r) => return wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return rc;
         }
     };
     if json {
-        wire::out(&body);
-        wire::out(b"\n");
-        let _ = std::io::stderr().write_all(&wire::warning(notice));
+        wire::out(&body, sink);
+        wire::out(b"\n", sink);
+        sink.err(&wire::warning(notice));
         return 0;
     }
     let inp = Inputs {
         view: b"refs_to".to_vec(),
         ..Inputs::default()
     };
-    match wire::view(&body, &inp) {
+    match wire::view(&body, &inp, sink) {
         Ok(r) => {
             if r.rc != 0 {
-                let _ = std::io::stderr().write_all(&r.err);
+                sink.err(&r.err);
                 return r.rc;
             }
-            wire::out(&r.out);
-            let _ = std::io::stderr().write_all(&wire::warning(notice));
+            wire::out(&r.out, sink);
+            sink.err(&wire::warning(notice));
             0
         }
         Err(rc) => rc,

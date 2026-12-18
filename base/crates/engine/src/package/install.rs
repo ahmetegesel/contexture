@@ -1141,14 +1141,14 @@ impl In {
             return Ok(());
         }
         let store = Store::open(&self.ws, swire::NS);
-        let keys = match swire::keys(&store, b"containers/", L) {
+        let keys = match swire::keys_direct(&store, b"containers/", L) {
             Ok(v) => v,
             Err(rc) => return Err(Stop::Exit(rc)),
         };
         let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
         let values = store
             .get_many(&refs)
-            .map_err(|f| Stop::Exit(swire::frame(L, &f)))?;
+            .map_err(|f| Stop::Exit(swire::frame_direct(L, &f)))?;
         let mut existing: Vec<(Vec<u8>, bool, Vec<u8>)> = Vec::new();
         for (i, k) in keys.iter().enumerate() {
             let raw = values.get(i).cloned().flatten().unwrap_or_default();

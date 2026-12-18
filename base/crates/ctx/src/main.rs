@@ -30,7 +30,10 @@ fn main() {
     let rest: Vec<OsString> = args.collect();
     let name = ctx_storage::sys::base_name(&argv0);
     let code = match name.as_slice() {
-        b"ctx" => ctx_engine::ctx::main(&argv0, &rest),
+        b"ctx" => {
+            let mut out = ctx_engine::stream::Output::live();
+            ctx_engine::ctx::main(&argv0, &rest, &mut out)
+        }
         b"store-data" => ctx_storage::store_data::main(&rest),
         b"driver" => ctx_storage::posix::main(&rest),
         b"driver-resolver" => ctx_storage::resolver::main(&argv0, &rest),

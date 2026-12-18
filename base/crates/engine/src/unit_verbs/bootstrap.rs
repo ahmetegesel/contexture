@@ -4,8 +4,7 @@
 //! lacks, the shared loop answers by git's status and the storage layer, lands the four fresh
 //! artifacts, and the core answers the state; this file makes today's text and exit code.
 
-use std::io::Write;
-
+use crate::stream::Output;
 use crate::views::Inputs as ViewInputs;
 use ctx_core::contract::ERR_ENTITY_EXISTS;
 use ctx_core::job::{Attention, Bootstrap, Caller, Job, Repos};
@@ -17,33 +16,33 @@ use ctx_record::text::trimb as trim;
 use super::wire::{self, cat, line, out};
 use super::write_wire;
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     if args.len() < 2 || args.len() > 3 {
-        return usage();
+        return usage(sink);
     }
     let (slug, objective) = (&args[0], &args[1]);
     if !wire::slug_ok(slug) {
-        return usage();
+        return usage(sink);
     }
-    if let Some(rc) = write_wire::want_objective(objective) {
+    if let Some(rc) = write_wire::want_objective(objective, sink) {
         return rc;
     }
-    let repos = match repos_arg(args.get(2)) {
+    let repos = match repos_arg(args.get(2), sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
     // today's payload built its first key before the call, making the verb's scratch; the values
     // keep their UTF-8 checks under the payload keys this verb wrote them as
-    if let Some(rc) = write_wire::scratch(root) {
+    if let Some(rc) = write_wire::scratch(root, sink) {
         return rc;
     }
     if !wire::utf8_ok(objective) {
-        return field_utf8(b"objective");
+        return field_utf8(b"objective", sink);
     }
     for (i, name) in repos.iter().enumerate() {
         if !wire::utf8_ok(name) {
-            return field_utf8(&cat(&[b"repos.", (i + 1).to_string().as_bytes()]));
+            return field_utf8(&cat(&[b"repos.", (i + 1).to_string().as_bytes()]), sink);
         }
     }
     let job = Job::Bootstrap(Bootstrap {
@@ -69,77 +68,80 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 path: b"state".to_vec(),
                 ..ViewInputs::default()
             };
-            match wire::view(&answer.wire(), &view) {
+            match wire::view(&answer.wire(), &view, sink) {
                 Ok(r) => {
-                    out(&r.out);
-                    let _ = std::io::stderr().write_all(&r.err);
+                    out(&r.out, sink);
+                    sink.err(&r.err);
                     if r.rc != 0 {
                         return r.rc;
                     }
                 }
                 Err(rc) => return rc,
             }
-            out(b"next: declare the first task\n");
+            out(b"next: declare the first task\n", sink);
             if landing.notice.is_some() {
-                let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+                sink.err(wire::DEPRECATED_WARNING);
             }
             0
         }
         Outcome::Refused(r) => {
             // today's rewrite of the record's exists refusal, the one failure the verb words
             if r.code == ERR_ENTITY_EXISTS {
-                line(&cat(&[b"ERROR: already exists: unit ", slug]));
+                line(&cat(&[b"ERROR: already exists: unit ", slug]), sink);
                 return 1;
             }
-            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            sink.err(&refusal::line(&r, Form::Line));
             refusal::exit_class(&r)
         }
         Outcome::LandingRefused { refusal, .. } => {
-            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            sink.err(&refusal::line(&refusal, Form::Line));
             refusal::exit_class(&refusal)
         }
         Outcome::TurnFailed(f) => {
             let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
-            let _ = std::io::stderr().write_all(&cat(&[b"session.create: error: ", msg]));
+            sink.err(&cat(&[b"session.create: error: ", msg]));
             f.rc
         }
         // the verb asks for nothing this build refuses to carry out, and a landed plan always
         // brings its answer; a run that answers otherwise is a contract breach, not a refusal
         Outcome::Unsupported(_) | Outcome::Unanswered(_) => {
-            line(b"session.create: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+            line(b"session.create: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
             2
         }
     }
 }
 
-fn usage() -> i32 {
-    wire::usage(&[
-        b"Usage: ctx unit bootstrap <slug> \"<objective>\" [<repos>]",
-        b"help: ctx unit help",
-    ])
+fn usage(sink: &mut Output) -> i32 {
+    wire::usage(
+        &[
+            b"Usage: ctx unit bootstrap <slug> \"<objective>\" [<repos>]",
+            b"help: ctx unit help",
+        ],
+        sink,
+    )
 }
 
 /// Today's optional repos argument: the two one-line refusals, the bracket and quote refusals,
 /// then the comma split with its blanks trimmed; an empty or blank value is no list.
-fn repos_arg(given: Option<&Vec<u8>>) -> Result<Vec<Vec<u8>>, i32> {
+fn repos_arg(given: Option<&Vec<u8>>, sink: &mut Output) -> Result<Vec<Vec<u8>>, i32> {
     let Some(given) = given else {
         return Ok(Vec::new());
     };
-    if let Some(rc) = write_wire::no_nl(b"repos", given) {
+    if let Some(rc) = write_wire::no_nl(b"repos", given, sink) {
         return Err(rc);
     }
-    if let Some(rc) = write_wire::no_cr(given, b"repos") {
+    if let Some(rc) = write_wire::no_cr(given, b"repos", sink) {
         return Err(rc);
     }
     if !given.iter().any(|&c| !matches!(c, b' ' | b'\t')) {
         return Ok(Vec::new());
     }
     if let Some(c) = given.iter().find(|c| matches!(c, b'[' | b']')) {
-        line(&cat(&[b"ERROR: bracket in repos: ", &[*c]]));
+        line(&cat(&[b"ERROR: bracket in repos: ", &[*c]]), sink);
         return Err(1);
     }
     if let Some(c) = given.iter().find(|c| matches!(c, b'"' | b'\'')) {
-        line(&cat(&[b"ERROR: quote in repos: ", &[*c]]));
+        line(&cat(&[b"ERROR: quote in repos: ", &[*c]]), sink);
         return Err(1);
     }
     let mut repos = Vec::new();
@@ -153,11 +155,14 @@ fn repos_arg(given: Option<&Vec<u8>>) -> Result<Vec<Vec<u8>>, i32> {
 }
 
 /// Today's payload UTF-8 refusal, its key named exactly as the payload key was.
-fn field_utf8(key: &[u8]) -> i32 {
-    line(&cat(&[
-        b"bootstrap: error: ",
-        key,
-        b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
-    ]));
+fn field_utf8(key: &[u8], sink: &mut Output) -> i32 {
+    line(
+        &cat(&[
+            b"bootstrap: error: ",
+            key,
+            b" is not valid UTF-8 (ERR_INVALID_ARGUMENT)",
+        ]),
+        sink,
+    );
     1
 }

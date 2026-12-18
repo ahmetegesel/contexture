@@ -1,23 +1,22 @@
 //! ctx store search: the shared search syntax over the live containers, one row per matching
 //! record, the store's own exact mode the one it answers.
 
-use std::io::Write;
-
 use ctx_core::contract::Answer as CoreAnswer;
 use ctx_core::job::{Caller, Job, StoreSearch};
 use ctx_storage::{flags, records};
 
 use super::wire;
+use crate::stream::Output;
 
 fn usage() -> &'static [u8] {
     b"usage: ctx store search \"<query>\" [--container=<c>] [--type=<t>] [--mode=<m>] [--limit=<n>] [--json]"
 }
 
-fn says(lbl: &[u8], m: &[u8]) -> i32 {
-    wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", m)
+fn says(lbl: &[u8], m: &[u8], sink: &mut Output) -> i32 {
+    wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", m, sink)
 }
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = b"store search".to_vec();
     let mut json = false;
     let mut query: Option<&[u8]> = None;
@@ -64,11 +63,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 return says(
                     &lbl,
                     &wire::cat(&[b"unknown flag '", &wire::escape(s), b"' (", usage(), b")"]),
+                    sink,
                 );
             }
             Ok(flags::Item::Word(w)) => {
                 if query.is_some() {
-                    return says(&lbl, b"search takes one query");
+                    return says(&lbl, b"search takes one query", sink);
                 }
                 query = Some(w);
             }
@@ -76,18 +76,19 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 return says(
                     &lbl,
                     &wire::cat(&[b"unknown flag '", &wire::escape(raw), b"' (", usage(), b")"]),
+                    sink,
                 );
             }
         }
     }
     let Some(query) = query else {
-        return says(&lbl, usage());
+        return says(&lbl, usage(), sink);
     };
     if query.is_empty() {
-        return says(&lbl, usage());
+        return says(&lbl, usage(), sink);
     }
     if query.contains(&b'\n') || query.contains(&b'\r') {
-        return says(&lbl, b"a query holds no newline or carriage return");
+        return says(&lbl, b"a query holds no newline or carriage return", sink);
     }
     if limit.is_empty() || !limit.iter().all(u8::is_ascii_digit) || limit[0] == b'0' {
         return says(
@@ -97,6 +98,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 &wire::escape(&limit),
                 b"'",
             ]),
+            sink,
         );
     }
     let fanout = !ctx_storage::sys::env_bytes("CTX_SEARCH_FANOUT").is_empty();
@@ -113,16 +115,22 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             CoreAnswer::StoreSearched { rows } => rows,
             _ => return 2,
         },
-        wire::Ran::Refused(r) => return crate::unit_verbs::wire::refused(&r),
+        wire::Ran::Refused(r) => return crate::unit_verbs::wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return rc;
         }
     };
-    render(query, &limit, json, &found)
+    render(query, &limit, json, &found, sink)
 }
 
-fn render(query: &[u8], limit: &[u8], json: bool, found: &[ctx_core::contract::StoreRow]) -> i32 {
+fn render(
+    query: &[u8],
+    limit: &[u8],
+    json: bool,
+    found: &[ctx_core::contract::StoreRow],
+    sink: &mut Output,
+) -> i32 {
     let lim: usize = String::from_utf8_lossy(limit).parse().unwrap_or(usize::MAX);
     let total = found.len();
     let shown = total.min(lim);
@@ -162,7 +170,7 @@ fn render(query: &[u8], limit: &[u8], json: bool, found: &[ctx_core::contract::S
             out.push(b'}');
         }
         out.extend_from_slice(b"]}\n");
-        wire::out(&out);
+        wire::out(&out, sink);
         return 0;
     }
     out.extend_from_slice(&wire::cat(&[
@@ -192,6 +200,6 @@ fn render(query: &[u8], limit: &[u8], json: bool, found: &[ctx_core::contract::S
         ]));
     }
     out.extend_from_slice(b"read one: ctx store get <container>/<id> (the address after store#)\n");
-    wire::out(&out);
+    wire::out(&out, sink);
     0
 }

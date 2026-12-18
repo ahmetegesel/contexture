@@ -3,13 +3,14 @@
 
 use std::collections::HashMap;
 
+use crate::stream::Output;
 use crate::views::Inputs;
 use ctx_core::job::{Caller, Job, LaneGet};
 use ctx_storage::flags;
 
 use super::wire::{self, line, unknown};
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let mut json = false;
     let Some(path) = args.first() else {
         return wire::usage(&[
@@ -17,7 +18,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             b"prints one record entity whole: <unit>/task/<slug>, <unit>/entry/<slug>, <unit>/finding/<NAME>, <unit>/lane/<lane>/<recipe|report>[/<SECTION>], <unit>/lane/<lane>/journal[/<slug>]",
             b"options:",
             b"  --json      output JSON format",
-        ]);
+        ], sink);
     };
     const FLAGS: &[flags::Flag] = &[flags::word(b"json")];
     let mut rd = flags::Reader::new(FLAGS, &args[1..]);
@@ -28,24 +29,24 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 value: None,
                 ..
             }) => json = true,
-            Ok(flags::Item::Short(s)) => return unknown(b"get", s),
-            Ok(flags::Item::Word(w)) => return unknown(b"get", w),
+            Ok(flags::Item::Short(s)) => return unknown(b"get", s, sink),
+            Ok(flags::Item::Word(w)) => return unknown(b"get", w, sink),
             Ok(flags::Item::Flag { name, value, .. }) => {
-                return unknown(b"get", &flags::render(name, value));
+                return unknown(b"get", &flags::render(name, value), sink);
             }
-            Err(raw) => return unknown(b"get", raw),
+            Err(raw) => return unknown(b"get", raw, sink),
         }
     }
     if path.first() == Some(&b'-') {
-        return unknown(b"get", path);
+        return unknown(b"get", path, sink);
     }
     let path = path.clone();
     let Some(sl) = path.iter().position(|&c| c == b'/') else {
-        return malformed(&path);
+        return malformed(&path, sink);
     };
     let unit = path[..sl].to_vec();
     if !wire::slug_ok(&unit) {
-        return malformed(&path);
+        return malformed(&path, sink);
     }
     let rest = path[sl + 1..].to_vec();
     let kind: &[u8];
@@ -55,24 +56,24 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     match rest.split(|&c| c == b'/').next().unwrap_or_default() {
         k @ (b"task" | b"entry" | b"finding") => {
             let Some(p) = rest.iter().position(|&c| c == b'/') else {
-                return malformed(&path);
+                return malformed(&path, sink);
             };
             kind = k;
             id = rest[p + 1..].to_vec();
             if !wire::slug_ok(&id) {
-                return malformed(&path);
+                return malformed(&path, sink);
             }
         }
         b"lane" => {
             let Some(r) = rest.strip_prefix(b"lane/") else {
-                return malformed(&path);
+                return malformed(&path, sink);
             };
             let Some(p) = r.iter().position(|&c| c == b'/') else {
-                return malformed(&path);
+                return malformed(&path, sink);
             };
             lane = r[..p].to_vec();
             if !wire::slug_ok(&lane) || lane.is_empty() {
-                return malformed(&path);
+                return malformed(&path, sink);
             }
             let r = &r[p + 1..];
             let (a, tail) = match r.iter().position(|&c| c == b'/') {
@@ -86,22 +87,22 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         kind = b"lane";
                         id = Vec::new();
                     }
-                    _ => return malformed(&path),
+                    _ => return malformed(&path, sink),
                 },
                 Some(t) => {
                     if !wire::slug_ok(&t) || t.is_empty() {
-                        return malformed(&path);
+                        return malformed(&path, sink);
                     }
                     id = t;
                     match art.as_slice() {
                         b"recipe" | b"report" => kind = b"claim",
                         b"journal" => kind = b"lentry",
-                        _ => return malformed(&path),
+                        _ => return malformed(&path, sink),
                     }
                 }
             }
         }
-        _ => return malformed(&path),
+        _ => return malformed(&path, sink),
     }
     let a = if kind == b"task" {
         // the moved family answers from the shared loop, as the task verbs do
@@ -137,16 +138,16 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         lane_read(inputs, &unit, &lane, &art)
     };
     if a.rc == 1 && wire::err_has(&a, b"ERR_ENTITY_NOT_FOUND") {
-        return absent(&path);
+        return absent(&path, sink);
     }
     if a.rc == 0 && art != b"journal" && (kind == b"lane" || kind == b"claim") {
         let flat = ctx_storage::json::flatten(&a.out).unwrap_or_default();
         if ctx_storage::json::lines(&flat).any(|l| l == b"content:null") {
-            return absent(&path);
+            return absent(&path, sink);
         }
     }
     if a.rc != 0 {
-        return wire::through(&a);
+        return wire::through(&a, sink);
     }
     let miss = wire::cat(&[
         b"get: error: '",
@@ -164,7 +165,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     unit: unit.clone(),
                     ..Inputs::default()
                 };
-                let one = match wire::view(&a.out, &inp) {
+                let one = match wire::view(&a.out, &inp, sink) {
                     Ok(r) => r,
                     Err(rc) => return rc,
                 };
@@ -185,7 +186,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             }
             b"lentry" => {
                 let Some(obj) = item_object(&a.out, &id) else {
-                    line(&miss);
+                    line(&miss, sink);
                     return 1;
                 };
                 wire::cat(&[
@@ -211,7 +212,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     },
                     ..Inputs::default()
                 };
-                match wire::view(&a.out, &inp) {
+                match wire::view(&a.out, &inp, sink) {
                     Ok(r) => r.out,
                     Err(rc) => return rc,
                 }
@@ -225,14 +226,14 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     unit: unit.clone(),
                     ..Inputs::default()
                 };
-                match wire::view(&a.out, &inp) {
+                match wire::view(&a.out, &inp, sink) {
                     Ok(r) => r.out,
                     Err(rc) => return rc,
                 }
             }
         }
     };
-    wire::ok(&a, &body)
+    wire::ok(&a, &body, sink)
 }
 
 /// The get verb's lane address through the core and the loop: the lane.get wire with today's
@@ -268,21 +269,24 @@ fn lane_read(inputs: &crate::inputs::Inputs, unit: &[u8], lane: &[u8], art: &[u8
     }
 }
 
-fn malformed(path: &[u8]) -> i32 {
+fn malformed(path: &[u8], sink: &mut Output) -> i32 {
     line(&wire::cat(&[
         b"get: error: malformed path '",
         path,
         b"': <unit>/task/<slug>, <unit>/entry/<slug>, <unit>/finding/<NAME>, <unit>/lane/<lane>/<recipe|report>[/<SECTION>], or <unit>/lane/<lane>/journal[/<slug>] (ERR_INVALID_ARGUMENT)",
-    ]));
+    ]), sink);
     1
 }
 
-fn absent(path: &[u8]) -> i32 {
-    line(&wire::cat(&[
-        b"get: error: '",
-        path,
-        b"' not found (ERR_ENTITY_NOT_FOUND)",
-    ]));
+fn absent(path: &[u8], sink: &mut Output) -> i32 {
+    line(
+        &wire::cat(&[
+            b"get: error: '",
+            path,
+            b"' not found (ERR_ENTITY_NOT_FOUND)",
+        ]),
+        sink,
+    );
     1
 }
 

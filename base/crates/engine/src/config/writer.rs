@@ -201,7 +201,7 @@ pub fn write(ctx: &[u8], key: &[u8], mode: Mode<'_>) -> i32 {
     match apply(ctx, key, mode) {
         Ok(()) => 0,
         Err(f) if f.stderr.is_empty() => f.rc,
-        Err(f) => f.print(),
+        Err(f) => f.print_direct(),
     }
 }
 

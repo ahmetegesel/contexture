@@ -2,36 +2,37 @@
 //! hooks; a failing block hook fails the verb when the audit was clean. Each read runs the same
 //! core and shared loop as its own verb, and this file composes their two answers as today.
 
-use std::io::Write;
 use std::process::{Command, Stdio};
 
 use ctx_storage::sys::path_of;
+
+use crate::stream::Output;
 
 use super::audit;
 use super::board;
 use super::wire;
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let [slug] = args else {
-        wire::line(b"usage: ctx unit refresh <slug>");
+        wire::line(b"usage: ctx unit refresh <slug>", sink);
         return 1;
     };
     if !wire::slug_ok(slug) {
-        wire::line(b"usage: ctx unit refresh <slug>");
+        wire::line(b"usage: ctx unit refresh <slug>", sink);
         return 1;
     }
     let mut relay: Vec<u8> = Vec::new();
-    if let Ok(b) = board::body(inputs, slug) {
-        wire::out(&b.out);
-        let _ = std::io::stderr().write_all(&b.err);
+    if let Ok(b) = board::body(inputs, slug, sink) {
+        wire::out(&b.out, sink);
+        sink.err(&b.err);
         relay.extend_from_slice(&b.relay);
     }
     let mut rrc;
-    match audit::body(inputs, slug) {
+    match audit::body(inputs, slug, sink) {
         Ok(a) => {
-            wire::out(&a.out);
-            let _ = std::io::stderr().write_all(&a.err);
+            wire::out(&a.out, sink);
+            sink.err(&a.err);
             relay.extend_from_slice(&a.relay);
             rrc = a.rc;
         }
@@ -54,7 +55,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         rrc = 1;
     }
     if rrc == 0 {
-        let _ = std::io::stderr().write_all(&dedupe(&relay));
+        sink.err(&dedupe(&relay));
     }
     rrc
 }

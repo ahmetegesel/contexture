@@ -6,8 +6,6 @@
 //! in-process entries (`drop_owned`, `owned_live`, `live_lines`, `live_owner`, `count`,
 //! `declaration`) keep the installer's own path.
 
-use std::io::Write;
-
 use ctx_core::contract::Answer;
 use ctx_core::job::{Caller, Job, StoreCount, StoreDrop, StoreOwn};
 use ctx_core::store_text::{containers_decl, retire_into, retired_line, DROPPED_STATE};
@@ -18,11 +16,18 @@ use ctx_storage::fields::{self, Action, Decl};
 use ctx_storage::records::{self, Record};
 
 use super::wire::{self, Loaded, State};
+use crate::stream::Output;
 
 /// The records and the declaration of a live container dropped together: every id retired,
 /// the declaration kept with state dropped.
-fn drop_live(store: &Store, name: &[u8], old: &Loaded, label: &[u8]) -> Result<(), i32> {
-    let listing = wire::keys(store, &wire::cat(&[name, b"/"]), label)?;
+fn drop_live(
+    store: &Store,
+    name: &[u8],
+    old: &Loaded,
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<(), i32> {
+    let listing = wire::keys(store, &wire::cat(&[name, b"/"]), label, sink)?;
     let mut added = Vec::new();
     for k in &listing {
         let id = k
@@ -46,7 +51,9 @@ fn drop_live(store: &Store, name: &[u8], old: &Loaded, label: &[u8]) -> Result<(
         &records::b64(&declaration),
         b"\n",
     ]));
-    store.batch(&batch).map_err(|f| wire::frame(label, &f))
+    store
+        .batch(&batch)
+        .map_err(|f| wire::frame(label, &f, sink))
 }
 
 /// The internal drop the uninstaller calls: a live declaration the named extension owns is
@@ -58,7 +65,8 @@ fn drop_live(store: &Store, name: &[u8], old: &Loaded, label: &[u8]) -> Result<(
 /// The refusal's exit code, its line printed: a live declaration another owner holds, its stored
 /// declaration cannot be read, or a failed drop batch.
 pub fn drop_owned(store: &Store, name: &[u8], owner: &[u8], label: &[u8]) -> Result<(), i32> {
-    let old = wire::decl_load(store, name, label)?;
+    let mut sink = Output::live();
+    let old = wire::decl_load(store, name, label, &mut sink)?;
     match old.state {
         State::Absent | State::Dropped => return Ok(()),
         State::Live => {}
@@ -81,9 +89,10 @@ pub fn drop_owned(store: &Store, name: &[u8], owner: &[u8], label: &[u8]) -> Res
                 &who,
                 b" (its owning extension answers for it)",
             ]),
+            &mut sink,
         ));
     }
-    drop_live(store, name, &old, label)
+    drop_live(store, name, &old, label, &mut sink)
 }
 
 /// The live declarations one extension owns, in name order: the containers an uninstall
@@ -93,14 +102,20 @@ pub fn drop_owned(store: &Store, name: &[u8], owner: &[u8], label: &[u8]) -> Res
 ///
 /// The refusal's exit code, its line printed: the container listing cannot be read.
 pub fn owned_live(store: &Store, owner: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, i32> {
-    let keys = wire::keys(store, &wire::cat(&[wire::CONTAINERS, b"/"]), label)?;
+    let mut sink = Output::live();
+    let keys = wire::keys(
+        store,
+        &wire::cat(&[wire::CONTAINERS, b"/"]),
+        label,
+        &mut sink,
+    )?;
     let mut out = Vec::new();
     for k in keys {
         let name = k
             .as_slice()
             .strip_prefix(&wire::cat(&[wire::CONTAINERS, b"/"])[..])
             .unwrap_or(k.as_slice());
-        let l = wire::decl_load(store, name, label)?;
+        let l = wire::decl_load(store, name, label, &mut sink)?;
         if l.state == State::Live && l.record.value(b"owner").as_slice() == owner {
             out.push(name.to_vec());
         }
@@ -115,7 +130,8 @@ pub fn owned_live(store: &Store, owner: &[u8], label: &[u8]) -> Result<Vec<Vec<u
 ///
 /// The refusal's exit code, its line printed: the declaration cannot be read.
 pub fn live_lines(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec<Vec<u8>>>, i32> {
-    let l = wire::decl_load(store, name, label)?;
+    let mut sink = Output::live();
+    let l = wire::decl_load(store, name, label, &mut sink)?;
     if l.state != State::Live {
         return Ok(None);
     }
@@ -142,7 +158,8 @@ pub fn live_lines(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec
 ///
 /// The refusal's exit code, its line printed: the declaration cannot be read.
 pub fn live_owner(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec<u8>>, i32> {
-    let l = wire::decl_load(store, name, label)?;
+    let mut sink = Output::live();
+    let l = wire::decl_load(store, name, label, &mut sink)?;
     if l.state != State::Live {
         return Ok(None);
     }
@@ -217,11 +234,11 @@ fn run(inputs: &crate::inputs::Inputs, job: &Job) -> Result<Answer, (i32, Vec<u8
 }
 
 /// The private reader's answer as today's exit code, an empty success silent.
-fn silent(answer: Result<Answer, (i32, Vec<u8>)>) -> i32 {
+fn silent(answer: Result<Answer, (i32, Vec<u8>)>, sink: &mut Output) -> i32 {
     match answer {
         Ok(_) => 0,
         Err((rc, line)) => {
-            let _ = std::io::stderr().write_all(&line);
+            sink.err(&line);
             rc
         }
     }
@@ -233,13 +250,18 @@ fn silent(answer: Result<Answer, (i32, Vec<u8>)>) -> i32 {
 ///
 /// The refusal's exit code, its line printed: the container cannot be read.
 pub fn count(store: &Store, name: &[u8], label: &[u8]) -> Result<usize, i32> {
-    wire::keys(store, &wire::cat(&[name, b"/"]), label).map(|k| k.len())
+    let mut sink = Output::live();
+    wire::keys(store, &wire::cat(&[name, b"/"]), label, &mut sink).map(|k| k.len())
 }
 
 /// ctx _store own `<name>` `<owner>` `<declaration file>` | count `<name>`: the private entry the
 /// installer writes a container's owner through, and the uninstaller counts its records with.
 /// `own` answers the installer alone, known by the tag it sets for the call.
-pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i32 {
+pub fn reader(
+    drawer: &crate::listing::Drawer,
+    args: &[std::ffi::OsString],
+    sink: &mut Output,
+) -> i32 {
     const LABEL: &[u8] = b"ctx _store";
     let inputs = crate::inputs::gather(&drawer.root, &drawer.dir);
     let a: Vec<Vec<u8>> = args.iter().map(|s| ctx_storage::sys::os_bytes(s)).collect();
@@ -251,8 +273,7 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                     LABEL,
                     1,
                     b"ERR_INVALID_ARGUMENT",
-                    b"own answers the extension installer alone (CTX_EXTENSION_INSTALL names no extension)",
-                );
+                    b"own answers the extension installer alone (CTX_EXTENSION_INSTALL names no extension)", sink);
             }
             if gate.as_slice() != owner.as_slice() {
                 return wire::fail(
@@ -265,16 +286,14 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                         b"', not the owner '",
                         owner,
                         b"')",
-                    ]),
-                );
+                    ]), sink);
             }
             if !ctx_storage::sys::is_file(file) {
                 return wire::fail(
                     LABEL,
                     1,
                     b"ERR_INVALID_ARGUMENT",
-                    &wire::cat(&[b"no container declaration at ", file]),
-                );
+                    &wire::cat(&[b"no container declaration at ", file]), sink);
             }
             if !wire::word_ok(name) {
                 return wire::fail(
@@ -285,21 +304,19 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                         b"malformed container name '",
                         &wire::escape(name),
                         b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
-                    ]),
-                );
+                    ]), sink);
             }
             if name.as_slice() == wire::CONTAINERS {
                 return wire::fail(
                     LABEL,
                     1,
                     b"ERR_INVALID_ARGUMENT",
-                    b"the container name 'containers' is the store's reserved name",
-                );
+                    b"the container name 'containers' is the store's reserved name", sink);
             }
             let bytes = std::fs::read(ctx_storage::sys::path_of(file)).unwrap_or_default();
             let decl = match declaration(&bytes) {
                 Ok(d) => d,
-                Err(m) => return wire::fail(LABEL, 1, b"ERR_INVALID_ARGUMENT", &m),
+                Err(m) => return wire::fail(LABEL, 1, b"ERR_INVALID_ARGUMENT", &m, sink),
             };
             let job = Job::StoreOwn(StoreOwn {
                 caller: Caller::default(),
@@ -308,7 +325,7 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                 owner: owner.clone(),
                 declaration: decl,
             });
-            silent(run(&inputs, &job))
+            silent(run(&inputs, &job), sink)
         }
         [verb, name] if verb == b"count" => {
             let job = Job::StoreCount(StoreCount {
@@ -318,17 +335,17 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
             });
             match run(&inputs, &job) {
                 Ok(Answer::StoreCounted { count }) => {
-                    wire::out(&wire::cat(&[count.to_string().as_bytes(), b"\n"]));
+                    wire::out(&wire::cat(&[count.to_string().as_bytes(), b"\n"]), sink);
                     0
                 }
                 Ok(_) => {
-                    let _ = std::io::stderr().write_all(
+                    sink.err(
                         b"ctx _store: error: the shared loop answered an unexpected shape (ERR_CAPABILITY_UNSUPPORTED)\n",
                     );
                     2
                 }
                 Err((rc, line)) => {
-                    let _ = std::io::stderr().write_all(&line);
+                    sink.err(&line);
                     rc
                 }
             }
@@ -340,8 +357,7 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                     LABEL,
                     1,
                     b"ERR_INVALID_ARGUMENT",
-                    b"drop answers the extension uninstaller alone (CTX_EXTENSION_INSTALL names no extension)",
-                );
+                    b"drop answers the extension uninstaller alone (CTX_EXTENSION_INSTALL names no extension)", sink);
             }
             if gate.as_slice() != owner.as_slice() {
                 return wire::fail(
@@ -354,8 +370,7 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                         b"', not the owner '",
                         owner,
                         b"')",
-                    ]),
-                );
+                    ]), sink);
             }
             let job = Job::StoreDrop(StoreDrop {
                 caller: Caller::default(),
@@ -363,13 +378,12 @@ pub fn reader(drawer: &crate::listing::Drawer, args: &[std::ffi::OsString]) -> i
                 container: name.clone(),
                 owner: owner.clone(),
             });
-            silent(run(&inputs, &job))
+            silent(run(&inputs, &job), sink)
         }
         _ => wire::fail(
             LABEL,
             1,
             b"ERR_INVALID_ARGUMENT",
-            b"usage: ctx _store own <name> <owner> <declaration file> | count <name> | drop <name> <owner>",
-        ),
+            b"usage: ctx _store own <name> <owner> <declaration file> | count <name> | drop <name> <owner>", sink),
     }
 }

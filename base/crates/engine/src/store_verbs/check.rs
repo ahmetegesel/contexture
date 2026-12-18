@@ -1,13 +1,12 @@
 //! ctx store check: every record named against its container's current declaration, or what
 //! the store's storage holds beyond its keys, swept on the human's word.
 
-use std::io::Write;
-
 use ctx_core::contract::{Answer, StoreCheckForm};
 use ctx_core::job::{Caller, Job, StoreCheck, StoreCheckContainer};
 use ctx_record::store::Store;
 use ctx_storage::flags;
 
+use crate::stream::Output;
 use crate::views;
 
 use super::wire::{self, Ran, State};
@@ -15,15 +14,15 @@ use super::wire::{self, Ran, State};
 const USAGE: &[u8] =
     b"usage: ctx store check <container> [--declaration=<file>] | --leftovers [--sweep [--dry-run] [--delete]]";
 
-fn usage(lbl: &[u8]) -> i32 {
-    wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", USAGE)
+fn usage(lbl: &[u8], sink: &mut Output) -> i32 {
+    wire::fail(lbl, 1, b"ERR_INVALID_ARGUMENT", USAGE, sink)
 }
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let lbl = b"store check".to_vec();
     let Some(first) = args.first() else {
-        return usage(&lbl);
+        return usage(&lbl, sink);
     };
     if matches!(
         flags::classify(first),
@@ -58,7 +57,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     value: None,
                     ..
                 }) if !del => del = true,
-                _ => return usage(&lbl),
+                _ => return usage(&lbl, sink),
             }
         }
         if !sweep && (dry || del) {
@@ -67,6 +66,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 1,
                 b"ERR_INVALID_ARGUMENT",
                 b"--dry-run and --delete belong to --sweep, so they take it",
+                sink,
             );
         }
         let mut sweep_args: Vec<Vec<u8>> = Vec::new();
@@ -88,15 +88,17 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         });
         let answer = match wire::job(inputs, &job) {
             Ran::Answered { answer, .. } => *answer,
-            Ran::Refused(r) => return crate::unit_verbs::wire::refused(&r),
+            Ran::Refused(r) => return crate::unit_verbs::wire::refused(&r, sink),
             Ran::Failed { rc, err } => {
-                let _ = std::io::stderr().write_all(&err);
+                sink.err(&err);
                 return rc;
             }
         };
         let (form, upkeep) = match answer {
             Answer::Checked { form, upkeep } => (form, upkeep),
-            Answer::UpkeepRefused { refusal } => return crate::unit_verbs::wire::refused(&refusal),
+            Answer::UpkeepRefused { refusal } => {
+                return crate::unit_verbs::wire::refused(&refusal, sink)
+            }
             _ => return 2,
         };
         let flat = match ctx_storage::json::flatten(&upkeep.answer) {
@@ -106,36 +108,36 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     StoreCheckForm::Leftovers => b"the leftovers answer is malformed",
                     StoreCheckForm::Sweep => b"the sweep answer is malformed",
                 };
-                return wire::fail(&lbl, 2, b"ERR_STORAGE_READ", message);
+                return wire::fail(&lbl, 2, b"ERR_STORAGE_READ", message, sink);
             }
         };
         match form {
             StoreCheckForm::Leftovers => {
                 let text = views::leftovers_kinds(&flat);
-                wire::out(&text);
+                wire::out(&text, sink);
                 return i32::from(!text.is_empty());
             }
             StoreCheckForm::Sweep => {
-                wire::out(&views::sweep_kinds(&flat));
-                wire::out(&views::sweep_close(&[&flat]));
+                wire::out(&views::sweep_kinds(&flat), sink);
+                wire::out(&views::sweep_close(&[&flat]), sink);
                 return 0;
             }
         }
     }
     let store = Store::open(root, wire::NS);
     if first.first() == Some(&b'-') || first.contains(&b'/') {
-        return usage(&lbl);
+        return usage(&lbl, sink);
     }
     let pc = first.clone();
     let mut decl_file: Vec<u8> = Vec::new();
     for a in &args[1..] {
         if let Some(v) = a.strip_prefix(b"--declaration=") {
             if v.is_empty() || !decl_file.is_empty() {
-                return usage(&lbl);
+                return usage(&lbl, sink);
             }
             decl_file = v.to_vec();
         } else {
-            return usage(&lbl);
+            return usage(&lbl, sink);
         }
     }
     if !wire::word_ok(&pc) {
@@ -148,6 +150,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 &wire::escape(&pc),
                 b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
             ]),
+            sink,
         );
     }
     if pc == wire::CONTAINERS {
@@ -156,9 +159,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             1,
             b"ERR_INVALID_ARGUMENT",
             b"check reads a declared container; the containers container has its fixed schema",
+            sink,
         );
     }
-    let l = match wire::decl_load(&store, &pc, &lbl) {
+    let l = match wire::decl_load(&store, &pc, &lbl, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -181,6 +185,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         &wire::escape(&decl_file),
                         b"' cannot be read",
                     ]),
+                    sink,
                 )
             }
         };
@@ -197,6 +202,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         b"': ",
                         &m,
                     ]),
+                    sink,
                 )
             }
         }
@@ -209,9 +215,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     });
     let answer = match wire::job(inputs, &job) {
         Ran::Answered { answer, .. } => *answer,
-        Ran::Refused(r) => return crate::unit_verbs::wire::refused(&r),
+        Ran::Refused(r) => return crate::unit_verbs::wire::refused(&r, sink),
         Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return rc;
         }
     };
@@ -229,6 +235,6 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             ]));
         }
     }
-    wire::out(&out);
+    wire::out(&out, sink);
     i32::from(!out.is_empty())
 }

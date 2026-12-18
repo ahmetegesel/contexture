@@ -3,8 +3,7 @@
 //! and its two units' turns, the shared loop fetches, takes the turn, lands, and gives it back,
 //! and this file renders today's transfer view and warning.
 
-use std::io::Write;
-
+use crate::stream::Output;
 use crate::views::Inputs as ViewInputs;
 use ctx_core::contract::Notice;
 use ctx_core::job::{Caller, Job, SelectorList, Transfer};
@@ -18,12 +17,11 @@ use super::write_wire;
 
 const USAGE: &[u8] = b"ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]";
 
-fn bad(msg: &[u8]) -> i32 {
-    line(&cat(&[
-        b"transfer: error: ",
-        msg,
-        b" (ERR_INVALID_ARGUMENT)",
-    ]));
+fn bad(msg: &[u8], sink: &mut Output) -> i32 {
+    line(
+        &cat(&[b"transfer: error: ", msg, b" (ERR_INVALID_ARGUMENT)"]),
+        sink,
+    );
     1
 }
 
@@ -41,7 +39,7 @@ fn name_ok(v: &[u8]) -> bool {
             .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     type Selectors = (Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>);
     let (mut src, mut tgt) = (Vec::new(), Vec::new());
@@ -65,7 +63,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 ..
             }) => {
                 if !wire::slug_ok(v) {
-                    return bad(&cat(&[b"malformed task slug '", v, b"'"]));
+                    return bad(&cat(&[b"malformed task slug '", v, b"'"]), sink);
                 }
                 add(&mut tasks, v);
             }
@@ -75,7 +73,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 ..
             }) => {
                 if !wire::slug_ok(v) {
-                    return bad(&cat(&[b"malformed entry slug '", v, b"'"]));
+                    return bad(&cat(&[b"malformed entry slug '", v, b"'"]), sink);
                 }
                 add(&mut entries, v);
             }
@@ -85,7 +83,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 ..
             }) => {
                 if !wire::slug_ok(v) {
-                    return bad(&cat(&[b"malformed group '", v, b"'"]));
+                    return bad(&cat(&[b"malformed group '", v, b"'"]), sink);
                 }
                 add(&mut groups, v);
             }
@@ -95,7 +93,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 ..
             }) => {
                 if !name_ok(v) {
-                    return bad(&cat(&[b"malformed finding NAME '", v, b"'"]));
+                    return bad(&cat(&[b"malformed finding NAME '", v, b"'"]), sink);
                 }
                 add(&mut findings, v);
             }
@@ -109,37 +107,42 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 match npos {
                     1 => src = w.to_vec(),
                     2 => tgt = w.to_vec(),
-                    _ => return unknown(b"transfer", w),
+                    _ => return unknown(b"transfer", w, sink),
                 }
             }
-            Ok(flags::Item::Short(s)) => return unknown(b"transfer", s),
-            Err(raw) => return unknown(b"transfer", raw),
+            Ok(flags::Item::Short(s)) => return unknown(b"transfer", s, sink),
+            Err(raw) => return unknown(b"transfer", raw, sink),
             Ok(flags::Item::Flag { .. }) => {}
         }
     }
     if npos < 2 {
-        return wire::usage(&[&cat(&[b"Usage: ", USAGE]), b"help: ctx unit help transfer"]);
+        return wire::usage(
+            &[&cat(&[b"Usage: ", USAGE]), b"help: ctx unit help transfer"],
+            sink,
+        );
     }
-    if wire::unit_ok(b"transfer", &src) != 0 {
+    if wire::unit_ok(b"transfer", &src, sink) != 0 {
         return 1;
     }
-    if wire::unit_ok(b"transfer", &tgt) != 0 {
+    if wire::unit_ok(b"transfer", &tgt, sink) != 0 {
         return 1;
     }
     if src == tgt {
-        return bad(&cat(&[
-            b"the source and the target are the same unit '",
-            &src,
-            b"'",
-        ]));
+        return bad(
+            &cat(&[b"the source and the target are the same unit '", &src, b"'"]),
+            sink,
+        );
     }
     if tasks.is_empty() && findings.is_empty() && entries.is_empty() && groups.is_empty() {
-        return bad(&cat(&[
-            b"no selector: name at least one --task, --finding, --entry, or --group; usage: ",
-            USAGE,
-        ]));
+        return bad(
+            &cat(&[
+                b"no selector: name at least one --task, --finding, --entry, or --group; usage: ",
+                USAGE,
+            ]),
+            sink,
+        );
     }
-    if let Some(rc) = write_wire::scratch(root) {
+    if let Some(rc) = write_wire::scratch(root, sink) {
         return rc;
     }
     let job = Job::Transfer(Transfer {
@@ -166,15 +169,15 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 view: b"transfer".to_vec(),
                 ..ViewInputs::default()
             };
-            match wire::view(&answer.wire(), &inp) {
+            match wire::view(&answer.wire(), &inp, sink) {
                 Ok(r) => {
                     if r.rc != 0 {
-                        let _ = std::io::stderr().write_all(&r.err);
+                        sink.err(&r.err);
                         return r.rc;
                     }
-                    out(&r.out);
+                    out(&r.out, sink);
                     if landing.notice == Some(Notice::DeprecatedRoot) {
-                        let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+                        sink.err(wire::DEPRECATED_WARNING);
                     }
                     0
                 }
@@ -182,23 +185,25 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             }
         }
         Outcome::Refused(r) => {
-            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            sink.err(&refusal::line(&r, Form::Line));
             refusal::exit_class(&r)
         }
         Outcome::LandingRefused { refusal: r, .. } => {
-            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            sink.err(&refusal::line(&r, Form::Line));
             refusal::exit_class(&r)
         }
         Outcome::TurnFailed(f) => {
             let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
-            let _ = std::io::stderr().write_all(&cat(&[job.function().name(), b": error: ", msg]));
+            sink.err(&cat(&[job.function().name(), b": error: ", msg]));
             f.rc
         }
         Outcome::Unsupported(_) | Outcome::Unanswered(_) => {
-            line(&cat(&[
-                job.function().name(),
-                b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)",
-            ]));
+            line(
+                &cat(&[
+                    job.function().name(),
+                    b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)",
+                ]),
+                sink);
             2
         }
     }

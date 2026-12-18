@@ -3,8 +3,7 @@
 //! the shared loop fetches, and this file renders the answer through today's views and makes
 //! today's bytes.
 
-use std::io::Write;
-
+use crate::stream::Output;
 use crate::views;
 use ctx_core::contract::Notice;
 use ctx_core::job::{Caller, EntryClosure, EntryList, EntryShow, Job};
@@ -15,42 +14,48 @@ use ctx_storage::flags;
 
 use super::wire::{self, cat, line, out, unknown};
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let Some(sub) = args.first() else {
-        return wire::usage(&[
-            b"usage: ctx unit entry <subcommand> <unit> [args...]",
-            b"subcommands: show, list, closure",
-        ]);
+        return wire::usage(
+            &[
+                b"usage: ctx unit entry <subcommand> <unit> [args...]",
+                b"subcommands: show, list, closure",
+            ],
+            sink,
+        );
     };
     let rest = &args[1..];
     // the moved path owns the signal cleanup: the loop registers the turn it holds and this
     // handler removes it before the process ends by the signal, as the record engine's Work did
     crate::signals::arm();
     match sub.as_slice() {
-        b"show" | b"closure" => one(inputs, sub, rest),
-        b"list" => list(inputs, rest),
+        b"show" | b"closure" => one(inputs, sub, rest, sink),
+        b"list" => list(inputs, rest, sink),
         other => {
-            line(&cat(&[
-                b"entry: error: unknown subcommand '",
-                other,
-                b"' (show, list, closure) (ERR_INVALID_ARGUMENT)",
-            ]));
+            line(
+                &cat(&[
+                    b"entry: error: unknown subcommand '",
+                    other,
+                    b"' (show, list, closure) (ERR_INVALID_ARGUMENT)",
+                ]),
+                sink,
+            );
             1
         }
     }
 }
 
-fn one(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
+fn one(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let label = cat(&[b"entry ", sub]);
     let Some(unit) = rest.first() else {
-        line(&cat(&[&label[..], b": error: missing unit argument"]));
+        line(&cat(&[&label[..], b": error: missing unit argument"]), sink);
         return 1;
     };
-    if wire::unit_ok(&label, unit) != 0 {
+    if wire::unit_ok(&label, unit, sink) != 0 {
         return 1;
     }
     let Some(slug) = rest.get(1) else {
-        line(&cat(&[&label[..], b": error: missing entry slug"]));
+        line(&cat(&[&label[..], b": error: missing entry slug"]), sink);
         return 1;
     };
     let mut json = false;
@@ -63,10 +68,10 @@ fn one(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
                 value: None,
                 ..
             }) => json = true,
-            Ok(flags::Item::Short(s)) => return unknown(&label, s),
-            Ok(flags::Item::Word(w)) => return unknown(&label, w),
-            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw),
-            Err(raw) => return unknown(&label, raw),
+            Ok(flags::Item::Short(s)) => return unknown(&label, s, sink),
+            Ok(flags::Item::Word(w)) => return unknown(&label, w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw, sink),
+            Err(raw) => return unknown(&label, raw, sink),
         }
     }
     let (job, view): (Job, &[u8]) = if sub == b"show" {
@@ -88,15 +93,15 @@ fn one(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>]) -> i32 {
             b"closure",
         )
     };
-    carry(inputs, &job, json, view)
+    carry(inputs, &job, json, view, sink)
 }
 
-fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
+fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
     let Some(unit) = rest.first() else {
-        line(b"entry list: error: missing unit argument");
+        line(b"entry list: error: missing unit argument", sink);
         return 1;
     };
-    if wire::unit_ok(b"entry list", unit) != 0 {
+    if wire::unit_ok(b"entry list", unit, sink) != 0 {
         return 1;
     }
     let mut json = false;
@@ -132,10 +137,10 @@ fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
                     cargs.push(raw.to_vec());
                 }
             }
-            Ok(flags::Item::Short(s)) => return unknown(b"entry list", s),
-            Ok(flags::Item::Word(w)) => return unknown(b"entry list", w),
-            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"entry list", raw),
-            Err(raw) => return unknown(b"entry list", raw),
+            Ok(flags::Item::Short(s)) => return unknown(b"entry list", s, sink),
+            Ok(flags::Item::Word(w)) => return unknown(b"entry list", w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"entry list", raw, sink),
+            Err(raw) => return unknown(b"entry list", raw, sink),
         }
     }
     let job = Job::EntryList(EntryList {
@@ -143,7 +148,7 @@ fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>]) -> i32 {
         unit: unit.clone(),
         filters: cargs,
     });
-    carry(inputs, &job, json, b"entry_list")
+    carry(inputs, &job, json, b"entry_list", sink)
 }
 
 /// The three reads' answer from the core and the loop, for a caller that renders it itself (the
@@ -162,10 +167,16 @@ pub(crate) fn call(inputs: &crate::inputs::Inputs, job: &Job) -> wire::Answer {
 
 /// One read's run through the loop and today's rendering: the answer's wire bytes or the view's
 /// text, then the storage's notice; a refusal through the one renderer and its exit class.
-fn carry(inputs: &crate::inputs::Inputs, job: &Job, json: bool, view: &[u8]) -> i32 {
+fn carry(
+    inputs: &crate::inputs::Inputs,
+    job: &Job,
+    json: bool,
+    view: &[u8],
+    sink: &mut Output,
+) -> i32 {
     let ran = run_job(inputs, job);
     if !ran.answered {
-        let _ = std::io::stderr().write_all(&ran.err);
+        sink.err(&ran.err);
         return ran.rc;
     }
     let body: Vec<u8> = if json {
@@ -175,10 +186,10 @@ fn carry(inputs: &crate::inputs::Inputs, job: &Job, json: bool, view: &[u8]) -> 
             view: view.to_vec(),
             ..views::Inputs::default()
         };
-        match wire::view(&ran.out, &inp) {
+        match wire::view(&ran.out, &inp, sink) {
             Ok(r) => {
                 if r.rc != 0 {
-                    let _ = std::io::stderr().write_all(&r.err);
+                    sink.err(&r.err);
                     return r.rc;
                 }
                 r.out
@@ -186,8 +197,8 @@ fn carry(inputs: &crate::inputs::Inputs, job: &Job, json: bool, view: &[u8]) -> 
             Err(rc) => return rc,
         }
     };
-    out(&body);
-    let _ = std::io::stderr().write_all(&ran.err);
+    out(&body, sink);
+    sink.err(&ran.err);
     0
 }
 

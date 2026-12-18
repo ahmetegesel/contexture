@@ -4,27 +4,26 @@
 //! through the shared loop; this module drives it and prints the one renderer's line. The retired
 //! forms' table and the owner answer live in the core and the loop.
 
-use std::io::Write;
-
 use ctx_core::contract::Answer;
 use ctx_core::job::{Job, RefCheck};
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 
+use crate::stream::Output;
 use crate::unit_verbs::wire::cat;
 
 /// vb_ref_ok: the app's shape and suggestion check for one value, before the hand-in. The loop
 /// answers the core's full-address question and the owner walk it asks; a refusal is today's
 /// line and its exit class.
-pub fn ok(root: &[u8], label: &[u8], value: &[u8], unit: &[u8]) -> Option<i32> {
-    check(root, label, unit, &[value.to_vec()], true, false)
+pub fn ok(root: &[u8], label: &[u8], value: &[u8], unit: &[u8], sink: &mut Output) -> Option<i32> {
+    check(root, label, unit, &[value.to_vec()], true, false, sink)
 }
 
 /// vb_refs_exist: each full address names something that exists, checked before any lock, a ref
 /// given twice checked once; the loop's address walk answers the core's question.
-pub fn exist(root: &[u8], label: &[u8], refs: &[Vec<u8>]) -> Option<i32> {
-    check(root, label, b"<unit>", refs, false, true)
+pub fn exist(root: &[u8], label: &[u8], refs: &[Vec<u8>], sink: &mut Output) -> Option<i32> {
+    check(root, label, b"<unit>", refs, false, true, sink)
 }
 
 /// The full address a retired form is written as, for the migration's rewrites and the forward
@@ -45,6 +44,7 @@ fn check(
     values: &[Vec<u8>],
     shape: bool,
     walk: bool,
+    sink: &mut Output,
 ) -> Option<i32> {
     let job = Job::RefCheck(RefCheck {
         label: label.to_vec(),
@@ -61,15 +61,15 @@ fn check(
             None
         }
         Outcome::Refused(r) | Outcome::LandingRefused { refusal: r, .. } => {
-            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            sink.err(&refusal::line(&r, Form::Line));
             Some(refusal::exit_class(&r))
         }
         Outcome::TurnFailed(f) => {
-            let _ = std::io::stderr().write_all(&f.stderr);
+            sink.err(&f.stderr);
             Some(f.rc)
         }
         Outcome::Unsupported(_) | Outcome::Unanswered(_) => {
-            let _ = std::io::stderr().write_all(
+            sink.err(
                 b"ref.check: error: the shared loop left no answer for the reference check (ERR_CAPABILITY_UNSUPPORTED)\n",
             );
             Some(2)

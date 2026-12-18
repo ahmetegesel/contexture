@@ -1,15 +1,14 @@
 //! ctx unit list: every ACTIVE unit with its derived next move, or every unit, by repo, and the
 //! leftovers nudge the day's first listing measures.
 
-use std::io::Write;
-
+use crate::stream::Output;
 use crate::views::{Flat, Inputs};
 use ctx_core::job::{Caller, Job, ListForm, Units};
 use ctx_record::store::Store;
 
 use super::wire::{self, line, out};
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let mut form: Option<Vec<u8>> = None;
     let mut repo: Vec<u8> = Vec::new();
     let mut has_repo = false;
@@ -17,21 +16,21 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         match a.as_slice() {
             b"--active" | b"--all" => {
                 if form.is_some() {
-                    return usage();
+                    return usage(sink);
                 }
                 form = Some(a[2..].to_vec());
             }
             other if other.starts_with(b"--repo=") => {
                 if has_repo {
-                    return usage();
+                    return usage(sink);
                 }
                 has_repo = true;
                 repo = other[7..].to_vec();
                 if repo.is_empty() {
-                    return usage();
+                    return usage(sink);
                 }
             }
-            _ => return usage(),
+            _ => return usage(sink),
         }
     }
     let form = form.unwrap_or_else(|| b"active".to_vec());
@@ -42,11 +41,14 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 .iter()
                 .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'/' | b'-'));
         if !ok {
-            line(&wire::cat(&[
-                b"list: error: malformed repo '",
-                &repo,
-                b"' (ERR_INVALID_ARGUMENT)",
-            ]));
+            line(
+                &wire::cat(&[
+                    b"list: error: malformed repo '",
+                    &repo,
+                    b"' (ERR_INVALID_ARGUMENT)",
+                ]),
+                sink,
+            );
             return 1;
         }
     }
@@ -61,9 +63,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     });
     let (answered, notice) = match wire::job(inputs, &job) {
         wire::Ran::Answered { answer, notice } => (answer.wire(), notice),
-        wire::Ran::Refused(r) => return wire::refused(&r),
+        wire::Ran::Refused(r) => return wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::stderr().write_all(&err);
+            sink.err(&err);
             return rc;
         }
     };
@@ -73,27 +75,30 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         has_repo,
         ..Inputs::default()
     };
-    let r = match wire::view(&answered, &inp) {
+    let r = match wire::view(&answered, &inp, sink) {
         Ok(r) => r,
         Err(rc) => return rc,
     };
     if r.rc != 0 {
-        let _ = std::io::stderr().write_all(&r.err);
+        sink.err(&r.err);
         return r.rc;
     }
-    out(&r.out);
-    let _ = std::io::stderr().write_all(&r.err);
+    out(&r.out, sink);
+    sink.err(&r.err);
     let mut relay = wire::warning(notice);
     relay.extend_from_slice(&nudge(inputs));
-    let _ = std::io::stderr().write_all(&relay);
+    sink.err(&relay);
     0
 }
 
-fn usage() -> i32 {
-    wire::usage(&[
-        b"Usage: ctx unit list [--active|--all] [--repo=<repo>]",
-        b"help: ctx unit help",
-    ])
+fn usage(sink: &mut Output) -> i32 {
+    wire::usage(
+        &[
+            b"Usage: ctx unit list [--active|--all] [--repo=<repo>]",
+            b"help: ctx unit help",
+        ],
+        sink,
+    )
 }
 
 /// The leftovers nudge: at most one probe a day, its line after the answer. A sweep's mark holds

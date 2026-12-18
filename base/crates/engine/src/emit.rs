@@ -1,17 +1,12 @@
 //! The engine's two output streams: one writer for a table or a line, and the `ctx:` refusal
-//! line. A leaf, so help, the dispatch and the package layer share it without reaching each
-//! other.
+//! line. The package layer's old direct-write path until its sink lane; every other engine
+//! module writes through the passed-in sink in `stream.rs`.
 
 use std::io::Write;
 
 use ctx_storage::sys::q;
 
-/// The stream a table goes to.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum To {
-    Out,
-    Err,
-}
+pub use crate::stream::To;
 
 /// Bytes on the stream; a refused write is passed over, as the shell's printf was.
 pub fn put(to: To, b: &[u8]) {

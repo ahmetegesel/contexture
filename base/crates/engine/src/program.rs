@@ -7,6 +7,8 @@ use std::process::{Command, Stdio};
 
 use ctx_storage::sys::{path_of, q};
 
+use crate::stream::Output;
+
 /// An argument with every {module} replaced by the module folder's absolute path.
 pub fn expand(md: &[u8], arg: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(arg.len());
@@ -59,8 +61,8 @@ pub fn lifecycle(md: &[u8], name: &[u8]) -> Vec<crate::discovery::Hook> {
         .unwrap_or_default()
 }
 
-fn say(line: &[u8]) {
-    let _ = std::io::Write::write_all(&mut std::io::stderr(), &q(&[b"ctx: ", line, b"\n"]));
+fn say(line: &[u8], sink: &mut Output) {
+    sink.err(&q(&[b"ctx: ", line, b"\n"]));
 }
 
 /// A declared program run in the foreground, its exit code; a missing interpreter or program
@@ -72,10 +74,23 @@ pub fn run(
     stdin_null: bool,
     setup: &dyn Fn(&mut Command),
 ) -> i32 {
+    let mut sink = Output::live();
+    run_sink(md, program, args, stdin_null, setup, &mut sink)
+}
+
+/// The declared program run with the caller's sink for its refusal lines.
+pub fn run_sink(
+    md: &[u8],
+    program: &[u8],
+    args: &[Vec<u8>],
+    stdin_null: bool,
+    setup: &dyn Fn(&mut Command),
+    sink: &mut Output,
+) -> i32 {
     let mut c = match command(md, program, args) {
         Ok(c) => c,
         Err(line) => {
-            say(&line);
+            say(&line, sink);
             return 127;
         }
     };
@@ -100,7 +115,7 @@ pub fn run(
                     .as_bytes()
                     .to_vec()
             };
-            say(&q(&[program, b": ", &why]));
+            say(&q(&[program, b": ", &why]), sink);
             if e.kind() == std::io::ErrorKind::NotFound {
                 127
             } else {

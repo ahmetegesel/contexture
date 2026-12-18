@@ -3,14 +3,13 @@
 //! over the answer, and the refusal lines the verbs print. This module holds the one place that
 //! turns the loop's outcome into the app's facts, and the one renderer's line for a refusal.
 
-use std::io::Write;
-
 use ctx_core::contract::{Answer as CoreAnswer, Notice, Refusal};
 use ctx_core::job::Job;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 use ctx_record::store::{Fail, Store};
 
+use crate::stream::Output;
 use crate::views::{self, Inputs};
 
 /// One answered record function: its stderr is the warning the verb relays after its answer.
@@ -79,21 +78,21 @@ pub fn job_with(inputs: &crate::inputs::Inputs, job: &Job, arm_signals: bool) ->
 }
 
 /// A refused run through the one renderer's command line line and exit class.
-pub fn refused(r: &Refusal) -> i32 {
-    let _ = std::io::stderr().write_all(&refusal::line(r, Form::Line));
+pub fn refused(r: &Refusal, sink: &mut Output) -> i32 {
+    sink.err(&refusal::line(r, Form::Line));
     refusal::exit_class(r)
 }
 
 /// The board's and the audit's own line for a unit the record lacks or a unit whose journal is
 /// absent, today's `ERROR: missing journal: unit <unit>`, rc 1; `None` for every other kind,
 /// which the one renderer prints.
-pub fn missing_journal(r: &Refusal) -> Option<i32> {
+pub fn missing_journal(r: &Refusal, sink: &mut Output) -> Option<i32> {
     let unit = match &r.kind {
         ctx_core::contract::RefusalKind::UnitNotFound { unit }
         | ctx_core::contract::RefusalKind::JournalMissing { unit } => unit,
         _ => return None,
     };
-    line(&cat(&[b"ERROR: missing journal: unit ", unit]));
+    line(&cat(&[b"ERROR: missing journal: unit ", unit]), sink);
     Some(1)
 }
 
@@ -106,12 +105,8 @@ pub fn warning(notice: Option<Notice>) -> Vec<u8> {
 }
 
 /// Bytes on stdout; a broken pipe ends the run by SIGPIPE unless the caller ignored or blocked it.
-pub fn out(b: &[u8]) {
-    if let Err(e) = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
-        if e.kind() == std::io::ErrorKind::BrokenPipe && ctx_storage::entry::pipe_kills() {
-            ctx_storage::sys::die_by(13);
-        }
-    }
+pub fn out(b: &[u8], sink: &mut Output) {
+    sink.out(b);
 }
 
 /// Byte strings joined without a separator.
@@ -124,34 +119,40 @@ pub fn cat(parts: &[&[u8]]) -> Vec<u8> {
 }
 
 /// One stderr line.
-pub fn line(b: &[u8]) {
-    let _ = std::io::stderr().write_all(&cat(&[b, b"\n"]));
+pub fn line(b: &[u8], sink: &mut Output) {
+    sink.err(&cat(&[b, b"\n"]));
 }
 
 /// A refused run: its lines on stderr, rc 1.
-pub fn usage(lines: &[&[u8]]) -> i32 {
+pub fn usage(lines: &[&[u8]], sink: &mut Output) -> i32 {
     for l in lines {
-        line(l);
+        line(l, sink);
     }
     1
 }
 
 /// The shared unknown-flag refusal (vb_unknown).
-pub fn unknown(label: &[u8], arg: &[u8]) -> i32 {
+pub fn unknown(label: &[u8], arg: &[u8], sink: &mut Output) -> i32 {
     if arg.first() == Some(&b'-') {
-        line(&cat(&[
-            label,
-            b": error: unknown option '",
-            arg,
-            b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        line(
+            &cat(&[
+                label,
+                b": error: unknown option '",
+                arg,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+            sink,
+        );
     } else {
-        line(&cat(&[
-            label,
-            b": error: unexpected argument '",
-            arg,
-            b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        line(
+            &cat(&[
+                label,
+                b": error: unexpected argument '",
+                arg,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+            sink,
+        );
     }
     1
 }
@@ -163,16 +164,19 @@ pub fn slug_ok(v: &[u8]) -> bool {
 }
 
 /// vb_unit: the unit's slug shape refused with the caller's label.
-pub fn unit_ok(label: &[u8], u: &[u8]) -> i32 {
+pub fn unit_ok(label: &[u8], u: &[u8], sink: &mut Output) -> i32 {
     if slug_ok(u) {
         return 0;
     }
-    line(&cat(&[
-        label,
-        b": error: malformed unit '",
-        u,
-        b"' (ERR_INVALID_ARGUMENT)",
-    ]));
+    line(
+        &cat(&[
+            label,
+            b": error: malformed unit '",
+            u,
+            b"' (ERR_INVALID_ARGUMENT)",
+        ]),
+        sink,
+    );
     1
 }
 
@@ -226,18 +230,18 @@ pub fn err_has(a: &Answer, text: &[u8]) -> bool {
 }
 
 /// vb_through: a refused call's stderr passes out and the verb exits with its rc.
-pub fn through(a: &Answer) -> i32 {
-    let _ = std::io::stderr().write_all(&a.err);
+pub fn through(a: &Answer, sink: &mut Output) -> i32 {
+    sink.err(&a.err);
     a.rc
 }
 
 /// vb_ok: the call's answer is out; its held warning follows, and a refusal passes through.
-pub fn ok(a: &Answer, body: &[u8]) -> i32 {
+pub fn ok(a: &Answer, body: &[u8], sink: &mut Output) -> i32 {
     if a.rc != 0 {
-        return through(a);
+        return through(a, sink);
     }
-    out(body);
-    let _ = std::io::stderr().write_all(&a.err);
+    out(body, sink);
+    sink.err(&a.err);
     0
 }
 
@@ -247,18 +251,18 @@ pub fn ok(a: &Answer, body: &[u8]) -> i32 {
 ///
 /// The refusal's exit code, its line already written: the answer is not valid JSON, or the view
 /// refuses the flattened answer.
-pub fn view(answer: &[u8], inp: &Inputs) -> Result<views::Rendered, i32> {
+pub fn view(answer: &[u8], inp: &Inputs, sink: &mut Output) -> Result<views::Rendered, i32> {
     let flat = match ctx_storage::json::flatten(answer) {
         Ok(v) => v,
         Err(e) => {
-            let _ = std::io::stderr().write_all(&cat(&[b"json.awk: error: ", &e, b"\n"]));
+            sink.err(&cat(&[b"json.awk: error: ", &e, b"\n"]));
             return Err(2);
         }
     };
     match views::render(&flat, inp) {
         Ok(r) => Ok(r),
         Err(f) => {
-            let _ = std::io::stderr().write_all(&f.stderr);
+            sink.err(&f.stderr);
             Err(f.rc)
         }
     }

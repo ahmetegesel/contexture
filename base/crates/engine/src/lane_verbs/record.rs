@@ -6,24 +6,25 @@ use ctx_storage::flags;
 use ctx_core::contract::Answer;
 use ctx_core::job::{Caller, Job, LaneRecord, Refs};
 
+use crate::stream::Output;
 use crate::unit_verbs::refs_wire;
 use crate::unit_verbs::wire::{self, cat, line};
 use crate::unit_verbs::write_wire::{self, Payload};
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let lbl = b"lane record".to_vec();
     if args.len() < 2 {
-        line(b"usage: ctx lane record <unit> <lane-slug> --what=\"...\" [--slug=...] [--thread=...] [--ref=...]");
+        line(b"usage: ctx lane record <unit> <lane-slug> --what=\"...\" [--slug=...] [--thread=...] [--ref=...]", sink);
         return 1;
     }
     let unit = args[0].clone();
     if !wire::slug_ok(&unit) {
-        return fail(&lbl, &cat(&[b"malformed unit '", &unit, b"'"]));
+        return fail(&lbl, &cat(&[b"malformed unit '", &unit, b"'"]), sink);
     }
     let lane = args[1].clone();
     if !wire::slug_ok(&lane) {
-        return fail(&lbl, &cat(&[b"malformed lane '", &lane, b"'"]));
+        return fail(&lbl, &cat(&[b"malformed lane '", &lane, b"'"]), sink);
     }
     let mut what: Vec<u8> = Vec::new();
     let mut slug: Vec<u8> = Vec::new();
@@ -89,24 +90,30 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             Ok(flags::Item::Word(w)) => {
                 positional += 1;
                 if positional > 1 {
-                    return wire::unknown(&lbl, w);
+                    return wire::unknown(&lbl, w, sink);
                 }
                 if what.is_empty() {
                     what = w.to_vec();
                 }
             }
-            Ok(flags::Item::Short(s)) => return wire::unknown(&lbl, s),
-            Ok(flags::Item::Flag { raw, .. }) => return wire::unknown(&lbl, raw),
-            Err(raw) => return wire::unknown(&lbl, raw),
+            Ok(flags::Item::Short(s)) => return wire::unknown(&lbl, s, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return wire::unknown(&lbl, raw, sink),
+            Err(raw) => return wire::unknown(&lbl, raw, sink),
         }
     }
     if what.is_empty() {
-        line(b"lane record: error: missing required --what parameter");
+        line(
+            b"lane record: error: missing required --what parameter",
+            sink,
+        );
         return 1;
     }
     for v in [&what, &thread, &slug] {
         if v.contains(&b'\r') {
-            line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+            line(
+                b"ERROR: embedded carriage return in a field value (the dialect is LF)",
+                sink,
+            );
             return 1;
         }
     }
@@ -116,59 +123,71 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         (b"--slug", &slug),
     ] {
         if v.contains(&b'\n') {
-            line(&cat(&[b"ERROR: embedded newline in ", f, b" (one line)"]));
+            line(
+                &cat(&[b"ERROR: embedded newline in ", f, b" (one line)"]),
+                sink,
+            );
             return 1;
         }
     }
     if thread.is_empty() || thread == b"true" || thread == b"false" {
-        line(&cat(&[
-            b"ERROR: THREAD malformed: [",
-            &thread,
-            b"] (what the lane awaits, or none)",
-        ]));
+        line(
+            &cat(&[
+                b"ERROR: THREAD malformed: [",
+                &thread,
+                b"] (what the lane awaits, or none)",
+            ]),
+            sink,
+        );
         return 1;
     }
     for r in &refs {
         if r.contains(&b'\r') {
-            line(b"ERROR: embedded carriage return in a field value (the dialect is LF)");
+            line(
+                b"ERROR: embedded carriage return in a field value (the dialect is LF)",
+                sink,
+            );
             return 1;
         }
         if r.contains(&b'\n') {
-            line(b"ERROR: embedded newline in --ref (one line)");
+            line(b"ERROR: embedded newline in --ref (one line)", sink);
             return 1;
         }
-        if let Some(rc) = refs_wire::ok(root, &lbl, r, &unit) {
+        if let Some(rc) = refs_wire::ok(root, &lbl, r, &unit, sink) {
             return rc;
         }
     }
     if !slug.is_empty() && !wire::slug_ok(&slug) {
-        line(&cat(&[
-            b"lane record: error: malformed entry slug '",
-            &slug,
-            b"' (ERR_INVALID_ARGUMENT)",
-        ]));
+        line(
+            &cat(&[
+                b"lane record: error: malformed entry slug '",
+                &slug,
+                b"' (ERR_INVALID_ARGUMENT)",
+            ]),
+            sink,
+        );
         return 1;
     }
 
     // today's payload made the verb's scratch and held the UTF-8 checks; the values then ride in
     // the job, the core decides, and the shared loop fetches, takes the turn, lands, and tells
     let mut p = Payload::new(&lbl);
-    let mut staged = p.kv(root, b"what", &what);
+    let mut staged = p.kv(root, b"what", &what, sink);
     if staged.is_ok() {
-        staged = p.kv(root, b"thread", &thread);
+        staged = p.kv(root, b"thread", &thread, sink);
     }
     let listed: Vec<&[u8]> = refs.iter().map(|r| r.as_slice()).collect();
     if staged.is_ok() {
-        staged = p.list(root, b"refs", &listed);
+        staged = p.list(root, b"refs", &listed, sink);
     }
     if !slug.is_empty() && staged.is_ok() {
-        staged = p.kv(root, b"slug", &slug);
+        staged = p.kv(root, b"slug", &slug, sink);
     }
     if staged.is_ok() {
-        staged = p.kv(root, b"date", &inputs.date);
+        staged = p.kv(root, b"date", &inputs.date, sink);
     }
     if staged.is_ok() {
-        staged = p.kv(root, b"epoch", &inputs.epoch);
+        staged = p.kv(root, b"epoch", &inputs.epoch, sink);
     }
     if let Err(rc) = staged {
         return rc;
@@ -188,37 +207,43 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
         wire::Ran::Answered { answer, notice } => {
             if json {
                 let wire = answer.wire();
-                wire::out(&wire);
+                wire::out(&wire, sink);
                 if !wire.ends_with(b"\n") {
-                    wire::out(b"\n");
+                    wire::out(b"\n", sink);
                 }
             } else {
                 let recorded = match &*answer {
                     Answer::LaneRecorded { entry, .. } => write_wire::field(entry, b"slug"),
                     _ => Vec::new(),
                 };
-                wire::out(&cat(&[
-                    b"lane entry recorded: ",
-                    &recorded,
-                    b" in ",
-                    &unit,
-                    b"/",
-                    &lane,
-                    b"\n",
-                ]));
+                wire::out(
+                    &cat(&[
+                        b"lane entry recorded: ",
+                        &recorded,
+                        b" in ",
+                        &unit,
+                        b"/",
+                        &lane,
+                        b"\n",
+                    ]),
+                    sink,
+                );
             }
-            let _ = std::io::Write::write_all(&mut std::io::stderr(), &wire::warning(notice));
+            sink.err(&wire::warning(notice));
             0
         }
-        wire::Ran::Refused(r) => wire::refused(&r),
+        wire::Ran::Refused(r) => wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+            sink.err(&err);
             rc
         }
     }
 }
 
-fn fail(lbl: &[u8], m: &[u8]) -> i32 {
-    line(&crate::refuse::body(lbl, Some(b"ERR_INVALID_ARGUMENT"), m));
+fn fail(lbl: &[u8], m: &[u8], sink: &mut Output) -> i32 {
+    line(
+        &crate::refuse::body(lbl, Some(b"ERR_INVALID_ARGUMENT"), m),
+        sink,
+    );
     1
 }

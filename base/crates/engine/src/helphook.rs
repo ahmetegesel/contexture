@@ -8,7 +8,6 @@
 //! line; its stderr is discarded and its folders removed. A hangup, interrupt, or termination
 //! stops it with its group and removes its folders before the engine exits 129, 130, or 143.
 
-use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -16,9 +15,10 @@ use ctx_storage::sys::{mkdir_p, path_of, q, remove_scratch};
 
 use crate::children::{bounded, End};
 use crate::listing::Drawer;
+use crate::stream::{Output, To};
 
-fn warn(m: &[u8], v: &[u8], what: &[u8]) {
-    let _ = std::io::stderr().write_all(&q(&[
+fn warn(m: &[u8], v: &[u8], what: &[u8], sink: &mut Output) {
+    sink.err(&q(&[
         b"ctx: ",
         m,
         b" ",
@@ -30,6 +30,10 @@ fn warn(m: &[u8], v: &[u8], what: &[u8]) {
 }
 
 /// A declared command's help mode: its program with its fixed arguments, expanded.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the help hook launch carries the drawer, module, verb and sub names, its stream, declaration and sink"
+)]
 pub fn run_decl(
     d: &Drawer,
     m: &[u8],
@@ -38,11 +42,16 @@ pub fn run_decl(
     sub: &[u8],
     to_err: bool,
     decl: &crate::discovery::Command,
+    sink: &mut Output,
 ) {
     let built = crate::program::command(md, &decl.program, &decl.args);
-    launch(d, m, md, v, sub, to_err, built);
+    launch(d, m, md, v, sub, to_err, built, sink);
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the help hook launch carries the drawer, module, verb and sub names, its stream, declaration and sink"
+)]
 fn launch(
     d: &Drawer,
     m: &[u8],
@@ -51,6 +60,7 @@ fn launch(
     sub: &[u8],
     to_err: bool,
     built: Result<Command, Vec<u8>>,
+    sink: &mut Output,
 ) {
     let pid = std::process::id().to_string();
     let io = q(&[&d.tmp(), b"/verb.", pid.as_bytes(), b".help.io"]);
@@ -58,7 +68,7 @@ fn launch(
     remove_scratch(&io);
     remove_scratch(&scratch);
     if !mkdir_p(&io) || !mkdir_p(&scratch) {
-        warn(m, v, b"the help hook has no scratch root");
+        warn(m, v, b"the help hook has no scratch root", sink);
         return;
     }
     crate::children::hold(&io);
@@ -67,7 +77,7 @@ fn launch(
     let (o, e) = (q(&[&io, b"/out"]), q(&[&io, b"/err"]));
     let end = match built {
         Err(line) => {
-            warn(m, v, &line);
+            warn(m, v, &line, sink);
             None
         }
         Ok(mut c) => match (
@@ -100,7 +110,7 @@ fn launch(
                 })
             }
             _ => {
-                warn(m, v, b"the help hook has no scratch file");
+                warn(m, v, b"the help hook has no scratch file", sink);
                 None
             }
         },
@@ -109,21 +119,15 @@ fn launch(
         Some(End::Rc(0)) => {
             let b = std::fs::read(path_of(&o)).unwrap_or_default();
             if !b.is_empty() {
-                crate::emit::put(
-                    if to_err {
-                        crate::emit::To::Err
-                    } else {
-                        crate::emit::To::Out
-                    },
-                    &q(&[b"\n", &b]),
-                );
+                sink.put(if to_err { To::Err } else { To::Out }, &q(&[b"\n", &b]));
             }
         }
-        Some(End::Over) => warn(m, v, b"the help hook passed its 20 s bound"),
+        Some(End::Over) => warn(m, v, b"the help hook passed its 20 s bound", sink),
         Some(End::Rc(rc)) => warn(
             m,
             v,
             &q(&[b"the help hook exited ", rc.to_string().as_bytes()]),
+            sink,
         ),
         None => {}
     }

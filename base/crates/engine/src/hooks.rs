@@ -12,12 +12,12 @@
 //! extension hooks' identity and ctx extension's private answers, the driver hooks' own.
 
 use std::ffi::OsString;
-use std::io::Write;
 use std::process::Command;
 
 use ctx_storage::sys::{env_bytes, is_file, os_bytes, path_of, q, remove_scratch};
 
 use crate::listing::{module_dir, scan, Drawer};
+use crate::stream::Output;
 
 /// The variables no point hook holds: the drawer a caller named, the extension hooks' identity
 /// and ctx extension's private answers, the driver hooks' own.
@@ -36,8 +36,8 @@ const NOT_A_POINT_HOOKS: &[&str] = &[
     "CTX_DRIVER_BACKUP",
 ];
 
-fn say(line: &[u8]) {
-    let _ = std::io::stderr().write_all(&q(&[b"ctx: ", line, b"\n"]));
+fn say(line: &[u8], sink: &mut Output) {
+    sink.err(&q(&[b"ctx: ", line, b"\n"]));
 }
 
 /// A context name: a letter or underscore, then letters, digits, and underscores.
@@ -58,37 +58,37 @@ fn fired_root(d: &Drawer, v: &[u8]) -> bool {
     })
 }
 
-pub fn main(d: &Drawer, args: &[OsString]) -> i32 {
+pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let Some((point, mut rest)) = a.split_first() else {
-        say(b"_hooks: missing point");
+        say(b"_hooks: missing point", sink);
         return 1;
     };
     let mut pairs: Vec<(&[u8], &[u8])> = Vec::new();
     while let Some((name, more)) = rest.split_first() {
         let Some((value, more)) = more.split_first() else {
-            say(&q(&[b"_hooks: context name without value: ", name]));
+            say(&q(&[b"_hooks: context name without value: ", name]), sink);
             return 1;
         };
         if !name_ok(name) {
-            say(&q(&[b"_hooks: malformed context name: ", name]));
+            say(&q(&[b"_hooks: malformed context name: ", name]), sink);
             return 1;
         }
         pairs.push((name, value));
         rest = more;
     }
     if ctx_storage::sys::enter(&d.root).is_none() {
-        say(&q(&[b"cannot enter workspace root: ", &d.root]));
+        say(&q(&[b"cannot enter workspace root: ", &d.root]), sink);
         return 1;
     }
     let inherited = env_bytes("CTX_SCRATCH_ROOT");
     let own = if fired_root(d, &inherited) {
         None
     } else {
-        crate::children::scratch_root(&d.tmp())
+        crate::children::scratch_root(&d.tmp(), sink)
     };
     let scratch = own.clone().unwrap_or(inherited);
-    let rc = run(d, point, &pairs, &scratch);
+    let rc = run(d, point, &pairs, &scratch, sink);
     if let Some(o) = own {
         remove_scratch(&o);
     }
@@ -126,7 +126,14 @@ fn hook_env(
 }
 
 /// One hook's failure: a block hook stops the point rc 1, any other warns and the point goes on.
-fn failed(point: &[u8], n: &[u8], label: &[u8], rc: i32, block: bool) -> Option<i32> {
+fn failed(
+    point: &[u8],
+    n: &[u8],
+    label: &[u8],
+    rc: i32,
+    block: bool,
+    sink: &mut Output,
+) -> Option<i32> {
     if rc == 0 {
         return None;
     }
@@ -141,20 +148,20 @@ fn failed(point: &[u8], n: &[u8], label: &[u8], rc: i32, block: bool) -> Option<
         b")",
     ]);
     if block {
-        say(&q(&[b"hook blocked the point at ", &tail]));
+        say(&q(&[b"hook blocked the point at ", &tail]), sink);
         return Some(1);
     }
-    say(&q(&[b"hook failed at ", &tail, b"; continuing"]));
+    say(&q(&[b"hook failed at ", &tail, b"; continuing"]), sink);
     None
 }
 
 /// One module's own upgrade hook lines, run in manifest line order for ctx migrate: the module's
 /// installed name and folder in the environment as every module part hook carries them, the first
 /// nonzero answer returned so the migration stops before it stamps the new data format.
-pub(crate) fn run_upgrade(d: &Drawer, n: &[u8], nd: &[u8]) -> i32 {
+pub(crate) fn run_upgrade(d: &Drawer, n: &[u8], nd: &[u8], sink: &mut Output) -> i32 {
     for h in crate::program::lifecycle(nd, b"upgrade") {
         let setup = |c: &mut Command| hook_env(c, d, n, nd, b"upgrade", &[], b"");
-        let rc = crate::program::run(nd, &h.program, &h.args, true, &setup);
+        let rc = crate::program::run_sink(nd, &h.program, &h.args, true, &setup, sink);
         if rc != 0 {
             return rc;
         }
@@ -162,7 +169,13 @@ pub(crate) fn run_upgrade(d: &Drawer, n: &[u8], nd: &[u8]) -> i32 {
     0
 }
 
-fn run(d: &Drawer, point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) -> i32 {
+fn run(
+    d: &Drawer,
+    point: &[u8],
+    pairs: &[(&[u8], &[u8])],
+    scratch: &[u8],
+    sink: &mut Output,
+) -> i32 {
     let r = d.reserved();
     for n in scan(d, &r) {
         let Some(nd) = module_dir(d, &n) else {
@@ -177,8 +190,8 @@ fn run(d: &Drawer, point: &[u8], pairs: &[(&[u8], &[u8])], scratch: &[u8]) -> i3
         };
         for h in m.hooks.into_iter().filter(|h| h.point == point) {
             let setup = |c: &mut Command| hook_env(c, d, &n, &nd, point, pairs, scratch);
-            let rc = crate::program::run(&nd, &h.program, &h.args, false, &setup);
-            if let Some(rc) = failed(point, &n, &h.program, rc, h.block) {
+            let rc = crate::program::run_sink(&nd, &h.program, &h.args, false, &setup, sink);
+            if let Some(rc) = failed(point, &n, &h.program, rc, h.block, sink) {
                 return rc;
             }
         }

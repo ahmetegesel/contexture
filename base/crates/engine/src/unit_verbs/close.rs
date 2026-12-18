@@ -4,8 +4,6 @@
 //! today's bytes and order: the view's warnings and the CLOSED line, the point's hooks after the
 //! view, and the storage's notice last.
 
-use std::io::Write;
-
 use crate::views::Inputs;
 use ctx_core::job::{Caller, Close, Job};
 use ctx_loop::hooks;
@@ -13,16 +11,18 @@ use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 
+use crate::stream::Output;
+
 use super::wire::{self, line};
 use super::write_wire;
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
-    let [unit] = args else { return usage() };
+    let [unit] = args else { return usage(sink) };
     if !wire::slug_ok(unit) {
-        return usage();
+        return usage(sink);
     }
-    if let Some(rc) = write_wire::scratch(root) {
+    if let Some(rc) = write_wire::scratch(root, sink) {
         return rc;
     }
     let job = Job::Close(Close {
@@ -48,10 +48,11 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     view: b"close".to_vec(),
                     ..Inputs::default()
                 },
+                sink,
             ) {
                 Ok(r) => {
-                    wire::out(&r.out);
-                    let _ = std::io::stderr().write_all(&r.err);
+                    wire::out(&r.out, sink);
+                    sink.err(&r.err);
                     if r.rc != 0 {
                         return r.rc;
                     }
@@ -60,40 +61,43 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             }
             let told = hooks::tell(&bin, root, &tells);
             if told.iter().any(|h| !h.told) {
-                line(b"ERROR: close point failed (block hook)");
+                line(b"ERROR: close point failed (block hook)", sink);
                 return 1;
             }
             if landing.notice.is_some() {
-                let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+                sink.err(wire::DEPRECATED_WARNING);
             }
             0
         }
         Outcome::Refused(r) => {
-            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            sink.err(&refusal::line(&r, Form::Line));
             refusal::exit_class(&r)
         }
         Outcome::LandingRefused { refusal, .. } => {
-            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            sink.err(&refusal::line(&refusal, Form::Line));
             refusal::exit_class(&refusal)
         }
-        Outcome::TurnFailed(f) => turn_fail(&job, f),
-        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(),
+        Outcome::TurnFailed(f) => turn_fail(&job, f, sink),
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(sink),
     }
 }
 
-fn usage() -> i32 {
-    wire::usage(&[b"Usage: ctx unit close <unit>", b"help: ctx unit help"])
+fn usage(sink: &mut Output) -> i32 {
+    wire::usage(
+        &[b"Usage: ctx unit close <unit>", b"help: ctx unit help"],
+        sink,
+    )
 }
 
 /// Today's lock failure: the turn's line under the verb's function, its code kept.
-fn turn_fail(job: &Job, f: ctx_loop::store::Fail) -> i32 {
+fn turn_fail(job: &Job, f: ctx_loop::store::Fail, sink: &mut Output) -> i32 {
     let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
-    let _ = std::io::stderr().write_all(&wire::cat(&[job.function().name(), b": error: ", msg]));
+    sink.err(&wire::cat(&[job.function().name(), b": error: ", msg]));
     f.rc
 }
 
 /// A run that answers otherwise is a contract breach, not a user's refusal.
-fn breach() -> i32 {
-    line(b"session.close: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+fn breach(sink: &mut Output) -> i32 {
+    line(b"session.close: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
     2
 }

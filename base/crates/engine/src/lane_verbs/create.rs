@@ -7,6 +7,7 @@ use ctx_storage::{flags, records};
 
 use ctx_core::job::{Caller, Job, LaneBrief, LaneCreate, LaneSource};
 
+use crate::stream::Output;
 use crate::unit_verbs::refs_wire;
 use crate::unit_verbs::wire::{self, cat, line};
 
@@ -46,55 +47,58 @@ impl Brief {
     }
 }
 
-fn fail(lbl: &[u8], m: &[u8]) -> i32 {
-    line(&crate::refuse::body(lbl, Some(b"ERR_INVALID_ARGUMENT"), m));
+fn fail(lbl: &[u8], m: &[u8], sink: &mut Output) -> i32 {
+    line(
+        &crate::refuse::body(lbl, Some(b"ERR_INVALID_ARGUMENT"), m),
+        sink,
+    );
     1
 }
 
-fn usage() -> i32 {
-    line(b"usage: ctx lane create <unit> <lane-slug> --goal=... --branch=... --writes=... --scope=... --report=... [optional flags] (ctx lane help create)");
+fn usage(sink: &mut Output) -> i32 {
+    line(b"usage: ctx lane create <unit> <lane-slug> --goal=... --branch=... --writes=... --scope=... --report=... [optional flags] (ctx lane help create)", sink);
     1
 }
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let lbl = b"lane create".to_vec();
     if args.len() < 2 {
-        return usage();
+        return usage(sink);
     }
     let unit = args[0].clone();
     let lane = args[1].clone();
     if !wire::slug_ok(&unit) {
-        return fail(&lbl, &cat(&[b"malformed unit '", &unit, b"'"]));
+        return fail(&lbl, &cat(&[b"malformed unit '", &unit, b"'"]), sink);
     }
     if !wire::slug_ok(&lane) {
-        return fail(&lbl, &cat(&[b"malformed lane '", &lane, b"'"]));
+        return fail(&lbl, &cat(&[b"malformed lane '", &lane, b"'"]), sink);
     }
     let mut b = Brief::new();
     let mut i = 2;
     while i < args.len() {
         let a = args[i].as_slice();
-        let mut take_value = |name: &[u8]| -> Result<Vec<u8>, i32> {
+        let mut take_value = |name: &[u8], sink: &mut Output| -> Result<Vec<u8>, i32> {
             i += 1;
             let Some(v) = args.get(i) else {
-                return Err(fail(&lbl, &cat(&[b"--", name, b" needs a value"])));
+                return Err(fail(&lbl, &cat(&[b"--", name, b" needs a value"]), sink));
             };
             Ok(v.clone())
         };
         match a {
             b"--goal" | b"--branch" | b"--writes" | b"--rhythm" | b"--substrate" => {
                 let name = &a[2..];
-                let v = match take_value(name) {
+                let v = match take_value(name, sink) {
                     Ok(v) => v,
                     Err(rc) => return rc,
                 };
-                if let Err(rc) = once(&lbl, &mut b, name, v) {
+                if let Err(rc) = once(&lbl, &mut b, name, v, sink) {
                     return rc;
                 }
             }
             b"--scope" | b"--report" | b"--ref" | b"--task" | b"--decision" | b"--fact" => {
                 let name = &a[2..];
-                let v = match take_value(name) {
+                let v = match take_value(name, sink) {
                     Ok(v) => v,
                     Err(rc) => return rc,
                 };
@@ -102,7 +106,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             }
             b"--replace" => {
                 if b.replace {
-                    return fail(&lbl, b"--replace given twice");
+                    return fail(&lbl, b"--replace given twice", sink);
                 }
                 b.replace = true;
             }
@@ -112,7 +116,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         name,
                         b"goal" | b"branch" | b"writes" | b"rhythm" | b"substrate"
                     ) {
-                        if let Err(rc) = once(&lbl, &mut b, name, v) {
+                        if let Err(rc) = once(&lbl, &mut b, name, v, sink) {
                             return rc;
                         }
                     } else if matches!(
@@ -121,10 +125,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     ) {
                         many(&mut b, name, v);
                     } else {
-                        return wire::unknown(&lbl, a);
+                        return wire::unknown(&lbl, a, sink);
                     }
                 } else {
-                    return wire::unknown(&lbl, a);
+                    return wire::unknown(&lbl, a, sink);
                 }
             }
         }
@@ -174,6 +178,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 &missing,
                 b"; the brief comes only as flags, stdin is never read: ctx lane help create",
             ]),
+            sink,
         );
     }
 
@@ -182,16 +187,18 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             return fail(
                 &lbl,
                 &cat(&[b"--", f, b" holds a carriage return; the dialect is LF"]),
+                sink,
             );
         }
         if v.contains(&b'\n') {
             return fail(
                 &lbl,
                 &cat(&[b"--", f, b" holds a newline; each value is one line"]),
+                sink,
             );
         }
         if !records::utf8_ok(v) {
-            return fail(&lbl, &cat(&[f, b" is not valid UTF-8"]));
+            return fail(&lbl, &cat(&[f, b" is not valid UTF-8"]), sink);
         }
     }
 
@@ -208,8 +215,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     b"' is not an addressable name: a letter or digit, then letters, digits, underscore, dash; write '",
                     &fix,
                     b" :: <what it carries>'",
-                ]),
-            );
+                ]), sink);
         }
         if named.is_none() {
             return fail(
@@ -220,13 +226,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                     b"' is a name alone: a --report value is the section's name, ' :: ', and what it carries; write '",
                     name,
                     b" :: <what it carries>'",
-                ]),
-            );
+                ]), sink);
         }
     }
 
     for r in &b.refs {
-        if let Some(rc) = refs_wire::ok(root, &lbl, r, &unit) {
+        if let Some(rc) = refs_wire::ok(root, &lbl, r, &unit, sink) {
             return rc;
         }
     }
@@ -252,6 +257,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         b"/task/",
                         slug,
                     ]),
+                    sink,
                 );
             }
         }
@@ -262,6 +268,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 t,
                 b"': a task is unit#<unit>/task/<slug>",
             ]),
+            sink,
         );
     }
     for d in &b.decisions {
@@ -286,6 +293,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         b"/entry/",
                         slug,
                     ]),
+                    sink,
                 );
             }
         }
@@ -296,6 +304,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                 d,
                 b"': a decision is unit#<unit>/entry/<slug>",
             ]),
+            sink,
         );
     }
     let brief = LaneBrief {
@@ -321,10 +330,14 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
     match wire::job(inputs, &job) {
         wire::Ran::Answered { notice, .. } => {
             let act: &[u8] = if b.replace { b"replaced" } else { b"created" };
-            wire::out(&cat(&[
-                b"lane ", act, b": ", &lane, b" in ", &unit, b"\n\n",
-            ]));
-            wire::out(b"dispatch prompt (the subagent's launch message; never stored):\n");
+            wire::out(
+                &cat(&[b"lane ", act, b": ", &lane, b" in ", &unit, b"\n\n"]),
+                sink,
+            );
+            wire::out(
+                b"dispatch prompt (the subagent's launch message; never stored):\n",
+                sink,
+            );
             let mut prompt = cat(&[
                 b"You are a dispatched subagent working lane ",
                 &lane,
@@ -341,19 +354,19 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             if prompt.last() != Some(&b'\n') {
                 prompt.push(b'\n');
             }
-            wire::out(&prompt);
-            let _ = std::io::Write::write_all(&mut std::io::stderr(), &wire::warning(notice));
+            wire::out(&prompt, sink);
+            sink.err(&wire::warning(notice));
             0
         }
-        wire::Ran::Refused(r) => wire::refused(&r),
+        wire::Ran::Refused(r) => wire::refused(&r, sink),
         wire::Ran::Failed { rc, err } => {
-            let _ = std::io::Write::write_all(&mut std::io::stderr(), &err);
+            sink.err(&err);
             rc
         }
     }
 }
 
-fn once(lbl: &[u8], b: &mut Brief, name: &[u8], v: Vec<u8>) -> Result<(), i32> {
+fn once(lbl: &[u8], b: &mut Brief, name: &[u8], v: Vec<u8>, sink: &mut Output) -> Result<(), i32> {
     if v.is_empty() {
         return Ok(());
     }
@@ -365,12 +378,15 @@ fn once(lbl: &[u8], b: &mut Brief, name: &[u8], v: Vec<u8>) -> Result<(), i32> {
         _ => &mut b.substrate,
     };
     if !set.is_empty() {
-        line(&cat(&[
-            lbl,
-            b": error: --",
-            name,
-            b" given twice; it takes one value (ERR_INVALID_ARGUMENT)",
-        ]));
+        line(
+            &cat(&[
+                lbl,
+                b": error: --",
+                name,
+                b" given twice; it takes one value (ERR_INVALID_ARGUMENT)",
+            ]),
+            sink,
+        );
         return Err(1);
     }
     *set = v.clone();

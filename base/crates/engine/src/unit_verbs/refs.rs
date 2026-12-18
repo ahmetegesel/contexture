@@ -3,43 +3,46 @@
 //! loop lists the namespace and reads each unit's state in the store contract's words, takes the
 //! turn, lands, and gives it back; this file makes today's bytes and exit code.
 
-use std::io::Write;
-
 use ctx_core::contract::{Answer, RefusalKind, ERR_ENTITY_NOT_FOUND};
 use ctx_core::job::{Caller, Job, SetRefs};
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 
+use crate::stream::Output;
+
 use super::wire::{self, cat, line, out};
 use super::write_wire;
 
-pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
+pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = args.first() else {
-        return usage();
+        return usage(sink);
     };
     if !wire::slug_ok(unit) {
-        return usage();
+        return usage(sink);
     }
     let refs = &args[1..];
     let mut seen: Vec<&[u8]> = Vec::new();
     for r in refs {
         if !wire::slug_ok(r) {
-            line(&cat(&[b"ERROR: ref unit malformed: ", r]));
+            line(&cat(&[b"ERROR: ref unit malformed: ", r]), sink);
             return 1;
         }
         if r == unit {
-            line(&cat(&[b"ERROR: the unit cannot reference itself: ", unit]));
+            line(
+                &cat(&[b"ERROR: the unit cannot reference itself: ", unit]),
+                sink,
+            );
             return 1;
         }
         if seen.contains(&r.as_slice()) {
-            line(&cat(&[b"ERROR: duplicate ref unit: ", r]));
+            line(&cat(&[b"ERROR: duplicate ref unit: ", r]), sink);
             return 1;
         }
         seen.push(r);
     }
-    if let Some(rc) = write_wire::scratch(root) {
+    if let Some(rc) = write_wire::scratch(root, sink) {
         return rc;
     }
     let job = Job::Refs(SetRefs {
@@ -64,11 +67,11 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
                         list.extend_from_slice(r);
                     }
                 }
-                _ => return breach(),
+                _ => return breach(sink),
             }
-            out(&cat(&[b"ref_sessions: [", &list, b"]\n"]));
+            out(&cat(&[b"ref_sessions: [", &list, b"]\n"]), sink);
             if landing.notice.is_some() {
-                let _ = std::io::stderr().write_all(wire::DEPRECATED_WARNING);
+                sink.err(wire::DEPRECATED_WARNING);
             }
             0
         }
@@ -76,34 +79,37 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>]) -> i32 {
             // today's rewrite of the record's miss, the one refusal the verb words
             if let RefusalKind::UnitNotFound { unit: missing } = &r.kind {
                 if r.code == ERR_ENTITY_NOT_FOUND {
-                    line(&cat(&[b"ERROR: no such unit: ", missing]));
+                    line(&cat(&[b"ERROR: no such unit: ", missing]), sink);
                     return 1;
                 }
             }
-            let _ = std::io::stderr().write_all(&refusal::line(&r, Form::Line));
+            sink.err(&refusal::line(&r, Form::Line));
             refusal::exit_class(&r)
         }
         Outcome::LandingRefused { refusal, .. } => {
-            let _ = std::io::stderr().write_all(&refusal::line(&refusal, Form::Line));
+            sink.err(&refusal::line(&refusal, Form::Line));
             refusal::exit_class(&refusal)
         }
         Outcome::TurnFailed(f) => {
             let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
-            let _ = std::io::stderr().write_all(&cat(&[job.function().name(), b": error: ", msg]));
+            sink.err(&cat(&[job.function().name(), b": error: ", msg]));
             f.rc
         }
-        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(),
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(sink),
     }
 }
 
-fn usage() -> i32 {
-    wire::usage(&[
-        b"Usage: ctx unit refs <unit> [<unit> ...]",
-        b"help: ctx unit help",
-    ])
+fn usage(sink: &mut Output) -> i32 {
+    wire::usage(
+        &[
+            b"Usage: ctx unit refs <unit> [<unit> ...]",
+            b"help: ctx unit help",
+        ],
+        sink,
+    )
 }
 
-fn breach() -> i32 {
-    line(b"session.refs: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)");
+fn breach(sink: &mut Output) -> i32 {
+    line(b"session.refs: error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)", sink);
     2
 }

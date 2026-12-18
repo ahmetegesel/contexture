@@ -1,26 +1,22 @@
 //! The wire the store verbs share: the one namespace, the container declaration read into its
 //! typed fields, the record grammar's writes checked against it, and the refusal lines.
 
-use std::io::Write;
-
 use ctx_record::store::{Fail, Store};
 use ctx_storage::fields::{self, Decl};
 use ctx_storage::records::{self, Record};
+
+use crate::stream::Output;
 
 pub const NS: &[u8] = b"store";
 
 pub const CONTAINERS: &[u8] = b"containers";
 
-pub fn out(b: &[u8]) {
-    if let Err(e) = ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)) {
-        if e.kind() == std::io::ErrorKind::BrokenPipe && ctx_storage::entry::pipe_kills() {
-            ctx_storage::sys::die_by(13);
-        }
-    }
+pub fn out(b: &[u8], sink: &mut Output) {
+    sink.out(b);
 }
 
-pub fn line(b: &[u8]) {
-    let _ = std::io::stderr().write_all(&[b, b"\n"].concat());
+pub fn line(b: &[u8], sink: &mut Output) {
+    sink.err(&[b, b"\n"].concat());
 }
 
 pub fn cat(parts: &[&[u8]]) -> Vec<u8> {
@@ -32,20 +28,20 @@ pub fn cat(parts: &[&[u8]]) -> Vec<u8> {
 }
 
 /// `<label>: error: <message> (<code>)`, rc 1 or 2.
-pub fn fail(label: &[u8], rc: i32, code: &[u8], message: &[u8]) -> i32 {
-    line(&crate::refuse::body(label, Some(code), message));
+pub fn fail(label: &[u8], rc: i32, code: &[u8], message: &[u8], sink: &mut Output) -> i32 {
+    line(&crate::refuse::body(label, Some(code), message), sink);
     rc
 }
 
 /// A library refusal re-framed under the verb's name: its `<function>: error: ` prefix
 /// dropped, its code kept.
-pub fn frame(label: &[u8], f: &Fail) -> i32 {
+pub fn frame(label: &[u8], f: &Fail, sink: &mut Output) -> i32 {
     let first = f.stderr.split(|&c| c == b'\n').next().unwrap_or_default();
     let msg = match first.windows(9).position(|w| w == b": error: ") {
         Some(p) => &first[p + 9..],
         None => first,
     };
-    line(&cat(&[label, b": error: ", msg]));
+    line(&cat(&[label, b": error: ", msg]), sink);
     f.rc
 }
 
@@ -62,18 +58,19 @@ pub fn turn_line(label: &[u8], f: &Fail) -> Vec<u8> {
 
 /// The store grammar's refusal under the verb's label: the one renderer makes the sentence, the
 /// grammar's own code chooses the exit class.
-pub fn grammar(label: &[u8], e: &ctx_core::store_text::StoreTextError) -> i32 {
+pub fn grammar(label: &[u8], e: &ctx_core::store_text::StoreTextError, sink: &mut Output) -> i32 {
     fail(
         label,
         1,
         e.code.as_bytes(),
         &ctx_record::refusal::store_text_body(&e.kind, e.line),
+        sink,
     )
 }
 
 /// The verb's scratch-write refusal the shell printed when it could not stage a value.
-pub fn scratch(label: &[u8], rc: i32, code: &[u8], message: &[u8]) -> i32 {
-    fail(label, rc, code, message)
+pub fn scratch(label: &[u8], rc: i32, code: &[u8], message: &[u8], sink: &mut Output) -> i32 {
+    fail(label, rc, code, message, sink)
 }
 
 pub fn word_ok(v: &[u8]) -> bool {
@@ -111,10 +108,15 @@ pub struct Loaded {
 /// # Errors
 ///
 /// The refusal's exit code, its line framed with the caller's label: the store cannot be read.
-pub fn fetch(store: &Store, key: &[u8], label: &[u8]) -> Result<Option<Vec<u8>>, i32> {
+pub fn fetch(
+    store: &Store,
+    key: &[u8],
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<Option<Vec<u8>>, i32> {
     match store.get(key) {
         Ok(v) => Ok(v),
-        Err(f) => Err(frame(label, &f)),
+        Err(f) => Err(frame(label, &f, sink)),
     }
 }
 
@@ -123,11 +125,28 @@ pub fn fetch(store: &Store, key: &[u8], label: &[u8]) -> Result<Option<Vec<u8>>,
 /// # Errors
 ///
 /// The refusal's exit code, its line framed with the caller's label: the store cannot be read.
-pub fn keys(store: &Store, prefix: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, i32> {
+pub fn keys(
+    store: &Store,
+    prefix: &[u8],
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<Vec<Vec<u8>>, i32> {
     match store.list_checked(prefix) {
         Ok(v) => Ok(v),
-        Err(f) => Err(frame(label, &f)),
+        Err(f) => Err(frame(label, &f, sink)),
     }
+}
+
+/// The package layer's old direct-write path until its sink lane.
+pub fn keys_direct(store: &Store, prefix: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, i32> {
+    let mut sink = Output::live();
+    keys(store, prefix, label, &mut sink)
+}
+
+/// The package layer's old direct-write path until its sink lane.
+pub fn frame_direct(label: &[u8], f: &Fail) -> i32 {
+    let mut sink = Output::live();
+    frame(label, f, &mut sink)
 }
 
 /// The declaration of `name`, its state, and its field lines.
@@ -136,8 +155,13 @@ pub fn keys(store: &Store, prefix: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, 
 ///
 /// The refusal's exit code, its line framed with the caller's label: the stored declaration
 /// cannot be read or is malformed. An undeclared container is Ok with the Absent state.
-pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32> {
-    let Some(raw) = fetch(store, &cat(&[CONTAINERS, b"/", name]), label)? else {
+pub fn decl_load(
+    store: &Store,
+    name: &[u8],
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<Loaded, i32> {
+    let Some(raw) = fetch(store, &cat(&[CONTAINERS, b"/", name]), label, sink)? else {
         return Ok(Loaded {
             state: State::Absent,
             record: Record::default(),
@@ -147,7 +171,7 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
     let rec = match records::parse(&raw) {
         Ok(r) => r,
         Err(e) => {
-            return Err(grammar(label, &e));
+            return Err(grammar(label, &e, sink));
         }
     };
     let field_lines = rec.values(b"fields");
@@ -168,10 +192,10 @@ pub fn decl_load(store: &Store, name: &[u8], label: &[u8]) -> Result<Loaded, i32
 /// # Errors
 ///
 /// The refusal's exit code, its line framed with the caller's label: a field line is malformed.
-pub fn decl_of(l: &Loaded, label: &[u8]) -> Result<Decl, i32> {
+pub fn decl_of(l: &Loaded, label: &[u8], sink: &mut Output) -> Result<Decl, i32> {
     match Decl::parse(&l.field_lines) {
         Ok(d) => Ok(d),
-        Err(r) => Err(grammar(label, &r)),
+        Err(r) => Err(grammar(label, &r, sink)),
     }
 }
 
@@ -181,9 +205,9 @@ pub fn decl_of(l: &Loaded, label: &[u8]) -> Result<Decl, i32> {
 ///
 /// The refusal's exit code, its line framed with the caller's label: a field is missing, unknown,
 /// or breaks its declared name.
-pub fn effective(l: &Loaded, rec: &[u8], label: &[u8]) -> Result<Vec<u8>, i32> {
-    let d = decl_of(l, label)?;
-    fields::effective(&d, rec).map_err(|f| grammar(label, &f))
+pub fn effective(l: &Loaded, rec: &[u8], label: &[u8], sink: &mut Output) -> Result<Vec<u8>, i32> {
+    let d = decl_of(l, label, sink)?;
+    fields::effective(&d, rec).map_err(|f| grammar(label, &f, sink))
 }
 
 /// The declared list fields and the built in ref, blank separated outputs aside: the core's one
