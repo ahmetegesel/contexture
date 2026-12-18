@@ -92,6 +92,27 @@ fn session_answer(
     s
 }
 
+/// One reading door the support harness does not route, called in process over the case's
+/// drawer with its one newline, as support::ok answers a routed function.
+fn session_read(sb: &std::path::Path, verb: &str, unit: &str, args: &[&str]) -> String {
+    let root = sb.to_string_lossy().into_owned().into_bytes();
+    let store = ctx_record::store::Store::open(&root, b"unit");
+    let args: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+    let answered = match verb {
+        "session.list" => ctx_record::sessions_door::list_call(store, unit.as_bytes(), &args),
+        "session.active" => ctx_record::sessions_door::active_call(store, unit.as_bytes(), &args),
+        other => panic!("not a reading door this harness calls directly: {other}"),
+    };
+    let out = answered
+        .unwrap_or_else(|f| panic!("{verb} refused: {}", String::from_utf8_lossy(&f.stderr)))
+        .out;
+    let mut s = String::from_utf8(out).expect("a utf8 answer");
+    if !s.ends_with('\n') {
+        s.push('\n');
+    }
+    s
+}
+
 #[test]
 fn task_list_takes_the_four_words_it_took_never_any_other() {
     let sb = seed("words");
@@ -663,9 +684,37 @@ fn search_query_takes_a_number_a_listed_entity_and_a_lowercase_mode() {
         "ERR_INVALID_ARGUMENT",
         "unknown option '--bogus'",
     );
+    let full = support::ok(&sb, "search.query", U, &[], &q);
+    assert_eq!(
+        full,
+        "{\"unit\":\"wr\",\"query\":\"entry\",\"mode\":\"exact\",\"total_matches\":2,\"results\":[{\"entity_type\":\"entry\",\"entity_id\":\"2026-09-27-event-1\",\"section\":\"journal\",\"snippet\":\"@entry 2026-09-27-event-1\",\"score\":0},{\"entity_type\":\"entry\",\"entity_id\":\"2026-09-27-event-2\",\"section\":\"journal\",\"snippet\":\"@entry 2026-09-27-event-2\",\"score\":0}]}\n"
+    );
     let limited = support::ok(&sb, "search.query", U, &["--limit=1"], &q);
-    assert!(limited.contains("\"total_matches\":2"), "{limited}");
-    assert_eq!(count(&limited, "\"entity_id\":"), 1, "{limited}");
+    assert_eq!(
+        limited,
+        "{\"unit\":\"wr\",\"query\":\"entry\",\"mode\":\"exact\",\"total_matches\":2,\"results\":[{\"entity_type\":\"entry\",\"entity_id\":\"2026-09-27-event-1\",\"section\":\"journal\",\"snippet\":\"@entry 2026-09-27-event-1\",\"score\":0}]}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "search.query", U, &["--limit=0"], &q),
+        full,
+        "limit zero reads every result back as the unfiltered query does"
+    );
+    let second = support::ok(
+        &sb,
+        "search.query",
+        U,
+        &["--entity=entry"],
+        &[("query", "second")],
+    );
+    assert_eq!(
+        second,
+        "{\"unit\":\"wr\",\"query\":\"second\",\"mode\":\"exact\",\"total_matches\":1,\"results\":[{\"entity_type\":\"entry\",\"entity_id\":\"2026-09-27-event-2\",\"section\":\"journal\",\"snippet\":\"a second entry\",\"score\":0}]}\n"
+    );
+    let matched = support::ok(&sb, "entry.get", U, &["2026-09-27-event-2"], &[]);
+    assert!(
+        matched.contains("\"what\":\"a second entry\""),
+        "the search hit's entry reads back through entry.get: {matched}"
+    );
 }
 
 #[test]
@@ -737,7 +786,15 @@ fn the_shells_own_lines_stay_for_the_arguments_around_a_target_a_ref_and_a_reflo
         "session.refs_to takes all or nothing after the target: 'every'",
     );
     let all = support::ok(&sb, "session.refs_to", U, &["all"], &[]);
-    assert!(all.contains("\"unit\":\"wr\""), "{all}");
+    assert_eq!(
+        all, "{\"unit\":\"wr\",\"referrers\":[],\"rows\":[]}\n",
+        "session.refs_to answers the seeded unit's exact empty referrers and rows"
+    );
+    assert_eq!(
+        support::ok(&sb, "session.refs_to", U, &[], &[]),
+        all,
+        "session.refs_to reads back the same answer without the all word"
+    );
     support::refused(
         &sb,
         "session.refload",
@@ -1009,5 +1066,280 @@ fn lane_record_builds_the_record_job_and_puts_its_answer_back() {
         support::ok(&sb, "lane.get", U, &["lane-1", "journal"], &[]),
         "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"journal\",\"preamble\":\"\",\"items\":[{\"kind\":\"entry\",\"lane\":\"lane-1\",\"slug\":\"2026-09-27-event-1790000020\",\"occurrence\":1,\"seq\":1,\"anchor\":null,\"what\":\"the event\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}]}\n",
         "lane.record's answer reads back through lane.get"
+    );
+}
+
+#[test]
+fn session_list_builds_the_list_job_and_puts_its_answer_back() {
+    let empty = support::root("session-list-empty");
+    assert_eq!(
+        session_read(&empty, "session.list", "", &[]),
+        "{\"store\":\"absent\",\"units\":[]}\n",
+        "a fresh store answers the listing absent and no unit"
+    );
+    let sb = seed("list-answer");
+    assert_eq!(
+        session_read(&sb, "session.list", "", &[]),
+        "{\"store\":\"present\",\"units\":[{\"unit\":\"wr\",\"status\":\"ACTIVE\",\"current_anchor\":\"A1\",\"objective\":\"compliance unit wr\",\"repos\":[],\"ref_sessions\":null,\"extra_fields\":[],\"extra_lines\":[],\"last_event\":\"2026-09-27\"}]}\n"
+    );
+    support::ok(
+        &sb,
+        "entry.record",
+        U,
+        &[],
+        &[
+            ("what", "a third entry"),
+            ("thread", "none"),
+            ("date", "1999-12-31"),
+            ("epoch", "3"),
+        ],
+    );
+    assert_eq!(
+        session_read(&sb, "session.list", "", &[]),
+        "{\"store\":\"present\",\"units\":[{\"unit\":\"wr\",\"status\":\"ACTIVE\",\"current_anchor\":\"A1\",\"objective\":\"compliance unit wr\",\"repos\":[],\"ref_sessions\":null,\"extra_fields\":[],\"extra_lines\":[],\"last_event\":\"1999-12-31\"}]}\n",
+        "the listing reads back the landed entry's date as last_event"
+    );
+}
+
+#[test]
+fn session_active_builds_the_active_job_and_puts_its_answer_back() {
+    let sb = seed("active-answer");
+    let want = "{\"store\":\"present\",\"units\":[{\"unit\":\"wr\",\"status\":\"ACTIVE\",\"current_anchor\":\"A1\",\"objective\":\"compliance unit wr\",\"repos\":[],\"ref_sessions\":null,\"extra_fields\":[],\"extra_lines\":[],\"next_task\":{\"slug\":\"t1\",\"status\":\"TODO\"},\"task_count\":2,\"backlog_present\":true}]}\n";
+    assert_eq!(session_read(&sb, "session.active", "", &[]), want);
+    assert_eq!(
+        session_read(&sb, "session.active", U, &[]),
+        want,
+        "the named active form answers the same single entry bytes"
+    );
+    assert_eq!(
+        session_read(&sb, "session.active", "nope", &[]),
+        "{\"store\":\"absent\",\"units\":[]}\n",
+        "a unit the store lacks lists as an absent store"
+    );
+    support::ok(&sb, "task.start", U, &["t2"], &[]);
+    let started = "{\"store\":\"present\",\"units\":[{\"unit\":\"wr\",\"status\":\"ACTIVE\",\"current_anchor\":\"A1\",\"objective\":\"compliance unit wr\",\"repos\":[],\"ref_sessions\":null,\"extra_fields\":[],\"extra_lines\":[],\"next_task\":{\"slug\":\"t2\",\"status\":\"IN_PROGRESS\"},\"task_count\":2,\"backlog_present\":true}]}\n";
+    assert_eq!(
+        session_read(&sb, "session.active", "", &[]),
+        started,
+        "the in-progress task is the next move before the earlier TODO task"
+    );
+    assert_eq!(
+        session_read(&sb, "session.active", U, &[]),
+        started,
+        "the named form reads back the landed next move"
+    );
+}
+
+#[test]
+fn session_board_builds_the_board_job_and_puts_its_answer_back() {
+    let sb = seed("board-answer");
+    let board = support::ok(&sb, "session.board", U, &[], &[]);
+    assert_eq!(
+        board,
+        "{\"unit\":\"wr\",\"backlog_present\":true,\"live\":[{\"kind\":\"entry\",\"slug\":\"2026-09-27-event-1\",\"occurrence\":1,\"seq\":2,\"anchor\":\"A1\",\"what\":\"a first entry\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":\"entry\"},{\"kind\":\"entry\",\"slug\":\"2026-09-27-event-2\",\"occurrence\":1,\"seq\":3,\"anchor\":\"A1\",\"what\":\"a second entry\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"waiting\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}],\"open_tasks\":[\"t1\",\"t2\"],\"open_threads\":[{\"slug\":\"2026-09-27-event-2\",\"anchor\":\"A1\",\"thread\":\"waiting\"}],\"rhythm\":null}\n"
+    );
+    let base = board
+        .trim_end()
+        .strip_suffix(",\"rhythm\":null}")
+        .expect("the board's trailing rhythm field");
+    let loaded = support::ok(&sb, "session.load", U, &[], &[]);
+    assert!(
+        loaded.contains(&format!("\"board\":{base}}}")),
+        "the board's live entries, tasks and threads read back through session.load: {loaded}"
+    );
+}
+
+#[test]
+fn session_refload_builds_the_refload_job_and_puts_its_answer_back() {
+    const WR_REF: &str = "{\"unit\":\"wr\",\"present\":true,\"knowledge\":{\"preamble\":\"\",\"findings\":[{\"name\":\"F1\",\"ordinal\":1,\"supersedes\":null,\"refs\":[],\"summary\":\"a fact\",\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"superseded_by\":null,\"active\":true,\"next\":null}]},\"board\":{\"unit\":\"wr\",\"backlog_present\":true,\"live\":[{\"kind\":\"entry\",\"slug\":\"2026-09-27-event-1\",\"occurrence\":1,\"seq\":2,\"anchor\":\"A1\",\"what\":\"a first entry\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":\"entry\"},{\"kind\":\"entry\",\"slug\":\"2026-09-27-event-2\",\"occurrence\":1,\"seq\":3,\"anchor\":\"A1\",\"what\":\"a second entry\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"waiting\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}],\"open_tasks\":[\"t1\",\"t2\"],\"open_threads\":[{\"slug\":\"2026-09-27-event-2\",\"anchor\":\"A1\",\"thread\":\"waiting\"}]}}";
+    const V_REF: &str = "{\"unit\":\"v\",\"present\":true,\"knowledge\":{\"preamble\":\"\",\"findings\":[]},\"board\":{\"unit\":\"v\",\"backlog_present\":true,\"live\":[],\"open_tasks\":[],\"open_threads\":[]}}";
+    let sb = seed("refload-answer");
+    support::ok(
+        &sb,
+        "session.create",
+        "v",
+        &[],
+        &[
+            ("objective", "a referee unit"),
+            ("attention", "the fixture"),
+        ],
+    );
+    assert_eq!(
+        session_answer(&sb, "session.refs", &["v"], &[]),
+        "{\"unit\":\"wr\",\"ref_sessions\":[\"v\"]}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "session.refload", U, &["v"], &[]),
+        format!("{{\"refs\":[{WR_REF},{V_REF}]}}\n"),
+        "both asked units answer in the asked order"
+    );
+    assert_eq!(
+        support::ok(&sb, "session.refload", U, &[], &[]),
+        format!("{{\"refs\":[{WR_REF}]}}\n"),
+        "the unit alone reads back the same reference object"
+    );
+    let loaded = support::ok(&sb, "session.load", U, &[], &[]);
+    assert!(
+        loaded.contains(&format!("\"refs\":[{V_REF}]")),
+        "the referenced unit reads back through session.load: {loaded}"
+    );
+    let wr_tail = WR_REF
+        .split_once("\"knowledge\":")
+        .map(|(_, rest)| format!("\"knowledge\":{}", rest.trim_end_matches('}')))
+        .expect("the reference unit's knowledge and board");
+    assert!(
+        loaded.contains(&wr_tail),
+        "the unit's knowledge and board read back through session.load: {loaded}"
+    );
+}
+
+#[test]
+fn session_units_builds_the_units_job_and_puts_its_answer_back() {
+    let sb = seed("units-answer");
+    support::ok(
+        &sb,
+        "session.create",
+        "ua",
+        &[],
+        &[
+            ("objective", "an alpha unit"),
+            ("attention", "the fixture"),
+            ("repos.count", "2"),
+            ("repos.1", "beta"),
+            ("repos.2", "alpha"),
+        ],
+    );
+    let state = "{\"unit\":\"ua\",\"status\":\"ACTIVE\",\"current_anchor\":\"A1\",\"objective\":\"an alpha unit\",\"repos\":[\"beta\",\"alpha\"],\"ref_sessions\":null,\"extra_fields\":[],\"extra_lines\":[]}";
+    assert_eq!(
+        support::ok(&sb, "session.units", "alpha", &[], &[]),
+        format!(
+            "{{\"repo\":\"alpha\",\"units\":[{state}],\"known_repos\":[\"alpha\",\"beta\"]}}\n"
+        )
+    );
+    assert_eq!(
+        support::ok(&sb, "session.units", "beta", &[], &[]),
+        format!("{{\"repo\":\"beta\",\"units\":[{state}],\"known_repos\":[\"alpha\",\"beta\"]}}\n"),
+        "the other repo reads back the same unit and known repos"
+    );
+    assert_eq!(
+        support::ok(&sb, "session.units", "gamma", &[], &[]),
+        "{\"repo\":\"gamma\",\"units\":[],\"known_repos\":[\"alpha\",\"beta\"]}\n",
+        "an unknown repo answers no unit and every known repo"
+    );
+    let loaded = support::ok(&sb, "session.load", "ua", &[], &[]);
+    assert!(
+        loaded.contains(&format!("\"state\":{state}")),
+        "the unit's state reads back through session.load: {loaded}"
+    );
+}
+
+#[test]
+fn lane_get_builds_the_get_job_and_puts_its_answer_back() {
+    let sb = seed("lane-get-answer");
+    let created = support::call(&sb, "lane.create", U, &["lane-1"], &[], b"# recipe\n").unwrap();
+    assert_eq!(
+        String::from_utf8(created).expect("a utf8 answer"),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\"}"
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["lane-1", "recipe"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"recipe\",\"content\":\"# recipe\\n\"}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["lane-1", "journal"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"journal\",\"preamble\":\"\",\"items\":[]}\n"
+    );
+    let written = support::call(
+        &sb,
+        "lane.write_report",
+        U,
+        &["lane-1"],
+        &[],
+        b"the report\n",
+    )
+    .unwrap();
+    assert_eq!(
+        String::from_utf8(written).expect("a utf8 answer"),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"bytes\":11}"
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["lane-1", "report"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"report\",\"content\":\"the report\\n\"}\n",
+        "the written report reads back byte for byte"
+    );
+    support::ok(
+        &sb,
+        "lane.record",
+        U,
+        &["lane-1"],
+        &[
+            ("what", "the event"),
+            ("thread", "none"),
+            ("slug", "2026-09-27-event-1790000021"),
+        ],
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["lane-1", "journal"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"journal\",\"preamble\":\"\",\"items\":[{\"kind\":\"entry\",\"lane\":\"lane-1\",\"slug\":\"2026-09-27-event-1790000021\",\"occurrence\":1,\"seq\":1,\"anchor\":null,\"what\":\"the event\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}]}\n",
+        "the recorded journal entry reads back through lane.get"
+    );
+}
+
+#[test]
+fn session_refs_to_builds_the_refs_to_job_and_puts_its_answer_back() {
+    let sb = seed("refs-to-answer");
+    support::ok(
+        &sb,
+        "task.add",
+        U,
+        &["t3"],
+        &[
+            ("objective", "three"),
+            ("refs.count", "1"),
+            ("refs.1", "file#docs/a.md"),
+        ],
+    );
+    support::ok(
+        &sb,
+        "session.create",
+        "v",
+        &[],
+        &[
+            ("objective", "a referee unit"),
+            ("attention", "the fixture"),
+        ],
+    );
+    let root = sb.to_string_lossy().into_owned().into_bytes();
+    let store = ctx_record::store::Store::open(&root, b"unit");
+    let set = ctx_record::sessions_door::refs_call(
+        store,
+        b"v",
+        &[U.as_bytes().to_vec()],
+        &HashMap::new(),
+    )
+    .expect("v names wr");
+    assert_eq!(
+        String::from_utf8_lossy(&set.out),
+        "{\"unit\":\"v\",\"ref_sessions\":[\"wr\"]}"
+    );
+    let file_target = support::ok(&sb, "session.refs_to", "file#docs/a.md", &[], &[]);
+    assert_eq!(
+        file_target,
+        "{\"unit\":\"file#docs/a.md\",\"referrers\":[],\"rows\":[{\"unit\":\"wr\",\"kind\":\"task\",\"id\":\"t3\",\"ref\":\"file#docs/a.md\"}]}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "session.refs_to", "file#docs/a.md", &[], &[]),
+        file_target,
+        "the file target reads back the same row"
+    );
+    let unit_target = support::ok(&sb, "session.refs_to", U, &["all"], &[]);
+    assert_eq!(
+        unit_target,
+        "{\"unit\":\"wr\",\"referrers\":[\"v\"],\"rows\":[]}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "session.refs_to", U, &[], &[]),
+        unit_target,
+        "the active referrer reads back under the default form"
     );
 }
