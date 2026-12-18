@@ -120,6 +120,7 @@ fn the_two_reads_are_read_mode_jobs_over_the_unit_they_name() {
 
 // ---------------------------------------------------------------- show
 
+// TC14 [the-record-r20]
 #[test]
 fn show_answers_the_finding_with_its_chain_fields() {
     let job = show(b"F_ALPHA");
@@ -163,6 +164,7 @@ fn show_answers_an_active_finding_with_the_null_successor() {
     assert!(String::from_utf8_lossy(&got).contains("\"superseded_by\":null,\"active\":true"));
 }
 
+// TC14 [the-record-r20]
 #[test]
 fn show_refuses_todays_missing_unit_name_and_finding() {
     let empty = FindingShow {
@@ -273,6 +275,7 @@ fn a_failed_group_read_is_a_refusal_and_the_smaller_asks_are_read() {
 
 // ---------------------------------------------------------------- list
 
+// TC15 [the-record-r-agqjp]
 #[test]
 fn list_answers_every_finding_in_knowledge_order() {
     let job = list(b"all");
@@ -309,6 +312,8 @@ fn list_answers_every_finding_in_knowledge_order() {
     );
 }
 
+// TC15 [the-record-r-agqjp]
+// TC72 [the-record-r11]
 #[test]
 fn list_active_leaves_the_superseded_finding_out() {
     let job = list(b"active");

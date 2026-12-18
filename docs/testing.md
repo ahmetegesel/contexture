@@ -104,7 +104,15 @@ The task-verbs family is retired and green: its five missing wiring tests and it
 and its family-stage pending findings are zero. The unit-writing family is retired and green:
 its `session.objective` wiring test and positive `session.stamp`, `session.refs`, and
 `session.create` round trips have landed, so it carries no `pending-positive:` entry and its
-family-stage pending findings are zero.
+family-stage pending findings are zero. The entries-and-findings family is retired and green:
+its seven missing positive record-crate wiring tests (`entry.get`, `entry.closure`,
+`finding.get`, `finding.list`, `finding.update`, `finding.drop`, `finding.supersede`), the
+dedicated `finding.add` round trip, and the cross-family `lane.record` round trip have landed,
+its 13 command-line-own rows are retired to direct engine tests in
+`base/crates/engine/tests/command_line.rs`, and its 5 reclassified logic rows (canonical layout
+and the quote rule's task objective) are pinned by `base/crates/ctx-core/tests/canonical.rs`;
+it carries no `pending-positive:` entry and its family-stage pending findings are zero, and
+`tests/unit-record/entries.test.ts` and `tests/unit-record/findings.test.ts` are deleted.
 The ledger is checked by
 `tests/support/check-ledger.ts` against a named vitest JSON report: it exits 0 only when every
 kept case is present and passed, every retired case is absent, every staying test is present and

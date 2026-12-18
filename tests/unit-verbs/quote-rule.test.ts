@@ -72,18 +72,4 @@ describe.concurrent('one quote rule for every one-line quoted field', () => {
     expect((await unit(sb, 'audit', 'u-unit')).code).toBe(0);
   });
 
-  it('U-a [the-record-r12]: a task OBJECTIVE with double quotes from task add and task update reads back verbatim everywhere', async () => {
-    const sb = fresh(sb0);
-    expect((await unit(sb, 'task', 'show', 'u-unit', 'u-b')).stdout.split('\n')).toContain('  OBJECTIVE: "an "appended" objective"');
-    expect((await unit(sb, 'task', 'show', 'u-unit', 'u-c')).stdout.split('\n')).toContain('  OBJECTIVE: "an "amended" objective"');
-    expect((await unit(sb, 'task', 'show', 'u-unit', 'u-c', '--json')).stdout).toContain('"objective":"an \\"amended\\" objective"');
-    const load = await loadAll(sb, 'u-unit');
-    expect(load).toContain('OBJECTIVE: "an "appended" objective"');
-    expect(load).toContain('OBJECTIVE: "an "amended" objective"');
-    expect((await unit(sb, 'board', 'u-unit')).stdout).toContain('u-b');
-    expect((await unit(sb, 'audit', 'u-unit')).code).toBe(0);
-    const found = (await unit(sb, 'search', 'amended', '--unit=u-unit', '--json')).stdout;
-    expect(found).toContain('"id":"u-c"');
-    expect(found).toContain('an \\"amended\\" objective');
-  });
 });

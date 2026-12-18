@@ -131,6 +131,12 @@ fn the_three_reads_are_read_mode_jobs_over_the_unit_they_name() {
 
 // ---------------------------------------------------------------- show
 
+// TC11 [the-record-r20]
+// TC12 [the-record-r3, the-record-r4]
+// TC57 [the-record-r6]
+// E-10b [the-record-r12]
+// RF2 [the-record-r14]
+// FOLDED-SHOW [the-record-r14, the-record-r4]
 #[test]
 fn show_answers_the_entry_with_its_positional_closure() {
     let job = show(b"1999-12-30-alpha");
@@ -175,6 +181,7 @@ fn show_answers_an_open_entry_with_the_null_closure_fields() {
         .contains("\"closed\":false,\"closed_by\":null,\"close_reason\":null,\"next\":null"));
 }
 
+// TC11 [the-record-r20]
 #[test]
 fn show_refuses_todays_missing_unit_slug_and_entry() {
     let empty = EntryShow {
@@ -277,6 +284,8 @@ fn a_failed_group_read_is_a_refusal_and_the_smaller_asks_are_read() {
 
 // ---------------------------------------------------------------- list
 
+// TC12 [the-record-r3, the-record-r4]
+// FOLDED-LIST-CLOSURE [the-record-r4]
 #[test]
 fn list_answers_every_occurrence_in_journal_order() {
     let job = list(&[]);
@@ -313,6 +322,8 @@ fn list_answers_every_occurrence_in_journal_order() {
     );
 }
 
+// TC37 [the-record-r11]
+// X-n [the-record-r11]
 #[test]
 fn list_filters_by_anchor_and_group_and_the_last_filter_wins() {
     let cases: [(&[&[u8]], &[&str]); 4] = [
@@ -400,6 +411,9 @@ fn list_refuses_todays_filter_tokens_after_the_read() {
 
 // ---------------------------------------------------------------- closure
 
+// TC68 [the-record-r4]
+// N-a [the-record-r4]
+// FOLDED-LIST-CLOSURE [the-record-r4]
 #[test]
 fn closure_answers_the_last_occurrence_and_every_later_closer() {
     let job = closure(b"1999-12-30-alpha");
@@ -419,8 +433,38 @@ fn closure_answers_the_last_occurrence_and_every_later_closer() {
         wire(Job::EntryClosure(job).answer(&d, &p, &Landing::all())),
         got
     );
+    // a second later closer of the same target is answered beside the first
+    let two = format!(
+        "{JOURNAL}\n@entry 1999-12-31-delta\n  ANCHOR: A2\n  WHAT: \"second closer\"\n  THREAD: none\n  CLOSES: 1999-12-30-alpha (folded: again)\n"
+    );
+    let d2 = data(&two);
+    let job = closure(b"1999-12-30-alpha");
+    let p2 = planned(Job::EntryClosure(job.clone()).decide(&d2));
+    let body = wire(Job::EntryClosure(job).answer(&d2, &p2, &Landing::all()));
+    let text = String::from_utf8_lossy(&body).to_string();
+    assert_eq!(text.matches("\"by\":").count(), 2, "{text}");
+    assert!(text.contains("\"by\":\"1999-12-30-beta\""), "{text}");
+    assert!(text.contains("\"by\":\"1999-12-31-delta\""), "{text}");
 }
 
+// TC57 [the-record-r6]
+#[test]
+fn show_reads_the_last_occurrence_of_a_legacy_repeated_slug() {
+    let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-30-dup\n  ANCHOR: A1\n  WHAT: \"first\"\n  THREAD: none\n\n@entry 1999-12-30-dup\n  ANCHOR: A1\n  WHAT: \"second\"\n  THREAD: none\n";
+    let job = show(b"1999-12-30-dup");
+    let d = data(journal);
+    let p = planned(Job::EntryShow(job.clone()).decide(&d));
+    let body = wire(Job::EntryShow(job).answer(&d, &p, &Landing::all()));
+    let text = String::from_utf8_lossy(&body).to_string();
+    assert!(
+        text.contains("\"slug\":\"1999-12-30-dup\",\"occurrence\":2"),
+        "{text}"
+    );
+    assert!(text.contains("\"what\":\"second\""), "{text}");
+    assert!(!text.contains("\"what\":\"first\""), "{text}");
+}
+
+// TC68 [the-record-r4]
 #[test]
 fn closure_answers_an_open_entry_and_refuses_a_missing_one() {
     let job = closure(b"1999-12-31-gamma");

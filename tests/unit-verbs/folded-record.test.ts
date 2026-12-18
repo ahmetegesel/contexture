@@ -46,55 +46,10 @@ describe.concurrent('the record an old consolidation fold left reads, lists, aud
     expect(open).toEqual([`${D}-fo-01`, `${D}-fo-02`, OPEN]);
   });
 
-  it('[the-record-r14, the-record-r4] entry show and get read a folded receipt closed by the consolidated entry with its folded reason, and the fold receipts as written', async () => {
-    const sb = fresh(snap);
-    for (const slug of FOLDED) {
-      const shown = JSON.parse((await must(unit(sb, 'entry', 'show', 'fold-read', slug, '--json'))).stdout).entry;
-      expect([shown.closed, shown.closed_by, shown.close_reason], slug).toEqual([true, BATCH, 'folded: consolidated']);
-    }
-    const batch = JSON.parse((await must(unit(sb, 'entry', 'show', 'fold-read', BATCH, '--json'))).stdout).entry;
-    expect(batch.closed).toBe(false);
-    expect(batch.closers.map((c: { targets: string[]; verdict: string; reason: string }) => [c.targets, c.verdict, c.reason])).toEqual([
-      [[`${D}-fr-01`, `${D}-fr-03`], 'folded', 'consolidated'],
-      [[`${D}-fr-04`], 'folded', 'consolidated'],
-    ]);
-    expect(batch.refs).toHaveLength(4);
-    const start = (await must(unit(sb, 'get', `fold-read/entry/${START}`))).stdout;
-    expect(start).toMatch(new RegExp(`^@entry ${START}\\n {2}ANCHOR: A1\\n {2}WHAT: "FOLD START v4 fold-read scope=4 chunks=1 lanes=1 `));
-    expect((await must(unit(sb, 'entry', 'show', 'fold-read', FINISH))).stdout).toContain(`  WHAT: "FOLD FINISH v4 ${START} batches=1 covered=3 carried=1 open threads :: coverage zero; audit clean"`);
-    const unfinished = JSON.parse((await must(unit(sb, 'entry', 'show', 'fold-open', OPEN, '--json'))).stdout).entry;
-    expect([unfinished.closed, unfinished.thread, unfinished.group]).toEqual([false, 'none', 'fold']);
-  });
-
-  it('[the-record-r4] entry list names every entry, folded or live, and closure names each closer with its verdict', async () => {
-    const sb = fresh(snap);
-    const listed = (await must(unit(sb, 'entry', 'list', 'fold-read'))).stdout.split('\n').filter(Boolean).map((l) => l.trim().split(' ')[1]?.replace(/:$/, ''));
-    expect(listed).toEqual([`${D}-fr-01`, `${D}-fr-02`, `${D}-fr-03`, `${D}-fr-04`, START, BATCH, FINISH, `${D}-fr-05`]);
-    expect((await must(unit(sb, 'entry', 'closure', 'fold-read', `${D}-fr-04`))).stdout).toBe(
-      `closure fold-read ${D}-fr-04: closed (folded)\n\ncloser ${BATCH} (A1)\n  CLOSES: ${D}-fr-04 (folded: consolidated)\n`,
-    );
-    expect((await must(unit(sb, 'entry', 'closure', 'fold-read', START))).stdout).toBe(
-      `closure fold-read ${START}: closed (done)\n\ncloser ${FINISH} (A1)\n  CLOSES: ${START} (done: the v4 consolidation fold complete)\n`,
-    );
-    expect((await must(unit(sb, 'entry', 'closure', 'fold-read', `${D}-fr-02`))).stdout).toMatch(/: open\n/);
-  });
-
   it('[the-record-r-ftait] the audit reads both units clean, the carried open thread in its tail', async () => {
     const sb = fresh(snap);
     expect(await unit(sb, 'audit', 'fold-read').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, `OPEN THREADS (awaiting resolution):\n  line 11: ${D}-fr-02 (the human's answer)\n`, '']);
     expect(await unit(sb, 'audit', 'fold-open').then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, 'open threads: none\n', '']);
   });
 
-  it('[the-record-r5, the-record-r21] an unfinished fold start closes dropped through ctx unit record, a new closer still takes folded, and the unit closes', async () => {
-    const sb = fresh(snap);
-    await must(unit(sb, 'record', 'fold-open', '--what=The unfinished fold start closes: the fold verb retired', `--closes=${OPEN} (dropped: the fold verb retired)`));
-    expect(heads((await must(unit(sb, 'board', 'fold-open'))).stdout)).not.toContain(OPEN);
-    expect((await must(unit(sb, 'entry', 'closure', 'fold-open', OPEN))).stdout).toMatch(new RegExp(`^closure fold-open ${OPEN}: closed \\(dropped\\)$`, 'm'));
-    expect((await unit(sb, 'audit', 'fold-open')).code).toBe(0);
-    await must(unit(sb, 'record', 'fold-read', '--what=The note after the fold, folded by hand', `--closes=${D}-fr-05 (folded: the verdict still reads)`));
-    expect((await must(unit(sb, 'entry', 'closure', 'fold-read', `${D}-fr-05`))).stdout).toMatch(new RegExp(`^closure fold-read ${D}-fr-05: closed \\(folded\\)$`, 'm'));
-    expect((await unit(sb, 'audit', 'fold-read')).code).toBe(0);
-    expect((await must(unit(sb, 'close', 'fold-read'))).stdout).toContain('CLOSED: fold-read');
-    expect((await must(unit(sb, 'list', '--all'))).stdout).toMatch(/^fold-read \[CLOSED\] A2$/m);
-  });
 });

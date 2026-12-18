@@ -53,48 +53,4 @@ describe.concurrent('ctx unit finding', () => {
     expect((await unit(sb, 'finding', 'show', 'arch-unit', 'ARCH_DECISION')).code).toBe(1);
   });
 
-  it('X-c [the-record-r11]: a repeated finding NAME refuses ERR_ENTITY_EXISTS and the first stays intact', async () => {
-    const sb = fresh(sb0);
-    const r = await unit(sb, 'finding', 'add', 'f-unit', 'F_LAST', '--summary=Repeated');
-    expect(r.code).toBe(1);
-    expect(r.stderr).toContain('ERR_ENTITY_EXISTS');
-    expect(await show(sb, 'f-unit', 'F_LAST', '--json')).toContain('"summary":"last summary"');
-  });
-
-  it('X-j [the-engine-r16]: a raw @finding block on stdin is retired, never evaluated by the shell; the typed flags land it', async () => {
-    const sb = fresh(sb0);
-    const raw = await run(sb, ['unit', 'finding', 'add', 'f-unit'], { input: '@finding X_RAW\n  REF: "file#.contexture/config"\n  SUMMARY ::\n    Raw block finding.\n' });
-    expect(raw.code).toBe(1);
-    expect(raw.stdout + raw.stderr).not.toContain('command not found');
-    expect((await unit(sb, 'finding', 'add', 'f-unit', 'X_RAW', '--summary=Raw block finding.', '--ref=file#.contexture/config')).code).toBe(0);
-    expect(await show(sb, 'f-unit', 'X_RAW', '--json')).toContain('"summary":"Raw block finding."');
-  });
-
-  it('X-k S8 [the-record-r9]: supersede of a missing predecessor refuses and lands no successor', async () => {
-    const sb = fresh(sb0);
-    expect((await unit(sb, 'finding', 'supersede', 'f-unit', 'X_MISSING', 'X_SUCC', '--summary=Successor')).code).toBe(1);
-    expect((await unit(sb, 'finding', 'show', 'f-unit', 'X_SUCC')).code).toBe(1);
-  });
-
-  it('RF1 [the-record-r14, the-record-r20]: finding update --ref adds the first REF canonical (before SUMMARY), replaces an existing one, and keeps every finding', async () => {
-    const sb = fresh(sb0);
-    expect((await unit(sb, 'finding', 'update', 'f-unit', 'F_NOREF', '--summary=updated summary', '--ref=file#.contexture/config')).code).toBe(0);
-    const json = await show(sb, 'f-unit', 'F_NOREF', '--json');
-    expect(json).toContain('"refs":["file#.contexture/config"]');
-    expect(json).toContain('"summary":"updated summary"');
-    expect(json).toMatch(/"next":"finding"\}\}\n?$/);
-    const block = (await show(sb, 'f-unit', 'F_NOREF')).split('\n');
-    expect(block.filter((l) => l.startsWith('  REF: '))).toEqual(['  REF: "file#.contexture/config"']);
-    expect(block[1]).toBe('  REF: "file#.contexture/config"');
-    expect((await unit(sb, 'finding', 'update', 'f-unit', 'F_LAST', '--ref=file#.contexture/modules')).code).toBe(0);
-    const last = await show(sb, 'f-unit', 'F_LAST', '--json');
-    expect(last).toContain('"refs":["file#.contexture/modules"]');
-    expect(last).toContain('"summary":"last summary"');
-    await must(unit(sb, 'finding', 'update', 'f-unit', 'F_REF', '--ref=file#.contexture/storage'));
-    expect(await show(sb, 'f-unit', 'F_REF', '--json')).toContain('"refs":["file#.contexture/storage"]');
-    let refLines = 0;
-    for (const n of ['F_NOREF', 'F_REF', 'F_LAST']) refLines += (await show(sb, 'f-unit', n)).split('\n').filter((l) => l.startsWith('  REF: ')).length;
-    expect(refLines).toBe(3);
-    expect((await unit(sb, 'finding', 'list', 'f-unit')).stdout.split('\n').filter((l) => l.startsWith('  F_'))).toHaveLength(3);
-  });
 });

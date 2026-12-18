@@ -31,39 +31,6 @@ describe.concurrent('every item reads in the one canonical layout, every value k
     }, 'posix', 'canonical');
   });
 
-  it('Y-d F5-WS [the-record-r20]: a block value drops its trailing whitespace-only lines on write and read; the item renders canonical', async () => {
-    const sb = fresh(sb0);
-    await must(unit(sb, 'task', 'add', 'cl-verbs', 'y-ws', '--objective=trailing blank lines', `--desc=${WS}`));
-    const json = (await unit(sb, 'task', 'show', 'cl-verbs', 'y-ws', '--json')).stdout;
-    expect(json).toContain('"description":"kept line",');
-    expect(json).not.toContain('"verbatim"');
-    await must(unit(sb, 'task', 'update', 'cl-verbs', 'y-ws', '--details=later section'));
-    expect((await unit(sb, 'task', 'show', 'cl-verbs', 'y-ws', '--json')).stdout).toContain('"description":"kept line","criteria":null,"details":"later section"');
-    expect(chomp((await unit(sb, 'task', 'show', 'cl-verbs', 'y-ws')).stdout)).toBe('@task y-ws\n  STATUS: TODO\n  OBJECTIVE: "trailing blank lines"\n  DESCRIPTION ::\n    kept line\n  IMPLEMENTATION DETAILS ::\n    later section');
-    await must(unit(sb, 'task', 'add', 'cl-verbs', 'y-ws2', '--objective=a block before another', `--desc=${WS}`, '--criteria=a criterion'));
-    expect((await unit(sb, 'task', 'show', 'cl-verbs', 'y-ws2', '--json')).stdout).toContain('"description":"kept line","criteria":"a criterion"');
-    await must(unit(sb, 'finding', 'add', 'cl-verbs', 'Y_WS', `--summary=${WS}`));
-    const finding = (await unit(sb, 'finding', 'show', 'cl-verbs', 'Y_WS', '--json')).stdout;
-    expect(finding).toContain('"summary":"kept line",');
-    expect(finding).not.toContain('"verbatim"');
-  });
-
-  it('CL-a [the-record-r20]: no answer of a verb-written unit carries a verbatim key; entries answer their empty extras', async () => {
-    const sb = fresh(sb0);
-    const calls = [
-      ['unit', 'task', 'show', 'cl-verbs', 'cl-v', '--json'],
-      ['unit', 'entry', 'show', 'cl-verbs', `${D}-cl-v`, '--json'],
-      ['unit', 'finding', 'show', 'cl-verbs', 'CL_V', '--json'],
-      ['lane', 'show', 'cl-verbs', 'cl-vl', 'journal', '--json'],
-      ['unit', 'board', 'cl-verbs', '--json'],
-      ['unit', 'task', 'list', 'cl-verbs', '--json'],
-    ];
-    let json = '';
-    for (const argv of calls) json += (await run(sb, argv)).stdout;
-    expect(json).not.toContain('"verbatim"');
-    expect(json).toContain('"extra_fields":[],"head_text":null,"extra_lines":[]');
-  });
-
   describe('CL-b: legacy items read canonical with every value kept and the files untouched (posix plants)', () => {
     let legacy: string;
     beforeAll(() => {
@@ -81,25 +48,5 @@ describe.concurrent('every item reads in the one canonical layout, every value k
       expect(files(sb)).toBe(Object.values(LEGACY).join('\0'));
     });
 
-    it('CL-b [the-record-r20]: a legacy task, finding, state, and lane journal read canonical; the files stay byte for byte', async () => {
-      const sb = fresh(legacy);
-      expect(chomp((await unit(sb, 'task', 'show', 'cl-unit', 'cl-task')).stdout)).toBe('@task cl-task\n  STATUS: TODO\n  OBJECTIVE: "legacy task"\n  REFS: [a#b, c#d]\n  DESCRIPTION ::\n    legacy body');
-      expect(chomp((await unit(sb, 'finding', 'show', 'cl-unit', 'CL_FIND')).stdout)).toBe('@finding CL_FIND\n  REF: "journal#2026-09-20-cl-zero"\n  SUMMARY ::\n    a legacy summary');
-      const page = (await unit(sb, 'load', 'cl-unit', '1')).stdout;
-      expect(page).toMatch(/^objective: "Legacy objective;$/m);
-      expect(page).toMatch(/^ {2}continued on a second line"$/m);
-      expect(chomp((await lane(sb, 'show', 'cl-unit', 'cl-lane', 'journal')).stdout)).toBe('@anchor A0 ("lane boot, no parent anchor")\n\n@entry 2026-09-20-cl-lane\n  RESULT: kept\n  ANCHOR: A2\n  WHAT ::\n    a head line with text\n    and a body line\n  GROUP: cl');
-      expect((await lane(sb, 'show', 'cl-unit', 'cl-lane', 'journal', '--json')).stdout).toContain('"head_text":"(\\"lane boot, no parent anchor\\")"');
-      expect(files(sb)).toBe(Object.values(LEGACY).join('\0'));
-    });
-
-    it('CL-b [the-record-r20]: a write rewrites the touched item canonical in place, every other byte kept; a state write erases next_action', async () => {
-      const sb = fresh(legacy);
-      await must(unit(sb, 'task', 'update', 'cl-unit', 'cl-task', '--criteria=a criterion'));
-      expect(chomp(readFileSync(artifactPath(sb, 'cl-unit', 'backlog'), 'utf8'))).toBe('# backlog grammar\n\n@task cl-task\n  STATUS: TODO\n  OBJECTIVE: "legacy task"\n  REFS: [a#b, c#d]\n  DESCRIPTION ::\n    legacy body\n  ACCEPTANCE CRITERIA ::\n    a criterion\n\n@task cl-other\n  STATUS: TODO\n  OBJECTIVE: "other task"');
-      await unit(sb, 'close', 'cl-unit');
-      await unit(sb, 'reopen', 'cl-unit');
-      expect(chomp(readFileSync(artifactPath(sb, 'cl-unit', 'state'), 'utf8'))).toBe('status: ACTIVE\ncurrent_anchor: A2\nobjective: "Legacy objective;\n  continued on a second line"\nrepos: [cl]');
-    });
   });
 });
