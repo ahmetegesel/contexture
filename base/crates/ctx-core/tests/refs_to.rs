@@ -376,3 +376,43 @@ fn a_failed_read_is_the_refs_to_refusal_with_the_calls_line_and_code() {
         None | Some(Answer::RefsTo { .. })
     ));
 }
+
+#[test]
+fn a_file_target_matches_refs_carrying_a_symbol_below_it_and_never_a_sibling_prefix() {
+    let j = job("file#docs/a.md", false);
+    let listing = vec![
+        "u-b/state".to_string(),
+        "u-b/backlog".to_string(),
+        "u-b/journal".to_string(),
+    ];
+    let backlog = b"@task t1\n  STATUS: TODO\n  OBJECTIVE: \"refs\"\n  REFS: [file#docs/a.md, file#docs/a.md#fn, file#docs/a.md2]\n".to_vec();
+    let journal = b"@entry 1999-12-31-e1\n  WHAT: \"one\"\n  REF: \"file#docs/a.md\"\n\n@entry 1999-12-31-e2\n  WHAT: \"two\"\n  REF: \"file#docs/a.md#fn\"\n\n@entry 1999-12-31-e3\n  WHAT: \"three\"\n  REF: \"file#docs/a.md2\"\n\n@entry 1999-12-31-e4\n  WHAT: \"four\"\n  REF: \"file#docs/a.md/sub\"\n\n@entry 1999-12-31-e5\n  WHAT: \"five\"\n  REF: \"file#docs/a.md#fn/sub\"\n".to_vec();
+    let values = vec![
+        ("u-b/state".to_string(), state("ACTIVE", "null")),
+        ("u-b/backlog".to_string(), backlog),
+        ("u-b/journal".to_string(), journal),
+    ];
+    let (d, _, _) = drive(&j, &listing, &values);
+    planned(decide_refs_to(&j, &d));
+    assert_eq!(
+        answer(&j, &d),
+        "{\"unit\":\"file#docs/a.md\",\"referrers\":[],\"rows\":[{\"unit\":\"u-b\",\"kind\":\"task\",\"id\":\"t1\",\"ref\":\"file#docs/a.md\"},{\"unit\":\"u-b\",\"kind\":\"task\",\"id\":\"t1\",\"ref\":\"file#docs/a.md#fn\"},{\"unit\":\"u-b\",\"kind\":\"entry\",\"id\":\"1999-12-31-e1\",\"ref\":\"file#docs/a.md\"},{\"unit\":\"u-b\",\"kind\":\"entry\",\"id\":\"1999-12-31-e2\",\"ref\":\"file#docs/a.md#fn\"},{\"unit\":\"u-b\",\"kind\":\"entry\",\"id\":\"1999-12-31-e4\",\"ref\":\"file#docs/a.md/sub\"},{\"unit\":\"u-b\",\"kind\":\"entry\",\"id\":\"1999-12-31-e5\",\"ref\":\"file#docs/a.md#fn/sub\"}]}"
+    );
+}
+
+#[test]
+fn a_full_address_target_matches_itself_and_every_address_below_it_with_its_exact_rows() {
+    let j = job("unit#u-a/task/ta", false);
+    let listing = vec!["u-b/state".to_string(), "u-b/journal".to_string()];
+    let journal = b"@entry 1999-12-31-r1\n  WHAT: \"itself\"\n  REF: \"unit#u-a/task/ta\"\n\n@entry 1999-12-31-r2\n  WHAT: \"below\"\n  REF: \"unit#u-a/task/ta/sub\"\n\n@entry 1999-12-31-r3\n  WHAT: \"sibling prefix\"\n  REF: \"unit#u-a/task/ta2\"\n\n@entry 1999-12-31-r4\n  WHAT: \"another address\"\n  REF: \"unit#u-a/task/tb\"\n".to_vec();
+    let values = vec![
+        ("u-b/state".to_string(), state("ACTIVE", "null")),
+        ("u-b/journal".to_string(), journal),
+    ];
+    let (d, _, _) = drive(&j, &listing, &values);
+    planned(decide_refs_to(&j, &d));
+    assert_eq!(
+        answer(&j, &d),
+        "{\"unit\":\"unit#u-a/task/ta\",\"referrers\":[],\"rows\":[{\"unit\":\"u-b\",\"kind\":\"entry\",\"id\":\"1999-12-31-r1\",\"ref\":\"unit#u-a/task/ta\"},{\"unit\":\"u-b\",\"kind\":\"entry\",\"id\":\"1999-12-31-r2\",\"ref\":\"unit#u-a/task/ta/sub\"}]}"
+    );
+}

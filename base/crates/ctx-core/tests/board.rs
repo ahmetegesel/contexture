@@ -10,6 +10,8 @@ use ctx_core::contract::{
     ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
 use ctx_core::job::{Audit, Board, Caller, Job, Mode};
+use ctx_core::load::{select, wire, Arts, EntryForm};
+use ctx_core::model::{Art, BlockKind};
 
 fn unit() -> Unit {
     Unit::new(b"u").expect("the unit")
@@ -357,4 +359,247 @@ fn the_unfetched_decision_asks_the_group() {
         Decision::Lacked(Lacked::Group { keys }) => assert_eq!(keys, parts()),
         other => panic!("expected the group's lack, got {other:?}"),
     }
+}
+
+// ---------------------------------------------------------------- reading verbs assertions
+
+const FOLD_READ_JOURNAL: &str = "@anchor A1 1999-12-01\n\n@entry 1999-12-31-fr-01\n  ANCHOR: A1\n  WHAT: \"Kickoff: the work begins\"\n  THREAD: none\n\n@entry 1999-12-31-fr-02\n  ANCHOR: A1\n  WHAT: \"Open thread: waiting on the human\"\n  THREAD: the human's answer\n\n@entry 1999-12-31-fr-03\n  ANCHOR: A1\n  WHAT: \"A note on the approach\"\n  THREAD: none\n\n@entry 1999-12-31-fr-04\n  ANCHOR: A1\n  WHAT: \"backlog/alpha: DONE (the probe ran rc 0)\"\n  THREAD: none\n\n@entry 1999-12-31-fold-start\n  ANCHOR: A1\n  WHAT: \"FOLD START v4 fold-read\"\n  GROUP: fold\n  THREAD: none\n\n@entry 1999-12-31-batch-one\n  ANCHOR: A1\n  WHAT: \"Batch one: the kickoff and the note on the approach, the human's answer still awaited\"\n  GROUP: fr\n  THREAD: none\n  REF: \"unit#fold-read/entry/1999-12-31-fr-01\"\n  REF: \"unit#fold-read/entry/1999-12-31-fr-02\"\n  REF: \"unit#fold-read/entry/1999-12-31-fr-03\"\n  REF: \"unit#fold-read/entry/1999-12-31-fr-04\"\n  CLOSES: 1999-12-31-fr-01 1999-12-31-fr-03 (folded: consolidated)\n  CLOSES: 1999-12-31-fr-04 (folded: consolidated)\n\n@entry 1999-12-31-fold-finish\n  ANCHOR: A1\n  WHAT: \"FOLD FINISH v4 1999-12-31-fold-start batches=1 covered=3 carried=1 open threads :: coverage zero; audit clean\"\n  GROUP: fold\n  THREAD: none\n  CLOSES: 1999-12-31-fold-start (done: the v4 consolidation fold complete)\n@anchor A2 1999-12-31\n\n@entry 1999-12-31-fr-05\n  ANCHOR: A2\n  WHAT: \"A note after the fold\"\n  THREAD: none\n";
+
+const FOLD_OPEN_JOURNAL: &str = "@anchor A1 1999-12-01\n\n@entry 1999-12-31-fo-01\n  ANCHOR: A1\n  WHAT: \"A first note\"\n  THREAD: none\n\n@entry 1999-12-31-fo-02\n  ANCHOR: A1\n  WHAT: \"A second note\"\n  THREAD: none\n\n@entry 1999-12-31-fold-open\n  ANCHOR: A1\n  WHAT: \"FOLD START v4 fold-open\"\n  GROUP: fold\n  THREAD: none\n";
+
+fn plain_data(backlog: &str, journal: &str) -> Data {
+    Data::with(vec![
+        Ask::Group {
+            keys: parts(),
+            answer: GroupAnswer::Keys(vec![
+                Some(state()),
+                Some(backlog.as_bytes().to_vec()),
+                Some(journal.as_bytes().to_vec()),
+            ]),
+        },
+        Ask::RhythmInForce {
+            name: None,
+            answer: ctx_core::contract::RhythmInForce::Absent,
+        },
+    ])
+}
+
+fn entry_slugs(wire: &str) -> Vec<String> {
+    let marker = "\"kind\":\"entry\",\"slug\":\"";
+    let mut out = Vec::new();
+    let mut rest = wire;
+    while let Some(at) = rest.find(marker) {
+        let after = &rest[at + marker.len()..];
+        let end = after.find('"').unwrap_or(0);
+        out.push(after[..end].to_string());
+        rest = &after[end..];
+    }
+    out
+}
+
+#[test]
+fn a_missing_unit_refuses_the_audit_with_session_audit_and_unit_not_found() {
+    let d = Data::with(vec![Ask::Group {
+        keys: parts(),
+        answer: GroupAnswer::Keys(vec![None, None, None]),
+    }]);
+    let r = refused(ctx_core::board::decide_audit(&audit(), &d));
+    assert_eq!(r.function, Function::SessionAudit);
+    assert_eq!(
+        r.kind,
+        RefusalKind::UnitNotFound {
+            unit: b"u".to_vec()
+        }
+    );
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert!(
+        ctx_core::board::answer_audit(&audit(), &d, &Plan::read(), &landed()).is_none(),
+        "the audit answers nothing for a missing unit"
+    );
+    let empty = Audit {
+        caller: Caller::default(),
+        unit: Vec::new(),
+    };
+    let r = refused(ctx_core::board::decide_audit(&empty, &Data::new()));
+    assert_eq!(r.function, Function::SessionAudit);
+    assert_eq!(r.kind, RefusalKind::MissingUnit);
+    let bad = Audit {
+        caller: Caller::default(),
+        unit: b"bad/unit".to_vec(),
+    };
+    let r = refused(ctx_core::board::decide_audit(&bad, &Data::new()));
+    assert_eq!(r.function, Function::SessionAudit);
+    assert_eq!(
+        r.kind,
+        RefusalKind::MalformedUnit {
+            unit: b"bad/unit".to_vec()
+        }
+    );
+}
+
+#[test]
+fn a_folded_record_boards_and_loads_its_live_entries_only() {
+    let a = ctx_core::board::answer_board(
+        &board(),
+        &plain_data("", FOLD_READ_JOURNAL),
+        &Plan::read(),
+        &landed(),
+    )
+    .expect("the board answers");
+    let board_text = text(&a.wire());
+    assert_eq!(
+        entry_slugs(&board_text),
+        vec![
+            "1999-12-31-fr-02".to_string(),
+            "1999-12-31-batch-one".to_string(),
+            "1999-12-31-fold-finish".to_string(),
+            "1999-12-31-fr-05".to_string(),
+        ],
+        "the board carries the carried thread, the consolidated entry, the finish receipt, and the later note: {board_text}"
+    );
+    assert!(
+        board_text.contains(
+            "{\"kind\":\"CLOSES\",\"targets\":[\"1999-12-31-fr-01\",\"1999-12-31-fr-03\"],\"verdict\":\"folded\",\"reason\":\"consolidated\""
+        ),
+        "{board_text}"
+    );
+    assert!(
+        board_text.contains(
+            "{\"kind\":\"CLOSES\",\"targets\":[\"1999-12-31-fold-start\"],\"verdict\":\"done\",\"reason\":\"the v4 consolidation fold complete\""
+        ),
+        "{board_text}"
+    );
+    assert!(
+        board_text.contains(
+            "{\"slug\":\"1999-12-31-fr-02\",\"anchor\":\"A1\",\"thread\":\"the human's answer\"}"
+        ),
+        "{board_text}"
+    );
+
+    let arts = Arts {
+        state: Art::value(true, &state(), None),
+        backlog: Art::value(true, b"", Some(BlockKind::Backlog)),
+        knowledge: Art::absent(),
+        journal: Art::value(true, FOLD_READ_JOURNAL.as_bytes(), Some(BlockKind::Journal)),
+    };
+    let sel = select(&arts, &[]);
+    let forms: Vec<(usize, EntryForm)> = sel.entries.iter().map(|e| (e.ordinal, e.form)).collect();
+    assert_eq!(
+        forms,
+        vec![
+            (1, EntryForm::Whole),
+            (2, EntryForm::Whole),
+            (3, EntryForm::Whole),
+            (4, EntryForm::Whole),
+        ]
+    );
+    assert_eq!(sel.counts.older, 0);
+    let load_wire = text(&wire(b"fold-read", &arts, &[]));
+    assert_eq!(
+        entry_slugs(&load_wire),
+        vec![
+            "1999-12-31-fr-02".to_string(),
+            "1999-12-31-batch-one".to_string(),
+            "1999-12-31-fold-finish".to_string(),
+            "1999-12-31-fr-05".to_string(),
+        ],
+        "the load carries the same four live entries: {load_wire}"
+    );
+}
+
+#[test]
+fn a_folded_record_audits_clean_with_the_carried_thread_in_its_tail() {
+    let a = ctx_core::board::answer_audit(
+        &audit(),
+        &plain_data("", FOLD_READ_JOURNAL),
+        &Plan::read(),
+        &landed(),
+    )
+    .expect("the audit answers");
+    match &a {
+        Answer::Audited { clean, wire, .. } => {
+            assert!(*clean, "the folded record audits clean");
+            let w = text(wire);
+            assert!(w.contains("\"clean\":true,\"findings\":[]"), "{w}");
+            assert!(
+                w.contains("{\"slug\":\"1999-12-31-fr-02\",\"thread\":\"the human's answer\""),
+                "{w}"
+            );
+        }
+        other => panic!("expected the audit's answer, got {other:?}"),
+    }
+    let open = ctx_core::board::answer_audit(
+        &audit(),
+        &plain_data("", FOLD_OPEN_JOURNAL),
+        &Plan::read(),
+        &landed(),
+    )
+    .expect("the audit answers");
+    match open {
+        Answer::Audited { clean, wire, .. } => {
+            assert!(clean, "the unfinished fold audits clean");
+            let w = text(&wire);
+            assert!(
+                w.contains("\"clean\":true,\"findings\":[],\"open_threads\":[]"),
+                "{w}"
+            );
+        }
+        other => panic!("expected the audit's answer, got {other:?}"),
+    }
+    let board = ctx_core::board::answer_board(
+        &board(),
+        &plain_data("", FOLD_OPEN_JOURNAL),
+        &Plan::read(),
+        &landed(),
+    )
+    .expect("the board answers");
+    assert_eq!(
+        entry_slugs(&text(&board.wire())),
+        vec![
+            "1999-12-31-fo-01".to_string(),
+            "1999-12-31-fo-02".to_string(),
+            "1999-12-31-fold-open".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn a_legacy_repeated_slug_warns_in_the_audit_and_keeps_the_record_clean() {
+    let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-31-dup\n  ANCHOR: A1\n  WHAT: \"first\"\n  THREAD: none\n\n@entry 1999-12-31-closer\n  ANCHOR: A1\n  WHAT: \"closes the first\"\n  THREAD: none\n  CLOSES: 1999-12-31-dup (done: resolved)\n\n@entry 1999-12-31-dup\n  ANCHOR: A1\n  WHAT: \"second\"\n  THREAD: none\n";
+    let backlog = "@task t-open\n  STATUS: TODO\n  OBJECTIVE: \"open\"\n";
+    let d = data(backlog, journal);
+    planned(ctx_core::board::decide_audit(&audit(), &d));
+    let a = ctx_core::board::answer_audit(&audit(), &d, &Plan::read(), &landed())
+        .expect("the audit answers");
+    match a {
+        Answer::Audited { clean, wire, .. } => {
+            assert!(
+                clean,
+                "a legacy duplicate slug is a warning and keeps the record clean"
+            );
+            let w = text(&wire);
+            assert!(
+                w.contains("\"code\":\"LEGACY_DUPLICATE_SLUG\",\"severity\":\"warning\",\"slug\":\"1999-12-31-dup\""),
+                "{w}"
+            );
+            assert!(w.contains("\"occurrence\":2"), "{w}");
+            assert!(!w.contains("\"severity\":\"error\""), "{w}");
+        }
+        other => panic!("expected the audit's answer, got {other:?}"),
+    }
+    let art = Art::value(true, journal.as_bytes(), Some(BlockKind::Journal));
+    let last = art
+        .last_occurrence(b"1999-12-31-dup")
+        .expect("the repeated slug's last occurrence");
+    assert_eq!(art.items[last].occurrence, 2);
+    assert_eq!(art.items[last].what.as_deref(), Some(&b"second"[..]));
+    let first = art
+        .items
+        .iter()
+        .position(|it| it.kind() == ctx_core::model::Kind::Entry && it.slug() == b"1999-12-31-dup")
+        .expect("the first occurrence");
+    assert_ne!(
+        art.items[first].closed_by, 0,
+        "the closer closes the earlier occurrence"
+    );
 }

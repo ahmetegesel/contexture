@@ -324,3 +324,30 @@ fn the_search_is_a_read_whose_plan_carries_no_write() {
     assert_eq!(plan.upkeep, None);
     assert_eq!(plan.hooks, Vec::new());
 }
+
+#[test]
+fn an_anchor_line_is_a_session_row_and_the_state_is_never_searched() {
+    let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-31-lane-1\n  ANCHOR: A1\n  WHAT: \"a lane needle\"\n  THREAD: none\n";
+    let mut d = Data::new();
+    listing(&mut d, "u-a", &["journal"]);
+    one(
+        &mut d,
+        key("u-a", "journal"),
+        Some(journal.as_bytes().to_vec()),
+    );
+    one(&mut d, key("u-a", "state"), Some(state()));
+    let job = owner("1999-12-01");
+    let answer = scan(&job, &d);
+    assert_eq!(
+        wire(&answer),
+        "{\"unit\":\"u-a\",\"query\":\"1999-12-01\",\"mode\":\"exact\",\"total_matches\":1,\"results\":[{\"entity_type\":\"session\",\"entity_id\":\"u-a\",\"section\":\"journal\",\"snippet\":\"@anchor A1 1999-12-01\",\"score\":0}]}"
+    );
+
+    let job = owner("ACTIVE");
+    let answer = scan(&job, &ready("u-a"));
+    assert_eq!(
+        wire(&answer),
+        "{\"unit\":\"u-a\",\"query\":\"ACTIVE\",\"mode\":\"exact\",\"total_matches\":0,\"results\":[]}",
+        "the state's own words are never searched"
+    );
+}

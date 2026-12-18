@@ -9,12 +9,12 @@ use ctx_core::contract::{
     ReadFailed, Refusal, RefusalKind, Unit, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
     ERR_STORAGE_READ,
 };
-use ctx_core::job::{Caller, Job, Load, LoadRefs};
+use ctx_core::job::{Caller, FindingList, Job, Load, LoadRefs};
 use ctx_core::load::{
     decide_load, decide_load_refs, paginate, select, Arts, EntryForm, FindingForm, RefArts,
     TaskForm, LINE_TARGET,
 };
-use ctx_core::model::{Art, BlockKind};
+use ctx_core::model::{Art, BlockKind, Kind};
 
 fn unit() -> Unit {
     Unit::new(b"u").expect("the unit")
@@ -851,4 +851,713 @@ fn the_ref_arts_read_the_same_rules_and_the_selection_carries_their_picks() {
     assert_eq!(sel.refs[0].counts.left_out, 1);
     assert_eq!(sel.refs[0].counts.older, 0);
     assert_eq!(sel.refs[0].entries.len(), 1);
+}
+
+// ---------------------------------------------------------------- reading assertions added by core-tests-reading-assertions
+
+fn arts_of(backlog: &str, knowledge: &str, journal: &str) -> Arts {
+    Arts {
+        state: Art::value(true, &state(), None),
+        backlog: Art::value(true, backlog.as_bytes(), Some(BlockKind::Backlog)),
+        knowledge: Art::value(true, knowledge.as_bytes(), Some(BlockKind::Knowledge)),
+        journal: Art::value(true, journal.as_bytes(), Some(BlockKind::Journal)),
+    }
+}
+
+fn board_wire_of(backlog: &[u8], journal: &[u8]) -> Vec<u8> {
+    let u = unit();
+    let keys = vec![
+        Key::unit_part(&u, &Part::state()),
+        Key::unit_part(&u, &Part::backlog()),
+        Key::unit_part(&u, &Part::journal()),
+    ];
+    let d = Data::with(vec![
+        Ask::Group {
+            keys,
+            answer: GroupAnswer::Keys(vec![
+                Some(state()),
+                Some(backlog.to_vec()),
+                Some(journal.to_vec()),
+            ]),
+        },
+        Ask::RhythmInForce {
+            name: None,
+            answer: ctx_core::contract::RhythmInForce::Absent,
+        },
+    ]);
+    let job = ctx_core::job::Board {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+    };
+    ctx_core::board::answer_board(&job, &d, &Plan::read(), &Landing::all())
+        .expect("the board answers")
+        .wire()
+}
+
+fn receipt_journal_five() -> String {
+    "@entry 1999-12-31-r1\n  WHAT: \"backlog/t1: DONE (e1)\"\n\n@entry 1999-12-31-r2\n  WHAT: \"backlog/t2: DONE (e2)\"\n\n@entry 1999-12-31-r3\n  WHAT: \"backlog/t3: DONE (e3)\"\n\n@entry 1999-12-31-r4\n  WHAT: \"backlog/t4: DONE (e4)\"\n\n@entry 1999-12-31-r5\n  WHAT: \"backlog/t5: DONE (e5)\"\n".to_string()
+}
+
+#[test]
+fn five_live_receipts_keep_the_newest_three_whole_and_the_older_two_short() {
+    let journal = receipt_journal_five();
+    let sel = select(&arts_of("", "", &journal), &[]);
+    let forms: Vec<(usize, EntryForm)> = sel.entries.iter().map(|e| (e.ordinal, e.form)).collect();
+    assert_eq!(
+        forms,
+        vec![
+            (1, EntryForm::Receipt),
+            (2, EntryForm::Receipt),
+            (3, EntryForm::Whole),
+            (4, EntryForm::Whole),
+            (5, EntryForm::Whole),
+        ]
+    );
+    assert_eq!(sel.counts.older, 2);
+    assert_eq!(sel.counts.done, 0);
+    assert_eq!(sel.counts.left_out, 0);
+}
+
+#[test]
+fn the_receipt_footer_count_is_exactly_the_older_receipt_picks() {
+    let five = receipt_journal_five();
+    let sel = select(&arts_of("", "", &five), &[]);
+    let shortened = sel
+        .entries
+        .iter()
+        .filter(|e| e.form == EntryForm::Receipt)
+        .count();
+    assert_eq!(sel.counts.older, shortened);
+    assert_eq!(sel.counts.older, 2);
+
+    let closed = "@entry 1999-12-31-r1\n  WHAT: \"backlog/t1: DONE (e1)\"\n\n@entry 1999-12-31-r2\n  WHAT: \"backlog/t2: DONE (e2)\"\n  CLOSES: 1999-12-31-r1 (discarded: the later evidence stands)\n\n@entry 1999-12-31-r3\n  WHAT: \"backlog/t3: DONE (e3)\"\n\n@entry 1999-12-31-r4\n  WHAT: \"backlog/t4: DONE (e4)\"\n\n@entry 1999-12-31-r5\n  WHAT: \"backlog/t5: DONE (e5)\"\n";
+    let sel = select(&arts_of("", "", closed), &[]);
+    let shortened = sel
+        .entries
+        .iter()
+        .filter(|e| e.form == EntryForm::Receipt)
+        .count();
+    assert_eq!(sel.counts.older, shortened);
+    assert_eq!(sel.counts.older, 1);
+    assert_eq!(
+        sel.entries.len(),
+        4,
+        "the closed receipt is not a live pick"
+    );
+}
+
+#[test]
+fn a_closed_receipt_is_not_live_never_picked_and_never_counted() {
+    let journal = "@entry 1999-12-31-r1\n  WHAT: \"backlog/t1: DONE (e1)\"\n\n@entry 1999-12-31-r2\n  WHAT: \"backlog/t2: DONE (e2)\"\n  CLOSES: 1999-12-31-r1 (discarded: the later evidence stands)\n\n@entry 1999-12-31-r3\n  WHAT: \"backlog/t3: DONE (e3)\"\n\n@entry 1999-12-31-r4\n  WHAT: \"backlog/t4: DONE (e4)\"\n\n@entry 1999-12-31-r5\n  WHAT: \"backlog/t5: DONE (e5)\"\n";
+    let art = Art::value(true, journal.as_bytes(), Some(BlockKind::Journal));
+    assert_ne!(art.items[0].closed_by, 0, "the first receipt is closed");
+    let sel = select(&arts_of("", "", journal), &[]);
+    let forms: Vec<(usize, EntryForm)> = sel.entries.iter().map(|e| (e.ordinal, e.form)).collect();
+    assert_eq!(
+        forms,
+        vec![
+            (1, EntryForm::Receipt),
+            (2, EntryForm::Whole),
+            (3, EntryForm::Whole),
+            (4, EntryForm::Whole),
+        ],
+        "four live receipts remain, the oldest one short and the newest three whole"
+    );
+    assert_eq!(sel.counts.older, 1);
+}
+
+#[test]
+fn a_reopened_and_recompleted_task_groups_by_the_what_and_keeps_the_third_whole() {
+    let journal = "@entry 1999-12-31-repeat-completed\n  WHAT: \"backlog/repeat: DONE (the first evidence)\"\n\n@entry 1999-12-31-task-alpha-completed\n  WHAT: \"backlog/task-alpha: DONE (alpha)\"\n\n@entry 1999-12-31-repeat-completed-1\n  WHAT: \"backlog/repeat: DONE (the second evidence)\"\n\n@entry 1999-12-31-task-beta-completed\n  WHAT: \"backlog/task-beta: DONE (beta)\"\n\n@entry 1999-12-31-repeat-completed-1-1\n  WHAT: \"backlog/repeat: DONE (the third evidence)\"\n";
+    let art = Art::value(true, journal.as_bytes(), Some(BlockKind::Journal));
+    let sel = select(&arts_of("", "", journal), &[]);
+    let forms: Vec<(usize, EntryForm)> = sel.entries.iter().map(|e| (e.ordinal, e.form)).collect();
+    assert_eq!(
+        forms,
+        vec![
+            (1, EntryForm::Receipt),
+            (2, EntryForm::Whole),
+            (3, EntryForm::Receipt),
+            (4, EntryForm::Whole),
+            (5, EntryForm::Whole),
+        ],
+        "the two older receipts of the repeated task shorten, the third stays whole"
+    );
+    assert_eq!(sel.counts.older, 2);
+    let third = art
+        .items
+        .iter()
+        .position(|it| it.slug() == b"1999-12-31-repeat-completed-1-1")
+        .expect("the third generated slug");
+    assert_eq!(
+        art.items[third].what.as_deref(),
+        Some(&b"backlog/repeat: DONE (the third evidence)"[..])
+    );
+    let shown =
+        String::from_utf8_lossy(&ctx_core::model::entry_json(&art, third, false)).to_string();
+    assert!(
+        shown.contains("\"slug\":\"1999-12-31-repeat-completed-1-1\""),
+        "{shown}"
+    );
+}
+
+#[test]
+fn the_refs_form_and_ref_units_apply_the_newest_three_rule_while_the_board_keeps_every_entry_whole()
+{
+    let journal = "@entry 1999-12-31-r1\n  WHAT: \"backlog/t1: DONE (evidence one)\"\n\n@entry 1999-12-31-r2\n  WHAT: \"backlog/t2: DONE (evidence two)\"\n\n@entry 1999-12-31-r3\n  WHAT: \"backlog/t3: DONE (evidence three)\"\n\n@entry 1999-12-31-r4\n  WHAT: \"backlog/t4: DONE (evidence four)\"\n";
+    let main = arts_of("", "", journal);
+    let refs = vec![RefArts {
+        unit: b"ref".to_vec(),
+        present: true,
+        backlog: Art::absent(),
+        knowledge: Art::absent(),
+        journal: Art::value(true, journal.as_bytes(), Some(BlockKind::Journal)),
+    }];
+    let want = vec![
+        (1, EntryForm::Receipt),
+        (2, EntryForm::Whole),
+        (3, EntryForm::Whole),
+        (4, EntryForm::Whole),
+    ];
+    let sel = select(&main, &refs);
+    let main_forms: Vec<(usize, EntryForm)> =
+        sel.entries.iter().map(|e| (e.ordinal, e.form)).collect();
+    assert_eq!(main_forms, want);
+    assert_eq!(sel.counts.older, 1);
+    let ref_forms: Vec<(usize, EntryForm)> = sel.refs[0]
+        .entries
+        .iter()
+        .map(|e| (e.ordinal, e.form))
+        .collect();
+    assert_eq!(ref_forms, want);
+    assert_eq!(sel.refs[0].counts.older, 1);
+
+    let job = Job::LoadRefs(LoadRefs {
+        caller: Caller::default(),
+        units: vec![b"ref".to_vec()],
+    });
+    let Job::LoadRefs(j) = &job else {
+        panic!("expected the load refs job")
+    };
+    let mut d = Data::new();
+    group(&mut d, ref_keys("ref"), vec![Some(state())]);
+    group(
+        &mut d,
+        ref_parts("ref"),
+        vec![Some(state()), None, None, Some(journal.as_bytes().to_vec())],
+    );
+    let plan = planned(decide_load_refs(j, &d));
+    let selection = match job.answer(&d, &plan, &Landing::all()) {
+        Some(Answer::RefLoaded { selection, .. }) => selection,
+        other => panic!("expected a ref answer, got {other:?}"),
+    };
+    let refs_form_forms: Vec<(usize, EntryForm)> = selection.refs[0]
+        .entries
+        .iter()
+        .map(|e| (e.ordinal, e.form))
+        .collect();
+    assert_eq!(refs_form_forms, want);
+    assert_eq!(selection.refs[0].counts.older, 1);
+
+    let board = board_wire_of(b"", journal.as_bytes());
+    let board_text = String::from_utf8_lossy(&board).to_string();
+    assert_eq!(
+        board_text.matches("\"kind\":\"entry\",\"slug\":\"").count(),
+        4,
+        "the direct board carries every live entry whole: {board_text}"
+    );
+    for what in [
+        "backlog/t1: DONE (evidence one)",
+        "backlog/t2: DONE (evidence two)",
+        "backlog/t3: DONE (evidence three)",
+        "backlog/t4: DONE (evidence four)",
+    ] {
+        assert!(
+            board_text.contains(what),
+            "the board keeps {what}: {board_text}"
+        );
+    }
+}
+
+#[test]
+fn a_legacy_receipt_without_an_anchor_reads_null_and_one_before_an_anchor_keeps_one_newline() {
+    let journal = "@entry 1999-12-31-legacy-receipt\n  WHAT: \"backlog/legacy-task: DONE (the legacy evidence)\"\n\n@entry 1999-12-31-before-completed\n  ANCHOR: A1\n  WHAT: \"backlog/before-task: DONE (the before evidence)\"\n\n@anchor A2 1999-12-31\n\n@entry 1999-12-31-mid-one-completed\n  ANCHOR: A2\n  WHAT: \"backlog/mid-one-task: DONE (the mid one evidence)\"\n\n@entry 1999-12-31-newest-completed\n  ANCHOR: A2\n  WHAT: \"backlog/newest-task: DONE (the newest evidence)\"\n";
+    let art = Art::value(true, journal.as_bytes(), Some(BlockKind::Journal));
+    let legacy = art
+        .items
+        .iter()
+        .position(|it| it.slug() == b"1999-12-31-legacy-receipt")
+        .expect("the legacy receipt");
+    assert_eq!(art.items[legacy].anchor, None);
+    let legacy_json =
+        String::from_utf8_lossy(&ctx_core::model::entry_json(&art, legacy, false)).to_string();
+    assert!(
+        legacy_json.contains("\"slug\":\"1999-12-31-legacy-receipt\"")
+            && legacy_json.contains("\"anchor\":null"),
+        "{legacy_json}"
+    );
+    let before = art
+        .items
+        .iter()
+        .position(|it| it.slug() == b"1999-12-31-before-completed")
+        .expect("the receipt before the anchor");
+    assert_eq!(art.items[before].anchor.as_deref(), Some(&b"A1"[..]));
+    assert_eq!(ctx_core::model::next_kind(&art, before), Some(Kind::Anchor));
+    let before_text =
+        ctx_core::model::item_text(&art.items[before], ctx_core::model::next_kind(&art, before));
+    assert!(
+        before_text.ends_with(b"\n"),
+        "{:?}",
+        String::from_utf8_lossy(&before_text)
+    );
+    assert!(
+        !before_text.ends_with(b"\n\n"),
+        "one newline before an anchor"
+    );
+    let mid = art
+        .items
+        .iter()
+        .position(|it| it.slug() == b"1999-12-31-mid-one-completed")
+        .expect("the mid receipt");
+    assert_eq!(ctx_core::model::next_kind(&art, mid), Some(Kind::Entry));
+    let mid_text =
+        ctx_core::model::item_text(&art.items[mid], ctx_core::model::next_kind(&art, mid));
+    assert!(
+        mid_text.ends_with(b"\n\n"),
+        "the canonical entry separator is blank"
+    );
+
+    let sel = select(&arts_of("", "", journal), &[]);
+    let forms: Vec<(usize, EntryForm)> = sel.entries.iter().map(|e| (e.ordinal, e.form)).collect();
+    assert_eq!(
+        forms,
+        vec![
+            (1, EntryForm::Receipt),
+            (2, EntryForm::Whole),
+            (3, EntryForm::Whole),
+            (4, EntryForm::Whole),
+        ]
+    );
+    assert_eq!(sel.counts.older, 1);
+}
+
+#[test]
+fn a_long_evidence_cuts_at_the_first_colon_space_done_after_the_task_slug() {
+    let long_a = "backlog/task-one: DONE (review at 3: DONE (a) and more (b: c), the tail stays long 0123456789 0123456789 0123456789)";
+    let long_b = "backlog/task-one: DONE (second evidence: DONE (x) and (y: z))";
+    let journal = format!(
+        "@entry 1999-12-31-b\n  WHAT: \"backlog/task-two: DONE (evidence two)\"\n\n@entry 1999-12-31-c\n  WHAT: \"backlog/task-three: DONE (evidence three)\"\n\n@entry 1999-12-31-d\n  WHAT: \"backlog/task-four: DONE (evidence four)\"\n\n@entry 1999-12-31-a-long\n  WHAT: \"{long_a}\"\n\n@entry 1999-12-31-b-long\n  WHAT: \"{long_b}\"\n"
+    );
+    let art = Art::value(true, journal.as_bytes(), Some(BlockKind::Journal));
+    assert_eq!(
+        art.items[3].what.as_deref(),
+        Some(long_a.as_bytes()),
+        "the long evidence is stored whole"
+    );
+    let sel = select(&arts_of("", "", &journal), &[]);
+    let forms: Vec<(usize, EntryForm)> = sel.entries.iter().map(|e| (e.ordinal, e.form)).collect();
+    assert_eq!(
+        forms,
+        vec![
+            (1, EntryForm::Receipt),
+            (2, EntryForm::Whole),
+            (3, EntryForm::Whole),
+            (4, EntryForm::Receipt),
+            (5, EntryForm::Whole),
+        ],
+        "both long receipts group under task-one; its newest stays whole, the other shortens"
+    );
+    assert_eq!(sel.counts.older, 2);
+}
+
+#[test]
+fn a_chain_of_two_supersessions_leaves_only_the_last_finding_and_counts_one_footer() {
+    let knowledge = "@finding F_ONE\n  SUMMARY ::\n    first\n\n@finding F_TWO\n  SUPERSEDES: F_ONE (superseded)\n  SUMMARY ::\n    second\n\n@finding F_THREE\n  SUPERSEDES: F_TWO (superseded)\n  SUMMARY ::\n    third\n";
+    let art = Art::value(true, knowledge.as_bytes(), Some(BlockKind::Knowledge));
+    assert_eq!(art.successor(b"F_ONE"), Some(&b"F_TWO"[..]));
+    assert_eq!(art.successor(b"F_TWO"), Some(&b"F_THREE"[..]));
+    assert_eq!(art.successor(b"F_THREE"), None);
+    let sel = select(&arts_of("", knowledge, ""), &[]);
+    let picks: Vec<(usize, FindingForm)> =
+        sel.findings.iter().map(|f| (f.ordinal, f.form)).collect();
+    assert_eq!(
+        picks,
+        vec![
+            (1, FindingForm::LeftOut),
+            (2, FindingForm::LeftOut),
+            (3, FindingForm::Whole),
+        ]
+    );
+    assert_eq!(sel.counts.left_out, 2);
+    let wire = String::from_utf8_lossy(&ctx_core::model::knowledge_json(&art)).to_string();
+    assert!(
+        wire.contains("\"name\":\"F_ONE\"")
+            && wire.contains("\"superseded_by\":\"F_TWO\",\"active\":false"),
+        "{wire}"
+    );
+    assert!(
+        wire.contains("\"name\":\"F_TWO\"")
+            && wire.contains("\"superseded_by\":\"F_THREE\",\"active\":false"),
+        "{wire}"
+    );
+    assert!(
+        wire.contains("\"name\":\"F_THREE\"")
+            && wire.contains("\"superseded_by\":null,\"active\":true"),
+        "{wire}"
+    );
+}
+
+#[test]
+fn the_load_and_finding_list_active_name_the_same_set() {
+    let knowledge = "@finding F_A\n  SUMMARY ::\n    a\n\n@finding F_B\n  SUPERSEDES: F_A (superseded)\n  SUMMARY ::\n    b\n\n@finding F_C\n  SUMMARY ::\n    c\n\n@finding F_D\n  SUPERSEDES: F_C (superseded)\n  SUMMARY ::\n    d\n\n@finding F_E\n  SUPERSEDES: F_D (superseded)\n  SUMMARY ::\n    e\n\n@finding F_LIVE\n  SUMMARY ::\n    live\n";
+    let art = Art::value(true, knowledge.as_bytes(), Some(BlockKind::Knowledge));
+    let sel = select(&arts_of("", knowledge, ""), &[]);
+    let mut loaded: Vec<Vec<u8>> = sel
+        .findings
+        .iter()
+        .filter(|p| p.form == FindingForm::Whole)
+        .map(|p| art.items[p.ordinal - 1].name().to_vec())
+        .collect();
+    loaded.sort();
+
+    let mut d = Data::new();
+    group(
+        &mut d,
+        vec![Key::unit_part(&unit(), &Part::knowledge())],
+        vec![Some(knowledge.as_bytes().to_vec())],
+    );
+    let job = FindingList {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        which: b"active".to_vec(),
+    };
+    let answer = ctx_core::findings::answer_finding_list(&job, &d, &Plan::read(), &Landing::all())
+        .expect("the finding list answers");
+    let mut listed: Vec<Vec<u8>> = match answer {
+        Answer::FindingListed { findings, .. } => findings.iter().map(|f| f.name.clone()).collect(),
+        other => panic!("expected the finding list answer, got {other:?}"),
+    };
+    listed.sort();
+    assert_eq!(
+        listed,
+        vec![b"F_B".to_vec(), b"F_E".to_vec(), b"F_LIVE".to_vec()]
+    );
+    assert_eq!(loaded, listed);
+}
+
+#[test]
+fn the_refs_form_and_a_mounted_reference_unit_leave_the_superseded_finding_out_under_one_footer() {
+    let knowledge = "@finding REF_OLD\n  SUMMARY ::\n    old\n\n@finding REF_NEW\n  SUPERSEDES: REF_OLD (superseded)\n  SUMMARY ::\n    new\n";
+    let ref_arts = RefArts {
+        unit: b"ref".to_vec(),
+        present: true,
+        backlog: Art::absent(),
+        knowledge: Art::value(true, knowledge.as_bytes(), Some(BlockKind::Knowledge)),
+        journal: Art::value(
+            true,
+            b"@entry 1999-12-31-r\n  WHAT: \"a note\"\n",
+            Some(BlockKind::Journal),
+        ),
+    };
+    let main_knowledge = "@finding READER_LIVE\n  SUMMARY ::\n    live\n";
+    let main = arts_of("", main_knowledge, "");
+    let sel = select(&main, std::slice::from_ref(&ref_arts));
+    let picks: Vec<(usize, FindingForm)> = sel.refs[0]
+        .findings
+        .iter()
+        .map(|f| (f.ordinal, f.form))
+        .collect();
+    assert_eq!(
+        picks,
+        vec![(1, FindingForm::LeftOut), (2, FindingForm::Whole)]
+    );
+    assert_eq!(sel.refs[0].counts.left_out, 1);
+
+    let job = Job::LoadRefs(LoadRefs {
+        caller: Caller::default(),
+        units: vec![b"ref".to_vec()],
+    });
+    let Job::LoadRefs(j) = &job else {
+        panic!("expected the load refs job")
+    };
+    let mut d = Data::new();
+    group(&mut d, ref_keys("ref"), vec![Some(state())]);
+    group(
+        &mut d,
+        ref_parts("ref"),
+        vec![
+            Some(state()),
+            None,
+            Some(knowledge.as_bytes().to_vec()),
+            Some(b"@entry 1999-12-31-r\n  WHAT: \"a note\"\n".to_vec()),
+        ],
+    );
+    let plan = planned(decide_load_refs(j, &d));
+    let (wire, selection) = match job.answer(&d, &plan, &Landing::all()) {
+        Some(Answer::RefLoaded { wire, selection }) => (wire, selection),
+        other => panic!("expected a ref answer, got {other:?}"),
+    };
+    assert_eq!(selection.refs[0].counts.left_out, 1);
+    let text = String::from_utf8_lossy(&wire).to_string();
+    assert!(
+        text.contains("\"name\":\"REF_OLD\"")
+            && text.contains("\"superseded_by\":\"REF_NEW\",\"active\":false")
+            && text.contains("\"name\":\"REF_NEW\""),
+        "{text}"
+    );
+}
+
+#[test]
+fn opaque_knowledge_renders_with_the_finding_and_never_counts_as_left_out() {
+    let knowledge = "@finding ACTIVE_FINDING\n  SUMMARY ::\n    an active decision\n\n@note an opaque knowledge item\n  free text the grammar does not know as a finding\n";
+    let art = Art::value(true, knowledge.as_bytes(), Some(BlockKind::Knowledge));
+    let sel = select(&arts_of("", knowledge, ""), &[]);
+    let picks: Vec<(usize, FindingForm)> =
+        sel.findings.iter().map(|f| (f.ordinal, f.form)).collect();
+    assert_eq!(picks, vec![(1, FindingForm::Whole)]);
+    assert_eq!(sel.counts.left_out, 0);
+    let wire = String::from_utf8_lossy(&ctx_core::model::knowledge_json(&art)).to_string();
+    assert!(wire.contains("\"name\":\"ACTIVE_FINDING\""), "{wire}");
+    assert!(
+        wire.contains("\"kind\":\"opaque\"")
+            && wire.contains("\"head\":\"@note an opaque knowledge item\""),
+        "{wire}"
+    );
+}
+
+#[test]
+fn an_opaque_item_beside_a_superseded_finding_leaves_the_old_finding_out_under_one_footer() {
+    let knowledge = "@finding OLD_FINDING\n  SUMMARY ::\n    old\n\n@finding NEW_FINDING\n  SUPERSEDES: OLD_FINDING (superseded)\n  SUMMARY ::\n    new\n\n@note an opaque knowledge item\n  free text the grammar does not know as a finding\n";
+    let art = Art::value(true, knowledge.as_bytes(), Some(BlockKind::Knowledge));
+    let sel = select(&arts_of("", knowledge, ""), &[]);
+    let picks: Vec<(usize, FindingForm)> =
+        sel.findings.iter().map(|f| (f.ordinal, f.form)).collect();
+    assert_eq!(
+        picks,
+        vec![(1, FindingForm::LeftOut), (2, FindingForm::Whole)]
+    );
+    assert_eq!(sel.counts.left_out, 1);
+    let wire = String::from_utf8_lossy(&ctx_core::model::knowledge_json(&art)).to_string();
+    assert!(wire.contains("\"kind\":\"opaque\""), "{wire}");
+    assert!(
+        wire.contains("\"head\":\"@note an opaque knowledge item\""),
+        "{wire}"
+    );
+    assert!(
+        wire.contains("\"name\":\"OLD_FINDING\"")
+            && wire.contains("\"superseded_by\":\"NEW_FINDING\",\"active\":false")
+            && wire.contains("\"name\":\"NEW_FINDING\""),
+        "{wire}"
+    );
+}
+
+#[test]
+fn the_refs_form_and_ref_units_render_opaque_knowledge_and_count_only_left_out_findings() {
+    let superseded = "@finding REF_OLD\n  SUMMARY ::\n    old\n\n@finding REF_NEW\n  SUPERSEDES: REF_OLD (superseded)\n  SUMMARY ::\n    new\n\n@note an opaque knowledge item\n  free text the grammar does not know as a finding\n";
+    let plain = "@finding ACTIVE_FINDING\n  SUMMARY ::\n    active\n\n@note an opaque knowledge item\n  free text the grammar does not know as a finding\n";
+    let job = Job::LoadRefs(LoadRefs {
+        caller: Caller::default(),
+        units: vec![b"ref-a".to_vec(), b"ref-b".to_vec()],
+    });
+    let Job::LoadRefs(j) = &job else {
+        panic!("expected the load refs job")
+    };
+    let journal = b"@entry 1999-12-31-r\n  WHAT: \"a note\"\n".to_vec();
+    let mut d = Data::new();
+    group(&mut d, ref_keys("ref-a"), vec![Some(state())]);
+    group(&mut d, ref_keys("ref-b"), vec![Some(state())]);
+    group(
+        &mut d,
+        ref_parts("ref-a"),
+        vec![
+            Some(state()),
+            None,
+            Some(superseded.as_bytes().to_vec()),
+            Some(journal.clone()),
+        ],
+    );
+    group(
+        &mut d,
+        ref_parts("ref-b"),
+        vec![
+            Some(state()),
+            None,
+            Some(plain.as_bytes().to_vec()),
+            Some(journal),
+        ],
+    );
+    let plan = planned(decide_load_refs(j, &d));
+    let (wire, selection) = match job.answer(&d, &plan, &Landing::all()) {
+        Some(Answer::RefLoaded { wire, selection }) => (wire, selection),
+        other => panic!("expected a ref answer, got {other:?}"),
+    };
+    assert_eq!(selection.refs[0].counts.left_out, 1);
+    assert_eq!(selection.refs[1].counts.left_out, 0);
+    let first: Vec<(usize, FindingForm)> = selection.refs[0]
+        .findings
+        .iter()
+        .map(|f| (f.ordinal, f.form))
+        .collect();
+    assert_eq!(
+        first,
+        vec![(1, FindingForm::LeftOut), (2, FindingForm::Whole)]
+    );
+    let second: Vec<(usize, FindingForm)> = selection.refs[1]
+        .findings
+        .iter()
+        .map(|f| (f.ordinal, f.form))
+        .collect();
+    assert_eq!(second, vec![(1, FindingForm::Whole)]);
+    let text = String::from_utf8_lossy(&wire).to_string();
+    assert!(text.contains("\"name\":\"REF_OLD\""), "{text}");
+    assert!(text.contains("\"name\":\"REF_NEW\""), "{text}");
+    assert_eq!(
+        text.matches("\"head\":\"@note an opaque knowledge item\"")
+            .count(),
+        2,
+        "both reference knowledge documents carry their opaque item: {text}"
+    );
+
+    // the same picks for a mounted reference from the main load's selection
+    let refs = [
+        RefArts {
+            unit: b"ref-a".to_vec(),
+            present: true,
+            backlog: Art::absent(),
+            knowledge: Art::value(true, superseded.as_bytes(), Some(BlockKind::Knowledge)),
+            journal: Art::absent(),
+        },
+        RefArts {
+            unit: b"ref-b".to_vec(),
+            present: true,
+            backlog: Art::absent(),
+            knowledge: Art::value(true, plain.as_bytes(), Some(BlockKind::Knowledge)),
+            journal: Art::absent(),
+        },
+    ];
+    let mounted = select(&arts_of("", "", ""), &refs);
+    assert_eq!(mounted.refs[0].counts.left_out, 1);
+    assert_eq!(mounted.refs[1].counts.left_out, 0);
+    assert_eq!(
+        mounted.refs[1].findings,
+        vec![ctx_core::load::FindingPick {
+            ordinal: 1,
+            form: FindingForm::Whole
+        }]
+    );
+}
+
+#[test]
+fn a_statusless_task_stays_a_whole_block_and_never_takes_the_one_line_form() {
+    let backlog = "@task statusless-task\n  OBJECTIVE: \"the statusless objective\"\n  DESCRIPTION ::\n    the statusless body\n\n@task done-line\n  STATUS: DONE\n  OBJECTIVE: \"the shipped objective\"\n";
+    let art = Art::value(true, backlog.as_bytes(), Some(BlockKind::Backlog));
+    let sel = select(&arts_of(backlog, "", ""), &[]);
+    let picks: Vec<(usize, TaskForm)> = sel.tasks.iter().map(|t| (t.ordinal, t.form)).collect();
+    assert_eq!(picks, vec![(1, TaskForm::Whole), (2, TaskForm::OneLine)]);
+    let json = String::from_utf8_lossy(&ctx_core::model::task_json(&art, 0)).to_string();
+    assert!(json.contains("\"slug\":\"statusless-task\""), "{json}");
+    assert!(json.contains("\"status\":\"TODO\""), "{json}");
+}
+
+#[test]
+fn the_reference_units_sections_fill_the_same_page_plan() {
+    let small = "ref ref-fill-a\tstatus: ACTIVE\nref ref-fill-a\tcurrent_anchor: A1\nref ref-fill-b\tstatus: ACTIVE\nref ref-fill-b\tcurrent_anchor: A1\n";
+    let plan = paginate(small.as_bytes());
+    assert_eq!(plan.count(), 1, "two small reference units fit one page");
+    let names: Vec<Vec<u8>> = plan.sections.iter().map(|s| s.name.clone()).collect();
+    assert_eq!(
+        names,
+        vec![b"ref ref-fill-a".to_vec(), b"ref ref-fill-b".to_vec()]
+    );
+    assert_eq!(
+        (
+            plan.sections[0].first,
+            plan.sections[0].last,
+            plan.sections[0].from,
+            plan.sections[0].to
+        ),
+        (1, 2, 1, 1)
+    );
+    assert_eq!(
+        (
+            plan.sections[1].first,
+            plan.sections[1].last,
+            plan.sections[1].from,
+            plan.sections[1].to
+        ),
+        (3, 4, 1, 1)
+    );
+    assert_eq!(plan.pages[0].first, 1);
+    assert_eq!(plan.pages[0].last, 4);
+    assert_eq!(plan.pages[0].section, b"ref ref-fill-a".to_vec());
+
+    let mut big = vec!["status: ACTIVE".to_string()];
+    for b in 0..4 {
+        big.push(format!("@entry e-{b}"));
+        for i in 0..(LINE_TARGET / 2) {
+            big.push(format!("  row {i}"));
+        }
+    }
+    let mut text = tagged("ref ref-big", &big);
+    text.push_str(&tagged(
+        "ref ref-small",
+        &[
+            "status: ACTIVE".to_string(),
+            "current_anchor: A1".to_string(),
+        ],
+    ));
+    let plan = paginate(text.as_bytes());
+    assert!(
+        plan.count() >= 2,
+        "the big reference unit pages across lines"
+    );
+    assert_eq!(plan.sections.len(), 2);
+    assert_eq!(plan.sections[0].name, b"ref ref-big".to_vec());
+    assert_eq!(plan.sections[0].first, 1);
+    assert_eq!(plan.sections[0].from, 1);
+    assert!(plan.sections[0].to >= 2);
+    assert_eq!(plan.sections[1].name, b"ref ref-small".to_vec());
+    assert_eq!(plan.sections[1].first, plan.sections[0].last + 1);
+    assert_eq!(plan.sections[1].last, plan.total());
+    assert_eq!(plan.sections[1].from, plan.sections[1].to);
+    for p in &plan.pages {
+        assert_eq!(plan.page_of(p.first), plan.page_of(p.last));
+        assert!(plan.page_of(p.first) >= 1);
+    }
+}
+
+#[test]
+fn the_page_plan_numbers_every_page_so_one_past_the_end_is_out_of_range() {
+    let mut lines = vec!["status: ACTIVE".to_string()];
+    for b in 0..3 {
+        lines.push(format!("@task task-{b}"));
+        for i in 0..(LINE_TARGET / 2) {
+            lines.push(format!("  row {i}"));
+        }
+    }
+    let plan = paginate(tagged("backlog", &lines).as_bytes());
+    assert!(plan.count() >= 2);
+    assert_eq!(plan.pages.len(), plan.count());
+    assert_eq!(plan.pages[0].first, 1);
+    assert_eq!(plan.pages[plan.count() - 1].last, plan.total());
+    for i in 0..plan.count() {
+        let p = &plan.pages[i];
+        assert_eq!(plan.page_of(p.first), i + 1);
+        assert_eq!(plan.page_of(p.last), i + 1);
+        if i > 0 {
+            assert_eq!(p.first, plan.pages[i - 1].last + 1);
+            assert!(
+                plan.lines[p.first - 1].starts_with(b"@task "),
+                "every later page starts at a block head"
+            );
+        }
+    }
+    assert_eq!(plan.page_of(0), 0, "no page holds line zero");
+    assert_eq!(
+        plan.page_of(plan.total() + 1),
+        0,
+        "a line past the end lies on no page"
+    );
+    let one_past = plan.count() + 1;
+    assert!(plan.pages.get(one_past - 1).is_none());
 }
