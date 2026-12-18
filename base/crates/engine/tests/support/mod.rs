@@ -254,6 +254,36 @@ impl Case {
         (out.out_text().to_vec(), out.err_text().to_vec(), rc)
     }
 
+    /// One record verb called in process, its arguments after the verb word, reading its stdout
+    /// text, stderr text, and exit code from the capture sink.
+    pub fn record(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        let inputs = self.inputs();
+        let words: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+        let mut out = Output::capture();
+        let rc = ctx_engine::unit_verbs::record::run(&inputs, &words, &mut out);
+        (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+    }
+
+    /// One entry verb called in process, its arguments after the verb word, reading its stdout
+    /// text, stderr text, and exit code from the capture sink.
+    pub fn entry(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        let inputs = self.inputs();
+        let words: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+        let mut out = Output::capture();
+        let rc = ctx_engine::unit_verbs::entry::run(&inputs, &words, &mut out);
+        (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+    }
+
+    /// One finding verb called in process, its arguments after the verb word, reading its stdout
+    /// text, stderr text, and exit code from the capture sink.
+    pub fn finding(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        let inputs = self.inputs();
+        let words: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+        let mut out = Output::capture();
+        let rc = ctx_engine::unit_verbs::finding::run(&inputs, &words, &mut out);
+        (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+    }
+
     /// One command through the engine's own entry over this case's drawer, as an engine test
     /// reaches the help forms and dispatch in process.
     pub fn cli(&self, words: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
