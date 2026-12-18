@@ -3,7 +3,8 @@
 //! standard error; tests create a capture sink recording the ordered events for a verb's text
 //! and exit code. The per-site broken-pipe policies stay named methods: `out` dies by SIGPIPE
 //! when the caller keeps the signal, `out_quiet` passes over a refused write, `out_checked`
-//! reports whether the write landed, and `err` writes standard error passing over a refusal.
+//! returns the write's result (Ok when it landed) so its caller keeps today's refusal by kind,
+//! and `err` writes standard error passing over a refusal.
 
 use std::io::Write;
 
@@ -13,8 +14,7 @@ pub fn emergency_err(b: &[u8]) {
     let _ = std::io::stderr().write_all(b);
 }
 
-/// The stream a table goes to, shared with the engine's old direct helper the package layer
-/// still calls until its sink lane.
+/// The stream a table goes to, standard output or standard error, chosen for `put`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum To {
     Out,
@@ -96,17 +96,17 @@ impl Output {
         }
     }
 
-    /// Bytes on stdout reporting whether the write landed: a failed write reads false, and the
-    /// caller keeps today's refusal.
-    pub fn out_checked(&mut self, b: &[u8]) -> bool {
+    /// Bytes on stdout, reporting the write's result: a failed write returns its error so the
+    /// caller keeps today's refusal by kind (the configuration emit answers rc 2 on any failure,
+    /// the package answer ends by SIGPIPE only on a broken pipe the caller keeps, passing over
+    /// any other refused write); a capture sink always lands.
+    pub fn out_checked(&mut self, b: &[u8]) -> std::io::Result<()> {
         match &mut self.mode {
-            Mode::Live => ctx_storage::sys::stdout_writer()
-                .and_then(|mut o| o.write_all(b))
-                .is_ok(),
+            Mode::Live => ctx_storage::sys::stdout_writer().and_then(|mut o| o.write_all(b)),
             Mode::Capture(c) => {
                 c.events.push(Event::Out(b.to_vec()));
                 c.out.extend_from_slice(b);
-                true
+                Ok(())
             }
         }
     }

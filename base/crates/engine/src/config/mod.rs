@@ -25,7 +25,7 @@ pub(crate) fn emit(b: &[u8], sink: &mut Output) -> i32 {
     if b.is_empty() {
         return 0;
     }
-    if sink.out_checked(b) {
+    if sink.out_checked(b).is_ok() {
         0
     } else {
         say(

@@ -110,9 +110,11 @@ pub(crate) fn cleanup() {
 /// the shell's write ended it, unless the caller ignored or blocked the signal; any other
 /// refused write is passed over, as the shell's printf was.
 pub(crate) fn answer(b: &[u8], sink: &mut Output) -> i32 {
-    if !sink.out_checked(b) {
-        cleanup();
-        sink.die_broken_pipe();
+    if let Err(e) = sink.out_checked(b) {
+        if e.kind() == std::io::ErrorKind::BrokenPipe && ctx_storage::entry::pipe_kills() {
+            cleanup();
+            sink.die_broken_pipe();
+        }
     }
     0
 }

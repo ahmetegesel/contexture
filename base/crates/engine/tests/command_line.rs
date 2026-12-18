@@ -21,7 +21,7 @@ fn json_line(body: &str) -> String {
     format!("{body}\n")
 }
 
-// R-i [the-record-r11]
+// R-i [the-record-r-task1]
 #[test]
 fn task_list_refuses_a_bogus_status_with_the_fixed_line_and_rc_one() {
     let _serial = support::serial();
@@ -41,7 +41,7 @@ fn task_list_refuses_a_bogus_status_with_the_fixed_line_and_rc_one() {
     );
 }
 
-// X-a [the-record-r11]
+// X-a [the-record-r-task1]
 #[test]
 fn task_list_maps_todo_done_all_and_progress_to_the_status_words() {
     let _serial = support::serial();
