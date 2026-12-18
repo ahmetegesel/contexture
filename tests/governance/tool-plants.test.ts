@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
 import { coversStorage } from '../support/exec';
@@ -846,9 +847,10 @@ describe('the compare tool\'s own plants', () => {
 // is exported and read here at its edges, so a reversed or widened rule fails this case instead of
 // only moving the live count; the live count and the twin still read the integration.
 describe('the launch log\'s coverage predicate', () => {
-  const sandbox = '/run/sandbox';
-  const own = `${sandbox}/.contexture/storage/scripts/driver-resolver`;
-  const other = `${sandbox}/own-resolver`;
+  const sandbox = resolve('/run/sandbox');
+  const own = resolve(sandbox, '.contexture', 'storage', 'scripts', 'driver-resolver');
+  const other = resolve(sandbox, 'own-resolver');
+  const elsewhere = resolve('/run/elsewhere');
 
   it('covers a plain call only when the drawer resolver stands under its folder', () => {
     expect(coversStorage(undefined, undefined, own, sandbox, own)).toBe(true);
@@ -862,7 +864,7 @@ describe('the launch log\'s coverage predicate', () => {
   });
 
   it('leaves another resolver, another root, and a folder outside a sandbox out of the channel', () => {
-    expect(coversStorage('/run/elsewhere', own, own, sandbox, own)).toBe(false);
+    expect(coversStorage(elsewhere, own, own, sandbox, own)).toBe(false);
     expect(coversStorage(sandbox, other, own, sandbox, own)).toBe(false);
     expect(coversStorage(undefined, other, own, sandbox, own)).toBe(false);
     expect(coversStorage(sandbox, own, own, undefined, null)).toBe(false);
