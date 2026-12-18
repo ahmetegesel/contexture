@@ -18,12 +18,21 @@
 // separator normalizes), hook:<name> for a hook start (the suite path space-joined, or the file
 // path for a file-level hook), and the function name for a cargo #[test] function.
 //
-// A starting declaration is a case (or hook) whose body reaches one of the shared product
-// doorways (launch, exec, ctx, ctxIn, unit, lane, data, engineCall, store, driverOp, awk,
-// shFunction, moduleCall, compose, install, installPkg, uninstall, shellEra), transitively through
-// functions in the test file and its support modules, through callbacks passed to helpers, or by
-// a direct child_process call that spawns a built or placed product program. Host tools (git, sh
-// without a product script, awk, date, ps, mkfifo, sleep, true, cargo, bun) start nothing.
+// A starting declaration is a case (or hook) whose body reaches a product doorway, transitively
+// through functions in the test file and its support modules (local and imported definitions,
+// methods of an object returned by a factory, callbacks passed inline or by reference, object
+// property callbacks), or by a direct child_process call that spawns a built or placed product
+// program. The launch and exec doorways are classified by the command they name: a product
+// binary name or path, a CTX/NATIVE_BINARY/CTX_BIN/driverPath/resolver/SCRIPTS variable or
+// product-returning helper, or a product script (install.sh, storage scripts, module scripts,
+// CARGO_BIN_EXE_*) is a start; host tools (git, awk, tar, date, ps, mkfifo, sleep, true, cargo,
+// bun, node, vitest) and a shell wrapper whose arguments name no product start nothing. A local
+// wrapper named store or unit that returns an object is not a start by its name, and an
+// identifier passed as a call argument is a callback only when it resolves to a starting
+// function. Describe and case aliases (const suite = describe.concurrent, hostIt, posixIt, loop
+// collectors), template and dynamic titles, table wildcards, and branch reachability under
+// literal arguments (docsStore withKeys=false) are tracked. A hook start's wildcard title from a
+// describe.each table matches either wildcard or expanded hook rows in the ledger.
 //
 // Errors are one per line on stderr and exit 1: UNNAMED, STALE, UNKNOWN kind, EMPTY reason,
 // DUPLICATE, UNSORTED, UNKNOWN project, ABSENT rust fn, a hook start without a row and a cargo
@@ -78,8 +87,6 @@ const ROOT_NAMES = new Set([
   'engineCall',
   'store',
   'driverOp',
-  'awk',
-  'shFunction',
   'moduleCall',
   'compose',
   'install',
@@ -122,7 +129,7 @@ const HOST_TOOLS = new Set([
   'grep',
 ]);
 
-const PRODUCT_LITERAL_NAMES = new Set(['ctx', 'docs', 'ast-doc-graph', 'toolchain-filter', 'store-data', 'store-clear', 'driver-resolver', 'driver-behavior']);
+const PRODUCT_LITERAL_NAMES = new Set(['ctx', 'docs', 'ast-doc-graph', 'toolchain-filter', 'store-data', 'store-clear', 'store-move', 'driver-resolver', 'driver-behavior']);
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -278,6 +285,16 @@ const globMatch = (pattern: string, text: string): boolean => {
   return new RegExp(`^${parts.join('.*')}$`).test(text);
 };
 
+const patternMatchesPattern = (a: string, b: string): boolean => {
+  if (a === b) return true;
+  const aw = a.includes('*');
+  const bw = b.includes('*');
+  if (!aw && !bw) return false;
+  if (!aw) return bw && globMatch(b, a);
+  if (!bw) return globMatch(a, b);
+  return globMatch(a, b.replace(/\*/g, 'x')) || globMatch(b, a.replace(/\*/g, 'x'));
+};
+
 // a table title's placeholders become wildcards; a non-table title keeps literal percent signs
 const normalizeTableTitle = (title: string): string =>
   title
@@ -309,14 +326,19 @@ interface ImportBinding {
   readonly exportName: string;
 }
 
+type CollectorKind = 'case' | 'describe';
+
 interface ModuleInfo {
   readonly abs: string;
   readonly rel: string;
   readonly sf: ts.SourceFile;
   readonly imports: Map<string, ImportBinding>;
   readonly namespaces: Map<string, string | null>;
-  readonly localFns: Map<string, ts.FunctionLikeDeclaration[]>;
   readonly topFns: Map<string, ts.FunctionLikeDeclaration>;
+  readonly topVars: Map<string, { expr: ts.Expression; site: ts.Node }>;
+  readonly assignments: Map<string, ts.Expression[]>;
+  readonly aliases: Map<string, CollectorKind>;
+  readonly bindingAliases: Map<ts.Identifier, CollectorKind>;
   readonly childNames: Set<string>;
   readonly childNamespaces: Set<string>;
   readonly caseRoots: Set<string>;
@@ -362,8 +384,11 @@ function loadModule(ctx: ScanContext, abs: string): ModuleInfo {
     sf,
     imports: new Map(),
     namespaces: new Map(),
-    localFns: new Map(),
     topFns: new Map(),
+    topVars: new Map(),
+    assignments: new Map(),
+    aliases: new Map(),
+    bindingAliases: new Map(),
     childNames: new Set(),
     childNamespaces: new Set(),
     caseRoots: new Set(['it', 'test']),
@@ -372,11 +397,8 @@ function loadModule(ctx: ScanContext, abs: string): ModuleInfo {
   };
   ctx.modules.set(abs, info);
 
-  const addLocal = (name: string, node: ts.FunctionLikeDeclaration, top: boolean): void => {
-    const arr = info.localFns.get(name) ?? [];
-    arr.push(node);
-    info.localFns.set(name, arr);
-    if (top) info.topFns.set(name, node);
+  const addTopFn = (name: string, node: ts.FunctionLikeDeclaration): void => {
+    info.topFns.set(name, node);
   };
 
   const visit = (node: ts.Node): void => {
@@ -403,34 +425,58 @@ function loadModule(ctx: ScanContext, abs: string): ModuleInfo {
     }
     if (ts.isFunctionDeclaration(node) && node.name) {
       const top = node.parent !== undefined && ts.isSourceFile(node.parent);
-      addLocal(node.name.text, node, top);
+      if (top) addTopFn(node.name.text, node);
     }
     if (ts.isVariableDeclaration(node)) {
       const init = node.initializer;
-      if (ts.isIdentifier(node.name) && init && (ts.isArrowFunction(init) || ts.isFunctionExpression(init))) {
+      if (ts.isIdentifier(node.name) && init !== undefined) {
         const parent = node.parent;
         const statement = parent && ts.isVariableDeclarationList(parent) ? parent.parent : undefined;
         const top = statement !== undefined && ts.isVariableStatement(statement) && statement.parent !== undefined && ts.isSourceFile(statement.parent);
-        addLocal(node.name.text, init, top);
+        if (top) info.topVars.set(node.name.text, { expr: init, site: node });
+        if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+          if (top) addTopFn(node.name.text, init);
+        }
+        if (ts.isCallExpression(init) && ts.isIdentifier(init.expression) && POSIX_WRAPPERS.has(init.expression.text)) {
+          info.wrapperAliases.add(node.name.text);
+        }
       }
       if (ts.isObjectBindingPattern(node.name) && init && ts.isCallExpression(init) && ts.isIdentifier(init.expression) && POSIX_WRAPPERS.has(init.expression.text)) {
         for (const el of node.name.elements) {
           if (!ts.isIdentifier(el.name)) continue;
           const prop = el.propertyName && ts.isIdentifier(el.propertyName) ? el.propertyName.text : el.name.text;
-          if (prop === 'it') info.caseRoots.add(el.name.text);
-          if (prop === 'describe') info.describeRoots.add(el.name.text);
+          if (prop === 'it') {
+            info.caseRoots.add(el.name.text);
+            info.bindingAliases.set(el.name, 'case');
+          }
+          if (prop === 'describe') {
+            info.describeRoots.add(el.name.text);
+            info.bindingAliases.set(el.name, 'describe');
+          }
         }
       }
-      if (ts.isIdentifier(node.name) && init && ts.isCallExpression(init) && ts.isIdentifier(init.expression) && POSIX_WRAPPERS.has(init.expression.text)) {
-        info.wrapperAliases.add(node.name.text);
-      }
     }
-    if (ts.isImportEqualsDeclaration(node)) {
-      // no import-equals use in the suite; nothing to resolve
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) {
+      const arr = info.assignments.get(node.left.text) ?? [];
+      arr.push(node.right);
+      info.assignments.set(node.left.text, arr);
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
+  // resolve top-level aliases to a case or describe collector in a fixed point
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [name, binding] of info.topVars) {
+      if (info.aliases.has(name)) continue;
+      const kind = resolveCollectorKind(info, binding.expr, binding.site, new Set([name]));
+      if (kind !== null) {
+        info.aliases.set(name, kind);
+        changed = true;
+      }
+    }
+  }
   return info;
 }
 
@@ -452,18 +498,71 @@ const allowedMethods = new Set([
   'runIf',
 ]);
 
-function chainInfo(info: ModuleInfo, expr: ts.Expression): ChainInfo | null {
+function resolveCollectorKind(info: ModuleInfo, expr: ts.Expression, atNode: ts.Node, seen: Set<string>): CollectorKind | null {
+  if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isNonNullExpression(expr) || ts.isSatisfiesExpression(expr)) {
+    return resolveCollectorKind(info, expr.expression, atNode, seen);
+  }
   if (ts.isIdentifier(expr)) {
-    if (info.caseRoots.has(expr.text)) return { root: 'case', methods: [] };
-    if (info.describeRoots.has(expr.text)) return { root: 'describe', methods: [] };
+    const name = expr.text;
+    const binding = findEnclosingBinding(info, atNode, name);
+    if (binding !== null) {
+      if (binding.kind === 'var') {
+        if (binding.collector !== undefined) return binding.collector;
+        if (binding.initializer !== undefined && !seen.has(`v:${name}`)) {
+          const next = new Set(seen);
+          next.add(`v:${name}`);
+          return resolveCollectorKind(info, binding.initializer, binding.site, next);
+        }
+      }
+      if (binding.kind === 'param' || binding.kind === 'forof' || binding.kind === 'fn') return null;
+      return null;
+    }
+    if (info.caseRoots.has(name)) return 'case';
+    if (info.describeRoots.has(name)) return 'describe';
+    const alias = info.aliases.get(name);
+    if (alias !== undefined) return alias;
     return null;
+  }
+  if (ts.isPropertyAccessExpression(expr)) {
+    const prop = expr.name.text;
+    if (prop === 'it' || prop === 'describe') {
+      const base = expr.expression;
+      if (ts.isCallExpression(base) && ts.isIdentifier(base.expression)) {
+        if (POSIX_WRAPPERS.has(base.expression.text) || info.wrapperAliases.has(base.expression.text)) return prop === 'it' ? 'case' : 'describe';
+      }
+      if (ts.isIdentifier(base) && info.wrapperAliases.has(base.text)) return prop === 'it' ? 'case' : 'describe';
+    }
+    const chain = chainInfo(info, expr, atNode, seen);
+    return chain === null ? null : chain.root;
+  }
+  if (ts.isConditionalExpression(expr)) {
+    const a = resolveCollectorKind(info, expr.whenTrue, atNode, seen);
+    const b = resolveCollectorKind(info, expr.whenFalse, atNode, seen);
+    return a !== null && a === b ? a : null;
+  }
+  return null;
+}
+
+function chainInfo(info: ModuleInfo, expr: ts.Expression, atNode: ts.Node, seen: Set<string> = new Set()): ChainInfo | null {
+  if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isNonNullExpression(expr) || ts.isSatisfiesExpression(expr)) {
+    return chainInfo(info, expr.expression, atNode, seen);
+  }
+  if (ts.isIdentifier(expr)) {
+    const kind = resolveCollectorKind(info, expr, atNode, seen);
+    return kind === null ? null : { root: kind, methods: [] };
   }
   if (ts.isPropertyAccessExpression(expr)) {
     const prop = expr.name.text;
     if (ts.isIdentifier(expr.expression) && info.wrapperAliases.has(expr.expression.text) && (prop === 'it' || prop === 'describe')) {
       return { root: prop === 'it' ? 'case' : 'describe', methods: [] };
     }
-    const inner = chainInfo(info, expr.expression);
+    if (ts.isCallExpression(expr.expression) && ts.isIdentifier(expr.expression.expression)) {
+      const callee = expr.expression.expression.text;
+      if ((POSIX_WRAPPERS.has(callee) || info.wrapperAliases.has(callee)) && (prop === 'it' || prop === 'describe')) {
+        return { root: prop === 'it' ? 'case' : 'describe', methods: [] };
+      }
+    }
+    const inner = chainInfo(info, expr.expression, atNode, seen);
     if (inner === null) return null;
     if (!allowedMethods.has(prop)) return null;
     return { root: inner.root, methods: [...inner.methods, prop] };
@@ -479,7 +578,7 @@ interface DeclarationInfo {
 function declarationInfo(info: ModuleInfo, call: ts.CallExpression): DeclarationInfo | null {
   const callee = call.expression;
   if (ts.isIdentifier(callee) || ts.isPropertyAccessExpression(callee)) {
-    const chain = chainInfo(info, callee);
+    const chain = chainInfo(info, callee, call);
     if (chain === null) return null;
     const table = chain.methods.includes('each') || chain.methods.includes('for');
     return { kind: chain.root, table };
@@ -487,7 +586,7 @@ function declarationInfo(info: ModuleInfo, call: ts.CallExpression): Declaration
   if (ts.isCallExpression(callee)) {
     const innerCallee = callee.expression;
     if (!ts.isIdentifier(innerCallee) && !ts.isPropertyAccessExpression(innerCallee)) return null;
-    const chain = chainInfo(info, innerCallee);
+    const chain = chainInfo(info, innerCallee, call);
     if (chain === null) return null;
     if (!chain.methods.some((m) => m === 'each' || m === 'for' || m === 'skipIf' || m === 'runIf')) return null;
     const table = chain.methods.includes('each') || chain.methods.includes('for');
@@ -502,7 +601,7 @@ interface TitlePart {
   readonly isStatic: boolean;
 }
 
-function titlePart(node: ts.Expression | undefined, sf: ts.SourceFile, table: boolean): TitlePart {
+function titlePart(node: ts.Expression | undefined, _sf: ts.SourceFile, table: boolean): TitlePart {
   if (node === undefined) return { raw: '*', pattern: '*', isStatic: false };
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
     const raw = node.text;
@@ -514,13 +613,10 @@ function titlePart(node: ts.Expression | undefined, sf: ts.SourceFile, table: bo
     return { raw, pattern: raw, isStatic: false };
   }
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    const left = titlePart(node.left, sf, table);
-    const right = titlePart(node.right, sf, table);
+    const left = titlePart(node.left, _sf, table);
+    const right = titlePart(node.right, _sf, table);
     const raw = left.raw + right.raw;
     return { raw, pattern: left.pattern + right.pattern, isStatic: left.isStatic && right.isStatic };
-  }
-  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
-    return { raw: '*', pattern: '*', isStatic: false };
   }
   return { raw: '*', pattern: '*', isStatic: false };
 }
@@ -533,110 +629,816 @@ const functionArg = (args: readonly ts.Expression[], from = 0): ts.FunctionLikeD
   return null;
 };
 
-const productCommand = (call: ts.CallExpression, mod: ModuleInfo): boolean => {
-  const cmd = call.arguments[0];
-  if (cmd === undefined) return false;
-  const sf = mod.sf;
-  if (ts.isStringLiteral(cmd) || ts.isNoSubstitutionTemplateLiteral(cmd)) {
-    const value = cmd.text.replace(/\\/g, '/');
-    const base = basename(value);
-    if (HOST_TOOLS.has(value) || HOST_TOOLS.has(base)) {
-      if (base === 'sh' || base === 'bash') {
-        const rest = call.arguments.slice(1).map((a) => a.getText(sf)).join(' ');
-        return /\.contexture|install\.sh|\/scripts\/|storage\/scripts|driver-resolver|store-data|store-clear/.test(rest);
+// ---------------------------------------------------------------------------
+// scopes, bindings and product value analysis
+
+type Binding =
+  | {
+      readonly kind: 'var';
+      readonly name: string;
+      readonly decl: ts.Node;
+      readonly site: ts.Node;
+      readonly initializer?: ts.Expression;
+      readonly patternInit?: ts.Expression;
+      readonly collector?: CollectorKind;
+    }
+  | { readonly kind: 'param'; readonly name: string; readonly fn: ts.FunctionLikeDeclaration }
+  | { readonly kind: 'forof'; readonly name: string; readonly collection: ts.Expression; readonly site: ts.Node }
+  | { readonly kind: 'fn'; readonly name: string; readonly fn: ts.FunctionLikeDeclaration; readonly site: ts.Node };
+
+interface ParamBindings {
+  readonly literals: Map<string, string | boolean | number>;
+  readonly taint: Set<string>;
+  readonly methods: Map<string, { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[]>;
+}
+
+interface AnalysisState {
+  readonly memo: Map<ts.FunctionLikeDeclaration, Map<string, boolean>>;
+  readonly visiting: Set<ts.FunctionLikeDeclaration>;
+  readonly paramBindings: Map<ts.FunctionLikeDeclaration, ParamBindings>;
+  readonly returnsSeen: Set<ts.FunctionLikeDeclaration>;
+}
+
+const emptyParamBindings = (): ParamBindings => ({ literals: new Map(), taint: new Set(), methods: new Map() });
+
+function findPatternIdentifier(name: ts.BindingName, target: string): ts.Identifier | null {
+  if (ts.isIdentifier(name)) return name.text === target ? name : null;
+  for (const el of name.elements) {
+    if (ts.isOmittedExpression(el)) continue;
+    const found = findPatternIdentifier(el.name, target);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+function bindingFromVarDecl(info: ModuleInfo, decl: ts.VariableDeclaration, target: string, site: ts.Node): Binding | null {
+  if (ts.isIdentifier(decl.name)) {
+    if (decl.name.text !== target) return null;
+    const init = decl.initializer;
+    return { kind: 'var', name: target, decl, site, initializer: init, ...(init === undefined ? {} : {}) };
+  }
+  const id = findPatternIdentifier(decl.name, target);
+  if (id === null) return null;
+  const collector = info.bindingAliases.get(id);
+  return {
+    kind: 'var',
+    name: target,
+    decl,
+    site,
+    patternInit: decl.initializer,
+    ...(collector === undefined ? {} : { collector }),
+  };
+}
+
+function findEnclosingBinding(info: ModuleInfo, node: ts.Node, name: string): Binding | null {
+  let cur: ts.Node | undefined = node;
+  while (cur !== undefined) {
+    if (ts.isFunctionLike(cur)) {
+      const fn = cur as ts.FunctionLikeDeclaration;
+      for (const param of fn.parameters) {
+        if (findPatternIdentifier(param.name, name) !== null) {
+          return { kind: 'param', name, fn };
+        }
+      }
+    }
+    if (ts.isBlock(cur) || ts.isCaseClause(cur) || ts.isDefaultClause(cur)) {
+      const statements = cur.statements;
+      for (const stmt of statements) {
+        if (ts.isVariableStatement(stmt)) {
+          for (const decl of stmt.declarationList.declarations) {
+            const b = bindingFromVarDecl(info, decl, name, decl);
+            if (b !== null) return b;
+          }
+        }
+        if (ts.isFunctionDeclaration(stmt) && stmt.name?.text === name) {
+          return { kind: 'fn', name, fn: stmt, site: cur };
+        }
+      }
+    }
+    if (ts.isForOfStatement(cur) || ts.isForInStatement(cur)) {
+      const init = cur.initializer;
+      if (ts.isVariableDeclarationList(init)) {
+        for (const decl of init.declarations) {
+          if (findPatternIdentifier(decl.name, name) !== null) {
+            if (ts.isForOfStatement(cur)) return { kind: 'forof', name, collection: cur.expression, site: decl };
+          }
+        }
+      }
+    }
+    if (ts.isForStatement(cur) && cur.initializer !== undefined && ts.isVariableDeclarationList(cur.initializer)) {
+      for (const decl of cur.initializer.declarations) {
+        const b = bindingFromVarDecl(info, decl, name, decl);
+        if (b !== null) return b;
+      }
+    }
+    if (ts.isSourceFile(cur)) break;
+    cur = cur.parent;
+  }
+  return null;
+}
+
+const unwrapExpr = (expr: ts.Expression): ts.Expression => {
+  let e = expr;
+  while (
+    ts.isParenthesizedExpression(e) ||
+    ts.isAsExpression(e) ||
+    ts.isNonNullExpression(e) ||
+    ts.isSatisfiesExpression(e) ||
+    ts.isTypeAssertionExpression(e) ||
+    ts.isAwaitExpression(e)
+  ) {
+    e = e.expression;
+  }
+  return e;
+};
+
+const PRODUCT_ARG_NAMES = new Set([...PRODUCT_LITERAL_NAMES].filter((n) => n !== 'ctx' && n !== 'docs'));
+const PRODUCT_VAR_RE = /\b(?:CTX|NATIVE_BINARY|CTX_FILE|CTX_BIN|ctxBin|driverPath|resolver|engine|storeData|STORE_DATA|RESOLVER|SCRIPTS|rootBin|INSTALL_SH|shellCtx|moduleScript|execBytes|placeDist|CTX_TEST_BINARY|CARGO_BIN_EXE_[A-Za-z0-9_]+)\b/;
+const PRODUCT_TEXT_RE = /(?:^|[/'"`\s])install\.sh\b|\bstorage\/scripts\b|\bstorage\/drivers\b|(?:^|\/)scripts\/|\.contexture\/extensions\/storage|\.contexture\/modules\/[^'"`\s)]*\/scripts|\.contexture\/ctx(?:\.exe)?\b|\b(?:store-data|store-clear|store-move|driver-resolver|driver-behavior|ast-doc-graph|toolchain-filter|placeDist)\b|\b(?:CTX_BIN|CTX_FILE|NATIVE_BINARY|CTX_TEST_BINARY|CARGO_BIN_EXE_[A-Za-z0-9_]+)\b/;
+
+const productText = (text: string): boolean => {
+  const trimmed = text.trim();
+  if (PRODUCT_ARG_NAMES.has(trimmed)) return true;
+  return PRODUCT_TEXT_RE.test(text);
+};
+
+const productVarText = (text: string): boolean => productText(text) || PRODUCT_VAR_RE.test(text);
+
+const evalLiteral = (ctx: ScanContext, mod: ModuleInfo, expr: ts.Expression, analysis: AnalysisState, seen: Set<ts.Node>): string | boolean | number | undefined => {
+  const e = unwrapExpr(expr);
+  if (seen.has(e)) return undefined;
+  seen.add(e);
+  if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
+  if (ts.isNumericLiteral(e)) return Number(e.text);
+  if (e.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (e.kind === ts.SyntaxKind.FalseKeyword) return false;
+  if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) {
+    const v = evalLiteral(ctx, mod, e.operand, analysis, seen);
+    return typeof v === 'boolean' ? !v : undefined;
+  }
+  if (ts.isBinaryExpression(e)) {
+    const op = e.operatorToken.kind;
+    if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsToken) {
+      const l = evalLiteral(ctx, mod, e.left, analysis, seen);
+      const r = evalLiteral(ctx, mod, e.right, analysis, seen);
+      if (l === undefined || r === undefined) return undefined;
+      const eq = l === r;
+      return op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken ? eq : !eq;
+    }
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken) {
+      const l = evalLiteral(ctx, mod, e.left, analysis, seen);
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+        if (l === false) return false;
+        const r = evalLiteral(ctx, mod, e.right, analysis, seen);
+        return l === true ? r : undefined;
+      }
+      if (l === true) return true;
+      const r = evalLiteral(ctx, mod, e.right, analysis, seen);
+      return l === false ? r : undefined;
+    }
+  }
+  if (ts.isIdentifier(e)) {
+    const name = e.text;
+    const binding = findEnclosingBinding(mod, e, name);
+    if (binding !== null) {
+      if (binding.kind === 'param') {
+        return analysis.paramBindings.get(binding.fn)?.literals.get(name);
+      }
+      if (binding.kind === 'var') {
+        if (binding.initializer !== undefined) return evalLiteral(ctx, mod, binding.initializer, analysis, seen);
+        return undefined;
+      }
+      return undefined;
+    }
+    const top = mod.topVars.get(name);
+    if (top !== undefined) return evalLiteral(ctx, mod, top.expr, analysis, seen);
+    const imp = mod.imports.get(name);
+    if (imp !== undefined && imp.abs !== null && existsSync(imp.abs)) {
+      const target = loadModule(ctx, imp.abs);
+      const tv = target.topVars.get(imp.exportName);
+      if (tv !== undefined) return evalLiteral(ctx, target, tv.expr, analysis, seen);
+    }
+    return undefined;
+  }
+  return undefined;
+};
+
+function collectReturns(fn: ts.FunctionLikeDeclaration, out: ts.Expression[]): void {
+  const body = fn.body;
+  if (body === undefined) return;
+  if (!ts.isBlock(body)) {
+    out.push(body);
+    return;
+  }
+  const visit = (node: ts.Node): void => {
+    if (node !== body && ts.isFunctionLike(node)) return;
+    if (ts.isReturnStatement(node) && node.expression !== undefined) out.push(node.expression);
+    ts.forEachChild(node, visit);
+  };
+  visit(body);
+}
+
+const returnsProduct = (
+  ctx: ScanContext,
+  mod: ModuleInfo,
+  fn: ts.FunctionLikeDeclaration,
+  analysis: AnalysisState,
+  seen: Set<ts.FunctionLikeDeclaration>,
+): boolean => {
+  if (seen.has(fn)) return false;
+  seen.add(fn);
+  const returns: ts.Expression[] = [];
+  collectReturns(fn, returns);
+  let found = false;
+  for (const expr of returns) {
+    if (productTaint(ctx, mod, expr, expr, analysis, new Set())) {
+      found = true;
+      break;
+    }
+  }
+  seen.delete(fn);
+  return found;
+};
+
+function resolveValueExpr(ctx: ScanContext, mod: ModuleInfo, expr: ts.Expression, seen: Set<ts.Node>): ts.Expression {
+  const e = unwrapExpr(expr);
+  if (seen.has(e)) return e;
+  seen.add(e);
+  if (ts.isIdentifier(e)) {
+    const binding = findEnclosingBinding(mod, e, e.text);
+    if (binding !== null) {
+      if (binding.kind === 'var') {
+        if (binding.initializer !== undefined) return resolveValueExpr(ctx, mod, binding.initializer, seen);
+        if (binding.patternInit !== undefined) return resolveValueExpr(ctx, mod, binding.patternInit, seen);
+      }
+      return e;
+    }
+    const top = mod.topVars.get(e.text);
+    if (top !== undefined) return resolveValueExpr(ctx, mod, top.expr, seen);
+    return e;
+  }
+  if (ts.isConditionalExpression(e)) return e;
+  return e;
+}
+
+function functionTargetsFromValue(
+  ctx: ScanContext,
+  mod: ModuleInfo,
+  expr: ts.Expression,
+  out: { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[],
+): void {
+  const e = unwrapExpr(expr);
+  if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) {
+    out.push({ mod, fn: e });
+    return;
+  }
+  if (ts.isIdentifier(e)) {
+    out.push(...resolveCallFns(ctx, mod, e.text, e));
+    return;
+  }
+  if (ts.isConditionalExpression(e)) {
+    functionTargetsFromValue(ctx, mod, e.whenTrue, out);
+    functionTargetsFromValue(ctx, mod, e.whenFalse, out);
+  }
+}
+
+function forOfFunctionTargets(
+  ctx: ScanContext,
+  mod: ModuleInfo,
+  binding: Extract<Binding, { kind: 'forof' }>,
+  name: string,
+): { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[] {
+  const out: { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[] = [];
+  if (!ts.isVariableDeclaration(binding.site) || !ts.isArrayBindingPattern(binding.site.name)) return out;
+  const names = binding.site.name.elements.map((el) => (ts.isOmittedExpression(el) ? null : ts.isIdentifier(el.name) ? el.name.text : null));
+  const idx = names.indexOf(name);
+  if (idx < 0) return out;
+  const collection = resolveValueExpr(ctx, mod, binding.collection, new Set());
+  if (!ts.isArrayLiteralExpression(collection)) return out;
+  for (const el of collection.elements) {
+    if (ts.isSpreadElement(el)) continue;
+    const row = unwrapExpr(el);
+    if (ts.isArrayLiteralExpression(row)) {
+      const value = row.elements[idx];
+      if (value === undefined || ts.isOmittedExpression(value) || ts.isSpreadElement(value)) continue;
+      functionTargetsFromValue(ctx, mod, value, out);
+    } else if (ts.isConditionalExpression(row)) {
+      for (const branch of [row.whenTrue, row.whenFalse]) {
+        const rowExpr = unwrapExpr(branch);
+        if (ts.isArrayLiteralExpression(rowExpr)) {
+          const value = rowExpr.elements[idx];
+          if (value !== undefined && !ts.isOmittedExpression(value) && !ts.isSpreadElement(value)) functionTargetsFromValue(ctx, mod, value, out);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function resolveCallFns(ctx: ScanContext, mod: ModuleInfo, name: string, atNode: ts.Node): { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[] {
+  const binding = findEnclosingBinding(mod, atNode, name);
+  if (binding !== null) {
+    if (binding.kind === 'fn') return [{ mod, fn: binding.fn }];
+    if (binding.kind === 'var' && binding.initializer !== undefined && (ts.isArrowFunction(binding.initializer) || ts.isFunctionExpression(binding.initializer))) {
+      return [{ mod, fn: binding.initializer }];
+    }
+    if (binding.kind === 'forof') return forOfFunctionTargets(ctx, mod, binding, name);
+    return [];
+  }
+  const local = mod.topFns.get(name);
+  if (local !== undefined) return [{ mod, fn: local }];
+  const imp = mod.imports.get(name);
+  if (imp && imp.abs !== null && existsSync(imp.abs)) {
+    const target = loadModule(ctx, imp.abs);
+    const fn = target.topFns.get(imp.exportName) ?? target.topFns.get(name);
+    if (fn !== undefined) return [{ mod: target, fn }];
+  }
+  return [];
+}
+
+function collectPropertyFns(
+  ctx: ScanContext,
+  mod: ModuleInfo,
+  expr: ts.Expression,
+  prop: string,
+  atNode: ts.Node,
+  out: { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[],
+  seen: Set<ts.Node>,
+  analysis: AnalysisState,
+): void {
+  const e = unwrapExpr(expr);
+  if (seen.has(e)) return;
+  seen.add(e);
+  if (ts.isIdentifier(e)) {
+    const binding = findEnclosingBinding(mod, e, e.text);
+    if (binding !== null) {
+      if (binding.kind === 'param') {
+        const pb = analysis.paramBindings.get(binding.fn);
+        const methods = pb?.methods.get(`${e.text}.${prop}`);
+        if (methods !== undefined) out.push(...methods);
+      } else if (binding.kind === 'var') {
+        if (binding.initializer !== undefined) collectPropertyFns(ctx, mod, binding.initializer, prop, binding.decl, out, seen, analysis);
+        else if (binding.patternInit !== undefined) collectPropertyFns(ctx, mod, binding.patternInit, prop, binding.decl, out, seen, analysis);
+      } else if (binding.kind === 'forof') {
+        collectPropertyFns(ctx, mod, binding.collection, prop, binding.site, out, seen, analysis);
+      }
+      return;
+    }
+    const top = mod.topVars.get(e.text);
+    if (top !== undefined) collectPropertyFns(ctx, mod, top.expr, prop, top.site, out, seen, analysis);
+    return;
+  }
+  if (ts.isArrayLiteralExpression(e)) {
+    for (const el of e.elements) {
+      if (ts.isSpreadElement(el)) collectPropertyFns(ctx, mod, el.expression, prop, atNode, out, seen, analysis);
+      else collectPropertyFns(ctx, mod, el, prop, atNode, out, seen, analysis);
+    }
+    return;
+  }
+  if (ts.isObjectLiteralExpression(e)) {
+    for (const p of e.properties) {
+      if (ts.isPropertyAssignment(p)) {
+        const pname = ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : '';
+        if (pname !== prop) continue;
+        const value = p.initializer;
+        if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) out.push({ mod, fn: value });
+        else if (ts.isIdentifier(value)) out.push(...resolveCallFns(ctx, mod, value.text, value));
+        else if (ts.isCallExpression(value)) collectPropertyFns(ctx, mod, value, prop, atNode, out, seen, analysis);
+      } else if (ts.isShorthandPropertyAssignment(p) && p.name.text === prop) {
+        out.push(...resolveCallFns(ctx, mod, p.name.text, p.name));
+      } else if (ts.isSpreadAssignment(p)) {
+        // a spread object may carry the property too
+        collectPropertyFns(ctx, mod, p.expression, prop, atNode, out, seen, analysis);
+      }
+    }
+    return;
+  }
+  if (ts.isConditionalExpression(e)) {
+    collectPropertyFns(ctx, mod, e.whenTrue, prop, atNode, out, seen, analysis);
+    collectPropertyFns(ctx, mod, e.whenFalse, prop, atNode, out, seen, analysis);
+    return;
+  }
+  if (ts.isCallExpression(e)) {
+    if (ts.isIdentifier(e.expression)) {
+      for (const target of resolveCallFns(ctx, mod, e.expression.text, e)) {
+        const returns: ts.Expression[] = [];
+        collectReturns(target.fn, returns);
+        for (const r of returns) collectPropertyFns(ctx, target.mod, r, prop, target.fn, out, seen, analysis);
+      }
+    }
+    return;
+  }
+}
+
+function productTaint(
+  ctx: ScanContext,
+  mod: ModuleInfo,
+  expr: ts.Expression,
+  atNode: ts.Node,
+  analysis: AnalysisState,
+  seen: Set<ts.Node>,
+): boolean {
+  const e = unwrapExpr(expr);
+  if (seen.has(e)) return false;
+  seen.add(e);
+  if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) {
+    return productText(e.text);
+  }
+  if (ts.isTemplateExpression(e)) {
+    if (productText(e.head.text)) return true;
+    for (const span of e.templateSpans) {
+      if (productTaint(ctx, mod, span.expression, e, analysis, seen)) return true;
+      if (productText(span.literal.text)) return true;
+    }
+    return false;
+  }
+  if (ts.isIdentifier(e)) {
+    const name = e.text;
+    const binding = findEnclosingBinding(mod, e, name);
+    if (binding !== null) {
+      if (binding.kind === 'param') {
+        const pb = analysis.paramBindings.get(binding.fn);
+        return pb !== undefined && pb.taint.has(name);
+      }
+      if (binding.kind === 'var') {
+        if (binding.initializer !== undefined) return productTaint(ctx, mod, binding.initializer, binding.site, analysis, seen);
+        if (binding.patternInit !== undefined) return productTaint(ctx, mod, binding.patternInit, binding.site, analysis, seen);
+        return false;
       }
       return false;
     }
-    if (PRODUCT_LITERAL_NAMES.has(base)) return true;
-    if (/\.contexture\//.test(value) || /(?:^|\/)(?:\.contexture\/)?ctx(?:\.exe)?$/.test(value)) return true;
+    const top = mod.topVars.get(name);
+    if (top !== undefined) return productTaint(ctx, mod, top.expr, top.site, analysis, seen);
+    const assigned = mod.assignments.get(name);
+    if (assigned !== undefined) {
+      for (const expr of assigned) {
+        if (productTaint(ctx, mod, expr, expr, analysis, seen)) return true;
+      }
+    }
+    const imp = mod.imports.get(name);
+    if (imp && imp.abs !== null && existsSync(imp.abs)) {
+      const target = loadModule(ctx, imp.abs);
+      const tv = target.topVars.get(imp.exportName);
+      if (tv !== undefined) return productTaint(ctx, target, tv.expr, tv.site, analysis, seen);
+      const tf = target.topFns.get(imp.exportName) ?? target.topFns.get(name);
+      if (tf !== undefined) return returnsProduct(ctx, target, tf, analysis, analysis.returnsSeen);
+    }
+    return PRODUCT_VAR_RE.test(name);
+  }
+  if (ts.isPropertyAccessExpression(e)) {
+    if (PRODUCT_VAR_RE.test(e.name.text)) return true;
+    if (productTaint(ctx, mod, e.expression, e, analysis, seen)) return true;
+    return productVarText(e.getText(mod.sf));
+  }
+  if (ts.isCallExpression(e)) {
+    if (ts.isIdentifier(e.expression) && (e.expression.text === 'exeName' || e.expression.text === 'placedName')) {
+      const first = e.arguments[0];
+      if (first !== undefined) {
+        const a = unwrapExpr(first);
+        if ((ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a)) && PRODUCT_LITERAL_NAMES.has(a.text.trim())) return true;
+      }
+    }
+    const returns: boolean = (() => {
+      if (ts.isIdentifier(e.expression)) {
+        for (const target of resolveCallFns(ctx, mod, e.expression.text, e)) {
+          if (returnsProduct(ctx, target.mod, target.fn, analysis, analysis.returnsSeen)) return true;
+        }
+      }
+      return false;
+    })();
+    if (returns) return true;
+    if (ts.isIdentifier(e.expression) || ts.isPropertyAccessExpression(e.expression)) {
+      if (productTaint(ctx, mod, e.expression, e, analysis, seen)) return true;
+    }
+    for (const arg of e.arguments) {
+      if (ts.isSpreadElement(arg)) {
+        if (productTaint(ctx, mod, arg.expression, e, analysis, seen)) return true;
+      } else if (productTaint(ctx, mod, arg, e, analysis, seen)) return true;
+    }
+    if (ts.isIdentifier(e.expression) && (e.expression.text === 'join' || e.expression.text === 'resolve')) {
+      const parts: string[] = [];
+      let allLiteral = true;
+      for (const arg of e.arguments) {
+        const a = unwrapExpr(arg);
+        if (ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a)) parts.push(a.text);
+        else {
+          allLiteral = false;
+          break;
+        }
+      }
+      if (allLiteral && productText(parts.join('/'))) return true;
+    }
+    return productVarText(e.getText(mod.sf));
+  }
+  if (ts.isArrayLiteralExpression(e)) {
+    for (const el of e.elements) {
+      if (ts.isSpreadElement(el)) {
+        if (productTaint(ctx, mod, el.expression, e, analysis, seen)) return true;
+      } else if (productTaint(ctx, mod, el, e, analysis, seen)) return true;
+    }
     return false;
   }
-  const text = cmd.getText(sf);
-  return /(?:\b(?:CTX|NATIVE_BINARY|CTX_FILE|driverPath|resolver|engine|storeData|STORE_DATA|RESOLVER|SCRIPTS|CTX_BIN|ctxBin|engineBin|rootBin|live)\b)|\.contexture|storage\/scripts|storage\/drivers|CARGO_BIN/.test(text);
-};
+  if (ts.isSpreadElement(e)) return productTaint(ctx, mod, e.expression, atNode, analysis, seen);
+  if (ts.isConditionalExpression(e)) {
+    return productTaint(ctx, mod, e.whenTrue, e, analysis, seen) || productTaint(ctx, mod, e.whenFalse, e, analysis, seen);
+  }
+  if (ts.isBinaryExpression(e)) {
+    return productTaint(ctx, mod, e.left, e, analysis, seen) || productTaint(ctx, mod, e.right, e, analysis, seen);
+  }
+  if (ts.isNewExpression(e)) {
+    for (const arg of e.arguments ?? []) {
+      if (productTaint(ctx, mod, arg, e, analysis, seen)) return true;
+    }
+    return false;
+  }
+  return productVarText(e.getText(mod.sf));
+}
 
-const directSpawn = (call: ts.CallExpression, mod: ModuleInfo): boolean => {
+function collectObjectMethods(
+  ctx: ScanContext,
+  mod: ModuleInfo,
+  expr: ts.Expression,
+  paramName: string,
+  methods: Map<string, { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[]>,
+  seen: Set<ts.Node>,
+): void {
+  const e = unwrapExpr(expr);
+  if (seen.has(e)) return;
+  seen.add(e);
+  const addObject = (obj: ts.ObjectLiteralExpression, targetMod: ModuleInfo): void => {
+    for (const p of obj.properties) {
+      if (ts.isPropertyAssignment(p)) {
+        const pname = ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : '';
+        if (pname === '') continue;
+        const value = p.initializer;
+        const key = `${paramName}.${pname}`;
+        const arr = methods.get(key) ?? [];
+        if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) arr.push({ mod: targetMod, fn: value });
+        else if (ts.isIdentifier(value)) arr.push(...resolveCallFns(ctx, targetMod, value.text, value));
+        if (arr.length > 0) methods.set(key, arr);
+      } else if (ts.isShorthandPropertyAssignment(p)) {
+        const key = `${paramName}.${p.name.text}`;
+        const arr = methods.get(key) ?? [];
+        arr.push(...resolveCallFns(ctx, targetMod, p.name.text, p.name));
+        if (arr.length > 0) methods.set(key, arr);
+      }
+    }
+  };
+  if (ts.isIdentifier(e)) {
+    const binding = findEnclosingBinding(mod, e, e.text);
+    if (binding !== null && binding.kind === 'var' && binding.initializer !== undefined) {
+      collectObjectMethods(ctx, mod, binding.initializer, paramName, methods, seen);
+      return;
+    }
+    const top = mod.topVars.get(e.text);
+    if (top !== undefined) collectObjectMethods(ctx, mod, top.expr, paramName, methods, seen);
+    return;
+  }
+  if (ts.isCallExpression(e) && ts.isIdentifier(e.expression)) {
+    for (const target of resolveCallFns(ctx, mod, e.expression.text, e)) {
+      const returns: ts.Expression[] = [];
+      collectReturns(target.fn, returns);
+      for (const r of returns) {
+        const re = unwrapExpr(r);
+        if (ts.isObjectLiteralExpression(re)) addObject(re, target.mod);
+      }
+    }
+  }
+}
+
+function bindParams(
+  ctx: ScanContext,
+  targetMod: ModuleInfo,
+  targetFn: ts.FunctionLikeDeclaration,
+  call: ts.CallExpression,
+  callerMod: ModuleInfo,
+  callerAnalysis: AnalysisState,
+): ParamBindings {
+  const literals = new Map<string, string | boolean | number>();
+  const taint = new Set<string>();
+  const methods = new Map<string, { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[]>();
+  const params = targetFn.parameters;
+  for (let i = 0; i < params.length && i < call.arguments.length; i += 1) {
+    const param = params[i]!;
+    if (!ts.isIdentifier(param.name)) continue;
+    const arg = call.arguments[i]!;
+    if (ts.isSpreadElement(arg)) continue;
+    const name = param.name.text;
+    const lit = evalLiteral(ctx, callerMod, arg, callerAnalysis, new Set());
+    if (lit !== undefined) literals.set(name, lit);
+    if (productTaint(ctx, callerMod, arg, call, callerAnalysis, new Set())) taint.add(name);
+    const value = resolveValueExpr(ctx, callerMod, arg, new Set());
+    collectObjectMethods(ctx, callerMod, value, name, methods, new Set());
+  }
+  return { literals, taint, methods };
+}
+
+function wrapperArgsProduct(ctx: ScanContext, mod: ModuleInfo, call: ts.CallExpression, analysis: AnalysisState): boolean {
+  for (let i = 1; i < call.arguments.length; i += 1) {
+    const arg = call.arguments[i]!;
+    if (productTaint(ctx, mod, arg, call, analysis, new Set())) return true;
+  }
+  return false;
+}
+
+function doorwayStarts(ctx: ScanContext, mod: ModuleInfo, call: ts.CallExpression, analysis: AnalysisState): boolean {
+  const cmd = call.arguments[0];
+  if (cmd === undefined) return false;
+  const c = unwrapExpr(cmd);
+  if (ts.isStringLiteral(c) || ts.isNoSubstitutionTemplateLiteral(c)) {
+    const value = c.text.replace(/\\/g, '/');
+    const base = basename(value);
+    if (HOST_TOOLS.has(value) || HOST_TOOLS.has(base)) {
+      if (base === 'sh' || base === 'bash' || base === '/bin/sh' || base === '/bin/bash' || base === 'perl' || base === 'env') {
+        return wrapperArgsProduct(ctx, mod, call, analysis);
+      }
+      return false;
+    }
+    if (PRODUCT_LITERAL_NAMES.has(base) || productText(value)) return true;
+    return false;
+  }
+  if (productTaint(ctx, mod, c, call, analysis, new Set())) return true;
+  if (wrapperArgsProduct(ctx, mod, call, analysis)) return true;
+  return false;
+}
+
+function directSpawnStarts(ctx: ScanContext, mod: ModuleInfo, call: ts.CallExpression, analysis: AnalysisState): boolean {
   const callee = call.expression;
   let isSpawn = false;
   if (ts.isIdentifier(callee) && mod.childNames.has(callee.text)) isSpawn = true;
   if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && mod.childNamespaces.has(callee.expression.text) && CHILD_FUNCS.has(callee.name.text)) isSpawn = true;
   if (!isSpawn) return false;
-  return productCommand(call, mod);
-};
+  return doorwayStarts(ctx, mod, call, analysis);
+}
 
-function resolveNamedFns(ctx: ScanContext, mod: ModuleInfo, name: string): { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[] {
-  const out: { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[] = [];
-  const locals = mod.localFns.get(name);
-  if (locals) for (const fn of locals) out.push({ mod, fn });
-  if (out.length > 0) return out;
-  const imp = mod.imports.get(name);
-  if (imp && imp.abs !== null && existsSync(imp.abs)) {
-    const target = loadModule(ctx, imp.abs);
-    const fn = target.topFns.get(imp.exportName) ?? target.topFns.get(name);
-    if (fn) out.push({ mod: target, fn });
-  }
-  return out;
+// ---------------------------------------------------------------------------
+// starting analysis
+
+function alwaysReturns(stmt: ts.Statement): boolean {
+  if (ts.isReturnStatement(stmt) || ts.isThrowStatement(stmt)) return true;
+  if (ts.isBlock(stmt)) return stmt.statements.length > 0 && alwaysReturns(stmt.statements[stmt.statements.length - 1]!);
+  if (ts.isIfStatement(stmt)) return stmt.elseStatement !== undefined && alwaysReturns(stmt.thenStatement) && alwaysReturns(stmt.elseStatement);
+  return false;
+}
+
+function signatureOf(pb: ParamBindings): string {
+  const lits = [...pb.literals.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const taints = [...pb.taint].sort();
+  const methodKeys = [...pb.methods.keys()].sort().map((k) => `${k}:${(pb.methods.get(k) ?? []).length}`);
+  return JSON.stringify([lits, taints, methodKeys]);
 }
 
 function startsFn(
   ctx: ScanContext,
   mod: ModuleInfo,
   fn: ts.FunctionLikeDeclaration,
-  memo: Map<ts.FunctionLikeDeclaration, boolean>,
+  memo: Map<ts.FunctionLikeDeclaration, Map<string, boolean>>,
   visiting: Set<ts.FunctionLikeDeclaration>,
+  pb: ParamBindings,
+  parentBindings: Map<ts.FunctionLikeDeclaration, ParamBindings>,
 ): boolean {
-  const known = memo.get(fn);
+  let bySig = memo.get(fn);
+  if (bySig === undefined) {
+    bySig = new Map();
+    memo.set(fn, bySig);
+  }
+  const sig = signatureOf(pb);
+  const known = bySig.get(sig);
   if (known !== undefined) return known;
   if (visiting.has(fn)) return false;
   visiting.add(fn);
-  let starts = false;
+  const bindings = new Map(parentBindings);
+  bindings.set(fn, pb);
+  const analysis: AnalysisState = { memo, visiting, paramBindings: bindings, returnsSeen: new Set() };
   const body = fn.body;
-  if (body !== undefined) starts = nodeStarts(ctx, mod, body, memo, visiting);
+  const starts = body !== undefined && nodeStarts(ctx, mod, body, analysis);
   visiting.delete(fn);
-  memo.set(fn, starts);
+  bySig.set(sig, starts);
   return starts;
 }
 
-function nodeStarts(
-  ctx: ScanContext,
-  mod: ModuleInfo,
-  node: ts.Node,
-  memo: Map<ts.FunctionLikeDeclaration, boolean>,
-  visiting: Set<ts.FunctionLikeDeclaration>,
-): boolean {
+function structuredStarts(ctx: ScanContext, mod: ModuleInfo, node: ts.Node, analysis: AnalysisState): boolean {
+  if (ts.isIfStatement(node)) {
+    const cond = evalLiteral(ctx, mod, node.expression, analysis, new Set());
+    if (cond === true) return nodeStarts(ctx, mod, node.thenStatement, analysis);
+    if (cond === false) return node.elseStatement !== undefined && nodeStarts(ctx, mod, node.elseStatement, analysis);
+    if (nodeStarts(ctx, mod, node.expression, analysis)) return true;
+    if (nodeStarts(ctx, mod, node.thenStatement, analysis)) return true;
+    return node.elseStatement !== undefined && nodeStarts(ctx, mod, node.elseStatement, analysis);
+  }
+  return false;
+}
+
+function traverseArgument(ctx: ScanContext, mod: ModuleInfo, node: ts.Node, analysis: AnalysisState): boolean {
+  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+    return node.body !== undefined && nodeStarts(ctx, mod, node.body, analysis);
+  }
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node)) {
+    return traverseArgument(ctx, mod, node.expression, analysis);
+  }
+  if (ts.isSpreadElement(node)) return traverseArgument(ctx, mod, node.expression, analysis);
+  if (ts.isArrayLiteralExpression(node)) {
+    for (const el of node.elements) {
+      if (traverseArgument(ctx, mod, el, analysis)) return true;
+    }
+    return false;
+  }
+  if (ts.isObjectLiteralExpression(node)) {
+    for (const p of node.properties) {
+      if (ts.isPropertyAssignment(p)) {
+        if (traverseArgument(ctx, mod, p.initializer, analysis)) return true;
+      } else if (ts.isShorthandPropertyAssignment(p)) {
+        if (traverseArgument(ctx, mod, p.name, analysis)) return true;
+      } else if (ts.isSpreadAssignment(p)) {
+        if (traverseArgument(ctx, mod, p.expression, analysis)) return true;
+      } else if (ts.isMethodDeclaration(p) && p.body !== undefined) {
+        if (nodeStarts(ctx, mod, p.body, analysis)) return true;
+      }
+    }
+    return false;
+  }
+  if (ts.isConditionalExpression(node)) {
+    return traverseArgument(ctx, mod, node.whenTrue, analysis) || traverseArgument(ctx, mod, node.whenFalse, analysis);
+  }
+  if (ts.isIdentifier(node)) {
+    for (const target of resolveCallFns(ctx, mod, node.text, node)) {
+      if (startsFn(ctx, target.mod, target.fn, analysis.memo, analysis.visiting, emptyParamBindings(), analysis.paramBindings)) return true;
+    }
+    return false;
+  }
+  return nodeStarts(ctx, mod, node, analysis);
+}
+
+function nodeStarts(ctx: ScanContext, mod: ModuleInfo, node: ts.Node, analysis: AnalysisState): boolean {
+  if (ts.isFunctionLike(node)) return false;
   if (ts.isCallExpression(node)) {
-    if (directSpawn(node, mod)) return true;
+    if (directSpawnStarts(ctx, mod, node, analysis)) return true;
     const callee = node.expression;
     if (ts.isIdentifier(callee)) {
       const name = callee.text;
-      if (ROOT_NAMES.has(name)) return true;
-      for (const target of resolveNamedFns(ctx, mod, name)) {
-        if (startsFn(ctx, target.mod, target.fn, memo, visiting)) return true;
-      }
-    } else if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)) {
-      const targetAbs = mod.namespaces.get(callee.expression.text);
-      if (targetAbs !== null && targetAbs !== undefined && existsSync(targetAbs)) {
-        const target = loadModule(ctx, targetAbs);
-        const fn = target.topFns.get(callee.name.text);
-        if (fn && startsFn(ctx, target, fn, memo, visiting)) return true;
-      }
-    }
-    // a callback passed by reference to a helper reaches whatever it calls
-    for (let i = 0; i < node.arguments.length; i += 1) {
-      const arg = node.arguments[i]!;
-      if (ts.isIdentifier(arg)) {
-        const name = arg.text;
-        if (ROOT_NAMES.has(name)) return true;
-        for (const target of resolveNamedFns(ctx, mod, name)) {
-          if (startsFn(ctx, target.mod, target.fn, memo, visiting)) return true;
+      const shadow = findEnclosingBinding(mod, node, name);
+      if ((name === 'exec' || name === 'launch') && shadow === null) {
+        if (doorwayStarts(ctx, mod, node, analysis)) return true;
+      } else {
+        const targets = resolveCallFns(ctx, mod, name, node);
+        for (const target of targets) {
+          const pb = bindParams(ctx, target.mod, target.fn, node, mod, analysis);
+          if (startsFn(ctx, target.mod, target.fn, analysis.memo, analysis.visiting, pb, analysis.paramBindings)) return true;
         }
+        if (targets.length === 0 && shadow === null && ROOT_NAMES.has(name) && name !== 'exec' && name !== 'launch') return true;
       }
+    } else if (ts.isPropertyAccessExpression(callee)) {
+      const targets: { mod: ModuleInfo; fn: ts.FunctionLikeDeclaration }[] = [];
+      collectPropertyFns(ctx, mod, callee.expression, callee.name.text, node, targets, new Set(), analysis);
+      for (const target of targets) {
+        const pb = bindParams(ctx, target.mod, target.fn, node, mod, analysis);
+        if (startsFn(ctx, target.mod, target.fn, analysis.memo, analysis.visiting, pb, analysis.paramBindings)) return true;
+      }
+      if (ts.isCallExpression(callee.expression)) {
+        if (nodeStarts(ctx, mod, callee.expression, analysis)) return true;
+      } else if (!ts.isIdentifier(callee.expression) && nodeStarts(ctx, mod, callee.expression, analysis)) {
+        return true;
+      }
+    } else if (ts.isArrowFunction(callee) || ts.isFunctionExpression(callee)) {
+      if (callee.body !== undefined && nodeStarts(ctx, mod, callee.body, analysis)) return true;
+    } else if (nodeStarts(ctx, mod, callee, analysis)) {
+      return true;
     }
+    for (const arg of node.arguments) {
+      if (traverseArgument(ctx, mod, arg, analysis)) return true;
+    }
+    return false;
+  }
+  if (ts.isIfStatement(node)) return structuredStarts(ctx, mod, node, analysis);
+  if (ts.isBlock(node) || ts.isSourceFile(node) || ts.isModuleBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node)) {
+    for (const stmt of node.statements) {
+      if (ts.isIfStatement(stmt)) {
+        const cond = evalLiteral(ctx, mod, stmt.expression, analysis, new Set());
+        if (cond === true) {
+          if (nodeStarts(ctx, mod, stmt.thenStatement, analysis)) return true;
+          if (alwaysReturns(stmt.thenStatement)) return false;
+          continue;
+        }
+        if (cond === false) {
+          if (stmt.elseStatement !== undefined) {
+            if (nodeStarts(ctx, mod, stmt.elseStatement, analysis)) return true;
+            if (alwaysReturns(stmt.elseStatement)) return false;
+          }
+          continue;
+        }
+        if (nodeStarts(ctx, mod, stmt, analysis)) return true;
+        continue;
+      }
+      if (nodeStarts(ctx, mod, stmt, analysis)) return true;
+      if (alwaysReturns(stmt)) return false;
+    }
+    return false;
   }
   let found = false;
   ts.forEachChild(node, (child) => {
     if (found) return;
-    if (nodeStarts(ctx, mod, child, memo, visiting)) found = true;
+    if (ts.isFunctionLike(child)) return;
+    if (nodeStarts(ctx, mod, child, analysis)) found = true;
   });
   return found;
 }
@@ -651,7 +1453,7 @@ function scanTsTestFile(
   const sf = mod.sf;
   const cases: StartingCase[] = [];
   const hooks: HookStart[] = [];
-  const memo = new Map<ts.FunctionLikeDeclaration, boolean>();
+  const memo = new Map<ts.FunctionLikeDeclaration, Map<string, boolean>>();
   const visiting = new Set<ts.FunctionLikeDeclaration>();
 
   const describePathOf = (node: ts.Node): string[] => {
@@ -678,7 +1480,7 @@ function scanTsTestFile(
         const callee = node.expression;
         if (ts.isIdentifier(callee) && /^(?:beforeAll|beforeEach|afterAll|afterEach)$/.test(callee.text)) {
           const fn = functionArg(node.arguments, 0);
-          if (fn !== null && startsFn(ctx, mod, fn, memo, visiting)) {
+          if (fn !== null && startsFn(ctx, mod, fn, memo, visiting, emptyParamBindings(), new Map())) {
             const path = describePathOf(node);
             const name = path.length > 0 ? path.join(' ') : rel;
             const fullTitle = `hook:${name}`;
@@ -689,7 +1491,7 @@ function scanTsTestFile(
           if (decl !== null && decl.kind === 'case') {
             const title = titlePart(node.arguments[0], sf, decl.table);
             const fn = functionArg(node.arguments, 1);
-            if (fn !== null && startsFn(ctx, mod, fn, memo, visiting)) {
+            if (fn !== null && startsFn(ctx, mod, fn, memo, visiting, emptyParamBindings(), new Map())) {
               const path = describePathOf(node);
               const pattern = [...path, title.pattern].filter((s) => s !== '').join(' ').trim();
               cases.push({
@@ -1138,13 +1940,13 @@ export function checkClosedList(options: CheckClosedListOptions): ClosedListResu
     if (!matched) errors.push(`STALE row ${row.file} :: ${row.fullTitle} (line ${row.line})`);
   }
 
-  const hookKeys = new Set(scan.hookStarts.map((h) => `${h.file}\u0000${h.fullTitle}`));
   for (const h of scan.hookStarts) {
-    const named = hookRows.some((r) => r.file === h.file && r.fullTitle === h.fullTitle);
+    const named = hookRows.some((r) => r.file === h.file && patternMatchesPattern(h.fullTitle, r.fullTitle));
     if (!named) errors.push(`UNNAMED hook start ${h.file} :: ${h.fullTitle} (no row)`);
   }
   for (const row of hookRows) {
-    if (!hookKeys.has(`${row.file}\u0000${row.fullTitle}`)) errors.push(`STALE row ${row.file} :: ${row.fullTitle} (line ${row.line})`);
+    const matched = scan.hookStarts.some((h) => h.file === row.file && patternMatchesPattern(h.fullTitle, row.fullTitle));
+    if (!matched) errors.push(`STALE row ${row.file} :: ${row.fullTitle} (line ${row.line})`);
   }
 
   const cargoKeys = new Set(scan.cargoStarts.map((c) => `${c.file}\u0000${c.fnName}`));

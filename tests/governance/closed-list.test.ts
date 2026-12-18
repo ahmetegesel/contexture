@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { censusOut } from '../support/case-census';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import {
@@ -274,5 +275,50 @@ describe.concurrent('the checker and its command line: red on every omission and
     expect(run([`--root=${TREE}`, join(FIXTURE, 'no-such-ledger.tsv')]).status).toBe(2);
     expect(run([`--root=${TREE}`, `--ledger=${LEDGER_PATH}`, join(FIXTURE, 'no-such-report.json')]).status).toBe(2);
     expect(run([`--root=${TREE}`, `--ledger=${writeLedger(ledger())}`, `--report=${writeLedger('{ not json')}`]).status).toBe(2);
+  });
+
+  it('matches a describe.each wildcard hook start against an expanded ledger row and a wildcard row alike', () => {
+    const dir = sandbox('closed-list-table-hook');
+    const file = 'tests/unit-verbs/table-hook.test.ts';
+    mkdirSync(join(dir, 'tests/unit-verbs'), { recursive: true });
+    writeFileSync(
+      join(dir, file),
+      "import { beforeAll, describe } from 'vitest';\n" +
+        "describe.each([['posix']])('a table hook on %s', () => {\n" +
+        "  beforeAll(async () => { await launch('ctx', [], {}); });\n" +
+        '});\n',
+    );
+    const row = (title: string): string => ['unit-verbs', file, title, 'setup', 'the table hook starts the built program before its suite runs'].join('\t');
+    const expanded = `${HEADER.join('\t')}\n${row('hook:a table hook on posix')}\n`;
+    expect(checkClosedList({ root: dir, ledgerText: expanded }).errors).toEqual([]);
+    const wildcard = `${HEADER.join('\t')}\n${row('hook:a table hook on *')}\n`;
+    expect(checkClosedList({ root: dir, ledgerText: wildcard }).errors).toEqual([]);
+    const wrong = `${HEADER.join('\t')}\n${row('hook:other')}\n`;
+    expect(checkClosedList({ root: dir, ledgerText: wrong }).errors).toEqual([
+      'UNNAMED hook start tests/unit-verbs/table-hook.test.ts :: hook:a table hook on * (no row)',
+      'STALE row tests/unit-verbs/table-hook.test.ts :: hook:other (line 2)',
+    ]);
+    const wildcardRowForExactHook = ledger().replace('\thook:suite hooks\t', '\thook:suite*\t');
+    expect(checkClosedList({ root: TREE, ledgerText: wildcardRowForExactHook }).errors).toEqual([]);
+  });
+});
+
+describe.concurrent('the case census runner guard: any lane path under .contexture/tmp is accepted and anything outside refused', () => {
+  it('accepts a named or environment folder under .contexture/tmp and refuses one outside it', () => {
+    const lane = censusOut('.contexture/tmp/closed-list-scanner-fixes/census', undefined, 'stamp');
+    expect(lane.error).toBeUndefined();
+    expect(lane.dir).toBe(join(ROOT, '.contexture/tmp/closed-list-scanner-fixes/census'));
+    const env = censusOut(undefined, '.contexture/tmp/another-lane/run', 'stamp');
+    expect(env.error).toBeUndefined();
+    expect(env.dir).toBe(join(ROOT, '.contexture/tmp/another-lane/run'));
+    const fallback = censusOut(undefined, undefined, 'stamp');
+    expect(fallback.error).toBeUndefined();
+    expect(fallback.dir).toBe(join(ROOT, '.contexture/tmp/closed-list-instrument/census/run-stamp'));
+    for (const bad of ['.contexture/outside', 'tests/scratch', '.contexture/tmp/../escape']) {
+      const refused = censusOut(bad, undefined, 'stamp');
+      expect(refused.dir, bad).toBeUndefined();
+      expect(refused.error, bad).toBe('the census scratch must stay under .contexture/tmp');
+    }
+    expect(censusOut(undefined, '.contexture/tmp/../escape', 'stamp').error).toBe('the census scratch must stay under .contexture/tmp');
   });
 });

@@ -2,6 +2,8 @@
 // whose call sites are cases and describes like any other.
 import { describe, it } from 'vitest';
 
+export { describe, it };
+
 export const CASE_SKIP_REASONS = { modes: 'POSIX file modes' } as const;
 
 export function posixOnly(..._kinds: string[]): { describe: typeof describe; it: typeof it } {

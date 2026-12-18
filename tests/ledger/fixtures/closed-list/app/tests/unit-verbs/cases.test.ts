@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { launch } from '../support/exec';
-import { CASE_SKIP_REASONS, caseSkip, fixtureOnly, posixOnly } from '../support/posix';
+import { CASE_SKIP_REASONS, caseSkip, describe, fixtureOnly, it, posixOnly } from '../support/posix';
 import { helperWrap, unit } from '../support/unit';
 
 const seed = async (fn: (sb: string) => Promise<void>): Promise<void> => {

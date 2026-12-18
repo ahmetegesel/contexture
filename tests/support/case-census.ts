@@ -1,17 +1,20 @@
 // Runs the case-attributed census: the 17 vitest projects under CTX_TEST_CASE_CENSUS=1 with one
 // case at a time per file, reads the compact census lines each launch appends, and prints the
 // candidate starting cases as TSV file and full title, followed by the hook rows. The raw census
-// and the two TSV files stay in the run's scratch folder under .contexture/tmp/closed-list-instrument.
+// and the two TSV files stay in the run's scratch folder under .contexture/tmp; --out may name any
+// folder under .contexture/tmp (a lane's scratch folder included), or CTX_TEST_CASE_CENSUS_DIR
+// may name it when --out is absent, and a folder outside .contexture/tmp is refused.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FAST_PROJECTS, HEAVY, PROJECTS, heavyCasePatterns, heavyFiles } from '../sets';
 import { ROOT } from './root';
 
 const tests = fileURLToPath(new URL('..', import.meta.url));
 const vitest = `${tests}node_modules/.bin/vitest`;
-const SCRATCH_ROOT = join(ROOT, '.contexture', 'tmp', 'closed-list-instrument');
+export const TMP_ROOT = join(ROOT, '.contexture', 'tmp');
+const SCRATCH_ROOT = join(TMP_ROOT, 'closed-list-instrument');
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 interface CensusRow {
@@ -33,10 +36,18 @@ function usage(message?: string): never {
   process.exit(2);
 }
 
+export function censusOut(out: string | undefined, envDir: string | undefined, stamp: string): { dir?: string; error?: string } {
+  const chosen = out !== undefined && out !== '' ? out : envDir !== undefined && envDir !== '' ? envDir : '';
+  const dir = resolve(ROOT, chosen === '' ? join(SCRATCH_ROOT, 'census', `run-${stamp}`) : chosen);
+  const inside = dir === TMP_ROOT || dir.startsWith(`${TMP_ROOT}${sep}`);
+  if (!inside) return { error: `the census scratch must stay under ${relative(ROOT, TMP_ROOT).split(sep).join('/')}` };
+  return { dir };
+}
+
 function parseArgs(argv: readonly string[]): { projects: string[]; file: string | undefined; out: string } {
   let projects: string[] = [];
   let file: string | undefined;
-  let out = '';
+  let out: string | undefined;
   for (const arg of argv) {
     if (arg.startsWith('--project=')) {
       projects = arg.slice('--project='.length).split(',').filter((p) => p !== '');
@@ -52,10 +63,9 @@ function parseArgs(argv: readonly string[]): { projects: string[]; file: string 
     if (!(PROJECTS as readonly string[]).includes(p)) usage(`unknown project '${p}'`);
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const dir = resolve(ROOT, out === '' ? join(SCRATCH_ROOT, 'census', `run-${stamp}`) : out);
-  const inside = dir === SCRATCH_ROOT || dir.startsWith(`${SCRATCH_ROOT}${sep}`);
-  if (!inside) usage(`the census scratch must stay under ${relative(ROOT, SCRATCH_ROOT).split(sep).join('/')}`);
-  return { projects, file, out: dir };
+  const resolved = censusOut(out, process.env.CTX_TEST_CASE_CENSUS_DIR, stamp);
+  if (resolved.error !== undefined || resolved.dir === undefined) usage(resolved.error ?? 'the census scratch path is unresolved');
+  return { projects, file, out: resolved.dir };
 }
 
 function runVitest(label: string, args: readonly string[], env: NodeJS.ProcessEnv, runs: RunRow[]): number {
@@ -166,9 +176,16 @@ function main(): void {
   process.stdout.write(tsv(hookRows));
 }
 
-try {
-  main();
-} catch (e) {
-  process.stderr.write(`census: ${(e as Error).message}\n`);
-  process.exit(1);
+const isMain = (): boolean => {
+  const argv = process.argv[1];
+  return argv !== undefined && pathToFileURL(argv).href === import.meta.url;
+};
+
+if (isMain()) {
+  try {
+    main();
+  } catch (e) {
+    process.stderr.write(`census: ${(e as Error).message}\n`);
+    process.exit(1);
+  }
 }
