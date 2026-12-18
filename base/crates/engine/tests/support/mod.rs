@@ -153,14 +153,21 @@ pub fn case(label: &str) -> Case {
     let _ = fs::remove_dir_all(&dir);
     for sub in [
         ".contexture/modules/unit",
+        ".contexture/modules/unit/scripts",
         ".contexture/units",
         ".contexture/tmp/entry",
+        ".contexture/storage/scripts",
         ".contexture/storage/drivers/posix",
     ] {
         fs::create_dir_all(dir.join(sub)).expect("the scratch drawer");
     }
     fs::copy(unit_data(), dir.join(".contexture/modules/unit/data"))
         .expect("the unit module's data declaration");
+    fs::copy(
+        workspace().join("base/.contexture/modules/unit/module"),
+        dir.join(".contexture/modules/unit/module"),
+    )
+    .expect("the unit module manifest");
     let config = format!("record.format: {RECORD_FORMAT}\n");
     fs::write(dir.join(".contexture/config"), config).expect("the drawer config");
     let ctx_name = if cfg!(windows) { "ctx.exe" } else { "ctx" };
@@ -169,7 +176,7 @@ pub fn case(label: &str) -> Case {
     } else {
         "driver"
     };
-    // the drawer's engine entry lives in a folder of its own under scratch, never at the
+    // The drawer's engine entry lives in a folder of its own under scratch, never at the
     // drawer's root: a `.contexture/ctx` entry marks the drawer shell era (record format 0) for
     // every child that looks the drawer up, while a silent `_hooks` child needs a format 1
     // drawer. The engine's `engine_bin` reads the entry from the folder handed as the drawer.
@@ -178,6 +185,14 @@ pub fn case(label: &str) -> Case {
         &dir.join(".contexture/storage/drivers/posix")
             .join(driver_name),
     );
+    let resolver_name = if cfg!(windows) {
+        "driver-resolver.exe"
+    } else {
+        "driver-resolver"
+    };
+    link_ctx(&dir.join(".contexture/storage/scripts").join(resolver_name));
+    let data_name = if cfg!(windows) { "data.exe" } else { "data" };
+    link_ctx(&dir.join(".contexture/modules/unit/scripts").join(data_name));
     let root_bytes = os_bytes(dir.as_os_str());
     let drawer = Drawer {
         dir: q(&[&root_bytes, b"/.contexture"]),
@@ -190,21 +205,49 @@ pub fn case(label: &str) -> Case {
     }
 }
 
-/// The built binary under the entry name a dispatch reads: the drawer's `ctx` entry answering
-/// silent `_hooks` children, the posix `driver` answering the storage calls.
+/// The built binary under an entry name a dispatch reads.
 fn link_ctx(dest: &Path) {
-    let src = ctx_binary();
+    link_file(&ctx_binary(), dest);
+}
+
+fn link_file(src: &Path, dest: &Path) {
     if dest.is_file() {
         return;
     }
-    if fs::hard_link(&src, dest).is_err() {
-        fs::copy(&src, dest).expect("the ctx entry copy");
+    if fs::hard_link(src, dest).is_err() {
+        fs::copy(src, dest).expect("the entry copy");
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(dest, fs::Permissions::from_mode(0o755)).expect("the entry mode");
     }
+}
+
+/// A compiled empty program answering the hook children silently on every platform.
+fn noop_entry() -> PathBuf {
+    static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("command-line-noop-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("the noop folder");
+        let source = dir.join("noop.rs");
+        let out = dir.join(format!("noop{}", std::env::consts::EXE_SUFFIX));
+        if !out.is_file() {
+            fs::write(&source, "fn main() {}\n").expect("the noop source");
+            let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+            let status = std::process::Command::new(rustc)
+                .arg("--edition=2021")
+                .arg("-o")
+                .arg(&out)
+                .arg(&source)
+                .status()
+                .expect("rustc compiles the noop entry");
+            assert!(status.success(), "the noop entry compiled");
+        }
+        out
+    })
+    .clone()
 }
 
 impl Case {
@@ -293,6 +336,155 @@ impl Case {
         let rc = ctx_engine::ctx::run_in(&self.drawer, RECORD_FORMAT, &argv0, &args, &mut out);
         (out.out_text().to_vec(), out.err_text().to_vec(), rc)
     }
+
+    /// Point the drawer's hook children at a compiled no-op: the reading verbs start their hook
+    /// children from `engine_bin` over the drawer, where an in-process test would otherwise spawn
+    /// the test binary itself. The drawer's own engine entry and the scratch entry both answer 0
+    /// silently, so a load or refresh runs without installing hooks; the storage resolver, the
+    /// posix driver, and the unit data program stay the built ctx binary.
+    pub fn use_noop_hooks(&self) {
+        let name = if cfg!(windows) { "ctx.exe" } else { "ctx" };
+        let noop = noop_entry();
+        for dest in [
+            self.root.join(".contexture/tmp/entry").join(name),
+            self.root.join(".contexture").join(name),
+        ] {
+            if dest.is_file() {
+                fs::remove_file(&dest).expect("the old engine entry");
+            }
+            link_file(&noop, &dest);
+        }
+    }
+
+    /// Write one unit artifact under the record root by its logical name: `state`, `backlog`,
+    /// `knowledge`, `journal`, or `lanes/<lane>/<recipe|journal|report>`.
+    pub fn plant(&self, unit: &str, artifact: &str, text: &str) {
+        let path = self
+            .root
+            .join(".contexture/units")
+            .join(unit)
+            .join(format!("{artifact}.md"));
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("the artifact folder");
+        }
+        fs::write(path, text).expect("the artifact text");
+    }
+
+    /// Write one lane artifact under the unit's lanes folder.
+    pub fn plant_lane(&self, unit: &str, lane: &str, artifact: &str, text: &str) {
+        self.plant(unit, &format!("lanes/{lane}/{artifact}"), text);
+    }
+
+    /// Write the drawer configuration file as given.
+    pub fn set_config(&self, text: &str) {
+        fs::write(self.root.join(".contexture/config"), text).expect("the drawer config");
+    }
+
+    /// Move one unit's folder out of the record root into the deprecated fallback root.
+    pub fn move_to_fallback(&self, unit: &str) {
+        let fallback = self.root.join(".contexture/sessions");
+        fs::create_dir_all(&fallback).expect("the deprecated root");
+        fs::rename(
+            self.root.join(".contexture/units").join(unit),
+            fallback.join(unit),
+        )
+        .expect("the moved unit folder");
+    }
+
+    fn inputs_with_config(&self, config: Option<&str>) -> Inputs {
+        let mut inputs = self.inputs();
+        if let Some(text) = config {
+            inputs.config.text = ConfigText::Text(text.as_bytes().to_vec());
+        }
+        inputs
+    }
+
+    /// One unit verb called in process with the fixed inputs.
+    pub fn list(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::list::run, &self.inputs(), args)
+    }
+
+    /// One unit get verb called in process with the fixed inputs.
+    pub fn get(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::get::run, &self.inputs(), args)
+    }
+
+    /// One unit load verb called in process with the fixed inputs.
+    pub fn load(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::load::run, &self.inputs(), args)
+    }
+
+    /// One unit refresh verb called in process with the fixed inputs.
+    pub fn refresh(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::refresh::run, &self.inputs(), args)
+    }
+
+    /// One unit board verb called in process with the fixed inputs.
+    pub fn board(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::board::run, &self.inputs(), args)
+    }
+
+    /// One unit audit verb called in process with the fixed inputs.
+    pub fn audit(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::audit::run, &self.inputs(), args)
+    }
+
+    /// One unit search verb called in process with the fixed inputs.
+    pub fn search(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::search::run, &self.inputs(), args)
+    }
+
+    /// One unit diagnose verb called in process with the fixed inputs.
+    pub fn diagnose(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::diagnose::run, &self.inputs(), args)
+    }
+
+    /// One unit diagnose verb called in process over the given configuration text.
+    pub fn diagnose_config(&self, config: &str, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(
+            ctx_engine::unit_verbs::diagnose::run,
+            &self.inputs_with_config(Some(config)),
+            args,
+        )
+    }
+
+    /// One unit refs-to verb called in process with the fixed inputs.
+    pub fn refs_to(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::refs_to::run, &self.inputs(), args)
+    }
+}
+
+fn run_verb(
+    f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32,
+    inputs: &Inputs,
+    args: &[&str],
+) -> (Vec<u8>, Vec<u8>, i32) {
+    let words: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+    let mut out = Output::capture();
+    let rc = f(inputs, &words, &mut out);
+    (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+}
+
+/// Set one process environment variable for the guard's lifetime, restoring the prior value.
+pub struct EnvGuard {
+    name: &'static str,
+    prior: Option<OsString>,
+}
+
+impl Drop for EnvGuard {
+    fn drop(&mut self) {
+        match &self.prior {
+            Some(value) => std::env::set_var(self.name, value),
+            None => std::env::remove_var(self.name),
+        }
+    }
+}
+
+/// Set one environment variable and hand back the guard that restores it.
+pub fn set_env(name: &'static str, value: &str) -> EnvGuard {
+    let prior = std::env::var_os(name);
+    std::env::set_var(name, value);
+    EnvGuard { name, prior }
 }
 
 /// A wrapper resolver compiled once into the cargo target's temp folder from a small Rust program,
