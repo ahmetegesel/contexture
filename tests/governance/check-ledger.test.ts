@@ -1,0 +1,152 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ROOT } from '../support/root';
+import { sandbox } from '../support/sandbox';
+import { checkLedger, escapeField, parseLedger, unescapeField } from '../support/check-ledger';
+
+const CHECKER = join(ROOT, 'tests/support/check-ledger.ts');
+const REPORT = join(ROOT, 'tests/ledger/fixtures/report.json');
+const CLEAN = join(ROOT, 'tests/ledger/fixtures/task-verbs.tsv');
+
+const report = (): string => readFileSync(REPORT, 'utf8');
+const clean = (): string => readFileSync(CLEAN, 'utf8');
+
+const runChecker = (reportPath: string, ledgerPath: string, complete = true): { status: number | null; stdout: string; stderr: string } => {
+  const args = [CHECKER, reportPath, ledgerPath, ...(complete ? ['--complete'] : [])];
+  const r = spawnSync('bun', args, { cwd: ROOT, encoding: 'utf8' });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+};
+
+const plant = (content: string): string => {
+  const dir = sandbox('check-ledger-plant');
+  const file = join(dir, 'task-verbs.tsv');
+  writeFileSync(file, content);
+  return file;
+};
+
+describe.concurrent('the outside-case ledger checker: staying present, retired absent, nothing unnamed', () => {
+  it('reads the clean fixture green: every kept case present and passed, the retired case absent, every staying test present', () => {
+    const r = checkLedger(report(), clean(), 'task-verbs', { complete: true });
+    expect(r.errors).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(r.rows).toHaveLength(6);
+    expect(r.kept).toBe(5);
+    expect(r.retired).toBe(1);
+    expect(r.reportTests).toBe(5);
+    const cli = runChecker(REPORT, CLEAN);
+    expect([cli.status, cli.stderr]).toEqual([0, '']);
+    expect(cli.stdout).toContain('ledger task-verbs: ok (5 kept, 1 retired, 5 report tests)');
+  });
+
+  it('the planted missing row reads red: deleting a kept row leaves its report case unnamed', () => {
+    const lines = clean().split('\n');
+    const without = lines.filter((l) => !l.includes('the demo keeps the one command line door case for task add')).join('\n');
+    expect(without).not.toBe(clean());
+    const file = plant(without);
+    const r = checkLedger(report(), without, 'task-verbs', { complete: true });
+    expect(r.ok).toBe(false);
+    expect(r.errors).toContain('UNNAMED present case tests/unit-verbs/demo.test.ts :: the demo keeps the one command line door case for task add');
+    const cli = runChecker(REPORT, file);
+    expect(cli.status).toBe(1);
+    expect(cli.stderr).toContain('UNNAMED present case tests/unit-verbs/demo.test.ts :: the demo keeps the one command line door case for task add');
+  });
+
+  it('a kept case absent from the report reads red, naming the absent case', () => {
+    const lines = clean().split('\n').filter((l) => !l.includes('the demo retired logic case')).join('\n');
+    const keptAbsent = lines.replace(
+      'the demo keeps the door-wide data program case\tdoor\tdata-program\tkept',
+      'the demo absent kept case\tdoor\tdata-program\tkept',
+    );
+    const r = checkLedger(report(), keptAbsent, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.startsWith('ABSENT kept case tests/unit-verbs/demo.test.ts :: the demo absent kept case'))).toBe(true);
+  });
+
+  it('a retired case still present in the report reads red', () => {
+    const content = clean()
+      .replace(/^task-verbs\ttests\/unit-verbs\/demo\.test\.ts\tthe demo keeps the staying renderer golden\tcommand-line-own[^\n]*\n/m, '')
+      .replace(
+        'task-verbs\ttests/unit-verbs/demo.test.ts\tthe demo retired logic case\tlogic\tdata-program\tretired',
+        'task-verbs\ttests/unit-verbs/demo.test.ts\tthe demo keeps the staying renderer golden\tlogic\tdata-program\tretired',
+      );
+    const r = checkLedger(report(), content, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors).toContain('RETIRED case still present tests/unit-verbs/demo.test.ts :: the demo keeps the staying renderer golden');
+  });
+
+  it('a staying test absent from the report reads red', () => {
+    const content = clean().replace(
+      'vitest:tests/unit-verbs/demo.test.ts::the demo keeps the staying renderer golden',
+      'vitest:tests/unit-verbs/demo.test.ts::the demo absent staying golden',
+    );
+    const r = checkLedger(report(), content, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.startsWith('ABSENT staying test tests/unit-verbs/demo.test.ts :: the demo absent staying golden'))).toBe(true);
+  });
+
+  it('a retired data-program door row without a record-crate rust staying test reads red', () => {
+    const content = clean()
+      .replace(
+        'the demo retired logic case\tlogic\tdata-program\tretired',
+        'the demo retired logic case\tdoor\tdata-program\tretired',
+      )
+      .replace(
+        'vitest:tests/unit-verbs/demo.test.ts::the demo keeps the staying renderer golden || rust:tests/ledger/fixtures/demo.rs::core_case',
+        'vitest:tests/unit-verbs/demo.test.ts::the demo keeps the staying renderer golden',
+      );
+    const r = checkLedger(report(), content, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes('retired data-program door row names the record crate'))).toBe(true);
+  });
+
+  it('a shared row with a missing owner_family reads red', () => {
+    const content = clean().replace(
+      'the demo shared logic case\tshared\tdata-program\tkept\treading-verbs',
+      'the demo shared logic case\tshared\tdata-program\tkept\t-',
+    );
+    const r = checkLedger(report(), content, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes('a shared row must name its owner_family'))).toBe(true);
+  });
+
+  it('a shared row with an invalid owner_family reads red', () => {
+    const content = clean().replace(
+      'the demo shared logic case\tshared\tdata-program\tkept\treading-verbs',
+      'the demo shared logic case\tshared\tdata-program\tkept\tnot-a-family',
+    );
+    const r = checkLedger(report(), content, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes("owner_family 'not-a-family' is not one of the eight family slugs"))).toBe(true);
+  });
+
+  it('a non-shared row naming an owner_family reads red', () => {
+    const content = clean().replace(
+      'the demo record core case\tlogic\tdata-program\tkept\t-',
+      'the demo record core case\tlogic\tdata-program\tkept\ttask-verbs',
+    );
+    const r = checkLedger(report(), content, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes("a non-shared row writes '-' for owner_family"))).toBe(true);
+  });
+
+  it('an unsorted ledger and a family mismatch read red', () => {
+    const lines = clean().split('\n');
+    const swapped = [lines[0], lines[3], lines[2], lines[1], lines[4], lines[5], lines[6], ''].join('\n');
+    const r = checkLedger(report(), swapped, 'task-verbs', { complete: false });
+    expect(r.ok).toBe(false);
+    expect(r.errors.some((e) => e.includes('rows must sort by file, full_title'))).toBe(true);
+    const wrongFamily = clean().replace(/^task-verbs\t/m, 'other-family\t');
+    const r2 = checkLedger(report(), wrongFamily, 'task-verbs', { complete: false });
+    expect(r2.errors.some((e) => e.includes("does not equal the ledger file stem 'task-verbs'"))).toBe(true);
+  });
+
+  it('escapes backslash, tab, newline, and carriage return round trip, and an unknown escape refuses', () => {
+    const value = 'a\\b\tc\nd\re';
+    expect(unescapeField(escapeField(value))).toBe(value);
+    expect(() => parseLedger('family\tfile\tfull_title\tkind\tdoor\tdisposition\towner_family\tstaying_tests\tplants\n', 'task-verbs')).not.toThrow();
+    const bad = parseLedger(clean().replace('the demo record core case', 'the demo \\q case'), 'task-verbs');
+    expect(bad.errors.some((e) => e.includes('an unknown escape'))).toBe(true);
+  });
+});

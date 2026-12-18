@@ -79,8 +79,24 @@ fn task_list_takes_the_four_words_it_took_never_any_other() {
         "ERR_INVALID_ARGUMENT",
         "task.list takes TODO, IN_PROGRESS, DONE, or all: 'in_progress'",
     );
-    let all = support::ok(&sb, "task.list", U, &["TODO"], &[]);
-    assert!(all.contains("\"slug\":\"t1\""), "{all}");
+    let todo = support::ok(&sb, "task.list", U, &["TODO"], &[]);
+    assert_eq!(
+        todo,
+        "{\"unit\":\"wr\",\"tasks\":[{\"slug\":\"t1\",\"status\":\"TODO\",\"objective\":\"one\"},{\"slug\":\"t2\",\"status\":\"TODO\",\"objective\":\"two\"}]}\n"
+    );
+    let all = support::ok(&sb, "task.list", U, &["all"], &[]);
+    assert_eq!(
+        all,
+        "{\"unit\":\"wr\",\"tasks\":[{\"slug\":\"t1\",\"status\":\"TODO\",\"objective\":\"one\"},{\"slug\":\"t2\",\"status\":\"TODO\",\"objective\":\"two\"}]}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "task.list", U, &["IN_PROGRESS"], &[]),
+        "{\"unit\":\"wr\",\"tasks\":[]}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "task.list", U, &["DONE"], &[]),
+        "{\"unit\":\"wr\",\"tasks\":[]}\n"
+    );
     support::refused(
         &sb,
         "finding.list",
@@ -98,6 +114,125 @@ fn task_list_takes_the_four_words_it_took_never_any_other() {
         &[],
         "ERR_INVALID_ARGUMENT",
         "malformed repo '/repo'",
+    );
+}
+
+#[test]
+fn task_add_builds_the_add_job_and_puts_its_answer_back() {
+    let sb = seed("add");
+    let ans = support::ok(&sb, "task.add", U, &["t3"], &[("objective", "three")]);
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"task\":{\"slug\":\"t3\",\"ordinal\":3,\"status\":\"TODO\",\"objective\":\"three\",\"refs\":[],\"description\":null,\"criteria\":null,\"details\":null,\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "task.get", U, &["t3"], &[]),
+        ans,
+        "task.add's answer reads back through task.get"
+    );
+}
+
+#[test]
+fn task_update_builds_the_update_job_and_puts_its_answer_back() {
+    let sb = seed("update");
+    let ans = support::ok(
+        &sb,
+        "task.update",
+        U,
+        &["t1"],
+        &[("objective", "one, reworded"), ("desc", "a description")],
+    );
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"task\":{\"slug\":\"t1\",\"ordinal\":1,\"status\":\"TODO\",\"objective\":\"one, reworded\",\"refs\":[],\"description\":\"a description\",\"criteria\":null,\"details\":null,\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":\"task\"}}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "task.get", U, &["t1"], &[]),
+        ans,
+        "task.update's answer reads back through task.get"
+    );
+}
+
+#[test]
+fn task_start_builds_the_start_job_and_puts_its_answer_back() {
+    let sb = seed("start");
+    let ans = support::ok(&sb, "task.start", U, &["t1"], &[]);
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"task\":{\"slug\":\"t1\",\"status\":\"IN_PROGRESS\",\"objective\":\"one\"}}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "task.get", U, &["t1"], &[]),
+        "{\"unit\":\"wr\",\"task\":{\"slug\":\"t1\",\"ordinal\":1,\"status\":\"IN_PROGRESS\",\"objective\":\"one\",\"refs\":[],\"description\":null,\"criteria\":null,\"details\":null,\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":\"task\"}}\n",
+        "task.start's landed status reads back through task.get"
+    );
+}
+
+#[test]
+fn task_complete_builds_the_complete_job_and_puts_its_answer_back() {
+    let sb = seed("complete");
+    let ans = support::ok(
+        &sb,
+        "task.complete",
+        U,
+        &["t1"],
+        &[("evidence", "ran the suite"), ("date", "1999-12-31")],
+    );
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"task\":{\"slug\":\"t1\",\"status\":\"DONE\",\"objective\":\"one\"},\"receipt\":{\"kind\":\"entry\",\"slug\":\"1999-12-31-t1-completed\",\"occurrence\":1,\"seq\":4,\"anchor\":\"A1\",\"what\":\"backlog/t1: DONE (ran the suite)\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}}\n"
+    );
+    let shown = support::ok(&sb, "entry.get", U, &["1999-12-31-t1-completed"], &[]);
+    assert!(
+        shown.contains("\"what\":\"backlog/t1: DONE (ran the suite)\""),
+        "{shown}"
+    );
+}
+
+#[test]
+fn task_reopen_builds_the_reopen_job_and_puts_its_answer_back() {
+    let sb = seed("reopen");
+    support::ok(&sb, "task.start", U, &["t1"], &[]);
+    let ans = support::ok(&sb, "task.reopen", U, &["t1"], &[]);
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"task\":{\"slug\":\"t1\",\"status\":\"TODO\",\"objective\":\"one\"}}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "task.get", U, &["t1"], &[]),
+        "{\"unit\":\"wr\",\"task\":{\"slug\":\"t1\",\"ordinal\":1,\"status\":\"TODO\",\"objective\":\"one\",\"refs\":[],\"description\":null,\"criteria\":null,\"details\":null,\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":\"task\"}}\n",
+        "task.reopen's landed status reads back through task.get"
+    );
+}
+
+#[test]
+fn task_drop_builds_the_drop_job_and_puts_its_answer_back() {
+    let sb = seed("drop");
+    let ans = support::ok(
+        &sb,
+        "task.drop",
+        U,
+        &["t1"],
+        &[("reason", "not needed"), ("date", "1999-12-31")],
+    );
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"slug\":\"t1\",\"receipt\":{\"kind\":\"entry\",\"slug\":\"1999-12-31-t1-dropped\",\"occurrence\":1,\"seq\":4,\"anchor\":\"A1\",\"what\":\"backlog/t1: DROPPED (not needed)\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "task.list", U, &["all"], &[]),
+        "{\"unit\":\"wr\",\"tasks\":[{\"slug\":\"t2\",\"status\":\"TODO\",\"objective\":\"two\"}]}\n",
+        "task.drop's landed removal reads back through task.list"
+    );
+}
+
+#[test]
+fn task_get_builds_the_show_job_and_puts_its_answer_back() {
+    let sb = seed("get");
+    let ans = support::ok(&sb, "task.get", U, &["t1"], &[]);
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"task\":{\"slug\":\"t1\",\"ordinal\":1,\"status\":\"TODO\",\"objective\":\"one\",\"refs\":[],\"description\":null,\"criteria\":null,\"details\":null,\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":\"task\"}}\n"
     );
 }
 

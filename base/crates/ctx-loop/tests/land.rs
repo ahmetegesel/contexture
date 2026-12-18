@@ -33,17 +33,6 @@ fn a_put_encodes_todays_commit_bytes() {
 }
 
 #[test]
-fn puts_keep_the_plans_order_in_one_batch() {
-    let a = put(b"u/backlog", b"a");
-    let b = put(b"u/journal", b"ab");
-    let batch = encode(&[&a, &b]).expect("the puts are encodable");
-    assert_eq!(
-        batch,
-        b"action=put\nkey=u/backlog\nvalue_b64=YQ==\naction=put\nkey=u/journal\nvalue_b64=YWI=\n"
-    );
-}
-
-#[test]
 fn a_key_is_escaped_and_a_delete_carries_no_value() {
     let d = Write::Delete {
         key: Key::new(b"u/a\\b\nc".to_vec()),
