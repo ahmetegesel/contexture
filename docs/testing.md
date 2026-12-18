@@ -108,10 +108,11 @@ family-stage pending findings are zero. The entries-and-findings family is retir
 its seven missing positive record-crate wiring tests (`entry.get`, `entry.closure`,
 `finding.get`, `finding.list`, `finding.update`, `finding.drop`, `finding.supersede`), the
 dedicated `finding.add` round trip, and the cross-family `lane.record` round trip have landed,
-and its command-line-own rows retired to direct engine tests in
-`base/crates/engine/tests/command_line.rs`; it carries no `pending-positive:` entry and its
-family-stage pending findings are zero, and `tests/unit-record/entries.test.ts` and
-`tests/unit-record/findings.test.ts` are deleted.
+its 13 command-line-own rows are retired to direct engine tests in
+`base/crates/engine/tests/command_line.rs`, and its 5 reclassified logic rows (canonical layout
+and the quote rule's task objective) are pinned by `base/crates/ctx-core/tests/canonical.rs`;
+it carries no `pending-positive:` entry and its family-stage pending findings are zero, and
+`tests/unit-record/entries.test.ts` and `tests/unit-record/findings.test.ts` are deleted.
 The ledger is checked by
 `tests/support/check-ledger.ts` against a named vitest JSON report: it exits 0 only when every
 kept case is present and passed, every retired case is absent, every staying test is present and

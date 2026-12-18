@@ -294,3 +294,90 @@ impl Case {
         (out.out_text().to_vec(), out.err_text().to_vec(), rc)
     }
 }
+
+/// A wrapper resolver compiled once into the cargo target's temp folder from a small Rust program,
+/// so a store.batch refusal runs on every platform without a shell: store.batch exits 2 with the
+/// mode's line and every other call passes through to the workspace's real resolver.
+pub fn wrapper_resolver() -> PathBuf {
+    static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        const SOURCE: &str = r#"
+use std::process::Command;
+
+fn main() {
+    let mut args = std::env::args_os();
+    let _argv0 = args.next();
+    let rest: Vec<_> = args.collect();
+    let first = rest
+        .first()
+        .map(|a| a.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if first == "store.batch" {
+        match std::env::var("CTX_WRAP_MODE").unwrap_or_default().as_str() {
+            "foreign" => {
+                let named = std::env::var("CTX_WRAP_NAMED").unwrap_or_default();
+                eprintln!("probe: a foreign line naming {named}");
+            }
+            "own" => {
+                let line = std::env::var("CTX_WRAP_LINE").unwrap_or_default();
+                eprintln!("{line}");
+            }
+            _ => {}
+        }
+        std::process::exit(2);
+    }
+    let real = std::env::var_os("CTX_WRAP_REAL").expect("the real resolver");
+    let status = Command::new(real)
+        .args(rest)
+        .status()
+        .expect("the real resolver runs");
+    std::process::exit(status.code().unwrap_or(1));
+}
+"#;
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("command-line-wrapper-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("the wrapper folder");
+        let source = dir.join("wrapper.rs");
+        let out = dir.join(format!("wrapper{}", std::env::consts::EXE_SUFFIX));
+        if !out.is_file() {
+            fs::write(&source, SOURCE).expect("the wrapper source");
+            let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+            let status = std::process::Command::new(rustc)
+                .arg("--edition=2021")
+                .arg("-o")
+                .arg(&out)
+                .arg(&source)
+                .status()
+                .expect("rustc compiles the wrapper resolver");
+            assert!(status.success(), "the wrapper resolver compiled");
+        }
+        out
+    })
+    .clone()
+}
+
+/// The wrapper resolver's environment, restored when the guard drops.
+pub struct WrapperGuard {
+    prior: Option<OsString>,
+}
+
+impl Drop for WrapperGuard {
+    fn drop(&mut self) {
+        match &self.prior {
+            Some(value) => std::env::set_var("CTX_STORE_RESOLVER", value),
+            None => std::env::remove_var("CTX_STORE_RESOLVER"),
+        }
+    }
+}
+
+/// Point the record store's resolver at the wrapper in one of its three store.batch refusal
+/// modes, giving it the real resolver, the own line, or the folder a foreign line names.
+pub fn wrapper_mode(mode: &str, line: Option<&str>, named: &Path) -> WrapperGuard {
+    let prior = std::env::var_os("CTX_STORE_RESOLVER");
+    std::env::set_var("CTX_STORE_RESOLVER", wrapper_resolver());
+    std::env::set_var("CTX_WRAP_MODE", mode);
+    std::env::set_var("CTX_WRAP_REAL", resolver());
+    std::env::set_var("CTX_WRAP_LINE", line.unwrap_or(""));
+    std::env::set_var("CTX_WRAP_NAMED", named.as_os_str());
+    WrapperGuard { prior }
+}

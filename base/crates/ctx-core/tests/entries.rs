@@ -1046,6 +1046,90 @@ fn record_applies_todays_closer_rules() {
         .contains("  CLOSES: 1999-12-30-dup (done: later)\n"));
 }
 
+/// A SUPERSEDES-kind closer runs the same closer rules as CLOSES through the shared kind and
+/// closer checks: a live flagged target refuses a verdict that is not harvested or discarded,
+/// and an unflagged target plans the SUPERSEDES line and records its close_reason.
+// TC81 [the-record-r-9rk9q]
+// TC82 [the-record-r4, the-record-r-9rk9q]
+#[test]
+fn supersedes_closers_hold_the_flagged_and_unflagged_rules() {
+    let d = data("ACTIVE", "A2", JOURNAL);
+    let with = |target: &[u8], verdict: &[u8], reason: &[u8], refs: Option<Refs>| Record {
+        refs,
+        closers: Closers::Handed(vec![Closer {
+            kind: b"SUPERSEDES".to_vec(),
+            targets: vec![target.to_vec()],
+            verdict: Some(verdict.to_vec()),
+            reason: Some(reason.to_vec()),
+            ..Default::default()
+        }]),
+        ..record()
+    };
+    // a live KNOWLEDGE-flagged target refuses a verdict other than harvested or discarded
+    assert_eq!(
+        refused(Job::Record(with(b"1999-12-30-flagged", b"done", b"resolved", None)).decide(&d))
+            .kind,
+        RefusalKind::CloserFlagged {
+            target: b"1999-12-30-flagged".to_vec(),
+            verdict: b"done".to_vec(),
+        }
+    );
+    // a live flagged target takes harvested with its finding REF and reads back its close_reason
+    let p = planned(
+        Job::Record(with(
+            b"1999-12-30-flagged",
+            b"harvested",
+            b"settled",
+            Some(Refs::Handed(vec![b"unit#other/finding/LANDED".to_vec()])),
+        ))
+        .decide(&d),
+    );
+    let bytes = journal_of(&p);
+    let text = String::from_utf8_lossy(&bytes).to_string();
+    assert!(
+        text.contains("  SUPERSEDES: 1999-12-30-flagged (harvested: settled)\n"),
+        "{text}"
+    );
+    let art = Art::value(true, &bytes, Some(BlockKind::Journal));
+    let at = art
+        .last_occurrence(b"1999-12-30-flagged")
+        .expect("the flagged target");
+    let json = String::from_utf8_lossy(&entry_json(&art, at, true)).to_string();
+    assert!(
+        json.contains(
+            "\"closed\":true,\"closed_by\":\"1999-12-31-run\",\"close_reason\":\"harvested: settled\""
+        ),
+        "{json}"
+    );
+    // an unflagged target plans its SUPERSEDES line and reads back its close_reason
+    let p = planned(
+        Job::Record(with(
+            b"1999-12-30-earlier",
+            b"superseded",
+            b"replaced",
+            None,
+        ))
+        .decide(&d),
+    );
+    let bytes = journal_of(&p);
+    let text = String::from_utf8_lossy(&bytes).to_string();
+    assert!(
+        text.contains("  SUPERSEDES: 1999-12-30-earlier (superseded: replaced)\n"),
+        "{text}"
+    );
+    let art = Art::value(true, &bytes, Some(BlockKind::Journal));
+    let at = art
+        .last_occurrence(b"1999-12-30-earlier")
+        .expect("the target");
+    let json = String::from_utf8_lossy(&entry_json(&art, at, true)).to_string();
+    assert!(
+        json.contains(
+            "\"closed\":true,\"closed_by\":\"1999-12-31-run\",\"close_reason\":\"superseded: replaced\""
+        ),
+        "{json}"
+    );
+}
+
 /// A legacy repeated slug reads its last occurrence, closes occurrences before a closer and
 /// never one after it, and the audit warns without making the record unclean.
 // TC57 [the-record-r6]

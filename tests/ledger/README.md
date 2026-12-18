@@ -405,10 +405,16 @@ asserted by `session_create_builds_the_create_job_and_puts_its_answer_back`).
 Every retired `data-program` door row whose cited in-process record test only refuses before the
 job is built, or whose planned wiring test is missing at the cut, carries an explicit
 `pending-positive:` entry in its `plants` column naming the verb, the refusing or missing test,
-and the positive round-trip wiring test still needed; 69 retired data-program rows carry the
-marker and 58 cite an existing positive round-trip test, with no unmarked row left and no
-pending-positive entry left in `task-verbs.tsv`, `unit-writing-verbs.tsv`, or
-`entries-and-findings.tsv`. The existing positive round-trip wiring tests per verb are:
+and the positive round-trip wiring test still needed; 72 retired data-program rows carry the
+marker (69 logic rows and 3 door rows) and 58 retired data-program logic rows cite an existing
+positive round-trip test, with no pending-positive entry left in `task-verbs.tsv`,
+`unit-writing-verbs.tsv`, or `entries-and-findings.tsv`. The remaining markers in
+`lanes-and-rhythms.tsv`, `reading-verbs.tsv`, `transfer-and-sweeps.tsv`, and
+`reference-check-and-turns.tsv` (including the stale foreign notes for `task.add`, `session.refs`,
+and `task.get`, and the `lane.write_report` and `lane.get` notes left on TC17) are owned by their
+families and stay for those families to clear; the `lane.record` note on TC17 is cleared because
+its positive wiring test `wire.rs::lane_record_builds_the_record_job_and_puts_its_answer_back`
+exists and is cited there. The existing positive round-trip wiring tests per verb are:
 
 | verb | positive in-process record-crate test |
 | --- | --- |

@@ -162,10 +162,11 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   its seven missing positive record-crate wiring tests (`entry.get`, `entry.closure`,
   `finding.get`, `finding.list`, `finding.update`, `finding.drop`, `finding.supersede`), the
   dedicated `finding.add` round trip, and the cross-family `lane.record` round trip have landed,
-  and its command-line-own rows retired to direct engine tests in
-  `base/crates/engine/tests/command_line.rs`; it carries no `pending-positive:` entry and its
-  family-stage pending findings are zero, and `tests/unit-record/entries.test.ts` and
-  `tests/unit-record/findings.test.ts` are deleted.
+  its 13 command-line-own rows are retired to direct engine tests in
+  `base/crates/engine/tests/command_line.rs`, and its 5 reclassified logic rows (canonical layout
+  and the quote rule's task objective) are pinned by `base/crates/ctx-core/tests/canonical.rs`;
+  it carries no `pending-positive:` entry and its family-stage pending findings are zero, and
+  `tests/unit-record/entries.test.ts` and `tests/unit-record/findings.test.ts` are deleted.
 - Disposition and the retire rule: only `logic`, `door`, and `command-line-own` rows retire; a
   process, setup, or shared row stays untouched. A retired `command-line-own` row names at least
   one `rust:` staying test under `base/crates/engine/tests/` (the direct engine-crate test that

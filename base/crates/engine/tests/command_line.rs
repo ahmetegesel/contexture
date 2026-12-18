@@ -479,3 +479,57 @@ fn record_refuses_empty_true_and_false_thread_before_any_write() {
         );
     }
 }
+
+// STORAGE-FAULT-REFUSAL-LINE [the-engine-r21]
+// STORAGE-FAULT-BATCH-NOTHING [the-engine-r21]
+// STORAGE-FAULT-BATCH-FOREIGN [the-engine-r21]
+#[test]
+fn record_landing_refusal_relays_the_store_batch_refusal_line_and_rc() {
+    let _serial = support::serial();
+    let case = support::case("relay");
+    case.unit("r-unit");
+    let before = case.entry(&["list", "r-unit"]);
+    let journal = std::fs::read(case.root.join(".contexture/units/r-unit/journal.md"))
+        .expect("the unit journal");
+    let cases: [(&str, Option<&str>, &str); 3] = [
+        (
+            "silent",
+            None,
+            "entry.record: error: the storage layer batch failed (ERR_STORAGE_WRITE)\n",
+        ),
+        (
+            "foreign",
+            None,
+            "entry.record: error: the storage layer batch failed (ERR_STORAGE_WRITE)\n",
+        ),
+        (
+            "own",
+            Some(
+                "store.batch: error: the storage layer's namespace 'unit' is locked (60 s timeout) (ERR_STORAGE_LOCKED)",
+            ),
+            "entry.record: error: the storage layer's namespace 'unit' is locked (60 s timeout) (ERR_STORAGE_LOCKED)\n",
+        ),
+    ];
+    for (mode, line, want) in cases {
+        let _wrapped = support::wrapper_mode(mode, line, &case.root);
+        let (out, err, rc) = case.record(&["r-unit", "--what=never lands"]);
+        assert!(
+            out.is_empty(),
+            "{mode} stdout: {}",
+            String::from_utf8_lossy(&out)
+        );
+        assert_eq!(String::from_utf8_lossy(&err), want, "{mode} stderr");
+        assert_eq!(rc, 2, "{mode} rc");
+        assert_eq!(
+            case.entry(&["list", "r-unit"]),
+            before,
+            "{mode} listed an entry"
+        );
+        assert_eq!(
+            std::fs::read(case.root.join(".contexture/units/r-unit/journal.md"))
+                .expect("the unit journal"),
+            journal,
+            "{mode} wrote the journal"
+        );
+    }
+}
