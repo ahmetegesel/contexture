@@ -71,6 +71,7 @@ fn stamp_job() -> Stamp {
 
 // TC04 [the-record-r3, the-record-r21]
 // TC73 [the-record-r3]
+// S1-a [the-record-r1]
 #[test]
 fn stamp_moves_the_anchor_and_appends_its_dated_line() {
     let data = stamp_data("ACTIVE", "a unit", "A2", JOURNAL);
@@ -101,6 +102,24 @@ fn stamp_moves_the_anchor_and_appends_its_dated_line() {
     assert_eq!(plan.hooks[0].point, HookPoint::Stamp);
     assert_eq!(plan.hooks[0].pairs[0], (&b"CTX_UNIT"[..], b"u".to_vec()));
     assert_eq!(plan.hooks[0].pairs[1], (&b"CTX_ANCHOR"[..], b"A3".to_vec()));
+    // a stamp rewrites the state canonical, keeping sed metacharacters and erasing next_action
+    let tricky_state = b"status: ACTIVE\ncurrent_anchor: A2\nnext_action: \"drop me\"\nobjective: \"rewrite / & \\1 unit\"\nrepos: []\n".to_vec();
+    let tricky = Data::with(vec![Ask::Group {
+        keys: stamp_keys(),
+        answer: GroupAnswer::Keys(vec![Some(tricky_state), Some(JOURNAL.as_bytes().to_vec())]),
+    }]);
+    let tricky_plan = planned(Job::Stamp(stamp_job()).decide(&tricky));
+    let written = String::from_utf8_lossy(
+        tricky_plan
+            .put(&Key::unit_part(&unit(), &Part::state()))
+            .expect("the state"),
+    )
+    .to_string();
+    assert_eq!(
+        written,
+        "status: ACTIVE\ncurrent_anchor: A3\nobjective: \"rewrite / & \\1 unit\"\nrepos: []\n"
+    );
+    assert!(!written.contains("next_action"));
 }
 
 #[test]
@@ -181,6 +200,7 @@ fn stamp_answers_todays_wire_and_reads_one_answer_twice() {
 
 // TC73 [the-record-r3]
 // TC52 [the-record-r9, the-record-r11]
+// TC78 [the-engine-r18]
 #[test]
 fn stamp_refuses_todays_lines() {
     let job = |date: &[u8], u: &[u8]| Stamp {

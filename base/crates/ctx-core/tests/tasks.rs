@@ -8,7 +8,7 @@ use ctx_core::contract::{
     AddressOutcome, Answer, Ask, Data, Decision, Function, GroupAnswer, HookPoint, Lacked, Landing,
     Part, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, TaskShape, TurnSet, Unit,
     ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
-    ERR_STORAGE_READ, ERR_UNIT_CLOSED,
+    ERR_STORAGE_CORRUPT, ERR_STORAGE_READ, ERR_UNIT_CLOSED,
 };
 use ctx_core::job::{
     Add, Caller, Complete, Drop, Job, List, Listed, Mode, Move, Refs, Show, Update,
@@ -22,6 +22,11 @@ fn unit() -> Unit {
 
 fn state_bytes(status: &str) -> Vec<u8> {
     format!("status: {status}\ncurrent_anchor: A2\nobjective: \"a unit\"\nrepos: []\n").into_bytes()
+}
+
+fn state_with_anchor(status: &str, anchor: &str) -> Vec<u8> {
+    format!("status: {status}\ncurrent_anchor: {anchor}\nobjective: \"a unit\"\nrepos: []\n")
+        .into_bytes()
 }
 
 const BACKLOG: &str = "@task t1\n  STATUS: TODO\n  OBJECTIVE: \"first\"\n\n@task t2\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"second\"\n\n@task t3\n  STATUS: DONE\n  OBJECTIVE: \"third\"\n";
@@ -221,6 +226,7 @@ fn add_asks_the_unit_then_each_address_before_planning() {
 // X-k [the-record-r12]
 // TC52 [the-record-r9, the-record-r11]
 // X-o [the-record-r11]
+// TC21 [the-record-r5, the-record-r9]
 #[test]
 fn add_refuses_todays_cases() {
     let base = Add {
@@ -681,6 +687,7 @@ fn update_refuses_a_task_it_does_not_hold() {
 
 // TC07 [the-record-r1, the-record-r11]
 // TC56 [the-record-r11]
+// S1-a [the-record-r1]
 #[test]
 fn start_moves_todo_and_answers_the_item() {
     let job = Move {
@@ -701,12 +708,29 @@ fn start_moves_todo_and_answers_the_item() {
         .is_none());
     let got = put(&p, Part::backlog());
     assert!(String::from_utf8_lossy(&got).contains("@task t1\n  STATUS: IN_PROGRESS"));
-    let ans = wire(Job::Start(job).answer(&seeded(), &p, &Landing::all()));
+    let ans = wire(Job::Start(job.clone()).answer(&seeded(), &p, &Landing::all()));
     assert_eq!(ans, wants_item(&got, b"t1"));
     assert_eq!(
         String::from_utf8_lossy(&ans),
         "{\"unit\":\"u\",\"task\":{\"slug\":\"t1\",\"status\":\"IN_PROGRESS\",\"objective\":\"first\"}}"
     );
+    // task start keeps sed metacharacters in the objective whole and writes no state
+    let tricky = "@task t1\n  STATUS: TODO\n  OBJECTIVE: \"rewrite / & \\1 task\"\n";
+    let tricky_data = data("ACTIVE", tricky, JOURNAL);
+    let p = planned(Job::Start(job).decide(&tricky_data));
+    assert!(p
+        .put(&ctx_core::contract::Key::unit_part(&unit(), &Part::state()))
+        .is_none());
+    let rewritten = String::from_utf8_lossy(&put(&p, Part::backlog())).to_string();
+    assert!(
+        rewritten.contains("@task t1\n  STATUS: IN_PROGRESS\n"),
+        "{rewritten}"
+    );
+    assert!(
+        rewritten.contains("  OBJECTIVE: \"rewrite / & \\1 task\"\n"),
+        "{rewritten}"
+    );
+    assert!(!rewritten.contains("next_action"), "{rewritten}");
 }
 
 // TC07 [the-record-r1, the-record-r11]
@@ -769,6 +793,7 @@ fn reopen_moves_in_progress_or_done_and_refuses_todo() {
 
 // TC08 [the-record-r8]
 // TC55 [the-record-r8]
+// TC78 [the-engine-r18]
 #[test]
 fn complete_lands_the_task_and_its_receipt_in_one_batch() {
     let job = Complete {
@@ -790,7 +815,7 @@ fn complete_lands_the_task_and_its_receipt_in_one_batch() {
         String::from_utf8_lossy(&journal),
         String::from_utf8_lossy(&want)
     );
-    let ans = wire(Job::Complete(job).answer(&seeded(), &p, &Landing::all()));
+    let ans = wire(Job::Complete(job.clone()).answer(&seeded(), &p, &Landing::all()));
     let b = Art::value(true, &put(&p, Part::backlog()), Some(BlockKind::Backlog));
     let j = Art::value(true, &journal, Some(BlockKind::Journal));
     let ti = b.find_task(b"t1").expect("the task");
@@ -804,6 +829,32 @@ fn complete_lands_the_task_and_its_receipt_in_one_batch() {
         b"}",
     ]);
     assert_eq!(ans, want);
+    // a malformed stored anchor refuses complete before any landing
+    let bad_state = state_with_anchor("ACTIVE", "Ax");
+    let malformed = Data::with(vec![
+        group(
+            &[Part::backlog()],
+            Some(bad_state.clone()),
+            vec![Some(BACKLOG.as_bytes().to_vec())],
+        ),
+        group(
+            &[Part::backlog(), Part::journal()],
+            Some(bad_state),
+            vec![
+                Some(BACKLOG.as_bytes().to_vec()),
+                Some(JOURNAL.as_bytes().to_vec()),
+            ],
+        ),
+    ]);
+    let r = refused(Job::Complete(job).decide(&malformed));
+    assert_eq!(r.function, Function::TaskComplete);
+    assert_eq!(r.code, ERR_STORAGE_CORRUPT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::AnchorMalformed {
+            anchor: b"Ax".to_vec(),
+        }
+    );
 }
 
 // TC08 [the-record-r8]
@@ -874,6 +925,7 @@ fn complete_takes_the_next_receipt_suffix_and_refuses_todays_cases() {
 // TC09 [the-record-r11]
 // TC56 [the-record-r11]
 // X-l [the-record-r11]
+// TC78 [the-engine-r18]
 #[test]
 fn drop_removes_the_task_and_lands_its_receipt() {
     let job = Drop {
@@ -889,11 +941,37 @@ fn drop_removes_the_task_and_lands_its_receipt() {
     assert!(b.contains("@task t2"), "{b}");
     assert!(String::from_utf8_lossy(&put(&p, Part::journal()))
         .contains("@entry 1999-12-31-t1-dropped\n  ANCHOR: A2\n  WHAT: \"backlog/t1: DROPPED (task dropped)\"\n  THREAD: none\n"));
-    let ans = wire(Job::Drop(job).answer(&seeded(), &p, &Landing::all()));
+    let ans = wire(Job::Drop(job.clone()).answer(&seeded(), &p, &Landing::all()));
     let s = String::from_utf8_lossy(&ans);
     assert!(
         s.starts_with("{\"unit\":\"u\",\"slug\":\"t1\",\"receipt\":{\"kind\":\"entry\""),
         "{s}"
+    );
+    // a malformed stored anchor refuses drop before any landing
+    let bad_state = state_with_anchor("ACTIVE", "Ax");
+    let malformed = Data::with(vec![
+        group(
+            &[Part::backlog()],
+            Some(bad_state.clone()),
+            vec![Some(BACKLOG.as_bytes().to_vec())],
+        ),
+        group(
+            &[Part::backlog(), Part::journal()],
+            Some(bad_state),
+            vec![
+                Some(BACKLOG.as_bytes().to_vec()),
+                Some(JOURNAL.as_bytes().to_vec()),
+            ],
+        ),
+    ]);
+    let r = refused(Job::Drop(job).decide(&malformed));
+    assert_eq!(r.function, Function::TaskDrop);
+    assert_eq!(r.code, ERR_STORAGE_CORRUPT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::AnchorMalformed {
+            anchor: b"Ax".to_vec(),
+        }
     );
 }
 

@@ -141,6 +141,8 @@ fn the_four_jobs_write_their_one_unit_and_name_their_functions() {
 
 // ---------------------------------------------------------------- add
 
+// TC13 [the-record-r14]
+// X-j [the-engine-r16]
 #[test]
 fn finding_add_plans_one_put_of_the_whole_knowledge_and_answers_the_finding() {
     let job = add();
@@ -182,6 +184,8 @@ fn finding_add_plans_one_put_of_the_whole_knowledge_and_answers_the_finding() {
 
 // TC52 [the-record-r9, the-record-r11]
 // X-o [the-record-r11]
+// TC32 [the-record-r11]
+// X-c [the-record-r11]
 #[test]
 fn finding_add_checks_todays_rules_in_todays_order() {
     let d = data("ACTIVE", KNOWLEDGE);
@@ -327,6 +331,8 @@ fn finding_add_never_asks_an_address_even_for_a_door_list() {
 
 // ---------------------------------------------------------------- update
 
+// TC33 [the-record-r14, the-record-r20]
+// RF1 [the-record-r14, the-record-r20]
 #[test]
 fn finding_update_rewrites_the_summary_and_the_refs() {
     let job = FindingUpdate {
@@ -423,6 +429,8 @@ fn finding_update_refuses_a_missing_name_a_carriage_return_and_a_malformed_list(
 
 // ---------------------------------------------------------------- supersede
 
+// TC33 [the-record-r14, the-record-r20]
+// TC72 [the-record-r11]
 #[test]
 fn finding_supersede_appends_the_successor_and_answers_both_names() {
     let job = supersede();
@@ -449,6 +457,8 @@ fn finding_supersede_appends_the_successor_and_answers_both_names() {
     assert_eq!(knowledge.successor(b"NEW_F"), None);
 }
 
+// X-k [the-record-r9]
+// TC21 [the-record-r5, the-record-r9]
 #[test]
 fn finding_supersede_checks_todays_rules() {
     let d = data("ACTIVE", KNOWLEDGE);
@@ -523,6 +533,7 @@ fn finding_supersede_checks_todays_rules() {
 
 // ---------------------------------------------------------------- drop
 
+// TC33 [the-record-r14, the-record-r20]
 #[test]
 fn finding_drop_removes_the_block_and_answers_the_name() {
     let job = drop();
