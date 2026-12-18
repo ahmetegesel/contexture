@@ -816,3 +816,198 @@ fn an_empty_search_mode_is_no_mode_at_all() {
         "mode '' is not supported; answerable modes: exact",
     );
 }
+
+#[test]
+fn entry_get_builds_the_get_job_and_puts_its_answer_back() {
+    let sb = seed("entry-get-answer");
+    let ans = support::ok(&sb, "entry.get", U, &["2026-09-27-event-1"], &[]);
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"entry\":{\"kind\":\"entry\",\"slug\":\"2026-09-27-event-1\",\"occurrence\":1,\"seq\":2,\"anchor\":\"A1\",\"what\":\"a first entry\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"closed\":false,\"closed_by\":null,\"close_reason\":null,\"next\":\"entry\"}}\n"
+    );
+    let listed = support::ok(&sb, "entry.list", U, &[], &[]);
+    assert_eq!(
+        listed,
+        "{\"unit\":\"wr\",\"entries\":[{\"slug\":\"2026-09-27-event-1\",\"occurrence\":1,\"anchor\":\"A1\",\"what\":\"a first entry\",\"group\":null,\"rhythm\":null},{\"slug\":\"2026-09-27-event-2\",\"occurrence\":1,\"anchor\":\"A1\",\"what\":\"a second entry\",\"group\":null,\"rhythm\":null}]}\n"
+    );
+}
+
+#[test]
+fn entry_closure_builds_the_closure_job_and_puts_its_answer_back() {
+    let sb = seed("entry-closure-answer");
+    let recorded = support::ok(
+        &sb,
+        "entry.record",
+        U,
+        &[],
+        &[
+            ("what", "a closer"),
+            ("thread", "none"),
+            ("slug", "2026-09-27-closer"),
+            ("closers.count", "1"),
+            ("closers.1.kind", "CLOSES"),
+            ("closers.1.targets.count", "1"),
+            ("closers.1.targets.1", "2026-09-27-event-1"),
+            ("closers.1.verdict", "done"),
+            ("closers.1.reason", "resolved"),
+        ],
+    );
+    assert!(
+        recorded.contains("\"slug\":\"2026-09-27-closer\""),
+        "{recorded}"
+    );
+    let ans = support::ok(&sb, "entry.closure", U, &["2026-09-27-event-1"], &[]);
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"slug\":\"2026-09-27-event-1\",\"occurrence\":1,\"closed\":true,\"closers\":[{\"by\":\"2026-09-27-closer\",\"by_anchor\":\"A1\",\"closer\":{\"kind\":\"CLOSES\",\"targets\":[\"2026-09-27-event-1\"],\"verdict\":\"done\",\"reason\":\"resolved\",\"extra_text\":null}}]}\n"
+    );
+    let shown = support::ok(&sb, "entry.get", U, &["2026-09-27-event-1"], &[]);
+    assert!(
+        shown.contains("\"closed\":true,\"closed_by\":\"2026-09-27-closer\",\"close_reason\":\"done: resolved\""),
+        "{shown}"
+    );
+}
+
+#[test]
+fn finding_get_builds_the_get_job_and_puts_its_answer_back() {
+    let sb = seed("finding-get-answer");
+    let ans = support::ok(&sb, "finding.get", U, &["F1"], &[]);
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"finding\":{\"name\":\"F1\",\"ordinal\":1,\"supersedes\":null,\"refs\":[],\"summary\":\"a fact\",\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"superseded_by\":null,\"active\":true,\"next\":null}}\n"
+    );
+}
+
+#[test]
+fn finding_list_builds_the_list_job_and_puts_its_answer_back() {
+    let sb = seed("finding-list-answer");
+    let all = support::ok(&sb, "finding.list", U, &["all"], &[]);
+    assert_eq!(
+        all,
+        "{\"unit\":\"wr\",\"findings\":[{\"name\":\"F1\",\"summary\":\"a fact\",\"refs\":[],\"supersedes\":null,\"active\":true}]}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "finding.list", U, &["active"], &[]),
+        all,
+        "the active list answers the one active finding as the all list does"
+    );
+}
+
+#[test]
+fn finding_add_builds_the_add_job_and_puts_its_answer_back() {
+    let sb = seed("finding-add-answer");
+    let ans = support::ok(
+        &sb,
+        "finding.add",
+        U,
+        &["F2"],
+        &[("summary", "a second fact")],
+    );
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"finding\":{\"name\":\"F2\",\"ordinal\":2,\"supersedes\":null,\"refs\":[],\"summary\":\"a second fact\",\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"superseded_by\":null,\"active\":true,\"next\":null}}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "finding.get", U, &["F2"], &[]),
+        ans,
+        "finding.add's answer reads back through finding.get"
+    );
+}
+
+#[test]
+fn finding_update_builds_the_update_job_and_puts_its_answer_back() {
+    let sb = seed("finding-update-answer");
+    let ans = support::ok(
+        &sb,
+        "finding.update",
+        U,
+        &["F1"],
+        &[
+            ("summary", "an updated fact"),
+            ("refs.count", "1"),
+            ("refs.1", "file#docs/a.md"),
+        ],
+    );
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"finding\":{\"name\":\"F1\",\"ordinal\":1,\"supersedes\":null,\"refs\":[\"file#docs/a.md\"],\"summary\":\"an updated fact\",\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"superseded_by\":null,\"active\":true,\"next\":null}}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "finding.get", U, &["F1"], &[]),
+        ans,
+        "finding.update's answer reads back through finding.get"
+    );
+}
+
+#[test]
+fn finding_supersede_builds_the_supersede_job_and_puts_its_answer_back() {
+    let sb = seed("finding-supersede-answer");
+    let ans = support::ok(
+        &sb,
+        "finding.supersede",
+        U,
+        &["F1", "F2"],
+        &[("summary", "a successor")],
+    );
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"superseded\":\"F1\",\"finding\":{\"name\":\"F2\",\"ordinal\":2,\"supersedes\":{\"name\":\"F1\",\"reason\":\"superseded\"},\"refs\":[],\"summary\":\"a successor\",\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"superseded_by\":null,\"active\":true,\"next\":null}}\n"
+    );
+    let old = support::ok(&sb, "finding.get", U, &["F1"], &[]);
+    assert!(
+        old.contains("\"superseded_by\":\"F2\",\"active\":false"),
+        "{old}"
+    );
+    assert_eq!(
+        support::ok(&sb, "finding.list", U, &["active"], &[]),
+        "{\"unit\":\"wr\",\"findings\":[{\"name\":\"F2\",\"summary\":\"a successor\",\"refs\":[],\"supersedes\":\"F1\",\"active\":true}]}\n",
+        "the active list leaves the superseded finding out"
+    );
+}
+
+#[test]
+fn finding_drop_builds_the_drop_job_and_puts_its_answer_back() {
+    let sb = seed("finding-drop-answer");
+    assert_eq!(
+        support::ok(&sb, "finding.drop", U, &["F1"], &[]),
+        "{\"unit\":\"wr\",\"name\":\"F1\"}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "finding.list", U, &["all"], &[]),
+        "{\"unit\":\"wr\",\"findings\":[]}\n",
+        "finding.drop's landed removal reads back through finding.list"
+    );
+}
+
+#[test]
+fn lane_record_builds_the_record_job_and_puts_its_answer_back() {
+    let sb = seed("lane-record-answer");
+    let created = match support::call(&sb, "lane.create", U, &["lane-1"], &[], b"# recipe\n") {
+        Ok(out) => String::from_utf8(out).expect("a utf8 answer"),
+        Err(f) => panic!(
+            "lane.create refused: {}",
+            String::from_utf8_lossy(&f.stderr)
+        ),
+    };
+    assert_eq!(created, "{\"unit\":\"wr\",\"lane\":\"lane-1\"}");
+    let ans = support::ok(
+        &sb,
+        "lane.record",
+        U,
+        &["lane-1"],
+        &[
+            ("what", "the event"),
+            ("thread", "none"),
+            ("slug", "2026-09-27-event-1790000020"),
+        ],
+    );
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"entry\":{\"kind\":\"entry\",\"lane\":\"lane-1\",\"slug\":\"2026-09-27-event-1790000020\",\"occurrence\":1,\"seq\":1,\"anchor\":null,\"what\":\"the event\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["lane-1", "journal"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"journal\",\"preamble\":\"\",\"items\":[{\"kind\":\"entry\",\"lane\":\"lane-1\",\"slug\":\"2026-09-27-event-1790000020\",\"occurrence\":1,\"seq\":1,\"anchor\":null,\"what\":\"the event\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}]}\n",
+        "lane.record's answer reads back through lane.get"
+    );
+}
