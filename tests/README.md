@@ -204,20 +204,28 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
 - The whole-suite closed list: `tests/ledger/closed-list.tsv` names every case of the whole suite
   that starts the built program, across the 17 vitest projects and the four `cargo-*` project
   values, with the exact header `project`, `file`, `full_title`, `kind`, `reason` and the
-  escaping and sort order `tests/ledger/README.md` records. A family row that is kept and starts
-  the program appears in both files; a retired row leaves here in its retirement commit, and the
-  eight family files and `tests/ledger/baseline.tsv` stay untouched. `kind` is one of the six
-  kinds of `tests/support/check-ledger.ts` (a new kind is a question for the master), `reason` is
-  a non-empty one-line sentence saying why the case needs a real run (for a process case why it
-  earns its keep), and hook starts are `hook:<name>` rows keyed by file. Add a row as a visible
-  tracked edit in the same commit as the test change, reconcile the case-attributed census
+  escaping and sort order `tests/ledger/README.md` records. The family ledgers keep their
+  nine-column schema and their checker `tests/support/check-ledger.ts` (not edited), and
+  `tests/ledger/baseline.tsv` is frozen at cut `de8ffb61`; family rows move as their retirements
+  land: a kept family row that starts the program appears in both files, and a retired row leaves
+  here in its retirement commit. `kind` is one of the six kinds of
+  `tests/support/check-ledger.ts` (a new kind is a question for the master), `reason` is a
+  non-empty one-line sentence saying why the case needs a real run (for a process case why it
+  earns its keep), and hook starts are `hook:<name>` rows keyed by file. A row may be a wildcard
+  (`*` in `full_title` matches any run of characters): the two storage-freeze hook rows use
+  wildcard titles; expanded exact titles are recommended and `--report=<json>` checks every
+  expanded report title a starting row claims. Add a row as a visible tracked edit in the same
+  commit as the test change, reconcile the case-attributed census
   (`cd tests && bun support/case-census.ts` under `CTX_TEST_CASE_CENSUS=1`) with the static
-  scanner, and run the check `bun tests/support/closed-list.ts` from the repository root: it
-  prints `closed list: ok (<N> starting cases, <H> hook starts, <C> cargo starts, <P> projects, <R> rows)`
+  scanner, and run the check `bun tests/support/closed-list.ts` from the repository root (under
+  one second; the scan alone about 300 ms): it prints
+  `closed list: ok (<N> starting cases, <H> hook starts, <C> cargo starts, <P> projects, <R> rows)`
   and exits 0, with findings one per line on stderr exit 1; `--report=<json>` checks expanded
   titles against a vitest JSON report. The live check is `tests/governance/closed-list.test.ts`
-  in the governance project, and `tests/ledger/README.md` records the schema, instrument, and
-  blind spots.
+  in the governance project, deriving its counts from the parsed ledger and the scanner; the
+  static scanner's blind spots include in-crate `#[cfg(test)]` modules (its Rust half scans only
+  `.rs` files under `/tests/`, checked today with no built-program start there), and
+  `tests/ledger/README.md` records the schema, instrument, and blind spots.
 
 ## Roots
 

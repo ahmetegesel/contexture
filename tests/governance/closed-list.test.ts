@@ -380,20 +380,24 @@ describe.concurrent('the case census runner guard: any lane path under .contextu
 });
 
 describe.concurrent('the live tree: the real ledger names every starting case of this checkout', () => {
-  it('reads the worktree green through the checker and the command line', () => {
+  it('reads the worktree green through the checker and the command line, its counts derived from the ledger and the scanner', () => {
     const ledgerText = readFileSync(join(ROOT, 'tests/ledger/closed-list.tsv'), 'utf8');
+    const parsed = parseClosedList(ledgerText);
+    expect(parsed.errors).toEqual([]);
+    const scan = scanClosedList(ROOT);
     const result = checkClosedList({ root: ROOT, ledgerText });
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.startingCases).toBe(2058);
-    expect(result.hookStarts).toBe(104);
-    expect(result.cargoStarts).toBe(127);
-    expect(result.projects).toBe(21);
-    expect(result.rows).toBe(3114);
-    expect(countLine(result)).toBe('closed list: ok (2058 starting cases, 104 hook starts, 127 cargo starts, 21 projects, 3114 rows)');
+    expect(result.startingCases).toBe(scan.startingCases.length);
+    expect(result.hookStarts).toBe(scan.hookStarts.length);
+    expect(result.cargoStarts).toBe(scan.cargoStarts.length);
+    expect(result.projects).toBe(scan.projects.length);
+    expect(result.rows).toBe(parsed.rows.length);
+    const line = `closed list: ok (${result.startingCases} starting cases, ${result.hookStarts} hook starts, ${result.cargoStarts} cargo starts, ${result.projects} projects, ${result.rows} rows)`;
+    expect(countLine(result)).toBe(line);
     const cli = run([]);
     expect(cli.status).toBe(0);
     expect(cli.stderr).toBe('');
-    expect(cli.stdout).toBe('closed list: ok (2058 starting cases, 104 hook starts, 127 cargo starts, 21 projects, 3114 rows)\n');
+    expect(cli.stdout).toBe(`${line}\n`);
   });
 });

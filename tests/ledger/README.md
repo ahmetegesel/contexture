@@ -117,16 +117,24 @@ them.
   product script, `awk`, `date`, `ps`, `mkfifo`, `sleep`, `true`, `cargo`, `bun`, and their like)
   start none. The `harness-plugins` bun suite (28 files) is not a vitest project and is excluded
   with the verified reading that it starts no built program; its files carry no rows.
+- Wildcard rows: the checker matches a `*` in a row's `full_title` as any run of characters, so a
+  table-expanded `it.each` or `it.for` title may be named by one wildcard row; the two
+  storage-freeze hook rows use them (`tests/drivers/storage-freeze.test.ts` ::
+  `hook:the move's own writes between two drivers * to *` and
+  `hook:the storage moving freeze on *`). Expanded exact titles are recommended, and with
+  `--report` the check verifies every expanded report title a starting row claims (a starting
+  wildcard never claims a report title matching a non-starting sibling declaration).
 - Relation to the eight family ledgers: the family ledgers under `tests/ledger/<family>.tsv`
-  keep their nine columns, their checker `tests/support/check-ledger.ts`, and
-  `tests/ledger/baseline.tsv` untouched. A case kept in a family ledger that starts the built
-  program appears in both files: its family row keeps `family`, `kind`, `door`, `disposition`,
-  `owner_family`, `staying_tests`, and `plants`, and its closed-list row keeps `project`, `file`,
-  `full_title`, `kind`, and `reason`. A case retired in a family task is removed from
-  `closed-list.tsv` in the same commit that marks its family row retired, so the closed list
-  equals the cases present in the suite that start the built program. `closed-list.ts` imports
-  `KINDS` from `check-ledger.ts` without editing it, and `check-ledger.ts --complete` stays
-  family-scoped in use (over a whole-suite report it flags every non-family case UNNAMED).
+  keep their nine-column schema and their checker `tests/support/check-ledger.ts`, which is not
+  edited; `tests/ledger/baseline.tsv` is frozen at cut `de8ffb61`. Family rows move as their
+  retirements land: a case kept in a family ledger that starts the built program appears in both
+  files (its family row keeps `family`, `kind`, `door`, `disposition`, `owner_family`,
+  `staying_tests`, and `plants`, and its closed-list row keeps `project`, `file`, `full_title`,
+  `kind`, and `reason`); a case retired in a family task leaves `closed-list.tsv` in the same
+  commit that marks its family row retired, so the closed list equals the cases present in the
+  suite that start the built program. `closed-list.ts` imports `KINDS` from `check-ledger.ts`
+  without editing it, and `check-ledger.ts --complete` stays family-scoped in use (over a
+  whole-suite report it flags every non-family case UNNAMED).
 - Adding a row: a row is added by a visible tracked edit to `tests/ledger/closed-list.tsv` in the
   same commit as the test change that starts the program or the case that retires; there is no
   auto-generation. Use the two reconciled legs first. The case-attributed census runs the suite
@@ -137,10 +145,10 @@ them.
   with `--out=` under `.contexture/tmp/`); `--project=<name>` and `--file=<text>` narrow a run.
   The static scanner runs over the live tree as `bun tests/support/closed-list.ts` (TypeScript
   compiler 6.0.3, already pinned, over the vitest projects and their support modules, plus Rust
-  test files for the cargo projects; about 300 ms on the tree). Every census starting case must
-  be scanner-flagged or named as a scanner exception, and every scanner hit must appear in the
-  census or be explained (platform-only, skipped, or a wrapper never reached); a mismatch stops
-  the change until fixed or named.
+  test files for the cargo projects; the check runs under one second on the tree, the scan alone
+  about 300 ms). Every census starting case must be scanner-flagged or named as a scanner
+  exception, and every scanner hit must appear in the census or be explained (platform-only,
+  skipped, or a wrapper never reached); a mismatch stops the change until fixed or named.
 - Check: `bun tests/support/closed-list.ts` (optional `--report=<json>` from a vitest JSON
   report, `--root=<dir>`, `--ledger=<path>`) exits 0 and prints one count line on stdout:
   `closed list: ok (<N> starting cases, <H> hook starts, <C> cargo starts, <P> projects, <R> rows)`
@@ -152,15 +160,19 @@ them.
   kind, EMPTY reason, DUPLICATE, UNSORTED, UNKNOWN project, ABSENT rust fn, an unnamed hook or
   cargo start) with exit 1; a usage, read, or parse failure exits 2. The live check runs in the
   governance project as `tests/governance/closed-list.test.ts`, which checks the real ledger and
-  tree and asserts the exact count line; its plants cover the unnamed starting case, a planted
-  row removal, schema, helper, hook, cargo, extension, and host cases.
+  tree and derives its counts from the parsed ledger and the scanner, so adding a row with its
+  ledger entry keeps the governance test green; its plants cover the unnamed starting case, a
+  planted row removal, schema, helper, hook, cargo, extension, and host cases.
 - Instrument and blind spots: the census is the factual leg of the two, and its cost is a wall
   (one case at a time plus the heavy entries on their own); it misses a case skipped or run only
   on another platform, a direct child process outside the launch helper, and the cargo and bun
   suites that have no launch log. The static scanner is the fast enforcement leg: it can miss
   dynamic dispatch, a string-built shell command, a re-export through an unexpected wrapper, or a
-  table expansion count. Reconciliation between the two legs names each such gap; a platform-only
-  or skipped case is explained there, never silently dropped. On this tree the check prints
+  table expansion count. Its Rust half walks only `.rs` files under a `/tests/` directory; the
+  in-crate `#[cfg(test)]` modules of `base/crates/*/src` are not scanned, and a check of those
+  source tests today finds no built-program start there. Reconciliation between the two legs
+  names each such gap; a platform-only or skipped case is explained there, never silently
+  dropped. On this tree the check prints
   `closed list: ok (2058 starting cases, 104 hook starts, 127 cargo starts, 21 projects, 3114 rows)`.
 
 ## The two doors
