@@ -321,7 +321,6 @@ const LOCKED = "the storage layer's namespace 'unit' is locked (60 s timeout)";
 const STORE_ROWS: readonly [string, string[], string, string, string][] = [
   ['store.get', ['unit', 'board', 'r-unit'], 'session.board', 'ERR_STORAGE_READ', 'the storage layer read failed'],
   ['store.list', ['unit', 'list'], 'session.active', 'ERR_STORAGE_READ', 'the storage layer list failed'],
-  ['store.batch', ['unit', 'record', 'r-unit', '--what=never lands'], 'entry.record', 'ERR_STORAGE_WRITE', 'the storage layer batch failed'],
 ];
 
 type WrapMode = 'silent' | 'foreign' | 'before';
@@ -439,13 +438,6 @@ describe.concurrent('a record function whose store call refuses: its own one lin
       });
     }
   }
-
-  it("[the-engine-r21] a storage refusal that carries its own line and code reaches the function's line alone, never twice", async () => {
-    const sb = fresh(snap);
-    const said = `store.batch: error: ${LOCKED} (ERR_STORAGE_LOCKED)`;
-    refused(await run(sb, ['unit', 'record', 'r-unit', '--what=never lands'], { env: saidResolver(sb, 'store.batch', said) }), 'entry.record', 2, 'ERR_STORAGE_LOCKED', LOCKED);
-    expect(await unitPicture(sb, 'r-unit')).toBe(untouched);
-  });
 
   it.skipIf(ROOT_USER)('[the-engine-r21] a foreign line before the store\'s own refusal leaves the store\'s line alone as the session.board message', async ({ onTestFinished }) => {
     const sb = fresh(snap);

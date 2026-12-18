@@ -59,8 +59,10 @@ second reader found were settled to this convention:
 - The 13 shared rows absent from their owner ledger were classified in the owner ledger: the
   data-program refusals and answer rules as logic retired with their core tests and pending
   positive wiring where the data door wiring is refusal-only or missing; the canonical-layout and
-  quote-rule view cases as command-line-own command-line kept; the storage state-gone fault case as
-  process command-line kept. Their shared rows in the earlier ledger were removed.
+  quote-rule view cases as the entries-and-findings family's adopted rows (lines 34 to 37 and 49),
+  later reclassified as logic retired with their core tests in
+  `base/crates/ctx-core/tests/canonical.rs`; the storage state-gone fault case as process
+  command-line kept. Their shared rows in the earlier ledger were removed.
 - The 58 same-disposition cross-family duplicates were settled to one owner: the family whose
   subject the case tests, preferring a non-setup row and then the earliest declared family for a
   setup-only smoke case (the driver smoke set's SF6 read views case is owned by task-verbs and
@@ -174,7 +176,7 @@ them.
   source tests today finds no built-program start there. Reconciliation between the two legs
   names each such gap; a platform-only or skipped case is explained there, never silently
   dropped. On this tree the check prints
-  `closed list: ok (2058 starting cases, 104 hook starts, 127 cargo starts, 21 projects, 3114 rows)`.
+  `closed list: ok (1988 starting cases, 104 hook starts, 127 cargo starts, 21 projects, 3027 rows)`.
 
 ## The two doors
 
@@ -386,29 +388,27 @@ platform meanwhile.
 Pending in-process record-crate wiring tests at the cut (all door functions public and reachable
 in process, so no fallback is claimed): the task-verbs family's five (`task.update`, `task.start`,
 `task.complete`, `task.reopen`, `task.drop`) landed in `base/crates/record/tests/wire.rs` in the
-task-verbs retirement, and the unit-writing family's `session.objective` wiring test landed in
-`base/crates/record/tests/wire.rs` in its retirement, so the task-verbs and unit-writing-verbs
-families' pending wiring counts are 0; the remaining ten are `session.list`, `session.active`,
-`entry.closure`, `finding.update`, `finding.drop`, `lane.create`, `lane.get`, `lane.record`,
-`lane.write_report`, and `unit.transfer`. Positive job-built-and-answer round trips are also a
-named gap for the remaining eight existing refusal-only invocations: `entry.get`, `finding.get`,
-`finding.list`, `finding.supersede`, `session.board`, `session.refload`, `session.units`, and
-`lane.get` (the task-verbs family's `task.add` and `task.get` positive round trips landed as
-`base/crates/record/tests/wire.rs::task_add_builds_the_add_job_and_puts_its_answer_back` and
-`base/crates/record/tests/wire.rs::task_get_builds_the_show_job_and_puts_its_answer_back`,
-closing the gap the second reader found missing for `task.get`; the unit-writing family's
-`session.stamp` and `session.refs` positive round trips landed as
-`base/crates/record/tests/wire.rs::session_stamp_builds_the_stamp_job_and_puts_its_answer_back`
-and `base/crates/record/tests/wire.rs::session_refs_builds_the_refs_job_and_puts_its_answer_back`,
-and its `session.create` answer is asserted by
-`base/crates/record/tests/wire.rs::session_create_builds_the_create_job_and_puts_its_answer_back`).
+task-verbs retirement, the unit-writing family's `session.objective` wiring test landed in
+`base/crates/record/tests/wire.rs` in its retirement, and the entries-and-findings family's seven
+(`entry.get`, `entry.closure`, `finding.get`, `finding.list`, `finding.update`, `finding.drop`,
+`finding.supersede`), the dedicated `finding.add` round trip, and the cross-family `lane.record`
+round trip landed in `base/crates/record/tests/wire.rs` in its retirement, so the task-verbs,
+unit-writing-verbs, and entries-and-findings families' pending wiring counts are 0; the remaining
+six are `session.list`, `session.active`, `lane.create`, `lane.get`, `lane.write_report`, and
+`unit.transfer`. Positive job-built-and-answer round trips are also a named gap for the remaining
+four existing refusal-only invocations: `session.board`, `session.refload`, `session.units`, and
+`lane.get` (the task-verbs family's `task.add` and `task.get`, the unit-writing family's
+`session.stamp` and `session.refs`, and the entries-and-findings family's `entry.get`,
+`finding.get`, `finding.list`, and `finding.supersede` positive round trips landed in
+`base/crates/record/tests/wire.rs`, and the unit-writing family's `session.create` answer is
+asserted by `session_create_builds_the_create_job_and_puts_its_answer_back`).
 Every retired `data-program` door row whose cited in-process record test only refuses before the
 job is built, or whose planned wiring test is missing at the cut, carries an explicit
 `pending-positive:` entry in its `plants` column naming the verb, the refusing or missing test,
-and the positive round-trip wiring test still needed; 83 retired data-program rows carry the
-marker and 47 cite an existing positive round-trip test, with no unmarked row left and no
-pending-positive entry left in `task-verbs.tsv` or `unit-writing-verbs.tsv`. The existing
-positive round-trip wiring tests per verb are:
+and the positive round-trip wiring test still needed; 69 retired data-program rows carry the
+marker and 58 cite an existing positive round-trip test, with no unmarked row left and no
+pending-positive entry left in `task-verbs.tsv`, `unit-writing-verbs.tsv`, or
+`entries-and-findings.tsv`. The existing positive round-trip wiring tests per verb are:
 
 | verb | positive in-process record-crate test |
 | --- | --- |
@@ -421,6 +421,9 @@ positive round-trip wiring tests per verb are:
 | `session.refs_to` | positive branch of `base/crates/record/tests/wire.rs::the_shells_own_lines_stay_for_the_arguments_around_a_target_a_ref_and_a_refload` |
 | `search.query` | `base/crates/record/tests/wire.rs::search_query_takes_a_number_a_listed_entity_and_a_lowercase_mode` |
 | `entry.list` | `base/crates/record/tests/wire.rs::entry_list_takes_anchor_and_group_alone_and_reads_them` |
+| `entry.get` | `base/crates/record/tests/wire.rs::entry_get_builds_the_get_job_and_puts_its_answer_back` |
+| `entry.closure` | `base/crates/record/tests/wire.rs::entry_closure_builds_the_closure_job_and_puts_its_answer_back` |
+| `lane.record` | `base/crates/record/tests/wire.rs::lane_record_builds_the_record_job_and_puts_its_answer_back` |
 | `task.add` | `base/crates/record/tests/wire.rs::task_add_builds_the_add_job_and_puts_its_answer_back` |
 | `task.get` | `base/crates/record/tests/wire.rs::task_get_builds_the_show_job_and_puts_its_answer_back` |
 | `task.update` | `base/crates/record/tests/wire.rs::task_update_builds_the_update_job_and_puts_its_answer_back` |
@@ -429,27 +432,32 @@ positive round-trip wiring tests per verb are:
 | `task.reopen` | `base/crates/record/tests/wire.rs::task_reopen_builds_the_reopen_job_and_puts_its_answer_back` |
 | `task.drop` | `base/crates/record/tests/wire.rs::task_drop_builds_the_drop_job_and_puts_its_answer_back` |
 | `task.list` | `base/crates/record/tests/wire.rs::task_list_takes_the_four_words_it_took_never_any_other` |
-| `finding.add` | seed-based `base/crates/record/tests/wire.rs::task_list_takes_the_four_words_it_took_never_any_other` invoking `support::ok` `finding.add` |
+| `finding.add` | seed-based `base/crates/record/tests/wire.rs::task_list_takes_the_four_words_it_took_never_any_other` invoking `support::ok` `finding.add`, and `base/crates/record/tests/wire.rs::finding_add_builds_the_add_job_and_puts_its_answer_back` |
+| `finding.get` | `base/crates/record/tests/wire.rs::finding_get_builds_the_get_job_and_puts_its_answer_back` |
+| `finding.list` | `base/crates/record/tests/wire.rs::finding_list_builds_the_list_job_and_puts_its_answer_back` |
+| `finding.update` | `base/crates/record/tests/wire.rs::finding_update_builds_the_update_job_and_puts_its_answer_back` |
+| `finding.supersede` | `base/crates/record/tests/wire.rs::finding_supersede_builds_the_supersede_job_and_puts_its_answer_back` |
+| `finding.drop` | `base/crates/record/tests/wire.rs::finding_drop_builds_the_drop_job_and_puts_its_answer_back` |
 
 The three `finding.add` rows in `entries-and-findings.tsv` (TC13, TC72, TC32) no longer cite
 `the_close_and_reopen_doors_answer_todays_bytes`, which never calls `finding.add`; they cite the
-seed-based test above. The task-verbs family's positive round-trip wiring tests are now complete
-for all eight task door verbs (`task.add`, `task.get`, `task.update`, `task.start`,
-`task.complete`, `task.reopen`, `task.drop`, and `task.list`), and its retired rows cite only
-positive round-trip tests. The verbs that still need a positive round-trip wiring test are the
-ten planned wiring tests above and the eight refusal-only verbs: `entry.get`, `finding.get`,
-`finding.list`, `finding.supersede`, `session.board`, `session.refload`, `session.units`, and
-`lane.get`. The checker over the family-scoped cut reports reads exit 1 only with these expected
-family-stage findings (retired cases still present and absent staying rust wiring tests), every
-kept case present and passed, every existing staying test present or declared, and every scoped
-report case named; the task-verbs and unit-writing-verbs families have retired their cases and
+seed-based test above and the dedicated finding.add round trip. The task-verbs family's,
+unit-writing family's, and entries-and-findings family's positive round-trip wiring tests are now
+complete for all their entry and finding door verbs and their task and session door verbs; their
+retired rows cite only positive round-trip tests. The verbs that still need a positive round-trip
+wiring test are the six planned wiring tests above and the four refusal-only verbs:
+`session.board`, `session.refload`, `session.units`, and `lane.get`. The checker over the
+family-scoped cut reports reads exit 1 only with these expected family-stage findings (retired
+cases still present and absent staying rust wiring tests), every kept case present and passed,
+every existing staying test present or declared, and every scoped report case named; the
+task-verbs, unit-writing-verbs, and entries-and-findings families have retired their cases and
 added their wiring tests, so their fresh family-scoped checks exit 0 with zero findings:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |
 | task-verbs | 0 | 0 (0 planned wiring tests) | 0 |
 | unit-writing-verbs | 0 | 0 (0 planned wiring tests) | 0 |
-| entries-and-findings | 60 | 4 (`entry.closure`, `finding.update`, `finding.drop`) | 64 |
+| entries-and-findings | 0 | 0 (0 planned wiring tests) | 0 |
 | reading-verbs | 123 | 6 (`session.list`, `session.active`) | 129 |
 | transfer-and-sweeps | 47 | 29 (`unit.transfer`) | 76 |
 | lanes-and-rhythms | 53 | 24 (`lane.create`, `lane.get`, `lane.record`, `lane.write_report`) | 77 |

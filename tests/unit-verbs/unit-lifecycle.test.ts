@@ -24,21 +24,6 @@ describe.concurrent('the unit lifecycle verbs: bootstrap, stamp, close, reopen, 
     expect((await unit(sb, 'refs', 'u1', 'nosuch')).code).toBe(1);
   });
 
-  it('S1-a [the-record-r1]: stamp and task start keep a state and a task holding sed metacharacters whole, with no next_action', async () => {
-    const sb = stage('posix', 'life-sed');
-    await seedUnit(sb, 'rw-unit', 'rewrite / & unit');
-    expect((await unit(sb, 'stamp', 'rw-unit')).code).toBe(0);
-    let page = (await unit(sb, 'load', 'rw-unit', '1')).stdout;
-    expect(page).toMatch(/^objective: "rewrite \/ & unit"/m);
-    expect(page).toMatch(/^status: ACTIVE/m);
-    await must(unit(sb, 'task', 'add', 'rw-unit', 'rw-task', '--objective=rewrite / & task'));
-    expect((await unit(sb, 'task', 'start', 'rw-unit', 'rw-task')).code).toBe(0);
-    page = (await unit(sb, 'load', 'rw-unit', '1')).stdout;
-    expect(page).toMatch(/^objective: "rewrite \/ & unit"/m);
-    expect(page).not.toContain('next_action:');
-    expect((await unit(sb, 'task', 'show', 'rw-unit', 'rw-task')).stdout).toContain('OBJECTIVE: "rewrite / & task"');
-  });
-
   it('[the-record-r21] close warns on an open task on stderr and still closes rc 0, printing CLOSED', async () => {
     const sb = stage('posix', 'life-close-warn');
     await seedUnit(sb, 'cw-unit');
