@@ -57,9 +57,20 @@ function buildFixture(): void {
   placeFixture(part, file);
 }
 
+// the graph project's cases run the crate's debug binary; workers read it read-only, so the
+// suite builds it once here before any worker starts
+function buildGraph(): void {
+  const crate = join(ROOT, 'extensions/ast-doc-graph/rust');
+  const manifest = join(crate, 'Cargo.toml');
+  const r = spawnSync('cargo', ['build', '--quiet', '--locked', '--manifest-path', manifest], { cwd: crate, env: process.env, encoding: 'utf8' });
+  if (r.error || r.status !== 0) {
+    throw new Error(`the ast-doc-graph crate is not built: run cargo build --manifest-path ${manifest}\n${r.error ?? r.stderr}`);
+  }
+}
+
 // the docs and toolchain projects' cases run the extensions' built binaries, which their support
 // reads from the crate's release build and from rust/dist; a fresh tree has neither, so the suite
-// builds and places them once here beside base (the graph project builds its own crate on demand)
+// builds and places them once here beside base
 function buildExtension(name: string, bin: string): void {
   const crate = join(ROOT, 'extensions', name, 'rust');
   const manifest = join(crate, 'Cargo.toml');
@@ -80,6 +91,7 @@ export default function setup(project: TestProject): () => void {
     buildNative();
     buildIdeas();
     buildFixture();
+    buildGraph();
     buildExtension('docs-discipline', 'docs');
     buildExtension('toolchain-filters', 'toolchain-filter');
     built = true;
