@@ -2,24 +2,26 @@ import { constants, cpSync, existsSync, mkdirSync, readFileSync, renameSync, wri
 import { basename, join, relative } from 'node:path';
 import { inject } from 'vitest';
 import { cloneFile, defaultPlaceMode, linkedEntries, PLACED_ENTRIES, relinkEntries, type PlaceMode } from './placed';
+import { NATIVE_BINARY } from './native';
 import { sandbox } from './sandbox';
 import { stage, type Driver } from './stage';
 
 const PLACED_SET = new Set(PLACED_ENTRIES.map((rel) => rel.replace(/\\/g, '/')));
 
-export async function seed(build: (sb: string) => Promise<void>, driver: Driver = 'posix', label = 'seed', mode: PlaceMode = defaultPlaceMode()): Promise<string> {
-  const sb = stage(driver, label, mode);
+export async function seed(build: (sb: string) => Promise<void>, driver: Driver = 'posix', label = 'seed', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): Promise<string> {
+  const sb = stage(driver, label, mode, source);
   await build(sb);
   return sb;
 }
 
-function copy(src: string, label: string, mode: PlaceMode = defaultPlaceMode()): string {
+function copy(src: string, label: string, mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): string {
   const sb = sandbox(label);
   // cpSync would copy the seven placed binaries byte for byte; skip them and give each entry its
-  // own treatment: in link mode the entries that are links to the built binary are relinked in
-  // the copy, while a copy-mode source (or a planted regular file at one path) gets a private
-  // clone, sharing disk extents where the host can, never a full copy.
-  const linked = mode === 'link' ? linkedEntries(src) : [];
+  // own treatment: in link mode the entries that are links to the built binary (or to the named
+  // scratch link source) are relinked in the copy, while a copy-mode source (or a planted regular
+  // file at one path) gets a private clone, sharing disk extents where the host can, never a full
+  // copy.
+  const linked = mode === 'link' ? linkedEntries(src, source) : [];
   const linkedSet = new Set(linked);
   cpSync(src, sb, {
     recursive: true,
@@ -36,12 +38,12 @@ function copy(src: string, label: string, mode: PlaceMode = defaultPlaceMode()):
     if (linkedSet.has(rel)) continue;
     cloneFile(source, join(sb, rel));
   }
-  if (linked.length > 0) relinkEntries(sb, linked);
+  if (linked.length > 0) relinkEntries(sb, linked, source);
   return sb;
 }
 
-export function fresh(snapshot: string, mode: PlaceMode = defaultPlaceMode()): string {
-  return copy(snapshot, `${basename(snapshot)}-copy`, mode);
+export function fresh(snapshot: string, mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): string {
+  return copy(snapshot, `${basename(snapshot)}-copy`, mode, source);
 }
 
 export interface Step {
@@ -93,7 +95,7 @@ async function publish(path: string, build: () => Promise<string>): Promise<stri
   }
 }
 
-export function seedSteps(id: string, steps: readonly Step[], driver: Driver = 'posix', mode: PlaceMode = defaultPlaceMode()): (name: string) => Promise<string> {
+export function seedSteps(id: string, steps: readonly Step[], driver: Driver = 'posix', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): (name: string) => Promise<string> {
   const parent = new Map(steps.map((s, i) => [s.name, s.from ?? steps[i - 1]?.name]));
   const build = new Map(steps.map((s) => [s.name, s.build]));
   const memo = new Map<string, Promise<string>>();
@@ -105,7 +107,7 @@ export function seedSteps(id: string, steps: readonly Step[], driver: Driver = '
     const from = parent.get(name);
     const label = `${id}-${name}`;
     const made = publish(join(inject('sandboxRoot'), label), async () => {
-      const sb = from === undefined ? stage(driver, `${label}-build`, mode) : copy(await snap(from), `${label}-build`, mode);
+      const sb = from === undefined ? stage(driver, `${label}-build`, mode, source) : copy(await snap(from), `${label}-build`, mode, source);
       await make(sb);
       return sb;
     });

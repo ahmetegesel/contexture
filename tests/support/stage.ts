@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { CARGO_FILES } from './native';
+import { CARGO_FILES, NATIVE_BINARY } from './native';
 import { copyPlaced, defaultPlaceMode, linkPlaced, PLACED_ENTRIES, type PlaceMode } from './placed';
 import { PRERELEASE } from './probe';
 import { ROOT } from './root';
@@ -52,15 +52,17 @@ function shipped(src: string): boolean {
   return !UNSHIPPED.some((u) => rel === u || rel.startsWith(u + sep));
 }
 
-export function stage(driver: Driver = 'posix', label = 'stage', mode: PlaceMode = defaultPlaceMode()): string {
+export function stage(driver: Driver = 'posix', label = 'stage', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): string {
   const sb = sandbox(`${label}-${driver}`);
   cpSync(BASE, sb, { recursive: true, filter: shipped });
   // the seven placed tools are hard links to the one built binary (copies where the host refuses
   // a link), so a sandbox runs the binary the system has already assessed; a test that removes,
   // renames, replaces, or retimes one of the seven must stage in copy mode instead, where the
-  // seven are plain private copies and no mutation touches a link to the shared binary
-  if (mode === 'copy') copyPlaced(sb);
-  else linkPlaced(sb);
+  // seven are plain private copies and no mutation touches a link to the shared binary; source
+  // names the link source explicitly so a test can prove link shape against a scratch copy
+  // without changing the built binary's inode while other workers execute it
+  if (mode === 'copy') copyPlaced(sb, source);
+  else linkPlaced(sb, source);
   mkdirSync(join(sb, '.contexture', 'tmp'), { recursive: true });
   // the machine-shaped fixture: a current record format, no engine entry, and the seven placed
   // paths as links to this build (or copy-mode copies). A product drawer written by ctx init or
@@ -78,7 +80,7 @@ export function stage(driver: Driver = 'posix', label = 'stage', mode: PlaceMode
 // stageCopy: a copy-mode stage for a test that removes, renames, replaces, or retimes a placed
 // tool path, so its mutation touches only the sandbox's private copies and never a link to the
 // one built binary; the default stage stays linked
-export const stageCopy = (driver: Driver = 'posix', label = 'stage'): string => stage(driver, label, 'copy');
+export const stageCopy = (driver: Driver = 'posix', label = 'stage', source: string = NATIVE_BINARY): string => stage(driver, label, 'copy', source);
 
 // stageFixture: the fixture driver's stage under a named helper, so the unmarked hosted-row
 // case does not read as the fixture matrix's modes and signals marker (the census maps a direct
