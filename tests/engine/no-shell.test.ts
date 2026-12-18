@@ -6,7 +6,7 @@ import { hookFile, scriptText, verb, writeModule } from '../support/modules';
 import { failingShells } from '../support/no-shell';
 import { addFile, addModule, declareHook, newPkg, writeManifest } from '../support/packages';
 import { ROOT } from '../support/root';
-import { stage } from '../support/stage';
+import { stage, stageCopy } from '../support/stage';
 import { put } from '../support/tree';
 import { CTX } from '../support/ctx';
 import { posixOnly } from '../support/posix';
@@ -57,7 +57,7 @@ function driverPackage(sb: string): string {
 describe('the engine starts no sh or awk for its own work', { concurrent: true }, () => {
   it('every engine path answers under a PATH whose sh, bash, and awk fail, and none of the three runs', { timeout: RUN_MS }, async () => {
     const { env, ran } = failingShells();
-    const sb = stage('posix', 'engine-no-shell');
+    const sb = stageCopy('posix', 'engine-no-shell');
     writeModule(sb, 'modules', 'probe', {
       manifest: '# summary: the no shell probe\n# version: 1.0.0\n',
       verbs: [

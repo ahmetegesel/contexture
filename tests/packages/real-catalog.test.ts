@@ -7,7 +7,7 @@ import { compose, count, layer, layerBytes, lineOf } from '../support/laws';
 import { catalogCopy, extPath, install, out, uninstall } from '../support/packages';
 import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 import { ROOT } from '../support/root';
-import { stage } from '../support/stage';
+import { stage, stageCopy } from '../support/stage';
 import { firstByteDifference } from '../support/tree';
 
 const sandbox = () => stage('posix', 'pkg-catalog');
@@ -104,7 +104,7 @@ describe.concurrent('the real catalog installs by catalog name through ctx exten
   });
 
   it('[plugins-r6, modules-r19] git lands its module and laws, creates the @git section after @update with both clauses, appends the boot ground clause, and uninstalls to the pre-install layer bytes', async () => {
-    const sb = sandbox();
+    const sb = stageCopy('posix', 'pkg-catalog');
     expect((await compose(sb)).code).toBe(0);
     const before = layerBytes(sb);
     expect(before).toBeDefined();

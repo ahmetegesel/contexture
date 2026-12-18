@@ -56,6 +56,11 @@ const rules = {
 
 export default defineConfig({
   test: {
+    // macOS AppleSystemPolicy intermittently denies an exec when the shared binary's inode has
+    // its link count or timestamps changed by a concurrent hard-link operation, so on macOS the
+    // suite's default sandboxes use copy mode; explicit link-mode stage/fresh calls still prove
+    // the hard-link shape without unlinking target links, and other hosts keep the linked default.
+    env: process.platform === 'darwin' ? { CTX_TEST_PLACE_MODE: 'copy' } : {},
     pool: 'forks',
     maxWorkers: '50%',
     globalSetup: [here('./support/global-setup.ts')],

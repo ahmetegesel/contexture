@@ -50,15 +50,18 @@ export function docsStore(driver: Driver, withKeys: boolean): Promise<string> {
 }
 
 // plantScript: one storage core helper replaced in the sandbox, the fixture driver's own copy
-// when the fixture is the driver whose call meets it; the plant unlinks the entry before writing
-// so a placed link never carries the write into the shared binary, and its restore unlinks first
-// too, relinking the built binary when the entry was a tool link and copying the saved file back
-// otherwise
+// when the fixture is the driver whose call meets it; the plant must run on a copy-mode sandbox
+// (stageCopy, seed with mode copy, or fresh(snapshot, 'copy')) so the placed entry is a private
+// copy, never a hard link to the shared binary; replacePlaced and restorePlaced refuse a target
+// link loudly, and the restore copies the saved file back
 export function plantScript(sb: string, script: string, body: string, driver: Driver = 'posix'): () => void {
   const path = join(sb, driver === 'fixture' ? '.contexture/extensions/storage/drivers/fixture/scripts' : '.contexture/storage/scripts', script);
+  if (isLinkedToBinary(path)) {
+    throw new Error(`plantScript: ${path} is a hard link to the shared binary; the sandbox must be staged in copy mode before planting`);
+  }
   const saved = `${path}.real`;
   copyFileSync(path, saved);
-  const linked = isLinkedToBinary(path);
+  const linked = false;
   replacePlaced(path, `#!/bin/sh\n${body}\n`);
   return () => restorePlaced(path, saved, linked);
 }

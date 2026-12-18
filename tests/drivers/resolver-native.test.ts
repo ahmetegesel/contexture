@@ -60,7 +60,7 @@ describe('the resolver', { concurrent: true }, () => {
   });
 
   it('[the-engine-r15, the-engine-r21] refuses require and has rc 2 ERR_DRIVER_NOT_FOUND for a removed bundled driver, whatever fresh verdict it cached', async () => {
-    const sb = fresh(posix);
+    const sb = fresh(posix, 'copy');
     expect((await rsv(sb, ['require', 'store'])).code).toBe(0);
     const cached = verdicts(sb).filter((v) => v.endsWith('.require.store'));
     expect(cached).toHaveLength(1);
@@ -137,7 +137,7 @@ describe('the resolver', { concurrent: true }, () => {
 
 
     it('[the-engine-r19] the base mirror\'s posix driver serves a drawer without its storage core beside a base folder, and refuses once that posix is gone', async () => {
-      const sb = fresh(posix);
+      const sb = fresh(posix, 'copy');
       mkdirSync(join(sb, 'base/.contexture'), { recursive: true });
       renameSync(join(sb, '.contexture/storage'), join(sb, 'base/.contexture/storage'));
       const mirror = join(sb, 'base/.contexture/storage/scripts/driver-resolver');

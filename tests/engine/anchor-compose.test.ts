@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { ctx } from '../support/ctx';
 import { layerBytes, synth } from '../support/laws';
 import { sandbox } from '../support/sandbox';
-import { stage } from '../support/stage';
+import { stageCopy } from '../support/stage';
 import { treeState } from '../support/tree';
 import { run } from '../support/unit';
 
@@ -130,7 +130,7 @@ function clearAll(sb: string): void {
 
 describe.concurrent('ctx compose runtime anchor repair', () => {
   it('repairs all eight missing with their parent folders and then the record reads', async () => {
-    const sb = stage('posix', 'anchor-fresh');
+    const sb = stageCopy('posix', 'anchor-fresh');
     clearAll(sb);
     rmSync(join(sb, '.contexture/storage/scripts'), { recursive: true, force: true });
     rmSync(join(sb, '.contexture/storage/drivers/posix'), { recursive: true, force: true });
@@ -153,7 +153,7 @@ describe.concurrent('ctx compose runtime anchor repair', () => {
   });
 
   it('repairs a missing anchor only', async () => {
-    const sb = stage('posix', 'anchor-missing-anchor');
+    const sb = stageCopy('posix', 'anchor-missing-anchor');
     expect((await run(sb, ['compose'])).code).toBe(0);
     expect(anchorReady(sb)).toBe(true);
     clearAnchor(sb);
@@ -164,7 +164,7 @@ describe.concurrent('ctx compose runtime anchor repair', () => {
   });
 
   it('repairs a dangling anchor: a missing link target on unix, a zero-byte file on Windows', async () => {
-    const sb = stage('posix', 'anchor-dangling');
+    const sb = stageCopy('posix', 'anchor-dangling');
     expect((await run(sb, ['compose'])).code).toBe(0);
     clearAnchor(sb);
     if (WINDOWS) writeFileSync(join(sb, ANCHOR), '');
@@ -176,7 +176,7 @@ describe.concurrent('ctx compose runtime anchor repair', () => {
   });
 
   it('repairs one missing entry to all seven plus the anchor', async () => {
-    const sb = stage('posix', 'anchor-missing-entry');
+    const sb = stageCopy('posix', 'anchor-missing-entry');
     expect((await run(sb, ['compose'])).code).toBe(0);
     rmSync(join(sb, ENTRIES[2]!), { force: true });
     expect(anchorReady(sb)).toBe(false);
@@ -218,7 +218,7 @@ describe.concurrent('ctx compose runtime anchor repair', () => {
   });
 
   it('leaves a ready drawer unchanged on a second compose, silent and rc 0', async () => {
-    const sb = stage('posix', 'anchor-ready-again');
+    const sb = stageCopy('posix', 'anchor-ready-again');
     expect((await run(sb, ['compose'])).code).toBe(0);
     expect(anchorReady(sb)).toBe(true);
     const runtime = runtimeState(sb);
@@ -230,7 +230,7 @@ describe.concurrent('ctx compose runtime anchor repair', () => {
   });
 
   it('leaves a format 0 drawer refused and its tree unchanged', async () => {
-    const sb = stage('posix', 'anchor-format0');
+    const sb = stageCopy('posix', 'anchor-format0');
     writeFileSync(join(sb, '.contexture/config'), 'record.format: 0\n');
     const before = treeState(join(sb, '.contexture'));
     const r = await run(sb, ['compose']);
@@ -256,7 +256,7 @@ describe.concurrent('ctx compose runtime anchor repair', () => {
   });
 
   it('normalizes seven plain copies with no anchor, and leaves a complete plain runtime with an anchor alone', async () => {
-    const sb = stage('posix', 'anchor-plain-copies');
+    const sb = stageCopy('posix', 'anchor-plain-copies');
     expect(existsSync(join(sb, ANCHOR))).toBe(false);
     for (const entry of ENTRIES) {
       expect(probe(join(sb, entry)).lstat?.isFile()).toBe(true);
@@ -265,7 +265,7 @@ describe.concurrent('ctx compose runtime anchor repair', () => {
     expect(anchorReady(sb)).toBe(true);
     if (!WINDOWS) expect(lstatSync(join(sb, ANCHOR)).isSymbolicLink()).toBe(true);
 
-    const plain = stage('posix', 'anchor-plain-runtime');
+    const plain = stageCopy('posix', 'anchor-plain-runtime');
     cpSync(join(plain, ENTRIES[0]!), join(plain, ANCHOR));
     expect(anchorReady(plain)).toBe(true);
     const runtime = runtimeState(plain);

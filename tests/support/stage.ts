@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { CARGO_FILES } from './native';
-import { linkPlaced, PLACED_ENTRIES } from './placed';
+import { copyPlaced, defaultPlaceMode, linkPlaced, PLACED_ENTRIES, type PlaceMode } from './placed';
 import { PRERELEASE } from './probe';
 import { ROOT } from './root';
 import { sandbox } from './sandbox';
@@ -52,19 +52,21 @@ function shipped(src: string): boolean {
   return !UNSHIPPED.some((u) => rel === u || rel.startsWith(u + sep));
 }
 
-export function stage(driver: Driver = 'posix', label = 'stage'): string {
+export function stage(driver: Driver = 'posix', label = 'stage', mode: PlaceMode = defaultPlaceMode()): string {
   const sb = sandbox(`${label}-${driver}`);
   cpSync(BASE, sb, { recursive: true, filter: shipped });
   // the seven placed tools are hard links to the one built binary (copies where the host refuses
-  // a link), so a sandbox runs the binary the system has already assessed; a test may still plant
-  // one entry (a refusing driver) through replacePlaced, which unlinks the link first and never
-  // touches another entry or the shared binary
-  linkPlaced(sb);
+  // a link), so a sandbox runs the binary the system has already assessed; a test that removes,
+  // renames, replaces, or retimes one of the seven must stage in copy mode instead, where the
+  // seven are plain private copies and no mutation touches a link to the shared binary
+  if (mode === 'copy') copyPlaced(sb);
+  else linkPlaced(sb);
   mkdirSync(join(sb, '.contexture', 'tmp'), { recursive: true });
   // the machine-shaped fixture: a current record format, no engine entry, and the seven placed
-  // paths as links to this build. A product drawer written by ctx init or ctx migrate instead
-  // holds one absolute anchor and the seven as links relative to it; the migrate cases that read
-  // that shape build it through ctx init, and a copy runtime is left alone by migrate.
+  // paths as links to this build (or copy-mode copies). A product drawer written by ctx init or
+  // ctx migrate instead holds one absolute anchor and the seven as links relative to it; the
+  // migrate cases that read that shape build it through ctx init, and a copy runtime is left
+  // alone by migrate.
   const config = driver === 'fixture' ? 'record.format: 1\nstorage.driver: fixture\n' : 'record.format: 1\n';
   writeFileSync(join(sb, '.contexture', 'config'), config);
   if (driver === 'fixture') {
@@ -72,6 +74,11 @@ export function stage(driver: Driver = 'posix', label = 'stage'): string {
   }
   return sb;
 }
+
+// stageCopy: a copy-mode stage for a test that removes, renames, replaces, or retimes a placed
+// tool path, so its mutation touches only the sandbox's private copies and never a link to the
+// one built binary; the default stage stays linked
+export const stageCopy = (driver: Driver = 'posix', label = 'stage'): string => stage(driver, label, 'copy');
 
 // stageFixture: the fixture driver's stage under a named helper, so the unmarked hosted-row
 // case does not read as the fixture matrix's modes and signals marker (the census maps a direct

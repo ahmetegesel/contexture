@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { compose, count, layer } from '../support/laws';
 import { chmodPlant, ROOT_USER } from '../support/plants';
-import { stage } from '../support/stage';
+import { stageCopy } from '../support/stage';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 
@@ -114,7 +114,7 @@ describe.concurrent('the legacy layer cleanup (the composer default mode, until 
 
 
   it.skipIf(ROOT_USER)('[modules-r19] fails rc 2 when the legacy layer cannot be removed, the root layer already written', async ({ onTestFinished, skip }) => {
-    const sb = stage('posix', 'laws-legacy-readonly');
+    const sb = stageCopy('posix', 'laws-legacy-readonly');
     const legacy = plantLegacy(sb);
     const laws = join(sb, '.contexture/laws');
     chmodPlant(laws, 0o555, 0o755, onTestFinished);

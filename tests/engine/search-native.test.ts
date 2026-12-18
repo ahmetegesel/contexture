@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
 import { scriptText, verb, writeModule } from '../support/modules';
 import { fresh, seed } from '../support/snapshot';
-import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stage } from '../support/stage';
+import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stage, stageCopy } from '../support/stage';
 import { run } from '../support/unit';
 import { CTX } from '../support/ctx';
 import { fixtureOnly } from '../support/posix';
@@ -224,7 +224,7 @@ describe.concurrent('the ctx search builtin', () => {
   });
 
   it('[the-engine-r-ha7uc] with no module in the drawer the run exits 0 and its closing line says so', async () => {
-    const sb = stage('posix', 'search-none');
+    const sb = stageCopy('posix', 'search-none');
     for (const m of ['unit', 'lane', 'rhythm', 'store']) rmSync(join(sb, '.contexture/modules', m), { recursive: true, force: true });
     const r = await run(sb, ['search', 'needle']);
     expect(r.code).toBe(0);

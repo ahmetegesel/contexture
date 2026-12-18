@@ -6,7 +6,7 @@ import { NATIVE_BINARY } from '../support/native';
 import { detachPlaced, linkWorks, PLACED_ENTRIES, replacePlaced, restorePlaced, sameFile } from '../support/placed';
 import { sandbox } from '../support/sandbox';
 import { fresh, seed, seedSteps } from '../support/snapshot';
-import { stage } from '../support/stage';
+import { stage, stageCopy } from '../support/stage';
 
 const sha256 = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
 
@@ -23,23 +23,36 @@ function expectLinkedOrFallback(sb: string, rel: string, canLink: boolean): void
   }
 }
 
+function expectCopy(sb: string, rel: string): void {
+  const path = join(sb, rel);
+  const st = lstatSync(path);
+  expect(st.isFile(), `${rel} is a regular file`).toBe(true);
+  expect(st.isSymbolicLink(), `${rel} is not a symlink`).toBe(false);
+  expect(sameFile(path, NATIVE_BINARY), `${rel} is a private copy, not a link to the shared binary`).toBe(false);
+  expect(readFileSync(path).equals(readFileSync(NATIVE_BINARY)), `${rel} has the binary's bytes`).toBe(true);
+}
+
 describe('placed tools: hard links to the one built binary, planting unlinked first, snapshot links kept', () => {
   it('[testing-r13] a staged sandbox holds the seven placed entries as regular files linked to the built binary, or named fallback copies', () => {
-    const sb = stage('posix', 'placed-links-stage');
+    const sb = stage('posix', 'placed-links-stage', 'link');
     const canLink = linkWorks(join(sb, '.contexture', 'tmp'));
     expect(PLACED_ENTRIES).toHaveLength(7);
     for (const rel of PLACED_ENTRIES) expectLinkedOrFallback(sb, rel, canLink);
   });
 
-  it('[testing-r2] replacePlaced unlinks a placed entry first: the shared binary is unchanged while the entry gets a new inode and its planted content', () => {
-    const sb = stage('posix', 'placed-links-replace');
+  it('[testing-r13] a copy-mode staged sandbox holds the seven placed entries as plain private copies', () => {
+    const sb = stageCopy('posix', 'placed-links-copy');
+    expect(PLACED_ENTRIES).toHaveLength(7);
+    for (const rel of PLACED_ENTRIES) expectCopy(sb, rel);
+  });
+
+  it('[testing-r2] replacePlaced unlinks a copy-mode placed entry first: the shared binary is unchanged while the entry gets a new inode and its planted content', () => {
+    const sb = stageCopy('posix', 'placed-links-replace');
     const rel = PLACED_ENTRIES[0]!;
     const path = join(sb, rel);
-    const canLink = linkWorks(join(sb, '.contexture', 'tmp'));
     const beforeSha = sha256(NATIVE_BINARY);
     const beforeBytes = readFileSync(NATIVE_BINARY);
     const beforeIno = statSync(path).ino;
-    const originalLinked = sameFile(path, NATIVE_BINARY);
     const saved = readFileSync(path);
     replacePlaced(path, '#!/bin/sh\nexit 0\n');
     expect(sha256(NATIVE_BINARY)).toBe(beforeSha);
@@ -47,24 +60,52 @@ describe('placed tools: hard links to the one built binary, planting unlinked fi
     expect(readFileSync(path, 'utf8')).toBe('#!/bin/sh\nexit 0\n');
     expect(statSync(path).ino).not.toBe(beforeIno);
     expect(sameFile(path, NATIVE_BINARY)).toBe(false);
-    restorePlaced(path, saved, originalLinked);
+    expect(restorePlaced(path, saved, false)).toBe('copy');
     expect(readFileSync(path).equals(beforeBytes)).toBe(true);
-    if (canLink) expect(sameFile(path, NATIVE_BINARY)).toBe(true);
+    expect(sameFile(path, NATIVE_BINARY)).toBe(false);
     expect(sha256(NATIVE_BINARY)).toBe(beforeSha);
   });
 
-  it('[testing-r13] a fresh snapshot clone keeps the seven placed links to the binary while a planted regular file stays independent', async () => {
+  it('[testing-r2] replacePlaced, restorePlaced, and detachPlaced refuse a hard link to the shared binary and leave the link and the binary untouched', () => {
+    const sb = stage('posix', 'placed-links-guard', 'link');
+    const canLink = linkWorks(join(sb, '.contexture', 'tmp'));
+    if (!canLink) {
+      for (const rel of PLACED_ENTRIES) expectCopy(sb, rel);
+      return;
+    }
+    const path = join(sb, PLACED_ENTRIES[0]!);
+    expect(sameFile(path, NATIVE_BINARY)).toBe(true);
+    const beforeSha = sha256(NATIVE_BINARY);
+    const beforeIno = statSync(path).ino;
+    expect(() => replacePlaced(path, '#!/bin/sh\nexit 0\n')).toThrow(/hard link to the shared binary/);
+    expect(() => restorePlaced(path, null, true)).toThrow(/hard link to the shared binary/);
+    expect(() => detachPlaced(path)).toThrow(/linked to the shared binary/);
+    expect(sameFile(path, NATIVE_BINARY)).toBe(true);
+    expect(statSync(path).ino).toBe(beforeIno);
+    expect(readFileSync(path).equals(readFileSync(NATIVE_BINARY))).toBe(true);
+    expect(sha256(NATIVE_BINARY)).toBe(beforeSha);
+  });
+
+  it('[testing-r13] a fresh clone of a link-mode snapshot keeps the seven placed links to the binary, and fresh(snapshot, copy) gives private copies', () => {
+    const snap = stage('posix', 'placed-links-snap', 'link');
+    const copy = fresh(snap, 'link');
+    const canLink = linkWorks(join(copy, '.contexture', 'tmp'));
+    for (const rel of PLACED_ENTRIES) expectLinkedOrFallback(copy, rel, canLink);
+    const privateCopy = fresh(snap, 'copy');
+    for (const rel of PLACED_ENTRIES) expectCopy(privateCopy, rel);
+  });
+
+  it('[testing-r13] a fresh snapshot clone of a copy-mode seed keeps copies and a planted regular file independent', async () => {
     const plantedRel = PLACED_ENTRIES[0]!;
     const plantedText = '#!/bin/sh\necho planted\n';
     const snap = await seed(async (sb) => {
       replacePlaced(join(sb, plantedRel), plantedText);
-    }, 'posix', 'placed-links-seed');
+    }, 'posix', 'placed-links-seed', 'copy');
     expect(readFileSync(join(snap, plantedRel), 'utf8')).toBe(plantedText);
     const copy = fresh(snap);
-    const canLink = linkWorks(join(copy, '.contexture', 'tmp'));
     for (const rel of PLACED_ENTRIES) {
       if (rel === plantedRel) continue;
-      expectLinkedOrFallback(copy, rel, canLink);
+      expectCopy(copy, rel);
     }
     const plantedCopy = join(copy, plantedRel);
     expect(readFileSync(plantedCopy, 'utf8')).toBe(plantedText);
@@ -80,17 +121,16 @@ describe('placed tools: hard links to the one built binary, planting unlinked fi
     const step = seedSteps('placed-links-steps', [
       { name: 'one', build: async () => undefined },
       { name: 'two', build: async () => undefined },
-    ], 'posix');
+    ], 'posix', 'link');
     const sb = await step('two');
     const canLink = linkWorks(join(sb, '.contexture', 'tmp'));
     for (const rel of PLACED_ENTRIES) expectLinkedOrFallback(sb, rel, canLink);
   });
 
-  it('[testing-r2] detachPlaced gives a sandbox timestamp change its own file: utimes on a detached entry leaves the shared binary mtime unchanged', () => {
-    const sb = stage('posix', 'placed-links-detach');
+  it('[testing-r2] detachPlaced on a copy-mode entry changes nothing: utimes on that entry leaves the shared binary mtime unchanged', () => {
+    const sb = stageCopy('posix', 'placed-links-detach');
     const path = join(sb, PLACED_ENTRIES[2]!);
-    const wasLinked = sameFile(path, NATIVE_BINARY);
-    expect(detachPlaced(path)).toBe(wasLinked);
+    expect(detachPlaced(path)).toBe(false);
     expect(sameFile(path, NATIVE_BINARY)).toBe(false);
     const beforeMtime = statSync(NATIVE_BINARY).mtimeMs;
     const future = new Date('2030-01-01T00:00:00Z');
@@ -101,6 +141,7 @@ describe('placed tools: hard links to the one built binary, planting unlinked fi
   });
 
   it('[testing-r2] the scratch-copy null check: a raw write through a scratch hard link changes the scratch copy, while replacePlaced on a scratch link leaves it unchanged', () => {
+    const binarySha = sha256(NATIVE_BINARY);
     const sb = sandbox('placed-links-scratch');
     const shared = join(sb, 'shared-ctx');
     copyFileSync(NATIVE_BINARY, shared);
@@ -119,5 +160,6 @@ describe('placed tools: hard links to the one built binary, planting unlinked fi
     expect(sha256(sharedTwo)).toBe(keptSha);
     expect(readFileSync(replacedLink, 'utf8')).toBe('planted\n');
     expect(sameFile(replacedLink, sharedTwo)).toBe(false);
+    expect(sha256(NATIVE_BINARY)).toBe(binarySha);
   });
 });

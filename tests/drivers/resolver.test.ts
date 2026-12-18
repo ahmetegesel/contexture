@@ -82,7 +82,7 @@ describe('the resolver', { concurrent: true }, () => {
   });
 
   it('[the-engine-r8, the-engine-r15] caches a require verdict per driver path and capability set, apart from the dispatch verdict, and re-takes it for a touched driver', async () => {
-    const sb = fresh(posix);
+    const sb = fresh(posix, 'copy');
     // the verdict is fresh only while strictly newer than the driver, the resolver, and the
     // configuration, in whole seconds (card.rs's newer); a fresh copy writes all three now, so
     // pin them into the past or a same-second verdict never reads fresh
@@ -104,7 +104,7 @@ describe('the resolver', { concurrent: true }, () => {
   });
 
   it('[the-engine-r8] takes the dispatch verdict again when the workspace configuration changes', async () => {
-    const sb = fresh(posix);
+    const sb = fresh(posix, 'copy');
     detachPlaced(resolver(sb));
     utimesSync(resolver(sb), PAST, PAST);
     utimesSync(join(sb, '.contexture/config'), PAST, PAST);
@@ -120,7 +120,7 @@ describe('the resolver', { concurrent: true }, () => {
   });
 
   it('[the-engine-r8] a core update expires the dispatch verdict: a fresh verdict of a contract 3 driver serves until the resolver is newer, then the handshake refuses it', async () => {
-    const sb = fresh(posix);
+    const sb = fresh(posix, 'copy');
     detachPlaced(resolver(sb));
     utimesSync(resolver(sb), PAST, PAST);
     if (existsSync(join(sb, '.contexture/config'))) utimesSync(join(sb, '.contexture/config'), PAST, PAST);

@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { exec } from '../support/exec';
 import { detachPlaced } from '../support/placed';
 import { holdMove } from '../support/locks';
-import { stage } from '../support/stage';
+import { stage, stageCopy } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { run } from '../support/unit';
 import { posixOnly } from '../support/posix';
@@ -92,7 +92,7 @@ describe.concurrent('ctx store config', () => {
   });
 
   it('[store-r-0s40c] refuses unsetting a required driver key and, for a driver holding nothing, a setting change updates config mtime so resolver verdict cache invalidates', async () => {
-    const sb = stage('posix', 'store-config-verdict');
+    const sb = stageCopy('posix', 'store-config-verdict');
     writeFakeDriver(sb, 'alt', true);
     writeFakeDriver(sb, 'reqdrv', true, 'endpoint: required string\n  Required endpoint.\n');
 

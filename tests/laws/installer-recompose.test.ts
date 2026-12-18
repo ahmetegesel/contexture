@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { compose, count, layer, layerBytes, layerPath } from '../support/laws';
 import { install, uninstall } from '../support/packages';
 import { sandbox } from '../support/sandbox';
-import { stage } from '../support/stage';
+import { stageCopy } from '../support/stage';
 import { firstByteDifference, put } from '../support/tree';
 
 function lawPackage(): string {
@@ -19,7 +19,7 @@ function lawPackage(): string {
 
 describe.concurrent('the installer recompose', () => {
   it('[modules-r19] recomposes the layer when a law-bearing package installs, and restores it byte for byte when it uninstalls', async () => {
-    const sb = stage('posix', 'laws-install');
+    const sb = stageCopy('posix', 'laws-install');
     expect((await compose(sb)).code).toBe(0);
     const before = layerBytes(sb)!;
     const installed = await install(sb, lawPackage());
@@ -39,7 +39,7 @@ describe.concurrent('the installer recompose', () => {
   });
 
   it('[modules-r19] fails the install rc2 when the recompose refuses a duplicate law slug, leaving the layer untouched', async () => {
-    const sb = stage('posix', 'laws-install-dup');
+    const sb = stageCopy('posix', 'laws-install-dup');
     expect((await compose(sb)).code).toBe(0);
     const before = layerBytes(sb)!;
     writeFileSync(join(sb, 'AGENTS.workspace.md'), '@append @laws\n  pkgfix-law: the overlay twin\n');
@@ -51,7 +51,7 @@ describe.concurrent('the installer recompose', () => {
   });
 
   it('[modules-r19] fails the install rc2 in a payload without the core law source, naming it, the overlay and its record in place and no layer', async () => {
-    const sb = stage('posix', 'laws-install-nocore');
+    const sb = stageCopy('posix', 'laws-install-nocore');
     rmSync(join(sb, '.contexture/laws/core.md'));
     const r = await install(sb, lawPackage());
     expect(r.code).toBe(2);

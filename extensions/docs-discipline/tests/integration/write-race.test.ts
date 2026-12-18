@@ -53,7 +53,7 @@ const DRIVERS: Driver[] = ['posix'];
 describe('the docs write pipeline commits one conditioned batch and retries it', { concurrent: true }, () => {
   it.for(DRIVERS)('[modules-r9, docs-module-r18] two concurrent writers of one doc both land through the retry: neither edit is lost (%s)', async (driver) => {
     const seed = await stageSeed(driver, `wrace-${driver}`, (sb) => putDocs(sb, driver, { 'wtest/unit': readFileSync(fixture('unit.md'), 'utf8') }));
-    const sb = fresh(seed);
+    const sb = fresh(seed, 'copy');
     const gate = barrier(sb);
     const env = { GIT_CEILING_DIRECTORIES: dirname(sb) };
     const one = launch(CTX, ['docs', 'header', 'wtest', 'unit', '--add-keyword=race-alpha'], { cwd: sb, env }).result;
@@ -70,7 +70,7 @@ describe('the docs write pipeline commits one conditioned batch and retries it',
 
   it.for(DRIVERS)('[docs-module-r18, docs-module-r23] two concurrent creators of one slug: exactly one lands, the other refuses ERR_ENTITY_EXISTS (%s)', async (driver) => {
     const seed = await stageSeed(driver, `wrace-create-${driver}`, (sb) => putDocs(sb, driver, { 'wtest/unit': readFileSync(fixture('unit.md'), 'utf8') }));
-    const sb = fresh(seed);
+    const sb = fresh(seed, 'copy');
     const gate = barrier(sb);
     const env = { GIT_CEILING_DIRECTORIES: dirname(sb) };
     const create = (who: string) =>
@@ -93,7 +93,7 @@ describe('the docs write pipeline commits one conditioned batch and retries it',
 
   it.for(DRIVERS)('[docs-module-r18, docs-module-r23] two concurrent write creators of one slug: the loser words the conflict with --replace (%s)', async (driver) => {
     const seed = await stageSeed(driver, `wrace-write-${driver}`, (sb) => putDocs(sb, driver, { 'wtest/unit': readFileSync(fixture('unit.md'), 'utf8') }));
-    const sb = fresh(seed);
+    const sb = fresh(seed, 'copy');
     const gate = barrier(sb);
     const env = { GIT_CEILING_DIRECTORIES: dirname(sb) };
     const body = (who: string) =>

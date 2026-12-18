@@ -1,4 +1,5 @@
-import { chmodSync, copyFileSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, linkSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { NATIVE_BINARY, PLACED, placedName } from './native';
 
@@ -8,16 +9,46 @@ export const PLACED_ENTRIES: readonly string[] = PLACED.map((rel) => relative('b
 
 export type PlaceStatus = 'link' | 'copy';
 
+// link: the default stage and snapshot shape, the seven entries are hard links to the one built
+// binary; copy: a copy-mode sandbox, the seven entries are plain private files a test may remove,
+// rename, replace, or retime without touching the shared binary's own links. The Vitest suite
+// sets CTX_TEST_PLACE_MODE=copy because macOS AppleSystemPolicy intermittently denies an exec
+// whose shared binary inode has its link count or timestamps changed by a concurrent link or
+// directory move; an explicit mode still selects either shape, and the default outside that
+// configuration stays link.
+export type PlaceMode = 'link' | 'copy';
+
+export const defaultPlaceMode = (): PlaceMode => (process.env.CTX_TEST_PLACE_MODE === 'copy' ? 'copy' : 'link');
+
 export interface PlacedEntry {
   rel: string;
   path: string;
   status: PlaceStatus;
 }
 
+function hardLinkedTo(path: string, source: string = NATIVE_BINARY): boolean {
+  try {
+    const entry = lstatSync(path);
+    if (entry.isSymbolicLink()) return false;
+    const target = lstatSync(source);
+    return entry.dev === target.dev && entry.ino === target.ino && entry.ino !== 0;
+  } catch {
+    return false;
+  }
+}
+
+function refuseSharedLink(path: string, action: string, source: string = NATIVE_BINARY): void {
+  if (!hardLinkedTo(path, source)) return;
+  throw new Error(
+    `${action}: refusing to unlink ${path}: it is a hard link to the shared binary ${source}; stage this sandbox in copy mode (stageCopy, seed with mode copy, or fresh(snapshot, 'copy')) so the mutation touches a private copy`,
+  );
+}
+
 // a hard link to the one built binary, or a copy where the host refuses a link (another volume
 // under CTX_TEST_BINARY, a filesystem without hard links, or a privilege the host lacks): either
 // way the entry is a plain regular file to lstat and to the product's anchor check, never a symlink
 export function linkPlacedFile(path: string, source: string = NATIVE_BINARY): PlaceStatus {
+  refuseSharedLink(path, 'linkPlacedFile', source);
   mkdirSync(dirname(path), { recursive: true });
   rmSync(path, { force: true });
   try {
@@ -30,10 +61,42 @@ export function linkPlacedFile(path: string, source: string = NATIVE_BINARY): Pl
   }
 }
 
+// cloneFile: a private file with a new inode, sharing extents where the filesystem can (macOS
+// cp -c on APFS; Node's COPYFILE_FICLONE falls back to a full copy here), else a plain copy. Used
+// by copy-mode sandboxes so the suite's many copies do not write a fresh multi-megabyte binary
+// each time and exhaust the disk; the source's mode and times are preserved, and a target hard
+// link is never modified.
+export function cloneFile(source: string, dest: string): void {
+  mkdirSync(dirname(dest), { recursive: true });
+  rmSync(dest, { force: true });
+  if (process.platform === 'darwin') {
+    const r = spawnSync('/bin/cp', ['-c', '-p', source, dest], { encoding: 'utf8' });
+    if (!r.error && r.status === 0) return;
+  }
+  copyFileSync(source, dest);
+  const st = statSync(source);
+  chmodSync(dest, st.mode & 0o777);
+  utimesSync(dest, st.atime, st.mtime);
+}
+
+export function copyPlacedFile(path: string, source: string = NATIVE_BINARY): PlaceStatus {
+  refuseSharedLink(path, 'copyPlacedFile', source);
+  cloneFile(source, path);
+  chmodSync(path, 0o755);
+  return 'copy';
+}
+
 export function linkPlaced(root: string, source: string = NATIVE_BINARY): PlacedEntry[] {
   return PLACED_ENTRIES.map((rel) => {
     const path = join(root, rel);
     return { rel, path, status: linkPlacedFile(path, source) };
+  });
+}
+
+export function copyPlaced(root: string, source: string = NATIVE_BINARY): PlacedEntry[] {
+  return PLACED_ENTRIES.map((rel) => {
+    const path = join(root, rel);
+    return { rel, path, status: copyPlacedFile(path, source) };
   });
 }
 
@@ -77,22 +140,26 @@ export function linkWorks(dir: string, source: string = NATIVE_BINARY): boolean 
 }
 
 // replacePlaced: unlink the entry first so no write travels through a placed link into the shared
-// binary, then write the planted content as a new regular file
+// binary, then write the planted content as a new regular file; a hard link to the shared binary
+// is refused loudly, since unlinking it during concurrent tests kills unrelated runs on macOS
 export function replacePlaced(path: string, content: string | Buffer, mode = 0o755): void {
+  refuseSharedLink(path, 'replacePlaced');
   rmSync(path, { force: true });
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content, { mode });
 }
 
 // restorePlaced: unlink the planted entry first, then relink it to the one built binary when it
-// was a placed tool link, or copy the saved file back when it was an ordinary file
+// was a placed tool link, or copy the saved file back when it was an ordinary file; the entry
+// must be a planted copy, never a hard link to the shared binary
 export function restorePlaced(path: string, saved: string | Buffer | null, linked: boolean, source: string = NATIVE_BINARY): PlaceStatus {
+  refuseSharedLink(path, 'restorePlaced', source);
   rmSync(path, { force: true });
   if (linked) return linkPlacedFile(path, source);
   if (saved === null) throw new Error(`restorePlaced: ${path} was not a placed link and carries no saved file`);
   mkdirSync(dirname(path), { recursive: true });
   if (typeof saved === 'string') {
-    copyFileSync(saved, path);
+    cloneFile(saved, path);
     chmodSync(path, 0o755);
   } else {
     writeFileSync(path, saved, { mode: 0o755 });
@@ -101,12 +168,14 @@ export function restorePlaced(path: string, saved: string | Buffer | null, linke
 }
 
 // detachPlaced: a test that must change a placed entry's own metadata (a timestamp or a mode)
-// turns the sandbox entry into a regular copy first, so the change never reaches the shared
-// binary's inode; returns whether it detached a link
+// would reach the shared binary's inode through a link or a symlink, so it refuses one loudly;
+// a copy-mode sandbox already holds a private copy, so there is nothing to detach and it reads
+// false without touching the entry
 export function detachPlaced(path: string, source: string = NATIVE_BINARY): boolean {
   if (!sameFile(path, source)) return false;
-  replacePlaced(path, readFileSync(path));
-  return true;
+  throw new Error(
+    `detachPlaced: refusing to change ${path}: it is linked to the shared binary ${source}; stage this sandbox in copy mode (stageCopy, seed with mode copy, or fresh(snapshot, 'copy')) so the metadata change touches a private copy`,
+  );
 }
 
 // the placed entries of src that are still links to the one built binary, named relative to the
