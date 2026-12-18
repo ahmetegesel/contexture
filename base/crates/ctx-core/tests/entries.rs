@@ -362,6 +362,7 @@ fn a_stored_rhythm_is_not_checked_and_answers_no_gate() {
 
 // ---------------------------------------------------------------- the entry's checks
 
+// TC52 [the-record-r9, the-record-r11]
 #[test]
 fn record_refuses_todays_entry_and_unit_rules() {
     let job = record();

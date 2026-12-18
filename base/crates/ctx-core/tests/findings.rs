@@ -180,6 +180,8 @@ fn finding_add_plans_one_put_of_the_whole_knowledge_and_answers_the_finding() {
     );
 }
 
+// TC52 [the-record-r9, the-record-r11]
+// X-o [the-record-r11]
 #[test]
 fn finding_add_checks_todays_rules_in_todays_order() {
     let d = data("ACTIVE", KNOWLEDGE);

@@ -6,7 +6,8 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, Part, Plan, ReadCall,
-    ReadFailed, Refusal, RefusalKind, Unit, ERR_ENTITY_NOT_FOUND, ERR_STORAGE_READ,
+    ReadFailed, Refusal, RefusalKind, Unit, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+    ERR_STORAGE_READ,
 };
 use ctx_core::job::{Caller, Job, Load, LoadRefs};
 use ctx_core::load::{
@@ -378,6 +379,7 @@ fn load_values(u: &str) -> Vec<(String, Vec<u8>)> {
     ]
 }
 
+// UD-10 [the-record-r1]
 #[test]
 fn the_load_job_keeps_main_s_read_order_and_rounds_with_refs_and_an_absent_ref() {
     let job = load_job();
@@ -389,6 +391,18 @@ fn the_load_job_keeps_main_s_read_order_and_rounds_with_refs_and_an_absent_ref()
     for r in ["r1", "r3"] {
         values.push((format!("{r}/state"), state()));
         values.extend(load_values(r));
+    }
+    // each reference unit carries its own finding so a pick from another unit shows
+    for (name, value) in &mut values {
+        match name.as_str() {
+            "r1/knowledge" => {
+                *value = b"@finding R1\n  SUMMARY ::\n    r1 only\n".to_vec();
+            }
+            "r3/knowledge" => {
+                *value = b"@finding R3\n  SUMMARY ::\n    r3 only\n".to_vec();
+            }
+            _ => {}
+        }
     }
     let (data, rounds, calls, decision) = drive_grouped(|d| decide_load(j, d), &values, None);
     planned(decision);
@@ -421,10 +435,26 @@ fn the_load_job_keeps_main_s_read_order_and_rounds_with_refs_and_an_absent_ref()
         other => panic!("expected a loaded answer, got {other:?}"),
     };
     assert_eq!(answer.1.refs.len(), 3);
+    assert_eq!(answer.1.refs[0].unit, b"r1".to_vec());
+    assert_eq!(answer.1.refs[1].unit, b"r2".to_vec());
+    assert_eq!(answer.1.refs[2].unit, b"r3".to_vec());
     assert!(answer.1.refs[0].present);
     assert!(!answer.1.refs[1].present);
     assert!(answer.1.refs[2].present);
-    assert!(String::from_utf8_lossy(&answer.0).contains("\"unit\":\"r2\",\"present\":false"));
+    let wire = String::from_utf8_lossy(&answer.0);
+    assert!(wire.contains("\"unit\":\"r2\",\"present\":false"));
+    let r1_at = wire.find("\"unit\":\"r1\"").expect("r1's ref object");
+    let r3_at = wire.find("\"unit\":\"r3\"").expect("r3's ref object");
+    let r1 = &wire[r1_at..r3_at];
+    let r3 = &wire[r3_at..];
+    assert!(
+        r1.contains("r1 only") && !r1.contains("r3 only"),
+        "r1's read stays inside its unit: {wire}"
+    );
+    assert!(
+        r3.contains("r3 only") && !r3.contains("r1 only"),
+        "r3's read stays inside its unit: {wire}"
+    );
 }
 
 #[test]
@@ -475,6 +505,7 @@ fn a_failed_four_key_ref_group_falls_back_to_the_state_and_three_parts_in_today_
     assert!(String::from_utf8_lossy(&answer.0).contains("\"unit\":\"r1\",\"present\":true"));
 }
 
+// TC24 [the-engine-r9]
 #[test]
 fn a_missing_main_unit_refuses_after_its_state_call_and_a_malformed_one_reads_nothing() {
     let job = load_job();
@@ -488,18 +519,27 @@ fn a_missing_main_unit_refuses_after_its_state_call_and_a_malformed_one_reads_no
     assert_eq!(calls, vec![main_keys()]);
     assert_eq!(rounds, 2);
 
-    let bad = Job::Load(Load {
-        caller: Caller::default(),
-        unit: b"bad unit".to_vec(),
-    });
-    let Job::Load(bj) = &bad else {
-        panic!("expected the load job")
-    };
-    let (_, rounds, calls, decision) = drive_grouped(|d| decide_load(bj, d), &[], None);
-    let r = refused(decision);
-    assert!(matches!(r.kind, RefusalKind::MalformedUnit { .. }));
-    assert!(calls.is_empty(), "a malformed unit reads nothing");
-    assert_eq!(rounds, 1);
+    for malformed in [b"bad unit".as_slice(), b"../escape".as_slice()] {
+        let bad = Job::Load(Load {
+            caller: Caller::default(),
+            unit: malformed.to_vec(),
+        });
+        let Job::Load(bj) = &bad else {
+            panic!("expected the load job")
+        };
+        let (_, rounds, calls, decision) = drive_grouped(|d| decide_load(bj, d), &[], None);
+        let r = refused(decision);
+        assert_eq!(r.function, Function::SessionLoad);
+        assert_eq!(r.code.as_bytes(), ERR_INVALID_ARGUMENT.as_bytes());
+        assert_eq!(
+            r.kind,
+            RefusalKind::MalformedUnit {
+                unit: malformed.to_vec()
+            }
+        );
+        assert!(calls.is_empty(), "a malformed unit reads nothing");
+        assert_eq!(rounds, 1);
+    }
 }
 
 #[test]
