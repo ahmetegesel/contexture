@@ -1,8 +1,9 @@
 //! Help as the engine assembles it: the top table, a module's verb table, a verb's table read
 //! from its help file (its usage and help lines, its subcommand sections and their table) or a
-//! builtin's from the binary's embedded header block, one section's table, and the computed help
-//! a help file declaring 'help-from: code' appends, run in process as a bounded child. A verb's
-//! section warnings print once per run, as the shell's vh_said kept them.
+//! builtin's from the binary's embedded header block, one section's table, the usage lines only
+//! form, and the computed help a help file declaring 'help-from: code' appends, run in process as
+//! a bounded child. A verb's section warnings print once per run, as the shell's vh_said kept
+//! them.
 
 use ctx_storage::sys::q;
 
@@ -258,6 +259,19 @@ impl Head {
         o
     }
 
+    /// The verb's usage lines and its declared sections' usage lines, in order, each indented
+    /// two spaces under one line.
+    fn usage(&self, o: &mut Vec<u8>) {
+        for line in self.kept(b"", b'u') {
+            o.extend_from_slice(&q(&[b"  ", line, b"\n"]));
+        }
+        for (s, _) in &self.subs {
+            for line in self.kept(s, b'u') {
+                o.extend_from_slice(&q(&[b"  ", line, b"\n"]));
+            }
+        }
+    }
+
     /// One declared section's table; none for a name no section declares.
     fn section(&self, m: &[u8], v: &[u8], s: &[u8]) -> Option<Vec<u8>> {
         let (_, t) = self.subs.iter().find(|(n, _)| !s.is_empty() && n == s)?;
@@ -444,6 +458,37 @@ impl<'a> Help<'a> {
         self.said = q(&[md, b"/", v]);
     }
 
+    /// usage: ctx <module> help --usage [<verb>...] renders only the declared usage lines from the
+    /// builtin header blocks or the module's help files, named verbs in argv order or every module
+    /// verb in table order when none, each verb's declared subcommand usage lines after it, no
+    /// summaries or help prose and no help-from hook; Err names the first undeclared verb.
+    pub fn usage(
+        &mut self,
+        m: &[u8],
+        md: &[u8],
+        verbs: &[Vec<u8>],
+        sink: &mut Output,
+    ) -> Result<(), Vec<u8>> {
+        let selected: Vec<Vec<u8>> = if verbs.is_empty() {
+            self.verbs(md)
+        } else {
+            verbs.to_vec()
+        };
+        for v in &selected {
+            if !self.verb_exists(md, v) {
+                return Err(v.clone());
+            }
+        }
+        let mut o = b"usage:\n".to_vec();
+        for v in &selected {
+            let h = self.head(m, md, v, self.quiet(md, v), sink);
+            h.usage(&mut o);
+            self.mark(md, v);
+        }
+        sink.put(To::Out, &o);
+        Ok(())
+    }
+
     pub fn verb(&mut self, m: &[u8], v: &[u8], to: To, sink: &mut Output) {
         let md = self.dir_of(m);
         if v == b"config" && config_declared(&md) {
@@ -611,6 +656,17 @@ mod tests {
             "ctx m v one: first\n\nusage:\n  ctx m v one\n"
         );
         assert!(h.section(b"m", b"v", b"").is_none() && h.section(b"m", b"v", b"three").is_none());
+    }
+
+    #[test]
+    fn usage_lines_keep_the_verb_and_every_section_in_order() {
+        let h = head("# summary: s\n# usage: ctx m v <arg>\n# help: detail\n# subcommand: one first\n# usage: ctx m v one <x>\n# help: one help\n# subcommand: two\n# usage: ctx m v two [--y]\n");
+        let mut o = b"usage:\n".to_vec();
+        h.usage(&mut o);
+        assert_eq!(
+            String::from_utf8_lossy(&o),
+            "usage:\n  ctx m v <arg>\n  ctx m v one <x>\n  ctx m v two [--y]\n"
+        );
     }
 
     #[test]
