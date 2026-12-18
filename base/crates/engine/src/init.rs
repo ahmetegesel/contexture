@@ -762,7 +762,7 @@ fn install_extensions(
     };
     let mut done = Vec::new();
     for n in drivers {
-        let rc = crate::package::verbs::main(&d, &[b"install".to_vec(), n.clone()]);
+        let rc = crate::package::verbs::main(&d, &[b"install".to_vec(), n.clone()], sink);
         if rc != 0 {
             emit_err(
                 &q(&[

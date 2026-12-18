@@ -115,12 +115,7 @@ pub fn note(folder: &[u8], group: i32) {
 /// not carry cannot be told from one, and neither can a group whose leader is gone (its id may
 /// name a later group whose own leader exited), so each is left running and said; a group no
 /// process holds any more needs nothing.
-pub fn stop_noted(folder: &[u8]) {
-    let mut sink = Output::live();
-    stop_noted_in(folder, &mut sink);
-}
-
-fn stop_noted_in(folder: &[u8], sink: &mut Output) {
+pub fn stop_noted(folder: &[u8], sink: &mut Output) {
     let Ok(b) = std::fs::read(path_of(&q(&[folder, b"/held"]))) else {
         return;
     };
@@ -204,19 +199,14 @@ fn run_pid(name: &[u8]) -> Option<&[u8]> {
 
 /// The dead root sweep: every run folder whose pid is gone has its noted group stopped, then
 /// goes; a live run's folder and a name carrying no pid stay.
-pub fn sweep(tmp: &[u8]) {
-    let mut sink = Output::live();
-    sweep_in(tmp, &mut sink);
-}
-
-fn sweep_in(tmp: &[u8], sink: &mut Output) {
+pub fn sweep(tmp: &[u8], sink: &mut Output) {
     for n in names(tmp).unwrap_or_default() {
         let Some(pid) = run_pid(&n) else { continue };
         let f = q(&[tmp, b"/", &n]);
         if !is_dir(&f) || alive_since(pid, &f) {
             continue;
         }
-        stop_noted_in(&f, sink);
+        stop_noted(&f, sink);
         remove_tree(&f);
     }
 }
@@ -227,7 +217,7 @@ pub fn scratch_root(tmp: &[u8], sink: &mut Output) -> Option<Vec<u8>> {
     if !mkdir_p(tmp) {
         return None;
     }
-    sweep_in(tmp, sink);
+    sweep(tmp, sink);
     let epoch = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())

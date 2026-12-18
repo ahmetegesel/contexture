@@ -2,11 +2,10 @@
 //! root's manifest of `# <field>: <value>` lines, its refusal texts and their order as the shell
 //! reader gave them. A line's carriage return before its newline reads as its LF twin.
 
-use std::io::Write;
-
 use ctx_storage::sys::{is_file, os_bytes, path_of, q};
 
 use crate::discovery::{sh_lines, space, trim};
+use crate::stream::Output;
 
 use super::needs::{self, Need};
 
@@ -783,16 +782,15 @@ fn tags(v: &[u8], n: usize) -> Result<Vec<u8>, Vec<u8>> {
 const USAGE: &[u8] = b"ctx: _package: usage: ctx _package <file> validate|summary|version|kind|parts|driver|format|category|pitch|when|os|needs|probe|binaries|containers|tags|description\n";
 
 /// ctx _package `<file>` `<field>`: the field's value on stdout, the refusals on stderr rc 1.
-pub fn reader(args: &[std::ffi::OsString]) -> i32 {
-    let mut err = std::io::stderr();
+pub fn reader(args: &[std::ffi::OsString], sink: &mut Output) -> i32 {
     let [file, field] = args else {
-        let _ = err.write_all(USAGE);
+        sink.err(USAGE);
         return 1;
     };
     let m = match parse(&os_bytes(file)) {
         Ok(m) => m,
         Err(e) => {
-            let _ = err.write_all(&q(&[b"package-file: error: ", &e, b"\n"]));
+            sink.err(&q(&[b"package-file: error: ", &e, b"\n"]));
             return 1;
         }
     };
@@ -832,11 +830,11 @@ pub fn reader(args: &[std::ffi::OsString]) -> i32 {
         b"tags" => line(&m.tags),
         b"description" => m.description.clone(),
         other => {
-            let _ = err.write_all(&q(&[b"ctx: _package: unknown field: ", other, b"\n"]));
+            sink.err(&q(&[b"ctx: _package: unknown field: ", other, b"\n"]));
             return 1;
         }
     };
-    super::answer(&out)
+    super::answer(&out, sink)
 }
 
 #[cfg(test)]

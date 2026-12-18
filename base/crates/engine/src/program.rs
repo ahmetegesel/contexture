@@ -66,19 +66,7 @@ fn say(line: &[u8], sink: &mut Output) {
 }
 
 /// A declared program run in the foreground, its exit code; a missing interpreter or program
-/// prints one line and answers 127.
-pub fn run(
-    md: &[u8],
-    program: &[u8],
-    args: &[Vec<u8>],
-    stdin_null: bool,
-    setup: &dyn Fn(&mut Command),
-) -> i32 {
-    let mut sink = Output::live();
-    run_sink(md, program, args, stdin_null, setup, &mut sink)
-}
-
-/// The declared program run with the caller's sink for its refusal lines.
+/// prints one line through the caller's sink and answers 127.
 pub fn run_sink(
     md: &[u8],
     program: &[u8],

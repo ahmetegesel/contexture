@@ -11,8 +11,10 @@ use ctx_storage::sys::{
     alive_since, is_dir, is_file, mkdir_p, path_of, placed, q, remove_tree, writable,
 };
 
-use super::{held, part_command, rec_file, say, stop_noted, storage_vars, Out, Stop, S};
+use super::{held, part_command, rec_file, say, storage_vars, Out, Stop, S};
+use crate::children::stop_noted;
 use crate::config::writer::{apply, Mode};
+use crate::stream::Output;
 
 /// dl_first over bytes: the first line holding a character, its carriage return read away; a
 /// line naming a path is left out.
@@ -183,13 +185,13 @@ impl Dl {
         }
     }
 
-    pub fn err(&self, msg: &[u8]) {
-        say(self.label, msg);
+    pub fn err(&self, msg: &[u8], sink: &mut Output) {
+        say(self.label, msg, sink);
     }
 
     /// One stdout line under the label.
-    pub fn note(&self, msg: &[u8]) {
-        super::answer(&q(&[self.label, b": ", msg, b"\n"]));
+    pub fn note(&self, msg: &[u8], sink: &mut Output) {
+        super::answer(&q(&[self.label, b": ", msg, b"\n"]), sink);
     }
 
     pub fn scr_file(&self, name: &[u8]) -> Vec<u8> {
@@ -270,6 +272,10 @@ impl Dl {
         (make(), make())
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the held storage tool call carries the scratch, token, tool, its arguments, the two output files and the sink"
+    )]
     fn tool(
         &self,
         scratch: Option<&[u8]>,
@@ -278,16 +284,18 @@ impl Dl {
         args: &[&[u8]],
         out: &[u8],
         err: &[u8],
+        sink: &mut Output,
     ) -> S<i32> {
         held(
             self.core_cmd(scratch, token, tool, args),
             Out::Files(&self.scr_file(out), &self.scr_file(err)),
             self.note_dir(),
+            sink,
         )
     }
 
     /// dl_move <run subfolder> <store-move arguments>...
-    pub fn mv(&self, sub: &[u8], args: &[&[u8]]) -> S<i32> {
+    pub fn mv(&self, sub: &[u8], args: &[&[u8]], sink: &mut Output) -> S<i32> {
         self.tool(
             Some(sub),
             true,
@@ -295,11 +303,12 @@ impl Dl {
             args,
             b"move.out",
             b"move.err",
+            sink,
         )
     }
 
     /// dl_take <source> <target>: the storage moving freeze for this run.
-    pub fn take(&mut self, src: &[u8], tgt: &[u8]) -> S<i32> {
+    pub fn take(&mut self, src: &[u8], tgt: &[u8], sink: &mut Output) -> S<i32> {
         let pid = std::process::id().to_string();
         let rc = self.tool(
             None,
@@ -313,6 +322,7 @@ impl Dl {
             ],
             b"take.out",
             b"take.err",
+            sink,
         )?;
         if rc == 0 {
             self.token = true;
@@ -321,7 +331,7 @@ impl Dl {
     }
 
     /// dl_release
-    pub fn release(&mut self) -> S<i32> {
+    pub fn release(&mut self, sink: &mut Output) -> S<i32> {
         if !self.token {
             return Ok(0);
         }
@@ -335,6 +345,7 @@ impl Dl {
             ),
             Out::Null(&self.scr_file(b"release.err")),
             self.note_dir(),
+            sink,
         )?;
         if rc == 0 {
             self.token = false;
@@ -343,8 +354,8 @@ impl Dl {
     }
 
     /// The release in an unwind, where no signal acts.
-    pub fn release_now(&mut self) -> i32 {
-        self.release().unwrap_or(2)
+    pub fn release_now(&mut self, sink: &mut Output) -> i32 {
+        self.release(sink).unwrap_or(2)
     }
 
     /// dl_namespaces: the namespaces the declaration listing names, none when it fails.
@@ -363,7 +374,7 @@ impl Dl {
 
     /// dl_count <driver>: each namespace's key count through the driver, unknown when a count
     /// fails; none when the namespace listing fails.
-    pub fn count(&self, driver: &[u8]) -> S<Option<Counts>> {
+    pub fn count(&self, driver: &[u8], sink: &mut Output) -> S<Option<Counts>> {
         let Some(nss) = self.namespaces() else {
             return Ok(None);
         };
@@ -376,6 +387,7 @@ impl Dl {
                 &[b"count", &q(&[b"--driver=", driver]), &ns],
                 b"count.out",
                 b"count.err",
+                sink,
             )?;
             let n = slurp(&self.scr_file(b"count.out"));
             v.push((
@@ -391,7 +403,7 @@ impl Dl {
     }
 
     /// dl_ask <counts> <subject>: the old copy answer settled before anything is written.
-    pub fn ask(&mut self, counts: &Counts, subject: &[u8]) -> S<()> {
+    pub fn ask(&mut self, counts: &Counts, subject: &[u8], sink: &mut Output) -> S<()> {
         if !self.answer.is_empty() {
             return Ok(());
         }
@@ -407,6 +419,7 @@ impl Dl {
             b"--backup-old",
             b"delete",
             b"--delete-old",
+            sink,
         ) {
             Ok(w) => {
                 self.answer = w;
@@ -419,6 +432,10 @@ impl Dl {
     /// dl_hook <part> <hook> <version> <direction> [<old copy> [<backup folder>]]: a driver
     /// hook as a held child, never with the freeze token, a storage variable, or a module tag or folder;
     /// a missing hook answers 0; line holds its first stderr line.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the driver hook run carries the part, hook, version, direction, old copy, backup folder and the sink"
+    )]
     pub fn hook(
         &mut self,
         part: &[u8],
@@ -427,6 +444,7 @@ impl Dl {
         direction: &[u8],
         old: &[u8],
         backup: &[u8],
+        sink: &mut Output,
     ) -> S<i32> {
         self.line.clear();
         let file = q(&[part, b"/hooks/", hook]);
@@ -462,6 +480,7 @@ impl Dl {
             part_command(&file, false, &setup),
             Out::Files(&self.scr_file(b"hook.out"), &self.scr_file(b"hook.err")),
             self.note_dir(),
+            sink,
         )?;
         self.line = first(&self.scr_file(b"hook.err"));
         Ok(rc)
@@ -469,7 +488,13 @@ impl Dl {
 
     /// dl_finish_out <driver> <version> <backup|delete>: the driver's finish out; done says
     /// what it did with its own storage.
-    pub fn finish_out(&mut self, driver: &[u8], version: &[u8], ans: &[u8]) -> S<i32> {
+    pub fn finish_out(
+        &mut self,
+        driver: &[u8],
+        version: &[u8],
+        ans: &[u8],
+        sink: &mut Output,
+    ) -> S<i32> {
         let part = q(&[
             &under(&self.ws, b".contexture/extensions/storage/drivers/"),
             driver,
@@ -487,7 +512,7 @@ impl Dl {
                 return Ok(2);
             }
         }
-        let rc = self.hook(&part, b"finish", version, b"out", ans, &b)?;
+        let rc = self.hook(&part, b"finish", version, b"out", ans, &b, sink)?;
         self.done = if b.is_empty() {
             b"deleted".to_vec()
         } else if std::fs::remove_dir(path_of(&b)).is_ok() {
@@ -584,7 +609,7 @@ impl Dl {
 
     /// dl_conf_back: the saved bytes put back under the lock while the file holds what the
     /// run's writes left, else each noted key alone, said so.
-    pub fn conf_back(&mut self) -> i32 {
+    pub fn conf_back(&mut self, sink: &mut Output) -> i32 {
         if !self.conf_saved {
             return 0;
         }
@@ -632,7 +657,7 @@ impl Dl {
                 return 2;
             }
         }
-        self.err(b"the workspace configuration changed during the run, so each key the run wrote was put back alone");
+        self.err(b"the workspace configuration changed during the run, so each key the run wrote was put back alone", sink);
         0
     }
 
@@ -704,9 +729,9 @@ impl Dl {
 
     /// The written note and the unwind of one move's copy, its words; an unwind that stops
     /// gives none.
-    pub fn unwind_copy(&mut self, sub: &[u8], target: &[u8]) -> Option<Vec<u8>> {
+    pub fn unwind_copy(&mut self, sub: &[u8], target: &[u8], sink: &mut Output) -> Option<Vec<u8>> {
         self.note_written(sub);
-        match self.mv(sub, &[b"unwind", target]) {
+        match self.mv(sub, &[b"unwind", target], sink) {
             Ok(0) => Some(self.unwound_of(&self.scr_file(b"move.out"))),
             _ => None,
         }
@@ -714,7 +739,7 @@ impl Dl {
 
     /// dl_out <driver>: the move back into posix through the check; step names the step
     /// reached, line a failure's reason, out_lines the copy's lines.
-    pub fn out(&mut self, driver: &[u8]) -> S<i32> {
+    pub fn out(&mut self, driver: &[u8], sink: &mut Output) -> S<i32> {
         self.o_copy = false;
         self.o_switch = false;
         self.step = b"the freeze".to_vec();
@@ -722,14 +747,14 @@ impl Dl {
             self.line = b"the workspace configuration cannot be saved in the run folder".to_vec();
             return Ok(2);
         }
-        if self.take(driver, b"posix")? != 0 {
+        if self.take(driver, b"posix", sink)? != 0 {
             self.line = first(&self.scr_file(b"take.err"));
             return Ok(2);
         }
         self.step = b"the copy into posix".to_vec();
         self.o_copy = true;
         let sub = q(&[&self.run, b"/out"]);
-        if self.mv(&sub, &[b"copy", driver, b"posix"])? != 0 {
+        if self.mv(&sub, &[b"copy", driver, b"posix"], sink)? != 0 {
             self.line = first(&self.scr_file(b"move.err"));
             return Ok(2);
         }
@@ -741,7 +766,7 @@ impl Dl {
             return Ok(2);
         }
         self.step = b"the check through posix".to_vec();
-        if self.mv(&sub, &[b"check", driver])? != 0 {
+        if self.mv(&sub, &[b"check", driver], sink)? != 0 {
             self.line = first(&self.scr_file(b"move.err"));
             return Ok(2);
         }
@@ -749,7 +774,7 @@ impl Dl {
     }
 
     /// dl_out_unwind: a failed move out undone, signals ignored.
-    pub fn out_unwind(&mut self) -> i32 {
+    pub fn out_unwind(&mut self, sink: &mut Output) -> i32 {
         self.unwound.clear();
         let mut rc = 0;
         if self.o_switch {
@@ -757,7 +782,7 @@ impl Dl {
         }
         if self.o_copy {
             let sub = q(&[&self.run, b"/out"]);
-            match self.unwind_copy(&sub, b"posix") {
+            match self.unwind_copy(&sub, b"posix", sink) {
                 Some(u) => self.unwound = u,
                 None => {
                     self.unwound = q(&[
@@ -770,9 +795,9 @@ impl Dl {
             }
         }
         if rc == 0 {
-            self.release_now();
+            self.release_now(sink);
         }
-        if self.conf_back() != 0 {
+        if self.conf_back(sink) != 0 {
             rc = 2;
         }
         rc
@@ -781,9 +806,9 @@ impl Dl {
     /// dl_recover: the move state read first by every driver extension run, once every stopped
     /// run's held group is stopped: held refuses rc 2, a stale one is recovered, then each stopped
     /// run's kept step finished; the exit code.
-    pub fn recover(&mut self) -> S<i32> {
+    pub fn recover(&mut self, sink: &mut Output) -> S<i32> {
         for d in self.runs().into_iter().filter(|d| self.dead(d)) {
-            stop_noted(&d);
+            stop_noted(&d, sink);
         }
         let rc = self.tool(
             None,
@@ -792,51 +817,64 @@ impl Dl {
             &[b"move-state"],
             b"state.out",
             b"state.err",
+            sink,
         )?;
         let line = slurp(&self.scr_file(b"state.out"));
         if rc != 0 {
-            self.err(&q(&[
-                b"the storage moving state cannot be read (",
-                &first(&self.scr_file(b"state.err")),
-                b")",
-            ]));
+            self.err(
+                &q(&[
+                    b"the storage moving state cannot be read (",
+                    &first(&self.scr_file(b"state.err")),
+                    b")",
+                ]),
+                sink,
+            );
             return Ok(2);
         }
         if line == b"free" {
         } else if line == b"held" {
-            self.err(b"storage is being moved by another run; retry after that move ends (ERR_STORAGE_LOCKED)");
+            self.err(b"storage is being moved by another run; retry after that move ends (ERR_STORAGE_LOCKED)", sink);
             return Ok(2);
         } else if let Some(d) = line.strip_prefix(b"held ") {
-            self.err(&q(&[
-                b"storage is being moved to driver '",
-                d,
-                b"' by another run; retry after that move ends (ERR_STORAGE_LOCKED)",
-            ]));
+            self.err(
+                &q(&[
+                    b"storage is being moved to driver '",
+                    d,
+                    b"' by another run; retry after that move ends (ERR_STORAGE_LOCKED)",
+                ]),
+                sink,
+            );
             return Ok(2);
         } else if let Some(t) = line.strip_prefix(b"stale ") {
-            let rc = self.stale(t)?;
+            let rc = self.stale(t, sink)?;
             if rc != 0 {
                 return Ok(rc);
             }
         } else {
-            self.err(&q(&[b"the storage moving state reads '", &line, b"'"]));
+            self.err(
+                &q(&[b"the storage moving state reads '", &line, b"'"]),
+                sink,
+            );
             return Ok(2);
         }
-        self.kept()
+        self.kept(sink)
     }
 
     /// dl_clear <source>: a crashed move's freeze removed through a take naming posix and the
     /// release.
-    fn clear(&mut self, src: &[u8]) -> S<i32> {
-        if self.take(src, b"posix")? != 0 {
-            self.err(&q(&[
-                b"the freeze a stopped move left cannot be cleared (",
-                &first(&self.scr_file(b"take.err")),
-                b")",
-            ]));
+    fn clear(&mut self, src: &[u8], sink: &mut Output) -> S<i32> {
+        if self.take(src, b"posix", sink)? != 0 {
+            self.err(
+                &q(&[
+                    b"the freeze a stopped move left cannot be cleared (",
+                    &first(&self.scr_file(b"take.err")),
+                    b")",
+                ]),
+                sink,
+            );
             return Ok(2);
         }
-        self.release()
+        self.release(sink)
     }
 
     fn runs(&self) -> Vec<Vec<u8>> {
@@ -861,17 +899,18 @@ impl Dl {
         })
     }
 
-    fn stale(&mut self, t: &[u8]) -> S<i32> {
+    fn stale(&mut self, t: &[u8], sink: &mut Output) -> S<i32> {
         let c = crate::config::effective_driver(&self.drawer);
         if t == b"posix" && c == b"posix" {
-            if self.clear(b"posix")? != 0 {
+            if self.clear(b"posix", sink)? != 0 {
                 return Ok(2);
             }
             let mut what = b"the record reads from posix".to_vec();
             if let Some((p, d, v)) = self.driver_pkgs().into_iter().next() {
-                let Some(counts) = self.count(&d)? else {
+                let Some(counts) = self.count(&d, sink)? else {
                     self.err(
                         b"the namespaces cannot be listed, so the stopped move cannot be recovered",
+                        sink,
                     );
                     return Ok(2);
                 };
@@ -883,22 +922,26 @@ impl Dl {
                             &d,
                             b"' driver's own storage, the old copy",
                         ]),
+                        sink,
                     )?;
                     let ans = if self.answer.is_empty() {
                         b"backup".to_vec()
                     } else {
                         self.answer.clone()
                     };
-                    if self.finish_out(&d, &v, &ans)? != 0 {
-                        self.err(&q(&[
-                            b"found a move back into posix stopped after its switch, but the '",
-                            &d,
-                            b"' driver's finish failed (",
-                            &self.line,
-                            b"); run the uninstall of ",
-                            &p,
-                            b" with the human's answer to finish",
-                        ]));
+                    if self.finish_out(&d, &v, &ans, sink)? != 0 {
+                        self.err(
+                            &q(&[
+                                b"found a move back into posix stopped after its switch, but the '",
+                                &d,
+                                b"' driver's finish failed (",
+                                &self.line,
+                                b"); run the uninstall of ",
+                                &p,
+                                b" with the human's answer to finish",
+                            ]),
+                            sink,
+                        );
                         return Ok(2);
                     }
                     what = q(&[
@@ -911,37 +954,47 @@ impl Dl {
                 }
                 what = q(&[&what, b"; ", &p, b" stays installed, not configured"]);
             }
-            self.note(&q(&[
-                b"recovered a move back into posix stopped after its switch: ",
-                &what,
-            ]));
+            self.note(
+                &q(&[
+                    b"recovered a move back into posix stopped after its switch: ",
+                    &what,
+                ]),
+                sink,
+            );
         } else if t == c.as_slice() {
             if self.kept_for(t) {
                 return Ok(0);
             }
-            if self.clear(b"posix")? != 0 {
+            if self.clear(b"posix", sink)? != 0 {
                 return Ok(2);
             }
-            self.note(&q(&[
-                b"recovered a move into '",
-                t,
-                b"' stopped after its switch: the record reads from '",
-                t,
-                b"' and nothing was left to finish",
-            ]));
+            self.note(
+                &q(&[
+                    b"recovered a move into '",
+                    t,
+                    b"' stopped after its switch: the record reads from '",
+                    t,
+                    b"' and nothing was left to finish",
+                ]),
+                sink,
+            );
         } else if t == b"posix" {
-            if self.take(&c, b"posix")? != 0 {
-                self.err(&q(&[
-                    b"the freeze a stopped move left cannot be cleared (",
-                    &first(&self.scr_file(b"take.err")),
-                    b")",
-                ]));
+            if self.take(&c, b"posix", sink)? != 0 {
+                self.err(
+                    &q(&[
+                        b"the freeze a stopped move left cannot be cleared (",
+                        &first(&self.scr_file(b"take.err")),
+                        b")",
+                    ]),
+                    sink,
+                );
                 return Ok(2);
             }
             let Some(nss) = self.namespaces() else {
-                self.release_now();
+                self.release_now(sink);
                 self.err(
                     b"the namespaces cannot be listed, so the stopped move cannot be recovered",
+                    sink,
                 );
                 return Ok(2);
             };
@@ -954,26 +1007,33 @@ impl Dl {
                     &[b"namespace", b"--driver=posix", &ns],
                     b"clear.out",
                     b"clear.err",
+                    sink,
                 )? != 0
                 {
-                    self.release_now();
-                    self.err(&q(&[
-                        b"the partial posix copy a stopped move back left cannot be deleted (",
-                        &first(&self.scr_file(b"clear.err")),
-                        b")",
-                    ]));
+                    self.release_now(sink);
+                    self.err(
+                        &q(&[
+                            b"the partial posix copy a stopped move back left cannot be deleted (",
+                            &first(&self.scr_file(b"clear.err")),
+                            b")",
+                        ]),
+                        sink,
+                    );
                     return Ok(2);
                 }
                 n += num(&slurp(&self.scr_file(b"clear.out")));
             }
-            self.release()?;
-            self.note(&q(&[
-                b"recovered a move back into posix stopped before its switch: deleted the ",
-                n.to_string().as_bytes(),
-                b" keys of its partial posix copy; the record reads from '",
-                &c,
-                b"'",
-            ]));
+            self.release(sink)?;
+            self.note(
+                &q(&[
+                    b"recovered a move back into posix stopped before its switch: deleted the ",
+                    n.to_string().as_bytes(),
+                    b" keys of its partial posix copy; the record reads from '",
+                    &c,
+                    b"'",
+                ]),
+                sink,
+            );
         } else {
             let mut what = b"nothing of it was found installed".to_vec();
             if let Some((p, d, v)) = self.driver_pkgs().into_iter().find(|(_, d, _)| d == t) {
@@ -981,14 +1041,17 @@ impl Dl {
                     &under(&self.ws, b".contexture/extensions/storage/drivers/"),
                     &d,
                 ]);
-                if self.hook(&part, b"cleanup", &v, b"in", b"", b"")? != 0 {
-                    self.err(&q(&[
-                        b"found a move into '",
-                        &d,
-                        b"' stopped before its switch, but the driver's cleanup failed (",
-                        &self.line,
-                        b")",
-                    ]));
+                if self.hook(&part, b"cleanup", &v, b"in", b"", b"", sink)? != 0 {
+                    self.err(
+                        &q(&[
+                            b"found a move into '",
+                            &d,
+                            b"' stopped before its switch, but the driver's cleanup failed (",
+                            &self.line,
+                            b")",
+                        ]),
+                        sink,
+                    );
                     return Ok(2);
                 }
                 what = q(&[
@@ -997,17 +1060,20 @@ impl Dl {
                     b" stays installed, not configured",
                 ]);
             }
-            if self.clear(b"posix")? != 0 {
+            if self.clear(b"posix", sink)? != 0 {
                 return Ok(2);
             }
-            self.note(&q(&[
-                b"recovered a move into '",
-                t,
-                b"' stopped before its switch: the record reads from '",
-                &c,
-                b"'; ",
-                &what,
-            ]));
+            self.note(
+                &q(&[
+                    b"recovered a move into '",
+                    t,
+                    b"' stopped before its switch: the record reads from '",
+                    &c,
+                    b"'; ",
+                    &what,
+                ]),
+                sink,
+            );
         }
         Ok(0)
     }
@@ -1024,16 +1090,16 @@ impl Dl {
             && !alive_since(p, d)
     }
 
-    fn kept(&mut self) -> S<i32> {
+    fn kept(&mut self, sink: &mut Output) -> S<i32> {
         for d in self.runs() {
             if !self.dead(&d) {
                 continue;
             }
-            stop_noted(&d);
+            stop_noted(&d, sink);
             let full =
                 std::fs::metadata(path_of(&q(&[&d, b"/pending"]))).is_ok_and(|m| m.len() > 0);
             if full && is_file(&q(&[&d, b"/run"])) {
-                let rc = self.kept_finish(&d)?;
+                let rc = self.kept_finish(&d, sink)?;
                 if rc != 0 {
                     return Ok(rc);
                 }
@@ -1043,7 +1109,7 @@ impl Dl {
         Ok(0)
     }
 
-    fn kept_finish(&mut self, d: &[u8]) -> S<i32> {
+    fn kept_finish(&mut self, d: &[u8], sink: &mut Output) -> S<i32> {
         let runf = std::fs::read(path_of(&q(&[d, b"/run"]))).unwrap_or_default();
         let Some(nl) = runf.iter().position(|&c| c == b'\n') else {
             return Ok(0);
@@ -1067,8 +1133,8 @@ impl Dl {
         let sub = q(&[d, b"/in"]);
         let mut said = Vec::new();
         let counts = if holds(&pending, b"retire") {
-            let Some(c) = self.count(b"posix")? else {
-                self.err(b"the namespaces cannot be listed, so a stopped run's old copy step cannot be finished");
+            let Some(c) = self.count(b"posix", sink)? else {
+                self.err(b"the namespaces cannot be listed, so a stopped run's old copy step cannot be finished", sink);
                 return Ok(2);
             };
             if holding(&c).is_empty() {
@@ -1089,14 +1155,15 @@ impl Dl {
                     &drv,
                     b"'",
                 ]),
+                sink,
             )?;
-            if self.take(b"posix", &drv)? != 0 {
-                self.err(&q(&[b"a stopped run's old copy step cannot be finished: the freeze cannot be taken (", &first(&self.scr_file(b"take.err")), b")"]));
+            if self.take(b"posix", &drv, sink)? != 0 {
+                self.err(&q(&[b"a stopped run's old copy step cannot be finished: the freeze cannot be taken (", &first(&self.scr_file(b"take.err")), b")"]), sink);
                 return Ok(2);
             }
             let mut why = Vec::new();
             if holds(&pending, b"check") {
-                if self.mv(&sub, &[b"check", b"posix"])? == 0 {
+                if self.mv(&sub, &[b"check", b"posix"], sink)? == 0 {
                     drop_pending(&pending, &[b"check"]);
                     said = b"its check passed again".to_vec();
                 } else {
@@ -1109,20 +1176,27 @@ impl Dl {
                 self.answer.clone()
             };
             let rc = if why.is_empty() {
-                self.mv(&sub, &[b"retire", b"posix", &ans, &stamp])?
+                self.mv(&sub, &[b"retire", b"posix", &ans, &stamp], sink)?
             } else {
-                self.mv(&sub, &[b"retire", b"posix", b"backup", &stamp, b"--rescan"])?
+                self.mv(
+                    &sub,
+                    &[b"retire", b"posix", b"backup", &stamp, b"--rescan"],
+                    sink,
+                )?
             };
             if rc != 0 {
-                self.release_now();
-                self.err(&q(&[
-                    b"a stopped run's old copy step cannot be finished (",
-                    &first(&self.scr_file(b"move.err")),
-                    b"); its run state stays for the next driver extension run",
-                ]));
+                self.release_now(sink);
+                self.err(
+                    &q(&[
+                        b"a stopped run's old copy step cannot be finished (",
+                        &first(&self.scr_file(b"move.err")),
+                        b"); its run state stays for the next driver extension run",
+                    ]),
+                    sink,
+                );
                 return Ok(2);
             }
-            self.release()?;
+            self.release(sink)?;
             let last = last_line(&self.scr_file(b"move.out")).unwrap_or_default();
             said = if said.is_empty() {
                 last
@@ -1141,7 +1215,7 @@ impl Dl {
                     b"' driver took writes after the stop: the old posix copy was saved from a fresh scan of posix into the backup stamped ",
                     &stamp,
                     b", kept whatever the answer, then retired",
-                ]));
+                ]), sink);
             }
         }
         if holds(&pending, b"finish") {
@@ -1149,12 +1223,15 @@ impl Dl {
                 &under(&self.ws, b".contexture/extensions/storage/drivers/"),
                 &drv,
             ]);
-            if self.hook(&part, b"finish", &ver, b"in", b"", b"")? != 0 {
-                self.err(&q(&[
-                    b"a stopped run's driver finish cannot be completed (",
-                    &self.line,
-                    b")",
-                ]));
+            if self.hook(&part, b"finish", &ver, b"in", b"", b"", sink)? != 0 {
+                self.err(
+                    &q(&[
+                        b"a stopped run's driver finish cannot be completed (",
+                        &self.line,
+                        b")",
+                    ]),
+                    sink,
+                );
                 return Ok(2);
             }
             said = if said.is_empty() {
@@ -1168,12 +1245,15 @@ impl Dl {
         } else {
             said
         };
-        self.note(&q(&[
-            b"finished what a stopped run of '",
-            &pkg,
-            b"' left after its verify: ",
-            &said,
-        ]));
+        self.note(
+            &q(&[
+                b"finished what a stopped run of '",
+                &pkg,
+                b"' left after its verify: ",
+                &said,
+            ]),
+            sink,
+        );
         Ok(0)
     }
 }

@@ -2033,11 +2033,31 @@ impl Freeze {
     }
 }
 
+impl Freeze {
+    /// The release a dropped freeze makes on its own: no sink is at hand, so a failure leaves
+    /// the dead marker for the next run and prints nothing.
+    fn release_quiet(&mut self) {
+        if !self.held {
+            return;
+        }
+        if let Ok(o) = core(
+            &self.root,
+            &self.resolver,
+            &[b"move-release", &self.pid],
+            None,
+        ) {
+            if o.status.success() {
+                self.held = false;
+                std::env::remove_var("CTX_STORAGE_MOVE");
+            }
+        }
+    }
+}
+
 impl Drop for Freeze {
     fn drop(&mut self) {
         if self.held {
-            let mut sink = Output::live();
-            let _ = self.release(&mut sink);
+            self.release_quiet();
         }
     }
 }
@@ -2364,7 +2384,12 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
     }
     let backup_dir = match backup(d, store, &state, &p, sink) {
         Ok(b) => b,
-        Err(rc) => return rc,
+        Err(rc) => {
+            if let Some(mut f) = freeze {
+                let _ = f.release(sink);
+            }
+            return rc;
+        }
     };
     sink.put(To::Out, &q(&[b"ctx migrate: backup ", &backup_dir, b"\n"]));
     let mut done_now = 0;
@@ -2842,55 +2867,56 @@ fn format_zero(
     } else {
         None
     };
-    sink.put(
-        To::Out,
-        &q(&[
-            b"  format-0 runtime: ",
-            removed.to_string().as_bytes(),
-            b" copies backed up under ",
-            backup_dir,
-            b"/runtime; ",
-            if shell.catalog_keep {
-                b"the copies removed and the workspace catalog kept; "
-            } else {
-                b"the copies and the vendored catalog removed; "
-            },
-            b"the machine payload's texts and links reseeded\n",
-        ]),
-    );
-    let mut ws = q(&[
-        b"  format-0 workspace: ",
-        shell.workspace.len().to_string().as_bytes(),
-        b" module",
-        if shell.workspace.len() == 1 {
-            &b""[..]
-        } else {
-            &b"s"[..]
-        },
-        b" kept",
-    ]);
-    if !shell.workspace.is_empty() {
-        ws.extend_from_slice(b": ");
-        for (i, m) in shell.workspace.iter().enumerate() {
-            if i > 0 {
-                ws.extend_from_slice(b", ");
-            }
-            ws.extend_from_slice(m);
-        }
-    }
-    ws.push(b'\n');
-    sink.put(To::Out, &ws);
-    if env_bytes(TEST_STOP) == b"format-0-mid" {
+    let rc = (|| -> i32 {
         sink.put(
+            To::Out,
+            &q(&[
+                b"  format-0 runtime: ",
+                removed.to_string().as_bytes(),
+                b" copies backed up under ",
+                backup_dir,
+                b"/runtime; ",
+                if shell.catalog_keep {
+                    b"the copies removed and the workspace catalog kept; "
+                } else {
+                    b"the copies and the vendored catalog removed; "
+                },
+                b"the machine payload's texts and links reseeded\n",
+            ]),
+        );
+        let mut ws = q(&[
+            b"  format-0 workspace: ",
+            shell.workspace.len().to_string().as_bytes(),
+            b" module",
+            if shell.workspace.len() == 1 {
+                &b""[..]
+            } else {
+                &b"s"[..]
+            },
+            b" kept",
+        ]);
+        if !shell.workspace.is_empty() {
+            ws.extend_from_slice(b": ");
+            for (i, m) in shell.workspace.iter().enumerate() {
+                if i > 0 {
+                    ws.extend_from_slice(b", ");
+                }
+                ws.extend_from_slice(m);
+            }
+        }
+        ws.push(b'\n');
+        sink.put(To::Out, &ws);
+        if env_bytes(TEST_STOP) == b"format-0-mid" {
+            sink.put(
             To::Err,
             b"ctx migrate: error: stopped inside the format 0 step by CTX_MIGRATE_TEST_STOP (ERR_INVALID_ARGUMENT)\n",
         );
-        return 1;
-    }
-    if let Err(rc) = rewrite_extension_lines(d, shell, sink) {
-        return rc;
-    }
-    sink.put(
+            return 1;
+        }
+        if let Err(rc) = rewrite_extension_lines(d, shell, sink) {
+            return rc;
+        }
+        sink.put(
         To::Out,
         &q(&[
             b"  format-0 package lines: ",
@@ -2900,25 +2926,25 @@ fn format_zero(
             b"\n",
         ]),
     );
-    let reinstalled = reinstall(d, shell, sink);
-    if reinstalled != 0 {
-        return reinstalled;
-    }
-    if !shell.catalog_keep {
-        let at = q(&[&d.root, b"/", CATALOG]);
-        if lstat(&at).is_some() && !remove_tree(&at) {
-            return refuse_now(2, WRITE, b"cannot remove the vendored catalog copy", sink);
+        let reinstalled = reinstall(d, shell, sink);
+        if reinstalled != 0 {
+            return reinstalled;
         }
-    }
-    if env_bytes(TEST_STOP) == b"format-0-catalog" {
-        sink.put(
+        if !shell.catalog_keep {
+            let at = q(&[&d.root, b"/", CATALOG]);
+            if lstat(&at).is_some() && !remove_tree(&at) {
+                return refuse_now(2, WRITE, b"cannot remove the vendored catalog copy", sink);
+            }
+        }
+        if env_bytes(TEST_STOP) == b"format-0-catalog" {
+            sink.put(
             To::Err,
             b"ctx migrate: error: stopped after the vendored catalog removal by CTX_MIGRATE_TEST_STOP (ERR_INVALID_ARGUMENT)\n",
         );
-        return 1;
-    }
-    let lf = q(&[&d.root, b"/", LF_FILE]);
-    match crate::init::seed_lf(&lf) {
+            return 1;
+        }
+        let lf = q(&[&d.root, b"/", LF_FILE]);
+        match crate::init::seed_lf(&lf) {
         Ok(Some(bytes)) => {
             if std::fs::write(path_of(&lf), bytes).is_err() {
                 return refuse_now(2, WRITE, b"cannot write .gitattributes", sink);
@@ -2942,35 +2968,37 @@ fn format_zero(
                 b".gitattributes cannot be read or is not a regular file; repair it, then retry", sink)
         }
     }
-    let stamped = record_format(d, p, sink);
-    if stamped != 0 {
-        return stamped;
-    }
-    for at in &shell.loaders {
-        if std::fs::write(path_of(at), crate::init::machine_loader()).is_err() {
-            return refuse_now(
-                2,
-                WRITE,
-                &q(&[b"cannot rewrite the loader '", at, b"' to ctx compose"]),
-                sink,
-            );
+        let stamped = record_format(d, p, sink);
+        if stamped != 0 {
+            return stamped;
         }
-    }
-    sink.put(
-        To::Out,
-        &q(&[
-            b"  format-0 loaders: ",
-            shell.loaders.len().to_string().as_bytes(),
-            b" rewritten to ctx compose\n",
-        ]),
-    );
-    if crate::compose::embedded_in(&q(&[&d.dir, b"/laws"]), sink) != 0 {
-        return refuse_now(
+        for at in &shell.loaders {
+            if std::fs::write(path_of(at), crate::init::machine_loader()).is_err() {
+                return refuse_now(
+                    2,
+                    WRITE,
+                    &q(&[b"cannot rewrite the loader '", at, b"' to ctx compose"]),
+                    sink,
+                );
+            }
+        }
+        sink.put(
+            To::Out,
+            &q(&[
+                b"  format-0 loaders: ",
+                shell.loaders.len().to_string().as_bytes(),
+                b" rewritten to ctx compose\n",
+            ]),
+        );
+        if crate::compose::embedded_in(&q(&[&d.dir, b"/laws"]), sink) != 0 {
+            return refuse_now(
             2,
             WRITE,
             b"the law layer did not recompose after the migration; the backup and the step marker stand, so a rerun resumes", sink);
-    }
-    sink.put(To::Out, b"  format-0 recompose: the law layer is current\n");
+        }
+        sink.put(To::Out, b"  format-0 recompose: the law layer is current\n");
+        0
+    })();
     if let Some(mut f) = late {
         if !f.release(sink) {
             warn(
@@ -2979,7 +3007,7 @@ fn format_zero(
             );
         }
     }
-    0
+    rc
 }
 
 /// The value one extension line keeps: the source, quoted when it holds a blank, then the rest.
@@ -3066,7 +3094,7 @@ fn reinstall(d: &Drawer, shell: &Shell, sink: &mut Output) -> i32 {
         if cfg!(windows) && shipped(&e.name) {
             std::env::set_var("CTX_PACKAGE_DATA", "keep");
             let arg = OsString::from(String::from_utf8_lossy(&e.name).into_owned());
-            let urc = crate::package::uninstall::main(&d.root, &[arg]);
+            let urc = crate::package::uninstall::main(&d.root, &[arg], sink);
             std::env::remove_var("CTX_PACKAGE_DATA");
             if urc != 0 {
                 std::env::remove_var(SKIP_HOOKS);
@@ -3107,11 +3135,12 @@ fn reinstall(d: &Drawer, shell: &Shell, sink: &mut Output) -> i32 {
             std::env::remove_var(SKIP_HOOKS);
             return rc;
         }
-        let rc = crate::package::verbs::main(d, &[b"install".to_vec(), install_source.clone()]);
+        let rc =
+            crate::package::verbs::main(d, &[b"install".to_vec(), install_source.clone()], sink);
         if rc == 3 {
             std::env::set_var("CTX_PACKAGE_DATA", "keep");
             let arg = OsString::from(String::from_utf8_lossy(&e.name).into_owned());
-            let urc = crate::package::uninstall::main(&d.root, &[arg]);
+            let urc = crate::package::uninstall::main(&d.root, &[arg], sink);
             std::env::remove_var("CTX_PACKAGE_DATA");
             if urc != 0 {
                 std::env::remove_var(SKIP_HOOKS);

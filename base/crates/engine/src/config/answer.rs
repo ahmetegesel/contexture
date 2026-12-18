@@ -4,24 +4,29 @@
 //! with no terminal one stderr line relays the question, rc 1, never a default. Nothing is
 //! written in any case.
 
-use std::io::{IsTerminal, Read, Write};
+use std::io::{IsTerminal, Read};
 
 use ctx_storage::sys::{env_bytes, is_file, path_of, q, readable};
 
-fn ask(b: &[u8]) {
-    let _ = std::io::stderr().write_all(b);
+use crate::stream::Output;
+
+fn ask(b: &[u8], sink: &mut Output) {
+    sink.err(b);
 }
 
 /// The input the answer reads: the seam's file, or stdin when both stdin and stderr are
 /// terminals; the refusal's rc otherwise, its line printed.
-fn input(label: &[u8], relay: &[u8]) -> Result<Box<dyn Read>, i32> {
+fn input(label: &[u8], relay: &[u8], sink: &mut Output) -> Result<Box<dyn Read>, i32> {
     let seam = env_bytes("CTX_PACKAGE_TTY");
     if !seam.is_empty() {
         if !is_file(&seam) || !readable(&seam) {
-            ask(&q(&[
-                label,
-                b": the answer cannot be read: CTX_PACKAGE_TTY names no readable file\n",
-            ]));
+            ask(
+                &q(&[
+                    label,
+                    b": the answer cannot be read: CTX_PACKAGE_TTY names no readable file\n",
+                ]),
+                sink,
+            );
             return Err(2);
         }
         return std::fs::File::open(path_of(&seam))
@@ -29,7 +34,7 @@ fn input(label: &[u8], relay: &[u8]) -> Result<Box<dyn Read>, i32> {
             .map_err(|_| 2);
     }
     if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
-        ask(&q(&[label, b": ", relay, b"\n"]));
+        ask(&q(&[label, b": ", relay, b"\n"]), sink);
         return Err(1);
     }
     ctx_storage::sys::stdin_reader().map_err(|_| 2)
@@ -64,26 +69,30 @@ pub fn choose(
     f1: &[u8],
     w2: &[u8],
     f2: &[u8],
+    sink: &mut Output,
 ) -> Result<Vec<u8>, i32> {
     let relay = q(&[subject, b"; this needs the human's answer, ", w1, b" (", f1, b") or ", w2, b" (", f2, b"): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)"]);
-    let mut r = input(label, &relay)?;
+    let mut r = input(label, &relay, sink)?;
     let mut prompt = q(&[label, b": ", subject, b"; answer ", w1, b" or ", w2, b": "]);
     loop {
-        ask(&prompt);
+        ask(&prompt, sink);
         let Some(l) = line(&mut r) else {
-            ask(&q(&[
-                b"\n",
-                label,
-                b": no answer was read; answer ",
-                w1,
-                b" or ",
-                w2,
-                b", or run it again with ",
-                f1,
-                b" or ",
-                f2,
-                b" as the human chooses\n",
-            ]));
+            ask(
+                &q(&[
+                    b"\n",
+                    label,
+                    b": no answer was read; answer ",
+                    w1,
+                    b" or ",
+                    w2,
+                    b", or run it again with ",
+                    f1,
+                    b" or ",
+                    f2,
+                    b" as the human chooses\n",
+                ]),
+                sink,
+            );
             return Err(1);
         };
         let l: Vec<u8> = l.into_iter().filter(|c| !b" \t\r".contains(c)).collect();
@@ -109,20 +118,28 @@ pub fn choose(
 ///
 /// The exit code of a question whose answer could not be read; its line is printed before the
 /// return. An empty answer re-prompts, it does not return.
-pub fn value_of(label: &[u8], subject: &[u8], flag: &[u8]) -> Result<Vec<u8>, i32> {
+pub fn value_of(
+    label: &[u8],
+    subject: &[u8],
+    flag: &[u8],
+    sink: &mut Output,
+) -> Result<Vec<u8>, i32> {
     let relay = q(&[subject, b"; this needs the human's answer, a value given as ", flag, b": relay the question and run it again with the value the human chooses (the answer is the human's, never a default)"]);
-    let mut r = input(label, &relay)?;
+    let mut r = input(label, &relay, sink)?;
     let mut prompt = q(&[label, b": ", subject, b"; answer a value: "]);
     loop {
-        ask(&prompt);
+        ask(&prompt, sink);
         let Some(l) = line(&mut r) else {
-            ask(&q(&[
-                b"\n",
-                label,
-                b": no answer was read; answer a value, or run it again with ",
-                flag,
-                b" as the human chooses\n",
-            ]));
+            ask(
+                &q(&[
+                    b"\n",
+                    label,
+                    b": no answer was read; answer a value, or run it again with ",
+                    flag,
+                    b" as the human chooses\n",
+                ]),
+                sink,
+            );
             return Err(1);
         };
         let l: Vec<u8> = l.into_iter().filter(|&c| c != b'\r').collect();

@@ -25,6 +25,7 @@ use ctx_storage::text::{line_escape as escape, line_unescape as unescape};
 
 use super::driver::cp_p;
 use super::{cksum_of, die, mode_of, say, S};
+use crate::stream::Output;
 
 const MARK: &[u8] = b"package-stage 1 ";
 pub(crate) const PLAN: &[u8] = b"plan";
@@ -438,7 +439,7 @@ fn mine(pid: &[u8]) -> bool {
     pid == std::process::id().to_string().as_bytes()
 }
 
-fn swept_before_note(stage: &[u8], pid: &[u8], label: &[u8]) {
+fn swept_before_note(stage: &[u8], pid: &[u8], label: &[u8], sink: &mut Output) {
     remove_stage(stage);
     say(
         label,
@@ -447,12 +448,20 @@ fn swept_before_note(stage: &[u8], pid: &[u8], label: &[u8]) {
             pid,
             b") before its note",
         ]),
+        sink,
     );
 }
 
 /// Settle every dead stage of the extension before the caller's preflight; a live stage is left,
 /// and a stage that cannot be settled refuses rc 2 naming the state and the rerun.
-pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[u8]) -> S<()> {
+pub(crate) fn settle(
+    ws: &[u8],
+    state: &[u8],
+    pkg: &[u8],
+    label: &[u8],
+    verb: &[u8],
+    sink: &mut Output,
+) -> S<()> {
     if !is_dir(state) {
         return Ok(());
     }
@@ -476,7 +485,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
             if alive_since(&pid, &stage) && !mine(&pid) {
                 continue;
             }
-            swept_before_note(&stage, &pid, label);
+            swept_before_note(&stage, &pid, label, sink);
             continue;
         };
         let Some(read) =
@@ -486,7 +495,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
             if alive_since(&pid, &stage) && !mine(&pid) {
                 continue;
             }
-            swept_before_note(&stage, &pid, label);
+            swept_before_note(&stage, &pid, label, sink);
             continue;
         };
         if read.head.pkg != pkg || !same_dir(&read.head.ws, ws) {
@@ -499,7 +508,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
                     label,
                     2,
                     &q(&[b"the dead run of '", pkg, b"' (pid ", &read.head.pid, b") cannot be told from a live process holding its pid; its stage is kept, so nothing lands over it; once that process ends, run ", &rerun, b" again"]),
-                ))
+                 sink))
             }
             Live::Dead => {}
         }
@@ -512,6 +521,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
                     &read.head.pid,
                     b") before its note",
                 ]),
+                sink,
             );
             continue;
         };
@@ -536,10 +546,10 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
                     &rerun,
                     b" again",
                 ]),
-            ));
+             sink));
         }
         let done = if forward {
-            forward_note(ws, state, pkg, &stage, &read.head, &note, label)
+            forward_note(ws, state, pkg, &stage, &read.head, &note, label, sink)
                 .map_err(|why| (true, why))
         } else {
             rollback_note(ws, state, pkg, &stage, &note)
@@ -567,6 +577,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
                     &rerun,
                     b" again",
                 ]),
+                sink,
             ));
         }
         remove_stage(&stage);
@@ -587,6 +598,7 @@ pub(crate) fn settle(ws: &[u8], state: &[u8], pkg: &[u8], label: &[u8], verb: &[
                 what,
                 b"; its stage was removed",
             ]),
+            sink,
         );
     }
     Ok(())
@@ -685,6 +697,10 @@ pub(crate) fn discard(stage: &[u8]) {
     remove_stage(stage);
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the forward settle carries the workspace, state, package, stage, head, note, label and the sink"
+)]
 fn forward_note(
     ws: &[u8],
     state: &[u8],
@@ -693,6 +709,7 @@ fn forward_note(
     head: &Head,
     note: &Note,
     label: &[u8],
+    sink: &mut Output,
 ) -> Result<(), Vec<u8>> {
     let kept_root = q(&[state, b"/retained"]);
     let stash = q(&[state, b"/", pkg, b".uninstall"]);
@@ -725,8 +742,8 @@ fn forward_note(
             }
         }
         let _ = fs::remove_dir(path_of(&kept_root));
-        if crate::compose::embedded(&under(ws, b".contexture/laws")) != 0 {
-            say(label, b"warning: the dead run's law layer did not recompose; run ctx compose and fix what it names");
+        if crate::compose::embedded_in(&under(ws, b".contexture/laws"), sink) != 0 {
+            say(label, b"warning: the dead run's law layer did not recompose; run ctx compose and fix what it names", sink);
         }
     } else {
         for a in &note.acts {
@@ -776,7 +793,7 @@ fn forward_note(
                 }
                 Act::DropCons { name } => {
                     let store = ctx_record::store::Store::open(ws, crate::store_verbs::wire::NS);
-                    if crate::store_verbs::declaration::drop_owned(&store, name, pkg, label)
+                    if crate::store_verbs::declaration::drop_owned(&store, name, pkg, label, sink)
                         .is_err()
                     {
                         return Err(q(&[b"a container drop of '", name, b"'"]));
@@ -791,8 +808,8 @@ fn forward_note(
         }
         let _ = fs::remove_dir(path_of(&kept_root));
         let _ = fs::remove_dir(path_of(state));
-        if crate::compose::embedded(&under(ws, b".contexture/laws")) != 0 {
-            say(label, b"warning: the dead run's law layer did not recompose; run ctx compose and fix what it names");
+        if crate::compose::embedded_in(&under(ws, b".contexture/laws"), sink) != 0 {
+            say(label, b"warning: the dead run's law layer did not recompose; run ctx compose and fix what it names", sink);
         }
     }
     let _ = ok;

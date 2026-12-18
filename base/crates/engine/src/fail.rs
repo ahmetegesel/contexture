@@ -31,13 +31,6 @@ impl Fail {
         sink.err(&self.stderr);
         self.rc
     }
-
-    /// The old direct-write print the package layer's writer still holds until its sink lane.
-    pub fn print_direct(self) -> i32 {
-        use std::io::Write;
-        let _ = std::io::stderr().write_all(&self.stderr);
-        self.rc
-    }
 }
 
 /// The refusal's message body: one trailing newline removed, an optional `ctx: ` prefix

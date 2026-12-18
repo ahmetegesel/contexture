@@ -64,9 +64,14 @@ fn drop_live(
 ///
 /// The refusal's exit code, its line printed: a live declaration another owner holds, its stored
 /// declaration cannot be read, or a failed drop batch.
-pub fn drop_owned(store: &Store, name: &[u8], owner: &[u8], label: &[u8]) -> Result<(), i32> {
-    let mut sink = Output::live();
-    let old = wire::decl_load(store, name, label, &mut sink)?;
+pub fn drop_owned(
+    store: &Store,
+    name: &[u8],
+    owner: &[u8],
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<(), i32> {
+    let old = wire::decl_load(store, name, label, sink)?;
     match old.state {
         State::Absent | State::Dropped => return Ok(()),
         State::Live => {}
@@ -89,10 +94,10 @@ pub fn drop_owned(store: &Store, name: &[u8], owner: &[u8], label: &[u8]) -> Res
                 &who,
                 b" (its owning extension answers for it)",
             ]),
-            &mut sink,
+            sink,
         ));
     }
-    drop_live(store, name, &old, label, &mut sink)
+    drop_live(store, name, &old, label, sink)
 }
 
 /// The live declarations one extension owns, in name order: the containers an uninstall
@@ -101,21 +106,20 @@ pub fn drop_owned(store: &Store, name: &[u8], owner: &[u8], label: &[u8]) -> Res
 /// # Errors
 ///
 /// The refusal's exit code, its line printed: the container listing cannot be read.
-pub fn owned_live(store: &Store, owner: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, i32> {
-    let mut sink = Output::live();
-    let keys = wire::keys(
-        store,
-        &wire::cat(&[wire::CONTAINERS, b"/"]),
-        label,
-        &mut sink,
-    )?;
+pub fn owned_live(
+    store: &Store,
+    owner: &[u8],
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<Vec<Vec<u8>>, i32> {
+    let keys = wire::keys(store, &wire::cat(&[wire::CONTAINERS, b"/"]), label, sink)?;
     let mut out = Vec::new();
     for k in keys {
         let name = k
             .as_slice()
             .strip_prefix(&wire::cat(&[wire::CONTAINERS, b"/"])[..])
             .unwrap_or(k.as_slice());
-        let l = wire::decl_load(store, name, label, &mut sink)?;
+        let l = wire::decl_load(store, name, label, sink)?;
         if l.state == State::Live && l.record.value(b"owner").as_slice() == owner {
             out.push(name.to_vec());
         }
@@ -129,9 +133,13 @@ pub fn owned_live(store: &Store, owner: &[u8], label: &[u8]) -> Result<Vec<Vec<u
 /// # Errors
 ///
 /// The refusal's exit code, its line printed: the declaration cannot be read.
-pub fn live_lines(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec<Vec<u8>>>, i32> {
-    let mut sink = Output::live();
-    let l = wire::decl_load(store, name, label, &mut sink)?;
+pub fn live_lines(
+    store: &Store,
+    name: &[u8],
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<Option<Vec<Vec<u8>>>, i32> {
+    let l = wire::decl_load(store, name, label, sink)?;
     if l.state != State::Live {
         return Ok(None);
     }
@@ -157,9 +165,13 @@ pub fn live_lines(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec
 /// # Errors
 ///
 /// The refusal's exit code, its line printed: the declaration cannot be read.
-pub fn live_owner(store: &Store, name: &[u8], label: &[u8]) -> Result<Option<Vec<u8>>, i32> {
-    let mut sink = Output::live();
-    let l = wire::decl_load(store, name, label, &mut sink)?;
+pub fn live_owner(
+    store: &Store,
+    name: &[u8],
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<Option<Vec<u8>>, i32> {
+    let l = wire::decl_load(store, name, label, sink)?;
     if l.state != State::Live {
         return Ok(None);
     }
@@ -249,9 +261,8 @@ fn silent(answer: Result<Answer, (i32, Vec<u8>)>, sink: &mut Output) -> i32 {
 /// # Errors
 ///
 /// The refusal's exit code, its line printed: the container cannot be read.
-pub fn count(store: &Store, name: &[u8], label: &[u8]) -> Result<usize, i32> {
-    let mut sink = Output::live();
-    wire::keys(store, &wire::cat(&[name, b"/"]), label, &mut sink).map(|k| k.len())
+pub fn count(store: &Store, name: &[u8], label: &[u8], sink: &mut Output) -> Result<usize, i32> {
+    wire::keys(store, &wire::cat(&[name, b"/"]), label, sink).map(|k| k.len())
 }
 
 /// ctx _store own `<name>` `<owner>` `<declaration file>` | count `<name>`: the private entry the

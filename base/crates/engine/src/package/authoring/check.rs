@@ -21,6 +21,7 @@ use crate::children;
 use crate::discovery;
 use crate::listing::Drawer;
 use crate::program;
+use crate::stream::Output;
 
 const USAGE_CHECK: &[u8] = b"extension check: usage: ctx extension check <folder>";
 
@@ -987,9 +988,9 @@ fn windows_warnings(fname: &[u8], d: &Declaration) -> Vec<Vec<u8>> {
     out
 }
 
-pub fn check(d: &Drawer, args: &[Vec<u8>]) -> i32 {
+pub fn check(d: &Drawer, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     if args.len() != 1 || args[0].is_empty() || args[0].first() == Some(&b'-') {
-        return refuse(1, USAGE_CHECK);
+        return refuse(1, USAGE_CHECK, sink);
     }
     let shown = args[0].as_slice();
     let pwd = shell_pwd();
@@ -999,12 +1000,17 @@ pub fn check(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         logical(&q(&[&pwd, b"/", shown]))
     };
     if !is_dir(&full) {
-        return refuse(1, &q(&[b"extension check: no extension folder at ", shown]));
+        return refuse(
+            1,
+            &q(&[b"extension check: no extension folder at ", shown]),
+            sink,
+        );
     }
     let Some(scratch) = Scratch::new(d) else {
         return refuse(
             2,
             b"extension check: cannot make the check scratch folder under .contexture/tmp",
+            sink,
         );
     };
     let mpath = q(&[&full, b"/manifest"]);
@@ -1016,6 +1022,7 @@ pub fn check(d: &Drawer, args: &[Vec<u8>]) -> i32 {
                 defects: vec![b"the folder holds no manifest".to_vec()],
             }],
             &[],
+            sink,
         );
     }
     let m: Manifest = match manifest::parse(&mpath) {
@@ -1028,6 +1035,7 @@ pub fn check(d: &Drawer, args: &[Vec<u8>]) -> i32 {
                     defects: vec![e],
                 }],
                 &[],
+                sink,
             )
         }
     };
@@ -1274,13 +1282,13 @@ pub fn check(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         defects: help_defects,
     });
     if rows.iter().any(|r| !r.defects.is_empty()) {
-        return report(shown, &rows, &warnings);
+        return report(shown, &rows, &warnings, sink);
     }
     rows.extend(live(&scratch, d, &full, &m));
-    report(shown, &rows, &warnings)
+    report(shown, &rows, &warnings, sink)
 }
 
-fn report(shown: &[u8], rows: &[Row], warnings: &[Vec<u8>]) -> i32 {
+fn report(shown: &[u8], rows: &[Row], warnings: &[Vec<u8>], sink: &mut Output) -> i32 {
     let mut o = Vec::new();
     let mut failed = 0usize;
     for r in rows {
@@ -1320,7 +1328,7 @@ fn report(shown: &[u8], rows: &[Row], warnings: &[Vec<u8>]) -> i32 {
             b" checks)\n",
         ]));
     }
-    super::super::answer(&o);
+    super::super::answer(&o, sink);
     if failed == 0 {
         0
     } else {

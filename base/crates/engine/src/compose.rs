@@ -91,15 +91,9 @@ pub fn main(laws_dir: &[u8], args: &[OsString], sink: &mut Output) -> i32 {
     compose(&dir, check, true, sink)
 }
 
-/// The composition the package installer runs in process after it changes the installed set,
+/// The in-process composition the package installer runs after it changes the installed set,
 /// over the drawer's laws folder: the stderr notes and refusals as the composer prints them, the
 /// run's own signal thread taking the place of the composer's.
-pub fn embedded(laws_dir: &[u8]) -> i32 {
-    let mut sink = Output::live();
-    compose(laws_dir, false, false, &mut sink)
-}
-
-/// The in-process composition through a caller's sink.
 pub fn embedded_in(laws_dir: &[u8], sink: &mut Output) -> i32 {
     compose(laws_dir, false, false, sink)
 }

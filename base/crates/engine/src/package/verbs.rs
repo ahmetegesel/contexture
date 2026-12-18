@@ -24,14 +24,14 @@ use super::needs::{self, Answer};
 use super::source::{self, Source};
 use super::{answer_of, cache, captured, rec_file, Rec, Stop};
 use crate::discovery::name_ok;
-use crate::emit::{err, put, To};
 use crate::listing::Drawer;
+use crate::stream::{Output, To};
 
 const NAME_RULE: &[u8] = b"a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit";
 const PKG_RULE: &[u8] = b"(letters, digits, dot, underscore, hyphen; not starting with a dot)";
 
-fn out(b: &[u8]) {
-    put(To::Out, b);
+fn out(b: &[u8], sink: &mut Output) {
+    sink.put(To::Out, b);
 }
 
 /// `--help` or `-h`.
@@ -45,8 +45,8 @@ fn is_help(a: &[u8]) -> bool {
     )
 }
 
-fn refuse(rc: i32, text: &[u8]) -> i32 {
-    err(text);
+fn refuse(rc: i32, text: &[u8], sink: &mut Output) -> i32 {
+    sink.err(&q(&[b"ctx: ", text, b"\n"]));
     rc
 }
 
@@ -148,6 +148,7 @@ fn repo_root(
     shown: &[u8],
     form: Option<&[u8]>,
     reference: &[u8],
+    sink: &mut Output,
 ) -> Result<Vec<u8>, i32> {
     if is_file(&q(&[&root, b"/manifest"])) || is_file(&q(&[&root, b"/catalog"])) {
         return Ok(root);
@@ -201,6 +202,7 @@ fn repo_root(
                     b"; ",
                     &next,
                 ]),
+                sink,
             ))
         }
     }
@@ -475,8 +477,8 @@ struct P<'a> {
     state: Vec<u8>,
 }
 
-pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
-    crate::children::sweep(&d.tmp());
+pub fn main(d: &Drawer, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    crate::children::sweep(&d.tmp(), sink);
     let p = P {
         d,
         state: q(&[&d.dir, b"/extensions/.state"]),
@@ -489,6 +491,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
                 &k,
                 b"'; run ctx migrate to rewrite package.<name> lines as extension.<name>",
             ]),
+            sink,
         );
     }
     let verb = args.first().map(Vec::as_slice);
@@ -498,7 +501,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
     };
     if help_word {
         if args.len() > 1 {
-            return refuse(1, &q(&[b"extension: ", verb.unwrap_or_default(), b" takes no argument; ctx extension <sub-verb> --help prints one sub-verb's detail"]));
+            return refuse(1, &q(&[b"extension: ", verb.unwrap_or_default(), b" takes no argument; ctx extension <sub-verb> --help prints one sub-verb's detail"]), sink);
         }
         let mut o = HELP.to_vec();
         for l in [
@@ -516,7 +519,7 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
             o.extend_from_slice(&q(&[l, b"\n"]));
         }
         o.extend_from_slice(b"  ctx extension <sub-verb> --help    one sub-verb's detail\n");
-        out(&o);
+        out(&o, sink);
         return 0;
     }
     match verb {
@@ -526,40 +529,44 @@ pub fn main(d: &Drawer, args: &[Vec<u8>]) -> i32 {
         )
         | None => {}
         Some(other) => {
-            return refuse(1, &q(&[b"extension: unknown sub-verb: ", other, b" (ctx extension install, ctx extension uninstall, ctx extension update, ctx extension list, ctx extension search, ctx extension catalog, ctx extension info, ctx extension guide, ctx extension new, or ctx extension check)"]));
+            return refuse(1, &q(&[b"extension: unknown sub-verb: ", other, b" (ctx extension install, ctx extension uninstall, ctx extension update, ctx extension list, ctx extension search, ctx extension catalog, ctx extension info, ctx extension guide, ctx extension new, or ctx extension check)"]), sink);
         }
     }
     let verb = verb.unwrap_or_default();
     let rest = &args[1..];
     if rest.len() == 1 && is_help(&rest[0]) {
-        out(match verb {
-            b"install" => INSTALL_HELP,
-            b"uninstall" => UNINSTALL_HELP,
-            b"update" => UPDATE_HELP,
-            b"list" => LIST_HELP,
-            b"search" => SEARCH_HELP,
-            b"catalog" => CATALOG_HELP,
-            b"guide" => GUIDE_HELP,
-            b"new" => NEW_HELP,
-            b"check" => CHECK_HELP,
-            _ => INFO_HELP,
-        });
+        out(
+            match verb {
+                b"install" => INSTALL_HELP,
+                b"uninstall" => UNINSTALL_HELP,
+                b"update" => UPDATE_HELP,
+                b"list" => LIST_HELP,
+                b"search" => SEARCH_HELP,
+                b"catalog" => CATALOG_HELP,
+                b"guide" => GUIDE_HELP,
+                b"new" => NEW_HELP,
+                b"check" => CHECK_HELP,
+                _ => INFO_HELP,
+            },
+            sink,
+        );
         return 0;
     }
     match verb {
         b"list" if !rest.is_empty() => refuse(
             1,
             b"extension list: takes no argument (ctx extension list --help prints its detail)",
+            sink,
         ),
-        b"new" => super::authoring::new(rest),
-        b"check" => super::authoring::check(d, rest),
-        b"guide" => super::guide::run(rest),
-        b"list" => p.list(),
-        b"update" => p.update(rest),
-        b"search" => p.search(rest),
-        b"catalog" => p.catalog(rest),
-        b"info" => p.info(rest),
-        _ => p.run_verb(verb, rest),
+        b"new" => super::authoring::new(rest, sink),
+        b"check" => super::authoring::check(d, rest, sink),
+        b"guide" => super::guide::run(rest, sink),
+        b"list" => p.list(sink),
+        b"update" => p.update(rest, sink),
+        b"search" => p.search(rest, sink),
+        b"catalog" => p.catalog(rest, sink),
+        b"info" => p.info(rest, sink),
+        _ => p.run_verb(verb, rest, sink),
     }
 }
 
@@ -720,7 +727,7 @@ impl P<'_> {
     /// The configured catalog lines, each its name, source, and pin, in file order, with the
     /// official schema default in front when no catalog.official line names it; a value of none
     /// turns a catalog off; a malformed name, address, or pin refuses.
-    fn catalog_rows(&self, label: &[u8]) -> Result<CatalogSet, i32> {
+    fn catalog_rows(&self, label: &[u8], sink: &mut Output) -> Result<CatalogSet, i32> {
         let mut rows: Vec<CatalogRow> = Vec::new();
         let mut seen: Vec<Vec<u8>> = Vec::new();
         let mut official_line = false;
@@ -730,6 +737,7 @@ impl P<'_> {
                 return Err(refuse(
                     2,
                     &q(&[label, b": cannot read the workspace configuration"]),
+                    sink,
                 ))
             }
             Some(Ok(b)) => Some(b),
@@ -755,6 +763,7 @@ impl P<'_> {
                             b"' ",
                             PKG_RULE,
                         ]),
+                        sink,
                     ));
                 }
                 if seen.iter().any(|n| n == name) {
@@ -766,6 +775,7 @@ impl P<'_> {
                             name,
                             b"' is declared twice in the workspace configuration",
                         ]),
+                        sink,
                     ));
                 }
                 seen.push(name.to_vec());
@@ -781,7 +791,7 @@ impl P<'_> {
                             name,
                             b" is not read as a value; a quoted address takes only blanks or a comment after its closing quote",
                         ]),
-                    ));
+                     sink));
                 };
                 if addr.as_slice() == b"none" {
                     continue;
@@ -790,9 +800,10 @@ impl P<'_> {
                     return Err(refuse(
                         1,
                         &q(&[label, b": catalog.", name, b" declares no address"]),
+                        sink,
                     ));
                 }
-                let (source, pin) = Self::address_parts(&addr, label)?;
+                let (source, pin) = Self::address_parts(&addr, label, sink)?;
                 rows.push(CatalogRow {
                     name: name.to_vec(),
                     source,
@@ -818,7 +829,11 @@ impl P<'_> {
 
     /// One catalog address split into its source and its optional trailing pin=<40 or 64 hex>
     /// commit token; any other trailing word stays part of the source.
-    fn address_parts(addr: &[u8], label: &[u8]) -> Result<(Vec<u8>, Vec<u8>), i32> {
+    fn address_parts(
+        addr: &[u8],
+        label: &[u8],
+        sink: &mut Output,
+    ) -> Result<(Vec<u8>, Vec<u8>), i32> {
         let at = addr
             .iter()
             .rposition(|&c| c == b' ' || c == b'\t')
@@ -834,6 +849,7 @@ impl P<'_> {
                         &addr[at..],
                         b"' (pin=<a 40 or 64 hex commit>)",
                     ]),
+                    sink,
                 ));
             }
             let source = crate::discovery::trim(&addr[..at]);
@@ -841,6 +857,7 @@ impl P<'_> {
                 return Err(refuse(
                     1,
                     &q(&[label, b": the catalog pin names no source"]),
+                    sink,
                 ));
             }
             return Ok((
@@ -854,14 +871,19 @@ impl P<'_> {
     /// A configured catalog's source in the source parser's order: a folder (read from the
     /// workspace root), a GitHub owner/repo[/subfolder]@<ref>, or a git URL; its pin, when the
     /// line carries one, is the commit the catalog fetch takes.
-    fn catalog_address(source: &[u8], pin: &[u8], label: &[u8]) -> Result<Catalog, i32> {
+    fn catalog_address(
+        source: &[u8],
+        pin: &[u8],
+        label: &[u8],
+        sink: &mut Output,
+    ) -> Result<Catalog, i32> {
         match source::parse(source) {
             Ok(Source::Folder(p)) => {
                 if !pin.is_empty() {
                     return Err(refuse(
                         1,
                         &q(&[label, b": a local catalog folder carries no pin"]),
-                    ));
+                     sink));
                 }
                 Ok(Catalog::Local(p))
             }
@@ -879,7 +901,7 @@ impl P<'_> {
                         label,
                         b": a GitHub catalog address is owner/repo[/subfolder]@<ref>",
                     ]),
-                )),
+                 sink)),
             },
             Ok(Source::Git { url, reference }) => Ok(Catalog::Git {
                 url,
@@ -892,32 +914,43 @@ impl P<'_> {
                     label,
                     b": a catalog address is a git repository or a folder, not an archive",
                 ]),
-            )),
+             sink)),
             Ok(Source::Catalog { .. }) => Err(refuse(
                 1,
                 &q(&[
                     label,
                     b": a catalog address is a GitHub owner/repo[/subfolder]@<ref>, a git URL, or a folder path",
                 ]),
-            )),
-            Err(e) => Err(refuse(1, &q(&[label, b": ", &e]))),
+             sink)),
+            Err(e) => Err(refuse(1, &q(&[label, b": ", &e]), sink)),
         }
     }
 
     /// One catalog file's entries, each its extension name, its source, and its one line
     /// description, in file order.
-    fn catalog_file(path: &[u8], addr: &[u8], label: &[u8]) -> Result<Vec<CatalogLine>, i32> {
+    fn catalog_file(
+        path: &[u8],
+        addr: &[u8],
+        label: &[u8],
+        sink: &mut Output,
+    ) -> Result<Vec<CatalogLine>, i32> {
         let bytes = std::fs::read(path_of(path)).map_err(|_| {
             refuse(
                 2,
                 &q(&[label, b": the catalog '", addr, b"' cannot be read"]),
+                sink,
             )
         })?;
-        Self::catalog_lines(&bytes, addr, label)
+        Self::catalog_lines(&bytes, addr, label, sink)
     }
 
     /// One catalog file's bytes parsed as its entries, in file order.
-    fn catalog_lines(bytes: &[u8], addr: &[u8], label: &[u8]) -> Result<Vec<CatalogLine>, i32> {
+    fn catalog_lines(
+        bytes: &[u8],
+        addr: &[u8],
+        label: &[u8],
+        sink: &mut Output,
+    ) -> Result<Vec<CatalogLine>, i32> {
         let mut rows: Vec<CatalogLine> = Vec::new();
         for (i, raw) in crate::discovery::sh_lines(bytes).iter().enumerate() {
             let line = crate::discovery::trim(raw.strip_suffix(b"\r").unwrap_or(raw));
@@ -940,6 +973,7 @@ impl P<'_> {
                         n.to_string().as_bytes(),
                         b": a line is '<name> <source> [<description>]'",
                     ]),
+                    sink,
                 ));
             }
             let name = fields[0];
@@ -957,6 +991,7 @@ impl P<'_> {
                         b"' ",
                         PKG_RULE,
                     ]),
+                    sink,
                 ));
             }
             if rows.iter().any(|r| r.name == name) {
@@ -970,6 +1005,7 @@ impl P<'_> {
                         name,
                         b"' twice",
                     ]),
+                    sink,
                 ));
             }
             rows.push(CatalogLine {
@@ -984,6 +1020,10 @@ impl P<'_> {
     /// One catalog entry's target: its ./<subfolder> source inside the catalog, or an outside
     /// source the install resolves as a source of its own. A name the catalog does not hold is
     /// None; a malformed line refuses naming the catalog and its line.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the catalog entry resolution carries the catalog root, source, name, address, origin, label and the sink"
+    )]
     fn catalog_source(
         &self,
         root: &[u8],
@@ -992,6 +1032,7 @@ impl P<'_> {
         addr: &[u8],
         origin: Origin,
         label: &[u8],
+        sink: &mut Output,
     ) -> Result<Target, i32> {
         let t = if let Some(sub) = src.strip_prefix(b"./") {
             let Some(found) = catalog_inside(root, sub) else {
@@ -1005,6 +1046,7 @@ impl P<'_> {
                         sub,
                         b"' leaves the catalog folder",
                     ]),
+                    sink,
                 ));
             };
             if !is_dir(&found) {
@@ -1018,12 +1060,14 @@ impl P<'_> {
                         sub,
                         b"' folder",
                     ]),
+                    sink,
                 ));
             }
             let Some(found) = enter(&found) else {
                 return Err(refuse(
                     2,
                     &q(&[label, b": the catalog '", addr, b"' cannot be read"]),
+                    sink,
                 ));
             };
             match origin {
@@ -1062,7 +1106,7 @@ impl P<'_> {
                             sub,
                             b"' needs a GitHub catalog address (a git URL has no subfolder in an extension line), or an outside source",
                         ]),
-                    ))
+                     sink))
                 }
             }
         } else {
@@ -1079,7 +1123,7 @@ impl P<'_> {
                             src,
                             b"' is a folder; a fetched catalog's source is ./<subfolder> or an outside git, archive, or GitHub source",
                         ]),
-                    ))
+                     sink))
                 }
                 Ok(Source::Catalog { .. }) => {
                     return Err(refuse(
@@ -1092,12 +1136,12 @@ impl P<'_> {
                             src,
                             b"' names another catalog; a catalog entry is ./<subfolder> or an outside source",
                         ]),
-                    ))
+                     sink))
                 }
                 Ok(_) => {}
-                Err(e) => return Err(refuse(1, &q(&[label, b": ", &e]))),
+                Err(e) => return Err(refuse(1, &q(&[label, b": ", &e]), sink)),
             }
-            self.resolve(src, b"", b"", label, true)?
+            self.resolve(src, b"", b"", label, true, sink)?
         };
         let found = base(&t.root).to_vec();
         if found != name {
@@ -1113,6 +1157,7 @@ impl P<'_> {
                     &found,
                     b"'",
                 ]),
+                sink,
             ));
         }
         Ok(t)
@@ -1126,8 +1171,9 @@ impl P<'_> {
         pin: &[u8],
         name: &[u8],
         label: &[u8],
+        sink: &mut Output,
     ) -> Result<Option<Target>, i32> {
-        match Self::catalog_address(source, pin, label)? {
+        match Self::catalog_address(source, pin, label, sink)? {
             Catalog::Local(p) => {
                 let root = if source::is_absolute(&p) {
                     p
@@ -1143,6 +1189,7 @@ impl P<'_> {
                             source,
                             b"' cannot be read",
                         ]),
+                        sink,
                     ));
                 }
                 let Some(root) = enter(&root) else {
@@ -1154,16 +1201,25 @@ impl P<'_> {
                             source,
                             b"' cannot be read",
                         ]),
+                        sink,
                     ));
                 };
                 let file = q(&[&root, b"/catalog"]);
                 if is_file(&file) {
-                    let rows = Self::catalog_file(&file, source, label)?;
+                    let rows = Self::catalog_file(&file, source, label, sink)?;
                     let Some(line) = rows.iter().find(|l| l.name == name) else {
                         return Ok(None);
                     };
                     return self
-                        .catalog_source(&root, &line.source, name, source, Origin::Local, label)
+                        .catalog_source(
+                            &root,
+                            &line.source,
+                            name,
+                            source,
+                            Origin::Local,
+                            label,
+                            sink,
+                        )
                         .map(Some);
                 }
                 let found = q(&[&root, b"/", name]);
@@ -1179,6 +1235,7 @@ impl P<'_> {
                             source,
                             b"' cannot be read",
                         ]),
+                        sink,
                     ));
                 };
                 Ok(Some(Target {
@@ -1207,9 +1264,9 @@ impl P<'_> {
                     &self.d.root,
                 ) {
                     Ok(l) => l,
-                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
+                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]), sink)),
                 };
-                let rows = Self::catalog_lines(&list.bytes, source, label)?;
+                let rows = Self::catalog_lines(&list.bytes, source, label, sink)?;
                 let Some(line) = rows.iter().find(|l| l.name == name) else {
                     return Ok(None);
                 };
@@ -1225,6 +1282,7 @@ impl P<'_> {
                                 &line.source,
                                 b"' leaves the catalog folder",
                             ]),
+                            sink,
                         ));
                     };
                     if folder.is_empty() {
@@ -1238,15 +1296,16 @@ impl P<'_> {
                                 &line.source,
                                 b"' names no folder",
                             ]),
+                            sink,
                         ));
                     }
                     let mut arg = q(&[&path, b"/", entry_sub]);
                     if !reference.is_empty() {
                         arg.extend_from_slice(&q(&[b"@", &reference]));
                     }
-                    self.resolve(&arg, &list.commit, b"", label, true)?
+                    self.resolve(&arg, &list.commit, b"", label, true, sink)?
                 } else {
-                    self.resolve(&line.source, b"", b"", label, true)?
+                    self.resolve(&line.source, b"", b"", label, true, sink)?
                 };
                 let found = base(&t.root).to_vec();
                 if found != name {
@@ -1262,6 +1321,7 @@ impl P<'_> {
                             &found,
                             b"'",
                         ]),
+                        sink,
                     ));
                 }
                 Ok(Some(t))
@@ -1280,9 +1340,9 @@ impl P<'_> {
                     &self.d.root,
                 ) {
                     Ok(l) => l,
-                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
+                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]), sink)),
                 };
-                let rows = Self::catalog_lines(&list.bytes, source, label)?;
+                let rows = Self::catalog_lines(&list.bytes, source, label, sink)?;
                 let Some(line) = rows.iter().find(|l| l.name == name) else {
                     return Ok(None);
                 };
@@ -1297,9 +1357,9 @@ impl P<'_> {
                             &line.source,
                             b"' needs a GitHub catalog address (a git URL has no subfolder in an extension line), or an outside source",
                         ]),
-                    ));
+                     sink));
                 }
-                let t = self.resolve(&line.source, b"", b"", label, true)?;
+                let t = self.resolve(&line.source, b"", b"", label, true, sink)?;
                 let found = base(&t.root).to_vec();
                 if found != name {
                     return Err(refuse(
@@ -1314,6 +1374,7 @@ impl P<'_> {
                             &found,
                             b"'",
                         ]),
+                        sink,
                     ));
                 }
                 Ok(Some(t))
@@ -1324,7 +1385,13 @@ impl P<'_> {
     /// A catalog name resolved to its extension tree: the local folder first, then the
     /// configured catalogs in file order; a name in more than one refuses naming the
     /// name@catalog form.
-    fn resolve_catalog(&self, name: &[u8], catalog: &[u8], label: &[u8]) -> Result<Target, i32> {
+    fn resolve_catalog(
+        &self,
+        name: &[u8],
+        catalog: &[u8],
+        label: &[u8],
+        sink: &mut Output,
+    ) -> Result<Target, i32> {
         if catalog.is_empty() {
             if let Some(root) = self.catalog_dir(name) {
                 return Ok(Target {
@@ -1336,7 +1403,7 @@ impl P<'_> {
                 });
             }
         }
-        let set = self.catalog_rows(label)?;
+        let set = self.catalog_rows(label, sink)?;
         let rows = &set.rows;
         let configured = |rows: &[CatalogRow]| -> Vec<u8> {
             if rows.is_empty() {
@@ -1358,9 +1425,10 @@ impl P<'_> {
                         &configured(rows),
                         b")",
                     ]),
+                    sink,
                 ));
             };
-            return match self.catalog_entry(&row.source, &row.pin, name, label)? {
+            return match self.catalog_entry(&row.source, &row.pin, name, label, sink)? {
                 Some(t) => Ok(t),
                 None => Err(refuse(
                     1,
@@ -1372,12 +1440,13 @@ impl P<'_> {
                         name,
                         b"'",
                     ]),
+                    sink,
                 )),
             };
         }
         let mut hits: Vec<(Vec<u8>, Target)> = Vec::new();
         for row in rows {
-            if let Some(t) = self.catalog_entry(&row.source, &row.pin, name, label)? {
+            if let Some(t) = self.catalog_entry(&row.source, &row.pin, name, label, sink)? {
                 hits.push((row.name.clone(), t));
             }
         }
@@ -1393,7 +1462,7 @@ impl P<'_> {
                     name,
                     b"' in the catalog (name an extension folder path, a value holding a slash, instead)",
                 ]),
-            ));
+             sink));
         }
         if hits.is_empty() {
             let mut e = q(&[
@@ -1406,7 +1475,7 @@ impl P<'_> {
                 e.extend_from_slice(&q(&[b"; ", &configured(rows)]));
             }
             e.push(b')');
-            return Err(refuse(1, &e));
+            return Err(refuse(1, &e, sink));
         }
         let names: Vec<&[u8]> = hits.iter().map(|(c, _)| c.as_slice()).collect();
         Err(refuse(
@@ -1421,6 +1490,7 @@ impl P<'_> {
                 name,
                 b"@<catalog>",
             ]),
+            sink,
         ))
     }
 
@@ -1479,6 +1549,7 @@ impl P<'_> {
         row: &CatalogRow,
         fetch: bool,
         label: &[u8],
+        sink: &mut Output,
     ) -> Result<CatalogView, i32> {
         let mut view = CatalogView {
             name: row.name.clone(),
@@ -1492,7 +1563,7 @@ impl P<'_> {
             default: row.default,
             workspace_local: false,
         };
-        let address = Self::catalog_address(&row.source, &row.pin, label)?;
+        let address = Self::catalog_address(&row.source, &row.pin, label, sink)?;
         match &address {
             Catalog::Local(p) => {
                 let root = if source::is_absolute(p) {
@@ -1508,7 +1579,7 @@ impl P<'_> {
                 view.origin = Origin::Local;
                 let file = q(&[&root, b"/catalog"]);
                 if is_file(&file) {
-                    match Self::catalog_file(&file, &row.source, label) {
+                    match Self::catalog_file(&file, &row.source, label, sink) {
                         Ok(entries) => view.entries = entries,
                         Err(_) => {
                             view.note = q(&[b"its catalog file cannot be read: ", &row.source]);
@@ -1544,7 +1615,8 @@ impl P<'_> {
                 pin,
                 ..
             } => {
-                let Some(read) = self.catalog_list_view(&address, &row.source, label, fetch)?
+                let Some(read) =
+                    self.catalog_list_view(&address, &row.source, label, fetch, sink)?
                 else {
                     view.note = Self::not_cached(pin);
                     return Ok(view);
@@ -1560,7 +1632,8 @@ impl P<'_> {
                 Ok(view)
             }
             Catalog::Git { pin, .. } => {
-                let Some(read) = self.catalog_list_view(&address, &row.source, label, fetch)?
+                let Some(read) =
+                    self.catalog_list_view(&address, &row.source, label, fetch, sink)?
                 else {
                     view.note = Self::not_cached(pin);
                     return Ok(view);
@@ -1590,6 +1663,7 @@ impl P<'_> {
         source: &[u8],
         label: &[u8],
         fetch: bool,
+        sink: &mut Output,
     ) -> Result<Option<CatalogRead>, i32> {
         let (url, sub, reference, pin) = match address {
             Catalog::GitHub {
@@ -1619,16 +1693,16 @@ impl P<'_> {
         let list = if fetch {
             match git::catalog_fetch(url, sub, reference, pin, source, &self.d.root) {
                 Ok(l) => Some(l),
-                Err(f) => return Err(refuse(f.rc, &f.stderr)),
+                Err(f) => return Err(refuse(f.rc, &f.stderr, sink)),
             }
         } else {
             match git::catalog_cached(url, sub, reference, pin, source, &self.d.root) {
                 Ok(l) => l,
-                Err(f) => return Err(refuse(f.rc, &f.stderr)),
+                Err(f) => return Err(refuse(f.rc, &f.stderr, sink)),
             }
         };
         if let Some(l) = list {
-            let entries = Self::catalog_lines(&l.bytes, source, label)?;
+            let entries = Self::catalog_lines(&l.bytes, source, label, sink)?;
             let root = git::lookup(url, sub, &l.commit, &self.d.root).map(|f| f.root);
             return Ok(Some(CatalogRead {
                 commit: l.commit,
@@ -1654,9 +1728,10 @@ impl P<'_> {
                     source,
                     b"' holds no catalog file",
                 ]),
+                sink,
             ));
         }
-        let entries = Self::catalog_file(&file, source, label)?;
+        let entries = Self::catalog_file(&file, source, label, sink)?;
         Ok(Some(CatalogRead {
             commit: f.commit,
             entries,
@@ -1667,14 +1742,19 @@ impl P<'_> {
     /// The local catalog first, the configured catalogs in file order, then the official: the
     /// order the finding names. The local view is always readable; a configured catalog reads the
     /// cache, or fetches its list when the human's go names it.
-    fn catalog_views(&self, label: &[u8], fetch: bool) -> Result<Vec<CatalogView>, i32> {
-        let set = self.catalog_rows(label)?;
+    fn catalog_views(
+        &self,
+        label: &[u8],
+        fetch: bool,
+        sink: &mut Output,
+    ) -> Result<Vec<CatalogView>, i32> {
+        let set = self.catalog_rows(label, sink)?;
         let mut views = vec![self.local_view()];
         for row in set.rows.iter().filter(|r| r.name != b"official") {
-            views.push(self.configured_view(row, fetch, label)?);
+            views.push(self.configured_view(row, fetch, label, sink)?);
         }
         if let Some(row) = set.rows.iter().find(|r| r.name == b"official") {
-            views.push(self.configured_view(row, fetch, label)?);
+            views.push(self.configured_view(row, fetch, label, sink)?);
         }
         Ok(views)
     }
@@ -2036,7 +2116,7 @@ impl P<'_> {
     /// rows stay bare names, a configured row is name@<catalog>, and a name in more than one
     /// configured catalog is named with both. `--fetch` fetches the catalogs' lists (never an
     /// outside entry's tree) on the human's go; `--probe` runs a cached entry's probe.
-    fn search(&self, args: &[Vec<u8>]) -> i32 {
+    fn search(&self, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         const USE: &[u8] =
             b" (ctx extension search [<text>] [--fetch] [--probe|--no-probe] [--json])";
         let (mut run_probe, mut noprobe, mut json, mut fetch, mut text): (
@@ -2079,6 +2159,7 @@ impl P<'_> {
                     return refuse(
                         1,
                         &q(&[b"extension search: unknown option '", s, b"'", USE]),
+                        sink,
                     )
                 }
                 Ok(flags::Item::Word(w)) => {
@@ -2086,6 +2167,7 @@ impl P<'_> {
                         return refuse(
                             1,
                             &q(&[b"extension search: unexpected argument '", w, b"'", USE]),
+                            sink,
                         );
                     }
                     text = Some(w);
@@ -2094,6 +2176,7 @@ impl P<'_> {
                     return refuse(
                         1,
                         &q(&[b"extension search: unknown option '", raw, b"'", USE]),
+                        sink,
                     )
                 }
             }
@@ -2102,14 +2185,14 @@ impl P<'_> {
             return refuse(
                 1,
                 b"extension search: --probe and --no-probe cannot be used together; give the one answer the human chose",
-            );
+             sink);
         }
-        let views = match self.catalog_views(b"extension search", fetch) {
+        let views = match self.catalog_views(b"extension search", fetch, sink) {
             Ok(v) => v,
             Err(rc) => return rc,
         };
         let needle = text.unwrap_or_default();
-        let decl = match self.decl_or(b"extension search") {
+        let decl = match self.decl_or(b"extension search", sink) {
             Ok(d) => d,
             Err(rc) => return rc,
         };
@@ -2168,9 +2251,9 @@ impl P<'_> {
                 let (pr, answers) = match (&ev.root, &ev.manifest) {
                     (Some(root), Some(m)) => (
                         if run_probe {
-                            Some(self.probe(&ev.name, root, m, true))
+                            Some(self.probe(&ev.name, root, m, true, sink))
                         } else {
-                            Some(self.probe(&ev.name, root, m, false))
+                            Some(self.probe(&ev.name, root, m, false, sink))
                         },
                         self.needs_answers(m),
                     ),
@@ -2240,7 +2323,7 @@ impl P<'_> {
                 ]));
             } else {
                 header.push(b'\n');
-                out(&header);
+                out(&header, sink);
             }
             for hit in hits {
                 let ev = hit.ev;
@@ -2384,7 +2467,7 @@ impl P<'_> {
                 } else if !ev.note.is_empty() {
                     o.extend_from_slice(&q(&[b"  ", &ev.note, b"\n"]));
                 }
-                out(&o);
+                out(&o, sink);
             }
         }
         ambiguous.retain(|(n, _)| hit_names.iter().any(|h| h == n));
@@ -2402,15 +2485,18 @@ impl P<'_> {
                     ])
                 })
                 .collect();
-            out(&q(&[
-                b"{\"catalogs\":[",
-                &catalogs_json.join(&b","[..]),
-                b"],\"extensions\":[",
-                &rows_json.join(&b","[..]),
-                b"],\"ambiguous\":[",
-                &cats.join(&b","[..]),
-                b"]}\n",
-            ]));
+            out(
+                &q(&[
+                    b"{\"catalogs\":[",
+                    &catalogs_json.join(&b","[..]),
+                    b"],\"extensions\":[",
+                    &rows_json.join(&b","[..]),
+                    b"],\"ambiguous\":[",
+                    &cats.join(&b","[..]),
+                    b"]}\n",
+                ]),
+                sink,
+            );
             return if fetch && any_failed { 2 } else { 0 };
         }
         if total == 0 {
@@ -2418,37 +2504,47 @@ impl P<'_> {
                 if printed_catalog {
                     out(
                         b"search: no entry is available (the catalogs the cache holds are empty)\n",
+                        sink,
                     );
                 } else {
-                    out(b"search: no entry is available (no local extension folder and no catalog in the cache; ctx extension search --fetch fetches the configured catalogs and the official, on the human's go)\n");
+                    out(b"search: no entry is available (no local extension folder and no catalog in the cache; ctx extension search --fetch fetches the configured catalogs and the official, on the human's go)\n", sink);
                 }
             } else {
-                out(&q(&[b"search: no entry matches '", needle, b"'\n"]));
+                out(&q(&[b"search: no entry matches '", needle, b"'\n"]), sink);
             }
         } else {
-            out(format!(
-                "search: {total} entries ({cached} held, {} not cached)\n",
-                total - cached
-            )
-            .as_bytes());
+            out(
+                format!(
+                    "search: {total} entries ({cached} held, {} not cached)\n",
+                    total - cached
+                )
+                .as_bytes(),
+                sink,
+            );
             for (n, cats) in &ambiguous {
                 let names: Vec<&[u8]> = cats.iter().map(Vec::as_slice).collect();
-                out(&q(&[
-                    b"the extension '",
-                    n,
-                    b"' is in more than one catalog (",
-                    &names.join(&b", "[..]),
-                    b"); name it ",
-                    n,
-                    b"@<catalog>\n",
-                ]));
+                out(
+                    &q(&[
+                        b"the extension '",
+                        n,
+                        b"' is in more than one catalog (",
+                        &names.join(&b", "[..]),
+                        b"); name it ",
+                        n,
+                        b"@<catalog>\n",
+                    ]),
+                    sink,
+                );
             }
             if unread > 0 {
-                out(&q(&[
-                    b"search: ",
-                    unread.to_string().as_bytes(),
-                    b" catalog(s) could not be read (the lines above name each and its act)\n",
-                ]));
+                out(
+                    &q(&[
+                        b"search: ",
+                        unread.to_string().as_bytes(),
+                        b" catalog(s) could not be read (the lines above name each and its act)\n",
+                    ]),
+                    sink,
+                );
             }
         }
         if fetch && any_failed {
@@ -2518,11 +2614,12 @@ impl P<'_> {
 
     /// The extension declarations, or the verb's one refusal line when the workspace configuration
     /// cannot be read through the one grammar.
-    fn decl_or(&self, label: &[u8]) -> Result<Vec<Vec<Vec<u8>>>, i32> {
+    fn decl_or(&self, label: &[u8], sink: &mut Output) -> Result<Vec<Vec<Vec<u8>>>, i32> {
         self.decl().map_err(|()| {
             refuse(
                 2,
                 &q(&[label, b": cannot read the workspace configuration"]),
+                sink,
             )
         })
     }
@@ -2540,12 +2637,13 @@ impl P<'_> {
     }
 
     /// The install record area and its records, each readable, else the refusal rc 2.
-    fn records_readable(&self, label: &[u8], each: bool) -> Result<(), i32> {
+    fn records_readable(&self, label: &[u8], each: bool, sink: &mut Output) -> Result<(), i32> {
         let s = &self.state;
         if exists(s) && (!is_dir(s) || !readable(s) || !searchable(s)) {
             return Err(refuse(
                 2,
                 &q(&[label, b": the install record area cannot be read"]),
+                sink,
             ));
         }
         if !each {
@@ -2568,6 +2666,7 @@ impl P<'_> {
                         n.strip_suffix(b".files").unwrap_or(&n),
                         b"' cannot be read",
                     ]),
+                    sink,
                 ));
             }
         }
@@ -2657,11 +2756,11 @@ impl P<'_> {
         o
     }
 
-    fn list(&self) -> i32 {
-        if let Err(rc) = self.records_readable(b"extension list", true) {
+    fn list(&self, sink: &mut Output) -> i32 {
+        if let Err(rc) = self.records_readable(b"extension list", true, sink) {
             return rc;
         }
-        let decl = match self.decl_or(b"extension list") {
+        let decl = match self.decl_or(b"extension list", sink) {
             Ok(d) => d,
             Err(rc) => return rc,
         };
@@ -2675,8 +2774,11 @@ impl P<'_> {
         all.sort();
         all.dedup();
         if all.is_empty() {
-            out(&kept);
-            out(b"extension list: no extension is declared or installed\n");
+            out(&kept, sink);
+            out(
+                b"extension list: no extension is declared or installed\n",
+                sink,
+            );
             return 0;
         }
         let (mut nd, mut ni, mut nx) = (0, 0, 0);
@@ -2689,7 +2791,7 @@ impl P<'_> {
             }
             if !is_file(&rec) {
                 nx += 1;
-                out(&q(&[n, b": declared, not installed (drift)\n"]));
+                out(&q(&[n, b": declared, not installed (drift)\n"]), sink);
                 continue;
             }
             ni += 1;
@@ -2752,10 +2854,13 @@ impl P<'_> {
             if !cons.is_empty() {
                 line.extend_from_slice(&q(&[b"; containers: ", &cons]));
             }
-            out(&q(&[&line, b"\n"]));
+            out(&q(&[&line, b"\n"]), sink);
         }
-        out(&kept);
-        out(format!("extension list: {nd} declared, {ni} installed, {nx} drift\n").as_bytes());
+        out(&kept, sink);
+        out(
+            format!("extension list: {nd} declared, {ni} installed, {nx} drift\n").as_bytes(),
+            sink,
+        );
         0
     }
 
@@ -2763,7 +2868,7 @@ impl P<'_> {
     /// commit, and install the tree at that commit and subfolder, moving the extension line's pin
     /// and the install record's pin together. A tree already installed at the commit moves only a
     /// drifted configuration pin; nothing else changes.
-    fn update(&self, args: &[Vec<u8>]) -> i32 {
+    fn update(&self, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         const USE: &[u8] = b"usage: ctx extension update <extension>... (ctx extension update --help prints its detail)";
         let mut data: Vec<u8> = Vec::new();
         let mut names: Vec<&Vec<u8>> = Vec::new();
@@ -2774,7 +2879,7 @@ impl P<'_> {
                     value: None,
                 } => {
                     if !data.is_empty() {
-                        return refuse(1, b"extension update: --keep-data and --delete-data together; give the one answer the human chose");
+                        return refuse(1, b"extension update: --keep-data and --delete-data together; give the one answer the human chose", sink);
                     }
                     data = b"keep".to_vec();
                 }
@@ -2783,7 +2888,7 @@ impl P<'_> {
                     value: None,
                 } => {
                     if !data.is_empty() {
-                        return refuse(1, b"extension update: --keep-data and --delete-data together; give the one answer the human chose");
+                        return refuse(1, b"extension update: --keep-data and --delete-data together; give the one answer the human chose", sink);
                     }
                     data = b"delete".to_vec();
                 }
@@ -2791,7 +2896,7 @@ impl P<'_> {
             }
         }
         if names.is_empty() {
-            return refuse(1, USE);
+            return refuse(1, USE, sink);
         }
         for arg in names {
             let name = arg.as_slice();
@@ -2804,9 +2909,10 @@ impl P<'_> {
                         b"' ",
                         PKG_RULE,
                     ]),
+                    sink,
                 );
             }
-            let decl = match self.decl_or(b"extension update") {
+            let decl = match self.decl_or(b"extension update", sink) {
                 Ok(d) => d,
                 Err(rc) => return rc,
             };
@@ -2818,6 +2924,7 @@ impl P<'_> {
                         name,
                         b"' is not declared; add its extension.<name> line or install it by source",
                     ]),
+                    sink,
                 );
             };
             let row = &decl[i];
@@ -2830,6 +2937,7 @@ impl P<'_> {
                         name,
                         b" declares no source",
                     ]),
+                    sink,
                 );
             }
             let dpin = Self::pin_of(row);
@@ -2848,13 +2956,18 @@ impl P<'_> {
                                 name,
                                 b": the ref is given twice",
                             ]),
+                            sink,
                         );
                     }
                     line_ref = v.to_vec();
                     continue;
                 }
                 if let Err(e) = as_ok(f) {
-                    return refuse(1, &q(&[b"extension update: extension.", name, b": ", &e]));
+                    return refuse(
+                        1,
+                        &q(&[b"extension update: extension.", name, b": ", &e]),
+                        sink,
+                    );
                 }
                 aliases.push(f[5..].to_vec());
             }
@@ -2868,6 +2981,7 @@ impl P<'_> {
                         b"' is declared but not installed; run ctx extension install ",
                         name,
                     ]),
+                    sink,
                 );
             }
             let lines = rec_file(&rec);
@@ -2881,13 +2995,18 @@ impl P<'_> {
                         name,
                         b", since its install moves the record",
                     ]),
+                    sink,
                 );
             }
             let rpin = first_value(&lines, b"pin");
             let parsed = match source::parse(&src) {
                 Ok(s) => s,
                 Err(e) => {
-                    return refuse(1, &q(&[b"extension update: extension.", name, b": ", &e]))
+                    return refuse(
+                        1,
+                        &q(&[b"extension update: extension.", name, b": ", &e]),
+                        sink,
+                    )
                 }
             };
             let (url, sub, line_reference, archive, line_source) = match &parsed {
@@ -2914,7 +3033,7 @@ impl P<'_> {
                                 name,
                                 b": a GitHub source carries its ref after @, not as a ref= token",
                             ]),
-                        );
+                         sink);
                     }
                     match git::github(path) {
                         Some((url, sub)) => (
@@ -2928,7 +3047,7 @@ impl P<'_> {
                             return refuse(
                                 1,
                                 b"extension update: a GitHub source is owner/repo[/subfolder]@<ref>",
-                            )
+                             sink)
                         }
                     }
                 }
@@ -2940,7 +3059,7 @@ impl P<'_> {
                             name,
                             b": a folder source has no ref to follow; install it again with ctx extension install ./<path>",
                         ]),
-                    )
+                     sink)
                 }
                 Source::Archive { url, .. } => {
                     (url.clone(), Vec::new(), Vec::new(), true, url.clone())
@@ -2954,7 +3073,7 @@ impl P<'_> {
                             b": a catalog source has no ref to follow; install it again with ctx extension install ",
                             name,
                         ]),
-                    )
+                     sink)
                 }
             };
             let (root, newpin, size) = if archive {
@@ -2968,6 +3087,7 @@ impl P<'_> {
                         return refuse(
                             f.rc,
                             &q(&[b"extension update: extension.", name, b": ", &f.stderr]),
+                            sink,
                         )
                     }
                 }
@@ -2986,6 +3106,7 @@ impl P<'_> {
                         return refuse(
                             f.rc,
                             &q(&[b"extension update: extension.", name, b": ", &f.stderr]),
+                            sink,
                         )
                     }
                 }
@@ -2996,6 +3117,7 @@ impl P<'_> {
                         return refuse(
                             f.rc,
                             &q(&[b"extension update: extension.", name, b": ", &f.stderr]),
+                            sink,
                         )
                     }
                 }
@@ -3012,6 +3134,7 @@ impl P<'_> {
                         b"' at ",
                         &src,
                     ]),
+                    sink,
                 );
             }
             let old_pin = if !rpin.is_empty() {
@@ -3037,7 +3160,7 @@ impl P<'_> {
             let cached = cached.map(|root| decls::read(&root));
             let (old, full) = match cached {
                 Some(d) if d.complete => (Some(d), true),
-                _ => (self.installed_decls(name), false),
+                _ => (self.installed_decls(name, sink), false),
             };
             let new = decls::read(&root);
             self.preview(
@@ -3047,15 +3170,19 @@ impl P<'_> {
                 &new,
                 old.as_ref().map(|d| (d, full)),
                 &size,
+                sink,
             );
             if rpin == newpin && dpin == newpin {
-                out(&q(&[
-                    b"extension update: ",
-                    name,
-                    b": up to date at ",
-                    &newpin,
-                    b"\n",
-                ]));
+                out(
+                    &q(&[
+                        b"extension update: ",
+                        name,
+                        b": up to date at ",
+                        &newpin,
+                        b"\n",
+                    ]),
+                    sink,
+                );
                 continue;
             }
             let (line, _) = self.declared_line(name, &line_source, &newpin, &line_reference);
@@ -3065,6 +3192,7 @@ impl P<'_> {
                     &self.d.dir,
                     &key,
                     crate::config::writer::Mode::Raw(&line),
+                    sink,
                 ) != 0
                 {
                     return refuse(
@@ -3076,6 +3204,7 @@ impl P<'_> {
                             name,
                             b" line could not be written",
                         ]),
+                        sink,
                     );
                 }
                 let at = if archive {
@@ -3083,15 +3212,18 @@ impl P<'_> {
                 } else {
                     b"that commit".as_slice()
                 };
-                out(&q(&[
-                    b"extension update: ",
-                    name,
-                    b": the pin moved to ",
-                    &newpin,
-                    b" (the installed tree is at ",
-                    at,
-                    b")\n",
-                ]));
+                out(
+                    &q(&[
+                        b"extension update: ",
+                        name,
+                        b": the pin moved to ",
+                        &newpin,
+                        b" (the installed tree is at ",
+                        at,
+                        b")\n",
+                    ]),
+                    sink,
+                );
                 continue;
             }
             let run = Answers {
@@ -3100,7 +3232,7 @@ impl P<'_> {
                 pin: newpin.clone(),
             };
             std::env::set_var("CTX_PACKAGE_QUIET", "1");
-            let rc = self.exec(b"install", &root, &aliases.join(&b' '), &data, &run);
+            let rc = self.exec(b"install", &root, &aliases.join(&b' '), &data, &run, sink);
             std::env::remove_var("CTX_PACKAGE_QUIET");
             if rc != 0 {
                 return rc;
@@ -3109,6 +3241,7 @@ impl P<'_> {
                 &self.d.dir,
                 &key,
                 crate::config::writer::Mode::Raw(&line),
+                sink,
             ) != 0
             {
                 return refuse(
@@ -3120,15 +3253,19 @@ impl P<'_> {
                         name,
                         b" line could not be written",
                     ]),
+                    sink,
                 );
             }
-            out(&q(&[
-                b"extension update: ",
-                name,
-                b": updated to ",
-                &newpin,
-                b"\n",
-            ]));
+            out(
+                &q(&[
+                    b"extension update: ",
+                    name,
+                    b": updated to ",
+                    &newpin,
+                    b"\n",
+                ]),
+                sink,
+            );
         }
         0
     }
@@ -3173,7 +3310,7 @@ impl P<'_> {
     /// The extension's declared # probe: program run from the workspace root with stdin from the
     /// null device and both streams captured, no bound; an extension declaring none reads ready,
     /// and a declared probe reads not run unless the caller opts in.
-    fn probe(&self, name: &[u8], pkg: &[u8], m: &Manifest, run: bool) -> Probe {
+    fn probe(&self, name: &[u8], pkg: &[u8], m: &Manifest, run: bool, sink: &mut Output) -> Probe {
         let p = |s: &[u8], c: &[u8], d: &[u8], l: &[u8]| Probe {
             status: s.to_vec(),
             code: c.to_vec(),
@@ -3218,7 +3355,7 @@ impl P<'_> {
                     .env("CTX_EXTENSION_VERSION", path_of(&m.version))
                     .env("LC_ALL", "C");
             };
-            captured(super::probe_part(pkg, &m.probe, &setup), &f)
+            captured(super::probe_part(pkg, &m.probe, &setup), &f, sink)
         } else {
             2
         };
@@ -3253,18 +3390,18 @@ impl P<'_> {
 
     /// ctx extension catalog: the bare form lists the local catalog folder's extensions; the
     /// sub-verbs manage the configured catalogs (add, remove, list, update).
-    fn catalog(&self, args: &[Vec<u8>]) -> i32 {
+    fn catalog(&self, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         let Some(first) = args.first().map(Vec::as_slice) else {
-            return self.catalog_listing(&[]);
+            return self.catalog_listing(&[], sink);
         };
         if is_help(first) {
             if args.len() > 1 {
                 return refuse(
                     1,
                     b"extension catalog: --help takes no argument; ctx extension catalog <sub-verb> --help prints one sub-verb's detail",
-                );
+                 sink);
             }
-            out(CATALOG_HELP);
+            out(CATALOG_HELP, sink);
             return 0;
         }
         match first {
@@ -3273,40 +3410,40 @@ impl P<'_> {
                     return refuse(
                         1,
                         b"extension catalog help: takes no argument (catalog add, list, remove, update)",
-                    );
+                     sink);
                 }
-                out(CATALOG_HELP);
+                out(CATALOG_HELP, sink);
                 0
             }
-            b"add" => self.catalog_add(&args[1..]),
-            b"remove" => self.catalog_remove(&args[1..]),
+            b"add" => self.catalog_add(&args[1..], sink),
+            b"remove" => self.catalog_remove(&args[1..], sink),
             b"list" => {
                 if args.len() == 2 && is_help(&args[1]) {
-                    out(CATALOG_LIST_HELP);
+                    out(CATALOG_LIST_HELP, sink);
                     return 0;
                 }
                 if args.len() > 1 {
                     return refuse(
                         1,
                         b"extension catalog list: takes no argument (ctx extension catalog list --help prints its detail)",
-                    );
+                     sink);
                 }
-                self.catalog_list()
+                self.catalog_list(sink)
             }
-            b"update" => self.catalog_update(&args[1..]),
-            _ => self.catalog_listing(args),
+            b"update" => self.catalog_update(&args[1..], sink),
+            _ => self.catalog_listing(args, sink),
         }
     }
 
     /// ctx extension catalog add <name> <address>: write the catalog.<name> line.
-    fn catalog_add(&self, args: &[Vec<u8>]) -> i32 {
+    fn catalog_add(&self, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         const USE: &[u8] = b"usage: ctx extension catalog add <name> <address> (ctx extension catalog add --help prints its detail)";
         if args.len() == 1 && is_help(&args[0]) {
-            out(ADD_HELP);
+            out(ADD_HELP, sink);
             return 0;
         }
         let [name, addr] = args else {
-            return refuse(1, USE);
+            return refuse(1, USE, sink);
         };
         if !pkg_name_ok(name) {
             return refuse(
@@ -3317,19 +3454,20 @@ impl P<'_> {
                     b"' ",
                     PKG_RULE,
                 ]),
+                sink,
             );
         }
         if addr.as_slice() == b"none" {
             return refuse(
                 1,
                 b"extension catalog add: none turns a catalog off; remove it with ctx extension catalog remove <name>",
-            );
+             sink);
         }
-        let (source, pin) = match Self::address_parts(addr, b"extension catalog add") {
+        let (source, pin) = match Self::address_parts(addr, b"extension catalog add", sink) {
             Ok(p) => p,
             Err(rc) => return rc,
         };
-        match Self::catalog_address(&source, &pin, b"extension catalog add") {
+        match Self::catalog_address(&source, &pin, b"extension catalog add", sink) {
             Ok(Catalog::Local(p)) => {
                 let root = if source::is_absolute(&p) {
                     p
@@ -3344,6 +3482,7 @@ impl P<'_> {
                             &source,
                             b"' cannot be read",
                         ]),
+                        sink,
                     );
                 }
             }
@@ -3354,6 +3493,7 @@ impl P<'_> {
             &self.d.dir,
             &q(&[b"catalog.", name]),
             crate::config::writer::Mode::Set(addr),
+            sink,
         ) != 0
         {
             return refuse(
@@ -3363,22 +3503,23 @@ impl P<'_> {
                     name,
                     b" line could not be written",
                 ]),
+                sink,
             );
         }
-        out(&q(&[b"catalog ", name, b": ", addr, b"\n"]));
+        out(&q(&[b"catalog ", name, b": ", addr, b"\n"]), sink);
         0
     }
 
     /// ctx extension catalog remove <name>: unset an ordinary catalog's line; the official
     /// catalog turns off with catalog.official: none, since the default would return otherwise.
-    fn catalog_remove(&self, args: &[Vec<u8>]) -> i32 {
+    fn catalog_remove(&self, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         const USE: &[u8] = b"usage: ctx extension catalog remove <name> (ctx extension catalog remove --help prints its detail)";
         if args.len() == 1 && is_help(&args[0]) {
-            out(REMOVE_HELP);
+            out(REMOVE_HELP, sink);
             return 0;
         }
         let [name] = args else {
-            return refuse(1, USE);
+            return refuse(1, USE, sink);
         };
         if !pkg_name_ok(name) {
             return refuse(
@@ -3389,40 +3530,47 @@ impl P<'_> {
                     b"' ",
                     PKG_RULE,
                 ]),
+                sink,
             );
         }
         let label = b"extension catalog remove";
-        let set = match self.catalog_rows(label) {
+        let set = match self.catalog_rows(label, sink) {
             Ok(s) => s,
             Err(rc) => return rc,
         };
         let key = q(&[b"catalog.", name]);
         if name == b"official" {
             if set.official_off {
-                out(b"catalog official: already off (catalog.official: none)\n");
+                out(
+                    b"catalog official: already off (catalog.official: none)\n",
+                    sink,
+                );
                 return 0;
             }
             if crate::config::writer::write(
                 &self.d.dir,
                 &key,
                 crate::config::writer::Mode::Set(b"none"),
+                sink,
             ) != 0
             {
                 return refuse(
                     2,
                     b"extension catalog remove: the workspace configuration's catalog.official line could not be written",
-                );
+                 sink);
             }
-            out(b"catalog official: off (catalog.official: none)\n");
+            out(b"catalog official: off (catalog.official: none)\n", sink);
             return 0;
         }
         if !set.rows.iter().any(|r| r.name == name.as_slice()) {
             return refuse(
                 1,
                 &q(&[label, b": no catalog named '", name, b"' is configured"]),
+                sink,
             );
         }
-        if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Unset) != 0
+        if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Unset, sink)
+            != 0
         {
             return refuse(
                 2,
@@ -3431,19 +3579,23 @@ impl P<'_> {
                     name,
                     b" line could not be removed",
                 ]),
+                sink,
             );
         }
-        out(&q(&[
-            b"catalog ",
-            name,
-            b": removed (installed extensions stay installed)\n",
-        ]));
+        out(
+            &q(&[
+                b"catalog ",
+                name,
+                b": removed (installed extensions stay installed)\n",
+            ]),
+            sink,
+        );
         0
     }
 
     /// ctx extension catalog list: the configured catalogs in file order.
-    fn catalog_list(&self) -> i32 {
-        let set = match self.catalog_rows(b"extension catalog list") {
+    fn catalog_list(&self, sink: &mut Output) -> i32 {
+        let set = match self.catalog_rows(b"extension catalog list", sink) {
             Ok(s) => s,
             Err(rc) => return rc,
         };
@@ -3456,25 +3608,28 @@ impl P<'_> {
                 line.extend_from_slice(b" (default)");
             }
             line.push(b'\n');
-            out(&line);
+            out(&line, sink);
         }
         if set.official_off {
-            out(b"catalog official: off (catalog.official: none)\n");
+            out(b"catalog official: off (catalog.official: none)\n", sink);
         }
-        out(format!("catalog list: {} configured\n", set.rows.len()).as_bytes());
+        out(
+            format!("catalog list: {} configured\n", set.rows.len()).as_bytes(),
+            sink,
+        );
         0
     }
 
     /// ctx extension catalog update <name>...: resolve each catalog's ref to its commit, pin a
     /// line that has no pin, and move a pin the ref moved past; installed extensions stay.
-    fn catalog_update(&self, args: &[Vec<u8>]) -> i32 {
+    fn catalog_update(&self, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         const USE: &[u8] = b"usage: ctx extension catalog update <name>... (ctx extension catalog update --help prints its detail)";
         if args.len() == 1 && is_help(&args[0]) {
-            out(CATALOG_UPDATE_HELP);
+            out(CATALOG_UPDATE_HELP, sink);
             return 0;
         }
         if args.is_empty() {
-            return refuse(1, USE);
+            return refuse(1, USE, sink);
         }
         for arg in args {
             let name = arg.as_slice();
@@ -3487,10 +3642,11 @@ impl P<'_> {
                         b"' ",
                         PKG_RULE,
                     ]),
+                    sink,
                 );
             }
             let label = b"extension catalog update";
-            let set = match self.catalog_rows(label) {
+            let set = match self.catalog_rows(label, sink) {
                 Ok(s) => s,
                 Err(rc) => return rc,
             };
@@ -3499,7 +3655,7 @@ impl P<'_> {
                     return refuse(
                         1,
                         b"extension catalog update: the official catalog is off (catalog.official: none); add it with ctx extension catalog add official <address>",
-                    );
+                     sink);
                 }
                 let names: Vec<&[u8]> = set.rows.iter().map(|r| r.name.as_slice()).collect();
                 let configured = if names.is_empty() {
@@ -3517,41 +3673,41 @@ impl P<'_> {
                         &configured,
                         b")",
                     ]),
+                    sink,
                 );
             };
-            let (url, sub, reference) = match Self::catalog_address(&row.source, &row.pin, label) {
-                Ok(Catalog::Local(_)) => {
-                    return refuse(
-                        1,
-                        &q(&[
-                            label,
-                            b": the catalog '",
-                            name,
-                            b"' is a local folder; a folder has no commit to move",
-                        ]),
-                    )
-                }
-                Ok(Catalog::GitHub {
-                    url,
-                    sub,
-                    reference,
-                    ..
-                }) => (url, sub, reference),
-                Ok(Catalog::Git { url, reference, .. }) => (url, Vec::new(), reference),
-                Err(rc) => return rc,
-            };
+            let (url, sub, reference) =
+                match Self::catalog_address(&row.source, &row.pin, label, sink) {
+                    Ok(Catalog::Local(_)) => {
+                        return refuse(
+                            1,
+                            &q(&[
+                                label,
+                                b": the catalog '",
+                                name,
+                                b"' is a local folder; a folder has no commit to move",
+                            ]),
+                            sink,
+                        )
+                    }
+                    Ok(Catalog::GitHub {
+                        url,
+                        sub,
+                        reference,
+                        ..
+                    }) => (url, sub, reference),
+                    Ok(Catalog::Git { url, reference, .. }) => (url, Vec::new(), reference),
+                    Err(rc) => return rc,
+                };
             let f = match git::fetch(&url, &sub, &reference, b"", &self.d.root) {
                 Ok(f) => f,
-                Err(f) => return refuse(f.rc, &q(&[label, b": ", &f.stderr])),
+                Err(f) => return refuse(f.rc, &q(&[label, b": ", &f.stderr]), sink),
             };
             if row.pin == f.commit {
-                out(&q(&[
-                    b"catalog ",
-                    name,
-                    b": up to date at ",
-                    &f.commit,
-                    b"\n",
-                ]));
+                out(
+                    &q(&[b"catalog ", name, b": up to date at ", &f.commit, b"\n"]),
+                    sink,
+                );
                 continue;
             }
             let line = q(&[&row.source, b" pin=", &f.commit]);
@@ -3559,6 +3715,7 @@ impl P<'_> {
                 &self.d.dir,
                 &q(&[b"catalog.", name]),
                 crate::config::writer::Mode::Set(&line),
+                sink,
             ) != 0
             {
                 return refuse(
@@ -3568,26 +3725,33 @@ impl P<'_> {
                         name,
                         b" line could not be written",
                     ]),
+                    sink,
                 );
             }
             if row.pin.is_empty() {
-                out(&q(&[b"catalog ", name, b": pinned to ", &f.commit, b"\n"]));
+                out(
+                    &q(&[b"catalog ", name, b": pinned to ", &f.commit, b"\n"]),
+                    sink,
+                );
             } else {
-                out(&q(&[
-                    b"catalog ",
-                    name,
-                    b": the pin moved to ",
-                    &f.commit,
-                    b" (was ",
-                    &row.pin,
-                    b")\n",
-                ]));
+                out(
+                    &q(&[
+                        b"catalog ",
+                        name,
+                        b": the pin moved to ",
+                        &f.commit,
+                        b" (was ",
+                        &row.pin,
+                        b")\n",
+                    ]),
+                    sink,
+                );
             }
         }
         0
     }
 
-    fn catalog_listing(&self, args: &[Vec<u8>]) -> i32 {
+    fn catalog_listing(&self, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         const USE: &[u8] = b" (ctx extension catalog [--names] [--probe|--no-probe] [--json])";
         let (mut names_only, mut run_probe, mut noprobe, mut json) = (false, false, false, false);
         const FLAGS: &[flags::Flag] = &[
@@ -3623,62 +3787,73 @@ impl P<'_> {
                     return refuse(
                         1,
                         &q(&[b"extension catalog: unknown option '", s, b"'", USE]),
+                        sink,
                     )
                 }
                 Ok(flags::Item::Word(w)) => {
                     return refuse(
                         1,
                         &q(&[b"extension catalog: unexpected argument '", w, b"'", USE]),
+                        sink,
                     )
                 }
                 Ok(flags::Item::Flag { raw, .. }) | Err(raw) => {
                     return refuse(
                         1,
                         &q(&[b"extension catalog: unknown option '", raw, b"'", USE]),
+                        sink,
                     )
                 }
             }
         }
         if run_probe && noprobe {
-            return refuse(1, b"extension catalog: --probe and --no-probe cannot be used together; give the one answer the human chose");
+            return refuse(1, b"extension catalog: --probe and --no-probe cannot be used together; give the one answer the human chose", sink);
         }
         if names_only && json {
             return refuse(
                 1,
                 b"extension catalog: --names and --json cannot be used together",
+                sink,
             );
         }
         if names_only && run_probe {
             return refuse(
                 1,
                 b"extension catalog: --names runs no probe; --probe cannot be used with it",
+                sink,
             );
         }
         let mut decl = Vec::new();
         if !names_only {
-            if let Err(rc) = self.records_readable(b"extension catalog", true) {
+            if let Err(rc) = self.records_readable(b"extension catalog", true, sink) {
                 return rc;
             }
-            decl = match self.decl_or(b"extension catalog") {
+            decl = match self.decl_or(b"extension catalog", sink) {
                 Ok(d) => d,
                 Err(rc) => return rc,
             };
         }
         let cand = self.catalog_names();
-        let parsed = |n: &[u8]| -> Option<(Vec<u8>, Manifest)> {
+        let parsed = |n: &[u8], sink: &mut Output| -> Option<(Vec<u8>, Manifest)> {
             let pkg = self.catalog_dir(n)?;
             match manifest(&q(&[&pkg, b"/manifest"])) {
                 Ok(m) => Some((pkg, m)),
                 Err(e) => {
-                    err(&q(&[b"extension catalog: skipping '", n, b"': ", &e]));
+                    sink.err(&q(&[
+                        b"ctx: extension catalog: skipping '",
+                        n,
+                        b"': ",
+                        &e,
+                        b"\n",
+                    ]));
                     None
                 }
             }
         };
         if names_only {
             for n in &cand {
-                if parsed(n).is_some() {
-                    out(&q(&[n, b"\n"]));
+                if parsed(n, sink).is_some() {
+                    out(&q(&[n, b"\n"]), sink);
                 }
             }
             return 0;
@@ -3687,7 +3862,9 @@ impl P<'_> {
             (0, 0, 0, 0, 0, 0, 0);
         let mut rows: Vec<Vec<u8>> = Vec::new();
         for n in &cand {
-            let Some((pkg, m)) = parsed(n) else { continue };
+            let Some((pkg, m)) = parsed(n, sink) else {
+                continue;
+            };
             count += 1;
             let rec = self.record(n);
             let (inst, iver) = if is_file(&rec) {
@@ -3697,7 +3874,7 @@ impl P<'_> {
                 (false, Vec::new())
             };
             let is_decl = Self::declared(&decl, n).is_some();
-            let pr = self.probe(n, &pkg, &m, run_probe);
+            let pr = self.probe(n, &pkg, &m, run_probe, sink);
             let answers = self.needs_answers(&m);
             match pr.status.as_slice() {
                 b"ready" => ready += 1,
@@ -3801,14 +3978,17 @@ impl P<'_> {
             } else if !pr.detail.is_empty() {
                 o.extend_from_slice(&q(&[b"  probe: ", &pr.detail, b"\n"]));
             }
-            out(&o);
+            out(&o, sink);
         }
         if json {
-            out(&q(&[b"{\"extensions\":[", &rows.join(&b","[..]), b"]}\n"]));
+            out(
+                &q(&[b"{\"extensions\":[", &rows.join(&b","[..]), b"]}\n"]),
+                sink,
+            );
             return 0;
         }
         if count == 0 {
-            out(b"extension catalog: no catalog extensions found (.contexture/catalog/ and extensions/ hold none)\n");
+            out(b"extension catalog: no catalog extensions found (.contexture/catalog/ and extensions/ hold none)\n", sink);
         } else {
             let nr = if notrun == 0 {
                 String::new()
@@ -3820,12 +4000,12 @@ impl P<'_> {
             } else {
                 format!(", {errs} error")
             };
-            out(format!("extension catalog: {count} extensions ({inst_count} installed, {ready} ready, {partial} partial, {unmet} unmet{nr}{e})\n").as_bytes());
+            out(format!("extension catalog: {count} extensions ({inst_count} installed, {ready} ready, {partial} partial, {unmet} unmet{nr}{e})\n").as_bytes(), sink);
         }
         0
     }
 
-    fn info(&self, args: &[Vec<u8>]) -> i32 {
+    fn info(&self, args: &[Vec<u8>], sink: &mut Output) -> i32 {
         const USE: &[u8] =
             b" (ctx extension info <extension> [--fetch] [--probe|--no-probe] [--json])";
         let (mut run_probe, mut noprobe, mut json, mut fetch, mut target): (
@@ -3865,13 +4045,18 @@ impl P<'_> {
                     ..
                 }) => json = true,
                 Ok(flags::Item::Short(s)) => {
-                    return refuse(1, &q(&[b"extension info: unknown option '", s, b"'", USE]))
+                    return refuse(
+                        1,
+                        &q(&[b"extension info: unknown option '", s, b"'", USE]),
+                        sink,
+                    )
                 }
                 Ok(flags::Item::Word(w)) => {
                     if target.is_some() {
                         return refuse(
                             1,
                             &q(&[b"extension info: unexpected argument '", w, b"'", USE]),
+                            sink,
                         );
                     }
                     target = Some(w);
@@ -3880,20 +4065,21 @@ impl P<'_> {
                     return refuse(
                         1,
                         &q(&[b"extension info: unknown option '", raw, b"'", USE]),
+                        sink,
                     )
                 }
             }
         }
         if run_probe && noprobe {
-            return refuse(1, b"extension info: --probe and --no-probe cannot be used together; give the one answer the human chose");
+            return refuse(1, b"extension info: --probe and --no-probe cannot be used together; give the one answer the human chose", sink);
         }
         let Some(t) = target else {
             return refuse(
                 1,
                 b"extension info: usage: ctx extension info <extension> [--fetch] [--probe|--no-probe] [--json]",
-            );
+             sink);
         };
-        if let Err(rc) = self.records_readable(b"extension info", false) {
+        if let Err(rc) = self.records_readable(b"extension info", false, sink) {
             return rc;
         }
         let (name, pkg, remote) = if t.contains(&b'/') {
@@ -3901,13 +4087,17 @@ impl P<'_> {
                 return refuse(
                     1,
                     b"extension info: a folder is read directly; --fetch fetches a catalog source into the cache",
-                );
+                 sink);
             }
             if !is_dir(t) {
-                return refuse(1, &q(&[b"extension info: no extension folder at ", t]));
+                return refuse(
+                    1,
+                    &q(&[b"extension info: no extension folder at ", t]),
+                    sink,
+                );
             }
             let Some(pkg) = enter(t) else {
-                return refuse(2, &q(&[b"extension info: cannot resolve ", t]));
+                return refuse(2, &q(&[b"extension info: cannot resolve ", t]), sink);
             };
             let name = base(&pkg).to_vec();
             if !pkg_name_ok(&name) {
@@ -3919,6 +4109,7 @@ impl P<'_> {
                         b"' ",
                         PKG_RULE,
                     ]),
+                    sink,
                 );
             }
             (name, pkg, None)
@@ -3929,9 +4120,9 @@ impl P<'_> {
                     return refuse(
                         1,
                         b"extension info: <extension> is a name, a name@<catalog>, or an extension folder path holding a slash",
-                    )
+                     sink)
                 }
-                Err(e) => return refuse(1, &q(&[b"extension info: ", &e])),
+                Err(e) => return refuse(1, &q(&[b"extension info: ", &e]), sink),
             };
             if !pkg_name_ok(&name) {
                 return refuse(
@@ -3942,6 +4133,7 @@ impl P<'_> {
                         b"' ",
                         PKG_RULE,
                     ]),
+                    sink,
                 );
             }
             if catalog.is_empty() {
@@ -3950,11 +4142,11 @@ impl P<'_> {
                         return refuse(
                             1,
                             b"extension info: a local catalog folder is read directly; --fetch fetches a catalog source into the cache",
-                        );
+                         sink);
                     }
                     (name, pkg, None)
                 } else {
-                    match self.info_remote(&name, &catalog, fetch) {
+                    match self.info_remote(&name, &catalog, fetch, sink) {
                         Ok(ev) => {
                             let root = ev.root.clone().unwrap_or_default();
                             let name = ev.name.clone();
@@ -3964,7 +4156,7 @@ impl P<'_> {
                     }
                 }
             } else {
-                match self.info_remote(&name, &catalog, fetch) {
+                match self.info_remote(&name, &catalog, fetch, sink) {
                     Ok(ev) => {
                         let root = ev.root.clone().unwrap_or_default();
                         let name = ev.name.clone();
@@ -3983,6 +4175,7 @@ impl P<'_> {
                     &name,
                     b"' cannot be read",
                 ]),
+                sink,
             );
         }
         let local_m;
@@ -3998,6 +4191,7 @@ impl P<'_> {
                     return refuse(
                         1,
                         &q(&[b"extension info: malformed extension manifest: ", &e]),
+                        sink,
                     )
                 }
             }
@@ -4006,14 +4200,14 @@ impl P<'_> {
             return refuse(
                 1,
                 b"extension info: --probe runs the declared probe from the extension tree; info --fetch reads only the manifest, so install the extension first and probe the installed copy",
-            );
+             sink);
         }
         let (inst, iver) = if is_file(&rec) {
             (true, first_value(&rec_file(&rec), b"version"))
         } else {
             (false, Vec::new())
         };
-        let decl = match self.decl_or(b"extension info") {
+        let decl = match self.decl_or(b"extension info", sink) {
             Ok(d) => d,
             Err(rc) => return rc,
         };
@@ -4029,7 +4223,7 @@ impl P<'_> {
                 }
             }
         }
-        let pr = self.probe(&name, &pkg, m, run_probe);
+        let pr = self.probe(&name, &pkg, m, run_probe, sink);
         let answers = self.needs_answers(m);
         if json {
             let parts: Vec<Vec<u8>> = m
@@ -4068,67 +4262,70 @@ impl P<'_> {
                 .map(|e| e.commit.clone())
                 .unwrap_or_default();
             let sha_val = remote.as_ref().map(|e| e.sha.clone()).unwrap_or_default();
-            out(&q(&[
-                b"{\"name\":",
-                &jq(&name),
-                b",\"catalog\":",
-                &jq(&catalog_val),
-                b",\"source\":",
-                &jq(&source_val),
-                b",\"commit\":",
-                &jopt(&commit_val),
-                b",\"sha256\":",
-                &jopt(&sha_val),
-                b",\"version\":",
-                &jq(&m.version),
-                b",\"kind\":",
-                &jq(&m.kind),
-                b",\"driver\":",
-                &jopt(&m.driver),
-                b",\"format\":",
-                if m.format.is_empty() {
-                    &b"null"[..]
-                } else {
-                    &m.format[..]
-                },
-                b",\"category\":",
-                &jopt(&m.category),
-                b",\"summary\":",
-                &jq(&m.summary),
-                b",\"pitch\":",
-                &jopt(&m.pitch),
-                b",\"when\":",
-                &jopt(&m.when),
-                b",\"os\":",
-                &jlist(m.os.iter().map(Vec::as_slice)),
-                b",\"needs\":",
-                &Self::needs_json(&answers),
-                b",\"tags\":",
-                &jlist(m.tags.split(|&c| c == b' ')),
-                b",\"parts\":[",
-                &parts.join(&b","[..]),
-                b"],\"description\":",
-                &desc,
-                b",\"installed\":",
-                jbool(inst),
-                b",\"installed_version\":",
-                &jopt(&iver),
-                b",\"declared\":",
-                jbool(is_decl),
-                b",\"lifecycle\":",
-                &jlist(hooks.into_iter()),
-                b",\"probe\":{\"status\":",
-                &jq(&pr.status),
-                b",\"code\":",
-                if pr.code.is_empty() {
-                    &b"null"[..]
-                } else {
-                    &pr.code[..]
-                },
-                b",\"lines\":",
-                &lines,
-                b"}}\n",
-            ]));
+            out(
+                &q(&[
+                    b"{\"name\":",
+                    &jq(&name),
+                    b",\"catalog\":",
+                    &jq(&catalog_val),
+                    b",\"source\":",
+                    &jq(&source_val),
+                    b",\"commit\":",
+                    &jopt(&commit_val),
+                    b",\"sha256\":",
+                    &jopt(&sha_val),
+                    b",\"version\":",
+                    &jq(&m.version),
+                    b",\"kind\":",
+                    &jq(&m.kind),
+                    b",\"driver\":",
+                    &jopt(&m.driver),
+                    b",\"format\":",
+                    if m.format.is_empty() {
+                        &b"null"[..]
+                    } else {
+                        &m.format[..]
+                    },
+                    b",\"category\":",
+                    &jopt(&m.category),
+                    b",\"summary\":",
+                    &jq(&m.summary),
+                    b",\"pitch\":",
+                    &jopt(&m.pitch),
+                    b",\"when\":",
+                    &jopt(&m.when),
+                    b",\"os\":",
+                    &jlist(m.os.iter().map(Vec::as_slice)),
+                    b",\"needs\":",
+                    &Self::needs_json(&answers),
+                    b",\"tags\":",
+                    &jlist(m.tags.split(|&c| c == b' ')),
+                    b",\"parts\":[",
+                    &parts.join(&b","[..]),
+                    b"],\"description\":",
+                    &desc,
+                    b",\"installed\":",
+                    jbool(inst),
+                    b",\"installed_version\":",
+                    &jopt(&iver),
+                    b",\"declared\":",
+                    jbool(is_decl),
+                    b",\"lifecycle\":",
+                    &jlist(hooks.into_iter()),
+                    b",\"probe\":{\"status\":",
+                    &jq(&pr.status),
+                    b",\"code\":",
+                    if pr.code.is_empty() {
+                        &b"null"[..]
+                    } else {
+                        &pr.code[..]
+                    },
+                    b",\"lines\":",
+                    &lines,
+                    b"}}\n",
+                ]),
+                sink,
+            );
             return 0;
         }
         let root_disp = self.shown(&pkg);
@@ -4227,7 +4424,7 @@ impl P<'_> {
                 o.extend_from_slice(&q(&[b"  ", l, b"\n"]));
             }
         }
-        out(&o);
+        out(&o, sink);
         0
     }
 
@@ -4236,17 +4433,23 @@ impl P<'_> {
     /// fetch their list when the human's go names it; the selected entry's tree is fetched only
     /// when `fetch` names that act. A name in more than one configured catalog refuses naming
     /// both and the name@<catalog> form.
-    fn info_remote(&self, name: &[u8], catalog: &[u8], fetch: bool) -> Result<EntryView, i32> {
+    fn info_remote(
+        &self,
+        name: &[u8],
+        catalog: &[u8],
+        fetch: bool,
+        sink: &mut Output,
+    ) -> Result<EntryView, i32> {
         // A named catalog builds and fetches only its own view; an unqualified name reads every
         // configured catalog, since uniqueness cannot be proven without reading them.
-        let set = self.catalog_rows(b"extension info")?;
+        let set = self.catalog_rows(b"extension info", sink)?;
         let names: Vec<&[u8]> = set.rows.iter().map(|r| r.name.as_slice()).collect();
         if !catalog.is_empty() && !names.contains(&catalog) {
             if catalog == b"official" {
                 return Err(refuse(
                     1,
                     b"extension info: the official catalog is off (catalog.official: none); ctx extension catalog list names the configured catalogs",
-                ));
+                 sink));
             }
             return Err(refuse(
                 1,
@@ -4257,20 +4460,22 @@ impl P<'_> {
                     &names.join(&b", "[..]),
                     b")",
                 ]),
+                sink,
             ));
         }
         let views = if catalog.is_empty() {
-            self.catalog_views(b"extension info", fetch)?
+            self.catalog_views(b"extension info", fetch, sink)?
         } else {
             let Some(row) = set.rows.iter().find(|r| r.name == catalog) else {
                 return Err(refuse(
                     1,
                     b"extension info: the named catalog is not configured",
+                    sink,
                 ));
             };
             vec![
                 self.local_view(),
-                self.configured_view(row, fetch, b"extension info")?,
+                self.configured_view(row, fetch, b"extension info", sink)?,
             ]
         };
         let configured: Vec<&CatalogView> = views.iter().skip(1).collect();
@@ -4301,6 +4506,7 @@ impl P<'_> {
                                 b"': ",
                                 &view.note,
                             ]),
+                            sink,
                         ));
                     }
                     if view.note.starts_with(b"not cached") {
@@ -4317,6 +4523,7 @@ impl P<'_> {
                                 catalog,
                                 b" --fetch (on the human's go) to fetch it",
                             ]),
+                            sink,
                         ));
                     }
                     let rc = if view.failed { 2 } else { 1 };
@@ -4328,6 +4535,7 @@ impl P<'_> {
                             b"': ",
                             &view.note,
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -4345,6 +4553,7 @@ impl P<'_> {
                     name,
                     b"@<catalog>",
                 ]),
+                sink,
             ));
         }
         let Some((view, line)) = found.first().copied() else {
@@ -4358,6 +4567,7 @@ impl P<'_> {
                         name,
                         b"'",
                     ]),
+                    sink,
                 ));
             }
             if !unread.is_empty() && !fetch {
@@ -4373,6 +4583,7 @@ impl P<'_> {
                         name,
                         b" --fetch (on the human's go) to fetch them",
                     ]),
+                    sink,
                 ));
             }
             let names: Vec<&[u8]> = configured.iter().map(|v| v.name.as_slice()).collect();
@@ -4385,6 +4596,7 @@ impl P<'_> {
                     &names.join(&b", "[..]),
                     b")",
                 ]),
+                sink,
             ));
         };
         let ev = self.entry_view(view, line, fetch, b"extension info");
@@ -4392,11 +4604,11 @@ impl P<'_> {
             return Err(refuse(
                 1,
                 b"extension info: a local catalog folder is read directly; --fetch fetches a catalog source into the cache",
-            ));
+             sink));
         }
         if ev.root.is_none() && ev.manifest.is_none() {
             let rc = if ev.failed { 2 } else { 1 };
-            return Err(refuse(rc, &q(&[b"extension info: ", &ev.note])));
+            return Err(refuse(rc, &q(&[b"extension info: ", &ev.note]), sink));
         }
         Ok(ev)
     }
@@ -4468,7 +4680,7 @@ impl P<'_> {
     /// The currently installed copy's declarations, read from the install record's module and
     /// container lines, each installed module's own manifest, and each live container
     /// declaration; None when no record holds.
-    fn installed_decls(&self, name: &[u8]) -> Option<Decls> {
+    fn installed_decls(&self, name: &[u8], sink: &mut Output) -> Option<Decls> {
         let rec = self.record(name);
         if !is_file(&rec) {
             return None;
@@ -4496,8 +4708,12 @@ impl P<'_> {
                 file: Vec::new(),
                 ..Default::default()
             };
-            match crate::store_verbs::declaration::live_lines(&store, &r.f[1], b"extension preview")
-            {
+            match crate::store_verbs::declaration::live_lines(
+                &store,
+                &r.f[1],
+                b"extension preview",
+                sink,
+            ) {
                 Ok(Some(v)) => row.lines = v,
                 Ok(None) => row.note = b"no live declaration".to_vec(),
                 Err(_) => row.note = b"the declaration cannot be read".to_vec(),
@@ -4509,6 +4725,10 @@ impl P<'_> {
 
     /// The declaration preview in stdout before any write: the new tree's six sections, and,
     /// when an installed copy is known, the changed set.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the declaration preview carries the label, name, source, both declarations, size and the sink"
+    )]
     fn preview(
         &self,
         label: &[u8],
@@ -4517,8 +4737,9 @@ impl P<'_> {
         new: &Decls,
         old: Option<(&Decls, bool)>,
         size: &[u8],
+        sink: &mut Output,
     ) {
-        out(&decls::render(label, name, source, new, old, size));
+        out(&decls::render(label, name, source, new, old, size), sink);
     }
 
     /// Resolve one install source in the parser's fixed order: a folder (read from the working
@@ -4533,10 +4754,11 @@ impl P<'_> {
         reference: &[u8],
         label: &[u8],
         bare: bool,
+        sink: &mut Output,
     ) -> Result<Target, i32> {
         let parsed = match source::parse(arg) {
             Ok(s) => s,
-            Err(e) => return Err(refuse(1, &q(&[label, b": ", &e]))),
+            Err(e) => return Err(refuse(1, &q(&[label, b": ", &e]), sink)),
         };
         if !reference.is_empty() && !matches!(parsed, Source::Git { .. }) {
             return Err(refuse(
@@ -4545,12 +4767,16 @@ impl P<'_> {
                     label,
                     b": a ref= token belongs to a git URL source; a GitHub source carries its ref after @",
                 ]),
-            ));
+             sink));
         }
         match parsed {
             Source::Folder(p) => {
                 if !pin.is_empty() {
-                    return Err(refuse(1, &q(&[label, b": a folder source carries no pin"])));
+                    return Err(refuse(
+                        1,
+                        &q(&[label, b": a folder source carries no pin"]),
+                        sink,
+                    ));
                 }
                 let path = if bare && !source::is_absolute(&p) {
                     q(&[&self.d.root, b"/", &p])
@@ -4559,13 +4785,13 @@ impl P<'_> {
                 };
                 if !is_dir(&path) {
                     return Err(if bare {
-                        refuse(1, &q(&[label, b": no extension at ", arg]))
+                        refuse(1, &q(&[label, b": no extension at ", arg]), sink)
                     } else {
-                        refuse(1, &q(&[label, b": no extension folder at ", arg]))
+                        refuse(1, &q(&[label, b": no extension folder at ", arg]), sink)
                     });
                 }
                 let Some(root) = enter(&path) else {
-                    return Err(refuse(2, &q(&[label, b": cannot resolve ", arg])));
+                    return Err(refuse(2, &q(&[label, b": cannot resolve ", arg]), sink));
                 };
                 let shown = if bare {
                     arg.to_vec()
@@ -4586,11 +4812,12 @@ impl P<'_> {
                     return Err(refuse(
                         1,
                         &q(&[label, b": an archive source's pin is its sha256 (64 hex)"]),
+                        sink,
                     ));
                 }
                 let f = match cache::archive(&url, &given, &self.d.root) {
                     Ok(f) => f,
-                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
+                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]), sink)),
                 };
                 let name = base(&f.root).to_vec();
                 if !pkg_name_ok(&name) {
@@ -4603,6 +4830,7 @@ impl P<'_> {
                             b"' breaks the extension name rule ",
                             PKG_RULE,
                         ]),
+                        sink,
                     ));
                 }
                 Ok(Target {
@@ -4618,6 +4846,7 @@ impl P<'_> {
                     return Err(refuse(
                         1,
                         &q(&[label, b": a catalog source carries no pin"]),
+                        sink,
                     ));
                 }
                 if !pkg_name_ok(&name) {
@@ -4630,9 +4859,10 @@ impl P<'_> {
                             b"' ",
                             PKG_RULE,
                         ]),
+                        sink,
                     ));
                 }
-                self.resolve_catalog(&name, &catalog, label)
+                self.resolve_catalog(&name, &catalog, label, sink)
             }
             Source::Git {
                 url,
@@ -4645,9 +4875,9 @@ impl P<'_> {
                 };
                 let f = match git::fetch(&url, b"", &r, pin, &self.d.root) {
                     Ok(f) => f,
-                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
+                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]), sink)),
                 };
-                let root = repo_root(f.root, label, arg, None, &r)?;
+                let root = repo_root(f.root, label, arg, None, &r, sink)?;
                 let name = base(&root).to_vec();
                 if !pkg_name_ok(&name) {
                     return Err(refuse(
@@ -4659,6 +4889,7 @@ impl P<'_> {
                             b"' breaks the extension name rule ",
                             PKG_RULE,
                         ]),
+                        sink,
                     ));
                 }
                 Ok(Target {
@@ -4680,12 +4911,14 @@ impl P<'_> {
                             label,
                             b": a GitHub source carries its ref after @, not as a ref= token",
                         ]),
+                        sink,
                     ));
                 }
                 let Some((url, sub)) = git::github(&path) else {
                     return Err(refuse(
                         1,
                         b"a GitHub source is owner/repo[/subfolder]@<ref>",
+                        sink,
                     ));
                 };
                 if sub.is_empty() {
@@ -4693,9 +4926,9 @@ impl P<'_> {
                     // or its one child, which the repository's own shape names
                     let f = match git::fetch(&url, b"", &from_arg, pin, &self.d.root) {
                         Ok(f) => f,
-                        Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
+                        Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]), sink)),
                     };
-                    let root = repo_root(f.root, label, arg, Some(&path), &from_arg)?;
+                    let root = repo_root(f.root, label, arg, Some(&path), &from_arg, sink)?;
                     let name = base(&root).to_vec();
                     if !pkg_name_ok(&name) {
                         return Err(refuse(
@@ -4707,6 +4940,7 @@ impl P<'_> {
                                 b"' breaks the extension name rule ",
                                 PKG_RULE,
                             ]),
+                            sink,
                         ));
                     }
                     return Ok(Target {
@@ -4728,11 +4962,12 @@ impl P<'_> {
                             b"' breaks the extension name rule ",
                             PKG_RULE,
                         ]),
+                        sink,
                     ));
                 }
                 let f = match git::pick(&url, &sub, &from_arg, pin, arg, &name, &self.d.root) {
                     Ok(f) => f,
-                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]))),
+                    Err(f) => return Err(refuse(f.rc, &q(&[label, b": ", &f.stderr]), sink)),
                 };
                 Ok(Target {
                     root: f.root,
@@ -4747,9 +4982,9 @@ impl P<'_> {
 
     /// ctx extension install|uninstall with their flags: the extension resolved and refused before
     /// the run, the run, then the extension line written or removed.
-    fn run_verb(&self, verb: &[u8], args: &[Vec<u8>]) -> i32 {
+    fn run_verb(&self, verb: &[u8], args: &[Vec<u8>], sink: &mut Output) -> i32 {
         let label = q(&[b"extension ", verb]);
-        let say = |rc: i32, t: &[u8]| refuse(rc, &q(&[&label, b": ", t]));
+        let say = |rc: i32, t: &[u8], sink: &mut Output| refuse(rc, &q(&[&label, b": ", t]), sink);
         type Flags<'a> = (
             Vec<u8>,
             Vec<u8>,
@@ -4766,10 +5001,10 @@ impl P<'_> {
                     value: None,
                 } => {
                     if old == b"backup" {
-                        return say(1, &q(&[a, b" is given twice"]));
+                        return say(1, &q(&[a, b" is given twice"]), sink);
                     }
                     if !old.is_empty() {
-                        return say(1, b"--backup-old and --delete-old together; give the one answer the human chose");
+                        return say(1, b"--backup-old and --delete-old together; give the one answer the human chose", sink);
                     }
                     old = b"backup".to_vec();
                 }
@@ -4778,10 +5013,10 @@ impl P<'_> {
                     value: None,
                 } => {
                     if old == b"delete" {
-                        return say(1, &q(&[a, b" is given twice"]));
+                        return say(1, &q(&[a, b" is given twice"]), sink);
                     }
                     if !old.is_empty() {
-                        return say(1, b"--backup-old and --delete-old together; give the one answer the human chose");
+                        return say(1, b"--backup-old and --delete-old together; give the one answer the human chose", sink);
                     }
                     old = b"delete".to_vec();
                 }
@@ -4790,7 +5025,7 @@ impl P<'_> {
                     value: Some(pair),
                 } => {
                     if verb != b"install" {
-                        return say(1, b"--driver-config sets a driver extension's setting at its install; an uninstall takes none");
+                        return say(1, b"--driver-config sets a driver extension's setting at its install; an uninstall takes none", sink);
                     }
                     let shaped = pair.first().is_some_and(u8::is_ascii_alphabetic)
                         && pair
@@ -4810,6 +5045,7 @@ impl P<'_> {
                                 a,
                                 b" (--driver-config=<key>=<value>)",
                             ]),
+                            sink,
                         );
                     }
                     if pair.contains(&b'\n') {
@@ -4820,6 +5056,7 @@ impl P<'_> {
                                 a,
                                 b" (a value holds no line break)",
                             ]),
+                            sink,
                         );
                     }
                     dcfg.extend_from_slice(&q(&[pair, b"\n"]));
@@ -4829,10 +5066,10 @@ impl P<'_> {
                     value: None,
                 } => {
                     if data == b"keep" {
-                        return refuse(1, &q(&[&label, b": ", a, b" is given twice"]));
+                        return refuse(1, &q(&[&label, b": ", a, b" is given twice"]), sink);
                     }
                     if !data.is_empty() {
-                        return refuse(1, &q(&[&label, b": --keep-data and --delete-data together; give the one answer the human chose"]));
+                        return refuse(1, &q(&[&label, b": --keep-data and --delete-data together; give the one answer the human chose"]), sink);
                     }
                     data = b"keep".to_vec();
                 }
@@ -4841,10 +5078,10 @@ impl P<'_> {
                     value: None,
                 } => {
                     if data == b"delete" {
-                        return refuse(1, &q(&[&label, b": ", a, b" is given twice"]));
+                        return refuse(1, &q(&[&label, b": ", a, b" is given twice"]), sink);
                     }
                     if !data.is_empty() {
-                        return refuse(1, &q(&[&label, b": --keep-data and --delete-data together; give the one answer the human chose"]));
+                        return refuse(1, &q(&[&label, b": --keep-data and --delete-data together; give the one answer the human chose"]), sink);
                     }
                     data = b"delete".to_vec();
                 }
@@ -4853,10 +5090,10 @@ impl P<'_> {
                     value: Some(pair),
                 } => {
                     if verb != b"install" {
-                        return say(1, b"--as names an install alias; an uninstall takes the installed extension alone");
+                        return say(1, b"--as names an install alias; an uninstall takes the installed extension alone", sink);
                     }
                     if let Err(e) = as_ok(a) {
-                        return refuse(1, &q(&[b"extension install: ", &e]));
+                        return refuse(1, &q(&[b"extension install: ", &e]), sink);
                     }
                     let eq = pair.iter().position(|&c| c == b'=').unwrap_or(pair.len());
                     if let Some(rest) = pair.strip_prefix(b"container:") {
@@ -4870,6 +5107,7 @@ impl P<'_> {
                                     &cn,
                                     b"' twice",
                                 ]),
+                                sink,
                             );
                         }
                         if caliases.iter().any(|(_, y)| *y == ca) {
@@ -4880,6 +5118,7 @@ impl P<'_> {
                                     &ca,
                                     b"' twice",
                                 ]),
+                                sink,
                             );
                         }
                         caliases.push((cn, ca));
@@ -4894,6 +5133,7 @@ impl P<'_> {
                                 &m,
                                 b"' twice",
                             ]),
+                            sink,
                         );
                     }
                     if aliases.iter().any(|(_, y)| *y == al) {
@@ -4904,6 +5144,7 @@ impl P<'_> {
                                 &al,
                                 b"' twice",
                             ]),
+                            sink,
                         );
                     }
                     aliases.push((m, al));
@@ -4918,15 +5159,19 @@ impl P<'_> {
         };
         if verb == b"install" && pos.is_empty() && aliases.is_empty() {
             if !ans.dcfg.is_empty() {
-                return refuse(1, b"extension install: --driver-config sets one driver extension's setting; name that extension");
+                return refuse(1, b"extension install: --driver-config sets one driver extension's setting; name that extension", sink);
             }
-            return self.bare(&ans);
+            return self.bare(&ans, sink);
         }
         let [arg] = pos.as_slice() else {
-            return say(1, &q(&[b"usage: ctx extension ", verb, b" <extension>"]));
+            return say(
+                1,
+                &q(&[b"usage: ctx extension ", verb, b" <extension>"]),
+                sink,
+            );
         };
         let (target, source, pin, reference, size) = if verb == b"install" {
-            let t = match self.resolve(arg, b"", b"", b"extension install", false) {
+            let t = match self.resolve(arg, b"", b"", b"extension install", false, sink) {
                 Ok(t) => t,
                 Err(rc) => return rc,
             };
@@ -4934,16 +5179,17 @@ impl P<'_> {
         } else {
             let target = if arg.contains(&b'/') {
                 if !is_dir(arg) {
-                    return say(1, &q(&[b"no extension folder at ", arg]));
+                    return say(1, &q(&[b"no extension folder at ", arg]), sink);
                 }
                 match enter(arg) {
                     Some(t) => t,
-                    None => return say(2, &q(&[b"cannot resolve ", arg])),
+                    None => return say(2, &q(&[b"cannot resolve ", arg]), sink),
                 }
             } else if !pkg_name_ok(arg) {
                 return say(
                     1,
                     &q(&[b"malformed extension name '", arg, b"' ", PKG_RULE]),
+                    sink,
                 );
             } else {
                 match self.catalog_dir(arg) {
@@ -4962,6 +5208,7 @@ impl P<'_> {
                         m,
                         b"'",
                     ]),
+                    sink,
                 );
             }
         }
@@ -4976,19 +5223,23 @@ impl P<'_> {
                                 cn,
                                 b"'",
                             ]),
-                        );
+                         sink);
                     }
                 }
             }
         }
         if !is_dir(&self.d.root) {
-            return say(2, &q(&[b"cannot enter workspace root: ", &self.d.root]));
+            return say(
+                2,
+                &q(&[b"cannot enter workspace root: ", &self.d.root]),
+                sink,
+            );
         }
         let name = base(&target).to_vec();
         let was = is_file(&self.record(&name));
         if verb == b"install" {
             let new = decls::read(&target);
-            let old = self.installed_decls(&name);
+            let old = self.installed_decls(&name, sink);
             self.preview(
                 b"extension install",
                 &name,
@@ -4996,6 +5247,7 @@ impl P<'_> {
                 &new,
                 old.as_ref().map(|d| (d, false)),
                 &size,
+                sink,
             );
         }
         let mut pairs: Vec<Vec<u8>> = aliases.iter().map(|(m, a)| q(&[m, b"=", a])).collect();
@@ -5008,7 +5260,7 @@ impl P<'_> {
             dcfg: ans.dcfg.clone(),
             pin: pin.clone(),
         };
-        let rc = self.exec(verb, &target, &pairs.join(&b' '), answer, &run);
+        let rc = self.exec(verb, &target, &pairs.join(&b' '), answer, &run, sink);
         if rc != 0 {
             return rc;
         }
@@ -5017,8 +5269,12 @@ impl P<'_> {
             if !was {
                 return 0;
             }
-            if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Unset)
-                != 0
+            if crate::config::writer::write(
+                &self.d.dir,
+                &key,
+                crate::config::writer::Mode::Unset,
+                sink,
+            ) != 0
             {
                 return refuse(
                     2,
@@ -5027,13 +5283,17 @@ impl P<'_> {
                         &name,
                         b" line could not be removed",
                     ]),
-                );
+                 sink);
             }
             return 0;
         }
         let (line, _) = self.declared_line(&name, &source, &pin, &reference);
-        if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Raw(&line))
-            != 0
+        if crate::config::writer::write(
+            &self.d.dir,
+            &key,
+            crate::config::writer::Mode::Raw(&line),
+            sink,
+        ) != 0
         {
             return refuse(
                 2,
@@ -5042,6 +5302,7 @@ impl P<'_> {
                     &name,
                     b" line could not be written",
                 ]),
+                sink,
             );
         }
         0
@@ -5050,9 +5311,21 @@ impl P<'_> {
     /// package_exec: the installer or uninstaller run in process from the workspace root, handed
     /// that root, with its answers in the environment it reads; a signal the engine receives is
     /// the run's.
-    fn exec(&self, verb: &[u8], target: &[u8], aliases: &[u8], data: &[u8], ans: &Answers) -> i32 {
+    fn exec(
+        &self,
+        verb: &[u8],
+        target: &[u8],
+        aliases: &[u8],
+        data: &[u8],
+        ans: &Answers,
+        sink: &mut Output,
+    ) -> i32 {
         if !crate::root::enter_root(&self.d.root) {
-            err(&q(&[b"cannot enter workspace root: ", &self.d.root]));
+            sink.err(&q(&[
+                b"ctx: cannot enter workspace root: ",
+                &self.d.root,
+                b"\n",
+            ]));
             return 2;
         }
         std::env::set_var("CTX_ROOT", path_of(&self.d.root));
@@ -5063,22 +5336,22 @@ impl P<'_> {
         std::env::set_var("CTX_PACKAGE_PIN", path_of(&ans.pin));
         let arg = [path_of(target).into_os_string()];
         if verb == b"install" {
-            super::install::main(&self.d.root, &arg)
+            super::install::main(&self.d.root, &arg, sink)
         } else {
-            super::uninstall::main(&self.d.root, &arg)
+            super::uninstall::main(&self.d.root, &arg, sink)
         }
     }
 
     /// package_declared_install: every declared extension the install record lacks, each with its
     /// declared flags, after every pending line passed its checks; a driver extension left out
     /// with one line each.
-    fn bare(&self, ans: &Answers) -> i32 {
-        let rows = match self.decl_or(b"extension install") {
+    fn bare(&self, ans: &Answers, sink: &mut Output) -> i32 {
+        let rows = match self.decl_or(b"extension install", sink) {
             Ok(rows) => rows,
             Err(rc) => return rc,
         };
         if rows.is_empty() {
-            out(b"extension install: no extension is declared (the workspace configuration holds no extension.<name> line)\n");
+            out(b"extension install: no extension is declared (the workspace configuration holds no extension.<name> line)\n", sink);
             return 0;
         }
         type PlanRow = (
@@ -5107,6 +5380,7 @@ impl P<'_> {
                         b"' ",
                         PKG_RULE,
                     ]),
+                    sink,
                 );
             }
             if seen.contains(&name) {
@@ -5117,6 +5391,7 @@ impl P<'_> {
                         &name,
                         b"' is declared twice in the workspace configuration",
                     ]),
+                    sink,
                 );
             }
             seen.push(name.clone());
@@ -5126,6 +5401,7 @@ impl P<'_> {
                 &name,
                 b"extension install",
                 b"install",
+                sink,
             ) {
                 return rc;
             }
@@ -5134,7 +5410,7 @@ impl P<'_> {
             }
             let src = row.get(1).cloned().unwrap_or_default();
             if src.is_empty() {
-                return refuse(1, &q(&[&lead, b" declares no source"]));
+                return refuse(1, &q(&[&lead, b" declares no source"]), sink);
             }
             let mut pin = Vec::new();
             let mut reference = Vec::new();
@@ -5142,7 +5418,7 @@ impl P<'_> {
             for f in &row[2.min(row.len())..] {
                 if let Some(v) = f.strip_prefix(b"pin=") {
                     if !pin.is_empty() {
-                        return refuse(1, &q(&[&lead, b": the pin is given twice"]));
+                        return refuse(1, &q(&[&lead, b": the pin is given twice"]), sink);
                     }
                     if !matches!(v.len(), 40 | 64) || !v.iter().all(u8::is_ascii_hexdigit) {
                         return refuse(
@@ -5153,17 +5429,19 @@ impl P<'_> {
                                 f,
                                 b"' (pin=<a 40 or 64 hex commit, or a 64 hex sha256>)",
                             ]),
+                            sink,
                         );
                     }
                     pin = v.iter().map(|c| c.to_ascii_lowercase()).collect();
                 } else if let Some(v) = f.strip_prefix(b"ref=") {
                     if !reference.is_empty() {
-                        return refuse(1, &q(&[&lead, b": the ref is given twice"]));
+                        return refuse(1, &q(&[&lead, b": the ref is given twice"]), sink);
                     }
                     if v.is_empty() {
                         return refuse(
                             1,
                             &q(&[&lead, b": malformed ref '", f, b"' (ref=<git ref>)"]),
+                            sink,
                         );
                     }
                     reference = v.to_vec();
@@ -5171,7 +5449,7 @@ impl P<'_> {
                     alias_tokens.push(f);
                 }
             }
-            let t = match self.resolve(&src, &pin, &reference, &lead, true) {
+            let t = match self.resolve(&src, &pin, &reference, &lead, true, sink) {
                 Ok(t) => t,
                 Err(rc) => return rc,
             };
@@ -5186,27 +5464,37 @@ impl P<'_> {
                         b"' at ",
                         &src,
                     ]),
+                    sink,
                 );
             }
             let mut pairs: Vec<Vec<u8>> = Vec::new();
             for f in alias_tokens {
                 if let Err(e) = as_ok(f) {
-                    return refuse(1, &q(&[&lead, b": ", &e]));
+                    return refuse(1, &q(&[&lead, b": ", &e]), sink);
                 }
                 pairs.push(f[5..].to_vec());
             }
             let m = match manifest(&q(&[&root, b"/manifest"])) {
                 Ok(m) => m,
-                Err(e) => return refuse(1, &q(&[&lead, b": malformed extension manifest: ", &e])),
+                Err(e) => {
+                    return refuse(
+                        1,
+                        &q(&[&lead, b": malformed extension manifest: ", &e]),
+                        sink,
+                    )
+                }
             };
             if m.kind == b"driver" {
-                out(&q(&[
-                    b"extension install: skipped the driver extension '",
-                    &name,
-                    b"': a driver extension installs only by name (ctx extension install ",
-                    &name,
-                    b"), since its install moves the record\n",
-                ]));
+                out(
+                    &q(&[
+                        b"extension install: skipped the driver extension '",
+                        &name,
+                        b"': a driver extension installs only by name (ctx extension install ",
+                        &name,
+                        b"), since its install moves the record\n",
+                    ]),
+                    sink,
+                );
                 skipped = true;
                 continue;
             }
@@ -5225,21 +5513,32 @@ impl P<'_> {
             ));
         }
         if plan.is_empty() {
-            out(if skipped {
-                b"extension install: nothing to install: every other declared extension is installed\n"
-            } else {
-                b"extension install: nothing to install: every declared extension is installed\n"
-            });
+            out(
+                if skipped {
+                    b"extension install: nothing to install: every other declared extension is installed\n"
+                } else {
+                    b"extension install: nothing to install: every declared extension is installed\n"
+                },
+                sink,
+            );
             return 0;
         }
         for (name, root, pairs, source, declared_pin, pin, reference, new, size) in plan {
-            self.preview(b"extension install", &name, &source, &new, None, &size);
+            self.preview(
+                b"extension install",
+                &name,
+                &source,
+                &new,
+                None,
+                &size,
+                sink,
+            );
             let run = Answers {
                 old: ans.old.clone(),
                 dcfg: ans.dcfg.clone(),
                 pin: pin.clone(),
             };
-            let rc = self.exec(b"install", &root, &pairs, b"", &run);
+            let rc = self.exec(b"install", &root, &pairs, b"", &run, sink);
             if rc != 0 {
                 return refuse(
                     rc,
@@ -5250,6 +5549,7 @@ impl P<'_> {
                         rc.to_string().as_bytes(),
                         b"); the extensions before it stay installed",
                     ]),
+                    sink,
                 );
             }
             let (line, renamed) = self.declared_line(&name, &source, &pin, &reference);
@@ -5258,6 +5558,7 @@ impl P<'_> {
                     &self.d.dir,
                     &q(&[b"extension.", &name]),
                     crate::config::writer::Mode::Raw(&line),
+                    sink,
                 ) != 0
             {
                 return refuse(
@@ -5267,7 +5568,7 @@ impl P<'_> {
                         &name,
                         b" line could not be written",
                     ]),
-                );
+                 sink);
             }
         }
         0

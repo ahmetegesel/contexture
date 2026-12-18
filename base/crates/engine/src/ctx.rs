@@ -154,7 +154,7 @@ pub fn run_in(
         },
         Some(b"run") => crate::run::main(Some(d), rest, sink),
         Some(b"compose") => compose(d, rest, sink),
-        Some(b"extension") => crate::package::verbs::main(d, words),
+        Some(b"extension") => crate::package::verbs::main(d, words, sink),
         Some(b"package") => {
             sink.put(To::Err, b"ctx package retired: use ctx extension\n");
             1
@@ -171,7 +171,7 @@ pub fn run_in(
         Some(b"_reserved") => crate::private::reserved(rest, sink),
         Some(b"_builtin") => crate::private::builtin(rest, sink),
         Some(b"_owner") => crate::private::owner(d, rest, sink),
-        Some(b"_package") => crate::package::manifest::reader(rest),
+        Some(b"_package") => crate::package::manifest::reader(rest, sink),
         Some(b"_store") => crate::store_verbs::declaration::reader(d, rest, sink),
         Some(target) => dispatch(
             Help::new(d, r.get_or_init(|| d.reserved())),
@@ -245,7 +245,9 @@ fn no_drawer(args: &[OsString], a: &[Vec<u8>], sink: &mut Output) -> i32 {
             crate::run::main(None, args.get(1..).unwrap_or_default(), sink)
         }
         Some(b"_module") => crate::private::module(args.get(1..).unwrap_or_default(), sink),
-        Some(b"_package") => crate::package::manifest::reader(args.get(1..).unwrap_or_default()),
+        Some(b"_package") => {
+            crate::package::manifest::reader(args.get(1..).unwrap_or_default(), sink)
+        }
         Some(b"_reserved") => crate::private::reserved(args.get(1..).unwrap_or_default(), sink),
         Some(b"_builtin") => crate::private::builtin(args.get(1..).unwrap_or_default(), sink),
         _ => {

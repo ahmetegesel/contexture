@@ -29,6 +29,7 @@ use super::{
 };
 use crate::config::schema::Key;
 use crate::discovery::{is_builtin, name_ok, Reserved};
+use crate::stream::Output;
 
 const L: &[u8] = b"extension-install";
 
@@ -138,13 +139,13 @@ struct In {
     dump_ns: Vec<Vec<u8>>,
 }
 
-pub fn main(root: &[u8], args: &[OsString]) -> i32 {
+pub fn main(root: &[u8], args: &[OsString], sink: &mut Output) -> i32 {
     super::traps();
     let mut i = In::default();
-    let rc = match i.run(root, args) {
+    let rc = match i.run(root, args, sink) {
         Ok(()) => 0,
         Err(Stop::Exit(rc)) => rc,
-        Err(Stop::Sig(c)) => i.on_sig(c),
+        Err(Stop::Sig(c)) => i.on_sig(c, sink),
     };
     super::cleanup();
     rc
@@ -213,7 +214,7 @@ impl In {
         aliases.iter().find(|(o, _)| o == m).map(|(_, a)| a.clone())
     }
 
-    fn kept_back_refuse(&self, km: &[u8], kn: &[u8], why: &[u8]) -> Stop {
+    fn kept_back_refuse(&self, km: &[u8], kn: &[u8], why: &[u8], sink: &mut Output) -> Stop {
         let v = super::first2(
             &rec_file(&q(&[&self.kept_root, b"/", kn, b"/origin"])),
             b"version",
@@ -235,11 +236,12 @@ impl In {
                 &self.pkg,
                 b" --delete-data",
             ]),
+            sink,
         )
     }
 
     /// The configured driver's key count of a namespace, unknown when the count fails.
-    fn clear_count(&self, ns: &[u8]) -> S<Vec<u8>> {
+    fn clear_count(&self, ns: &[u8], sink: &mut Output) -> S<Vec<u8>> {
         let bin = placed(&under(&self.ws, b".contexture/storage/scripts/store-clear"));
         let make = || {
             let mut c = Command::new(path_of(&bin));
@@ -252,7 +254,7 @@ impl In {
             q(&[&self.scratch, b"/count.out"]),
             q(&[&self.scratch, b"/count.err"]),
         );
-        let rc = held((make(), make()), Out::Files(&o, &e), &self.scratch)?;
+        let rc = held((make(), make()), Out::Files(&o, &e), &self.scratch, sink)?;
         let n = slurp(&o);
         Ok(if rc == 0 && !n.is_empty() {
             n
@@ -261,16 +263,17 @@ impl In {
         })
     }
 
-    fn run(&mut self, root: &[u8], args: &[OsString]) -> S<()> {
+    fn run(&mut self, root: &[u8], args: &[OsString], sink: &mut Output) -> S<()> {
         let [arg] = args else {
-            say(L, b"usage: extension-install <extension-root>");
+            say(L, b"usage: extension-install <extension-root>", sink);
             return Err(Stop::Exit(1));
         };
         let arg = os_bytes(arg);
         if !is_dir(&arg) {
-            return Err(die(L, 1, &q(&[b"no extension folder at ", &arg])));
+            return Err(die(L, 1, &q(&[b"no extension folder at ", &arg]), sink));
         }
-        self.pkg_root = enter(&arg).ok_or_else(|| die(L, 2, &q(&[b"cannot resolve ", &arg])))?;
+        self.pkg_root =
+            enter(&arg).ok_or_else(|| die(L, 2, &q(&[b"cannot resolve ", &arg]), sink))?;
         self.pkg = self
             .pkg_root
             .rsplit(|&c| c == b'/')
@@ -286,10 +289,11 @@ impl In {
                     &self.pkg,
                     b"' (letters, digits, dot, underscore, hyphen; not starting with a dot)",
                 ]),
+                sink,
             ));
         }
-        self.ws =
-            enter(root).ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root])))?;
+        self.ws = enter(root)
+            .ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root]), sink))?;
         // a machine-installed workspace keeps no runtime copy in the drawer: the drawer entry
         // when present, else the running binary, handed to the install's hooks as CTX_BIN
         self.ctx_bin = ctx_storage::drawer::engine_bin(&under(&self.ws, b".contexture"));
@@ -304,6 +308,7 @@ impl In {
                 L,
                 1,
                 b"malformed extension: .contexture is not a directory",
+                sink,
             ));
         }
         if is_dir(&pc) {
@@ -339,6 +344,7 @@ impl In {
                             b"' (an extension overlays the extension root only)",
                         ])
                     },
+                    sink,
                 ));
             }
         }
@@ -352,6 +358,7 @@ impl In {
                     &self.pkg,
                     b"'; name an extension folder holding an extension tree",
                 ]),
+                sink,
             ));
         }
         for h in [&b"install"[..], b"uninstall"] {
@@ -365,6 +372,7 @@ impl In {
                         h,
                         b" is not a regular file",
                     ]),
+                    sink,
                 ));
             }
         }
@@ -374,7 +382,7 @@ impl In {
                     L,
                     2,
                     b"the extension root is not writable (nothing written); make it writable, then retry",
-                ));
+                 sink));
             }
         } else {
             let d = under(&self.ws, b".contexture");
@@ -387,10 +395,11 @@ impl In {
                         &self.ws,
                         b" (adopt the base first)",
                     ]),
+                    sink,
                 ));
             }
             if !(writable(&d) && searchable(&d)) {
-                return Err(die(L, 2, b"the drawer is not writable, so the extension root cannot be created (nothing written)"));
+                return Err(die(L, 2, b"the drawer is not writable, so the extension root cannot be created (nothing written)", sink));
             }
         }
         if exists(&self.state_root) {
@@ -399,13 +408,13 @@ impl In {
                     L,
                     1,
                     b"the install record area is not a directory; restore it as a folder or reinstall the extension",
-                ));
+                 sink));
             }
             if !(writable(&self.state_root) && searchable(&self.state_root)) {
-                return Err(die(L, 2, b"the install record area is not writable (nothing written); make it writable, then retry"));
+                return Err(die(L, 2, b"the install record area is not writable (nothing written); make it writable, then retry", sink));
             }
         }
-        settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"install")?;
+        settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"install", sink)?;
         if exists(&self.state_file) {
             if !is_file(&self.state_file) {
                 return Err(die(
@@ -416,33 +425,34 @@ impl In {
                         &self.pkg,
                         b"' is not a regular file; restore it or reinstall the extension",
                     ]),
+                    sink,
                 ));
             }
             self.have_record = true;
             self.record = rec_file(&self.state_file);
         }
         self.scratch = scratch(&self.ws, b"pkg-install.")
-            .ok_or_else(|| die(L, 2, b"cannot create a scratch folder"))?;
+            .ok_or_else(|| die(L, 2, b"cannot create a scratch folder", sink))?;
         super::hold_scratch(&self.scratch);
         check()?;
-        self.read_manifest()?;
-        self.host_ok()?;
-        self.programs_ok()?;
-        self.preflight()?;
+        self.read_manifest(sink)?;
+        self.host_ok(sink)?;
+        self.programs_ok(sink)?;
+        self.preflight(sink)?;
         check()?;
         if self.m.kind != b"driver" {
             self.phase = b"pre";
-            self.feature_probe()?;
+            self.feature_probe(sink)?;
         }
         if self.m.kind == b"driver" {
-            self.driver_pre()?;
+            self.driver_pre(sink)?;
         }
         check()?;
-        self.land()?;
+        self.land(sink)?;
         Ok(())
     }
 
-    fn read_manifest(&mut self) -> S<()> {
+    fn read_manifest(&mut self, sink: &mut Output) -> S<()> {
         let mf = q(&[&self.pkg_root, b"/manifest"]);
         if !is_file(&mf) {
             return Err(die(
@@ -453,6 +463,7 @@ impl In {
                     &mf,
                     b" (an extension declares summary, version, kind, and parts)",
                 ]),
+                sink,
             ));
         }
         self.m = parse(&mf).map_err(|e| {
@@ -460,10 +471,11 @@ impl In {
                 L,
                 1,
                 &q(&[b"malformed extension manifest: package-file: error: ", &e]),
+                sink,
             )
         })?;
         if self.m.parts.is_empty() {
-            return Err(die(L, 1, b"the extension manifest declares no parts"));
+            return Err(die(L, 1, b"the extension manifest declares no parts", sink));
         }
         let old = env_bytes("CTX_PACKAGE_OLD");
         if !matches!(old.as_slice(), b"" | b"backup" | b"delete") {
@@ -475,6 +487,7 @@ impl In {
                     &old,
                     b"' (backup or delete)",
                 ]),
+                sink,
             ));
         }
         if self.m.kind != b"driver" && !env_bytes("CTX_PACKAGE_DRIVER_CONFIG").is_empty() {
@@ -486,6 +499,7 @@ impl In {
                     &self.pkg,
                     b"' is a feature extension",
                 ]),
+                sink,
             ));
         }
         if !self.m.probe.is_empty() {
@@ -496,6 +510,7 @@ impl In {
                         L,
                         1,
                         &q(&[b"the declared probe is missing: ", &self.m.probe]),
+                        sink,
                     ));
                 }
             } else if needs::resolve_program(&self.m.probe).is_none() {
@@ -503,6 +518,7 @@ impl In {
                     L,
                     1,
                     &q(&[b"the declared probe is not on the PATH: ", &self.m.probe]),
+                    sink,
                 ));
             }
         }
@@ -522,7 +538,7 @@ impl In {
 
     /// The host checks before any write: the extension's # os: line against this machine and
     /// every declared need, refused naming the need and what the machine has.
-    fn host_ok(&mut self) -> S<()> {
+    fn host_ok(&mut self, sink: &mut Output) -> S<()> {
         let host = needs::platform();
         if !self.m.os.is_empty() && !self.m.os.iter().any(|t| t == host) {
             let list: Vec<&[u8]> = self.m.os.iter().map(Vec::as_slice).collect();
@@ -536,6 +552,7 @@ impl In {
                     &list.join(&b", "[..]),
                     b" (its # os: line)",
                 ]),
+                sink,
             ));
         }
         let answers = needs::resolve(&self.m.needs, &self.scratch);
@@ -546,6 +563,7 @@ impl In {
                 L,
                 if super::migrating() { 3 } else { 1 },
                 &needs::unmet(a),
+                sink,
             ));
         }
         Ok(())
@@ -560,7 +578,7 @@ impl In {
     /// Every module part's declared command, hook, and filter lines: a bare program word comes
     /// from the PATH and must be a declared need of its extension, so the install refuses an
     /// undeclared word and a word the PATH lacks before any write.
-    fn programs_ok(&mut self) -> S<()> {
+    fn programs_ok(&mut self, sink: &mut Output) -> S<()> {
         let payload = under(&self.pkg_root, b".contexture/extensions");
         let parts: Vec<Vec<u8>> = self
             .m
@@ -622,7 +640,7 @@ impl In {
                 } else {
                     continue;
                 };
-                return Err(die(L, 1, &line));
+                return Err(die(L, 1, &line, sink));
             }
         }
         Ok(())
@@ -630,12 +648,12 @@ impl In {
 
     /// A feature extension's declared probe at install: 1 refuses, 3 installs with a warning
     /// naming the partial line, any other failure refuses rc 2.
-    fn feature_probe(&mut self) -> S<()> {
+    fn feature_probe(&mut self, sink: &mut Output) -> S<()> {
         if self.m.probe.is_empty() {
             return Ok(());
         }
         let out = q(&[&self.scratch, b"/probe"]);
-        let rc = held(self.probe_part(), Out::Both(&out), &self.scratch)?;
+        let rc = held(self.probe_part(), Out::Both(&out), &self.scratch, sink)?;
         let line = first(&out);
         match rc {
             0 => Ok(()),
@@ -646,6 +664,7 @@ impl In {
                     b"the extension's readiness probe answers that this host cannot run it: ",
                     &line,
                 ]),
+                sink,
             )),
             3 => {
                 say(
@@ -655,6 +674,7 @@ impl In {
                         &first_raw(&out),
                         b" (installing)",
                     ]),
+                    sink,
                 );
                 Ok(())
             }
@@ -667,15 +687,16 @@ impl In {
                     b"): ",
                     &line,
                 ]),
+                sink,
             )),
         }
     }
 
-    fn preflight(&mut self) -> S<()> {
+    fn preflight(&mut self, sink: &mut Output) -> S<()> {
         let mut specials = Vec::new();
         let mut files = Vec::new();
         if !walk(&self.payload, b".", &mut specials, &mut files) {
-            return Err(die(L, 2, b"cannot read the extension payload"));
+            return Err(die(L, 2, b"cannot read the extension payload", sink));
         }
         if let Some(s) = specials.first() {
             return Err(die(
@@ -686,6 +707,7 @@ impl In {
                     s,
                     b" (only files and directories install)",
                 ]),
+                sink,
             ));
         }
         files.sort();
@@ -695,7 +717,7 @@ impl In {
                 L,
                 1,
                 b"the extension's extension payload is empty; add an extension tree to the extension",
-            ));
+             sink));
         }
         if let Some(p) = self.files.iter().find(|p| {
             let s = segs(p);
@@ -705,6 +727,7 @@ impl In {
                 L,
                 1,
                 &q(&[b"malformed payload path: ", p, b" (a module is a folder)"]),
+                sink,
             ));
         }
         if let Some(p) = self.files.iter().find(|p| {
@@ -719,24 +742,41 @@ impl In {
                     p,
                     b" (a driver sits under storage/drivers/)",
                 ]),
+                sink,
             ));
         }
         for (t, p) in &self.m.parts {
             if p.is_empty() {
-                return Err(die(L, 1, b"the extension manifest carries an empty part"));
+                return Err(die(
+                    L,
+                    1,
+                    b"the extension manifest carries an empty part",
+                    sink,
+                ));
             }
             let src = q(&[&self.payload, b"/", p]);
             if !exists(&src) {
-                return Err(die(L, 1, &q(&[b"declared part is missing: ", t, b" ", p])));
+                return Err(die(
+                    L,
+                    1,
+                    &q(&[b"declared part is missing: ", t, b" ", p]),
+                    sink,
+                ));
             }
             if t == b"module" && !is_dir(&src) {
-                return Err(die(L, 1, &q(&[b"the module part is not a folder: ", p])));
+                return Err(die(
+                    L,
+                    1,
+                    &q(&[b"the module part is not a folder: ", p]),
+                    sink,
+                ));
             }
             if t == b"laws" && !is_file(&src) && !is_dir(&src) {
                 return Err(die(
                     L,
                     1,
                     &q(&[b"the laws part is neither a file nor a folder: ", p]),
+                    sink,
                 ));
             }
         }
@@ -750,6 +790,7 @@ impl In {
                     L,
                     1,
                     &q(&[b"payload path outside the declared parts: ", rel]),
+                    sink,
                 ));
             }
         }
@@ -772,10 +813,10 @@ impl In {
         drivers.sort();
         drivers.dedup();
         self.drivers = drivers;
-        self.names()?;
-        self.reinstall_data()?;
-        self.containers_plan()?;
-        self.dropped_answer()?;
+        self.names(sink)?;
+        self.reinstall_data(sink)?;
+        self.containers_plan(sink)?;
+        self.dropped_answer(sink)?;
         self.map = self
             .files
             .iter()
@@ -800,16 +841,22 @@ impl In {
                         &self.m.driver,
                         b" does not match the payload",
                     ]),
+                    sink,
                 ));
             }
         } else if !self.drivers.is_empty() {
-            return Err(die(L, 1, b"a feature extension carries no driver part"));
+            return Err(die(
+                L,
+                1,
+                b"a feature extension carries no driver part",
+                sink,
+            ));
         }
-        self.module_checks()?;
-        self.roots()?;
-        self.driver_checks()?;
-        self.paths()?;
-        self.binaries()
+        self.module_checks(sink)?;
+        self.roots(sink)?;
+        self.driver_checks(sink)?;
+        self.paths(sink)?;
+        self.binaries(sink)
     }
 
     /// Whether an installed module name is taken: a builtin, a reserved name, a workspace module,
@@ -840,7 +887,12 @@ impl In {
 
     /// The automatic name of a clashing newcomer: <extension>-<module>, when it meets the module
     /// name rule and nothing holds it; else the refusal names --as.
-    fn auto_name(&mut self, m: &[u8], aliases: &mut Vec<(Vec<u8>, Vec<u8>)>) -> S<()> {
+    fn auto_name(
+        &mut self,
+        m: &[u8],
+        aliases: &mut Vec<(Vec<u8>, Vec<u8>)>,
+        sink: &mut Output,
+    ) -> S<()> {
         let cand = q(&[&self.pkg, b"-", m]);
         let other = q(&[b"--as=", m, b"=<name>"]);
         if !name_ok(&cand) {
@@ -854,7 +906,7 @@ impl In {
                     b"' breaks the module name rule (lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit); install it under another name: ",
                     &other,
                 ]),
-            ));
+             sink));
         }
         if self.name_taken(&cand, m) || self.modules.iter().any(|x| x != m && *x == cand) {
             return Err(die(
@@ -869,6 +921,7 @@ impl In {
                     &other,
                     b")",
                 ]),
+                sink,
             ));
         }
         aliases.push((m.to_vec(), cand.clone()));
@@ -878,7 +931,7 @@ impl In {
 
     /// The install names: the --as pairs, the record's aliases, the kept data's names, and the
     /// automatic name of a clashing newcomer.
-    fn names(&mut self) -> S<()> {
+    fn names(&mut self, sink: &mut Output) -> S<()> {
         let mut aliases: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
         let given = env_bytes("CTX_PACKAGE_AS");
         for pair in given
@@ -899,6 +952,7 @@ impl In {
                             pair,
                             b"' (--as=container:<name>=<alias>)",
                         ]),
+                        sink,
                     ));
                 }
                 let e = rest.iter().position(|&c| c == b'=').unwrap_or(rest.len());
@@ -912,7 +966,7 @@ impl In {
                             pair,
                             b"': a container name is letters, digits, underscore, and dash, starting with a letter or digit",
                         ]),
-                    ));
+                     sink));
                 }
                 if cn == b"containers" || ca == b"containers" {
                     return Err(die(
@@ -923,6 +977,7 @@ impl In {
                             pair,
                             b"': 'containers' is the store's reserved name",
                         ]),
+                        sink,
                     ));
                 }
                 if self.caliases.iter().any(|(o, _)| o == cn) {
@@ -930,10 +985,16 @@ impl In {
                         L,
                         1,
                         &q(&[b"--as names the container '", cn, b"' twice"]),
+                        sink,
                     ));
                 }
                 if self.caliases.iter().any(|(_, a)| a == ca) {
-                    return Err(die(L, 1, &q(&[b"--as names the alias '", ca, b"' twice"])));
+                    return Err(die(
+                        L,
+                        1,
+                        &q(&[b"--as names the alias '", ca, b"' twice"]),
+                        sink,
+                    ));
                 }
                 self.caliases.push((cn.to_vec(), ca.to_vec()));
                 continue;
@@ -947,6 +1008,7 @@ impl In {
                     L,
                     1,
                     &q(&[b"malformed --as '", pair, b"' (--as=<module>=<alias>)"]),
+                    sink,
                 ));
             }
             let e = pair.iter().position(|&c| c == b'=').unwrap_or(0);
@@ -956,10 +1018,16 @@ impl In {
                     L,
                     1,
                     &q(&[b"--as names no module of the extension: '", am, b"'"]),
+                    sink,
                 ));
             }
             if aliases.iter().any(|(o, _)| o == am) {
-                return Err(die(L, 1, &q(&[b"--as names the module '", am, b"' twice"])));
+                return Err(die(
+                    L,
+                    1,
+                    &q(&[b"--as names the module '", am, b"' twice"]),
+                    sink,
+                ));
             }
             aliases.push((am.to_vec(), aa.to_vec()));
         }
@@ -1009,6 +1077,7 @@ impl In {
                             &self.pkg,
                             b" --delete-data)",
                         ]),
+                        sink,
                     ))
                 }
                 Some(_) => {}
@@ -1018,6 +1087,7 @@ impl In {
                     &km,
                     &kn,
                     b"this version carries no data file for it",
+                    sink,
                 ));
             }
             self.kept_return.push((km, kn));
@@ -1027,7 +1097,7 @@ impl In {
             if aliases.iter().any(|(o, _)| o == m) || !name_ok(m) || !self.name_taken(m, m) {
                 continue;
             }
-            self.auto_name(m, &mut aliases)?;
+            self.auto_name(m, &mut aliases, sink)?;
         }
         self.inames = self
             .modules
@@ -1055,13 +1125,14 @@ impl In {
                     w[0],
                     b"' (name each with its own --as=<module>=<name>)",
                 ]),
+                sink,
             ));
         }
         Ok(())
     }
 
     /// A re-install never leaves an installed module's data undeclared while it holds a key.
-    fn reinstall_data(&mut self) -> S<()> {
+    fn reinstall_data(&mut self, sink: &mut Output) -> S<()> {
         if !self.have_record {
             return Ok(());
         }
@@ -1099,7 +1170,7 @@ impl In {
                     continue;
                 }
             }
-            let dc = self.clear_count(&dn)?;
+            let dc = self.clear_count(&dn, sink)?;
             if dc == b"0" {
                 continue;
             }
@@ -1114,7 +1185,7 @@ impl In {
                     &super::keys_text(&dc),
                     b") undeclared; uninstall the extension with --keep-data or --delete-data as the human answers, then install it",
                 ]),
-            ));
+             sink));
         }
         Ok(())
     }
@@ -1123,7 +1194,7 @@ impl In {
     /// validated before any write, the installed name its record or --as gives it, and the
     /// clash a live declaration of another name or owner makes, folded ASCII case; a dropped
     /// declaration is free and no name is renamed automatically.
-    fn containers_plan(&mut self) -> S<()> {
+    fn containers_plan(&mut self, sink: &mut Output) -> S<()> {
         for (orig, _) in &self.caliases {
             if !self.m.containers.iter().any(|c| c.name == *orig) {
                 return Err(die(
@@ -1134,6 +1205,7 @@ impl In {
                         orig,
                         b"'",
                     ]),
+                    sink,
                 ));
             }
         }
@@ -1141,14 +1213,14 @@ impl In {
             return Ok(());
         }
         let store = Store::open(&self.ws, swire::NS);
-        let keys = match swire::keys_direct(&store, b"containers/", L) {
+        let keys = match swire::keys(&store, b"containers/", L, sink) {
             Ok(v) => v,
             Err(rc) => return Err(Stop::Exit(rc)),
         };
         let refs: Vec<&[u8]> = keys.iter().map(|k| k.as_slice()).collect();
         let values = store
             .get_many(&refs)
-            .map_err(|f| Stop::Exit(swire::frame_direct(L, &f)))?;
+            .map_err(|f| Stop::Exit(swire::frame(L, &f, sink)))?;
         let mut existing: Vec<(Vec<u8>, bool, Vec<u8>)> = Vec::new();
         for (i, k) in keys.iter().enumerate() {
             let raw = values.get(i).cloned().flatten().unwrap_or_default();
@@ -1163,6 +1235,7 @@ impl In {
                         &ctx_record::refusal::store_text_body(&e.kind, e.line),
                         b")",
                     ]),
+                    sink,
                 )
             })?;
             existing.push((
@@ -1185,7 +1258,7 @@ impl In {
                     && owner.as_slice() == self.pkg.as_slice()
             });
             if live.is_some() {
-                let n = crate::store_verbs::declaration::count(&store, &r.f[1], L)
+                let n = crate::store_verbs::declaration::count(&store, &r.f[1], L, sink)
                     .unwrap_or(usize::MAX);
                 self.dropped.push((r.f[1].clone(), r.f[2].clone(), n));
             }
@@ -1202,6 +1275,7 @@ impl In {
                         &c.file,
                         b"' is missing from the extension folder",
                     ]),
+                    sink,
                 ));
             }
             let bytes = std::fs::read(path_of(&file)).unwrap_or_default();
@@ -1210,6 +1284,7 @@ impl In {
                     L,
                     1,
                     &q(&[b"the container declaration '", &c.file, b"': ", &m]),
+                    sink,
                 ));
             }
             let recorded = self
@@ -1245,6 +1320,7 @@ impl In {
                             r,
                             b" keeps it)",
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -1262,13 +1338,14 @@ impl In {
                         &target,
                         b"' (letters, digits, underscore, and dash, starting with a letter or digit)",
                     ]),
-                ));
+                 sink));
             }
             if target == b"containers" {
                 return Err(die(
                     L,
                     1,
                     b"the container name 'containers' is the store's reserved name",
+                    sink,
                 ));
             }
             let folded = swire::lower(&target);
@@ -1306,6 +1383,7 @@ impl In {
                             b"; ",
                             &ask,
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -1320,6 +1398,7 @@ impl In {
                         &c.name,
                         b"=<alias>)",
                     ]),
+                    sink,
                 ));
             }
             planned.push(target.clone());
@@ -1334,7 +1413,7 @@ impl In {
 
     /// The containers' declarations written with this extension as their owner, through the
     /// store's internal entry: after the overlay's commit, before the module hooks run.
-    fn declare_containers(&mut self) -> S<()> {
+    fn declare_containers(&mut self, sink: &mut Output) -> S<()> {
         let cons = self.cons.clone();
         for c in cons {
             let file = q(&[&self.pkg_root, b"/", &c.file]);
@@ -1361,6 +1440,7 @@ impl In {
                             &c.name,
                             b"'",
                         ]),
+                        sink,
                     ))
                 }
             };
@@ -1375,6 +1455,7 @@ impl In {
                             &c.name,
                             b"'",
                         ]),
+                        sink,
                     ))
                 }
             };
@@ -1395,7 +1476,7 @@ impl In {
                         first,
                         b" (the overlay and its record are in place; fix the declaration and run the install again to declare it)",
                     ]),
-                ));
+                 sink));
             }
         }
         Ok(())
@@ -1405,7 +1486,7 @@ impl In {
     /// store still has them live: the answer is the human's, asked before any write, never
     /// defaulted. Keep leaves the declaration live and owned; delete removes its records and
     /// drops it.
-    fn dropped_answer(&mut self) -> S<()> {
+    fn dropped_answer(&mut self, sink: &mut Output) -> S<()> {
         if self.dropped.is_empty() {
             return Ok(());
         }
@@ -1438,6 +1519,7 @@ impl In {
                     b"--keep-data",
                     b"delete",
                     b"--delete-data",
+                    sink,
                 )
                 .map_err(Stop::Exit)?
             }
@@ -1448,6 +1530,7 @@ impl In {
                     L,
                     1,
                     &q(&[b"malformed data answer '", other, b"' (keep or delete)"]),
+                    sink,
                 ))
             }
         };
@@ -1457,7 +1540,7 @@ impl In {
 
     /// The dropped containers the answer deletes: each cleared and dropped through the private
     /// entry after the overlay's record; keep says so and leaves the declaration live and owned.
-    fn drop_deleted(&mut self) -> S<()> {
+    fn drop_deleted(&mut self, sink: &mut Output) -> S<()> {
         for (name, orig, n) in self.dropped.clone() {
             let count = if n == usize::MAX {
                 b"an unknown number of records".to_vec()
@@ -1467,15 +1550,18 @@ impl In {
                 q(&[n.to_string().as_bytes(), b" records"])
             };
             if self.drop_answer == b"keep" {
-                super::answer(&q(&[
-                    b"extension-install: kept the container '",
-                    &orig,
-                    b"' (",
-                    &count,
-                    b"); it stays owned by '",
-                    &self.pkg,
-                    b"'\n",
-                ]));
+                super::answer(
+                    &q(&[
+                        b"extension-install: kept the container '",
+                        &orig,
+                        b"' (",
+                        &count,
+                        b"); it stays owned by '",
+                        &self.pkg,
+                        b"'\n",
+                    ]),
+                    sink,
+                );
                 continue;
             }
             if self.drop_answer != b"delete" {
@@ -1500,6 +1586,7 @@ impl In {
                         L,
                         2,
                         &q(&[b"cannot start dropping the container '", &orig, b"'"]),
+                        sink,
                     ))
                 }
             };
@@ -1510,6 +1597,7 @@ impl In {
                         L,
                         2,
                         &q(&[b"cannot read the container drop answer of '", &orig, b"'"]),
+                        sink,
                     ))
                 }
             };
@@ -1532,27 +1620,30 @@ impl In {
                         &self.pkg,
                         b" --delete-data to drop it)",
                     ]),
-                ));
+                 sink));
             }
-            super::answer(&q(&[
-                b"extension-install: deleted the container '",
-                &orig,
-                b"' (",
-                &count,
-                b")\n",
-            ]));
+            super::answer(
+                &q(&[
+                    b"extension-install: deleted the container '",
+                    &orig,
+                    b"' (",
+                    &count,
+                    b")\n",
+                ]),
+                sink,
+            );
         }
         Ok(())
     }
 
-    fn module_checks(&self) -> S<()> {
+    fn module_checks(&self, sink: &mut Output) -> S<()> {
         let reserved = Reserved::load();
         for (mo, mname) in &self.inames {
             if !name_ok(mname) {
                 return Err(die(L,
                     1,
                     &q(&[b"malformed module name '", mname, b"': a module name is lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit"]),
-                ));
+                 sink));
             }
             let other = q(&[b"--as=", mo, b"=<name>"]);
             if is_builtin(mname) {
@@ -1566,6 +1657,7 @@ impl In {
                         &other,
                         b")",
                     ]),
+                    sink,
                 ));
             }
             let mdir = q(&[&self.payload, b"/modules/", mo]);
@@ -1580,6 +1672,7 @@ impl In {
                     L,
                     1,
                     &q(&[b"module '", mo, b"' is not declared as a module part"]),
+                    sink,
                 ));
             }
             if reserved.has(mname) {
@@ -1593,6 +1686,7 @@ impl In {
                         &other,
                         b")",
                     ]),
+                    sink,
                 ));
             }
             if exists(&q(&[&under(&self.ws, b".contexture/modules/"), mname])) {
@@ -1606,6 +1700,7 @@ impl In {
                         &other,
                         b")",
                     ]),
+                    sink,
                 ));
             }
             let kr = q(&[&self.kept_root, b"/", mname]);
@@ -1629,6 +1724,7 @@ impl In {
                             &other,
                             b")",
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -1648,6 +1744,7 @@ impl In {
                                 &other,
                                 b")",
                             ]),
+                            sink,
                         ));
                     }
                     return Err(die(
@@ -1658,6 +1755,7 @@ impl In {
                             mname,
                             b"' in the extension root (uninstall or remove it first)",
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -1667,6 +1765,7 @@ impl In {
                         L,
                         1,
                         &q(&[b"malformed module '", mo, b"': module-file: error: ", &e]),
+                        sink,
                     ));
                 }
             } else if is_dir(&q(&[&mdir, b"/scripts"])) {
@@ -1674,6 +1773,7 @@ impl In {
                     L,
                     1,
                     &q(&[b"module '", mo, b"' ships scripts/ without a module file"]),
+                    sink,
                 ));
             }
         }
@@ -1682,7 +1782,7 @@ impl In {
 
     /// The storage roots: a root another installed module resolves to, kept data holds, or two
     /// modules of the extension share refuses naming --as; an unread root cannot be checked.
-    fn roots(&mut self) -> S<()> {
+    fn roots(&mut self, sink: &mut Output) -> S<()> {
         let sd = placed(&under(&self.ws, b".contexture/storage/scripts/store-data"));
         let has_data = self.files.iter().any(|p| {
             let s = segs(p);
@@ -1692,7 +1792,7 @@ impl In {
             return Ok(());
         }
         let sw = q(&[&self.scratch, b"/roots"]);
-        let stage_fail = || die(L, 2, b"cannot stage the storage root check");
+        let mut stage_fail = || die(L, 2, b"cannot stage the storage root check", sink);
         if !mkdir_p(&q(&[&sw, b"/.contexture/modules"]))
             || !mkdir_p(&q(&[&sw, b"/.contexture/extensions/.state"]))
         {
@@ -1732,7 +1832,7 @@ impl In {
         let (rc, new_rows, new_err) = ctx_storage::store_data::call(&sw, &[b"--list"]);
         if rc != 0 {
             let rc = if rc == 1 { 1 } else { 2 };
-            return Err(die(L, rc, &q(&[b"a module data file of the extension cannot be read, so its storage roots cannot be checked (", &why(&new_err), b")"])));
+            return Err(die(L, rc, &q(&[b"a module data file of the extension cannot be read, so its storage roots cannot be checked (", &why(&new_err), b")"]), sink));
         }
         let mut own: Vec<Vec<u8>> = Vec::new();
         if self.have_record {
@@ -1802,11 +1902,12 @@ impl In {
                         &lkp,
                         b" again to take it back, which repairs it",
                     ]),
+                    sink,
                 ));
             }
             if rc != 1 || !left.is_empty() {
                 let w = if left.is_empty() { why(&old_err) } else { left };
-                return Err(die(L, 2, &q(&[b"a module data file of the workspace cannot be read, so the storage roots cannot be checked (", &w, b"); fix that module's data file first"])));
+                return Err(die(L, 2, &q(&[b"a module data file of the workspace cannot be read, so the storage roots cannot be checked (", &w, b"); fix that module's data file first"]), sink));
             }
         }
         let rows = |b: &[u8]| -> Vec<Vec<Vec<u8>>> {
@@ -1835,6 +1936,7 @@ impl In {
                         &kr,
                         b"'",
                     ]),
+                    sink,
                 ));
             }
         }
@@ -1892,6 +1994,7 @@ impl In {
                         &cm,
                         b"=<name>)",
                     ]),
+                    sink,
                 ));
             }
             let ckp = kept_pkg(&co);
@@ -1911,6 +2014,7 @@ impl In {
                         b"' kept at its uninstall",
                         &as_,
                     ]),
+                    sink,
                 ));
             }
             return Err(die(
@@ -1926,15 +2030,16 @@ impl In {
                     b"' stores under",
                     &as_,
                 ]),
+                sink,
             ));
         }
         Ok(())
     }
 
-    fn driver_checks(&self) -> S<()> {
+    fn driver_checks(&self, sink: &mut Output) -> S<()> {
         for d in &self.drivers {
             if d.is_empty() || d[0] == b'.' {
-                return Err(die(L, 1, &q(&[b"malformed driver name '", d, b"'"])));
+                return Err(die(L, 1, &q(&[b"malformed driver name '", d, b"'"]), sink));
             }
             if !d
                 .iter()
@@ -1948,6 +2053,7 @@ impl In {
                         d,
                         b"' (letters, digits, dot, underscore, hyphen)",
                     ]),
+                    sink,
                 ));
             }
             if d == b"posix" {
@@ -1955,6 +2061,7 @@ impl In {
                     L,
                     1,
                     b"driver name 'posix' collides with the core posix driver",
+                    sink,
                 ));
             }
             if exists(&q(&[&self.ext, b"/storage/drivers/", d])) {
@@ -1971,6 +2078,7 @@ impl In {
                                 &o,
                                 b"); uninstall that extension first",
                             ]),
+                            sink,
                         ));
                     }
                     return Err(die(
@@ -1981,6 +2089,7 @@ impl In {
                             d,
                             b"' in the extension root (uninstall or remove it first)",
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -1996,6 +2105,7 @@ impl In {
                             b"' has no executable at storage/drivers/",
                             d,
                         ]),
+                        sink,
                     ));
                 }
             } else if !searchable(&placed(&q(&[&single, b"/driver"]))) {
@@ -2009,17 +2119,18 @@ impl In {
                         d,
                         b"/driver",
                     ]),
+                    sink,
                 ));
             }
         }
         Ok(())
     }
 
-    fn paths(&mut self) -> S<()> {
+    fn paths(&mut self, sink: &mut Output) -> S<()> {
         for (src, rel) in &self.map {
             for r in [src, rel] {
                 if r.is_empty() || r[0] == b'/' {
-                    return Err(die(L, 1, &q(&[b"malformed payload path '", r, b"'"])));
+                    return Err(die(L, 1, &q(&[b"malformed payload path '", r, b"'"]), sink));
                 }
                 if r.iter()
                     .any(|&c| c == b' ' || (b'\t'..=b'\r').contains(&c) || c < 32 || c == 127)
@@ -2032,6 +2143,7 @@ impl In {
                             r,
                             b"' (no blanks or control characters)",
                         ]),
+                        sink,
                     ));
                 }
                 let s = segs(r);
@@ -2040,6 +2152,7 @@ impl In {
                         L,
                         1,
                         &q(&[b"malformed payload path '", r, b"' (no . or .. segment)"]),
+                        sink,
                     ));
                 }
                 if s.iter().any(|x| *x == b".state") {
@@ -2047,6 +2160,7 @@ impl In {
                         L,
                         1,
                         &q(&[b"the install record area is reserved: ", r]),
+                        sink,
                     ));
                 }
             }
@@ -2068,6 +2182,7 @@ impl In {
                         L,
                         1,
                         &q(&[b"path conflict: ", &shown, b" is not a directory"]),
+                        sink,
                     ));
                 }
             }
@@ -2081,6 +2196,7 @@ impl In {
                             &rel_ws,
                             b" is a directory (the extension installs a file there)",
                         ]),
+                        sink,
                     ));
                 }
                 if !self.record_has(&rel_ws) {
@@ -2095,6 +2211,7 @@ impl In {
                                 &o,
                                 b")",
                             ]),
+                            sink,
                         ));
                     }
                     return Err(die(
@@ -2105,6 +2222,7 @@ impl In {
                             rel,
                             b"' in the extension root (uninstall or remove it first)",
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -2117,7 +2235,7 @@ impl In {
     /// platform the extension ships, before any write; each matching installed path is moved
     /// through the module's installed name, checked against the payload and the tree, and held
     /// for the overlay and the record.
-    fn binaries(&mut self) -> S<()> {
+    fn binaries(&mut self, sink: &mut Output) -> S<()> {
         if self.m.binaries.is_empty() {
             return Ok(());
         }
@@ -2150,6 +2268,7 @@ impl In {
                     &platforms.join(&b", "[..]),
                     b")",
                 ]),
+                sink,
             ));
         }
         for b in picked {
@@ -2172,6 +2291,7 @@ impl In {
                         &b.file,
                         b"' is missing from the extension folder",
                     ]),
+                    sink,
                 ));
             }
             for (_, dest) in &self.map {
@@ -2188,6 +2308,7 @@ impl In {
                             dest,
                             b"'",
                         ]),
+                        sink,
                     ));
                 }
                 if dest.len() > rel.len() && dest.starts_with(&rel) && dest[rel.len()] == b'/' {
@@ -2203,6 +2324,7 @@ impl In {
                             dest,
                             b"' (the binary needs a file where the payload installs a folder)",
                         ]),
+                        sink,
                     ));
                 }
                 if rel.len() > dest.len() && rel.starts_with(dest) && rel[dest.len()] == b'/' {
@@ -2218,6 +2340,7 @@ impl In {
                             dest,
                             b"' (the payload installs a file where the binary needs a folder)",
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -2239,6 +2362,7 @@ impl In {
                         L,
                         1,
                         &q(&[b"path conflict: ", &shown, b" is not a directory"]),
+                        sink,
                     ));
                 }
             }
@@ -2252,6 +2376,7 @@ impl In {
                             &rel_ws,
                             b" is a directory (the extension installs a file there)",
                         ]),
+                        sink,
                     ));
                 }
                 if !self.record_has(&rel_ws) {
@@ -2266,6 +2391,7 @@ impl In {
                                 &o,
                                 b")",
                             ]),
+                            sink,
                         ));
                     }
                     return Err(die(
@@ -2276,6 +2402,7 @@ impl In {
                             &rel,
                             b"' in the extension root (uninstall or remove it first)",
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -2298,10 +2425,10 @@ impl In {
         mkdir_p(d)
     }
 
-    fn rollback(&mut self, msg: &[u8], rc: i32) -> Stop {
+    fn rollback(&mut self, msg: &[u8], rc: i32, sink: &mut Output) -> Stop {
         ignore_signals();
         if self.dl.as_ref().is_some_and(|d| d.token) {
-            self.dl().release_now();
+            self.dl().release_now(sink);
         }
         let feature = self.m.kind != b"driver";
         let mut ok = true;
@@ -2394,7 +2521,7 @@ impl In {
         }
         if !self.stage.is_empty() {
             if feature && !ok {
-                say(L, b"warning: the install's rollback stopped; its stage is kept, and the next run of this extension settles it");
+                say(L, b"warning: the install's rollback stopped; its stage is kept, and the next run of this extension settles it", sink);
             } else {
                 ctx_storage::sys::remove_tree(&self.stage);
             }
@@ -2405,15 +2532,15 @@ impl In {
         for d in made.iter().rev() {
             let _ = std::fs::remove_dir(path_of(d));
         }
-        die(L, rc, msg)
+        die(L, rc, msg, sink)
     }
 
     /// The overlay, its record, its stash, and the kept data taken back; then the driver run's
     /// steps, the part hooks, the extension hook, and the compose.
-    fn land(&mut self) -> S<()> {
+    fn land(&mut self, sink: &mut Output) -> S<()> {
         let sr = self.state_root.clone();
         if !self.make_dir(&sr) {
-            return Err(self.rollback(b"cannot create .contexture/extensions/.state", 2));
+            return Err(self.rollback(b"cannot create .contexture/extensions/.state", 2, sink));
         }
         self.stage = q(&[
             &self.state_root,
@@ -2424,11 +2551,11 @@ impl In {
             return Err(die(L,
                 2,
                 b"the install stage of an earlier run still stands for this extension; no run of it settled the stage, so this one lands nothing over it (remove the stale install stage, then retry)",
-            ));
+             sink));
         }
         let feature = self.m.kind != b"driver";
         if ctx_storage::sys::mkdir_private(&self.stage).is_err() {
-            return Err(self.rollback(b"cannot create the install staging folder", 2));
+            return Err(self.rollback(b"cannot create the install staging folder", 2, sink));
         }
         let stage_dirs: &[&[u8]] = if feature {
             &[b"files", b"backup"]
@@ -2437,7 +2564,7 @@ impl In {
         };
         for d in stage_dirs {
             if !mkdir_p(&q(&[&self.stage, b"/", d])) {
-                return Err(self.rollback(b"cannot create the install staging folder", 2));
+                return Err(self.rollback(b"cannot create the install staging folder", 2, sink));
             }
         }
         for (src, rel) in self.map.clone() {
@@ -2447,23 +2574,28 @@ impl In {
                 q(&[&self.stage, b"/", &rel])
             };
             if !mkdir_p(&dirname(&st)) || !cp_p(&q(&[&self.payload, b"/", &src]), &st) {
-                return Err(self.rollback(&q(&[b"cannot stage ", &rel]), 2));
+                return Err(self.rollback(&q(&[b"cannot stage ", &rel]), 2, sink));
             }
             let (Some(m), Some(c)) = (mode_of(&st), cksum_of(&st)) else {
-                return Err(self.rollback(&q(&[b"cannot read the mode or checksum of ", &rel]), 2));
+                return Err(self.rollback(
+                    &q(&[b"cannot read the mode or checksum of ", &rel]),
+                    2,
+                    sink,
+                ));
             };
             self.plan.push((rel, m, c));
         }
         for (rel, file) in self.bins.clone() {
             let st = q(&[&self.stage, b"/files/", &rel]);
             if !mkdir_p(&dirname(&st)) || !cp_p(&q(&[&self.pkg_root, b"/", &file]), &st) {
-                return Err(self.rollback(&q(&[b"cannot stage the binary ", &rel]), 2));
+                return Err(self.rollback(&q(&[b"cannot stage the binary ", &rel]), 2, sink));
             }
             executable(&st);
             let (Some(m), Some(c)) = (mode_of(&st), cksum_of(&st)) else {
                 return Err(self.rollback(
                     &q(&[b"cannot read the mode or checksum of the binary ", &rel]),
                     2,
+                    sink,
                 ));
             };
             self.plan.push((rel, m, c));
@@ -2475,7 +2607,7 @@ impl In {
             q(&[&self.stage, b"/.uninstall"])
         };
         if is_file(&hu) && !cp_p(&hu, &hook_at) {
-            return Err(self.rollback(b"cannot stage hooks/uninstall", 2));
+            return Err(self.rollback(b"cannot stage hooks/uninstall", 2, sink));
         }
         let mut stale = Vec::new();
         if self.have_record {
@@ -2529,10 +2661,10 @@ impl In {
             }
         }
         if feature {
-            self.feature_overlay(&laws)?;
+            self.feature_overlay(&laws, sink)?;
         } else {
-            self.driver_overlay(&laws)?;
-            self.driver_post()?;
+            self.driver_overlay(&laws, sink)?;
+            self.driver_post(sink)?;
         }
         ctx_storage::sys::remove_tree(&self.stage);
         let mut prune: Vec<Vec<u8>> = self
@@ -2552,18 +2684,21 @@ impl In {
             }
         }
         for p in &self.stale_keep {
-            super::answer(&q(&[
-                b"extension-install: preserved ",
-                p,
-                b" (changed since install; still recorded)\n",
-            ]));
+            super::answer(
+                &q(&[
+                    b"extension-install: preserved ",
+                    p,
+                    b" (changed since install; still recorded)\n",
+                ]),
+                sink,
+            );
         }
         check()?;
         if self.m.kind == b"driver" {
-            self.driver_past()?;
+            self.driver_past(sink)?;
         }
-        self.declare_containers()?;
-        self.drop_deleted()?;
+        self.declare_containers(sink)?;
+        self.drop_deleted(sink)?;
         check()?;
         for (_, mname) in self.inames.clone() {
             if super::migrating() {
@@ -2573,9 +2708,14 @@ impl In {
             }
             let md = q(&[&self.ext, b"/modules/", &mname]);
             for h in crate::program::lifecycle(&md, b"install") {
-                let rc = crate::program::run(&md, &h.program, &h.args, true, &|c: &mut Command| {
-                    self.hook_env(c, Some(&mname))
-                });
+                let rc = crate::program::run_sink(
+                    &md,
+                    &h.program,
+                    &h.args,
+                    true,
+                    &|c: &mut Command| self.hook_env(c, Some(&mname)),
+                    sink,
+                );
                 check()?;
                 if rc != 0 {
                     return Err(die(
@@ -2588,6 +2728,7 @@ impl In {
                             rc.to_string().as_bytes(),
                             b"); the overlay and its record are in place",
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -2597,6 +2738,7 @@ impl In {
             let rc = foreground(
                 part_command(&ph, false, &|c: &mut Command| self.hook_env(c, None)),
                 true,
+                sink,
             );
             check()?;
             if rc != 0 {
@@ -2612,6 +2754,7 @@ impl In {
                             n.as_bytes(),
                             b"); the overlay and its record are in place",
                         ]),
+                        sink,
                     ));
                 }
                 say(
@@ -2627,20 +2770,21 @@ impl In {
                         &self.pkg,
                         b" again to run the hook",
                     ]),
+                    sink,
                 );
             }
         }
-        if crate::compose::embedded(&under(&self.ws, b".contexture/laws")) != 0 {
+        if crate::compose::embedded_in(&under(&self.ws, b".contexture/laws"), sink) != 0 {
             if self.m.kind != b"driver" {
-                return Err(die(L, 2, b"the law layer did not recompose; run ctx compose and fix what it names (the overlay and its record are in place)"));
+                return Err(die(L, 2, b"the law layer did not recompose; run ctx compose and fix what it names (the overlay and its record are in place)", sink));
             }
             say(
                 L,
                 &q(&[b"warning: the law layer did not recompose; the record already reads from the '", &self.m.driver, b"' driver, so the install stands: run ctx compose and fix what it names"]),
-            );
+             sink);
         }
         check()?;
-        self.filter_clashes();
+        self.filter_clashes(sink);
         for (km, kn) in &self.kept_return {
             let l = if km == kn {
                 q(&[b"extension-install: took back the kept data of ", kn, b"\n"])
@@ -2653,7 +2797,7 @@ impl In {
                     b" under its kept name)\n",
                 ])
             };
-            super::answer(&l);
+            super::answer(&l, sink);
         }
         let said: Vec<u8> = match self.mode {
             b"in" | b"upgrade" => q(&[
@@ -2667,25 +2811,28 @@ impl In {
         let n = |x: usize| x.to_string().into_bytes();
         // an update prints its own line after the install, so it asks this run to keep quiet
         if env_bytes("CTX_PACKAGE_QUIET").is_empty() {
-            super::answer(&q(&[
-                b"extension-install: installed ",
-                &self.pkg,
-                b" (",
-                &self.m.summary,
-                b") into .contexture/extensions (",
-                &n(added + updated),
-                b" files: ",
-                &n(added),
-                b" added, ",
-                &n(updated),
-                b" updated; ",
-                &n(self.stale_remove.len()),
-                b" stale removed, ",
-                &n(self.stale_keep.len()),
-                b" preserved)",
-                &said,
-                b"\n",
-            ]));
+            super::answer(
+                &q(&[
+                    b"extension-install: installed ",
+                    &self.pkg,
+                    b" (",
+                    &self.m.summary,
+                    b") into .contexture/extensions (",
+                    &n(added + updated),
+                    b" files: ",
+                    &n(added),
+                    b" added, ",
+                    &n(updated),
+                    b" updated; ",
+                    &n(self.stale_remove.len()),
+                    b" stale removed, ",
+                    &n(self.stale_keep.len()),
+                    b" preserved)",
+                    &said,
+                    b"\n",
+                ]),
+                sink,
+            );
         }
         for (orig, inst) in &self.auto {
             super::answer(&q(&[
@@ -2696,7 +2843,7 @@ impl In {
                 b"' (its name is taken; the extension's configuration line records this name, and --as=",
                 orig,
                 b"=<name> picks another)\n",
-            ]));
+            ]), sink);
         }
         Ok(())
     }
@@ -2704,33 +2851,37 @@ impl In {
     /// The feature run's overlay: its note and backups on stable storage first, then the moves,
     /// the record's rename (the commit point), the note's own commit marker, the uninstall hook
     /// stash, and the kept data take back.
-    fn feature_overlay(&mut self, laws: &[Vec<u8>]) -> S<()> {
-        self.make_note(laws)?;
+    fn feature_overlay(&mut self, laws: &[Vec<u8>], sink: &mut Output) -> S<()> {
+        self.make_note(laws, sink)?;
         for (rel, _, _) in self.plan.clone() {
             let t = q(&[&self.ext, b"/", &rel]);
             if !self.make_dir(&dirname(&t)) {
-                return Err(self.rollback(&q(&[b"cannot create the directory for ", &rel]), 2));
+                return Err(self.rollback(
+                    &q(&[b"cannot create the directory for ", &rel]),
+                    2,
+                    sink,
+                ));
             }
             if ctx_storage::sys::replace(&q(&[&self.stage, b"/files/", &rel]), &t).is_err() {
-                return Err(self.rollback(&q(&[b"cannot install ", &rel]), 2));
+                return Err(self.rollback(&q(&[b"cannot install ", &rel]), 2, sink));
             }
             self.moved.push(t);
         }
         for p in self.stale_remove.clone() {
             let t = under(&self.ws, &p);
             if std::fs::remove_file(path_of(&t)).is_err() {
-                return Err(self.rollback(&q(&[b"cannot remove the stale file ", &p]), 2));
+                return Err(self.rollback(&q(&[b"cannot remove the stale file ", &p]), 2, sink));
             }
             self.removed.push(t);
         }
         if (!self.bins.is_empty() || is_file(&q(&[&self.ext, b"/.gitignore"])))
             && !self.write_ignore()
         {
-            return Err(self.rollback(b"cannot write the extension root's ignore file", 2));
+            return Err(self.rollback(b"cannot write the extension root's ignore file", 2, sink));
         }
         self.record_phase = true;
         if ctx_storage::sys::replace(&q(&[&self.stage, b"/record"]), &self.state_file).is_err() {
-            return Err(self.rollback(b"cannot write the install record", 2));
+            return Err(self.rollback(b"cannot write the install record", 2, sink));
         }
         settle::commit(&self.stage);
         self.phase = b"overlay";
@@ -2738,14 +2889,14 @@ impl In {
         let su = q(&[&self.stage, b"/uninstall"]);
         if is_file(&su) {
             if ctx_storage::sys::replace(&su, &self.stash).is_err() {
-                return Err(self.rollback(b"cannot stash the uninstall hook", 2));
+                return Err(self.rollback(b"cannot stash the uninstall hook", 2, sink));
             }
         } else if exists(&self.stash) && std::fs::remove_file(path_of(&self.stash)).is_err() {
-            return Err(self.rollback(b"cannot remove the dropped uninstall hook", 2));
+            return Err(self.rollback(b"cannot remove the dropped uninstall hook", 2, sink));
         }
         if !self.kept_return.is_empty() {
             if !mkdir_p(&q(&[&self.stage, b"/backup/.kept"])) {
-                return Err(self.rollback(b"cannot take back the kept data", 2));
+                return Err(self.rollback(b"cannot take back the kept data", 2, sink));
             }
             for (_, kn) in self.kept_return.clone() {
                 if ctx_storage::sys::replace(
@@ -2754,9 +2905,11 @@ impl In {
                 )
                 .is_err()
                 {
-                    return Err(
-                        self.rollback(&q(&[b"cannot take back the kept data of '", &kn, b"'"]), 2)
-                    );
+                    return Err(self.rollback(
+                        &q(&[b"cannot take back the kept data of '", &kn, b"'"]),
+                        2,
+                        sink,
+                    ));
                 }
                 self.kept_back.push(kn);
             }
@@ -2825,19 +2978,25 @@ impl In {
     }
 
     /// The plan, the new record, every backup, and one sync point, all before the first move.
-    fn make_note(&mut self, laws: &[Vec<u8>]) -> S<()> {
+    fn make_note(&mut self, laws: &[Vec<u8>], sink: &mut Output) -> S<()> {
         let body = self.record_text(laws);
         let record = q(&[&self.stage, b"/record"]);
         if std::fs::write(path_of(&record), &body).is_err() {
-            return Err(self.rollback(b"cannot write the install record", 2));
+            return Err(self.rollback(b"cannot write the install record", 2, sink));
         }
         let Some(new) = cksum_of(&record) else {
-            return Err(self.rollback(b"cannot read the install record's checksum", 2));
+            return Err(self.rollback(b"cannot read the install record's checksum", 2, sink));
         };
         let prior = if self.have_record {
             match cksum_of(&self.state_file) {
                 Some(c) => c,
-                None => return Err(self.rollback(b"cannot read the install record's checksum", 2)),
+                None => {
+                    return Err(self.rollback(
+                        b"cannot read the install record's checksum",
+                        2,
+                        sink,
+                    ))
+                }
             }
         } else {
             b"-".to_vec()
@@ -2890,28 +3049,29 @@ impl In {
         let h = settle::head(b"install", &self.pkg, &self.ws);
         let bytes = settle::note_bytes(&h, &prior, &new, &acts);
         if !settle::write(&self.stage, &bytes) {
-            return Err(self.rollback(b"cannot write the install note", 2));
+            return Err(self.rollback(b"cannot write the install note", 2, sink));
         }
         for (target, b) in &backups {
             if !settle::backup(target, b) {
-                return Err(self.rollback(&q(&[b"cannot back up ", target]), 2));
+                return Err(self.rollback(&q(&[b"cannot back up ", target]), 2, sink));
             }
         }
         if self.have_record
             && !settle::backup(&self.state_file, &q(&[&self.stage, b"/backup/.record"]))
         {
-            return Err(self.rollback(b"cannot back up the install record", 2));
+            return Err(self.rollback(b"cannot back up the install record", 2, sink));
         }
         if is_file(&self.stash)
             && !settle::backup(&self.stash, &q(&[&self.stage, b"/backup/.uninstall"]))
         {
-            return Err(self.rollback(b"cannot back up the uninstall hook", 2));
+            return Err(self.rollback(b"cannot back up the uninstall hook", 2, sink));
         }
         self.baks = backups;
         if !settle::sync(&self.stage, &[settle::PLAN.to_vec(), b"record".to_vec()]) {
             return Err(self.rollback(
                 b"cannot write the install note and its backups on stable storage",
                 2,
+                sink,
             ));
         }
         Ok(())
@@ -2940,20 +3100,24 @@ impl In {
 
     /// The driver extension's overlay as it was: no note, its stage and backups kept until its
     /// own move recovery reads them.
-    fn driver_overlay(&mut self, laws: &[Vec<u8>]) -> S<()> {
+    fn driver_overlay(&mut self, laws: &[Vec<u8>], sink: &mut Output) -> S<()> {
         for (rel, _, _) in self.plan.clone() {
             let t = q(&[&self.ext, b"/", &rel]);
             if !self.make_dir(&dirname(&t)) {
-                return Err(self.rollback(&q(&[b"cannot create the directory for ", &rel]), 2));
+                return Err(self.rollback(
+                    &q(&[b"cannot create the directory for ", &rel]),
+                    2,
+                    sink,
+                ));
             }
             if exists(&t) {
                 let b = q(&[&self.stage, b"/.backup/.contexture/extensions/", &rel]);
                 if !mkdir_p(&dirname(&b)) || !cp_p(&t, &b) {
-                    return Err(self.rollback(&q(&[b"cannot back up ", &rel]), 2));
+                    return Err(self.rollback(&q(&[b"cannot back up ", &rel]), 2, sink));
                 }
             }
             if ctx_storage::sys::replace(&q(&[&self.stage, b"/", &rel]), &t).is_err() {
-                return Err(self.rollback(&q(&[b"cannot install ", &rel]), 2));
+                return Err(self.rollback(&q(&[b"cannot install ", &rel]), 2, sink));
             }
             self.moved.push(t);
         }
@@ -2961,15 +3125,15 @@ impl In {
             let t = under(&self.ws, &p);
             let b = q(&[&self.stage, b"/.backup/", &p]);
             if !mkdir_p(&dirname(&b)) || !cp_p(&t, &b) {
-                return Err(self.rollback(&q(&[b"cannot back up ", &p]), 2));
+                return Err(self.rollback(&q(&[b"cannot back up ", &p]), 2, sink));
             }
             if std::fs::remove_file(path_of(&t)).is_err() {
-                return Err(self.rollback(&q(&[b"cannot remove the stale file ", &p]), 2));
+                return Err(self.rollback(&q(&[b"cannot remove the stale file ", &p]), 2, sink));
             }
             self.removed.push(t);
         }
         if self.have_record && !cp_p(&self.state_file, &q(&[&self.stage, b"/.backup/.record"])) {
-            return Err(self.rollback(b"cannot back up the install record", 2));
+            return Err(self.rollback(b"cannot back up the install record", 2, sink));
         }
         self.record_phase = true;
         let body = self.record_text(laws);
@@ -2977,23 +3141,23 @@ impl In {
         if std::fs::write(path_of(&staged), body).is_err()
             || ctx_storage::sys::replace(&staged, &self.state_file).is_err()
         {
-            return Err(self.rollback(b"cannot write the install record", 2));
+            return Err(self.rollback(b"cannot write the install record", 2, sink));
         }
         if is_file(&self.stash) && !cp_p(&self.stash, &q(&[&self.stage, b"/.backup/.uninstall"])) {
-            return Err(self.rollback(b"cannot back up the uninstall hook", 2));
+            return Err(self.rollback(b"cannot back up the uninstall hook", 2, sink));
         }
         self.uninstall_phase = true;
         let su = q(&[&self.stage, b"/.uninstall"]);
         if is_file(&su) {
             if ctx_storage::sys::replace(&su, &self.stash).is_err() {
-                return Err(self.rollback(b"cannot stash the uninstall hook", 2));
+                return Err(self.rollback(b"cannot stash the uninstall hook", 2, sink));
             }
         } else if exists(&self.stash) && std::fs::remove_file(path_of(&self.stash)).is_err() {
-            return Err(self.rollback(b"cannot remove the dropped uninstall hook", 2));
+            return Err(self.rollback(b"cannot remove the dropped uninstall hook", 2, sink));
         }
         if !self.kept_return.is_empty() {
             if !mkdir_p(&q(&[&self.stage, b"/.backup/.kept"])) {
-                return Err(self.rollback(b"cannot take back the kept data", 2));
+                return Err(self.rollback(b"cannot take back the kept data", 2, sink));
             }
             for (_, kn) in self.kept_return.clone() {
                 if ctx_storage::sys::replace(
@@ -3002,9 +3166,11 @@ impl In {
                 )
                 .is_err()
                 {
-                    return Err(
-                        self.rollback(&q(&[b"cannot take back the kept data of '", &kn, b"'"]), 2)
-                    );
+                    return Err(self.rollback(
+                        &q(&[b"cannot take back the kept data of '", &kn, b"'"]),
+                        2,
+                        sink,
+                    ));
                 }
                 self.kept_back.push(kn);
             }
@@ -3015,7 +3181,7 @@ impl In {
 
     /// Identical command or signature patterns across installed filters warn at install, where
     /// only the declared bytes are detectable; the run itself names the clash it meets.
-    fn filter_clashes(&self) {
+    fn filter_clashes(&self, sink: &mut Output) {
         let d = crate::listing::Drawer {
             dir: under(&self.ws, b".contexture"),
             root: self.ws.clone(),
@@ -3062,6 +3228,7 @@ impl In {
                                 pa,
                                 b"'; run.filter-prefer settles which serves",
                             ]),
+                            sink,
                         );
                     }
                 }
@@ -3191,7 +3358,7 @@ impl In {
 
     // ---- the driver extension run ----
 
-    fn driver_setting_ok(&self, k: &[u8], v: &[u8], what: &[u8]) -> S<()> {
+    fn driver_setting_ok(&self, k: &[u8], v: &[u8], what: &[u8], sink: &mut Output) -> S<()> {
         if !self.rows.iter().any(|r| r.key == k) {
             return Err(die(
                 L,
@@ -3204,6 +3371,7 @@ impl In {
                     k,
                     b"'",
                 ]),
+                sink,
             ));
         }
         let cf = q(&[
@@ -3218,12 +3386,12 @@ impl In {
                 .strip_prefix(&b"extension-install: error: "[..])
                 .unwrap_or_default()
                 .to_vec();
-            return Err(die(L, 1, &q(&[what, b": ", &why])));
+            return Err(die(L, 1, &q(&[what, b": ", &why]), sink));
         }
         Ok(())
     }
 
-    fn driver_settings_read(&mut self) -> S<()> {
+    fn driver_settings_read(&mut self, sink: &mut Output) -> S<()> {
         let cf = q(&[
             &self.payload,
             b"/storage/drivers/",
@@ -3241,6 +3409,7 @@ impl In {
                         b"' driver's config schema cannot be read: ",
                         &first_of(&f.stderr),
                     ]),
+                    sink,
                 )
             })?;
         }
@@ -3262,9 +3431,10 @@ impl In {
                         &k,
                         b"' twice; give the one value the human chose",
                     ]),
+                    sink,
                 ));
             }
-            self.driver_setting_ok(&k, &v, &q(&[b"--driver-config=", &k, b"=", &v]))?;
+            self.driver_setting_ok(&k, &v, &q(&[b"--driver-config=", &k, b"=", &v]), sink)?;
             self.dset.push((k, v));
         }
         Ok(())
@@ -3280,7 +3450,7 @@ impl In {
         .unwrap_or_default()
     }
 
-    fn driver_settings_settle(&mut self) -> S<()> {
+    fn driver_settings_settle(&mut self, sink: &mut Output) -> S<()> {
         if self.mode == b"plain" {
             for (k, v) in &self.dset {
                 if self.setting_now(k) != *v {
@@ -3301,6 +3471,7 @@ impl In {
                             b"=",
                             v,
                         ]),
+                        sink,
                     ));
                 }
             }
@@ -3329,16 +3500,17 @@ impl In {
                 L,
                 &subject,
                 &q(&[b"--driver-config=", &k, b"=<value>"]),
+                sink,
             )
             .map_err(Stop::Exit)?;
-            self.driver_setting_ok(&k, &v, &q(&[b"the answer for '", &k, b"'"]))?;
+            self.driver_setting_ok(&k, &v, &q(&[b"the answer for '", &k, b"'"]), sink)?;
             self.dset.push((k, v));
         }
         Ok(())
     }
 
     /// The storage core's behavior test on the installed part; its verdict line in why.
-    fn driver_behavior(&mut self) -> S<bool> {
+    fn driver_behavior(&mut self, sink: &mut Output) -> S<bool> {
         let tool = placed(&q(&[&self.dl().core, b"/driver-behavior"]));
         let note = self.dl().note_dir().to_vec();
         let make = || {
@@ -3353,7 +3525,7 @@ impl In {
             q(&[&self.scratch, b"/behavior.out"]),
             q(&[&self.scratch, b"/behavior.err"]),
         );
-        let rc = held((make(), make()), Out::Files(&o, &e), &note)?;
+        let rc = held((make(), make()), Out::Files(&o, &e), &note, sink)?;
         match rc {
             0 => return Ok(true),
             129 | 130 | 143 => return Err(Stop::Sig(rc)),
@@ -3372,7 +3544,7 @@ impl In {
     }
 
     /// Every namespace scanned through the configured driver into the run folder.
-    fn driver_dump(&mut self, which: &[u8]) -> S<i32> {
+    fn driver_dump(&mut self, which: &[u8], sink: &mut Output) -> S<i32> {
         let Some(nss) = self.dl().namespaces() else {
             self.why = b"the namespaces cannot be listed".to_vec();
             return Ok(2);
@@ -3390,6 +3562,7 @@ impl In {
                 d.core_cmd(None, false, b"driver-resolver", &[b"store.scan", &ns]),
                 Out::Files(&q(&[&dir, b"/", &ns]), &err),
                 d.note_dir(),
+                sink,
             )?;
             if rc != 0 {
                 self.why = q(&[b"namespace '", &ns, b"' cannot be read: ", &first(&err)]);
@@ -3399,7 +3572,7 @@ impl In {
         Ok(0)
     }
 
-    fn plain_fail(&mut self, step: &[u8], why: &[u8]) -> Stop {
+    fn plain_fail(&mut self, step: &[u8], why: &[u8], sink: &mut Output) -> Stop {
         ignore_signals();
         self.phase = b"unwinding";
         self.rollback(
@@ -3411,10 +3584,11 @@ impl In {
                 b"); its files are rolled back and the record reads as before",
             ]),
             2,
+            sink,
         )
     }
 
-    fn in_unwind(&mut self) {
+    fn in_unwind(&mut self, sink: &mut Output) {
         self.unwound.clear();
         let driver = self.m.driver.clone();
         let version = self.m.version.clone();
@@ -3427,7 +3601,7 @@ impl In {
         }
         if copied {
             let sub = d.run_file(b"in");
-            unwound = match d.unwind_copy(&sub, &driver) {
+            unwound = match d.unwind_copy(&sub, &driver, sink) {
                 Some(u) => u,
                 None => q(&[
                     b"the unwind of the copy stopped (",
@@ -3436,17 +3610,17 @@ impl In {
                 ]),
             };
         }
-        d.release_now();
+        d.release_now(sink);
         if prepared
-            && d.hook(&part, b"cleanup", &version, b"in", b"", b"")
+            && d.hook(&part, b"cleanup", &version, b"in", b"", b"", sink)
                 .unwrap_or(2)
                 != 0
         {
             let line = d.line.clone();
-            d.err(&q(&[b"the driver's cleanup failed (", &line, b")"]));
+            d.err(&q(&[b"the driver's cleanup failed (", &line, b")"]), sink);
         }
-        if d.conf_back() != 0 {
-            d.err(b"the workspace configuration cannot be put back");
+        if d.conf_back(sink) != 0 {
+            d.err(b"the workspace configuration cannot be put back", sink);
         }
         self.unwound = unwound;
     }
@@ -3459,10 +3633,10 @@ impl In {
         }
     }
 
-    fn in_fail(&mut self) -> Stop {
+    fn in_fail(&mut self, sink: &mut Output) -> Stop {
         ignore_signals();
         self.phase = b"unwinding";
-        self.in_unwind();
+        self.in_unwind(sink);
         let tail = self.unwound_tail();
         if self.mode == b"upgrade" {
             let msg = q(&[
@@ -3478,7 +3652,7 @@ impl In {
                 &self.old_version,
                 b", not configured",
             ]);
-            return self.rollback(&msg, 2);
+            return self.rollback(&msg, 2, sink);
         }
         let msg = q(&[
             b"the install failed at ",
@@ -3489,10 +3663,10 @@ impl In {
             &tail,
             b"; the install is undone",
         ]);
-        self.rollback(&msg, 2)
+        self.rollback(&msg, 2, sink)
     }
 
-    fn unfinished(&mut self) {
+    fn unfinished(&mut self, sink: &mut Output) {
         let pending = self.dl().run_file(b"pending");
         let lines =
             crate::discovery::sh_lines(&std::fs::read(path_of(&pending)).unwrap_or_default());
@@ -3500,7 +3674,7 @@ impl In {
             return;
         }
         if lines.iter().any(|l| l == b"retire") {
-            say(L, &q(&[b"warning: the old copy step did not run: posix still holds the moved records; install ", &self.pkg, b" again to finish it"]));
+            say(L, &q(&[b"warning: the old copy step did not run: posix still holds the moved records; install ", &self.pkg, b" again to finish it"]), sink);
         }
         if lines.iter().any(|l| l == b"finish") {
             say(
@@ -3510,12 +3684,13 @@ impl In {
                     &self.pkg,
                     b" again to finish it",
                 ]),
+                sink,
             );
         }
     }
 
     /// The trap: what a signal does at the phase the run reached; the exit code.
-    fn on_sig(&mut self, sig: i32) -> i32 {
+    fn on_sig(&mut self, sig: i32, sink: &mut Output) -> i32 {
         ignore_signals();
         let code = |s: Stop| match s {
             Stop::Exit(rc) | Stop::Sig(rc) => rc,
@@ -3528,7 +3703,7 @@ impl In {
             }
         };
         match self.phase {
-            b"pre" => code(die(L, sig, b"stopped by a signal before its overlay landed; nothing changed")),
+            b"pre" => code(die(L, sig, b"stopped by a signal before its overlay landed; nothing changed", sink)),
             b"overlay" => code(die(L,
                 sig,
                 &q(&[
@@ -3538,20 +3713,20 @@ impl In {
                     &self.pkg,
                     b" again to finish",
                 ]),
-            )),
+             sink)),
             b"plain-pre" => {
-                self.dl().release_now();
-                code(die(L, sig, b"stopped by a signal before the update's files landed; nothing changed"))
+                self.dl().release_now(sink);
+                code(die(L, sig, b"stopped by a signal before the update's files landed; nothing changed", sink))
             }
             b"out" => {
                 self.phase = b"unwinding";
-                self.dl().out_unwind();
+                self.dl().out_unwind(sink);
                 let u = self.dl().unwound.clone();
                 let msg = q(&[b"stopped by a signal during the update's move out", &tail(&u), b"; ", &self.pkg, b" stays installed at ", &self.old_version, b" and configured"]);
-                code(die(L, sig, &msg))
+                code(die(L, sig, &msg, sink))
             }
             b"out-past" => {
-                self.dl().release_now();
+                self.dl().release_now(sink);
                 let msg = q(&[
                     b"stopped by a signal after the update's move out passed its verify: the record reads from posix and ",
                     &self.pkg,
@@ -3559,15 +3734,15 @@ impl In {
                     &self.old_version,
                     b", not configured; install it again to move the record back in",
                 ]);
-                code(die(L, sig, &msg))
+                code(die(L, sig, &msg, sink))
             }
             b"plain-post" => {
                 self.phase = b"unwinding";
-                code(self.rollback(b"stopped by a signal during the update; its files are rolled back and the record reads as before", sig))
+                code(self.rollback(b"stopped by a signal during the update; its files are rolled back and the record reads as before", sig, sink))
             }
             b"in" => {
                 self.phase = b"unwinding";
-                self.in_unwind();
+                self.in_unwind(sink);
                 let msg = if self.mode == b"upgrade" {
                     q(&[
                         b"stopped by a signal during the update's move in, at ",
@@ -3582,20 +3757,20 @@ impl In {
                 } else {
                     q(&[b"stopped by a signal during ", &self.step, &self.unwound_tail(), b"; the install is undone"])
                 };
-                code(self.rollback(&msg, sig))
+                code(self.rollback(&msg, sig, sink))
             }
             b"past" => {
-                self.dl().release_now();
+                self.dl().release_now(sink);
                 super::keep_run(true);
-                say(L, &q(&[b"stopped by a signal after the move passed its verify: the record reads from the '", &self.m.driver, b"' driver"]));
-                self.unfinished();
+                say(L, &q(&[b"stopped by a signal after the move passed its verify: the record reads from the '", &self.m.driver, b"' driver"]), sink);
+                self.unfinished(sink);
                 sig
             }
             _ => sig,
         }
     }
 
-    fn driver_pre(&mut self) -> S<()> {
+    fn driver_pre(&mut self, sink: &mut Output) -> S<()> {
         let v = self.dl().env_vars();
         if !v.is_empty() {
             return Err(die(
@@ -3606,6 +3781,7 @@ impl In {
                     &v,
                     b"; a storage variable can point a driver elsewhere, so unset it and run again",
                 ]),
+                sink,
             ));
         }
         if let Some((o, _, _)) = self
@@ -3614,11 +3790,11 @@ impl In {
             .into_iter()
             .find(|(p, _, _)| *p != self.pkg)
         {
-            return Err(die(L, 1, &q(&[b"the driver extension '", &o, b"' is installed, and one driver extension is installed at a time: uninstall it first (ctx extension uninstall ", &o, b")"])));
+            return Err(die(L, 1, &q(&[b"the driver extension '", &o, b"' is installed, and one driver extension is installed at a time: uninstall it first (ctx extension uninstall ", &o, b")"]), sink));
         }
         if !self.m.probe.is_empty() {
             let out = q(&[&self.scratch, b"/probe"]);
-            let rc = held(self.probe_part(), Out::Both(&out), &self.scratch)?;
+            let rc = held(self.probe_part(), Out::Both(&out), &self.scratch, sink)?;
             match rc {
                 0 => {}
                 1 | 3 => return Err(die(
@@ -3628,6 +3804,7 @@ impl In {
                         b"the extension's readiness probe answers that this host cannot run it: ",
                         &first(&out),
                     ]),
+                    sink,
                 )),
                 _ => {
                     return Err(die(
@@ -3639,15 +3816,16 @@ impl In {
                             b"): ",
                             &first(&out),
                         ]),
+                        sink,
                     ))
                 }
             }
         }
-        self.driver_settings_read()?;
+        self.driver_settings_read(sink)?;
         if !self.dl().run_make() {
-            return Err(die(L, 2, b"the drawer's scratch folder cannot hold the driver run, and a driver run never uses the system temp (nothing written)"));
+            return Err(die(L, 2, b"the drawer's scratch folder cannot hold the driver run, and a driver run never uses the system temp (nothing written)", sink));
         }
-        let rc = self.dl().recover()?;
+        let rc = self.dl().recover(sink)?;
         if rc != 0 {
             return Err(Stop::Exit(rc));
         }
@@ -3674,22 +3852,24 @@ impl In {
                         &self.m.driver,
                         b"'",
                     ]),
+                    sink,
                 ));
             }
             self.mode = b"in";
         }
-        self.driver_settings_settle()?;
+        self.driver_settings_settle(sink)?;
         if self.mode == b"in" || self.mode == b"upgrade" {
             let from: Vec<u8> = if self.mode == b"in" {
                 b"posix".to_vec()
             } else {
                 self.m.driver.clone()
             };
-            let Some(counts) = self.dl().count(&from)? else {
+            let Some(counts) = self.dl().count(&from, sink)? else {
                 return Err(die(
                     L,
                     2,
                     b"the namespaces cannot be listed, so the record cannot be counted",
+                    sink,
                 ));
             };
             let subject = if self.mode == b"in" {
@@ -3713,22 +3893,23 @@ impl In {
                     b"' driver's old storage, the old copy",
                 ])
             };
-            self.dl().ask(&counts, &subject)?;
+            self.dl().ask(&counts, &subject, sink)?;
         }
         let driver = self.m.driver.clone();
         match self.mode {
             b"plain" => {
                 self.phase = b"plain-pre";
-                if self.dl().take(&driver, &driver)? != 0 {
+                if self.dl().take(&driver, &driver, sink)? != 0 {
                     let w = first(&self.dl().scr_file(b"take.err"));
                     return Err(die(
                         L,
                         2,
                         &q(&[b"the update cannot take the storage moving freeze: ", &w]),
+                        sink,
                     ));
                 }
-                if self.driver_dump(b"before")? != 0 {
-                    self.dl().release()?;
+                if self.driver_dump(b"before", sink)? != 0 {
+                    self.dl().release(sink)?;
                     return Err(die(
                         L,
                         2,
@@ -3737,17 +3918,18 @@ impl In {
                             &self.why,
                             b"; nothing changed",
                         ]),
+                        sink,
                     ));
                 }
                 self.phase = b"plain-post";
             }
             b"upgrade" => {
                 self.phase = b"out";
-                if self.dl().out(&driver)? != 0 {
+                if self.dl().out(&driver, sink)? != 0 {
                     let (step, why) = (self.dl().step.clone(), self.dl().line.clone());
                     ignore_signals();
                     self.phase = b"unwinding";
-                    self.dl().out_unwind();
+                    self.dl().out_unwind(sink);
                     let u = self.dl().unwound.clone();
                     let tail = if u.is_empty() {
                         Vec::new()
@@ -3770,13 +3952,14 @@ impl In {
                             &self.old_version,
                             b" and configured",
                         ]),
+                        sink,
                     ));
                 }
                 self.phase = b"out-past";
                 self.dl().conf_settle();
                 let lines = self.dl().out_lines.clone();
-                super::answer(&q(&[&lines, b"\n"]));
-                if self.dl().release()? != 0 {
+                super::answer(&q(&[&lines, b"\n"]), sink);
+                if self.dl().release(sink)? != 0 {
                     let w = first(&self.dl().scr_file(b"release.err"));
                     say(
                         L,
@@ -3785,6 +3968,7 @@ impl In {
                             &w,
                             b")",
                         ]),
+                        sink,
                     );
                 }
                 let mut ans = self.dl().answer.clone();
@@ -3796,7 +3980,7 @@ impl In {
                     };
                 }
                 let old = self.old_version.clone();
-                if self.dl().finish_out(&driver, &old, &ans)? != 0 {
+                if self.dl().finish_out(&driver, &old, &ans, sink)? != 0 {
                     let line = self.dl().line.clone();
                     return Err(die(L,
                         2,
@@ -3809,16 +3993,19 @@ impl In {
                             &self.old_version,
                             b", not configured; uninstall it with the human's answer to finish the old copy, then install it",
                         ]),
-                    ));
+                     sink));
                 }
                 let done = self.dl().done.clone();
-                super::answer(&q(&[
-                    b"extension-install: the '",
-                    &driver,
-                    b"' driver's old storage ",
-                    &done,
-                    b"\n",
-                ]));
+                super::answer(
+                    &q(&[
+                        b"extension-install: the '",
+                        &driver,
+                        b"' driver's old storage ",
+                        &done,
+                        b"\n",
+                    ]),
+                    sink,
+                );
                 self.phase = b"in";
             }
             _ => self.phase = b"in",
@@ -3826,19 +4013,19 @@ impl In {
         Ok(())
     }
 
-    fn driver_post(&mut self) -> S<()> {
+    fn driver_post(&mut self, sink: &mut Output) -> S<()> {
         let driver = self.m.driver.clone();
         let version = self.m.version.clone();
         if self.mode == b"plain" {
             self.step = b"the behavior test".to_vec();
-            if !self.driver_behavior()? {
+            if !self.driver_behavior(sink)? {
                 let (s, w) = (self.step.clone(), self.why.clone());
-                return Err(self.plain_fail(&s, &w));
+                return Err(self.plain_fail(&s, &w, sink));
             }
             self.step = b"the dump after its files landed".to_vec();
-            if self.driver_dump(b"after")? != 0 {
+            if self.driver_dump(b"after", sink)? != 0 {
                 let (s, w) = (self.step.clone(), self.why.clone());
-                return Err(self.plain_fail(&s, &w));
+                return Err(self.plain_fail(&s, &w, sink));
             }
             for ns in self.dump_ns.clone() {
                 let (b, a) = (
@@ -3848,10 +4035,10 @@ impl In {
                 let same = matches!((std::fs::read(path_of(&b)), std::fs::read(path_of(&a))), (Ok(x), Ok(y)) if x == y);
                 if !same {
                     let w = q(&[b"namespace '", &ns, b"' reads differently through the new version, so a format change went unmarked or its reads changed"]);
-                    return Err(self.plain_fail(b"the compare", &w));
+                    return Err(self.plain_fail(b"the compare", &w, sink));
                 }
             }
-            if self.dl().release()? != 0 {
+            if self.dl().release(sink)? != 0 {
                 let w = first(&self.dl().scr_file(b"release.err"));
                 say(
                     L,
@@ -3860,59 +4047,64 @@ impl In {
                         &w,
                         b")",
                     ]),
+                    sink,
                 );
             }
             self.phase = b"done";
             return Ok(());
         }
         self.step = b"the behavior test".to_vec();
-        if !self.driver_behavior()? {
-            return Err(self.in_fail());
+        if !self.driver_behavior(sink)? {
+            return Err(self.in_fail(sink));
         }
         self.step = b"the driver settings".to_vec();
         if !self.dl().conf_save() {
             self.why = b"the workspace configuration cannot be saved in the run folder".to_vec();
-            return Err(self.in_fail());
+            return Err(self.in_fail(sink));
         }
         for (k, v) in self.dset.clone() {
             if self.dl().conf_set(&q(&[b"storage.", &k]), &v) != 0 {
                 self.why = first_of(&self.dl().conf_err);
-                return Err(self.in_fail());
+                return Err(self.in_fail(sink));
             }
         }
         self.step = b"the driver's prepare".to_vec();
         let part = self.part.clone();
         let rc = self
             .dl()
-            .hook(&part, b"prepare", &version, b"in", b"", b"")?;
+            .hook(&part, b"prepare", &version, b"in", b"", b"", sink)?;
         let line = self.dl().line.clone();
         match rc {
             0 => self.in_prep = true,
             1 => {
                 self.why = q(&[b"it refused: ", &line]);
-                return Err(self.in_fail());
+                return Err(self.in_fail(sink));
             }
             _ => {
                 self.why = q(&[b"it failed (rc ", rc.to_string().as_bytes(), b"): ", &line]);
-                return Err(self.in_fail());
+                return Err(self.in_fail(sink));
             }
         }
         let sub = self.dl().run_file(b"in");
         self.step = b"the preflight".to_vec();
-        if self.dl().mv(&sub, &[b"preflight", b"posix", &driver])? != 0 {
+        if self
+            .dl()
+            .mv(&sub, &[b"preflight", b"posix", &driver], sink)?
+            != 0
+        {
             self.why = first(&self.dl().scr_file(b"move.err"));
-            return Err(self.in_fail());
+            return Err(self.in_fail(sink));
         }
         self.step = b"the freeze".to_vec();
-        if self.dl().take(b"posix", &driver)? != 0 {
+        if self.dl().take(b"posix", &driver, sink)? != 0 {
             self.why = first(&self.dl().scr_file(b"take.err"));
-            return Err(self.in_fail());
+            return Err(self.in_fail(sink));
         }
         self.step = b"the copy".to_vec();
         self.in_copy = true;
-        if self.dl().mv(&sub, &[b"copy", b"posix", &driver])? != 0 {
+        if self.dl().mv(&sub, &[b"copy", b"posix", &driver], sink)? != 0 {
             self.why = first(&self.dl().scr_file(b"move.err"));
-            return Err(self.in_fail());
+            return Err(self.in_fail(sink));
         }
         let copy_lines =
             std::fs::read(path_of(&self.dl().scr_file(b"move.out"))).unwrap_or_default();
@@ -3933,27 +4125,27 @@ impl In {
             && std::fs::write(path_of(&pending), b"check\nretire\nfinish\n").is_ok();
         if !wrote {
             self.why = b"the run folder cannot be written".to_vec();
-            return Err(self.in_fail());
+            return Err(self.in_fail(sink));
         }
         self.in_switch = true;
         if self.dl().conf_set(b"storage.driver", &driver) != 0 {
             self.why = first_of(&self.dl().conf_err);
-            return Err(self.in_fail());
+            return Err(self.in_fail(sink));
         }
         self.step = b"the check".to_vec();
-        if self.dl().mv(&sub, &[b"check", b"posix"])? != 0 {
+        if self.dl().mv(&sub, &[b"check", b"posix"], sink)? != 0 {
             self.why = first(&self.dl().scr_file(b"move.err"));
-            return Err(self.in_fail());
+            return Err(self.in_fail(sink));
         }
         let _ = std::fs::write(path_of(&pending), b"retire\nfinish\n");
         super::keep_run(true);
         self.phase = b"past";
-        let _ = std::io::Write::write_all(&mut std::io::stderr(), &copy_notes);
-        super::answer(&copy_lines);
+        sink.err(&copy_notes);
+        super::answer(&copy_lines, sink);
         Ok(())
     }
 
-    fn driver_past(&mut self) -> S<()> {
+    fn driver_past(&mut self, sink: &mut Output) -> S<()> {
         if self.mode == b"plain" {
             return Ok(());
         }
@@ -3965,35 +4157,40 @@ impl In {
         let stamp = self.dl().stamp.clone();
         let sub = self.dl().run_file(b"in");
         let pending = self.dl().run_file(b"pending");
-        if self.dl().mv(&sub, &[b"retire", b"posix", &ans, &stamp])? == 0 {
+        if self
+            .dl()
+            .mv(&sub, &[b"retire", b"posix", &ans, &stamp], sink)?
+            == 0
+        {
             if let Some(l) = last_line(&self.dl().scr_file(b"move.out")) {
-                super::answer(&q(&[&l, b"\n"]));
+                super::answer(&q(&[&l, b"\n"]), sink);
             }
             drop_line(&pending, b"retire");
         } else {
             let w = first(&self.dl().scr_file(b"move.err"));
-            say(L, &q(&[b"the old copy step failed: ", &w]));
+            say(L, &q(&[b"the old copy step failed: ", &w]), sink);
         }
-        if self.dl().release()? != 0 {
+        if self.dl().release(sink)? != 0 {
             let w = first(&self.dl().scr_file(b"release.err"));
             say(
                 L,
                 &q(&[b"warning: the move's freeze cannot be released (", &w, b")"]),
+                sink,
             );
         }
         let (part, version) = (self.part.clone(), self.m.version.clone());
         if self
             .dl()
-            .hook(&part, b"finish", &version, b"in", b"", b"")?
+            .hook(&part, b"finish", &version, b"in", b"", b"", sink)?
             == 0
         {
             drop_line(&pending, b"finish");
         } else {
             let l = self.dl().line.clone();
-            say(L, &q(&[b"the driver's finish failed: ", &l]));
+            say(L, &q(&[b"the driver's finish failed: ", &l]), sink);
         }
         if std::fs::metadata(path_of(&pending)).is_ok_and(|m| m.len() > 0) {
-            self.unfinished();
+            self.unfinished(sink);
         } else {
             super::keep_run(false);
         }

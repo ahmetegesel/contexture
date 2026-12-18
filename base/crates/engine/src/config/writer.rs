@@ -197,11 +197,11 @@ pub fn embed() {
 /// One write of the drawer's configuration under its lock; its exit code, each refusal's line
 /// printed. A restore answers 3 and writes nothing when the configuration's bytes differ from
 /// the expected file's (another writer changed it).
-pub fn write(ctx: &[u8], key: &[u8], mode: Mode<'_>) -> i32 {
+pub fn write(ctx: &[u8], key: &[u8], mode: Mode<'_>, sink: &mut crate::stream::Output) -> i32 {
     match apply(ctx, key, mode) {
         Ok(()) => 0,
         Err(f) if f.stderr.is_empty() => f.rc,
-        Err(f) => f.print_direct(),
+        Err(f) => f.print(sink),
     }
 }
 

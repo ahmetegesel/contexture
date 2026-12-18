@@ -7,7 +7,7 @@ use ctx_storage::sys::{dirname, lstat, mkdir_p, path_of, q, remove_tree, shell_p
 
 use super::install;
 use crate::discovery;
-use crate::emit::err;
+use crate::stream::Output;
 
 mod check;
 pub use check::check;
@@ -160,8 +160,8 @@ fn templates(lang: &[u8]) -> Option<&'static [Template]> {
     }
 }
 
-fn refuse(rc: i32, text: &[u8]) -> i32 {
-    err(text);
+fn refuse(rc: i32, text: &[u8], sink: &mut Output) -> i32 {
+    sink.err(&q(&[b"ctx: ", text, b"\n"]));
     rc
 }
 
@@ -220,7 +220,7 @@ fn place(full: &[u8], body: &[u8]) -> bool {
     (dir.is_empty() || mkdir_p(&dir)) && std::fs::write(path_of(full), body).is_ok()
 }
 
-pub fn new(args: &[Vec<u8>]) -> i32 {
+pub fn new(args: &[Vec<u8>], sink: &mut Output) -> i32 {
     const FLAGS: &[Flag] = &[value(b"lang")];
     let mut name: Option<Vec<u8>> = None;
     let mut lang = b"none".to_vec();
@@ -233,7 +233,7 @@ pub fn new(args: &[Vec<u8>]) -> i32 {
                 value: Some(v),
                 ..
             }) => lang = v.to_vec(),
-            Ok(_) => return refuse(1, USAGE_NEW),
+            Ok(_) => return refuse(1, USAGE_NEW, sink),
             Err(tok) => {
                 return refuse(
                     1,
@@ -242,12 +242,13 @@ pub fn new(args: &[Vec<u8>]) -> i32 {
                         tok,
                         b"' (ctx extension new <name> [--lang=none|sh|python|go])",
                     ]),
+                    sink,
                 )
             }
         }
     }
     let Some(name) = name else {
-        return refuse(1, USAGE_NEW);
+        return refuse(1, USAGE_NEW, sink);
     };
     if !discovery::name_ok(&name) {
         return refuse(
@@ -259,6 +260,7 @@ pub fn new(args: &[Vec<u8>]) -> i32 {
                 NAME_RULE,
                 b")",
             ]),
+            sink,
         );
     }
     let Some(files) = templates(&lang) else {
@@ -269,11 +271,12 @@ pub fn new(args: &[Vec<u8>]) -> i32 {
                 &lang,
                 b"' (none, sh, python, or go)",
             ]),
+            sink,
         );
     };
     let pwd = shell_pwd();
     if pwd.is_empty() {
-        return refuse(2, b"extension new: cannot read the working folder");
+        return refuse(2, b"extension new: cannot read the working folder", sink);
     }
     let dest = q(&[&pwd, b"/", &name]);
     if lstat(&dest).is_some() {
@@ -284,6 +287,7 @@ pub fn new(args: &[Vec<u8>]) -> i32 {
                 &name,
                 b" already exists; name a new folder",
             ]),
+            sink,
         );
     }
     let slug = slug_of(&name);
@@ -301,6 +305,7 @@ pub fn new(args: &[Vec<u8>]) -> i32 {
             return refuse(
                 2,
                 &q(&[b"extension new: cannot write ./", &name, b"/", &rel]),
+                sink,
             );
         }
         if f.exec {
@@ -321,5 +326,5 @@ pub fn new(args: &[Vec<u8>]) -> i32 {
         &name,
         b"\n",
     ]));
-    super::answer(&o)
+    super::answer(&o, sink)
 }

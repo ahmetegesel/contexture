@@ -137,18 +137,6 @@ pub fn keys(
     }
 }
 
-/// The package layer's old direct-write path until its sink lane.
-pub fn keys_direct(store: &Store, prefix: &[u8], label: &[u8]) -> Result<Vec<Vec<u8>>, i32> {
-    let mut sink = Output::live();
-    keys(store, prefix, label, &mut sink)
-}
-
-/// The package layer's old direct-write path until its sink lane.
-pub fn frame_direct(label: &[u8], f: &Fail) -> i32 {
-    let mut sink = Output::live();
-    frame(label, f, &mut sink)
-}
-
 /// The declaration of `name`, its state, and its field lines.
 ///
 /// # Errors
