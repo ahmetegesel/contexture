@@ -118,16 +118,6 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect(dash.stderr).toMatch(new RegExp(`^${verb}: error: unknown subcommand '--bogus' \\(`));
   });
 
-  it('X-h [the-engine-r7]: record and reopen --help and -h print the table ctx unit help <verb> prints on stdout rc 0', async () => {
-    for (const verb of ['record', 'reopen']) {
-      const table = await unit(sb, 'help', verb);
-      expect(table.code).toBe(0);
-      for (const flag of ['--help', '-h']) expect(await unit(sb, verb, flag).then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, table.stdout, '']);
-    }
-    expect((await unit(sb, 'help', 'record')).stdout).toContain('ctx unit record <unit> --what=');
-    expect((await unit(sb, 'help', 'reopen')).stdout).toMatch(/^ {2}ctx unit reopen <slug>$/m);
-  });
-
   it('X-h [the-engine-r7]: a unit and a lane named help work with every unit and lane verb that takes one, the word never read as a help request', async () => {
     const w = stage('posix', 'verb-surface-help-unit');
     const ok = async (r: Promise<{ code: number; stdout: string; stderr: string }>, what: string, stderr = ''): Promise<string> => {
@@ -160,12 +150,6 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect(await ok(lane(w, 'show', 'help', 'help', 'journal'), 'lane show')).toContain('a lane event');
     await ok(unit(w, 'close', 'help'), 'close', 'WARNING: open tasks: h-task\n');
     await ok(unit(w, 'reopen', 'help'), 'reopen');
-  });
-
-  it('X-h [the-engine-r7]: refresh --help and -h print its help table on stdout rc 0, the table ctx unit help refresh prints, never taken for a slug', async () => {
-    const table = await unit(sb, 'help', 'refresh');
-    expect(table.stdout).toMatch(/^ctx unit refresh: /);
-    for (const flag of ['--help', '-h']) expect(await unit(sb, 'refresh', flag).then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, table.stdout, '']);
   });
 
   it('UP-e [the-engine-r4, the-engine-r7]: finding update --help and its section table show --summary and --ref as optional; the verb table lists update by its text', async () => {

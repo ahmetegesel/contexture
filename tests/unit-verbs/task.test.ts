@@ -33,10 +33,6 @@ describe.concurrent('ctx unit task', () => {
     ]);
   });
 
-  it('R-i: task list refuses a bogus status rc 1', async () => {
-    expect((await unit(fresh(x), 'task', 'list', 'x-unit', '--status=bogus')).code).toBe(1);
-  });
-
   it('E-1: task add takes the typed flags and task show reads them back', async () => {
     const sb = fresh(x);
     expect((await unit(sb, 'task', 'add', 'x-unit', 'task-1', '--objective=First objective', '--desc=Task 1 description', '--criteria=Criteria 1', '--details=Details 1')).code).toBe(0);
@@ -98,29 +94,10 @@ describe.concurrent('ctx unit task', () => {
     expect((await unit(sb, 'task', 'list', 'sem-unit', '--json')).stdout).toContain('"slug":"task-1"');
   });
 
-  it('X-a: the status filters todo, done, all, and progress map in the verb', async () => {
-    const sb = fresh(x);
-    for (const [word, status] of [['todo', 'TODO'], ['done', 'DONE'], ['all', 'TODO'], ['progress', 'IN_PROGRESS']] as const) {
-      const listed = await unit(sb, 'task', 'list', 'x-unit', `--status=${word}`);
-      expect(listed.code).toBe(0);
-      expect(listed.stdout).toContain(`[${status}]`);
-    }
-  });
-
   it('X-b [the-record-r14]: task add --refs lands in the JSON refs array with no error', async () => {
     const sb = fresh(x);
     const added = await unit(sb, 'task', 'add', 'x-unit', 'x-refs', '--objective=Refs task', '--refs=file#.contexture/config file#.contexture/modules');
     expect([added.code, added.stderr]).toEqual([0, '']);
-  });
-
-  it('X-b2 [the-record-r14]: a REFS list splits with blanks round its brackets, as the record did', async () => {
-    const sb = fresh(x);
-    const added = await unit(sb, 'task', 'add', 'x-unit', 'x-refs-space', '--objective=Refs with blanks', '--refs= [file#.contexture/config] ');
-    expect([added.code, added.stderr]).toEqual([0, '']);
-    expect((await unit(sb, 'task', 'show', 'x-unit', 'x-refs-space', '--json')).stdout).toContain('"refs":["file#.contexture/config"]');
-    const updated = await unit(sb, 'task', 'update', 'x-unit', 'x-refs-space', '--refs= [file#.contexture/config, file#.contexture/modules]');
-    expect([updated.code, updated.stderr]).toEqual([0, '']);
-    expect((await unit(sb, 'task', 'show', 'x-unit', 'x-refs-space', '--json')).stdout).toContain('"refs":["file#.contexture/config","file#.contexture/modules"]');
   });
 
   it('X-k [the-record-r12]: a malformed slug refuses; a quoted objective reads whole; a slug prefixing another adds', async () => {

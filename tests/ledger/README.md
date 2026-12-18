@@ -32,10 +32,10 @@ family	file	full_title	kind	door	disposition	owner_family	staying_tests	plants
 - `full_title`: the case's full title as the vitest JSON reporter names it (`assertionResult.fullName`, the ancestor titles and title joined as the reporter emits them).
 - `kind`: one of the six kinds: `logic`, `door`, `command-line-own` (the command line's own), `process`, `setup`, `shared`. `shared` means logic shared by every family; `setup` means a verb used only to prepare another subject. A mixed case is split per assertion into rows that share `file` and `full_title`.
 - `door`: `command-line`, `data-program`, `other`, or `private`.
-- `disposition`: `kept` or `retired`. Only `logic` and `door` rows retire; a case of the command line's own, of a process, of setup, or shared is kept untouched.
+- `disposition`: `kept` or `retired`. Only `logic`, `door`, and `command-line-own` rows retire; a process, setup, or shared row is kept untouched. A `command-line-own` row retires only to a direct test of the command line's functions in the engine crate: its `staying_tests` names at least one `rust:` test under `base/crates/engine/tests/` and its `plants` names at least one plant. The command line's own logic (argument checks, byte checks, relabelled refusals, confirmation lines, help forms) is proven by those direct calls on every platform, with one outside case staying for each verb at the command line; process, setup, and shared rows stay non-retirable.
 - `owner_family`: `-` on every row under the reconciled one-owner convention: all eight families are taken, no `shared` row remains, and each case belongs to exactly one family ledger, whose `family` column names its owner (see "One owner for every case"). While a family is untaken, a `shared` row names the family that owns its logic, one of the eight family slugs: `task-verbs`, `unit-writing-verbs`, `entries-and-findings`, `reading-verbs`, `transfer-and-sweeps`, `lanes-and-rhythms`, `store-verbs-and-configuration`, `reference-check-and-turns`, and is sorted into that family's ledger as logic, a door's proof, or the command line's own when the family is taken; the checker still validates that form in its fixture.
-- `staying_tests`: for a retired row, the staying test of each layer the row crosses, separated by `||`: `vitest:<file>::<full_title>` (a test present and passed in the report) or `rust:<path>::<fn name>` (a test declared in that source file). A retired `data-program` door row names at least one `rust:` entry, the record crate's in-process door wiring test. A kept row writes `-`.
-- `plants`: for a retired row, its plants separated by `||` (the plant's diff or scratch kept by the retiring lane). A kept row writes `-` unless it carries a pending gap note in `plants`, as the three kept door-wide rows do for the no-hook-told rule. A retired `data-program` door row whose cited in-process wiring test only refuses before the job is built, or whose planned in-process wiring test is missing at the cut, carries a `pending-positive:` entry in `plants` naming the verb and the positive round-trip wiring test still needed.
+- `staying_tests`: for a retired row, the staying test of each layer the row crosses, separated by `||`: `vitest:<file>::<full_title>` (a test present and passed in the report) or `rust:<path>::<fn name>` (a test declared in that source file). A retired `command-line-own` row names at least one `rust:` entry under `base/crates/engine/tests/` (the direct engine-crate test that calls the command line's function and reads its text and exit code). A retired `data-program` door row names at least one `rust:` entry, the record crate's in-process door wiring test. A kept row writes `-`.
+- `plants`: for a retired row, its plants separated by `||` (the plant's diff or scratch kept by the retiring lane); a retired `command-line-own` row names at least one. A kept row writes `-` unless it carries a pending gap note in `plants`, as the three kept door-wide rows do for the no-hook-told rule. A retired `data-program` door row whose cited in-process wiring test only refuses before the job is built, or whose planned in-process wiring test is missing at the cut, carries a `pending-positive:` entry in `plants` naming the verb and the positive round-trip wiring test still needed.
 
 Every field escapes backslash, tab, newline, and carriage return as `\\`, `\t`, `\n`, and `\r`.
 Rows sort by `file`, then `full_title`, ties broken by `kind`, `door`, and `disposition`.
@@ -125,15 +125,16 @@ them.
   `--report` the check verifies every expanded report title a starting row claims (a starting
   wildcard never claims a report title matching a non-starting sibling declaration).
 - Relation to the eight family ledgers: the family ledgers under `tests/ledger/<family>.tsv`
-  keep their nine-column schema and their checker `tests/support/check-ledger.ts`, which is not
-  edited; `tests/ledger/baseline.tsv` is frozen at cut `de8ffb61`. Family rows move as their
+  keep their nine-column schema and their checker `tests/support/check-ledger.ts`, which
+  enforces the family schema and its retirement rules; `tests/ledger/baseline.tsv` is frozen at
+  cut `de8ffb61`. Family rows move as their
   retirements land: a case kept in a family ledger that starts the built program appears in both
   files (its family row keeps `family`, `kind`, `door`, `disposition`, `owner_family`,
   `staying_tests`, and `plants`, and its closed-list row keeps `project`, `file`, `full_title`,
   `kind`, and `reason`); a case retired in a family task leaves `closed-list.tsv` in the same
   commit that marks its family row retired, so the closed list equals the cases present in the
-  suite that start the built program. `closed-list.ts` imports `KINDS` from `check-ledger.ts`
-  without editing it, and `check-ledger.ts --complete` stays family-scoped in use (over a
+  suite that start the built program. `closed-list.ts` imports `KINDS` from `check-ledger.ts`,
+  and `check-ledger.ts --complete` stays family-scoped in use (over a
   whole-suite report it flags every non-family case UNNAMED).
 - Adding a row: a row is added by a visible tracked edit to `tests/ledger/closed-list.tsv` in the
   same commit as the test change that starts the program or the case that retires; there is no
@@ -178,7 +179,11 @@ them.
 ## The two doors
 
 The command line keeps one outside case for each verb, the cheapest that crosses that verb's own
-wiring and shows its answer on the streams and its exit code. The data program's door keeps no
+wiring and shows its answer on the streams and its exit code. Its own logic (argument checks, byte
+checks, relabelled refusals, confirmation lines, help forms) is proven by direct calls of the
+command line's functions in the engine crate on every platform
+(`base/crates/engine/tests/command_line.rs`), and its `command-line-own` rows retire to those
+direct tests with their plants, one outside case staying for each verb. The data program's door keeps no
 outside case for each verb, only a few for the door as a whole: that the program starts, answers
 on its wire, exits right, and holds its two own rules, a caller's full address landing unchecked
 and no hook told. Each verb's wiring at that door, the job built from the wire call and the
@@ -203,7 +208,10 @@ The checker reads a named vitest JSON report (`tests/.reports/last.json` is the 
 and one ledger file. It exits 0 only when the ledger's header, escapes, kinds, doors,
 dispositions, owner families, and order are valid, every kept case is present and passed in the report, every
 case whose rows are all retired is absent from the report, and every staying test is present and
-passed (vitest entries) or declared (rust entries). With `--complete`, every test the report
+passed (vitest entries) or declared (rust entries). Only `logic`, `door`, and `command-line-own`
+rows may retire; a retired `command-line-own` row must name at least one `rust:` staying test
+under `base/crates/engine/tests/` and at least one plant, and process, setup, and shared rows
+stay non-retirable. With `--complete`, every test the report
 carries must be named by a ledger row, so a row deleted from a clean ledger reads red. Exit 1
 names each finding on stderr; exit 2 is a usage, read, or parse failure.
 

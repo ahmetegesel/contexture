@@ -134,7 +134,9 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   by `kind`, `door`, `disposition`.
 - Kinds: `logic` (a rule the core decides), `door` (what only a door can show: its parser or
   wiring reaches the logic and what it prints, lands, and exits with), `command-line-own` (the
-  command line's argument, byte, refusal-label, confirmation, and help logic, which stays),
+  command line's argument, byte, refusal-label, confirmation, and help logic, proven by direct
+  calls of the command line's functions in the engine crate on every platform and retired to
+  those direct tests with a plant, one outside case staying for each verb),
   `process` (a lock held, kill, signal, crash window, file mode, install; stays), `setup` (a verb
   used only to prepare another subject; untouched), and `shared` (logic shared by every family;
   untouched). A mixed case is split per assertion into rows sharing file and `full_title`.
@@ -157,19 +159,23 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   its `session.objective` wiring test and positive `session.stamp`, `session.refs`, and
   `session.create` round trips have landed, so it carries no `pending-positive:` entry and its
   family-stage pending findings are zero.
-- Disposition and the retire rule: only `logic` and `door` rows retire; a case of the command
-  line's own, a process, setup, or shared stays untouched. Before a case goes, each layer it
-  crosses is held by a named staying test (`vitest:<file>::<full_title>` in the report, or
-  `rust:<path>::<fn name>` in the crate's sources) and a plant in a scratch copy of the sources:
-  the outside case reads red on the plant first, then the staying test reads red, then both read
-  green once the source is restored. A retired data-program door case also names its planted
-  wrong-job break reading red on the outside case first and then red on the in-process test.
+- Disposition and the retire rule: only `logic`, `door`, and `command-line-own` rows retire; a
+  process, setup, or shared row stays untouched. A retired `command-line-own` row names at least
+  one `rust:` staying test under `base/crates/engine/tests/` (the direct engine-crate test that
+  calls the command line's function and reads its two texts and exit code) and at least one
+  plant. Before a case goes, each layer it crosses is held by a named staying test
+  (`vitest:<file>::<full_title>` in the report, or `rust:<path>::<fn name>` in the crate's
+  sources) and a plant in a scratch copy of the sources: the outside case reads red on the plant
+  first, then the staying test reads red, then both read green once the source is restored. A
+  retired data-program door case also names its planted wrong-job break reading red on the
+  outside case first and then red on the in-process test.
 - The checker: `bun tests/support/check-ledger.ts <report.json> <ledger.tsv> [--complete]`
   reads a named vitest JSON report (`tests/.reports/last.json` is the run's report) and exits 0
   only when the ledger is well formed, every kept case is present and passed, every retired case
-  is absent, every staying test is present and passed (vitest) or declared (rust), and with
-  `--complete` every case the report carries is named in the ledger or in a sibling family ledger
-  that owns it. A family-scoped report's rows are checked where the report covers their file; the
+  is absent, every staying test is present and passed (vitest) or declared (rust), every retired
+  `command-line-own` row names a `rust:` staying test under `base/crates/engine/tests/` and a
+  plant, and with `--complete` every case the report carries is named in the ledger or in a
+  sibling family ledger that owns it. A family-scoped report's rows are checked where the report covers their file; the
   checker also enforces `checkLedgerOwnership` over all eight ledgers: a case in two family
   ledgers or a surviving `shared` row reads red. A deleted row reads red under `--complete`.
   `tests/governance/check-ledger.test.ts` reads the clean fixture under `tests/ledger/fixtures/`
@@ -205,7 +211,8 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   that starts the built program, across the 17 vitest projects and the four `cargo-*` project
   values, with the exact header `project`, `file`, `full_title`, `kind`, `reason` and the
   escaping and sort order `tests/ledger/README.md` records. The family ledgers keep their
-  nine-column schema and their checker `tests/support/check-ledger.ts` (not edited), and
+  nine-column schema and their checker `tests/support/check-ledger.ts`, which enforces the
+  family schema and its retirement rules, and
   `tests/ledger/baseline.tsv` is frozen at cut `de8ffb61`; family rows move as their retirements
   land: a kept family row that starts the program appears in both files, and a retired row leaves
   here in its retirement commit. `kind` is one of the six kinds of
