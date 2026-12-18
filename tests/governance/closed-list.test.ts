@@ -20,10 +20,18 @@ const FIXTURE = join(ROOT, 'tests/ledger/fixtures/closed-list');
 const TREE = join(FIXTURE, 'app');
 const LEDGER_PATH = join(FIXTURE, 'app.tsv');
 const REPORT_PATH = join(FIXTURE, 'app-report.json');
+const WILDCARD_TREE = join(FIXTURE, 'wildcard');
+const WILDCARD_LEDGER = join(FIXTURE, 'wildcard.tsv');
+const WILDCARD_REPORT = join(FIXTURE, 'wildcard-report.json');
+const WILDCARD_FILE = 'tests/unit-verbs/siblings.test.ts';
 const CHECKER = join(ROOT, 'tests/support/closed-list.ts');
 
 const ledger = (): string => readFileSync(LEDGER_PATH, 'utf8');
 const report = (): string => readFileSync(REPORT_PATH, 'utf8');
+const wildcardLedger = (): string => readFileSync(WILDCARD_LEDGER, 'utf8');
+const wildcardReport = (): string => readFileSync(WILDCARD_REPORT, 'utf8');
+const wildcardRow = (title: string, kind = 'logic'): string =>
+  ['unit-verbs', WILDCARD_FILE, title, kind, 'the fixture case starts the built program so it needs a real run'].join('\t');
 
 const run = (args: readonly string[]): { status: number | null; stdout: string; stderr: string } => {
   const r = spawnSync('bun', [CHECKER, ...args], { cwd: ROOT, encoding: 'utf8' });
@@ -227,6 +235,54 @@ describe.concurrent('the checker and its command line: red on every omission and
     expect(parseClosedList(expanded).errors).toEqual([]);
     expect(checkClosedList({ root: TREE, ledgerText: expanded }).errors).toEqual([]);
     expect(checkClosedList({ root: TREE, ledgerText: expanded, report: report() }).errors).toEqual([]);
+  });
+
+  it('never lets a starting wildcard claim a non-starting sibling title that shares its prefix', () => {
+    const scan = scanClosedList(WILDCARD_TREE);
+    expect(scan.projects).toEqual(['unit-verbs']);
+    expect(scan.testFiles).toEqual([WILDCARD_FILE]);
+    expect(scan.startingCases.map((c) => c.title)).toEqual([
+      'a shared prefix [r7] *',
+      'a shared prefix [r7] a pair reads red when its filter is not staged',
+    ]);
+    const plain = checkClosedList({ root: WILDCARD_TREE, ledgerText: wildcardLedger() });
+    expect(plain.errors).toEqual([]);
+    expect(plain.startingCases).toBe(2);
+    const withReport = checkClosedList({ root: WILDCARD_TREE, ledgerText: wildcardLedger(), report: wildcardReport() });
+    expect(withReport.errors).toEqual([]);
+    expect(withReport.ok).toBe(true);
+    expect(withReport.startingCases).toBe(3);
+    expect(countLine(withReport)).toBe('closed list: ok (3 starting cases, 0 hook starts, 0 cargo starts, 1 projects, 2 rows)');
+    const cli = run([`--root=${WILDCARD_TREE}`, `--ledger=${WILDCARD_LEDGER}`, `--report=${WILDCARD_REPORT}`]);
+    expect([cli.status, cli.stderr]).toEqual([0, '']);
+    expect(cli.stdout).toContain('closed list: ok (3 starting cases, 0 hook starts, 0 cargo starts, 1 projects, 2 rows)');
+  });
+
+  it('accepts the exact expanded rows of the wildcard plant with the report', () => {
+    const exact = [
+      HEADER.join('\t'),
+      wildcardRow('a shared prefix [r7] a pair reads red when its filter is not staged', 'door'),
+      wildcardRow('a shared prefix [r7] cargo-test'),
+      wildcardRow('a shared prefix [r7] go-test'),
+    ].join('\n') + '\n';
+    expect(parseClosedList(exact).errors).toEqual([]);
+    expect(checkClosedList({ root: WILDCARD_TREE, ledgerText: exact }).errors).toEqual([]);
+    const withReport = checkClosedList({ root: WILDCARD_TREE, ledgerText: exact, report: wildcardReport() });
+    expect(withReport.errors).toEqual([]);
+    expect(withReport.startingCases).toBe(3);
+  });
+
+  it('reads the wildcard plant red on a missing starting row when the report names an unnamed expansion', () => {
+    const partial = [
+      HEADER.join('\t'),
+      wildcardRow('a shared prefix [r7] a pair reads red when its filter is not staged', 'door'),
+      wildcardRow('a shared prefix [r7] cargo-test'),
+    ].join('\n') + '\n';
+    expect(parseClosedList(partial).errors).toEqual([]);
+    expect(checkClosedList({ root: WILDCARD_TREE, ledgerText: partial }).errors).toEqual([]);
+    const result = checkClosedList({ root: WILDCARD_TREE, ledgerText: partial, report: wildcardReport() });
+    expect(result.ok).toBe(false);
+    expect(result.errors).toEqual(['UNNAMED starting case tests/unit-verbs/siblings.test.ts :: a shared prefix [r7] go-test (report)']);
   });
 
   it('reads a stale row red', () => {

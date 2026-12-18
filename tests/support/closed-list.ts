@@ -32,7 +32,10 @@
 // function. Describe and case aliases (const suite = describe.concurrent, hostIt, posixIt, loop
 // collectors), template and dynamic titles, table wildcards, and branch reachability under
 // literal arguments (docsStore withKeys=false) are tracked. A hook start's wildcard title from a
-// describe.each table matches either wildcard or expanded hook rows in the ledger.
+// describe.each table matches either wildcard or expanded hook rows in the ledger. With a report,
+// a report title matching a non-starting declaration in the same file (exact or wildcard pattern)
+// is never claimed by a starting wildcard declaration; an exact starting declaration keeps its
+// exact title, and every expanded title a starting wildcard claims must be named by a row.
 //
 // Errors are one per line on stderr and exit 1: UNNAMED, STALE, UNKNOWN kind, EMPTY reason,
 // DUPLICATE, UNSORTED, UNKNOWN project, ABSENT rust fn, a hook start without a row and a cargo
@@ -156,6 +159,10 @@ export interface StartingCase {
   readonly line: number;
 }
 
+export interface CaseDeclaration extends StartingCase {
+  readonly starts: boolean;
+}
+
 export interface HookStart {
   readonly project: string;
   readonly file: string;
@@ -173,6 +180,7 @@ export interface CargoStart {
 
 export interface ClosedListScan {
   readonly startingCases: readonly StartingCase[];
+  readonly caseDeclarations: readonly CaseDeclaration[];
   readonly hookStarts: readonly HookStart[];
   readonly cargoStarts: readonly CargoStart[];
   readonly projects: readonly string[];
@@ -1448,10 +1456,11 @@ function scanTsTestFile(
   abs: string,
   rel: string,
   project: string,
-): { cases: StartingCase[]; hooks: HookStart[] } {
+): { cases: StartingCase[]; caseDeclarations: CaseDeclaration[]; hooks: HookStart[] } {
   const mod = loadModule(ctx, abs);
   const sf = mod.sf;
   const cases: StartingCase[] = [];
+  const caseDeclarations: CaseDeclaration[] = [];
   const hooks: HookStart[] = [];
   const memo = new Map<ts.FunctionLikeDeclaration, Map<string, boolean>>();
   const visiting = new Set<ts.FunctionLikeDeclaration>();
@@ -1491,18 +1500,19 @@ function scanTsTestFile(
           if (decl !== null && decl.kind === 'case') {
             const title = titlePart(node.arguments[0], sf, decl.table);
             const fn = functionArg(node.arguments, 1);
-            if (fn !== null && startsFn(ctx, mod, fn, memo, visiting, emptyParamBindings(), new Map())) {
-              const path = describePathOf(node);
-              const pattern = [...path, title.pattern].filter((s) => s !== '').join(' ').trim();
-              cases.push({
-                project,
-                file: rel,
-                title: pattern,
-                pattern,
-                isTable: decl.table,
-                line: lineOf(sf, node),
-              });
-            }
+            const path = describePathOf(node);
+            const pattern = [...path, title.pattern].filter((s) => s !== '').join(' ').trim();
+            const starts = fn !== null && startsFn(ctx, mod, fn, memo, visiting, emptyParamBindings(), new Map());
+            const base: StartingCase = {
+              project,
+              file: rel,
+              title: pattern,
+              pattern,
+              isTable: decl.table,
+              line: lineOf(sf, node),
+            };
+            caseDeclarations.push({ ...base, starts });
+            if (starts) cases.push(base);
           }
         }
       }
@@ -1510,7 +1520,7 @@ function scanTsTestFile(
     ts.forEachChild(node, walk);
   };
   walk(sf);
-  return { cases, hooks };
+  return { cases, caseDeclarations, hooks };
 }
 
 const lineOf = (sf: ts.SourceFile, node: ts.Node): number => {
@@ -1826,6 +1836,7 @@ export function scanClosedList(root: string = ROOT): ClosedListScan {
     listTsFiles(join(root, 'extensions', ext, 'tests'), testFiles);
   }
   const startingCases: StartingCase[] = [];
+  const caseDeclarations: CaseDeclaration[] = [];
   const hookStarts: HookStart[] = [];
   const scannedProjects = new Set<string>();
   const relFiles: string[] = [];
@@ -1837,6 +1848,7 @@ export function scanClosedList(root: string = ROOT): ClosedListScan {
     relFiles.push(rel);
     const scanned = scanTsTestFile(ctx, abs, rel, project);
     startingCases.push(...scanned.cases);
+    caseDeclarations.push(...scanned.caseDeclarations);
     hookStarts.push(...scanned.hooks);
   }
 
@@ -1870,8 +1882,11 @@ export function scanClosedList(root: string = ROOT): ClosedListScan {
     });
   };
 
+  const declKey = (c: CaseDeclaration): string => `${c.project}\u0000${c.file}\u0000${c.title}`;
+
   return {
     startingCases: byKey(startingCases, (c) => `${c.project}\u0000${c.file}\u0000${c.title}`),
+    caseDeclarations: [...caseDeclarations].sort((a, b) => cmp(declKey(a), declKey(b)) || cmp(String(a.starts), String(b.starts))),
     hookStarts: byKey(hookStarts, (h) => `${h.project}\u0000${h.file}\u0000${h.fullTitle}`),
     cargoStarts: byKey(cargoStarts, (c) => `${c.project}\u0000${c.file}\u0000${c.fnName}`),
     projects: [...scannedProjects].sort(),
@@ -1925,6 +1940,13 @@ export function checkClosedList(options: CheckClosedListOptions): ClosedListResu
     arr.push(c);
     casesByFile.set(c.file, arr);
   }
+  const nonStartingByFile = new Map<string, CaseDeclaration[]>();
+  for (const d of scan.caseDeclarations) {
+    if (d.starts) continue;
+    const arr = nonStartingByFile.get(d.file) ?? [];
+    arr.push(d);
+    nonStartingByFile.set(d.file, arr);
+  }
   const unnamedDeclKeys = new Set<string>();
   for (const decl of scan.startingCases) {
     const rows = vitestRows.filter((r) => r.file === decl.file);
@@ -1973,10 +1995,13 @@ export function checkClosedList(options: CheckClosedListOptions): ClosedListResu
     for (const t of reportTests) {
       const decls = (casesByFile.get(t.file) ?? []).filter((d) => declMatchesExpanded(d, t.fullTitle));
       if (decls.length === 0) continue;
+      const shadowedByNonStarting = (nonStartingByFile.get(t.file) ?? []).some((d) => declMatchesExpanded(d, t.fullTitle));
+      const claiming = shadowedByNonStarting ? decls.filter((d) => !d.pattern.includes('*')) : decls;
+      if (claiming.length === 0) continue;
       expanded += 1;
       const named = vitestRows.some((r) => r.file === t.file && rowMatchesExpanded(r.fullTitle, t.fullTitle));
       if (!named) {
-        const allDeclsUnnamed = decls.every((d) => unnamedDeclKeys.has(`${d.file}\u0000${d.pattern}`));
+        const allDeclsUnnamed = claiming.every((d) => unnamedDeclKeys.has(`${d.file}\u0000${d.pattern}`));
         const key = `${t.file}\u0000${t.fullTitle}`;
         if (!allDeclsUnnamed && !reportUnnamed.has(key)) {
           reportUnnamed.add(key);

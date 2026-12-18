@@ -1,0 +1,18 @@
+{
+  "numTotalTestSuites": 1,
+  "numTotalTests": 6,
+  "testResults": [
+    {
+      "name": "/repo/tests/unit-verbs/siblings.test.ts",
+      "status": "passed",
+      "assertionResults": [
+        { "ancestorTitles": ["a shared prefix"], "title": "[r7] the filters and their pairs exist", "fullName": "a shared prefix [r7] the filters and their pairs exist", "status": "passed" },
+        { "ancestorTitles": ["a shared prefix"], "title": "[r7] cargo-test", "fullName": "a shared prefix [r7] cargo-test", "status": "passed" },
+        { "ancestorTitles": ["a shared prefix"], "title": "[r7] go-test", "fullName": "a shared prefix [r7] go-test", "status": "passed" },
+        { "ancestorTitles": ["a shared prefix"], "title": "[r7] the cargo-test filter carries a pair with its expected bytes", "fullName": "a shared prefix [r7] the cargo-test filter carries a pair with its expected bytes", "status": "passed" },
+        { "ancestorTitles": ["a shared prefix"], "title": "[r7] the go-test filter carries a pair with its expected bytes", "fullName": "a shared prefix [r7] the go-test filter carries a pair with its expected bytes", "status": "passed" },
+        { "ancestorTitles": ["a shared prefix"], "title": "[r7] a pair reads red when its filter is not staged", "fullName": "a shared prefix [r7] a pair reads red when its filter is not staged", "status": "passed" }
+      ]
+    }
+  ]
+}
