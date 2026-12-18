@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, wr
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec } from '../support/exec';
+import { detachPlaced } from '../support/placed';
 import { holdMove } from '../support/locks';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
@@ -127,6 +128,7 @@ describe.concurrent('ctx store config', () => {
 
     const midTime = new Date(baseSec - 10_000);
     utimesSync(join(sb, '.contexture/extensions/storage/drivers/reqdrv/driver'), oldTime, oldTime);
+    detachPlaced(join(sb, '.contexture/storage/scripts/driver-resolver'));
     utimesSync(join(sb, '.contexture/storage/scripts/driver-resolver'), oldTime, oldTime);
     utimesSync(join(sb, '.contexture/config'), oldTime, oldTime);
     for (const f of reqFiles) utimesSync(join(verdictsDir, f), midTime, midTime);

@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { CARGO_FILES } from './native';
+import { linkPlaced, PLACED_ENTRIES } from './placed';
 import { PRERELEASE } from './probe';
 import { ROOT } from './root';
 import { sandbox } from './sandbox';
@@ -43,20 +44,27 @@ const UNSHIPPED = [
   ...CARGO_FILES.map((c) => relative('base', c)),
 ];
 
+const PLACED_SET = new Set(PLACED_ENTRIES);
+
 function shipped(src: string): boolean {
   const rel = relative(BASE, src);
+  if (PLACED_SET.has(rel)) return false;
   return !UNSHIPPED.some((u) => rel === u || rel.startsWith(u + sep));
 }
 
 export function stage(driver: Driver = 'posix', label = 'stage'): string {
   const sb = sandbox(`${label}-${driver}`);
   cpSync(BASE, sb, { recursive: true, filter: shipped });
+  // the seven placed tools are hard links to the one built binary (copies where the host refuses
+  // a link), so a sandbox runs the binary the system has already assessed; a test may still plant
+  // one entry (a refusing driver) through replacePlaced, which unlinks the link first and never
+  // touches another entry or the shared binary
+  linkPlaced(sb);
   mkdirSync(join(sb, '.contexture', 'tmp'), { recursive: true });
   // the machine-shaped fixture: a current record format, no engine entry, and the seven placed
-  // paths as copies of this build, so a test may plant one entry (a refusing driver) without
-  // touching another or the shared binary. A product drawer written by ctx init or ctx migrate
-  // instead holds one absolute anchor and the seven as links relative to it; the migrate cases
-  // that read that shape build it through ctx init, and a copy runtime is left alone by migrate.
+  // paths as links to this build. A product drawer written by ctx init or ctx migrate instead
+  // holds one absolute anchor and the seven as links relative to it; the migrate cases that read
+  // that shape build it through ctx init, and a copy runtime is left alone by migrate.
   const config = driver === 'fixture' ? 'record.format: 1\nstorage.driver: fixture\n' : 'record.format: 1\n';
   writeFileSync(join(sb, '.contexture', 'config'), config);
   if (driver === 'fixture') {

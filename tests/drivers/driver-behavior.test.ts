@@ -4,6 +4,7 @@ import { expect, onTestFinished } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { FIXTURE_PLACE } from '../support/drawer';
 import { exec, launch } from '../support/exec';
+import { replacePlaced } from '../support/placed';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { alive } from '../support/procs';
 import { ROOT } from '../support/root';
@@ -142,7 +143,7 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
 
   it('[the-engine-r-bhv01] a reference that refuses every step answers cannot run, never same, though the candidate refuses alike', async () => {
     const sb = stage('posix', 'behavior-refuser');
-    writeFileSync(join(sb, '.contexture/storage/drivers/posix/driver'), REFUSER, { mode: 0o755 });
+    replacePlaced(join(sb, '.contexture/storage/drivers/posix/driver'), REFUSER);
     const r = await behavior(sb, [planted('refuser', REFUSER)]);
     expect(r.stdout).toBe('driver behavior: cannot run: posix refused step h01 (health of the empty store), which it must hold; nothing is proven\n');
     expect(r.code).toBe(2);

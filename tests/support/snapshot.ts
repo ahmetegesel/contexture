@@ -1,6 +1,7 @@
 import { constants, cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { inject } from 'vitest';
+import { linkedEntries, relinkEntries } from './placed';
 import { sandbox } from './sandbox';
 import { stage, type Driver } from './stage';
 
@@ -12,7 +13,12 @@ export async function seed(build: (sb: string) => Promise<void>, driver: Driver 
 
 function copy(src: string, label: string): string {
   const sb = sandbox(label);
+  // cpSync dereferences hard links into new files, so the placed entries that are still links to
+  // the one built binary are linked again in the copy; a planted regular file at one path stays
+  // its own copy
+  const linked = linkedEntries(src);
   cpSync(src, sb, { recursive: true, mode: constants.COPYFILE_FICLONE, preserveTimestamps: true });
+  relinkEntries(sb, linked);
   return sb;
 }
 

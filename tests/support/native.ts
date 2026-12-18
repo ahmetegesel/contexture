@@ -35,8 +35,9 @@ const namedCommit = (process.env[PRODUCT_COMMIT_VAR] ?? '').trim();
 export const PRODUCT_COMMIT = namedCommit === '' ? null : namedCommit;
 export const NATIVE_REL = 'base/.contexture/ctx';
 // the drawer's runtime anchor, the one absolute link a machine drawer carries; a dev tree or a
-// staged payload holds no anchor (its seven entries are copies there), and a tracked anchor is
-// never a payload path: it names one machine's binary
+// staged payload holds no anchor (its seven entries are the built binary's hard links, or copies
+// where a link cannot be made), and a tracked anchor is never a payload path: it names one
+// machine's binary
 export const ANCHOR_REL = 'base/.contexture/runtime';
 export const PLACED: readonly string[] = [
   'base/.contexture/storage/scripts/store-data',
@@ -112,8 +113,10 @@ function sweepPlacing(dest: string): void {
 }
 
 // copies the binary to each replaced path through a rename, so a process running the old
-// copy keeps its file, and leaves an equal copy untouched; a Windows archive and a Windows dev
-// tree name each placed path with .exe, the suffix Windows runs
+// copy keeps its file, and leaves an equal copy untouched; live dev placement and the shipped
+// archive stay copies while a staged sandbox links its seven placed paths to the one built
+// binary. A Windows archive and a Windows dev tree name each placed path with .exe, the suffix
+// Windows runs
 export function placeNative(root: string = ROOT, binary: string = NATIVE_BINARY, exe: boolean = WINDOWS): void {
   const bin = readFileSync(binary);
   for (const rel of [NATIVE_REL, ...PLACED]) {
