@@ -1,10 +1,11 @@
 import { appendFileSync, cpSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { pictureBefore, unitPicture } from '../support/picture';
 import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
-import { createLane, execBytes, lane, laneFlags, must, run, seedUnit, unit, unitChecksum } from '../support/unit';
+import { createLane, execBytes, lane, laneFlags, must, run, seedUnit, unit } from '../support/unit';
 import { latin1, UTF8_OK } from './inputs';
 import { CTX } from '../support/ctx';
 
@@ -14,7 +15,9 @@ const BAD = latin1('bad \xff byte');
 const NL = 'first line\nsecond line';
 const CR = 'carriage\rreturn';
 const lanes = ['in-lane'];
-const picture = (sb: string) => unitChecksum(sb, 'in-unit', lanes);
+const UNITS = [{ unit: 'in-unit', lanes }];
+const picture = (sb: string) => unitPicture(sb, 'in-unit', lanes);
+const freshBefore = pictureBefore(UNITS);
 const ctxArgs = (...a: (string | Buffer)[]) => [CTX, ...a];
 const flag = (name: string, v: string | Buffer): Buffer => Buffer.concat([Buffer.from(`--${name}=`), Buffer.from(v)]);
 const bodyLines = (out: string): number => out.split('\n').filter((l) => l === '    first body line' || l === '    second body line').length;
@@ -32,7 +35,7 @@ describe.concurrent('the byte rules on every write path through the verbs', () =
       await must(unit(sb, 'record', 'in-unit', '--what=a closer target', `--slug=${D}-in-target`));
       await must(createLane(sb, 'in-unit', 'in-lane'));
     }, 'posix', 'input-bytes');
-    untouched = await picture(fresh(sb0));
+    untouched = await freshBefore(sb0);
   });
 
   it('the picture taken once is the picture of every untouched copy, and a write that lands changes it', async () => {
