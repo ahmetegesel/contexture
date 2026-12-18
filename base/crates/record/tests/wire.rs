@@ -6,6 +6,7 @@
 
 mod support;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 const U: &str = "wr";
@@ -56,6 +57,39 @@ fn seed(label: &str) -> PathBuf {
 
 fn count(hay: &str, needle: &str) -> usize {
     hay.match_indices(needle).count()
+}
+
+/// One writing door the support harness does not route, called in process over the case's
+/// drawer with its one newline, as support::ok answers a routed function.
+fn session_answer(
+    sb: &std::path::Path,
+    verb: &str,
+    args: &[&str],
+    payload: &[(&str, &str)],
+) -> String {
+    let root = sb.to_string_lossy().into_owned().into_bytes();
+    let store = ctx_record::store::Store::open(&root, b"unit");
+    let args: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+    let mut p: HashMap<Vec<u8>, Vec<u8>> = HashMap::new();
+    for (k, v) in payload {
+        p.insert(k.as_bytes().to_vec(), v.as_bytes().to_vec());
+    }
+    let answered = match verb {
+        "session.stamp" => ctx_record::sessions_door::stamp_call(store, U.as_bytes(), &args, &p),
+        "session.objective" => {
+            ctx_record::sessions_door::objective_call(store, U.as_bytes(), &args, &p)
+        }
+        "session.refs" => ctx_record::sessions_door::refs_call(store, U.as_bytes(), &args, &p),
+        other => panic!("not a writing door this harness calls directly: {other}"),
+    };
+    let out = answered
+        .unwrap_or_else(|f| panic!("{verb} refused: {}", String::from_utf8_lossy(&f.stderr)))
+        .out;
+    let mut s = String::from_utf8(out).expect("a utf8 answer");
+    if !s.ends_with('\n') {
+        s.push('\n');
+    }
+    s
 }
 
 #[test]
@@ -407,7 +441,7 @@ fn the_stamp_door_refuses_an_argument_it_does_not_take() {
         store,
         U.as_bytes(),
         &[b"extra".to_vec()],
-        &std::collections::HashMap::new(),
+        &HashMap::new(),
     )
     .err()
     .expect("an extra argument refuses");
@@ -428,7 +462,7 @@ fn the_refs_door_refuses_a_malformed_unit() {
         store,
         U.as_bytes(),
         &[b"a.b".to_vec()],
-        &std::collections::HashMap::new(),
+        &HashMap::new(),
     )
     .err()
     .expect("a malformed ref refuses");
@@ -449,7 +483,7 @@ fn the_close_door_refuses_an_argument_it_does_not_take() {
         store,
         U.as_bytes(),
         &[b"extra".to_vec()],
-        &std::collections::HashMap::new(),
+        &HashMap::new(),
     )
     .err()
     .expect("an extra argument refuses");
@@ -466,16 +500,104 @@ fn the_reopen_door_refuses_a_missing_unit() {
     let sb = seed("missing-session-reopen");
     let root = sb.to_string_lossy().into_owned().into_bytes();
     let store = ctx_record::store::Store::open(&root, b"unit");
-    let f =
-        ctx_record::sessions_door::reopen_call(store, b"", &[], &std::collections::HashMap::new())
-            .err()
-            .expect("a missing unit refuses");
+    let f = ctx_record::sessions_door::reopen_call(store, b"", &[], &HashMap::new())
+        .err()
+        .expect("a missing unit refuses");
     assert_eq!(
         String::from_utf8_lossy(&f.stderr),
         "session.reopen: error: missing the unit (ERR_INVALID_ARGUMENT)
 "
     );
     assert_eq!(f.rc, 1);
+}
+
+#[test]
+fn session_create_builds_the_create_job_and_puts_its_answer_back() {
+    let sb = support::root("session-create-answer");
+    let ans = support::ok(
+        &sb,
+        "session.create",
+        U,
+        &[],
+        &[
+            ("objective", "a unit that opens"),
+            ("attention", "the fixture"),
+        ],
+    );
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"state\":{\"unit\":\"wr\",\"status\":\"ACTIVE\",\"current_anchor\":\"A1\",\"objective\":\"a unit that opens\",\"repos\":[],\"ref_sessions\":null,\"extra_fields\":[],\"extra_lines\":[]}}\n"
+    );
+    let loaded = support::ok(&sb, "session.load", U, &[], &[]);
+    assert!(
+        loaded.starts_with(
+            "{\"unit\":\"wr\",\"state\":{\"unit\":\"wr\",\"status\":\"ACTIVE\",\
+             \"current_anchor\":\"A1\",\"objective\":\"a unit that opens\",\"repos\":[],\
+             \"ref_sessions\":null,\"extra_fields\":[],\"extra_lines\":[]},"
+        ),
+        "{loaded}"
+    );
+}
+
+#[test]
+fn session_stamp_builds_the_stamp_job_and_puts_its_answer_back() {
+    let sb = seed("stamp-answer");
+    let ans = session_answer(&sb, "session.stamp", &[], &[("date", "1999-12-31")]);
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"previous_anchor\":\"A1\",\"current_anchor\":\"A2\",\"receipt\":{\"kind\":\"anchor\",\"seq\":4,\"anchor\":\"A2\",\"date\":\"1999-12-31\",\"continues\":null,\"attention\":null,\"head_text\":null,\"extra_lines\":[],\"next\":null}}\n"
+    );
+    let loaded = support::ok(&sb, "session.load", U, &[], &[]);
+    assert!(
+        loaded.contains(
+            "\"state\":{\"unit\":\"wr\",\"status\":\"ACTIVE\",\"current_anchor\":\"A2\",\
+             \"objective\":\"compliance unit wr\""
+        ),
+        "{loaded}"
+    );
+}
+
+#[test]
+fn session_objective_builds_the_objective_job_and_puts_its_answer_back() {
+    let sb = seed("objective-answer");
+    let ans = session_answer(
+        &sb,
+        "session.objective",
+        &[],
+        &[("objective", "a clearer objective"), ("date", "1999-12-31")],
+    );
+    assert_eq!(
+        ans,
+        "{\"unit\":\"wr\",\"previous_objective\":\"compliance unit wr\",\"objective\":\"a clearer objective\",\"receipt\":{\"kind\":\"entry\",\"slug\":\"1999-12-31-objective\",\"occurrence\":1,\"seq\":4,\"anchor\":\"A1\",\"what\":\"objective reworded from \\\"compliance unit wr\\\" to \\\"a clearer objective\\\"\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}}\n"
+    );
+    let loaded = support::ok(&sb, "session.load", U, &[], &[]);
+    assert!(
+        loaded.contains(
+            "\"state\":{\"unit\":\"wr\",\"status\":\"ACTIVE\",\"current_anchor\":\"A1\",\
+             \"objective\":\"a clearer objective\""
+        ),
+        "{loaded}"
+    );
+}
+
+#[test]
+fn session_refs_builds_the_refs_job_and_puts_its_answer_back() {
+    let sb = seed("refs-answer");
+    support::ok(
+        &sb,
+        "session.create",
+        "v",
+        &[],
+        &[
+            ("objective", "a referee unit"),
+            ("attention", "the fixture"),
+        ],
+    );
+    let ans = session_answer(&sb, "session.refs", &["v"], &[]);
+    assert_eq!(ans, "{\"unit\":\"wr\",\"ref_sessions\":[\"v\"]}\n");
+    let loaded = support::ok(&sb, "session.load", U, &[], &[]);
+    assert!(loaded.contains("\"ref_sessions\":[\"v\"]"), "{loaded}");
+    assert!(loaded.contains("\"unit\":\"v\""), "{loaded}");
 }
 
 #[test]
