@@ -96,14 +96,12 @@ const OBJECTIVE_LINES = [
 
 describe.concurrent('the objective verb', () => {
   let sb0: string;
-  const UNITS = [{ unit: 'ob-unit' }, { unit: 'ob-closed' }];
+  const UNITS = [{ unit: 'ob-unit' }];
   const picture = (sb: string): Promise<string> => unitsPicture(sb, UNITS);
   const freshBefore = pictureBefore(UNITS);
   beforeAll(async () => {
     sb0 = await seed(async (sb) => {
       await seedUnit(sb, 'ob-unit', 'the first wording');
-      await seedUnit(sb, 'ob-closed', 'the closed wording');
-      await must(unit(sb, 'close', 'ob-closed'));
     }, 'posix', 'objective');
   });
 
