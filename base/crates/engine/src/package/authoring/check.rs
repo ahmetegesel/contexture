@@ -80,9 +80,9 @@ impl Scratch {
         note
     }
 
-    /// One scratch workspace: the running binary at every placed path, the core law source and
-    /// the builtin module folders, and the workspace overlays when the drawer has them. Nothing
-    /// of the caller's record, data, or installed extensions is copied.
+    /// One scratch workspace: a copy of the running binary at every placed path, the core law
+    /// source and the builtin module folders, and the workspace overlays when the drawer has
+    /// them. Nothing of the caller's record, data, or installed extensions is copied.
     fn ws(&self, label: &[u8], d: &Drawer) -> Option<Vec<u8>> {
         let ws = q(&[&self.root, b"/", label]);
         let dir = under(&ws, b".contexture");
@@ -210,14 +210,10 @@ impl Drop for Scratch {
     }
 }
 
-/// The binary at a placed path: a hard link when the filesystem takes one, else a copy with the
-/// executable mode.
+/// The binary at a placed path: a plain copy with the executable mode.
 fn place_exe(exe: &[u8], dest: &[u8]) -> bool {
     if !mkdir_p(&dirname(dest)) {
         return false;
-    }
-    if std::fs::hard_link(path_of(exe), path_of(dest)).is_ok() {
-        return true;
     }
     if std::fs::copy(path_of(exe), path_of(dest)).is_err() {
         return false;
@@ -1333,5 +1329,100 @@ fn report(shown: &[u8], rows: &[Row], warnings: &[Vec<u8>], sink: &mut Output) -
         0
     } else {
         1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::place_exe;
+    use ctx_storage::sys::os_bytes;
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static N: AtomicU64 = AtomicU64::new(0);
+
+    struct Scratch(PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn scratch() -> Scratch {
+        let n = N.fetch_add(1, Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!(
+            "ctx-authoring-place-exe-{}-{n}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("the scratch folder is creatable");
+        Scratch(root)
+    }
+
+    fn place(src: &Path, dest: &Path) -> bool {
+        let exe = os_bytes(src.as_os_str());
+        let at = os_bytes(dest.as_os_str());
+        place_exe(&exe, &at)
+    }
+
+    /// Append a byte through the destination and report whether the source stayed unchanged.
+    fn independence_holds(source: &Path, dest: &Path) -> bool {
+        let before = std::fs::read(source).expect("the source is readable");
+        {
+            let mut f = std::fs::OpenOptions::new()
+                .append(true)
+                .open(dest)
+                .expect("the destination opens for append");
+            f.write_all(b"x").expect("the destination is writable");
+        }
+        std::fs::read(source).expect("the source is readable") == before
+    }
+
+    #[test]
+    fn places_a_copy_of_the_program_that_shares_no_file_with_the_source() {
+        let scratch = scratch();
+        let source = scratch.0.join("ctx");
+        let dest = scratch
+            .0
+            .join("ws/.contexture/storage/scripts/driver-resolver");
+        std::fs::write(&source, b"ctx binary\n").expect("the source is writable");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o755))
+                .expect("the source is executable");
+        }
+        assert!(place(&source, &dest));
+        assert_eq!(
+            std::fs::read(&dest).expect("the destination is readable"),
+            b"ctx binary\n"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&dest)
+                .expect("the destination metadata is readable")
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o755);
+            let src = std::fs::metadata(&source).expect("the source metadata is readable");
+            let dst = std::fs::metadata(&dest).expect("the destination metadata is readable");
+            assert_eq!(src.nlink(), 1);
+            assert_eq!(dst.nlink(), 1);
+            assert_ne!((src.dev(), src.ino()), (dst.dev(), dst.ino()));
+        }
+        assert!(independence_holds(&source, &dest));
+        assert_eq!(
+            std::fs::read(&source).expect("the source is readable"),
+            b"ctx binary\n"
+        );
+
+        std::fs::remove_file(&dest).expect("the destination is removable");
+        std::fs::hard_link(&source, &dest).expect("the test filesystem takes a hard link");
+        assert!(!independence_holds(&source, &dest));
     }
 }

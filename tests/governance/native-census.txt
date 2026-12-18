@@ -561,8 +561,7 @@ write	scratch	base/crates/engine/src/package/authoring/check.rs	the captured std
 write	scratch	base/crates/engine/src/package/authoring/check.rs	the captured stderr file of a live run removed after it ends	let _ = std::fs::remove_file(path_of(&ep));
 write	scratch	base/crates/engine/src/package/authoring/check.rs	the check's scratch root removed however the check ends	let _ = remove_tree(&self.root);
 write	scratch	base/crates/engine/src/package/authoring/check.rs	the folder of a placed binary in the scratch workspace, made before the binary lands	if !mkdir_p(&dirname(dest)) {
-write	scratch	base/crates/engine/src/package/authoring/check.rs	a placed binary hard linked into the scratch workspace	if std::fs::hard_link(path_of(exe), path_of(dest)).is_ok() {
-write	scratch	base/crates/engine/src/package/authoring/check.rs	a placed binary copied into the scratch workspace when a hard link is refused	if std::fs::copy(path_of(exe), path_of(dest)).is_err() {
+write	scratch	base/crates/engine/src/package/authoring/check.rs	the placed binary copied into the scratch workspace	if std::fs::copy(path_of(exe), path_of(dest)).is_err() {
 write	helper	base/crates/engine/src/package/authoring/check.rs	the body of copy_tree, a helper whose every call is classed as its caller's scratch write	if !mkdir_p(to) {
 write	helper	base/crates/engine/src/package/authoring/check.rs	the body of copy_tree, a helper whose every call is classed as its caller's scratch write	if !copy_tree(&p, &t) {
 write	helper	base/crates/engine/src/package/authoring/check.rs	the body of copy_tree, a helper whose every call is classed as its caller's scratch write	} else if ft.is_file() && std::fs::copy(path_of(&p), path_of(&t)).is_err() {
