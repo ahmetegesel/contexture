@@ -1,0 +1,43 @@
+{
+  "numTotalTestSuites": 3,
+  "numTotalTests": 19,
+  "testResults": [
+    {
+      "name": "/repo/tests/unit-verbs/cases.test.ts",
+      "status": "passed",
+      "assertionResults": [
+        { "ancestorTitles": ["the fixture suite"], "title": "starts through launch directly", "fullName": "the fixture suite starts through launch directly", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "starts through a support wrapper", "fullName": "the fixture suite starts through a support wrapper", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "starts through a unit helper", "fullName": "the fixture suite starts through a unit helper", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "starts inside a callback passed to a helper", "fullName": "the fixture suite starts inside a callback passed to a helper", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "a table case for alpha starts", "fullName": "the fixture suite a table case for alpha starts", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "a table case for beta starts", "fullName": "the fixture suite a table case for beta starts", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "a for loop case for one starts", "fullName": "the fixture suite a for loop case for one starts", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "a for loop case for two starts", "fullName": "the fixture suite a for loop case for two starts", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "a static case that starts nothing", "fullName": "the fixture suite a static case that starts nothing", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "a host only spawn starts nothing", "fullName": "the fixture suite a host only spawn starts nothing", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "spawns the built ctx directly", "fullName": "the fixture suite spawns the built ctx directly", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite"], "title": "spawns a placed storage script directly", "fullName": "the fixture suite spawns a placed storage script directly", "status": "passed" },
+        { "ancestorTitles": ["the fixture suite", "nested describe"], "title": "starts in a nested describe", "fullName": "the fixture suite nested describe starts in a nested describe", "status": "passed" },
+        { "ancestorTitles": ["a posix only suite"], "title": "starts under the posix wrapper", "fullName": "a posix only suite starts under the posix wrapper", "status": "passed" },
+        { "ancestorTitles": [], "title": "starts under the fixture only wrapper", "fullName": "starts under the fixture only wrapper", "status": "passed" },
+        { "ancestorTitles": [], "title": "starts under the case skip wrapper", "fullName": "starts under the case skip wrapper", "status": "passed" }
+      ]
+    },
+    {
+      "name": "/repo/tests/unit-verbs/hooks.test.ts",
+      "status": "passed",
+      "assertionResults": [
+        { "ancestorTitles": ["suite hooks"], "title": "a suite case that starts nothing", "fullName": "suite hooks a suite case that starts nothing", "status": "passed" }
+      ]
+    },
+    {
+      "name": "/repo/extensions/docs-discipline/tests/unit/ext.test.ts",
+      "status": "passed",
+      "assertionResults": [
+        { "ancestorTitles": [], "title": "an extension case starts the program", "fullName": "an extension case starts the program", "status": "passed" },
+        { "ancestorTitles": [], "title": "an extension static case starts nothing", "fullName": "an extension static case starts nothing", "status": "passed" }
+      ]
+    }
+  ]
+}
