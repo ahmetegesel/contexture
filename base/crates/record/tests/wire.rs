@@ -113,6 +113,48 @@ fn session_read(sb: &std::path::Path, verb: &str, unit: &str, args: &[&str]) -> 
     s
 }
 
+/// A lane artifact's stored path under the case's drawer.
+fn lane_path(sb: &std::path::Path, lane: &str, artifact: &str) -> PathBuf {
+    sb.join(".contexture/units")
+        .join(U)
+        .join("lanes")
+        .join(lane)
+        .join(format!("{artifact}.md"))
+}
+
+/// Plant one lane artifact's exact bytes, creating its folder.
+fn plant_lane(sb: &std::path::Path, lane: &str, artifact: &str, bytes: &[u8]) {
+    let path = lane_path(sb, lane, artifact);
+    std::fs::create_dir_all(path.parent().expect("the lane folder")).expect("the lane folder");
+    std::fs::write(&path, bytes).expect("the planted lane artifact");
+}
+
+/// One lane door call that must answer, its raw bytes with no newline added.
+fn lane_answer(sb: &std::path::Path, verb: &str, args: &[&str], doc: &[u8]) -> String {
+    match support::call(sb, verb, U, args, &[], doc) {
+        Ok(out) => String::from_utf8(out).expect("a utf8 answer"),
+        Err(f) => panic!("{verb} refused: {}", String::from_utf8_lossy(&f.stderr)),
+    }
+}
+
+/// One lane door call that must refuse with the exact stderr line and rc 1, its document given.
+fn lane_refused(
+    sb: &std::path::Path,
+    verb: &str,
+    args: &[&str],
+    doc: &[u8],
+    code: &str,
+    message: &str,
+) {
+    let f = match support::call(sb, verb, U, args, &[], doc) {
+        Ok(_) => panic!("{verb} answered where it must refuse"),
+        Err(f) => f,
+    };
+    let want = format!("{verb}: error: {message} ({code})\n");
+    assert_eq!(String::from_utf8_lossy(&f.stderr), want, "{verb} stderr");
+    assert_eq!(f.rc, 1, "{verb} rc");
+}
+
 #[test]
 fn task_list_takes_the_four_words_it_took_never_any_other() {
     let sb = seed("words");
@@ -1066,6 +1108,400 @@ fn lane_record_builds_the_record_job_and_puts_its_answer_back() {
         support::ok(&sb, "lane.get", U, &["lane-1", "journal"], &[]),
         "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"journal\",\"preamble\":\"\",\"items\":[{\"kind\":\"entry\",\"lane\":\"lane-1\",\"slug\":\"2026-09-27-event-1790000020\",\"occurrence\":1,\"seq\":1,\"anchor\":null,\"what\":\"the event\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}]}\n",
         "lane.record's answer reads back through lane.get"
+    );
+}
+
+#[test]
+fn lane_create_builds_the_create_job_and_puts_its_answer_back() {
+    let sb = seed("lane-create-answer");
+    let recipe = "# recipe grammar\nMISSION\n  GOAL: \"a stored recipe\"\n";
+    assert_eq!(
+        lane_answer(&sb, "lane.create", &["lane-1"], recipe.as_bytes()),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\"}"
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["lane-1", "recipe"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"recipe\",\"content\":\"# recipe grammar\\nMISSION\\n  GOAL: \\\"a stored recipe\\\"\\n\"}\n"
+    );
+    assert_eq!(stored(&sb, U, "lane/lane-1/recipe"), recipe);
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["lane-1", "journal"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"journal\",\"preamble\":\"\",\"items\":[]}\n"
+    );
+    assert!(
+        stored(&sb, U, "lane/lane-1/journal").is_empty(),
+        "the created lane's journal is an empty document"
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["lane-1", "report"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"report\",\"content\":null}\n"
+    );
+
+    // a recipe holding a carriage return lands byte for byte in lane.get and the stored file
+    let crlf = "# recipe grammar\r\nMISSION\n  GOAL: \"a CRLF recipe\"\n";
+    assert_eq!(
+        lane_answer(&sb, "lane.create", &["up-cr"], crlf.as_bytes()),
+        "{\"unit\":\"wr\",\"lane\":\"up-cr\"}"
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["up-cr", "recipe"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"up-cr\",\"artifact\":\"recipe\",\"content\":\"# recipe grammar\\r\\nMISSION\\n  GOAL: \\\"a CRLF recipe\\\"\\n\"}\n"
+    );
+    assert_eq!(
+        std::fs::read(lane_path(&sb, "up-cr", "recipe")).expect("the stored recipe"),
+        crlf.as_bytes()
+    );
+
+    // an existing lane refuses and its recipe stays unchanged
+    support::refused(
+        &sb,
+        "lane.create",
+        U,
+        &["lane-1"],
+        &[],
+        "ERR_ENTITY_EXISTS",
+        "lane 'lane-1' already exists in unit 'wr'",
+    );
+    assert_eq!(stored(&sb, U, "lane/lane-1/recipe"), recipe);
+
+    // replace over an unstarted lane answers as create, rewriting the recipe alone
+    assert_eq!(
+        lane_answer(&sb, "lane.write_report", &["lane-1"], b"the kept report\n"),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"bytes\":16}"
+    );
+    let new = "# the replaced recipe\nMISSION\n  GOAL: \"the second brief\"\n";
+    assert_eq!(
+        lane_answer(&sb, "lane.create", &["lane-1", "replace"], new.as_bytes()),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\"}"
+    );
+    assert_eq!(stored(&sb, U, "lane/lane-1/recipe"), new);
+    assert_eq!(stored(&sb, U, "lane/lane-1/report"), "the kept report\n");
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["lane-1", "journal"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"journal\",\"preamble\":\"\",\"items\":[]}\n"
+    );
+
+    // replace over a lane with no journal document stores the recipe and leaves the journal absent
+    plant_lane(&sb, "doc-lane", "recipe", b"# a recipe with no journal\n");
+    assert_eq!(
+        lane_answer(&sb, "lane.create", &["doc-lane", "replace"], new.as_bytes()),
+        "{\"unit\":\"wr\",\"lane\":\"doc-lane\"}"
+    );
+    assert_eq!(stored(&sb, U, "lane/doc-lane/recipe"), new);
+    assert!(
+        !lane_path(&sb, "doc-lane", "journal").exists(),
+        "replace over an absent journal leaves it absent"
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["doc-lane", "journal"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"doc-lane\",\"artifact\":\"journal\",\"preamble\":null,\"items\":[]}\n"
+    );
+
+    // replace on a lane that does not exist refuses and creates nothing
+    support::refused(
+        &sb,
+        "lane.create",
+        U,
+        &["no-lane", "replace"],
+        &[],
+        "ERR_ENTITY_NOT_FOUND",
+        "lane 'no-lane' not found in unit 'wr'",
+    );
+    assert!(!lane_path(&sb, "no-lane", "recipe").exists());
+
+    // replace over a started lane refuses: an entry journal, an anchor alone, and a preamble
+    support::ok(
+        &sb,
+        "lane.record",
+        U,
+        &["lane-1"],
+        &[
+            ("what", "the first event"),
+            ("thread", "none"),
+            ("slug", "2026-09-27-event-1790000030"),
+        ],
+    );
+    let journal_before = stored(&sb, U, "lane/lane-1/journal");
+    support::refused(
+        &sb,
+        "lane.create",
+        U,
+        &["lane-1", "replace"],
+        &[],
+        "ERR_INVALID_TRANSITION",
+        "lane 'lane-1' is started; lane.create replace moves only from an unstarted lane; a started lane takes a new lane",
+    );
+    assert_eq!(stored(&sb, U, "lane/lane-1/recipe"), new);
+    assert_eq!(stored(&sb, U, "lane/lane-1/journal"), journal_before);
+    assert_eq!(stored(&sb, U, "lane/lane-1/report"), "the kept report\n");
+    for (lane, journal) in [
+        ("anchor-lane", "@anchor A1\n"),
+        ("preamble-lane", "a legacy prose preamble, no item\n"),
+    ] {
+        assert_eq!(
+            lane_answer(&sb, "lane.create", &[lane], recipe.as_bytes()),
+            format!("{{\"unit\":\"wr\",\"lane\":\"{lane}\"}}")
+        );
+        plant_lane(&sb, lane, "journal", journal.as_bytes());
+        support::refused(
+            &sb,
+            "lane.create",
+            U,
+            &[lane, "replace"],
+            &[],
+            "ERR_INVALID_TRANSITION",
+            &format!(
+                "lane '{lane}' is started; lane.create replace moves only from an unstarted lane; a started lane takes a new lane"
+            ),
+        );
+        assert_eq!(stored(&sb, U, &format!("lane/{lane}/recipe")), recipe);
+        assert_eq!(
+            std::fs::read_to_string(lane_path(&sb, lane, "journal")).expect("the planted journal"),
+            journal
+        );
+    }
+
+    // the optional third argument takes replace alone; anything else refuses and writes nothing
+    support::refused(
+        &sb,
+        "lane.create",
+        U,
+        &["fresh-lane", "bogus"],
+        &[],
+        "ERR_INVALID_ARGUMENT",
+        "lane.create takes the mode replace: 'bogus'",
+    );
+    support::refused(
+        &sb,
+        "lane.create",
+        U,
+        &["fresh-lane", ""],
+        &[],
+        "ERR_INVALID_ARGUMENT",
+        "lane.create takes the mode replace: ''",
+    );
+    support::refused(
+        &sb,
+        "lane.create",
+        U,
+        &["fresh-lane", "replace", "x"],
+        &[],
+        "ERR_INVALID_ARGUMENT",
+        "unexpected argument 'x'",
+    );
+    assert!(!lane_path(&sb, "fresh-lane", "recipe").exists());
+
+    // a lane folder without an artifact is no lane: get and record refuse it, create lands beside it
+    let ghost = lane_path(&sb, "ghost", "recipe");
+    std::fs::create_dir_all(ghost.parent().expect("the ghost folder")).expect("the ghost folder");
+    std::fs::write(
+        ghost.parent().expect("the ghost folder").join("notes.txt"),
+        "a stray file, no lane artifact\n",
+    )
+    .expect("the stray notes");
+    support::refused(
+        &sb,
+        "lane.get",
+        U,
+        &["ghost", "recipe"],
+        &[],
+        "ERR_ENTITY_NOT_FOUND",
+        "lane 'ghost' not found in unit 'wr'",
+    );
+    support::refused(
+        &sb,
+        "lane.record",
+        U,
+        &["ghost"],
+        &[],
+        "ERR_ENTITY_NOT_FOUND",
+        "lane 'ghost' not found in unit 'wr'",
+    );
+    assert_eq!(
+        lane_answer(&sb, "lane.create", &["ghost"], b"# the ghost recipe\n"),
+        "{\"unit\":\"wr\",\"lane\":\"ghost\"}"
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["ghost", "recipe"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"ghost\",\"artifact\":\"recipe\",\"content\":\"# the ghost recipe\\n\"}\n"
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["ghost", "journal"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"ghost\",\"artifact\":\"journal\",\"preamble\":\"\",\"items\":[]}\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(ghost.parent().expect("the ghost folder").join("notes.txt"))
+            .expect("the stray notes"),
+        "a stray file, no lane artifact\n"
+    );
+}
+
+#[test]
+fn lane_write_report_builds_the_report_job_and_puts_its_answer_back() {
+    let sb = seed("lane-write-report-answer");
+    let recipe = "# recipe grammar\nMISSION\n  GOAL: \"a stored recipe\"\n";
+    assert_eq!(
+        lane_answer(&sb, "lane.create", &["lane-1"], recipe.as_bytes()),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\"}"
+    );
+    let body = "the report\n";
+    assert_eq!(
+        lane_answer(&sb, "lane.write_report", &["lane-1"], body.as_bytes()),
+        format!(
+            "{{\"unit\":\"wr\",\"lane\":\"lane-1\",\"bytes\":{}}}",
+            body.len()
+        )
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["lane-1", "report"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"lane-1\",\"artifact\":\"report\",\"content\":\"the report\\n\"}\n"
+    );
+    assert_eq!(stored(&sb, U, "lane/lane-1/report"), body);
+
+    // a 2 MB report lands whole and reads back byte for byte
+    assert_eq!(
+        lane_answer(&sb, "lane.create", &["big-lane"], recipe.as_bytes()),
+        "{\"unit\":\"wr\",\"lane\":\"big-lane\"}"
+    );
+    let big = "a".repeat(2 * 1024 * 1024);
+    assert_eq!(
+        lane_answer(&sb, "lane.write_report", &["big-lane"], big.as_bytes()),
+        format!(
+            "{{\"unit\":\"wr\",\"lane\":\"big-lane\",\"bytes\":{}}}",
+            big.len()
+        )
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["big-lane", "report"], &[]),
+        format!("{{\"unit\":\"wr\",\"lane\":\"big-lane\",\"artifact\":\"report\",\"content\":\"{big}\"}}\n")
+    );
+    assert_eq!(
+        std::fs::read(lane_path(&sb, "big-lane", "report")).expect("the stored big report"),
+        big.as_bytes()
+    );
+
+    // section rules: missing, empty, both lists, family, complaints in the recipe order, nothing written
+    const STRICT: &str = "# recipe grammar\nMISSION\n  GOAL: \"a strict lane\"\n\nREPORT (ctx lane report wr strict-lane, the body on stdin) ::\n  VERDICT :: one line\n  FINDINGS :: what it carries\n";
+    assert_eq!(
+        lane_answer(&sb, "lane.create", &["strict-lane"], STRICT.as_bytes()),
+        "{\"unit\":\"wr\",\"lane\":\"strict-lane\"}"
+    );
+    let valid = "VERDICT :: done\nFINDINGS :: stored\n";
+    assert_eq!(
+        lane_answer(&sb, "lane.write_report", &["strict-lane"], valid.as_bytes()),
+        format!(
+            "{{\"unit\":\"wr\",\"lane\":\"strict-lane\",\"bytes\":{}}}",
+            valid.len()
+        )
+    );
+    lane_refused(
+        &sb,
+        "lane.write_report",
+        &["strict-lane"],
+        b"VERDICT :: done\n",
+        "ERR_INVALID_ARGUMENT",
+        "the report of lane strict-lane lacks the sections FINDINGS, as its recipe names them; each opens at column 0 as NAME :: with its content",
+    );
+    lane_refused(
+        &sb,
+        "lane.write_report",
+        &["strict-lane"],
+        b"VERDICT :: done\nFINDINGS ::\n",
+        "ERR_INVALID_ARGUMENT",
+        "the report of lane strict-lane leaves the sections FINDINGS empty, as its recipe names them; each opens at column 0 as NAME :: with its content",
+    );
+    for empty in [&b""[..], &b" \n\t\n"[..]] {
+        lane_refused(
+            &sb,
+            "lane.write_report",
+            &["strict-lane"],
+            empty,
+            "ERR_INVALID_ARGUMENT",
+            "the report of lane strict-lane is empty; a report is never empty, and it carries the sections its recipe names",
+        );
+    }
+    assert_eq!(stored(&sb, U, "lane/strict-lane/report"), valid);
+
+    const NAMES: &str = "# recipe grammar\nMISSION\n  GOAL: \"a names lane\"\n\nREPORT (ctx lane report wr names-lane, the body on stdin) ::\n  VERDICT :: one line\n  the-change :: what changed\n  lower :: the rest\n";
+    assert_eq!(
+        lane_answer(&sb, "lane.create", &["names-lane"], NAMES.as_bytes()),
+        "{\"unit\":\"wr\",\"lane\":\"names-lane\"}"
+    );
+    lane_refused(
+        &sb,
+        "lane.write_report",
+        &["names-lane"],
+        b"VERDICT :: done\nlower ::\n",
+        "ERR_INVALID_ARGUMENT",
+        "the report of lane names-lane lacks the sections the-change and leaves lower empty, as its recipe names them; each opens at column 0 as NAME :: with its content",
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["names-lane", "report"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"names-lane\",\"artifact\":\"report\",\"content\":null}\n",
+        "a refused report leaves the stored report absent"
+    );
+    let names = "VERDICT :: done\nthe-change :: the core\nlower :: the rest\n";
+    assert_eq!(
+        lane_answer(&sb, "lane.write_report", &["names-lane"], names.as_bytes()),
+        format!(
+            "{{\"unit\":\"wr\",\"lane\":\"names-lane\",\"bytes\":{}}}",
+            names.len()
+        )
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["names-lane", "report"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"names-lane\",\"artifact\":\"report\",\"content\":\"VERDICT :: done\\nthe-change :: the core\\nlower :: the rest\\n\"}\n"
+    );
+
+    const FAMILY: &str = "# recipe grammar\nMISSION\n  GOAL: \"a family lane\"\n\nREPORT (ctx lane report wr family-lane, the body on stdin) ::\n  VERDICT :: one line\n  SCENARIO_N :: one scene\n";
+    assert_eq!(
+        lane_answer(&sb, "lane.create", &["family-lane"], FAMILY.as_bytes()),
+        "{\"unit\":\"wr\",\"lane\":\"family-lane\"}"
+    );
+    lane_refused(
+        &sb,
+        "lane.write_report",
+        &["family-lane"],
+        b"VERDICT :: done\n",
+        "ERR_INVALID_ARGUMENT",
+        "the report of lane family-lane lacks the sections SCENARIO_N, as its recipe names them; each opens at column 0 as NAME :: with its content",
+    );
+    let family = "VERDICT :: done\nSCENARIO_2 :: the second scene passed\n";
+    assert_eq!(
+        lane_answer(
+            &sb,
+            "lane.write_report",
+            &["family-lane"],
+            family.as_bytes()
+        ),
+        format!(
+            "{{\"unit\":\"wr\",\"lane\":\"family-lane\",\"bytes\":{}}}",
+            family.len()
+        )
+    );
+    assert_eq!(
+        support::ok(&sb, "lane.get", U, &["family-lane", "report"], &[]),
+        "{\"unit\":\"wr\",\"lane\":\"family-lane\",\"artifact\":\"report\",\"content\":\"VERDICT :: done\\nSCENARIO_2 :: the second scene passed\\n\"}\n"
+    );
+
+    // the door's own argument and missing-lane refusals
+    support::refused(
+        &sb,
+        "lane.write_report",
+        U,
+        &["lane-1", "replace"],
+        &[],
+        "ERR_INVALID_ARGUMENT",
+        "unexpected argument 'replace'",
+    );
+    support::refused(
+        &sb,
+        "lane.write_report",
+        U,
+        &["no-such-lane"],
+        &[],
+        "ERR_ENTITY_NOT_FOUND",
+        "lane 'no-such-lane' not found in unit 'wr'",
     );
 }
 

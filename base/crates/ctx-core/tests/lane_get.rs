@@ -183,6 +183,7 @@ fn the_lane_read_answers_the_six_legacy_goldens_byte_for_byte() {
 }
 
 // GET-LANE-EMPTY-JOURNAL [the-record-r-l81i1]
+// TC71 [the-record-r11, the-record-r15]
 #[test]
 fn the_bare_lane_s_absent_journal_and_report_answer_their_goldens() {
     let mut d = Data::new();
@@ -259,6 +260,7 @@ fn a_unit_the_storage_lacks_refuses_not_found_before_a_lane_is_named() {
 // GET-MISS-RLANE-RECIPE [the-record-r-l81i1]
 // GET-MISS-RLANE-RECIPE-GOAL [the-record-r-l81i1]
 // GET-MISS-RLANE-REPORT-VERDICT [the-record-r-l81i1]
+// TC79 [the-record-r19]
 #[test]
 fn a_lane_no_artifact_of_which_the_unit_holds_refuses_not_found() {
     let mut d = Data::new();
@@ -274,6 +276,84 @@ fn a_lane_no_artifact_of_which_the_unit_holds_refuses_not_found() {
             lane: b"legacy-lane".to_vec(),
             unit: U.as_bytes().to_vec(),
         }
+    );
+}
+
+// TC79 [the-record-r19]
+#[test]
+fn stray_non_artifact_keys_are_ignored_and_a_lane_with_none_refuses_not_found() {
+    let mut d = Data::new();
+    d.add(Ask::Prefix {
+        prefix: prefix(),
+        answer: ListAnswer::Keys(vec![
+            format!("{U}/state").into_bytes(),
+            format!("{U}/lanes/ghost/notes").into_bytes(),
+            format!("{U}/lanes/ghost/other").into_bytes(),
+        ]),
+    });
+    group(&mut d, vec![rel_key("state")], vec![Some(STATE.to_vec())]);
+    let r = refused(decide_lane_get(&lane("recipe"), &d));
+    assert_eq!(r.function, Function::LaneGet);
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::LaneNotFound {
+            lane: b"legacy-lane".to_vec(),
+            unit: U.as_bytes().to_vec(),
+        }
+    );
+    let gd: Vec<_> = d
+        .asks()
+        .iter()
+        .filter_map(|a| match a {
+            Ask::Group { keys, .. } => Some(keys.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        gd,
+        vec![vec![rel_key("state")]],
+        "a stray non-artifact key is never asked for"
+    );
+    // a valid named lane beside a stray key answers its own artifact and still never asks the stray
+    let mut d = Data::new();
+    d.add(Ask::Prefix {
+        prefix: prefix(),
+        answer: ListAnswer::Keys(vec![
+            format!("{U}/state").into_bytes(),
+            format!("{U}/lanes/legacy-lane/recipe").into_bytes(),
+            format!("{U}/lanes/ghost/notes").into_bytes(),
+        ]),
+    });
+    group(&mut d, vec![rel_key("state")], vec![Some(STATE.to_vec())]);
+    group(
+        &mut d,
+        vec![rel_key("lanes/legacy-lane/recipe")],
+        vec![Some(RECIPE.to_vec())],
+    );
+    let plan = match decide_lane_get(&lane("recipe"), &d) {
+        Decision::Planned(p) => p,
+        other => panic!("expected a read plan, got {other:?}"),
+    };
+    let got = answer_lane_get(&lane("recipe"), &d, &plan, &Landing::all())
+        .expect("the lane answers")
+        .wire();
+    assert!(String::from_utf8_lossy(&got).contains("\"artifact\":\"recipe\""));
+    let asked: Vec<_> = d
+        .asks()
+        .iter()
+        .filter_map(|a| match a {
+            Ask::Group { keys, .. } => Some(keys.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        vec![
+            vec![rel_key("state")],
+            vec![rel_key("lanes/legacy-lane/recipe")]
+        ],
+        "the stray key is skipped by the gather"
     );
 }
 

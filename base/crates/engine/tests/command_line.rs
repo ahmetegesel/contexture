@@ -4232,3 +4232,2352 @@ fn list_nudge_throttles_same_day_and_repeats_on_an_earlier_day() {
         "the earlier day mark was not replaced with today's measure"
     );
 }
+
+// ---------------------------------------------------------------------------
+// The lanes and rhythms family's direct engine tests: the command line's own
+// retiring rows and the app and view layers of the retired logic rows.
+
+const LR_SELECT: &str = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
+const LR_AUTHORING_LINE: &str = "authoring | builtin | use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships | activation: propose";
+const LR_AUTHORING_BODY: &str = "@rhythm authoring\n  use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships\n  activation: propose\n  1. WHAT: the extension's purpose, the human it serves, and the language the work truly needs are settled in the interview with the human\n  2. DECLARE: the parts and their declarations are agreed with the human: commands, hooks, filters, data, needs, binaries, containers, laws, and rhythms\n  3. SKELETON: ctx extension new <name> --lang=<none|sh|python|go> writes the lightest starting folder, and the human sees it\n  4. BUILD: every declared part is written, and code is added only where the declarations cannot carry the act\n  5. CHECK: ctx extension check <folder> reads pass on every row, or each failing row names its fix and is fixed\n  6. TRY: the extension installs and runs in a scratch workspace on a real sample, before the human's own workspace changes\n  7. INSTALL: on the human's explicit go, ctx extension install <folder> puts the extension in the workspace and its declarations recompose\n  8. REFRESH: the harvest and the docs settle what the work taught, and ctx compose --check reads current\n";
+
+fn lr_purpose(name: &str) -> &'static str {
+    match name {
+        "goal" => "--goal (the deliverable or decision the lane feeds, and where it stops)",
+        "branch" => "--branch (the checkout or worktree and its branch, at a commit)",
+        "writes" => "--writes (read only, or the roots it edits and how it commits)",
+        "scope" => "--scope (a step or question with its exit condition)",
+        "report" => "--report (a section the report owes: its name and what it carries)",
+        other => panic!("no purpose for {other}"),
+    }
+}
+
+fn lr_missing(flags: &[&str]) -> String {
+    let parts: Vec<&str> = flags.iter().map(|f| lr_purpose(f)).collect();
+    format!(
+        "lane create: error: missing {}; the brief comes only as flags, stdin is never read: ctx lane help create (ERR_INVALID_ARGUMENT)\n",
+        parts.join(", ")
+    )
+}
+
+fn lr_lane_defaults() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("goal", "the test lane goal; it stops at its report"),
+        ("branch", "the sandbox checkout on its current branch"),
+        ("writes", "read only"),
+        (
+            "scope",
+            "answer the test question; stop when it is answered",
+        ),
+        ("report", "FINDINGS :: each answer with its grounding"),
+    ]
+}
+
+fn lr_lane_flags(extra: &[&str]) -> Vec<String> {
+    let mut given: Vec<&str> = Vec::new();
+    for e in extra {
+        if let Some(rest) = e.strip_prefix("--") {
+            let name = rest.split(['=', ' ']).next().unwrap_or("");
+            if !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase()) {
+                given.push(name);
+            }
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for (name, value) in lr_lane_defaults() {
+        if !given.contains(&name) {
+            out.push(format!("--{name}={value}"));
+        }
+    }
+    out.extend(extra.iter().map(|s| (*s).to_string()));
+    out
+}
+
+fn lr_lane_args(unit: &str, lane: &str, flags: &[String]) -> Vec<String> {
+    let mut args = vec![unit.to_string(), lane.to_string()];
+    args.extend(flags.iter().cloned());
+    args
+}
+
+fn lr_lane_run(case: &support::Case, verb: &str, args: &[String]) -> (Vec<u8>, Vec<u8>, i32) {
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    case.lane(verb, &refs)
+}
+
+fn lr_prompt(unit: &str, lane: &str) -> String {
+    format!(
+        "You are a dispatched subagent working lane {lane} of unit {unit}. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show {unit} {lane} recipe\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/{lane}/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n"
+    )
+}
+
+fn lr_created_output(unit: &str, lane: &str, replaced: bool) -> String {
+    let act = if replaced { "replaced" } else { "created" };
+    format!(
+        "lane {act}: {lane} in {unit}\n\ndispatch prompt (the subagent's launch message; never stored):\n{}",
+        lr_prompt(unit, lane)
+    )
+}
+
+fn lr_recipe_path(unit: &str, lane: &str) -> String {
+    format!(".contexture/units/{unit}/lanes/{lane}/recipe.md")
+}
+
+fn lr_read_recipe(case: &support::Case, unit: &str, lane: &str) -> String {
+    let path = case.root.join(lr_recipe_path(unit, lane));
+    text(&std::fs::read(path).expect("the stored recipe"))
+}
+
+fn lr_minimal_recipe(
+    unit: &str,
+    lane: &str,
+    goal: &str,
+    branch: &str,
+    writes: &str,
+    scope: &str,
+    report: &str,
+) -> String {
+    format!(
+        "@recipe {lane}\n  UNIT: {unit}\n  LANE: {lane}\n  BRANCH: {branch}\n\nGOAL ::\n  {goal}\n\nSCOPE ::\n  1. {scope}\n\nBOUNDARY (hard rules) ::\n  1. never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/{lane}/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach\n  2. every shell command runs through the runner: ctx run <cmd>, or piped through it; never leave a background process running when you finish; a command that hangs is stopped, never abandoned\n  3. the record only through ctx: your record writes are your lane journal (ctx lane record {unit} {lane}) and your report (ctx lane report {unit} {lane}), plus only what the write scope adds\n  4. write scope: {writes}\n  5. a decision within this recipe is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it\n\nBOOT (read only, before any work) ::\n  the loader's law layer and both overlays (AGENTS.md, AGENTS.workspace.md, AGENTS.local.md); ctx unit load {unit} until a page reads complete; this recipe (ctx lane show {unit} {lane} recipe); every REF it names, and each TASKS and DECISIONS item whole (ctx unit get <path>, the path everything after unit# in the address), since the load carries only the live journal and the open tasks whole. Your first lane journal entry is the load receipt: the refs loaded ride as --ref lines on that entry, never one per line inside the WHAT; an unresolved REF is a brief defect: stop and report it.\n\nJOURNAL ::\n  ctx lane record {unit} {lane} at action granularity as things happen: every command whose result is not obvious, every claim, decision point, and drift notice; each WHAT carries the action, its result, and why the next step follows; an entry awaiting an act outside the lane carries --thread.\n\nREPORT (ctx lane report {unit} {lane}, the body on stdin; self-sufficient: the dispatcher reads only the report) ::\n  @report {lane}\n  VERDICT :: done, partial, or drifted, with one line why\n  each section opens at column 0 as <NAME> ::, its text on that line or its body indented two spaces below, so unit#{unit}/lane/{lane}/report/<NAME> resolves it (ctx unit get {unit}/lane/{lane}/report/<NAME>)\n  {report}\n  The report and the journal land no matter the outcome; return a short summary only.\n"
+    )
+}
+
+fn lr_full_recipe(lane: &str) -> String {
+    format!(
+        "@recipe {lane}\n  UNIT: sem-unit\n  LANE: {lane}\n  BRANCH: the sandbox checkout on its current branch\n  RHYTHM: probe 1 OPEN\n\nGOAL ::\n  the test lane goal; it stops at its report\n\nSCOPE ::\n  1. answer the test question; stop when it is answered\n\nFACTS ::\n  a fact one\n  a fact two\n\nSUBSTRATE ::\n  the sandbox holds the shipped base alone\n\nBOUNDARY (hard rules) ::\n  1. never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/{lane}/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach\n  2. every shell command runs through the runner: ctx run <cmd>, or piped through it; never leave a background process running when you finish; a command that hangs is stopped, never abandoned\n  3. the record only through ctx: your record writes are your lane journal (ctx lane record sem-unit {lane}) and your report (ctx lane report sem-unit {lane}), plus only what the write scope adds\n  4. write scope: read only\n  5. a decision within this recipe is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it\n\nBOOT (read only, before any work) ::\n  the loader's law layer and both overlays (AGENTS.md, AGENTS.workspace.md, AGENTS.local.md); ctx unit load sem-unit until a page reads complete; this recipe (ctx lane show sem-unit {lane} recipe); every REF it names, and each TASKS and DECISIONS item whole (ctx unit get <path>, the path everything after unit# in the address), since the load carries only the live journal and the open tasks whole. Your first lane journal entry is the load receipt: the refs loaded ride as --ref lines on that entry, never one per line inside the WHAT; an unresolved REF is a brief defect: stop and report it.\n\nJOURNAL ::\n  ctx lane record sem-unit {lane} at action granularity as things happen: every command whose result is not obvious, every claim, decision point, and drift notice; each WHAT carries the action, its result, and why the next step follows; an entry awaiting an act outside the lane carries --thread.\n\nREPORT (ctx lane report sem-unit {lane}, the body on stdin; self-sufficient: the dispatcher reads only the report) ::\n  @report {lane}\n  VERDICT :: done, partial, or drifted, with one line why\n  each section opens at column 0 as <NAME> ::, its text on that line or its body indented two spaces below, so unit#sem-unit/lane/{lane}/report/<NAME> resolves it (ctx unit get sem-unit/lane/{lane}/report/<NAME>)\n  FINDINGS :: each answer with its grounding\n  The report and the journal land no matter the outcome; return a short summary only.\n"
+    )
+}
+
+fn lr_rhythm_file(name: &str, use_when: &str, activation: &str, gates: &[(&str, &str)]) -> String {
+    let mut out = format!("@rhythm {name}\n  use when: {use_when}\n  activation: {activation}\n");
+    for (i, (gate, outcome)) in gates.iter().enumerate() {
+        out.push_str(&format!("  {}. {gate}: {outcome}\n", i + 1));
+    }
+    out
+}
+
+fn lr_probe_two() -> String {
+    lr_rhythm_file(
+        "probe",
+        "the suite needs an index line",
+        "propose",
+        &[
+            ("OPEN", "the workspace probe gate"),
+            ("CLOSE", "the workspace probe close gate"),
+        ],
+    )
+}
+
+fn lr_probe_three() -> String {
+    lr_rhythm_file(
+        "probe",
+        "the suite needs an index line",
+        "propose",
+        &[
+            ("OPEN", "the workspace probe gate"),
+            ("CLOSE", "the workspace probe close gate"),
+            ("LAND", "the workspace probe land gate"),
+        ],
+    )
+}
+
+fn lr_extprobe_two() -> String {
+    lr_rhythm_file(
+        "extprobe",
+        "the suite needs an extension index line",
+        "propose",
+        &[
+            ("OPEN", "the extension probe gate"),
+            ("CLOSE", "the extension probe close gate"),
+        ],
+    )
+}
+
+fn lr_stamp_line(name: &str) -> String {
+    format!(
+        "stamp: ctx unit record <unit> --rhythm=\"{name} <N> <GATE>\" on each entry that advances this rhythm\n"
+    )
+}
+
+fn lr_lane_writes_nothing(case: &support::Case, unit: &str, lane: &str, label: &str) {
+    for (art, bytes) in case.lane_files(unit, lane) {
+        assert!(bytes.is_none(), "{label} wrote {art}");
+    }
+}
+
+#[test]
+fn lane_create_refusals_print_todays_lines_and_write_nothing() {
+    let _serial = support::serial();
+    let case = support::case("lr-create-refusals");
+    case.unit("sem-unit");
+    case.unit("x-unit");
+    case.plant_rhythm_module();
+    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    let args = |unit: &str, lane: &str, flags: &[String]| lr_lane_args(unit, lane, flags);
+    let mut cases: Vec<(&str, Vec<String>, String)> = Vec::new();
+    cases.push((
+        "no flags",
+        args("sem-unit", "r-lane", &[]),
+        lr_missing(&["goal", "branch", "writes", "scope", "report"]),
+    ));
+    let two = vec![
+        "--goal=g".to_string(),
+        "--branch=b".to_string(),
+        "--writes=w".to_string(),
+    ];
+    cases.push((
+        "missing two flags",
+        lr_lane_args("sem-unit", "r-lane", &two),
+        lr_missing(&["scope", "report"]),
+    ));
+    cases.push((
+        "empty value",
+        args("sem-unit", "r-lane", &lr_lane_flags(&["--goal="])),
+        lr_missing(&["goal"]),
+    ));
+    let mut twice = lr_lane_flags(&[]);
+    twice.push("--writes=again".to_string());
+    cases.push((
+        "single flag twice",
+        args("sem-unit", "r-lane", &twice),
+        "lane create: error: --writes given twice; it takes one value (ERR_INVALID_ARGUMENT)\n"
+            .to_string(),
+    ));
+    let mut no_value = lr_lane_flags(&[]);
+    no_value.push("--fact".to_string());
+    cases.push((
+        "ending in a flag with no value",
+        args("sem-unit", "r-lane", &no_value),
+        "lane create: error: --fact needs a value (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    let mut unknown = lr_lane_flags(&[]);
+    unknown.push("--bogus=1".to_string());
+    cases.push((
+        "unknown flag",
+        args("sem-unit", "r-lane", &unknown),
+        "lane create: error: unknown option '--bogus=1' (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    let mut extra = vec!["extra".to_string()];
+    extra.extend(lr_lane_flags(&[]));
+    cases.push((
+        "extra argument",
+        args("sem-unit", "r-lane", &extra),
+        "lane create: error: unexpected argument 'extra' (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    cases.push((
+        "malformed unit",
+        args("bad.unit", "r-lane", &lr_lane_flags(&[])),
+        "lane create: error: malformed unit 'bad.unit' (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    cases.push((
+        "malformed lane",
+        args("sem-unit", "bad.lane", &lr_lane_flags(&[])),
+        "lane create: error: malformed lane 'bad.lane' (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    cases.push((
+        "malformed task",
+        args("sem-unit", "r-lane", &lr_lane_flags(&["--task=probe-task"])),
+        "lane create: error: malformed task 'probe-task': a task is unit#<unit>/task/<slug> (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    cases.push((
+        "empty task",
+        args("sem-unit", "r-lane", &lr_lane_flags(&["--task="])),
+        "lane create: error: malformed task '': a task is unit#<unit>/task/<slug> (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    cases.push((
+        "malformed decision",
+        args("sem-unit", "r-lane", &lr_lane_flags(&["--decision=unit#x-unit/entry/bad slug"])),
+        "lane create: error: malformed decision 'unit#x-unit/entry/bad slug': a decision is unit#<unit>/entry/<slug> (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    cases.push((
+        "empty decision",
+        args("sem-unit", "r-lane", &lr_lane_flags(&["--decision="])),
+        "lane create: error: malformed decision '': a decision is unit#<unit>/entry/<slug> (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    cases.push((
+        "malformed rhythm",
+        args(
+            "sem-unit",
+            "r-lane",
+            &lr_lane_flags(&["--rhythm=probe one OPEN"]),
+        ),
+        "ERROR: RHYTHM step malformed: one\n".to_string(),
+    ));
+    cases.push((
+        "rhythm gate its step does not read",
+        args(
+            "sem-unit",
+            "r-lane",
+            &lr_lane_flags(&["--rhythm=probe 1 WRONG"]),
+        ),
+        "ERROR: RHYTHM step 1 of probe reads OPEN, not WRONG\n".to_string(),
+    ));
+    cases.push((
+        "carriage return in value",
+        args("sem-unit", "r-lane", &lr_lane_flags(&["--goal=a carriage\rreturn"])),
+        "lane create: error: --goal holds a carriage return; the dialect is LF (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    cases.push((
+        "newline in value",
+        args("sem-unit", "r-lane", &lr_lane_flags(&["--scope=first line\nsecond line"])),
+        "lane create: error: --scope holds a newline; each value is one line (ERR_INVALID_ARGUMENT)\n".to_string(),
+    ));
+    for (label, words, want) in &cases {
+        failed(label, lr_lane_run(&case, "create", words), want, 1);
+        lr_lane_writes_nothing(&case, "sem-unit", "r-lane", label);
+    }
+}
+
+#[test]
+fn lane_create_replace_refusals_keep_artifacts_byte_equal() {
+    let _serial = support::serial();
+    let case = support::case("lr-create-replace");
+    case.unit("sem-unit");
+    case.unit("x-unit");
+    case.plant_rhythm_module();
+    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    let created = lr_lane_run(
+        &case,
+        "create",
+        &lr_lane_args("sem-unit", "sub-lane", &lr_lane_flags(&[])),
+    );
+    ok(
+        "seed sub-lane",
+        created,
+        &lr_created_output("sem-unit", "sub-lane", false),
+    );
+    let body = "VERDICT :: done\nFINDINGS :: the stored findings";
+    let report_arg = format!("--body={body}");
+    ok(
+        "seed report",
+        lr_lane_run(
+            &case,
+            "report",
+            &["sem-unit".into(), "sub-lane".into(), report_arg],
+        ),
+        &format!(
+            "lane report written: sub-lane in sem-unit ({} bytes)\n",
+            body.len() + 1
+        ),
+    );
+    let before = case.lane_files("sem-unit", "sub-lane");
+    let repl = |extra: &[&str]| -> Vec<String> {
+        let mut a = vec![
+            "sem-unit".to_string(),
+            "sub-lane".to_string(),
+            "--replace".to_string(),
+        ];
+        a.extend(lr_lane_flags(extra));
+        a
+    };
+    let refusal = |msg: &str| format!("lane create: error: {msg} (ERR_INVALID_ARGUMENT)\n");
+    let miss = |flags: &[&str]| lr_missing(flags);
+    let mut variants: Vec<(&str, Vec<String>, String)> = Vec::new();
+    let mut end_no_value = repl(&[]);
+    end_no_value.push("--fact".to_string());
+    variants.push((
+        "37 ending in flag with no value",
+        end_no_value,
+        refusal("--fact needs a value"),
+    ));
+    let mut rep_twice = repl(&[]);
+    rep_twice.push("--replace".to_string());
+    variants.push((
+        "38 replace twice",
+        rep_twice,
+        refusal("--replace given twice"),
+    ));
+    let mut single_twice = repl(&[]);
+    single_twice.push("--writes=again".to_string());
+    variants.push((
+        "39 single flag twice",
+        single_twice,
+        refusal("--writes given twice; it takes one value"),
+    ));
+    variants.push((
+        "40 missing two flags",
+        vec![
+            "sem-unit".into(),
+            "sub-lane".into(),
+            "--replace".into(),
+            "--goal=g".into(),
+            "--branch=b".into(),
+            "--writes=w".into(),
+        ],
+        miss(&["scope", "report"]),
+    ));
+    let mut replace_value = repl(&[]);
+    replace_value.push("--replace=x".to_string());
+    variants.push((
+        "41 replace given a value",
+        replace_value,
+        refusal("unknown option '--replace=x'"),
+    ));
+    variants.push((
+        "42 carriage return in value",
+        repl(&["--goal=a carriage\rreturn"]),
+        refusal("--goal holds a carriage return; the dialect is LF"),
+    ));
+    variants.push((
+        "43 decision no journal holds",
+        repl(&["--decision=unit#x-unit/entry/2026-09-27-no-d"]),
+        "lane create: error: ref 'unit#x-unit/entry/2026-09-27-no-d': target not found (ERR_ENTITY_NOT_FOUND)\n".to_string(),
+    ));
+    variants.push((
+        "44 malformed decision",
+        repl(&["--decision=unit#x-unit/entry/bad slug"]),
+        refusal("malformed decision 'unit#x-unit/entry/bad slug': a decision is unit#<unit>/entry/<slug>"),
+    ));
+    let mut malformed_lane = vec![
+        "sem-unit".to_string(),
+        "bad.lane".to_string(),
+        "--replace".to_string(),
+    ];
+    malformed_lane.extend(lr_lane_flags(&[]));
+    variants.push((
+        "45 malformed lane",
+        malformed_lane,
+        refusal("malformed lane 'bad.lane'"),
+    ));
+    variants.push((
+        "46 malformed rhythm",
+        repl(&["--rhythm=probe one OPEN"]),
+        "ERROR: RHYTHM step malformed: one\n".to_string(),
+    ));
+    variants.push((
+        "47 malformed task",
+        repl(&["--task=probe-task"]),
+        refusal("malformed task 'probe-task': a task is unit#<unit>/task/<slug>"),
+    ));
+    let mut malformed_unit = vec![
+        "bad.unit".to_string(),
+        "sub-lane".to_string(),
+        "--replace".to_string(),
+    ];
+    malformed_unit.extend(lr_lane_flags(&[]));
+    variants.push((
+        "48 malformed unit",
+        malformed_unit,
+        refusal("malformed unit 'bad.unit'"),
+    ));
+    variants.push((
+        "49 newline in value",
+        repl(&["--scope=first line\nsecond line"]),
+        refusal("--scope holds a newline; each value is one line"),
+    ));
+    variants.push((
+        "50 ref no owner holds",
+        repl(&["--ref=unit#x-unit/entry/2026-09-27-nope"]),
+        "lane create: error: ref 'unit#x-unit/entry/2026-09-27-nope': target not found (ERR_ENTITY_NOT_FOUND)\n".to_string(),
+    ));
+    variants.push((
+        "51 rhythm gate step does not read",
+        repl(&["--rhythm=probe 1 WRONG"]),
+        "ERROR: RHYTHM step 1 of probe reads OPEN, not WRONG\n".to_string(),
+    ));
+    variants.push((
+        "52 task no backlog holds",
+        repl(&["--task=unit#x-unit/task/no-task"]),
+        "lane create: error: ref 'unit#x-unit/task/no-task': target not found (ERR_ENTITY_NOT_FOUND)\n".to_string(),
+    ));
+    variants.push((
+        "53 empty decision",
+        repl(&["--decision="]),
+        refusal("malformed decision '': a decision is unit#<unit>/entry/<slug>"),
+    ));
+    variants.push((
+        "54 empty task",
+        repl(&["--task="]),
+        refusal("malformed task '': a task is unit#<unit>/task/<slug>"),
+    ));
+    variants.push(("55 empty value", repl(&["--goal="]), miss(&["goal"])));
+    let mut extra = repl(&[]);
+    extra.push("extra".to_string());
+    variants.push((
+        "56 extra argument",
+        extra,
+        refusal("unexpected argument 'extra'"),
+    ));
+    let mut unknown = repl(&[]);
+    unknown.push("--bogus=1".to_string());
+    variants.push((
+        "57 unknown flag",
+        unknown,
+        refusal("unknown option '--bogus=1'"),
+    ));
+    variants.push((
+        "58 no flag and recipe on stdin",
+        vec!["sem-unit".into(), "sub-lane".into(), "--replace".into()],
+        miss(&["goal", "branch", "writes", "scope", "report"]),
+    ));
+    for (label, words, want) in &variants {
+        failed(label, lr_lane_run(&case, "create", words), want, 1);
+        assert_eq!(
+            case.lane_files("sem-unit", "sub-lane"),
+            before,
+            "{label} changed an artifact"
+        );
+    }
+    // row 59: a value that is not UTF-8 names its flag and keeps the recipe byte equal
+    let mut raw: Vec<Vec<u8>> = vec![
+        b"sem-unit".to_vec(),
+        b"sub-lane".to_vec(),
+        b"--replace".to_vec(),
+    ];
+    for flag in lr_lane_flags(&[]) {
+        if !flag.starts_with("--goal=") {
+            raw.push(flag.into_bytes());
+        }
+    }
+    let mut bad_goal = b"--goal=".to_vec();
+    bad_goal.push(0xff);
+    raw.push(bad_goal);
+    failed(
+        "59 value not UTF-8",
+        case.lane_raw("create", &raw),
+        "lane create: error: goal is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    assert_eq!(
+        case.lane_files("sem-unit", "sub-lane"),
+        before,
+        "59 changed an artifact"
+    );
+    // row 60: replace in a CLOSED unit refuses and leaves every artifact byte equal
+    case.unit("cl-unit");
+    let closed_created = lr_lane_run(
+        &case,
+        "create",
+        &lr_lane_args("cl-unit", "cl-lane", &lr_lane_flags(&[])),
+    );
+    ok(
+        "seed closed lane",
+        closed_created,
+        &lr_created_output("cl-unit", "cl-lane", false),
+    );
+    case.plant(
+        "cl-unit",
+        "state",
+        "status: CLOSED\ncurrent_anchor: A1\nobjective: \"the closed unit\"\nrepos: []\n",
+    );
+    let closed_before = case.lane_files("cl-unit", "cl-lane");
+    failed(
+        "60 closed unit replace",
+        lr_lane_run(&case, "create", &lr_lane_args("cl-unit", "cl-lane", &lr_lane_flags(&["--replace", "--goal=changed"]))),
+        "lane.create: error: unit 'cl-unit' is CLOSED; a closed unit takes no writes (ERR_UNIT_CLOSED)\n",
+        1,
+    );
+    assert_eq!(
+        case.lane_files("cl-unit", "cl-lane"),
+        closed_before,
+        "60 changed an artifact"
+    );
+}
+
+#[test]
+fn lane_create_report_sections_refuse_unaddressable_and_name_alone_forms() {
+    let _serial = support::serial();
+    let case = support::case("lr-create-sections");
+    case.unit("sem-unit");
+    let unaddressable = |name: &str, fix: &str| {
+        format!(
+            "lane create: error: report section '{name}' is not an addressable name: a letter or digit, then letters, digits, underscore, dash; write '{fix} :: <what it carries>' (ERR_INVALID_ARGUMENT)\n"
+        )
+    };
+    let alone = |name: &str| {
+        format!(
+            "lane create: error: report section '{name}' is a name alone: a --report value is the section's name, ' :: ', and what it carries; write '{name} :: <what it carries>' (ERR_INVALID_ARGUMENT)\n"
+        )
+    };
+    for (label, value, want) in [
+        (
+            "spaces",
+            "CALLERS AND MORE :: what it carries",
+            unaddressable("CALLERS AND MORE", "CALLERS-AND-MORE"),
+        ),
+        (
+            "leading dash",
+            "-LEADING :: what it carries",
+            unaddressable("-LEADING", "SECTION--LEADING"),
+        ),
+        (
+            "dotted",
+            "DOTTED.NAME :: what it carries",
+            unaddressable("DOTTED.NAME", "DOTTED-NAME"),
+        ),
+        (
+            "empty name",
+            " :: what it carries",
+            unaddressable("", "SECTION-"),
+        ),
+        ("glued space", "A ::B", unaddressable("A ::B", "A---B")),
+        ("glued colons", "A :::", unaddressable("A :::", "A----")),
+        (
+            "glued twice",
+            "A ::B ::C",
+            unaddressable("A ::B ::C", "A---B---C"),
+        ),
+        ("name alone", "FINDINGS", alone("FINDINGS")),
+        ("lowercase alone", "findings", alone("findings")),
+        ("dashed alone", "the-rest", alone("the-rest")),
+    ] {
+        let flag = format!("--report={value}");
+        failed(
+            label,
+            lr_lane_run(
+                &case,
+                "create",
+                &lr_lane_args("sem-unit", "section-lane", &lr_lane_flags(&[&flag])),
+            ),
+            &want,
+            1,
+        );
+        lr_lane_writes_nothing(&case, "sem-unit", "section-lane", label);
+    }
+    // an addressable name with the separator passes and stores the line
+    let flag = "--report=CALLERS_2 :: what it carries";
+    ok(
+        "addressable name",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("sem-unit", "section-ok", &lr_lane_flags(&[flag])),
+        ),
+        &lr_created_output("sem-unit", "section-ok", false),
+    );
+    assert!(
+        lr_read_recipe(&case, "sem-unit", "section-ok")
+            .contains("  CALLERS_2 :: what it carries\n"),
+        "the recipe did not hold the named section"
+    );
+    ok(
+        "name alone with separator at end",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args(
+                "sem-unit",
+                "bare-ok",
+                &lr_lane_flags(&["--report=FINDINGS ::"]),
+            ),
+        ),
+        &lr_created_output("sem-unit", "bare-ok", false),
+    );
+    assert!(
+        lr_read_recipe(&case, "sem-unit", "bare-ok").contains("  FINDINGS ::\n"),
+        "the recipe did not hold the bare section head"
+    );
+}
+
+#[test]
+fn lane_create_prints_created_and_replaced_blocks_and_prompt_without_storing_prompt() {
+    let _serial = support::serial();
+    let case = support::case("lr-create-print");
+    case.unit("sem-unit");
+    case.plant_rhythm_module();
+    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    let minimal_flags = vec![
+        "--goal=g".to_string(),
+        "--branch=b".to_string(),
+        "--writes=w".to_string(),
+        "--scope=s".to_string(),
+        "--report=FINDINGS :: f".to_string(),
+    ];
+    ok(
+        "create minimal",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("sem-unit", "min-lane", &minimal_flags),
+        ),
+        &lr_created_output("sem-unit", "min-lane", false),
+    );
+    let recipe = lr_read_recipe(&case, "sem-unit", "min-lane");
+    assert_eq!(
+        recipe,
+        lr_minimal_recipe("sem-unit", "min-lane", "g", "b", "w", "s", "FINDINGS :: f"),
+        "minimal recipe bytes"
+    );
+    assert!(
+        !recipe.contains("dispatch prompt") && !recipe.contains("You are a dispatched subagent"),
+        "the stored recipe carried the prompt"
+    );
+    let body = "VERDICT :: done\nFINDINGS :: the stored findings";
+    let report_arg = format!("--body={body}");
+    ok(
+        "write minimal report",
+        lr_lane_run(
+            &case,
+            "report",
+            &["sem-unit".into(), "min-lane".into(), report_arg],
+        ),
+        &format!(
+            "lane report written: min-lane in sem-unit ({} bytes)\n",
+            body.len() + 1
+        ),
+    );
+    let report_before = case.lane_files("sem-unit", "min-lane");
+    let mut replace_flags = minimal_flags.clone();
+    replace_flags[0] = "--goal=the second brief".to_string();
+    replace_flags.push("--replace".to_string());
+    ok(
+        "replace minimal",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("sem-unit", "min-lane", &replace_flags),
+        ),
+        &lr_created_output("sem-unit", "min-lane", true),
+    );
+    let replaced = lr_read_recipe(&case, "sem-unit", "min-lane");
+    assert_eq!(
+        replaced,
+        lr_minimal_recipe(
+            "sem-unit",
+            "min-lane",
+            "the second brief",
+            "b",
+            "w",
+            "s",
+            "FINDINGS :: f"
+        ),
+        "replaced recipe bytes"
+    );
+    let after = case.lane_files("sem-unit", "min-lane");
+    assert_eq!(
+        after
+            .iter()
+            .filter(|(a, _)| *a != "recipe")
+            .cloned()
+            .collect::<Vec<_>>(),
+        report_before
+            .iter()
+            .filter(|(a, _)| *a != "recipe")
+            .cloned()
+            .collect::<Vec<_>>(),
+        "replace changed the journal or report"
+    );
+    failed(
+        "existing lane without replace",
+        lr_lane_run(&case, "create", &lr_lane_args("sem-unit", "min-lane", &minimal_flags)),
+        "lane.create: error: lane 'min-lane' already exists in unit 'sem-unit' (ERR_ENTITY_EXISTS)\n",
+        1,
+    );
+    assert_eq!(
+        lr_read_recipe(&case, "sem-unit", "min-lane"),
+        replaced,
+        "existing refusal changed the recipe"
+    );
+    // --replace in the leading position rewrites whole and keeps the journal and report byte equal
+    let mut leading = vec!["--replace".to_string()];
+    leading.extend(minimal_flags.iter().cloned());
+    leading[1] = "--goal=the third brief".to_string();
+    ok(
+        "replace leading",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("sem-unit", "min-lane", &leading),
+        ),
+        &lr_created_output("sem-unit", "min-lane", true),
+    );
+    let third = lr_read_recipe(&case, "sem-unit", "min-lane");
+    assert_eq!(
+        third,
+        lr_minimal_recipe(
+            "sem-unit",
+            "min-lane",
+            "the third brief",
+            "b",
+            "w",
+            "s",
+            "FINDINGS :: f"
+        ),
+        "leading replace recipe bytes"
+    );
+    let after_leading = case.lane_files("sem-unit", "min-lane");
+    assert_eq!(
+        after_leading
+            .iter()
+            .filter(|(a, _)| *a != "recipe")
+            .cloned()
+            .collect::<Vec<_>>(),
+        report_before
+            .iter()
+            .filter(|(a, _)| *a != "recipe")
+            .cloned()
+            .collect::<Vec<_>>(),
+        "leading replace changed the journal or report"
+    );
+}
+
+#[test]
+fn lane_create_accepts_flag_forms_minimal_and_odd_values_verbatim() {
+    let _serial = support::serial();
+    let case = support::case("lr-create-forms");
+    case.unit("sem-unit");
+    case.plant_rhythm_module();
+    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    let equal_form = vec![
+        "--goal=the test lane goal; it stops at its report",
+        "--branch=the sandbox checkout on its current branch",
+        "--writes=read only",
+        "--scope=answer the test question; stop when it is answered",
+        "--report=FINDINGS :: each answer with its grounding",
+        "--rhythm=probe 1 OPEN",
+        "--fact=a fact one",
+        "--fact=a fact two",
+        "--substrate=the sandbox holds the shipped base alone",
+    ];
+    let spaced_form = vec![
+        "--goal",
+        "the test lane goal; it stops at its report",
+        "--branch",
+        "the sandbox checkout on its current branch",
+        "--writes",
+        "read only",
+        "--scope",
+        "answer the test question; stop when it is answered",
+        "--report",
+        "FINDINGS :: each answer with its grounding",
+        "--rhythm",
+        "probe 1 OPEN",
+        "--fact",
+        "a fact one",
+        "--fact",
+        "a fact two",
+        "--substrate",
+        "the sandbox holds the shipped base alone",
+    ];
+    let full_args = |flags: &[&str]| -> Vec<String> {
+        let mut a = vec!["sem-unit".to_string(), "full-lane".to_string()];
+        a.extend(flags.iter().map(|s| (*s).to_string()));
+        a
+    };
+    let want_full = lr_full_recipe("full-lane");
+    ok(
+        "full equal forms",
+        lr_lane_run(&case, "create", &full_args(&equal_form)),
+        &lr_created_output("sem-unit", "full-lane", false),
+    );
+    assert_eq!(
+        lr_read_recipe(&case, "sem-unit", "full-lane"),
+        want_full,
+        "full recipe bytes"
+    );
+    let recipe = lr_read_recipe(&case, "sem-unit", "full-lane");
+    assert_eq!(
+        recipe
+            .split('\n')
+            .filter(|l| l.starts_with("  RHYTHM:"))
+            .collect::<Vec<_>>(),
+        vec!["  RHYTHM: probe 1 OPEN"],
+        "RHYTHM line"
+    );
+    assert_eq!(
+        recipe.lines().filter(|l| !l.is_empty() && !l.starts_with(' ')).collect::<Vec<_>>(),
+        vec![
+            "@recipe full-lane",
+            "GOAL ::",
+            "SCOPE ::",
+            "FACTS ::",
+            "SUBSTRATE ::",
+            "BOUNDARY (hard rules) ::",
+            "BOOT (read only, before any work) ::",
+            "JOURNAL ::",
+            "REPORT (ctx lane report sem-unit full-lane, the body on stdin; self-sufficient: the dispatcher reads only the report) ::",
+        ],
+        "full recipe blocks"
+    );
+    case.remove_dir(".contexture/units/sem-unit/lanes/full-lane");
+    ok(
+        "full spaced forms",
+        lr_lane_run(&case, "create", &full_args(&spaced_form)),
+        &lr_created_output("sem-unit", "full-lane", false),
+    );
+    assert_eq!(
+        lr_read_recipe(&case, "sem-unit", "full-lane"),
+        want_full,
+        "spaced and equal flag forms composed different bytes"
+    );
+    // rows 69 and 75: a minimal flag set, the boundary sentence and background rule, no storage location
+    let minimal = vec![
+        "--goal=g".to_string(),
+        "--branch=b".to_string(),
+        "--writes=w".to_string(),
+        "--scope=s".to_string(),
+        "--report=FINDINGS :: f".to_string(),
+    ];
+    ok(
+        "minimal create",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("sem-unit", "min-lane", &minimal),
+        ),
+        &lr_created_output("sem-unit", "min-lane", false),
+    );
+    let recipe = lr_read_recipe(&case, "sem-unit", "min-lane");
+    assert_eq!(
+        recipe.lines().filter(|l| !l.is_empty() && !l.starts_with(' ')).collect::<Vec<_>>(),
+        vec![
+            "@recipe min-lane",
+            "GOAL ::",
+            "SCOPE ::",
+            "BOUNDARY (hard rules) ::",
+            "BOOT (read only, before any work) ::",
+            "JOURNAL ::",
+            "REPORT (ctx lane report sem-unit min-lane, the body on stdin; self-sufficient: the dispatcher reads only the report) ::",
+        ],
+        "minimal recipe block order"
+    );
+    for (present, label) in [
+        ("  RHYTHM:", "rhythm"),
+        ("\nFACTS ::", "facts"),
+        ("\nSUBSTRATE ::", "substrate"),
+        ("\nREFS ::", "refs"),
+        ("\nTASKS:", "tasks"),
+        ("\nDECISIONS:", "decisions"),
+    ] {
+        assert!(
+            !recipe.contains(present),
+            "minimal recipe carried {label}: {recipe}"
+        );
+    }
+    assert!(
+        recipe.contains("never use /tmp or any path outside the workspace") && recipe.contains("a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach"),
+        "minimal recipe lacks the boundary sentence"
+    );
+    assert_eq!(
+        recipe.lines().filter(|l| l.contains("never leave a background process running when you finish; a command that hangs is stopped, never abandoned")).collect::<Vec<_>>().len(),
+        1,
+        "minimal recipe background rule count"
+    );
+    for leak in [
+        ".contexture/units/",
+        "/lanes/",
+        ".contexture/config",
+        "config.lock",
+        ".contexture/modules",
+        "state.md",
+        "backlog.md",
+        "journal.md",
+        "knowledge.md",
+        "report.md",
+        "recipe.md",
+    ] {
+        assert!(
+            !recipe.contains(leak),
+            "minimal recipe leaked {leak}: {recipe}"
+        );
+    }
+    let planted = "--fact=the record sits in .contexture/units/x";
+    ok(
+        "planted fact lane",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("sem-unit", "leak-lane", &lr_lane_flags(&[planted])),
+        ),
+        &lr_created_output("sem-unit", "leak-lane", false),
+    );
+    assert!(
+        lr_read_recipe(&case, "sem-unit", "leak-lane")
+            .contains("  the record sits in .contexture/units/x\n"),
+        "the planted fact did not land as given"
+    );
+    // row 70: %s, a backslash, and a double quote read back verbatim
+    let odd = r#"a %s format, a \ backslash, a "double quote", and a \n kept literal"#;
+    let odd_goal = format!("--goal={odd}");
+    let odd_fact = format!("--fact={odd}");
+    let odd_report = format!("--report=SECTION :: {odd}");
+    ok(
+        "odd values create",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args(
+                "sem-unit",
+                "odd-lane",
+                &lr_lane_flags(&[&odd_goal, &odd_fact, &odd_report]),
+            ),
+        ),
+        &lr_created_output("sem-unit", "odd-lane", false),
+    );
+    let odd_recipe = lr_read_recipe(&case, "sem-unit", "odd-lane");
+    assert!(
+        odd_recipe.contains(&format!("\nGOAL ::\n  {odd}\n")),
+        "odd goal: {odd_recipe}"
+    );
+    assert!(
+        odd_recipe.contains(&format!("\nFACTS ::\n  {odd}\n")),
+        "odd fact: {odd_recipe}"
+    );
+    assert!(
+        odd_recipe.contains(&format!("report/<NAME>)\n  SECTION :: {odd}\n")),
+        "odd report: {odd_recipe}"
+    );
+}
+
+#[test]
+fn lane_create_help_forms_print_the_table_and_refuse_misplaced_flags() {
+    let _serial = support::serial();
+    let case = support::case("lr-create-help");
+    case.plant_lane_module();
+    let table = case.cli(&["lane", "help", "create"]);
+    assert_eq!(table.2, 0, "lane create help rc");
+    assert_eq!(text(&table.1), "", "lane create help stderr");
+    let table_text = text(&table.0);
+    assert!(
+        table_text.starts_with("ctx lane create: create a subagent lane from its brief parameters\n\nusage:\n  ctx lane create <unit> <lane-slug> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--ref=...]... [--task=unit#<unit>/task/<slug>]... [--decision=unit#<unit>/entry/<slug>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n\nhelp:\n"),
+        "lane create help header and usage: {table_text}"
+    );
+    for line in [
+        "  the dispatcher's act: the verb composes the lane's recipe from the brief parameters, stores it with an empty lane journal (lane.create), and prints the dispatch prompt; each flag takes --name=value or --name value",
+        "  --goal=\"...\"         required: the deliverable or decision the lane feeds, and where it stops; the one aim every step serves",
+        "  --branch=\"...\"       required: the checkout or worktree and its branch, at a commit; where the subagent reads, edits, and commits",
+        "  --writes=\"...\"       required: read only, or the roots it edits and how it commits; the write scope, so an edit outside it is drift",
+        "  --scope=\"...\"        required, repeatable: a step or question with its exit condition, in order; the verb numbers the steps, so a value carries no number",
+        "  --report=\"...\"       required, repeatable: a section the report owes, its name and what it carries, written NAME :: what it carries; the dispatcher reads only the report; a value that is a name alone with no \" ::\", or whose name is not a letter or digit then letters, digits, underscore, dash, refuses rc 1 (ERR_INVALID_ARGUMENT) naming the fix, nothing written",
+        "  --ref=...            repeatable: a pointer the subagent reads at boot, a full address <owner>#<path> its owner's get answers (a short or legacy form refuses naming its full address); the brief slices context, never dumps it",
+        "  --rhythm=\"<name> <N> <GATE>\"   the process in force, checked by the rule ctx unit record checks a rhythm by",
+        "  --fact=\"...\"         repeatable: one isolated constraint from the dispatcher's context, kept one per line",
+        "  --substrate=\"...\"    where code, tests, and commits land, and what stays untouched (a worktree lane)",
+        "  --replace            rewrite an unstarted lane's recipe whole from the flags, every check rerun, its journal and report kept; it takes no value; a started lane (its journal holding an item or a non empty preamble) refuses rc 1 (ERR_INVALID_TRANSITION), a started lane taking a new lane; a lane that does not exist refuses rc 1 (ERR_ENTITY_NOT_FOUND); given twice refuses",
+        "  stdin is never read: the brief comes only as flags, and the verb writes the fixed blocks itself (the boundary, the boot, the journal, and the report), so no dispatcher forgets them",
+        "  an existing lane refuses rc 1 (ERR_ENTITY_EXISTS) with its recipe unchanged unless --replace is given for an unstarted lane; a CLOSED unit refuses rc 1; every ref, task, and decision is looked up through its owner's get before the write, a missing one refusing rc 1 (ERR_ENTITY_NOT_FOUND)",
+        "  the dispatch prompt it prints, its three lines quoted (a re-dispatch fills <unit> and <lane>): \"You are a dispatched subagent working lane <lane> of unit <unit>. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show <unit> <lane> recipe\" \"Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/<lane>/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\" \"Return a short summary only; the report carries the substance.\"",
+    ] {
+        assert!(table_text.contains(line), "lane create help missing {line:?}: {table_text}");
+    }
+    for flag in ["--help", "-h"] {
+        let got = case.cli(&["lane", "create", flag]);
+        assert_eq!(got.2, 0, "lane create {flag} rc");
+        assert_eq!(text(&got.1), "", "lane create {flag} stderr");
+        assert_eq!(text(&got.0), table_text, "lane create {flag} bytes");
+    }
+    let usage = "usage: ctx lane create <unit> <lane-slug> --goal=... --branch=... --writes=... --scope=... --report=... [optional flags] (ctx lane help create)\n";
+    for args in [
+        vec!["lane", "create"],
+        vec!["lane", "create", "--hospital"],
+        vec!["lane", "create", "sem-unit"],
+    ] {
+        failed(&format!("lane create {args:?}"), case.cli(&args), usage, 1);
+    }
+    failed(
+        "lane create help after unit",
+        case.cli(&["lane", "create", "sem-unit", "--help"]),
+        "lane create: error: malformed lane '--help' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "lane create --help after lane",
+        case.cli(&["lane", "create", "sem-unit", "h-lane", "--help"]),
+        "lane create: error: unknown option '--help' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "lane create -h after lane",
+        case.cli(&["lane", "create", "sem-unit", "h-lane", "-h"]),
+        "lane create: error: unknown option '-h' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "lane create help word after lane",
+        case.cli(&["lane", "create", "sem-unit", "h-lane", "help"]),
+        "lane create: error: unexpected argument 'help' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    lr_lane_writes_nothing(&case, "sem-unit", "h-lane", "lane create help refusals");
+}
+
+#[test]
+fn lane_record_thread_and_newline_checks_refuse_with_todays_lines() {
+    let _serial = support::serial();
+    let case = support::case("lr-record-refusals");
+    case.unit("x-unit");
+    ok(
+        "seed x-lane",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("x-unit", "x-lane", &lr_lane_flags(&[])),
+        ),
+        &lr_created_output("x-unit", "x-lane", false),
+    );
+    let before = case.lane_files("x-unit", "x-lane");
+    for thread in ["", "false", "true"] {
+        let flag = format!("--thread={thread}");
+        failed(
+            &format!("thread {thread:?}"),
+            case.lane(
+                "record",
+                &["x-unit", "x-lane", "--what=E5-T bad thread", &flag],
+            ),
+            &format!("ERROR: THREAD malformed: [{thread}] (what the lane awaits, or none)\n"),
+            1,
+        );
+        assert_eq!(
+            case.lane_files("x-unit", "x-lane"),
+            before,
+            "thread {thread:?} changed an artifact"
+        );
+    }
+    for (label, args, want) in [
+        (
+            "newline --what",
+            vec!["x-unit", "x-lane", "--what=one\ntwo"],
+            "ERROR: embedded newline in --what (one line)\n",
+        ),
+        (
+            "newline --thread",
+            vec!["x-unit", "x-lane", "--what=ok", "--thread=a\nb"],
+            "ERROR: embedded newline in --thread (one line)\n",
+        ),
+        (
+            "newline --slug",
+            vec!["x-unit", "x-lane", "--what=ok", "--slug=a\nb"],
+            "ERROR: embedded newline in --slug (one line)\n",
+        ),
+        (
+            "spaced --what unknown",
+            vec!["x-unit", "x-lane", "--what", "x"],
+            "lane record: error: unknown option '--what' (ERR_INVALID_ARGUMENT)\n",
+        ),
+    ] {
+        failed(label, case.lane("record", &args), want, 1);
+        assert_eq!(
+            case.lane_files("x-unit", "x-lane"),
+            before,
+            "{label} changed an artifact"
+        );
+    }
+    ok(
+        "record lands in the lane journal",
+        case.lane(
+            "record",
+            &[
+                "x-unit",
+                "x-lane",
+                "--what=First lane event",
+                "--slug=2026-09-27-l1",
+            ],
+        ),
+        "lane entry recorded: 2026-09-27-l1 in x-unit/x-lane\n",
+    );
+    let shown = case.lane("show", &["x-unit", "x-lane", "journal"]);
+    assert_eq!(shown.2, 0, "lane show journal rc");
+    assert_eq!(text(&shown.1), "", "lane show journal stderr");
+    assert!(
+        text(&shown.0).contains("First lane event"),
+        "lane journal missed the event: {}",
+        text(&shown.0)
+    );
+    assert_eq!(
+        text(&case.entry(&["list", "x-unit"]).0),
+        "",
+        "lane record wrote the unit journal"
+    );
+}
+
+#[test]
+fn lane_report_body_and_empty_forms_print_todays_lines() {
+    let _serial = support::serial();
+    let case = support::case("lr-report-body");
+    case.unit("r-unit");
+    ok(
+        "seed r-lane",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("r-unit", "r-lane", &lr_lane_flags(&[])),
+        ),
+        &lr_created_output("r-unit", "r-lane", false),
+    );
+    let body = "VERDICT :: done by the body\nFINDINGS :: the body findings";
+    let arg = format!("--body={body}");
+    ok(
+        "report --body lands",
+        case.lane("report", &["r-unit", "r-lane", &arg]),
+        &format!(
+            "lane report written: r-lane in r-unit ({} bytes)\n",
+            body.len() + 1
+        ),
+    );
+    let shown = case.lane("show", &["r-unit", "r-lane", "report"]);
+    assert_eq!(shown.2, 0, "show report rc");
+    assert_eq!(text(&shown.1), "", "show report stderr");
+    assert_eq!(text(&shown.0), format!("{body}\n"), "report read-back");
+    let body2 = "VERDICT :: echo\nFINDINGS :: f\n";
+    let arg2 = format!("--body={body2}");
+    ok(
+        "report --json echo",
+        case.lane("report", &["r-unit", "r-lane", "--json", &arg2]),
+        &format!(
+            "{{\"unit\":\"r-unit\",\"lane\":\"r-lane\",\"bytes\":{}}}\n",
+            body2.len()
+        ),
+    );
+    assert!(
+        case.lane("show", &["r-unit", "r-lane", "report"]).0 == body2.as_bytes(),
+        "json write read-back"
+    );
+    let body3 = "VERDICT :: done\nFINDINGS :: stored\n\n@claim x1\n  VERDICT: \"from body\"\n";
+    let arg3 = format!("--body={body3}");
+    let echo = case.lane("report", &["r-unit", "r-lane", &arg3]);
+    ok(
+        "report body with claim echo",
+        echo,
+        &format!(
+            "lane report written: r-lane in r-unit ({} bytes)\n",
+            body3.len()
+        ),
+    );
+    let echo_out = text(&case.lane("report", &["r-unit", "r-lane", &arg3]).0);
+    assert!(
+        !echo_out.contains("\"}"),
+        "echo carried a JSON tail: {echo_out}"
+    );
+    assert_eq!(
+        text(&case.lane("show", &["r-unit", "r-lane", "report"]).0),
+        body3,
+        "claim write read-back"
+    );
+    failed(
+        "spaced --body",
+        case.lane("report", &["r-unit", "r-lane", "--body", "VERDICT :: x"]),
+        "lane report: error: unknown option '--body' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    let stored = case.lane_files("r-unit", "r-lane");
+    let empty_line = "lane report: error: the report of lane r-lane is empty; a report is never empty, and it carries the sections its recipe names (ERR_INVALID_ARGUMENT)\n";
+    for (label, arg) in [
+        ("empty --body", "--body=".to_string()),
+        ("newline body", "--body=\n\n".to_string()),
+        ("spaces body", "--body=  \n\t\n".to_string()),
+    ] {
+        failed(
+            label,
+            case.lane("report", &["r-unit", "r-lane", &arg]),
+            empty_line,
+            1,
+        );
+        assert_eq!(
+            case.lane_files("r-unit", "r-lane"),
+            stored,
+            "{label} changed an artifact"
+        );
+    }
+    failed(
+        "NUL body",
+        case.lane(
+            "report",
+            &["r-unit", "r-lane", "--body=VERDICT :: done\u{0}"],
+        ),
+        "lane report: error: the report holds a NUL byte (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    let mut raw: Vec<Vec<u8>> = vec![b"r-unit".to_vec(), b"r-lane".to_vec(), b"--body=".to_vec()];
+    raw.last_mut().expect("the body flag").push(0xff);
+    failed(
+        "invalid UTF-8 body",
+        case.lane_raw("report", &raw),
+        "lane report: error: the report is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    assert_eq!(
+        case.lane_files("r-unit", "r-lane"),
+        stored,
+        "refused bodies changed an artifact"
+    );
+    failed(
+        "report usage",
+        case.lane("report", &[]),
+        "usage: ctx lane report <unit> <lane-slug> [--body=\"...\" | stdin] [--json]\n",
+        1,
+    );
+    failed(
+        "report malformed unit",
+        case.lane("report", &["bad.unit", "r-lane"]),
+        "lane report: error: malformed unit 'bad.unit' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "report malformed lane",
+        case.lane("report", &["r-unit", "bad.lane"]),
+        "lane report: error: malformed lane 'bad.lane' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+}
+
+#[test]
+fn lane_report_resolves_sections_by_name_and_holds_head_and_name_rules() {
+    let _serial = support::serial();
+    let case = support::case("lr-report-sections");
+    case.unit("r-unit");
+    let create = |lane: &str, flags: Vec<String>| {
+        ok(
+            &format!("create {lane}"),
+            lr_lane_run(&case, "create", &lr_lane_args("r-unit", lane, &flags)),
+            &lr_created_output("r-unit", lane, false),
+        );
+    };
+    let write = |lane: &str, body: &str| -> (Vec<u8>, Vec<u8>, i32) {
+        let arg = format!("--body={body}");
+        case.lane("report", &["r-unit", lane, &arg])
+    };
+    // row 62: the template's REPORT block names VERDICT and CALLERS; a report resolves each by name
+    let tpl_flags = lr_lane_flags(&["--report=CALLERS :: each caller with its file and symbol"]);
+    create("tpl-lane", tpl_flags);
+    let tpl_body = "@report tpl-lane\nVERDICT :: done, every caller mapped\nCALLERS :: c1 in a.ts#f\n  c2 in b.ts#g\n";
+    ok(
+        "template report",
+        write("tpl-lane", tpl_body),
+        &format!(
+            "lane report written: tpl-lane in r-unit ({} bytes)\n",
+            tpl_body.len()
+        ),
+    );
+    assert_eq!(
+        text(&case.lane("show", &["r-unit", "tpl-lane", "report"]).0),
+        tpl_body,
+        "template stored report"
+    );
+    let verdict = case.get(&["r-unit/lane/tpl-lane/report/VERDICT"]);
+    assert_eq!(verdict.2, 0, "get VERDICT rc");
+    assert_eq!(text(&verdict.1), "", "get VERDICT stderr");
+    assert_eq!(
+        text(&verdict.0),
+        "VERDICT :: done, every caller mapped\n",
+        "get VERDICT bytes"
+    );
+    let callers = case.get(&["r-unit/lane/tpl-lane/report/CALLERS"]);
+    assert_eq!(callers.2, 0, "get CALLERS rc");
+    assert_eq!(text(&callers.1), "", "get CALLERS stderr");
+    assert_eq!(
+        text(&callers.0),
+        "CALLERS :: c1 in a.ts#f\n  c2 in b.ts#g\n",
+        "get CALLERS bytes"
+    );
+    // row 76: heads read as the section's address reads them; last head rules and names resolve
+    create("heads-lane", lr_lane_flags(&["--report=lower :: the rest"]));
+    let stored = "VERDICT :: done\nlower :: the stored rest\n";
+    ok(
+        "heads seed",
+        write("heads-lane", stored),
+        &format!(
+            "lane report written: heads-lane in r-unit ({} bytes)\n",
+            stored.len()
+        ),
+    );
+    let before = case.lane_files("r-unit", "heads-lane");
+    let tail = "as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n";
+    for (label, body, want) in [
+        (
+            "glued colons",
+            "VERDICT ::done\nlower ::the rest\n",
+            format!("lane report: error: the report of lane heads-lane lacks the sections VERDICT, lower, {tail}"),
+        ),
+        (
+            "tabbed after colons",
+            "VERDICT :: done\nlower ::\tthe rest\n",
+            format!("lane report: error: the report of lane heads-lane lacks the sections lower, {tail}"),
+        ),
+        (
+            "last head empty",
+            "VERDICT :: done\nlower :: the rest\nlower ::\n",
+            format!("lane report: error: the report of lane heads-lane leaves the sections lower empty, {tail}"),
+        ),
+    ] {
+        failed(label, write("heads-lane", body), &want, 1);
+        assert_eq!(case.lane_files("r-unit", "heads-lane"), before, "{label} changed an artifact");
+    }
+    let met = "VERDICT :: done\nlower ::\nlower :: \t\n  the rest\n";
+    ok(
+        "heads met",
+        write("heads-lane", met),
+        &format!(
+            "lane report written: heads-lane in r-unit ({} bytes)\n",
+            met.len()
+        ),
+    );
+    assert_eq!(
+        text(&case.lane("show", &["r-unit", "heads-lane", "report"]).0),
+        met,
+        "heads stored report"
+    );
+    let got_lower = case.get(&["r-unit/lane/heads-lane/report/lower"]);
+    assert_eq!(got_lower.2, 0, "get lower rc");
+    assert_eq!(text(&got_lower.1), "", "get lower stderr");
+    assert_eq!(
+        text(&got_lower.0),
+        "lower :: \t\n  the rest\n",
+        "get lower bytes"
+    );
+    let got_verdict = case.get(&["r-unit/lane/heads-lane/report/VERDICT"]);
+    assert_eq!(got_verdict.2, 0, "get VERDICT 2 rc");
+    assert_eq!(text(&got_verdict.1), "", "get VERDICT 2 stderr");
+    assert_eq!(
+        text(&got_verdict.0),
+        "VERDICT :: done\n",
+        "get VERDICT 2 bytes"
+    );
+    // row 77: every section name lane create admits is held, dashed and lowercase included
+    create(
+        "names-lane",
+        lr_lane_flags(&[
+            "--report=the-change :: what changed",
+            "--report=lower :: the rest",
+            "--report=CAPS :: the capital one",
+        ]),
+    );
+    let seed =
+        "VERDICT :: done\nthe-change :: the stored change\nlower :: the stored rest\nCAPS :: c\n";
+    ok(
+        "names seed",
+        write("names-lane", seed),
+        &format!(
+            "lane report written: names-lane in r-unit ({} bytes)\n",
+            seed.len()
+        ),
+    );
+    let before = case.lane_files("r-unit", "names-lane");
+    for (label, body, want) in [
+        (
+            "names missing and empty",
+            "VERDICT :: done\nlower ::\nCAPS :: c\n",
+            format!("lane report: error: the report of lane names-lane lacks the sections the-change and leaves lower empty, {tail}"),
+        ),
+        (
+            "names lower missing and dashed empty",
+            "VERDICT :: done\nthe-change ::\nCAPS :: c\n",
+            format!("lane report: error: the report of lane names-lane lacks the sections lower and leaves the-change empty, {tail}"),
+        ),
+        (
+            "names capital missing",
+            "VERDICT :: done\nthe-change :: x\nlower :: y\n",
+            format!("lane report: error: the report of lane names-lane lacks the sections CAPS, {tail}"),
+        ),
+    ] {
+        failed(label, write("names-lane", body), &want, 1);
+        assert_eq!(case.lane_files("r-unit", "names-lane"), before, "{label} changed an artifact");
+    }
+    let met_names = "VERDICT :: done\nthe-change ::\n  the core\nlower :: the rest\nCAPS :: c\n";
+    ok(
+        "names met",
+        write("names-lane", met_names),
+        &format!(
+            "lane report written: names-lane in r-unit ({} bytes)\n",
+            met_names.len()
+        ),
+    );
+    assert_eq!(
+        text(&case.lane("show", &["r-unit", "names-lane", "report"]).0),
+        met_names,
+        "names stored report"
+    );
+    let got_change = case.get(&["r-unit/lane/names-lane/report/the-change"]);
+    assert_eq!(got_change.2, 0, "get the-change rc");
+    assert_eq!(text(&got_change.1), "", "get the-change stderr");
+    assert_eq!(
+        text(&got_change.0),
+        "the-change ::\n  the core\n",
+        "get the-change bytes"
+    );
+    let got_name_lower = case.get(&["r-unit/lane/names-lane/report/lower"]);
+    assert_eq!(got_name_lower.2, 0, "get lower names rc");
+    assert_eq!(text(&got_name_lower.1), "", "get lower names stderr");
+    assert_eq!(
+        text(&got_name_lower.0),
+        "lower :: the rest\n",
+        "get lower names bytes"
+    );
+}
+
+#[test]
+fn lane_report_family_no_section_and_stopped_forms_print_todays_lines() {
+    let _serial = support::serial();
+    let case = support::case("lr-report-rules");
+    case.unit("r-unit");
+    let create = |lane: &str, flags: Vec<String>| {
+        ok(
+            &format!("create {lane}"),
+            lr_lane_run(&case, "create", &lr_lane_args("r-unit", lane, &flags)),
+            &lr_created_output("r-unit", lane, false),
+        );
+    };
+    let write = |lane: &str, body: &str| -> (Vec<u8>, Vec<u8>, i32) {
+        let arg = format!("--body={body}");
+        case.lane("report", &["r-unit", lane, &arg])
+    };
+    let tail = "as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)\n";
+    // row 78: both lists in recipe order, and each one-list form
+    create(
+        "rule-lane",
+        lr_lane_flags(&[
+            "--report=FINDINGS :: each answer with its grounding",
+            "--report=OPEN :: anything the lane could not settle",
+        ]),
+    );
+    let stored = "VERDICT :: done\nFINDINGS :: the stored findings\nOPEN :: nothing\n";
+    ok(
+        "rule seed",
+        write("rule-lane", stored),
+        &format!(
+            "lane report written: rule-lane in r-unit ({} bytes)\n",
+            stored.len()
+        ),
+    );
+    let before = case.lane_files("r-unit", "rule-lane");
+    for (label, body, want) in [
+        (
+            "both lists",
+            "VERDICT :: done\nFINDINGS ::\n",
+            format!("lane report: error: the report of lane rule-lane lacks the sections OPEN and leaves FINDINGS empty, {tail}"),
+        ),
+        (
+            "missing only",
+            "VERDICT :: done\n",
+            format!("lane report: error: the report of lane rule-lane lacks the sections FINDINGS, OPEN, {tail}"),
+        ),
+        (
+            "empty only",
+            "VERDICT :: done\nFINDINGS :: f\nOPEN ::\n",
+            format!("lane report: error: the report of lane rule-lane leaves the sections OPEN empty, {tail}"),
+        ),
+    ] {
+        failed(label, write("rule-lane", body), &want, 1);
+        assert_eq!(case.lane_files("r-unit", "rule-lane"), before, "{label} changed an artifact");
+    }
+    // row 80: a family section meets one numbered scene; an unmet family refuses as missing, never empty
+    create(
+        "fam-lane",
+        lr_lane_flags(&["--report=SCENARIO_N :: one scene with its outcome"]),
+    );
+    let fam_line = format!(
+        "lane report: error: the report of lane fam-lane lacks the sections SCENARIO_N, {tail}"
+    );
+    for (label, body) in [
+        ("unmet family missing", "VERDICT :: done\nFINDINGS :: f\n"),
+        (
+            "unmet family empty",
+            "VERDICT :: done\nFINDINGS :: f\nSCENARIO_1 ::\n",
+        ),
+    ] {
+        failed(label, write("fam-lane", body), &fam_line, 1);
+        assert!(
+            case.lane_files("r-unit", "fam-lane")
+                .iter()
+                .all(|(art, bytes)| *art != "report" || bytes.is_none()),
+            "{label} wrote a report"
+        );
+    }
+    let met = "VERDICT :: done\nFINDINGS :: f\nSCENARIO_1 :: the first scene passed\n";
+    ok(
+        "family met",
+        write("fam-lane", met),
+        &format!(
+            "lane report written: fam-lane in r-unit ({} bytes)\n",
+            met.len()
+        ),
+    );
+    assert_eq!(
+        text(&case.lane("show", &["r-unit", "fam-lane", "report"]).0),
+        met,
+        "family stored report"
+    );
+    // row 81: a recipe naming no section gets the empty check alone: prose lands, an empty body refuses
+    create("plain-lane", lr_lane_flags(&[]));
+    case.write(
+        ".contexture/units/r-unit/lanes/plain-lane/recipe.md",
+        b"# a recipe with no report block\nMISSION\n  GOAL: \"no sections here\"\n",
+    );
+    let prose = "plain prose, with no section head at all\n";
+    ok(
+        "plain prose",
+        write("plain-lane", prose),
+        &format!(
+            "lane report written: plain-lane in r-unit ({} bytes)\n",
+            prose.len()
+        ),
+    );
+    assert_eq!(
+        text(&case.lane("show", &["r-unit", "plain-lane", "report"]).0),
+        prose,
+        "plain stored report"
+    );
+    failed(
+        "plain empty body",
+        write("plain-lane", "\n\n"),
+        "lane report: error: the report of lane plain-lane is empty; a report is never empty, and it carries the sections its recipe names (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    assert_eq!(
+        text(&case.lane("show", &["r-unit", "plain-lane", "report"]).0),
+        prose,
+        "plain empty changed the report"
+    );
+    // row 79: a compliant report lands byte for byte, and a stopped lane's report with what was not reached is content
+    create("body-lane", lr_lane_flags(&[]));
+    let stopped = "@report stopped\nVERDICT :: partial, stopped after the first scope item\nFINDINGS :: the first item answered with its grounding\nNOT_REACHED :: the second scope item: the host was loaded, so the run stopped\n";
+    ok(
+        "stopped report",
+        write("body-lane", stopped),
+        &format!(
+            "lane report written: body-lane in r-unit ({} bytes)\n",
+            stopped.len()
+        ),
+    );
+    assert_eq!(
+        text(&case.lane("show", &["r-unit", "body-lane", "report"]).0),
+        stopped,
+        "stopped stored report"
+    );
+    let plain_compliant = "VERDICT :: done\nFINDINGS :: the findings\n";
+    ok(
+        "compliant report",
+        write("body-lane", plain_compliant),
+        &format!(
+            "lane report written: body-lane in r-unit ({} bytes)\n",
+            plain_compliant.len()
+        ),
+    );
+    assert_eq!(
+        text(&case.lane("show", &["r-unit", "body-lane", "report"]).0),
+        plain_compliant,
+        "compliant stored report"
+    );
+}
+
+#[test]
+fn lane_help_report_states_family_and_head_rule() {
+    let _serial = support::serial();
+    let case = support::case("lr-help-report");
+    case.plant_lane_module();
+    let table = case.cli(&["lane", "help", "report"]);
+    assert_eq!(table.2, 0, "lane help report rc");
+    assert_eq!(text(&table.1), "", "lane help report stderr");
+    let help = text(&table.0);
+    assert!(
+        help.starts_with("ctx lane report: view or update subagent lane report artifact\n\nusage:\n  ctx lane report <unit> <lane-slug> [--body=\"...\" | stdin] [--json]\n\nhelp:\n"),
+        "lane help report header and usage: {help}"
+    );
+    for line in [
+        "  reads or writes the subagent lane report (lane.get report, lane.write_report)",
+        "  --body=\"...\"         report content to write; a body that is empty or holds only whitespace and newlines refuses rc 1 (ERR_INVALID_ARGUMENT), never written and never read in its place",
+        "  --json               output JSON format",
+        "  a write prints one line with the stored size; a write into a CLOSED unit refuses rc 1; a body holding a NUL byte or bytes that are not valid UTF-8 refuses rc 1 (ERR_INVALID_ARGUMENT) before any write",
+        "  the report must hold the sections its lane's recipe names in its REPORT block, every name ctx lane create admits (a letter or digit, then letters, digits, underscore, dash, in either case), a name ending in _N naming a family met by one or more sections named by the stem and digits (SCENARIO_1 for SCENARIO_N; a name ending in _n or -N is a plain name): each opens at column 0 as NAME :: with the two colons ending the line or followed by a blank, as the section's address reads it, and with text after them or indented two spaces below; a name given twice is judged by its last head, the one its address reads; a named section missing or left empty refuses rc 1 (ERR_INVALID_ARGUMENT), one line naming every one in the recipe's order, nothing written",
+        "  a stopped lane still lands a compliant report: a section saying what was not reached and why is content",
+        "  scripted reads: ctx lane show <unit> <lane-slug> report never reads stdin; with no --body, report reads stdin whenever stdin is not a terminal, so under an open pipe it waits for the writer to close, and a stdin of no bytes at all with no --body keeps the read",
+    ] {
+        assert!(help.contains(line), "lane help report missing {line:?}: {help}");
+    }
+    for flag in ["--help", "-h"] {
+        let got = case.cli(&["lane", "report", flag]);
+        assert_eq!(got.2, 0, "lane report {flag} rc");
+        assert_eq!(text(&got.1), "", "lane report {flag} stderr");
+        assert_eq!(text(&got.0), help, "lane report {flag} bytes");
+    }
+    let misplaced = case.cli(&["lane", "help", "report", "--help"]);
+    assert_eq!(misplaced.2, 1, "lane help report --help rc");
+    assert_eq!(text(&misplaced.0), "", "lane help report --help stdout");
+    assert!(
+        text(&misplaced.1)
+            .starts_with("ctx: lane report: unknown subcommand: --help\nctx lane report: "),
+        "lane help report --help stderr: {}",
+        text(&misplaced.1)
+    );
+}
+
+const LR_FORCE_JOURNAL: &str = "@entry 2026-09-27-force-1\n  ANCHOR: A1\n  WHAT: \"opens the probe\"\n  RHYTHM: probe 1 OPEN\n  THREAD: none\n\n@entry 2026-09-27-force-2\n  ANCHOR: A1\n  WHAT: \"closes it, rhythm: probe 9 X\"\n  RHYTHM: probe 2 CLOSE\n  THREAD: none\n\n@entry 2026-09-27-force-3\n  ANCHOR: A1\n  WHAT: \"an unstamped entry after the stamp\"\n  THREAD: none\n";
+const LR_DONE_JOURNAL: &str = "@entry 2026-09-27-done-1\n  ANCHOR: A1\n  WHAT: \"gate OPEN\"\n  RHYTHM: probe 1 OPEN\n  THREAD: none\n\n@entry 2026-09-27-done-2\n  ANCHOR: A1\n  WHAT: \"gate CLOSE\"\n  RHYTHM: probe 2 CLOSE\n  THREAD: none\n\n@entry 2026-09-27-done-3\n  ANCHOR: A1\n  WHAT: \"gate LAND\"\n  RHYTHM: probe 3 LAND\n  THREAD: none\n";
+const LR_FORCE_LINE: &str = "rhythm in force: probe at 2 CLOSE (entry 2026-09-27-force-2); next gate: 3 LAND: the workspace probe land gate";
+const LR_DONE_LINE: &str =
+    "rhythm completed: probe at its last gate 3 LAND (entry 2026-09-27-done-3)";
+const LR_NONE_LINE: &str = "rhythm none in force in none-u: the design loop runs until the human confirms a rhythm (ctx rhythm list)";
+
+const LR_FORCE_BOARD: &str = "board force-u: 3 live entries, 0 open tasks\nlegend: ~/ stands for unit#force-u/ (ctx unit get prints the full address)\n\n@entry 2026-09-27-force-1\n  ANCHOR: A1\n  WHAT: \"opens the probe\"\n  RHYTHM: probe 1 OPEN\n  THREAD: none\n\n@entry 2026-09-27-force-2\n  ANCHOR: A1\n  WHAT: \"closes it, rhythm: probe 9 X\"\n  RHYTHM: probe 2 CLOSE\n  THREAD: none\n\n@entry 2026-09-27-force-3\n  ANCHOR: A1\n  WHAT: \"an unstamped entry after the stamp\"\n  THREAD: none\nrhythm in force: probe at 2 CLOSE (entry 2026-09-27-force-2); next gate: 3 LAND: the workspace probe land gate\n";
+const LR_DONE_BOARD: &str = "board done-u: 3 live entries, 0 open tasks\nlegend: ~/ stands for unit#done-u/ (ctx unit get prints the full address)\n\n@entry 2026-09-27-done-1\n  ANCHOR: A1\n  WHAT: \"gate OPEN\"\n  RHYTHM: probe 1 OPEN\n  THREAD: none\n\n@entry 2026-09-27-done-2\n  ANCHOR: A1\n  WHAT: \"gate CLOSE\"\n  RHYTHM: probe 2 CLOSE\n  THREAD: none\n\n@entry 2026-09-27-done-3\n  ANCHOR: A1\n  WHAT: \"gate LAND\"\n  RHYTHM: probe 3 LAND\n  THREAD: none\nrhythm completed: probe at its last gate 3 LAND (entry 2026-09-27-done-3)\n";
+const LR_NONE_BOARD: &str = "board none-u: 0 live entries, 0 open tasks\nlegend: ~/ stands for unit#none-u/ (ctx unit get prints the full address)\nrhythm none in force in none-u: the design loop runs until the human confirms a rhythm (ctx rhythm list)\n";
+
+fn lr_rhythm_fixture(case: &support::Case) {
+    case.plant_rhythm_module();
+    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    for unit in ["force-u", "done-u", "none-u"] {
+        case.unit(unit);
+    }
+    case.plant("force-u", "journal", LR_FORCE_JOURNAL);
+    case.plant("done-u", "journal", LR_DONE_JOURNAL);
+    case.plant("none-u", "journal", "");
+    case.plant(
+        "none-u",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"none-u test unit\"\nrepos: []\n",
+    );
+}
+
+#[test]
+fn unit_record_prints_next_and_last_gate_and_plain_one_line() {
+    let _serial = support::serial();
+    let case = support::case("lr-record-gate");
+    case.unit("rec-u");
+    case.plant_rhythm_module();
+    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    ok(
+        "first stamp",
+        case.record(&["rec-u", "--what=opens", "--rhythm=probe 1 OPEN", "--slug=2026-09-27-rec-1"]),
+        "recorded entry: 2026-09-27-rec-1\nrhythm: probe at 1 OPEN; next gate: 2 CLOSE: the workspace probe close gate\n",
+    );
+    ok(
+        "second stamp",
+        case.record(&["rec-u", "--what=closes", "--rhythm=probe 2 CLOSE", "--slug=2026-09-27-rec-2"]),
+        "recorded entry: 2026-09-27-rec-2\nrhythm: probe at 2 CLOSE; next gate: 3 LAND: the workspace probe land gate\n",
+    );
+    ok(
+        "last gate",
+        case.record(&[
+            "rec-u",
+            "--what=lasts",
+            "--rhythm=probe 3 LAND",
+            "--slug=2026-09-27-rec-3",
+        ]),
+        "recorded entry: 2026-09-27-rec-3\nrhythm: probe at 3 LAND, its last gate\n",
+    );
+    ok(
+        "plain one line",
+        case.record(&["rec-u", "--what=plain", "--slug=2026-09-27-rec-4"]),
+        "recorded entry: 2026-09-27-rec-4\n",
+    );
+}
+
+#[test]
+fn rhythm_current_prints_stale_lines() {
+    let _serial = support::serial();
+    let case = support::case("lr-current-stale");
+    case.plant_rhythm_module();
+    case.unit("force-u");
+    case.plant("force-u", "journal", LR_FORCE_JOURNAL);
+    let stale = "rhythm stale: probe 2 CLOSE (entry 2026-09-27-force-2) matches no step of the effective rhythm; read it: ctx rhythm show probe\n";
+    let changed = lr_rhythm_file(
+        "probe",
+        "the suite needs an index line",
+        "propose",
+        &[
+            ("OPEN", "the workspace probe gate"),
+            ("SHUT", "the workspace probe close gate"),
+            ("LAND", "the workspace probe land gate"),
+        ],
+    );
+    case.write(".contexture/rhythms/probe.md", changed.as_bytes());
+    ok(
+        "stale changed gate",
+        case.rhythm("current", &["force-u"]),
+        stale,
+    );
+    case.remove_dir(".contexture/rhythms");
+    ok(
+        "stale missing rhythm",
+        case.rhythm("current", &["force-u"]),
+        stale,
+    );
+    case.unit("legacy-u");
+    case.plant(
+        "legacy-u",
+        "journal",
+        "@entry 2026-09-27-legacy\n  ANCHOR: A1\n  WHAT: \"a legacy stamp\"\n  RHYTHM: oldwork\n  THREAD: none\n",
+    );
+    ok(
+        "legacy stamp stale",
+        case.rhythm("current", &["legacy-u"]),
+        "rhythm stale: oldwork (entry 2026-09-27-legacy) matches no step of the effective rhythm; read it: ctx rhythm show oldwork\n",
+    );
+}
+
+#[test]
+fn rhythm_current_refuses_malformed_before_read_and_usage() {
+    let _serial = support::serial();
+    let case = support::case("lr-current-bad");
+    failed(
+        "malformed unit",
+        case.rhythm("current", &["bad.unit"]),
+        "rhythm current: error: malformed unit 'bad.unit' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "missing unit",
+        case.rhythm("current", &["no-such-u"]),
+        "entry.list: error: unit 'no-such-u' not found (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    let usage = "Usage: ctx rhythm current <unit>\nhelp: ctx rhythm help\n";
+    failed("no arg", case.rhythm("current", &[]), usage, 1);
+    failed(
+        "extra arg",
+        case.rhythm("current", &["force-u", "extra"]),
+        usage,
+        1,
+    );
+}
+
+#[test]
+fn rhythm_current_prints_in_force_completed_and_none_lines() {
+    let _serial = support::serial();
+    let case = support::case("lr-current-lines");
+    lr_rhythm_fixture(&case);
+    ok(
+        "in force",
+        case.rhythm("current", &["force-u"]),
+        &format!("{LR_FORCE_LINE}\n"),
+    );
+    ok(
+        "completed",
+        case.rhythm("current", &["done-u"]),
+        &format!("{LR_DONE_LINE}\n"),
+    );
+    ok(
+        "none",
+        case.rhythm("current", &["none-u"]),
+        &format!("{LR_NONE_LINE}\n"),
+    );
+}
+
+#[test]
+fn entry_list_json_carries_each_rhythm_after_its_group_and_null_when_unstamped() {
+    let _serial = support::serial();
+    let case = support::case("lr-entry-rhythm");
+    lr_rhythm_fixture(&case);
+    ok(
+        "entry list json rhythm",
+        case.entry(&["list", "force-u", "--json"]),
+        "{\"unit\":\"force-u\",\"entries\":[{\"slug\":\"2026-09-27-force-1\",\"occurrence\":1,\"anchor\":\"A1\",\"what\":\"opens the probe\",\"group\":null,\"rhythm\":\"probe 1 OPEN\"},{\"slug\":\"2026-09-27-force-2\",\"occurrence\":1,\"anchor\":\"A1\",\"what\":\"closes it, rhythm: probe 9 X\",\"group\":null,\"rhythm\":\"probe 2 CLOSE\"},{\"slug\":\"2026-09-27-force-3\",\"occurrence\":1,\"anchor\":\"A1\",\"what\":\"an unstamped entry after the stamp\",\"group\":null,\"rhythm\":null}]}\n",
+    );
+}
+
+#[test]
+fn board_and_refresh_carry_the_rhythm_line_while_load_never_does() {
+    let _serial = support::serial();
+    let case = support::case("lr-board-lines");
+    lr_rhythm_fixture(&case);
+    case.use_noop_hooks();
+    for (unit, want_board, line) in [
+        ("force-u", LR_FORCE_BOARD, LR_FORCE_LINE),
+        ("done-u", LR_DONE_BOARD, LR_DONE_LINE),
+        ("none-u", LR_NONE_BOARD, LR_NONE_LINE),
+    ] {
+        ok(&format!("{unit} board"), case.board(&[unit]), want_board);
+        let board_lines: Vec<&str> = want_board.lines().collect();
+        assert_eq!(
+            board_lines.last().copied(),
+            Some(line),
+            "{unit} board last line"
+        );
+        let refresh = case.refresh(&[unit]);
+        ok(
+            &format!("{unit} refresh"),
+            refresh,
+            &format!("{want_board}open threads: none\n"),
+        );
+        let loaded = load_all(&case, &[unit]);
+        assert!(
+            !loaded
+                .lines()
+                .any(|l| l.starts_with("rhythm ") || l == line),
+            "{unit} load carried the rhythm line: {loaded}"
+        );
+        let pages = load_pages(&case, &[unit]);
+        assert!(!pages.is_empty(), "{unit} load printed no page");
+    }
+    ok(
+        "load none-u exact page",
+        case.load(&["none-u", "1"]),
+        "LOAD COMPLETE: pages 1/1; stamp the new period: ctx unit stamp none-u\nunit-load none-u: 7 lines, 1 pages\n  state: lines 1-4 | page 1\n  backlog: lines 5-5 | page 1\n  knowledge: lines 6-6 | page 1\n  journal: lines 7-7 | page 1\nWRITE SCOPE: unit none-u + repos: []; ref units READ-ONLY\nlegend: ~/ stands for unit#none-u/ (ctx unit get prints the full address)\n\n[load none-u | state | page 1/1 | from state]\nstatus: ACTIVE\ncurrent_anchor: A1\nobjective: \"none-u test unit\"\nrepos: []\n(empty backlog)\n(empty knowledge)\nboard none-u: 0 live entries, 0 open tasks\nload complete: pages 1/1\n",
+    );
+}
+
+#[test]
+fn board_without_rhythm_module_prints_view_alone() {
+    let _serial = support::serial();
+    let case = support::case("lr-board-nomod");
+    lr_rhythm_fixture(&case);
+    ok("with module", case.board(&["force-u"]), LR_FORCE_BOARD);
+    case.remove_rhythm_module();
+    let alone = LR_FORCE_BOARD
+        .strip_suffix(&format!("{LR_FORCE_LINE}\n"))
+        .expect("the board's rhythm line");
+    ok("without module", case.board(&["force-u"]), alone);
+    let got = case.board(&["force-u"]);
+    assert!(
+        !text(&got.0).lines().any(|l| l.starts_with("rhythm ")),
+        "board without module printed a rhythm line: {}",
+        text(&got.0)
+    );
+}
+
+#[test]
+fn rhythm_list_prints_catalog_shadow_and_absent_root_forms() {
+    let _serial = support::serial();
+    let select = format!("{LR_SELECT}\n");
+    // both roots present: workspace probe, then extension extprobe, then builtin authoring
+    let case = support::case("lr-list-both");
+    case.write(".contexture/rhythms/probe.md", lr_probe_two().as_bytes());
+    case.write(
+        ".contexture/extensions/rhythms/extprobe.md",
+        lr_extprobe_two().as_bytes(),
+    );
+    ok(
+        "both roots",
+        case.rhythm("list", &[]),
+        &format!(
+            "probe | workspace | use when: the suite needs an index line | activation: propose\nextprobe | extension | use when: the suite needs an extension index line | activation: propose\n{LR_AUTHORING_LINE}\n{select}"
+        ),
+    );
+    // row 111: an absent workspace rhythms root answers with the extension rhythm alone
+    let absent = support::case("lr-list-absent-ws");
+    absent.write(
+        ".contexture/extensions/rhythms/extprobe.md",
+        lr_extprobe_two().as_bytes(),
+    );
+    ok(
+        "absent workspace root",
+        absent.rhythm("list", &[]),
+        &format!(
+            "extprobe | extension | use when: the suite needs an extension index line | activation: propose\n{LR_AUTHORING_LINE}\n{select}"
+        ),
+    );
+    // row 112: both roots absent print the builtin authoring line and the select line
+    let none = support::case("lr-list-none");
+    ok(
+        "both roots absent",
+        none.rhythm("list", &[]),
+        &format!("{LR_AUTHORING_LINE}\n{select}"),
+    );
+    // row 117: a workspace work shadows the extension work; the debug extension rhythm lists
+    let shadow = support::case("lr-list-shadow");
+    shadow.write(
+        ".contexture/rhythms/work.md",
+        lr_rhythm_file(
+            "work",
+            "the workspace work",
+            "propose",
+            &[("GO", "the workspace go")],
+        )
+        .as_bytes(),
+    );
+    shadow.write(
+        ".contexture/extensions/rhythms/work.md",
+        lr_rhythm_file(
+            "work",
+            "the installed work",
+            "auto",
+            &[("GO", "the installed go")],
+        )
+        .as_bytes(),
+    );
+    shadow.write(
+        ".contexture/extensions/rhythms/debug.md",
+        lr_rhythm_file(
+            "debug",
+            "a failure needs root-cause",
+            "propose",
+            &[("FIX", "the fix")],
+        )
+        .as_bytes(),
+    );
+    ok(
+        "workspace shadows extension",
+        shadow.rhythm("list", &[]),
+        &format!(
+            "work | workspace, shadows the extension copy | use when: the workspace work | activation: propose\ndebug | extension | use when: a failure needs root-cause | activation: propose\n{LR_AUTHORING_LINE}\n{select}"
+        ),
+    );
+    // row 118: the builtin authoring rhythm lists, shows whole, stamps, and is shadowed
+    let builtin = support::case("lr-list-builtin");
+    builtin.plant_rhythm_module();
+    ok(
+        "builtin list",
+        builtin.rhythm("list", &[]),
+        &format!("{LR_AUTHORING_LINE}\n{select}"),
+    );
+    ok(
+        "builtin show",
+        builtin.rhythm("show", &["authoring"]),
+        &format!("{LR_AUTHORING_BODY}{}", lr_stamp_line("authoring")),
+    );
+    builtin.unit("builtin-u");
+    ok(
+        "builtin stamp",
+        builtin.record(&["builtin-u", "--what=a builtin stamp", "--rhythm=authoring 1 WHAT", "--slug=2026-09-27-builtin-1"]),
+        "recorded entry: 2026-09-27-builtin-1\nrhythm: authoring at 1 WHAT; next gate: 2 DECLARE: the parts and their declarations are agreed with the human: commands, hooks, filters, data, needs, binaries, containers, laws, and rhythms\n",
+    );
+    let ws_body = lr_rhythm_file(
+        "authoring",
+        "the workspace replaces the builtin flow",
+        "propose",
+        &[("WHAT", "the workspace what")],
+    );
+    builtin.write(".contexture/rhythms/authoring.md", ws_body.as_bytes());
+    ok(
+        "workspace shadows builtin",
+        builtin.rhythm("list", &[]),
+        &format!(
+            "authoring | workspace, shadows the builtin copy | use when: the workspace replaces the builtin flow | activation: propose\n{select}"
+        ),
+    );
+    ok(
+        "workspace show authoring",
+        builtin.rhythm("show", &["authoring"]),
+        &format!("{ws_body}{}", lr_stamp_line("authoring")),
+    );
+    let ext_body = lr_rhythm_file(
+        "authoring",
+        "the installed replaces the builtin flow",
+        "propose",
+        &[("WHAT", "the installed what")],
+    );
+    builtin.write(
+        ".contexture/extensions/rhythms/authoring.md",
+        ext_body.as_bytes(),
+    );
+    ok(
+        "workspace shadows extension and builtin",
+        builtin.rhythm("list", &[]),
+        &format!(
+            "authoring | workspace, shadows the extension and builtin copies | use when: the workspace replaces the builtin flow | activation: propose\n{select}"
+        ),
+    );
+    std::fs::remove_file(builtin.root.join(".contexture/rhythms/authoring.md"))
+        .expect("remove workspace authoring");
+    ok(
+        "extension shadows builtin",
+        builtin.rhythm("list", &[]),
+        &format!(
+            "authoring | extension, shadows the builtin copy | use when: the installed replaces the builtin flow | activation: propose\n{select}"
+        ),
+    );
+    ok(
+        "extension show authoring",
+        builtin.rhythm("show", &["authoring"]),
+        &format!("{ext_body}{}", lr_stamp_line("authoring")),
+    );
+}
+
+#[test]
+fn rhythm_list_warnings_name_rhythm_origin_and_defect_once() {
+    let _serial = support::serial();
+    // row 114: a numbered prose line whose gate is malformed and number breaks order warns once, as the gate defect
+    let nested = support::case("lr-list-nested");
+    nested.write(
+        ".contexture/rhythms/nested.md",
+        b"@rhythm nested\n  use when: u\n  1. GO: g\n    1. a numbered prose line\n  2. END: e\n",
+    );
+    let nested_got = nested.rhythm("list", &[]);
+    assert_eq!(nested_got.2, 0, "nested list rc");
+    assert_eq!(
+        text(&nested_got.0),
+        format!("nested | workspace | use when: u | activation: propose\n{LR_AUTHORING_LINE}\n{LR_SELECT}\n"),
+        "nested list stdout"
+    );
+    assert_eq!(
+        text(&nested_got.1),
+        "rhythm list: warning: nested (workspace): step 1 gate 'a numbered prose line' is outside the stamp grammar\n",
+        "nested list stderr"
+    );
+    // row 115: bad names, silent file, skipped, and a name like an answer tag
+    let badname = support::case("lr-list-badname");
+    badname.write(
+        ".contexture/rhythms/dotted.flow.md",
+        b"@rhythm dotted.flow\n  use when: u\n  1. GO: the gate\n",
+    );
+    badname.write(
+        ".contexture/extensions/rhythms/my flow.md",
+        b"@rhythm my flow\n  use when: u\n  1. GO: the gate\n",
+    );
+    badname.write(".contexture/rhythms/notes.old.md", b"# notes\n");
+    badname.write(
+        ".contexture/rhythms/skipped-flow.md",
+        b"@rhythm skipped-flow\n  use when: u\n  1. GO: the gate\n",
+    );
+    badname.write(
+        ".contexture/rhythms/badname-flow.md",
+        b"@rhythm badname-flow\n  use when: u\n  1. GO: the gate\n",
+    );
+    let badname_got = badname.rhythm("list", &[]);
+    assert_eq!(badname_got.2, 0, "badname list rc");
+    assert_eq!(
+        text(&badname_got.0),
+        format!(
+            "badname-flow | workspace | use when: u | activation: propose\nskipped-flow | workspace | use when: u | activation: propose\n{LR_AUTHORING_LINE}\n{LR_SELECT}\n"
+        ),
+        "badname list stdout"
+    );
+    assert_eq!(
+        text(&badname_got.1),
+        "rhythm list: warning: dotted.flow (workspace): the file name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash), so it never lists\nrhythm list: warning: my flow (extension): the file name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash), so it never lists\n",
+        "badname list stderr"
+    );
+    // row 116: every planted grammar defect warns once; missing activation reads propose; shadowed copy never checked
+    let defects = support::case("lr-list-defects");
+    defects.plant_rhythm_module();
+    defects.unit("plain-u");
+    defects.write(
+        ".contexture/rhythms/nouse.md",
+        b"@rhythm nouse\n  activation: propose\n  1. GO: the gate\n",
+    );
+    defects.write(
+        ".contexture/rhythms/badact.md",
+        b"@rhythm badact\n  use when: u\n  activation: banana\n  1. GO: the gate\n",
+    );
+    defects.write(
+        ".contexture/rhythms/misname.md",
+        b"@rhythm other\n  use when: u\n  1. GO: the gate\n",
+    );
+    defects.write(
+        ".contexture/rhythms/gap.md",
+        b"@rhythm gap\n  use when: u\n  1. GO: the gate\n  3. END: the end\n",
+    );
+    defects.write(".contexture/rhythms/badgate.md", b"@rhythm badgate\n  use when: u\n  1. GO: the gate\n  2. TRACE & ACCUMULATE: the trace\n  3. END: the end\n");
+    defects.write(
+        ".contexture/rhythms/nostep.md",
+        b"@rhythm nostep\n  use when: u\n",
+    );
+    defects.write(
+        ".contexture/rhythms/noact.md",
+        b"@rhythm noact\n  use when: u\n  1. GO: the gate\n",
+    );
+    defects.write(
+        ".contexture/rhythms/shady.md",
+        b"@rhythm shady\n  use when: u\n  1. GO: the gate\n",
+    );
+    defects.write(
+        ".contexture/extensions/rhythms/shady.md",
+        b"@rhythm elsewhere\n  1. GO: the gate\n",
+    );
+    defects.write(
+        ".contexture/rhythms/plain.md",
+        b"# notes\n  use when: never listed\n",
+    );
+    let defects_got = defects.rhythm("list", &[]);
+    assert_eq!(defects_got.2, 0, "defects list rc");
+    assert_eq!(
+        text(&defects_got.0),
+        format!(
+            "badact | workspace | use when: u | activation: propose\nbadgate | workspace | use when: u | activation: propose\ngap | workspace | use when: u | activation: propose\nmisname | workspace | use when: u | activation: propose\nnoact | workspace | use when: u | activation: propose\nnostep | workspace | use when: u | activation: propose\nnouse | workspace | use when: (missing) | activation: propose\nshady | workspace, shadows the extension copy | use when: u | activation: propose\n{LR_AUTHORING_LINE}\n{LR_SELECT}\n"
+        ),
+        "defects list stdout"
+    );
+    assert_eq!(
+        text(&defects_got.1),
+        "rhythm list: warning: badact (workspace): activation 'banana' is neither propose nor auto, read as propose\nrhythm list: warning: badgate (workspace): step 2 gate 'TRACE & ACCUMULATE' is outside the stamp grammar\nrhythm list: warning: gap (workspace): the steps break their 1 to N order at step 3\nrhythm list: warning: misname (workspace): its @rhythm line names 'other'\nrhythm list: warning: nostep (workspace): no step line\nrhythm list: warning: nouse (workspace): no use when line\nrhythm list: warning: plain (workspace): no @rhythm line\n",
+        "defects list stderr"
+    );
+    failed(
+        "show plain",
+        defects.rhythm("show", &["plain"]),
+        "rhythm show: error: no such rhythm: plain (ctx rhythm list names them) (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    failed(
+        "record plain",
+        defects.record(&[
+            "plain-u",
+            "--what=no rhythm here",
+            "--rhythm=plain 1 GO",
+            "--slug=2026-09-27-p1",
+        ]),
+        "ERROR: no such rhythm: plain (ctx rhythm list names them)\n",
+        1,
+    );
+}
+
+#[test]
+fn rhythm_list_argument_and_usage_refusals() {
+    let _serial = support::serial();
+    let case = support::case("lr-list-args");
+    let usage = "Usage: ctx rhythm list\nhelp: ctx rhythm help\n";
+    failed("one extra arg", case.rhythm("list", &["extra"]), usage, 1);
+    failed(
+        "two extra args",
+        case.rhythm("list", &["extra", "more"]),
+        usage,
+        1,
+    );
+}
+
+#[test]
+fn rhythm_help_lists_three_verbs_and_help_tables() {
+    let _serial = support::serial();
+    let case = support::case("lr-rhythm-help");
+    case.plant_rhythm_module();
+    let main_help = case.cli(&["rhythm", "help"]);
+    assert_eq!(main_help.2, 0, "rhythm help rc");
+    assert_eq!(text(&main_help.1), "", "rhythm help stderr");
+    let main_text = text(&main_help.0);
+    assert_eq!(
+        main_text,
+        "ctx rhythm: the rhythms: list them, show one, and name the rhythm in force\n\nusage:\n  ctx rhythm <verb> [args...]\n  ctx rhythm help [<verb> [<sub>]]\n\nverbs:\n  current    name the rhythm in force in a unit and its next gate, read from the unit's last stamp\n  list       list the rhythms with their triggers and activations, then the select line that says what to do with them\n  show       print one rhythm whole, then the stamp line that advances it\n\ndetail: ctx rhythm help <verb>\n",
+        "rhythm help bytes"
+    );
+    assert!(
+        !main_text.contains("resolve"),
+        "rhythm help named the private resolve: {main_text}"
+    );
+    let tables = [
+        (
+            "list",
+            "ctx rhythm list: list the rhythms with their triggers and activations, then the select line that says what to do with them\n\nusage:\n  ctx rhythm list\n\nhelp:\n  one line per effective rhythm, <name> | <origin> | use when: <trigger> | activation: <propose|auto>: the workspace's own rhythms first, then the installed ones, each in name order, then the binary's builtin authoring rhythm; a name in more than one place lists once, as the higher copy: a workspace copy shadows the installed and builtin copies, and an installed copy shadows the builtin copy\n  the last line is the select line: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop; read a rhythm with ctx rhythm show <name>\n  a grammar defect of a listed rhythm warns on stderr (rhythm list: warning: <name> (<origin>): <defect>) and the rhythm still lists, named by its file name, a missing use when reading (missing) and an activation other than propose or auto read as propose; a file holding no @rhythm line is no rhythm and warns that it holds none; a file whose name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash) never lists, and warns so when it holds an @rhythm line\n  with no workspace or installed rhythm it prints the builtin authoring line and the select line, rc 0\n  exit codes: 0 the list printed; 1 an argument given\n  example: ctx rhythm list\n",
+        ),
+        (
+            "show",
+            "ctx rhythm show: print one rhythm whole, then the stamp line that advances it\n\nusage:\n  ctx rhythm show <name>\n\nhelp:\n  prints the effective copy of the named rhythm byte for byte (the workspace copy when it shadows an installed one), then the stamp line: stamp: ctx unit record <unit> --rhythm=\"<name> <N> <GATE>\" on each entry that advances this rhythm\n  a name no rhythm carries refuses rc 1 (ERR_ENTITY_NOT_FOUND, ctx rhythm list names them); a malformed name (a slash, a leading dot) refuses rc 1 before any read (ERR_INVALID_ARGUMENT)\n  exit codes: 0 the rhythm printed; 1 a missing or malformed name, or not exactly one argument\n  example: ctx rhythm show work\n",
+        ),
+        (
+            "current",
+            "ctx rhythm current: name the rhythm in force in a unit and its next gate, read from the unit's last stamp\n\nusage:\n  ctx rhythm current <unit>\n\nhelp:\n  prints one line, read from the unit's last stamped entry in record order, open or closed: rhythm in force: <name> at <N> <GATE> (entry <slug>); next gate: <N+1> <GATE>: <outcome>\n  the other lines: rhythm completed: <name> at its last gate <N> <GATE> (entry <slug>); rhythm stale: <stamp> (entry <slug>) matches no step of the effective rhythm; read it: ctx rhythm show <name>; rhythm none in force in <unit>: the design loop runs until the human confirms a rhythm (ctx rhythm list)\n  the board ends with the same line; a stamped ctx unit record prints the next gate when it writes\n  a malformed unit refuses rc 1 before any read; a unit the storage layer does not hold refuses rc 1 with the entry listing's own line; a unit served from the deprecated root prints its line, then the listing's one warning after it\n  exit codes: 0 the line printed; 1 a malformed or missing unit\n  example: ctx rhythm current my-unit\n",
+        ),
+    ];
+    for (verb, want) in tables {
+        let table = case.cli(&["rhythm", "help", verb]);
+        assert_eq!(table.2, 0, "rhythm help {verb} rc");
+        assert_eq!(text(&table.1), "", "rhythm help {verb} stderr");
+        assert_eq!(text(&table.0), want, "rhythm help {verb} bytes");
+        for flag in ["--help", "-h"] {
+            let got = case.cli(&["rhythm", verb, flag]);
+            assert_eq!(got.2, 0, "rhythm {verb} {flag} rc");
+            assert_eq!(text(&got.1), "", "rhythm {verb} {flag} stderr");
+            assert_eq!(text(&got.0), want, "rhythm {verb} {flag} bytes");
+        }
+    }
+    let resolve = case.cli(&["rhythm", "resolve", "probe"]);
+    assert_eq!(resolve.2, 1, "rhythm resolve rc");
+    assert_eq!(text(&resolve.0), "", "rhythm resolve stdout");
+    assert_eq!(
+        text(&resolve.1),
+        format!("ctx: unknown verb: resolve\n{main_text}"),
+        "rhythm resolve stderr"
+    );
+}
+
+#[test]
+fn rhythm_show_refuses_unknown_and_malformed_names_and_bad_argc() {
+    let _serial = support::serial();
+    let case = support::case("lr-show-bad");
+    case.write(".contexture/rhythms/probe.md", lr_probe_two().as_bytes());
+    case.write(
+        ".contexture/extensions/rhythms/extprobe.md",
+        lr_extprobe_two().as_bytes(),
+    );
+    case.write(
+        ".contexture/x.md",
+        lr_rhythm_file("x", "a plant", "propose", &[("GO", "the gate")]).as_bytes(),
+    );
+    case.write(
+        ".contexture/rhythms/.hidden.md",
+        lr_rhythm_file("x", "a plant", "propose", &[("GO", "the gate")]).as_bytes(),
+    );
+    case.write(
+        ".contexture/rhythms/a/b.md",
+        lr_rhythm_file("x", "a plant", "propose", &[("GO", "the gate")]).as_bytes(),
+    );
+    ok(
+        "show probe",
+        case.rhythm("show", &["probe"]),
+        &format!("{}{}", lr_probe_two(), lr_stamp_line("probe")),
+    );
+    let shadow = lr_rhythm_file(
+        "extprobe",
+        "the suite needs a shadow copy",
+        "propose",
+        &[("SHADOW", "the workspace shadow gate")],
+    );
+    case.write(".contexture/rhythms/extprobe.md", shadow.as_bytes());
+    ok(
+        "show shadowed name",
+        case.rhythm("show", &["extprobe"]),
+        &format!("{shadow}{}", lr_stamp_line("extprobe")),
+    );
+    failed(
+        "show unknown",
+        case.rhythm("show", &["nosuch"]),
+        "rhythm show: error: no such rhythm: nosuch (ctx rhythm list names them) (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    for name in ["../x", ".hidden", "a/b"] {
+        failed(
+            &format!("show malformed {name}"),
+            case.rhythm("show", &[name]),
+            &format!("rhythm show: error: malformed rhythm name '{name}' (ERR_INVALID_ARGUMENT)\n"),
+            1,
+        );
+    }
+    let usage = "Usage: ctx rhythm show <name>\nhelp: ctx rhythm help\n";
+    failed("show no args", case.rhythm("show", &[]), usage, 1);
+    failed(
+        "show two args",
+        case.rhythm("show", &["probe", "extprobe"]),
+        usage,
+        1,
+    );
+    failed(
+        "show three args",
+        case.rhythm("show", &["probe", "extprobe", "x"]),
+        usage,
+        1,
+    );
+}
+
+#[test]
+fn no_rhythm_line_names_a_rhythm_folder_with_planted_control() {
+    let _serial = support::serial();
+    let case = support::case("lr-no-folder");
+    case.plant_rhythm_module();
+    case.unit("rec-u");
+    case.write(".contexture/rhythms/probe.md", lr_probe_two().as_bytes());
+    case.write(
+        ".contexture/rhythms/nouse.md",
+        b"@rhythm nouse\n  1. GO: the gate\n",
+    );
+    let mut said: Vec<String> = Vec::new();
+    let mut take = |got: (Vec<u8>, Vec<u8>, i32)| {
+        for line in text(&got.0).lines().chain(text(&got.1).lines()) {
+            said.push(line.to_string());
+        }
+    };
+    take(case.rhythm("list", &[]));
+    take(case.rhythm("show", &["probe"]));
+    take(case.rhythm("current", &["rec-u"]));
+    take(case.board(&["rec-u"]));
+    take(case.record(&[
+        "rec-u",
+        "--what=stamped",
+        "--rhythm=probe 1 OPEN",
+        "--slug=2026-09-27-b1",
+    ]));
+    for stamp in ["b 1 X", "nosuch 1 OPEN", "probe 7 OPEN", "probe 1 WRONG"] {
+        let flag = format!("--rhythm={stamp}");
+        take(case.record(&["rec-u", "--what=refused", &flag]));
+    }
+    take(case.rhythm("current", &["rec-u"]));
+    take(case.board(&["rec-u"]));
+    take(case.cli(&["rhythm", "help"]));
+    for verb in ["list", "show", "current"] {
+        take(case.cli(&["rhythm", "help", verb]));
+    }
+    take(case.cli(&["unit", "help", "record"]));
+    assert!(said.len() > 30, "too few lines collected: {}", said.len());
+    let matched: Vec<&String> = said
+        .iter()
+        .filter(|l| l.contains(".contexture/") || l.contains("rhythms/"))
+        .collect();
+    assert!(
+        matched.is_empty(),
+        "a line named a rhythm folder: {matched:?}"
+    );
+    let control = "a planted line naming .contexture/rhythms/probe.md";
+    let mut combined = said.clone();
+    combined.push(control.to_string());
+    let planted: Vec<&String> = combined
+        .iter()
+        .filter(|l| l.contains(".contexture/") || l.contains("rhythms/"))
+        .collect();
+    assert_eq!(planted.len(), 1, "planted control count: {planted:?}");
+}

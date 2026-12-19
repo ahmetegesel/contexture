@@ -120,6 +120,7 @@ fn the_board_decides_a_read_with_no_write_and_no_hook() {
 }
 
 // R6 [the-record-r8]
+// LR-35 [the-record-r-njns2, modules-r-zv4ny]
 #[test]
 fn the_board_answers_the_live_entries_the_open_tasks_the_threads_and_the_rhythm() {
     let a =
@@ -570,6 +571,122 @@ fn a_folded_record_audits_clean_with_the_carried_thread_in_its_tail() {
 }
 
 // S1-e [the-record-r6]
+// LR-35 [the-record-r-njns2, modules-r-zv4ny]
+// LR-36 [the-record-r-njns2]
+#[test]
+fn the_board_answers_completed_none_and_absent_rhythms() {
+    let parts_key = parts();
+    let plain = "@anchor A1 1999-12-01\n\n@entry 1999-12-30-plain\n  ANCHOR: A1\n  WHAT: \"plain\"\n  THREAD: none\n";
+    let completed = "@anchor A1 1999-12-01\n\n@entry 1999-12-30-last\n  ANCHOR: A1\n  WHAT: \"last\"\n  THREAD: none\n  RHYTHM: probe 2 CLOSE\n";
+    let data_of =
+        |journal: &str, name: Option<&[u8]>, answer: ctx_core::contract::RhythmInForce| -> Data {
+            Data::with(vec![
+                Ask::Group {
+                    keys: parts_key.clone(),
+                    answer: GroupAnswer::Keys(vec![
+                        Some(state()),
+                        Some(BACKLOG.as_bytes().to_vec()),
+                        Some(journal.as_bytes().to_vec()),
+                    ]),
+                },
+                Ask::RhythmInForce {
+                    name: name.map(|n| n.to_vec()),
+                    answer,
+                },
+            ])
+        };
+    // no stamp asks only the source's presence, and None answers a Present source
+    let d = Data::with(vec![Ask::Group {
+        keys: parts_key.clone(),
+        answer: GroupAnswer::Keys(vec![
+            Some(state()),
+            Some(BACKLOG.as_bytes().to_vec()),
+            Some(plain.as_bytes().to_vec()),
+        ]),
+    }]);
+    assert_eq!(
+        ctx_core::board::decide_board(&board(), &d),
+        Decision::Lacked(Lacked::RhythmInForce { name: None })
+    );
+    let d = data_of(plain, None, ctx_core::contract::RhythmInForce::Present);
+    assert!(matches!(
+        ctx_core::board::decide_board(&board(), &d),
+        Decision::Planned(_)
+    ));
+    let a = ctx_core::board::answer_board(&board(), &d, &Plan::read(), &landed())
+        .expect("the board answers");
+    match a {
+        Answer::Boarded { rhythm, wire, .. } => {
+            assert_eq!(rhythm, ctx_core::contract::RhythmCurrent::None);
+            let w = text(&wire);
+            assert!(w.ends_with(",\"rhythm\":null}"), "{w}");
+        }
+        other => panic!("expected the board's answer, got {other:?}"),
+    }
+    // an absent source answers Absent even when the record carries a stamp
+    let d = data_of(
+        completed,
+        Some(b"probe"),
+        ctx_core::contract::RhythmInForce::Absent,
+    );
+    let a = ctx_core::board::answer_board(&board(), &d, &Plan::read(), &landed())
+        .expect("the board answers");
+    match a {
+        Answer::Boarded { rhythm, .. } => {
+            assert_eq!(rhythm, ctx_core::contract::RhythmCurrent::Absent);
+        }
+        other => panic!("expected the board's answer, got {other:?}"),
+    }
+    // a stamp at its last step answers the completed rhythm line, next gate none
+    let d = data_of(
+        completed,
+        Some(b"probe"),
+        ctx_core::contract::RhythmInForce::Steps {
+            declared: b"probe".to_vec(),
+            steps: vec![
+                ctx_core::contract::RhythmStep {
+                    step: 1,
+                    gate: b"OPEN".to_vec(),
+                    outcome: b"the open gate".to_vec(),
+                },
+                ctx_core::contract::RhythmStep {
+                    step: 2,
+                    gate: b"CLOSE".to_vec(),
+                    outcome: b"the close gate".to_vec(),
+                },
+            ],
+        },
+    );
+    assert!(matches!(
+        ctx_core::board::decide_board(&board(), &d),
+        Decision::Planned(_)
+    ));
+    let a = ctx_core::board::answer_board(&board(), &d, &Plan::read(), &landed())
+        .expect("the board answers");
+    match a {
+        Answer::Boarded { rhythm, wire, .. } => {
+            assert_eq!(
+                rhythm,
+                ctx_core::contract::RhythmCurrent::At {
+                    name: b"probe".to_vec(),
+                    step: b"2".to_vec(),
+                    gate: b"CLOSE".to_vec(),
+                    entry: b"1999-12-30-last".to_vec(),
+                    next: None,
+                }
+            );
+            let w = text(&wire);
+            assert!(
+                w.ends_with(
+                    ",\"rhythm\":{\"slug\":\"1999-12-30-last\",\"stamp\":\"probe 2 CLOSE\"}}"
+                ),
+                "{w}"
+            );
+        }
+        other => panic!("expected the board's answer, got {other:?}"),
+    }
+}
+
 #[test]
 fn a_legacy_repeated_slug_warns_in_the_audit_and_keeps_the_record_clean() {
     let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-31-dup\n  ANCHOR: A1\n  WHAT: \"first\"\n  THREAD: none\n\n@entry 1999-12-31-closer\n  ANCHOR: A1\n  WHAT: \"closes the first\"\n  THREAD: none\n  CLOSES: 1999-12-31-dup (done: resolved)\n\n@entry 1999-12-31-dup\n  ANCHOR: A1\n  WHAT: \"second\"\n  THREAD: none\n";

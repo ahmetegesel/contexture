@@ -200,6 +200,20 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   its process assertions, removed 69 closed-list rows (67 case rows and the two hook rows), and
   left the live closed list at `closed list: ok (1810 starting cases, 93 hook starts, 127 cargo
   starts, 21 projects, 2751 rows)`.
+  The lanes-and-rhythms family is retired and green: its ledger stands at 126 rows over 126
+  distinct cases in 6 files, 12 kept rows over 12 distinct cases (9 door, 3 process) and 114
+  retired rows over 114 distinct cases (50 logic, 3 door data-program, 61 command-line-own). Its
+  positive door wiring tests for `lane.create` and `lane.write_report` have landed in
+  `base/crates/record/tests/wire.rs`; its retired logic rows cite core tests in
+  `base/crates/ctx-core/tests/` (`lanes.rs`, `lane_get.rs`, `rhythm.rs`, `entries.rs`,
+  `entry_reads.rs`, `board.rs`) and `base/crates/ctx-loop/tests/rhythm.rs`, its retired
+  command-line-own rows cite direct engine tests in `base/crates/engine/tests/command_line.rs`,
+  and it carries no `pending-positive:` entry and its family-stage pending findings are zero. Its
+  retirement deleted `tests/unit-record/lanes.test.ts` whole, trimmed `tests/unit-verbs/lane.test.ts`
+  and `tests/unit-verbs/rhythm-native.test.ts` while preserving the reference-owned cases in
+  `lane.test.ts`, kept `tests/unit-verbs/rhythm.test.ts` untouched, removed 114 closed-list rows, and
+  left the live closed list at `closed list: ok (1743 starting cases, 93 hook starts, 127 cargo
+  starts, 21 projects, 2637 rows)`.
 - Disposition and the retire rule: only `logic`, `door`, and `command-line-own` rows retire; a
   process, setup, or shared row stays untouched. A retired `command-line-own` row names at least
   one `rust:` staying test under `base/crates/engine/tests/` (the direct engine-crate test that

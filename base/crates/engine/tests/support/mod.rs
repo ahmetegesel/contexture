@@ -495,6 +495,86 @@ impl Case {
         run_verb(ctx_engine::store_verbs::check::run, &self.inputs(), args)
     }
 
+    /// One lane verb called in process with the fixed inputs: create, record, report, or show.
+    pub fn lane(&self, verb: &str, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        let words: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+        self.lane_raw(verb, &words)
+    }
+
+    /// One lane verb called in process with raw byte arguments, for values that are not UTF-8.
+    pub fn lane_raw(&self, verb: &str, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        let inputs = self.inputs();
+        let mut out = Output::capture();
+        let rc = lane_verb(verb)(&inputs, args, &mut out);
+        (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+    }
+
+    /// One rhythm verb called in process with the fixed inputs: current, list, or show.
+    pub fn rhythm(&self, verb: &str, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        let inputs = self.inputs();
+        let mut out = Output::capture();
+        let rc = rhythm_verb(verb)(&inputs, &word_args(args), &mut out);
+        (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+    }
+
+    /// Plant one module manifest in the drawer's modules folder, as an installed drawer holds it.
+    pub fn plant_module(&self, name: &str) {
+        let src = workspace()
+            .join("base/.contexture/modules")
+            .join(name)
+            .join("module");
+        let dir = self.root.join(".contexture/modules").join(name);
+        fs::create_dir_all(&dir).expect("the module folder");
+        fs::copy(src, dir.join("module")).expect("the module manifest");
+    }
+
+    /// Plant the lane module manifest, so the command line's lane help forms dispatch.
+    pub fn plant_lane_module(&self) {
+        self.plant_module("lane");
+    }
+
+    /// Plant the rhythm module manifest: the board and a stamped write read their line with it.
+    pub fn plant_rhythm_module(&self) {
+        self.plant_module("rhythm");
+    }
+
+    /// Remove the rhythm module manifest and folder, leaving the board and writes without it.
+    pub fn remove_rhythm_module(&self) {
+        let _ = fs::remove_dir_all(self.root.join(".contexture/modules/rhythm"));
+    }
+
+    /// Write one file under the case's drawer root, making its parent folders first.
+    pub fn write(&self, relative: &str, bytes: &[u8]) {
+        let path = self.root.join(relative);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("the written file's folder");
+        }
+        fs::write(path, bytes).expect("the written file");
+    }
+
+    /// Remove one folder under the case's drawer root and everything in it, absent tolerated.
+    pub fn remove_dir(&self, relative: &str) {
+        let _ = fs::remove_dir_all(self.root.join(relative));
+    }
+
+    /// One lane's stored artifacts under the unit's lanes folder: recipe, journal, and report,
+    /// each its bytes or absent when the file does not exist.
+    pub fn lane_files(&self, unit: &str, lane: &str) -> Vec<(&'static str, Option<Vec<u8>>)> {
+        ["recipe", "journal", "report"]
+            .into_iter()
+            .map(|art| {
+                let path = self
+                    .root
+                    .join(".contexture/units")
+                    .join(unit)
+                    .join("lanes")
+                    .join(lane)
+                    .join(format!("{art}.md"));
+                (art, fs::read(path).ok())
+            })
+            .collect()
+    }
+
     /// Every regular file under one folder of the case, sorted by its relative path, with its
     /// bytes: the before-and-after picture a case asserts nothing was written on.
     pub fn snapshot_files(&self, relative: &str) -> Vec<(String, Vec<u8>)> {
@@ -527,6 +607,31 @@ fn walk_files(base: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
             let bytes = fs::read(&path).expect("the snapshot file bytes");
             out.push((rel, bytes));
         }
+    }
+}
+
+fn word_args(args: &[&str]) -> Vec<Vec<u8>> {
+    args.iter().map(|a| a.as_bytes().to_vec()).collect()
+}
+
+/// One lane verb's in-process run function.
+fn lane_verb(verb: &str) -> fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 {
+    match verb {
+        "create" => ctx_engine::lane_verbs::create::run,
+        "record" => ctx_engine::lane_verbs::record::run,
+        "report" => ctx_engine::lane_verbs::report::run,
+        "show" => ctx_engine::lane_verbs::show::run,
+        other => panic!("unknown lane verb: {other}"),
+    }
+}
+
+/// One rhythm verb's in-process run function.
+fn rhythm_verb(verb: &str) -> fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 {
+    match verb {
+        "current" => ctx_engine::rhythm_verbs::current::run,
+        "list" => ctx_engine::rhythm_verbs::list::run,
+        "show" => ctx_engine::rhythm_verbs::show::run,
+        other => panic!("unknown rhythm verb: {other}"),
     }
 }
 
