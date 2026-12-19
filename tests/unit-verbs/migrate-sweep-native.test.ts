@@ -6,7 +6,6 @@ import { fileKey } from '../support/keys';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit } from '../support/unit';
 
-
 // ctx unit migrate --sweep over a sandbox record: two active units and a CLOSED one, every
 // kind planted beside real documents, keys outside the document rules among them (lane
 // scratch written as .md files), and leftovers at the top of both roots
@@ -134,81 +133,6 @@ describe.concurrent('ctx unit migrate --sweep', () => {
     expect(probe.stdout).toMatch(/^ {4}root: \d+ documents in \d+ entries, nothing beyond them\n {4}fallback root: absent \(not made yet\)\n$/m);
   });
 
-  it('[the-record-r-swp02] --delete removes the same content with no backup kept, every view byte equal', async () => {
-    const sb = fresh(snap);
-    plantLeftovers(sb);
-    const nudged: string[] = [];
-    const seen = await views(sb, nudged);
-    expect(nudged).toEqual([NUDGE_10]);
-    const dry = await unit(sb, 'migrate', '--sweep', '--delete', '--dry-run', '--all');
-    expect(dry.stdout).toBe([...UNIT_LINES, 'dry run: would delete 10 items (23 bytes) and empty 1 folder; nothing written', ''].join('\n'));
-    const r = await unit(sb, 'migrate', '--sweep', '--delete', '--all');
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, [...UNIT_LINES, 'swept: deleted 10 items (23 bytes) with no backup kept and emptied 1 folder', ''].join('\n'), '']);
-    expect(existsSync(join(sb, BACKUPS)), 'a delete keeps no backup').toBe(false);
-    expect(await views(sb)).toEqual(seen);
-    expect(tree(join(sb, RECORD_ROOT)).map((p) => p.split('=')[0] ?? '').filter((p) => /notes\.txt|scratch|link|empty|old\.md|tmp|stray/.test(p))).toEqual([]);
-  });
-
-  it('[the-record-r-swp02] a named unit is swept alone under its lock, a CLOSED one reached, nothing beside it touched and nothing outside the units', async () => {
-    const sb = fresh(snap);
-    plantLeftovers(sb);
-    const r = await unit(sb, 'migrate', '--sweep', 'sw-c');
-    expect(r.code).toBe(0);
-    expect(r.stdout.split('\n')[0]).toBe(UNIT_LINES[2]);
-    expect(r.stdout).toMatch(/^swept: moved 2 items \(7 bytes\) into the backup stamped [0-9-]+ and emptied 0 folders$/m);
-    expect(r.stdout).not.toContain('outside the units');
-    expect(existsSync(join(sb, RECORD_ROOT, 'sw-c/old.md'))).toBe(false);
-    expect(existsSync(join(sb, RECORD_ROOT, 'sw-a/notes.txt'))).toBe(true);
-    expect(existsSync(join(sb, RECORD_ROOT, 'stray.txt'))).toBe(true);
-    expect((await unit(sb, 'audit', 'sw-c')).code).toBe(0);
-  });
-
-  it('[the-record-r-swp02] refuses --delete without --sweep, --sweep beside --forward, an unknown unit, a bare sweep, and a repeated flag, each with one line', async () => {
-    const sb = fresh(snap);
-    plantLeftovers(sb);
-    const refusal = async (args: string[], line: string | RegExp) => {
-      const r = await unit(sb, 'migrate', ...args);
-      expect([r.code, r.stdout], args.join(' ')).toEqual([1, '']);
-      if (typeof line === 'string') expect(r.stderr, args.join(' ')).toBe(`${line}\n`);
-      else expect(r.stderr, args.join(' ')).toMatch(line);
-    };
-    await refusal(['--delete', '--all'], 'migrate: error: --delete removes what the sweep finds, so it takes --sweep (ERR_INVALID_ARGUMENT)');
-    await refusal(['--sweep', '--forward=store#a/=store#b/', '--all'], 'migrate: error: --sweep runs no other migration, so it takes no --forward (ERR_INVALID_ARGUMENT)');
-    await refusal(['--sweep', 'nope'], "unit.sweep: error: unit 'nope' not found (ERR_ENTITY_NOT_FOUND)");
-    await refusal(['--sweep'], /^Usage: ctx unit migrate .*--sweep \[--dry-run\] \[--delete\]/);
-    await refusal(['--sweep', '--sweep', '--all'], "migrate: error: unknown option '--sweep' (ERR_INVALID_ARGUMENT)");
-    expect(existsSync(join(sb, BACKUPS))).toBe(false);
-  });
-
-  it('[the-record-r-4gj4k] the native verb refuses every non sweep form naming ctx migrate, and every --forward form refuses as its script did before any read or write', async () => {
-    const sb = fresh(snap);
-    const refusal = async (args: string[], line: string | RegExp) => {
-      const r = await unit(sb, 'migrate', ...args);
-      expect([r.code, r.stdout], args.join(' ')).toEqual([1, '']);
-      if (typeof line === 'string') expect(r.stderr, args.join(' ')).toBe(`${line}\n`);
-      else expect(r.stderr, args.join(' ')).toMatch(line);
-    };
-    const unported = "migrate: error: the root move and the pointer rewrite are ctx migrate's steps; ctx unit migrate keeps --sweep (ERR_INVALID_ARGUMENT)";
-    for (const args of [['--all'], ['--dry-run', '--all'], ['sw-a'], ['--dry-run', 'sw-a']]) await refusal(args, unported);
-    await refusal(['--forward'], "migrate: error: malformed forward '': the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)");
-    await refusal(['--forward=store#memos=store#notes'], "migrate: error: malformed forward 'store#memos=store#notes': the prefix 'store#memos' ends in neither a slash nor a hash, so it cuts inside a name (ERR_INVALID_ARGUMENT)");
-    await refusal(['--forward=journal#x=store#notes/'], "migrate: error: malformed forward 'journal#x=store#notes/': the prefix 'journal#x' is a retired short form, never a full address (ERR_INVALID_ARGUMENT)");
-    await refusal(['--forward=store#memos/<id>=store#notes/'], "migrate: error: malformed forward 'store#memos/<id>=store#notes/': the prefix 'store#memos/<id>' holds a placeholder character (an angle bracket, a star, or three dots), which the rewrite never forwards (ERR_INVALID_ARGUMENT)");
-    await refusal(['--forward=store#a/=store#a/'], "migrate: error: malformed forward 'store#a/=store#a/': one prefix starts with the other, so a second run would forward again (ERR_INVALID_ARGUMENT)");
-    await refusal(['--forward=store#a/=store#a/b/'], "migrate: error: malformed forward 'store#a/=store#a/b/': one prefix starts with the other, so a second run would forward again (ERR_INVALID_ARGUMENT)");
-    await refusal(['--forward=a/b/=c/d/'], "migrate: error: malformed forward 'a/b/=c/d/': the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)");
-    await refusal(['--forward=store#a/=file#/nowhere/'], "migrate: error: malformed forward 'store#a/=file#/nowhere/': the new prefix 'file#/nowhere/' names a path outside the workspace, where no forwarded target is checked (ERR_INVALID_ARGUMENT)");
-    await refusal(['--forward=store#a/=store#b/', '--forward=store#c/=store#d/'], 'migrate: error: --forward is given once per run (ERR_INVALID_ARGUMENT)');
-    await refusal(['--forward=store#a/=store#b/', '--all'], unported);
-    expect(existsSync(join(sb, BACKUPS))).toBe(false);
-  });
-
-
-
-
-
-
-
 });
 
 // the guards and surfaces over a second sandbox record: the state guard before any walk, a key
@@ -217,148 +141,12 @@ describe.concurrent('ctx unit migrate --sweep', () => {
 
 const STAMP = '([0-9]{8}-[0-9]{6}-[0-9]+)';
 
-describe.concurrent('ctx unit migrate --sweep: the guards', () => {
-  let snap: string;
-  beforeAll(async () => {
-    snap = await seed(async (sb) => {
-      await seedUnit(sb, 'g-a', 'the first unit');
-      await must(unit(sb, 'record', 'g-a', '--what=an entry'));
-      await seedUnit(sb, 'g-b', 'the second unit, with a lane');
-      await must(createLane(sb, 'g-b', 'l1'));
-      await seedUnit(sb, 'g-c', 'the third unit');
-    }, 'posix', 'migrate-sweep-guards');
-  });
-
-  it('[the-record-r-swp02] a declaration the reader cannot read refuses rc 2 with the sweep line', async () => {
-    const sb = fresh(snap);
-    const data = join(sb, '.contexture/modules/unit/data');
-    writeFileSync(data, 'not a declaration\n');
-    const bad = await unit(sb, 'migrate', '--sweep', '--all');
-    expect([bad.code, bad.stdout, bad.stderr]).toEqual([
-      2,
-      '',
-      'unit.sweep: error: the installed unit declaration cannot be read, so the sweep cannot rule out taking the states; it swept nothing (ERR_STORAGE_READ)\n',
-    ]);
-  });
-
-  it('[the-record-r-swp02] --all labels a first key segment holding no unit state apart from the units, the dry run and the run alike', async () => {
-    const sb = fresh(snap);
-    plant(sb, join(RECORD_ROOT, 'g-a/notes.txt'), '12345');
-    plant(sb, join(RECORD_ROOT, 'nounit/old.md'), 'old\n');
-    const lines = [
-      'unit g-a: stray files 1 (5 bytes); 0 folders emptied',
-      'unit g-b: nothing beyond the documents',
-      'unit g-c: nothing beyond the documents',
-      'outside the units, key segment nounit: keys outside the document rules 1 (4 bytes); 1 folder emptied',
-      'outside the units: nothing beyond the documents',
-    ];
-    const dry = await unit(sb, 'migrate', '--sweep', '--dry-run', '--all');
-    expect([dry.code, dry.stdout, dry.stderr]).toEqual([0, [...lines, 'dry run: would move 2 items (9 bytes) and empty 1 folder; nothing written', ''].join('\n'), '']);
-    const r = await unit(sb, 'migrate', '--sweep', '--all');
-    expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout.split('\n').slice(0, 5)).toEqual(lines);
-    expect(r.stdout).toMatch(new RegExp(`^swept: moved 2 items \\(9 bytes\\) into the backup stamped ${STAMP} and emptied 1 folder$`, 'm'));
-    expect(r.stdout).not.toMatch(/^unit nounit:/m);
-    expect(existsSync(join(sb, RECORD_ROOT, 'nounit'))).toBe(false);
-  });
-
-  it('[the-record-r-swp02] a unit whose keys the store holds in both roots refuses rc 1 before anything of it is swept, the dry run and --delete alike, as ctx unit migrate refuses it; under --all the units before it are swept and named first', async () => {
-    const sb = fresh(snap);
-    cpSync(join(sb, RECORD_ROOT, 'g-b'), join(sb, FALLBACK_ROOT, 'g-b'), { recursive: true });
-    const keys = tree(join(sb, FALLBACK_ROOT)).filter((p) => p.includes('.md=')).length;
-    expect(keys).toBeGreaterThan(3);
-    plant(sb, join(RECORD_ROOT, 'g-a/notes.txt'), '12345');
-    plant(sb, join(RECORD_ROOT, 'g-b/notes.txt'), 'bb');
-    const fallback = tree(join(sb, FALLBACK_ROOT));
-    const line = `unit.sweep: error: unit 'g-b': key prefix 'g-b/' is held in both roots of namespace 'unit', so the sweep would take the deprecated root's copy of ${keys} keys the root holds too; it swept nothing of it (ctx unit migrate refuses it too) (ERR_ENTITY_EXISTS)\n`;
-    for (const [flags, closing] of [
-      [['--dry-run'], 'dry run: would stop before sweeping anything; nothing written\n'],
-      [[], 'stopped: nothing swept before the stop\n'],
-      [['--delete'], 'stopped: nothing swept before the stop\n'],
-    ] as const) {
-      const r = await unit(sb, 'migrate', '--sweep', ...flags, 'g-b');
-      expect([r.code, r.stdout, r.stderr], flags.join(' ')).toEqual([1, closing, line]);
-      expect(tree(join(sb, FALLBACK_ROOT)), 'the deprecated root\'s copy untouched').toEqual(fallback);
-      expect(existsSync(join(sb, RECORD_ROOT, 'g-b/notes.txt')), 'nothing of the unit swept').toBe(true);
-    }
-    // the root move and the pointer rewrite are ctx migrate's steps; the native verb keeps the sweep
-    const m = await unit(sb, 'migrate', 'g-b');
-    expect([m.code, m.stderr]).toEqual([1, "migrate: error: the root move and the pointer rewrite are ctx migrate's steps; ctx unit migrate keeps --sweep (ERR_INVALID_ARGUMENT)\n"]);
-    const all = await unit(sb, 'migrate', '--sweep', '--all');
-    expect([all.code, all.stderr]).toEqual([1, line]);
-    const stamp = new RegExp(`^unit g-a: stray files 1 \\(5 bytes\\); 0 folders emptied\\nstopped: swept 1 item before the stop, moved into the backup stamped ${STAMP}\\n$`).exec(all.stdout)?.[1];
-    expect(stamp, all.stdout).toBeDefined();
-    expect(tree(join(sb, BACKUPS, `sweep-${stamp}`, 'unit/root'))).toEqual(['g-a/', 'g-a/notes.txt=12345']);
-    expect(tree(join(sb, FALLBACK_ROOT))).toEqual(fallback);
-  });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  it('[the-record-r-swp02] the help names the labels, the guards, the midway lines, the stop, and the exit codes scoped to each form, naming no storage path', async () => {
-    const r = await run(fresh(snap), ['unit', 'help', 'migrate']);
-    expect(r.code).toBe(0);
-    for (const part of [
-      'a key folder holding no document below it moved or removed whole as one item and counted as emptied',
-      'a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it: the sweep leaves it untouched and names it',
-      'a name holding a newline, which the diagnostic counts, refuses the run rc 2, the dry run too',
-      'a first key segment holding no unit state labelled outside the units, key segment <segment>: ...',
-      'the sweep refuses rc 1 before any walk when the installed unit declaration does not declare the state unsearched',
-      'a unit or key prefix whose keys the storage layer holds in both roots',
-      'stopped: swept <n> items before the stop, moved into the backup stamped <stamp>',
-      'a hangup, an interrupt, or a termination stops the sweep',
-      "the root move (a unit still in the storage layer's deprecated root moves whole to its current root) and the pointer rewrite (every REF and REFS value in an old form becomes its full address) are ctx migrate's steps now",
-    ]) expect(r.stdout).toContain(part);
-    expect(r.stdout).not.toContain('and the folders it empties removed');
-    expect(r.stdout).not.toMatch(/special files, unreadable folders, lock/);
-    expect(r.stdout.split('\n').filter(leaks)).toEqual([]);
-    expect(r.stdout).not.toMatch(/ - |—|–/);
-  });
+beforeAll(async () => {
+  await seed(async (sb) => {
+    await seedUnit(sb, 'g-a', 'the first unit');
+    await must(unit(sb, 'record', 'g-a', '--what=an entry'));
+    await seedUnit(sb, 'g-b', 'the second unit, with a lane');
+    await must(createLane(sb, 'g-b', 'l1'));
+    await seedUnit(sb, 'g-c', 'the third unit');
+  }, 'posix', 'migrate-sweep-guards');
 });

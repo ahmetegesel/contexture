@@ -1,13 +1,11 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, expect } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { data } from '../support/data';
 import { appendArtifact, DATE, mk, ok, rec } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { pictureBefore, unitsPicture } from '../support/picture';
 import { answer, payload, type Payload } from '../support/wire';
-import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes');
 
 
 const S = 'xa';
@@ -76,17 +74,5 @@ describe.concurrent('ctx unit transfer through the data function unit.transfer',
     const was = await both(sb);
     await ok(sb, 'task.add', [S, 't-both'], payload().kv('objective', 'the both control'));
     expect(await both(sb)).not.toBe(was);
-  });
-
-  it('[the-record-r-xfer1] the move is one store batch over both units: a batch the resolver refuses leaves both units byte equal', async () => {
-    const sb = fresh(sb0);
-    const was = await freshBefore(sb0);
-    const resolver = join(sb, '.contexture/storage/scripts/driver-resolver');
-    const shim = join(sb, '.contexture/tmp/shim-resolver');
-    writeFileSync(shim, `#!/bin/sh\n[ "$1" = store.batch ] && { printf 'driver-resolver: ERROR: planted batch refusal (ERR_STORAGE_WRITE)\\n' >&2; exit 2; }\nexec "${resolver}" "$@"\n`, { mode: 0o755 });
-    const r = await data(sb, 'unit.transfer', [S, T], move(MAIN), { CTX_STORE_RESOLVER: shim });
-    expect([r.code, r.stdout], r.stderr).toEqual([2, '']);
-    expect(r.stderr).toMatch(/^unit\.transfer: error: [^\n]+ \(ERR_STORAGE_WRITE\)\n$/);
-    expect(await both(sb)).toBe(was);
   });
 });

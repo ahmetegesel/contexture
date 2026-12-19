@@ -39,6 +39,9 @@ family	file	full_title	kind	door	disposition	owner_family	staying_tests	plants
 
 Every field escapes backslash, tab, newline, and carriage return as `\\`, `\t`, `\n`, and `\r`.
 Rows sort by `file`, then `full_title`, ties broken by `kind`, `door`, and `disposition`.
+A row repeated in all nine columns is a duplicate and reads red in the checker; two mixed
+assertion rows of one case that share `kind`, `door`, and `disposition` stay distinct by their
+`staying_tests` and `plants`.
 A mixed case whose rows include a kept row must be present and passed in the report; only a case
 whose rows are all retired must be absent.
 
@@ -187,7 +190,14 @@ them.
   `tests/unit-verbs/search-identity.test.ts` with its `search-identity.golden.json`, and
   `tests/unit-verbs/search-mode.test.ts`; `tests/sets.ts`'s heavy list no longer names
   `unit-verbs/search-identity.test.ts`, and `CASE_SKIP_REASONS.searchFanout` is removed from
-  `tests/support/posix.ts`.
+  `tests/support/posix.ts`. The transfer-and-sweeps retirement deleted two whole test files and
+  their hook starts (`tests/unit-verbs/document-set.test.ts` and
+  `tests/unit-verbs/list-nudge-native.test.ts`), removed 69 closed-list rows in the same commit
+  (67 case rows and the two hook rows), trimmed the eight remaining family files to their kept
+  cases and the trimmed mixed case 68/69, moved the file-level hooks of
+  `tests/unit-verbs/migrate-sweep-native.test.ts` and `tests/unit-verbs/migrate-sweep.test.ts` to
+  the file top level with their hook rows retitled, and left the live check at `closed list: ok
+  (1810 starting cases, 93 hook starts, 127 cargo starts, 21 projects, 2751 rows)`.
 
 ## The two doors
 
@@ -311,7 +321,7 @@ This section records the cut baseline at `de8ffb61`: the suite counts and remain
 the cut's, and `tests/ledger/baseline.tsv` stays frozen there. They are not live counts. The
 families' retirements since the cut (task-verbs and unit-writing-verbs retired 35 cases, then
 entries-and-findings and reading-verbs retired their families; reading-verbs alone retired 214
-distinct cases over 216 rows) and the everyday-set fixes changed the suite's expanded counts, so
+distinct cases over 216 rows, then transfer-and-sweeps retired 75 distinct cases over 76 rows) and the everyday-set fixes changed the suite's expanded counts, so
 for live counts read the closed list's count line (`bun tests/support/closed-list.ts`) and fresh
 reports; the eight family ledgers still carry 1,073 rows over 1,060 distinct cases.
 
@@ -489,10 +499,9 @@ refusal-only invocation remains. The checker
 over the family-scoped cut reports reads exit 1 only with these expected family-stage findings
 (retired cases still present and absent staying rust wiring tests), every kept case present and
 passed, every existing staying test present or declared, and every scoped report case named; the
-task-verbs, unit-writing-verbs, entries-and-findings, and reading-verbs families have retired
-their cases and added their wiring tests, so their fresh family-scoped checks exit 0 with zero
-findings; transfer-and-sweeps has no absent wiring line left, its 47 retired-present cases
-remaining until its retirement lane deletes them:
+task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, and transfer-and-sweeps
+families have retired their cases and added their wiring tests, so their fresh family-scoped
+checks exit 0 with zero findings:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |
@@ -500,7 +509,7 @@ remaining until its retirement lane deletes them:
 | unit-writing-verbs | 0 | 0 (0 planned wiring tests) | 0 |
 | entries-and-findings | 0 | 0 (0 planned wiring tests) | 0 |
 | reading-verbs | 0 | 0 (0 planned wiring tests) | 0 |
-| transfer-and-sweeps | 47 | 0 (0 planned wiring tests) | 47 |
+| transfer-and-sweeps | 0 | 0 (0 planned wiring tests) | 0 |
 | lanes-and-rhythms | 53 | 24 (`lane.create`, `lane.get`, `lane.record`, `lane.write_report`) | 77 |
 | store-verbs-and-configuration | 142 | 0 | 142 |
 | reference-check-and-turns | 88 | 5 (`lane.create`) | 93 |
