@@ -337,10 +337,10 @@ fn the_entity_filter_and_the_limit_narrow_the_shown_rows_never_the_total() {
 // X-m-STATE [the-record-r13]
 #[test]
 fn the_state_is_read_and_never_searched_and_a_comment_line_never_matches() {
-    let job = owner("state");
+    let job = owner("ACTIVE");
     let answer = scan(&job, &ready("u-a"));
     assert!(wire(&answer).contains("\"total_matches\":0,"));
-    let job = owner("needle comment");
+    let job = owner("a needle comment never matches");
     let answer = scan(&job, &ready("u-a"));
     assert!(wire(&answer).contains("\"total_matches\":0,"));
 }

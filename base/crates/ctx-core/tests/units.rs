@@ -319,6 +319,18 @@ fn the_by_repo_form_answers_the_match_in_store_order_and_every_known_repo_sorted
     );
 }
 
+// TC74 [the-record-r-lst33]
+#[test]
+fn an_empty_store_answers_the_store_word_absent_on_list_and_active() {
+    for form in [ListForm::List, ListForm::Active] {
+        let mut d = Data::new();
+        prefix(&mut d, &[]);
+        planned(decide_units(&units(form.clone()), &d));
+        let wire = text(&answer(&units(form), &d));
+        assert_eq!(wire, "{\"store\":\"absent\",\"units\":[]}");
+    }
+}
+
 // TC28 [the-record-r11]
 // UD-6 [the-record-r1, the-record-r13]
 #[test]

@@ -700,6 +700,88 @@ fn get_refuses_missing_unknown_and_malformed_paths() {
     );
 }
 
+// L57-L62, L93-L112 [the-record-r-l81i1] a missing entity in an existing unit refuses rc 1 with the get verb's named not found line
+#[test]
+fn get_refuses_absent_entities_with_the_named_not_found_line_and_rc_one() {
+    let _serial = support::serial();
+    let case = support::case("get-absent-entities");
+    case.unit("g-unit");
+    case.unit("x-unit");
+    case.plant_lane(
+        "g-unit",
+        "g-lane",
+        "report",
+        "@report g-lane\nVERDICT :: done\nCOMMITS ::\n  one commit\n",
+    );
+    case.plant_lane(
+        "g-unit",
+        "g-lane",
+        "journal",
+        "@entry 2026-11-14-g-l1\n  WHAT: \"the lane event get prints\"\n  THREAD: none\n",
+    );
+    case.plant_lane(
+        "x-unit",
+        "k-lane",
+        "recipe",
+        "@recipe k-lane\nGOAL ::\n  the goal\n",
+    );
+    case.plant_lane(
+        "x-unit",
+        "k-lane",
+        "report",
+        "@report k-lane\nVERDICT :: done\nCOMMITS ::\n  one commit\n",
+    );
+    case.plant_lane(
+        "x-unit",
+        "k-lane",
+        "journal",
+        "@entry 2026-09-27-k-l1\n  WHAT: \"A lane event\"\n  THREAD: none\n",
+    );
+    case.plant_lane("x-unit", "e-lane", "journal", "");
+    case.plant_lane(
+        "x-unit",
+        "r-lane",
+        "report",
+        "@report r-lane\nVERDICT: planted\n",
+    );
+    for path in [
+        "g-unit/task/nope",
+        "g-unit/entry/nope",
+        "g-unit/finding/NOPE",
+        "g-unit/lane/e-lane/report",
+        "g-unit/lane/g-lane/report/NOSECTION",
+        "g-unit/lane/g-lane/journal/nope",
+        "x-unit/lane/k-lane/recipe/FINDINGS",
+        "x-unit/lane/k-lane/journal/FINDINGS",
+        "x-unit/lane/k-lane/journal/2026-09-27-k-l9",
+        "x-unit/lane/nosuch-lane/journal/2026-09-27-k-l1",
+        "x-unit/lane/nosuch-lane/journal",
+        "x-unit/lane/nosuch-lane/recipe/GOAL",
+        "x-unit/lane/nosuch-lane/recipe",
+        "x-unit/lane/r-lane/recipe/GOAL",
+        "x-unit/lane/r-lane/recipe",
+        "x-unit/lane/e-lane/report/FINDINGS",
+        "x-unit/lane/k-lane/report/NOPE",
+        "x-unit/lane/k-lane/report/ABSENT",
+        "x-unit/lane/r-lane/report/VERDICT",
+        "x-unit/lane/k-lane/report/INNER",
+    ] {
+        let line = format!("get: error: '{path}' not found (ERR_ENTITY_NOT_FOUND)\n");
+        for json in [false, true] {
+            let mut args = vec![path];
+            if json {
+                args.push("--json");
+            }
+            failed(
+                &format!("get absent entity {path} json={json}"),
+                case.get(&args),
+                &line,
+                1,
+            );
+        }
+    }
+}
+
 // L82-L85 [the-record-r-l81i1] CRITERIA, FINDINGS, STALE, VERDICT2 sections print their spans
 // L87 [the-record-r-l81i1] a recipe section prints the recipe span of its GOAL :: head
 // L88, L89 [the-record-r-l81i1] both head forms answer the span of the last head
@@ -1359,6 +1441,82 @@ fn load_prints_pages_refs_footers_and_warnings() {
     }
 }
 
+// L162, L166, L170-L178 [the-record-r8, the-record-r14] the superseded and older-receipt footers render once
+#[test]
+fn load_renders_superseded_and_older_receipt_footers() {
+    let _serial = support::serial();
+    let sup = support::case("load-superseded-footer");
+    sup.use_noop_hooks();
+    sup.plant(
+        "sup-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"superseded footer unit\"\nrepos: []\n",
+    );
+    sup.plant("sup-unit", "backlog", "");
+    sup.plant(
+        "sup-unit",
+        "knowledge",
+        "@finding OLD_FINDING\n  SUMMARY ::\n    the old decision\n\n@finding NEW_FINDING\n  SUPERSEDES: OLD_FINDING (replaced)\n  SUMMARY ::\n    the new decision\n",
+    );
+    sup.plant("sup-unit", "journal", "");
+    let out = load_all(&sup, &["sup-unit"]);
+    assert!(
+        out.contains("  read a superseded finding whole: ctx unit finding show sup-unit <NAME>\n"),
+        "superseded footer: {out}"
+    );
+    assert_eq!(
+        out.matches("read a superseded finding whole").count(),
+        1,
+        "superseded footer count"
+    );
+    assert!(out.contains("the new decision"), "successor missing: {out}");
+    assert!(
+        !out.contains("the old decision"),
+        "superseded stayed: {out}"
+    );
+
+    let rec = support::case("load-receipt-footer");
+    rec.use_noop_hooks();
+    rec.plant(
+        "receipt-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"receipt footer unit\"\nrepos: []\n",
+    );
+    rec.plant(
+        "receipt-unit",
+        "backlog",
+        "@task task-one\n  STATUS: DONE\n  OBJECTIVE: \"one\"\n\n@task task-two\n  STATUS: DONE\n  OBJECTIVE: \"two\"\n\n@task task-three\n  STATUS: DONE\n  OBJECTIVE: \"three\"\n\n@task task-four\n  STATUS: DONE\n  OBJECTIVE: \"four\"\n\n@task task-five\n  STATUS: DONE\n  OBJECTIVE: \"five\"\n",
+    );
+    rec.plant("receipt-unit", "knowledge", "");
+    rec.plant(
+        "receipt-unit",
+        "journal",
+        "@entry 2026-09-27-task-one-completed\n  ANCHOR: A1\n  WHAT: \"backlog/task-one: DONE (evidence one)\"\n  THREAD: none\n\n@entry 2026-09-27-task-two-completed\n  ANCHOR: A1\n  WHAT: \"backlog/task-two: DONE (evidence two)\"\n  THREAD: none\n\n@entry 2026-09-27-task-three-completed\n  ANCHOR: A1\n  WHAT: \"backlog/task-three: DONE (evidence three)\"\n  THREAD: none\n\n@entry 2026-09-27-task-four-completed\n  ANCHOR: A1\n  WHAT: \"backlog/task-four: DONE (evidence four)\"\n  THREAD: none\n\n@entry 2026-09-27-task-five-completed\n  ANCHOR: A1\n  WHAT: \"backlog/task-five: DONE (evidence five)\"\n  THREAD: none\n",
+    );
+    let receipts = load_all(&rec, &["receipt-unit"]);
+    assert!(
+        receipts.contains(
+            "  read an older completion receipt whole: ctx unit entry show receipt-unit <slug>\n"
+        ),
+        "older receipt footer: {receipts}"
+    );
+    assert_eq!(
+        receipts
+            .matches("read an older completion receipt whole")
+            .count(),
+        1,
+        "older receipt footer count"
+    );
+    assert!(
+        receipts.contains("WHAT: \"backlog/task-five: DONE (evidence five)\""),
+        "newest receipt missing: {receipts}"
+    );
+    assert!(
+        receipts.matches("  [A1] ").count() >= 2,
+        "older receipts did not compact: {receipts}"
+    );
+}
+
 // L35, L36, L37 [the-record-r20] the compressed views: the board legend and full foreign addresses,
 // the item reads stay full, and the load legend sits before the page header with every page compressed
 #[test]
@@ -1705,6 +1863,124 @@ fn diagnose_prints_the_config_driver_and_health_lines() {
     assert!(
         nested_text.contains("\"config\":{\"status\":\"present\",\"driver\":\"posix\"},\"driver\":{\"name\":\"posix\",\"source\":\"config\",\"status\":\"ok\""),
         "diagnose nested config: {nested_text}"
+    );
+}
+
+// L39-L44, L49-L51 [the-engine-r24, the-engine-r-lf7vr] diagnose prints the active count, health,
+// driver status and leftovers lines in the text and --json forms
+#[test]
+fn diagnose_prints_active_count_health_driver_and_leftovers_lines() {
+    let _serial = support::serial();
+    let case = support::case("diagnose-count-leftovers");
+    case.unit("d-one");
+    case.unit("d-two");
+    case.unit("d-closed");
+    case.plant(
+        "d-closed",
+        "state",
+        "status: CLOSED\ncurrent_anchor: A1\nobjective: \"the closed unit\"\nrepos: []\n",
+    );
+    let text_out = case.diagnose(&[]);
+    assert_eq!(text_out.2, 0, "diagnose rc stderr: {}", text(&text_out.1));
+    assert_eq!(text(&text_out.1), "", "diagnose stderr");
+    let body = text(&text_out.0);
+    assert!(
+        body.contains("  driver status:   ok\n"),
+        "diagnose driver ok line: {body}"
+    );
+    assert!(
+        body.contains("  storage health:  ok ("),
+        "diagnose health ok line: {body}"
+    );
+    assert!(
+        body.contains("  active units:    2\n"),
+        "diagnose active count line: {body}"
+    );
+    assert!(
+        !body.contains("  leftovers:"),
+        "diagnose without --leftovers printed leftovers: {body}"
+    );
+    let json_out = case.diagnose(&["--json"]);
+    assert_eq!(
+        json_out.2,
+        0,
+        "diagnose json rc stderr: {}",
+        text(&json_out.1)
+    );
+    assert_eq!(text(&json_out.1), "", "diagnose json stderr");
+    let json = text(&json_out.0);
+    assert!(
+        json.contains("\"health\":\"ok\",\"detail\":"),
+        "diagnose health ok json: {json}"
+    );
+    assert!(
+        json.contains("\"active_units\":2"),
+        "diagnose active count json: {json}"
+    );
+    assert!(
+        !json.contains("\"leftovers\""),
+        "diagnose json without leftovers key: {json}"
+    );
+
+    let closed = support::case("diagnose-zero-active");
+    closed.unit("only-closed");
+    closed.plant(
+        "only-closed",
+        "state",
+        "status: CLOSED\ncurrent_anchor: A1\nobjective: \"the only closed unit\"\nrepos: []\n",
+    );
+    let zero = closed.diagnose(&[]);
+    assert_eq!(zero.2, 0, "diagnose zero rc stderr: {}", text(&zero.1));
+    assert!(
+        text(&zero.0).contains("  active units:    0\n"),
+        "diagnose zero active line: {}",
+        text(&zero.0)
+    );
+    let zero_json = closed.diagnose(&["--json"]);
+    assert!(
+        text(&zero_json.0).contains("\"active_units\":0"),
+        "diagnose zero active json: {}",
+        text(&zero_json.0)
+    );
+
+    std::fs::write(case.root.join(".contexture/units/notes.txt"), b"five!")
+        .expect("the stray file");
+    std::fs::create_dir_all(case.root.join(".contexture/sessions/old"))
+        .expect("the fallback folder");
+    std::fs::write(case.root.join(".contexture/sessions/old/x.txt"), b"abc")
+        .expect("the fallback stray");
+    let left = case.diagnose(&["--leftovers"]);
+    assert_eq!(left.2, 0, "diagnose leftovers rc stderr: {}", text(&left.1));
+    assert_eq!(text(&left.1), "", "diagnose leftovers stderr");
+    let left_body = text(&left.0);
+    assert!(
+        left_body.contains("  active units:    2\n  leftovers:\n"),
+        "diagnose leftovers header: {left_body}"
+    );
+    assert!(
+        left_body.contains("    root: ") && left_body.contains("stray files 1 (5 bytes)"),
+        "diagnose leftovers root line: {left_body}"
+    );
+    assert!(
+        left_body.contains("    fallback root: ")
+            && left_body.contains("folders outside the key shape 1 (3 bytes)"),
+        "diagnose leftovers fallback line: {left_body}"
+    );
+    assert!(
+        !left_body.contains(".contexture/units/notes.txt"),
+        "diagnose leftovers leaked a path: {left_body}"
+    );
+    let left_json = case.diagnose(&["--leftovers", "--json"]);
+    assert_eq!(left_json.2, 0, "diagnose leftovers json rc");
+    assert_eq!(text(&left_json.1), "", "diagnose leftovers json stderr");
+    let lj = text(&left_json.0);
+    assert!(
+        lj.contains("\"active_units\":2,\"leftovers\":{"),
+        "diagnose leftovers json: {lj}"
+    );
+    assert!(
+        lj.contains("\"stray_files\":{\"count\":1,\"bytes\":5}"),
+        "diagnose leftovers json stray kind: {lj}"
     );
 }
 

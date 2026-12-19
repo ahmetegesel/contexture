@@ -542,7 +542,12 @@ fn a_missing_main_unit_refuses_after_its_state_call_and_a_malformed_one_reads_no
     let (_, rounds, calls, decision) = drive_grouped(|d| decide_load(j, d), &[], None);
     let r = refused(decision);
     assert_eq!(r.code.as_bytes(), ERR_ENTITY_NOT_FOUND.as_bytes());
-    assert!(matches!(r.kind, RefusalKind::UnitNotFound { .. }));
+    assert_eq!(
+        r.kind,
+        RefusalKind::UnitNotFound {
+            unit: b"u".to_vec()
+        }
+    );
     assert_eq!(calls, vec![main_keys()]);
     assert_eq!(rounds, 2);
 
@@ -798,6 +803,56 @@ fn the_refs_form_answers_the_ref_selection_and_the_refload_wire() {
     assert_eq!(answer.1.refs.len(), 1);
     assert_eq!(answer.1.refs[0].counts.left_out, 1);
     assert_eq!(answer.1.refs[0].counts.older, 0);
+}
+
+#[test]
+fn the_main_load_fetches_every_state_ref_session_as_a_reference_unit() {
+    let job = load_job();
+    let Job::Load(j) = &job else {
+        panic!("expected the load job")
+    };
+    let mut values = vec![("u/state".to_string(), state_with_refs(&["r1", "r2"]))];
+    values.extend(load_values("u"));
+    for r in ["r1", "r2"] {
+        values.push((format!("{r}/state"), state()));
+        values.extend(load_values(r));
+    }
+    let (data, rounds, calls, decision) = drive_grouped(|d| decide_load(j, d), &values, None);
+    planned(decision);
+    let u = unit();
+    let want: Vec<Vec<Key>> = vec![
+        vec![Key::unit_part(&u, &Part::state())],
+        part_keys(),
+        vec![unit_key("r1", "state")],
+        vec![
+            unit_key("r1", "state"),
+            unit_key("r1", "backlog"),
+            unit_key("r1", "knowledge"),
+            unit_key("r1", "journal"),
+        ],
+        vec![unit_key("r2", "state")],
+        vec![
+            unit_key("r2", "state"),
+            unit_key("r2", "backlog"),
+            unit_key("r2", "knowledge"),
+            unit_key("r2", "journal"),
+        ],
+    ];
+    assert_eq!(calls, want);
+    assert_eq!(rounds, 7);
+    let answer = match job.answer(&data, &Plan::read(), &Landing::all()) {
+        Some(Answer::Loaded {
+            wire, selection, ..
+        }) => (wire, selection),
+        other => panic!("expected a loaded answer, got {other:?}"),
+    };
+    assert_eq!(answer.1.refs.len(), 2);
+    assert_eq!(answer.1.refs[0].unit, b"r1".to_vec());
+    assert_eq!(answer.1.refs[1].unit, b"r2".to_vec());
+    assert!(answer.1.refs.iter().all(|r| r.present));
+    let wire = String::from_utf8_lossy(&answer.0);
+    assert!(wire.contains("\"unit\":\"r1\",\"present\":true"), "{wire}");
+    assert!(wire.contains("\"unit\":\"r2\",\"present\":true"), "{wire}");
 }
 
 // ---------------------------------------------------------------- the page plan
