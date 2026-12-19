@@ -17,7 +17,7 @@ dependency may swap two only when the swap is named with its reason.
 5. `tests/ledger/transfer-and-sweeps.tsv`: transfer and the two sweep verbs
 6. `tests/ledger/lanes-and-rhythms.tsv`: the lane verbs and the rhythm verbs
 7. `tests/ledger/store-verbs-and-configuration.tsv`: the store verbs and the configuration verbs
-8. `tests/ledger/reference-check-and-turns.tsv`: the reference check and the turns, last after its unix loop stand-ins are replaced; a family leaning on a loop test first has its stand-in replaced so the test runs on every platform
+8. `tests/ledger/reference-check-and-turns.tsv`: the reference check and the turns, last after its unix loop stand-ins were replaced by compiled Rust loop tests that run on every platform
 
 ## The columns
 
@@ -247,6 +247,71 @@ rows)`. The family-scoped check over its report exits 0 with 39 kept, 171 retire
 findings; the ledger-baseline check runs in its raw-logs-absent fallback against the tracked
 ledgers, with `tests/ledger/baseline.tsv` untouched and frozen at cut `de8ffb61`.
 
+The reference-check-and-turns family ledger is reconciled and awaits its retirement lane:
+`tests/ledger/reference-check-and-turns.tsv` carries 193 rows over 193 distinct cases in 15
+files, one row per case with `owner_family` `-`. The evidence lane flipped the 47
+`command-line-own` rows (lines 67 to 106, 127, 143 and 190 to 194) to retired, citing the direct
+engine tests in `base/crates/engine/tests/command_line.rs` and their plants. After the flips the
+ledger holds 58 kept rows over 58 distinct cases (1 door command-line line 107, 54 process, 3
+setup lines 108, 165 and 182) and 135 retired rows over 135 distinct cases (88 logic and 47
+command-line-own); doors command-line 135, data-program 19, other 39; kinds logic 88,
+command-line-own 47, process 54, setup 3, door 1, shared 0; zero pending-positive entries and
+zero fallback markers. Rows 5 and 47 to 55 cite the positive wire test
+`base/crates/record/tests/wire.rs::task_add_builds_the_add_job_and_puts_its_answer_back` and
+rows 56 to 60 cite `base/crates/record/tests/wire.rs::lane_create_builds_the_create_job_and_puts_its_answer_back`.
+Each retired logic row cites the applicable core tests in
+`base/crates/ctx-core/tests/refs_check.rs`, `tasks.rs`, `lanes.rs`, `entries.rs` and
+`findings.rs`, the portable loop tests in `base/crates/ctx-loop/tests/reference_route.rs`,
+`reference_walk.rs` and `turn.rs` where it crosses the loop, the renderer sentence tests in
+`base/crates/record/src/refusal.rs` where it crosses a refusal, and the direct engine tests for
+the app ref-refusal wiring where applicable; every plants entry records the plant's diff sha256
+and its outside, staying and restored readings. Over-cited holders that stayed green on the plants were dropped (the
+renderer short-form and broken-shape tests on RefSuggested and RefCheckShape rows,
+`replace_rewrites_an_unstarted_lanes_recipe_alone` and the refs-to target test on
+CORE-REF-SUGGESTED and CORE-REF-SHAPE rows, the finding and lane door tests on line 123, and
+the record C door cases where not holders).
+
+The retirement lane is pending: it deletes `tests/unit-verbs/verb-output-native.test.ts` whole
+and removes its `tests/sets.ts` heavy entry, trims `tests/drivers/lock-wait.test.ts` to its 7
+kept rows, `tests/unit-verbs/input-bytes.test.ts` to rows 107 and 108,
+`tests/unit-verbs/input-refs.test.ts` to rows 138 and 165,
+`tests/unit-verbs/compressed-views.test.ts` to its reading-owned board legend case,
+`tests/unit-record/module-data.test.ts` to its task-verbs-owned UD-3,
+`tests/unit-verbs/lane.test.ts` to its 6 kept lanes and rhythm cases (removing the two REFUSALS
+blocks and their constants), `tests/unit-verbs/record.test.ts` to C, E-13/R-f and N-a,
+`tests/unit-verbs/refs-to.test.ts` to N-b, and leaves `tests/drivers/storage-freeze.test.ts`,
+`tests/drivers/storage-freeze-native.test.ts`, `tests/drivers/store-contract-posix.test.ts`,
+`tests/engine/data-lock-race.test.ts`, `tests/unit-verbs/storage-faults-native.test.ts` and
+`tests/unit-verbs/storage-faults.test.ts` untouched. The closed-list projection as the scanner
+prints it, pending that retirement lane, is 2,333 rows, 89 hook starts, 127 cargo starts and 21
+projects (starting cases recomputed by `tests/support/closed-list.ts`); 131 case rows and 1 hook
+row are removed. `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61` (sha256
+`c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`); its `--check` runs the
+raw-logs-absent fallback consistency mode and the master's answer of 2026-12-19 holds that the
+raw logs are gone and the baseline is no longer regenerable from its inputs, a limit the final
+report names.
+
+Three retire-rule gaps and one nuance are recorded in the ledger notes without masking: the row
+5 unit-lock 60 s bound is held by no staying test (the TURN-BOUND plant changing the constant to
+1 s leaves both inline tests green while outside row 5 reads red), so row 5 cannot retire on the
+bound layer as cited; rows 129 to 142's engine `refs_wire` exist layer is held by no direct
+in-process test (the ENGINE-REFS-WIRE-EXIST plant reddens outside rows 129 to 142 while
+`direct_ref_refusals_on_every_write_path` stays green); row 129's `compose#x` is really
+`RefCheckOwnerNotInstalled` (the owner class is none) while the core RC-41 test fabricates
+`AddressOutcome::Missing` for `compose#x` and the portable walk fake maps `compose` as has, so
+no real-class loop test exists; and dropping only the duplicate filter in `distinct()` is likely
+unobservable because `Data.address` answers per `Ref`, so duplicate-only dedupe is unproven by a
+staying test unless a stronger plant or test is added. Those affected rows carry the retire-rule
+consequence: they cannot retire on the cited holders until the missing staying tests exist or
+the cases stay kept. Weak outside assertions recorded in the ledger notes: rows 91 to 99 newline
+cases only assert `contains newline`; rows 102 to 106 carriage-return cases only assert rc 1,
+unchanged picture and a startable task; rows 111 and 113 note the loose malformed-ref regex and
+weak compressed-view title wording; rows 126 and 192 leave the outside case green on the engine
+and empty-line plants; rows 145 to 164 do not observe the docs index child launch (the portable
+route test does); row 174's outside case does not observe the plain ref's child launch (the
+portable route test does); and rows 79 and 80 test the shared `--body` byte check while real
+stdin stays with the kept lane report door case.
+
 ## The two doors
 
 The command line keeps one outside case for each verb, the cheapest that crosses that verb's own
@@ -347,7 +412,12 @@ when `tests/ledger/baseline.tsv` matches it byte for byte. When every raw cut in
 skipped, then verifies the tracked file against the eight current family ledgers and raw-row
 declarations with the baseline consistency rules: it prints a success line and exits 0 on clean
 and exits 1 naming each inconsistency. Any other error still rethrows; `--write` and the
-unflagged print are unchanged.
+unflagged print are unchanged. The master's answer of 2026-12-19 to the scratch-cleanup
+question holds that the provisional answer stands: the raw logs are gone and are not
+regenerated, the baseline stands as the frozen record of the cut and is no longer regenerable
+from its inputs, the fallback `--check` prints its notice every time it verifies consistency,
+and the final report names that as a limit of the gain's proof; `tests/ledger/baseline.tsv` stays
+byte identical at sha256 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`.
 
 The baseline has five record kinds in one TSV: `raw` names every raw input by workspace-relative
 path and sha256 (a launch log's sha256 is the tree digest of its sorted `worker-*.jsonl` files,
@@ -445,12 +515,12 @@ what replacing it takes (from `base/crates/ctx-loop/tests/`):
 
 | file | stand-in | replacement work |
 | --- | --- | --- |
-| `address.rs` | `#!/bin/sh` ctx stand-in plus a second sh script, `PermissionsExt` | cross-platform executable helper with `EXE_SUFFIX` or placed names, no `PermissionsExt` |
+| `address.rs` | replaced: two rustc-compiled Rust ctx stand-ins via `tests/common/mod.rs::place_at` (at the cut: `#!/bin/sh` ctx stand-in plus a second sh script, `PermissionsExt`) | done: no shell and no `PermissionsExt`, runs on every platform |
 | `file_write.rs` | none (no sh script, no `PermissionsExt`) | remove `#![cfg(unix)]` after Windows lock folder and pid semantics verification |
 | `hooks.rs` | `#!/bin/sh` ctx script logging args and stdin, `PermissionsExt` | cross-platform executable helper with the same three behaviors and `.exe` suffix |
 | `land.rs` | replaced: portable rustc-compiled resolver via `tests/common/mod.rs` (at the cut: `#!/bin/sh` resolver scripts `DOOR_RESOLVER`, `RESOLVER`, `SECOND_REFUSED` and `PermissionsExt`) | done: the resolver is compiled at test runtime with rustc, no shell or unix modes, runs on every platform |
-| `run.rs` | two `#!/bin/sh` scripts (resolver recording calls; ctx logging `_owner` and `_hooks`), `PermissionsExt` | cross-platform executable helper per platform, preferably one Rust helper with argv0 mode, same stdout and exit lines |
-| `turn.rs` | none (no sh script, no `PermissionsExt`) | remove `#![cfg(unix)]` after Windows lock folder and pid semantics verification |
+| `run.rs` | replaced: two rustc-compiled Rust resolver and ctx programs via `tests/common/mod.rs::place` and `place_at` (at the cut: two `#!/bin/sh` scripts, `PermissionsExt`) | done: no shell and no `PermissionsExt`, runs on every platform |
+| `turn.rs` | removed `#![cfg(unix)]`; the public turn and library-lock tests run portable, including the two inline 150 ms `src/turn.rs` tests cited as wait proofs | done: no unix gate and no shell stand-in |
 | `upkeep.rs` | replaced: portable rustc-compiled resolver via `tests/common/mod.rs` (at the cut: `#!/bin/sh` resolver script answering leftovers, sweep, and health JSON and `PermissionsExt`) | done: no shell or unix modes, runs on every platform |
 
 The rows citing these seven files carry the unix stand-in precondition in their `plants` column:
@@ -466,18 +536,27 @@ stand-ins and `PermissionsExt` were replaced by the rustc-compiled test helper i
 `CARGO_TARGET_TMPDIR`, copied into each drawer as the placed resolver with the platform's
 `EXE_SUFFIX`, no shell and no `#![cfg(unix)]`, release build output unchanged, product hash
 equal), so both files run on every platform and no transfer-and-sweeps row leans on a unix-only
-stand-in; the remaining five files above are the ones whose stand-ins still await replacement.
+stand-in. The reference-check-and-turns loop lane then replaced the shell stand-ins in
+`address.rs` and `run.rs` with rustc-compiled Rust programs through `base/crates/ctx-loop/tests/common/mod.rs`
+(`place_at` in `CARGO_TARGET_TMPDIR` with `EXE_SUFFIX`, no shell and no unix modes), removed
+`#![cfg(unix)]` from `run.rs`, `address.rs` and `turn.rs`, and added the portable
+`reference_route.rs` (five tests with a compiled fake ctx logging docs index child launches:
+rows 144 to 164 and 174) and `reference_walk.rs` (three tests with a compiled fake ctx:
+distinct addresses asked once in first-occurrence order, all addresses asked before refusal,
+and the three ref-check kinds: rows 128 to 142) plus two public turn tests for row 5; the
+remaining two files above (`file_write.rs` and `hooks.rs`) are the ones whose stand-ins still
+await replacement.
 
 The stand-in form is the family lane's choice recorded with its reason, under one condition:
 what a release build makes does not change (the product's sha256 stays equal and no new program
 appears among what a release build or an archive holds); a form that cannot meet it comes back as
-a question. `file_write.rs` and `turn.rs` need only `#![cfg(unix)]` removed after Windows
-verification; the other five need a cross-platform executable helper, preferably a test-only
-helper binary or self-mode test executable, with any `Cargo.toml` change recorded as a judgment
-call. Each replacement is a precondition for a family leaning on that test. What cannot run on
-Windows here is shown by the hosted run of the family's own landing before its merge; a loop test
-built for every platform counts there and not before, and no outside case is kept only to cover a
-platform meanwhile.
+a question. `file_write.rs` needs only `#![cfg(unix)]` removed after Windows verification;
+`hooks.rs` needs a cross-platform executable helper, preferably a test-only helper binary or
+self-mode test executable, with any `Cargo.toml` change recorded as a judgment call. Each
+replacement is a precondition for a family leaning on that test. What cannot run on Windows here
+is shown by the hosted run of the family's own landing before its merge; a loop test built for
+every platform counts there and not before, and no outside case is kept only to cover a platform
+meanwhile.
 
 Pending in-process record-crate wiring tests at the cut (all door functions public and reachable
 in process, so no fallback is claimed): the task-verbs family's five (`task.update`, `task.start`,
@@ -508,17 +587,21 @@ round-trip wiring tests, as do the task verbs (`task.add`, `task.get`), the writ
 Every retired `data-program` door row whose cited in-process record test only refuses before the
 job is built, or whose planned wiring test is missing at the cut, carries an explicit
 `pending-positive:` entry in its `plants` column naming the verb, the refusing or missing test,
-and the positive round-trip wiring test still needed; 15 retired data-program rows carry the
-marker (15 logic rows and 0 door rows), all in `reference-check-and-turns.tsv` (`lane.create` 5
+and the positive round-trip wiring test still needed; 15 retired data-program rows carried the
+marker at the cut (15 logic rows and 0 door rows), all in `reference-check-and-turns.tsv` (`lane.create` 5
 and the stale foreign `task.add` note on 10 rows, both positive tests now existing in
-`base/crates/record/tests/wire.rs`); 112 retired data-program logic rows and the 3 retired
-data-program door rows cite an existing positive round-trip test, with no pending-positive entry
-left in `task-verbs.tsv`, `unit-writing-verbs.tsv`, `entries-and-findings.tsv`,
-`reading-verbs.tsv`, `transfer-and-sweeps.tsv`, or `lanes-and-rhythms.tsv`. The
-lanes-and-rhythms ledger cleared its 17 marker rows and 4 stale foreign `lane.get` notes:
-`lane.create` is cited on 11 retired rows and `lane.write_report` on 7 (row 10 cites both), and
-its `lane.get` positive test exists in `base/crates/record/tests/wire.rs`. The
-reference-check-and-turns markers stay owned by that family for its retirement to clear.
+`base/crates/record/tests/wire.rs`), and the ledger reconciliation cleared all 15: line 5 and
+lines 47 to 55 cite `base/crates/record/tests/wire.rs::task_add_builds_the_add_job_and_puts_its_answer_back`
+and lines 56 to 60 cite `base/crates/record/tests/wire.rs::lane_create_builds_the_create_job_and_puts_its_answer_back`.
+112 retired data-program logic rows and the 3 retired data-program door rows cite an existing
+positive round-trip test, with no pending-positive entry left in `task-verbs.tsv`,
+`unit-writing-verbs.tsv`, `entries-and-findings.tsv`, `reading-verbs.tsv`,
+`transfer-and-sweeps.tsv`, `lanes-and-rhythms.tsv`, `store-verbs-and-configuration.tsv`, or
+`reference-check-and-turns.tsv`. The lanes-and-rhythms ledger cleared its 17 marker rows and 4
+stale foreign `lane.get` notes: `lane.create` is cited on 11 retired rows and `lane.write_report`
+on 7 (row 10 cites both), and its `lane.get` positive test exists in
+`base/crates/record/tests/wire.rs`. The reference-check-and-turns ledger carries zero
+pending-positive entries and zero fallback markers after its reconciliation.
 The existing positive round-trip wiring tests per verb are:
 
 | verb | positive in-process record-crate test |
@@ -578,7 +661,12 @@ passed, every existing staying test present or declared, and every scoped report
 task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, transfer-and-sweeps,
 lanes-and-rhythms, and store-verbs-and-configuration families have retired their cases and added
 their wiring tests where the data program's door requires them, so their fresh family-scoped
-checks exit 0 with zero findings:
+checks exit 0 with zero findings. The reference-check-and-turns ledger is reconciled with its
+holders and plants in the ledger evidence lane but its retirement lane is still pending: its
+fresh family-scoped check over the cut reports reads exit 1 with only its 135 retired cases still
+present (135 retired rows over 135 distinct cases: 88 logic and 47 command-line-own), zero absent
+staying rust lines (all cited core, loop, renderer and direct engine tests exist; the two plant
+gaps are recorded in its ledger notes and named above), and zero pending wiring tests:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |
@@ -589,10 +677,12 @@ checks exit 0 with zero findings:
 | transfer-and-sweeps | 0 | 0 (0 planned wiring tests) | 0 |
 | lanes-and-rhythms | 0 | 0 (0 planned wiring tests) | 0 |
 | store-verbs-and-configuration | 0 | 0 (no data-program door rows) | 0 |
-| reference-check-and-turns | 88 | 5 (`lane.create`) | 93 |
+| reference-check-and-turns | 135 | 0 (0 pending wiring tests) | 135 |
 
-Every other finding category is zero; the family tasks add the missing wiring tests, plant each
-retired layer, and re-run the checker green. The store-verbs-and-configuration family's ledger
+Every other finding category is zero; the reference-check-and-turns retirement lane deletes
+`tests/unit-verbs/verb-output-native.test.ts` whole, trims the touched files to their kept
+cases as named above, clears the 135 retired cases from the closed list to the projected 2,333
+rows, and re-runs the checker green. The store-verbs-and-configuration family's ledger
 has its dispositions reconciled and its holders planted, retired and retired from the closed list;
 its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 39 kept cases) and its
 closed-list rows are removed. The master's ten answers of 2026-12-17 are recorded
