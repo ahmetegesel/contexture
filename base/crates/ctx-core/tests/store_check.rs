@@ -413,6 +413,7 @@ fn the_container_check_asks_the_listing_then_the_group_and_answers_the_bad_recor
     }
 }
 
+// SC-29 [store-r7, store-r6]
 #[test]
 fn every_violation_lands_in_the_declarations_order_then_the_leftovers() {
     let j = stored(Some(&ideas_decl()), None);
@@ -443,6 +444,7 @@ fn every_violation_lands_in_the_declarations_order_then_the_leftovers() {
     }
 }
 
+// SC-64 [store-r6]
 #[test]
 fn the_ref_field_is_kept_out_of_the_conformance() {
     let j = stored(Some(&ideas_decl()), None);
@@ -458,6 +460,10 @@ fn the_ref_field_is_kept_out_of_the_conformance() {
     }
 }
 
+// SC-40 [store-r6]
+// SC-63 [store-r6]
+// SC-107 [store-r4]
+// SC-108 [store-r4]
 #[test]
 fn a_stored_declaration_absent_or_dropped_refuses_and_a_file_record_is_read_instead() {
     let absent = refused(stored(None, None).decide(&Data::default()));
@@ -612,4 +618,26 @@ fn no_answer_before_the_landing_and_none_when_a_read_never_settled() {
         j.answer(&Data::default(), &plan, &landed()).is_none(),
         "a read never settled answers nothing"
     );
+}
+
+// SC-27 [store-r7, store-r6]
+#[test]
+fn a_new_required_field_is_named_absent_on_an_existing_record() {
+    let raw = b"description: \"ideas\"\nminting: \"given\"\nfields: \"what: required line\"\nfields: \"tags: required line\"\n";
+    let j = stored(Some(raw), None);
+    let mut d = Data::default();
+    d.add(listing(&[b"one"]));
+    d.add(group(&[b"one"], vec![Some(b"what: \"one\"\n".to_vec())]));
+    match answer_of(&j, &d) {
+        Answer::StoreChecked { rows, .. } => assert_eq!(
+            rows,
+            vec![StoreCheckRow {
+                key: b"ideas/one".to_vec(),
+                violations: vec![StoreViolation::RequiredAbsent {
+                    field: b"tags".to_vec()
+                }],
+            }]
+        ),
+        other => panic!("expected the violation, got {other:?}"),
+    }
 }

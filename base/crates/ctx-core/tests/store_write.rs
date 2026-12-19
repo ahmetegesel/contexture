@@ -194,6 +194,7 @@ fn put_composes_the_ref_lines_after_the_declared_fields() {
     assert_eq!(value, b"what: \"w\"\nref: \"unit#u/task/t\"\n");
 }
 
+// SC-81 [store-r3]
 #[test]
 fn a_generated_id_is_the_handed_day_seed_who_and_counter() {
     let mut d = live(&Data::default(), b"items", "generated");
@@ -275,6 +276,12 @@ fn a_minted_id_skips_a_held_key_and_a_retired_id_whatever_their_case() {
     );
 }
 
+// SC-31 [store-r7, store-r3]
+// SC-82 [store-r3]
+// SC-83 [store-r3]
+// SC-104 [store-r4]
+// SC-115 [store-r4]
+// SC-116 [store-r4]
 #[test]
 fn put_refuses_the_minting_mismatches_and_a_given_id_taken_or_retired() {
     let d = live(&Data::default(), b"items", "generated");
@@ -332,6 +339,10 @@ fn put_refuses_the_minting_mismatches_and_a_given_id_taken_or_retired() {
     );
 }
 
+// SC-78 [store-r2, store-r4]
+// SC-128 [store-r4]
+// SC-132 [store-r4]
+// SC-133 [store-r4]
 #[test]
 fn the_checks_run_in_their_fixed_order() {
     // the container before the id: an absent declaration refuses before the id's shape
@@ -400,6 +411,7 @@ fn the_checks_run_in_their_fixed_order() {
     );
 }
 
+// SC-135 [store-r3, store-r8]
 #[test]
 fn set_keeps_the_old_fields_and_the_old_refs() {
     let mut d = live(&Data::default(), b"items", "given");
@@ -434,6 +446,9 @@ fn set_keeps_the_old_fields_and_the_old_refs() {
     }
 }
 
+// SC-122 [store-r4]
+// SC-125 [store-r4]
+// SC-126 [store-r4]
 #[test]
 fn set_refuses_a_missing_or_retired_record_and_a_malformed_id() {
     let mut d = live(&Data::default(), b"items", "given");
@@ -483,6 +498,24 @@ fn set_refuses_a_missing_or_retired_record_and_a_malformed_id() {
             id: b"-bad".to_vec(),
         }
     );
+    // a set into an undeclared container is the put hint refusal, nothing written
+    let mut d = Data::default();
+    d.add(group(vec![decl_key(b"nope")], vec![None]));
+    let r = refused(decide_store_set(
+        &set(
+            b"nope",
+            b"one",
+            vec![Action::Set(b"what".to_vec(), b"x".to_vec())],
+        ),
+        &d,
+    ));
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreWriteContainerAbsent {
+            container: b"nope".to_vec(),
+        }
+    );
+    assert_eq!(r.code.as_bytes(), b"ERR_SCHEMA_VIOLATION");
 }
 
 #[test]
@@ -502,6 +535,10 @@ fn set_treats_a_malformed_old_record_as_empty_as_today() {
     assert_eq!(value, b"what: \"two\"\n");
 }
 
+// SC-117 [store-r4, the-record-r18]
+// SC-118 [store-r4, the-record-r18]
+// SC-119 [store-r4, the-record-r18]
+// SC-121 [store-r4]
 #[test]
 fn the_ref_forms_read_todays_sentences_as_kinds() {
     let mut d = live(&Data::default(), b"items", "given");
@@ -521,6 +558,23 @@ fn the_ref_forms_read_todays_sentences_as_kinds() {
         r.kind,
         RefusalKind::RefBrokenShape {
             reference: b"bad ref".to_vec(),
+        }
+    );
+    let r = refused(decide_store_put(
+        &put(
+            b"items",
+            b"new",
+            vec![
+                Action::Set(b"what".to_vec(), b"w".to_vec()),
+                Action::Add(b"ref".to_vec(), b"#x".to_vec()),
+            ],
+        ),
+        &d,
+    ));
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefBrokenShape {
+            reference: b"#x".to_vec(),
         }
     );
     let r = refused(decide_store_put(
@@ -581,5 +635,137 @@ fn the_ref_forms_read_todays_sentences_as_kinds() {
         RefusalKind::StoreRefLacks {
             item: b"unit#a\rb".to_vec(),
         }
+    );
+}
+
+// SC-84 [the-record-r18]
+// SC-85 [the-record-r18]
+// SC-86 [the-record-r18]
+// SC-87 [the-record-r18]
+// SC-88 [the-record-r18]
+// SC-89 [the-record-r18]
+// SC-90 [the-record-r18]
+// SC-91 [the-record-r18]
+// SC-92 [the-record-r18]
+// SC-93 [the-record-r18]
+// SC-94 [the-record-r18]
+// SC-95 [the-record-r18]
+// SC-96 [the-record-r18]
+// SC-97 [the-record-r18]
+// SC-98 [the-record-r18]
+// SC-99 [the-record-r18]
+// SC-100 [the-record-r18]
+// SC-101 [the-record-r18]
+// SC-102 [the-record-r18]
+// SC-103 [the-record-r18]
+#[test]
+fn the_ref_address_shape_matrix_refuses_malformed_and_takes_full_addresses() {
+    let data = || {
+        let mut d = live(&Data::default(), b"items", "given");
+        d.add(listed(prefix(b"items"), Vec::new()));
+        d
+    };
+    let bad: [&[u8]; 9] = [
+        b"free text reference",
+        b"bareword",
+        b"#slug",
+        b"a b#c",
+        b"unit#x y",
+        b"unit#x\x0cy",
+        b"store#\"quoted\"",
+        b"Owner#x",
+        b"unit#",
+    ];
+    for r in bad {
+        let job = put(
+            b"items",
+            b"new",
+            vec![
+                Action::Set(b"what".to_vec(), b"w".to_vec()),
+                Action::Add(b"ref".to_vec(), r.to_vec()),
+            ],
+        );
+        let refused = refused(decide_store_put(&job, &data()));
+        assert_eq!(
+            refused.kind,
+            RefusalKind::RefBrokenShape {
+                reference: r.to_vec(),
+            },
+            "{}",
+            String::from_utf8_lossy(r)
+        );
+        assert!(!ctx_core::contract::ref_shape_ok(r));
+    }
+    let good: [&[u8]; 11] = [
+        b"a.b-c_d#p#q",
+        b"docs#workspace/the-record/header",
+        b"file#../x",
+        b"file#./README.md",
+        b"file#/abs/file",
+        b"file#src/a.sh#fn",
+        b"memos#x",
+        b"store#ideas/rust-driver",
+        b"unit#u1/entry/2026-09-27-e3-t",
+        b"unit#u1/lane/l1/journal/2026-09-27-x",
+        b"unit#u1/lane/l1/report/VERDICT",
+    ];
+    for r in good {
+        assert!(ctx_core::contract::ref_shape_ok(r));
+        let job = put(
+            b"items",
+            b"new",
+            vec![
+                Action::Set(b"what".to_vec(), b"w".to_vec()),
+                Action::Add(b"ref".to_vec(), r.to_vec()),
+            ],
+        );
+        let plan = planned(decide_store_put(&job, &data()));
+        let (_, value) = put_key(&plan);
+        let want = format!("what: \"w\"\nref: \"{}\"\n", String::from_utf8_lossy(r));
+        assert_eq!(value, want.as_bytes(), "{}", String::from_utf8_lossy(r));
+    }
+}
+
+// SC-136 [store-r3, store-r4]
+#[test]
+fn a_failed_prefix_listing_refuses_the_put_with_the_storage_line() {
+    let mut d = live(&Data::default(), b"items", "given");
+    d.add(Ask::PrefixChecked {
+        prefix: prefix(b"items"),
+        answer: ListAnswer::Failed(ctx_core::contract::ReadFailed {
+            code: 2,
+            line: b"store.list: error: refused\n".to_vec(),
+        }),
+    });
+    let job = put(
+        b"items",
+        b"new",
+        vec![Action::Set(b"what".to_vec(), b"w".to_vec())],
+    );
+    let r = refused(decide_store_put(&job, &d));
+    assert_eq!(r.code, ctx_core::contract::ERR_STORAGE_READ);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ctx_core::contract::ReadCall::StoreList,
+            code: 2,
+            line: b"store.list: error: refused\n".to_vec(),
+        }
+    );
+}
+
+// SC-28 [store-r7]
+#[test]
+fn set_unset_clears_a_leftover_field_the_declaration_no_longer_names() {
+    let mut d = live(&Data::default(), b"items", "given");
+    d.add(group(
+        vec![record(b"items", b"one")],
+        vec![Some(b"what: \"one\"\ncolour: \"red\"\n".to_vec())],
+    ));
+    let job = set(b"items", b"one", vec![Action::Unset(b"colour".to_vec())]);
+    let plan = planned(decide_store_set(&job, &d));
+    assert_eq!(
+        put_key(&plan),
+        (b"items/one".as_slice(), b"what: \"one\"\n".as_slice())
     );
 }

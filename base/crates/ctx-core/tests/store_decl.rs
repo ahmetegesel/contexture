@@ -6,8 +6,8 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Landed, Landing, ListAnswer,
-    Plan, Refusal, RefusalKind, StoreOwnedWrite, TurnSet, Write, ERR_ENTITY_EXISTS,
-    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+    Plan, ReadCall, ReadFailed, Refusal, RefusalKind, StoreOwnedWrite, TurnSet, Write,
+    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
 use ctx_core::job::{Caller, Job, Mode, StoreChange, StoreDeclare, StoreDelete};
 use ctx_core::store_text::{Action, StoreTextKind, ERR_SCHEMA_VIOLATION};
@@ -157,6 +157,7 @@ fn delete_names_the_namespace_turn_and_asks_the_declaration_then_the_record() {
     }
 }
 
+// SC-109 [store-r4]
 #[test]
 fn delete_refuses_an_absent_or_dropped_container_a_malformed_id_and_a_missing_record() {
     let job = Job::StoreDelete(delete(b"items", b"one"));
@@ -241,6 +242,8 @@ fn delete_composes_the_second_declarations_kept_text_as_today() {
     );
 }
 
+// SC-34 [store-r8]
+// SC-62 [store-r1]
 #[test]
 fn drop_asks_the_declaration_then_the_keys_and_lands_every_delete_with_the_dropped_state() {
     let job = Job::StoreDelete(delete(b"containers", b"items"));
@@ -286,6 +289,7 @@ fn drop_asks_the_declaration_then_the_keys_and_lands_every_delete_with_the_dropp
     }
 }
 
+// SC-32 [store-r8]
 #[test]
 fn drop_refuses_an_absent_or_dropped_or_owned_container() {
     let job = Job::StoreDelete(delete(b"containers", b"items"));
@@ -330,6 +334,8 @@ fn drop_refuses_an_absent_or_dropped_or_owned_container() {
     );
 }
 
+// SC-33 [store-r8]
+// SC-59 [store-r1]
 #[test]
 fn declare_composes_a_fresh_or_inherited_declaration() {
     let job = Job::StoreDeclare(declare(
@@ -388,6 +394,7 @@ fn declare_composes_a_fresh_or_inherited_declaration() {
     }
 }
 
+// SC-55 [store-r1]
 #[test]
 fn declare_refuses_a_live_name_and_the_store_kept_fields() {
     let job = Job::StoreDeclare(declare(
@@ -471,6 +478,7 @@ fn change_keeps_the_old_core_and_the_store_kept_lines() {
     }
 }
 
+// SC-26 [store-r7]
 #[test]
 fn change_refuses_absent_dropped_and_owned_declarations() {
     let job = Job::StoreChange(change(
@@ -525,6 +533,261 @@ fn change_refuses_absent_dropped_and_owned_declarations() {
         r.kind,
         RefusalKind::StoreFieldKept {
             field: b"retired".to_vec(),
+        }
+    );
+    // a changed declaration refuses a malformed field line it would store
+    let job = Job::StoreChange(change(
+        b"items",
+        vec![Action::Add(
+            b"fields".to_vec(),
+            b"x: optional  line".to_vec(),
+        )],
+    ));
+    let r = refused(job.decide(&d));
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert!(
+        matches!(
+            r.kind,
+            RefusalKind::StoreGrammar {
+                kind: StoreTextKind::FieldDoubledBlank { .. },
+                ..
+            }
+        ),
+        "{:?}",
+        r.kind
+    );
+}
+
+fn declare_refusal(actions: Vec<Action>) -> Refusal {
+    let mut d = Data::default();
+    d.add(group(vec![decl_key(b"items")], vec![None]));
+    refused(Job::StoreDeclare(declare(b"items", actions)).decide(&d))
+}
+
+fn with_base(mut actions: Vec<Action>) -> Vec<Action> {
+    let mut v = vec![
+        Action::Set(b"description".to_vec(), b"x".to_vec()),
+        Action::Set(b"minting".to_vec(), b"given".to_vec()),
+    ];
+    v.append(&mut actions);
+    v
+}
+
+// SC-41 [store-r1, store-r4]
+// SC-42 [store-r1, store-r4]
+// SC-43 [store-r1, store-r4]
+// SC-44 [store-r1, store-r4]
+// SC-45 [store-r1, store-r4]
+// SC-46 [store-r1, store-r4]
+// SC-47 [store-r1, store-r4]
+// SC-48 [store-r1, store-r4]
+// SC-49 [store-r1, store-r4]
+// SC-50 [store-r1, store-r4]
+// SC-51 [store-r1, store-r4]
+// SC-52 [store-r1, store-r4]
+// SC-53 [store-r1, store-r4]
+#[test]
+fn declare_refuses_every_malformed_or_kept_declaration_form() {
+    let field = |line: &[u8]| Action::Add(b"fields".to_vec(), line.to_vec());
+    // a clause after one-of
+    let r = declare_refusal(with_base(vec![field(b"x: optional line one-of A|B list")]));
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::FieldClauseAfterOneOf {
+                field: b"x".to_vec(),
+                word: b"list".to_vec(),
+            },
+            line: 1,
+        }
+    );
+    // a duplicate field name
+    let r = declare_refusal(with_base(vec![
+        field(b"x: optional line"),
+        field(b"x: required line"),
+    ]));
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::FieldTwice {
+                field: b"x".to_vec(),
+            },
+            line: 2,
+        }
+    );
+    // a malformed field line
+    let r = declare_refusal(with_base(vec![field(b"x: optional text")]));
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::FieldShape {
+                field: b"x".to_vec(),
+                word: b"text".to_vec(),
+            },
+            line: 1,
+        }
+    );
+    // a minting outside its set
+    let r = declare_refusal(vec![
+        Action::Set(b"description".to_vec(), b"x".to_vec()),
+        Action::Set(b"minting".to_vec(), b"sometimes".to_vec()),
+    ]);
+    assert_eq!(r.code, ERR_SCHEMA_VIOLATION);
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::FieldValueNotInSet {
+                field: b"minting".to_vec(),
+                value: b"sometimes".to_vec(),
+                set: b"given|generated".to_vec(),
+            },
+            line: 0,
+        }
+    );
+    // a missing description
+    let r = declare_refusal(vec![Action::Set(b"minting".to_vec(), b"given".to_vec())]);
+    assert_eq!(r.code, ERR_SCHEMA_VIOLATION);
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::FieldRequiredAbsent {
+                field: b"description".to_vec(),
+            },
+            line: 0,
+        }
+    );
+    // a missing minting
+    let r = declare_refusal(vec![Action::Set(b"description".to_vec(), b"x".to_vec())]);
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::FieldRequiredAbsent {
+                field: b"minting".to_vec(),
+            },
+            line: 0,
+        }
+    );
+    // a newline in the description
+    let r = declare_refusal(vec![
+        Action::Set(b"description".to_vec(), b"a\nb".to_vec()),
+        Action::Set(b"minting".to_vec(), b"given".to_vec()),
+    ]);
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::FieldLineNewline {
+                field: b"description".to_vec(),
+            },
+            line: 0,
+        }
+    );
+    // a reserved field name and a reserved prefix
+    let r = declare_refusal(with_base(vec![field(b"json: optional line")]));
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::FieldReserved {
+                field: b"json".to_vec(),
+            },
+            line: 1,
+        }
+    );
+    let r = declare_refusal(with_base(vec![field(b"add-x: optional line")]));
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::FieldReserved {
+                field: b"add-x".to_vec(),
+            },
+            line: 1,
+        }
+    );
+    // a trailing blank
+    let r = declare_refusal(with_base(vec![field(b"x: optional line ")]));
+    assert!(matches!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::FieldTrailingBlank { .. },
+            ..
+        }
+    ));
+    // an unknown declaration field, the store kept retired list and state
+    for (field_name, expected) in [
+        (b"owner".as_slice(), b"owner".as_slice()),
+        (b"retired".as_slice(), b"retired".as_slice()),
+        (b"state".as_slice(), b"state".as_slice()),
+    ] {
+        let r = declare_refusal(with_base(vec![Action::Set(
+            field_name.to_vec(),
+            b"x".to_vec(),
+        )]));
+        assert_eq!(r.code, ERR_SCHEMA_VIOLATION);
+        assert_eq!(
+            r.kind,
+            RefusalKind::StoreFieldKept {
+                field: expected.to_vec(),
+            }
+        );
+    }
+}
+
+// SC-54 [store-r1]
+#[test]
+fn declare_composes_a_declaration_with_no_field_lines() {
+    let job = Job::StoreDeclare(declare(
+        b"empty",
+        vec![
+            Action::Set(b"description".to_vec(), b"the empty container".to_vec()),
+            Action::Set(b"minting".to_vec(), b"generated".to_vec()),
+        ],
+    ));
+    let mut d = Data::default();
+    d.add(group(vec![decl_key(b"empty")], vec![None]));
+    let plan = planned(job.decide(&d));
+    assert_eq!(
+        plan.writes,
+        vec![Write::Put {
+            key: decl_key(b"empty"),
+            value: b"description: \"the empty container\"\nminting: \"generated\"\n".to_vec(),
+        }]
+    );
+    match Job::StoreDeclare(declare(
+        b"empty",
+        vec![
+            Action::Set(b"description".to_vec(), b"the empty container".to_vec()),
+            Action::Set(b"minting".to_vec(), b"generated".to_vec()),
+        ],
+    ))
+    .answer(&d, &plan, &landed())
+    {
+        Some(Answer::StoreWrote { container, id }) => {
+            assert_eq!(container, b"containers".to_vec());
+            assert_eq!(id, b"empty".to_vec());
+        }
+        other => panic!("expected the written answer, got {other:?}"),
+    }
+}
+
+// SC-138 [store-r4, store-r8]
+#[test]
+fn a_failed_key_listing_refuses_the_drop_with_the_storage_line() {
+    let job = Job::StoreDelete(delete(b"containers", b"items"));
+    let mut d = with_decl(&declaration());
+    d.add(Ask::PrefixChecked {
+        prefix: prefix(b"items"),
+        answer: ListAnswer::Failed(ReadFailed {
+            code: 2,
+            line: b"store.list: error: cut\n".to_vec(),
+        }),
+    });
+    let r = refused(job.decide(&d));
+    assert_eq!(r.code, ERR_STORAGE_READ);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::StoreList,
+            code: 2,
+            line: b"store.list: error: cut\n".to_vec(),
         }
     );
 }
