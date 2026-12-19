@@ -86,29 +86,6 @@ describe.concurrent('ctx _data: the private doorway', () => {
     expect(both.stderr).toContain('get: choose --fingerprint or --raw, not both');
   });
 
-  posixIt('keeps the fingerprint lines read before a failing key, then the storage\'s failure and its code', async () => {
-    const sb = stage('posix', 'data-fingerprint-fault');
-    notes(sb);
-    expect((await data(sb, ['put', 'r1'], { input: 'one\n' })).code).toBe(0);
-    expect((await data(sb, ['put', 'r2'], { input: 'two\n' })).code).toBe(0);
-    const real = join(sb, '.contexture/storage/scripts/driver-resolver');
-    const wrapper = join(sb, 'fail-resolver');
-    writeFileSync(wrapper, [
-      '#!/bin/sh',
-      'if [ "$1" = store.get ] && [ "$3" = r2 ]; then',
-      '  printf \'%s\\n\' \'store.get: error: stubbed store.get failure (ERR_STORAGE_READ)\' >&2',
-      '  exit 2',
-      'fi',
-      'exec "$REAL_RESOLVER" "$@"',
-      '',
-    ].join('\n'), { mode: 0o755 });
-    const fault = await data(sb, ['get', 'r1', 'r2', '--fingerprint'], { env: { CTX_STORE_RESOLVER: wrapper, REAL_RESOLVER: real } });
-    expect([fault.code, fault.stdout, fault.stderr]).toEqual([
-      2,
-      `{"key":"r1","fingerprint":"${sha('one\n')}","value":"one\\n"}\n`,
-      'store.get: error: stubbed store.get failure (ERR_STORAGE_READ)\n',
-    ]);
-  });
 
   it('lists, scans, and searches the drawer through the storage layer\'s one line answers, and deletes a key', async () => {
     const sb = stage('posix', 'data-reads');
@@ -147,45 +124,6 @@ describe.concurrent('ctx _data: the private doorway', () => {
   });
 });
 describe.concurrent('ctx _data: the conditions', () => {
-  it('checks the fingerprint a write was read at and refuses ERR_CONFLICT rc 1 when another run changed the key', async () => {
-    const sb = stage('posix', 'data-cond');
-    notes(sb);
-    expect((await data(sb, ['put', 'c1'], { input: 'one\n' })).code).toBe(0);
-    const ok = await data(sb, ['put', 'c1', `--if-match=${sha('one\n')}`], { input: 'two\n' });
-    expect([ok.code, ok.stdout]).toEqual([0, '{"namespace":"notes","key":"c1"}\n']);
-    const stale = await data(sb, ['put', 'c1', `--if-match=${sha('one\n')}`], { input: 'three\n' });
-    expect([stale.code, stale.stderr]).toEqual([1, "store.cond: error: key 'c1' changed since the read (ERR_CONFLICT)\n"]);
-    expect((await data(sb, ['get', 'c1'])).stdout).toBe('two\n');
-    const gone = await data(sb, ['delete', 'c1', `--if-match=${sha('one\n')}`]);
-    expect([gone.code, gone.stderr]).toEqual([1, "store.cond: error: key 'c1' changed since the read (ERR_CONFLICT)\n"]);
-    expect((await data(sb, ['delete', 'c1', `--if-match=${sha('two\n')}`])).code).toBe(0);
-  });
-  it('refuses ERR_ENTITY_EXISTS for --if-match=absent on a stored key and creates the key when it is absent', async () => {
-    const sb = stage('posix', 'data-absent');
-    notes(sb);
-    expect((await data(sb, ['put', 'a1', '--if-match=absent'], { input: 'one\n' })).code).toBe(0);
-    const twin = await data(sb, ['put', 'a1', '--if-match=absent'], { input: 'two\n' });
-    expect([twin.code, twin.stderr]).toEqual([1, "store.cond: error: key 'a1' already exists in namespace 'notes' (ERR_ENTITY_EXISTS)\n"]);
-    expect((await data(sb, ['get', 'a1'])).stdout).toBe('one\n');
-  });
-  it('refuses a conditioned batch whole when any key changed, and lands it when every condition holds', async () => {
-    const sb = stage('posix', 'data-batch');
-    notes(sb);
-    await data(sb, ['put', 'b1'], { input: 'one\n' });
-    await data(sb, ['put', 'b2'], { input: 'two\n' });
-    const wire = (four: string, five: string) =>
-      `action=put\nkey=b1\nif-match=${four}\nvalue_b64=${Buffer.from('four\n').toString('base64')}\naction=delete\nkey=b2\nif-match=${five}\n`;
-    const stale = await data(sb, ['batch'], { input: wire(sha('old\n'), sha('two\n')) });
-    expect([stale.code, stale.stderr]).toEqual([1, "store.batch: error: action 1 (put 'b1'): key 'b1' changed since the read (ERR_CONFLICT)\n"]);
-    expect((await data(sb, ['get', 'b1'])).stdout).toBe('one\n');
-    expect((await data(sb, ['get', 'b2'])).stdout).toBe('two\n');
-    const ok = await data(sb, ['batch'], { input: wire(sha('one\n'), sha('two\n')) });
-    expect([ok.code, ok.stdout]).toEqual([0, '{"namespace":"notes","actions":2}\n']);
-    expect((await data(sb, ['get', 'b1'])).stdout).toBe('four\n');
-    expect((await data(sb, ['get', 'b2'])).code).toBe(1);
-    const create = await data(sb, ['batch'], { input: 'action=put\nkey=b1\nif-match=absent\nvalue_b64=ZQo=\n' });
-    expect([create.code, create.stderr]).toEqual([1, "store.batch: error: action 1 (put 'b1'): key 'b1' already exists in namespace 'notes' (ERR_ENTITY_EXISTS)\n"]);
-  });
   it('checks and writes a condition under one lock: of two writers reading one fingerprint, exactly one lands', async () => {
     const sb = stage('posix', 'data-cond-race');
     notes(sb);
@@ -241,14 +179,6 @@ describe.concurrent('ctx _data: the typed records', () => {
     expect([undeclared.code, undeclared.stderr]).toEqual([1, "record.set: error: field 'nope' is not declared (ERR_SCHEMA_VIOLATION)\n"]);
     const required = await data(sb, ['record-check', 'r2']);
     expect([required.code, required.stderr]).toEqual([1, "record.check: error: field 'what' is required and absent (ERR_SCHEMA_VIOLATION)\n"]);
-  });
-  it('refuses an added ref with a Unicode blank, as the store verbs do', async () => {
-    const sb = stage('posix', 'data-records-refs');
-    notes(sb);
-    const made = await data(sb, ['put', 'r1'], { input: 'what ::\n  the body\nstatus: "OPEN"\nref: "a\\nb"\n' });
-    expect(made.code).toBe(0);
-    const blank = await data(sb, ['record-put', 'r1', '--stdin=what', '--add-ref=unit#a/task/b\u00a0c'], { input: 'the body\n' });
-    expect([blank.code, blank.stderr]).toEqual([1, 'record.put: error: malformed ref \'unit#a/task/b\u00a0c\': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)\n']);
   });
 });
 describe.concurrent('ctx _data: the coverage the drawer inherits', () => {

@@ -205,29 +205,30 @@ them.
   stands at 126 rows over 126 distinct cases in 6 files, 12 kept rows over 12 distinct cases and
   114 retired rows over 114 distinct cases.
 
-The store-verbs-and-configuration family ledger is reconciled at the same head before its
-retirement lane trims the files: `tests/ledger/store-verbs-and-configuration.tsv` carries 210 rows
-over 208 distinct cases in 18 files, kinds logic 140 (all retired, including line 85 reclassified
-from command-line-own to logic retired), command-line-own 31 (all retired; the original 27 kept
-rows minus line 85 plus lines 107, 108, 109, 162 and 163 reclassified from logic), door 18 (12
-command-line and 6 private, all kept), process 21 (17 command-line and 4 private, all kept), setup
-0, shared 0; dispositions 39 kept rows over 39 distinct cases (12 command-line door, 6 private
-door, 17 command-line process, 4 private process) and 171 retired rows over 170 distinct cases
-(the retired rows include the all-retired duplicate-title pair lines 77/78, while the mixed case
-lines 81/82 keeps its process row 82). Every retired row cites the verified staying tests and
-plants from the logic, CLI, core, direct-engine and fix-lane reports: core and storage tests for
-the core decisions, the config and store renderer sentence tests for refusals (including the
-`base/crates/record/tests/renderer_store.rs` matrix for the store grammar, violation and broken
-reference sentence rows), `base/crates/storage/tests/posix_conditions.rs` for the condition rows
-40, 41, 42, 54, 55, `tests/drivers/batch-crash.test.ts` conflict and absent-condition titles for
-row 42, `base/crates/engine/tests/command_line.rs` direct tests for every retired command-line-own
-row and app-layer piece (including rows 107-109, 162-163, and the app half of row 128), and one
-kept command-line door case per verb for the door layer. The 52 duplicated vitest staying entries
-are reduced to one entry per row, over-cited holders are dropped, and weak outside assertions
-named by the reports (SC-129, SC-03/06/07/08/09/13/15/16/17/18/19/20/22/23/24/35/36/39/54/57/59/60/61/62/66/80/81/107/108/110/111/132/134
-and CLI weak probes W01-W03, row 77's word-only assertion, row 47's posix-only outside case) are
-recorded as `notes:` entries with zero pending or fallback markers. Live rule ids for the two
-non-rule title brackets are carried on the core test comments: row 84 `[CONTAINER_PART, F12]`
+The store-verbs-and-configuration family is retired and green: `tests/ledger/store-verbs-and-configuration.tsv`
+carries 210 rows over 208 distinct cases in 18 files, kinds logic 140 (all retired,
+including line 85 reclassified from command-line-own to logic retired), command-line-own 31
+(all retired; the original 27 kept rows minus line 85 plus lines 107, 108, 109, 162 and 163
+reclassified from logic), door 18 (12 command-line and 6 private, all kept), process 21 (17
+command-line and 4 private, all kept), setup 0, shared 0; dispositions 39 kept rows over 39
+distinct cases (12 command-line door, 6 private door, 17 command-line process, 4 private
+process) and 171 retired rows over 170 distinct cases (the retired rows include the
+all-retired duplicate-title pair lines 77/78, while the mixed case lines 81/82 keeps its
+process row 82). Every retired row cites the verified staying tests and plants from the
+logic, CLI, core, direct-engine and fix-lane reports: core and storage tests for the core
+decisions, the config and store renderer sentence tests for refusals (including the
+`base/crates/record/tests/renderer_store.rs` matrix for the store grammar, violation and
+broken reference sentence rows), `base/crates/storage/tests/posix_conditions.rs` for the
+condition rows 40, 41, 42, 54, 55, `tests/drivers/batch-crash.test.ts` conflict and
+absent-condition titles for row 42, `base/crates/engine/tests/command_line.rs` direct
+tests for every retired command-line-own row and app-layer piece (including rows 107-109,
+162-163, and the app half of row 128), and one kept command-line door case per verb for the
+door layer. The 52 duplicated vitest staying entries are reduced to one entry per row,
+over-cited holders are dropped, and weak outside assertions named by the reports (SC-129,
+SC-03/06/07/08/09/13/15/16/17/18/19/20/22/23/24/35/36/39/54/57/59/60/61/62/66/80/81/107/108/110/111/132/134
+and CLI weak probes W01-W03, row 77's word-only assertion, row 47's posix-only outside case)
+are recorded as `notes:` entries with zero pending or fallback markers. Live rule ids for the
+two non-rule title brackets are carried on the core test comments: row 84 `[CONTAINER_PART, F12]`
 has SC-40 `[store-r6]` on
 `base/crates/ctx-core/tests/store_check.rs::a_stored_declaration_absent_or_dropped_refuses_and_a_file_record_is_read_instead`,
 and row 85 `[native-builtins criterion 4]` is proven by the new minimal core CRLF declaration
@@ -235,15 +236,16 @@ test `base/crates/ctx-core/tests/store_text.rs::a_declaration_of_crlf_lines_read
 tagged SC-145 `[the-engine-r-m2xwe]` (plant CRLF-145 removed the carriage-return strip at
 `base/crates/ctx-core/src/store_text/record.rs`, staying test red rc 101, restored green rc 0);
 the vitest titles stay byte-identical because vitest files are not edited in the evidence lane.
-The retirement lane next deletes the three whole files (`tests/engine/module-config.test.ts`,
-`tests/store-module/changes.test.ts`, `tests/store-module/scratch-faults-native.test.ts`), trims
-the other 15 files keeping the 39 kept rows and hook rows, removes the closed-list rows
-(projection 1574 starting cases, 90 hook starts, 127 cargo starts, 21 projects, 2465 rows) and
-updates the live count; until that commit the closed list stays at `closed list: ok (1743
-starting cases, 93 hook starts, 127 cargo starts, 21 projects, 2637 rows)` and a family-scoped
-check reports 169 all-retired cases still present (the 170 retired distinct cases less the one
-mixed title still held by kept process row 82) with zero schema, owner, staying or duplicate
-findings.
+The retirement deleted five whole test files (`tests/engine/module-config.test.ts`,
+`tests/store-module/changes.test.ts`, `tests/store-module/scratch-faults-native.test.ts`,
+`tests/store-module/config-native.test.ts`, and `tests/store-module/declaration.test.ts`),
+trimmed the other 13 files keeping the 39 kept rows and the six hook rows (with
+`tests/store-module/concurrency.test.ts` untouched), removed 172 closed-list rows (169 case
+rows and the three hook rows of the deleted files with hooks), and left the live check at
+`closed list: ok (1647 starting cases, 90 hook starts, 127 cargo starts, 21 projects, 2465
+rows)`. The family-scoped check over its report exits 0 with 39 kept, 171 retired, and zero
+findings; the ledger-baseline check runs in its raw-logs-absent fallback against the tracked
+ledgers, with `tests/ledger/baseline.tsv` untouched and frozen at cut `de8ffb61`.
 
 ## The two doors
 
@@ -321,7 +323,8 @@ rows are `door=private`, which the master's data-program word left undecided and
 Its 6 kept door rows (lines 44, 45, 46, 48, 49, 50), 4 kept process rows (lines 39, 43, 53, 56)
 and 8 retired logic rows (lines 40, 41, 42, 47, 51, 52, 54, 55, proven by the core data tests
 and the storage posix condition tests) stand as the ledger sorted them, and no in-process
-record-crate wiring test or fallback is claimed for this family.
+record-crate wiring test or fallback is claimed for this family. The retirement keeps the 6 door
+and 4 process rows and deletes the 8 retired logic cases while keeping the ledger rows.
 
 ## The ledger baseline
 
@@ -572,9 +575,10 @@ test remains in those families. The checker
 over the family-scoped cut reports reads exit 1 only with these expected family-stage findings
 (retired cases still present and absent staying rust wiring tests), every kept case present and
 passed, every existing staying test present or declared, and every scoped report case named; the
-task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, transfer-and-sweeps, and
-lanes-and-rhythms families have retired their cases and added their wiring tests, so their fresh
-family-scoped checks exit 0 with zero findings:
+task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, transfer-and-sweeps,
+lanes-and-rhythms, and store-verbs-and-configuration families have retired their cases and added
+their wiring tests where the data program's door requires them, so their fresh family-scoped
+checks exit 0 with zero findings:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |
@@ -584,14 +588,14 @@ family-scoped checks exit 0 with zero findings:
 | reading-verbs | 0 | 0 (0 planned wiring tests) | 0 |
 | transfer-and-sweeps | 0 | 0 (0 planned wiring tests) | 0 |
 | lanes-and-rhythms | 0 | 0 (0 planned wiring tests) | 0 |
-| store-verbs-and-configuration | 169 (before its retirement lane; 170 retired distinct cases less the mixed title still held by kept process row 82) | 0 | 169 |
+| store-verbs-and-configuration | 0 | 0 (no data-program door rows) | 0 |
 | reference-check-and-turns | 88 | 5 (`lane.create`) | 93 |
 
 Every other finding category is zero; the family tasks add the missing wiring tests, plant each
 retired layer, and re-run the checker green. The store-verbs-and-configuration family's ledger
-has flipped its dispositions and reconciled its holders in this evidence pass while the 18 vitest
-files are still untouched; its retirement lane deletes the three whole files, trims the other 15
-files and removes the closed-list rows, which brings its row to zero. The master's ten answers of 2026-12-17 are recorded
+has its dispositions reconciled and its holders planted, retired and retired from the closed list;
+its 18 files are now 13 (five deleted whole and the rest trimmed to the 39 kept cases) and its
+closed-list rows are removed. The master's ten answers of 2026-12-17 are recorded
 here as the ledger's governing rules: ledgers tracked under `tests/ledger` with the tracked
 checker and its planted missing-row test; family order as declared; six kinds with mixed cases
 split by assertion, separate door and disposition columns, and shared rows naming their owner
