@@ -403,3 +403,41 @@ fn sweep_close_prints_the_closing_line_for_each_form_and_totals_flats() {
         "swept: deleted 1 item (5 bytes) with no backup kept and emptied 0 folders\n"
     );
 }
+
+#[test]
+fn sweep_summary_and_items_name_kinds_emptied_left_and_skip_notes() {
+    let walked = flat_json(
+        r#"{"mode":"move","root":{"state":"walked","kinds":{"stray_files":{"count":1,"bytes":5},"nonkey_folders":{"count":1,"bytes":3}},"emptied":1,"left":0}}"#,
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_summary(&walked)),
+        "stray files 1 (5 bytes), folders outside the key shape 1 (3 bytes); 1 folder emptied\n"
+    );
+    assert_eq!(ctx_engine::views::sweep_items(&walked), 2);
+    let empty = flat_json(r#"{"mode":"move","root":{"state":"walked"}}"#);
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_summary(&empty)),
+        "nothing beyond the documents\n"
+    );
+    assert_eq!(ctx_engine::views::sweep_items(&empty), 0);
+    let left = flat_json(r#"{"mode":"move","root":{"state":"walked","left":1}}"#);
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_summary(&left)),
+        "nothing swept, leaving 1 unreadable folder untouched (its rights need fixing)\n"
+    );
+    let skipped = flat_json(
+        r#"{"mode":"delete","root":{"state":"unreadable"},"fallback":{"state":"walked","kinds":{"stray_files":{"count":2,"bytes":4}},"emptied":0,"left":0}}"#,
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_summary(&skipped)),
+        "stray files 2 (4 bytes); 0 folders emptied; root: unreadable, so its content cannot be swept\n"
+    );
+    assert_eq!(ctx_engine::views::sweep_items(&skipped), 2);
+    let linked =
+        flat_json(r#"{"mode":"move","root":{"state":"link"},"fallback":{"state":"absent"}}"#);
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_summary(&linked)),
+        "nothing beyond the documents; root: a symbolic link, which the storage layer does not walk\n"
+    );
+    assert_eq!(ctx_engine::views::sweep_items(&linked), 0);
+}

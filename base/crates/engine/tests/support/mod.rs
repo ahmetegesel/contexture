@@ -111,6 +111,13 @@ fn resolver() -> PathBuf {
             fs::set_permissions(&dest, fs::Permissions::from_mode(0o755))
                 .expect("the resolver mode");
         }
+        // The declaration reader stands beside the resolver, as an installed drawer places it.
+        let store_data = dir.join(if cfg!(windows) {
+            "store-data.exe"
+        } else {
+            "store-data"
+        });
+        link_file(&src, &store_data);
         dest
     })
     .clone()
@@ -202,6 +209,15 @@ pub fn case(label: &str) -> Case {
         "driver-resolver"
     };
     link_ctx(&dir.join(".contexture/storage/scripts").join(resolver_name));
+    let store_data_name = if cfg!(windows) {
+        "store-data.exe"
+    } else {
+        "store-data"
+    };
+    link_ctx(
+        &dir.join(".contexture/storage/scripts")
+            .join(store_data_name),
+    );
     let data_name = if cfg!(windows) { "data.exe" } else { "data" };
     link_ctx(&dir.join(".contexture/modules/unit/scripts").join(data_name));
     let root_bytes = os_bytes(dir.as_os_str());
@@ -415,6 +431,11 @@ impl Case {
         run_verb(ctx_engine::unit_verbs::list::run, &self.inputs(), args)
     }
 
+    /// One unit migrate verb called in process with the fixed inputs.
+    pub fn migrate(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::migrate::run, &self.inputs(), args)
+    }
+
     /// One unit get verb called in process with the fixed inputs.
     pub fn get(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
         run_verb(ctx_engine::unit_verbs::get::run, &self.inputs(), args)
@@ -549,6 +570,7 @@ pub fn wrapper_resolver() -> PathBuf {
     static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     PATH.get_or_init(|| {
         const SOURCE: &str = r#"
+use std::io::Write;
 use std::process::Command;
 
 fn main() {
@@ -559,8 +581,25 @@ fn main() {
         .first()
         .map(|a| a.to_string_lossy().into_owned())
         .unwrap_or_default();
+    if let Ok(log) = std::env::var("CTX_WRAP_LOG") {
+        if !log.is_empty() {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&log)
+            {
+                let _ = writeln!(f, "{first}");
+            }
+        }
+    }
     if let Ok(method) = std::env::var("CTX_WRAP_FAIL_METHOD") {
-        if !method.is_empty() && first == method {
+        let want = std::env::var("CTX_WRAP_FAIL_ARG").unwrap_or_default();
+        let arg_ok = want.is_empty()
+            || rest
+                .iter()
+                .skip(1)
+                .any(|a| a.to_string_lossy() == want.as_str());
+        if !method.is_empty() && first == method && arg_ok {
             let line = std::env::var("CTX_WRAP_FAIL_LINE").unwrap_or_default();
             if !line.is_empty() {
                 eprintln!("{line}");
@@ -587,6 +626,38 @@ fn main() {
         std::process::exit(2);
     }
     let real = std::env::var_os("CTX_WRAP_REAL").expect("the real resolver");
+    if first == "storage.leftovers" {
+        let mode = std::env::var("CTX_WRAP_MUTATE_MODE").unwrap_or_default();
+        if !mode.is_empty() {
+            let out = Command::new(&real)
+                .args(&rest)
+                .output()
+                .expect("the real resolver runs");
+            let stamp = std::env::var("CTX_WRAP_MUTATE_STAMP").unwrap_or_default();
+            let text = std::env::var("CTX_WRAP_MUTATE_TEXT").unwrap_or_default();
+            match mode.as_str() {
+                "sweep_clear" => {
+                    let _ = std::fs::write(
+                        &stamp,
+                        format!("{text} sweeping {}\n", std::process::id()),
+                    );
+                    let _ = std::fs::remove_file(&stamp);
+                    if let Ok(notes) = std::env::var("CTX_WRAP_MUTATE_REMOVE") {
+                        if !notes.is_empty() {
+                            let _ = std::fs::remove_file(notes);
+                        }
+                    }
+                }
+                "claim" => {
+                    let _ = std::fs::write(&stamp, format!("{text}\n"));
+                }
+                _ => {}
+            }
+            let _ = std::io::stdout().write_all(&out.stdout);
+            let _ = std::io::stderr().write_all(&out.stderr);
+            std::process::exit(out.status.code().unwrap_or(1));
+        }
+    }
     let status = Command::new(real)
         .args(rest)
         .status()
@@ -642,6 +713,12 @@ fn wrapper_env(vars: &[(&'static str, Option<OsString>)]) -> WrapperGuard {
         "CTX_WRAP_FAIL_METHOD",
         "CTX_WRAP_FAIL_LINE",
         "CTX_WRAP_FAIL_RC",
+        "CTX_WRAP_FAIL_ARG",
+        "CTX_WRAP_LOG",
+        "CTX_WRAP_MUTATE_MODE",
+        "CTX_WRAP_MUTATE_STAMP",
+        "CTX_WRAP_MUTATE_TEXT",
+        "CTX_WRAP_MUTATE_REMOVE",
     ];
     let guard = WrapperGuard {
         prior: names
@@ -689,5 +766,80 @@ pub fn wrapper_fail(method: &str, line: &str, rc: i32) -> WrapperGuard {
         ("CTX_WRAP_FAIL_METHOD", Some(OsString::from(method))),
         ("CTX_WRAP_FAIL_LINE", Some(OsString::from(line))),
         ("CTX_WRAP_FAIL_RC", Some(OsString::from(rc.to_string()))),
+    ])
+}
+
+/// Point the record store's resolver at the wrapper failing one named storage method with its
+/// exit code and line only when one call carries the given argument, every other call passing
+/// through to the workspace's real resolver.
+pub fn wrapper_fail_on(method: &str, arg: &str, line: &str, rc: i32) -> WrapperGuard {
+    wrapper_env(&[
+        (
+            "CTX_STORE_RESOLVER",
+            Some(wrapper_resolver().into_os_string()),
+        ),
+        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
+        ("CTX_WRAP_FAIL_METHOD", Some(OsString::from(method))),
+        ("CTX_WRAP_FAIL_ARG", Some(OsString::from(arg))),
+        ("CTX_WRAP_FAIL_LINE", Some(OsString::from(line))),
+        ("CTX_WRAP_FAIL_RC", Some(OsString::from(rc.to_string()))),
+    ])
+}
+
+/// Point the record store's resolver at the wrapper, which logs every call's method into the
+/// given file and passes every call through to the workspace's real resolver.
+pub fn wrapper_log(log: &Path) -> WrapperGuard {
+    wrapper_env(&[
+        (
+            "CTX_STORE_RESOLVER",
+            Some(wrapper_resolver().into_os_string()),
+        ),
+        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
+        ("CTX_WRAP_LOG", Some(log.as_os_str().to_os_string())),
+    ])
+}
+
+/// Point the record store's resolver at the wrapper failing one named storage method as
+/// [`wrapper_fail`] does, logging every call's method into the given file as it goes.
+pub fn wrapper_fail_log(method: &str, line: &str, rc: i32, log: &Path) -> WrapperGuard {
+    wrapper_env(&[
+        (
+            "CTX_STORE_RESOLVER",
+            Some(wrapper_resolver().into_os_string()),
+        ),
+        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
+        ("CTX_WRAP_FAIL_METHOD", Some(OsString::from(method))),
+        ("CTX_WRAP_FAIL_LINE", Some(OsString::from(line))),
+        ("CTX_WRAP_FAIL_RC", Some(OsString::from(rc.to_string()))),
+        ("CTX_WRAP_LOG", Some(log.as_os_str().to_os_string())),
+    ])
+}
+
+/// Point the record store's resolver at the wrapper that, during each `storage.leftovers` call,
+/// mutates the nudge's stamp after the real resolver answers: mode `sweep_clear` writes the
+/// sweeping mark then removes it (and the given notes file when one is named), and mode `claim`
+/// writes the given text as the stamp's first line, as another listing's claim.
+pub fn wrapper_mutate_leftovers(
+    stamp: &Path,
+    mode: &str,
+    text: &str,
+    remove: Option<&Path>,
+) -> WrapperGuard {
+    wrapper_env(&[
+        (
+            "CTX_STORE_RESOLVER",
+            Some(wrapper_resolver().into_os_string()),
+        ),
+        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
+        ("CTX_WRAP_MUTATE_MODE", Some(OsString::from(mode))),
+        (
+            "CTX_WRAP_MUTATE_STAMP",
+            Some(stamp.as_os_str().to_os_string()),
+        ),
+        ("CTX_WRAP_MUTATE_TEXT", Some(OsString::from(text))),
+        (
+            "CTX_WRAP_MUTATE_REMOVE",
+            remove.map(|p| p.as_os_str().to_os_string()),
+        ),
     ])
 }
