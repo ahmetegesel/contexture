@@ -1343,3 +1343,224 @@ fn session_refs_to_builds_the_refs_to_job_and_puts_its_answer_back() {
         "the active referrer reads back under the default form"
     );
 }
+
+/// A stored unit artifact's exact bytes: ordinary artifacts are `<name>.md`, a lane's live
+/// under `lanes/<lane>/<artifact>.md`.
+fn stored(sb: &std::path::Path, unit: &str, artifact: &str) -> String {
+    let rel = match artifact.strip_prefix("lane/") {
+        Some(rest) => format!("lanes/{rest}.md"),
+        None => format!("{artifact}.md"),
+    };
+    std::fs::read_to_string(sb.join(".contexture/units").join(unit).join(rel))
+        .unwrap_or_else(|e| panic!("stored {unit}/{artifact}: {e}"))
+}
+
+#[test]
+fn unit_transfer_builds_the_transfer_job_and_puts_its_answer_back() {
+    const SRC: &str = "sa";
+    const TGT: &str = "tb";
+    const OUT: &str = "oc";
+    const E1: &str = "2026-09-27-event-1790000101";
+    const E_OUT: &str = "2026-09-27-event-1790000102";
+    const PTR: &str = "2026-09-27-event-1790000200";
+    const RECIPE: &str = "@recipe l1 for unit#sa/task/t1\n  UNIT: sa\n  TASKS: unit#sa/task/t1\n\nREFS ::\n  unit#sa/task/t1 the first task\n";
+    let sb = support::root("wire-unit-transfer");
+    for (unit, objective) in [
+        (SRC, "the source unit"),
+        (TGT, "the target unit"),
+        (OUT, "the outside unit"),
+    ] {
+        support::ok(
+            &sb,
+            "session.create",
+            unit,
+            &[],
+            &[("objective", objective), ("attention", "the fixture")],
+        );
+    }
+    support::ok(
+        &sb,
+        "task.add",
+        SRC,
+        &["t1"],
+        &[("objective", "the first task")],
+    );
+    support::ok(
+        &sb,
+        "task.add",
+        SRC,
+        &["t2"],
+        &[("objective", "the second task")],
+    );
+    support::ok(
+        &sb,
+        "finding.add",
+        SRC,
+        &["F1"],
+        &[
+            ("summary", "a fact"),
+            ("refs.count", "1"),
+            ("refs.1", "unit#sa/task/t1"),
+        ],
+    );
+    support::ok(
+        &sb,
+        "entry.record",
+        SRC,
+        &[],
+        &[
+            ("what", "the moving entry"),
+            ("thread", "none"),
+            ("refs.count", "1"),
+            ("refs.1", "unit#sa/task/t1"),
+            ("date", "2026-09-27"),
+            ("epoch", "1790000101"),
+        ],
+    );
+    let created = support::call(&sb, "lane.create", SRC, &["l1"], &[], RECIPE.as_bytes())
+        .expect("lane.create answers");
+    assert_eq!(
+        String::from_utf8(created).expect("a utf8 answer"),
+        "{\"unit\":\"sa\",\"lane\":\"l1\"}"
+    );
+    support::ok(
+        &sb,
+        "entry.record",
+        OUT,
+        &[],
+        &[
+            ("what", "free text naming unit#sa/task/t1"),
+            ("thread", "none"),
+            ("refs.count", "1"),
+            ("refs.1", "unit#sa/task/t1"),
+            ("date", "2026-09-27"),
+            ("epoch", "1790000102"),
+        ],
+    );
+    support::ok(
+        &sb,
+        "task.add",
+        OUT,
+        &["tc1"],
+        &[
+            ("objective", "the outside task"),
+            ("refs.count", "1"),
+            ("refs.1", "unit#sa/finding/F1"),
+        ],
+    );
+    let payload: &[(&str, &str)] = &[
+        ("tasks.count", "2"),
+        ("tasks.1", "t2"),
+        ("tasks.2", "t1"),
+        ("findings.count", "1"),
+        ("findings.1", "F1"),
+        ("entries.count", "1"),
+        ("entries.1", E1),
+        ("date", "2026-09-27"),
+        ("epoch", "1790000200"),
+    ];
+    let outside = format!(
+        "[{{\"unit\":\"{OUT}\",\"kind\":\"task\",\"id\":\"tc1\",\"ref\":\"unit#sa/finding/F1\"}},{{\"unit\":\"{OUT}\",\"kind\":\"entry\",\"id\":\"{E_OUT}\",\"ref\":\"unit#sa/task/t1\"}}]"
+    );
+    let dry_answer = format!(
+        "{{\"source\":\"{SRC}\",\"target\":\"{TGT}\",\"dry_run\":true,\"tasks\":[\"t1\",\"t2\"],\"findings\":[\"F1\"],\"entries\":[\"{E1}\"],\"pointer\":\"{PTR}\",\"forwarded\":5,\"outside\":{outside}}}\n"
+    );
+    let real_answer = dry_answer.replace("\"dry_run\":true", "\"dry_run\":false");
+    let watched: &[(&str, &str)] = &[
+        (SRC, "state"),
+        (SRC, "backlog"),
+        (SRC, "knowledge"),
+        (SRC, "journal"),
+        (SRC, "lane/l1/recipe"),
+        (TGT, "state"),
+        (TGT, "backlog"),
+        (TGT, "knowledge"),
+        (TGT, "journal"),
+        (OUT, "state"),
+        (OUT, "backlog"),
+        (OUT, "knowledge"),
+        (OUT, "journal"),
+    ];
+    let before: Vec<(&str, &str, String)> = watched
+        .iter()
+        .map(|&(unit, art)| (unit, art, stored(&sb, unit, art)))
+        .collect();
+    assert_eq!(
+        support::ok(&sb, "unit.transfer", "--dry-run", &[SRC, TGT], payload),
+        dry_answer,
+        "the dry run answers the same plan, pointer, forwarded count, and outside rows"
+    );
+    for &(unit, art, ref was) in &before {
+        assert_eq!(
+            stored(&sb, unit, art),
+            was.as_str(),
+            "the dry run writes nothing: {unit}/{art}"
+        );
+    }
+    assert_eq!(
+        support::ok(&sb, "unit.transfer", SRC, &[TGT], payload),
+        real_answer,
+        "the move's exact answer bytes"
+    );
+    assert_eq!(
+        stored(&sb, SRC, "backlog"),
+        "",
+        "the moved tasks leave the source backlog empty"
+    );
+    assert_eq!(
+        stored(&sb, TGT, "backlog"),
+        "@task t1\n  STATUS: TODO\n  OBJECTIVE: \"the first task\"\n\n@task t2\n  STATUS: TODO\n  OBJECTIVE: \"the second task\"\n",
+        "both open tasks land in the target in source order"
+    );
+    assert_eq!(
+        stored(&sb, SRC, "knowledge"),
+        "",
+        "the moved finding leaves the source knowledge"
+    );
+    assert_eq!(
+        stored(&sb, TGT, "knowledge"),
+        "@finding F1\n  REF: \"unit#tb/task/t1\"\n  SUMMARY ::\n    a fact\n",
+        "the finding lands whole in the target with its moved ref rewritten"
+    );
+    assert_eq!(
+        stored(&sb, SRC, "journal"),
+        format!(
+            "@anchor A1 (\"continues A0\", attention: the fixture)\n\n@entry {E1}\n  ANCHOR: A1\n  WHAT: \"the moving entry\"\n  THREAD: none\n  REF: \"unit#tb/task/t1\"\n\n@entry {PTR}\n  ANCHOR: A1\n  WHAT: \"moved to unit tb: tasks t1, t2; findings F1; entries {E1}\"\n  THREAD: none\n  REF: \"unit#tb/entry/{E1}\"\n  REF: \"unit#tb/task/t1\"\n  REF: \"unit#tb/task/t2\"\n  REF: \"unit#tb/finding/F1\"\n  CLOSES: {E1} (superseded: moved to unit tb)\n"
+        ),
+        "the source original is forwarded and the pointer closes it superseded"
+    );
+    assert_eq!(
+        stored(&sb, TGT, "journal"),
+        format!(
+            "@anchor A1 (\"continues A0\", attention: the fixture)\n\n@entry {E1}\n  ANCHOR: A1\n  WHAT: \"the moving entry\"\n  THREAD: none\n  REF: \"unit#tb/task/t1\"\n  REF: \"unit#sa/entry/{E1}\"\n"
+        ),
+        "the moved entry lands in the target as a copy with its provenance ref"
+    );
+    assert_eq!(
+        stored(&sb, SRC, "lane/l1/recipe"),
+        "@recipe l1 for unit#sa/task/t1\n  UNIT: sa\n  TASKS: unit#tb/task/t1\n\nREFS ::\n  unit#tb/task/t1 the first task\n",
+        "the lane recipe's body refs are forwarded while its head stays"
+    );
+    assert_eq!(
+        support::ok(&sb, "task.list", SRC, &["all"], &[]),
+        "{\"unit\":\"sa\",\"tasks\":[]}\n",
+        "the source lists no task after the move"
+    );
+    assert_eq!(
+        support::ok(&sb, "task.get", TGT, &["t1"], &[]),
+        "{\"unit\":\"tb\",\"task\":{\"slug\":\"t1\",\"ordinal\":1,\"status\":\"TODO\",\"objective\":\"the first task\",\"refs\":[],\"description\":null,\"criteria\":null,\"details\":null,\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":\"task\"}}\n",
+        "the moved task reads back through task.get"
+    );
+    assert_eq!(
+        support::ok(&sb, "finding.get", TGT, &["F1"], &[]),
+        "{\"unit\":\"tb\",\"finding\":{\"name\":\"F1\",\"ordinal\":1,\"supersedes\":null,\"refs\":[\"unit#tb/task/t1\"],\"summary\":\"a fact\",\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"superseded_by\":null,\"active\":true,\"next\":null}}\n",
+        "the moved finding reads back through finding.get"
+    );
+    assert_eq!(
+        stored(&sb, OUT, "journal"),
+        format!(
+            "@anchor A1 (\"continues A0\", attention: the fixture)\n\n@entry {E_OUT}\n  ANCHOR: A1\n  WHAT: \"free text naming unit#sa/task/t1\"\n  THREAD: none\n  REF: \"unit#sa/task/t1\"\n"
+        ),
+        "the outside referrer is listed and never rewritten"
+    );
+}
