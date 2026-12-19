@@ -308,6 +308,7 @@ fn a_failed_group_read_is_a_refusal_and_the_smaller_asks_are_read() {
 
 // TC12 [the-record-r3, the-record-r4]
 // FOLDED-LIST-CLOSURE [the-record-r4]
+// LR-33 [the-record-r-ep8la]
 #[test]
 fn list_answers_every_occurrence_in_journal_order() {
     let job = list(&[]);
@@ -341,6 +342,25 @@ fn list_answers_every_occurrence_in_journal_order() {
     assert_eq!(
         wire(Job::EntryList(job).answer(&d, &p, &Landing::all())),
         got
+    );
+    // a stamped entry carries its rhythm after its group; an unstamped one stays null
+    let stamped = "@anchor A1 1999-12-01\n\n@entry 1999-12-30-stamped\n  ANCHOR: A1\n  WHAT: \"stamped\"\n  GROUP: g1\n  RHYTHM: probe 2 CLOSE\n  THREAD: none\n\n@entry 1999-12-30-plain\n  ANCHOR: A1\n  WHAT: \"plain\"\n  THREAD: none\n";
+    let job = list(&[]);
+    let d = data(stamped);
+    let p = planned(Job::EntryList(job.clone()).decide(&d));
+    let body = wire(Job::EntryList(job).answer(&d, &p, &Landing::all()));
+    let text = String::from_utf8_lossy(&body).to_string();
+    assert!(
+        text.contains(
+            "\"slug\":\"1999-12-30-stamped\",\"occurrence\":1,\"anchor\":\"A1\",\"what\":\"stamped\",\"group\":\"g1\",\"rhythm\":\"probe 2 CLOSE\""
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "\"slug\":\"1999-12-30-plain\",\"occurrence\":1,\"anchor\":\"A1\",\"what\":\"plain\",\"group\":null,\"rhythm\":null"
+        ),
+        "{text}"
     );
 }
 

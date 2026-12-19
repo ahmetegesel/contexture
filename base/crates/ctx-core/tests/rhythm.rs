@@ -165,6 +165,7 @@ fn current_reads_in_force_at_a_step_past_a_later_unstamped_entry() {
     );
 }
 
+// LR-35 [the-record-r-njns2, modules-r-zv4ny]
 #[test]
 fn current_reads_completed_at_the_last_step() {
     let last = "@anchor A1 1999-12-01\n\n@entry 1999-12-30-last\n  ANCHOR: A1\n  WHAT: \"last\"\n  RHYTHM: probe 3 LAND\n  THREAD: none\n";
@@ -185,6 +186,8 @@ fn current_reads_completed_at_the_last_step() {
     );
 }
 
+// LR-35 [the-record-r-njns2, modules-r-zv4ny]
+// LR-36 [the-record-r-njns2]
 #[test]
 fn current_reads_none_without_a_stamp_and_absent_without_a_source() {
     let mut none = Data::with(vec![group(
@@ -217,6 +220,7 @@ fn current_reads_none_without_a_stamp_and_absent_without_a_source() {
     );
 }
 
+// LR-30 [modules-r-zv4ny]
 #[test]
 fn current_reads_stale_for_a_changed_gate_a_missing_rhythm_and_a_legacy_stamp() {
     let mut changed = data();
@@ -268,6 +272,7 @@ fn current_reads_stale_for_a_changed_gate_a_missing_rhythm_and_a_legacy_stamp() 
     );
 }
 
+// LR-31 [modules-r-zv4ny]
 #[test]
 fn current_refuses_a_missing_unit_with_the_entry_listings_own_function() {
     let d = Data::with(vec![group(None, None)]);
@@ -279,6 +284,21 @@ fn current_refuses_a_missing_unit_with_the_entry_listings_own_function() {
             unit: b"u".to_vec()
         }
     );
+}
+
+// LR-31 [modules-r-zv4ny]
+#[test]
+fn current_refuses_a_malformed_unit_before_any_read() {
+    for bad in [&b"bad unit"[..], b""] {
+        let job = Job::RhythmCurrent(CurrentJob {
+            caller: ctx_core::job::Caller::default(),
+            unit: bad.to_vec(),
+        });
+        let r = refused(job.decide(&Data::new()));
+        assert_eq!(r.function, Function::EntryList);
+        assert_eq!(r.code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+        assert_eq!(r.kind, RefusalKind::MalformedUnit { unit: bad.to_vec() });
+    }
 }
 
 #[test]
@@ -314,6 +334,7 @@ fn show(name: &[u8]) -> Job {
     })
 }
 
+// LR-39 [modules-r-w86c2]
 #[test]
 fn show_answers_the_effective_text_and_refuses_a_missing_copy() {
     let job = show(b"probe");
@@ -372,6 +393,9 @@ fn show_answers_an_unreadable_copy_for_the_apps_silent_second_class() {
     ));
 }
 
+// LR-40 [modules-r-w86c2]
+// LR-41 [modules-r-w86c2]
+// LR-42 [modules-r-w86c2]
 #[test]
 fn show_refuses_a_malformed_name_before_any_read() {
     for name in [&b"../x"[..], b".hidden", b"a/b"] {

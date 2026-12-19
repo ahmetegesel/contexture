@@ -245,6 +245,7 @@ fn record_appends_the_fields_in_todays_order() {
 // ---------------------------------------------------------------- the rhythm
 
 // RH [the-record-r-ep8la]
+// LR-32 [the-record-r-ep8la]
 #[test]
 fn record_asks_the_rhythm_then_plans_and_answers_the_next_gate() {
     let job = Record {
@@ -291,6 +292,7 @@ fn record_asks_the_rhythm_then_plans_and_answers_the_next_gate() {
 }
 
 // RH [the-record-r-ep8la]
+// LR-34 [the-record-r-ep8la]
 #[test]
 fn record_refuses_the_rhythm_values_todays_stamp_check_refused() {
     let cases: [(&[u8], RefusalKind); 4] = [
@@ -389,6 +391,30 @@ fn record_refuses_the_rhythm_values_todays_stamp_check_refused() {
             reads: b"OPEN".to_vec(),
             gate: b"WRONG".to_vec()
         }
+    );
+}
+
+// LR-32 [the-record-r-ep8la]
+#[test]
+fn a_plain_record_answers_no_rhythm_gate_and_stores_no_stamp() {
+    let job = record();
+    let d = data("ACTIVE", "A2", EMPTY_JOURNAL);
+    let p = planned(Job::Record(job.clone()).decide(&d));
+    let text = String::from_utf8_lossy(&journal_of(&p)).to_string();
+    assert!(text.contains("  WHAT: \"the what\"\n"), "{text}");
+    assert!(
+        !text.contains("RHYTHM:"),
+        "a plain record stores no stamp: {text}"
+    );
+    let Answer::Recorded { rhythm, .. } = Job::Record(job)
+        .answer(&d, &p, &Landing::all())
+        .expect("the answer")
+    else {
+        panic!("expected the record's answer");
+    };
+    assert!(
+        rhythm.is_none(),
+        "a record without --rhythm answers no gate"
     );
 }
 
