@@ -210,8 +210,8 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   command-line-own rows cite direct engine tests in `base/crates/engine/tests/command_line.rs`,
   and it carries no `pending-positive:` entry and its family-stage pending findings are zero. Its
   retirement deleted `tests/unit-record/lanes.test.ts` whole, trimmed `tests/unit-verbs/lane.test.ts`
-  and `tests/unit-verbs/rhythm-native.test.ts` to the kept door, process, and reference-owned
-  cases, kept `tests/unit-verbs/rhythm.test.ts` untouched, removed 114 closed-list rows, and
+  and `tests/unit-verbs/rhythm-native.test.ts` while preserving the reference-owned cases in
+  `lane.test.ts`, kept `tests/unit-verbs/rhythm.test.ts` untouched, removed 114 closed-list rows, and
   left the live closed list at `closed list: ok (1743 starting cases, 93 hook starts, 127 cargo
   starts, 21 projects, 2637 rows)`.
 - Disposition and the retire rule: only `logic`, `door`, and `command-line-own` rows retire; a

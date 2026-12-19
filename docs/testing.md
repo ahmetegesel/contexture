@@ -150,8 +150,8 @@ logic rows cite core tests in `base/crates/ctx-core/tests/` (`lanes.rs`, `lane_g
 retired command-line-own rows cite direct engine tests in
 `base/crates/engine/tests/command_line.rs`; it carries no `pending-positive:` entry and its
 family-stage pending findings are zero. Its retirement deleted `tests/unit-record/lanes.test.ts`
-whole, trimmed `tests/unit-verbs/lane.test.ts` and `tests/unit-verbs/rhythm-native.test.ts` to the
-kept door, process, and reference-owned cases, kept `tests/unit-verbs/rhythm.test.ts` untouched,
+whole, trimmed `tests/unit-verbs/lane.test.ts` and `tests/unit-verbs/rhythm-native.test.ts` while
+preserving the reference-owned cases in `lane.test.ts`, kept `tests/unit-verbs/rhythm.test.ts` untouched,
 removed 114 closed-list rows, and left the live closed list at `closed list: ok (1743 starting
 cases, 93 hook starts, 127 cargo starts, 21 projects, 2637 rows)`. A row repeated in
 all nine columns of a family ledger is a duplicate and the checker reads it red; two mixed

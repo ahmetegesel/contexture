@@ -198,8 +198,8 @@ them.
   the file top level with their hook rows retitled, and left the live check at `closed list: ok
   (1810 starting cases, 93 hook starts, 127 cargo starts, 21 projects, 2751 rows)`. The
   lanes-and-rhythms retirement deleted `tests/unit-record/lanes.test.ts` whole, trimmed
-  `tests/unit-verbs/lane.test.ts` and `tests/unit-verbs/rhythm-native.test.ts` to the kept door,
-  process, and reference-owned cases, kept `tests/unit-verbs/rhythm.test.ts` untouched, and
+  `tests/unit-verbs/lane.test.ts` and `tests/unit-verbs/rhythm-native.test.ts` while preserving the
+  reference-owned cases in `lane.test.ts`, kept `tests/unit-verbs/rhythm.test.ts` untouched, and
   removed 114 closed-list rows in the same commit, leaving the live check at `closed list: ok
   (1743 starting cases, 93 hook starts, 127 cargo starts, 21 projects, 2637 rows)`; its ledger
   stands at 126 rows over 126 distinct cases in 6 files, 12 kept rows over 12 distinct cases and
