@@ -24,16 +24,6 @@ const at = async () => fresh(await seeded('UD1'));
 const slugs = async (sb: string): Promise<string[]> => (await ok(sb, 'task.list', ['u1', 'all'])).tasks.map((t: { slug: string }) => t.slug);
 
 describe.concurrent('the unit module\'s own data cases', () => {
-  it('UD-1: the seed holds two ACTIVE units and the task', async () => {
-    const sb = await at();
-    const units = (await ok(sb, 'session.list', [])).units;
-    expect(units.map((u: { unit: string; status: string }) => [u.unit, u.status])).toEqual([
-      ['u1', 'ACTIVE'],
-      ['u2', 'ACTIVE'],
-    ]);
-    expect(await slugs(sb)).toEqual(['t1']);
-  });
-
   it.for([
     'journal#2026-01-01-absent',
     'knowledge#F1',

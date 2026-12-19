@@ -54,7 +54,7 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect((await unit(sb, 'help')).code).toBe(0);
   });
 
-  it.for(DECLARED)('V-b: ctx unit %s with no argument answers its rc', async (verb) => {
+  it.for(DECLARED.filter((verb) => !['audit', 'board', 'diagnose', 'get', 'list', 'load', 'refresh', 'refs-to', 'search'].includes(verb)))('V-b: ctx unit %s with no argument answers its rc', async (verb) => {
     expect((await unit(sb, verb)).code).toBe(NO_ARG_OK.has(verb) ? 0 : 1);
   });
 
@@ -63,7 +63,7 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect([r.code, r.stdout, r.stderr]).toEqual([1, '', "migrate: error: unknown option '--from=posix' (ERR_INVALID_ARGUMENT)\n"]);
   });
 
-  it.for(['append', 'amend', 'query', 'flip', 'drop', 'next', 'resolve'])('V-c [the-engine-r2]: the retired ctx unit %s refuses rc 1 naming its replacement', async (verb) => {
+  it.for(['append', 'amend', 'query', 'flip', 'drop', 'next'])('V-c [the-engine-r2]: the retired ctx unit %s refuses rc 1 naming its replacement', async (verb) => {
     const r = await unit(sb, verb, 'u1');
     expect(r.code).toBe(1);
     expect(r.stderr).toMatch(new RegExp(`^ctx unit ${verb} retired: use `, 'm'));

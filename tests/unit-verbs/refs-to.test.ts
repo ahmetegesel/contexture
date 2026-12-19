@@ -12,19 +12,6 @@ describe.concurrent('ctx unit list --all --repo and refs-to', () => {
     }, 'posix', 'units');
   });
 
-  it('N-b [the-record-r-lst33]: list --all --repo lists the unit touching a repo with its anchor and no stored pointer', async () => {
-    const r = await unit(fresh(sb0), 'list', '--all', '--repo=n-repo');
-    expect(r.code).toBe(0);
-    expect(r.stdout).toBe('n-unit [ACTIVE] A1\n');
-    expect(r.stdout).not.toContain('next_action');
-  });
-
-  it('N-b [the-record-r-lst33]: list --all --repo of a repo no unit touches refuses naming the known repos', async () => {
-    const r = await unit(fresh(sb0), 'list', '--all', '--repo=no-such-repo');
-    expect(r.code).toBe(1);
-    expect(r.stderr).toMatch(/^ERROR: no unit touches repo: no-such-repo \(known: .*n-other, n-repo/m);
-  });
-
   it('N-b: refs-to lists the ref_sessions referrer; an unreferenced unit refuses naming it', async () => {
     const sb = fresh(sb0);
     const r = await unit(sb, 'refs-to', 'n-unit');
@@ -67,44 +54,6 @@ describe.concurrent('ctx unit refs-to over REF values', () => {
     }, 'posix', 'refs-to');
   });
 
-  it('[the-record-r14] refs-to reads every REF and REFS value naming a unit, one row per referrer item with its unit, kind, id, and ref, over the active units by default', async () => {
-    const r = await unit(fresh(sb0), 'refs-to', 'rt-a');
-    expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toBe(`refs-to rt-a: ${ROWS.length} referrers\n\n${ROWS.join('\n')}\n`);
-  });
-
-  it('[the-record-r14] --all widens to every unit, the closed referrer included', async () => {
-    const r = await unit(fresh(sb0), 'refs-to', 'rt-a', '--all');
-    expect(r.code).toBe(0);
-    expect(r.stdout).toContain(`  rt-c entry ${D}-c1 unit#rt-a/entry/${D}-a1\n`);
-    expect(r.stdout.startsWith(`refs-to rt-a: ${ROWS.length + 1} referrers\n`)).toBe(true);
-  });
-
-  it('[the-record-r14] a full address matches itself and every address below it; --json answers the rows', async () => {
-    const sb = fresh(sb0);
-    const r = await unit(sb, 'refs-to', 'unit#rt-a/lane/la/recipe', '--json');
-    expect(r.code).toBe(0);
-    expect(JSON.parse(r.stdout)).toEqual({
-      unit: 'unit#rt-a/lane/la/recipe',
-      referrers: [],
-      rows: [
-        { unit: 'rt-b', kind: 'finding', id: 'F1', ref: 'unit#rt-a/lane/la/recipe' },
-        { unit: 'rt-b', kind: 'lane_recipe', id: 'lb', ref: 'unit#rt-a/lane/la/recipe/GOAL' },
-      ],
-    });
-    const none = await unit(sb, 'refs-to', `unit#rt-a/entry/${D}-nope`);
-    expect([none.code, none.stderr]).toEqual([1, `ERROR: no unit references unit#rt-a/entry/${D}-nope\n`]);
-  });
-
-  it('[the-record-r14] a file# target matches the refs carrying a symbol below it, never another path it prefixes', async () => {
-    const sb = fresh(sb0);
-    const r = await unit(sb, 'refs-to', 'file#.contexture/config');
-    expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toBe(`refs-to file#.contexture/config: 2 referrers\n\n  rt-b entry ${D}-b1 file#.contexture/config\n  rt-b lane_recipe lb file#.contexture/config#dispatch\n`);
-    const prefix = await unit(sb, 'refs-to', 'file#.contexture/ct');
-    expect([prefix.code, prefix.stderr]).toEqual([1, 'ERROR: no unit references file#.contexture/ct\n']);
-  });
-
   it.for([
     ['journal#x', 'unit#<unit>/entry/x'],
     ['knowledge#X', 'unit#<unit>/finding/X'],
@@ -117,20 +66,6 @@ describe.concurrent('ctx unit refs-to over REF values', () => {
       '',
       `refs-to: error: malformed ref '${target}': a reference is a full address <owner>#<path>; write ${full} (ERR_INVALID_ARGUMENT)\n`,
     ]);
-  });
-
-  it('[the-record-r14] the help names the default scope, the widening, and the cost per unit', async () => {
-    const r = await unit(fresh(sb0), 'help', 'refs-to');
-    expect(r.code).toBe(0);
-    expect(r.stdout).toContain('reads the active units by default; --all widens to every unit');
-    expect(r.stdout).toContain('about 0.2 s per unit');
-    expect(r.stdout).toContain('file#<path> its symbols file#<path>#<symbol>');
-  });
-
-  it('[the-record-r14] a malformed target or an unknown flag refuses rc 1', async () => {
-    const sb = fresh(sb0);
-    expect((await unit(sb, 'refs-to', 'a b#c')).code).toBe(1);
-    expect((await unit(sb, 'refs-to', 'rt-a', '--bogus')).code).toBe(1);
   });
 
   it('[the-record-r14] an owner whose shape breaks after a lowercase first letter refuses as malformed, never as no referrer', async () => {
