@@ -220,7 +220,7 @@ export const parseLedger = (text: string, family: string): { rows: LedgerRow[]; 
   const seen = new Set<string>();
   for (let i = 0; i < rows.length; i += 1) {
     const r = rows[i]!;
-    const dupKey = [r.file, r.fullTitle, r.kind, r.door, r.disposition, r.stayingRaw, r.plantsRaw].join('\u0000');
+    const dupKey = [r.family, r.file, r.fullTitle, r.kind, r.door, r.disposition, r.ownerFamily, r.stayingRaw, r.plantsRaw].join('\u0000');
     if (seen.has(dupKey)) errors.push(`line ${r.line}: duplicate row for ${r.file} :: ${r.fullTitle} (${r.kind}/${r.door}/${r.disposition})`);
     seen.add(dupKey);
     if (i > 0) {

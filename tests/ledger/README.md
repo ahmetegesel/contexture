@@ -178,12 +178,11 @@ them.
   in-crate `#[cfg(test)]` modules of `base/crates/*/src` are not scanned, and a check of those
   source tests today finds no built-program start there. Reconciliation between the two legs
   names each such gap; a platform-only or skipped case is explained there, never silently
-  dropped. On this tree the check prints
-  `closed list: ok (1855 starting cases, 95 hook starts, 127 cargo starts, 21 projects, 2820 rows)`.
-  The reading-verbs retirement deleted ten whole test files and their cases, removed 207 closed-list
-  rows in the same commit (including the `search-identity` query cases and its hook start), and left
-  the live check at that line; `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61`. The deleted
-  files are `tests/unit-record/canonical-model.test.ts`, `tests/unit-record/listings.test.ts`,
+  dropped. The reading-verbs retirement deleted ten whole test files and their cases, removed 207
+  closed-list rows in the same commit (including the `search-identity` query cases and its hook
+  start), and left the check at `closed list: ok (1855 starting cases, 95 hook starts, 127 cargo
+  starts, 21 projects, 2820 rows)`; `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61`.
+  The deleted files are `tests/unit-record/canonical-model.test.ts`, `tests/unit-record/listings.test.ts`,
   `tests/unit-record/search.test.ts`, `tests/unit-record/unit-lifecycle.test.ts`,
   `tests/unit-verbs/board-audit.test.ts`, `tests/unit-verbs/diagnose.test.ts`,
   `tests/unit-verbs/folded-record.test.ts`, `tests/unit-verbs/list.test.ts`,

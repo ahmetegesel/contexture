@@ -203,6 +203,42 @@ describe.concurrent('the outside-case ledger checker: staying present, retired a
     }
   });
 
+  it('an exact duplicate row reads red, naming the duplicate', () => {
+    const lines = clean().split('\n');
+    const dup = [lines[0], lines[1], lines[1], ...lines.slice(2)].join('\n');
+    const parsed = parseLedger(dup, 'task-verbs');
+    expect(parsed.errors).toContain('line 3: duplicate row for tests/unit-record/demo.test.ts :: the demo record core case (logic/data-program/kept)');
+    const file = plant(dup);
+    const cli = runChecker(REPORT, file);
+    expect(cli.status).toBe(1);
+    expect(cli.stderr).toContain('duplicate row for tests/unit-record/demo.test.ts :: the demo record core case (logic/data-program/kept)');
+  });
+
+  it('two mixed same-case rows differing only in staying_tests and plants read green', () => {
+    const lines = cliOwn().split('\n');
+    const title = 'ctx unit demo: a retired command-line-own case';
+    const idx = lines.findIndex((l) => l.includes(`\t${title}\t`));
+    expect(idx).toBeGreaterThan(0);
+    const first = lines[idx]!;
+    const second = ['cli-own', 'tests/unit-verbs/demo.test.ts', title, 'command-line-own', 'command-line', 'retired', '-', 'rust:base/crates/engine/tests/command_line.rs::record_refuses_missing_what_and_lands_the_typed_flags', 'command line: task.rs record typed flags plant demo-mixed'].join('\t');
+    const mixed = [...lines.slice(0, idx), first, second, ...lines.slice(idx + 1)].join('\n');
+    const parsed = parseLedger(mixed, 'cli-own');
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.rows.filter((r) => r.fullTitle === title)).toHaveLength(2);
+    const r = checkLedger(report(), mixed, 'cli-own', { complete: true });
+    expect(r.errors).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(r.rows).toHaveLength(7);
+    expect(r.kept).toBe(5);
+    expect(r.retired).toBe(2);
+    const dir = sandbox('check-ledger-cli-own-mixed');
+    const file = join(dir, 'cli-own.tsv');
+    writeFileSync(file, mixed);
+    const cli = runChecker(REPORT, file);
+    expect([cli.status, cli.stderr]).toEqual([0, '']);
+    expect(cli.stdout).toContain('ledger cli-own: ok (5 kept, 2 retired, 5 report tests)');
+  });
+
   it('escapes backslash, tab, newline, and carriage return round trip, and an unknown escape refuses', () => {
     const value = 'a\\b\tc\nd\re';
     expect(unescapeField(escapeField(value))).toBe(value);
