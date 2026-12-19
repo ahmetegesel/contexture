@@ -1461,3 +1461,187 @@ fn write_report_reads_the_state_and_every_lanes_artifacts_in_the_listings_order(
         "the report's read skips the unit's own parts, as today's lane fetch did"
     );
 }
+
+// ---------------------------------------------------------------- the reference check
+
+const FULL_REFS_DOC: &[u8] = b"# the handed recipe\nREFS ::\n  unit#u1/task/t1\n  file#./README.md -- an annotation beside a full address\n\nREPORT ::\n  VERDICT :: one line\n\nSCOPE ::\n  one step\n";
+
+const GOOD_REFS: [&[u8]; 11] = [
+    b"unit#u1/entry/2026-09-27-e3-t",
+    b"unit#u1/task/e3-task",
+    b"unit#u1/finding/E3_ONE",
+    b"unit#u1/lane/e3-lane/recipe",
+    b"unit#u1/lane/e3-lane/recipe/GOAL",
+    b"unit#u1/lane/e3-lane/journal",
+    b"file#.contexture/config",
+    b"file#./.contexture/config#dispatch",
+    b"file#/no/such/path/outside/the/workspace",
+    b"store#notes/n1",
+    b"docs#workspace/the-record/header",
+];
+
+fn stored_recipe_refusal(doc: &[u8], replace: bool) -> Refusal {
+    let job = create(LaneSource::Stored(doc.to_vec()), replace);
+    refused(decide_lane_create(&job, &fetched(&[("state", STATE)])))
+}
+
+// RC-11 [the-record-r18, the-record-r15]
+#[test]
+fn a_stored_recipes_refs_block_refuses_freetext_as_the_broken_shape_on_create_and_replace() {
+    let doc = b"# recipe\nREFS ::\n  freetext\n";
+    for replace in [false, true] {
+        let r = stored_recipe_refusal(doc, replace);
+        assert_eq!(r.function, Function::LaneCreate);
+        assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+        assert_eq!(
+            r.kind,
+            RefusalKind::RefBrokenShape {
+                reference: b"freetext".to_vec(),
+            }
+        );
+    }
+}
+
+// RC-12 [the-record-r18, the-record-r15]
+#[test]
+fn a_stored_recipes_refs_block_refuses_the_retired_journal_short_form() {
+    let doc = b"# recipe\nREFS ::\n  journal#short\n";
+    for replace in [false, true] {
+        let r = stored_recipe_refusal(doc, replace);
+        assert_eq!(r.function, Function::LaneCreate);
+        assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+        assert_eq!(
+            r.kind,
+            RefusalKind::RefShortForm {
+                reference: b"journal#short".to_vec(),
+            }
+        );
+    }
+}
+
+// RC-13 [the-record-r18, the-record-r15]
+#[test]
+fn a_stored_recipes_refs_block_takes_the_first_token_before_an_annotation_and_refuses_the_short_form(
+) {
+    let doc = b"# recipe\nREFS ::\n  knowledge.md#F1 (annotated)\n";
+    for replace in [false, true] {
+        let r = stored_recipe_refusal(doc, replace);
+        assert_eq!(r.function, Function::LaneCreate);
+        assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+        assert_eq!(
+            r.kind,
+            RefusalKind::RefShortForm {
+                reference: b"knowledge.md#F1".to_vec(),
+            }
+        );
+    }
+}
+
+// RC-14 [the-record-r18, the-record-r15]
+#[test]
+fn a_stored_recipes_refs_block_refuses_a_retired_lanes_path_as_the_broken_shape() {
+    let doc = b"# recipe\nREFS ::\n  lanes/x/report\n";
+    for replace in [false, true] {
+        let r = stored_recipe_refusal(doc, replace);
+        assert_eq!(r.function, Function::LaneCreate);
+        assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+        assert_eq!(
+            r.kind,
+            RefusalKind::RefBrokenShape {
+                reference: b"lanes/x/report".to_vec(),
+            }
+        );
+    }
+}
+
+// RC-15 [the-record-r18, the-record-r15]
+#[test]
+fn a_stored_recipe_with_full_address_refs_and_an_annotation_is_stored_whole_and_a_brief_is_accepted(
+) {
+    let job = create(LaneSource::Stored(FULL_REFS_DOC.to_vec()), false);
+    let plan = planned(decide_lane_create(&job, &fetched(&[("state", STATE)])));
+    assert_eq!(plan.writes.len(), 2);
+    let Write::Put { key, value } = &plan.writes[0] else {
+        panic!("the recipe is the first put");
+    };
+    assert_eq!(key.as_bytes(), b"u1/lanes/lane-1/recipe");
+    assert_eq!(value.as_slice(), FULL_REFS_DOC);
+
+    let job = create(LaneSource::Stored(FULL_REFS_DOC.to_vec()), true);
+    let listed = [
+        ("state", STATE),
+        ("lanes/lane-1/recipe", b"# old\n".as_slice()),
+        ("lanes/lane-1/journal", b"".as_slice()),
+    ];
+    let plan = planned(decide_lane_create(&job, &fetched(&listed)));
+    assert_eq!(plan.writes.len(), 1);
+    let Write::Put { key, value } = &plan.writes[0] else {
+        panic!("the recipe alone");
+    };
+    assert_eq!(key.as_bytes(), b"u1/lanes/lane-1/recipe");
+    assert_eq!(value.as_slice(), FULL_REFS_DOC);
+
+    let mut b = brief();
+    b.refs = vec![b"unit#u1/task/t1".to_vec(), b"file#./README.md".to_vec()];
+    let job = create(LaneSource::Brief(Box::new(b)), false);
+    let mut d = fetched(&[("state", STATE)]);
+    address(&mut d, "unit#u1/task/t1", AddressOutcome::Seen);
+    address(&mut d, "file#./README.md", AddressOutcome::Seen);
+    let plan = planned(decide_lane_create(&job, &d));
+    let Write::Put { value, .. } = &plan.writes[0] else {
+        panic!("the recipe");
+    };
+    let recipe = String::from_utf8_lossy(value).to_string();
+    assert!(
+        recipe.contains("\nREFS ::\n  unit#u1/task/t1\n  file#./README.md\n"),
+        "{recipe}"
+    );
+
+    // a report carrying REFS-looking text is stored whole, never shape-checked
+    let body = b"VERDICT :: done\nREFS ::\n  not a ref at all\n";
+    let job = write_report(body);
+    let d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", FULL_REFS_DOC)]);
+    let plan = planned(decide_lane_write_report(&job, &d));
+    let Write::Put { key, value } = &plan.writes[0] else {
+        panic!("the report is the one put");
+    };
+    assert_eq!(key.as_bytes(), b"u1/lanes/lane-1/report");
+    assert_eq!(value.as_slice(), body.as_slice());
+}
+
+// RC-36 [the-record-r14, the-record-r18]
+#[test]
+fn lane_record_and_lane_create_land_the_full_addresses_as_written() {
+    let refs: Vec<Vec<u8>> = GOOD_REFS.iter().map(|r| r.to_vec()).collect();
+    let job = record("e7 lane refs ok", Some("2026-09-27-e7-l"), refs);
+    let mut d = fetched(&[("state", STATE), ("lanes/lane-1/recipe", b"# r\n")]);
+    for r in &GOOD_REFS {
+        let addr = String::from_utf8_lossy(r).into_owned();
+        address(&mut d, &addr, AddressOutcome::Seen);
+    }
+    let plan = planned(decide_lane_record(&job, &d));
+    let Write::Put { key, value } = &plan.writes[0] else {
+        panic!("the journal");
+    };
+    assert_eq!(key.as_bytes(), b"u1/lanes/lane-1/journal");
+    let text = String::from_utf8_lossy(value).to_string();
+    let got: Vec<String> = text
+        .lines()
+        .filter(|l| l.starts_with("  REF: "))
+        .map(str::to_string)
+        .collect();
+    let want: Vec<String> = GOOD_REFS
+        .iter()
+        .map(|r| format!("  REF: \"{}\"", String::from_utf8_lossy(r)))
+        .collect();
+    assert_eq!(got, want);
+
+    let job = create(LaneSource::Stored(FULL_REFS_DOC.to_vec()), false);
+    let plan = planned(decide_lane_create(&job, &fetched(&[("state", STATE)])));
+    let Write::Put { value, .. } = &plan.writes[0] else {
+        panic!("the recipe");
+    };
+    assert!(String::from_utf8_lossy(value).contains(
+        "  unit#u1/task/t1\n  file#./README.md -- an annotation beside a full address\n"
+    ));
+}

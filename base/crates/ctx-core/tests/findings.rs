@@ -644,3 +644,63 @@ fn a_unit_with_no_state_is_not_found_even_when_its_knowledge_is_present() {
         }
     );
 }
+
+// ---------------------------------------------------------------- the reference check
+
+const GOOD_REFS: [&[u8]; 11] = [
+    b"unit#u/entry/2026-09-27-e3-t",
+    b"unit#u/task/e3-task",
+    b"unit#u/finding/E3_ONE",
+    b"unit#u/lane/e3-lane/recipe",
+    b"unit#u/lane/e3-lane/recipe/GOAL",
+    b"unit#u/lane/e3-lane/journal",
+    b"file#.contexture/config",
+    b"file#./.contexture/config#dispatch",
+    b"file#/no/such/path/outside/the/workspace",
+    b"store#notes/n1",
+    b"docs#workspace/the-record/header",
+];
+
+fn ref_lines(refs: &[&[u8]]) -> String {
+    refs.iter()
+        .map(|r| format!("  REF: \"{}\"\n", String::from_utf8_lossy(r)))
+        .collect()
+}
+
+// RC-36 [the-record-r14, the-record-r18]
+#[test]
+fn finding_add_update_and_supersede_land_the_full_addresses_as_ref_lines() {
+    let refs: Vec<Vec<u8>> = GOOD_REFS.iter().map(|r| r.to_vec()).collect();
+    let lines = ref_lines(&GOOD_REFS);
+
+    let mut job = add();
+    job.refs = Some(Refs::Handed(refs.clone()));
+    let p = planned(Job::FindingAdd(job).decide(&data("ACTIVE", KNOWLEDGE)));
+    let k = String::from_utf8_lossy(&knowledge_of(&p)).to_string();
+    let want_add = format!("@finding NEW_F\n{lines}  SUMMARY ::\n    new summary\n");
+    assert!(k.contains(&want_add), "{k}");
+
+    let mut job = update();
+    job.refs = Some(Refs::Handed(refs.clone()));
+    let p = planned(Job::FindingUpdate(job).decide(&data("ACTIVE", KNOWLEDGE)));
+    let k = String::from_utf8_lossy(&knowledge_of(&p)).to_string();
+    assert!(
+        k.starts_with(&format!(
+            "@finding OLD_F\n{lines}  SUMMARY ::\n    new summary\n\n"
+        )),
+        "{k}"
+    );
+    assert!(
+        k.contains("@finding OTHER_F\n  SUMMARY ::\n    other summary\n"),
+        "{k}"
+    );
+
+    let mut job = supersede();
+    job.refs = Some(Refs::Handed(refs));
+    let p = planned(Job::FindingSupersede(job).decide(&data("ACTIVE", KNOWLEDGE)));
+    let k = String::from_utf8_lossy(&knowledge_of(&p)).to_string();
+    let want_supersede = format!(
+        "@finding NEW_F\n  SUPERSEDES: OLD_F (superseded)\n{lines}  SUMMARY ::\n    new summary\n"
+    );
+    assert!(k.contains(&want_supersede), "{k}");
+}

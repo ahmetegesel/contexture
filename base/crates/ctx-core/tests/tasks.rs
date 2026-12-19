@@ -1636,3 +1636,213 @@ fn add_reads_a_failed_group_and_part_as_the_storage_refusal_under_the_add_functi
         }
     );
 }
+
+// ---------------------------------------------------------------- the reference check
+
+const GOOD_REFS: [&[u8]; 11] = [
+    b"unit#u/entry/2026-09-27-e3-t",
+    b"unit#u/task/e3-task",
+    b"unit#u/finding/E3_ONE",
+    b"unit#u/lane/e3-lane/recipe",
+    b"unit#u/lane/e3-lane/recipe/GOAL",
+    b"unit#u/lane/e3-lane/journal",
+    b"file#.contexture/config",
+    b"file#./.contexture/config#dispatch",
+    b"file#/no/such/path/outside/the/workspace",
+    b"store#notes/n1",
+    b"docs#workspace/the-record/header",
+];
+
+fn seen_refs(data: &Data, refs: &[&[u8]]) -> Data {
+    let mut out = data.clone();
+    let mut asked: Vec<ctx_core::contract::Ref> = Vec::new();
+    for r in refs {
+        let Ok(rf) = ctx_core::contract::Ref::new(r) else {
+            continue;
+        };
+        if asked.contains(&rf) {
+            continue;
+        }
+        out.add(Ask::Address {
+            address: rf.clone(),
+            outcome: AddressOutcome::Seen,
+        });
+        asked.push(rf);
+    }
+    out
+}
+
+// RC-01 [the-engine-r18]
+#[test]
+fn task_add_names_the_unit_turn_and_plans_nothing_before_its_data_is_answered() {
+    let job = Add {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t4".to_vec(),
+        objective: Some(b"fourth".to_vec()),
+        description: None,
+        criteria: None,
+        details: None,
+        refs: None,
+    };
+    let j = Job::Add(job);
+    assert_eq!(j.mode(), Mode::Write);
+    assert_eq!(j.function(), Function::TaskAdd);
+    assert_eq!(j.turn_set(), TurnSet::Units(vec![unit()]));
+    match j.decide(&Data::new()) {
+        Decision::Lacked(Lacked::Group { keys: asked }) => {
+            assert_eq!(asked, keys(&[Part::backlog()]));
+        }
+        other => panic!("expected the backlog group's lack, got {other:?}"),
+    }
+}
+
+// RC-02 [the-record-r18, the-record-r9]
+// RC-03 [the-record-r18, the-record-r9]
+// RC-04 [the-record-r18, the-record-r9]
+// RC-05 [the-record-r18, the-record-r9]
+// RC-06 [the-record-r18, the-record-r9]
+// RC-07 [the-record-r18, the-record-r9]
+// RC-08 [the-record-r18, the-record-r9]
+// RC-09 [the-record-r18, the-record-r9]
+// RC-10 [the-record-r18, the-record-r9]
+#[test]
+fn a_data_doors_task_add_refuses_the_nine_payload_values_by_short_form_or_broken_shape() {
+    let cases: Vec<(&[u8], RefusalKind)> = vec![
+        (
+            b"a b#c",
+            RefusalKind::RefBrokenShape {
+                reference: b"a b#c".to_vec(),
+            },
+        ),
+        (
+            b"backlog#t1",
+            RefusalKind::RefShortForm {
+                reference: b"backlog#t1".to_vec(),
+            },
+        ),
+        (
+            b"docs/the-engine.md#the-unit-module",
+            RefusalKind::RefBrokenShape {
+                reference: b"docs/the-engine.md#the-unit-module".to_vec(),
+            },
+        ),
+        (
+            b"journal#2026-01-01-absent",
+            RefusalKind::RefShortForm {
+                reference: b"journal#2026-01-01-absent".to_vec(),
+            },
+        ),
+        (
+            b"journal.md#2026-01-01-absent",
+            RefusalKind::RefShortForm {
+                reference: b"journal.md#2026-01-01-absent".to_vec(),
+            },
+        ),
+        (
+            b"knowledge#F1",
+            RefusalKind::RefShortForm {
+                reference: b"knowledge#F1".to_vec(),
+            },
+        ),
+        (
+            b"lane#l1/report",
+            RefusalKind::RefShortForm {
+                reference: b"lane#l1/report".to_vec(),
+            },
+        ),
+        (
+            b"lanes/l1/report",
+            RefusalKind::RefBrokenShape {
+                reference: b"lanes/l1/report".to_vec(),
+            },
+        ),
+        (
+            b"task#t1",
+            RefusalKind::RefShortForm {
+                reference: b"task#t1".to_vec(),
+            },
+        ),
+    ];
+    for (value, want) in cases {
+        let job = Add {
+            caller: Caller::default(),
+            unit: b"u".to_vec(),
+            slug: b"t4".to_vec(),
+            objective: Some(b"fourth".to_vec()),
+            description: None,
+            criteria: None,
+            details: None,
+            refs: Some(Refs::Listed(Listed {
+                count: b"1".to_vec(),
+                items: vec![value.to_vec()],
+            })),
+        };
+        // the data door answers every address question Seen and lets the shape check refuse
+        let mut d = seeded();
+        if let Ok(rf) = ctx_core::contract::Ref::new(value) {
+            d.add(Ask::Address {
+                address: rf,
+                outcome: AddressOutcome::Seen,
+            });
+        }
+        let r = refused(Job::Add(job).decide(&d));
+        assert_eq!(
+            r.function,
+            Function::TaskAdd,
+            "{:?}",
+            String::from_utf8_lossy(value)
+        );
+        assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+        assert_eq!(r.kind, want);
+    }
+}
+
+// RC-38 [the-record-r14, the-record-r18]
+#[test]
+fn task_add_and_update_land_the_full_addresses_as_the_refs_list() {
+    let refs: Vec<Vec<u8>> = GOOD_REFS.iter().map(|r| r.to_vec()).collect();
+    let want_line = format!(
+        "  REFS: [{}]\n",
+        GOOD_REFS
+            .iter()
+            .map(|r| String::from_utf8_lossy(r).into_owned())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let d = seen_refs(&seeded(), &GOOD_REFS);
+    let add = Add {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"e7-good".to_vec(),
+        objective: Some(b"e7 good refs".to_vec()),
+        description: None,
+        criteria: None,
+        details: None,
+        refs: Some(Refs::Handed(refs.clone())),
+    };
+    let p = planned(Job::Add(add.clone()).decide(&d));
+    let backlog = put(&p, Part::backlog());
+    let text = String::from_utf8_lossy(&backlog).to_string();
+    assert!(text.contains(&want_line), "{text}");
+    let ans = wire(Job::Add(add).answer(&d, &p, &Landing::all()));
+    assert_eq!(ans, wants(&backlog, b"e7-good"));
+
+    let update = Update {
+        caller: Caller::default(),
+        unit: b"u".to_vec(),
+        slug: b"t1".to_vec(),
+        objective: None,
+        description: None,
+        criteria: None,
+        details: None,
+        refs: Some(Refs::Handed(refs)),
+    };
+    let p = planned(Job::Update(update.clone()).decide(&d));
+    let backlog = put(&p, Part::backlog());
+    let text = String::from_utf8_lossy(&backlog).to_string();
+    assert!(text.contains(&want_line), "{text}");
+    assert!(text.contains("@task t2\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"second\"\n"));
+    let ans = wire(Job::Update(update).answer(&d, &p, &Landing::all()));
+    assert_eq!(ans, wants(&backlog, b"t1"));
+}
