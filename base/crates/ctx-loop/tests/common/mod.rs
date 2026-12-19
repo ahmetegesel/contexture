@@ -49,9 +49,19 @@ pub fn place(root: &[u8], label: &str, source: &str) {
         b"/driver-resolver",
         std::env::consts::EXE_SUFFIX.as_bytes(),
     ]);
-    let dest = path_of(&dest);
-    if dest.exists() {
-        fs::remove_file(&dest).expect("the old resolver");
+    place_at(&dest, label, source);
+}
+
+/// Place one labeled program source at the exact path given, creating its folder first: the
+/// compiled program is copied there as a plain file of its own, its name already carrying the
+/// host's `.exe` suffix where the caller asks for one.
+pub fn place_at(dest: &[u8], label: &str, source: &str) {
+    let dest = path_of(dest);
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).expect("the placed program's folder");
     }
-    fs::copy(compiled(label, source), &dest).expect("the placed resolver");
+    if dest.exists() {
+        fs::remove_file(&dest).expect("the old placed program");
+    }
+    fs::copy(compiled(label, source), &dest).expect("the placed program");
 }

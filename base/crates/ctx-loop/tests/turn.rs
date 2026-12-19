@@ -3,7 +3,6 @@
 //! one namespace takes its library lock as the second kind of set.
 
 #![cfg(test)]
-#![cfg(unix)]
 
 use ctx_core::contract::{TurnSet, Unit};
 use ctx_loop::store::Store;
@@ -108,6 +107,59 @@ fn a_dead_library_holder_is_taken_over_at_once() {
         b"4242\n"
     );
     drop(held);
+    remove_tree(&root);
+}
+
+#[test]
+fn a_dead_unit_holder_is_taken_over_at_once() {
+    let root = scratch("unit-dead");
+    let dir = q(&[&root, b"/.contexture/tmp/locks/unit"]);
+    mkdir_p(&dir);
+    let at = q(&[&dir, b"/u.lock"]);
+    std::fs::create_dir(path_of(&at)).expect("the lock folder");
+    std::fs::write(path_of(&q(&[&at, b"/pid"])), b"999999999\n").expect("the dead holder");
+    let store = Store::open(&root, b"unit");
+    let held = Turns::take(&store, &TurnSet::Units(vec![unit(b"u")]), 4242)
+        .expect("the dead holder's lock");
+    assert_eq!(held.units(), vec![b"u".as_slice()]);
+    assert_eq!(
+        std::fs::read(path_of(&q(&[&at, b"/pid"]))).expect("the holder"),
+        b"4242\n"
+    );
+    drop(held);
+    assert!(!is_dir(&at), "the unit lock is given back");
+    remove_tree(&root);
+}
+
+// RC-01 [the-engine-r18] the public turn waits for a live holder and takes the unit turn once it is given back; the inline src/turn.rs 150 ms test proves the refusal bound
+#[test]
+fn a_waiting_public_turn_takes_the_unit_turn_once_a_live_holder_gives_it_back() {
+    let root = scratch("unit-wait-release");
+    let dir = q(&[&root, b"/.contexture/tmp/locks/unit"]);
+    mkdir_p(&dir);
+    let at = q(&[&dir, b"/u.lock"]);
+    std::fs::create_dir(path_of(&at)).expect("the lock folder");
+    std::fs::write(
+        path_of(&q(&[&at, b"/pid"])),
+        format!("{}\n", std::process::id()).as_bytes(),
+    )
+    .expect("the holder");
+    let release = at.clone();
+    let holder = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        remove_tree(&release);
+    });
+    let store = Store::open(&root, b"unit");
+    let held = Turns::take(&store, &TurnSet::Units(vec![unit(b"u")]), 4242)
+        .expect("the turn once the holder gave it back");
+    holder.join().expect("the holder thread");
+    assert_eq!(held.units(), vec![b"u".as_slice()]);
+    assert_eq!(
+        std::fs::read(path_of(&q(&[&at, b"/pid"]))).expect("the holder"),
+        b"4242\n"
+    );
+    drop(held);
+    assert!(!is_dir(&at), "the unit lock is given back");
     remove_tree(&root);
 }
 
