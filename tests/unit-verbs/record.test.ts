@@ -1,7 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { writeModule } from '../support/modules';
 import { fresh, seed } from '../support/snapshot';
 import { must, plantRhythms, seedUnit, unit } from '../support/unit';
 
@@ -27,20 +24,6 @@ describe.concurrent('ctx unit record and the entry reads', () => {
       await must(unit(sb, 'record', 'kv-unit', '--what=plain entry', `--slug=${D}-kv-p`));
       await must(unit(sb, 'finding', 'add', 'kv-unit', 'KV_LANDED', '--summary=the landed harvest'));
     }, 'posix', 'record');
-  });
-
-  it('S1-g [the-record-r2]: a plain ref starts no docs index child, a docs path starts one', async () => {
-    const sb = fresh(sb0);
-    writeModule(sb, 'modules', 'docs', {
-      manifest: '# summary: a probe docs module the case installs\n# command: query scripts/query\n',
-      files: { 'scripts/query': ['#!/bin/sh', 'printf "%s\\n" "$*" >> "$CTX_ROOT/docslog"', 'printf "index complete: 0 entries\\n"', ''].join('\n') },
-    });
-    const log = (): string => (existsSync(join(sb, 'docslog')) ? readFileSync(join(sb, 'docslog'), 'utf8') : '');
-    const plain = await unit(sb, 'record', 'x-unit', '--what=a plain ref', `--slug=${D}-sf2`, `--ref=unit#x-unit/entry/${D}-x-e1`);
-    expect([plain.code, plain.stderr]).toEqual([0, '']);
-    expect(log()).toBe('');
-    expect((await unit(sb, 'record', 'x-unit', '--what=a docs path', `--slug=${D}-sf3`, '--ref=docs/x/y.md')).code).toBe(1);
-    expect(log()).toBe('--index\n');
   });
 
   it('C [the-record-r3, the-record-r4, the-record-r5]: one closer names two targets with a caller verdict kept verbatim; board drops both, entry show reads the second closed', async () => {
@@ -78,4 +61,3 @@ describe.concurrent('ctx unit record and the entry reads', () => {
   });
 
 });
-

@@ -247,7 +247,7 @@ rows)`. The family-scoped check over its report exits 0 with 39 kept, 171 retire
 findings; the ledger-baseline check runs in its raw-logs-absent fallback against the tracked
 ledgers, with `tests/ledger/baseline.tsv` untouched and frozen at cut `de8ffb61`.
 
-The reference-check-and-turns family ledger is reconciled and awaits its retirement lane:
+The reference-check-and-turns family ledger is retired and green:
 `tests/ledger/reference-check-and-turns.tsv` carries 193 rows over 193 distinct cases in 15
 files, one row per case with `owner_family` `-`. The evidence lane flipped the 47
 `command-line-own` rows (lines 67 to 106, 127, 143 and 190 to 194) to retired, citing the direct
@@ -278,21 +278,21 @@ renderer short-form and broken-shape tests on RefSuggested and RefCheckShape row
 CORE-REF-SUGGESTED and CORE-REF-SHAPE rows, the finding and lane door tests on line 123, and
 the record C door cases where not holders).
 
-The retirement lane is pending: it deletes `tests/unit-verbs/verb-output-native.test.ts` whole
-and removes its `tests/sets.ts` heavy entry, trims `tests/drivers/lock-wait.test.ts` to its 7
+The retirement lane deleted `tests/unit-verbs/verb-output-native.test.ts` whole
+and removed its `tests/sets.ts` heavy entry, trimmed `tests/drivers/lock-wait.test.ts` to its 7
 kept rows, `tests/unit-verbs/input-bytes.test.ts` to rows 107 and 108,
 `tests/unit-verbs/input-refs.test.ts` to rows 138 and 165,
 `tests/unit-verbs/compressed-views.test.ts` to its reading-owned board legend case,
 `tests/unit-record/module-data.test.ts` to its task-verbs-owned UD-3,
 `tests/unit-verbs/lane.test.ts` to its 6 kept lanes and rhythm cases (removing the two REFUSALS
 blocks and their constants), `tests/unit-verbs/record.test.ts` to C, E-13/R-f and N-a,
-`tests/unit-verbs/refs-to.test.ts` to N-b, and leaves `tests/drivers/storage-freeze.test.ts`,
+`tests/unit-verbs/refs-to.test.ts` to N-b, and left `tests/drivers/storage-freeze.test.ts`,
 `tests/drivers/storage-freeze-native.test.ts`, `tests/drivers/store-contract-posix.test.ts`,
 `tests/engine/data-lock-race.test.ts`, `tests/unit-verbs/storage-faults-native.test.ts` and
-`tests/unit-verbs/storage-faults.test.ts` untouched. The closed-list projection as the scanner
-prints it, pending that retirement lane, is 2,333 rows, 89 hook starts, 127 cargo starts and 21
-projects (starting cases recomputed by `tests/support/closed-list.ts`); 131 case rows and 1 hook
-row are removed. `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61` (sha256
+`tests/unit-verbs/storage-faults.test.ts` untouched. The scanner prints the live closed list at
+`closed list: ok (1606 starting cases, 88 hook starts, 127 cargo starts, 21 projects, 2332 rows)`;
+133 rows are removed (131 case rows and 2 hook rows, the deleted census hook and the removed
+refs-to describe hook). `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61` (sha256
 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`); its `--check` runs the
 raw-logs-absent fallback consistency mode and the master's answer of 2026-12-19 holds that the
 raw logs are gone and the baseline is no longer regenerable from its inputs, a limit the final
@@ -710,13 +710,10 @@ passed, every existing staying test present or declared, and every scoped report
 task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, transfer-and-sweeps,
 lanes-and-rhythms, and store-verbs-and-configuration families have retired their cases and added
 their wiring tests where the data program's door requires them, so their fresh family-scoped
-checks exit 0 with zero findings. The reference-check-and-turns ledger is reconciled with its
-holders and plants in the ledger evidence lane but its retirement lane is still pending: its
-fresh family-scoped check over the cut reports reads exit 1 with only its 135 retired cases still
-present (135 retired rows over 135 distinct cases: 88 logic and 47 command-line-own), zero absent
-staying rust lines (all cited core, loop, renderer and direct engine tests exist; the three plant
-gaps are closed by the new staying tests and plants recorded in its ledger notes and named above),
-and zero pending wiring tests:
+checks exit 0 with zero findings. The reference-check-and-turns ledger is retired and green:
+its fresh family-scoped check over the kept-only report reads exit 0 with 58 kept rows over 58
+distinct cases and 135 retired rows over 135 distinct cases (88 logic and 47 command-line-own),
+zero absent staying rust lines, and zero pending wiring tests:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |
@@ -727,12 +724,13 @@ and zero pending wiring tests:
 | transfer-and-sweeps | 0 | 0 (0 planned wiring tests) | 0 |
 | lanes-and-rhythms | 0 | 0 (0 planned wiring tests) | 0 |
 | store-verbs-and-configuration | 0 | 0 (no data-program door rows) | 0 |
-| reference-check-and-turns | 135 | 0 (0 pending wiring tests) | 135 |
+| reference-check-and-turns | 0 | 0 (0 pending wiring tests) | 0 |
 
-Every other finding category is zero; the reference-check-and-turns retirement lane deletes
-`tests/unit-verbs/verb-output-native.test.ts` whole, trims the touched files to their kept
-cases as named above, clears the 135 retired cases from the closed list to the projected 2,333
-rows, and re-runs the checker green. The store-verbs-and-configuration family's ledger
+Every other finding category is zero; the reference-check-and-turns retirement deleted
+`tests/unit-verbs/verb-output-native.test.ts` whole, trimmed the touched files to their kept
+cases as named above, removed 133 closed-list rows (131 case rows and 2 hook rows), and left the
+live check at `closed list: ok (1606 starting cases, 88 hook starts, 127 cargo starts, 21
+projects, 2332 rows)`. The store-verbs-and-configuration family's ledger
 has its dispositions reconciled and its holders planted, retired and retired from the closed list;
 its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 39 kept cases) and its
 closed-list rows are removed. The master's ten answers of 2026-12-17 are recorded

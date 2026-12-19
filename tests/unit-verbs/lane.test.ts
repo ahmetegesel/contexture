@@ -4,7 +4,6 @@ import { launch } from '../support/exec';
 import { artifactPath } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, laneFlags, must, plantRhythms, run, seedUnit, unit } from '../support/unit';
-import { SHAPES } from './inputs';
 import { CTX } from '../support/ctx';
 
 const D = '2026-09-27';
@@ -12,23 +11,6 @@ const FIDELITY = '# fidelity\n\nA1 :: printf \'@task x\\n  STATUS: TODO\\n\' | c
 const written = (u: string, l: string, body: string): string => `lane report written: ${l} in ${u} (${Buffer.byteLength(body)} bytes)\n`;
 const report = (sb: string, u: string, l: string, input: string) => run(sb, ['lane', 'report', u, l], { input });
 const recipeOf = async (sb: string, l: string): Promise<string> => (await must(lane(sb, 'show', 'sem-unit', l, 'recipe'))).stdout;
-
-const fed = { input: '# a recipe on stdin\nMISSION\n  GOAL: "never read"\n' };
-
-const files = (sb: string, u: string, l: string): string[] => ['recipe', 'journal', 'report'].map((a) => {
-  try {
-    return readFileSync(artifactPath(sb, u, `lane/${l}/${a}`), 'latin1');
-  } catch {
-    return `absent ${a}`;
-  }
-});
-
-const REFUSALS = [
-  ['with a malformed ref', ['sem-unit', 'r-lane', ...laneFlags(['--ref=bare word'])], `lane create: error: malformed ref 'bare word': ${SHAPES}\n`],
-  ['with a retired ref', ['sem-unit', 'r-lane', ...laneFlags(['--ref=lanes/x-lane/report'])], "lane create: error: malformed ref 'lanes/x-lane/report': a reference is a full address <owner>#<path>; write unit#sem-unit/lane/x-lane/report (ERR_INVALID_ARGUMENT)\n"],
-  ['with an empty ref', ['sem-unit', 'r-lane', ...laneFlags(['--ref='])], `lane create: error: malformed ref '': ${SHAPES}\n`],
-  ['with an empty ref in the spaced form', ['sem-unit', 'r-lane', ...laneFlags(['--ref', ''])], `lane create: error: malformed ref '': ${SHAPES}\n`],
-] as const;
 
 describe.concurrent('ctx lane: create, record, report, show', () => {
   let sb0: string;
@@ -71,25 +53,6 @@ describe.concurrent('ctx lane: create, record, report, show', () => {
     }
     expect((await run(sb, ['lane', 'show', 'sem-unit', 'sub-lane', '--json'])).code).toBe(0);
     expect((await run(sb, ['lane', 'show', 'sem-unit', 'sub-lane', 'bogus'])).code).toBe(1);
-  });
-
-  it.for(REFUSALS)('[the-record-r9, the-record-r-xbt3g]: lane create %s refuses rc 1 with its one stderr line, nothing written', async ([, argv, line]) => {
-    const sb = fresh(sb0);
-    const r = await run(sb, ['lane', 'create', ...argv], fed);
-    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', line]);
-    const shown = await lane(sb, 'show', 'sem-unit', 'r-lane', 'recipe');
-    expect(shown.code).toBe(1);
-    expect(shown.stderr).toContain('ERR_ENTITY_NOT_FOUND');
-  });
-
-  it.for(REFUSALS)('[the-record-r-xbt3g]: lane create --replace over an existing lane %s reruns the create check and refuses with its one stderr line, the recipe, journal, and report byte equal', async ([, argv, line]) => {
-    const sb = fresh(sb0);
-    const before = files(sb, 'sem-unit', 'sub-lane');
-    const [u, , ...flags] = argv;
-    const target = argv[1] === 'r-lane' ? 'sub-lane' : argv[1];
-    const r = await run(sb, ['lane', 'create', u, target, '--replace', ...flags], fed);
-    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', line]);
-    expect(files(sb, 'sem-unit', 'sub-lane')).toEqual(before);
   });
 
   it('[the-record-r15, the-record-r17]: lane create never reads stdin: a full flag set returns rc 0 under a stdin held open, and beside a recipe on stdin it stores the composed recipe', async () => {
