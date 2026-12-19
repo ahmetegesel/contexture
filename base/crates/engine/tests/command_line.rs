@@ -10572,3 +10572,115 @@ fn direct_verb_output_census_refusals() {
         "census refusal leaks"
     );
 }
+
+// E3-d [the-record-r9] rows 129-142 engine layer: record --ref and finding add --ref walk the
+// missing target and the uninstalled or no-get owners through refs_wire::exist and refuse exact
+// lines without landing; the direct minimal drawer has only unit and store modules, docs absent
+#[test]
+fn direct_record_and_finding_ref_walks_refuse_missing_and_owner_kinds() {
+    let _serial = support::serial();
+    let case = seed_ref_case("direct-walk-record-finding");
+    case.use_walk_drawer_ctx();
+    let before = units_snapshot(&case);
+    let missing = "unit#e3-unit/entry/2026-09-27-nope";
+
+    failed(
+        "record --ref missing target",
+        case.record(&["e3-unit", "--what=walk probe", &format!("--ref={missing}")]),
+        &format!("record: error: ref '{missing}': target not found (ERR_ENTITY_NOT_FOUND)\n"),
+        1,
+    );
+    failed(
+        "finding add --ref missing target",
+        case.finding(&[
+            "add",
+            "e3-unit",
+            "WALK_MISSING",
+            "--summary=walk probe",
+            &format!("--ref={missing}"),
+        ]),
+        &format!("finding: error: ref '{missing}': target not found (ERR_ENTITY_NOT_FOUND)\n"),
+        1,
+    );
+    for (value, owner) in [
+        ("memos#x/y", "memos"),
+        ("compose#x", "compose"),
+        ("docs#workspace/the-record/the-record-r999", "docs"),
+    ] {
+        failed(
+            &format!("record --ref owner not installed {value}"),
+            case.record(&["e3-unit", "--what=walk probe", &format!("--ref={value}")]),
+            &format!(
+                "record: error: ref '{value}': owner '{owner}' is not installed (ERR_ENTITY_NOT_FOUND)\n"
+            ),
+            1,
+        );
+    }
+    failed(
+        "record --ref owner no get verb",
+        case.record(&["e3-unit", "--what=walk probe", "--ref=run#x"]),
+        "record: error: ref 'run#x': owner 'run' has no get verb (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    assert_eq!(
+        units_snapshot(&case),
+        before,
+        "a refused walk changed a unit artifact"
+    );
+    case.clear_drawer_hook();
+}
+
+// E3-d [the-record-r9] rows 129-142 engine layer: task add --refs and lane create --ref walk
+// dangling and owner-classified full addresses through the built ctx child and refuse exact
+// lines without landing; docs is absent in the direct minimal drawer, so docs# answers owner
+// not installed, never target not found
+#[test]
+fn direct_task_and_lane_ref_walks_refuse_missing_and_owner_kinds() {
+    let _serial = support::serial();
+    let case = seed_ref_case("direct-walk-task-lane");
+    let before = units_snapshot(&case);
+    let missing = "unit#e3-unit/entry/2026-09-27-nope";
+    let cases: [(&str, &str); 5] = [
+        (missing, "target not found"),
+        ("memos#x/y", "owner 'memos' is not installed"),
+        ("run#x", "owner 'run' has no get verb"),
+        ("compose#x", "owner 'compose' is not installed"),
+        (
+            "docs#workspace/the-record/the-record-r999",
+            "owner 'docs' is not installed",
+        ),
+    ];
+    for (i, (value, sentence)) in cases.iter().enumerate() {
+        let task = format!("walk-task-{i}");
+        failed(
+            &format!("task add --refs {value}"),
+            case.task(&[
+                "add",
+                "e3-unit",
+                &task,
+                "--objective=walk probe",
+                &format!("--refs={value}"),
+            ]),
+            &format!("task add: error: ref '{value}': {sentence} (ERR_ENTITY_NOT_FOUND)\n"),
+            1,
+        );
+        let lane = format!("walk-lane-{i}");
+        let lane_ref = format!("--ref={value}");
+        let flags = lr_lane_flags(&[lane_ref.as_str()]);
+        failed(
+            &format!("lane create --ref {value}"),
+            lr_lane_run(&case, "create", &lr_lane_args("e3-unit", &lane, &flags)),
+            &format!("lane create: error: ref '{value}': {sentence} (ERR_ENTITY_NOT_FOUND)\n"),
+            1,
+        );
+        assert!(
+            case.lane_files("e3-unit", &lane)[0].1.is_none(),
+            "refused lane create {value} wrote a recipe"
+        );
+    }
+    assert_eq!(
+        units_snapshot(&case),
+        before,
+        "a refused walk changed a unit artifact"
+    );
+}

@@ -538,7 +538,6 @@ fn every_address_is_asked_before_a_refusal_is_chosen_in_value_order() {
     );
 }
 
-// RC-41 [the-record-r9]
 // RC-42 [the-record-r9]
 // RC-43 [the-record-r9]
 // RC-48 [the-record-r9]
@@ -550,8 +549,7 @@ fn every_address_is_asked_before_a_refusal_is_chosen_in_value_order() {
 #[test]
 fn a_missing_walk_target_refuses_as_ref_check_missing_with_its_own_values() {
     for value in [
-        &b"compose#x"[..],
-        b"docs#workspace/the-record/the-record-r999",
+        &b"docs#workspace/the-record/the-record-r999"[..],
         b"file#no/such/file.sh",
         b"store#--help",
         b"store#notes/n9",
@@ -579,12 +577,14 @@ fn a_missing_walk_target_refuses_as_ref_check_missing_with_its_own_values() {
     }
 }
 
+// RC-41 [the-record-r9]
 // RC-44 [the-record-r9]
 // RC-45 [the-record-r9]
 #[test]
 fn an_uninstalled_owner_refuses_as_ref_check_owner_not_installed() {
     for (value, owner) in [
-        (&b"lane-owner#x"[..], &b"lane-owner"[..]),
+        (&b"compose#x"[..], &b"compose"[..]),
+        (b"lane-owner#x", b"lane-owner"),
         (b"memos#x/y", b"memos"),
     ] {
         let job = walk_check(RECORD, b"<unit>", &[value]);

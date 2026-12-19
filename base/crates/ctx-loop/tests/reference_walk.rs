@@ -27,7 +27,7 @@ fn main() {
     match one(0) {
         "_owner" => {
             let answer = match one(1) {
-                "has" | "compose" | "docs" | "store" | "unit" => "has",
+                "has" | "docs" | "store" | "unit" => "has",
                 "noget" | "rhythm" | "run" => "noget",
                 _ => "none",
             };
@@ -191,8 +191,8 @@ fn the_owner_answers_map_to_the_three_ref_check_kinds() {
         NoGet(&'static [u8]),
     }
     let cases: &[(&[u8], Want)] = &[
-        // RC-41 [the-record-r9] compose#x: target not found
-        (b"compose#x", Want::Missing),
+        // RC-41 [the-record-r9] compose#x: owner not installed (RefCheckOwnerNotInstalled)
+        (b"compose#x", Want::NotInstalled(b"compose")),
         // RC-42 [the-record-r9] docs#workspace/the-record/the-record-r999: target not found
         (b"docs#workspace/the-record/the-record-r999", Want::Missing),
         // RC-43 [the-record-r9] file#no/such/file.sh: target not found, read locally with no child
@@ -274,6 +274,14 @@ fn the_owner_answers_map_to_the_three_ref_check_kinds() {
                 String::from_utf8_lossy(value)
             );
             assert_eq!(lines[0], owner_line, "{}", String::from_utf8_lossy(value));
+            if matches!(want, Want::NotInstalled(_) | Want::NoGet(_)) {
+                assert_eq!(
+                    lines.len(),
+                    1,
+                    "{}: no owner get child for that owner class",
+                    String::from_utf8_lossy(value)
+                );
+            }
         }
     }
     remove_tree(&root);

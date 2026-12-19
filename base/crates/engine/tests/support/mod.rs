@@ -282,6 +282,50 @@ fn noop_entry() -> PathBuf {
     .clone()
 }
 
+/// A compiled drawer-root ctx stand-in answering the reference walk's owner class and get
+/// probes for the direct minimal drawer: unit and store have a get, run has none, and every
+/// other owner is not installed; every get child fails, so a missing target walks as missing.
+fn walk_entry() -> PathBuf {
+    static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("command-line-walkctx-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("the walk stand-in folder");
+        let source = dir.join("walkctx.rs");
+        let out = dir.join(format!("walkctx{}", std::env::consts::EXE_SUFFIX));
+        if !out.is_file() {
+            fs::write(
+                &source,
+                r##"fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let one = |i: usize| args.get(i).map(String::as_str).unwrap_or("");
+    match one(0) {
+        "_owner" => match one(1) {
+            "unit" | "store" => println!("has"),
+            "run" => println!("noget"),
+            _ => println!("none"),
+        },
+        _ => std::process::exit(1),
+    }
+}
+"##,
+            )
+            .expect("the walk stand-in source");
+            let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+            let status = std::process::Command::new(rustc)
+                .arg("--edition=2021")
+                .arg("-o")
+                .arg(&out)
+                .arg(&source)
+                .status()
+                .expect("rustc compiles the walk stand-in");
+            assert!(status.success(), "the walk stand-in compiled");
+        }
+        out
+    })
+    .clone()
+}
+
 impl Case {
     /// A unit's fresh state, backlog, knowledge, and journal, as the record stores them, so the
     /// verbs under test read and land real artifacts without a bootstrap's version-control
@@ -491,6 +535,18 @@ impl Case {
             fs::remove_file(&dest).expect("the old drawer engine entry");
         }
         link_file(&noop, &dest);
+    }
+
+    /// Point the drawer's own engine entry at the compiled walk stand-in, so a direct in-process
+    /// call that reaches `refs_wire::exist` resolves its drawer-root child instead of the test
+    /// binary and the owner walk answers the direct minimal drawer's classes.
+    pub fn use_walk_drawer_ctx(&self) {
+        let name = if cfg!(windows) { "ctx.exe" } else { "ctx" };
+        let dest = self.root.join(".contexture").join(name);
+        if dest.is_file() {
+            fs::remove_file(&dest).expect("the old drawer engine entry");
+        }
+        link_file(&walk_entry(), &dest);
     }
 
     /// Remove the drawer's own engine entry, so the built context's lookup keeps the current

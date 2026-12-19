@@ -131,6 +131,71 @@ fn a_dead_unit_holder_is_taken_over_at_once() {
     remove_tree(&root);
 }
 
+// RC-01 [the-engine-r18] holds the default 60 s WAIT constant through the public turn path: a live holder is waited on past 2 s, then the turn lands once the holder releases; reddens when WAIT is planted 60 s -> 1 s (TURN-BOUND)
+#[test]
+fn the_public_turn_holds_the_default_sixty_second_wait_constant() {
+    let root = scratch("unit-default-bound");
+    let dir = q(&[&root, b"/.contexture/tmp/locks/unit"]);
+    mkdir_p(&dir);
+    let at = q(&[&dir, b"/u.lock"]);
+    std::fs::create_dir(path_of(&at)).expect("the lock folder");
+    std::fs::write(
+        path_of(&q(&[&at, b"/pid"])),
+        format!("{}\n", std::process::id()).as_bytes(),
+    )
+    .expect("the holder");
+    let thread_root = root.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let waiting = scope.spawn(move || {
+            let store = Store::open(&thread_root, b"unit");
+            let result = Turns::take(&store, &TurnSet::Units(vec![unit(b"u")]), 4242);
+            let _ = tx.send(result);
+        });
+        let early = rx.recv_timeout(std::time::Duration::from_secs(2));
+        // Always release the holder before joining, so a failure never waits out the 60 s bound.
+        remove_tree(&at);
+        let outcome = match early {
+            Ok(result) => Err(ctx_loop::store::Fail {
+                rc: 2,
+                stderr: format!(
+                    "the public turn finished while the holder was live within 2 s: {result:?}"
+                )
+                .into_bytes(),
+            }),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                match rx.recv_timeout(std::time::Duration::from_secs(10)) {
+                    Ok(result) => result,
+                    Err(e) => Err(ctx_loop::store::Fail {
+                        rc: 2,
+                        stderr: format!("the turn did not return after release: {e:?}")
+                            .into_bytes(),
+                    }),
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(ctx_loop::store::Fail {
+                rc: 2,
+                stderr: b"the waiting turn thread ended without a result".to_vec(),
+            }),
+        };
+        waiting.join().expect("the waiting turn thread");
+        let held =
+            outcome.expect("the public turn held the default 60 s wait and landed after release");
+        assert_eq!(
+            held.units(),
+            vec![b"u".as_slice()],
+            "the unit turn taken once the holder released"
+        );
+        assert_eq!(
+            std::fs::read(path_of(&q(&[&at, b"/pid"]))).expect("the holder"),
+            b"4242\n"
+        );
+        drop(held);
+        assert!(!is_dir(&at), "the unit lock is given back");
+    });
+    remove_tree(&root);
+}
+
 // RC-01 [the-engine-r18] the public turn waits for a live holder and takes the unit turn once it is given back; the inline src/turn.rs 150 ms test proves the refusal bound
 #[test]
 fn a_waiting_public_turn_takes_the_unit_turn_once_a_live_holder_gives_it_back() {
