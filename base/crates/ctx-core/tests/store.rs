@@ -244,14 +244,20 @@ fn the_get_reads_missing_and_retired_records_and_a_failed_read_as_refusals() {
 }
 
 // SC-56 [store-r1]
+// SC-59 [store-r1]
 #[test]
 fn the_containers_get_reads_the_declaration_itself() {
     let j = get(b"containers", b"ideas", Some(containers_decl()));
     planned(ctx_core::store::decide_store_get(&j, &Data::new()));
     match answer_of(&Job::StoreGet(j), &Data::new()) {
-        Answer::StoreGot { container, id, .. } => {
+        Answer::StoreGot {
+            container,
+            id,
+            record,
+        } => {
             assert_eq!(container, b"containers");
             assert_eq!(id, b"ideas");
+            assert_eq!(record, containers_decl());
         }
         other => panic!("expected the declaration, got {other:?}"),
     }
@@ -626,6 +632,34 @@ fn the_search_with_no_live_container_asks_no_search_and_answers_no_rows() {
     match answer_of(&Job::StoreSearch(j), &d) {
         Answer::StoreSearched { rows } => assert!(rows.is_empty()),
         other => panic!("expected no rows, got {other:?}"),
+    }
+}
+
+// SC-144 [store-r9]
+#[test]
+fn the_search_zero_hits_answers_no_rows() {
+    let j = search(b"ideas", b"", b"exact", false);
+    let mut d = Data::new();
+    d.add(modes());
+    let first = Key::new(b"containers/".to_vec());
+    d.add(prefix(first, vec![b"containers/ideas".to_vec()]));
+    d.add(group(
+        vec![Key::new(b"containers/ideas".to_vec())],
+        vec![Some(containers_decl())],
+    ));
+    assert_eq!(
+        lacked(ctx_core::store::decide_store_search(&j, &d)),
+        Lacked::Search {
+            mode: b"exact".to_vec(),
+            limit: Some(b"0".to_vec()),
+            query: b"needle".to_vec()
+        }
+    );
+    d.add(searched(b""));
+    planned(ctx_core::store::decide_store_search(&j, &d));
+    match answer_of(&Job::StoreSearch(j), &d) {
+        Answer::StoreSearched { rows } => assert!(rows.is_empty(), "zero hits answer no rows"),
+        other => panic!("expected the zero-hit answer, got {other:?}"),
     }
 }
 

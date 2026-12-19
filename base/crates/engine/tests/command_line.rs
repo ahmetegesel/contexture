@@ -6686,6 +6686,14 @@ fn config_owner_help_surfaces_teach_only_their_own_forms_without_leaks() {
         assert!(!got.0.is_empty(), "{form:?} printed no table");
         assert_no_leaks(&format!("{form:?}"), &got.0);
     }
+    let owner = case.cli(&["search", "config"]);
+    assert_eq!(owner.2, 0, "search config rc: {}", text(&owner.1));
+    assert_eq!(text(&owner.1), "", "search config stderr");
+    assert_eq!(
+        text(&owner.0),
+        "usage: ctx search config <subcommand> [args...]\nsubcommands:\n  load [--json]         show effective configuration for search\n  get <key>             read one configuration value for search\n  set <key> <value>     validate and write one configuration value for search\n  unset <key>           remove one configuration value for search\n  schema [--json]       show configuration schema for search\n",
+        "the configuration owner table bytes"
+    );
 }
 
 #[test]
@@ -6749,6 +6757,14 @@ fn config_builtin_help_forms_answer_rc_zero_empty_stderr_and_no_leaks() {
     let load_table = case.cli(&["config", "help", "load"]);
     let load_flag = case.cli(&["config", "load", "--help"]);
     assert_eq!(load_table.0, load_flag.0, "load help forms differ");
+    let bare = case.cli(&["config"]);
+    assert_eq!(bare.2, 0, "config help rc: {}", text(&bare.1));
+    assert_eq!(text(&bare.1), "", "config help stderr");
+    assert_eq!(
+        text(&bare.0),
+        "ctx config: inspect effective workspace configuration and declared schemas (read only)\n\nusage:\n  ctx config load [--module=<ns>] [--json]  assemble effective workspace configuration; unset keys without defaults are omitted\n  ctx config get <ns>.<key>                 read one effective configuration value by <namespace>.<key>\n  ctx config schema [<ns>] [--json]         show declared configuration schemas across core and modules\n  ctx config help [<sub-verb>]              show this summary or one sub-verb's detail\n\nnotes:\n  ctx config is read only; change settings through their owning verbs:\n  ctx store config, ctx search config, ctx run config, ctx extension, or ctx <module> config\n",
+        "the ctx config help content bytes"
+    );
 }
 
 #[test]
@@ -7633,6 +7649,22 @@ fn store_verb_help_forms_and_list_containers_print_todays_bytes() {
             "store {verb} --help differs from help {verb}"
         );
     }
+    let get_help = case.cli(&["store", "get", "--help"]);
+    assert_eq!(
+        text(&get_help.0),
+        "ctx store get: print one record or one container declaration whole\n\nusage:\n  ctx store get <container>/<id> [--json]\n\nhelp:\n  prints the record in its canonical layout, an absent field that has a static default read as that default; get containers/<name> prints a declaration whole (description, minting, fields, the retired ids, and dropped when dropped), an extension's owner line when the store keeps one, so a declaration an extension owns reads its owner beside its content; --json answers {container, id, address, record}\n  read only and lock free; a missing record, a retired id, or an undeclared or dropped container refuses rc 1 (ERR_ENTITY_NOT_FOUND) naming it; a malformed path rc 1 (ERR_INVALID_ARGUMENT)\n  example: ctx store get containers/notes\n",
+        "the store get help content bytes"
+    );
+    let get_head = ctx_engine::builtin::module(b"store")
+        .and_then(|m| m.verb(b"get"))
+        .expect("the builtin store get header")
+        .head;
+    assert!(
+        std::str::from_utf8(get_head)
+            .expect("utf8 help header")
+            .contains("\n# usage: ctx store get <container>/<id> [--json]\n"),
+        "the builtin store get help header line kept byte-exact"
+    );
     declare_container(
         &case,
         "memos",
@@ -7771,6 +7803,52 @@ fn store_records_views_and_refusals_print_todays_bytes() {
         case.store("check", &[]),
         "store check: error: usage: ctx store check <container> [--declaration=<file>] | --leftovers [--sweep [--dry-run] [--delete]] (ERR_INVALID_ARGUMENT)\n",
         1,
+    );
+}
+
+// SC-60 [store-r1]
+// SC-61 [store-r1]
+// SC-62 [store-r1]
+#[test]
+fn store_put_containers_refuses_malformed_id_nested_path_and_reserved_name() {
+    let _serial = support::serial();
+    let case = support::case("store-containers-put-refusals");
+    failed(
+        "malformed container id",
+        case.store(
+            "put",
+            &["containers/-x", "--description=x", "--minting=given"],
+        ),
+        "store put: error: malformed id '-x' (letters, digits, underscore, and dash, starting with a letter or digit) (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "nested path",
+        case.store(
+            "put",
+            &["containers/a/b", "--description=x", "--minting=given"],
+        ),
+        "store put: error: malformed path 'containers/a/b' (a path is <container>/<id>) (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "reserved container name",
+        case.store(
+            "put",
+            &[
+                "containers/containers",
+                "--description=x",
+                "--minting=given",
+            ],
+        ),
+        "store put: error: 'containers' is the store's reserved container name (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    let listing = case.store("list", &["containers"]);
+    assert_eq!(
+        (listing.2, text(&listing.0), text(&listing.1)),
+        (0, String::new(), String::new()),
+        "the refused declarations wrote no container"
     );
 }
 

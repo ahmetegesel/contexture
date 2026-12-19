@@ -271,6 +271,18 @@ fn a_write_form_refuses_the_field_rule_kinds_with_their_values() {
             value: b"z".to_vec()
         }
     );
+    let no_item_present = write_err(
+        &d,
+        b"what ::\n  x\ntags: \"a\"\n",
+        &[Action::Remove(b"tags".to_vec(), b"z".to_vec())],
+    );
+    assert_eq!(
+        no_item_present.kind,
+        StoreTextKind::FieldHoldsNoItem {
+            field: b"tags".to_vec(),
+            value: b"z".to_vec()
+        }
+    );
     let empty = write_err(
         &d,
         b"",
@@ -341,6 +353,27 @@ fn a_write_form_refuses_the_field_rule_kinds_with_their_values() {
         StoreTextKind::FieldBlockCarriage {
             field: b"what".to_vec()
         }
+    );
+}
+
+// SC-79 [store-r2]
+#[test]
+fn record_json_marks_declared_list_fields_and_ref_as_lists() {
+    let rec = parse(
+        b"what ::\n  body\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\"\nref: \"file#./README.md\"\n",
+    )
+    .expect("the record");
+    let lists = vec![b"tags".to_vec(), b"ref".to_vec()];
+    assert_eq!(
+        String::from_utf8(rec.json(&lists)).expect("utf8 json"),
+        "{\"what\":\"body\",\"status\":\"OPEN\",\"tags\":[\"a\",\"b\"],\"ref\":[\"file#./README.md\"]}"
+    );
+    let none: Vec<Vec<u8>> = Vec::new();
+    let single =
+        parse(b"status: \"OPEN\"\ntags: \"a\"\nref: \"file#./README.md\"\n").expect("the record");
+    assert_eq!(
+        String::from_utf8(single.json(&none)).expect("utf8 json"),
+        "{\"status\":\"OPEN\",\"tags\":\"a\",\"ref\":\"file#./README.md\"}"
     );
 }
 
