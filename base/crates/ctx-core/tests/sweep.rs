@@ -77,6 +77,7 @@ fn answered(answer: &Answer) -> bool {
     )
 }
 
+// TR-44 [the-record-r-swp02]
 #[test]
 fn the_plan_refuses_a_declaration_that_does_not_declare_the_state_unsearched() {
     let j = plan_job(&[], true, false);
@@ -92,6 +93,8 @@ fn the_plan_refuses_a_declaration_that_does_not_declare_the_state_unsearched() {
     }
 }
 
+// TR-38 [the-record-r-swp02]
+// TR-39 [the-record-r-swp02]
 #[test]
 fn a_named_unit_is_read_one_state_at_a_time_in_argument_order() {
     let j = plan_job(&[b"b", b"a"], false, true);
@@ -135,6 +138,7 @@ fn a_named_unit_is_read_one_state_at_a_time_in_argument_order() {
     }
 }
 
+// TR-38 [the-record-r-swp02]
 #[test]
 fn the_plan_answers_the_named_segments_and_a_failed_state_read_is_the_storage_refusal() {
     let j = plan_job(&[b"a"], false, true);
@@ -172,6 +176,7 @@ fn the_plan_answers_the_named_segments_and_a_failed_state_read_is_the_storage_re
     }
 }
 
+// TR-40 [the-record-r-swp02]
 #[test]
 fn the_whole_namespace_takes_today_s_two_listings_and_labels_a_segment_without_a_unit_apart() {
     let j = plan_job(&[], true, true);
@@ -233,6 +238,7 @@ fn the_whole_namespace_takes_today_s_two_listings_and_labels_a_segment_without_a
     }
 }
 
+// TR-37 [the-record-r-swp02]
 #[test]
 fn a_segments_call_plans_todays_args_in_todays_order() {
     let dry = call_job(SweepSegment::Unit(b"a".to_vec()), true, true, &[]);
@@ -303,6 +309,7 @@ fn a_segments_call_plans_todays_args_in_todays_order() {
     }
 }
 
+// TR-42 [the-record-r-swp02]
 #[test]
 fn a_guard_plans_its_one_dry_run_and_takes_the_segments_turn() {
     let j = guard_job(SweepSegment::Unit(b"a".to_vec()));
@@ -313,6 +320,8 @@ fn a_guard_plans_its_one_dry_run_and_takes_the_segments_turn() {
     );
     match j.decide(&Data::default()) {
         Decision::Planned(p) => {
+            assert!(p.writes.is_empty());
+            assert!(p.hooks.is_empty());
             assert_eq!(
                 p.upkeep,
                 Some(Upkeep::Sweep {
@@ -322,8 +331,96 @@ fn a_guard_plans_its_one_dry_run_and_takes_the_segments_turn() {
         }
         other => panic!("expected the guard plan, got {other:?}"),
     }
+    let prefix = guard_job(SweepSegment::Prefix(b"x".to_vec()));
+    assert_eq!(prefix.mode(), Mode::Write);
+    assert_eq!(
+        prefix.turn_set(),
+        TurnSet::Units(vec![Unit::new(b"x").expect("the prefix segment's unit")])
+    );
+    match prefix.decide(&Data::default()) {
+        Decision::Planned(p) => {
+            assert!(p.writes.is_empty());
+            assert_eq!(
+                p.upkeep,
+                Some(Upkeep::Sweep {
+                    args: vec![b"--dry-run".to_vec(), b"--prefix=x/".to_vec()],
+                })
+            );
+        }
+        other => panic!("expected the prefix guard plan, got {other:?}"),
+    }
+    let top = guard_job(SweepSegment::Top);
+    assert_eq!(top.mode(), Mode::Write);
+    assert_eq!(top.turn_set(), TurnSet::none());
+    match top.decide(&Data::default()) {
+        Decision::Planned(p) => {
+            assert!(p.writes.is_empty());
+            assert_eq!(
+                p.upkeep,
+                Some(Upkeep::Sweep {
+                    args: vec![b"--dry-run".to_vec(), b"--prefix=/".to_vec()],
+                })
+            );
+        }
+        other => panic!("expected the top guard plan, got {other:?}"),
+    }
 }
 
+// TR-38 [the-record-r-swp02]
+#[test]
+fn a_closed_named_unit_is_accepted_as_its_own_segment_and_nothing_else_is_planned() {
+    let j = plan_job(&[b"closed"], false, true);
+    let data = Data::with(vec![group(
+        vec![key(b"closed/state")],
+        vec![Some(
+            b"status: CLOSED\ncurrent_anchor: A2\nobjective: \"the closed unit\"\nrepos: []\n"
+                .to_vec(),
+        )],
+    )]);
+    match j.decide(&data) {
+        Decision::Planned(p) => {
+            assert!(p.writes.is_empty());
+            assert_eq!(p.upkeep, None);
+            assert!(p.hooks.is_empty());
+        }
+        other => panic!("expected the closed named unit's plan, got {other:?}"),
+    }
+    match j.answer(&data, &Plan::read(), &landing(None)) {
+        Some(Answer::SweepPlanned { segments }) => assert_eq!(
+            segments,
+            vec![SweepSegment::Unit(b"closed".to_vec())],
+            "only the named closed unit's segment is planned, no Top and no other unit"
+        ),
+        other => panic!("expected the closed named segment, got {other:?}"),
+    }
+    let call = call_job(
+        SweepSegment::Unit(b"closed".to_vec()),
+        false,
+        false,
+        b"20261211-120102-9",
+    );
+    match &call.turn_set() {
+        TurnSet::Units(units) => {
+            assert_eq!(units.len(), 1);
+            assert_eq!(units[0].as_bytes(), b"closed");
+        }
+        other => panic!("expected the closed unit's own turn, got {other:?}"),
+    }
+    match call.decide(&Data::default()) {
+        Decision::Planned(p) => assert_eq!(
+            p.upkeep,
+            Some(Upkeep::Sweep {
+                args: vec![
+                    b"--stamp=20261211-120102-9".to_vec(),
+                    b"--prefix=closed/".to_vec(),
+                ],
+            })
+        ),
+        other => panic!("expected the closed unit's call plan, got {other:?}"),
+    }
+}
+
+// TR-43 [the-record-r-swp02]
 #[test]
 fn a_call_answers_the_landing_s_bytes_and_a_failed_upkeep_carries_the_driver_s_line() {
     let j = call_job(
@@ -377,6 +474,7 @@ fn a_call_answers_the_landing_s_bytes_and_a_failed_upkeep_carries_the_driver_s_l
     }
 }
 
+// TR-42 [the-record-r-swp02]
 #[test]
 fn a_dry_call_refuses_its_own_answer_when_the_deprecated_root_is_walked_and_the_keys_are_held() {
     let j = call_job(SweepSegment::Unit(b"a".to_vec()), true, false, &[]);
@@ -414,6 +512,7 @@ fn a_dry_call_refuses_its_own_answer_when_the_deprecated_root_is_walked_and_the_
     }
 }
 
+// TR-42 [the-record-r-swp02]
 #[test]
 fn the_guard_answers_walked_and_the_shadow_count() {
     let j = guard_job(SweepSegment::Prefix(b"x".to_vec()));
@@ -454,6 +553,38 @@ fn the_guard_answers_walked_and_the_shadow_count() {
             }
         ),
         other => panic!("expected the guard's shadow refusal, got {other:?}"),
+    }
+}
+
+// TR-43 [the-record-r-swp02]
+#[test]
+fn a_failed_guard_upkeep_is_the_sweep_failed_refusal_with_the_driver_s_line() {
+    let j = guard_job(SweepSegment::Prefix(b"x".to_vec()));
+    let plan = match j.decide(&Data::default()) {
+        Decision::Planned(p) => p,
+        other => panic!("expected a plan, got {other:?}"),
+    };
+    let failed = UpkeepAnswer {
+        ok: false,
+        code: 2,
+        answer:
+            b"storage.sweep: error: one of the items the sweep planned is or holds a document, so it stopped (4 items swept before it) (ERR_STORAGE_WRITE)\n"
+                .to_vec(),
+    };
+    match j.answer(&Data::default(), &plan, &landing(Some(failed))) {
+        Some(Answer::SweepRefused { refusal }) => {
+            assert_eq!(refusal.function, Function::UnitSweep);
+            assert_eq!(refusal.code, ERR_STORAGE_WRITE);
+            assert_eq!(
+                refusal.kind,
+                RefusalKind::SweepFailed {
+                    segment: SweepSegment::Prefix(b"x".to_vec()),
+                    code: 2,
+                    line: b"one of the items the sweep planned is or holds a document, so it stopped (4 items swept before it) (ERR_STORAGE_WRITE)".to_vec(),
+                }
+            );
+        }
+        other => panic!("expected the guard's driver refusal, got {other:?}"),
     }
 }
 
