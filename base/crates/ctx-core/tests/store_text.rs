@@ -379,6 +379,23 @@ fn record_json_marks_declared_list_fields_and_ref_as_lists() {
 
 // SC-76 [store-r2]
 // SC-77 [store-r2]
+// SC-145 [the-engine-r-m2xwe]
+#[test]
+fn a_declaration_of_crlf_lines_reads_as_its_lf_twin_and_writes_lf() {
+    let lf = b"description: \"items\"\nminting: \"given\"\nfields: \"what: required line\"\n";
+    let crlf =
+        b"description: \"items\"\r\nminting: \"given\"\r\nfields: \"what: required line\"\r\n";
+    let from_lf = parse(lf).expect("the LF declaration reads");
+    let from_crlf = parse(crlf).expect("the CRLF declaration reads");
+    assert_eq!(from_crlf, from_lf);
+    let emitted = from_crlf.emit(&[]);
+    assert_eq!(emitted, lf);
+    assert!(!emitted.contains(&b'\r'));
+    let composed = ctx_core::store_text::compose(crlf, b"");
+    assert_eq!(composed, lf);
+    assert!(!composed.contains(&b'\r'));
+}
+
 #[test]
 fn a_block_body_keeps_leading_blank_and_empty_lines_as_stored() {
     let rec = parse(b"what ::\n  \n  x\n").expect("the record");
