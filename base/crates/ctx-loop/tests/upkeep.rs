@@ -4,9 +4,8 @@
 //! first plans that carry one.
 
 #![cfg(test)]
-#![cfg(unix)]
 
-use std::os::unix::fs::PermissionsExt;
+mod common;
 
 use ctx_core::contract::{
     Answer, Landed, ReadCall, RefusalKind, StoreCheckForm, UpkeepAnswer, ERR_STORAGE_READ,
@@ -16,7 +15,50 @@ use ctx_loop::run::{Loop, Outcome};
 use ctx_loop::store::Store;
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
 
-const RESOLVER: &[u8] = b"#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$CTX_ROOT/calls\"\nif [ -d \"$CTX_ROOT/.contexture/tmp/locks/unit\" ]; then\n  printf 'turn held\\n' >> \"$CTX_ROOT/calls\"\nelse\n  printf 'no turn\\n' >> \"$CTX_ROOT/calls\"\nfi\ncase \"$1\" in\n  storage.leftovers)\n    printf '{\"root\":{\"state\":\"walked\",\"documents\":2,\"entries\":3}}\\n'\n    exit 0 ;;\n  storage.sweep)\n    if [ -f \"$CTX_ROOT/fail-sweep\" ]; then\n      printf 'storage.sweep: error: 1 entry whose name holds a newline lies in the reach (ERR_STORAGE_READ)\\n' >&2\n      exit 2\n    fi\n    printf '{\"mode\":\"move\",\"root\":{\"state\":\"walked\",\"emptied\":0}}\\n'\n    exit 0 ;;\n  storage.health)\n    printf '{\"health\":\"ok\"}\\n'\n    exit 0 ;;\n  *) exit 1 ;;\nesac\n";
+const RESOLVER: &str = r##"
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+
+fn main() {
+    let root = PathBuf::from(std::env::var_os("CTX_ROOT").expect("CTX_ROOT"));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut calls = fs::read_to_string(root.join("calls")).unwrap_or_default();
+    calls.push_str(&args.join(" "));
+    calls.push('\n');
+    if root.join(".contexture/tmp/locks/unit").is_dir() {
+        calls.push_str("turn held\n");
+    } else {
+        calls.push_str("no turn\n");
+    }
+    fs::write(root.join("calls"), calls).expect("the calls");
+    let answer = |text: &str| {
+        let _ = std::io::stdout().write_all(text.as_bytes());
+        let _ = std::io::stdout().flush();
+    };
+    match args.first().map(String::as_str).unwrap_or("") {
+        "storage.leftovers" => {
+            answer("{\"root\":{\"state\":\"walked\",\"documents\":2,\"entries\":3}}\n");
+            std::process::exit(0);
+        }
+        "storage.sweep" => {
+            if root.join("fail-sweep").exists() {
+                let _ = std::io::stderr().write_all(
+                    b"storage.sweep: error: 1 entry whose name holds a newline lies in the reach (ERR_STORAGE_READ)\n",
+                );
+                std::process::exit(2);
+            }
+            answer("{\"mode\":\"move\",\"root\":{\"state\":\"walked\",\"emptied\":0}}\n");
+            std::process::exit(0);
+        }
+        "storage.health" => {
+            answer("{\"health\":\"ok\"}\n");
+            std::process::exit(0);
+        }
+        _ => std::process::exit(1),
+    }
+}
+"##;
 
 fn scratch(name: &str) -> Vec<u8> {
     let root = q(&[
@@ -31,21 +73,9 @@ fn scratch(name: &str) -> Vec<u8> {
     root
 }
 
-fn put(path: &[u8], text: &[u8]) {
-    if let Some(slash) = path.iter().rposition(|&c| c == b'/') {
-        mkdir_p(&path[..slash]);
-    }
-    std::fs::write(path_of(path), text).expect("the file");
-    std::fs::set_permissions(path_of(path), std::fs::Permissions::from_mode(0o755))
-        .expect("the mode");
-}
-
 fn drawer(name: &str) -> Vec<u8> {
     let root = scratch(name);
-    put(
-        &q(&[&root, b"/.contexture/storage/scripts/driver-resolver"]),
-        RESOLVER,
-    );
+    common::place(&root, "upkeep", RESOLVER);
     root
 }
 
