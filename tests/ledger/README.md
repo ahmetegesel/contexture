@@ -264,8 +264,15 @@ Each retired logic row cites the applicable core tests in
 `findings.rs`, the portable loop tests in `base/crates/ctx-loop/tests/reference_route.rs`,
 `reference_walk.rs` and `turn.rs` where it crosses the loop, the renderer sentence tests in
 `base/crates/record/src/refusal.rs` where it crosses a refusal, and the direct engine tests for
-the app ref-refusal wiring where applicable; every plants entry records the plant's diff sha256
-and its outside, staying and restored readings. Over-cited holders that stayed green on the plants were dropped (the
+the app ref-refusal wiring where applicable; rows 129 to 142 also cite the new direct engine walk
+tests `base/crates/engine/tests/command_line.rs::direct_record_and_finding_ref_walks_refuse_missing_and_owner_kinds`
+and `direct_task_and_lane_ref_walks_refuse_missing_and_owner_kinds` (the record/finding test
+through the compiled drawer-root walk stand-in
+`base/crates/engine/tests/support/mod.rs::use_walk_drawer_ctx/walk_entry`, placed only during that
+test and cleared after, and the task/lane test through the real built `ctx` child), and row 5 cites
+the new portable public-turn test
+`base/crates/ctx-loop/tests/turn.rs::the_public_turn_holds_the_default_sixty_second_wait_constant`;
+every plants entry records the plant's diff sha256 and its outside, staying and restored readings. Over-cited holders that stayed green on the plants were dropped (the
 renderer short-form and broken-shape tests on RefSuggested and RefCheckShape rows,
 `replace_rewrites_an_unstarted_lanes_recipe_alone` and the refs-to target test on
 CORE-REF-SUGGESTED and CORE-REF-SHAPE rows, the finding and lane door tests on line 123, and
@@ -291,17 +298,59 @@ raw-logs-absent fallback consistency mode and the master's answer of 2026-12-19 
 raw logs are gone and the baseline is no longer regenerable from its inputs, a limit the final
 report names.
 
-Three retire-rule gaps and one nuance are recorded in the ledger notes without masking: the row
-5 unit-lock 60 s bound is held by no staying test (the TURN-BOUND plant changing the constant to
-1 s leaves both inline tests green while outside row 5 reads red), so row 5 cannot retire on the
-bound layer as cited; rows 129 to 142's engine `refs_wire` exist layer is held by no direct
-in-process test (the ENGINE-REFS-WIRE-EXIST plant reddens outside rows 129 to 142 while
-`direct_ref_refusals_on_every_write_path` stays green); row 129's `compose#x` is really
-`RefCheckOwnerNotInstalled` (the owner class is none) while the core RC-41 test fabricates
-`AddressOutcome::Missing` for `compose#x` and the portable walk fake maps `compose` as has, so
-no real-class loop test exists; and dropping only the duplicate filter in `distinct()` is likely
-unobservable because `Data.address` answers per `Ref`, so duplicate-only dedupe is unproven by a
-staying test unless a stronger plant or test is added. Those affected rows carry the retire-rule
+Three retire-rule gaps were closed tests-only at 5050888c with no product change (product sha256
+`144872f7eaf38ea3e8621ad4edb825aad68f6c7084f99dbfbb71841766b2d018`), and one nuance remains
+recorded in the ledger notes without masking. The row 5 unit-lock 60 s bound is now held by the
+portable loop test `base/crates/ctx-loop/tests/turn.rs::the_public_turn_holds_the_default_sixty_second_wait_constant`:
+the reapplied TURN-BOUND plant diff sha256
+`14b569c98c67b372eeb90b8d1a976d44bb6cccbfd72d66db5075f00607067285` (original
+`cf19a44fdc48a2012a9a5cbead38cab5ef1613002f1d8b0cfbbf940f5a99cbc4`, whose outside row 5 read red
+failed with `waited 1157.351083 ms` against `>= 57000` and green restored) reddens the new staying
+test rc 101 FAILED in 1.14 s while the holder is live within 2 s, restored green rc 0 passed in
+2.34 s; the test is portable with no `cfg(unix)` or shell and `src/turn.rs` stays untouched,
+carrying RC-01. Rows 129 to 142's engine `refs_wire` exist layer is held by the direct in-process
+tests `base/crates/engine/tests/command_line.rs::direct_record_and_finding_ref_walks_refuse_missing_and_owner_kinds`
+and `direct_task_and_lane_ref_walks_refuse_missing_and_owner_kinds`: the reapplied
+ENGINE-REFS-WIRE-EXIST plant diff sha256
+`12062716e214e460aeb932ca53cfcc01d9e34321742c9fa53098be9f2cadef08` (original
+`3e478a938aea8a06659bb43da3d4ba7e522485798bf9c1530519228505e1180e`, which reddened outside rows 129
+to 142, row 129 reading `expected [ +0, ...(1) ] to deeply equal [ 1, '' ]`, and green restored)
+reddens the record/finding test rc 101 FAILED (record --ref missing target left 0 right 1,
+recorded entry landed, stderr empty), restored green rc 0 passed in 0.34 s, while the task/lane
+test stays green planted rc 0 passed in 0.12 s and restored green rc 0 passed in 0.20 s because it
+uses the real built `ctx` child and is independent of exist; the record/finding test stands on the
+compiled drawer-root walk stand-in
+`base/crates/engine/tests/support/mod.rs::use_walk_drawer_ctx/walk_entry` because the support Case
+has no `.contexture/ctx` entry, placed only during that test and cleared after. Row 129's
+`compose#x` is really `RefCheckOwnerNotInstalled` (the owner class is none): the
+record/finding/task/lane direct engine tests assert `record: error: ref 'compose#x': owner
+'compose' is not installed (ERR_ENTITY_NOT_FOUND)`, the core test
+`base/crates/ctx-core/tests/refs_check.rs::an_uninstalled_owner_refuses_as_ref_check_owner_not_installed`
+now includes `compose#x` with `AddressOutcome::NoSuchOwner` and carries RC-41 while the missing
+test drops it and keeps RC-42, 43 and 48 to 53 (88 RC comments total), and the portable fake ctx
+in `base/crates/ctx-loop/tests/reference_walk.rs` answers none for `compose` with
+`the_owner_answers_map_to_the_three_ref_check_kinds` expecting `Want::NotInstalled(compose)` and
+one `_owner compose` launch with no get child. Its closure plants are CORE-WALK-NOSUCH reapplied
+diff sha256 `960ced41352f95b53bc4039d940e7ee1850a908d9cabbd98987993237c9023bc` (original
+`1145c95d278ec8342089052dcab54f1a3774a5ac4cf5dd12d2636f5fabdc344d`) reddening the core
+uninstalled-owner test rc 101 FAILED left `RefCheckMissing{reference compose#x}` right
+`RefCheckOwnerNotInstalled{owner compose}`, restored green rc 0 passed; CORE-WALK-MISSING
+reapplied diff sha256 `56352ac058755d9008cd0c5223edb0c3e788b00519eb6c643b86531496da1019`
+(original `3e234aaf91d756e88031600bbb30d10ff5e81f2fe65fdd0375754c0cd8a5b1ac`) staying green rc 0
+passed on that test and restored green; LOOP-ADDR-NOSUCH reapplied diff sha256
+`50ea2e8b77ab264dcf655b25893b8c09fa286ffb7b92d97e149349aee7a6a711` (original
+`b5860be2acc8919bc3abf4d21e289f75fc30d2693679be687c3a32c5b0fc8080`) reddening the portable walk
+kinds test rc 101 FAILED left `RefCheckOwnerNoGetVerb` right `RefCheckOwnerNotInstalled`, restored
+green rc 0 passed; RENDERER-OWNERNOTINSTALLED diff sha256
+`27bec848cddaac59b6ab7110ad66595deda2af5df7e52f08aebc509e50f06f2b` reddened outside rows 129,
+132 and 133 while RENDERER-MISSING diff sha256
+`f580083ee41475d744d17f0ee1bc2a991f7ea146cfb0b4bafda4d6e9220567a4` left row 129 green (none
+class); `docs#workspace/the-record/the-record-r999` answers owner `'docs'` is not installed in the
+direct minimal drawer (docs absent), and `file#no/such/file.sh` is held as local Missing by the
+core and loop tests. The remaining nuance is the CORE-DISTINCT duplicate-only dedupe on row 128:
+dropping only the duplicate filter in `distinct()` is likely unobservable because `Data.address`
+answers per `Ref`, so duplicate-only dedupe is unproven by a staying test unless a stronger plant
+or test is added. Those affected rows carry the retire-rule
 consequence: they cannot retire on the cited holders until the missing staying tests exist or
 the cases stay kept. Weak outside assertions recorded in the ledger notes: rows 91 to 99 newline
 cases only assert `contains newline`; rows 102 to 106 carriage-return cases only assert rc 1,
@@ -665,8 +714,9 @@ checks exit 0 with zero findings. The reference-check-and-turns ledger is reconc
 holders and plants in the ledger evidence lane but its retirement lane is still pending: its
 fresh family-scoped check over the cut reports reads exit 1 with only its 135 retired cases still
 present (135 retired rows over 135 distinct cases: 88 logic and 47 command-line-own), zero absent
-staying rust lines (all cited core, loop, renderer and direct engine tests exist; the two plant
-gaps are recorded in its ledger notes and named above), and zero pending wiring tests:
+staying rust lines (all cited core, loop, renderer and direct engine tests exist; the three plant
+gaps are closed by the new staying tests and plants recorded in its ledger notes and named above),
+and zero pending wiring tests:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |
