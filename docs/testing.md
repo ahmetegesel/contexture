@@ -184,8 +184,9 @@ engine tests in `base/crates/engine/tests/command_line.rs` with their plants; th
 and library lock's 150 ms waits live in `base/crates/ctx-loop/src/turn.rs` tests; it carries no
 `pending-positive:` entry and its family-stage pending findings are zero. Its retirement deleted
 `tests/unit-verbs/verb-output-native.test.ts` whole and removed its `tests/sets.ts` heavy entry,
-trimmed `tests/drivers/lock-wait.test.ts` to its 7 kept rows (the namespace lock wait and its
-dead and pid-less recoveries), `tests/unit-verbs/input-bytes.test.ts` to rows 107 and 108,
+trimmed `tests/drivers/lock-wait.test.ts` to its 7 kept rows (the namespace posix live-holder
+60 s wait through `store.put`, the unit and namespace dead-holder and pid-less recoveries, and the
+two lock families never sharing a folder), `tests/unit-verbs/input-bytes.test.ts` to rows 107 and 108,
 `tests/unit-verbs/input-refs.test.ts` to rows 138 and 165,
 `tests/unit-verbs/compressed-views.test.ts` to its reading-owned board legend case,
 `tests/unit-record/module-data.test.ts` to its task-verbs-owned UD-3,
