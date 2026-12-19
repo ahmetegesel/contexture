@@ -154,6 +154,7 @@ pub fn case(label: &str) -> Case {
     for sub in [
         ".contexture/modules/unit",
         ".contexture/modules/unit/scripts",
+        ".contexture/modules/store",
         ".contexture/units",
         ".contexture/tmp/entry",
         ".contexture/storage/scripts",
@@ -168,6 +169,16 @@ pub fn case(label: &str) -> Case {
         dir.join(".contexture/modules/unit/module"),
     )
     .expect("the unit module manifest");
+    fs::copy(
+        workspace().join("base/.contexture/modules/store/data"),
+        dir.join(".contexture/modules/store/data"),
+    )
+    .expect("the store module's data declaration");
+    fs::copy(
+        workspace().join("base/.contexture/modules/store/module"),
+        dir.join(".contexture/modules/store/module"),
+    )
+    .expect("the store module manifest");
     let config = format!("record.format: {RECORD_FORMAT}\n");
     fs::write(dir.join(".contexture/config"), config).expect("the drawer config");
     let ctx_name = if cfg!(windows) { "ctx.exe" } else { "ctx" };
@@ -452,6 +463,50 @@ impl Case {
     pub fn refs_to(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
         run_verb(ctx_engine::unit_verbs::refs_to::run, &self.inputs(), args)
     }
+
+    /// One unit transfer verb called in process with the fixed inputs.
+    pub fn transfer(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::unit_verbs::transfer::run, &self.inputs(), args)
+    }
+
+    /// One store check verb called in process with the fixed inputs.
+    pub fn store_check(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_verb(ctx_engine::store_verbs::check::run, &self.inputs(), args)
+    }
+
+    /// Every regular file under one folder of the case, sorted by its relative path, with its
+    /// bytes: the before-and-after picture a case asserts nothing was written on.
+    pub fn snapshot_files(&self, relative: &str) -> Vec<(String, Vec<u8>)> {
+        let base = self.root.join(relative);
+        let mut out = Vec::new();
+        if base.is_dir() {
+            walk_files(&base, &base, &mut out);
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+}
+
+fn walk_files(base: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .expect("the snapshot folder")
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            walk_files(base, &path, out);
+        } else {
+            let rel = path
+                .strip_prefix(base)
+                .expect("the snapshot relative path")
+                .to_string_lossy()
+                .into_owned();
+            let bytes = fs::read(&path).expect("the snapshot file bytes");
+            out.push((rel, bytes));
+        }
+    }
 }
 
 fn run_verb(
@@ -504,6 +559,19 @@ fn main() {
         .first()
         .map(|a| a.to_string_lossy().into_owned())
         .unwrap_or_default();
+    if let Ok(method) = std::env::var("CTX_WRAP_FAIL_METHOD") {
+        if !method.is_empty() && first == method {
+            let line = std::env::var("CTX_WRAP_FAIL_LINE").unwrap_or_default();
+            if !line.is_empty() {
+                eprintln!("{line}");
+            }
+            let rc: i32 = std::env::var("CTX_WRAP_FAIL_RC")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(2);
+            std::process::exit(rc);
+        }
+    }
     if first == "store.batch" {
         match std::env::var("CTX_WRAP_MODE").unwrap_or_default().as_str() {
             "foreign" => {
@@ -550,26 +618,76 @@ fn main() {
 
 /// The wrapper resolver's environment, restored when the guard drops.
 pub struct WrapperGuard {
-    prior: Option<OsString>,
+    prior: Vec<(&'static str, Option<OsString>)>,
 }
 
 impl Drop for WrapperGuard {
     fn drop(&mut self) {
-        match &self.prior {
-            Some(value) => std::env::set_var("CTX_STORE_RESOLVER", value),
-            None => std::env::remove_var("CTX_STORE_RESOLVER"),
+        for (name, prior) in &self.prior {
+            match prior {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
         }
     }
+}
+
+fn wrapper_env(vars: &[(&'static str, Option<OsString>)]) -> WrapperGuard {
+    let names = [
+        "CTX_STORE_RESOLVER",
+        "CTX_WRAP_MODE",
+        "CTX_WRAP_REAL",
+        "CTX_WRAP_LINE",
+        "CTX_WRAP_NAMED",
+        "CTX_WRAP_FAIL_METHOD",
+        "CTX_WRAP_FAIL_LINE",
+        "CTX_WRAP_FAIL_RC",
+    ];
+    let guard = WrapperGuard {
+        prior: names
+            .iter()
+            .map(|name| (*name, std::env::var_os(name)))
+            .collect(),
+    };
+    for name in names {
+        match vars
+            .iter()
+            .find(|(k, _)| *k == name)
+            .and_then(|(_, v)| v.as_ref())
+        {
+            Some(value) => std::env::set_var(name, value),
+            None => std::env::remove_var(name),
+        }
+    }
+    guard
 }
 
 /// Point the record store's resolver at the wrapper in one of its three store.batch refusal
 /// modes, giving it the real resolver, the own line, or the folder a foreign line names.
 pub fn wrapper_mode(mode: &str, line: Option<&str>, named: &Path) -> WrapperGuard {
-    let prior = std::env::var_os("CTX_STORE_RESOLVER");
-    std::env::set_var("CTX_STORE_RESOLVER", wrapper_resolver());
-    std::env::set_var("CTX_WRAP_MODE", mode);
-    std::env::set_var("CTX_WRAP_REAL", resolver());
-    std::env::set_var("CTX_WRAP_LINE", line.unwrap_or(""));
-    std::env::set_var("CTX_WRAP_NAMED", named.as_os_str());
-    WrapperGuard { prior }
+    wrapper_env(&[
+        (
+            "CTX_STORE_RESOLVER",
+            Some(wrapper_resolver().into_os_string()),
+        ),
+        ("CTX_WRAP_MODE", Some(OsString::from(mode))),
+        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
+        ("CTX_WRAP_LINE", Some(OsString::from(line.unwrap_or("")))),
+        ("CTX_WRAP_NAMED", Some(named.as_os_str().to_os_string())),
+    ])
+}
+
+/// Point the record store's resolver at the wrapper failing one named storage method with its
+/// exit code and line, every other call passing through to the workspace's real resolver.
+pub fn wrapper_fail(method: &str, line: &str, rc: i32) -> WrapperGuard {
+    wrapper_env(&[
+        (
+            "CTX_STORE_RESOLVER",
+            Some(wrapper_resolver().into_os_string()),
+        ),
+        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
+        ("CTX_WRAP_FAIL_METHOD", Some(OsString::from(method))),
+        ("CTX_WRAP_FAIL_LINE", Some(OsString::from(line))),
+        ("CTX_WRAP_FAIL_RC", Some(OsString::from(rc.to_string()))),
+    ])
 }

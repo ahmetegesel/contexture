@@ -295,3 +295,111 @@ fn a_changed_answer_changes_the_board() {
         String::from_utf8_lossy(&expected("board.txt"))
     );
 }
+
+fn flat_json(text: &str) -> Vec<u8> {
+    ctx_storage::json::flatten(text.as_bytes()).expect("a well-formed flat answer")
+}
+
+#[test]
+fn leftovers_kinds_prints_fixed_order_lines_and_root_states() {
+    let walked = flat_json(
+        r#"{"root":{"state":"walked","documents":2,"entries":3,"kinds":{"newline_names":{"count":1,"bytes":3},"stray_files":{"count":1,"bytes":5},"empty_folders":{"count":1,"bytes":0},"remnants":{"count":2,"bytes":7},"nonkey_folders":{"count":1,"bytes":3},"links":{"count":1,"bytes":0},"special_files":{"count":1,"bytes":0},"unreadable_folders":{"count":1,"bytes":0},"shadowed_keys":{"count":1,"bytes":4},"outside_keys":{"count":1,"bytes":6},"refused_keys":{"count":1,"bytes":8}}},"fallback":{"state":"walked","documents":1,"entries":1,"kinds":{"stray_files":{"count":2,"bytes":9}}}}"#,
+    );
+    let got = ctx_engine::views::leftovers_kinds(&walked);
+    assert_eq!(
+        String::from_utf8_lossy(&got),
+        "root: stray files: 1 (5 bytes)\nroot: folders outside the key shape: 1 (3 bytes)\nroot: empty folders: 1 (0 bytes)\nroot: symbolic links: 1 (0 bytes)\nroot: special files: 1 (0 bytes)\nroot: unreadable folders: 1 (0 bytes)\nroot: lock or write remnants: 2 (7 bytes)\nroot: keys the root shadows: 1 (4 bytes)\nroot: keys outside the document rules: 1 (6 bytes)\nroot: keys the key rule refuses: 1 (8 bytes)\nroot: names holding a newline: 1 (3 bytes)\nfallback root: stray files: 2 (9 bytes)\n"
+    );
+    let states = flat_json(r#"{"root":{"state":"unreadable"},"fallback":{"state":"link"}}"#);
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::leftovers_kinds(&states)),
+        "root: unreadable, so its content cannot be walked\nfallback root: a symbolic link, which the storage layer does not walk\n"
+    );
+    for quiet in [
+        r#"{"root":{"state":"walked"},"fallback":{"state":"walked"}}"#,
+        r#"{"root":{"state":"absent"},"fallback":{"state":"none"}}"#,
+    ] {
+        assert!(
+            ctx_engine::views::leftovers_kinds(&flat_json(quiet)).is_empty(),
+            "quiet leftovers printed a line"
+        );
+    }
+}
+
+#[test]
+fn sweep_kinds_prints_kinds_emptied_left_and_root_states() {
+    let walked = flat_json(
+        r#"{"root":{"state":"walked","kinds":{"nonkey_folders":{"count":1,"bytes":3},"stray_files":{"count":1,"bytes":5}},"emptied":2,"left":1},"fallback":{"state":"unreadable"}}"#,
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_kinds(&walked)),
+        "root: stray files: 1 (5 bytes)\nroot: folders outside the key shape: 1 (3 bytes)\nroot: folders emptied: 2\nroot: unreadable folders left: 1\nfallback root: unreadable, so its content cannot be swept\n"
+    );
+    let linked = flat_json(r#"{"root":{"state":"link"},"fallback":{"state":"walked"}}"#);
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_kinds(&linked)),
+        "root: a symbolic link, which the storage layer does not walk\n"
+    );
+    assert!(ctx_engine::views::sweep_kinds(&flat_json(
+        r#"{"root":{"state":"absent"},"fallback":{"state":"none"}}"#
+    ))
+    .is_empty());
+}
+
+#[test]
+fn sweep_close_prints_the_closing_line_for_each_form_and_totals_flats() {
+    let close = |text: &str| {
+        String::from_utf8_lossy(&ctx_engine::views::sweep_close(&[&flat_json(text)])).into_owned()
+    };
+    assert_eq!(
+        close(r#"{"mode":"move","root":{"state":"walked"}}"#),
+        "swept: nothing beyond the documents; nothing moved\n"
+    );
+    assert_eq!(
+        close(r#"{"mode":"move","dry_run":true,"root":{"state":"walked"}}"#),
+        "dry run: nothing beyond the documents; nothing to sweep\n"
+    );
+    assert_eq!(
+        close(r#"{"mode":"move","root":{"state":"walked","left":1}}"#),
+        "swept: nothing moved, leaving 1 unreadable folder untouched (its rights need fixing)\n"
+    );
+    assert_eq!(
+        close(r#"{"mode":"move","dry_run":true,"root":{"state":"walked","left":1}}"#),
+        "dry run: nothing to sweep, leaving 1 unreadable folder untouched (its rights need fixing); nothing written\n"
+    );
+    let two_roots = r#"{"mode":"move","dry_run":true,"root":{"state":"walked","kinds":{"stray_files":{"count":3,"bytes":8}},"emptied":1,"left":2},"fallback":{"state":"walked","kinds":{"nonkey_folders":{"count":1,"bytes":3}}}}"#;
+    assert_eq!(
+        close(two_roots),
+        "dry run: would move 4 items (11 bytes) and empty 1 folder, leaving 2 unreadable folders untouched (their rights need fixing); nothing written\n"
+    );
+    let delete = two_roots
+        .replace("\"dry_run\":true,", "")
+        .replace("\"mode\":\"move\"", "\"mode\":\"delete\"");
+    assert_eq!(
+        close(&delete),
+        "swept: deleted 4 items (11 bytes) with no backup kept and emptied 1 folder, leaving 2 unreadable folders untouched (their rights need fixing)\n"
+    );
+    assert_eq!(
+        close(r#"{"mode":"move","root":{"state":"walked","kinds":{"stray_files":{"count":3,"bytes":8}},"emptied":0,"left":0},"stamp":"20260927-000000-42"}"#),
+        "swept: moved 3 items (8 bytes) into the backup stamped 20260927-000000-42 and emptied 0 folders\n"
+    );
+    let first = flat_json(
+        r#"{"mode":"move","root":{"state":"walked","kinds":{"stray_files":{"count":1,"bytes":5}},"emptied":0,"left":0},"stamp":"20260927-000000-42"}"#,
+    );
+    let second = flat_json(
+        r#"{"mode":"move","root":{"state":"walked","kinds":{"stray_files":{"count":1,"bytes":5}},"emptied":1,"left":0}}"#,
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_close(&[&first, &second])),
+        "swept: moved 2 items (10 bytes) into the backup stamped 20260927-000000-42 and emptied 1 folder\n"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ctx_engine::views::sweep_close(&[
+            &flat_json(r#"{"root":{"state":"walked"}}"#),
+            &flat_json(
+                r#"{"mode":"delete","root":{"state":"walked","kinds":{"stray_files":{"count":1,"bytes":5}}}}"#
+            ),
+        ])),
+        "swept: deleted 1 item (5 bytes) with no backup kept and emptied 0 folders\n"
+    );
+}

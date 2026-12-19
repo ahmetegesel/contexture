@@ -2465,3 +2465,547 @@ fn dirty_audit_keeps_its_code_until_the_repair() {
         text(&refresh_clean.1)
     );
 }
+
+const TRANSFER_USAGE: &str = "ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]";
+const TRANSFER_POINTER: &str = "2026-09-27-event-1790467200";
+
+fn transfer_fixture(case: &support::Case) {
+    case.plant(
+        "va",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"the verb source\"\nrepos: []\n",
+    );
+    case.plant(
+        "va",
+        "backlog",
+        "@task ta1\n  STATUS: TODO\n  OBJECTIVE: \"the moving task\"\n\n@task ta2\n  STATUS: TODO\n  OBJECTIVE: \"the task nobody names\"\n",
+    );
+    case.plant(
+        "va",
+        "knowledge",
+        "@finding FA\n  SUMMARY ::\n    the moving finding\n",
+    );
+    case.plant(
+        "va",
+        "journal",
+        "@entry 2026-09-27-va-e1\n  ANCHOR: A1\n  WHAT: \"the first group entry\"\n  GROUP: gv\n  THREAD: none\n  REF: \"unit#va/task/ta1\"\n\n@entry 2026-09-27-va-e2\n  ANCHOR: A1\n  WHAT: \"the second group entry\"\n  GROUP: gv\n  THREAD: none\n",
+    );
+    case.plant(
+        "vb",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"the verb target\"\nrepos: []\n",
+    );
+    for artifact in ["backlog", "knowledge", "journal"] {
+        case.plant("vb", artifact, "");
+    }
+    case.plant(
+        "vc",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"the outside referrer\"\nrepos: []\n",
+    );
+    case.plant(
+        "vc",
+        "backlog",
+        "@task tc1\n  STATUS: TODO\n  OBJECTIVE: \"the outside task\"\n  REFS: [unit#va/finding/FA]\n",
+    );
+    case.plant("vc", "knowledge", "");
+    case.plant(
+        "vc",
+        "journal",
+        "@entry 2026-09-27-vc-e1\n  ANCHOR: A1\n  WHAT: \"free text naming unit#va/task/ta1\"\n  THREAD: none\n  REF: \"unit#va/task/ta1\"\n",
+    );
+    case.plant_lane(
+        "vc",
+        "lc",
+        "recipe",
+        "@recipe lc\n  UNIT: vc\n  LANE: lc\n  BRANCH: test\n  TASKS: unit#va/task/ta1\n\nGOAL ::\n  the lane goal\n",
+    );
+    case.plant(
+        "vz",
+        "state",
+        "status: CLOSED\ncurrent_anchor: A1\nobjective: \"the closed referrer\"\nrepos: []\n",
+    );
+    for artifact in ["backlog", "knowledge"] {
+        case.plant("vz", artifact, "");
+    }
+    case.plant(
+        "vz",
+        "journal",
+        "@entry 2026-09-27-vz-e1\n  ANCHOR: A1\n  WHAT: \"the closed referrer\"\n  THREAD: none\n  REF: \"unit#va/task/ta1\"\n",
+    );
+}
+
+// Rows 76, 77, 79-84, 87-90, 92 [the-record-r-xfer1] transfer CLI shape refusals and the leading
+// underscore finding NAME passing the shape check into the core's not-found refusal
+#[test]
+fn transfer_cli_refuses_shapes_and_usage_with_one_line() {
+    let _serial = support::serial();
+    let case = support::case("transfer-cli");
+    transfer_fixture(&case);
+    let before = case.snapshot_files(".contexture/units");
+    let usage = format!("Usage: {TRANSFER_USAGE}\nhelp: ctx unit help transfer\n");
+    for args in [&[][..], &["va"][..]] {
+        let got = case.transfer(args);
+        assert_eq!(got.2, 1, "transfer usage {args:?} rc");
+        assert!(got.0.is_empty(), "transfer usage {args:?} stdout");
+        assert_eq!(text(&got.1), usage, "transfer usage {args:?} stderr");
+    }
+    let no_selector = format!(
+        "no selector: name at least one --task, --finding, --entry, or --group; usage: {TRANSFER_USAGE}"
+    );
+    let shapes: [(&[&str], &str); 11] = [
+        (&["va", "vb"], &no_selector),
+        (
+            &["va", "va", "--task=ta1"],
+            "the source and the target are the same unit 'va'",
+        ),
+        (&["v a", "vb", "--task=ta1"], "malformed unit 'v a'"),
+        (&["va", "v/b", "--task=ta1"], "malformed unit 'v/b'"),
+        (
+            &["nounit1", "nounit2", "--task=bad slug"],
+            "malformed task slug 'bad slug'",
+        ),
+        (&["va", "vb", "--task="], "malformed task slug ''"),
+        (&["va", "vb", "--entry=-x"], "malformed entry slug '-x'"),
+        (&["va", "vb", "--group=g.x"], "malformed group 'g.x'"),
+        (
+            &["va", "vb", "--finding=F.1"],
+            "malformed finding NAME 'F.1'",
+        ),
+        (
+            &["va", "vb", "--task=ta1", "--nope"],
+            "unknown option '--nope'",
+        ),
+        (
+            &["va", "vb", "extra", "--task=ta1"],
+            "unexpected argument 'extra'",
+        ),
+    ];
+    for (args, message) in shapes {
+        let got = case.transfer(args);
+        assert_eq!(got.2, 1, "transfer shape {args:?} rc");
+        assert!(got.0.is_empty(), "transfer shape {args:?} stdout");
+        assert_eq!(
+            text(&got.1),
+            format!("transfer: error: {message} (ERR_INVALID_ARGUMENT)\n"),
+            "transfer shape {args:?} stderr"
+        );
+    }
+    let leading = case.transfer(&["va", "vb", "--finding=_F"]);
+    assert_eq!(leading.2, 1, "transfer leading underscore rc");
+    assert!(leading.0.is_empty(), "transfer leading underscore stdout");
+    assert_eq!(
+        text(&leading.1),
+        "unit.transfer: error: finding '_F' not found in unit 'va' (ERR_ENTITY_NOT_FOUND)\n",
+        "transfer leading underscore stderr"
+    );
+    assert_eq!(
+        case.snapshot_files(".contexture/units"),
+        before,
+        "transfer shape refusals wrote a unit file"
+    );
+}
+
+// Row 75 [the-record-r-xfer1] transfer --dry-run prints the plan, pointer, forwarded count, outside
+// rows, and dry run line, and writes nothing
+#[test]
+fn transfer_dry_run_prints_plan_rows_and_dry_run_line_without_writing() {
+    let _serial = support::serial();
+    let case = support::case("transfer-dry");
+    transfer_fixture(&case);
+    let before = case.snapshot_files(".contexture/units");
+    let got = case.transfer(&["va", "vb", "--task=ta1", "--dry-run"]);
+    assert_eq!(got.2, 0, "transfer dry run rc stderr: {}", text(&got.1));
+    assert_eq!(text(&got.1), "", "transfer dry run stderr");
+    assert_eq!(
+        text(&got.0),
+        format!(
+            "transfer plan: from va to vb\n  task ta1 to unit#vb/task/ta1\n  pointer unit#va/entry/{TRANSFER_POINTER}\n  refs forwarded in place: 1\noutside referrers, listed and never rewritten: 2\n  vc entry 2026-09-27-vc-e1 unit#va/task/ta1\n  vc lane_recipe lc unit#va/task/ta1\ndry run: would transfer 1 tasks, 0 findings, 0 entries from va to vb; nothing written\n"
+        ),
+        "transfer dry run stdout"
+    );
+    assert_eq!(
+        case.snapshot_files(".contexture/units"),
+        before,
+        "transfer dry run wrote a unit file"
+    );
+}
+
+// Row 78 [the-record-r-xfer1] an empty group refusal prints the data function line and rc one
+#[test]
+fn transfer_empty_group_refusal_prints_the_data_function_line() {
+    let _serial = support::serial();
+    let case = support::case("transfer-empty-group");
+    transfer_fixture(&case);
+    let before = case.snapshot_files(".contexture/units");
+    let got = case.transfer(&["va", "vb", "--group=nosuch"]);
+    assert_eq!(got.2, 1, "transfer empty group rc");
+    assert!(got.0.is_empty(), "transfer empty group stdout");
+    assert_eq!(
+        text(&got.1),
+        "unit.transfer: error: group 'nosuch' selects no open entry in unit 'va' (ERR_ENTITY_NOT_FOUND)\n",
+        "transfer empty group stderr"
+    );
+    assert_eq!(
+        case.snapshot_files(".contexture/units"),
+        before,
+        "empty group refusal wrote a unit file"
+    );
+}
+
+// Row 85 [the-record-r-xfer1] a move no outside unit names prints the none line
+#[test]
+fn transfer_with_no_outside_referrers_prints_the_none_line() {
+    let _serial = support::serial();
+    let case = support::case("transfer-no-outside");
+    transfer_fixture(&case);
+    let got = case.transfer(&["va", "vb", "--task=ta2"]);
+    assert_eq!(got.2, 0, "transfer no outside rc stderr: {}", text(&got.1));
+    assert_eq!(text(&got.1), "", "transfer no outside stderr");
+    assert_eq!(
+        text(&got.0),
+        format!(
+            "transfer plan: from va to vb\n  task ta2 to unit#vb/task/ta2\n  pointer unit#va/entry/{TRANSFER_POINTER}\n  refs forwarded in place: 0\ntransferred: 1 tasks, 0 findings, 0 entries from va to vb\noutside referrers: none\n"
+        ),
+        "transfer no outside stdout"
+    );
+}
+
+// Row 91 [the-record-r-xfer1] transfer lists outside referrers of active units, never rewrites
+// them, and does not read a closed unit
+#[test]
+fn transfer_lists_outside_referrers_and_never_rewrites_them() {
+    let _serial = support::serial();
+    let case = support::case("transfer-outside");
+    transfer_fixture(&case);
+    let vc_before = case.snapshot_files(".contexture/units/vc");
+    let vz_before = case.snapshot_files(".contexture/units/vz");
+    let got = case.transfer(&["va", "vb", "--task=ta1"]);
+    assert_eq!(got.2, 0, "transfer outside rc stderr: {}", text(&got.1));
+    assert_eq!(text(&got.1), "", "transfer outside stderr");
+    let stdout = text(&got.0);
+    assert_eq!(
+        stdout,
+        format!(
+            "transfer plan: from va to vb\n  task ta1 to unit#vb/task/ta1\n  pointer unit#va/entry/{TRANSFER_POINTER}\n  refs forwarded in place: 1\ntransferred: 1 tasks, 0 findings, 0 entries from va to vb\noutside referrers, listed and never rewritten: 2\n  vc entry 2026-09-27-vc-e1 unit#va/task/ta1\n  vc lane_recipe lc unit#va/task/ta1\n"
+        ),
+        "transfer outside stdout"
+    );
+    assert!(
+        !stdout.contains("vz"),
+        "transfer output named the closed unit: {stdout}"
+    );
+    assert_eq!(
+        case.snapshot_files(".contexture/units/vc"),
+        vc_before,
+        "transfer rewrote the active outside referrer"
+    );
+    assert_eq!(
+        case.snapshot_files(".contexture/units/vz"),
+        vz_before,
+        "transfer touched the closed referrer"
+    );
+}
+
+fn store_clean_fixture(case: &support::Case) {
+    let store = case.root.join(".contexture/store");
+    std::fs::create_dir_all(store.join("containers")).expect("the store containers folder");
+    std::fs::create_dir_all(store.join("items")).expect("the store items folder");
+    std::fs::write(
+        store.join("containers/items"),
+        b"description: the items container\nminting: given\nfields: what: required line\n",
+    )
+    .expect("the items declaration");
+    std::fs::write(store.join("items/a"), b"what: a\n").expect("the first record");
+    std::fs::write(store.join("items/b"), b"what: b\n").expect("the second record");
+}
+
+fn plant_store_leftovers(case: &support::Case) {
+    let store = case.root.join(".contexture/store");
+    std::fs::write(store.join("stray.txt"), b"five!").expect("the stray file");
+    std::fs::create_dir_all(store.join("items/x/y")).expect("the nonkey folder");
+    std::fs::write(store.join("items/x/y/deep"), b"abc").expect("the deep file");
+    std::fs::create_dir_all(store.join("dropped")).expect("the empty dropped folder");
+}
+
+const STORE_LEFT_SWEEP_USAGE: &str = "usage: ctx store check <container> [--declaration=<file>] | --leftovers [--sweep [--dry-run] [--delete]]";
+const STORE_KIND_LINES: &str = "root: stray files: 1 (5 bytes)\nroot: folders outside the key shape: 1 (3 bytes)\nroot: empty folders: 1 (0 bytes)\n";
+
+// Row 2 [store-r6, store-r8, the-engine-r-lf7vr, the-engine-r-ov2vq] check --leftovers names an
+// empty folder an older release left by kind, rc one, no path, nothing removed
+#[test]
+fn store_check_leftovers_names_an_empty_folder_and_removes_nothing() {
+    let _serial = support::serial();
+    let case = support::case("store-check-empty-folder");
+    store_clean_fixture(&case);
+    let before = case.snapshot_files(".contexture/store");
+    ok(
+        "check leftovers clean store",
+        case.store_check(&["--leftovers"]),
+        "",
+    );
+    std::fs::create_dir_all(case.root.join(".contexture/store/older"))
+        .expect("the older empty folder");
+    let listed = case.snapshot_files(".contexture/store");
+    assert_eq!(listed.len(), before.len(), "fixture added a file");
+    let got = case.store_check(&["--leftovers"]);
+    assert_eq!(got.2, 1, "check leftovers empty folder rc");
+    assert_eq!(
+        text(&got.0),
+        "root: empty folders: 1 (0 bytes)\n",
+        "check leftovers empty folder stdout"
+    );
+    assert_eq!(text(&got.1), "", "check leftovers empty folder stderr");
+    assert!(
+        !text(&got.0).contains(".contexture") && !text(&got.0).contains(&text(&case.root_bytes)),
+        "check leftovers printed a path: {}",
+        text(&got.0)
+    );
+    assert!(
+        case.root.join(".contexture/store/older").is_dir(),
+        "check leftovers removed the empty folder"
+    );
+    assert_eq!(
+        case.snapshot_files(".contexture/store"),
+        listed,
+        "check leftovers changed a store file"
+    );
+}
+
+// Row 3 [store-r6, the-engine-r-lf7vr] check --leftovers prints nothing and exits zero for a
+// store holding only records and declarations and for a store not made yet
+#[test]
+fn store_check_leftovers_prints_nothing_for_a_clean_or_unmade_store() {
+    let _serial = support::serial();
+    let clean = support::case("store-check-clean");
+    store_clean_fixture(&clean);
+    ok(
+        "check leftovers record-only store",
+        clean.store_check(&["--leftovers"]),
+        "",
+    );
+    let unmade = support::case("store-check-unmade");
+    let store = unmade.root.join(".contexture/store");
+    assert!(!store.exists(), "unmade fixture has a store folder");
+    ok(
+        "check leftovers unmade store",
+        unmade.store_check(&["--leftovers"]),
+        "",
+    );
+    assert!(
+        !store.exists(),
+        "check leftovers made the store folder on a read"
+    );
+}
+
+// Row 4 [store-r6, the-engine-r-lf7vr] check --leftovers prints one line per kind in fixed order
+// with its count and bytes
+#[test]
+fn store_check_leftovers_prints_one_line_per_kind_in_fixed_order() {
+    let _serial = support::serial();
+    let case = support::case("store-check-kinds");
+    store_clean_fixture(&case);
+    let store = case.root.join(".contexture/store");
+    std::fs::write(store.join("stray.txt"), b"five!").expect("the stray file");
+    std::fs::create_dir_all(store.join("items/x/y")).expect("the nonkey folder");
+    std::fs::write(store.join("items/x/y/deep"), b"abc").expect("the deep file");
+    std::fs::write(store.join("old.lock"), b"pid").expect("the remnant file");
+    let got = case.store_check(&["--leftovers"]);
+    assert_eq!(got.2, 1, "check leftovers kinds rc");
+    assert_eq!(text(&got.1), "", "check leftovers kinds stderr");
+    assert_eq!(
+        text(&got.0),
+        "root: stray files: 1 (5 bytes)\nroot: folders outside the key shape: 1 (3 bytes)\nroot: lock or write remnants: 1 (3 bytes)\n",
+        "check leftovers kinds stdout"
+    );
+}
+
+// Row 5 [store-r6, the-engine-r-swp01] check --leftovers --sweep --delete removes the leftovers
+// with no backup kept and prints the deleted closing line
+#[test]
+fn store_check_sweep_delete_removes_leftovers_with_no_backup_kept() {
+    let _serial = support::serial();
+    let case = support::case("store-check-delete");
+    store_clean_fixture(&case);
+    plant_store_leftovers(&case);
+    let got = case.store_check(&["--leftovers", "--sweep", "--delete"]);
+    assert_eq!(got.2, 0, "check sweep delete rc stderr: {}", text(&got.1));
+    assert_eq!(text(&got.1), "", "check sweep delete stderr");
+    assert_eq!(
+        text(&got.0),
+        format!(
+            "{STORE_KIND_LINES}swept: deleted 3 items (8 bytes) with no backup kept and emptied 0 folders\n"
+        ),
+        "check sweep delete stdout"
+    );
+    assert!(
+        !case.root.join(".contexture/backups").exists(),
+        "check sweep delete kept a backup folder"
+    );
+    ok(
+        "check leftovers after delete sweep",
+        case.store_check(&["--leftovers"]),
+        "",
+    );
+}
+
+// Row 9 [store-r6, the-engine-r-lf7vr, the-engine-r-swp01] a newline name is its own kind and the
+// sweep refuses rc two, dry run or run, moving nothing; a failed upkeep prints today's store check
+// refusal frame
+#[test]
+fn store_check_leftovers_newline_name_sweep_refuses_and_failed_upkeep_frame() {
+    let _serial = support::serial();
+    let case = support::case("store-check-newline");
+    store_clean_fixture(&case);
+    let store = case.root.join(".contexture/store");
+    std::fs::write(store.join("bad\nname"), b"abc").expect("the newline-named file");
+    std::fs::write(store.join("stray.txt"), b"five!").expect("the stray file");
+    let before = case.snapshot_files(".contexture/store");
+    let probe = case.store_check(&["--leftovers"]);
+    assert_eq!(probe.2, 1, "check newline probe rc");
+    assert_eq!(
+        text(&probe.0),
+        "root: stray files: 1 (5 bytes)\nroot: names holding a newline: 1 (3 bytes)\n",
+        "check newline probe stdout"
+    );
+    assert_eq!(text(&probe.1), "", "check newline probe stderr");
+    let refuse = "store check: error: 1 entry whose name holds a newline lies in the sweep's reach, and the sweep never parses such a name, so it swept nothing (rename or remove each one first) (ERR_STORAGE_READ)\n";
+    for args in [
+        &["--leftovers", "--sweep", "--dry-run"][..],
+        &["--leftovers", "--sweep"][..],
+        &["--leftovers", "--sweep", "--delete"][..],
+    ] {
+        let got = case.store_check(args);
+        assert_eq!(got.2, 2, "check newline sweep {args:?} rc");
+        assert!(got.0.is_empty(), "check newline sweep {args:?} stdout");
+        assert_eq!(text(&got.1), refuse, "check newline sweep {args:?} stderr");
+        assert_eq!(
+            case.snapshot_files(".contexture/store"),
+            before,
+            "check newline sweep {args:?} moved a file"
+        );
+    }
+    let failed = support::case("store-check-failed-upkeep");
+    store_clean_fixture(&failed);
+    {
+        let _wrapped = support::wrapper_fail(
+            "storage.leftovers",
+            "storage.leftovers: error: the driver is gone (ERR_STORAGE_READ)",
+            2,
+        );
+        let got = failed.store_check(&["--leftovers"]);
+        assert_eq!(got.2, 2, "check failed upkeep rc");
+        assert!(got.0.is_empty(), "check failed upkeep stdout");
+        assert_eq!(
+            text(&got.1),
+            "store check: error: the driver is gone (ERR_STORAGE_READ)\n",
+            "check failed upkeep stderr"
+        );
+    }
+    {
+        let _wrapped = support::wrapper_fail(
+            "storage.sweep",
+            "storage.sweep: error: 1 entry whose name holds a newline lies in the sweep's reach (ERR_STORAGE_READ)",
+            2,
+        );
+        let got = failed.store_check(&["--leftovers", "--sweep", "--delete"]);
+        assert_eq!(got.2, 2, "check failed sweep rc");
+        assert!(got.0.is_empty(), "check failed sweep stdout");
+        assert_eq!(
+            text(&got.1),
+            "store check: error: 1 entry whose name holds a newline lies in the sweep's reach (ERR_STORAGE_READ)\n",
+            "check failed sweep stderr"
+        );
+    }
+}
+
+// Rows 7, 8 [store-r6, the-engine-r-swp01] store check help states the hardened sweep
+// with no path and no dash, and the argument refusals print today's usage lines
+#[test]
+fn store_check_help_and_argument_refusals_print_todays_lines() {
+    let _serial = support::serial();
+    let case = support::case("store-check-cli");
+    let help = case.cli(&["store", "help", "check"]);
+    assert_eq!(help.2, 0, "store check help rc stderr: {}", text(&help.1));
+    assert_eq!(text(&help.1), "", "store check help stderr");
+    let help_text = text(&help.0);
+    assert_eq!(
+        help_text,
+        concat!(
+            "ctx store check: name every record that breaks its container's current declaration, or a named declaration file it would break, or with --leftovers what the store's storage holds beyond its keys, and with --sweep clear it\n",
+            "\n",
+            "usage:\n",
+            "  ctx store check <container> [--declaration=<file>] | --leftovers [--sweep [--dry-run] [--delete]]\n",
+            "\n",
+            "help:\n",
+            "  prints one line per record and field, <container>/<id>: <field>: <reason>, for a required field absent, a value outside its one-of set, a shape other than the declared one, or a leftover field the declaration no longer names; declarations change forward only, so a record breaking a later declaration is fixed by its next write (set, or --unset=<field> for a leftover)\n",
+            "  --declaration=<file> reads a declaration from a file through the same validator an install reads, without a live declaration needed, and names the records that file would break: the check before an update applies a changed declaration, its file named as the extension folder gives it, rc 1 when any record would break, nothing written\n",
+            "  --leftovers reads the store's own storage instead, a whole read only walk through the storage layer's probe: one line per kind found beyond the records' keys, root: <kind>: <count> (<bytes> bytes), the kinds stray files, folders outside the key shape, empty folders (one an older release left after a container drop; a drop now removes its folder with its last record), symbolic links, special files, unreadable folders, lock or write remnants, keys the key rule refuses (a file named as a record whose name the key rule refuses), and names holding a newline (counted with their bytes, never parsed); it names no path and removes nothing; a driver that keeps no file tree refuses rc 2 (ERR_CAPABILITY_UNSUPPORTED)\n",
+            "  --leftovers --sweep clears it through the storage layer's sweep: every kind beyond the records' keys moved into a backup stamped for the run, or with --delete removed outright with no backup kept, a folder holding no record below it moved or removed whole as one item and counted as emptied, a record or declaration never touched; a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it, but left untouched and named; a name holding a newline in its reach refuses the sweep rc 2, the dry run too, since the sweep never parses such a name; it prints one line per kind swept, root: <kind>: <count> (<bytes> bytes), root: folders emptied: <n> and root: unreadable folders left: <n> when any, then one closing line: swept: moved <n> items (<bytes> bytes) into the backup stamped <stamp> and emptied <e> folders, swept: deleted ... with no backup kept, or swept: nothing beyond the documents; nothing moved, a line ending , leaving <n> unreadable folders untouched (their rights need fixing) when the sweep left any (swept: nothing moved, leaving ... when only those remain); a second run moves nothing\n",
+            "  --sweep --dry-run takes no lock, writes nothing, and prints the same lines, its closing line saying what the run would do (dry run: would move ...); the human's word comes before a sweep, the dry run first\n",
+            "  exit codes: 0 every record conforms, nothing lies beyond the keys (nothing printed), or the sweep or its dry run completed; 1 a record does not, something lies beyond the keys, or a usage error (--dry-run or --delete without --sweep among them); an undeclared or dropped container rc 1 (ERR_ENTITY_NOT_FOUND); 2 a storage failure (a name holding a newline in the sweep's reach, or an item the sweep cannot move or remove, which stops it, its line naming the kind and the items swept before it, which stay swept)\n",
+            "  example: ctx store check notes\n",
+            "  example: ctx store check notes --declaration=catalog/notes/containers/notes\n",
+            "  example: ctx store check --leftovers --sweep --dry-run\n",
+        ),
+        "store check help exact bytes"
+    );
+    for part in [
+        "lock or write remnants, keys the key rule refuses (a file named as a record whose name the key rule refuses), and names holding a newline (counted with their bytes, never parsed)",
+        "a folder holding no record below it moved or removed whole as one item and counted as emptied",
+        "a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it, but left untouched and named",
+        "a name holding a newline in its reach refuses the sweep rc 2, the dry run too",
+        "root: folders emptied: <n> and root: unreadable folders left: <n> when any",
+        ", leaving <n> unreadable folders untouched (their rights need fixing) when the sweep left any",
+        "2 a storage failure (a name holding a newline in the sweep's reach, or an item the sweep cannot move or remove",
+    ] {
+        assert!(
+            help_text.contains(part),
+            "store check help missing part {part:?}: {help_text}"
+        );
+    }
+    assert!(
+        !help_text.contains("the folders it empties removed"),
+        "store check help kept the old sweep sentence"
+    );
+    assert!(
+        !help_text.contains(" - ")
+            && !help_text.contains('\u{2014}')
+            && !help_text.contains('\u{2013}'),
+        "store check help holds a dash: {help_text}"
+    );
+    for leak in [".contexture", ".md", "storage/", "lanes/", "config.lock"] {
+        assert!(
+            !help_text.contains(leak),
+            "store check help leaked {leak:?}: {help_text}"
+        );
+    }
+    assert!(
+        !help_text.contains(&text(&case.root_bytes)),
+        "store check help named the drawer path"
+    );
+    let usage = format!("store check: error: {STORE_LEFT_SWEEP_USAGE} (ERR_INVALID_ARGUMENT)\n");
+    let belongs =
+        "store check: error: --dry-run and --delete belong to --sweep, so they take it (ERR_INVALID_ARGUMENT)\n";
+    for args in [
+        &[][..],
+        &["--leftovers", "items"][..],
+        &["--json"][..],
+        &["items", "--sweep"][..],
+        &["--leftovers", "--sweep", "--sweep"][..],
+    ] {
+        let got = case.store_check(args);
+        assert_eq!(got.2, 1, "store check usage {args:?} rc");
+        assert!(got.0.is_empty(), "store check usage {args:?} stdout");
+        assert_eq!(text(&got.1), usage, "store check usage {args:?} stderr");
+    }
+    for args in [
+        &["--leftovers", "--dry-run"][..],
+        &["--leftovers", "--delete"][..],
+    ] {
+        let got = case.store_check(args);
+        assert_eq!(got.2, 1, "store check belong {args:?} rc");
+        assert!(got.0.is_empty(), "store check belong {args:?} stdout");
+        assert_eq!(text(&got.1), belongs, "store check belong {args:?} stderr");
+    }
+}
