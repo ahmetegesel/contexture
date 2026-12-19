@@ -214,6 +214,24 @@ doors keep the cases only they can show, and the gain is measured from raw rows 
   `lane.test.ts`, kept `tests/unit-verbs/rhythm.test.ts` untouched, removed 114 closed-list rows, and
   left the live closed list at `closed list: ok (1743 starting cases, 93 hook starts, 127 cargo
   starts, 21 projects, 2637 rows)`.
+  The store-verbs-and-configuration family is retired and green: its ledger stands at 210 rows
+  over 208 distinct cases in 18 files, 39 kept rows over 39 distinct cases (12 command-line door,
+  6 private door, 17 command-line process, 4 private process) and 171 retired rows over 170
+  distinct cases (140 logic, 31 command-line-own). Its retired logic rows cite core tests in
+  `base/crates/ctx-core/tests/` (`config.rs`, `config_write.rs`, `data.rs`, `store.rs`,
+  `store_decl.rs`, `store_write.rs`, `store_check.rs`, `store_text.rs`), storage tests in
+  `base/crates/storage/tests/posix_conditions.rs`, and renderer tests in
+  `base/crates/record/tests/renderer_store.rs`; its retired command-line-own rows and app-layer
+  pieces cite direct engine tests in `base/crates/engine/tests/command_line.rs`; the private
+  `ctx _data` doorway keeps its 6 kept door rows and 4 kept process rows (`door=private`) apart
+  from the unit module's data program door (zero rows here); it carries no `pending-positive:`
+  entry and its family-stage pending findings are zero. Its retirement deleted five whole test
+  files (`tests/engine/module-config.test.ts`, `tests/store-module/changes.test.ts`,
+  `tests/store-module/scratch-faults-native.test.ts`, `tests/store-module/config-native.test.ts`,
+  and `tests/store-module/declaration.test.ts`), trimmed 12 of the 13 remaining files, with `tests/store-module/concurrency.test.ts` untouched, while preserving the
+  39 kept cases and six hook rows, removed 172 closed-list rows (169 case rows and three hook
+  rows), and left the live closed list at `closed list: ok (1647 starting cases, 90 hook starts,
+  127 cargo starts, 21 projects, 2465 rows)`.
 - Disposition and the retire rule: only `logic`, `door`, and `command-line-own` rows retire; a
   process, setup, or shared row stays untouched. A retired `command-line-own` row names at least
   one `rust:` staying test under `base/crates/engine/tests/` (the direct engine-crate test that

@@ -70,27 +70,4 @@ describe.concurrent('the module config verb', () => {
     expect(unknown.code).toBe(1);
     expect(unknown.stderr).toContain('unknown subcommand: bogus');
   });
-  it('scopes the namespace, keys, and schema to an installed alias and names the original', async () => {
-    const sb = stage('posix', 'module-config-alias');
-    const pkg = newPkg(sb, 'cfg-pkg');
-    put(join(pkg, '.contexture/extensions/modules/memos/module'), '# config: owner\n# description:\n# A memos module with no code.\n');
-    put(join(pkg, '.contexture/extensions/modules/memos/config'), 'retention: optional integer min 1 default 30\n  Days to retain.\n');
-    writeManifest(pkg);
-    const install = await run(sb, ['extension', 'install', pkg, '--as=memos=notes']);
-    expect(install.code).toBe(0);
-    expect(install.stderr).not.toContain('error');
-
-    expect((await run(sb, ['notes', 'config', 'get', 'retention'])).stdout).toBe('30\n');
-    expect((await run(sb, ['notes', 'config', 'set', 'retention', '45'])).code).toBe(0);
-    expect((await run(sb, ['config', 'get', 'notes.retention'])).stdout).toBe('45\n');
-    expect((await run(sb, ['notes', 'config', 'load'])).stdout).toBe('notes.retention: 45\n');
-    expect((await run(sb, ['config', 'schema', 'notes'])).stdout).toBe('notes (alias of memos from extension cfg-pkg):\n  retention: optional integer min 1 default 30\n    Days to retain.\n');
-    expect((await run(sb, ['notes', 'help', 'config'])).stdout).toContain('ctx notes config: module configuration');
-    const original = await run(sb, ['memos', 'config']);
-    expect(original.code).toBe(1);
-    expect(original.stderr).toContain('unknown command: memos');
-    const moduleHelp = await run(sb, ['notes', 'help']);
-    expect(moduleHelp.code).toBe(1);
-    expect(moduleHelp.stderr).toContain('unknown command: notes');
-  });
 });

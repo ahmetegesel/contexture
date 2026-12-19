@@ -141,6 +141,7 @@ fn get_raw_reads_its_one_key_and_the_doorway_makes_the_header() {
     );
 }
 
+// SC-20 [the-engine-r21, modules-r-data1]
 #[test]
 fn get_fingerprints_reads_one_key_at_a_time_and_records_absence() {
     let j = get(GetForm::Fingerprints, &[b"a", b"gone"]);
@@ -182,6 +183,35 @@ fn get_fingerprints_reads_one_key_at_a_time_and_records_absence() {
             },
         ])
     );
+    // a failing key after an earlier answer refuses the read with the storage's failure and
+    // its code, the earlier key read alone and no short fingerprint answer planned
+    let jf = get(GetForm::Fingerprints, &[b"a", b"bad"]);
+    let fail_call = DataCall::Get {
+        keys: vec![key(b"bad")],
+    };
+    let mut failing = asked(
+        DataCall::Get {
+            keys: vec![key(b"a")],
+        },
+        bytes(b"one\n"),
+    );
+    failing.add(Ask::Data {
+        call: fail_call,
+        answer: failed(
+            2,
+            b"store.get: error: key 'bad' unreadable (ERR_STORAGE_READ)\n",
+        ),
+    });
+    let r = refused(jf.decide(&failing));
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 2,
+            line: b"store.get: error: key 'bad' unreadable (ERR_STORAGE_READ)\n".to_vec(),
+        }
+    );
+    assert_eq!(r.code, ctx_core::contract::ERR_STORAGE_READ);
 }
 
 #[test]
@@ -299,6 +329,7 @@ fn fields_answers_the_declaration_lines_as_data() {
     );
 }
 
+// SC-22 [the-engine-r-cond1, the-engine-r19, modules-r-data1]
 #[test]
 fn put_and_delete_plan_the_one_write_or_the_one_conditional_call() {
     let plain = job(DataOp::Put {
@@ -377,6 +408,8 @@ fn put_and_delete_plan_the_one_write_or_the_one_conditional_call() {
     );
 }
 
+// SC-19 [the-engine-r-cond1]
+// SC-23 [the-engine-r-cond1, the-engine-r21]
 #[test]
 fn batch_plans_the_wire_whole_and_answers_its_action_count() {
     let wire = b"action=put\nkey=a\nvalue_b64=YQo=\naction=delete\nkey=b\n".to_vec();
@@ -385,6 +418,24 @@ fn batch_plans_the_wire_whole_and_answers_its_action_count() {
     assert_eq!(plan.writes, vec![Write::Batch { wire }]);
     assert_eq!(
         answered(&j, &Data::new(), &plan),
+        DataAnswer::Written {
+            namespace: b"notes".to_vec(),
+            key: None,
+            actions: Some(2),
+        }
+    );
+    // a conditioned batch's wire travels whole: the core drops no if-match line and counts its
+    // actions; the driver checks every condition line's shape and value under its lock
+    let conditioned =
+        b"action=put\nkey=a\nvalue_b64=YQo=\nif-match=absent\naction=delete\nkey=b\nif-match=0123\n"
+            .to_vec();
+    let c = job(DataOp::Batch {
+        wire: conditioned.clone(),
+    });
+    let plan = planned(c.decide(&Data::new()));
+    assert_eq!(plan.writes, vec![Write::Batch { wire: conditioned }]);
+    assert_eq!(
+        answered(&c, &Data::new(), &plan),
         DataAnswer::Written {
             namespace: b"notes".to_vec(),
             key: None,
@@ -526,6 +577,7 @@ fn record_get_reads_absence_as_the_storages_own_line_and_code() {
     );
 }
 
+// SC-18 [the-engine-r-cond1]
 #[test]
 fn record_put_plans_the_absent_condition_and_the_declared_record() {
     let j = job(DataOp::RecordPut {
@@ -563,6 +615,7 @@ fn record_put_plans_the_absent_condition_and_the_declared_record() {
     );
 }
 
+// SC-17 [the-engine-r-cond1]
 #[test]
 fn record_set_reads_the_old_record_and_conditions_on_its_fingerprint() {
     let j = job(DataOp::RecordSet {
@@ -626,6 +679,7 @@ fn record_set_takes_the_fingerprint_the_caller_gave() {
     ));
 }
 
+// SC-24 [the-engine-r-cond1, the-engine-r21]
 #[test]
 fn record_set_refuses_an_absent_key_with_the_storages_line() {
     let j = job(DataOp::RecordSet {
@@ -644,6 +698,35 @@ fn record_set_refuses_an_absent_key_with_the_storages_line() {
             call: ReadCall::Get,
             code: 1,
             line: absent_read_line(b"absent"),
+        }
+    );
+    // a stored key that cannot be read refuses the condition too, writing nothing, with the
+    // storage's failure and its code
+    let jr = job(DataOp::RecordSet {
+        key: key(b"r1"),
+        fields: notes(),
+        actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
+        expect: None,
+        date: b"1999-12-31".to_vec(),
+    });
+    let unreadable = asked(
+        get_call(b"r1"),
+        failed(
+            2,
+            b"store.get: error: cannot read key 'r1' in namespace 'notes' (ERR_STORAGE_READ)\n",
+        ),
+    );
+    let r = refused(jr.decide(&unreadable));
+    assert_eq!(r.function, Function::RecordSet);
+    assert_eq!(r.code, ctx_core::contract::ERR_STORAGE_READ);
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::Get,
+            code: 2,
+            line:
+                b"store.get: error: cannot read key 'r1' in namespace 'notes' (ERR_STORAGE_READ)\n"
+                    .to_vec(),
         }
     );
 }
@@ -691,6 +774,7 @@ fn record_check_answers_create_and_update_without_a_write() {
     );
 }
 
+// SC-21 [the-record-r18, modules-r-data1]
 #[test]
 fn an_added_ref_with_a_unicode_blank_refuses_as_the_store_verbs_do() {
     for op in [

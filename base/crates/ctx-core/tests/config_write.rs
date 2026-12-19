@@ -5,9 +5,10 @@
 #![cfg(test)]
 
 use ctx_core::config::schema::{line_value, ValueFault};
-use ctx_core::config::{ConfigKind, ConfigPlace};
+use ctx_core::config::{ConfigKind, ConfigPlace, PlainFault};
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, FileAnswer, Lacked, Landing, Plan, ResolverAnswer, TurnSet, Write,
+    ERR_INVALID_ARGUMENT,
 };
 use ctx_core::job::{Caller, ConfigWrite, Job};
 
@@ -210,6 +211,7 @@ fn a_set_asks_for_the_configuration_and_plans_its_whole_text() {
     assert_eq!(line_value(b" a"), b"\" a\"".to_vec());
 }
 
+// SC-05 [the-engine-r-08d1g]
 #[test]
 fn an_unset_removes_the_line_or_plans_no_write() {
     let job = write(place(), "search", "timeout", None, false);
@@ -226,8 +228,12 @@ fn an_unset_removes_the_line_or_plans_no_write() {
     // an absent file: no write, as today's writer answered before its lock
     let d = Data::with(files(&[(".contexture/config", FileAnswer::Absent)]));
     assert!(plan(&job, &d).writes.is_empty());
+    // a zero-byte configuration file holds no line of the key: no write
+    let d = Data::with(files(&[(".contexture/config", text(""))]));
+    assert!(plan(&job, &d).writes.is_empty());
 }
 
+// SC-06 [the-engine-r-08d1g, modules-r-cwijk]
 #[test]
 fn the_schema_and_the_writers_checks_are_kinds_with_their_values() {
     let mut p = place();
@@ -235,7 +241,7 @@ fn the_schema_and_the_writers_checks_are_kinds_with_their_values() {
     let demo_files = || {
         files(&[(
             ".contexture/modules/demo/config",
-            text("port: optional integer min 1 max 10\n  Port.\nname: required string\n  Name.\n"),
+            text("port: optional integer min 1 max 10\n  Port.\nname: required string\n  Name.\nchoice: optional string one-of a|b\n  Choice.\n"),
         )])
     };
     let with_config = |body: &str| {
@@ -306,8 +312,84 @@ fn the_schema_and_the_writers_checks_are_kinds_with_their_values() {
         ),
         ConfigKind::ConfigNul
     ));
+    let mut v = demo_files();
+    v.extend(files(&[(
+        ".contexture/config",
+        FileAnswer::Text(b"demo.port: \xff\n".to_vec()),
+    )]));
+    assert!(matches!(
+        refusal(
+            &write(p.clone(), "demo", "port", Some("3"), false),
+            &Data::with(v)
+        ),
+        ConfigKind::ConfigNotUtf8
+    ));
+    // the value checks: empty and non-conforming values against the schema types
+    assert!(matches!(
+        refusal(
+            &write(p.clone(), "demo", "name", Some(""), false),
+            &with_config("")
+        ),
+        ConfigKind::WriteValueSchema {
+            fault: ValueFault::Empty,
+            ..
+        }
+    ));
+    assert!(matches!(
+        refusal(
+            &write(p.clone(), "demo", "choice", Some("c"), false),
+            &with_config("")
+        ),
+        ConfigKind::WriteValueSchema {
+            fault: ValueFault::NotOneOf { .. },
+            ..
+        }
+    ));
+    // a newline, a carriage return, and invalid UTF-8 refuse as value faults before the writer
+    for bytes in [b"a\nb".to_vec(), b"a\rb".to_vec(), b"a\xffb".to_vec()] {
+        let want = if bytes.contains(&0xff) {
+            ValueFault::NotUtf8
+        } else {
+            ValueFault::Newline
+        };
+        let job = Job::ConfigWrite(ConfigWrite {
+            caller: Caller::default(),
+            place: p.clone(),
+            namespace: b"demo".to_vec(),
+            key: b"name".to_vec(),
+            value: Some(bytes),
+            hook: false,
+        });
+        match refusal(&job, &with_config("")) {
+            ConfigKind::WriteValueInvalid { key, fault } => {
+                assert_eq!(key, b"name");
+                assert_eq!(fault, want);
+            }
+            other => panic!("expected the value fault, got {other:?}"),
+        }
+    }
+    // the key checks past discovery are reached only by a declared key: an undeclared or empty
+    // key refuses as an unknown key first, as the core's order reads
+    assert_eq!(
+        refusal(
+            &write(p.clone(), "demo", "bad key", Some("x"), false),
+            &with_config("")
+        ),
+        ConfigKind::WriteUnknownKey {
+            key: b"bad key".to_vec()
+        }
+    );
+    assert_eq!(
+        refusal(
+            &write(p.clone(), "demo", "", Some("x"), false),
+            &with_config("")
+        ),
+        ConfigKind::WriteUnknownKey { key: Vec::new() }
+    );
 }
 
+// SC-14 [store-r-0s40c, the-engine-r-08d1g]
+// SC-37 [store-r-0s40c]
 #[test]
 fn the_storage_hook_asks_its_resolver_answers_in_todays_order() {
     let mut p = place();
@@ -483,8 +565,71 @@ fn the_storage_hook_asks_its_resolver_answers_in_todays_order() {
         refusal(&job2, &Data::with(v7)),
         ConfigKind::HookNamespaceNoKeys { namespace, .. } if namespace == b"unit"
     ));
+    // a malformed line for a driver key is no value in force: the hook runs and a held move
+    // refuses, leaving the configuration file untouched and no write planned
+    let mut v8 = storage_files();
+    v8.extend(held_config());
+    v8.extend(files(&[(
+        ".contexture/config",
+        text("storage.location: \"open\n"),
+    )]));
+    v8.push(Ask::MoveState {
+        answer: resolver(0, "held by 42\n"),
+    });
+    let by_default = write(p.clone(), "storage", "location", Some("here"), true);
+    match refusal(&by_default, &Data::with(v8)) {
+        ConfigKind::HookMoveHeld => {}
+        other => panic!("expected the held move, got {other:?}"),
+    }
+    // a driver that holds nothing in every namespace lands the setting and writes the file
+    let mut v9 = storage_files();
+    v9.extend(held_config());
+    v9.extend(files(&[(".contexture/config", text(""))]));
+    v9.push(Ask::MoveState {
+        answer: resolver(0, "free\n"),
+    });
+    v9.push(Ask::Declarations {
+        answer: resolver(0, "unit\tposix\n"),
+    });
+    v9.push(Ask::DriverKeys {
+        driver: b"held".to_vec(),
+        namespace: b"unit".to_vec(),
+        answer: resolver(0, "{\"namespace\":\"unit\",\"keys\":[]}\n"),
+    });
+    let d9 = Data::with(v9);
+    let p9 = plan(&by_default, &d9);
+    assert_eq!(file_write(&p9).1, b"storage.location: here\n");
+    assert!(matches!(
+        by_default.answer(&d9, &p9, &Landing::all()),
+        Some(Answer::ConfigWritten { dangling: None })
+    ));
+    // every namespace empty is the same landing: no keys anywhere, so no data holds
+    let mut v10 = storage_files();
+    v10.extend(held_config());
+    v10.extend(files(&[(".contexture/config", text(""))]));
+    v10.push(Ask::MoveState {
+        answer: resolver(0, "free\n"),
+    });
+    v10.push(Ask::Declarations {
+        answer: resolver(0, "unit\tposix\nother\tposix\n"),
+    });
+    v10.push(Ask::DriverKeys {
+        driver: b"held".to_vec(),
+        namespace: b"unit".to_vec(),
+        answer: resolver(0, "{\"namespace\":\"unit\",\"keys\":[]}\n"),
+    });
+    v10.push(Ask::DriverKeys {
+        driver: b"held".to_vec(),
+        namespace: b"other".to_vec(),
+        answer: resolver(0, "{\"namespace\":\"other\",\"keys\":[]}\n"),
+    });
+    assert_eq!(
+        file_write(&plan(&by_default, &Data::with(v10))).1,
+        b"storage.location: here\n"
+    );
 }
 
+// SC-38 [store-r-0s40c, the-engine-r-dlc01]
 #[test]
 fn a_driver_unset_resolves_or_goes_dangling_as_todays_hook_read_it() {
     let mut p = place();
@@ -553,4 +698,156 @@ fn the_config_write_is_one_job_of_its_own_kind() {
         write(place(), "search", "timeout", None, false).function(),
         ctx_core::contract::Function::ConfigUnset
     );
+}
+
+// SC-36 [store-r-0s40c, the-engine-r-08d1g]
+#[test]
+fn a_driver_set_over_a_legacy_storage_driver_line_refuses() {
+    let mut p = place();
+    p.driver_dirs = vec![b"held".to_vec()];
+    let job = write(p, "storage", "driver", Some("held"), true);
+    let mut v = storage_files();
+    v.extend(files(&[
+        (
+            ".contexture/extensions/storage/drivers/held/config",
+            FileAnswer::Absent,
+        ),
+        (
+            ".contexture/config",
+            text("session.storage.driver: posix\nstorage.driver: posix\n"),
+        ),
+        (".contexture/storage.conf", text("storage.driver: posix\n")),
+    ]));
+    assert!(matches!(
+        refusal(&job, &Data::with(v)),
+        ConfigKind::HookDriverManaged
+    ));
+}
+
+// SC-35 [store-r-0s40c, the-engine-r19]
+#[test]
+fn a_posix_setting_lands_while_posix_holds_data_and_an_extension_posix_folder_is_never_read() {
+    let mut p = place();
+    p.driver_dirs = vec![b"posix".to_vec()];
+    let base = || {
+        vec![
+            (
+                ".contexture/storage/config",
+                text("driver: optional string default posix\n  Driver.\nmode: optional string default fast\n  Mode.\n"),
+            ),
+            (
+                ".contexture/storage/drivers/posix/config",
+                text("location: optional string\n  Where.\n"),
+            ),
+            (
+                ".contexture/extensions/storage/drivers/posix/config",
+                text("location: optional string\n  Where.\nother: optional string\n  Other.\n"),
+            ),
+        ]
+    };
+    let data = |extra: &[(&str, FileAnswer)]| {
+        let mut all = base();
+        all.extend(extra.iter().cloned());
+        Data::with(files(&all))
+    };
+    // the built-in posix driver's own setting lands without the storage hook asking the
+    // resolver, whatever the extension folder named posix declares
+    let job = write(p.clone(), "storage", "location", Some("here"), true);
+    let d = data(&[(".contexture/config", FileAnswer::Absent)]);
+    let p1 = plan(&job, &d);
+    assert_eq!(file_write(&p1).1, b"storage.location: here\n");
+    // a key only the extension folder named posix declares is no key of the schema
+    let job = write(p, "storage", "other", Some("x"), true);
+    let d = data(&[(".contexture/config", FileAnswer::Absent)]);
+    assert_eq!(
+        refusal(&job, &d),
+        ConfigKind::WriteUnknownKey {
+            key: b"other".to_vec()
+        }
+    );
+}
+
+// SC-39 [store-r-0s40c, the-engine-r8]
+#[test]
+fn the_driver_schema_required_unset_refuses_and_a_driver_holding_nothing_lands() {
+    let mut p = place();
+    p.driver_dirs = vec![b"held".to_vec()];
+    p.state_names = vec![b"storage-held.files".to_vec()];
+    let base = || {
+        let mut v = storage_files();
+        v.extend(files(&[
+            (
+                ".contexture/extensions/storage/drivers/held/config",
+                text("location: required string\n  Where.\n"),
+            ),
+            (
+                ".contexture/extensions/.state/storage-held.files",
+                text("package storage-held\nkind driver\ndriver held\n"),
+            ),
+            (".contexture/config", text("")),
+        ]));
+        v
+    };
+    // an unset of a required key of the driver's schema refuses before the hook
+    let unset = write(p.clone(), "storage", "location", None, true);
+    assert_eq!(
+        refusal(&unset, &Data::with(base())),
+        ConfigKind::WriteRequiredUnset {
+            key: b"location".to_vec()
+        }
+    );
+    // a set on a driver that holds nothing lands and writes the new configuration text
+    let set = write(p, "storage", "location", Some("there"), true);
+    let mut v = base();
+    v.push(Ask::MoveState {
+        answer: resolver(0, "free\n"),
+    });
+    v.push(Ask::Declarations {
+        answer: resolver(0, "unit\tposix\n"),
+    });
+    v.push(Ask::DriverKeys {
+        driver: b"held".to_vec(),
+        namespace: b"unit".to_vec(),
+        answer: resolver(0, "{\"namespace\":\"unit\",\"keys\":[]}\n"),
+    });
+    let d = Data::with(v);
+    let p1 = plan(&set, &d);
+    assert_eq!(file_write(&p1).1, b"storage.location: there\n");
+}
+
+#[test]
+fn the_writer_check_kinds_carry_their_code_and_fixed_config_label() {
+    let kinds = [
+        ConfigKind::WriteKeyEmpty { key: Vec::new() },
+        ConfigKind::WriteKeyPlain {
+            key: b"a\nb".to_vec(),
+            fault: PlainFault::Newline,
+        },
+        ConfigKind::WriteKeyPlain {
+            key: b"a\rb".to_vec(),
+            fault: PlainFault::CarriageReturn,
+        },
+        ConfigKind::WriteKeyPlain {
+            key: b"a\xffb".to_vec(),
+            fault: PlainFault::NotUtf8,
+        },
+        ConfigKind::WriteKeyMalformed {
+            key: b"a b".to_vec(),
+        },
+        ConfigKind::WriteValueEmpty {
+            key: b"demo.name".to_vec(),
+        },
+        ConfigKind::WriteValuePlain {
+            key: b"demo.name".to_vec(),
+            fault: PlainFault::Newline,
+        },
+        ConfigKind::WriteValuePlain {
+            key: b"demo.name".to_vec(),
+            fault: PlainFault::NotUtf8,
+        },
+    ];
+    for kind in kinds {
+        assert_eq!(kind.code(), ERR_INVALID_ARGUMENT);
+        assert!(kind.fixed_config_label(), "{kind:?}");
+    }
 }

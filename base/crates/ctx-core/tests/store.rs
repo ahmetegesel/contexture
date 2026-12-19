@@ -10,6 +10,7 @@ use ctx_core::contract::{
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
 use ctx_core::job::{Caller, Job, Mode, StoreGet, StoreList, StoreSearch};
+use ctx_core::store_text::{effective, parse as parse_record, Decl};
 
 fn declaration() -> Vec<u8> {
     b"description: \"ideas\"\nminting: \"given\"\nfields: \"what: required block\"\nfields: \"status: optional line one-of OPEN|PICKED|DROPPED default OPEN\"\nfields: \"tags: optional line list\"\nfields: \"owner: optional line\"\nretired: \"gone\"\n".to_vec()
@@ -120,6 +121,8 @@ fn answer_of(job: &Job, data: &Data) -> Answer {
 
 // ---------------------------------------------------------------- get
 
+// SC-79 [store-r2, store-r1]
+// SC-134 [store-r4, store-r6]
 #[test]
 fn the_get_asks_the_record_after_the_declarations_state() {
     let j = get(b"ideas", b"one", Some(declaration()));
@@ -149,6 +152,9 @@ fn the_get_asks_the_record_after_the_declarations_state() {
     }
 }
 
+// SC-57 [store-r1]
+// SC-60 [store-r1]
+// SC-61 [store-r1]
 #[test]
 fn the_get_refuses_an_absent_or_dropped_container_and_a_malformed_id() {
     let absent = refused(ctx_core::store::decide_store_get(
@@ -185,6 +191,7 @@ fn the_get_refuses_an_absent_or_dropped_container_and_a_malformed_id() {
     assert_eq!(malformed.code, ERR_INVALID_ARGUMENT);
 }
 
+// SC-80 [store-r2]
 #[test]
 fn the_get_reads_missing_and_retired_records_and_a_failed_read_as_refusals() {
     let j = get(b"ideas", b"gone", Some(declaration()));
@@ -236,14 +243,21 @@ fn the_get_reads_missing_and_retired_records_and_a_failed_read_as_refusals() {
     );
 }
 
+// SC-56 [store-r1]
+// SC-59 [store-r1]
 #[test]
 fn the_containers_get_reads_the_declaration_itself() {
     let j = get(b"containers", b"ideas", Some(containers_decl()));
     planned(ctx_core::store::decide_store_get(&j, &Data::new()));
     match answer_of(&Job::StoreGet(j), &Data::new()) {
-        Answer::StoreGot { container, id, .. } => {
+        Answer::StoreGot {
+            container,
+            id,
+            record,
+        } => {
             assert_eq!(container, b"containers");
             assert_eq!(id, b"ideas");
+            assert_eq!(record, containers_decl());
         }
         other => panic!("expected the declaration, got {other:?}"),
     }
@@ -261,6 +275,12 @@ fn the_containers_get_reads_the_declaration_itself() {
 
 // ---------------------------------------------------------------- list
 
+// SC-70 [store-r5]
+// SC-71 [store-r5]
+// SC-72 [store-r5]
+// SC-73 [store-r5]
+// SC-74 [store-r5]
+// SC-75 [store-r5]
 #[test]
 fn the_list_checks_the_filter_shape_before_its_listing() {
     let cases: [(&[u8], &[u8], RefusalKind); 4] = [
@@ -302,6 +322,29 @@ fn the_list_checks_the_filter_shape_before_its_listing() {
         assert_eq!(r.kind, kind);
         assert_eq!(r.code, ERR_INVALID_ARGUMENT);
     }
+    // a field name holding a tab is named whole as undeclared, never an empty answer
+    let tab = list(b"ideas", Some(declaration()), &[(b"co\tlour", b"x")]);
+    let r = refused(ctx_core::store::decide_store_list(&tab, &Data::new()));
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreFilterUndeclared {
+            field: b"co\tlour".to_vec(),
+            container: b"ideas".to_vec(),
+        }
+    );
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    // a value holding a newline is refused on one line, never an empty answer
+    let newline = list(b"ideas", Some(declaration()), &[(b"status", b"OP\nEN")]);
+    let r = refused(ctx_core::store::decide_store_list(&newline, &Data::new()));
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreFilterSet {
+            field: b"status".to_vec(),
+            value: b"OP\nEN".to_vec(),
+            set: b"OPEN|PICKED|DROPPED".to_vec(),
+        }
+    );
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
     // the ref filter passes its shape check and asks the listing
     let j = list(b"ideas", Some(declaration()), &[(b"ref", b"unit#u/task/t")]);
     assert_eq!(
@@ -312,6 +355,7 @@ fn the_list_checks_the_filter_shape_before_its_listing() {
     );
 }
 
+// SC-65 [store-r5]
 #[test]
 fn the_list_asks_the_whole_listing_and_one_group_and_answers_the_raw_rows() {
     let j = list(b"ideas", Some(declaration()), &[]);
@@ -367,6 +411,30 @@ fn the_containers_list_asks_the_declarations_and_answers_them() {
     }
 }
 
+// SC-58 [store-r1]
+#[test]
+fn the_containers_list_on_an_empty_store_answers_no_rows() {
+    let j = list(b"containers", None, &[]);
+    let first = Key::new(b"containers/".to_vec());
+    let mut d = Data::new();
+    d.add(prefix(first.clone(), Vec::new()));
+    assert_eq!(
+        lacked(ctx_core::store::decide_store_list(&j, &d)),
+        Lacked::Group { keys: Vec::new() }
+    );
+    d.add(group(Vec::new(), Vec::new()));
+    planned(ctx_core::store::decide_store_list(&j, &d));
+    match answer_of(&Job::StoreList(j), &d) {
+        Answer::StoreContainers { keys, values } => {
+            assert!(keys.is_empty());
+            assert!(values.is_empty());
+        }
+        other => panic!("expected the empty declarations, got {other:?}"),
+    }
+}
+
+// SC-69 [store-r5]
+// SC-137 [store-r4, store-r6]
 #[test]
 fn a_failed_listing_or_group_is_the_refusal_with_its_call() {
     let j = list(b"ideas", Some(declaration()), &[]);
@@ -398,10 +466,34 @@ fn a_failed_listing_or_group_is_the_refusal_with_its_call() {
             container: b"nope".to_vec()
         }
     );
+    // a batched get answer that arrives cut refuses under the list with the storage's call
+    let mut d = Data::new();
+    d.add(prefix(
+        Key::new(b"ideas/".to_vec()),
+        vec![b"ideas/one".to_vec()],
+    ));
+    d.add(Ask::Group {
+        keys: vec![key(b"ideas", b"one")],
+        answer: GroupAnswer::Failed(ReadFailed {
+            code: 2,
+            line: b"store.get: error: answer cut\n".to_vec(),
+        }),
+    });
+    let r = refused(ctx_core::store::decide_store_list(&j, &d));
+    assert_eq!(
+        r.kind,
+        RefusalKind::ReadFailed {
+            call: ReadCall::StoreGet,
+            code: 2,
+            line: b"store.get: error: answer cut\n".to_vec()
+        }
+    );
+    assert_eq!(r.code, ERR_STORAGE_READ);
 }
 
 // ---------------------------------------------------------------- search
 
+// SC-142 [store-r9]
 #[test]
 fn the_search_asks_the_stores_own_modes_first_and_refuses_a_mode_it_cannot_answer() {
     let j = search(b"", b"", b"hybrid", false);
@@ -428,6 +520,8 @@ fn the_search_asks_the_stores_own_modes_first_and_refuses_a_mode_it_cannot_answe
     );
 }
 
+// SC-139 [store-r9, the-engine-r-ha7uc]
+// SC-140 [store-r9]
 #[test]
 fn the_search_reads_the_live_names_and_narrows_then_asks_the_one_search() {
     let j = search(b"ideas", b"", b"exact", false);
@@ -486,6 +580,8 @@ fn the_search_reads_the_live_names_and_narrows_then_asks_the_one_search() {
     }
 }
 
+// SC-141 [store-r9]
+// SC-143 [store-r9]
 #[test]
 fn the_search_refuses_a_narrowing_word_no_live_container_names() {
     let j = search(b"nope", b"", b"exact", false);
@@ -518,6 +614,7 @@ fn the_search_refuses_a_narrowing_word_no_live_container_names() {
     );
 }
 
+// SC-144 [store-r9]
 #[test]
 fn the_search_with_no_live_container_asks_no_search_and_answers_no_rows() {
     let j = search(b"nope", b"", b"exact", true);
@@ -535,6 +632,34 @@ fn the_search_with_no_live_container_asks_no_search_and_answers_no_rows() {
     match answer_of(&Job::StoreSearch(j), &d) {
         Answer::StoreSearched { rows } => assert!(rows.is_empty()),
         other => panic!("expected no rows, got {other:?}"),
+    }
+}
+
+// SC-144 [store-r9]
+#[test]
+fn the_search_zero_hits_answers_no_rows() {
+    let j = search(b"ideas", b"", b"exact", false);
+    let mut d = Data::new();
+    d.add(modes());
+    let first = Key::new(b"containers/".to_vec());
+    d.add(prefix(first, vec![b"containers/ideas".to_vec()]));
+    d.add(group(
+        vec![Key::new(b"containers/ideas".to_vec())],
+        vec![Some(containers_decl())],
+    ));
+    assert_eq!(
+        lacked(ctx_core::store::decide_store_search(&j, &d)),
+        Lacked::Search {
+            mode: b"exact".to_vec(),
+            limit: Some(b"0".to_vec()),
+            query: b"needle".to_vec()
+        }
+    );
+    d.add(searched(b""));
+    planned(ctx_core::store::decide_store_search(&j, &d));
+    match answer_of(&Job::StoreSearch(j), &d) {
+        Answer::StoreSearched { rows } => assert!(rows.is_empty(), "zero hits answer no rows"),
+        other => panic!("expected the zero-hit answer, got {other:?}"),
     }
 }
 
@@ -603,4 +728,92 @@ fn the_three_are_reads_with_their_own_functions_and_no_turn() {
         assert_eq!(job.function(), function);
         assert_eq!(job.turn_set(), TurnSet::none());
     }
+}
+
+fn matches_filters(decl_lines: &[&[u8]], rec: &[u8], filters: &[(&[u8], &[u8])]) -> bool {
+    let decl = Decl::parse(decl_lines).expect("the declaration");
+    let eff = effective(&decl, rec).expect("the effective record");
+    let parsed = parse_record(&eff).expect("the record");
+    let wanted: Vec<(Vec<u8>, Vec<u8>)> = filters
+        .iter()
+        .map(|(f, v)| (f.to_vec(), v.to_vec()))
+        .collect();
+    parsed.matches(&wanted)
+}
+
+fn filter_decl() -> Vec<&'static [u8]> {
+    vec![
+        b"what: required line",
+        b"status: optional line one-of OPEN|DONE default OPEN",
+        b"tags: optional line list",
+        b"owner: optional line",
+    ]
+}
+
+// SC-66 [store-r5]
+// SC-67 [store-r5]
+#[test]
+fn filters_match_exact_equality_any_list_item_and_combine_with_and() {
+    let rec = b"what: \"one\"\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\"\nref: \"unit#u/task/t\"\nowner: \"me\"\n";
+    let decl = filter_decl();
+    // exact equality on a line field, in case
+    assert!(matches_filters(&decl, rec, &[(b"what", b"one")]));
+    assert!(matches_filters(&decl, rec, &[(b"status", b"OPEN")]));
+    assert!(!matches_filters(&decl, rec, &[(b"status", b"open")]));
+    assert!(!matches_filters(&decl, rec, &[(b"what", b"on")]));
+    // a list field matches when any item equals the value, ref included
+    assert!(matches_filters(&decl, rec, &[(b"tags", b"b")]));
+    assert!(matches_filters(&decl, rec, &[(b"tags", b"a")]));
+    assert!(!matches_filters(&decl, rec, &[(b"tags", b"c")]));
+    assert!(matches_filters(&decl, rec, &[(b"ref", b"unit#u/task/t")]));
+    assert!(!matches_filters(&decl, rec, &[(b"ref", b"unit#u/task/z")]));
+    // several filters combine with AND
+    assert!(matches_filters(
+        &decl,
+        rec,
+        &[(b"status", b"OPEN"), (b"tags", b"b")]
+    ));
+    assert!(!matches_filters(
+        &decl,
+        rec,
+        &[(b"status", b"OPEN"), (b"tags", b"c")]
+    ));
+    assert!(!matches_filters(
+        &decl,
+        rec,
+        &[(b"status", b"DONE"), (b"tags", b"b")]
+    ));
+    assert!(matches_filters(
+        &decl,
+        rec,
+        &[(b"owner", b"me"), (b"status", b"OPEN")]
+    ));
+    assert!(!matches_filters(
+        &decl,
+        rec,
+        &[(b"owner", b"she"), (b"status", b"OPEN")]
+    ));
+}
+
+// SC-68 [store-r5, store-r2]
+// SC-30 [store-r7, store-r2, store-r5]
+#[test]
+fn a_record_without_its_default_matches_the_default_never_stored() {
+    let decl = filter_decl();
+    let raw = b"what: \"one\"\n";
+    let before = raw.to_vec();
+    let eff = effective(&Decl::parse(&decl).expect("the declaration"), raw).expect("effective");
+    assert_eq!(eff, b"what: \"one\"\nstatus: \"OPEN\"\n");
+    // the stored bytes are unchanged and do not carry the default; the effective form matches it
+    assert_eq!(raw, before.as_slice());
+    assert!(!parse_record(raw)
+        .expect("the stored record")
+        .matches(&[(b"status".to_vec(), b"OPEN".to_vec())]));
+    assert!(matches_filters(&decl, raw, &[(b"status", b"OPEN")]));
+    assert!(!matches_filters(&decl, raw, &[(b"status", b"DONE")]));
+    assert!(matches_filters(
+        &decl,
+        raw,
+        &[(b"what", b"one"), (b"status", b"OPEN")]
+    ));
 }
