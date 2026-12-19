@@ -479,6 +479,31 @@ impl Case {
         }
     }
 
+    /// Point only the drawer's own engine entry at a compiled no-op, keeping the scratch entry the
+    /// direct verbs hand to the shared loop as the built ctx: the load, refresh, and record points
+    /// that read `engine_bin(root/.contexture)` run silently, while the address walk and the task
+    /// hooks still reach the built binary through the scratch entry.
+    pub fn use_noop_drawer_hook(&self) {
+        let name = if cfg!(windows) { "ctx.exe" } else { "ctx" };
+        let noop = noop_entry();
+        let dest = self.root.join(".contexture").join(name);
+        if dest.is_file() {
+            fs::remove_file(&dest).expect("the old drawer engine entry");
+        }
+        link_file(&noop, &dest);
+    }
+
+    /// Remove the drawer's own engine entry, so the built context's lookup keeps the current
+    /// record format.
+    pub fn clear_drawer_hook(&self) {
+        for name in ["ctx", "ctx.exe"] {
+            let dest = self.root.join(".contexture").join(name);
+            if dest.is_file() {
+                fs::remove_file(&dest).expect("the drawer engine entry");
+            }
+        }
+    }
+
     /// Write one unit artifact under the record root by its logical name: `state`, `backlog`,
     /// `knowledge`, `journal`, or `lanes/<lane>/<recipe|journal|report>`.
     pub fn plant(&self, unit: &str, artifact: &str, text: &str) {
@@ -605,6 +630,56 @@ impl Case {
         (out.out_text().to_vec(), out.err_text().to_vec(), rc)
     }
 
+    /// One lane create verb called in process with raw byte arguments.
+    pub fn lane_create_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        self.lane_raw("create", args)
+    }
+
+    /// One lane record verb called in process with raw byte arguments.
+    pub fn lane_record_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        self.lane_raw("record", args)
+    }
+
+    /// One lane report verb called in process with raw byte arguments.
+    pub fn lane_report_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        self.lane_raw("report", args)
+    }
+
+    /// One unit record verb called in process with raw byte arguments.
+    pub fn record_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::record::run, &self.inputs(), args)
+    }
+
+    /// One task verb called in process with raw byte arguments, starting at its subcommand.
+    pub fn task_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::task::run, &self.inputs(), args)
+    }
+
+    /// One finding verb called in process with raw byte arguments, starting at its subcommand.
+    pub fn finding_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::finding::run, &self.inputs(), args)
+    }
+
+    /// One entry verb called in process with raw byte arguments, starting at its subcommand.
+    pub fn entry_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::entry::run, &self.inputs(), args)
+    }
+
+    /// One unit bootstrap verb called in process with raw byte arguments.
+    pub fn bootstrap_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::bootstrap::run, &self.inputs(), args)
+    }
+
+    /// One unit objective verb called in process with raw byte arguments.
+    pub fn objective_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::objective::run, &self.inputs(), args)
+    }
+
+    /// One unit search verb called in process with raw byte arguments.
+    pub fn search_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::search::run, &self.inputs(), args)
+    }
+
     /// One rhythm verb called in process with the fixed inputs: current, list, or show.
     pub fn rhythm(&self, verb: &str, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
         let inputs = self.inputs();
@@ -706,8 +781,19 @@ fn walk_files(base: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
-fn word_args(args: &[&str]) -> Vec<Vec<u8>> {
+/// The UTF-8 arguments as the raw byte words the in-process verbs take.
+pub fn word_args(args: &[&str]) -> Vec<Vec<u8>> {
     args.iter().map(|a| a.as_bytes().to_vec()).collect()
+}
+
+fn run_raw(
+    f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32,
+    inputs: &Inputs,
+    args: &[Vec<u8>],
+) -> (Vec<u8>, Vec<u8>, i32) {
+    let mut out = Output::capture();
+    let rc = f(inputs, args, &mut out);
+    (out.out_text().to_vec(), out.err_text().to_vec(), rc)
 }
 
 /// One lane verb's in-process run function.
