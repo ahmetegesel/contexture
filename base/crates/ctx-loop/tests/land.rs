@@ -3,15 +3,14 @@
 //! refusal lands none of them, and the writes this build has no family for are told apart.
 
 #![cfg(test)]
-#![cfg(unix)]
 
-use std::os::unix::fs::PermissionsExt;
+mod common;
 
 use ctx_core::contract::{Function, Key, Landed, Plan, RefusalKind, TurnSet, Unit, Write};
 use ctx_loop::land::{encode, land as loop_land, Stopped};
 use ctx_loop::store::Store;
 use ctx_loop::Unsupported;
-use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
+use ctx_storage::sys::{path_of, q, remove_tree};
 
 /// The test's landing over one fixed holder, the turn's id the loop hands the writer.
 fn land(store: &Store, plan: &Plan, function: Function, set: &TurnSet) -> Result<Landed, Stopped> {
@@ -64,11 +63,38 @@ fn cond_put(key: &[u8], expect: &[u8], value: &[u8]) -> Write {
 
 /// A resolver that records the doorway's two whole-call writes: the conditional write's op, key,
 /// and expectation beside its value, and the batch wire whole.
-const DOOR_RESOLVER: &[u8] = b"#!/bin/sh\nif [ \"$1\" = store.cond ]; then\n  printf '%s %s %s\\n' \"$3\" \"$4\" \"$5\" > \"$CTX_ROOT/cond\"\n  cat > \"$CTX_ROOT/cond-value\"\n  exit 0\nfi\nif [ \"$1\" = store.batch ]; then\n  cat > \"$CTX_ROOT/batch\"\n  exit 0\nfi\nexit 1\n";
+const DOOR_RESOLVER: &str = r##"
+use std::fs;
+use std::io::Read;
+use std::path::PathBuf;
+
+fn main() {
+    let root = PathBuf::from(std::env::var_os("CTX_ROOT").expect("CTX_ROOT"));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let method = args.first().map(String::as_str).unwrap_or("");
+    if method == "store.cond" {
+        let op = args.get(2).map(String::as_str).unwrap_or("");
+        let key = args.get(3).map(String::as_str).unwrap_or("");
+        let expect = args.get(4).map(String::as_str).unwrap_or("");
+        let mut value = Vec::new();
+        std::io::stdin().read_to_end(&mut value).expect("the cond value");
+        fs::write(root.join("cond"), format!("{op} {key} {expect}\n")).expect("the cond call");
+        fs::write(root.join("cond-value"), value).expect("the cond value");
+        std::process::exit(0);
+    }
+    if method == "store.batch" {
+        let mut wire = Vec::new();
+        std::io::stdin().read_to_end(&mut wire).expect("the batch wire");
+        fs::write(root.join("batch"), wire).expect("the batch");
+        std::process::exit(0);
+    }
+    std::process::exit(1);
+}
+"##;
 
 #[test]
 fn a_conditional_write_lands_as_the_doors_one_call() {
-    let root = drawer_with("cond", DOOR_RESOLVER);
+    let root = drawer_with("cond", "door", DOOR_RESOLVER);
     let landed = land(
         &Store::open(&root, b"notes"),
         &Plan::write(vec![cond_put(b"n1", b"print", b"a\n")]),
@@ -90,7 +116,7 @@ fn a_conditional_write_lands_as_the_doors_one_call() {
 
 #[test]
 fn a_batch_wire_lands_as_the_doors_one_batch() {
-    let root = drawer_with("wire", DOOR_RESOLVER);
+    let root = drawer_with("wire", "door", DOOR_RESOLVER);
     let wire = b"action=put\nkey=b1\nif-match=absent\nvalue_b64=YQo=\n".to_vec();
     let landed = land(
         &Store::open(&root, b"notes"),
@@ -109,7 +135,7 @@ fn a_batch_wire_lands_as_the_doors_one_batch() {
 
 #[test]
 fn the_doors_guard_holds_its_writes_inside_the_one_namespace() {
-    let root = drawer_with("door-outside", DOOR_RESOLVER);
+    let root = drawer_with("door-outside", "door", DOOR_RESOLVER);
     let stopped = land(
         &Store::open(&root, b"notes"),
         &Plan::write(vec![put(b"n1", b"a")]),
@@ -133,20 +159,75 @@ fn the_doors_guard_holds_its_writes_inside_the_one_namespace() {
 
 /// A resolver that records each batch it receives by its ordinal and its bytes, and refuses every
 /// batch while the marker stands: the landing's call count and its one batch are read from here.
-const RESOLVER: &[u8] = b"#!/bin/sh\nif [ \"$1\" = store.batch ]; then\n  n=$(cat \"$CTX_ROOT/batches\" 2>/dev/null || printf 0)\n  n=$(( n + 1 ))\n  printf '%s\\n' \"$n\" > \"$CTX_ROOT/batches\"\n  cat > \"$CTX_ROOT/batch-$n\"\n  if [ -f \"$CTX_ROOT/refuse-batch\" ]; then\n    printf 'store.batch: error: the batch refused (ERR_STORAGE_WRITE)\\n' >&2\n    exit 2\n  fi\n  exit 0\nfi\nexit 1\n";
+const RESOLVER: &str = r##"
+use std::fs;
+use std::io::Read;
+use std::path::PathBuf;
+
+fn main() {
+    let root = PathBuf::from(std::env::var_os("CTX_ROOT").expect("CTX_ROOT"));
+    let method = std::env::args().nth(1).unwrap_or_default();
+    if method != "store.batch" {
+        std::process::exit(1);
+    }
+    let mut wire = Vec::new();
+    std::io::stdin().read_to_end(&mut wire).expect("the batch wire");
+    let count = fs::read_to_string(root.join("batches"))
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+        + 1;
+    fs::write(root.join("batches"), format!("{count}\n")).expect("the batch count");
+    fs::write(root.join(format!("batch-{count}")), wire).expect("the batch bytes");
+    if root.join("refuse-batch").exists() {
+        eprintln!("store.batch: error: the batch refused (ERR_STORAGE_WRITE)");
+        std::process::exit(2);
+    }
+    std::process::exit(0);
+}
+"##;
 
 /// A resolver that refuses a batch carrying the plan's second write, as the storage refuses the
 /// action whose write fails, and accepts a batch carrying only the first: the number of accepted
 /// batches is the number of landings the storage made.
-const SECOND_REFUSED: &[u8] = b"#!/bin/sh\nif [ \"$1\" = store.batch ]; then\n  n=$(cat \"$CTX_ROOT/batches\" 2>/dev/null || printf 0)\n  n=$(( n + 1 ))\n  printf '%s\\n' \"$n\" > \"$CTX_ROOT/batches\"\n  cat > \"$CTX_ROOT/batch-$n\"\n  if grep -q '^key=u/journal$' \"$CTX_ROOT/batch-$n\"; then\n    printf '%s\\n' \"store.batch: error: action 2 (put 'u/journal'): the storage write of key 'u/journal' failed (ERR_STORAGE_WRITE)\" >&2\n    exit 2\n  fi\n  printf '%s\\n' \"$n\" >> \"$CTX_ROOT/accepted\"\n  exit 0\nfi\nexit 1\n";
+const SECOND_REFUSED: &str = r##"
+use std::fs;
+use std::io::Read;
+use std::path::PathBuf;
+
+fn main() {
+    let root = PathBuf::from(std::env::var_os("CTX_ROOT").expect("CTX_ROOT"));
+    let method = std::env::args().nth(1).unwrap_or_default();
+    if method != "store.batch" {
+        std::process::exit(1);
+    }
+    let mut wire = Vec::new();
+    std::io::stdin().read_to_end(&mut wire).expect("the batch wire");
+    let count = fs::read_to_string(root.join("batches"))
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+        + 1;
+    fs::write(root.join("batches"), format!("{count}\n")).expect("the batch count");
+    fs::write(root.join(format!("batch-{count}")), &wire).expect("the batch bytes");
+    if wire.split(|&b| b == b'\n').any(|line| line == b"key=u/journal") {
+        eprintln!("store.batch: error: action 2 (put 'u/journal'): the storage write of key 'u/journal' failed (ERR_STORAGE_WRITE)");
+        std::process::exit(2);
+    }
+    let mut accepted = fs::read_to_string(root.join("accepted")).unwrap_or_default();
+    accepted.push_str(&format!("{count}\n"));
+    fs::write(root.join("accepted"), accepted).expect("the accepted batch");
+    std::process::exit(0);
+}
+"##;
 
 /// A scratch root with the recording resolver placed where the store finds it.
 fn drawer(name: &str) -> Vec<u8> {
-    drawer_with(name, RESOLVER)
+    drawer_with(name, "batch", RESOLVER)
 }
 
 /// A scratch root with the resolver handed in placed where the store finds it.
-fn drawer_with(name: &str, resolver: &[u8]) -> Vec<u8> {
+fn drawer_with(name: &str, label: &str, resolver: &str) -> Vec<u8> {
     let root = q(&[
         env!("CARGO_MANIFEST_DIR").as_bytes(),
         b"/../../../.contexture/tmp/recut-proof-suite-plants/land-",
@@ -155,12 +236,7 @@ fn drawer_with(name: &str, resolver: &[u8]) -> Vec<u8> {
         std::process::id().to_string().as_bytes(),
     ]);
     remove_tree(&root);
-    let at = q(&[&root, b"/.contexture/storage/scripts"]);
-    mkdir_p(&at);
-    let script = q(&[&at, b"/driver-resolver"]);
-    std::fs::write(path_of(&script), resolver).expect("the resolver");
-    std::fs::set_permissions(path_of(&script), std::fs::Permissions::from_mode(0o755))
-        .expect("the mode");
+    common::place(&root, label, resolver);
     root
 }
 
@@ -263,7 +339,7 @@ fn a_refused_batch_lands_none_and_reads_the_modules_one_batch() {
 
 #[test]
 fn a_plans_second_write_refused_lands_none_of_the_first() {
-    let root = drawer_with("second-refused", SECOND_REFUSED);
+    let root = drawer_with("second-refused", "second-refused", SECOND_REFUSED);
     let landed = land(
         &Store::open(&root, b"unit"),
         &two_writes(),

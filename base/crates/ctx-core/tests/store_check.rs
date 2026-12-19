@@ -30,6 +30,8 @@ fn landing(upkeep: Option<UpkeepAnswer>) -> Landing {
     }
 }
 
+// TR-01 [store-r6, store-r8, the-engine-r-lf7vr, the-engine-r-ov2vq]
+// TR-02 [store-r6, the-engine-r-lf7vr]
 // DIAG-LEFTOVERS [the-engine-r-lf7vr]
 #[test]
 fn the_leftovers_probe_plans_its_upkeep_and_no_write_and_takes_no_turn() {
@@ -47,18 +49,23 @@ fn the_leftovers_probe_plans_its_upkeep_and_no_write_and_takes_no_turn() {
     }
 }
 
+// TR-04 [store-r6, the-engine-r-swp01]
 #[test]
 fn the_sweep_plans_todays_args_in_todays_order_and_still_takes_no_unit_turn() {
     let j = job(StoreCheckForm::Sweep, &[b"--dry-run", b"--delete"]);
     assert_eq!(j.mode(), Mode::Write);
     assert_eq!(j.turn_set(), TurnSet::none());
     match j.decide(&Data::default()) {
-        Decision::Planned(p) => assert_eq!(
-            p.upkeep,
-            Some(Upkeep::Sweep {
-                args: vec![b"--dry-run".to_vec(), b"--delete".to_vec()],
-            })
-        ),
+        Decision::Planned(p) => {
+            assert!(p.writes.is_empty());
+            assert!(p.hooks.is_empty());
+            assert_eq!(
+                p.upkeep,
+                Some(Upkeep::Sweep {
+                    args: vec![b"--dry-run".to_vec(), b"--delete".to_vec()],
+                })
+            );
+        }
         other => panic!("expected the sweep plan, got {other:?}"),
     }
     let dry = job(StoreCheckForm::Sweep, &[b"--dry-run"]);
@@ -73,6 +80,47 @@ fn the_sweep_plans_todays_args_in_todays_order_and_still_takes_no_unit_turn() {
     }
 }
 
+// TR-04 [store-r6, the-engine-r-swp01]
+// TR-05 [store-r6, the-engine-r-swp01]
+#[test]
+fn the_delete_and_prefix_sweep_args_are_planned_in_order_with_no_write_and_no_turn() {
+    let j = job(
+        StoreCheckForm::Sweep,
+        &[b"--delete", b"--prefix=ideas/", b"--dry-run"],
+    );
+    assert_eq!(j.mode(), Mode::Write);
+    assert_eq!(j.function(), Function::StoreCheck);
+    assert_eq!(j.turn_set(), TurnSet::none());
+    match j.decide(&Data::default()) {
+        Decision::Planned(p) => {
+            assert!(p.writes.is_empty());
+            assert!(p.hooks.is_empty());
+            assert_eq!(
+                p.upkeep,
+                Some(Upkeep::Sweep {
+                    args: vec![
+                        b"--delete".to_vec(),
+                        b"--prefix=ideas/".to_vec(),
+                        b"--dry-run".to_vec(),
+                    ],
+                })
+            );
+        }
+        other => panic!("expected the delete sweep plan, got {other:?}"),
+    }
+    let prefix = job(StoreCheckForm::Sweep, &[b"--prefix=ideas/"]);
+    match prefix.decide(&Data::default()) {
+        Decision::Planned(p) => assert_eq!(
+            p.upkeep,
+            Some(Upkeep::Sweep {
+                args: vec![b"--prefix=ideas/".to_vec()],
+            })
+        ),
+        other => panic!("expected the prefix sweep plan, got {other:?}"),
+    }
+}
+
+// TR-04 [store-r6, the-engine-r-swp01]
 #[test]
 fn the_answer_carries_the_upkeep_answer_the_landing_holds() {
     let j = job(StoreCheckForm::Sweep, &[b"--dry-run"]);
@@ -91,6 +139,76 @@ fn the_answer_carries_the_upkeep_answer_the_landing_holds() {
             assert_eq!(upkeep, answer);
         }
         other => panic!("expected the carried upkeep answer, got {other:?}"),
+    }
+}
+
+// TR-01 [store-r6, store-r8, the-engine-r-lf7vr, the-engine-r-ov2vq]
+// TR-02 [store-r6, the-engine-r-lf7vr]
+// TR-03 [store-r6, the-engine-r-lf7vr]
+#[test]
+fn the_leftovers_answer_carries_the_wire_its_kinds_items_and_bytes_and_its_empty_forms() {
+    let j = job(StoreCheckForm::Leftovers, &[]);
+    let plan = match j.decide(&Data::default()) {
+        Decision::Planned(p) => p,
+        other => panic!("expected the leftovers plan, got {other:?}"),
+    };
+    let walked = UpkeepAnswer {
+        ok: true,
+        code: 0,
+        answer: b"{\"driver\":\"posix\",\"namespace\":\"store\",\"root\":{\"state\":\"walked\",\"entries\":4,\"keys\":2,\"documents\":1,\"kinds\":{\"empty_folders\":{\"count\":1,\"bytes\":0},\"outside_keys\":{\"count\":1,\"bytes\":4},\"stray_files\":{\"count\":1,\"bytes\":3}}},\"fallback\":{\"state\":\"absent\"}}".to_vec(),
+    };
+    match j.answer(&Data::default(), &plan, &landing(Some(walked.clone()))) {
+        Some(Answer::Checked { form, upkeep }) => {
+            assert_eq!(form, StoreCheckForm::Leftovers);
+            assert_eq!(upkeep, walked);
+            assert_eq!(upkeep.answer, walked.answer);
+        }
+        other => panic!("expected the carried leftovers wire, got {other:?}"),
+    }
+    for wire in [
+        b"{\"root\":{\"state\":\"absent\"},\"fallback\":{\"state\":\"none\"}}".to_vec(),
+        b"{\"root\":{\"state\":\"walked\",\"entries\":1,\"keys\":1,\"documents\":1,\"kinds\":{}},\"fallback\":{\"state\":\"absent\"}}".to_vec(),
+    ] {
+        let empty = UpkeepAnswer {
+            ok: true,
+            code: 0,
+            answer: wire.clone(),
+        };
+        match j.answer(&Data::default(), &plan, &landing(Some(empty))) {
+            Some(Answer::Checked { form, upkeep }) => {
+                assert_eq!(form, StoreCheckForm::Leftovers);
+                assert_eq!(upkeep.answer, wire);
+            }
+            other => panic!("expected the carried empty leftovers form, got {other:?}"),
+        }
+    }
+}
+
+// TR-04 [store-r6, the-engine-r-swp01]
+#[test]
+fn the_sweep_answer_carries_the_wire_its_items_total_and_nothing_moved_form() {
+    let j = job(StoreCheckForm::Sweep, &[b"--dry-run"]);
+    let plan = match j.decide(&Data::default()) {
+        Decision::Planned(p) => p,
+        other => panic!("expected a plan, got {other:?}"),
+    };
+    for wire in [
+        b"{\"driver\":\"posix\",\"namespace\":\"store\",\"mode\":\"move\",\"dry_run\":false,\"stamp\":\"20261211-120102-9\",\"root\":{\"state\":\"walked\",\"kinds\":{\"empty_folders\":{\"count\":1,\"bytes\":0}},\"emptied\":1,\"left\":0},\"fallback\":{\"state\":\"absent\"}}".to_vec(),
+        b"{\"driver\":\"posix\",\"namespace\":\"store\",\"mode\":\"delete\",\"dry_run\":false,\"stamp\":null,\"root\":{\"state\":\"walked\",\"kinds\":{},\"emptied\":0,\"left\":0},\"fallback\":{\"state\":\"absent\"}}".to_vec(),
+        b"{\"driver\":\"posix\",\"namespace\":\"store\",\"mode\":\"move\",\"dry_run\":false,\"stamp\":null,\"root\":{\"state\":\"walked\",\"kinds\":{},\"emptied\":0,\"left\":0},\"fallback\":{\"state\":\"absent\"}}".to_vec(),
+    ] {
+        let answer = UpkeepAnswer {
+            ok: true,
+            code: 0,
+            answer: wire.clone(),
+        };
+        match j.answer(&Data::default(), &plan, &landing(Some(answer))) {
+            Some(Answer::Checked { form, upkeep }) => {
+                assert_eq!(form, StoreCheckForm::Sweep);
+                assert_eq!(upkeep.answer, wire);
+            }
+            other => panic!("expected the carried sweep wire, got {other:?}"),
+        }
     }
 }
 
@@ -123,6 +241,7 @@ fn no_answer_before_the_landing_and_none_without_an_upkeep_answer() {
     );
 }
 
+// TR-05 [store-r6, the-engine-r-swp01]
 #[test]
 fn a_failed_upkeep_is_answered_as_todays_storage_refusal() {
     let j = job(StoreCheckForm::Sweep, &[]);
@@ -153,15 +272,20 @@ fn a_failed_upkeep_is_answered_as_todays_storage_refusal() {
         code: 1,
         answer: b"storage.leftovers: error: the store is unreadable (ERR_STORAGE_READ)\n".to_vec(),
     };
+    let failed_line = failed.answer.clone();
     match probe.answer(&Data::default(), &plan, &landing(Some(failed))) {
-        Some(Answer::UpkeepRefused { refusal }) => assert!(matches!(
-            refusal.kind,
-            RefusalKind::ReadFailed {
-                call: ReadCall::Leftovers,
-                code: 1,
-                ..
-            }
-        )),
+        Some(Answer::UpkeepRefused { refusal }) => {
+            assert_eq!(refusal.function, Function::StoreCheck);
+            assert_eq!(refusal.code, ERR_STORAGE_READ);
+            assert_eq!(
+                refusal.kind,
+                RefusalKind::ReadFailed {
+                    call: ReadCall::Leftovers,
+                    code: 1,
+                    line: failed_line,
+                }
+            );
+        }
         other => panic!("expected the probe's refusal, got {other:?}"),
     }
 }

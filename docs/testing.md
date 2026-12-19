@@ -129,7 +129,21 @@ family-stage pending findings are zero. Its retirement deleted ten whole test fi
 `tests/unit-verbs/folded-record.test.ts`, `tests/unit-verbs/list.test.ts`,
 `tests/unit-verbs/search-identity.test.ts` with its golden, and `tests/unit-verbs/search-mode.test.ts`),
 removed the `unit-verbs/search-identity.test.ts` heavy entry from `tests/sets.ts` and the unused
-`searchFanout` skip reason from `tests/support/posix.ts`. The ledger is checked by
+`searchFanout` skip reason from `tests/support/posix.ts`. The transfer-and-sweeps family is retired
+and green: its ledger stands at 91 rows over 89 distinct cases in 10 files, 15 kept rows over 15
+distinct cases (3 door, 9 process, 3 setup) and 76 retired rows over 75 distinct cases; the
+positive `unit.transfer` door wiring test has landed in `base/crates/record/tests/wire.rs`, the
+retired logic rows cite core tests in `base/crates/ctx-core/tests/` (`transfer.rs`, `sweep.rs`,
+`store_check.rs`), storage tests in `base/crates/storage/tests/document_set.rs`, and the portable
+`base/crates/ctx-loop/tests/land.rs` and `upkeep.rs`, and the retired command-line-own rows cite
+direct engine tests in `base/crates/engine/tests/command_line.rs` and `views.rs`; it carries no
+`pending-positive:` entry and its family-stage pending findings are zero. Its retirement deleted
+`tests/unit-verbs/document-set.test.ts` and `tests/unit-verbs/list-nudge-native.test.ts` whole,
+trimmed the mixed case to its process assertions, and left the live closed list at `closed list: ok
+(1810 starting cases, 93 hook starts, 127 cargo starts, 21 projects, 2751 rows)`. A row repeated in
+all nine columns of a family ledger is a duplicate and the checker reads it red; two mixed
+assertion rows of one case that share kind, door, and disposition stay distinct by their staying
+tests and plants. The ledger is checked by
 `tests/support/check-ledger.ts` against a named vitest JSON report: it exits 0 only when every
 kept case is present and passed, every retired case is absent, every staying test is present and
 passed or declared, and, under `--complete`, every case the report carries is named in the

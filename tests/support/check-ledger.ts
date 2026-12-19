@@ -215,10 +215,12 @@ export const parseLedger = (text: string, family: string): { rows: LedgerRow[]; 
     }
     rows.push({ line: i + 1, family: fam, file, fullTitle, kind, door, disposition, ownerFamily, stayingTests, plants, stayingRaw, plantsRaw });
   }
+  // a row repeated in all nine columns is a duplicate; two mixed assertion rows of one case that
+  // carry the same kind, door, and disposition stay distinct by their staying tests and plants
   const seen = new Set<string>();
   for (let i = 0; i < rows.length; i += 1) {
     const r = rows[i]!;
-    const dupKey = [r.file, r.fullTitle, r.kind, r.door, r.disposition].join('\u0000');
+    const dupKey = [r.family, r.file, r.fullTitle, r.kind, r.door, r.disposition, r.ownerFamily, r.stayingRaw, r.plantsRaw].join('\u0000');
     if (seen.has(dupKey)) errors.push(`line ${r.line}: duplicate row for ${r.file} :: ${r.fullTitle} (${r.kind}/${r.door}/${r.disposition})`);
     seen.add(dupKey);
     if (i > 0) {

@@ -39,6 +39,9 @@ family	file	full_title	kind	door	disposition	owner_family	staying_tests	plants
 
 Every field escapes backslash, tab, newline, and carriage return as `\\`, `\t`, `\n`, and `\r`.
 Rows sort by `file`, then `full_title`, ties broken by `kind`, `door`, and `disposition`.
+A row repeated in all nine columns is a duplicate and reads red in the checker; two mixed
+assertion rows of one case that share `kind`, `door`, and `disposition` stay distinct by their
+`staying_tests` and `plants`.
 A mixed case whose rows include a kept row must be present and passed in the report; only a case
 whose rows are all retired must be absent.
 
@@ -175,19 +178,25 @@ them.
   in-crate `#[cfg(test)]` modules of `base/crates/*/src` are not scanned, and a check of those
   source tests today finds no built-program start there. Reconciliation between the two legs
   names each such gap; a platform-only or skipped case is explained there, never silently
-  dropped. On this tree the check prints
-  `closed list: ok (1855 starting cases, 95 hook starts, 127 cargo starts, 21 projects, 2820 rows)`.
-  The reading-verbs retirement deleted ten whole test files and their cases, removed 207 closed-list
-  rows in the same commit (including the `search-identity` query cases and its hook start), and left
-  the live check at that line; `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61`. The deleted
-  files are `tests/unit-record/canonical-model.test.ts`, `tests/unit-record/listings.test.ts`,
+  dropped. The reading-verbs retirement deleted ten whole test files and their cases, removed 207
+  closed-list rows in the same commit (including the `search-identity` query cases and its hook
+  start), and left the check at `closed list: ok (1855 starting cases, 95 hook starts, 127 cargo
+  starts, 21 projects, 2820 rows)`; `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61`.
+  The deleted files are `tests/unit-record/canonical-model.test.ts`, `tests/unit-record/listings.test.ts`,
   `tests/unit-record/search.test.ts`, `tests/unit-record/unit-lifecycle.test.ts`,
   `tests/unit-verbs/board-audit.test.ts`, `tests/unit-verbs/diagnose.test.ts`,
   `tests/unit-verbs/folded-record.test.ts`, `tests/unit-verbs/list.test.ts`,
   `tests/unit-verbs/search-identity.test.ts` with its `search-identity.golden.json`, and
   `tests/unit-verbs/search-mode.test.ts`; `tests/sets.ts`'s heavy list no longer names
   `unit-verbs/search-identity.test.ts`, and `CASE_SKIP_REASONS.searchFanout` is removed from
-  `tests/support/posix.ts`.
+  `tests/support/posix.ts`. The transfer-and-sweeps retirement deleted two whole test files and
+  their hook starts (`tests/unit-verbs/document-set.test.ts` and
+  `tests/unit-verbs/list-nudge-native.test.ts`), removed 69 closed-list rows in the same commit
+  (67 case rows and the two hook rows), trimmed the eight remaining family files to their kept
+  cases and the trimmed mixed case 68/69, moved the file-level hooks of
+  `tests/unit-verbs/migrate-sweep-native.test.ts` and `tests/unit-verbs/migrate-sweep.test.ts` to
+  the file top level with their hook rows retitled, and left the live check at `closed list: ok
+  (1810 starting cases, 93 hook starts, 127 cargo starts, 21 projects, 2751 rows)`.
 
 ## The two doors
 
@@ -311,7 +320,7 @@ This section records the cut baseline at `de8ffb61`: the suite counts and remain
 the cut's, and `tests/ledger/baseline.tsv` stays frozen there. They are not live counts. The
 families' retirements since the cut (task-verbs and unit-writing-verbs retired 35 cases, then
 entries-and-findings and reading-verbs retired their families; reading-verbs alone retired 214
-distinct cases over 216 rows) and the everyday-set fixes changed the suite's expanded counts, so
+distinct cases over 216 rows, then transfer-and-sweeps retired 75 distinct cases over 76 rows) and the everyday-set fixes changed the suite's expanded counts, so
 for live counts read the closed list's count line (`bun tests/support/closed-list.ts`) and fresh
 reports; the eight family ledgers still carry 1,073 rows over 1,060 distinct cases.
 
@@ -372,10 +381,10 @@ what replacing it takes (from `base/crates/ctx-loop/tests/`):
 | `address.rs` | `#!/bin/sh` ctx stand-in plus a second sh script, `PermissionsExt` | cross-platform executable helper with `EXE_SUFFIX` or placed names, no `PermissionsExt` |
 | `file_write.rs` | none (no sh script, no `PermissionsExt`) | remove `#![cfg(unix)]` after Windows lock folder and pid semantics verification |
 | `hooks.rs` | `#!/bin/sh` ctx script logging args and stdin, `PermissionsExt` | cross-platform executable helper with the same three behaviors and `.exe` suffix |
-| `land.rs` | `#!/bin/sh` resolver scripts (`DOOR_RESOLVER`, `RESOLVER`, `SECOND_REFUSED`), `PermissionsExt` | cross-platform executable resolver at the placed name writing the same files and refusal lines, no shell or grep |
+| `land.rs` | replaced: portable rustc-compiled resolver via `tests/common/mod.rs` (at the cut: `#!/bin/sh` resolver scripts `DOOR_RESOLVER`, `RESOLVER`, `SECOND_REFUSED` and `PermissionsExt`) | done: the resolver is compiled at test runtime with rustc, no shell or unix modes, runs on every platform |
 | `run.rs` | two `#!/bin/sh` scripts (resolver recording calls; ctx logging `_owner` and `_hooks`), `PermissionsExt` | cross-platform executable helper per platform, preferably one Rust helper with argv0 mode, same stdout and exit lines |
 | `turn.rs` | none (no sh script, no `PermissionsExt`) | remove `#![cfg(unix)]` after Windows lock folder and pid semantics verification |
-| `upkeep.rs` | `#!/bin/sh` resolver script answering leftovers, sweep, and health JSON, `PermissionsExt` | cross-platform executable resolver helper returning the same bytes and exit 2 line |
+| `upkeep.rs` | replaced: portable rustc-compiled resolver via `tests/common/mod.rs` (at the cut: `#!/bin/sh` resolver script answering leftovers, sweep, and health JSON and `PermissionsExt`) | done: no shell or unix modes, runs on every platform |
 
 The rows citing these seven files carry the unix stand-in precondition in their `plants` column:
 the `sh` stand-in is replaced with a cross-platform helper before the case leans on the test. At
@@ -384,7 +393,13 @@ rows (`land.rs` in the one-batch transfer row and `upkeep.rs` in the leftovers a
 rows); no other ledger row cited one of the seven. The task-verbs row X-l now cites the portable
 `land_encode.rs::puts_keep_the_plans_order_in_one_batch`, whose pure encode test moved out of
 `land.rs` without `#![cfg(unix)]`, no shell stand-in, and no product change; the seven
-transfer-and-sweeps rows remain on the unix loop files above.
+transfer-and-sweeps rows now cite the portable `land.rs` and `upkeep.rs` tests whose shell
+stand-ins and `PermissionsExt` were replaced by the rustc-compiled test helper in
+`base/crates/ctx-loop/tests/common/mod.rs` (compiled at test runtime into
+`CARGO_TARGET_TMPDIR`, copied into each drawer as the placed resolver with the platform's
+`EXE_SUFFIX`, no shell and no `#![cfg(unix)]`, release build output unchanged, product hash
+equal), so both files run on every platform and no transfer-and-sweeps row leans on a unix-only
+stand-in; the remaining five files above are the ones whose stand-ins still await replacement.
 
 The stand-in form is the family lane's choice recorded with its reason, under one condition:
 what a release build makes does not change (the product's sha256 stays equal and no new program
@@ -408,24 +423,26 @@ round trip landed in `base/crates/record/tests/wire.rs` in its retirement, and t
 family's six (`session.list`, `session.active`, `session.board`, `session.refload`,
 `session.units`, `lane.get`) landed in `base/crates/record/tests/wire.rs` in its retirement with a
 dedicated `session.refs_to` positive round trip and stronger exact-answer `session.refs_to` and
-`search.query` positives, so the task-verbs, unit-writing-verbs, entries-and-findings, and
-reading-verbs families' pending wiring counts are 0; the remaining three planned wiring tests are
-`lane.create`, `lane.write_report`, and `unit.transfer`. Positive job-built-and-answer round
-trips are complete for every existing data-program invocation: all four former refusal-only verbs
-(`session.board`, `session.refload`, `session.units`, and `lane.get`) have positive round-trip
-wiring tests, as do the task verbs (`task.add`, `task.get`), the writing verbs (`session.stamp`,
-`session.refs`, `session.create`), and the entries and findings (`entry.get`, `finding.get`,
-`finding.list`, `finding.supersede`).
+`search.query` positives, and the transfer-and-sweeps family's `unit.transfer` positive round
+trip landed in `base/crates/record/tests/wire.rs` in its evidence pass, so the task-verbs,
+unit-writing-verbs, entries-and-findings, reading-verbs, and transfer-and-sweeps families'
+pending wiring counts are 0; the remaining two planned wiring tests are `lane.create` and
+`lane.write_report`. Positive job-built-and-answer round trips are complete for every existing
+data-program invocation: all four former refusal-only verbs (`session.board`, `session.refload`,
+`session.units`, and `lane.get`) have positive round-trip wiring tests, as do the task verbs
+(`task.add`, `task.get`), the writing verbs (`session.stamp`, `session.refs`, `session.create`),
+the entries and findings (`entry.get`, `finding.get`, `finding.list`, `finding.supersede`), and
+`unit.transfer`.
 Every retired `data-program` door row whose cited in-process record test only refuses before the
 job is built, or whose planned wiring test is missing at the cut, carries an explicit
 `pending-positive:` entry in its `plants` column naming the verb, the refusing or missing test,
-and the positive round-trip wiring test still needed; 61 retired data-program rows carry the
-marker (58 logic rows and 3 door rows) and 69 retired data-program logic rows cite an existing
+and the positive round-trip wiring test still needed; 32 retired data-program rows carry the
+marker (29 logic rows and 3 door rows) and 98 retired data-program logic rows cite an existing
 positive round-trip test, with no pending-positive entry left in `task-verbs.tsv`,
-`unit-writing-verbs.tsv`, `entries-and-findings.tsv`, or `reading-verbs.tsv`. The remaining
-markers in `lanes-and-rhythms.tsv` (17 rows: `lane.create` 10, `lane.write_report` 6, and the
-stale foreign `lane.get` note on 1 row, its positive test now existing in
-`base/crates/record/tests/wire.rs`), `transfer-and-sweeps.tsv` (29 `unit.transfer` rows), and
+`unit-writing-verbs.tsv`, `entries-and-findings.tsv`, `reading-verbs.tsv`, or
+`transfer-and-sweeps.tsv`. The remaining markers in `lanes-and-rhythms.tsv` (17 rows:
+`lane.create` 10, `lane.write_report` 6, and the stale foreign `lane.get` note on 1 row, its
+positive test now existing in `base/crates/record/tests/wire.rs`) and
 `reference-check-and-turns.tsv` (15 rows: `lane.create` 5 and the stale foreign `task.add` note
 on 10 rows, its positive test now existing in `base/crates/record/tests/wire.rs`) are owned by
 those families and stay for those families to clear; the `lane.record` note on TC17 is cleared
@@ -467,21 +484,23 @@ The existing positive round-trip wiring tests per verb are:
 | `finding.update` | `base/crates/record/tests/wire.rs::finding_update_builds_the_update_job_and_puts_its_answer_back` |
 | `finding.supersede` | `base/crates/record/tests/wire.rs::finding_supersede_builds_the_supersede_job_and_puts_its_answer_back` |
 | `finding.drop` | `base/crates/record/tests/wire.rs::finding_drop_builds_the_drop_job_and_puts_its_answer_back` |
+| `unit.transfer` | `base/crates/record/tests/wire.rs::unit_transfer_builds_the_transfer_job_and_puts_its_answer_back` |
 
 The three `finding.add` rows in `entries-and-findings.tsv` (TC13, TC72, TC32) no longer cite
 `the_close_and_reopen_doors_answer_todays_bytes`, which never calls `finding.add`; they cite the
 seed-based test above and the dedicated finding.add round trip. The task-verbs family's,
-unit-writing family's, entries-and-findings family's, and reading-verbs family's positive
-round-trip wiring tests are now complete for all their entry, finding, task, session, search, and
-lane-read door verbs; their retired rows cite only positive round-trip tests. The verbs that still
-need a positive round-trip wiring test are the three planned wiring tests above: `lane.create`,
-`lane.write_report`, and `unit.transfer`; no existing refusal-only invocation remains. The checker
+unit-writing family's, entries-and-findings family's, reading-verbs family's, and
+transfer-and-sweeps family's positive round-trip wiring tests are now complete for all their
+entry, finding, task, session, search, lane-read, and unit.transfer door verbs; their retired
+rows cite only positive round-trip tests. The verbs that still need a positive round-trip wiring
+test are the two planned wiring tests above: `lane.create` and `lane.write_report`; no existing
+refusal-only invocation remains. The checker
 over the family-scoped cut reports reads exit 1 only with these expected family-stage findings
 (retired cases still present and absent staying rust wiring tests), every kept case present and
 passed, every existing staying test present or declared, and every scoped report case named; the
-task-verbs, unit-writing-verbs, entries-and-findings, and reading-verbs families have retired
-their cases and added their wiring tests, so their fresh family-scoped checks exit 0 with zero
-findings:
+task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, and transfer-and-sweeps
+families have retired their cases and added their wiring tests, so their fresh family-scoped
+checks exit 0 with zero findings:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |
@@ -489,7 +508,7 @@ findings:
 | unit-writing-verbs | 0 | 0 (0 planned wiring tests) | 0 |
 | entries-and-findings | 0 | 0 (0 planned wiring tests) | 0 |
 | reading-verbs | 0 | 0 (0 planned wiring tests) | 0 |
-| transfer-and-sweeps | 47 | 29 (`unit.transfer`) | 76 |
+| transfer-and-sweeps | 0 | 0 (0 planned wiring tests) | 0 |
 | lanes-and-rhythms | 53 | 24 (`lane.create`, `lane.get`, `lane.record`, `lane.write_report`) | 77 |
 | store-verbs-and-configuration | 142 | 0 | 142 |
 | reference-check-and-turns | 88 | 5 (`lane.create`) | 93 |
