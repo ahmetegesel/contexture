@@ -196,7 +196,14 @@ them.
   cases and the trimmed mixed case 68/69, moved the file-level hooks of
   `tests/unit-verbs/migrate-sweep-native.test.ts` and `tests/unit-verbs/migrate-sweep.test.ts` to
   the file top level with their hook rows retitled, and left the live check at `closed list: ok
-  (1810 starting cases, 93 hook starts, 127 cargo starts, 21 projects, 2751 rows)`.
+  (1810 starting cases, 93 hook starts, 127 cargo starts, 21 projects, 2751 rows)`. The
+  lanes-and-rhythms retirement deleted `tests/unit-record/lanes.test.ts` whole, trimmed
+  `tests/unit-verbs/lane.test.ts` and `tests/unit-verbs/rhythm-native.test.ts` to the kept door,
+  process, and reference-owned cases, kept `tests/unit-verbs/rhythm.test.ts` untouched, and
+  removed 114 closed-list rows in the same commit, leaving the live check at `closed list: ok
+  (1743 starting cases, 93 hook starts, 127 cargo starts, 21 projects, 2637 rows)`; its ledger
+  stands at 126 rows over 126 distinct cases in 6 files, 12 kept rows over 12 distinct cases and
+  114 retired rows over 114 distinct cases.
 
 ## The two doors
 
@@ -320,7 +327,7 @@ This section records the cut baseline at `de8ffb61`: the suite counts and remain
 the cut's, and `tests/ledger/baseline.tsv` stays frozen there. They are not live counts. The
 families' retirements since the cut (task-verbs and unit-writing-verbs retired 35 cases, then
 entries-and-findings and reading-verbs retired their families; reading-verbs alone retired 214
-distinct cases over 216 rows, then transfer-and-sweeps retired 75 distinct cases over 76 rows) and the everyday-set fixes changed the suite's expanded counts, so
+distinct cases over 216 rows, then transfer-and-sweeps retired 75 distinct cases over 76 rows, and lanes-and-rhythms retired 114 distinct cases over 114 rows) and the everyday-set fixes changed the suite's expanded counts, so
 for live counts read the closed list's count line (`bun tests/support/closed-list.ts`) and fresh
 reports; the eight family ledgers still carry 1,073 rows over 1,060 distinct cases.
 
@@ -505,11 +512,9 @@ test remains in those families. The checker
 over the family-scoped cut reports reads exit 1 only with these expected family-stage findings
 (retired cases still present and absent staying rust wiring tests), every kept case present and
 passed, every existing staying test present or declared, and every scoped report case named; the
-task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, and transfer-and-sweeps
-families have retired their cases and added their wiring tests, so their fresh family-scoped
-checks exit 0 with zero findings, and the lanes-and-rhythms family's wiring tests and pending
-notes are cleared, leaving only its 53 retired cases still present until its retirement deletes
-them:
+task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, transfer-and-sweeps, and
+lanes-and-rhythms families have retired their cases and added their wiring tests, so their fresh
+family-scoped checks exit 0 with zero findings:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |
@@ -518,7 +523,7 @@ them:
 | entries-and-findings | 0 | 0 (0 planned wiring tests) | 0 |
 | reading-verbs | 0 | 0 (0 planned wiring tests) | 0 |
 | transfer-and-sweeps | 0 | 0 (0 planned wiring tests) | 0 |
-| lanes-and-rhythms | 53 | 0 (0 planned wiring tests) | 53 |
+| lanes-and-rhythms | 0 | 0 (0 planned wiring tests) | 0 |
 | store-verbs-and-configuration | 142 | 0 | 142 |
 | reference-check-and-turns | 88 | 5 (`lane.create`) | 93 |
 
