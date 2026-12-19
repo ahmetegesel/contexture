@@ -6581,3 +6581,1372 @@ fn no_rhythm_line_names_a_rhythm_folder_with_planted_control() {
         .collect();
     assert_eq!(planted.len(), 1, "planted control count: {planted:?}");
 }
+
+fn no_leak_line(line: &str) -> bool {
+    ![
+        ".contexture/config",
+        ".contexture/modules",
+        ".contexture/storage.conf",
+        ".contexture/store",
+        ".contexture/units",
+        ".contexture/tmp",
+        "config.lock",
+        "storage-moving",
+        "state.md",
+        "backlog.md",
+        "journal.md",
+        "knowledge.md",
+        "recipe",
+        "report.md",
+    ]
+    .iter()
+    .any(|needle| line.contains(needle))
+}
+
+fn assert_no_leaks(label: &str, bytes: &[u8]) {
+    let body = String::from_utf8_lossy(bytes);
+    for line in body.lines() {
+        assert!(
+            no_leak_line(line),
+            "{label}: a line named a drawer path: {line:?}"
+        );
+    }
+}
+
+fn config_bytes(case: &support::Case) -> Vec<u8> {
+    std::fs::read(case.root.join(".contexture/config")).unwrap_or_default()
+}
+
+fn no_config_stage_or_lock(case: &support::Case) {
+    let entries: Vec<String> = std::fs::read_dir(case.root.join(".contexture"))
+        .expect("the drawer folder")
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    let stages: Vec<&String> = entries
+        .iter()
+        .filter(|n| n.starts_with("config.tmp."))
+        .collect();
+    assert!(stages.is_empty(), "a config stage stayed: {stages:?}");
+    assert!(
+        !case.root.join(".contexture/tmp/locks/config.lock").exists(),
+        "a config lock stayed"
+    );
+}
+
+fn plant_knobs(case: &support::Case, name: &str) {
+    case.write(
+        &format!(".contexture/modules/{name}/module"),
+        b"# config: owner\n# description:\n# A module with no code.\n",
+    );
+    case.write(
+        &format!(".contexture/modules/{name}/config"),
+        b"mode: optional string one-of fast|slow default fast\n  Picks the mode.\nretries: optional integer min 1 max 9 default 3\n",
+    );
+}
+
+fn declare_container(
+    case: &support::Case,
+    name: &str,
+    description: &str,
+    minting: &str,
+    fields: &[&str],
+) {
+    let mut args: Vec<String> = vec![
+        format!("containers/{name}"),
+        format!("--description={description}"),
+        format!("--minting={minting}"),
+    ];
+    for f in fields {
+        args.push(format!("--add-fields={f}"));
+    }
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    ok(
+        &format!("declare {name}"),
+        case.store("put", &refs),
+        &format!("{name}\n"),
+    );
+}
+
+#[test]
+fn config_owner_help_surfaces_teach_only_their_own_forms_without_leaks() {
+    let _serial = support::serial();
+    let case = support::case("cfg-owner-help");
+    let forms: [&[&str]; 5] = [
+        &["search", "config"],
+        &["search", "config", "--help"],
+        &["search", "config", "set", "--help"],
+        &["store", "config"],
+        &["store", "config", "schema", "--help"],
+    ];
+    for form in forms {
+        let got = case.cli(form);
+        assert_eq!(got.2, 0, "{form:?} rc, stderr: {}", text(&got.1));
+        assert_eq!(text(&got.1), "", "{form:?} stderr");
+        assert!(!got.0.is_empty(), "{form:?} printed no table");
+        assert_no_leaks(&format!("{form:?}"), &got.0);
+    }
+}
+
+#[test]
+fn bogus_module_named_config_is_rejected_at_discovery_even_with_the_config_builtin() {
+    let _serial = support::serial();
+    let case = support::case("config-shadow-check");
+    case.write(
+        ".contexture/modules/config/module",
+        b"# summary: shadowing config\n# command: hi bin/hi\n",
+    );
+    case.write(".contexture/modules/config/help/hi", b"summary: hi\n");
+    case.write(".contexture/modules/config/bin/hi", b"#!/bin/sh\necho hi\n");
+    let help = case.cli(&["help"]);
+    assert_eq!(help.2, 0, "help rc");
+    assert_eq!(
+        text(&help.1),
+        "ctx: reserved name refused (shadow): config\n",
+        "the bogus module named config is refused"
+    );
+    assert!(
+        !text(&help.0).contains("shadowing config"),
+        "the refused module was listed: {:?}",
+        text(&help.0)
+    );
+}
+
+#[test]
+fn config_builtin_help_forms_answer_rc_zero_empty_stderr_and_no_leaks() {
+    let _serial = support::serial();
+    let case = support::case("cfg-builtin-help");
+    let forms: [&[&str]; 16] = [
+        &["config"],
+        &["config", "--help"],
+        &["config", "-h"],
+        &["config", "help"],
+        &["config", "help", "load"],
+        &["config", "help", "get"],
+        &["config", "help", "schema"],
+        &["config", "help", "help"],
+        &["config", "load", "--help"],
+        &["config", "load", "-h"],
+        &["config", "get", "--help"],
+        &["config", "get", "-h"],
+        &["config", "schema", "--help"],
+        &["config", "schema", "-h"],
+        &["config", "help", "--help"],
+        &["config", "help", "-h"],
+    ];
+    for form in forms {
+        let got = case.cli(form);
+        assert_eq!(got.2, 0, "{form:?} rc, stderr: {}", text(&got.1));
+        assert_eq!(text(&got.1), "", "{form:?} stderr");
+        assert!(!text(&got.0).trim().is_empty(), "{form:?} printed no table");
+        assert_no_leaks(&format!("{form:?}"), &got.0);
+    }
+    let top = case.cli(&["help"]);
+    assert_eq!(top.2, 0, "help rc");
+    assert!(text(&top.0).contains("ctx config load"));
+    assert!(text(&top.0).contains("ctx config get"));
+    assert!(text(&top.0).contains("ctx config schema"));
+    let load_table = case.cli(&["config", "help", "load"]);
+    let load_flag = case.cli(&["config", "load", "--help"]);
+    assert_eq!(load_table.0, load_flag.0, "load help forms differ");
+}
+
+#[test]
+fn config_set_and_unset_refuse_pointing_to_the_owning_domain_verbs_and_write_nothing() {
+    let _serial = support::serial();
+    let case = support::case("cfg-refuse-mutate");
+    case.set_config("storage.driver: posix\n");
+    let before = config_bytes(&case);
+    for args in [
+        &["set", "storage.driver", "fixture"][..],
+        &["unset", "storage.driver"][..],
+        &["set"][..],
+        &["unset"][..],
+    ] {
+        let got = case.config(args);
+        let verb = args[0];
+        let want = format!(
+            "ctx: config {verb}: ctx config is read only; use the owning domain verb: ctx store config, ctx search config, ctx extension, or ctx <module> config\n"
+        );
+        assert_eq!(got.2, 1, "config {args:?} rc");
+        assert_eq!(text(&got.0), "", "config {args:?} stdout");
+        assert_eq!(text(&got.1), want, "config {args:?} stderr");
+        assert_eq!(
+            config_bytes(&case),
+            before,
+            "config {args:?} changed config"
+        );
+        no_config_stage_or_lock(&case);
+    }
+}
+
+#[test]
+fn config_schema_views_print_todays_text_and_json_bytes() {
+    let _serial = support::serial();
+    let case = support::case("config-schema-views");
+    ok(
+        "config schema storage",
+        case.config(&["schema", "storage"]),
+        "storage:\n  driver: optional string default posix\n    Active storage backend driver name.\n",
+    );
+    ok(
+        "config schema storage json",
+        case.config(&["schema", "storage", "--json"]),
+        "{\"schemas\":[{\"namespace\":\"storage\",\"keys\":[{\"key\":\"driver\",\"full_key\":\"storage.driver\",\"presence\":\"optional\",\"type\":\"string\",\"default\":\"posix\",\"description\":\"Active storage backend driver name.\"}]}]}\n",
+    );
+    ok(
+        "config load storage",
+        case.config(&["load", "--module=storage"]),
+        "storage.driver: posix (default)\n",
+    );
+    ok(
+        "config get storage.driver",
+        case.config(&["get", "storage.driver"]),
+        "posix\n",
+    );
+}
+
+#[test]
+fn config_builtin_runs_pre_discovery_with_a_broken_extension_module_and_no_warnings() {
+    let _serial = support::serial();
+    let case = support::case("cfg-prediscovery");
+    case.write(
+        ".contexture/extensions/modules/broken/module",
+        b"# requires: base>=1.0.0\n",
+    );
+    case.write(
+        ".contexture/modules/alpha/module",
+        b"# summary: alpha module\n",
+    );
+    case.write(
+        ".contexture/modules/alpha/config",
+        b"mode: optional string default fast\n  Operation mode.\n",
+    );
+    let broken = case.cli(&["help"]);
+    assert_eq!(broken.2, 0, "help rc");
+    assert!(
+        text(&broken.1)
+            .contains("skipping module broken: line 1: requires is reserved and refused"),
+        "the broken extension module printed no warning: {:?}",
+        text(&broken.1)
+    );
+    let official = format!(
+        "ahmetegesel/contexture/extensions@v{}",
+        env!("CARGO_PKG_VERSION")
+    );
+    let got = case.config(&["load"]);
+    assert_eq!(got.2, 0, "config load rc, stderr: {}", text(&got.1));
+    assert_eq!(text(&got.1), "", "config load stderr");
+    assert_eq!(
+        text(&got.0),
+        format!(
+            "search.timeout: 10 (default)\nrecord.format: 1\nstorage.driver: posix (default)\ncatalog.official: {official} (default)\nalpha.mode: fast (default)\n"
+        )
+    );
+}
+
+#[test]
+fn config_builtin_aliases_legacy_warnings_and_edge_forms_answer_todays_bytes() {
+    let _serial = support::serial();
+    let case = support::case("cfg-edges");
+    case.write(
+        ".contexture/extensions/modules/memo2/config",
+        b"limit: optional integer min 1 default 20\n  Max memos.\n",
+    );
+    case.write(
+        ".contexture/extensions/.state/pkg-memo.files",
+        b"package pkg-memo\nmodule memo2 memo\n",
+    );
+    case.set_config("session.storage.driver: posix\nmemo2.limit: 42\n");
+    case.write(".contexture/storage.conf", b"storage.driver: posix\n");
+
+    let load_alias = case.config(&["load", "--module=memo2", "--json"]);
+    assert_eq!(
+        load_alias.2,
+        0,
+        "load alias rc, stderr: {}",
+        text(&load_alias.1)
+    );
+    assert_eq!(text(&load_alias.1), "", "load alias stderr");
+    assert_eq!(
+        text(&load_alias.0),
+        "{\"entries\":[{\"namespace\":\"memo2\",\"key\":\"limit\",\"full_key\":\"memo2.limit\",\"alias_of\":\"memo\",\"value\":\"42\",\"type\":\"integer\",\"source\":\"config\"}]}\n"
+    );
+    ok(
+        "get memo2.limit",
+        case.config(&["get", "memo2.limit"]),
+        "42\n",
+    );
+
+    let load_storage = case.config(&["load", "--module=storage"]);
+    assert_eq!(load_storage.2, 0, "load storage rc");
+    let warnings = text(&load_storage.1);
+    assert!(
+        warnings.contains("legacy storage configuration is deprecated; move settings into the workspace configuration"),
+        "legacy storage warning missing: {warnings:?}"
+    );
+    assert!(
+        warnings
+            .contains("legacy key 'session.storage.driver' is deprecated; use 'storage.driver'"),
+        "legacy key warning missing: {warnings:?}"
+    );
+
+    let load_unit = case.config(&["load", "--module=unit", "--json"]);
+    assert_eq!(
+        load_unit.2,
+        0,
+        "load unit rc, stderr: {}",
+        text(&load_unit.1)
+    );
+    assert_eq!(text(&load_unit.1), "", "load unit stderr");
+    assert_eq!(text(&load_unit.0), "{\"entries\":[]}\n");
+
+    for bad in [".key", "ns.", "ns.BadKey"] {
+        let got = case.config(&["get", bad]);
+        assert_eq!(got.2, 1, "bad key {bad:?} rc");
+        assert_eq!(text(&got.0), "", "bad key {bad:?} stdout");
+        assert!(
+            text(&got.1).contains("ERR_INVALID_ARGUMENT"),
+            "bad key {bad:?} stderr: {:?}",
+            text(&got.1)
+        );
+    }
+
+    case.write(
+        ".contexture/modules/broken/module",
+        b"# summary: broken schema\n",
+    );
+    case.write(
+        ".contexture/modules/broken/config",
+        b"broken line without colon\n",
+    );
+    assert_eq!(case.config(&["load"]).2, 1, "malformed schema load rc");
+    assert_eq!(case.config(&["schema"]).2, 1, "malformed schema rc");
+
+    let pkg = support::case("cfg-package-line");
+    pkg.set_config("package.my-pkg: my-pkg\nsearch.timeout: 30\n");
+    let load = pkg.config(&["load"]);
+    assert_eq!(load.2, 1, "package line load rc");
+    assert_eq!(text(&load.0), "", "package line load stdout");
+    assert!(
+        text(&load.1).contains("ctx migrate") && text(&load.1).contains("package.<name>"),
+        "package line load stderr: {:?}",
+        text(&load.1)
+    );
+    let get = pkg.config(&["get", "package.my-pkg"]);
+    assert_eq!(get.2, 1, "package line get rc");
+    assert_eq!(text(&get.0), "", "package line get stdout");
+    assert!(
+        text(&get.1).contains("ctx migrate"),
+        "package line get stderr: {:?}",
+        text(&get.1)
+    );
+}
+
+#[test]
+fn config_aliases_reserved_names_and_workspace_path_with_spaces_hold() {
+    let _serial = support::serial();
+    let case = support::case("cfg spaces");
+    assert!(
+        case.root.to_string_lossy().contains(' '),
+        "the case root carries no space: {}",
+        case.root.display()
+    );
+    case.write(
+        ".contexture/modules/with/config",
+        b"opt: optional string default ok\n",
+    );
+    case.write(
+        ".contexture/modules/help/config",
+        b"opt: optional string default h\n",
+    );
+    case.write(
+        ".contexture/extensions/modules/memo2/config",
+        b"retention: optional integer default 30\n",
+    );
+    case.write(
+        ".contexture/extensions/.state/pkg-memo.files",
+        b"package pkg-memo\nmodule memo2 memo\n",
+    );
+    ok(
+        "config get with.opt through the located drawer",
+        case.cli_main(&["config", "get", "with.opt"]),
+        "ok\n",
+    );
+    failed(
+        "reserved help namespace",
+        case.config(&["get", "help.opt"]),
+        "ctx config: error: unknown configuration namespace 'help' (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    ok(
+        "schema memo2 alias",
+        case.config(&["schema", "memo2"]),
+        "memo2 (alias of memo from extension pkg-memo):\n  retention: optional integer default 30\n",
+    );
+}
+
+#[test]
+fn config_folder_reads_as_no_drawer_and_leaves_no_stage_or_lock() {
+    let _serial = support::serial();
+    let case = support::case("cfg-folder-nodrawer");
+    let conf = case.root.join(".contexture/config");
+    std::fs::remove_file(&conf).expect("remove the config file");
+    std::fs::create_dir(&conf).expect("the config folder");
+    let got = case.cli_main(&["search", "config", "set", "timeout", "25"]);
+    assert_eq!(got.2, 1, "config folder rc");
+    assert_eq!(text(&got.0), "", "config folder stdout");
+    let root = String::from_utf8(case.root_bytes.clone()).expect("the case root bytes");
+    assert_eq!(
+        text(&got.1),
+        format!(
+            "ctx: no drawer found from {root} up to {root}; run ctx init to set up a workspace (ERR_ENTITY_NOT_FOUND)\n"
+        ),
+        "config folder stderr"
+    );
+    assert!(conf.is_dir(), "the config folder was replaced");
+    let inside: Vec<_> = std::fs::read_dir(&conf)
+        .expect("the config folder")
+        .filter_map(Result::ok)
+        .collect();
+    assert!(
+        inside.is_empty(),
+        "the config folder was written: {inside:?}"
+    );
+    no_config_stage_or_lock(&case);
+}
+
+#[test]
+fn module_config_verb_answers_owner_forms_without_leaks_and_scopes_aliases() {
+    let _serial = support::serial();
+    let case = support::case("module-config-knobs");
+    plant_knobs(&case, "knobs");
+    let top = case.cli(&["help"]);
+    assert_eq!(top.2, 0, "help rc");
+    assert!(
+        !text(&top.0).contains("knobs"),
+        "the commandless config module was listed: {:?}",
+        text(&top.0)
+    );
+    let table = case.module_config("knobs", &[]);
+    assert_eq!(table.2, 0, "knobs config rc, stderr: {}", text(&table.1));
+    assert_eq!(text(&table.1), "", "knobs config stderr");
+    assert_no_leaks("knobs config", &table.0);
+    assert!(text(&table.0).contains("usage: ctx knobs config <subcommand> [args...]"));
+    for line in [
+        "load [--json]         show effective configuration for knobs",
+        "get <key>             read one configuration value for knobs",
+        "set <key> <value>     validate and write one configuration value for knobs",
+        "unset <key>           remove one configuration value for knobs",
+        "schema [--json]       show configuration schema for knobs",
+    ] {
+        assert!(
+            text(&table.0).contains(line),
+            "knobs config table omits {line:?}"
+        );
+    }
+    ok(
+        "knobs config load",
+        case.module_config("knobs", &["load"]),
+        "knobs.mode: fast (default)\nknobs.retries: 3 (default)\n",
+    );
+    ok(
+        "knobs config get mode",
+        case.module_config("knobs", &["get", "mode"]),
+        "fast\n",
+    );
+    let set = case.module_config("knobs", &["set", "mode", "slow"]);
+    assert_eq!(set.2, 0, "knobs config set mode rc: {}", text(&set.1));
+    assert_eq!(text(&set.0), "", "knobs config set stdout");
+    assert_eq!(text(&set.1), "", "knobs config set stderr");
+    ok(
+        "knobs config get mode after set",
+        case.module_config("knobs", &["get", "mode"]),
+        "slow\n",
+    );
+    ok(
+        "config get knobs.mode",
+        case.config(&["get", "knobs.mode"]),
+        "slow\n",
+    );
+    assert!(
+        text(&config_bytes(&case)).contains("knobs.mode: slow\n"),
+        "config file did not record knobs.mode"
+    );
+    let bad = case.module_config("knobs", &["set", "retries", "10"]);
+    assert_eq!(bad.2, 1, "knobs config set bad rc");
+    assert_eq!(text(&bad.0), "", "knobs config set bad stdout");
+    assert!(
+        text(&bad.1).contains("ERR_SCHEMA_VIOLATION"),
+        "knobs config set bad stderr: {:?}",
+        text(&bad.1)
+    );
+    ok(
+        "knobs config get retries",
+        case.module_config("knobs", &["get", "retries"]),
+        "3\n",
+    );
+    let unset = case.module_config("knobs", &["unset", "retries"]);
+    assert_eq!(unset.2, 0, "knobs config unset rc: {}", text(&unset.1));
+    ok(
+        "knobs config get retries after unset",
+        case.module_config("knobs", &["get", "retries"]),
+        "3\n",
+    );
+    ok(
+        "knobs config schema",
+        case.module_config("knobs", &["schema"]),
+        "knobs:\n  mode: optional string one-of fast|slow default fast\n    Picks the mode.\n  retries: optional integer min 1 max 9 default 3\n",
+    );
+    ok(
+        "knobs config schema json",
+        case.module_config("knobs", &["schema", "--json"]),
+        "{\"schemas\":[{\"namespace\":\"knobs\",\"keys\":[{\"key\":\"mode\",\"full_key\":\"knobs.mode\",\"presence\":\"optional\",\"type\":\"string\",\"one_of\":[\"fast\",\"slow\"],\"default\":\"fast\",\"description\":\"Picks the mode.\"},{\"key\":\"retries\",\"full_key\":\"knobs.retries\",\"presence\":\"optional\",\"type\":\"integer\",\"min\":1,\"max\":9,\"default\":\"3\"}]}]}\n",
+    );
+    let help = case.cli(&["knobs", "help", "config"]);
+    assert_eq!(help.2, 0, "knobs help config rc: {}", text(&help.1));
+    assert_eq!(text(&help.1), "", "knobs help config stderr");
+    assert!(text(&help.0)
+        .contains("ctx knobs config: module configuration (load, get, set, unset, schema)"));
+    assert!(text(&help.0).contains("detail: ctx knobs help config <subcommand>"));
+    let help_flag = case.module_config("knobs", &["--help"]);
+    assert_eq!(
+        help.0, help_flag.0,
+        "knobs help config and config --help differ"
+    );
+    let section = case.cli(&["knobs", "help", "config", "get"]);
+    ok(
+        "knobs help config get",
+        section.clone(),
+        "ctx knobs config get: read one configuration value\n\nusage: ctx knobs config get <key>\nread one configuration value for knobs using its local key name\n",
+    );
+    let section_flag = case.module_config("knobs", &["get", "-h"]);
+    assert_eq!(
+        section.0, section_flag.0,
+        "knobs config get -h differs from its section"
+    );
+    let unknown = case.module_config("knobs", &["bogus"]);
+    assert_eq!(unknown.2, 1, "knobs config bogus rc");
+    assert_eq!(text(&unknown.0), "", "knobs config bogus stdout");
+    assert!(
+        text(&unknown.1).contains("unknown subcommand: bogus"),
+        "knobs config bogus stderr: {:?}",
+        text(&unknown.1)
+    );
+
+    let alias = support::case("module-config-alias");
+    alias.write(
+        ".contexture/extensions/modules/notes/module",
+        b"# config: owner\n# description:\n# A memos module with no code.\n",
+    );
+    alias.write(
+        ".contexture/extensions/modules/notes/config",
+        b"retention: optional integer min 1 default 30\n  Days to retain.\n",
+    );
+    alias.write(
+        ".contexture/extensions/.state/cfg-pkg.files",
+        b"package cfg-pkg\nmodule notes memos\n",
+    );
+    ok(
+        "alias notes config get retention",
+        alias.module_config("notes", &["get", "retention"]),
+        "30\n",
+    );
+    let set = alias.module_config("notes", &["set", "retention", "45"]);
+    assert_eq!(set.2, 0, "alias notes set rc: {}", text(&set.1));
+    assert_eq!(text(&set.0), "", "alias notes set stdout");
+    ok(
+        "config get notes.retention",
+        alias.config(&["get", "notes.retention"]),
+        "45\n",
+    );
+    ok(
+        "alias notes config load",
+        alias.module_config("notes", &["load"]),
+        "notes.retention: 45\n",
+    );
+    ok(
+        "config schema notes",
+        alias.config(&["schema", "notes"]),
+        "notes (alias of memos from extension cfg-pkg):\n  retention: optional integer min 1 default 30\n    Days to retain.\n",
+    );
+    assert!(
+        text(&alias.cli(&["notes", "help", "config"]).0)
+            .contains("ctx notes config: module configuration"),
+        "alias notes help config missing header"
+    );
+    failed(
+        "original module name refused",
+        alias.cli(&["memos", "config"]),
+        "ctx: unknown command: memos\n",
+        1,
+    );
+    failed(
+        "unlisted alias help refused",
+        alias.cli(&["notes", "help"]),
+        "ctx: unknown command: notes\n",
+        1,
+    );
+}
+
+#[test]
+fn module_config_lists_a_command_modules_config_verb_and_refuses_bad_config_lines() {
+    let _serial = support::serial();
+    let listed = support::case("module-config-listed");
+    listed.write(
+        ".contexture/modules/tuner/module",
+        b"# summary: the tuner\n# command: tune bin/tune\n# config: owner\n",
+    );
+    listed.write(
+        ".contexture/modules/tuner/help/tune",
+        b"summary: tune the module\n",
+    );
+    listed.write(
+        ".contexture/modules/tuner/bin/tune",
+        b"#!/bin/sh\necho tuned\n",
+    );
+    listed.write(
+        ".contexture/modules/tuner/config",
+        b"level: optional integer default 2\n",
+    );
+    let table = listed.cli(&["tuner", "help"]);
+    assert_eq!(table.2, 0, "tuner help rc, stderr: {}", text(&table.1));
+    assert_eq!(text(&table.1), "", "tuner help stderr");
+    assert!(
+        text(&table.0)
+            .contains("  config     module configuration (load, get, set, unset, schema)\n"),
+        "tuner help omits the config verb: {:?}",
+        text(&table.0)
+    );
+    ok(
+        "tuner config get level",
+        listed.module_config("tuner", &["get", "level"]),
+        "2\n",
+    );
+    let set = listed.module_config("tuner", &["set", "level", "5"]);
+    assert_eq!(set.2, 0, "tuner set rc: {}", text(&set.1));
+    ok(
+        "tuner config get level after set",
+        listed.module_config("tuner", &["get", "level"]),
+        "5\n",
+    );
+
+    let noschema = support::case("module-config-noschema");
+    noschema.write(
+        ".contexture/modules/noschema/module",
+        b"# summary: no schema\n# command: hi bin/hi\n# config: owner\n",
+    );
+    noschema.write(".contexture/modules/noschema/help/hi", b"summary: hi\n");
+    noschema.write(
+        ".contexture/modules/noschema/bin/hi",
+        b"#!/bin/sh\necho hi\n",
+    );
+    let before = listed_snapshot(&noschema, ".contexture/modules/noschema");
+    let top = noschema.cli(&["help"]);
+    assert_eq!(top.2, 0, "noschema help rc");
+    assert_eq!(
+        text(&top.1),
+        "ctx: skipping module noschema: line 3: the config line needs a config schema file beside the manifest\n",
+        "noschema discovery warning"
+    );
+    let refused_noschema = noschema.cli(&["noschema", "config"]);
+    assert_eq!(refused_noschema.2, 1, "noschema config rc");
+    assert_eq!(text(&refused_noschema.0), "", "noschema config stdout");
+    assert!(
+        text(&refused_noschema.1).contains("ctx: unknown command: noschema\n"),
+        "noschema config stderr: {:?}",
+        text(&refused_noschema.1)
+    );
+    assert_eq!(
+        listed_snapshot(&noschema, ".contexture/modules/noschema"),
+        before,
+        "noschema help or attempt wrote nothing"
+    );
+
+    let cfgcmd = support::case("module-config-command");
+    cfgcmd.write(
+        ".contexture/modules/cfgcmd/module",
+        b"# summary: own config\n# command: config bin/config\n# config: owner\n",
+    );
+    cfgcmd.write(
+        ".contexture/modules/cfgcmd/help/config",
+        b"summary: own config\n",
+    );
+    cfgcmd.write(
+        ".contexture/modules/cfgcmd/bin/config",
+        b"#!/bin/sh\necho own\n",
+    );
+    cfgcmd.write(
+        ".contexture/modules/cfgcmd/config",
+        b"mode: optional string\n",
+    );
+    let before = listed_snapshot(&cfgcmd, ".contexture/modules/cfgcmd");
+    let top = cfgcmd.cli(&["help"]);
+    assert_eq!(top.2, 0, "cfgcmd help rc");
+    assert_eq!(
+        text(&top.1),
+        "ctx: skipping module cfgcmd: line 3: a module declaring # config: owner cannot declare a config command\n",
+        "cfgcmd discovery warning"
+    );
+    let refused_cfgcmd = cfgcmd.cli(&["cfgcmd", "config"]);
+    assert_eq!(refused_cfgcmd.2, 1, "cfgcmd config rc");
+    assert_eq!(text(&refused_cfgcmd.0), "", "cfgcmd config stdout");
+    assert!(
+        text(&refused_cfgcmd.1).contains("ctx: unknown command: cfgcmd\n"),
+        "cfgcmd config stderr: {:?}",
+        text(&refused_cfgcmd.1)
+    );
+    assert_eq!(
+        listed_snapshot(&cfgcmd, ".contexture/modules/cfgcmd"),
+        before,
+        "cfgcmd help or attempt wrote nothing"
+    );
+
+    let plain = support::case("module-config-plain");
+    plain.write(
+        ".contexture/modules/plain/module",
+        b"# summary: the plain module\n# command: go bin/go\n",
+    );
+    plain.write(".contexture/modules/plain/help/go", b"summary: go\n");
+    plain.write(
+        ".contexture/modules/plain/bin/go",
+        b"#!/bin/sh\necho gone\n",
+    );
+    let got = plain.cli(&["plain", "config"]);
+    assert_eq!(got.2, 1, "plain config rc");
+    assert_eq!(text(&got.0), "", "plain config stdout");
+    assert!(
+        text(&got.1).contains("unknown verb: config"),
+        "plain config stderr: {:?}",
+        text(&got.1)
+    );
+    let own = support::case("module-config-own");
+    let program = format!("bin/config{}", std::env::consts::EXE_SUFFIX);
+    own.write(
+        ".contexture/modules/own/module",
+        format!("# summary: the own module\n# command: config {program}\n").as_bytes(),
+    );
+    own.write(
+        ".contexture/modules/own/help/config",
+        b"summary: own config\n",
+    );
+    let own_program = own.root.join(".contexture/modules/own").join(&program);
+    std::fs::create_dir_all(own_program.parent().expect("the bin folder"))
+        .expect("the module bin folder");
+    std::fs::copy(support::own_config_program(), &own_program).expect("the own config program");
+    let module_dir = own.root.join(".contexture/modules/own");
+    let md_bytes = ctx_storage::sys::os_bytes(module_dir.as_os_str());
+    let prog_bytes = program.as_bytes().to_vec();
+    let mut command = ctx_engine::program::command(&md_bytes, &prog_bytes, &[])
+        .expect("the declared config command resolves");
+    let run = command.output().expect("the declared config command runs");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "own config\n",
+        "the declared config command printed its line"
+    );
+    assert!(run.status.success(), "the declared config command exits 0");
+}
+
+fn listed_snapshot(case: &support::Case, relative: &str) -> Vec<(String, Vec<u8>)> {
+    let base = case.root.join(relative);
+    let mut out = Vec::new();
+    fn walk(base: &std::path::Path, dir: &std::path::Path, out: &mut Vec<(String, Vec<u8>)>) {
+        let mut entries: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+            .expect("the snapshot folder")
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                walk(base, &path, out);
+            } else {
+                let rel = path
+                    .strip_prefix(base)
+                    .expect("relative snapshot path")
+                    .to_string_lossy()
+                    .into_owned();
+                out.push((rel, std::fs::read(&path).expect("snapshot bytes")));
+            }
+        }
+    }
+    if base.is_dir() {
+        walk(&base, &base, &mut out);
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn store_config_help_forms_answer_with_no_leaks_and_help_is_no_subcommand() {
+    let _serial = support::serial();
+    let case = support::case("store-config-help");
+    let forms: [&[&str]; 8] = [
+        &["store", "config"],
+        &["store", "config", "--help"],
+        &["store", "config", "-h"],
+        &["store", "config", "load", "--help"],
+        &["store", "config", "get", "--help"],
+        &["store", "config", "set", "--help"],
+        &["store", "config", "unset", "--help"],
+        &["store", "config", "schema", "--help"],
+    ];
+    for form in forms {
+        let got = case.cli(form);
+        assert_eq!(got.2, 0, "{form:?} rc, stderr: {}", text(&got.1));
+        assert_eq!(text(&got.1), "", "{form:?} stderr");
+        assert!(!got.0.is_empty(), "{form:?} printed no table");
+        assert_no_leaks(&format!("{form:?}"), &got.0);
+    }
+    let help = case.cli(&["store", "help", "config"]);
+    let flag = case.store_config(&["--help"]);
+    assert_eq!(
+        help.0, flag.0,
+        "store help config and store config --help differ"
+    );
+    let table = text(&help.0);
+    assert!(
+        !table.lines().any(|l| l.starts_with("  help ")),
+        "the table listed help as a subcommand"
+    );
+    for sub in ["load", "get", "set", "unset", "schema"] {
+        let section = case.cli(&["store", "help", "config", sub]);
+        assert_eq!(section.2, 0, "store help config {sub} rc");
+        assert_eq!(text(&section.1), "", "store help config {sub} stderr");
+        let sec_text = text(&section.0);
+        assert!(
+            sec_text.starts_with(&format!("ctx store config {sub}: ")),
+            "section header for {sub}: {sec_text:?}"
+        );
+        assert!(
+            sec_text.contains(&format!("  ctx store config {sub} ")),
+            "section usage for {sub}: {sec_text:?}"
+        );
+        for flag in ["--help", "-h"] {
+            let got = case.store_config(&[sub, flag]);
+            assert_eq!(
+                got.0, section.0,
+                "store config {sub} {flag} differs from section"
+            );
+            assert_eq!(got.2, 0, "store config {sub} {flag} rc");
+            assert_eq!(text(&got.1), "", "store config {sub} {flag} stderr");
+        }
+    }
+    assert!(
+        text(&case.cli(&["store", "help", "config", "set"]).0)
+            .contains("the driver belongs to the driver extension lifecycle"),
+        "store config set help omits lifecycle sentence"
+    );
+    for form in [
+        &["store", "config", "help"][..],
+        &["store", "config", "help", "--help"][..],
+        &["store", "help", "config", "help"][..],
+    ] {
+        let got = case.cli(form);
+        assert_eq!(got.2, 1, "{form:?} rc");
+        assert_eq!(text(&got.0), "", "{form:?} stdout");
+        let err = text(&got.1);
+        let first = err.lines().next().unwrap_or_default();
+        assert_eq!(
+            first, "ctx: store config: unknown subcommand: help",
+            "{form:?} first stderr line"
+        );
+        assert!(
+            err.contains(table.trim_end()),
+            "{form:?} stderr omits the table"
+        );
+    }
+}
+
+#[test]
+fn store_config_dangling_driver_unset_and_edge_refusals_hold() {
+    let _serial = support::serial();
+    let dangling = support::case("store-config-dangling");
+    dangling.set_config("storage.driver: gone\nsearch.timeout: 25\n");
+    let got = dangling.store_config(&["unset", "driver"]);
+    assert_eq!(got.2, 0, "dangling unset rc: {}", text(&got.1));
+    assert_eq!(text(&got.0), "", "dangling unset stdout");
+    assert_eq!(
+        text(&got.1),
+        "notice: storage.driver named 'gone', which resolves nothing, so it is unset and the record reads from posix again\n"
+    );
+    assert_eq!(
+        text(&config_bytes(&dangling)),
+        "search.timeout: 25\n",
+        "dangling unset leaves search.timeout"
+    );
+    ok(
+        "driver reads posix again",
+        dangling.store_config(&["get", "driver"]),
+        "posix\n",
+    );
+
+    let edges = support::case("store-config-edges");
+    for args in [&["load", "--bad"][..], &["schema", "--bad"][..]] {
+        let r = edges.store_config(args);
+        assert_eq!(r.2, 1, "store config {args:?} rc");
+        assert_eq!(text(&r.0), "", "store config {args:?} stdout");
+        assert_eq!(
+            text(&r.1),
+            "ctx store config: error: unknown argument '--bad' (ERR_INVALID_ARGUMENT)\n",
+            "store config {args:?} stderr"
+        );
+    }
+    let help_word = edges.cli(&["store", "config", "help", "load", "extra"]);
+    assert_eq!(help_word.2, 1, "store config help word rc");
+    assert_eq!(text(&help_word.0), "", "store config help word stdout");
+    assert_eq!(
+        text(&help_word.1).lines().next().unwrap_or_default(),
+        "ctx: store config: unknown subcommand: help"
+    );
+    let no_root = support::unset_env("CTX_ROOT");
+    ok(
+        "store config get driver without CTX_ROOT",
+        edges.store_config(&["get", "driver"]),
+        "posix\n",
+    );
+    drop(no_root);
+
+    let refusal = "ctx store config: error: storage.driver belongs to the driver extension lifecycle: install a driver extension (ctx extension install <extension>) or uninstall it (ctx extension uninstall <extension>) to change it (ERR_INVALID_ARGUMENT)\n";
+    edges.write(".contexture/storage.conf", b"storage.driver: alt\n");
+    let from_conf = edges.store_config(&["set", "driver", "posix"]);
+    assert_eq!(from_conf.2, 1, "set driver over storage.conf rc");
+    assert_eq!(
+        text(&from_conf.0),
+        "",
+        "set driver over storage.conf stdout"
+    );
+    assert_eq!(
+        text(&from_conf.1),
+        refusal,
+        "set driver over storage.conf stderr"
+    );
+
+    std::fs::remove_file(edges.root.join(".contexture/storage.conf")).expect("remove storage.conf");
+    edges.set_config("session.storage.driver: alt\n");
+    let from_legacy = edges.store_config(&["set", "driver", "posix"]);
+    assert_eq!(from_legacy.2, 1, "set driver over legacy line rc");
+    assert_eq!(
+        text(&from_legacy.0),
+        "",
+        "set driver over legacy line stdout"
+    );
+    assert_eq!(
+        text(&from_legacy.1),
+        refusal,
+        "set driver over legacy line stderr"
+    );
+    assert_eq!(
+        text(&config_bytes(&edges)),
+        "session.storage.driver: alt\n",
+        "set driver over legacy line left the config untouched"
+    );
+}
+
+#[test]
+fn store_config_lands_an_installed_drivers_setting_when_it_holds_nothing() {
+    let _serial = support::serial();
+    let case = support::case("store-config-held-nothing");
+    case.write(
+        ".contexture/extensions/storage/drivers/held/config",
+        b"location: optional string default here\n  Where the held driver keeps its store.\n",
+    );
+    let driver = case
+        .root
+        .join(".contexture/extensions/storage/drivers/held")
+        .join(format!("driver{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(support::empty_driver(), &driver).expect("the empty driver copy");
+    let got = case.store_config(&["set", "location", "there"]);
+    assert_eq!(got.2, 0, "holds-nothing set rc: {}", text(&got.1));
+    assert_eq!(text(&got.0), "", "holds-nothing set stdout");
+    assert_eq!(text(&got.1), "", "holds-nothing set stderr");
+    assert_eq!(
+        text(&config_bytes(&case)),
+        "record.format: 1\nstorage.location: there\n",
+        "holds-nothing set landed the line"
+    );
+}
+
+fn plant_notes_data(case: &support::Case) {
+    case.write(
+        ".contexture/modules/notes/module",
+        b"# summary: a module with a drawer of its own\n# data-format: 1\n",
+    );
+    case.write(
+        ".contexture/modules/notes/data",
+        b"root: .contexture/notes\nkey: <id>\nfield: what: required block\nfield: status: optional line one-of OPEN|DONE default OPEN\n",
+    );
+}
+
+#[test]
+fn data_door_get_fingerprint_keeps_earlier_lines_before_a_failing_key_and_its_code() {
+    let _serial = support::serial();
+    let case = support::case("data-fingerprint-fault");
+    plant_notes_data(&case);
+    case.write(".contexture/notes/r1", b"one\n");
+    case.write(".contexture/notes/r2", b"two\n");
+    let _fail = support::wrapper_fail_on(
+        "store.get",
+        "r2",
+        "store.get: error: stubbed store.get failure (ERR_STORAGE_READ)",
+        2,
+    );
+    let got = case.data("notes", &["get", "r1", "r2", "--fingerprint"]);
+    let fp = String::from_utf8(ctx_storage::sha256::hex(b"one\n")).expect("hex");
+    assert_eq!(got.2, 2, "failing fingerprint rc");
+    assert_eq!(
+        text(&got.0),
+        format!("{{\"key\":\"r1\",\"fingerprint\":\"{fp}\",\"value\":\"one\\n\"}}\n"),
+        "earlier fingerprint line"
+    );
+    assert_eq!(
+        text(&got.1),
+        "store.get: error: stubbed store.get failure (ERR_STORAGE_READ)\n",
+        "storage failure line"
+    );
+    ok("data get raw", case.data("notes", &["get", "r1"]), "one\n");
+    ok(
+        "data get fingerprint one",
+        case.data("notes", &["get", "r1", "--fingerprint"]),
+        &format!("{{\"key\":\"r1\",\"fingerprint\":\"{fp}\",\"value\":\"one\\n\"}}\n"),
+    );
+    ok(
+        "data root",
+        case.data("notes", &["root"]),
+        "{\"namespace\":\"notes\",\"root\":\".contexture/notes\"}\n",
+    );
+}
+
+#[test]
+fn store_verb_help_forms_and_list_containers_print_todays_bytes() {
+    let _serial = support::serial();
+    let case = support::case("store-list-containers");
+    for verb in ["get", "list", "put"] {
+        let flag = case.cli(&["store", verb, "--help"]);
+        let help = case.cli(&["store", "help", verb]);
+        assert_eq!(flag.2, 0, "store {verb} --help rc: {}", text(&flag.1));
+        assert_eq!(text(&flag.1), "", "store {verb} --help stderr");
+        assert!(!flag.0.is_empty(), "store {verb} --help printed no table");
+        assert_eq!(
+            flag.0, help.0,
+            "store {verb} --help differs from help {verb}"
+        );
+    }
+    declare_container(
+        &case,
+        "memos",
+        "the memos container",
+        "generated",
+        &["body: required block"],
+    );
+    declare_container(
+        &case,
+        "ideas",
+        "the ideas container",
+        "given",
+        &[
+            "what: required block",
+            "why: optional block",
+            "status: optional line one-of OPEN|PICKED|DROPPED default OPEN",
+            "dumped: optional line default today",
+            "picked_by: optional line",
+        ],
+    );
+    ok(
+        "store list containers",
+        case.store("list", &["containers"]),
+        "ideas | description: the ideas container | minting: given\nmemos | description: the memos container | minting: generated\n",
+    );
+    let json = case.store("list", &["containers", "--json"]);
+    assert_eq!(json.2, 0, "list containers json rc");
+    assert_eq!(text(&json.1), "", "list containers json stderr");
+    assert_eq!(
+        text(&json.0),
+        "{\"container\":\"containers\",\"records\":[{\"id\":\"ideas\",\"address\":\"store#containers/ideas\",\"record\":{\"description\":\"the ideas container\",\"minting\":\"given\",\"fields\":[\"what: required block\",\"why: optional block\",\"status: optional line one-of OPEN|PICKED|DROPPED default OPEN\",\"dumped: optional line default today\",\"picked_by: optional line\"]}},{\"id\":\"memos\",\"address\":\"store#containers/memos\",\"record\":{\"description\":\"the memos container\",\"minting\":\"generated\",\"fields\":[\"body: required block\"]}}],\"total\":2}\n"
+    );
+}
+
+#[test]
+fn store_records_views_and_refusals_print_todays_bytes() {
+    let _serial = support::serial();
+    let case = support::case("store-records-views");
+    declare_container(
+        &case,
+        "items",
+        "the items container",
+        "given",
+        &[
+            "what: required line",
+            "status: optional line one-of OPEN|DONE default OPEN",
+            "note: optional block",
+            "tags: optional line list",
+        ],
+    );
+    ok(
+        "store put item",
+        case.store(
+            "put",
+            &["items/one", "--what=hello", "--add-tags=a", "--add-tags=b"],
+        ),
+        "one\n",
+    );
+    ok(
+        "store get item",
+        case.store("get", &["items/one"]),
+        "what: \"hello\"\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\"\n",
+    );
+    ok(
+        "store get item json",
+        case.store("get", &["items/one", "--json"]),
+        "{\"container\":\"items\",\"id\":\"one\",\"address\":\"store#items/one\",\"record\":{\"what\":\"hello\",\"status\":\"OPEN\",\"tags\":[\"a\",\"b\"]}}\n",
+    );
+    ok(
+        "store set item",
+        case.store("set", &["items/one", "--status=DONE"]),
+        "one\n",
+    );
+    ok(
+        "store get item after set",
+        case.store("get", &["items/one"]),
+        "what: \"hello\"\nstatus: \"DONE\"\ntags: \"a\"\ntags: \"b\"\n",
+    );
+    failed(
+        "set without flags",
+        case.store("set", &["items/one"]),
+        "store set: error: set takes at least one field flag (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    ok(
+        "store delete item",
+        case.store("delete", &["items/one"]),
+        "one\n",
+    );
+    failed(
+        "get retired record",
+        case.store("get", &["items/one"]),
+        "store get: error: record 'items/one' is retired (a deleted id is never handed out again) (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    declare_container(
+        &case,
+        "checks",
+        "the checks container",
+        "given",
+        &[
+            "what: required line",
+            "status: optional line one-of OPEN|DONE default OPEN",
+        ],
+    );
+    ok(
+        "store check conforming",
+        case.store("check", &["checks"]),
+        "",
+    );
+    case.write(
+        ".contexture/store/checks/bad",
+        b"status: \"MAYBE\"\ncolour: \"red\"\n",
+    );
+    let checked = case.store("check", &["checks"]);
+    assert_eq!(checked.2, 1, "store check bad rc");
+    assert_eq!(text(&checked.1), "", "store check bad stderr");
+    assert_eq!(
+        text(&checked.0),
+        "checks/bad: what: required and absent\nchecks/bad: status: 'MAYBE' is not one of OPEN|DONE\nchecks/bad: colour: not declared (a leftover field)\n"
+    );
+    failed(
+        "check malformed container",
+        case.store("check", &["a.b"]),
+        "store check: error: malformed container name 'a.b' (letters, digits, underscore, and dash, starting with a letter or digit) (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "check empty container",
+        case.store("check", &[""]),
+        "store check: error: malformed container name '' (letters, digits, underscore, and dash, starting with a letter or digit) (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "check usage",
+        case.store("check", &[]),
+        "store check: error: usage: ctx store check <container> [--declaration=<file>] | --leftovers [--sweep [--dry-run] [--delete]] (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+}
+
+#[test]
+fn store_write_refusals_print_todays_lines_and_write_nothing() {
+    let _serial = support::serial();
+    let case = support::case("store-write-refusals");
+    declare_container(
+        &case,
+        "items",
+        "the items container",
+        "given",
+        &[
+            "what: required line",
+            "status: optional line one-of OPEN|DONE default OPEN",
+            "note: optional block",
+            "tags: optional line list",
+        ],
+    );
+    failed(
+        "unknown argument",
+        case.store("put", &["items/new", "loose"]),
+        "store put: error: unknown argument 'loose' (a write takes --<field>=<value>, --add-<field>=<item>, --remove-<field>=<item>, --unset=<field>, or --stdin=<field>) (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    let bad_line = {
+        let mut v = b"--what=".to_vec();
+        v.extend_from_slice(b"bad \xff byte");
+        v
+    };
+    failed(
+        "invalid utf8 in line field",
+        case.store_raw("put", &[b"items/new".to_vec(), bad_line]),
+        "store put: error: field 'what': the value is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    let bad_ref = {
+        let mut v = b"--add-ref=unit#".to_vec();
+        v.extend_from_slice(b"bad \xff byte");
+        v
+    };
+    failed(
+        "invalid utf8 in ref",
+        case.store_raw(
+            "put",
+            &[b"items/new".to_vec(), b"--what=w".to_vec(), bad_ref],
+        ),
+        "store put: error: field 'ref': the value is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "two blocks in one call",
+        case.store(
+            "put",
+            &["items/new", "--what=w", "--stdin=note", "--stdin=note"],
+        ),
+        "store put: error: one block per call: --stdin names 'note' already (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "field name newline",
+        case.store("put", &["items/new", "--what=w", "--co\nlour=x"]),
+        "store put: error: argument '--co\\nlour=x' names a malformed field (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "field name tab",
+        case.store("put", &["items/new", "--what=w", "--add-co\tlour=x"]),
+        "store put: error: argument '--add-co\\tlour=x' names a malformed field (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "list bare flag",
+        case.store("list", &["items", "-x"]),
+        "store list: error: unknown flag '-x' (a filter is --<field>=<value>) (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+}
+
+#[test]
+fn store_search_text_json_and_direct_refusals_print_todays_bytes() {
+    let _serial = support::serial();
+    let case = support::case("store-search");
+    declare_container(
+        &case,
+        "ideas",
+        "the ideas container",
+        "given",
+        &[
+            "what: required block",
+            "title: optional line",
+            "status: optional line one-of OPEN|PICKED|DROPPED default OPEN",
+        ],
+    );
+    case.write(
+        ".contexture/store/ideas/a-needle",
+        b"what ::\n  a Needle in a block\ntitle: \"first needle line\"\nstatus: \"OPEN\"\n",
+    );
+    case.write(
+        ".contexture/store/ideas/b-plain",
+        b"what ::\n  nothing here\ntitle: \"second needle line\"\nstatus: \"PICKED\"\n",
+    );
+    let found = case.store("search", &["needle"]);
+    assert_eq!(found.2, 0, "store search rc: {}", text(&found.1));
+    assert_eq!(text(&found.1), "", "store search stderr");
+    assert_eq!(
+        text(&found.0),
+        "search \"needle\": 2 matches, 2 shown\n  ideas store#ideas/a-needle: a Needle in a block\n  ideas store#ideas/b-plain: title: \"second needle line\"\nread one: ctx store get <container>/<id> (the address after store#)\n"
+    );
+    let found_json = case.store("search", &["needle", "--json"]);
+    assert_eq!(found_json.2, 0, "store search json rc");
+    assert_eq!(text(&found_json.1), "", "store search json stderr");
+    assert_eq!(
+        text(&found_json.0),
+        "{\"query\":\"needle\",\"mode\":\"exact\",\"total\":2,\"rows\":[{\"module\":\"store\",\"container\":\"ideas\",\"type\":\"ideas\",\"id\":\"a-needle\",\"address\":\"store#ideas/a-needle\",\"snippet\":\"a Needle in a block\",\"read\":\"ctx store get ideas/a-needle\"},{\"module\":\"store\",\"container\":\"ideas\",\"type\":\"ideas\",\"id\":\"b-plain\",\"address\":\"store#ideas/b-plain\",\"snippet\":\"title: \\\"second needle line\\\"\",\"read\":\"ctx store get ideas/b-plain\"}]}\n"
+    );
+    let zero = case.store("search", &["nothing-matches-this"]);
+    ok(
+        "zero hits text form",
+        zero,
+        "search \"nothing-matches-this\": 0 matches, 0 shown\nread one: ctx store get <container>/<id> (the address after store#)\n",
+    );
+    let json_zero = case.store("search", &["nothing-matches-this", "--json"]);
+    ok(
+        "zero hits json form",
+        json_zero,
+        "{\"query\":\"nothing-matches-this\",\"mode\":\"exact\",\"total\":0,\"rows\":[]}\n",
+    );
+    failed(
+        "limit zero",
+        case.store("search", &["needle", "--limit=0"]),
+        "store search: error: --limit takes a positive whole number, not '0' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "second query",
+        case.store("search", &["needle", "again"]),
+        "store search: error: search takes one query (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "empty query",
+        case.store("search", &[""]),
+        "store search: error: usage: ctx store search \"<query>\" [--container=<c>] [--type=<t>] [--mode=<m>] [--limit=<n>] [--json] (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "unknown flag",
+        case.store("search", &["needle", "--module=x"]),
+        "store search: error: unknown flag '--module=x' (usage: ctx store search \"<query>\" [--container=<c>] [--type=<t>] [--mode=<m>] [--limit=<n>] [--json]) (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    for i in 0..25 {
+        case.write(
+            &format!(".contexture/store/ideas/overflow-{i}"),
+            format!("what ::\n  overflow {i}\nstatus: \"OPEN\"\n").as_bytes(),
+        );
+    }
+    let over = case.store(
+        "search",
+        &["overflow", "--limit=999999999999999999999999", "--json"],
+    );
+    assert_eq!(over.2, 0, "overflow limit rc: {}", text(&over.1));
+    assert_eq!(text(&over.1), "", "overflow limit stderr");
+    let mut order: Vec<usize> = (0..25).collect();
+    order.sort_by_key(|i| format!("overflow-{i}"));
+    let mut want =
+        String::from("{\"query\":\"overflow\",\"mode\":\"exact\",\"total\":25,\"rows\":[");
+    for (idx, i) in order.iter().enumerate() {
+        if idx > 0 {
+            want.push(',');
+        }
+        want.push_str(&format!(
+            "{{\"module\":\"store\",\"container\":\"ideas\",\"type\":\"ideas\",\"id\":\"overflow-{i}\",\"address\":\"store#ideas/overflow-{i}\",\"snippet\":\"overflow {i}\",\"read\":\"ctx store get ideas/overflow-{i}\"}}"
+        ));
+    }
+    want.push_str("]}\n");
+    assert_eq!(text(&over.0), want, "overflow limit shows every row");
+}

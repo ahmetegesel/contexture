@@ -186,6 +186,11 @@ pub fn case(label: &str) -> Case {
         dir.join(".contexture/modules/store/module"),
     )
     .expect("the store module manifest");
+    fs::copy(
+        workspace().join("base/.contexture/storage/config"),
+        dir.join(".contexture/storage/config"),
+    )
+    .expect("the storage schema file");
     let config = format!("record.format: {RECORD_FORMAT}\n");
     fs::write(dir.join(".contexture/config"), config).expect("the drawer config");
     let ctx_name = if cfg!(windows) { "ctx.exe" } else { "ctx" };
@@ -361,6 +366,97 @@ impl Case {
         let args: Vec<OsString> = words.iter().map(OsString::from).collect();
         let mut out = Output::capture();
         let rc = ctx_engine::ctx::run_in(&self.drawer, RECORD_FORMAT, &argv0, &args, &mut out);
+        (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+    }
+
+    /// The command line's outermost entry over this case's drawer, located from the case root:
+    /// the help forms, discovery, the no-drawer refusal, and every top-level target in process.
+    pub fn cli_main(&self, words: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        std::env::set_current_dir(&self.root).expect("the case root cwd");
+        let root = String::from_utf8(self.root_bytes.clone()).expect("the case root bytes");
+        let _pwd = set_env("PWD", &root);
+        let _ceil = set_env("CTX_CEILING_DIRECTORIES", &root);
+        let _ctx_dir = unset_env("CTX_DIR");
+        let argv0 = OsString::from("ctx");
+        let args: Vec<OsString> = words.iter().map(OsString::from).collect();
+        let mut out = Output::capture();
+        let rc = ctx_engine::ctx::main(&argv0, &args, &mut out);
+        (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+    }
+
+    /// The fixed inputs over the configuration files as they stand on disk: the same fixed day,
+    /// second, seed, and caller, with the drawer's config and legacy storage.conf read fresh.
+    pub fn live_inputs(&self) -> Inputs {
+        let mut inputs = self.inputs();
+        inputs.config.text = live_config_text(&self.drawer.dir, b"/config");
+        inputs.legacy = live_config_text(&self.drawer.dir, b"/storage.conf");
+        inputs
+    }
+
+    /// The `ctx config` builtin called in process with the fixed inputs and the capture sink.
+    pub fn config(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        let mut words = vec!["config"];
+        words.extend_from_slice(args);
+        self.cli(&words)
+    }
+
+    /// One module's `config` verb called in process through the engine's dispatch.
+    pub fn module_config(&self, module: &str, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        let mut words = vec![module, "config"];
+        words.extend_from_slice(args);
+        self.cli(&words)
+    }
+
+    /// `ctx store config` called in process through the engine's dispatch: help, subcommands, and
+    /// the configuration owner over the drawer.
+    pub fn store_config(&self, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        let mut words = vec!["store", "config"];
+        words.extend_from_slice(args);
+        self.cli(&words)
+    }
+
+    /// One store verb's own function called in process with the fixed inputs and capture sink.
+    pub fn store(&self, verb: &str, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        self.store_raw(verb, &word_args(args))
+    }
+
+    /// One store verb called in process with raw byte arguments, for values that are not UTF-8.
+    pub fn store_raw(&self, verb: &str, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
+            "get" => ctx_engine::store_verbs::records::get,
+            "list" => ctx_engine::store_verbs::records::list,
+            "put" => ctx_engine::store_verbs::records::put,
+            "set" => ctx_engine::store_verbs::records::set,
+            "delete" => ctx_engine::store_verbs::records::delete,
+            "search" => ctx_engine::store_verbs::search::run,
+            "check" => ctx_engine::store_verbs::check::run,
+            other => panic!("unknown store verb: {other}"),
+        };
+        let inputs = self.inputs();
+        let mut out = Output::capture();
+        let rc = f(&inputs, args, &mut out);
+        (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+    }
+
+    /// The private `_data` doorway called in process for one module's own programs, with the
+    /// caller's module and folder handed in its environment as the dispatch exports them.
+    pub fn data(&self, module: &str, args: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        self.data_raw(module, &word_args(args))
+    }
+
+    /// The private `_data` doorway called with raw argument bytes.
+    pub fn data_raw(&self, module: &str, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        let dir = self.root.join(".contexture/modules").join(module);
+        let dir_bytes = os_bytes(dir.as_os_str());
+        let dir_text = String::from_utf8(dir_bytes).expect("the module folder bytes");
+        let _module = set_env("CTX_MODULE", module);
+        let _module_dir = set_env("CTX_MODULE_DIR", &dir_text);
+        let os_args: Vec<OsString> = args
+            .iter()
+            .map(|a| OsString::from(String::from_utf8_lossy(a).into_owned()))
+            .collect();
+        let mut out = Output::capture();
+        let rc = ctx_engine::data::main(&self.drawer, &os_args, &mut out);
         (out.out_text().to_vec(), out.err_text().to_vec(), rc)
     }
 
@@ -666,6 +762,95 @@ pub fn set_env(name: &'static str, value: &str) -> EnvGuard {
     let prior = std::env::var_os(name);
     std::env::set_var(name, value);
     EnvGuard { name, prior }
+}
+
+/// Remove one environment variable and hand back the guard that restores it.
+pub fn unset_env(name: &'static str) -> EnvGuard {
+    let prior = std::env::var_os(name);
+    std::env::remove_var(name);
+    EnvGuard { name, prior }
+}
+
+/// One configuration file as the shared reader sees it: an absent or non-regular file is absent,
+/// read otherwise.
+fn live_config_text(dir: &[u8], name: &[u8]) -> ConfigText {
+    let path = ctx_storage::sys::path_of(&q(&[dir, name]));
+    match fs::read(path) {
+        Ok(bytes) => ConfigText::Text(bytes),
+        Err(_) => ConfigText::Absent,
+    }
+}
+
+/// A tiny compiled storage driver answering the capability handshake with the contract's card
+/// and an empty key listing for every namespace, so the store config hook can ask whether an
+/// installed driver holds data without a shell or a script.
+pub fn empty_driver() -> PathBuf {
+    static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        const SOURCE: &str = r###"
+use std::io::Write;
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let method = args.get(1).map(String::as_str).unwrap_or("");
+    if method == "capability" {
+        println!("{{\"version\":\"4.0.0\",\"contract\":\"4\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{{\"name\":\"exact\",\"description\":\"exact match\"}}]}}");
+        return;
+    }
+    if method == "store.list" {
+        let ns = args.get(2).map(String::as_str).unwrap_or("");
+        let _ = writeln!(std::io::stdout(), "{{\"namespace\":\"{}\",\"keys\":[]}}", ns);
+    }
+}
+"###;
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("command-line-empty-driver-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("the driver folder");
+        let source = dir.join("driver.rs");
+        let out = dir.join(format!("driver{}", std::env::consts::EXE_SUFFIX));
+        if !out.is_file() {
+            fs::write(&source, SOURCE).expect("the driver source");
+            let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+            let status = std::process::Command::new(rustc)
+                .arg("--edition=2021")
+                .arg("-o")
+                .arg(&out)
+                .arg(&source)
+                .status()
+                .expect("rustc compiles the driver");
+            assert!(status.success(), "the driver compiled");
+        }
+        out
+    })
+    .clone()
+}
+
+/// A tiny compiled program printing one line, so a declared module command can be resolved and
+/// run without a shell on every platform.
+pub fn own_config_program() -> PathBuf {
+    static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        const SOURCE: &str = "fn main() { println!(\"own config\"); }\n";
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("command-line-own-config-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("the own config folder");
+        let source = dir.join("own.rs");
+        let out = dir.join(format!("own{}", std::env::consts::EXE_SUFFIX));
+        if !out.is_file() {
+            fs::write(&source, SOURCE).expect("the own config source");
+            let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+            let status = std::process::Command::new(rustc)
+                .arg("--edition=2021")
+                .arg("-o")
+                .arg(&out)
+                .arg(&source)
+                .status()
+                .expect("rustc compiles the own config program");
+            assert!(status.success(), "the own config program compiled");
+        }
+        out
+    })
+    .clone()
 }
 
 /// A wrapper resolver compiled once into the cargo target's temp folder from a small Rust program,
