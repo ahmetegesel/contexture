@@ -122,6 +122,7 @@ fn refused(d: Decision) -> Refusal {
     }
 }
 
+// GET-LANE-JOURNAL-ENTRY [the-record-r-l81i1]
 #[test]
 fn the_lane_read_asks_the_listing_then_the_state_then_each_named_artifact_in_listing_order() {
     let job = lane("recipe");
@@ -159,6 +160,11 @@ fn the_lane_read_asks_the_listing_then_the_state_then_each_named_artifact_in_lis
     }
 }
 
+// GET-ENTITY-LANE-JOURNAL [the-record-r-l81i1]
+// GET-ENTITY-REPORT-SECTION [the-record-r-l81i1]
+// GET-LANE-JOURNAL [the-record-r-l81i1]
+// GET-LANE-RECIPE [the-record-r-l81i1]
+// GET-LANE-REPORT [the-record-r-l81i1]
 #[test]
 fn the_lane_read_answers_the_six_legacy_goldens_byte_for_byte() {
     for (art, bytes, golden) in [
@@ -176,6 +182,7 @@ fn the_lane_read_answers_the_six_legacy_goldens_byte_for_byte() {
     }
 }
 
+// GET-LANE-EMPTY-JOURNAL [the-record-r-l81i1]
 #[test]
 fn the_bare_lane_s_absent_journal_and_report_answer_their_goldens() {
     let mut d = Data::new();
@@ -207,6 +214,7 @@ fn the_bare_lane_s_absent_journal_and_report_answer_their_goldens() {
     }
 }
 
+// GET-MISS-UNIT [the-record-r-l81i1]
 #[test]
 fn a_unit_the_storage_lacks_refuses_not_found_before_a_lane_is_named() {
     let mut d = Data::new();
@@ -231,6 +239,26 @@ fn a_unit_the_storage_lacks_refuses_not_found_before_a_lane_is_named() {
     );
 }
 
+// GET-MISS-ENTRY [the-record-r-l81i1]
+// GET-MISS-FINDING [the-record-r-l81i1]
+// GET-MISS-LANE-REPORT [the-record-r-l81i1]
+// GET-MISS-JOURNAL-ENTRY [the-record-r-l81i1]
+// GET-MISS-REPORT-SECTION [the-record-r-l81i1]
+// GET-MISS-TASK [the-record-r-l81i1]
+// GET-MISS-SECTION-REPORT-FINDINGS [the-record-r-l81i1]
+// GET-MISS-JOURNAL-KL9 [the-record-r-l81i1]
+// GET-MISS-JOURNAL-FINDINGS [the-record-r-l81i1]
+// GET-MISS-RECIPE-FINDINGS [the-record-r-l81i1]
+// GET-MISS-REPORT-ABSENT [the-record-r-l81i1]
+// GET-MISS-REPORT-INNER [the-record-r-l81i1]
+// GET-MISS-REPORT-NOPE [the-record-r-l81i1]
+// GET-MISS-NOSUCH-JOURNAL [the-record-r-l81i1]
+// GET-MISS-NOSUCH-JOURNAL-ENTRY [the-record-r-l81i1]
+// GET-MISS-NOSUCH-RECIPE [the-record-r-l81i1]
+// GET-MISS-NOSUCH-RECIPE-GOAL [the-record-r-l81i1]
+// GET-MISS-RLANE-RECIPE [the-record-r-l81i1]
+// GET-MISS-RLANE-RECIPE-GOAL [the-record-r-l81i1]
+// GET-MISS-RLANE-REPORT-VERDICT [the-record-r-l81i1]
 #[test]
 fn a_lane_no_artifact_of_which_the_unit_holds_refuses_not_found() {
     let mut d = Data::new();

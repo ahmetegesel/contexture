@@ -1,6 +1,8 @@
 //! The command line's own text and exit codes proven by direct calls in process on every
-//! platform: the task verbs' status vocabulary and refs split, and the engine's help tables,
-//! read through the capture sink's two texts and the verb's return code.
+//! platform: the entries and findings verbs, the reading verbs' argument checks, views, refusals,
+//! and help tables, read through the capture sink's two texts and the verb's return code. The
+//! file holds the whole direct engine set while it stays one test target: the long fixture
+//! tables are the recorded bytes each reading verb prints.
 
 #![cfg(test)]
 
@@ -19,6 +21,22 @@ fn ok(label: &str, got: (Vec<u8>, Vec<u8>, i32), want: &str) {
 
 fn json_line(body: &str) -> String {
     format!("{body}\n")
+}
+
+fn failed(label: &str, got: (Vec<u8>, Vec<u8>, i32), want_err: &str, want_rc: i32) {
+    assert_eq!(
+        got.2,
+        want_rc,
+        "{label} rc, stdout: {} stderr: {}",
+        String::from_utf8_lossy(&got.0),
+        String::from_utf8_lossy(&got.1)
+    );
+    assert_eq!(String::from_utf8_lossy(&got.0), "", "{label} stdout");
+    assert_eq!(String::from_utf8_lossy(&got.1), want_err, "{label} stderr");
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 // R-i [the-record-r-task1]
@@ -532,4 +550,1918 @@ fn record_landing_refusal_relays_the_store_batch_refusal_line_and_rc() {
             "{mode} wrote the journal"
         );
     }
+}
+
+// L55 [the-record-r-l81i1] --json of a lane journal entry answers that entry's object alone
+// L56 [the-record-r-l81i1] --json of a section answers that section alone
+#[test]
+fn get_lane_sections_and_json_forms_answer_their_objects() {
+    let _serial = support::serial();
+    let case = support::case("get-lane-json");
+    case.unit("g-unit");
+    case.plant_lane(
+        "g-unit",
+        "g-lane",
+        "journal",
+        "@entry 2026-11-14-g-l1\n  WHAT: \"the lane event get prints\"\n  THREAD: none\n",
+    );
+    let report = [
+        "@report g-lane",
+        "VERDICT :: done",
+        "",
+        "COMMITS ::",
+        "  one commit",
+        "",
+        "OPEN ::",
+        "  none",
+        "",
+        "FINDINGS ::",
+        "  F1 the get finding",
+        "",
+    ]
+    .join("\n");
+    case.plant_lane("g-unit", "g-lane", "report", &report);
+    ok(
+        "get section text",
+        case.get(&["g-unit/lane/g-lane/report/COMMITS"]),
+        "COMMITS ::\n  one commit\n\n",
+    );
+    ok(
+        "get section json",
+        case.get(&["g-unit/lane/g-lane/report/COMMITS", "--json"]),
+        "{\"unit\":\"g-unit\",\"lane\":\"g-lane\",\"artifact\":\"report\",\"section\":\"COMMITS\",\"content\":\"COMMITS ::\\n  one commit\\n\\n\"}\n",
+    );
+    ok(
+        "get lane journal entry json",
+        case.get(&["g-unit/lane/g-lane/journal/2026-11-14-g-l1", "--json"]),
+        "{\"unit\":\"g-unit\",\"lane\":\"g-lane\",\"artifact\":\"journal\",\"entry\":{\"kind\":\"entry\",\"lane\":\"g-lane\",\"slug\":\"2026-11-14-g-l1\",\"occurrence\":1,\"seq\":1,\"anchor\":null,\"what\":\"the lane event get prints\",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}}\n",
+    );
+    ok(
+        "get lane journal entry text",
+        case.get(&["g-unit/lane/g-lane/journal/2026-11-14-g-l1"]),
+        "@entry 2026-11-14-g-l1\n  WHAT: \"the lane event get prints\"\n  THREAD: none\n",
+    );
+}
+
+// L63 [the-record-r-l81i1] a missing unit refuses in the verb's own not found line; unknown flag; help forms
+// L66 [the-record-r-l81i1] ctx unit resolve is retired into get
+// L67-L72 [the-record-r-l81i1] malformed entity paths name the forms
+// L96, L97, L99, L101, L104, L105 [the-record-r-l81i1] malformed lane entity paths name the forms
+#[test]
+fn get_refuses_missing_unknown_and_malformed_paths() {
+    let _serial = support::serial();
+    let case = support::case("get-bad");
+    case.unit("g-unit");
+    for path in [
+        "nounit/task/g-task",
+        "nounit/entry/x",
+        "nounit/finding/X",
+        "nounit/lane/g-lane/report",
+        "nounit/lane/g-lane/journal/x",
+    ] {
+        let missing = format!("get: error: '{path}' not found (ERR_ENTITY_NOT_FOUND)\n");
+        failed(
+            &format!("get missing unit {path}"),
+            case.get(&[path]),
+            &missing,
+            1,
+        );
+        failed(
+            &format!("get missing unit {path} json"),
+            case.get(&[path, "--json"]),
+            &missing,
+            1,
+        );
+    }
+    failed(
+        "get unknown flag",
+        case.get(&["g-unit/task/g-task", "--bogus"]),
+        "get: error: unknown option '--bogus' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    let help = case.cli(&["unit", "get", "--help"]);
+    let table = case.cli(&["unit", "help", "get"]);
+    assert_eq!(help.2, 0, "get help rc");
+    assert_eq!(table.2, 0, "get help table rc");
+    assert_eq!(text(&help.1), "", "get help stderr");
+    assert_eq!(text(&help.0), text(&table.0), "get help bytes");
+    assert!(
+        text(&help.0).contains("  ctx unit get <unit>/<kind>/<id> [--json]"),
+        "get help usage line: {}",
+        text(&help.0)
+    );
+    let bare = case.get(&[]);
+    assert_eq!(bare.2, 1, "get bare rc");
+    assert_eq!(text(&bare.0), "", "get bare stdout");
+    assert_eq!(
+        text(&bare.1),
+        "usage: ctx unit get <unit>/<kind>/<id> [--json]\nprints one record entity whole: <unit>/task/<slug>, <unit>/entry/<slug>, <unit>/finding/<NAME>, <unit>/lane/<lane>/<recipe|report>[/<SECTION>], <unit>/lane/<lane>/journal[/<slug>]\noptions:\n  --json      output JSON format\n",
+        "get bare stderr"
+    );
+    let word = case.get(&["help"]);
+    assert_eq!(word.2, 1, "get help word rc");
+    assert_eq!(text(&word.0), "", "get help word stdout");
+    assert!(
+        text(&word.1).contains("malformed path 'help'"),
+        "get help word stderr: {}",
+        text(&word.1)
+    );
+    let malformed = |path: &str| {
+        format!(
+            "get: error: malformed path '{path}': <unit>/task/<slug>, <unit>/entry/<slug>, <unit>/finding/<NAME>, <unit>/lane/<lane>/<recipe|report>[/<SECTION>], or <unit>/lane/<lane>/journal[/<slug>] (ERR_INVALID_ARGUMENT)\n"
+        )
+    };
+    for path in [
+        "g-unit",
+        "g-unit/state",
+        "g-unit/task",
+        "g-unit/task/a/b",
+        "g-unit/lane/g-lane",
+        "g-unit/lane/g-lane/notes",
+        "x-unit/lane/k-lane/notes",
+        "x-unit/lane/k-lane/notes/GOAL",
+        "x-unit/lane/k-lane/report.md",
+        "x-unit/lane/k-lane/report/GOAL/x",
+        "x-unit/lane/k-lane/report/a b",
+        "x-unit/lane/k-lane/report/c9#x",
+    ] {
+        failed(
+            &format!("get malformed {path}"),
+            case.get(&[path]),
+            &malformed(path),
+            1,
+        );
+    }
+    failed(
+        "resolve retired into get",
+        case.cli(&["unit", "resolve", "g-unit", "unit#g-unit/task/g-task"]),
+        "ctx unit resolve retired: use get <unit>/<kind>/<id>, the path everything after unit# in an address\n",
+        1,
+    );
+}
+
+// L57-L62, L93-L112 [the-record-r-l81i1] a missing entity in an existing unit refuses rc 1 with the get verb's named not found line
+#[test]
+fn get_refuses_absent_entities_with_the_named_not_found_line_and_rc_one() {
+    let _serial = support::serial();
+    let case = support::case("get-absent-entities");
+    case.unit("g-unit");
+    case.unit("x-unit");
+    case.plant_lane(
+        "g-unit",
+        "g-lane",
+        "report",
+        "@report g-lane\nVERDICT :: done\nCOMMITS ::\n  one commit\n",
+    );
+    case.plant_lane(
+        "g-unit",
+        "g-lane",
+        "journal",
+        "@entry 2026-11-14-g-l1\n  WHAT: \"the lane event get prints\"\n  THREAD: none\n",
+    );
+    case.plant_lane(
+        "x-unit",
+        "k-lane",
+        "recipe",
+        "@recipe k-lane\nGOAL ::\n  the goal\n",
+    );
+    case.plant_lane(
+        "x-unit",
+        "k-lane",
+        "report",
+        "@report k-lane\nVERDICT :: done\nCOMMITS ::\n  one commit\n",
+    );
+    case.plant_lane(
+        "x-unit",
+        "k-lane",
+        "journal",
+        "@entry 2026-09-27-k-l1\n  WHAT: \"A lane event\"\n  THREAD: none\n",
+    );
+    case.plant_lane("x-unit", "e-lane", "journal", "");
+    case.plant_lane(
+        "x-unit",
+        "r-lane",
+        "report",
+        "@report r-lane\nVERDICT: planted\n",
+    );
+    for path in [
+        "g-unit/task/nope",
+        "g-unit/entry/nope",
+        "g-unit/finding/NOPE",
+        "g-unit/lane/e-lane/report",
+        "g-unit/lane/g-lane/report/NOSECTION",
+        "g-unit/lane/g-lane/journal/nope",
+        "x-unit/lane/k-lane/recipe/FINDINGS",
+        "x-unit/lane/k-lane/journal/FINDINGS",
+        "x-unit/lane/k-lane/journal/2026-09-27-k-l9",
+        "x-unit/lane/nosuch-lane/journal/2026-09-27-k-l1",
+        "x-unit/lane/nosuch-lane/journal",
+        "x-unit/lane/nosuch-lane/recipe/GOAL",
+        "x-unit/lane/nosuch-lane/recipe",
+        "x-unit/lane/r-lane/recipe/GOAL",
+        "x-unit/lane/r-lane/recipe",
+        "x-unit/lane/e-lane/report/FINDINGS",
+        "x-unit/lane/k-lane/report/NOPE",
+        "x-unit/lane/k-lane/report/ABSENT",
+        "x-unit/lane/r-lane/report/VERDICT",
+        "x-unit/lane/k-lane/report/INNER",
+    ] {
+        let line = format!("get: error: '{path}' not found (ERR_ENTITY_NOT_FOUND)\n");
+        for json in [false, true] {
+            let mut args = vec![path];
+            if json {
+                args.push("--json");
+            }
+            failed(
+                &format!("get absent entity {path} json={json}"),
+                case.get(&args),
+                &line,
+                1,
+            );
+        }
+    }
+}
+
+// L82-L85 [the-record-r-l81i1] CRITERIA, FINDINGS, STALE, VERDICT2 sections print their spans
+// L87 [the-record-r-l81i1] a recipe section prints the recipe span of its GOAL :: head
+// L88, L89 [the-record-r-l81i1] both head forms answer the span of the last head
+// L90, L91 [the-record-r-l81i1] @<SECTION> and @claim <SECTION> heads keep their span
+#[test]
+fn get_section_spans_follow_the_last_head_rule() {
+    let _serial = support::serial();
+    let case = support::case("get-sections");
+    case.unit("x-unit");
+    let report = [
+        "@report k-lane",
+        "VERDICT :: done",
+        "VERDICT2 :: inline text",
+        "  its continuation",
+        "FINDINGS ::",
+        "  F0 the first head, shadowed by the later one",
+        "STALE :: ",
+        "FINDINGS ::",
+        "  F1 the finding",
+        "  INNER ::",
+        "",
+        "  F2 after a blank line",
+        "",
+        "CRITERIA ::  ",
+        "  C1 met",
+        "@c9",
+        "  the at claim body",
+        "",
+        "@claim c8 extra",
+        "  the claim form body",
+        "",
+    ]
+    .join("\n");
+    case.plant_lane("x-unit", "k-lane", "report", &report);
+    case.plant_lane(
+        "x-unit",
+        "k-lane",
+        "recipe",
+        "@recipe k-lane\nGOAL ::\n  the test lane goal\n\nBRANCH ::\n  x\n",
+    );
+    for (section, want) in [
+        (
+            "FINDINGS",
+            "FINDINGS ::\n  F1 the finding\n  INNER ::\n\n  F2 after a blank line\n\n",
+        ),
+        ("CRITERIA", "CRITERIA ::  \n  C1 met\n"),
+        ("STALE", "STALE :: \n"),
+        ("VERDICT2", "VERDICT2 :: inline text\n  its continuation\n"),
+        ("c9", "@c9\n  the at claim body\n\n"),
+        ("c8", "@claim c8 extra\n  the claim form body\n"),
+    ] {
+        ok(
+            &format!("get section {section}"),
+            case.get(&[&format!("x-unit/lane/k-lane/report/{section}")]),
+            want,
+        );
+    }
+    ok(
+        "get recipe GOAL section",
+        case.get(&["x-unit/lane/k-lane/recipe/GOAL"]),
+        "GOAL ::\n  the test lane goal\n\n",
+    );
+    let both_at_then_key = "@report b-one\n@BOTH\n  the at body\nBOTH ::\n  the keyed body\n\nNEXT ::\n  after\n@end\nVERDICT :: done\nFINDINGS :: the both-head case\n";
+    case.plant_lane("x-unit", "b-one", "report", both_at_then_key);
+    ok(
+        "get both head at then key",
+        case.get(&["x-unit/lane/b-one/report/BOTH"]),
+        "BOTH ::\n  the keyed body\n\n",
+    );
+    let both_key_then_at = "@report b-two\nBOTH ::\n  the keyed body\n@BOTH\n  the at body\n\nNEXT ::\n  still the at span\n@end\nVERDICT :: done\nFINDINGS :: the both-head case\n";
+    case.plant_lane("x-unit", "b-two", "report", both_key_then_at);
+    ok(
+        "get both head key then at",
+        case.get(&["x-unit/lane/b-two/report/BOTH"]),
+        "@BOTH\n  the at body\n\nNEXT ::\n  still the at span\n",
+    );
+}
+
+fn plant_list_fixture(case: &support::Case) {
+    case.plant(
+        "l-a",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"the active unit touching r\"\nrepos: [r, l-other]\n",
+    );
+    case.plant(
+        "l-a",
+        "backlog",
+        "@task l-a-task\n  STATUS: TODO\n  OBJECTIVE: \"the l-a task\"\n",
+    );
+    case.plant(
+        "l-b",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"the active unit elsewhere\"\nrepos: [l-other]\n",
+    );
+    case.plant("l-b", "backlog", "");
+    case.plant(
+        "l-c",
+        "state",
+        "status: CLOSED\ncurrent_anchor: A1\nobjective: \"the closed unit touching r\"\nrepos: [r]\n",
+    );
+    for artifact in ["knowledge", "journal"] {
+        for unit in ["l-a", "l-b", "l-c"] {
+            case.plant(unit, artifact, "");
+        }
+    }
+}
+
+// L118, L120 [the-record-r-lst33] list refuses an argument; an empty drawer prints no units yet
+// L121 [the-record-r-lst33, the-engine-r4] list --help and -h print its help table
+// L122, L123 [the-record-r-lst33, the-engine-r5] retired active and units refuse as unknown verbs
+// L125 [the-record-r-lst33] --all prints one line per unit with status and anchor
+// L126, L184 [the-record-r-lst33] --repo keeps units touching the repo and counts closed units touching it
+// L127 [the-record-r-lst33] a malformed repo refuses naming it
+// L128, L185 [the-record-r-lst33] a repo no unit touches refuses naming the known repos
+// L129 [the-record-r-lst33] a store not created yet prints no units yet whatever the flags
+// L130-L138 [the-record-r-lst33] malformed list arguments print the usage on stderr
+// L139 [the-record-r-lst33, the-record-r-4gj4k] a deprecated-root unit warns after a rc 0 answer
+#[test]
+fn list_prints_the_forms_filters_and_refusals() {
+    let _serial = support::serial();
+    let case = support::case("list-forms");
+    plant_list_fixture(&case);
+    let active_all = "l-a\n  current_anchor: A1\n  next: l-a-task (TODO)\n  objective: \"the active unit touching r\"\n\nl-b\n  current_anchor: A1\n  next: none (empty backlog)\n  objective: \"the active unit elsewhere\"\nclosed: 1\n";
+    for args in [&[][..], &["--active"][..]] {
+        ok(&format!("list {args:?}"), case.list(args), active_all);
+    }
+    ok(
+        "list --all",
+        case.list(&["--all"]),
+        "l-a [ACTIVE] A1\nl-b [ACTIVE] A1\nl-c [CLOSED] A1\n",
+    );
+    for args in [&["--all", "--repo=r"][..], &["--repo=r", "--all"][..]] {
+        ok(
+            &format!("list {args:?}"),
+            case.list(args),
+            "l-a [ACTIVE] A1\nl-c [CLOSED] A1\n",
+        );
+    }
+    let one = "l-a\n  current_anchor: A1\n  next: l-a-task (TODO)\n  objective: \"the active unit touching r\"\nclosed: 1\n";
+    for args in [&["--active", "--repo=r"][..], &["--repo=r"][..]] {
+        ok(&format!("list {args:?}"), case.list(args), one);
+    }
+    ok(
+        "list --repo=l-other",
+        case.list(&["--repo=l-other"]),
+        &active_all.replace("closed: 1", "closed: 0"),
+    );
+    for args in [
+        &["--repo=nosuch"][..],
+        &["--active", "--repo=nosuch"][..],
+        &["--all", "--repo=nosuch"][..],
+    ] {
+        failed(
+            &format!("list unknown repo {args:?}"),
+            case.list(args),
+            "ERROR: no unit touches repo: nosuch (known: l-other, r)\n",
+            1,
+        );
+    }
+    failed(
+        "list malformed repo",
+        case.list(&["--repo=a b"]),
+        "list: error: malformed repo 'a b' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    let usage = "Usage: ctx unit list [--active|--all] [--repo=<repo>]\nhelp: ctx unit help\n";
+    for args in [
+        &["--active", "--all"][..],
+        &["--all", "--active"][..],
+        &["--all", "--all"][..],
+        &["--active", "--active"][..],
+        &["--repo=r", "--repo=r"][..],
+        &["--repo="][..],
+        &["--repo"][..],
+        &["--json"][..],
+        &["--all", "--json"][..],
+        &["--bogus"][..],
+        &["extra"][..],
+        &["--all", "extra"][..],
+        &["help"][..],
+    ] {
+        failed(&format!("list usage {args:?}"), case.list(args), usage, 1);
+    }
+    let help = case.cli(&["unit", "list", "--help"]);
+    let short = case.cli(&["unit", "list", "-h"]);
+    let table = case.cli(&["unit", "help", "list"]);
+    assert_eq!(help.2, 0, "list help rc");
+    assert_eq!(table.2, 0, "list help table rc");
+    assert_eq!(text(&help.1), "", "list help stderr");
+    assert_eq!(text(&help.0), text(&table.0), "list help bytes");
+    assert_eq!(text(&short.0), text(&table.0), "list -h bytes");
+    assert!(
+        text(&help.0).contains("  ctx unit list [--active|--all] [--repo=<repo>]"),
+        "list help usage line: {}",
+        text(&help.0)
+    );
+    for verb in ["active", "units"] {
+        for got in [case.cli(&["unit", verb]), case.cli(&["unit", verb, "r"])] {
+            assert_eq!(got.2, 1, "retired {verb} rc");
+            assert_eq!(text(&got.0), "", "retired {verb} stdout");
+            let err = text(&got.1);
+            assert!(
+                err.contains(&format!("ctx: unknown verb: {verb}")),
+                "retired {verb} stderr: {err}"
+            );
+            assert!(
+                err.contains("ctx unit: the unit module: "),
+                "retired {verb} module help missing: {err}"
+            );
+        }
+    }
+    let empty = support::case("list-empty");
+    std::fs::remove_dir_all(empty.root.join(".contexture/units")).expect("remove units dir");
+    for args in [
+        &[][..],
+        &["--active"][..],
+        &["--all"][..],
+        &["--repo=r"][..],
+        &["--all", "--repo=r"][..],
+        &["--active", "--repo=r"][..],
+    ] {
+        ok(
+            &format!("list empty {args:?}"),
+            empty.list(args),
+            "no units yet\n",
+        );
+    }
+    let warning = "WARNING: the record was read from its deprecated root; each unit moves at its next write, and ctx migrate moves the rest when the human chooses\n";
+    let moved = support::case("list-deprecated");
+    plant_list_fixture(&moved);
+    moved.move_to_fallback("l-b");
+    failed(
+        "list deprecated refusal prints no warning",
+        moved.list(&["--repo=nosuch"]),
+        "ERROR: no unit touches repo: nosuch (known: l-other, r)\n",
+        1,
+    );
+    for args in [&[][..], &["--all"][..], &["--all", "--repo=l-other"][..]] {
+        let got = moved.list(args);
+        assert_eq!(got.2, 0, "list deprecated {args:?} rc");
+        assert_eq!(text(&got.1), warning, "list deprecated {args:?} stderr");
+        assert!(
+            text(&got.0).contains("l-b"),
+            "list deprecated {args:?} stdout: {}",
+            text(&got.0)
+        );
+    }
+}
+
+fn load_pages(case: &support::Case, form: &[&str]) -> Vec<String> {
+    let mut pages = Vec::new();
+    for page in 1..=50 {
+        let page_text = page.to_string();
+        let mut args: Vec<&str> = form.to_vec();
+        args.push(&page_text);
+        let (out, err, rc) = case.load(&args);
+        assert_eq!(
+            rc,
+            0,
+            "load {form:?} page {page} rc, stderr: {}",
+            text(&err)
+        );
+        let s = text(&out);
+        let marker = s
+            .lines()
+            .find(|l| l.starts_with("[load "))
+            .unwrap_or_else(|| panic!("load {form:?} page {page} has no header: {s}"));
+        let after = marker
+            .split("page ")
+            .nth(1)
+            .unwrap_or_else(|| panic!("header has no page marker: {marker}"));
+        let total: usize = after
+            .split('/')
+            .nth(1)
+            .and_then(|rest| rest.split(" |").next())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_else(|| panic!("header has no total: {marker}"));
+        pages.push(s);
+        if page >= total {
+            return pages;
+        }
+    }
+    panic!("load {form:?} exceeded fifty pages");
+}
+
+fn load_all(case: &support::Case, form: &[&str]) -> String {
+    load_pages(case, form).concat()
+}
+
+fn page_body(out: &str) -> String {
+    let lines: Vec<&str> = out.lines().collect();
+    let head = lines
+        .iter()
+        .position(|l| l.starts_with("[load "))
+        .expect("a page header");
+    let tail = lines
+        .iter()
+        .enumerate()
+        .skip(head + 1)
+        .find(|(_, l)| {
+            l.starts_with("keep reading: ctx unit load ")
+                || l.starts_with("load complete: pages ")
+                || l.starts_with("ref load complete: pages ")
+        })
+        .map(|(i, _)| i)
+        .expect("a page trailer");
+    lines[head + 1..tail]
+        .iter()
+        .map(|l| format!("{l}\n"))
+        .collect()
+}
+
+const GOLDEN_STATE: &str =
+    "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"golden objective\"\nrepos: []\n";
+const GOLDEN_BACKLOG: &str = r#"@task first-task
+  STATUS: TODO
+  OBJECTIVE: "first objective"
+  DESCRIPTION ::
+    first body
+  ACCEPTANCE CRITERIA ::
+    first criterion
+  IMPLEMENTATION DETAILS ::
+    first detail
+"#;
+const GOLDEN_KNOWLEDGE: &str = r#"@finding FIRST_FINDING
+  SUMMARY ::
+    a first finding
+"#;
+const GOLDEN_JOURNAL: &str = "@anchor A1 (\"continues A0\", attention: fixture attention)\n";
+
+const FINISHED_BACKLOG: &str = r#"@task shipped-one
+  STATUS: DONE
+  OBJECTIVE: "the shipped task objective"
+  DESCRIPTION ::
+    a body the load drops
+  ACCEPTANCE CRITERIA ::
+    a criterion the load drops
+
+@task shipped-two
+  STATUS: DONE
+  OBJECTIVE: "the second shipped objective"
+
+@task legacy-multiline
+  STATUS: DONE
+  OBJECTIVE ::
+    a legacy objective first line
+    a legacy objective second line
+  DESCRIPTION ::
+    the legacy body
+
+@task legacy-head a head note
+  STATUS: DONE
+  OBJECTIVE: "the head text objective"
+
+@task statusless-task
+  OBJECTIVE: "the statusless objective"
+  DESCRIPTION ::
+    the statusless body
+
+@task open-task
+  STATUS: IN_PROGRESS
+  OBJECTIVE: "the open task objective"
+  DESCRIPTION ::
+    the open body
+  ACCEPTANCE CRITERIA ::
+    the open criterion
+
+"#;
+
+// L145 [the-record-r1] the main load renders a reference unit read-only, path-free, and clearing refs drops it
+// L148 [the-record-r1] a second argument names the page form or points at the refs form
+// L151 [the-record-r14] a missing reference unit warns naming artifact and unit, never a path
+// L153, L154 [the-record-r-agqjp] the footer prints once and the joined pages carry it
+// L155 [the-record-r-agqjp] the refs form and ref units carry no finished-task line or footer
+// L156, L157 [the-record-r-agqjp] the line task footer and the canonical opaque separator
+// L159 [the-record-r-agqjp] the paged form keeps its recorded bytes
+// L161 [the-record-r-4gj4k] an old-form pointer warns once naming ctx migrate
+// L173 [the-record-r14] no superseded footer prints when nothing was left out
+#[test]
+fn load_prints_pages_refs_footers_and_warnings() {
+    let _serial = support::serial();
+    let with_refs = "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"reference reader unit\"\nrepos: []\nref_sessions: [ref-src]\n";
+    let plain_state =
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"reference reader unit\"\nrepos: []\n";
+    let case = support::case("load-forms");
+    case.use_noop_hooks();
+    case.plant(
+        "ref-src",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"reference source unit\"\nrepos: []\n",
+    );
+    case.plant(
+        "ref-src",
+        "backlog",
+        "@task ref-done\n  STATUS: DONE\n  OBJECTIVE: \"a reference done\"\n",
+    );
+    for artifact in ["knowledge", "journal"] {
+        case.plant("ref-src", artifact, "");
+    }
+    case.plant("ref-unit", "state", with_refs);
+    for artifact in ["backlog", "knowledge", "journal"] {
+        case.plant("ref-unit", artifact, "");
+    }
+    let refs_out = load_all(&case, &["refs", "ref-src"]);
+    assert!(
+        refs_out.contains("REF LOAD COMPLETE"),
+        "refs form complete: {refs_out}"
+    );
+    assert!(
+        refs_out.contains("READ-ONLY"),
+        "refs form read-only: {refs_out}"
+    );
+    let out = load_all(&case, &["ref-unit"]);
+    assert!(
+        out.contains("REF UNIT: ref-src (READ-ONLY)"),
+        "load ref missing: {out}"
+    );
+    assert!(
+        out.lines()
+            .any(|l| l.starts_with("WRITE SCOPE: unit ref-unit + repos: ")
+                && l.ends_with("ref units READ-ONLY")),
+        "load write scope: {out}"
+    );
+    let root = text(&case.root_bytes);
+    assert!(
+        !out.contains(&format!("WRITE SCOPE: {root}")),
+        "load write scope leaked a path: {out}"
+    );
+    assert!(
+        out.contains("# --- ref knowledge ---"),
+        "load ref knowledge: {out}"
+    );
+    assert!(
+        !out.contains("# --- ref knowledge.md ---"),
+        "load ref knowledge path form: {out}"
+    );
+    case.plant("ref-unit", "state", plain_state);
+    assert!(
+        !load_all(&case, &["ref-unit"]).contains("REF UNIT:"),
+        "clearing refs dropped the ref unit"
+    );
+    failed(
+        "load negative page",
+        case.load(&["ref-unit", "-1"]),
+        "unit load: '-1' is not a page; the page is a positive whole number: ctx unit load <unit> [<page>]\n",
+        1,
+    );
+    let hint = case.load(&["ref-unit", "ref-src"]);
+    assert_eq!(hint.2, 1, "load ref hint rc");
+    assert_eq!(text(&hint.0), "", "load ref hint stdout");
+    assert!(
+        text(&hint.1).starts_with("to read a reference unit: ctx unit load refs <ref-slug>\nUsage: ctx unit load <unit> [<page>]\n"),
+        "load ref hint stderr: {}",
+        text(&hint.1)
+    );
+    failed(
+        "load missing refs unit",
+        case.load(&["refs", "nosuch"]),
+        "ERROR: no such unit: nosuch\n",
+        1,
+    );
+    case.plant("ref-unit", "state", "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"reference reader unit\"\nrepos: []\nref_sessions: [f-ghost]\n");
+    let ghost = case.load(&["ref-unit"]);
+    assert_eq!(ghost.2, 0, "load ghost rc stderr: {}", text(&ghost.1));
+    let ghost_err = text(&ghost.1);
+    assert!(
+        ghost_err.contains("WARNING: missing knowledge: unit f-ghost"),
+        "load ghost knowledge warning: {ghost_err}"
+    );
+    assert!(
+        ghost_err.contains("WARNING: missing journal: unit f-ghost"),
+        "load ghost journal warning: {ghost_err}"
+    );
+    assert!(
+        !ghost_err.contains("sessions/"),
+        "load ghost path leak: {ghost_err}"
+    );
+    assert!(
+        !ghost_err.contains(".md"),
+        "load ghost md leak: {ghost_err}"
+    );
+    let done = support::case("load-done");
+    done.use_noop_hooks();
+    done.plant(
+        "done-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"finished task line unit\"\nrepos: []\n",
+    );
+    done.plant("done-unit", "backlog", FINISHED_BACKLOG);
+    done.plant("done-unit", "knowledge", "");
+    done.plant("done-unit", "journal", "");
+    let done_out = load_all(&done, &["done-unit"]);
+    assert!(
+        done_out.contains("    the open criterion\n  read a finished task whole: ctx unit task show done-unit <slug>\n"),
+        "load footer: {done_out}"
+    );
+    assert_eq!(
+        done_out
+            .matches("  read a finished task whole: ctx unit task show done-unit <slug>")
+            .count(),
+        1,
+        "load footer count"
+    );
+    let done_joined: String = load_pages(&done, &["done-unit"])
+        .iter()
+        .map(|p| page_body(p))
+        .collect();
+    assert!(
+        done_joined.contains("  [DONE] shipped-one: the shipped task objective"),
+        "joined pages finished line missing"
+    );
+    assert!(
+        done_joined.contains("  read a finished task whole: ctx unit task show done-unit <slug>"),
+        "joined pages footer missing"
+    );
+    let golden = support::case("load-golden");
+    golden.use_noop_hooks();
+    golden.plant("golden-unit", "state", GOLDEN_STATE);
+    golden.plant("golden-unit", "backlog", GOLDEN_BACKLOG);
+    golden.plant("golden-unit", "knowledge", GOLDEN_KNOWLEDGE);
+    golden.plant("golden-unit", "journal", GOLDEN_JOURNAL);
+    let paged_golden = [
+        "LOAD COMPLETE: pages 1/1; stamp the new period: ctx unit stamp golden-unit\nunit-load golden-unit: 21 lines, 1 pages\n  state: lines 1-4 | page 1\n  backlog: lines 5-13 | page 1\n  knowledge: lines 14-16 | page 1\n  journal: lines 17-21 | page 1\nWRITE SCOPE: unit golden-unit + repos: []; ref units READ-ONLY\nlegend: ~/ stands for unit#golden-unit/ (ctx unit get prints the full address)\n\n[load golden-unit | state | page 1/1 | from state]\nstatus: ACTIVE\ncurrent_anchor: A1\nobjective: \"golden objective\"\nrepos: []\n@task first-task\n  STATUS: TODO\n  OBJECTIVE: \"first objective\"\n  DESCRIPTION ::\n    first body\n  ACCEPTANCE CRITERIA ::\n    first criterion\n  IMPLEMENTATION DETAILS ::\n    first detail\n@finding FIRST_FINDING\n  SUMMARY ::\n    a first finding\nboard golden-unit: 0 live entries, 1 open task\n\nOPEN TASKS\n  first-task\nthe entries say what happened; these say what remains\nload complete: pages 1/1\n",
+    ];
+    assert_eq!(
+        load_pages(&golden, &["golden-unit"]),
+        paged_golden,
+        "load golden pages"
+    );
+    assert!(
+        !load_all(&golden, &["golden-unit"]).contains("read a finished task whole"),
+        "golden load printed a footer"
+    );
+    let edges = support::case("load-edges");
+    edges.use_noop_hooks();
+    edges.plant(
+        "last-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"line last unit\"\nrepos: []\n",
+    );
+    edges.plant(
+        "last-unit",
+        "backlog",
+        "@task last-line\n  STATUS: DONE\n  OBJECTIVE: \"the last line objective\"\n",
+    );
+    edges.plant("last-unit", "knowledge", "");
+    edges.plant("last-unit", "journal", "");
+    let last_out = load_all(&edges, &["last-unit"]);
+    assert!(
+        last_out.contains("\n  [DONE] last-line: the last line objective\n  read a finished task whole: ctx unit task show last-unit <slug>\n"),
+        "last line footer: {last_out}"
+    );
+    assert!(
+        !last_out.contains("the last line objective\n\n  read"),
+        "last line blank: {last_out}"
+    );
+    assert_eq!(
+        last_out.matches("read a finished task whole").count(),
+        1,
+        "last line footer count"
+    );
+    edges.plant(
+        "anchor-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"anchor next unit\"\nrepos: []\n",
+    );
+    edges.plant(
+        "anchor-unit",
+        "backlog",
+        "@task anchor-line\n  STATUS: DONE\n  OBJECTIVE: \"the anchor line objective\"\n\n@anchor A2 2026-09-27\n",
+    );
+    edges.plant("anchor-unit", "knowledge", "");
+    edges.plant("anchor-unit", "journal", "");
+    let anchor_out = load_all(&edges, &["anchor-unit"]);
+    assert!(
+        anchor_out.contains("\n  [DONE] anchor-line: the anchor line objective\n\n@anchor A2 2026-09-27\n  read a finished task whole: ctx unit task show anchor-unit <slug>\n"),
+        "anchor separator: {anchor_out}"
+    );
+    assert!(
+        !anchor_out.contains("the anchor line objective\n\n\n@anchor"),
+        "anchor extra blank: {anchor_out}"
+    );
+    assert_eq!(
+        anchor_out.matches("read a finished task whole").count(),
+        1,
+        "anchor footer count"
+    );
+    let old = support::case("load-old");
+    old.use_noop_hooks();
+    old.plant(
+        "old-ref-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"old pointer unit\"\nrepos: []\n",
+    );
+    old.plant(
+        "old-ref-unit",
+        "backlog",
+        "@task old-ref-task\n  STATUS: TODO\n  OBJECTIVE: \"the old ref task\"\n  REFS: [journal#x]\n",
+    );
+    old.plant("old-ref-unit", "knowledge", "");
+    old.plant("old-ref-unit", "journal", "");
+    let old_got = old.load(&["old-ref-unit"]);
+    assert_eq!(old_got.2, 0, "old ref load rc stderr: {}", text(&old_got.1));
+    assert_eq!(
+        text(&old_got.1),
+        "WARNING: unit old-ref-unit holds 1 refs in an old form; ctx migrate rewrites them\n",
+        "old ref load warning"
+    );
+    let plain = support::case("load-plain");
+    plain.use_noop_hooks();
+    plain.plant(
+        "plain-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"plain knowledge unit\"\nrepos: []\n",
+    );
+    plain.plant("plain-unit", "backlog", "");
+    plain.plant(
+        "plain-unit",
+        "knowledge",
+        "@finding PLAIN_FINDING\n  SUMMARY ::\n    a plain decision\n",
+    );
+    plain.plant("plain-unit", "journal", "");
+    let plain_body = load_all(&plain, &["plain-unit"]);
+    assert!(
+        plain_body.contains("@finding PLAIN_FINDING"),
+        "plain finding missing: {plain_body}"
+    );
+    assert!(
+        !plain_body.contains("read a superseded finding whole"),
+        "plain load printed a superseded footer"
+    );
+    // refs form and ref units carry no finished-task line or footer (L155, T6)
+    case.plant("ref-unit", "state", with_refs);
+    let refs_out = load_all(&case, &["refs", "ref-src"]);
+    let main_ref_out = load_all(&case, &["ref-unit"]);
+    assert!(
+        refs_out.contains("REF LOAD COMPLETE"),
+        "refs form complete: {refs_out}"
+    );
+    assert!(
+        main_ref_out.contains("REF UNIT: ref-src"),
+        "ref unit main missing"
+    );
+    for out in [&refs_out, &main_ref_out] {
+        assert!(
+            !out.contains("[DONE]"),
+            "finished line in refs output: {out}"
+        );
+        assert!(
+            !out.contains("ref-done"),
+            "finished task in refs output: {out}"
+        );
+        assert!(
+            !out.contains("read a finished task whole"),
+            "footer in refs output: {out}"
+        );
+    }
+}
+
+// L162, L166, L170-L178 [the-record-r8, the-record-r14] the superseded and older-receipt footers render once
+#[test]
+fn load_renders_superseded_and_older_receipt_footers() {
+    let _serial = support::serial();
+    let sup = support::case("load-superseded-footer");
+    sup.use_noop_hooks();
+    sup.plant(
+        "sup-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"superseded footer unit\"\nrepos: []\n",
+    );
+    sup.plant("sup-unit", "backlog", "");
+    sup.plant(
+        "sup-unit",
+        "knowledge",
+        "@finding OLD_FINDING\n  SUMMARY ::\n    the old decision\n\n@finding NEW_FINDING\n  SUPERSEDES: OLD_FINDING (replaced)\n  SUMMARY ::\n    the new decision\n",
+    );
+    sup.plant("sup-unit", "journal", "");
+    let out = load_all(&sup, &["sup-unit"]);
+    assert!(
+        out.contains("  read a superseded finding whole: ctx unit finding show sup-unit <NAME>\n"),
+        "superseded footer: {out}"
+    );
+    assert_eq!(
+        out.matches("read a superseded finding whole").count(),
+        1,
+        "superseded footer count"
+    );
+    assert!(out.contains("the new decision"), "successor missing: {out}");
+    assert!(
+        !out.contains("the old decision"),
+        "superseded stayed: {out}"
+    );
+
+    let rec = support::case("load-receipt-footer");
+    rec.use_noop_hooks();
+    rec.plant(
+        "receipt-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"receipt footer unit\"\nrepos: []\n",
+    );
+    rec.plant(
+        "receipt-unit",
+        "backlog",
+        "@task task-one\n  STATUS: DONE\n  OBJECTIVE: \"one\"\n\n@task task-two\n  STATUS: DONE\n  OBJECTIVE: \"two\"\n\n@task task-three\n  STATUS: DONE\n  OBJECTIVE: \"three\"\n\n@task task-four\n  STATUS: DONE\n  OBJECTIVE: \"four\"\n\n@task task-five\n  STATUS: DONE\n  OBJECTIVE: \"five\"\n",
+    );
+    rec.plant("receipt-unit", "knowledge", "");
+    rec.plant(
+        "receipt-unit",
+        "journal",
+        "@entry 2026-09-27-task-one-completed\n  ANCHOR: A1\n  WHAT: \"backlog/task-one: DONE (evidence one)\"\n  THREAD: none\n\n@entry 2026-09-27-task-two-completed\n  ANCHOR: A1\n  WHAT: \"backlog/task-two: DONE (evidence two)\"\n  THREAD: none\n\n@entry 2026-09-27-task-three-completed\n  ANCHOR: A1\n  WHAT: \"backlog/task-three: DONE (evidence three)\"\n  THREAD: none\n\n@entry 2026-09-27-task-four-completed\n  ANCHOR: A1\n  WHAT: \"backlog/task-four: DONE (evidence four)\"\n  THREAD: none\n\n@entry 2026-09-27-task-five-completed\n  ANCHOR: A1\n  WHAT: \"backlog/task-five: DONE (evidence five)\"\n  THREAD: none\n",
+    );
+    let receipts = load_all(&rec, &["receipt-unit"]);
+    assert!(
+        receipts.contains(
+            "  read an older completion receipt whole: ctx unit entry show receipt-unit <slug>\n"
+        ),
+        "older receipt footer: {receipts}"
+    );
+    assert_eq!(
+        receipts
+            .matches("read an older completion receipt whole")
+            .count(),
+        1,
+        "older receipt footer count"
+    );
+    assert!(
+        receipts.contains("WHAT: \"backlog/task-five: DONE (evidence five)\""),
+        "newest receipt missing: {receipts}"
+    );
+    assert!(
+        receipts.matches("  [A1] ").count() >= 2,
+        "older receipts did not compact: {receipts}"
+    );
+}
+
+// L35, L36, L37 [the-record-r20] the compressed views: the board legend and full foreign addresses,
+// the item reads stay full, and the load legend sits before the page header with every page compressed
+#[test]
+fn load_and_board_compress_their_views_with_the_legend() {
+    let _serial = support::serial();
+    let case = support::case("compress-views");
+    case.use_noop_hooks();
+    let legend = "legend: ~/ stands for unit#cv-unit/ (ctx unit get prints the full address)";
+    case.plant(
+        "cv-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"the compressed views unit\"\nrepos: []\n",
+    );
+    case.plant(
+        "cv-unit",
+        "backlog",
+        "@task t1\n  STATUS: TODO\n  OBJECTIVE: \"a task naming the target\"\n  REFS: [unit#cv-unit/entry/2026-11-14-a1, file#.contexture/config]\n",
+    );
+    case.plant("cv-unit", "knowledge", "");
+    case.plant(
+        "cv-unit",
+        "journal",
+        "@entry 2026-11-14-a1\n  ANCHOR: A1\n  WHAT: \"the target\"\n  THREAD: none\n\n@entry 2026-11-14-a2\n  ANCHOR: A1\n  WHAT: \"names unit#cv-unit/entry/2026-11-14-a1 in its text\"\n  THREAD: the human\n  REF: \"unit#cv-unit/task/t1\"\n",
+    );
+    case.plant(
+        "cv-other",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"another unit\"\nrepos: []\n",
+    );
+    case.plant("cv-other", "backlog", "");
+    case.plant("cv-other", "knowledge", "");
+    case.plant(
+        "cv-other",
+        "journal",
+        "@entry 2026-11-14-o1\n  ANCHOR: A1\n  WHAT: \"a foreign ref\"\n  THREAD: none\n  REF: \"unit#cv-unit/entry/2026-11-14-a1\"\n",
+    );
+    let board = case.board(&["cv-unit"]);
+    assert_eq!(board.2, 0, "board rc stderr: {}", text(&board.1));
+    let board_text = text(&board.0);
+    let lines: Vec<&str> = board_text.split('\n').collect();
+    assert_eq!(lines[1], legend, "board legend line: {board_text}");
+    assert!(
+        lines.contains(&"  WHAT: \"names ~/entry/2026-11-14-a1 in its text\""),
+        "board compressed what: {board_text}"
+    );
+    assert!(
+        lines.contains(&"  REF: \"~/task/t1\""),
+        "board compressed ref: {board_text}"
+    );
+    assert!(
+        lines
+            .iter()
+            .filter(|l| **l != legend)
+            .all(|l| !l.contains("unit#cv-unit/")),
+        "board leaked the full prefix: {board_text}"
+    );
+    let other = case.board(&["cv-other"]);
+    assert_eq!(other.2, 0, "board other rc");
+    let other_text = text(&other.0);
+    assert!(
+        other_text.contains("  REF: \"unit#cv-unit/entry/2026-11-14-a1\""),
+        "board other ref: {other_text}"
+    );
+    assert!(
+        other_text.contains("legend: ~/ stands for unit#cv-other/"),
+        "board other legend: {other_text}"
+    );
+    let pages = load_pages(&case, &["cv-unit"]);
+    let first: Vec<&str> = pages[0].split('\n').collect();
+    let at = first
+        .iter()
+        .position(|l| *l == legend)
+        .unwrap_or_else(|| panic!("load legend missing: {}", pages[0]));
+    assert!(at > 0, "load legend at start");
+    assert!(
+        first[at - 1].starts_with("WRITE SCOPE: "),
+        "load legend after write scope: {}",
+        pages[0]
+    );
+    assert!(
+        first[at + 2].starts_with("[load cv-unit | "),
+        "load page header after legend: {}",
+        pages[0]
+    );
+    let joined = pages.concat();
+    assert!(joined.contains(legend), "load pages legend missing");
+    assert!(
+        joined.contains("  REFS: [~/entry/2026-11-14-a1, file#.contexture/config]"),
+        "load compressed refs: {joined}"
+    );
+    assert!(
+        joined.contains("  REF: \"~/task/t1\""),
+        "load compressed ref: {joined}"
+    );
+    assert!(
+        !joined.replace(legend, "").contains("unit#cv-unit/"),
+        "load leaked the full prefix: {joined}"
+    );
+    let show = case.task(&["show", "cv-unit", "t1"]);
+    assert_eq!(show.2, 0, "task show rc");
+    let show_text = text(&show.0);
+    assert!(
+        show_text.contains("a task naming the target") && !show_text.contains("~/"),
+        "task show compressed: {show_text}"
+    );
+    let entry_show = case.entry(&["show", "cv-unit", "2026-11-14-a2"]);
+    assert_eq!(entry_show.2, 0, "entry show rc");
+    assert!(
+        text(&entry_show.0).contains("  REF: \"unit#cv-unit/task/t1\""),
+        "entry show ref: {}",
+        text(&entry_show.0)
+    );
+    let got_task = case.get(&["cv-unit/task/t1"]);
+    assert_eq!(got_task.2, 0, "get task rc");
+    assert!(
+        text(&got_task.0)
+            .contains("  REFS: [unit#cv-unit/entry/2026-11-14-a1, file#.contexture/config]"),
+        "get task refs: {}",
+        text(&got_task.0)
+    );
+    let got_entry = case.get(&["cv-unit/entry/2026-11-14-a2"]);
+    assert_eq!(got_entry.2, 0, "get entry rc");
+    assert!(
+        text(&got_entry.0)
+            .contains("  WHAT: \"names unit#cv-unit/entry/2026-11-14-a1 in its text\""),
+        "get entry what: {}",
+        text(&got_entry.0)
+    );
+}
+
+// L30 audit help names the findings that go to the human
+// L32, L33 board and load help name the legend, the full item reads, and a literal ~/
+// L48 --diagnose -h and --help print the diagnose help bytes and -h takes no further argument
+// L192 refs-to help names the default scope, the widening, and the cost per unit
+// L208 search help names the shared syntax, no driver mode, and matches help search
+#[test]
+fn reading_help_tables_carry_their_rules_and_flags() {
+    let _serial = support::serial();
+    let case = support::case("reading-help");
+    let audit = case.cli(&["unit", "help", "audit"]);
+    assert_eq!(audit.2, 0, "audit help rc");
+    let audit_text = text(&audit.0);
+    let human: Vec<&str> = audit_text
+        .split('\n')
+        .filter(|l| l.contains("goes to the human"))
+        .collect();
+    assert_eq!(human.len(), 1, "audit human line count: {audit_text}");
+    assert!(
+        human[0].contains("a finding no verb can repair (a bracketed field line, an inline marker, a dateless slug, a missing THREAD, a slugless or dangling closer)"),
+        "audit human finding list: {}",
+        human[0]
+    );
+    assert!(
+        human[0]
+            .contains("never to a hand edit of the record or to an entry minted only to quiet it"),
+        "audit human hand-edit clause: {}",
+        human[0]
+    );
+    for verb in ["board", "load"] {
+        let help = case.cli(&["unit", "help", verb]);
+        assert_eq!(help.2, 0, "{verb} help rc");
+        let help_text = text(&help.0);
+        for line in [
+            "legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address)",
+            "the item reads (task show, entry show, finding show, get, lane show) and stored data stay full",
+            "a literal ~/ in stored prose (a home path) prints the same, never escaped",
+        ] {
+            assert!(
+                help_text.contains(line),
+                "{verb} help missing {line:?}: {help_text}"
+            );
+        }
+    }
+    let diag = case.cli(&["unit", "help", "diagnose"]);
+    assert_eq!(diag.2, 0, "diagnose help rc");
+    assert_eq!(text(&diag.1), "", "diagnose help stderr");
+    for flag in ["-h", "--help"] {
+        let got = case.cli(&["unit", "--diagnose", flag]);
+        assert_eq!(got.2, 0, "diagnose {flag} rc");
+        assert_eq!(text(&got.1), "", "diagnose {flag} stderr");
+        assert_eq!(text(&got.0), text(&diag.0), "diagnose {flag} bytes");
+    }
+    failed(
+        "diagnose -h extra",
+        case.cli(&["unit", "--diagnose", "-h", "x"]),
+        "ctx: unit diagnose: -h takes no further argument; help is ctx unit diagnose -h alone\n",
+        1,
+    );
+    let refs_help = case.cli(&["unit", "help", "refs-to"]);
+    assert_eq!(refs_help.2, 0, "refs-to help rc");
+    let refs_text = text(&refs_help.0);
+    for line in [
+        "reads the active units by default; --all widens to every unit",
+        "about 0.2 s per unit",
+        "file#<path> its symbols file#<path>#<symbol>",
+    ] {
+        assert!(
+            refs_text.contains(line),
+            "refs-to help missing {line:?}: {refs_text}"
+        );
+    }
+    let search_help = case.cli(&["unit", "search", "--help"]);
+    let search_table = case.cli(&["unit", "help", "search"]);
+    assert_eq!(search_help.2, 0, "search help rc");
+    assert_eq!(text(&search_help.1), "", "search help stderr");
+    assert_eq!(
+        text(&search_help.0),
+        text(&search_table.0),
+        "search help bytes"
+    );
+    let search_text = text(&search_help.0);
+    assert!(
+        search_text.contains(
+            "  ctx unit search \"<query>\" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]"
+        ),
+        "search help usage line: {search_text}"
+    );
+    assert!(
+        !search_text.contains("hybrid") && !search_text.contains("trigram"),
+        "search help names a driver mode: {search_text}"
+    );
+    let diagnosed = case.diagnose(&[]);
+    assert_eq!(diagnosed.2, 0, "diagnose search modes rc");
+    assert!(
+        text(&diagnosed.0)
+            .lines()
+            .any(|l| l == "  search modes:    exact"),
+        "diagnose search modes line: {}",
+        text(&diagnosed.0)
+    );
+}
+
+// L45 [the-engine-r24] a refused driver prints its one-line error inside the status parenthesis
+// L46 [the-engine-r24] legacy session.storage.driver fallback and ignored storage.driver subkeys
+// L47 [the-engine-r24] quoted and inline-commented storage.driver first-match wins, source config
+// L52 [the-engine-r24] malformed quoted storage.driver is graceful and the workspace root resolves
+#[test]
+fn diagnose_prints_the_config_driver_and_health_lines() {
+    let _serial = support::serial();
+    let case = support::case("diagnose-lines");
+    let nosuch = "storage.driver: nosuch\n";
+    case.set_config(nosuch);
+    let refused = case.diagnose_config(nosuch, &[]);
+    assert_eq!(refused.2, 0, "diagnose nosuch rc");
+    assert_eq!(text(&refused.1), "", "diagnose nosuch stderr");
+    let refused_text = text(&refused.0);
+    let lines: Vec<&str> = refused_text.split('\n').collect();
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with("  driver status:"))
+        .unwrap_or_else(|| panic!("no driver status line: {}", text(&refused.0)));
+    assert_eq!(
+        lines[at],
+        "  driver status:   error (driver-resolver: ERROR: storage driver 'nosuch' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND))",
+        "diagnose nosuch driver line"
+    );
+    assert_eq!(
+        lines.get(at + 1).copied(),
+        Some("  storage health:  error (the storage driver did not report its health)"),
+        "diagnose nosuch health line"
+    );
+    let subkeys = "storage.driver.foo: bogus\n";
+    case.set_config(subkeys);
+    let first = case.diagnose_config(subkeys, &["--json"]);
+    assert_eq!(first.2, 0, "diagnose subkeys rc");
+    assert_eq!(text(&first.1), "", "diagnose subkeys stderr");
+    assert!(
+        text(&first.0).contains("\"config\":{\"status\":\"present\",\"driver\":\"none\"},\"driver\":{\"name\":\"posix\",\"source\":\"default (posix)\",\"status\":\"ok\""),
+        "diagnose subkeys json: {}",
+        text(&first.0)
+    );
+    let legacy = "session.storage.driver: 'posix' # legacy\n";
+    case.set_config(legacy);
+    let second = case.diagnose_config(legacy, &["--json"]);
+    assert_eq!(second.2, 0, "diagnose legacy rc");
+    assert_eq!(text(&second.1), "", "diagnose legacy stderr");
+    assert!(
+        text(&second.0).contains("\"config\":{\"status\":\"present\",\"driver\":\"posix\"},\"driver\":{\"name\":\"posix\",\"source\":\"config\",\"status\":\"ok\""),
+        "diagnose legacy json: {}",
+        text(&second.0)
+    );
+    let quoted = "storage.driver.foo: bogus\nstorage.driver: \"\"\nstorage.driver = \"posix\" # primary\nstorage.driver: bogus\n";
+    case.set_config(quoted);
+    let text_form = case.diagnose_config(quoted, &[]);
+    assert_eq!(text_form.2, 0, "diagnose quoted rc");
+    assert_eq!(text(&text_form.1), "", "diagnose quoted stderr");
+    let quoted_text = text(&text_form.0);
+    assert!(
+        quoted_text.contains("configuration:   present (storage.driver = posix)"),
+        "diagnose quoted config line: {quoted_text}"
+    );
+    assert!(
+        quoted_text.contains("storage driver:  posix (source: config)"),
+        "diagnose quoted driver line: {quoted_text}"
+    );
+    assert!(
+        !quoted_text.contains(".contexture/config"),
+        "diagnose quoted leaked config path: {quoted_text}"
+    );
+    let quoted_json = case.diagnose_config(quoted, &["--json"]);
+    assert_eq!(quoted_json.2, 0, "diagnose quoted json rc");
+    assert_eq!(text(&quoted_json.1), "", "diagnose quoted json stderr");
+    let quoted_json_text = text(&quoted_json.0);
+    assert!(
+        quoted_json_text.contains("\"config\":{\"status\":\"present\",\"driver\":\"posix\"},\"driver\":{\"name\":\"posix\",\"source\":\"config\",\"status\":\"ok\""),
+        "diagnose quoted json: {quoted_json_text}"
+    );
+    let malformed = "storage.driver: \"unclosed\n";
+    case.set_config(malformed);
+    let bad = case.diagnose_config(malformed, &["--json"]);
+    assert_eq!(bad.2, 0, "diagnose malformed rc");
+    assert_eq!(text(&bad.1), "", "diagnose malformed stderr");
+    let bad_text = text(&bad.0);
+    assert!(
+        bad_text.contains("\"config\":{\"status\":\"present\",\"driver\":\"none\"},\"driver\":{\"name\":\"posix\",\"source\":\"default (posix)\",\"status\":\"ok\""),
+        "diagnose malformed json: {bad_text}"
+    );
+    assert!(
+        !bad_text.contains(".contexture/config"),
+        "diagnose malformed leaked config path"
+    );
+    let sub = case.root.join("sub/folder");
+    std::fs::create_dir_all(&sub).expect("the nested folder");
+    let found = ctx_storage::drawer::find(&ctx_storage::sys::os_bytes(sub.as_os_str()))
+        .expect("the nested drawer lookup");
+    assert_eq!(
+        ctx_storage::drawer::workspace_root(&found),
+        case.root_bytes,
+        "nested folder resolves to the workspace root"
+    );
+    let posix_config = "storage.driver: posix\n";
+    case.set_config(posix_config);
+    let nested = case.diagnose_config(posix_config, &["--json"]);
+    assert_eq!(nested.2, 0, "diagnose nested rc");
+    assert_eq!(text(&nested.1), "", "diagnose nested stderr");
+    let nested_text = text(&nested.0);
+    assert!(
+        nested_text.contains(&format!(
+            "\"workspace_root\":\"{}\"",
+            text(&case.root_bytes)
+        )),
+        "diagnose nested workspace root: {nested_text}"
+    );
+    assert!(
+        nested_text.contains("\"config\":{\"status\":\"present\",\"driver\":\"posix\"},\"driver\":{\"name\":\"posix\",\"source\":\"config\",\"status\":\"ok\""),
+        "diagnose nested config: {nested_text}"
+    );
+}
+
+// L39-L44, L49-L51 [the-engine-r24, the-engine-r-lf7vr] diagnose prints the active count, health,
+// driver status and leftovers lines in the text and --json forms
+#[test]
+fn diagnose_prints_active_count_health_driver_and_leftovers_lines() {
+    let _serial = support::serial();
+    let case = support::case("diagnose-count-leftovers");
+    case.unit("d-one");
+    case.unit("d-two");
+    case.unit("d-closed");
+    case.plant(
+        "d-closed",
+        "state",
+        "status: CLOSED\ncurrent_anchor: A1\nobjective: \"the closed unit\"\nrepos: []\n",
+    );
+    let text_out = case.diagnose(&[]);
+    assert_eq!(text_out.2, 0, "diagnose rc stderr: {}", text(&text_out.1));
+    assert_eq!(text(&text_out.1), "", "diagnose stderr");
+    let body = text(&text_out.0);
+    assert!(
+        body.contains("  driver status:   ok\n"),
+        "diagnose driver ok line: {body}"
+    );
+    assert!(
+        body.contains("  storage health:  ok ("),
+        "diagnose health ok line: {body}"
+    );
+    assert!(
+        body.contains("  active units:    2\n"),
+        "diagnose active count line: {body}"
+    );
+    assert!(
+        !body.contains("  leftovers:"),
+        "diagnose without --leftovers printed leftovers: {body}"
+    );
+    let json_out = case.diagnose(&["--json"]);
+    assert_eq!(
+        json_out.2,
+        0,
+        "diagnose json rc stderr: {}",
+        text(&json_out.1)
+    );
+    assert_eq!(text(&json_out.1), "", "diagnose json stderr");
+    let json = text(&json_out.0);
+    assert!(
+        json.contains("\"health\":\"ok\",\"detail\":"),
+        "diagnose health ok json: {json}"
+    );
+    assert!(
+        json.contains("\"active_units\":2"),
+        "diagnose active count json: {json}"
+    );
+    assert!(
+        !json.contains("\"leftovers\""),
+        "diagnose json without leftovers key: {json}"
+    );
+
+    let closed = support::case("diagnose-zero-active");
+    closed.unit("only-closed");
+    closed.plant(
+        "only-closed",
+        "state",
+        "status: CLOSED\ncurrent_anchor: A1\nobjective: \"the only closed unit\"\nrepos: []\n",
+    );
+    let zero = closed.diagnose(&[]);
+    assert_eq!(zero.2, 0, "diagnose zero rc stderr: {}", text(&zero.1));
+    assert!(
+        text(&zero.0).contains("  active units:    0\n"),
+        "diagnose zero active line: {}",
+        text(&zero.0)
+    );
+    let zero_json = closed.diagnose(&["--json"]);
+    assert!(
+        text(&zero_json.0).contains("\"active_units\":0"),
+        "diagnose zero active json: {}",
+        text(&zero_json.0)
+    );
+
+    std::fs::write(case.root.join(".contexture/units/notes.txt"), b"five!")
+        .expect("the stray file");
+    std::fs::create_dir_all(case.root.join(".contexture/sessions/old"))
+        .expect("the fallback folder");
+    std::fs::write(case.root.join(".contexture/sessions/old/x.txt"), b"abc")
+        .expect("the fallback stray");
+    let left = case.diagnose(&["--leftovers"]);
+    assert_eq!(left.2, 0, "diagnose leftovers rc stderr: {}", text(&left.1));
+    assert_eq!(text(&left.1), "", "diagnose leftovers stderr");
+    let left_body = text(&left.0);
+    assert!(
+        left_body.contains("  active units:    2\n  leftovers:\n"),
+        "diagnose leftovers header: {left_body}"
+    );
+    assert!(
+        left_body.contains("    root: ") && left_body.contains("stray files 1 (5 bytes)"),
+        "diagnose leftovers root line: {left_body}"
+    );
+    assert!(
+        left_body.contains("    fallback root: ")
+            && left_body.contains("folders outside the key shape 1 (3 bytes)"),
+        "diagnose leftovers fallback line: {left_body}"
+    );
+    assert!(
+        !left_body.contains(".contexture/units/notes.txt"),
+        "diagnose leftovers leaked a path: {left_body}"
+    );
+    let left_json = case.diagnose(&["--leftovers", "--json"]);
+    assert_eq!(left_json.2, 0, "diagnose leftovers json rc");
+    assert_eq!(text(&left_json.1), "", "diagnose leftovers json stderr");
+    let lj = text(&left_json.0);
+    assert!(
+        lj.contains("\"active_units\":2,\"leftovers\":{"),
+        "diagnose leftovers json: {lj}"
+    );
+    assert!(
+        lj.contains("\"stray_files\":{\"count\":1,\"bytes\":5}"),
+        "diagnose leftovers json stray kind: {lj}"
+    );
+}
+
+// L186, L190 [the-record-r14, the-record-r-lst33] refs-to lists referrers and refuses bad targets and flags
+#[test]
+fn refs_to_prints_referrers_and_refuses_bad_targets() {
+    let _serial = support::serial();
+    let case = support::case("refs-to");
+    case.plant("n-unit", "state", "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"new verbs unit\"\nrepos: [n-repo, n-other]\n");
+    case.plant("n-unit", "backlog", "");
+    case.plant("n-unit", "knowledge", "");
+    case.plant("n-unit", "journal", "");
+    case.plant("n-ref", "state", "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"new verbs referrer\"\nrepos: []\nref_sessions: [n-unit]\n");
+    case.plant("n-ref", "backlog", "");
+    case.plant("n-ref", "knowledge", "");
+    case.plant("n-ref", "journal", "");
+    ok(
+        "refs-to referrer",
+        case.refs_to(&["n-unit"]),
+        "refs-to n-unit: 1 referrer\n\n  n-ref session n-ref ref_sessions\n",
+    );
+    failed(
+        "refs-to unreferenced",
+        case.refs_to(&["n-ref"]),
+        "ERROR: no unit references n-ref\n",
+        1,
+    );
+    failed(
+        "refs-to malformed target",
+        case.refs_to(&["a b#c"]),
+        "refs-to: error: malformed ref 'a b#c': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "refs-to unknown flag",
+        case.refs_to(&["n-unit", "--bogus"]),
+        "refs-to: error: unknown option '--bogus' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+}
+
+fn search_fixture(case: &support::Case) {
+    case.plant(
+        "x-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"defect regression unit\"\nrepos: []\n",
+    );
+    case.plant(
+        "x-unit",
+        "backlog",
+        "@task x-todo\n  STATUS: TODO\n  OBJECTIVE: \"Open task\"\n\n@task x-prog\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"Running task\"\n\n@task x-shared\n  STATUS: TODO\n  OBJECTIVE: \"zzshared term in a task\"\n",
+    );
+    case.plant(
+        "x-unit",
+        "knowledge",
+        "@finding X_SHARED\n  SUMMARY ::\n    zzshared term in a finding\n\n@finding ARCH_DECISION\n  SUMMARY ::\n    Architecture decision 1\n\n@finding ARCH_V2\n  SUPERSEDES: ARCH_DECISION (superseded)\n  SUMMARY ::\n    Architecture decision version 2\n",
+    );
+    case.plant("x-unit", "journal", "");
+    for lane in ["x-lane", "cr-lane"] {
+        case.plant_lane(
+            "x-unit",
+            lane,
+            "recipe",
+            &format!("@recipe {lane}\nGOAL ::\n  test\n"),
+        );
+    }
+    case.plant_lane(
+        "x-unit",
+        "x-lane",
+        "journal",
+        "@entry 2026-11-14-x-l1\n  WHAT: \"a zzshared lane event\"\n  THREAD: none\n",
+    );
+    case.plant_lane(
+        "x-unit",
+        "x-lane",
+        "report",
+        "@report x-lane\nVERDICT :: zzshared done\nFINDINGS :: the lane findings\n",
+    );
+    case.plant_lane(
+        "x-unit",
+        "cr-lane",
+        "report",
+        "@report cr-lane\nVERDICT :: alpha\rbeta zzcr needle\nFINDINGS :: the carriage return case\n",
+    );
+    case.plant(
+        "y-unit",
+        "state",
+        "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"payload fidelity unit\"\nrepos: []\n",
+    );
+    case.plant(
+        "y-unit",
+        "backlog",
+        "@task y-keep\n  STATUS: TODO\n  OBJECTIVE: \"Kept task\"\n\n@task y-shared\n  STATUS: TODO\n  OBJECTIVE: \"zzshared term in the second unit\"\n\n@task y-help\n  STATUS: TODO\n  OBJECTIVE: \"Ask for help early\"\n",
+    );
+    case.plant("y-unit", "knowledge", "");
+    case.plant("y-unit", "journal", "@anchor A1\n");
+    case.plant(
+        "z-closed",
+        "state",
+        "status: CLOSED\ncurrent_anchor: A1\nobjective: \"the closed unit\"\nrepos: []\n",
+    );
+    case.plant(
+        "z-closed",
+        "backlog",
+        "@task z-shared\n  STATUS: TODO\n  OBJECTIVE: \"zzshared term in a closed unit\"\n",
+    );
+    case.plant("z-closed", "knowledge", "");
+    case.plant("z-closed", "journal", "");
+}
+
+// L203-L206, L216 [the-record-r13] a mode other than exact refuses naming exact; exact answers zero hits
+// L209, L210, L213, L214, L219, L221, L224 [the-record-r13] search flag refusals
+// L218 [the-record-r13] a unit no store holds refuses rc 1
+// L217 [the-record-r13] a snippet with an embedded carriage return prints it as \r
+// L222 [the-record-r13] every row carries the shared keys, and its read prints the entity
+// L226 [the-record-r13] the word help is the query
+// L227 [the-record-r13] the fan-out marker answers entities only, unknown type zero hits, unknown mode falls back exact
+// L228 [the-record-r13] zero hits is an answer, rc 0; the text view names the type, address, and read hint
+// L229 [the-record-r13] an exact snippet carries no edge padding
+// L223, L211, L212, L215, L225 [the-record-r13] scope forms, merged-row limit, entity narrowing, case twin refusal, state never a row
+#[test]
+fn search_prints_its_rows_and_refuses_flag_errors() {
+    let _serial = support::serial();
+    let empty = support::case("search-empty");
+    let mode_line = |mode: &str| {
+        format!("search.query: error: mode '{mode}' is not supported; answerable modes: exact (ERR_CAPABILITY_UNSUPPORTED)\n")
+    };
+    for scope in [&[][..], &["--all"][..], &["--json"][..]] {
+        let mut args: Vec<&str> = vec!["gw", "--mode=hybrid"];
+        args.extend_from_slice(scope);
+        failed(
+            &format!("search mode hybrid {scope:?}"),
+            empty.search(&args),
+            &mode_line("hybrid"),
+            1,
+        );
+    }
+    ok(
+        "search exact zero hits on empty",
+        empty.search(&["gw", "--json"]),
+        "{\"query\":\"gw\",\"mode\":\"exact\",\"total\":0,\"rows\":[]}\n",
+    );
+    let case = support::case("search-rows");
+    search_fixture(&case);
+    failed(
+        "search mode trigram",
+        case.search(&["gw", "--mode=trigram"]),
+        &mode_line("trigram"),
+        1,
+    );
+    let refusal = |message: &str| format!("search: error: {message} (ERR_INVALID_ARGUMENT)\n");
+    let retired_positional =
+        refusal("the unit is a flag now: ctx unit search \"<query>\" --unit=<unit>");
+    failed(
+        "search retired positional unit",
+        case.search(&["x-unit", "task"]),
+        &retired_positional,
+        1,
+    );
+    failed(
+        "search entity retired",
+        case.search(&["task", "--entity=task"]),
+        &refusal(
+            "--entity is retired: use --type=<type> (ctx unit search \"<query>\" --type=<type>)",
+        ),
+        1,
+    );
+    failed(
+        "search short limit retired",
+        case.search(&["task", "-l", "5"]),
+        &refusal("-l is retired: use --limit=N"),
+        1,
+    );
+    failed(
+        "search bare value form",
+        case.search(&["task", "--limit", "5"]),
+        &refusal("unknown option '--limit' (the --flag=value forms: --unit=, --all, --type=, --mode=, --limit=, and --json)"),
+        1,
+    );
+    failed(
+        "search all beside unit",
+        case.search(&["task", "--all", "--unit=x-unit"]),
+        &refusal("--all and --unit=<unit> contradict each other"),
+        1,
+    );
+    failed(
+        "search zero limit",
+        case.search(&["task", "--limit=0"]),
+        &refusal("--limit takes a positive whole number: '0'"),
+        1,
+    );
+    failed(
+        "search unknown type",
+        case.search(&["task", "--type=doc"]),
+        &refusal("unknown type 'doc' (task, entry, finding, lane, lane_entry, session, all)"),
+        1,
+    );
+    failed(
+        "search empty query",
+        case.search(&[""]),
+        "search.query: error: empty query (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    failed(
+        "search mode hybrid on posix",
+        case.search(&["task", "--mode=hybrid"]),
+        &mode_line("hybrid"),
+        1,
+    );
+    failed(
+        "search missing unit",
+        case.search(&["task", "--unit=no-unit"]),
+        "search.query: error: unit 'no-unit' not found (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    failed(
+        "search case twin unit",
+        case.search(&["task", "--unit=X-Unit"]),
+        "search.query: error: unit 'X-Unit' not found (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    ok(
+        "search zero hits text",
+        case.search(&["zz-no-such-needle"]),
+        "search \"zz-no-such-needle\": 0 matches\n",
+    );
+    ok(
+        "search positive text",
+        case.search(&["Open task"]),
+        "search \"Open task\": 1 match, 1 shown\n  task unit#x-unit/task/x-todo: Open task\nread one: ctx unit get <path> (the address after unit#)\n",
+    );
+    ok(
+        "search one row json exact",
+        case.search(&["Kept task", "--json"]),
+        "{\"query\":\"Kept task\",\"mode\":\"exact\",\"total\":1,\"rows\":[{\"module\":\"unit\",\"container\":\"y-unit/backlog\",\"type\":\"task\",\"id\":\"y-keep\",\"address\":\"unit#y-unit/task/y-keep\",\"snippet\":\"Kept task\",\"read\":\"ctx unit get y-unit/task/y-keep\"}]}\n",
+    );
+    let read = case.get(&["y-unit/task/y-keep"]);
+    assert_eq!(read.2, 0, "search read entity rc");
+    assert!(
+        text(&read.0).starts_with("@task y-keep\n"),
+        "search read entity: {}",
+        text(&read.0)
+    );
+    ok(
+        "search scope default active",
+        case.search(&["zzshared", "--type=task", "--json"]),
+        "{\"query\":\"zzshared\",\"mode\":\"exact\",\"total\":2,\"rows\":[{\"module\":\"unit\",\"container\":\"x-unit/backlog\",\"type\":\"task\",\"id\":\"x-shared\",\"address\":\"unit#x-unit/task/x-shared\",\"snippet\":\"zzshared term in a task\",\"read\":\"ctx unit get x-unit/task/x-shared\"},{\"module\":\"unit\",\"container\":\"y-unit/backlog\",\"type\":\"task\",\"id\":\"y-shared\",\"address\":\"unit#y-unit/task/y-shared\",\"snippet\":\"zzshared term in the second unit\",\"read\":\"ctx unit get y-unit/task/y-shared\"}]}\n",
+    );
+    let all = case.search(&["zzshared", "--type=task", "--all", "--json"]);
+    assert_eq!(all.2, 0, "search --all rc stderr: {}", text(&all.1));
+    let all_text = text(&all.0);
+    assert!(
+        all_text.contains("{\"module\":\"unit\",\"container\":\"z-closed/backlog\",\"type\":\"task\",\"id\":\"z-shared\",\"address\":\"unit#z-closed/task/z-shared\",\"snippet\":\"zzshared term in a closed unit\",\"read\":\"ctx unit get z-closed/task/z-shared\",\"label\":\"closed\"}"),
+        "search --all closed row: {all_text}"
+    );
+    assert_eq!(
+        all_text.matches("\"label\":\"closed\"").count(),
+        1,
+        "search --all closed label count"
+    );
+    ok(
+        "search unit closed only",
+        case.search(&["zzshared", "--unit=z-closed", "--json"]),
+        "{\"query\":\"zzshared\",\"mode\":\"exact\",\"total\":1,\"rows\":[{\"module\":\"unit\",\"container\":\"z-closed/backlog\",\"type\":\"task\",\"id\":\"z-shared\",\"address\":\"unit#z-closed/task/z-shared\",\"snippet\":\"zzshared term in a closed unit\",\"read\":\"ctx unit get z-closed/task/z-shared\",\"label\":\"closed\"}]}\n",
+    );
+    let findings = case.search(&["zzshared", "--type=finding", "--json"]);
+    assert_eq!(findings.2, 0, "search type finding rc");
+    let findings_text = text(&findings.0);
+    assert!(
+        findings_text.contains(
+            "\"type\":\"finding\",\"id\":\"X_SHARED\",\"address\":\"unit#x-unit/finding/X_SHARED\""
+        ),
+        "search finding row: {findings_text}"
+    );
+    assert!(
+        !findings_text.contains("\"type\":\"task\""),
+        "search type filter leaked a task: {findings_text}"
+    );
+    let lanes = case.search(&["zzshared", "--unit=x-unit", "--json"]);
+    assert_eq!(lanes.2, 0, "search lanes rc stderr: {}", text(&lanes.1));
+    let lanes_text = text(&lanes.0);
+    assert!(
+        lanes_text.contains("\"type\":\"lane\",\"id\":\"x-lane/report\",\"address\":\"unit#x-unit/lane/x-lane/report\""),
+        "search lane report row: {lanes_text}"
+    );
+    assert!(
+        lanes_text.contains("\"type\":\"lane_entry\",\"id\":\"x-lane/journal/2026-11-14-x-l1\"")
+            || lanes_text.contains("\"id\":\"x-lane/journal/2026-11-14-x-l1\",\"address\":\"unit#x-unit/lane/x-lane/journal/2026-11-14-x-l1\""),
+        "search lane journal row: {lanes_text}"
+    );
+    let state_search = case.search(&["payload fidelity", "--unit=y-unit", "--json"]);
+    assert_eq!(state_search.2, 0, "search state-never-a-row rc");
+    assert!(
+        !text(&state_search.0).contains("/state"),
+        "search searched the unit state: {}",
+        text(&state_search.0)
+    );
+    let anchor = case.search(&["A1", "--unit=y-unit", "--json"]);
+    assert_eq!(anchor.2, 0, "search anchor row rc");
+    let anchor_text = text(&anchor.0);
+    assert!(
+        anchor_text.contains("\"type\":\"session\",\"id\":\"y-unit\"")
+            && anchor_text.contains("\"read\":\"ctx unit load y-unit\"")
+            && !anchor_text.contains("\"address\""),
+        "search anchor row carries no address: {anchor_text}"
+    );
+    let cr = case.search(&["zzcr", "--unit=x-unit", "--json"]);
+    assert_eq!(cr.2, 0, "search carriage return rc stderr: {}", text(&cr.1));
+    let cr_text = text(&cr.0);
+    assert!(
+        cr_text.contains("alpha\\rbeta zzcr needle"),
+        "search carriage return escaping: {cr_text}"
+    );
+    assert!(
+        !cr_text.contains("\\u000d"),
+        "search carriage return unicode escaped: {cr_text}"
+    );
+    let help_query = case.search(&["help"]);
+    assert_eq!(
+        help_query.2,
+        0,
+        "search help query rc stderr: {}",
+        text(&help_query.1)
+    );
+    let help_text = text(&help_query.0);
+    assert!(
+        help_text.starts_with("search \"help\": "),
+        "search help query header: {help_text}"
+    );
+    assert!(
+        help_text.contains("y-unit/task/y-help"),
+        "search help query row: {help_text}"
+    );
+    let help_json = case.search(&["help", "--type=task", "--json"]);
+    assert_eq!(help_json.2, 0, "search help json rc");
+    let help_json_text = text(&help_json.0);
+    assert!(
+        help_json_text.contains("\"query\":\"help\"")
+            && help_json_text.contains("unit#y-unit/task/y-help"),
+        "search help json: {help_json_text}"
+    );
+    let full = case.search(&["zzshared", "--all", "--limit=50", "--json"]);
+    assert_eq!(full.2, 0, "search full limit rc");
+    let full_text = text(&full.0);
+    let total_at = full_text.find("\"total\":").expect("total field");
+    let rest = &full_text[total_at + "\"total\":".len()..];
+    let total_end = rest.find(',').expect("total end");
+    let total = &rest[..total_end];
+    let rows_total = full_text.matches("\"read\":\"").count();
+    assert_eq!(
+        total,
+        rows_total.to_string(),
+        "search total counts merged rows: {full_text}"
+    );
+    let two = case.search(&["zzshared", "--all", "--limit=2", "--json"]);
+    assert_eq!(two.2, 0, "search limit two rc");
+    let two_text = text(&two.0);
+    assert!(
+        two_text.contains(&format!("\"total\":{total},")),
+        "search limit keeps total: {two_text}"
+    );
+    assert_eq!(
+        two_text.matches("\"read\":\"").count(),
+        2,
+        "search limit rows: {two_text}"
+    );
+    {
+        let _fanout = support::set_env("CTX_SEARCH_FANOUT", "1");
+        let fan = case.search(&["zzshared", "--all", "--limit=50", "--json"]);
+        assert_eq!(fan.2, 0, "search fanout rc stderr: {}", text(&fan.1));
+        let fan_text = text(&fan.0);
+        assert!(
+            fan_text.contains("\"type\":\"task\"")
+                && fan_text.contains("\"type\":\"finding\"")
+                && fan_text.contains("\"type\":\"lane\"")
+                && fan_text.contains("\"id\":\"x-lane/report\"")
+                && fan_text.contains("\"address\":\"unit#x-unit/lane/x-lane/report\""),
+            "search fanout entities: {fan_text}"
+        );
+        assert!(
+            !fan_text.contains("\"type\":\"lane_entry\"")
+                && !fan_text.contains("\"type\":\"session\""),
+            "search fanout answered a non-entity: {fan_text}"
+        );
+        ok(
+            "search fanout unknown type",
+            case.search(&["zzshared", "--type=doc", "--json"]),
+            "{\"query\":\"zzshared\",\"mode\":\"exact\",\"total\":0,\"rows\":[]}\n",
+        );
+        let mode = case.search(&["zzshared", "--mode=fuzzy", "--json"]);
+        assert_eq!(mode.2, 0, "search fanout mode rc stderr: {}", text(&mode.1));
+        assert!(
+            text(&mode.0).contains("\"mode\":\"exact\""),
+            "search fanout mode fallback: {}",
+            text(&mode.0)
+        );
+    }
+}
+
+// L231-L239 [modules-r2] the reading verbs with no argument answer their exit codes
+#[test]
+fn reading_verbs_with_no_argument_answer_their_exit_code() {
+    let _serial = support::serial();
+    let case = support::case("no-arg");
+    for (verb, want) in [
+        ("audit", 1),
+        ("board", 1),
+        ("diagnose", 0),
+        ("get", 1),
+        ("list", 0),
+        ("load", 1),
+        ("refresh", 1),
+        ("refs-to", 1),
+        ("search", 1),
+    ] {
+        let got = match verb {
+            "audit" => case.audit(&[]),
+            "board" => case.board(&[]),
+            "diagnose" => case.diagnose(&[]),
+            "get" => case.get(&[]),
+            "list" => case.list(&[]),
+            "load" => case.load(&[]),
+            "refresh" => case.refresh(&[]),
+            "refs-to" => case.refs_to(&[]),
+            "search" => case.search(&[]),
+            other => panic!("unknown reading verb {other}"),
+        };
+        assert_eq!(
+            got.2,
+            want,
+            "{verb} no argument rc, stdout: {} stderr: {}",
+            text(&got.0),
+            text(&got.1)
+        );
+    }
+}
+
+// L183 [the-engine-r13, modules-r5] a dirty audit keeps refresh rc 1 and the repair brings it back to rc 0
+#[test]
+fn dirty_audit_keeps_its_code_until_the_repair() {
+    let _serial = support::serial();
+    let case = support::case("dirty-audit");
+    case.use_noop_hooks();
+    case.unit("hole-unit");
+    ok(
+        "seed unharvested knowledge entry",
+        case.record(&[
+            "hole-unit",
+            "--what=sandbox unharvested entry",
+            "--knowledge",
+            "--slug=2026-09-22-broken",
+        ]),
+        "recorded entry: 2026-09-22-broken\n",
+    );
+    let dirty = case.audit(&["hole-unit"]);
+    assert_eq!(dirty.2, 1, "dirty audit rc");
+    let refresh_dirty = case.refresh(&["hole-unit"]);
+    assert_eq!(
+        refresh_dirty.2,
+        1,
+        "dirty refresh rc stdout: {} stderr: {}",
+        text(&refresh_dirty.0),
+        text(&refresh_dirty.1)
+    );
+    ok(
+        "close the knowledge entry discarded",
+        case.record(&[
+            "hole-unit",
+            "--what=sandbox discard",
+            "--closes=2026-09-22-broken (discarded: nothing to land)",
+        ]),
+        "recorded entry: 2026-09-27-event-1790467200\n",
+    );
+    let clean = case.audit(&["hole-unit"]);
+    assert_eq!(clean.2, 0, "clean audit rc stderr: {}", text(&clean.1));
+    let refresh_clean = case.refresh(&["hole-unit"]);
+    assert_eq!(
+        refresh_clean.2,
+        0,
+        "clean refresh rc stdout: {} stderr: {}",
+        text(&refresh_clean.0),
+        text(&refresh_clean.1)
+    );
 }

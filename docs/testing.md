@@ -112,8 +112,24 @@ its 13 command-line-own rows are retired to direct engine tests in
 `base/crates/engine/tests/command_line.rs`, and its 5 reclassified logic rows (canonical layout
 and the quote rule's task objective) are pinned by `base/crates/ctx-core/tests/canonical.rs`;
 it carries no `pending-positive:` entry and its family-stage pending findings are zero, and
-`tests/unit-record/entries.test.ts` and `tests/unit-record/findings.test.ts` are deleted.
-The ledger is checked by
+`tests/unit-record/entries.test.ts` and `tests/unit-record/findings.test.ts` are deleted. The
+reading-verbs family is retired and green: its ledger stands at 240 rows over 238 distinct cases
+in 27 files, 24 kept rows over 24 distinct cases (12 door, 11 process including the six
+`around-verbs` hook rows reclassified process kept, and the `load` W6b fixture check as setup)
+and 216 retired rows over 214 distinct cases; its six positive door wiring tests (`session.list`,
+`session.active`, `session.board`, `session.refload`, `session.units`, `lane.get`), the dedicated
+`session.refs_to` round trip, and stronger exact-answer `session.refs_to` and `search.query`
+positives have landed in `base/crates/record/tests/wire.rs`, its retired rows cite core tests in
+`base/crates/ctx-core/tests/` and direct engine tests in
+`base/crates/engine/tests/command_line.rs`, and it carries no `pending-positive:` entry and its
+family-stage pending findings are zero. Its retirement deleted ten whole test files
+(`tests/unit-record/canonical-model.test.ts`, `tests/unit-record/listings.test.ts`,
+`tests/unit-record/search.test.ts`, `tests/unit-record/unit-lifecycle.test.ts`,
+`tests/unit-verbs/board-audit.test.ts`, `tests/unit-verbs/diagnose.test.ts`,
+`tests/unit-verbs/folded-record.test.ts`, `tests/unit-verbs/list.test.ts`,
+`tests/unit-verbs/search-identity.test.ts` with its golden, and `tests/unit-verbs/search-mode.test.ts`),
+removed the `unit-verbs/search-identity.test.ts` heavy entry from `tests/sets.ts` and the unused
+`searchFanout` skip reason from `tests/support/posix.ts`. The ledger is checked by
 `tests/support/check-ledger.ts` against a named vitest JSON report: it exits 0 only when every
 kept case is present and passed, every retired case is absent, every staying test is present and
 passed or declared, and, under `--complete`, every case the report carries is named in the
@@ -243,7 +259,7 @@ The ten slowest cases (all over the 30 s ceiling; the cause is the class, named 
 | 89.4 | drivers | `storage-freeze-native.test.ts`, the drain: a live lock on a namespace only this workspace declares holds the take to the bound |
 | 89.2 | drivers | `lock-wait.test.ts`, the namespace lock wait (posix): a live holder refuses the put after its 60 s wait |
 
-The ten are the lock-wait, kill and move classes: the engine configuration lock waits, the drivers storage freeze and lock waits (the product's 60 s bound is what these wait out), the two batch-crash kill cases in this run, and the packages driver-lifecycle cleanup. The four batch-crash cases read 78.9 to 113.0 s. The verb output census `beforeAll` read 179.1 s loaded (191.6 s alone at the current head), and the search fan-out's file read 23.7 s in this run (about 30 s under load by design). The measured case distribution is 129 cases over 10 s (3.6 percent, so the 95th percentile is under 10 s), 28 over 30 s, 19 over 60 s and 1 over 120 s.
+The ten are the lock-wait, kill and move classes: the engine configuration lock waits, the drivers storage freeze and lock waits (the product's 60 s bound is what these wait out), the two batch-crash kill cases in this run, and the packages driver-lifecycle cleanup. The four batch-crash cases read 78.9 to 113.0 s. The verb output census `beforeAll` read 179.1 s loaded (191.6 s alone at the current head). The measured case distribution is 129 cases over 10 s (3.6 percent, so the 95th percentile is under 10 s), 28 over 30 s, 19 over 60 s and 1 over 120 s.
 
 Historical reference: the 2026-11-27 artifact read 536 s for 4,035 tests; the 2026-12-05 shape read 3,965 tests and 6 skips; the release gate at `3184f47f` read 553.92 s at load 3.39 for 3,843 tests. The suite has since retired the moved and trimmed cases (3,843 to 3,589), so those rows are order-of-magnitude references, not the current baseline.
 
@@ -266,7 +282,6 @@ The current suite carries these named slow classes:
 - the drivers storage freeze and namespace lock waits (`storage-freeze.test.ts`, `storage-freeze-native.test.ts`, `lock-wait.test.ts`), 89.2 to 92.3 s, the same 60 s bound (owner: the drivers project);
 - the four batch crash cases, 78.9 to 113.0 s in the measured run under a 300 s product bound, over the case ceiling and named; the known concurrent-load timeouts are the class (owner: the drivers project; the witness orphan is task batch-crash-witness-orphan);
 - the packages driver-lifecycle move and cleanup cases, the top case 128.1 s in the measured run, waiting out the move's lock and cleanup bounds (owner: the packages project);
-- the search fan-out file, 23.7 s in the measured run (about 30 s under load), from about 1,300 process starts by design (finding `SEARCH_FANOUT_COST`);
 - the verb output census's `beforeAll`, 179.1 s loaded in the 2026-12-09 run and 191.6 s alone at the current head, under its own 300 s bound (owner: the unit-verbs project);
 - the load-sensitive installer take back and data doorway cases, whose lock waits took up to 105 s under a load of 128 in the earlier run (owners: the packages and engine projects).
 

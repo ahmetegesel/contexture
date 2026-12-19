@@ -95,6 +95,10 @@ fn answer(j: &Diagnose, data: &Data) -> Answer {
     answer_diagnose(j, data, &Plan::read(), &Landing::all()).expect("the diagnose answers")
 }
 
+// X-f-STORE [the-engine-r24]
+// X-q-ACTIVE [the-engine-r24]
+// DIAG-LEFTOVERS [the-engine-r-lf7vr]
+// X-f-HEALTH [the-engine-r24]
 #[test]
 fn the_diagnose_asks_the_handshake_the_health_the_listing_the_probes_and_the_modes() {
     let j = job(false, true);
@@ -152,6 +156,7 @@ fn the_json_form_never_asks_the_mode_registry() {
     }
 }
 
+// X-q-UNREAD [the-engine-r24]
 #[test]
 fn a_failed_listing_reads_as_an_unknown_count_carrying_the_call_s_line() {
     let j = job(true, false);
@@ -393,6 +398,173 @@ fn the_driver_name_falls_from_the_environment_to_the_configuration_to_the_defaul
             driver_source,
             ..
         } => {
+            assert_eq!(driver_name, b"posix");
+            assert_eq!(driver_source, DriverSource::Default);
+        }
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+}
+
+// X-q-ZERO [the-engine-r24]
+#[test]
+fn zero_active_units_are_counted_when_every_unit_is_closed() {
+    let j = job(true, false);
+    let mut d = Data::new();
+    d.add(Ask::Descriptor {
+        answer: ok("{\"driver\":\"posix\"}"),
+    });
+    d.add(Ask::Health {
+        namespace: b"unit".to_vec(),
+        answer: ok("{\"health\":\"ok\",\"detail\":\"\",\"store\":\"present\"}"),
+    });
+    prefix(&mut d, &["u-a/state", "u-b/state"]);
+    one(&mut d, key("u-a", "state"), Some(state("CLOSED")));
+    one(&mut d, key("u-b", "state"), Some(state("CLOSED")));
+    one(&mut d, key("u-a", "journal"), None);
+    one(&mut d, key("u-b", "journal"), None);
+    planned(decide_diagnose(&j, &d));
+    match answer(&j, &d) {
+        Answer::Diagnosed { active, .. } => assert_eq!(active, ActiveCount::Count(0)),
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+}
+
+// X-f-STORE [the-engine-r24]
+// X-q-ACTIVE [the-engine-r24]
+#[test]
+fn a_healthy_answer_with_active_units_carries_the_health_and_the_count_unchanged() {
+    let j = job(true, false);
+    let d = base(&j);
+    planned(decide_diagnose(&j, &d));
+    match answer(&j, &d) {
+        Answer::Diagnosed { health, active, .. } => {
+            assert_eq!(health.code, 0);
+            assert_eq!(
+                health.out,
+                b"{\"health\":\"ok\",\"detail\":\"\",\"store\":\"present\"}".to_vec()
+            );
+            assert_eq!(active, ActiveCount::Count(1));
+        }
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+}
+
+// X-f-LOCK [the-engine-r24]
+#[test]
+fn only_the_unit_namespaces_health_answer_is_read() {
+    let j = job(true, false);
+    let mut d = Data::new();
+    d.add(Ask::Descriptor {
+        answer: ok("{\"driver\":\"posix\"}"),
+    });
+    d.add(Ask::Health {
+        namespace: b"docs".to_vec(),
+        answer: ok("{\"health\":\"locked\",\"detail\":\"\",\"store\":\"present\"}"),
+    });
+    assert_eq!(
+        lacked(decide_diagnose(&j, &d)),
+        Lacked::Health {
+            namespace: b"unit".to_vec()
+        },
+        "another namespace's health answer does not answer the unit probe"
+    );
+    d.add(Ask::Health {
+        namespace: b"unit".to_vec(),
+        answer: ok("{\"health\":\"ok\",\"detail\":\"\",\"store\":\"present\"}"),
+    });
+    prefix(&mut d, &["u-a/state"]);
+    one(&mut d, key("u-a", "state"), Some(state("ACTIVE")));
+    one(&mut d, key("u-a", "journal"), None);
+    planned(decide_diagnose(&j, &d));
+    match answer(&j, &d) {
+        Answer::Diagnosed { health, .. } => assert_eq!(
+            health.out,
+            b"{\"health\":\"ok\",\"detail\":\"\",\"store\":\"present\"}".to_vec(),
+            "the unit namespace's answer is the one carried"
+        ),
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+}
+
+// DIAG-NO-LEFTOVERS [the-engine-r-lf7vr]
+#[test]
+fn without_leftovers_the_answer_carries_no_leftovers() {
+    let j = job(true, false);
+    let d = base(&j);
+    planned(decide_diagnose(&j, &d));
+    match answer(&j, &d) {
+        Answer::Diagnosed { leftovers, .. } => assert_eq!(leftovers, None),
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+    let mut d = base(&j);
+    d.add(Ask::Leftovers {
+        namespace: b"unit".to_vec(),
+        answer: ok("{\"root\":{\"state\":\"walked\"}}"),
+    });
+    planned(decide_diagnose(&j, &d));
+    match answer(&j, &d) {
+        Answer::Diagnosed { leftovers, .. } => {
+            assert_eq!(leftovers, None, "--leftovers off carries no leftovers key")
+        }
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+}
+
+// DIAG-LEFTOVERS-FAILED [the-engine-r-lf7vr]
+#[test]
+fn a_failed_leftovers_probe_is_carried_as_its_answer_and_never_refused() {
+    let j = job(true, true);
+    let mut d = base(&j);
+    let failed = ResolverAnswer {
+        code: 2,
+        out: Vec::new(),
+        err: b"the data file of namespace 'unit' cannot be read (ERR_STORAGE_READ)\n".to_vec(),
+    };
+    d.add(Ask::Leftovers {
+        namespace: b"unit".to_vec(),
+        answer: failed.clone(),
+    });
+    planned(decide_diagnose(&j, &d));
+    match answer(&j, &d) {
+        Answer::Diagnosed { leftovers, .. } => {
+            let l = leftovers.expect("the failed probe is carried as data");
+            assert_eq!(l, failed);
+            assert_eq!(l.code, 2);
+            assert!(String::from_utf8_lossy(&l.err).contains("cannot be read"));
+        }
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_empty_environment_driver_falls_through_to_config_then_the_posix_default() {
+    let mut j = job(false, false);
+    j.env_driver = Some(Vec::new());
+    j.config_driver = Some(b"sqlite".to_vec());
+    let d = base(&j);
+    match answer(&j, &d) {
+        Answer::Diagnosed {
+            config_driver,
+            driver_name,
+            driver_source,
+            ..
+        } => {
+            assert_eq!(config_driver, Some(b"sqlite".to_vec()));
+            assert_eq!(driver_name, b"sqlite");
+            assert_eq!(driver_source, DriverSource::Config);
+        }
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+    j.config_driver = Some(Vec::new());
+    let d = base(&j);
+    match answer(&j, &d) {
+        Answer::Diagnosed {
+            config_driver,
+            driver_name,
+            driver_source,
+            ..
+        } => {
+            assert_eq!(config_driver, Some(Vec::new()));
             assert_eq!(driver_name, b"posix");
             assert_eq!(driver_source, DriverSource::Default);
         }

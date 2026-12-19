@@ -30,6 +30,7 @@ fn landing(upkeep: Option<UpkeepAnswer>) -> Landing {
     }
 }
 
+// DIAG-LEFTOVERS [the-engine-r-lf7vr]
 #[test]
 fn the_leftovers_probe_plans_its_upkeep_and_no_write_and_takes_no_turn() {
     let j = job(StoreCheckForm::Leftovers, &[]);

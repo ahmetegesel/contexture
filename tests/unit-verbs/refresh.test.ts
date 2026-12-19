@@ -1,8 +1,8 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect } from 'vitest';
 import { fresh, seed } from '../support/snapshot';
-import { must, seedUnit, unit } from '../support/unit';
+import { seedUnit, unit } from '../support/unit';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 
@@ -30,19 +30,5 @@ describe.concurrent('ctx unit refresh: the audit rc wins over the hook rc', () =
     expect(warned.stderr).toContain('hook failed at refresh: warnmod: hooks/w (rc=3); continuing');
     hook(sb, 'blockmod', 'b', 'exit 4\n', true);
     expect(await refresh(sb)).toBe(1);
-  });
-
-  it('H: a dirty audit keeps refresh rc 1 with or without the block hook; the repair brings both back to rc 0', async () => {
-    const sb = fresh(sb0);
-    hook(sb, 'blockmod', 'b', 'exit 4\n', true);
-    await must(unit(sb, 'record', 'refresh-unit', '--what=sandbox unharvested entry', '--knowledge', '--slug=2026-09-22-broken'));
-    expect((await unit(sb, 'audit', 'refresh-unit')).code).toBe(1);
-    expect(await refresh(sb)).toBe(1);
-    rmSync(join(sb, '.contexture/modules/blockmod'), { recursive: true });
-    expect(await refresh(sb)).toBe(1);
-    await must(unit(sb, 'finding', 'add', 'refresh-unit', 'SANDBOX_HARVEST', '--summary=the sandbox harvest landed'));
-    await must(unit(sb, 'record', 'refresh-unit', '--what=sandbox harvest', '--ref=unit#refresh-unit/finding/SANDBOX_HARVEST', '--closes=2026-09-22-broken (harvested: landed as SANDBOX_HARVEST)'));
-    expect((await unit(sb, 'audit', 'refresh-unit')).code).toBe(0);
-    expect(await refresh(sb)).toBe(0);
   });
 });

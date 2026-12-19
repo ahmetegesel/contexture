@@ -180,11 +180,6 @@ export const HEAVY: readonly SetCase[] = [
     why: 'KR-b, the full 60 s unit lock wait',
   },
   {
-    file: 'unit-verbs/search-identity.test.ts',
-    project: 'unit-verbs',
-    why: 'the nine query matrices at 59 to 62 s each and their null check',
-  },
-  {
     file: 'unit-verbs/verb-output-native.test.ts',
     project: 'unit-verbs',
     why: 'the verb output census, its beforeAll 187.0 s loaded and 191.6 s alone',

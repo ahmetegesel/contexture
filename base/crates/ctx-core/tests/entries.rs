@@ -1133,6 +1133,7 @@ fn supersedes_closers_hold_the_flagged_and_unflagged_rules() {
 /// A legacy repeated slug reads its last occurrence, closes occurrences before a closer and
 /// never one after it, and the audit warns without making the record unclean.
 // TC57 [the-record-r6]
+// S1-e [the-record-r6]
 #[test]
 fn legacy_repeated_slug_reads_last_and_audit_warns_only() {
     let journal = "@anchor A1 1999-12-01\n\n@entry 1999-12-30-dup\n  ANCHOR: A1\n  WHAT: \"first\"\n  THREAD: none\n\n@entry 1999-12-30-closer\n  ANCHOR: A1\n  WHAT: \"closes the first\"\n  THREAD: none\n  CLOSES: 1999-12-30-dup (done: resolved)\n\n@entry 1999-12-30-dup\n  ANCHOR: A1\n  WHAT: \"second\"\n  THREAD: none\n";

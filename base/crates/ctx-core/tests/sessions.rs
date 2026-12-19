@@ -548,6 +548,8 @@ fn refs_job(units: &[&[u8]]) -> Job {
 }
 
 // UD-10 [the-record-r1]
+// TC65 [the-record-r1]
+// DP-NEXT-ACTION [the-record-r1]
 #[test]
 fn refs_lists_the_namespace_and_sets_the_state() {
     let data = refs_data(&[

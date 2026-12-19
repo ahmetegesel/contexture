@@ -256,6 +256,7 @@ fn answer(base: &str) -> Option<Vec<u8>> {
 
 /// TC60 [the-record-r20]: the legacy fixture answers the golden JSON of every item, the board
 /// and the lanes, through the model the record re-uses.
+// TC76 [the-record-r20]
 #[test]
 fn the_legacy_fixture_answers_every_item_the_board_and_the_lanes() {
     let all = goldens();

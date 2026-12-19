@@ -90,6 +90,51 @@ fn backlog_a() -> Vec<u8> {
     b"@task t-run\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"running\"\n\n@task t-open\n  STATUS: TODO\n  OBJECTIVE: \"open\"\n\n@task t-done\n  STATUS: DONE\n  OBJECTIVE: \"done\"\n".to_vec()
 }
 
+/// The active form's data for one unit: the listing, the state, and the one backlog read.
+fn active_only_data(state_bytes: Vec<u8>, backlog: Option<Vec<u8>>) -> Data {
+    let mut d = Data::new();
+    prefix(&mut d, &["u-a/state"]);
+    one(&mut d, key("u-a", "state"), Some(state_bytes));
+    one(&mut d, key("u-a", "backlog"), backlog);
+    d
+}
+
+/// The one unit object of a listing wire, from its opening brace through its matching close.
+fn unit_object<'a>(wire: &'a str, unit: &str) -> &'a str {
+    let marker = format!("{{\"unit\":\"{unit}\"");
+    let start = wire
+        .find(&marker)
+        .expect("the unit object starts the wire object");
+    let bytes = wire.as_bytes();
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut esc = false;
+    for (i, &c) in bytes[start..].iter().enumerate() {
+        if in_str {
+            if esc {
+                esc = false;
+            } else if c == b'\\' {
+                esc = true;
+            } else if c == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match c {
+            b'"' => in_str = true,
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &wire[start..start + i + 1];
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("the unit object ends");
+}
+
 /// The active form's fetched round: the whole namespace, then each active unit's backlog.
 fn active_data() -> Data {
     let mut d = Data::new();
@@ -120,6 +165,9 @@ fn active_data() -> Data {
     d
 }
 
+// TC54 [the-record-r1]
+// UD-5 [the-record-r1]
+// UD-6 [the-record-r1, the-record-r13]
 #[test]
 fn the_active_listing_asks_the_listing_then_each_state_then_each_active_backlog() {
     let job = units(ListForm::Active);
@@ -158,6 +206,14 @@ fn the_active_listing_asks_the_listing_then_each_state_then_each_active_backlog(
     assert_eq!(Mode::Read, Job::Units(job.clone()).mode());
 }
 
+// TC54 [the-record-r1]
+// UD-5 [the-record-r1]
+// DP-UNKNOWN-STATUS [the-record-r1, the-record-r11]
+// DP-NO-BACKLOG [the-record-r1, the-record-r14]
+// DP-NEXT-ACTION [the-record-r1]
+// DP-FIRST-MOVE [the-record-r1]
+// DP-NO-WORK-FORMS [the-record-r1]
+// S1-c [the-record-r1]
 #[test]
 fn the_active_listing_answers_todays_wire_with_the_next_move_and_the_nulls() {
     let job = units(ListForm::Active);
@@ -193,6 +249,10 @@ fn the_active_listing_answers_todays_wire_with_the_next_move_and_the_nulls() {
     assert_eq!(Function::SessionActive.name(), b"session.active");
 }
 
+// TC74 [the-record-r-lst33]
+// TC28 [the-record-r11]
+// TC80 [the-record-r-lst33]
+// UD-1 [the-record-r1]
 #[test]
 fn the_list_answers_each_journal_s_last_event_after_each_state() {
     let mut d = Data::new();
@@ -220,6 +280,10 @@ fn the_list_answers_each_journal_s_last_event_after_each_state() {
     assert!(wire.ends_with("]}"), "{wire}");
 }
 
+// TC67 [the-record-r-lst33, the-record-r-knrac]
+// TC80 [the-record-r-lst33]
+// LIST-REPO-FILTER [the-record-r-lst33]
+// LIST-REPO-ALL-SHOW [the-record-r-lst33]
 #[test]
 fn the_by_repo_form_answers_the_match_in_store_order_and_every_known_repo_sorted() {
     let mut d = Data::new();
@@ -255,6 +319,20 @@ fn the_by_repo_form_answers_the_match_in_store_order_and_every_known_repo_sorted
     );
 }
 
+// TC74 [the-record-r-lst33]
+#[test]
+fn an_empty_store_answers_the_store_word_absent_on_list_and_active() {
+    for form in [ListForm::List, ListForm::Active] {
+        let mut d = Data::new();
+        prefix(&mut d, &[]);
+        planned(decide_units(&units(form.clone()), &d));
+        let wire = text(&answer(&units(form), &d));
+        assert_eq!(wire, "{\"store\":\"absent\",\"units\":[]}");
+    }
+}
+
+// TC28 [the-record-r11]
+// UD-6 [the-record-r1, the-record-r13]
 #[test]
 fn the_named_active_form_answers_an_absent_unit_as_the_absent_store_and_takes_no_backlog_for_a_closed_one(
 ) {
@@ -275,6 +353,9 @@ fn the_named_active_form_answers_an_absent_unit_as_the_absent_store_and_takes_no
     );
 }
 
+// LIST-REPO-MALFORMED [the-record-r-lst33]
+// LIST-REPO-UNKNOWN [the-record-r-lst33]
+// LIST-REPO-ALL-MISSING [the-record-r-lst33]
 #[test]
 fn the_repo_and_unit_refusals_are_kinds_with_their_values() {
     let d = Data::new();
@@ -401,4 +482,255 @@ fn a_failed_prefix_and_a_failed_group_are_storage_read_refusals_with_the_calls_l
             line: b"store.get: error: cannot read the key (ERR_STORAGE_READ)\n".to_vec(),
         }
     );
+}
+
+// UD-1 [the-record-r1]
+#[test]
+fn two_active_units_and_a_task_answer_the_listing_exactly() {
+    let mut d = Data::new();
+    prefix(&mut d, &["u1/state", "u2/state"]);
+    one(
+        &mut d,
+        key("u1", "state"),
+        Some(state("ACTIVE", "A1", "unit u1", "alpha")),
+    );
+    one(
+        &mut d,
+        key("u2", "state"),
+        Some(state("ACTIVE", "A1", "unit u2", "alpha")),
+    );
+    one(
+        &mut d,
+        key("u1", "journal"),
+        Some(b"@entry 1999-12-31-event\n  WHAT: \"a note\"\n  THREAD: none\n".to_vec()),
+    );
+    one(&mut d, key("u2", "journal"), None);
+    let wire = text(&answer(&units(ListForm::List), &d));
+    assert_eq!(
+        wire,
+        "{\"store\":\"present\",\"units\":[{\"unit\":\"u1\",\"status\":\"ACTIVE\",\"current_anchor\":\"A1\",\"objective\":\"unit u1\",\"repos\":[\"alpha\"],\"ref_sessions\":null,\"extra_fields\":[],\"extra_lines\":[],\"last_event\":\"1999-12-31\"},{\"unit\":\"u2\",\"status\":\"ACTIVE\",\"current_anchor\":\"A1\",\"objective\":\"unit u2\",\"repos\":[\"alpha\"],\"ref_sessions\":null,\"extra_fields\":[],\"extra_lines\":[],\"last_event\":null}]}"
+    );
+
+    let mut d = Data::new();
+    prefix(&mut d, &["u1/state", "u2/state"]);
+    one(
+        &mut d,
+        key("u1", "state"),
+        Some(state("ACTIVE", "A1", "unit u1", "alpha")),
+    );
+    one(
+        &mut d,
+        key("u2", "state"),
+        Some(state("ACTIVE", "A1", "unit u2", "alpha")),
+    );
+    one(
+        &mut d,
+        key("u1", "backlog"),
+        Some(b"@task t1\n  STATUS: TODO\n  OBJECTIVE: \"a needle task\"\n".to_vec()),
+    );
+    one(&mut d, key("u2", "backlog"), Some(Vec::new()));
+    let wire = text(&answer(&units(ListForm::Active), &d));
+    assert_eq!(wire.matches("\"unit\":\"").count(), 2, "{wire}");
+    assert_eq!(wire.matches("\"next_task\":").count(), 2, "{wire}");
+    assert!(
+        wire.contains("{\"slug\":\"t1\",\"status\":\"TODO\"}"),
+        "{wire}"
+    );
+    assert!(
+        wire.contains("\"task_count\":1,\"backlog_present\":true"),
+        "{wire}"
+    );
+    assert!(
+        wire.contains("\"task_count\":0,\"backlog_present\":true"),
+        "{wire}"
+    );
+}
+
+// TC54 [the-record-r1]
+#[test]
+fn the_active_listing_derives_the_first_in_progress_task_and_never_asks_a_journal() {
+    let backlog = b"@task t-todo\n  STATUS: TODO\n  OBJECTIVE: \"later\"\n\n@task t-run\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"running\"\n\n@task t-run2\n  STATUS: IN_PROGRESS\n  OBJECTIVE: \"second running\"\n".to_vec();
+    let d = active_only_data(state("ACTIVE", "A1", "a unit", ""), Some(backlog));
+    let job = units(ListForm::Active);
+    planned(decide_units(&job, &d));
+    let mut asked = Vec::new();
+    for ask in d.asks() {
+        if let Ask::Group { keys, .. } = ask {
+            let names: Vec<String> = keys.iter().map(|k| text(k.as_bytes())).collect();
+            asked.push(names.join(","));
+        }
+    }
+    assert_eq!(
+        asked,
+        vec!["u-a/state".to_string(), "u-a/backlog".to_string()]
+    );
+    for ask in d.asks() {
+        assert!(
+            !format!("{ask:?}").contains("journal"),
+            "the active listing asks no journal: {ask:?}"
+        );
+    }
+    let wire = text(&answer(&job, &d));
+    assert!(
+        wire.contains(
+            "\"next_task\":{\"slug\":\"t-run\",\"status\":\"IN_PROGRESS\"},\"task_count\":3,\"backlog_present\":true"
+        ),
+        "{wire}"
+    );
+}
+
+// UD-5 [the-record-r1]
+#[test]
+fn the_first_open_todo_is_the_move_when_none_is_in_progress() {
+    let backlog = b"@task t-done\n  STATUS: DONE\n  OBJECTIVE: \"done\"\n\n@task t-first\n  STATUS: TODO\n  OBJECTIVE: \"first open\"\n\n@task t-second\n  STATUS: TODO\n  OBJECTIVE: \"second open\"\n".to_vec();
+    let d = active_only_data(state("ACTIVE", "A1", "a unit", ""), Some(backlog));
+    let job = units(ListForm::Active);
+    planned(decide_units(&job, &d));
+    let wire = text(&answer(&job, &d));
+    assert!(
+        wire.contains(
+            "\"next_task\":{\"slug\":\"t-first\",\"status\":\"TODO\"},\"task_count\":3,\"backlog_present\":true"
+        ),
+        "{wire}"
+    );
+    assert!(!wire.contains("\"slug\":\"t-done\""), "{wire}");
+}
+
+// DP-UNKNOWN-STATUS [the-record-r1, the-record-r11]
+#[test]
+fn an_unknown_task_status_is_the_first_open_task_printed_as_stored() {
+    let backlog = b"@task t-blocked\n  STATUS: BLOCKED\n  OBJECTIVE: \"blocked\"\n\n@task t-todo\n  STATUS: TODO\n  OBJECTIVE: \"todo\"\n".to_vec();
+    let d = active_only_data(state("ACTIVE", "A1", "a unit", ""), Some(backlog));
+    let job = units(ListForm::Active);
+    planned(decide_units(&job, &d));
+    let wire = text(&answer(&job, &d));
+    assert!(
+        wire.contains(
+            "\"next_task\":{\"slug\":\"t-blocked\",\"status\":\"BLOCKED\"},\"task_count\":2,\"backlog_present\":true"
+        ),
+        "{wire}"
+    );
+}
+
+// DP-NO-BACKLOG [the-record-r1, the-record-r14]
+#[test]
+fn an_active_unit_without_a_backlog_reads_the_none_form() {
+    let d = active_only_data(state("ACTIVE", "A1", "a unit", ""), None);
+    let job = units(ListForm::Active);
+    planned(decide_units(&job, &d));
+    let wire = text(&answer(&job, &d));
+    assert!(
+        wire.contains("\"next_task\":null,\"task_count\":0,\"backlog_present\":false"),
+        "{wire}"
+    );
+    for ask in d.asks() {
+        assert!(!format!("{ask:?}").contains("journal"), "{ask:?}");
+    }
+}
+
+// DP-NO-WORK-FORMS [the-record-r1]
+#[test]
+fn the_no_work_forms_read_in_the_unit_block_and_a_stamped_unit_stays_backlog_free() {
+    let cases: [(&str, Option<Vec<u8>>, &str); 4] = [
+        (
+            "empty backlog",
+            Some(Vec::new()),
+            "\"next_task\":null,\"task_count\":0,\"backlog_present\":true",
+        ),
+        (
+            "TODO only",
+            Some(b"@task t-only\n  STATUS: TODO\n  OBJECTIVE: \"only\"\n".to_vec()),
+            "\"next_task\":{\"slug\":\"t-only\",\"status\":\"TODO\"},\"task_count\":1,\"backlog_present\":true",
+        ),
+        (
+            "all DONE",
+            Some(
+                b"@task t-one\n  STATUS: DONE\n  OBJECTIVE: \"one\"\n\n@task t-two\n  STATUS: DONE\n  OBJECTIVE: \"two\"\n"
+                    .to_vec(),
+            ),
+            "\"next_task\":null,\"task_count\":2,\"backlog_present\":true",
+        ),
+        (
+            "stamp backlog-free",
+            None,
+            "\"next_task\":null,\"task_count\":0,\"backlog_present\":false",
+        ),
+    ];
+    for (label, backlog, want) in cases {
+        let d = active_only_data(state("ACTIVE", "A1", "a unit", ""), backlog);
+        let job = units(ListForm::Active);
+        planned(decide_units(&job, &d));
+        let wire = text(&answer(&job, &d));
+        assert!(wire.contains(want), "{label}: {wire}");
+    }
+}
+
+// DP-NEXT-ACTION [the-record-r1]
+#[test]
+fn a_legacy_next_action_line_is_ignored_by_the_listing() {
+    let st = b"status: ACTIVE\ncurrent_anchor: A1\nobjective: \"a unit\"\nrepos: []\nnext_action: \"t-legacy\"\n".to_vec();
+    let backlog = b"@task t-open\n  STATUS: TODO\n  OBJECTIVE: \"open\"\n".to_vec();
+    let d = active_only_data(st, Some(backlog));
+    let job = units(ListForm::Active);
+    planned(decide_units(&job, &d));
+    let wire = text(&answer(&job, &d));
+    assert!(!wire.contains("next_action"), "{wire}");
+    assert!(!wire.contains("t-legacy"), "{wire}");
+    assert!(
+        wire.contains("\"next_task\":{\"slug\":\"t-open\",\"status\":\"TODO\"}"),
+        "{wire}"
+    );
+}
+
+// UD-6 [the-record-r1, the-record-r13]
+#[test]
+fn the_named_active_form_narrows_to_that_unit_with_the_same_entry_bytes() {
+    let full = text(&answer(&units(ListForm::Active), &active_data()));
+    let cases = [
+        (
+            "u-a",
+            state("ACTIVE", "A2", "the alpha", "alpha, beta"),
+            Some(Some(backlog_a())),
+        ),
+        (
+            "u-b",
+            state("ACTIVE", "A1", "the beta", "beta"),
+            Some(Some(Vec::new())),
+        ),
+        ("u-c", state("CLOSED", "A3", "the closed", "alpha"), None),
+        (
+            "u-d",
+            state("ACTIVE", "A1", "the delta", "gamma"),
+            Some(None),
+        ),
+    ];
+    for (u, st, backlog_read) in cases {
+        let mut d = Data::new();
+        one(&mut d, key(u, "state"), Some(st));
+        if let Some(value) = backlog_read {
+            one(&mut d, key(u, "backlog"), value);
+        }
+        let job = units(ListForm::One(u.as_bytes().to_vec()));
+        planned(decide_units(&job, &d));
+        let wire = text(&answer(&job, &d));
+        let want = format!(
+            "{{\"store\":\"present\",\"units\":[{}]}}",
+            unit_object(&full, u)
+        );
+        assert_eq!(wire, want, "{u} narrows to its own entry");
+        assert_eq!(wire.matches("\"unit\":\"").count(), 1, "{u}: {wire}");
+    }
+    for other in ["u-a", "u-d", "u-c"] {
+        assert!(!text(&answer(&units(ListForm::One(b"u-b".to_vec())), &{
+            let mut d = Data::new();
+            one(
+                &mut d,
+                key("u-b", "state"),
+                Some(state("ACTIVE", "A1", "the beta", "beta")),
+            );
+            one(&mut d, key("u-b", "backlog"), Some(Vec::new()));
+            d
+        }))
+        .contains(&format!("\"unit\":\"{other}\"")));
+    }
 }
