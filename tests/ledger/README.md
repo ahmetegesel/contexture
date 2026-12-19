@@ -424,30 +424,31 @@ family's six (`session.list`, `session.active`, `session.board`, `session.refloa
 `session.units`, `lane.get`) landed in `base/crates/record/tests/wire.rs` in its retirement with a
 dedicated `session.refs_to` positive round trip and stronger exact-answer `session.refs_to` and
 `search.query` positives, and the transfer-and-sweeps family's `unit.transfer` positive round
-trip landed in `base/crates/record/tests/wire.rs` in its evidence pass, so the task-verbs,
-unit-writing-verbs, entries-and-findings, reading-verbs, and transfer-and-sweeps families'
-pending wiring counts are 0; the remaining two planned wiring tests are `lane.create` and
-`lane.write_report`. Positive job-built-and-answer round trips are complete for every existing
-data-program invocation: all four former refusal-only verbs (`session.board`, `session.refload`,
-`session.units`, and `lane.get`) have positive round-trip wiring tests, as do the task verbs
-(`task.add`, `task.get`), the writing verbs (`session.stamp`, `session.refs`, `session.create`),
-the entries and findings (`entry.get`, `finding.get`, `finding.list`, `finding.supersede`), and
-`unit.transfer`.
+trip landed in `base/crates/record/tests/wire.rs` in its evidence pass, and the lanes-and-rhythms
+family's `lane.create` and `lane.write_report` positive round trips landed in
+`base/crates/record/tests/wire.rs` in its evidence pass, so the task-verbs, unit-writing-verbs,
+entries-and-findings, reading-verbs, transfer-and-sweeps, and lanes-and-rhythms families'
+pending wiring counts are 0; no planned wiring test remains for those families. Positive job-built-and-answer round
+trips are complete for every existing data-program invocation: all four former refusal-only
+verbs (`session.board`, `session.refload`, `session.units`, and `lane.get`) have positive
+round-trip wiring tests, as do the task verbs (`task.add`, `task.get`), the writing verbs
+(`session.stamp`, `session.refs`, `session.create`), the entries and findings (`entry.get`,
+`finding.get`, `finding.list`, `finding.supersede`), the lanes (`lane.create`, `lane.record`,
+`lane.write_report`, `lane.get`), and `unit.transfer`.
 Every retired `data-program` door row whose cited in-process record test only refuses before the
 job is built, or whose planned wiring test is missing at the cut, carries an explicit
 `pending-positive:` entry in its `plants` column naming the verb, the refusing or missing test,
-and the positive round-trip wiring test still needed; 32 retired data-program rows carry the
-marker (29 logic rows and 3 door rows) and 98 retired data-program logic rows cite an existing
-positive round-trip test, with no pending-positive entry left in `task-verbs.tsv`,
-`unit-writing-verbs.tsv`, `entries-and-findings.tsv`, `reading-verbs.tsv`, or
-`transfer-and-sweeps.tsv`. The remaining markers in `lanes-and-rhythms.tsv` (17 rows:
-`lane.create` 10, `lane.write_report` 6, and the stale foreign `lane.get` note on 1 row, its
-positive test now existing in `base/crates/record/tests/wire.rs`) and
-`reference-check-and-turns.tsv` (15 rows: `lane.create` 5 and the stale foreign `task.add` note
-on 10 rows, its positive test now existing in `base/crates/record/tests/wire.rs`) are owned by
-those families and stay for those families to clear; the `lane.record` note on TC17 is cleared
-because its positive wiring test
-`wire.rs::lane_record_builds_the_record_job_and_puts_its_answer_back` exists and is cited there.
+and the positive round-trip wiring test still needed; 15 retired data-program rows carry the
+marker (15 logic rows and 0 door rows), all in `reference-check-and-turns.tsv` (`lane.create` 5
+and the stale foreign `task.add` note on 10 rows, both positive tests now existing in
+`base/crates/record/tests/wire.rs`); 112 retired data-program logic rows and the 3 retired
+data-program door rows cite an existing positive round-trip test, with no pending-positive entry
+left in `task-verbs.tsv`, `unit-writing-verbs.tsv`, `entries-and-findings.tsv`,
+`reading-verbs.tsv`, `transfer-and-sweeps.tsv`, or `lanes-and-rhythms.tsv`. The
+lanes-and-rhythms ledger cleared its 17 marker rows and 4 stale foreign `lane.get` notes:
+`lane.create` is cited on 11 retired rows and `lane.write_report` on 7 (row 10 cites both), and
+its `lane.get` positive test exists in `base/crates/record/tests/wire.rs`. The
+reference-check-and-turns markers stay owned by that family for its retirement to clear.
 The existing positive round-trip wiring tests per verb are:
 
 | verb | positive in-process record-crate test |
@@ -466,6 +467,8 @@ The existing positive round-trip wiring tests per verb are:
 | `session.refload` | `base/crates/record/tests/wire.rs::session_refload_builds_the_refload_job_and_puts_its_answer_back` |
 | `session.units` | `base/crates/record/tests/wire.rs::session_units_builds_the_units_job_and_puts_its_answer_back` |
 | `lane.get` | `base/crates/record/tests/wire.rs::lane_get_builds_the_get_job_and_puts_its_answer_back` |
+| `lane.create` | `base/crates/record/tests/wire.rs::lane_create_builds_the_create_job_and_puts_its_answer_back` |
+| `lane.write_report` | `base/crates/record/tests/wire.rs::lane_write_report_builds_the_report_job_and_puts_its_answer_back` |
 | `entry.list` | `base/crates/record/tests/wire.rs::entry_list_takes_anchor_and_group_alone_and_reads_them` |
 | `entry.get` | `base/crates/record/tests/wire.rs::entry_get_builds_the_get_job_and_puts_its_answer_back` |
 | `entry.closure` | `base/crates/record/tests/wire.rs::entry_closure_builds_the_closure_job_and_puts_its_answer_back` |
@@ -486,21 +489,27 @@ The existing positive round-trip wiring tests per verb are:
 | `finding.drop` | `base/crates/record/tests/wire.rs::finding_drop_builds_the_drop_job_and_puts_its_answer_back` |
 | `unit.transfer` | `base/crates/record/tests/wire.rs::unit_transfer_builds_the_transfer_job_and_puts_its_answer_back` |
 
+In `lanes-and-rhythms.tsv` the `lane.create` row of the table is cited on 11 retired rows and
+`lane.write_report` on 7 (row 10 cites both); its 17 pending-positive marker rows and 4 stale
+foreign `lane.get` notes are cleared.
+
 The three `finding.add` rows in `entries-and-findings.tsv` (TC13, TC72, TC32) no longer cite
 `the_close_and_reopen_doors_answer_todays_bytes`, which never calls `finding.add`; they cite the
 seed-based test above and the dedicated finding.add round trip. The task-verbs family's,
-unit-writing family's, entries-and-findings family's, reading-verbs family's, and
-transfer-and-sweeps family's positive round-trip wiring tests are now complete for all their
-entry, finding, task, session, search, lane-read, and unit.transfer door verbs; their retired
-rows cite only positive round-trip tests. The verbs that still need a positive round-trip wiring
-test are the two planned wiring tests above: `lane.create` and `lane.write_report`; no existing
-refusal-only invocation remains. The checker
+unit-writing family's, entries-and-findings family's, reading-verbs family's,
+transfer-and-sweeps family's, and lanes-and-rhythms family's positive round-trip wiring tests are
+now complete for all their entry, finding, task, session, search, lane, and unit.transfer door
+verbs; their retired rows cite only positive round-trip tests. Every existing data-program verb
+has a positive round-trip wiring test; no refusal-only invocation and no missing positive wiring
+test remains in those families. The checker
 over the family-scoped cut reports reads exit 1 only with these expected family-stage findings
 (retired cases still present and absent staying rust wiring tests), every kept case present and
 passed, every existing staying test present or declared, and every scoped report case named; the
 task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, and transfer-and-sweeps
 families have retired their cases and added their wiring tests, so their fresh family-scoped
-checks exit 0 with zero findings:
+checks exit 0 with zero findings, and the lanes-and-rhythms family's wiring tests and pending
+notes are cleared, leaving only its 53 retired cases still present until its retirement deletes
+them:
 
 | family | retired cases still present | absent staying rust lines | total findings |
 | --- | --- | --- | --- |
@@ -509,7 +518,7 @@ checks exit 0 with zero findings:
 | entries-and-findings | 0 | 0 (0 planned wiring tests) | 0 |
 | reading-verbs | 0 | 0 (0 planned wiring tests) | 0 |
 | transfer-and-sweeps | 0 | 0 (0 planned wiring tests) | 0 |
-| lanes-and-rhythms | 53 | 24 (`lane.create`, `lane.get`, `lane.record`, `lane.write_report`) | 77 |
+| lanes-and-rhythms | 53 | 0 (0 planned wiring tests) | 53 |
 | store-verbs-and-configuration | 142 | 0 | 142 |
 | reference-check-and-turns | 88 | 5 (`lane.create`) | 93 |
 
