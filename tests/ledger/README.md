@@ -239,8 +239,8 @@ the vitest titles stay byte-identical because vitest files are not edited in the
 The retirement deleted five whole test files (`tests/engine/module-config.test.ts`,
 `tests/store-module/changes.test.ts`, `tests/store-module/scratch-faults-native.test.ts`,
 `tests/store-module/config-native.test.ts`, and `tests/store-module/declaration.test.ts`),
-trimmed the other 13 files keeping the 39 kept rows and the six hook rows (with
-`tests/store-module/concurrency.test.ts` untouched), removed 172 closed-list rows (169 case
+trimmed 12 of the 13 remaining files keeping the 39 kept rows and the six hook rows, with
+`tests/store-module/concurrency.test.ts` untouched, removed 172 closed-list rows (169 case
 rows and the three hook rows of the deleted files with hooks), and left the live check at
 `closed list: ok (1647 starting cases, 90 hook starts, 127 cargo starts, 21 projects, 2465
 rows)`. The family-scoped check over its report exits 0 with 39 kept, 171 retired, and zero
@@ -594,7 +594,7 @@ checks exit 0 with zero findings:
 Every other finding category is zero; the family tasks add the missing wiring tests, plant each
 retired layer, and re-run the checker green. The store-verbs-and-configuration family's ledger
 has its dispositions reconciled and its holders planted, retired and retired from the closed list;
-its 18 files are now 13 (five deleted whole and the rest trimmed to the 39 kept cases) and its
+its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 39 kept cases) and its
 closed-list rows are removed. The master's ten answers of 2026-12-17 are recorded
 here as the ledger's governing rules: ledgers tracked under `tests/ledger` with the tracked
 checker and its planted missing-row test; family order as declared; six kinds with mixed cases

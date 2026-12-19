@@ -168,7 +168,7 @@ module's data program door (zero rows here); it carries no `pending-positive:` e
 family-stage pending findings are zero. Its retirement deleted five whole test files
 (`tests/engine/module-config.test.ts`, `tests/store-module/changes.test.ts`,
 `tests/store-module/scratch-faults-native.test.ts`, `tests/store-module/config-native.test.ts`,
-and `tests/store-module/declaration.test.ts`), trimmed the other 13 files preserving the 39 kept
+and `tests/store-module/declaration.test.ts`), trimmed 12 of the 13 remaining files, with `tests/store-module/concurrency.test.ts` untouched, preserving the 39 kept
 cases and six hook rows, removed 172 closed-list rows, and left the live closed list at
 `closed list: ok (1647 starting cases, 90 hook starts, 127 cargo starts, 21 projects, 2465 rows)`.
 A row repeated in
