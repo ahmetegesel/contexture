@@ -2,9 +2,8 @@
 //! child's program, arguments, folder, and environment.
 
 #![cfg(test)]
-#![cfg(unix)]
 
-use std::os::unix::fs::PermissionsExt;
+pub mod common;
 
 use ctx_core::contract::{AddressOutcome, Ask, Ref};
 use ctx_loop::address::answer;
@@ -24,18 +23,63 @@ fn scratch(name: &str) -> Vec<u8> {
     root
 }
 
-fn put(path: &[u8], text: &[u8], exec: bool) {
+fn write_file(path: &[u8], text: &[u8]) {
     if let Some(slash) = path.iter().rposition(|&c| c == b'/') {
         mkdir_p(&path[..slash]);
     }
     std::fs::write(path_of(path), text).expect("the file");
-    if exec {
-        std::fs::set_permissions(path_of(path), std::fs::Permissions::from_mode(0o755))
-            .expect("the mode");
-    }
 }
 
-const CTX: &[u8] = b"#!/bin/sh\nprintf '%s|%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"$3\" \"$(pwd)\" \"$CTX_ROOT\" \"$LC_ALL\" >> \"$CTX_ROOT/calls\"\ncase \"$1\" in\n  _owner)\n    case \"$2\" in\n      has) echo has ;;\n      noget) echo noget ;;\n      *) echo none ;;\n    esac\n    exit 0 ;;\n  has)\n    [ \"$3\" = nope ] && exit 1\n    exit 0 ;;\nesac\nexit 1\n";
+const CTX: &str = r##"use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::PathBuf;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cwd = std::fs::canonicalize(".").expect("the folder");
+    let root = std::env::var("CTX_ROOT").unwrap_or_default();
+    let lc = std::env::var("LC_ALL").unwrap_or_default();
+    let one = |i: usize| args.get(i).map(String::as_str).unwrap_or("");
+    let line = format!("{}|{}|{}|{}|{}|{}\n", one(0), one(1), one(2), cwd.display(), root, lc);
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(PathBuf::from(&root).join("calls")) {
+        let _ = f.write_all(line.as_bytes());
+    }
+    match one(0) {
+        "_owner" => match one(1) {
+            "has" => println!("has"),
+            "noget" => println!("noget"),
+            _ => println!("none"),
+        },
+        "has" => {
+            if one(2) == "nope" {
+                std::process::exit(1);
+            }
+        }
+        _ => std::process::exit(1),
+    }
+}
+"##;
+
+const CTX_FALLBACK: &str = r##"fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let one = |i: usize| args.get(i).map(String::as_str).unwrap_or("");
+    match one(0) {
+        "_owner" => std::process::exit(2),
+        "has" => {
+            if one(2) == "nope" {
+                std::process::exit(1);
+            }
+        }
+        _ => std::process::exit(1),
+    }
+}
+"##;
+
+fn placed_ctx(root: &[u8], label: &str, source: &str) -> Vec<u8> {
+    let bin = q(&[root, b"/ctx", std::env::consts::EXE_SUFFIX.as_bytes()]);
+    common::place_at(&bin, label, source);
+    bin
+}
 
 fn ref_to(v: &[u8]) -> Ref {
     Ref::new(v).expect("the ref")
@@ -54,9 +98,8 @@ fn outcome(root: &[u8], bin: &[u8], v: &[u8]) -> AddressOutcome {
 #[test]
 fn the_four_outcomes_and_a_file_path() {
     let root = scratch("outcomes");
-    let bin = q(&[&root, b"/ctx"]);
-    put(&bin, CTX, true);
-    put(&q(&[&root, b"/README.md"]), b"present\n", false);
+    let bin = placed_ctx(&root, "ctx", CTX);
+    write_file(&q(&[&root, b"/README.md"]), b"present\n");
 
     assert_eq!(outcome(&root, &bin, b"has#./x"), AddressOutcome::Seen);
     assert_eq!(outcome(&root, &bin, b"has#nope"), AddressOutcome::Missing);
@@ -94,8 +137,7 @@ fn the_four_outcomes_and_a_file_path() {
 #[test]
 fn the_children_take_todays_arguments_folder_and_environment() {
     let root = scratch("children");
-    let bin = q(&[&root, b"/ctx"]);
-    put(&bin, CTX, true);
+    let bin = placed_ctx(&root, "ctx", CTX);
     assert_eq!(outcome(&root, &bin, b"has#./x"), AddressOutcome::Seen);
     let calls = std::fs::read_to_string(path_of(&q(&[&root, b"/calls"]))).expect("the calls");
     let lines: Vec<&str> = calls.lines().collect();
@@ -113,13 +155,8 @@ fn the_children_take_todays_arguments_folder_and_environment() {
 #[test]
 fn a_door_that_does_not_answer_falls_back_to_the_get_probe() {
     let root = scratch("fallback");
-    let bin = q(&[&root, b"/ctx"]);
     // the owner class refuses; the get probe itself decides, as today's failed owner get read
-    put(
-        &bin,
-        b"#!/bin/sh\ncase \"$1\" in\n  _owner) exit 2 ;;\n  has) [ \"$3\" = nope ] && exit 1; exit 0 ;;\nesac\nexit 1\n",
-        true,
-    );
+    let bin = placed_ctx(&root, "ctx-fallback", CTX_FALLBACK);
     assert_eq!(outcome(&root, &bin, b"has#./x"), AddressOutcome::Seen);
     assert_eq!(outcome(&root, &bin, b"has#nope"), AddressOutcome::Missing);
     remove_tree(&root);

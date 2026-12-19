@@ -1288,3 +1288,40 @@ fn a_landing_that_did_not_happen_answers_nothing() {
     };
     assert!(Job::Record(job).answer(&d, &p, &refused_landing).is_none());
 }
+
+// ---------------------------------------------------------------- the reference check
+
+const GOOD_REFS: [&[u8]; 11] = [
+    b"unit#u/entry/2026-09-27-e3-t",
+    b"unit#u/task/e3-task",
+    b"unit#u/finding/E3_ONE",
+    b"unit#u/lane/e3-lane/recipe",
+    b"unit#u/lane/e3-lane/recipe/GOAL",
+    b"unit#u/lane/e3-lane/journal",
+    b"file#.contexture/config",
+    b"file#./.contexture/config#dispatch",
+    b"file#/no/such/path/outside/the/workspace",
+    b"store#notes/n1",
+    b"docs#workspace/the-record/header",
+];
+
+// RC-37 [the-record-r14, the-record-r18]
+#[test]
+fn record_lands_every_full_address_shape_as_its_own_ref_line_as_written() {
+    let job = Record {
+        refs: Some(Refs::Handed(GOOD_REFS.iter().map(|r| r.to_vec()).collect())),
+        ..record()
+    };
+    let p = planned(Job::Record(job).decide(&data("ACTIVE", "A2", EMPTY_JOURNAL)));
+    let journal = String::from_utf8_lossy(&journal_of(&p)).to_string();
+    let got: Vec<String> = journal
+        .lines()
+        .filter(|l| l.starts_with("  REF: "))
+        .map(str::to_string)
+        .collect();
+    let want: Vec<String> = GOOD_REFS
+        .iter()
+        .map(|r| format!("  REF: \"{}\"", String::from_utf8_lossy(r)))
+        .collect();
+    assert_eq!(got, want);
+}

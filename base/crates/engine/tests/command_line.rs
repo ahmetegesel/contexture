@@ -8028,3 +8028,2659 @@ fn store_search_text_json_and_direct_refusals_print_todays_bytes() {
     want.push_str("]}\n");
     assert_eq!(text(&over.0), want, "overflow limit shows every row");
 }
+
+// ---------------------------------------------------------------------------------------------
+// The reference-check-and-turns family's retiring command-line-own rows moved inward: the byte
+// rules, the ref rules, the ref-refusal app wiring, and the in-process verb-output census.
+
+const BAD_UTF8: &[u8] = b"bad \xff byte";
+
+type CensusCase = (&'static str, (Vec<u8>, Vec<u8>, i32), &'static str);
+
+fn raw_flag(name: &str, value: &[u8]) -> Vec<u8> {
+    let mut out = format!("--{name}=").into_bytes();
+    out.extend_from_slice(value);
+    out
+}
+
+fn rc_zero(label: &str, got: (Vec<u8>, Vec<u8>, i32)) {
+    assert_eq!(
+        got.2,
+        0,
+        "{label} rc, stdout: {} stderr: {}",
+        text(&got.0),
+        text(&got.1)
+    );
+    assert_eq!(text(&got.1), "", "{label} stderr");
+}
+
+fn body_line_count(out: &str, line: &str) -> usize {
+    out.lines().filter(|l| *l == line).count()
+}
+
+fn units_snapshot(case: &support::Case) -> Vec<(String, Vec<u8>)> {
+    case.snapshot_files(".contexture/units")
+}
+
+// E3-d [the-record-r9, the-record-r12] rows 71,74-84,86-88 invalid UTF-8 on every write field
+// refuses naming its field and exits 1, nothing landed; row 70 the shell's check order refuses
+// another bad argument first; rows 78-80 lane report's shared --body byte check (stdin path held
+// by the kept lane report door case).
+#[test]
+fn direct_invalid_utf8_refuses_every_field_and_lands_nothing() {
+    let _serial = support::serial();
+    let case = support::case("direct-utf8");
+    case.unit("in-unit");
+    rc_zero(
+        "seed task",
+        case.task(&["add", "in-unit", "in-task", "--objective=a task"]),
+    );
+    rc_zero(
+        "seed finding",
+        case.finding(&["add", "in-unit", "IN_ONE", "--summary=One"]),
+    );
+    rc_zero(
+        "seed entry",
+        case.record(&[
+            "in-unit",
+            "--what=a closer target",
+            "--slug=2026-09-27-in-target",
+        ]),
+    );
+    rc_zero(
+        "seed lane",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("in-unit", "in-lane", &lr_lane_flags(&[])),
+        ),
+    );
+    let before = units_snapshot(&case);
+
+    let mut words = support::word_args(&["in-unit"]);
+    words.push(raw_flag("what", BAD_UTF8));
+    let record_what = case.record_raw(&words);
+
+    let mut words = support::word_args(&["in-unit", "--what=ok"]);
+    words.push(raw_flag("thread", BAD_UTF8));
+    let record_thread = case.record_raw(&words);
+
+    let mut words = support::word_args(&["add", "in-unit", "in-u8"]);
+    words.push(raw_flag("objective", BAD_UTF8));
+    let task_add_objective = case.task_raw(&words);
+
+    let mut words = support::word_args(&["add", "in-unit", "in-u8", "--objective=fine"]);
+    let mut bad_desc = b"line one\nline ".to_vec();
+    bad_desc.extend_from_slice(BAD_UTF8);
+    words.push(raw_flag("desc", &bad_desc));
+    let task_add_desc = case.task_raw(&words);
+
+    let mut words = support::word_args(&["update", "in-unit", "in-task"]);
+    words.push(raw_flag("details", BAD_UTF8));
+    let task_update_details = case.task_raw(&words);
+
+    let mut words = support::word_args(&["complete", "in-unit", "in-task"]);
+    words.push(raw_flag("evidence", BAD_UTF8));
+    let task_complete_evidence = case.task_raw(&words);
+
+    let mut words = support::word_args(&["add", "in-unit", "IN_U8"]);
+    words.push(raw_flag("summary", BAD_UTF8));
+    let finding_add_summary = case.finding_raw(&words);
+
+    let mut words = support::word_args(&["record", "in-unit", "in-lane"]);
+    words.push(raw_flag("what", BAD_UTF8));
+    let lane_record_what = case.lane_record_raw(&words);
+
+    let mut words = support::word_args(&["in-unit", "in-u8-lane"]);
+    words.push(raw_flag("goal", BAD_UTF8));
+    for flag in lr_lane_flags(&["--goal="]).into_iter().take(4) {
+        words.push(flag.into_bytes());
+    }
+    let lane_create_goal = case.lane_create_raw(&words);
+
+    let bootstrap_objective = case.bootstrap_raw(&[b"in-u8-unit".to_vec(), BAD_UTF8.to_vec()]);
+    let objective_objective = case.objective_raw(&[b"in-unit".to_vec(), BAD_UTF8.to_vec()]);
+    let search_query = case.search_raw(&[BAD_UTF8.to_vec(), b"--unit=in-unit".to_vec()]);
+
+    let mut words = support::word_args(&["in-unit", "in-lane"]);
+    words.push(raw_flag("body", BAD_UTF8));
+    let lane_report_body = case.lane_report_raw(&words);
+
+    let cases: [CensusCase; 13] = [
+        (
+            "record --what",
+            record_what,
+            "record: error: what is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "record --thread",
+            record_thread,
+            "record: error: thread is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "task add --objective",
+            task_add_objective,
+            "task: error: objective is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "task add --desc",
+            task_add_desc,
+            "task: error: desc is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "task update --details",
+            task_update_details,
+            "task: error: details is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "task complete --evidence",
+            task_complete_evidence,
+            "task: error: evidence is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "finding add --summary",
+            finding_add_summary,
+            "finding: error: summary is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "lane record --what",
+            lane_record_what,
+            "lane record: error: what is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "lane create --goal",
+            lane_create_goal,
+            "lane create: error: goal is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "bootstrap objective",
+            bootstrap_objective,
+            "bootstrap: error: objective is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "objective objective",
+            objective_objective,
+            "objective: error: objective is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "search query",
+            search_query,
+            "search: error: query is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "lane report --body",
+            lane_report_body,
+            "lane report: error: the report is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        ),
+    ];
+    for (label, got, want) in cases {
+        failed(label, got, want, 1);
+        assert_eq!(
+            units_snapshot(&case),
+            before,
+            "{label} changed a unit artifact"
+        );
+    }
+    let mut nul_words = support::word_args(&["in-unit", "in-lane"]);
+    let mut nul_body = b"--body=VERDICT :: done".to_vec();
+    nul_body.push(0);
+    nul_words.push(nul_body);
+    failed(
+        "lane report --body NUL",
+        case.lane_report_raw(&nul_words),
+        "lane report: error: the report holds a NUL byte (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    assert_eq!(
+        case.lane_files("in-unit", "in-lane"),
+        vec![
+            (
+                "recipe",
+                std::fs::read(
+                    case.root
+                        .join(".contexture/units/in-unit/lanes/in-lane/recipe.md")
+                )
+                .ok()
+            ),
+            (
+                "journal",
+                std::fs::read(
+                    case.root
+                        .join(".contexture/units/in-unit/lanes/in-lane/journal.md")
+                )
+                .ok()
+            ),
+            (
+                "report",
+                std::fs::read(
+                    case.root
+                        .join(".contexture/units/in-unit/lanes/in-lane/report.md")
+                )
+                .ok()
+            ),
+        ],
+        "NUL report changed a lane artifact"
+    );
+    assert!(
+        case.lane_files("in-unit", "in-u8-lane")[0].1.is_none(),
+        "lane create invalid goal wrote a recipe"
+    );
+    assert_eq!(
+        units_snapshot(&case),
+        before,
+        "invalid UTF-8 changed a unit artifact"
+    );
+
+    // row 70: an invalid UTF-8 query with another bad argument refuses the other argument first
+    let sh = case.search_raw(&[BAD_UTF8.to_vec(), b"--type=bogus".to_vec()]);
+    failed(
+        "search shell-order invalid query with bad type",
+        sh,
+        "search: error: unknown type 'bogus' (task, entry, finding, lane, lane_entry, session, all) (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+}
+
+// E3-d [the-record-r12] row 72 labels stay each verb's own under a lane/scripts workspace path
+#[test]
+fn direct_verb_labels_hold_under_a_lane_scripts_workspace_path() {
+    let _serial = support::serial();
+    let case = support::case("lane/scripts/ws");
+    case.unit("in-unit");
+    rc_zero(
+        "seed lane",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("in-unit", "in-lane", &lr_lane_flags(&[])),
+        ),
+    );
+    let mut words = support::word_args(&["in-unit"]);
+    words.push(raw_flag("what", BAD_UTF8));
+    failed(
+        "unit record label",
+        case.record_raw(&words),
+        "record: error: what is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    let mut words = support::word_args(&["add", "in-unit", "in-u8"]);
+    words.push(raw_flag("objective", BAD_UTF8));
+    failed(
+        "task add label",
+        case.task_raw(&words),
+        "task: error: objective is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    let mut words = support::word_args(&["record", "in-unit", "in-lane"]);
+    words.push(raw_flag("what", BAD_UTF8));
+    failed(
+        "lane record label",
+        case.lane_record_raw(&words),
+        "lane record: error: what is not valid UTF-8 (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+}
+
+// E3-d [the-record-r12] row 73 valid UTF-8 of every length lands in a WHAT and a lane create
+// --goal and reads back byte for byte
+#[test]
+fn direct_valid_utf8_of_every_length_lands_and_reads_back() {
+    let _serial = support::serial();
+    let case = support::case("direct-utf8-ok");
+    case.unit("in-unit");
+    let good = "ascii, çalışma, 日本, \u{1f600}";
+    let what = format!("--what={good}");
+    rc_zero(
+        "record valid utf8",
+        case.record(&["in-unit", &what, "--slug=2026-09-27-e3-u8ok"]),
+    );
+    let shown = case.entry(&["show", "in-unit", "2026-09-27-e3-u8ok"]);
+    assert_eq!(shown.2, 0, "entry show valid utf8 rc");
+    assert!(
+        text(&shown.0).contains(&format!("WHAT: \"{good}\"")),
+        "entry show valid utf8: {}",
+        text(&shown.0)
+    );
+    let goal = format!("--goal={good}");
+    let flags = lr_lane_flags(&[goal.as_str()]);
+    rc_zero(
+        "lane create valid utf8",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("in-unit", "in-u8-lane", &flags),
+        ),
+    );
+    let recipe = case.lane("show", &["in-unit", "in-u8-lane", "recipe"]);
+    assert_eq!(recipe.2, 0, "lane show recipe rc");
+    assert!(
+        text(&recipe.0).contains(&format!("\nGOAL ::\n  {good}\n\n")),
+        "recipe goal: {}",
+        text(&recipe.0)
+    );
+}
+
+// E3-e [the-record-r12] row 89 a legacy entry holding a non-UTF-8 byte reads as stored
+#[test]
+fn direct_legacy_non_utf8_entry_reads_as_stored() {
+    let _serial = support::serial();
+    let case = support::case("direct-legacy-bytes");
+    case.unit("in-unit");
+    let journal = case.root.join(".contexture/units/in-unit/journal.md");
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&journal)
+        .expect("the journal opens");
+    let mut extra = b"\n@entry 2026-09-20-e3-bytes\n  ANCHOR: A1\n  WHAT: \"legacy ".to_vec();
+    extra.push(0xff);
+    extra.extend_from_slice(b" bytes\"\n  THREAD: none\n");
+    std::io::Write::write_all(&mut file, &extra).expect("the legacy bytes append");
+    drop(file);
+    let shown = case.entry(&["show", "in-unit", "2026-09-20-e3-bytes"]);
+    assert_eq!(shown.2, 0, "legacy entry show rc: {}", text(&shown.1));
+    let mut needle = b"legacy ".to_vec();
+    needle.push(0xff);
+    needle.extend_from_slice(b" bytes");
+    assert!(
+        shown.0.windows(needle.len()).any(|w| w == needle),
+        "legacy entry output lost its bytes: {:?}",
+        shown.0
+    );
+    let board = case.board(&["in-unit"]);
+    assert_eq!(board.2, 0, "legacy board rc: {}", text(&board.1));
+}
+
+// Y-a R1 [the-record-r12] row 100 two-line blocks land as indented body lines, literal
+// backslashes stay verbatim, and the JSON views escape them
+#[test]
+fn direct_two_line_blocks_and_literal_backslashes_land_verbatim() {
+    let _serial = support::serial();
+    let case = support::case("direct-y-a-block");
+    case.unit("in-unit");
+    rc_zero(
+        "task add two-line block",
+        case.task(&[
+            "add",
+            "in-unit",
+            "y-multi",
+            "--objective=Multi-line task",
+            "--desc=first body line\nsecond body line",
+        ]),
+    );
+    let shown = case.task(&["show", "in-unit", "y-multi"]);
+    assert_eq!(shown.2, 0, "task show y-multi rc");
+    assert_eq!(
+        body_line_count(&text(&shown.0), "    first body line"),
+        1,
+        "first body line: {}",
+        text(&shown.0)
+    );
+    assert_eq!(
+        body_line_count(&text(&shown.0), "    second body line"),
+        1,
+        "second body line: {}",
+        text(&shown.0)
+    );
+    rc_zero(
+        "task add backslashes",
+        case.task(&[
+            "add",
+            "in-unit",
+            "y-bs",
+            r"--objective=path C:\new\table",
+            r"--desc=literal \n and \t stay",
+        ]),
+    );
+    let bs = case.task(&["show", "in-unit", "y-bs"]);
+    assert_eq!(bs.2, 0, "task show y-bs rc");
+    let bs_text = text(&bs.0);
+    let bs_lines: Vec<&str> = bs_text.lines().collect();
+    assert!(
+        bs_lines.contains(&r#"  OBJECTIVE: "path C:\new\table""#),
+        "objective line: {bs_text}"
+    );
+    assert!(
+        bs_lines.contains(&r"    literal \n and \t stay"),
+        "description line: {bs_text}"
+    );
+    let json = case.task(&["show", "in-unit", "y-bs", "--json"]);
+    assert!(
+        text(&json.0).contains(r#""objective":"path C:\\new\\table""#),
+        "json objective: {}",
+        text(&json.0)
+    );
+    let found = case.search(&["C:\\new", "--unit=in-unit", "--json"]);
+    assert!(
+        !text(&found.0).contains("\"total\":0"),
+        "search backslash payload: {}",
+        text(&found.0)
+    );
+}
+
+// Y-a R1 [the-record-r12] row 101 task update and finding add and update with two-line blocks
+// keep every item
+#[test]
+fn direct_two_line_blocks_keep_every_item() {
+    let _serial = support::serial();
+    let case = support::case("direct-y-a-items");
+    case.unit("in-unit");
+    rc_zero(
+        "seed task",
+        case.task(&["add", "in-unit", "in-task", "--objective=a task"]),
+    );
+    rc_zero(
+        "seed finding",
+        case.finding(&["add", "in-unit", "IN_ONE", "--summary=One"]),
+    );
+    rc_zero(
+        "task update two-line block",
+        case.task(&[
+            "update",
+            "in-unit",
+            "in-task",
+            "--desc=first body line\nsecond body line",
+        ]),
+    );
+    let listed = case.task(&["list", "in-unit", "--status=all"]);
+    let task_lines = text(&listed.0)
+        .lines()
+        .filter(|l| l.starts_with("  ["))
+        .count();
+    assert_eq!(task_lines, 1, "task list rows: {}", text(&listed.0));
+    let shown = case.task(&["show", "in-unit", "in-task"]);
+    assert_eq!(
+        body_line_count(&text(&shown.0), "    first body line"),
+        1,
+        "updated first body line: {}",
+        text(&shown.0)
+    );
+    rc_zero(
+        "finding add two-line summary",
+        case.finding(&[
+            "add",
+            "in-unit",
+            "Y_MULTI",
+            "--summary=first line\nsecond line",
+        ]),
+    );
+    let shown = case.finding(&["show", "in-unit", "Y_MULTI"]);
+    assert_eq!(shown.2, 0, "finding show Y_MULTI rc");
+    rc_zero(
+        "finding add backslashes",
+        case.finding(&["add", "in-unit", "Y_BS", r"--summary=literal \n here"]),
+    );
+    let shown = case.finding(&["show", "in-unit", "Y_BS"]);
+    assert!(
+        text(&shown.0).lines().any(|l| l == r"    literal \n here"),
+        "finding backslash line: {}",
+        text(&shown.0)
+    );
+    rc_zero(
+        "finding update two-line summary",
+        case.finding(&[
+            "update",
+            "in-unit",
+            "Y_BS",
+            "--summary=first line\nsecond line",
+        ]),
+    );
+    let list = case.finding(&["list", "in-unit"]);
+    assert_eq!(list.2, 0, "finding list rc: {}", text(&list.1));
+    let seeded = text(&list.0)
+        .lines()
+        .filter(|l| l.starts_with("  Y_") || l.starts_with("  IN_"))
+        .count();
+    assert_eq!(seeded, 3, "finding list rows: {}", text(&list.0));
+}
+
+// Q-a R3 [the-record-r12] row 90 a block scalar keeps its newline
+#[test]
+fn direct_block_scalar_keeps_its_newline() {
+    let _serial = support::serial();
+    let case = support::case("direct-q-a-block");
+    case.unit("in-unit");
+    rc_zero(
+        "task add block scalar",
+        case.task(&[
+            "add",
+            "in-unit",
+            "q-d",
+            "--objective=Task D",
+            "--desc=first line\nsecond line",
+        ]),
+    );
+}
+
+// Q-a R3 [the-record-r9, the-record-r12] rows 91-99 embedded newlines refuse naming the field and
+// change nothing
+#[test]
+fn direct_embedded_newlines_refuse_and_change_nothing() {
+    let _serial = support::serial();
+    let case = support::case("direct-q-a-newline");
+    case.unit("in-unit");
+    rc_zero(
+        "seed task",
+        case.task(&["add", "in-unit", "in-task", "--objective=a task"]),
+    );
+    rc_zero(
+        "seed lane",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("in-unit", "in-lane", &lr_lane_flags(&[])),
+        ),
+    );
+    let before = units_snapshot(&case);
+    let cases: [CensusCase; 9] = [
+        (
+            "lane record --what",
+            case.lane("record", &["in-unit", "in-lane", "--what=one\ntwo"]),
+            "ERROR: embedded newline in --what (one line)\n",
+        ),
+        (
+            "lane record --thread",
+            case.lane(
+                "record",
+                &["in-unit", "in-lane", "--what=ok", "--thread=a\nb"],
+            ),
+            "ERROR: embedded newline in --thread (one line)\n",
+        ),
+        (
+            "record --what",
+            case.record(&["in-unit", "--what=one\ntwo"]),
+            "ERROR: embedded newline in a record flag value (one line)\n",
+        ),
+        (
+            "record --thread",
+            case.record(&[
+                "in-unit",
+                "--what=one line",
+                "--thread=first line\nsecond line",
+            ]),
+            "ERROR: embedded newline in a record flag value (one line)\n",
+        ),
+        (
+            "record --group",
+            case.record(&[
+                "in-unit",
+                "--what=one line",
+                "--group=first line\nsecond line",
+            ]),
+            "ERROR: embedded newline in a record flag value (one line)\n",
+        ),
+        (
+            "task add --objective",
+            case.task(&[
+                "add",
+                "in-unit",
+                "q-b",
+                "--objective=first line\nsecond line",
+            ]),
+            "ERROR: embedded newline in --objective (one line)\n",
+        ),
+        (
+            "task update --objective",
+            case.task(&[
+                "update",
+                "in-unit",
+                "in-task",
+                "--objective=first line\nsecond line",
+            ]),
+            "ERROR: embedded newline in --objective (one line)\n",
+        ),
+        (
+            "task complete --evidence",
+            case.task(&[
+                "complete",
+                "in-unit",
+                "in-task",
+                "--evidence=first line\nsecond line",
+            ]),
+            "ERROR: embedded newline in --evidence (one line)\n",
+        ),
+        (
+            "task drop --reason",
+            case.task(&[
+                "drop",
+                "in-unit",
+                "in-task",
+                "--reason=first line\nsecond line",
+            ]),
+            "ERROR: embedded newline in --reason (one line)\n",
+        ),
+    ];
+    for (label, got, want) in cases {
+        failed(label, got, want, 1);
+        assert_eq!(
+            units_snapshot(&case),
+            before,
+            "{label} changed a unit artifact"
+        );
+    }
+}
+
+// Y-c R2 [the-record-r9, the-record-r12] rows 102-106 carriage returns refuse rc 1 and change
+// nothing
+#[test]
+fn direct_carriage_returns_refuse_and_change_nothing() {
+    let _serial = support::serial();
+    let case = support::case("direct-y-c-cr");
+    case.unit("in-unit");
+    rc_zero(
+        "seed task",
+        case.task(&["add", "in-unit", "in-task", "--objective=a task"]),
+    );
+    rc_zero(
+        "seed finding",
+        case.finding(&["add", "in-unit", "IN_ONE", "--summary=One"]),
+    );
+    rc_zero(
+        "seed entry",
+        case.record(&[
+            "in-unit",
+            "--what=a closer target",
+            "--slug=2026-09-27-in-target",
+        ]),
+    );
+    rc_zero(
+        "seed lane",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("in-unit", "in-lane", &lr_lane_flags(&[])),
+        ),
+    );
+    let before = units_snapshot(&case);
+    let field = "ERROR: embedded carriage return in a field value (the dialect is LF)\n";
+    let record_flag =
+        "ERROR: embedded carriage return in a record flag value (the dialect is LF)\n";
+    let cases: [CensusCase; 5] = [
+        (
+            "task add --desc",
+            case.task(&[
+                "add",
+                "in-unit",
+                "y-cr",
+                "--objective=CR task",
+                "--desc=carriage\rreturn",
+            ]),
+            field,
+        ),
+        (
+            "finding add --summary",
+            case.finding(&["add", "in-unit", "Y_CR", "--summary=carriage\rreturn"]),
+            field,
+        ),
+        (
+            "record --what",
+            case.record(&["in-unit", "--what=carriage\rreturn"]),
+            record_flag,
+        ),
+        (
+            "record --closes",
+            case.record(&[
+                "in-unit",
+                "--what=one line",
+                "--closes=2026-09-27-in-target (folded: carriage\rreturn)",
+            ]),
+            record_flag,
+        ),
+        (
+            "lane record --what",
+            case.lane("record", &["in-unit", "in-lane", "--what=carriage\rreturn"]),
+            field,
+        ),
+    ];
+    for (label, got, want) in cases {
+        failed(label, got, want, 1);
+        assert_eq!(
+            units_snapshot(&case),
+            before,
+            "{label} changed a unit artifact"
+        );
+    }
+    rc_zero(
+        "task still startable after Y-c refusals",
+        case.task(&["start", "in-unit", "in-task"]),
+    );
+}
+
+fn b_strings() -> (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+) {
+    (
+        r#"B a\b c\\d \n e\"#,
+        r#"B a\\b c\\\\d \\n e\\"#,
+        r#"body a\b c\\d"#,
+        r#"body \n lit \t lit end\"#,
+        r#"S a\b c\\d \n e\"#,
+        r#"S a\\b c\\\\d \\n e\\"#,
+    )
+}
+
+// B [the-record-r12] row 69 backslash payloads travel through task add, show, and the --json
+// views byte for byte
+#[test]
+fn direct_task_backslash_payloads_travel_verbatim() {
+    let _serial = support::serial();
+    let case = support::case("direct-b-task");
+    case.unit("in-unit");
+    let (obj, json, l1, l2, _, _) = b_strings();
+    let objective = format!("--objective={obj}");
+    let desc = format!("--desc={l1}\n{l2}");
+    rc_zero(
+        "task add backslash payload",
+        case.task(&["add", "in-unit", "b-task", &objective, &desc]),
+    );
+    let shown = case.task(&["show", "in-unit", "b-task"]);
+    assert_eq!(shown.2, 0, "task show b-task rc: {}", text(&shown.1));
+    let shown_text = text(&shown.0);
+    let lines: Vec<&str> = shown_text.lines().collect();
+    let objective_line = format!("  OBJECTIVE: \"{obj}\"");
+    assert!(
+        lines.contains(&objective_line.as_str()),
+        "task objective line: {shown_text}"
+    );
+    let first_body = format!("    {l1}");
+    let second_body = format!("    {l2}");
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|l| **l == first_body.as_str() || **l == second_body.as_str())
+            .count(),
+        2,
+        "task body lines: {shown_text}"
+    );
+    let stored = std::fs::read_to_string(case.root.join(".contexture/units/in-unit/backlog.md"))
+        .expect("the stored backlog");
+    assert_eq!(
+        stored
+            .lines()
+            .filter(|l| *l == format!("    {l1}") || *l == format!("    {l2}"))
+            .count(),
+        2,
+        "stored body lines: {stored}"
+    );
+    let json_show = case.task(&["show", "in-unit", "b-task", "--json"]);
+    assert!(
+        text(&json_show.0).contains(&format!("\"objective\":\"{json}\"")),
+        "task json objective: {}",
+        text(&json_show.0)
+    );
+    let json_list = case.task(&["list", "in-unit", "--json"]);
+    assert!(
+        text(&json_list.0).contains(&format!("\"objective\":\"{json}\"")),
+        "task list json objective: {}",
+        text(&json_list.0)
+    );
+}
+
+// B [the-record-r12] row 68 backslash payloads travel through finding add, record, board, entry
+// show, and search
+#[test]
+fn direct_finding_and_record_backslash_payloads_travel_verbatim() {
+    let _serial = support::serial();
+    let case = support::case("direct-b-find");
+    case.unit("in-unit");
+    let (_, _, _, _, sum, sum_json) = b_strings();
+    let summary = format!("--summary={sum}");
+    rc_zero(
+        "finding add backslash payload",
+        case.finding(&["add", "in-unit", "B_BS", &summary]),
+    );
+    let knowledge =
+        std::fs::read_to_string(case.root.join(".contexture/units/in-unit/knowledge.md"))
+            .expect("the stored knowledge");
+    assert!(
+        knowledge.lines().any(|l| l == format!("    {sum}")),
+        "stored knowledge line: {knowledge}"
+    );
+    let shown = case.finding(&["show", "in-unit", "B_BS"]);
+    assert!(
+        text(&shown.0).lines().any(|l| l == format!("    {sum}")),
+        "finding show line: {}",
+        text(&shown.0)
+    );
+    let listed = case.finding(&["list", "in-unit", "--json"]);
+    assert!(
+        text(&listed.0).contains(sum_json),
+        "finding list json: {}",
+        text(&listed.0)
+    );
+    let what = r#"W a\b c\\d \n e\"#;
+    let what_json = r#"W a\\b c\\\\d \\n e\\"#;
+    let what_arg = format!("--what={what}");
+    rc_zero(
+        "record backslash payload",
+        case.record(&["in-unit", &what_arg, "--slug=2026-09-27-b-bs"]),
+    );
+    let entry_show = case.entry(&["show", "in-unit", "2026-09-27-b-bs"]);
+    assert!(
+        text(&entry_show.0)
+            .lines()
+            .any(|l| l == format!("  WHAT: \"{what}\"")),
+        "entry show line: {}",
+        text(&entry_show.0)
+    );
+    let board = case.board(&["in-unit"]);
+    assert!(
+        text(&board.0)
+            .lines()
+            .any(|l| l == format!("  WHAT: \"{what}\"")),
+        "board line: {}",
+        text(&board.0)
+    );
+    let json = case.entry(&["show", "in-unit", "2026-09-27-b-bs", "--json"]);
+    assert!(
+        text(&json.0).contains(what_json),
+        "entry show json: {}",
+        text(&json.0)
+    );
+    let found = case.search(&["c\\\\d", "--unit=in-unit", "--json"]);
+    assert!(
+        !text(&found.0).contains("\"total\":0"),
+        "search backslash payload: {}",
+        text(&found.0)
+    );
+}
+
+// B [the-record-r12, the-record-r16] row 67 backslash payloads travel through lane record and a
+// lane report, the write echo one line with its size
+#[test]
+fn direct_lane_backslash_payloads_travel_verbatim() {
+    let _serial = support::serial();
+    let case = support::case("direct-b-lane");
+    case.unit("in-unit");
+    rc_zero(
+        "seed lane",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("in-unit", "in-lane", &lr_lane_flags(&[])),
+        ),
+    );
+    let lw = r#"L a\b c\\d \n e\"#;
+    let lw_arg = format!("--what={lw}");
+    rc_zero(
+        "lane record backslash payload",
+        case.lane("record", &["in-unit", "in-lane", &lw_arg]),
+    );
+    let journal = case.lane("show", &["in-unit", "in-lane", "journal"]);
+    assert!(
+        text(&journal.0).contains(lw),
+        "lane journal missed payload: {}",
+        text(&journal.0)
+    );
+    let report = "r1 a\\b\nr2 c\\\\d\nr3 \\n lit\n\\\nr5 trailing\\\nVERDICT :: done, the backslash report\nFINDINGS :: the backslash findings\n";
+    let mut words = support::word_args(&["in-unit", "in-lane"]);
+    words.push(raw_flag("body", report.as_bytes()));
+    let echo = case.lane_report_raw(&words);
+    assert_eq!(echo.2, 0, "lane report rc: {}", text(&echo.1));
+    assert_eq!(text(&echo.1), "", "lane report stderr");
+    assert_eq!(
+        echo.0,
+        format!(
+            "lane report written: in-lane in in-unit ({} bytes)\n",
+            report.len()
+        )
+        .into_bytes(),
+        "lane report echo"
+    );
+    let shown = case.lane("show", &["in-unit", "in-lane", "report"]);
+    assert_eq!(shown.0, report.as_bytes(), "lane report read-back");
+    assert_eq!(
+        std::fs::read(
+            case.root
+                .join(".contexture/units/in-unit/lanes/in-lane/report.md")
+        )
+        .expect("the stored report"),
+        report.as_bytes(),
+        "stored report bytes"
+    );
+}
+
+fn seed_ref_case(label: &str) -> support::Case {
+    let case = support::case(label);
+    case.unit("e3-unit");
+    rc_zero(
+        "seed task",
+        case.task(&["add", "e3-unit", "e3-task", "--objective=a task"]),
+    );
+    rc_zero(
+        "seed finding",
+        case.finding(&["add", "e3-unit", "E3_ONE", "--summary=one"]),
+    );
+    rc_zero(
+        "seed entry",
+        case.record(&["e3-unit", "--what=the target", "--slug=2026-09-27-e3-t"]),
+    );
+    rc_zero(
+        "seed lane",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("e3-unit", "e3-lane", &lr_lane_flags(&[])),
+        ),
+    );
+    case
+}
+
+fn short_ref_line(label: &str, value: &str, full: &str) -> String {
+    format!(
+        "{label}: error: malformed ref '{value}': a reference is a full address <owner>#<path>; write {full} (ERR_INVALID_ARGUMENT)\n"
+    )
+}
+
+fn shape_ref_line(label: &str, value: &str) -> String {
+    format!(
+        "{label}: error: malformed ref '{value}': a reference is <owner>#<path>, one token without blanks, control characters, or double quotes (ERR_INVALID_ARGUMENT)\n"
+    )
+}
+
+// E3-c [the-record-r18] row 127 a legacy free-text REF reads as stored
+#[test]
+fn direct_legacy_free_text_ref_reads_as_stored() {
+    let _serial = support::serial();
+    let case = seed_ref_case("direct-e3-c");
+    let journal = case.root.join(".contexture/units/e3-unit/journal.md");
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&journal)
+        .expect("the journal opens");
+    std::io::Write::write_all(
+        &mut file,
+        b"\n@entry 2026-09-20-e3-legacy\n  ANCHOR: A1\n  WHAT: \"legacy ref\"\n  THREAD: none\n  REF: \"a free text legacy reference\"\n",
+    )
+    .expect("the legacy ref appends");
+    drop(file);
+    let shown = case.entry(&["show", "e3-unit", "2026-09-20-e3-legacy"]);
+    assert_eq!(shown.2, 0, "legacy ref show rc: {}", text(&shown.1));
+    assert!(
+        text(&shown.0)
+            .lines()
+            .any(|l| l == "  REF: \"a free text legacy reference\""),
+        "legacy ref line: {}",
+        text(&shown.0)
+    );
+}
+
+// E3-e [the-record-r-xbt3g] row 143 lane create takes --task and --decision as unit# addresses
+// checked to exist, and refuses the retired forms naming the full one
+#[test]
+fn direct_lane_create_task_and_decision_addresses() {
+    let _serial = support::serial();
+    let case = seed_ref_case("direct-e3-e");
+    let flags = lr_lane_flags(&[
+        "--task=unit#e3-unit/task/e3-task",
+        "--decision=unit#e3-unit/entry/2026-09-27-e3-t",
+    ]);
+    rc_zero(
+        "lane create full task and decision addresses",
+        lr_lane_run(&case, "create", &lr_lane_args("e3-unit", "e3-td", &flags)),
+    );
+    let recipe = case.lane("show", &["e3-unit", "e3-td", "recipe"]);
+    assert_eq!(
+        recipe.2,
+        0,
+        "lane show e3-td recipe rc: {}",
+        text(&recipe.1)
+    );
+    assert!(
+        text(&recipe.0).contains(
+            "  TASKS: unit#e3-unit/task/e3-task\n  DECISIONS: unit#e3-unit/entry/2026-09-27-e3-t\n"
+        ),
+        "recipe task and decision lines: {}",
+        text(&recipe.0)
+    );
+    let flags = lr_lane_flags(&["--task=backlog#e3-task"]);
+    failed(
+        "lane create retired task form",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("e3-unit", "e3-t2", &flags),
+        ),
+        "lane create: error: malformed task 'backlog#e3-task': a task is unit#<unit>/task/<slug>; write unit#e3-unit/task/e3-task (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    assert!(
+        case.lane_files("e3-unit", "e3-t2")[0].1.is_none(),
+        "refused retired task form wrote a recipe"
+    );
+    let flags = lr_lane_flags(&["--decision=unit#e3-unit/entry/2026-09-27-nope"]);
+    failed(
+        "lane create missing decision address",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("e3-unit", "e3-t3", &flags),
+        ),
+        "lane create: error: ref 'unit#e3-unit/entry/2026-09-27-nope': target not found (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    assert!(
+        case.lane_files("e3-unit", "e3-t3")[0].1.is_none(),
+        "refused missing decision wrote a recipe"
+    );
+}
+
+// E3-a [the-record-r9, the-record-r18] rows 115-122 every write path refuses a retired short
+// form naming its full address, a malformed value by the shape check, and a newline, and lands
+// nothing; S1-g [the-record-r2] row 174 a plain full ref lands through record --ref (the
+// no-child/docs route holds in the loop's reference_route test)
+#[test]
+fn direct_ref_refusals_on_every_write_path() {
+    let _serial = support::serial();
+    let case = seed_ref_case("direct-e3-a-writes");
+    let before = units_snapshot(&case);
+    let full = "unit#e3-unit/entry/x";
+    let long = "unit#e3-unit/entry/x\ny";
+
+    let got = case.record(&["e3-unit", "--what=ref probe", "--ref=journal#x"]);
+    failed(
+        "record --ref short",
+        got,
+        &short_ref_line("record", "journal#x", full),
+        1,
+    );
+    failed(
+        "record --ref malformed",
+        case.record(&["e3-unit", "--what=ref probe", "--ref=bareword"]),
+        &shape_ref_line("record", "bareword"),
+        1,
+    );
+    failed(
+        "record --ref newline",
+        case.record(&["e3-unit", "--what=ref probe", &format!("--ref={long}")]),
+        "ERROR: embedded newline in a record flag value (one line)\n",
+        1,
+    );
+
+    failed(
+        "finding add --ref short",
+        case.finding(&[
+            "add",
+            "e3-unit",
+            "E3_TWO",
+            "--summary=two",
+            "--ref=journal#x",
+        ]),
+        &short_ref_line("finding", "journal#x", full),
+        1,
+    );
+    failed(
+        "finding add --ref malformed",
+        case.finding(&[
+            "add",
+            "e3-unit",
+            "E3_TWO",
+            "--summary=two",
+            "--ref=bareword",
+        ]),
+        &shape_ref_line("finding", "bareword"),
+        1,
+    );
+    failed(
+        "finding add --ref newline",
+        case.finding(&[
+            "add",
+            "e3-unit",
+            "E3_TWO",
+            "--summary=two",
+            &format!("--ref={long}"),
+        ]),
+        "ERROR: embedded newline in --ref (one line)\n",
+        1,
+    );
+
+    failed(
+        "finding update --ref short",
+        case.finding(&["update", "e3-unit", "E3_ONE", "--ref=journal#x"]),
+        &short_ref_line("finding", "journal#x", full),
+        1,
+    );
+    failed(
+        "finding update --ref malformed",
+        case.finding(&["update", "e3-unit", "E3_ONE", "--ref=bareword"]),
+        &shape_ref_line("finding", "bareword"),
+        1,
+    );
+    failed(
+        "finding update --ref newline",
+        case.finding(&["update", "e3-unit", "E3_ONE", &format!("--ref={long}")]),
+        "ERROR: embedded newline in --ref (one line)\n",
+        1,
+    );
+
+    failed(
+        "finding supersede --ref short",
+        case.finding(&[
+            "supersede",
+            "e3-unit",
+            "E3_ONE",
+            "E3_THREE",
+            "--summary=three",
+            "--ref=journal#x",
+        ]),
+        &short_ref_line("finding", "journal#x", full),
+        1,
+    );
+    failed(
+        "finding supersede --ref malformed",
+        case.finding(&[
+            "supersede",
+            "e3-unit",
+            "E3_ONE",
+            "E3_THREE",
+            "--summary=three",
+            "--ref=bareword",
+        ]),
+        &shape_ref_line("finding", "bareword"),
+        1,
+    );
+    failed(
+        "finding supersede --ref newline",
+        case.finding(&[
+            "supersede",
+            "e3-unit",
+            "E3_ONE",
+            "E3_THREE",
+            "--summary=three",
+            &format!("--ref={long}"),
+        ]),
+        "ERROR: embedded newline in --ref (one line)\n",
+        1,
+    );
+
+    failed(
+        "lane record --ref short",
+        case.lane(
+            "record",
+            &["e3-unit", "e3-lane", "--what=lane probe", "--ref=journal#x"],
+        ),
+        &short_ref_line("lane record", "journal#x", full),
+        1,
+    );
+    failed(
+        "lane record --ref malformed",
+        case.lane(
+            "record",
+            &["e3-unit", "e3-lane", "--what=lane probe", "--ref=bareword"],
+        ),
+        &shape_ref_line("lane record", "bareword"),
+        1,
+    );
+    let newline_ref = format!("--ref={long}");
+    failed(
+        "lane record --ref newline",
+        case.lane(
+            "record",
+            &[
+                "e3-unit",
+                "e3-lane",
+                "--what=lane probe",
+                newline_ref.as_str(),
+            ],
+        ),
+        "ERROR: embedded newline in --ref (one line)\n",
+        1,
+    );
+
+    for (label, value, want) in [
+        (
+            "lane create --ref short",
+            "--ref=journal#x",
+            short_ref_line("lane create", "journal#x", full),
+        ),
+        (
+            "lane create --ref malformed",
+            "--ref=bareword",
+            shape_ref_line("lane create", "bareword"),
+        ),
+        (
+            "lane create --ref newline",
+            newline_ref.as_str(),
+            "lane create: error: --ref holds a newline; each value is one line (ERR_INVALID_ARGUMENT)\n".to_string(),
+        ),
+    ] {
+        let flags = lr_lane_flags(&[value]);
+        let lane = format!("e3-{}", label.replace(' ', "-"));
+        let got = lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("e3-unit", &lane, &flags),
+        );
+        failed(label, got, &want, 1);
+        assert!(
+            case.lane_files("e3-unit", &lane)[0].1.is_none(),
+            "{label} wrote a recipe"
+        );
+    }
+
+    failed(
+        "task add --refs short",
+        case.task(&[
+            "add",
+            "e3-unit",
+            "e3-bad",
+            "--objective=bad refs",
+            "--refs=unit#e3-unit/task/e3-task journal#x",
+        ]),
+        &short_ref_line("task add", "journal#x", full),
+        1,
+    );
+    failed(
+        "task add --refs malformed",
+        case.task(&[
+            "add",
+            "e3-unit",
+            "e3-bad",
+            "--objective=bad refs",
+            "--refs=unit#e3-unit/task/e3-task bareword",
+        ]),
+        &shape_ref_line("task add", "bareword"),
+        1,
+    );
+    failed(
+        "task add --refs newline",
+        case.task(&[
+            "add",
+            "e3-unit",
+            "e3-bad",
+            "--objective=bad refs",
+            &format!("--refs=unit#e3-unit/task/e3-task {long}"),
+        ]),
+        "ERROR: embedded newline in --refs (one line)\n",
+        1,
+    );
+
+    failed(
+        "task update --refs short",
+        case.task(&["update", "e3-unit", "e3-task", "--refs=journal#x"]),
+        &short_ref_line("task update", "journal#x", full),
+        1,
+    );
+    failed(
+        "task update --refs malformed",
+        case.task(&["update", "e3-unit", "e3-task", "--refs=bareword"]),
+        &shape_ref_line("task update", "bareword"),
+        1,
+    );
+    failed(
+        "task update --refs newline",
+        case.task(&["update", "e3-unit", "e3-task", &format!("--refs={long}")]),
+        "ERROR: embedded newline in --refs (one line)\n",
+        1,
+    );
+
+    assert_eq!(
+        units_snapshot(&case),
+        before,
+        "a refused ref write changed a unit artifact"
+    );
+    rc_zero(
+        "record --ref plain full address",
+        case.record(&[
+            "e3-unit",
+            "--what=ref probe",
+            "--ref=file#.contexture/config",
+            "--slug=2026-09-27-ref-plain",
+        ]),
+    );
+    let shown = case.entry(&["show", "e3-unit", "2026-09-27-ref-plain"]);
+    assert!(
+        text(&shown.0)
+            .lines()
+            .any(|l| l == "  REF: \"file#.contexture/config\""),
+        "plain ref landed: {}",
+        text(&shown.0)
+    );
+}
+
+// [the-record-r-xbt3g] rows 166-169 lane create --replace reruns the create check with a
+// malformed, retired, empty-spaced, or empty ref and refuses with its one stderr line keeping
+// recipe, journal, and report byte equal; [the-record-r9, the-record-r-xbt3g] rows 170-173 lane
+// create with the same refs refuses and writes nothing
+#[test]
+fn direct_lane_create_ref_and_replace_refusals() {
+    let _serial = support::serial();
+    let case = seed_ref_case("direct-e3-lane-create-refs");
+    rc_zero(
+        "seed replace lane",
+        lr_lane_run(
+            &case,
+            "create",
+            &lr_lane_args("e3-unit", "sub-lane", &lr_lane_flags(&[])),
+        ),
+    );
+    rc_zero(
+        "seed replace journal event",
+        case.lane(
+            "record",
+            &[
+                "e3-unit",
+                "sub-lane",
+                "--what=the event",
+                "--slug=2026-09-27-sub-e1",
+            ],
+        ),
+    );
+    let report = "VERDICT :: done\nFINDINGS :: the stored findings";
+    let mut words = support::word_args(&["e3-unit", "sub-lane"]);
+    words.push(raw_flag("body", report.as_bytes()));
+    rc_zero("seed replace report", case.lane_report_raw(&words));
+    let before = units_snapshot(&case);
+
+    let malformed = shape_ref_line("lane create", "bare word");
+    let retired = short_ref_line(
+        "lane create",
+        "lanes/x-lane/report",
+        "unit#e3-unit/lane/x-lane/report",
+    );
+    let empty = shape_ref_line("lane create", "");
+
+    let replace_cases: [(&str, Vec<&str>, String); 4] = [
+        (
+            "replace malformed",
+            vec!["--replace", "--ref=bare word"],
+            malformed.clone(),
+        ),
+        (
+            "replace retired",
+            vec!["--replace", "--ref=lanes/x-lane/report"],
+            retired.clone(),
+        ),
+        (
+            "replace empty spaced",
+            vec!["--replace", "--ref", ""],
+            empty.clone(),
+        ),
+        ("replace empty", vec!["--replace", "--ref="], empty.clone()),
+    ];
+    for (label, extra, want) in replace_cases {
+        let flags = lr_lane_flags(&extra);
+        failed(
+            label,
+            lr_lane_run(
+                &case,
+                "create",
+                &lr_lane_args("e3-unit", "sub-lane", &flags),
+            ),
+            &want,
+            1,
+        );
+        assert_eq!(units_snapshot(&case), before, "{label} changed an artifact");
+    }
+
+    let create_cases: [(&str, Vec<&str>, String); 4] = [
+        ("create malformed", vec!["--ref=bare word"], malformed),
+        ("create retired", vec!["--ref=lanes/x-lane/report"], retired),
+        ("create empty spaced", vec!["--ref", ""], empty.clone()),
+        ("create empty", vec!["--ref="], empty),
+    ];
+    for (label, extra, want) in create_cases {
+        let flags = lr_lane_flags(&extra);
+        let lane = label.replace(' ', "-");
+        failed(
+            label,
+            lr_lane_run(&case, "create", &lr_lane_args("e3-unit", &lane, &flags)),
+            &want,
+            1,
+        );
+        assert!(
+            case.lane_files("e3-unit", &lane)[0].1.is_none(),
+            "{label} wrote a recipe"
+        );
+    }
+    assert_eq!(
+        units_snapshot(&case),
+        before,
+        "refused lane create refs changed an artifact"
+    );
+}
+
+// [the-record-r14] rows 175-179 refs-to refuses a retired short target naming its full address
+// and an owner shape broken after a lowercase first letter as malformed, never as no referrer
+#[test]
+fn direct_refs_to_target_refusals() {
+    let _serial = support::serial();
+    let case = seed_ref_case("direct-refs-to-refusals");
+    for (target, full) in [
+        ("IDEAS.md#y", "store#ideas/y"),
+        ("journal#x", "unit#<unit>/entry/x"),
+        ("knowledge#X", "unit#<unit>/finding/X"),
+        (
+            "lane#la/report#VERDICT",
+            "unit#<unit>/lane/la/report/VERDICT",
+        ),
+    ] {
+        failed(
+            &format!("refs-to retired target {target}"),
+            case.refs_to(&[target]),
+            &short_ref_line("refs-to", target, full),
+            1,
+        );
+    }
+    for target in ["fooBAR#x", "aB#x", "a@b#x", "a:b#x"] {
+        failed(
+            &format!("refs-to broken shape {target}"),
+            case.refs_to(&[target]),
+            &shape_ref_line("refs-to", target),
+            1,
+        );
+        let json = case.refs_to(&[target, "--json"]);
+        assert_eq!(json.2, 1, "refs-to --json {target} rc");
+    }
+}
+
+type CensusTables = Vec<(String, Vec<(String, Vec<String>)>)>;
+
+struct CensusRow {
+    key: String,
+    code: i32,
+    out: Vec<u8>,
+}
+
+fn csv(args: &[&str]) -> Vec<String> {
+    args.iter().map(|a| (*a).to_string()).collect()
+}
+
+fn census_copy_tree(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).expect("the copied folder");
+    let mut entries: Vec<std::path::PathBuf> = std::fs::read_dir(from)
+        .expect("the source folder")
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let parent = path
+            .parent()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        if path.is_dir() {
+            if parent == "rust" && (name == "target" || name == "dist") {
+                continue;
+            }
+            census_copy_tree(&path, &to.join(name));
+        } else {
+            std::fs::copy(&path, to.join(name)).expect("the copied file");
+        }
+    }
+}
+
+fn census_stage(case: &support::Case) {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    for module in ["lane", "rhythm"] {
+        let from = root.join("base/.contexture/modules").join(module);
+        census_copy_tree(&from, &case.root.join(".contexture/modules").join(module));
+    }
+    let extensions = root.join("extensions");
+    let mut dirs: Vec<std::path::PathBuf> = std::fs::read_dir(&extensions)
+        .expect("the extensions folder")
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    for dir in dirs {
+        let payload = dir.join(".contexture");
+        if payload.is_dir() {
+            census_copy_tree(&payload, &case.root.join(".contexture"));
+        }
+    }
+    case.write("census-note.txt", b"the census note\n");
+}
+
+fn census_listed(out: &str, head: &str) -> Vec<String> {
+    let marker = format!("{head}:\n");
+    let start = out
+        .find(&marker)
+        .map(|i| i + marker.len())
+        .unwrap_or(out.len());
+    let block = out[start..].split("\n\n").next().unwrap_or("");
+    block
+        .lines()
+        .filter(|l| {
+            l.starts_with("  ")
+                && l.chars()
+                    .nth(2)
+                    .map(|c| c.is_ascii_lowercase())
+                    .unwrap_or(false)
+        })
+        .map(|l| l.split_whitespace().next().unwrap_or("").to_string())
+        .collect()
+}
+
+fn census_read_tables(case: &support::Case) -> CensusTables {
+    let mut tables = CensusTables::new();
+    for module in ["unit", "lane", "rhythm", "store"] {
+        let help = case.cli(&[module, "help"]);
+        assert_eq!(help.2, 0, "{module} help rc: {}", text(&help.1));
+        let verbs = census_listed(&text(&help.0), "verbs");
+        let mut rows = Vec::new();
+        for verb in verbs {
+            let table = case.cli(&[module, "help", &verb]);
+            assert_eq!(table.2, 0, "{module} help {verb} rc: {}", text(&table.1));
+            let subs = census_listed(&text(&table.0), "subcommands");
+            rows.push((verb, subs));
+        }
+        tables.push((module.to_string(), rows));
+    }
+    tables
+}
+
+fn census_subs<'a>(tables: &'a CensusTables, module: &str, verb: &str) -> &'a [String] {
+    tables
+        .iter()
+        .find(|(m, _)| m == module)
+        .and_then(|(_, verbs)| verbs.iter().find(|(v, _)| v == verb))
+        .map(|(_, subs)| subs.as_slice())
+        .unwrap_or(&[])
+}
+
+fn census_key_of(tables: &CensusTables, argv: &[&str]) -> String {
+    let module = argv.first().copied().unwrap_or("");
+    let verb = argv.get(1).copied().unwrap_or("");
+    let subs = census_subs(tables, module, verb);
+    let sub = argv
+        .get(2..)
+        .unwrap_or(&[])
+        .iter()
+        .find(|a| subs.iter().any(|s| s == *a));
+    match sub {
+        Some(s) => format!("{module} {verb} {s}"),
+        None => format!("{module} {verb}"),
+    }
+}
+
+fn census_required(tables: &CensusTables) -> Vec<String> {
+    let mut out = Vec::new();
+    for (module, verbs) in tables {
+        for (verb, subs) in verbs {
+            if subs.is_empty() {
+                out.push(format!("{module} {verb}"));
+            } else {
+                for sub in subs {
+                    out.push(format!("{module} {verb} {sub}"));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+    use ctx_engine::inputs::Inputs;
+    use ctx_engine::stream::Output;
+    let inputs: Inputs = case.inputs();
+    let words: Vec<Vec<u8>> = argv.iter().map(|a| a.as_bytes().to_vec()).collect();
+    let mut out = Output::capture();
+    let module = argv.first().copied().unwrap_or("");
+    let verb = argv.get(1).copied().unwrap_or("");
+    if module == "store" && verb == "config" {
+        let args: Vec<&str> = argv.get(2..).unwrap_or(&[]).to_vec();
+        return case.store_config(&args);
+    }
+    let drawer_hook = matches!((module, verb), ("unit", "load") | ("unit", "refresh"));
+    if drawer_hook {
+        case.use_noop_drawer_hook();
+    }
+    let rc = match module {
+        "unit" => {
+            let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
+                "bootstrap" => ctx_engine::unit_verbs::bootstrap::run,
+                "close" => ctx_engine::unit_verbs::close::run,
+                "objective" => ctx_engine::unit_verbs::objective::run,
+                "record" => ctx_engine::unit_verbs::record::run,
+                "reopen" => ctx_engine::unit_verbs::reopen::run,
+                "refs" => ctx_engine::unit_verbs::refs::run,
+                "stamp" => ctx_engine::unit_verbs::stamp::run,
+                "task" => ctx_engine::unit_verbs::task::run,
+                "finding" => ctx_engine::unit_verbs::finding::run,
+                "entry" => ctx_engine::unit_verbs::entry::run,
+                "list" => ctx_engine::unit_verbs::list::run,
+                "migrate" => ctx_engine::unit_verbs::migrate::run,
+                "get" => ctx_engine::unit_verbs::get::run,
+                "load" => ctx_engine::unit_verbs::load::run,
+                "refresh" => ctx_engine::unit_verbs::refresh::run,
+                "board" => ctx_engine::unit_verbs::board::run,
+                "audit" => ctx_engine::unit_verbs::audit::run,
+                "search" => ctx_engine::unit_verbs::search::run,
+                "diagnose" => ctx_engine::unit_verbs::diagnose::run,
+                "refs-to" => ctx_engine::unit_verbs::refs_to::run,
+                "transfer" => ctx_engine::unit_verbs::transfer::run,
+                other => panic!("census unknown unit verb {other}"),
+            };
+            f(&inputs, &words[2..], &mut out)
+        }
+        "lane" => {
+            let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
+                "create" => ctx_engine::lane_verbs::create::run,
+                "record" => ctx_engine::lane_verbs::record::run,
+                "report" => ctx_engine::lane_verbs::report::run,
+                "show" => ctx_engine::lane_verbs::show::run,
+                other => panic!("census unknown lane verb {other}"),
+            };
+            f(&inputs, &words[2..], &mut out)
+        }
+        "rhythm" => {
+            let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
+                "current" => ctx_engine::rhythm_verbs::current::run,
+                "list" => ctx_engine::rhythm_verbs::list::run,
+                "show" => ctx_engine::rhythm_verbs::show::run,
+                other => panic!("census unknown rhythm verb {other}"),
+            };
+            f(&inputs, &words[2..], &mut out)
+        }
+        "store" => {
+            let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
+                "get" => ctx_engine::store_verbs::records::get,
+                "list" => ctx_engine::store_verbs::records::list,
+                "put" => ctx_engine::store_verbs::records::put,
+                "set" => ctx_engine::store_verbs::records::set,
+                "delete" => ctx_engine::store_verbs::records::delete,
+                "search" => ctx_engine::store_verbs::search::run,
+                "check" => ctx_engine::store_verbs::check::run,
+                "config" => ctx_engine::store_verbs::config::run,
+                other => panic!("census unknown store verb {other}"),
+            };
+            f(&inputs, &words[2..], &mut out)
+        }
+        other => panic!("census unknown module {other}"),
+    };
+    if drawer_hook {
+        case.clear_drawer_hook();
+    }
+    (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+}
+
+fn census_push(
+    tables: &CensusTables,
+    rows: &mut Vec<CensusRow>,
+    argv: &[String],
+    got: &(Vec<u8>, Vec<u8>, i32),
+) {
+    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let key = census_key_of(tables, &refs);
+    let mut out = got.0.clone();
+    out.extend_from_slice(&got.1);
+    rows.push(CensusRow {
+        key,
+        code: got.2,
+        out,
+    });
+}
+
+fn census_take(
+    case: &support::Case,
+    tables: &CensusTables,
+    rows: &mut Vec<CensusRow>,
+    argv: &[String],
+) -> (Vec<u8>, Vec<u8>, i32) {
+    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let got = census_call(case, &refs);
+    census_push(tables, rows, argv, &got);
+    got
+}
+
+fn census_leak(line: &str) -> bool {
+    let s: String = line
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\'' | '`' | '\\'))
+        .collect();
+    for needle in [
+        ".contexture/units",
+        ".contexture/sessions",
+        "tmp/locks",
+        "locks/unit",
+        "config.lock",
+        "storage-moving",
+        ".contexture/config",
+        ".contexture/storage.conf",
+        "state.md",
+        "backlog.md",
+        "journal.md",
+        "knowledge.md",
+        "recipe.md",
+        "report.md",
+    ] {
+        if s.contains(needle) {
+            return true;
+        }
+    }
+    for marker in [".contexture/extensions/modules", ".contexture/modules"] {
+        if let Some(pos) = s.find(marker) {
+            let after = &s[pos + marker.len()..];
+            if !after
+                .chars()
+                .next()
+                .map(|c| c.is_ascii_alphanumeric() || c == '_')
+                .unwrap_or(false)
+            {
+                return true;
+            }
+        }
+    }
+    let mut rest = s.as_str();
+    while let Some(pos) = rest.find("lanes/") {
+        let tail = &rest[pos + "lanes/".len()..];
+        let chunk = tail.split_whitespace().next().unwrap_or("");
+        if chunk.contains("/recipe") || chunk.contains("/journal") || chunk.contains("/report") {
+            return true;
+        }
+        rest = tail;
+    }
+    let mut rest = s.as_str();
+    while let Some(pos) = rest.find("store-") {
+        let tail = &rest[pos + "store-".len()..];
+        let chunk = tail.split_whitespace().next().unwrap_or("");
+        if chunk.contains(".lock") {
+            return true;
+        }
+        rest = tail;
+    }
+    for word in [
+        "session folder",
+        "session drawer",
+        "session directory",
+        "sessions folder",
+        "sessions drawer",
+        "sessions directory",
+    ] {
+        if s.contains(word) {
+            return true;
+        }
+    }
+    false
+}
+
+fn census_hits(rows: &[CensusRow]) -> Vec<String> {
+    let mut out = Vec::new();
+    for row in rows {
+        let body = String::from_utf8_lossy(&row.out);
+        for line in body.split('\n') {
+            if census_leak(line) {
+                out.push(format!("{}: {line}", row.key));
+            }
+        }
+    }
+    out
+}
+
+fn census_pages(out: &str) -> usize {
+    for line in out.lines() {
+        if let Some(pos) = line.find(" pages") {
+            let before = &line[..pos];
+            let digits: String = before
+                .chars()
+                .rev()
+                .take_while(|c| c.is_ascii_digit())
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect();
+            if let Ok(n) = digits.parse::<usize>() {
+                return n;
+            }
+        }
+    }
+    1
+}
+
+fn census_to_fallback(case: &support::Case, slug: &str) {
+    let fallback = case.root.join(".contexture/sessions");
+    std::fs::create_dir_all(&fallback).expect("the fallback root");
+    std::fs::rename(
+        case.root.join(".contexture/units").join(slug),
+        fallback.join(slug),
+    )
+    .expect("the unit moves to the fallback root");
+}
+
+// [the-record-r14, the-record-r-4gj4k] row 190 every census row answers rc 0, the legacy unit is
+// read before its first landing write, the store is swept after; [the-record-r14] row 193 the
+// help tables' every verb and sub-verb has a row above the floor; row 194 no row prints a record
+// root, lock layout, lane artifact path, artifact file name, or module implementation path;
+// [the-record-r14, the-record-r16] row 191 a planted record path read back through lane show
+// leaves exactly one remainder. Ported in process over a staged extension tree with direct verb
+// calls and Output capture, no started product binary as the verb under test.
+#[test]
+fn direct_verb_output_census_rows_tables_and_leaks() {
+    let _serial = support::serial();
+    let sb = support::case("direct-census");
+    census_stage(&sb);
+    let tables = census_read_tables(&sb);
+    let mut rows: Vec<CensusRow> = Vec::new();
+    const D: &str = "2026-09-27";
+    const REPO: &str = "census-repo";
+    let report_body =
+        "@report cl\nVERDICT :: done\nFINDINGS ::\n  F1 the census finding\n\nOPEN ::\n  none\n";
+    {
+        let mut take = |argv: &[String]| -> (Vec<u8>, Vec<u8>, i32) {
+            census_take(&sb, &tables, &mut rows, argv)
+        };
+        take(&csv(&["unit", "bootstrap", "cu", "the census unit", REPO]));
+        take(&csv(&["unit", "bootstrap", "lg", "the legacy unit", REPO]));
+        take(&csv(&[
+            "unit",
+            "bootstrap",
+            "lh",
+            "the unit nobody writes",
+            "other-repo",
+        ]));
+        take(&csv(&[
+            "unit",
+            "task",
+            "add",
+            "lg",
+            "lg-task",
+            "--objective=the legacy task",
+        ]));
+        let slug = format!("--slug={D}-lg-e1");
+        take(&csv(&[
+            "unit",
+            "record",
+            "lg",
+            "--what=the legacy entry",
+            &slug,
+        ]));
+        census_to_fallback(&sb, "lg");
+        census_to_fallback(&sb, "lh");
+        take(&csv(&["unit", "load", "lg"]));
+        take(&csv(&["unit", "board", "lg"]));
+        take(&csv(&["unit", "audit", "lg"]));
+        take(&csv(&["unit", "list"]));
+        take(&csv(&["unit", "list", "--all"]));
+        take(&csv(&["unit", "get", "lg/task/lg-task"]));
+        let path = format!("lg/entry/{D}-lg-e1");
+        take(&csv(&["unit", "get", &path]));
+        let slug = format!("--slug={D}-lg-e2");
+        take(&csv(&[
+            "unit",
+            "record",
+            "lg",
+            "--what=the first landing write moves the unit",
+            &slug,
+        ]));
+
+        let slug = format!("--slug={D}-cu-e1");
+        take(&csv(&[
+            "unit",
+            "record",
+            "cu",
+            "--what=the first census entry",
+            &slug,
+            "--thread=the census reader",
+        ]));
+        let slug = format!("--slug={D}-cu-e2");
+        let ref_flag = format!("--ref=unit#cu/entry/{D}-cu-e1");
+        take(&csv(&[
+            "unit",
+            "record",
+            "cu",
+            "--what=a stamped census entry",
+            &slug,
+            "--rhythm=debug 1 REPRODUCE",
+            &ref_flag,
+        ]));
+        let slug = format!("--slug={D}-cu-e3");
+        let closes = format!("--closes={D}-cu-e1 (done: answered)");
+        take(&csv(&[
+            "unit",
+            "record",
+            "cu",
+            "--what=the census reader answered",
+            &slug,
+            &closes,
+        ]));
+        take(&csv(&["unit", "stamp", "cu"]));
+        let task_ref = format!("--refs=unit#cu/entry/{D}-cu-e1");
+        for t in ["t1", "t2", "t3"] {
+            let objective = format!("--objective=the census task {t}");
+            take(&csv(&[
+                "unit", "task", "add", "cu", t, &objective, &task_ref,
+            ]));
+        }
+        take(&csv(&[
+            "unit",
+            "task",
+            "update",
+            "cu",
+            "t1",
+            "--desc=the census description",
+            "--criteria=the census criterion",
+        ]));
+        take(&csv(&["unit", "task", "start", "cu", "t1"]));
+        take(&csv(&[
+            "unit",
+            "task",
+            "complete",
+            "cu",
+            "t1",
+            "--evidence=the census evidence",
+        ]));
+        take(&csv(&["unit", "task", "reopen", "cu", "t1"]));
+        take(&csv(&["unit", "task", "start", "cu", "t2"]));
+        take(&csv(&[
+            "unit",
+            "task",
+            "drop",
+            "cu",
+            "t3",
+            "--reason=the census drop",
+        ]));
+        let file_ref = "file#census-note.txt";
+        take(&csv(&[
+            "unit",
+            "finding",
+            "add",
+            "cu",
+            "F_ONE",
+            "--summary=the census finding",
+            &format!("--ref={file_ref}"),
+        ]));
+        take(&csv(&[
+            "unit",
+            "finding",
+            "update",
+            "cu",
+            "F_ONE",
+            "--summary=the census finding, updated",
+        ]));
+        take(&csv(&[
+            "unit",
+            "finding",
+            "supersede",
+            "cu",
+            "F_ONE",
+            "F_TWO",
+            "--summary=the census successor",
+            &format!("--ref={file_ref}"),
+        ]));
+        take(&csv(&[
+            "unit",
+            "finding",
+            "add",
+            "cu",
+            "F_DROP",
+            "--summary=the finding to drop",
+        ]));
+        take(&csv(&["unit", "finding", "drop", "cu", "F_DROP"]));
+
+        let mut lane_args = csv(&["lane", "create", "cu", "cl"]);
+        lane_args.extend(lr_lane_flags(&[
+            "--ref=unit#cu/task/t1",
+            "--task=unit#cu/task/t1",
+            "--rhythm=debug 2 TRACE",
+        ]));
+        take(&lane_args);
+        let mut lane_args = csv(&["lane", "create", "cu", "cr"]);
+        lane_args.extend(lr_lane_flags(&[]));
+        take(&lane_args);
+        let mut lane_args = csv(&["lane", "create", "cu", "cr"]);
+        lane_args.extend(lr_lane_flags(&[
+            "--fact=the replaced census brief",
+            "--replace",
+        ]));
+        take(&lane_args);
+        let slug = format!("--slug={D}-cl-l1");
+        take(&csv(&[
+            "lane",
+            "record",
+            "cu",
+            "cl",
+            "--what=the census lane event",
+            &slug,
+            "--ref=unit#cu/task/t1",
+        ]));
+        let body_flag = format!("--body={report_body}");
+        take(&csv(&["lane", "report", "cu", "cl", &body_flag]));
+        take(&csv(&["unit", "refs", "cu", "lg"]));
+        take(&csv(&[
+            "unit",
+            "bootstrap",
+            "ct",
+            "the transfer target",
+            REPO,
+        ]));
+        take(&csv(&[
+            "unit",
+            "task",
+            "add",
+            "cu",
+            "t4",
+            "--objective=the census task that moves",
+            &task_ref,
+        ]));
+        take(&csv(&[
+            "unit",
+            "transfer",
+            "cu",
+            "ct",
+            "--task=t4",
+            "--dry-run",
+        ]));
+        take(&csv(&["unit", "transfer", "cu", "ct", "--task=t4"]));
+        take(&csv(&[
+            "store",
+            "put",
+            "containers/cn",
+            "--description=the census container",
+            "--minting=given",
+            "--add-fields=what: required line",
+        ]));
+        for argv in [
+            &["store", "get", "containers/cn"][..],
+            &["store", "get", "containers/cn", "--json"][..],
+            &["store", "list", "containers"][..],
+            &["store", "list", "containers", "--json"][..],
+        ] {
+            take(&csv(argv));
+        }
+        take(&csv(&[
+            "store",
+            "put",
+            "cn/c1",
+            "--what=one",
+            "--add-ref=unit#cu/task/t1",
+        ]));
+        take(&csv(&["store", "set", "cn/c1", "--what=two"]));
+        for argv in [
+            &["store", "get", "cn/c1"][..],
+            &["store", "get", "cn/c1", "--json"][..],
+            &["store", "list", "cn"][..],
+            &["store", "list", "cn", "--what=two", "--json"][..],
+            &["store", "check", "cn"][..],
+            &["store", "check", "--leftovers"][..],
+            &["store", "search", "two"][..],
+            &["store", "search", "two", "--json"][..],
+        ] {
+            take(&csv(argv));
+        }
+        take(&csv(&["store", "put", "cn/c2", "--what=gone"]));
+        take(&csv(&["store", "delete", "cn/c2"]));
+        take(&csv(&[
+            "store",
+            "set",
+            "containers/cn",
+            "--add-fields=note: optional line",
+        ]));
+        take(&csv(&[
+            "store",
+            "put",
+            "containers/cd",
+            "--description=the dropped census container",
+            "--minting=generated",
+        ]));
+        take(&csv(&["store", "delete", "containers/cd"]));
+        take(&csv(&["store", "list", "containers", "--dropped"]));
+        for argv in [
+            &["store", "config", "load"][..],
+            &["store", "config", "get", "driver"][..],
+            &["store", "config", "schema"][..],
+        ] {
+            take(&csv(argv));
+        }
+        sb.write(
+            ".contexture/extensions/storage/drivers/census/config",
+            b"note: optional string default calm\n  A census driver setting.\n",
+        );
+        take(&csv(&["store", "config", "unset", "note"]));
+        take(&csv(&["store", "config", "set", "note", "calm"]));
+
+        let first = take(&csv(&["unit", "load", "cu"]));
+        let listing = take(&csv(&["rhythm", "list"]));
+        let pages = census_pages(&text(&first.0));
+        let names: Vec<String> = text(&listing.0)
+            .lines()
+            .filter(|l| l.contains(" | "))
+            .map(|l| l.split(" | ").next().unwrap_or("").to_string())
+            .collect();
+        for argv in [
+            &["unit", "task", "list", "cu", "--status=all"][..],
+            &["unit", "task", "show", "cu", "t1"][..],
+            &["unit", "finding", "show", "cu", "F_TWO"][..],
+            &["unit", "finding", "list", "cu"][..],
+            &["unit", "entry", "show", "cu", "2026-09-27-cu-e2"][..],
+            &["unit", "entry", "list", "cu"][..],
+            &["unit", "entry", "closure", "cu", "2026-09-27-cu-e1"][..],
+        ] {
+            take(&csv(argv));
+        }
+        for artifact in ["recipe", "journal", "report"] {
+            take(&csv(&["lane", "show", "cu", "cl", artifact]));
+        }
+        for page in 2..=pages {
+            let page_text = page.to_string();
+            take(&csv(&["unit", "load", "cu", &page_text]));
+        }
+        take(&csv(&["unit", "board", "cu"]));
+        for argv in [
+            &[][..],
+            &["--active"][..],
+            &["--all"][..],
+            &["--repo=census-repo"][..],
+            &["--active", "--repo=census-repo"][..],
+            &["--all", "--repo=census-repo"][..],
+        ] {
+            let mut v = csv(&["unit", "list"]);
+            v.extend(argv.iter().map(|s| (*s).to_string()));
+            take(&v);
+        }
+        take(&csv(&["unit", "audit", "cu"]));
+        take(&csv(&["unit", "refresh", "cu"]));
+        take(&csv(&["unit", "refs-to", "lg"]));
+        for path in [
+            "cu/task/t1".to_string(),
+            format!("cu/entry/{D}-cu-e2"),
+            "cu/finding/F_TWO".to_string(),
+            "cu/lane/cl/recipe".to_string(),
+            "cu/lane/cl/report".to_string(),
+            "cu/lane/cl/report/FINDINGS".to_string(),
+            format!("cu/lane/cl/journal/{D}-cl-l1"),
+        ] {
+            take(&csv(&["unit", "get", &path]));
+            take(&csv(&["unit", "get", &path, "--json"]));
+        }
+        take(&csv(&["unit", "search", "census", "--unit=cu"]));
+        take(&csv(&["unit", "search", "census", "--all", "--json"]));
+        for name in &names {
+            take(&csv(&["rhythm", "show", name]));
+        }
+        take(&csv(&["rhythm", "current", "cu"]));
+        take(&csv(&["unit", "diagnose"]));
+        take(&csv(&["unit", "diagnose", "--leftovers"]));
+        take(&csv(&["unit", "diagnose", "--leftovers", "--json"]));
+        take(&csv(&["unit", "migrate", "--sweep", "--dry-run", "--all"]));
+        take(&csv(&["unit", "migrate", "--sweep", "--all"]));
+        take(&csv(&[
+            "store",
+            "check",
+            "--leftovers",
+            "--sweep",
+            "--dry-run",
+        ]));
+        take(&csv(&["store", "check", "--leftovers", "--sweep"]));
+        take(&csv(&[
+            "unit",
+            "objective",
+            "cu",
+            "the census unit, reworded",
+        ]));
+        take(&csv(&["unit", "close", "cu"]));
+        take(&csv(&["unit", "reopen", "cu"]));
+    }
+
+    // row 193: every help-table verb and sub-verb has a row keyed from the argv it ran
+    let want = census_required(&tables);
+    assert!(want.len() >= 43, "table floor: {} keys", want.len());
+    for module in ["unit", "lane", "rhythm", "store"] {
+        assert!(
+            want.iter().any(|k| k.starts_with(&format!("{module} "))),
+            "no required key starts {module} "
+        );
+    }
+    let keys: std::collections::BTreeSet<String> = rows.iter().map(|r| r.key.clone()).collect();
+    let missing: Vec<&String> = want.iter().filter(|k| !keys.contains(*k)).collect();
+    assert_eq!(missing, Vec::<&String>::new(), "missing census rows");
+    assert_eq!(
+        rows.iter().filter(|r| r.key == "lane show").count(),
+        3,
+        "lane show rows"
+    );
+    assert_eq!(
+        census_key_of(&tables, &["lane", "show", "cu", "cl", "journal"]),
+        "lane show"
+    );
+    assert_eq!(
+        census_key_of(&tables, &["unit", "task", "add", "cu", "t1"]),
+        "unit task add"
+    );
+    assert_eq!(
+        census_key_of(&tables, &["store", "config", "get", "driver"]),
+        "store config get"
+    );
+    let unit_subs: Vec<String> = tables
+        .iter()
+        .find(|(m, _)| m == "unit")
+        .map(|(_, verbs)| {
+            verbs
+                .iter()
+                .filter(|(_, subs)| !subs.is_empty())
+                .map(|(v, subs)| format!("{v} {}", subs.len()))
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(unit_subs, vec!["entry 3", "finding 6", "task 8"]);
+
+    // row 190: every row rc 0, legacy warnings, migrate dry run first, rows above 90
+    let failed_rows: Vec<String> = rows
+        .iter()
+        .filter(|r| r.code != 0)
+        .map(|r| {
+            let first = String::from_utf8_lossy(&r.out)
+                .lines()
+                .next()
+                .unwrap_or("")
+                .to_string();
+            format!("{}: rc {}: {first}", r.key, r.code)
+        })
+        .collect();
+    assert_eq!(failed_rows, Vec::<String>::new(), "census row failures");
+    let legacy = rows
+        .iter()
+        .filter(|r| {
+            String::from_utf8_lossy(&r.out)
+                .contains("WARNING: the record was read from its deprecated root")
+        })
+        .count();
+    assert!(legacy >= 5, "legacy warnings: {legacy}");
+    let migrate_row = rows
+        .iter()
+        .find(|r| r.key == "unit migrate")
+        .map(|r| String::from_utf8_lossy(&r.out).into_owned())
+        .unwrap_or_default();
+    assert!(
+        migrate_row.lines().any(|l| l.starts_with("dry run: ")),
+        "migrate row dry run line: {migrate_row}"
+    );
+    assert!(
+        !migrate_row.lines().any(|l| l.starts_with("migrated: ")),
+        "migrate row migrated line: {migrate_row}"
+    );
+    assert!(rows.len() > 90, "census rows: {}", rows.len());
+
+    // row 194: no row prints record storage
+    assert_eq!(census_hits(&rows), Vec::<String>::new(), "census leaks");
+
+    // row 191: a planted record path, read back through lane show, leaves exactly one remainder
+    let planted = "the record sits in .contexture/units/cu";
+    let planted_report = format!(
+        "@report cl\nVERDICT :: planted\nFINDINGS :: the planted path case\nNOTE ::\n  {planted}\n"
+    );
+    let body_flag = format!("--body={planted_report}");
+    let written = census_call(&sb, &["lane", "report", "cu", "cl", &body_flag]);
+    assert_eq!(written.2, 0, "planted report rc: {}", text(&written.1));
+    let shown = census_call(&sb, &["lane", "show", "cu", "cl", "report"]);
+    let shown_row = CensusRow {
+        key: "lane show report".to_string(),
+        code: shown.2,
+        out: {
+            let mut out = shown.0;
+            out.extend_from_slice(&shown.1);
+            out
+        },
+    };
+    assert_eq!(
+        census_hits(&[shown_row]),
+        vec![format!("lane show report:   {planted}")],
+        "planted remainder"
+    );
+}
+
+fn census_hold_lock(case: &support::Case, lock: &str) -> std::path::PathBuf {
+    let dir = case.root.join(".contexture/tmp/locks").join(lock);
+    std::fs::create_dir_all(&dir).expect("the lock folder");
+    std::fs::write(dir.join("pid"), format!("{}\n", std::process::id())).expect("the lock pid");
+    dir
+}
+
+fn census_release_lock(dir: &std::path::Path) {
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// [the-record-r14] row 192 every refusal row (a missing entity per verb family, a write under a
+// held unit lock and a held namespace lock, a write into a read-only unit folder, a write to a
+// unit in both roots, and a hand switch of the storage driver by set and by unset) answers rc
+// not 0 with a line and prints no record storage.
+#[test]
+fn direct_verb_output_census_refusals() {
+    let _serial = support::serial();
+    let rb = support::case("direct-census-refusals");
+    census_stage(&rb);
+    let tables = census_read_tables(&rb);
+    let mut refusals: Vec<CensusRow> = Vec::new();
+    {
+        let mut r = |why: &str, argv: &[&str]| {
+            let got = census_call(&rb, argv);
+            let mut out = got.0.clone();
+            out.extend_from_slice(&got.1);
+            let key = format!("{} ({why})", census_key_of(&tables, argv));
+            refusals.push(CensusRow {
+                key,
+                code: got.2,
+                out,
+            });
+        };
+        let must = |argv: &[&str]| {
+            let got = census_call(&rb, argv);
+            assert_eq!(
+                got.2,
+                0,
+                "seed {:?} rc: {}{}",
+                argv,
+                text(&got.0),
+                text(&got.1)
+            );
+        };
+        must(&["unit", "bootstrap", "ru", "the refusal unit"]);
+        must(&["unit", "bootstrap", "rl", "the unit in both roots"]);
+        let mut lane_args = csv(&["lane", "create", "ru", "rk"]);
+        lane_args.extend(lr_lane_flags(&[]));
+        let refs: Vec<&str> = lane_args.iter().map(String::as_str).collect();
+        let created = census_call(&rb, &refs);
+        assert_eq!(created.2, 0, "seed lane rc: {}", text(&created.1));
+        census_to_fallback(&rb, "rl");
+        census_copy_tree(
+            &rb.root.join(".contexture/sessions/rl"),
+            &rb.root.join(".contexture/units/rl"),
+        );
+        r("a missing unit", &["unit", "load", "nounit"]);
+        r(
+            "a write to a missing unit",
+            &["unit", "record", "nounit", "--what=the missing unit write"],
+        );
+        r("a missing task", &["unit", "task", "show", "ru", "nope"]);
+        r(
+            "a missing finding",
+            &["unit", "finding", "show", "ru", "NOPE"],
+        );
+        r("a missing entry", &["unit", "entry", "show", "ru", "nope"]);
+        r("a missing reference", &["unit", "get", "ru/task/nope"]);
+        r("a missing entity", &["unit", "get", "ru/task/nope"]);
+        r("a missing unit to move", &["unit", "migrate", "nounit"]);
+        r("a missing lane", &["lane", "show", "ru", "nolane"]);
+        r(
+            "a write to a missing lane",
+            &[
+                "lane",
+                "record",
+                "ru",
+                "nolane",
+                "--what=the missing lane write",
+            ],
+        );
+        r("a missing rhythm", &["rhythm", "show", "nosuch"]);
+        r(
+            "a missing unit for the rhythm",
+            &["rhythm", "current", "nounit"],
+        );
+        r("a missing container", &["store", "get", "containers/nope"]);
+        r(
+            "a write to a missing container",
+            &["store", "put", "nope/x", "--what=w"],
+        );
+        r("a missing record", &["store", "set", "nope/x", "--what=w"]);
+        r(
+            "an unknown store config key",
+            &["store", "config", "get", "nope"],
+        );
+        r(
+            "a hand switch of the driver",
+            &["store", "config", "set", "driver", "posix"],
+        );
+        r(
+            "a hand unset of the driver",
+            &["store", "config", "unset", "driver"],
+        );
+    }
+    let read_only_row;
+    {
+        // held unit lock and held namespace lock: the native waits are both 60 s; run them in
+        // parallel over two cases so the test pays one bound, not two.
+        let rb_unit = support::case("direct-census-lock-unit");
+        census_stage(&rb_unit);
+        rb_unit.unit("ru");
+        let rb_ns = support::case("direct-census-lock-ns");
+        census_stage(&rb_ns);
+        rb_ns.unit("ru");
+        let unit_lock = census_hold_lock(&rb_unit, "unit/ru.lock");
+        let ns_lock = census_hold_lock(&rb_ns, "store-unit.lock");
+        let (unit_got, ns_got) = std::thread::scope(|scope| {
+            let h1 = scope.spawn(|| {
+                census_call(
+                    &rb_unit,
+                    &["unit", "record", "ru", "--what=the locked write"],
+                )
+            });
+            let h2 = scope.spawn(|| {
+                census_call(&rb_ns, &["unit", "record", "ru", "--what=the locked write"])
+            });
+            (
+                h1.join().expect("the unit lock refusal joins"),
+                h2.join().expect("the namespace lock refusal joins"),
+            )
+        });
+        census_release_lock(&unit_lock);
+        census_release_lock(&ns_lock);
+        for (why, got) in [
+            ("a held unit lock", unit_got),
+            ("a held namespace lock", ns_got),
+        ] {
+            let mut out = got.0.clone();
+            out.extend_from_slice(&got.1);
+            refusals.push(CensusRow {
+                key: format!(
+                    "{} ({why})",
+                    census_key_of(&tables, &["unit", "record", "ru"])
+                ),
+                code: got.2,
+                out,
+            });
+        }
+
+        // read-only unit folder: skipped as root where a mode denies nothing
+        let ru_dir = rb.root.join(".contexture/units/ru");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut included = false;
+            let _ = std::fs::set_permissions(&ru_dir, std::fs::Permissions::from_mode(0o555));
+            let probe = ru_dir.join(".write-probe");
+            let writable = std::fs::write(&probe, b"x").is_ok();
+            if writable {
+                let _ = std::fs::remove_file(&probe);
+            } else {
+                let got = census_call(&rb, &["unit", "record", "ru", "--what=the read only write"]);
+                let mut out = got.0.clone();
+                out.extend_from_slice(&got.1);
+                refusals.push(CensusRow {
+                    key: format!(
+                        "{} (a read only unit folder)",
+                        census_key_of(&tables, &["unit", "record", "ru"])
+                    ),
+                    code: got.2,
+                    out,
+                });
+                included = true;
+            }
+            let _ = std::fs::set_permissions(&ru_dir, std::fs::Permissions::from_mode(0o755));
+            read_only_row = included;
+        }
+        #[cfg(not(unix))]
+        {
+            let saved = rb.snapshot_files(".contexture/units/ru");
+            let _ = std::fs::remove_dir_all(&ru_dir);
+            std::fs::write(&ru_dir, b"not a folder\n").expect("the read-only file plant");
+            let got = census_call(&rb, &["unit", "record", "ru", "--what=the read only write"]);
+            let mut out = got.0.clone();
+            out.extend_from_slice(&got.1);
+            refusals.push(CensusRow {
+                key: format!(
+                    "{} (a read only unit folder)",
+                    census_key_of(&tables, &["unit", "record", "ru"])
+                ),
+                code: got.2,
+                out,
+            });
+            read_only_row = true;
+            let _ = std::fs::remove_file(&ru_dir);
+            std::fs::create_dir_all(&ru_dir).expect("the restored unit folder");
+            for (rel, bytes) in saved {
+                let path = ru_dir.join(rel);
+                if let Some(parent) = path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::write(path, bytes);
+            }
+        }
+        let got = census_call(
+            &rb,
+            &["unit", "record", "rl", "--what=the write to both roots"],
+        );
+        let mut out = got.0.clone();
+        out.extend_from_slice(&got.1);
+        refusals.push(CensusRow {
+            key: format!(
+                "{} (a unit in both roots)",
+                census_key_of(&tables, &["unit", "record", "rl"])
+            ),
+            code: got.2,
+            out,
+        });
+        let expected = if read_only_row { 22 } else { 21 };
+        assert!(
+            refusals.len() >= expected,
+            "refusal rows: {} expected at least {expected}",
+            refusals.len()
+        );
+    }
+    let bad: Vec<String> = refusals
+        .iter()
+        .filter(|r| r.code == 0 || String::from_utf8_lossy(&r.out).trim().is_empty())
+        .map(|r| {
+            let first = String::from_utf8_lossy(&r.out)
+                .lines()
+                .next()
+                .unwrap_or("")
+                .to_string();
+            format!("{}: rc {}: {first}", r.key, r.code)
+        })
+        .collect();
+    assert_eq!(bad, Vec::<String>::new(), "census refusal rows");
+    assert_eq!(
+        census_hits(&refusals),
+        Vec::<String>::new(),
+        "census refusal leaks"
+    );
+}
+
+// E3-d [the-record-r9] rows 129-142 engine layer: record --ref and finding add --ref walk the
+// missing target and the uninstalled or no-get owners through refs_wire::exist and refuse exact
+// lines without landing; the direct minimal drawer has only unit and store modules, docs absent
+#[test]
+fn direct_record_and_finding_ref_walks_refuse_missing_and_owner_kinds() {
+    let _serial = support::serial();
+    let case = seed_ref_case("direct-walk-record-finding");
+    case.use_walk_drawer_ctx();
+    let before = units_snapshot(&case);
+    let missing = "unit#e3-unit/entry/2026-09-27-nope";
+
+    failed(
+        "record --ref missing target",
+        case.record(&["e3-unit", "--what=walk probe", &format!("--ref={missing}")]),
+        &format!("record: error: ref '{missing}': target not found (ERR_ENTITY_NOT_FOUND)\n"),
+        1,
+    );
+    failed(
+        "finding add --ref missing target",
+        case.finding(&[
+            "add",
+            "e3-unit",
+            "WALK_MISSING",
+            "--summary=walk probe",
+            &format!("--ref={missing}"),
+        ]),
+        &format!("finding: error: ref '{missing}': target not found (ERR_ENTITY_NOT_FOUND)\n"),
+        1,
+    );
+    for (value, owner) in [
+        ("memos#x/y", "memos"),
+        ("compose#x", "compose"),
+        ("docs#workspace/the-record/the-record-r999", "docs"),
+    ] {
+        failed(
+            &format!("record --ref owner not installed {value}"),
+            case.record(&["e3-unit", "--what=walk probe", &format!("--ref={value}")]),
+            &format!(
+                "record: error: ref '{value}': owner '{owner}' is not installed (ERR_ENTITY_NOT_FOUND)\n"
+            ),
+            1,
+        );
+    }
+    failed(
+        "record --ref owner no get verb",
+        case.record(&["e3-unit", "--what=walk probe", "--ref=run#x"]),
+        "record: error: ref 'run#x': owner 'run' has no get verb (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    assert_eq!(
+        units_snapshot(&case),
+        before,
+        "a refused walk changed a unit artifact"
+    );
+    case.clear_drawer_hook();
+}
+
+// E3-d [the-record-r9] rows 129-142 engine layer: task add --refs and lane create --ref walk
+// dangling and owner-classified full addresses through the built ctx child and refuse exact
+// lines without landing; docs is absent in the direct minimal drawer, so docs# answers owner
+// not installed, never target not found
+#[test]
+fn direct_task_and_lane_ref_walks_refuse_missing_and_owner_kinds() {
+    let _serial = support::serial();
+    let case = seed_ref_case("direct-walk-task-lane");
+    let before = units_snapshot(&case);
+    let missing = "unit#e3-unit/entry/2026-09-27-nope";
+    let cases: [(&str, &str); 5] = [
+        (missing, "target not found"),
+        ("memos#x/y", "owner 'memos' is not installed"),
+        ("run#x", "owner 'run' has no get verb"),
+        ("compose#x", "owner 'compose' is not installed"),
+        (
+            "docs#workspace/the-record/the-record-r999",
+            "owner 'docs' is not installed",
+        ),
+    ];
+    for (i, (value, sentence)) in cases.iter().enumerate() {
+        let task = format!("walk-task-{i}");
+        failed(
+            &format!("task add --refs {value}"),
+            case.task(&[
+                "add",
+                "e3-unit",
+                &task,
+                "--objective=walk probe",
+                &format!("--refs={value}"),
+            ]),
+            &format!("task add: error: ref '{value}': {sentence} (ERR_ENTITY_NOT_FOUND)\n"),
+            1,
+        );
+        let lane = format!("walk-lane-{i}");
+        let lane_ref = format!("--ref={value}");
+        let flags = lr_lane_flags(&[lane_ref.as_str()]);
+        failed(
+            &format!("lane create --ref {value}"),
+            lr_lane_run(&case, "create", &lr_lane_args("e3-unit", &lane, &flags)),
+            &format!("lane create: error: ref '{value}': {sentence} (ERR_ENTITY_NOT_FOUND)\n"),
+            1,
+        );
+        assert!(
+            case.lane_files("e3-unit", &lane)[0].1.is_none(),
+            "refused lane create {value} wrote a recipe"
+        );
+    }
+    assert_eq!(
+        units_snapshot(&case),
+        before,
+        "a refused walk changed a unit artifact"
+    );
+}

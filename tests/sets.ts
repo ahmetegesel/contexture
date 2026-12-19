@@ -148,7 +148,7 @@ export const HEAVY: readonly SetCase[] = [
   {
     file: 'drivers/lock-wait.test.ts',
     project: 'drivers',
-    why: 'the namespace and unit lock waits, 115.3 s',
+    why: 'the namespace lock wait at the shared 60 s bound, and the dead and pid-less lock recoveries',
   },
   {
     file: 'engine/data-lock-race.test.ts',
@@ -178,11 +178,6 @@ export const HEAVY: readonly SetCase[] = [
     project: 'unit-verbs',
     cases: ['KR-b [the-engine-r18]'],
     why: 'KR-b, the full 60 s unit lock wait',
-  },
-  {
-    file: 'unit-verbs/verb-output-native.test.ts',
-    project: 'unit-verbs',
-    why: 'the verb output census, its beforeAll 187.0 s loaded and 191.6 s alone',
   },
   {
     file: 'unit-record/transfer-native.test.ts',

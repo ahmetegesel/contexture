@@ -28,19 +28,6 @@ async function lockedUnit(): Promise<string> {
 }
 
 describe.concurrent('the unit lock wait', () => {
-  // the native record layer sleeps in process, so its wait is the whole 60 s wall clock, a lower
-  // bound no load breaks; the native lock's 600 polls are not the promise, the wall clock is
-  it(`[the-engine-r18] a live holder refuses the next writer ERR_STORAGE_LOCKED after its ${WAIT_S} s wall clock, and nothing lands`, { timeout: (WAIT_S + 60) * 1000 }, async () => {
-    const sb = await lockedUnit();
-    const release = holdLock(sb, unitLock('lw-unit'), 'live');
-    const [r, ms] = await timed(() => data(sb, 'task.add', ['lw-unit', 'lw-task'], taskPayload()));
-    refused(r, 'task.add', 2, 'ERR_STORAGE_LOCKED', `the unit lock of 'lw-unit' is held (${WAIT_S} s timeout)`);
-    expect(ms, `waited ${ms} ms`).toBeGreaterThanOrEqual(WAIT_S * 1000 * 0.95);
-    expect(existsSync(lockPath(sb, unitLock('lw-unit')))).toBe(true);
-    release();
-    refused(await data(sb, 'task.get', ['lw-unit', 'lw-task']), 'task.get', 1, 'ERR_ENTITY_NOT_FOUND', "task 'lw-task' not found in unit 'lw-unit'");
-  });
-
   it('[the-engine-r18] a lock whose holder pid is gone is removed at once and the write lands', async () => {
     const sb = await lockedUnit();
     holdLock(sb, unitLock('lw-unit'), 'dead');

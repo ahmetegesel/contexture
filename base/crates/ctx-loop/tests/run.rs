@@ -3,9 +3,8 @@
 //! telling, with no hook told on a landing the storage refused.
 
 #![cfg(test)]
-#![cfg(unix)]
 
-use std::os::unix::fs::PermissionsExt;
+mod common;
 
 use ctx_core::contract::{HookOutcome, HookPoint, Landed, RefusalKind};
 use ctx_core::job::{Add, Caller, Job, Refs};
@@ -13,9 +12,85 @@ use ctx_loop::run::{Loop, Outcome};
 use ctx_loop::store::Store;
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
 
-const RESOLVER: &[u8] = b"#!/bin/sh\nprintf 'storage %s\\n' \"$1\" >> \"$CTX_ROOT/calls\"\nif [ \"$1\" = store.get ]; then\n  if [ -f \"$CTX_ROOT/.contexture/tmp/locks/unit/u.lock/pid\" ]; then\n    printf 'holder=%s\\n' \"$(cat \"$CTX_ROOT/.contexture/tmp/locks/unit/u.lock/pid\")\" >> \"$CTX_ROOT/calls\"\n  else\n    printf 'holder=gone\\n' >> \"$CTX_ROOT/calls\"\n  fi\n  shift 2\n  printf '{\"namespace\":\"unit\",\"items\":['\n  first=1\n  for k in \"$@\"; do\n    if [ \"$first\" = 0 ]; then printf ','; fi\n    first=0\n    if [ \"$k\" = u/state ]; then\n      printf '{\"key\":\"%s\",\"value\":\"status: ACTIVE\\\\n\"}' \"$k\"\n    else\n      printf '{\"key\":\"%s\",\"missing\":true}' \"$k\"\n    fi\n  done\n  printf ']}\\n'\n  exit 0\nfi\nif [ \"$1\" = store.batch ]; then\n  cat >/dev/null\n  if [ -f \"$CTX_ROOT/refuse-batch\" ]; then\n    printf 'store.batch: error: the batch refused (ERR_STORAGE_WRITE)\\n' >&2\n    exit 2\n  fi\n  exit 0\nfi\nexit 1\n";
+const RESOLVER: &str = r##"use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
+use std::path::PathBuf;
 
-const CTX: &[u8] = b"#!/bin/sh\nroot=$(pwd)\nprintf 'ctx %s\\n' \"$*\" >> \"$root/calls\"\ncase \"$1\" in\n  _owner)\n    case \"$2\" in\n      has) echo has ;;\n      noget) echo noget ;;\n      *) echo none ;;\n    esac\n    exit 0 ;;\n  has) exit 0 ;;\n  _hooks)\n    if [ -e \"$root/.contexture/tmp/locks/unit/u.lock\" ]; then echo 'lock present' >> \"$root/calls\"; else echo 'lock gone' >> \"$root/calls\"; fi\n    exit 0 ;;\nesac\nexit 1\n";
+fn log(root: &PathBuf, line: &str) {
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(root.join("calls")) {
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let method = args.get(0).map(String::as_str).unwrap_or("");
+    let root = PathBuf::from(std::env::var("CTX_ROOT").unwrap_or_default());
+    log(&root, &format!("storage {}\n", method));
+    if method == "store.get" {
+        let pid = root.join(".contexture/tmp/locks/unit/u.lock/pid");
+        let holder = match fs::read_to_string(&pid) {
+            Ok(text) => format!("holder={}\n", text.trim_end_matches('\n')),
+            Err(_) => "holder=gone\n".to_string(),
+        };
+        log(&root, &holder);
+        let mut items = Vec::new();
+        for key in args.iter().skip(2) {
+            if key == "u/state" {
+                items.push("{\"key\":\"u/state\",\"value\":\"status: ACTIVE\\n\"}".to_string());
+            } else {
+                items.push(format!("{{\"key\":\"{}\",\"missing\":true}}", key));
+            }
+        }
+        println!("{{\"namespace\":\"unit\",\"items\":[{}]}}", items.join(","));
+        std::process::exit(0);
+    }
+    if method == "store.batch" {
+        let mut sink = Vec::new();
+        let _ = std::io::stdin().read_to_end(&mut sink);
+        if root.join("refuse-batch").exists() {
+            eprintln!("store.batch: error: the batch refused (ERR_STORAGE_WRITE)");
+            std::process::exit(2);
+        }
+        std::process::exit(0);
+    }
+    std::process::exit(1);
+}
+"##;
+
+const CTX: &str = r##"use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::PathBuf;
+
+fn log(path: &PathBuf, line: &str) {
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cwd = std::env::current_dir().expect("the folder");
+    let calls = cwd.join("calls");
+    log(&calls, &format!("ctx {}\n", args.join(" ")));
+    match args.get(0).map(String::as_str) {
+        Some("_owner") => {
+            let answer = match args.get(1).map(String::as_str) {
+                Some("has") => "has",
+                Some("noget") => "noget",
+                _ => "none",
+            };
+            println!("{}", answer);
+        }
+        Some("has") => {}
+        Some("_hooks") => {
+            let held = cwd.join(".contexture/tmp/locks/unit/u.lock").exists();
+            log(&calls, if held { "lock present\n" } else { "lock gone\n" });
+        }
+        _ => std::process::exit(1),
+    }
+}
+"##;
 
 fn scratch(name: &str) -> Vec<u8> {
     let root = q(&[
@@ -30,23 +105,15 @@ fn scratch(name: &str) -> Vec<u8> {
     root
 }
 
-fn put(path: &[u8], text: &[u8]) {
-    if let Some(slash) = path.iter().rposition(|&c| c == b'/') {
-        mkdir_p(&path[..slash]);
-    }
-    std::fs::write(path_of(path), text).expect("the file");
-    std::fs::set_permissions(path_of(path), std::fs::Permissions::from_mode(0o755))
-        .expect("the mode");
-}
-
 fn drawer(name: &str) -> (Vec<u8>, Vec<u8>) {
     let root = scratch(name);
-    put(
-        &q(&[&root, b"/.contexture/storage/scripts/driver-resolver"]),
-        RESOLVER,
-    );
-    let bin = q(&[&root, b"/.contexture/ctx"]);
-    put(&bin, CTX);
+    common::place(&root, "resolver", RESOLVER);
+    let bin = q(&[
+        &root,
+        b"/.contexture/ctx",
+        std::env::consts::EXE_SUFFIX.as_bytes(),
+    ]);
+    common::place_at(&bin, "ctx", CTX);
     (root, bin)
 }
 

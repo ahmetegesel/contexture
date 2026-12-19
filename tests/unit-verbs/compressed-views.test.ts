@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fresh, seed } from '../support/snapshot';
-import { createLane, must, run, seedUnit, unit } from '../support/unit';
+import { createLane, must, seedUnit, unit } from '../support/unit';
 
 const U = 'cv-unit';
 const D = '2026-11-14';
@@ -30,27 +30,5 @@ describe.concurrent('the compressed load and board views', () => {
     const other = (await must(unit(sb, 'board', 'cv-other'))).stdout;
     expect(other).toContain(`  REF: "unit#${U}/entry/${D}-a1"`);
     expect(other).toContain('legend: ~/ stands for unit#cv-other/');
-  });
-
-  it.for([`~/entry/${D}-a1`, '~/task/t1', '~/lane/l1/recipe'])('[the-record-r18] the shape check refuses the legend token %s copied from a view, naming the full address, nothing written', async (ref) => {
-    const sb = fresh(sb0);
-    for (const argv of [['unit', 'record', U, '--what=copied', `--ref=${ref}`], ['unit', 'task', 'add', U, 't9', '--objective=copied', `--refs=${ref}`], ['lane', 'record', U, 'l1', '--what=copied', `--ref=${ref}`]]) {
-      const r = await run(sb, argv);
-      expect([r.code, r.stdout]).toEqual([1, '']);
-      expect(r.stderr).toMatch(new RegExp(`malformed ref '${ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}': a compressed view form; .*; write unit#${U}/${ref.slice(2).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(ERR_INVALID_ARGUMENT\\)\\n$`));
-    }
-  });
-
-  it.for([
-    [`"~/entry/${D}-a1"`, `a compressed view form; a reference is a full address <owner>#<path>; write unit#${U}/entry/${D}-a1`],
-    ['"lane#l1/recipe"', `a reference is a full address <owner>#<path>; write unit#${U}/lane/l1/recipe`],
-    ['"base/x.sh"', 'a reference is a full address <owner>#<path>; write file#base/x.sh'],
-  ] as const)('[the-record-r18] a token %s copied with its quotes is named as given and its suggestion drops the quotes', async ([ref, why]) => {
-    const sb = fresh(sb0);
-    for (const argv of [['unit', 'record', U, '--what=copied', `--ref=${ref}`], ['unit', 'task', 'add', U, 't9', '--objective=copied', `--refs=${ref}`]]) {
-      const r = await run(sb, argv);
-      expect([r.code, r.stdout]).toEqual([1, '']);
-      expect(r.stderr).toMatch(new RegExp(`: error: malformed ref '${ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}': ${why.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(ERR_INVALID_ARGUMENT\\)\\n$`));
-    }
   });
 });
