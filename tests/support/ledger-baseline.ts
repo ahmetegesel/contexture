@@ -133,12 +133,14 @@ const RAW_INPUTS: readonly RawInput[] = [
 
 const sha256 = (data: Buffer | string): string => createHash('sha256').update(data).digest('hex');
 
+class NoRawLogsError extends Error {}
+
 const locateWorkspaceRoot = (): string => {
   const candidates = [ROOT, resolve(ROOT, '../..')];
   for (const candidate of candidates) {
     if (existsSync(join(candidate, '.contexture/tmp/end-gate-after-side/fast-after-end'))) return candidate;
   }
-  throw new Error(`ledger-baseline: no raw logs under ${ROOT} or ${resolve(ROOT, '../..')}; run it where .contexture/tmp holds the cut raw logs`);
+  throw new NoRawLogsError(`ledger-baseline: no raw logs under ${ROOT} or ${resolve(ROOT, '../..')}; run it where .contexture/tmp holds the cut raw logs`);
 };
 
 const normalizeFile = (path: string): string => {
@@ -800,6 +802,25 @@ export const baselineConsistencyErrors = (text: string, ledgerTexts: ReadonlyMap
   return errors;
 };
 
+// The --check fallback when every raw cut input is absent (for example after scratch
+// cleanup): verify the tracked baseline against the current ledgers and raw-row declarations.
+export const checkWithoutRawLogs = (workspace: string): string[] => {
+  const baselinePath = join(workspace, 'tests/ledger/baseline.tsv');
+  if (!existsSync(baselinePath)) return ['tests/ledger/baseline.tsv is absent'];
+  const ledgers = new Map<string, string>();
+  const missing: string[] = [];
+  for (const family of FAMILIES) {
+    const path = join(workspace, 'tests/ledger', `${family}.tsv`);
+    if (!existsSync(path)) {
+      missing.push(`tests/ledger/${family}.tsv is absent`);
+      continue;
+    }
+    ledgers.set(family, readFileSync(path, 'utf8'));
+  }
+  if (missing.length > 0) return missing;
+  return baselineConsistencyErrors(readFileSync(baselinePath, 'utf8'), ledgers);
+};
+
 const isMain = (): boolean => {
   const argv = process.argv[1];
   return argv !== undefined && pathToFileURL(argv).href === import.meta.url;
@@ -811,26 +832,41 @@ const main = (): void => {
     process.stderr.write('usage: bun tests/support/ledger-baseline.ts [--write|--check]\n');
     process.exit(2);
   }
-  const generated = generateBaseline().text;
   if (args.includes('--write')) {
+    const generated = generateBaseline().text;
     writeFileSync(OUT, generated);
     process.stdout.write(`ledger baseline: wrote ${OUT}\n`);
     return;
   }
   if (args.includes('--check')) {
+    let generated: string | null = null;
+    try {
+      generated = generateBaseline().text;
+    } catch (error) {
+      if (!(error instanceof NoRawLogsError)) throw error;
+    }
+    if (generated === null) {
+      process.stderr.write('ledger baseline: the raw cut inputs are absent; byte-for-byte regeneration was skipped; checking tests/ledger/baseline.tsv against the current ledgers and raw-row declarations\n');
+      const errors = checkWithoutRawLogs(ROOT);
+      if (errors.length > 0) {
+        for (const error of errors) process.stderr.write(`ledger baseline: ${error}\n`);
+        process.exit(1);
+      }
+      process.stdout.write('ledger baseline: tracked file is consistent with the current ledgers and raw-row declarations\n');
+      return;
+    }
     if (!existsSync(OUT)) {
       process.stderr.write(`ledger baseline: ${OUT} is absent\n`);
       process.exit(1);
     }
-    const current = readFileSync(OUT, 'utf8');
-    if (current !== generated) {
+    if (generated !== readFileSync(OUT, 'utf8')) {
       process.stderr.write('ledger baseline: the tracked baseline differs from the raw logs; regenerate with --write\n');
       process.exit(1);
     }
     process.stdout.write('ledger baseline: tracked file matches the raw logs byte for byte\n');
     return;
   }
-  process.stdout.write(generated);
+  process.stdout.write(generateBaseline().text);
 };
 
 if (isMain()) main();

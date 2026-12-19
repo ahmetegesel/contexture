@@ -1,13 +1,23 @@
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../support/root';
 import { FAMILIES, checkLedgerOwnership, parseLedger } from '../support/check-ledger';
-import { baselineConsistencyErrors } from '../support/ledger-baseline';
+import { baselineConsistencyErrors, checkWithoutRawLogs } from '../support/ledger-baseline';
 
 const baseline = (): string => readFileSync(join(ROOT, 'tests/ledger/baseline.tsv'), 'utf8');
 const ledgers = (): Map<string, string> =>
   new Map(FAMILIES.map((family) => [family, readFileSync(join(ROOT, 'tests/ledger', `${family}.tsv`), 'utf8')]));
+const scratchWorkspace = (mutate?: (baselinePath: string) => void): string => {
+  mkdirSync(join(ROOT, '.contexture/tmp'), { recursive: true });
+  const dir = mkdtempSync(join(ROOT, '.contexture/tmp/ledger-baseline-fallback-'));
+  mkdirSync(join(dir, 'tests/ledger'), { recursive: true });
+  for (const file of ['baseline.tsv', ...FAMILIES.map((family) => `${family}.tsv`)]) {
+    copyFileSync(join(ROOT, 'tests/ledger', file), join(dir, 'tests/ledger', file));
+  }
+  mutate?.(join(dir, 'tests/ledger/baseline.tsv'));
+  return dir;
+};
 
 describe.concurrent('the outside-case ledger baseline: tracked counts agree with the eight ledgers and the raw inputs are named', () => {
   it('the tracked baseline agrees with every ledger file, family row, project wall, and project sum', () => {
@@ -40,6 +50,48 @@ describe.concurrent('the outside-case ledger baseline: tracked counts agree with
     expect(broken).not.toBe(baseline());
     const errors = baselineConsistencyErrors(broken, ledgers());
     expect(errors.some((e) => e.startsWith('raw row fast-after-end: sha256 must be 64 lowercase hex digits'))).toBe(true);
+  });
+
+  it('the fallback consistency check reads the tracked baseline and eight ledgers clean', () => {
+    const dir = scratchWorkspace();
+    try {
+      expect(checkWithoutRawLogs(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('the fallback consistency check reads red on a planted changed family count', () => {
+    const dir = scratchWorkspace((path) => {
+      const text = readFileSync(path, 'utf8');
+      const broken = text.replace(/^(family\t\tstore-verbs-and-configuration\t\t\t)208(\t210\t)/m, '$1207$2');
+      expect(broken).not.toBe(text);
+      writeFileSync(path, broken);
+    });
+    try {
+      expect(checkWithoutRawLogs(dir)).toContain('family store-verbs-and-configuration: outside_cases 207 does not match ledger distinct cases 208');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('the fallback consistency check reads red on a planted changed file count', () => {
+    const dir = scratchWorkspace((path) => {
+      const text = readFileSync(path, 'utf8');
+      const broken = text.replace(
+        /^(file\t\tstore-verbs-and-configuration\ttests\/engine\/config-owner-native\.test\.ts\tengine\t)15(\t15\t)/m,
+        '$114$2',
+      );
+      expect(broken).not.toBe(text);
+      writeFileSync(path, broken);
+    });
+    try {
+      expect(checkWithoutRawLogs(dir)).toContain(
+        'file row store-verbs-and-configuration tests/engine/config-owner-native.test.ts: outside_cases 14 does not match ledger distinct cases 15',
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('the eight ledgers give every case one owning family and no shared row remains', () => {

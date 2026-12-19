@@ -333,9 +333,18 @@ reports. Commands:
 
 ```
 bun tests/support/ledger-baseline.ts            print the generated baseline
-bun tests/support/ledger-baseline.ts --write    write tests/ledger/baseline.tsv
-bun tests/support/ledger-baseline.ts --check    verify the tracked file byte for byte
+bun tests/support/ledger-baseline.ts --write    write tests/ledger/baseline.tsv from the raw logs
+bun tests/support/ledger-baseline.ts --check    verify the tracked file
 ```
+
+With the raw cut logs present, `--check` regenerates the baseline from them and exits 0 only
+when `tests/ledger/baseline.tsv` matches it byte for byte. When every raw cut input is absent
+(for example after scratch cleanup), `tests/ledger/baseline.tsv` stays the frozen cut record and
+`--check` prints a notice that the raw cut inputs are absent and byte-for-byte regeneration was
+skipped, then verifies the tracked file against the eight current family ledgers and raw-row
+declarations with the baseline consistency rules: it prints a success line and exits 0 on clean
+and exits 1 naming each inconsistency. Any other error still rethrows; `--write` and the
+unflagged print are unchanged.
 
 The baseline has five record kinds in one TSV: `raw` names every raw input by workspace-relative
 path and sha256 (a launch log's sha256 is the tree digest of its sorted `worker-*.jsonl` files,
@@ -608,5 +617,7 @@ here.
 `demo.rs`. `tests/governance/check-ledger.test.ts` reads them green, plants a deleted row from
 the clean ledger and reads it red, and proves the other refusal readings.
 `tests/governance/ledger-baseline.test.ts` holds `tests/ledger/baseline.tsv` consistent with the
-eight ledgers and the sum rows, plants a deleted file row, a wrong remainder, and a short raw-log
-digest to read red, and pins the three chosen door-wide cases in the ledger README.
+eight ledgers and the sum rows, exercises the raw-log-absent `--check` fallback consistency
+check clean and red on planted family and file counts, plants a deleted file row, a wrong
+remainder, and a short raw-log digest to read red, and pins the three chosen door-wide cases in
+the ledger README.
