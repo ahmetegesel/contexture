@@ -752,16 +752,17 @@ contract 5 and the four rules above the driver: it updated the planted contract 
 handshake tails to contract 5 and version 5.0.0, converted the direct-driver health verdict
 cases in `store-posix`, `store-posix-native`, `store-fallback` and `store-fallback-native` to
 the resolver front door, kept the `store-contract` health cases as plain driver facts, deleted
-`tests/drivers/store-search.test.ts` whole (nine cases and its hook), retired 17 `store-contract`
+`tests/drivers/store-search.test.ts` whole (nine cases and its hook), retired 22 `store-contract`
 cases (nine search, three key-pattern, one malformed key, one key outside the ASCII alphabet,
-one reader-refusal mapping, and two health malformed/undeclared namespace rows), retitled six
+one reader-refusal mapping, two health malformed/undeclared namespace rows, and five wire rows:
+three malformed list prefixes, one malformed namespace, and one undeclared namespace), retitled six
 `store-contract` cases (the exact list, the key read, the contract 5 card, the two plain-fact
 health cases, and the scoped plain-fact health case), trimmed the two malformed promote rows in
 `store-fallback-native` to their missing-prefix row, retitled the `bare-base` contract 5 card
 description and the `driver-fixture` card row, and added 13 `cargo-base` rows for the new
 `base/crates/storage/tests/contract5.rs` (4) and `resolver_door.rs` (9) resolver-door tests. The
 live check reads `closed list: ok (1578 starting cases, 87 hook starts, 141 cargo starts, 21
-projects, 2289 rows)`; the store-contract and store-search sets stay closed-list only with no
+projects, 2284 rows)`; the store-contract and store-search sets stay closed-list only with no
 family ledger row, and the reference-check-and-turns and store-verbs-and-configuration family
 ledgers are unchanged. The store-verbs-and-configuration family's ledger
 has its dispositions reconciled and its holders planted, retired and retired from the closed list;
