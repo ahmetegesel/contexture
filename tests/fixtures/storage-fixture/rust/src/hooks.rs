@@ -1,4 +1,4 @@
-//! The fixture driver's install and uninstall hooks: prepare refuses a place a move cannot
+//! The thin second driver's install and uninstall hooks: prepare refuses a place a move cannot
 //! fill, finish backs up or deletes the old copy, and cleanup removes what a failed move made.
 //! The binary is invoked by the hook's file name, so each hook is a copy of it. The suite's
 //! twin helper adds the test seams, the notes of the CTX_ environment and the held steps.
@@ -6,7 +6,7 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use crate::driver::fixture_place;
+use crate::place::fixture_place;
 use crate::seam;
 use ctx_storage::sys::{os_bytes, q};
 

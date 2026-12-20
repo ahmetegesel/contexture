@@ -7,8 +7,9 @@ import { ROOT } from './root';
 import { sandbox } from './sandbox';
 
 
-// the second driver, the fixture package's Rust copy of the posix driver, runs every contract
-// case on an external driver through the resolver
+// the second driver, the fixture package's thin Rust program that runs the product file driver
+// under another name at another place, runs every contract case on an external driver through
+// the resolver
 export type Driver = 'posix' | 'fixture';
 const ALL: readonly Driver[] = ['posix', 'fixture'];
 // a Windows host selects posix alone even without the leg's env: the full fixture matrix's 553
@@ -16,15 +17,15 @@ const ALL: readonly Driver[] = ['posix', 'fixture'];
 // 11 helper skips outside it; an audit estimate, not a measured Windows run) do not fit the
 // Windows shard cost, so the hosted rows prove the store contract on the native posix driver and
 // the fixture's own binary through its small case. An explicit VITEST_DRIVERS wins, and
-// PRERELEASE keeps every driver as the release gate does. The fixture crate's own 12 cargo tests
-// are a manual run, not a routine gate: the local two-driver matrix and the hosted case are the
-// suite's proof.
+// PRERELEASE keeps every driver as the release gate does. The thin fixture crate's own cargo
+// tests are a manual run, not a routine gate: the local two-driver matrix and the hosted case
+// are the suite's proof.
 const DEFAULT = process.platform === 'win32' ? 'posix' : ALL.join(',');
 const SELECTED = PRERELEASE ? ALL.join(',') : (process.env.VITEST_DRIVERS ?? DEFAULT);
 export const DRIVERS: readonly Driver[] = ALL.filter((d) => SELECTED.split(',').includes(d));
-// the fixture driver is the storage core's posix implementation carried as a Rust binary, so
-// the matrix is cross-platform; it stays on the local POSIX run by cost, and the Windows
-// selection's skips name that reason through fixtureOnly.
+// the fixture driver is the suite's thin second driver, a Rust binary that runs the product file
+// driver under another name at another place, so the matrix is cross-platform; it stays on the
+// local POSIX run by cost, and the Windows selection's skips name that reason through fixtureOnly.
 export const ALL_DRIVERS: readonly Driver[] = ALL;
 export const FIXTURE_DRIVER_REASON = 'the full fixture matrix stays on the local POSIX run: its Windows executions do not fit the shard cost';
 export const FIXTURE_SELECTED = DRIVERS.includes('fixture');

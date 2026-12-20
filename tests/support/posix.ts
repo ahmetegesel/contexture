@@ -80,9 +80,10 @@ function skipped<T extends object>(target: T, skippedTarget: T, kinds: readonly 
   return titled(target, skippedTarget, WINDOWS, suffix(kinds));
 }
 
-// fixtureOnly: the driver matrix's second driver is the storage core's posix implementation
-// carried as the suite's Rust fixture. Its four unmarked cases run on the hosted row; the full
-// matrix stays on the local POSIX run by shard cost, so the Windows leg selects posix alone
+// fixtureOnly: the driver matrix's second driver is the suite's thin Rust program running the
+// product file driver under the fixture's name and place. Its four unmarked cases run on the
+// hosted row; the full matrix stays on the local POSIX run by shard cost, so the Windows leg
+// selects posix alone
 // (VITEST_DRIVERS=posix). The census counts this marker under the modes and signals classes
 // (the matrix it skips), never as a shell: the fixture driver is a Rust binary. A selected
 // fixture is the real describe and it with titles unchanged; an unselected one skips every

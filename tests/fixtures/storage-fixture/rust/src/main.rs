@@ -1,12 +1,11 @@
-//! The fixture storage driver: the storage core's posix driver carried as the test suite's
-//! second driver, every namespace's declared root kept below the fixture's place, with the
-//! prepare, finish, and cleanup hooks by the name the binary is invoked under. A part copied
-//! under another driver name answers that name and its declared place, steered by the seam
-//! module.
+//! The thin second driver: the test suite's second storage driver, which runs the product file
+//! driver under another name at another place. Invoked under a hook's name the binary runs the
+//! prepare, finish, or cleanup hook; every other call goes through the forwarder, which answers
+//! the suite's switches and seams and hands the name and place to the product file driver.
 
-mod driver;
+mod forward;
 mod hooks;
-mod lock;
+mod place;
 mod seam;
 
 fn main() {
@@ -18,7 +17,7 @@ fn main() {
         b"prepare" => hooks::prepare(&argv0),
         b"finish" => hooks::finish(&argv0),
         b"cleanup" => hooks::cleanup(&argv0),
-        _ => driver::main(&argv0, &rest),
+        _ => forward::main(&argv0, &rest),
     };
     std::process::exit(code);
 }

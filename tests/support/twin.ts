@@ -22,12 +22,13 @@ export interface TwinOptions {
 // from its own scratch workspaces, where only the two behavior seams reach it
 export const SEAMS = '.contexture/twin-seams';
 
-// twinPkg: a driver package whose driver is the fixture driver, the suite's Rust copy of the
-// storage core's posix driver. The helper copies the built part under another driver name and
-// declares its place, its scan flip, and the name its old copy takes in a backup beside the
-// binary; the fixture crate reads all three, so no shell wrapper stands between the cases and
-// the driver. A driver answers its own name from its folder's name, its place from the `place`
-// file, and the seams under the drawer's twin-seams: fail-batch refuses every batch, slow-batch
+// twinPkg: a driver package whose driver is the fixture driver, the suite's thin Rust program
+// that runs the product file driver under another driver name at another place. The helper
+// copies the built part under another driver name and declares its place, its scan flip, and
+// the name its old copy takes in a backup beside the binary; the thin crate reads all three, so
+// no shell wrapper stands between the cases and the driver. A driver answers its own name from
+// its folder's name, its place from the `place` file, and the seams under the drawer's
+// twin-seams: fail-batch refuses every batch, slow-batch
 // holds a batch (its pid noted in the drawer's scratch), slow-check holds a scan through the
 // twin once the configuration names it (the check's), flip-scan changes the values of a
 // namespace's second scan on, and scanFlip names a namespace whose every scan this version

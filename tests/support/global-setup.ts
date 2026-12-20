@@ -43,13 +43,14 @@ function buildIdeas(): void {
 }
 
 
-// the fixture driver's part: the storage core carried as a Rust binary, every hook a copy of
-// it under the name the hook is invoked by
+// the fixture driver's part: the thin second driver, a small Rust program that runs the product
+// file driver under the fixture's name and place; every hook is a copy of it under the name the
+// hook is invoked by
 function buildFixture(): void {
   const crate = join(ROOT, 'tests/fixtures/storage-fixture/rust');
   const r = spawnSync('cargo', ['build', '--release', '--quiet', '--manifest-path', join(crate, 'Cargo.toml')], { cwd: crate, env: process.env, encoding: 'utf8' });
   if (r.error || r.status !== 0) {
-    throw new Error(`the fixture driver is not built: run cargo build --release --manifest-path ${join(crate, 'Cargo.toml')}\n${r.error ?? r.stderr}`);
+    throw new Error(`the thin second driver is not built: run cargo build --release --manifest-path ${join(crate, 'Cargo.toml')}\n${r.error ?? r.stderr}`);
   }
   const exe = process.platform === 'win32' ? '.exe' : '';
   const part = join(ROOT, 'tests/fixtures/storage-fixture/.contexture/extensions/storage/drivers/fixture');

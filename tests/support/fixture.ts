@@ -2,9 +2,10 @@ import { copyFileSync, mkdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { exeName } from './native';
 
-// the fixture driver's part: the storage core carried as a Rust binary. The driver carries the
-// host suffix the resolver's placed() appends (driver.exe on Windows); every hook is a copy of
-// it under the exact module-relative name the engine starts (hooks/<hook>), so the hooks stay
+// the fixture driver's part: the thin second driver, a small Rust binary that runs the product
+// file driver under the fixture's name and place. The driver carries the host suffix the
+// resolver's placed() appends (driver.exe on Windows); every hook is a copy of it under the
+// exact module-relative name the engine starts (hooks/<hook>), so the hooks stay
 // extensionless: the engine names that path, and sys::program reads the PE's MZ head and starts
 // it directly. The tracked part holds its config alone, so a fresh worktree or clone has no
 // hooks folder; the placement creates it before the first copy. This is the one place the shape

@@ -1,5 +1,5 @@
 # summary: the fixture storage driver, the test suite's second driver
-# version: 1.1.0
+# version: 1.2.0
 # kind: driver
 # driver: fixture
 # format: 1
@@ -9,4 +9,4 @@
 # when: a test needs a driver package other than posix: a move, a freeze, the behavior test, or the store bypass guard
 # tags: storage driver fixture test
 # description:
-# Contract 4 store-only test driver: the core posix driver carried as the fixture, every namespace's root kept below one place (storage.root, else .contexture/fixture), so it answers exactly what posix answers under its own name. The Rust crate beside the manifest builds the one binary the part names as its driver and its three hooks. Never shipped: it lives under the tests and installs only into scratch workspaces.
+# Contract 5 thin second driver: a small Rust program that runs the product file driver under another driver name at another relative place (storage.root, else the part place file, else .contexture/<name>), adding the suite's switches and hooks. The crate beside the manifest builds the one binary the part names as its driver and its three hooks. Never shipped: it lives under the tests and installs only into scratch workspaces.
