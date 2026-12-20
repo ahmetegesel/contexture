@@ -92,7 +92,7 @@ fn one_call(
         }),
     };
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, function.name())
 }
 
@@ -144,7 +144,7 @@ pub fn record_call(
         epoch: payload.get(b"epoch".as_slice()).cloned(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"entry.record")
 }
 

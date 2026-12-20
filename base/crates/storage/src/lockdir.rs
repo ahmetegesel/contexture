@@ -8,8 +8,8 @@ use std::fs;
 
 use crate::sys::{alive_lock, is_dir, own_start_token, path_of, q, remove_tree};
 
-/// The contract's wait: 600 polls 0.1 s apart.
-pub const POLLS: usize = 600;
+/// The contract's poll step: the wait handed in by the caller is spent in polls this far
+/// apart, the product's [`crate::LOCK_WAIT`] being 600 polls.
 const POLL_MS: u64 = 100;
 /// A lock made without its pid yet gets this many polls for its holder to write one.
 const GRACE: usize = 10;
@@ -113,16 +113,16 @@ fn attempt(lock: &[u8], pid: &[u8], miss: &mut usize) -> Result<Step, Fail> {
     Ok(Step::Busy)
 }
 
-/// The lock taken as its writer takes it: a wait of [`POLLS`] polls 0.1 s apart, a dead holder
-/// taken over at once, a pid-less lock given `GRACE` polls.
+/// The lock taken as its writer takes it: a wait of the duration handed in, spent in polls
+/// [`POLL_MS`] apart, a dead holder taken over at once, a pid-less lock given `GRACE` polls.
 ///
 /// # Errors
 ///
 /// Returns [`Fail::HolderPid`] when the lock folder was made but its holder pid could not be
 /// written, and [`Fail::Timeout`] when a live holder kept the lock for the whole wait.
-pub fn take(lock: &[u8], pid: &[u8]) -> Result<(), Fail> {
+pub fn take(lock: &[u8], pid: &[u8], wait: std::time::Duration) -> Result<(), Fail> {
     let mut miss = 0;
-    for _ in 0..POLLS {
+    for _ in 0..crate::polls(wait, POLL_MS) {
         match attempt(lock, pid, &mut miss)? {
             Step::Held => return Ok(()),
             Step::Busy => {}
@@ -194,7 +194,7 @@ mod tests {
         let dir = scratch("takeover");
         let lock = q(&[&dir, b"/store-docs.lock"]);
         let mine = std::process::id().to_string().into_bytes();
-        assert_eq!(take(&lock, &mine), Ok(()));
+        assert_eq!(take(&lock, &mine, crate::LOCK_WAIT), Ok(()));
         assert_eq!(holder(&lock), mine);
         release(&lock, &mine);
         assert!(!crate::sys::is_dir(&lock));
@@ -202,7 +202,7 @@ mod tests {
         let dead = dead_pid();
         assert!(std::fs::create_dir(path_of(&lock)).is_ok());
         assert!(std::fs::write(path_of(&q(&[&lock, b"/pid"])), q(&[&dead, b"\n"])).is_ok());
-        assert_eq!(take(&lock, &mine), Ok(()));
+        assert_eq!(take(&lock, &mine, crate::LOCK_WAIT), Ok(()));
         assert_eq!(holder(&lock), mine);
         release(&lock, &mine);
         let _ = remove_tree(&dir);
@@ -258,7 +258,7 @@ mod tests {
         // this process is live, but the start time is not its own: the lock names a pid another
         // writer took after the lock was written
         assert!(std::fs::write(path_of(&q(&[&lock, b"/start"])), b"0\n").is_ok());
-        assert_eq!(take(&lock, &mine), Ok(()));
+        assert_eq!(take(&lock, &mine, crate::LOCK_WAIT), Ok(()));
         assert_eq!(holder(&lock), mine);
         release(&lock, &mine);
         let _ = remove_tree(&dir);

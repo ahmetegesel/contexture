@@ -233,7 +233,7 @@ pub enum Ran {
 pub fn job(inputs: &crate::inputs::Inputs, job: &ctx_core::job::Job) -> Ran {
     let store = Store::open(&inputs.root, NS);
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
-    match ctx_loop::Loop::new(store, inputs.who, bin).run(job) {
+    match ctx_loop::Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
         ctx_loop::Outcome::Answered {
             answer, landing, ..
         } => Ran::Answered {

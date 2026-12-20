@@ -3,10 +3,105 @@
 
 use std::fs;
 use std::io::Write;
+use std::time::Duration;
 
 use super::{done, esc, lock_dir, q, state, Drv, EXISTS, INVALID, NOT_FOUND, READ, WRITE};
 use crate::keyrule::{whole_prefix_ok, FoldSet, PutRefusal};
 use crate::sys::{dirname, exists, is_dir, mkdir_p, path_of};
+
+/// Why a namespace lock the posix driver takes could not be won, with the exact line the
+/// driver's function prints under its own label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NamespaceLockFail {
+    /// the drawer's lock folder could not be made for the namespace lock
+    Folder,
+    /// the lock folder stood but its holder pid could not be written
+    HolderPid,
+    /// a live holder kept the lock through the whole wait
+    Timeout,
+}
+
+impl NamespaceLockFail {
+    /// The contract code and message the refusal prints under the driver function's label.
+    pub fn refusal(&self, ns: &[u8], tail: &[u8]) -> (&'static str, Vec<u8>) {
+        match self {
+            NamespaceLockFail::Folder => (
+                WRITE,
+                b"cannot make the storage layer's lock folder".to_vec(),
+            ),
+            NamespaceLockFail::HolderPid => (
+                WRITE,
+                b"cannot write the storage layer's lock holder pid".to_vec(),
+            ),
+            NamespaceLockFail::Timeout => (
+                "ERR_STORAGE_LOCKED",
+                q(&[
+                    b"the storage layer's namespace '",
+                    ns,
+                    b"' is locked (60 s timeout)",
+                    tail,
+                ]),
+            ),
+        }
+    }
+
+    /// The exact one stderr line for the driver function label.
+    pub fn line(&self, label: &[u8], ns: &[u8], tail: &[u8]) -> Vec<u8> {
+        let (code, msg) = self.refusal(ns, tail);
+        crate::fail::Refusal::new(2, code, &msg).render(label)
+    }
+}
+
+fn namespace_lock_folder(ws: &[u8], ns: &[u8]) -> Result<Vec<u8>, NamespaceLockFail> {
+    let lock = q(&[&lock_dir(ws), b"/store-", ns, b".lock"]);
+    if !mkdir_p(&dirname(&lock)) {
+        return Err(NamespaceLockFail::Folder);
+    }
+    Ok(lock)
+}
+
+fn lock_step(result: Result<(), crate::lockdir::Fail>) -> Result<(), NamespaceLockFail> {
+    match result {
+        Ok(()) => Ok(()),
+        Err(crate::lockdir::Fail::HolderPid) => Err(NamespaceLockFail::HolderPid),
+        Err(crate::lockdir::Fail::Timeout) => Err(NamespaceLockFail::Timeout),
+    }
+}
+
+fn take_namespace_lock_recording(
+    ws: &[u8],
+    ns: &[u8],
+    wait: Duration,
+    pid: impl FnOnce() -> Vec<u8>,
+    record: impl FnOnce(&[u8]),
+) -> Result<Vec<u8>, NamespaceLockFail> {
+    let lock = namespace_lock_folder(ws, ns)?;
+    let pid = pid();
+    record(&lock);
+    lock_step(crate::lockdir::take(&lock, &pid, wait))?;
+    Ok(lock)
+}
+
+/// Take one namespace's lock under the drawer's lock folder for the wait handed in:
+/// `<lock folder>/store-<ns>.lock` holding `pid`, the folder made when absent, a dead holder
+/// taken over at once, a pid-less lock given the lockdir grace, and a live holder refused past
+/// the wait. On success returns the lock's path; the caller gives it back with
+/// [`crate::lockdir::release`] and its holder pid.
+///
+/// # Errors
+///
+/// Returns [`NamespaceLockFail::Folder`] when the lock folder cannot be made,
+/// [`NamespaceLockFail::HolderPid`] when the lock folder stood but its holder pid could not be
+/// written, and [`NamespaceLockFail::Timeout`] when a live holder kept the lock through the
+/// whole wait.
+pub fn take_namespace_lock(
+    ws: &[u8],
+    ns: &[u8],
+    pid: &[u8],
+    wait: Duration,
+) -> Result<Vec<u8>, NamespaceLockFail> {
+    take_namespace_lock_recording(ws, ns, wait, || pid.to_vec(), |_| {})
+}
 
 impl Drv {
     /// The namespace lock's folder under the drawer's lock folder.
@@ -17,42 +112,28 @@ impl Drv {
     /// The namespace lock, a folder under the drawer's lock folder holding its holder pid,
     /// shared by every writer of the namespace: a waiter takes over a holder that died under the
     /// lock guard, gives a lock with no pid ten polls of grace for its holder to write one, and
-    /// refuses a live holder rc 2 ERR_STORAGE_LOCKED after 600 polls 0.1 s apart. The lock is the
+    /// refuses a live holder rc 2 ERR_STORAGE_LOCKED past the wait handed in. The lock is the
     /// call's only once the folder is made, so an interrupted waiter removes nothing. Once won,
     /// every batch of the namespace a dead writer left is settled before the call goes on, and a
     /// batch whose writer pid lives without the lock refuses the call ERR_STORAGE_LOCKED.
     pub fn lock(&self, tail: &[u8]) {
-        let lock = self.lock_path();
-        if !mkdir_p(&dirname(&lock)) {
-            self.refuse(2, WRITE, b"cannot make the storage layer's lock folder");
-        }
-        let pid = std::process::id().to_string().into_bytes();
         // The lock is recorded before the take: a signal that lands while the take makes the
         // folder would otherwise find nothing to give back and leave the folder behind. The
         // release removes it only while its holder pid is this process's, so a waiter that never
         // won the lock still removes nothing.
-        state().lock = Some(lock.clone());
-        let taken = crate::lockdir::take(&lock, &pid);
+        let taken = take_namespace_lock_recording(
+            &self.ws,
+            &self.sd.ns,
+            self.wait,
+            || std::process::id().to_string().into_bytes(),
+            |lock| state().lock = Some(lock.to_vec()),
+        );
         if taken.is_err() {
             state().lock = None;
         }
-        match taken {
-            Ok(()) => {}
-            Err(crate::lockdir::Fail::HolderPid) => self.refuse(
-                2,
-                WRITE,
-                b"cannot write the storage layer's lock holder pid",
-            ),
-            Err(crate::lockdir::Fail::Timeout) => self.refuse(
-                2,
-                "ERR_STORAGE_LOCKED",
-                &q(&[
-                    b"the storage layer's namespace '",
-                    &self.sd.ns,
-                    b"' is locked (60 s timeout)",
-                    tail,
-                ]),
-            ),
+        if let Err(f) = taken {
+            let (code, msg) = f.refusal(&self.sd.ns, tail);
+            self.refuse(2, code, &msg);
         }
         self.recover(tail);
     }

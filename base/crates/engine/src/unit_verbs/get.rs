@@ -113,6 +113,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 unit: unit.clone(),
                 slug: id.clone(),
             }),
+            ctx_storage::LOCK_WAIT,
         )
     } else if kind == b"entry" {
         // the entry read answers from the same core and loop, as the entry verbs do

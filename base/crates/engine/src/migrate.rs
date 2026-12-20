@@ -2566,7 +2566,12 @@ fn write_key(d: &Drawer, key: &[u8], value: &[u8], sink: &mut Output) -> Result<
 }
 
 fn write_raw(d: &Drawer, key: &[u8], value: &[u8], sink: &mut Output) -> Result<(), i32> {
-    match crate::config::writer::apply(&d.dir, key, crate::config::writer::Mode::Raw(value)) {
+    match crate::config::writer::apply(
+        &d.dir,
+        key,
+        crate::config::writer::Mode::Raw(value),
+        ctx_storage::LOCK_WAIT,
+    ) {
         Ok(()) => Ok(()),
         Err(f) => Err(refuse_now(
             f.rc,
@@ -2578,7 +2583,12 @@ fn write_raw(d: &Drawer, key: &[u8], value: &[u8], sink: &mut Output) -> Result<
 }
 
 fn unset_key(d: &Drawer, key: &[u8], sink: &mut Output) -> Result<(), i32> {
-    match crate::config::writer::apply(&d.dir, key, crate::config::writer::Mode::Unset) {
+    match crate::config::writer::apply(
+        &d.dir,
+        key,
+        crate::config::writer::Mode::Unset,
+        ctx_storage::LOCK_WAIT,
+    ) {
         Ok(()) => Ok(()),
         Err(f) => Err(refuse_now(
             f.rc,

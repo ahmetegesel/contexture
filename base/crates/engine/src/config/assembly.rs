@@ -218,7 +218,7 @@ fn run_write(lbl: &[u8], inputs: &Inputs, job: &Job, sink: &mut Output) -> i32 {
     crate::signals::arm();
     let store = ctx_record::store::Store::open(&inputs.root, b"unit");
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
-    match ctx_loop::Loop::new(store, inputs.who, bin).run(job) {
+    match ctx_loop::Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
         ctx_loop::Outcome::Answered { answer, .. } => match answer {
             Answer::ConfigWritten { dangling } => match dangling {
                 Some(old) => say(

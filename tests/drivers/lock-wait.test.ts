@@ -1,21 +1,11 @@
 import { existsSync } from 'node:fs';
-import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
 import { data } from '../support/data';
 import { driverOp } from '../support/driver';
 import { lockPath, namespaceLock, unitLock } from '../support/drawer';
 import { holdLock, sleepShim } from '../support/locks';
 import { stage } from '../support/stage';
-import { answer, payload, refused } from '../support/wire';
-
-const WAIT_S = 60;
-// the native lock polls 600 times with an in-process sleep 0.1 between polls
-
-async function timed<T>(call: () => Promise<T>): Promise<[T, number]> {
-  const t0 = performance.now();
-  const r = await call();
-  return [r, performance.now() - t0];
-}
+import { answer, payload } from '../support/wire';
 
 const unitPayload = () => payload().kv('objective', 'lock wait').kv('attention', 'lock wait').kv('date', '2026-11-06').toString();
 const taskPayload = () => payload().kv('objective', 'a task under the lock').toString();
@@ -46,20 +36,6 @@ describe.concurrent('the unit lock wait', () => {
 describe.concurrent('the namespace lock wait', () => {
   for (const driver of ['posix'] as const) {
     describe(driver, () => {
-      // the native driver sleeps in process, so the wait is the whole 60 s, a lower bound no
-      // load breaks
-      it(`[the-engine-r18] a live holder refuses store.put ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, and nothing lands`, { timeout: (WAIT_S + 180) * 1000 }, async () => {
-        const sb = stage(driver);
-        const release = holdLock(sb, namespaceLock('unit'), 'live');
-        // a held lock's wait is a real minute and a host stretching a 100 ms sleep takes longer,
-        // so the call's own bound leaves room for the wait, never for a hang
-        const [r, ms] = await timed(() => driverOp(sb, driver, 'store.put', ['unit', 'lw-unit/note'], 'never lands\n', {}, (WAIT_S + 180) * 1000));
-        refused(r, 'store.put', 2, 'ERR_STORAGE_LOCKED', `the storage layer's namespace 'unit' is locked (${WAIT_S} s timeout)`);
-        expect(ms, `waited ${ms} ms`).toBeGreaterThanOrEqual(WAIT_S * 1000 * 0.95);
-        release();
-        refused(await driverOp(sb, driver, 'store.get', ['unit', 'lw-unit/note']), 'store.get', 1, 'ERR_ENTITY_NOT_FOUND', "key 'lw-unit/note' not found in namespace 'unit'");
-      });
-
       it('[the-engine-r18] a lock whose holder pid is gone is removed at once and store.put lands', async () => {
         const sb = stage(driver);
         holdLock(sb, namespaceLock('unit'), 'dead');

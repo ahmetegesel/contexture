@@ -32,7 +32,7 @@ pub fn task_call(
     let job = job(fn_name, unit, args, payload);
     argument_checks(job.function(), unit, args)?;
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, fn_name)
 }
 

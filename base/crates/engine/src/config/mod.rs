@@ -8,7 +8,7 @@
 pub(crate) mod answer;
 pub(crate) mod assembly;
 pub(crate) mod schema;
-pub(crate) mod writer;
+pub mod writer;
 
 use ctx_storage::sys::q;
 

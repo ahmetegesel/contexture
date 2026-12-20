@@ -55,7 +55,7 @@ fn check(
     });
     let store = Store::open(root, b"unit");
     let bin = ctx_storage::drawer::engine_bin(&cat(&[root, b"/.contexture"]));
-    match Loop::new(store, 0, bin).run(&job) {
+    match Loop::new(store, 0, bin, ctx_storage::LOCK_WAIT).run(&job) {
         Outcome::Answered { answer, .. } => {
             debug_assert!(matches!(&answer, Answer::RefsChecked));
             None

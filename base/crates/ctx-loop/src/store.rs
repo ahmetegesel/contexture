@@ -5,6 +5,7 @@
 
 use std::io::Write;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use ctx_core::contract::ResolverAnswer;
 use ctx_storage::sys::{
@@ -439,9 +440,9 @@ impl Store {
     /// # Errors
     ///
     /// Returns [`Fail`] when the lock folder cannot be made, its holder pid cannot be written,
-    /// or the lock stays held past the timeout.
-    pub fn lock(&self, who: u32) -> Result<LibLock, Fail> {
-        LibLock::take(&self.root, &self.ns, who)
+    /// or the lock stays held past the wait handed in.
+    pub fn lock(&self, who: u32, wait: Duration) -> Result<LibLock, Fail> {
+        LibLock::take_waiting(&self.root, &self.ns, who, wait)
     }
 
     /// The resolver the configuration hook asks: the given one when it is executable, else the

@@ -1,15 +1,13 @@
-import { existsSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { data } from '../support/data';
-import { lockPath, unitLock } from '../support/drawer';
+import { unitLock } from '../support/drawer';
 import type { Run } from '../support/exec';
-import { holdLock, sleepShim } from '../support/locks';
+import { holdLock } from '../support/locks';
 import { appendArtifact, artifactPath, DATE, mk, ok, readArtifact, rec } from '../support/record';
 import { fresh, seed } from '../support/snapshot';
 import { pictureBefore, unitsPicture } from '../support/picture';
 import { plantArtifact } from '../support/unit';
-import { answer, payload, refused, type Payload } from '../support/wire';
+import { answer, payload, type Payload } from '../support/wire';
 
 const S = 'xa';
 const T = 'xb';
@@ -121,21 +119,6 @@ describe.concurrent('ctx unit transfer through the data function unit.transfer',
     const r = answer(await transfer(sb, ['--dry-run', S, T], move(MAIN)), 'unit.transfer');
     release();
     expect(r).toEqual({ ...reply, dry_run: true });
-    expect(await both(sb)).toBe(was);
-  });
-
-  it('[the-record-r-xfer1] a unit lock held past the wait refuses rc 2 naming it, the lock already taken freed, nothing written', async () => {
-    const sb = fresh(sb0);
-    const was = await freshBefore(sb0);
-    const release = holdLock(sb, unitLock(T), 'live');
-    // the shim shortens the shell wait on POSIX; the native wait on a Windows host sleeps in
-    // process, and the shim's true binary is a POSIX path, so the case passes no env there
-    const env = process.platform === 'win32' ? {} : sleepShim();
-    const r = await data(sb, 'unit.transfer', [S, T], move(payload().kl('tasks', 't10')), env);
-    const firstLeft = existsSync(lockPath(sb, unitLock(S)));
-    release();
-    refused(r, 'unit.transfer', 2, 'ERR_STORAGE_LOCKED', "the unit lock of 'xb' is held (60 s timeout)");
-    expect(firstLeft).toBe(false);
     expect(await both(sb)).toBe(was);
   });
 

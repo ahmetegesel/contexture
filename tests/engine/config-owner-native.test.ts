@@ -22,12 +22,8 @@ import { run } from '../support/unit';
 // tests/packages/uninstall-data.test.ts, tests/packages/driver-lifecycle.test.ts).
 
 const WAIT_S = 60;
-// A held lock is refused after the contract's 600 polls of 0.1 s, which is 60 s of sleep but not
-// 60 s of wall clock on a host that stretches a 100 ms sleep: here 600 sleeps took 94 s, so the
-// wait spends about 97 s. These bounds leave room for that granularity, never for a hang: the
-// lower bound still proves the wait happened, and the exec bound is one test's own clock.
-const SLEEP_SLACK_S = 240;
-const LOCK_TIMEOUT = { timeout: (WAIT_S + SLEEP_SLACK_S + 60) * 1000 };
+// A dead holder's lock is broken at once, far inside half the contract's 60 s bound.
+const DEAD_TAKEOVER_CEILING_MS = (WAIT_S * 1000) / 2;
 
 const conf = (sb: string): string => join(sb, '.contexture/config');
 const ctxBin = (_sb: string): string => CTX;
@@ -79,17 +75,6 @@ describe.concurrent('the configuration owner: the lock, its waits, and its signa
     expect([w.code, w.stderr]).toEqual([0, '']);
     expect(readFileSync(conf(sb), 'utf8')).toBe('search.timeout: 25\n');
   });
-  it(`a live holder refuses the writer rc 2 ERR_STORAGE_LOCKED after its ${WAIT_S} s wait, the holder's lock kept`, LOCK_TIMEOUT, async () => {
-    const sb = stage('posix', 'cfg-lock-timeout');
-    const release = holdLock(sb, configLock(), 'live');
-    const t0 = performance.now();
-    const r = await write(sb, 'set', 'timeout', '25', LOCK_TIMEOUT.timeout);
-    const ms = performance.now() - t0;
-    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', `config.lock: error: the configuration lock is held (${WAIT_S} s timeout) (ERR_STORAGE_LOCKED)\n`]);
-    expect(ms, `waited ${ms} ms`).toBeGreaterThanOrEqual(WAIT_S * 1000 * 0.95);
-    expect(existsSync(lockPath(sb, configLock()))).toBe(true);
-    release();
-  });
   it('breaks a dead-pid lock at once and a pidless lock after its grace', async () => {
     const sb = stage('posix', 'cfg-lock-stale');
     writeFileSync(conf(sb), '');
@@ -97,7 +82,7 @@ describe.concurrent('the configuration owner: the lock, its waits, and its signa
     const t0 = performance.now();
     const r1 = await write(sb, 'set');
     expect([r1.code, r1.stderr]).toEqual([0, '']);
-    expect(performance.now() - t0).toBeLessThan(WAIT_S * 1000 / 2);
+    expect(performance.now() - t0).toBeLessThan(DEAD_TAKEOVER_CEILING_MS);
     expect(existsSync(lockPath(sb, configLock()))).toBe(false);
 
     holdLock(sb, configLock(), 'pidless');

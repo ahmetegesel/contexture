@@ -5,6 +5,8 @@
 //! bytes: the entry line, the gate line through the second stdout handle, and the warning after
 //! the gate in today's order.
 
+use std::time::Duration;
+
 use ctx_core::job::{Caller, Closers, Job, Record, Refs, Rhythm};
 use ctx_core::model::Closer;
 use ctx_loop::store::Store;
@@ -26,6 +28,17 @@ const VERDICTS: &[&[u8]] = &[
 ];
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    run_waiting(inputs, args, ctx_storage::LOCK_WAIT, sink)
+}
+
+/// The command line's record verb handed the wait for its turn: the product wrapper passes the
+/// one constant, and a direct command line test hands in a short wait.
+pub fn run_waiting(
+    inputs: &crate::inputs::Inputs,
+    args: &[Vec<u8>],
+    wait: Duration,
+    sink: &mut Output,
+) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = args.first() else {
         return usage(sink);
@@ -329,7 +342,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     crate::signals::arm();
     let store = Store::open(root, b"unit");
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
-    match Loop::new(store, inputs.who, bin.clone()).run(&job) {
+    match Loop::new(store, inputs.who, bin.clone(), wait).run(&job) {
         Outcome::Answered {
             answer, landing, ..
         } => match answer {

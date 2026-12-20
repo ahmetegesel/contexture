@@ -593,7 +593,7 @@ struct Ran {
 fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
     let store = Store::open(&inputs.root, b"unit");
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
-    match Loop::new(store, inputs.who, bin).run(job) {
+    match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
         Outcome::Answered {
             answer, landing, ..
         } => {
@@ -651,7 +651,7 @@ fn write_job(
 ) -> i32 {
     let store = Store::open(&inputs.root, b"unit");
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
-    match Loop::new(store, inputs.who, bin).run(job) {
+    match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
         Outcome::Answered {
             answer, landing, ..
         } => {

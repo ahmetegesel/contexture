@@ -46,7 +46,7 @@ fn a_door_run_tells_no_hook() {
         details: None,
         refs: None,
     });
-    match Loop::door(store, std::process::id()).run(&job) {
+    match Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job) {
         Outcome::Answered { landing, tells, .. } => {
             assert_eq!(
                 landing.writes,

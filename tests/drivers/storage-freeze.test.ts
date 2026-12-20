@@ -450,15 +450,6 @@ for (const driver of ['posix'] as const) {
       expect(held(sb)?.pid).toBe(`${PID}\n`);
     });
 
-    it('[the-engine-r-mvf01] the take refuses past the shared 600 polls of 0.1 s, naming the namespace, and removes its marker', { timeout: DRAIN_CEILING }, async () => {
-      const sb = fresh(base);
-      holdLock(sb, namespaceLock('mv'), 'live');
-      const r = await rsv(sb, ['move-freeze', PID, 'posix'], '', {}, DRAIN_CEILING - 10_000);
-      expect([r.code, r.stdout, r.stderr]).toEqual([2, '', own("the storage layer's namespace 'mv' is still locked by a writer (60 s timeout)", LOCKED)]);
-      expect(held(sb)).toBeUndefined();
-      expect((await rsv(sb, ['move-state'])).stdout).toBe('free\n');
-    });
-
     it.each([['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]] as const)('[the-engine-r-mvf01] a %s to the take alone stops its drain at once, removes its marker, and leaves no process, its caller holding stdin open', async (sig, code) => {
       const sb = fresh(base);
       const release = holdLock(sb, namespaceLock('mv'), 'live');

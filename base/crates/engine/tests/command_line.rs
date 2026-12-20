@@ -9702,6 +9702,30 @@ fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
     (out.out_text().to_vec(), out.err_text().to_vec(), rc)
 }
 
+fn record_waiting(
+    case: &support::Case,
+    args: &[&str],
+    wait: std::time::Duration,
+) -> (Vec<u8>, Vec<u8>, i32) {
+    let inputs = case.inputs();
+    let words: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+    let mut out = ctx_engine::stream::Output::capture();
+    let rc = ctx_engine::unit_verbs::record::run_waiting(&inputs, &words, wait, &mut out);
+    (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+}
+
+fn task_waiting(
+    case: &support::Case,
+    args: &[&str],
+    wait: std::time::Duration,
+) -> (Vec<u8>, Vec<u8>, i32) {
+    let inputs = case.inputs();
+    let words: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+    let mut out = ctx_engine::stream::Output::capture();
+    let rc = ctx_engine::unit_verbs::task::run_waiting(&inputs, &words, wait, &mut out);
+    (out.out_text().to_vec(), out.err_text().to_vec(), rc)
+}
+
 fn census_push(
     tables: &CensusTables,
     rows: &mut Vec<CensusRow>,
@@ -10434,8 +10458,10 @@ fn direct_verb_output_census_refusals() {
     }
     let read_only_row;
     {
-        // held unit lock and held namespace lock: the native waits are both 60 s; run them in
-        // parallel over two cases so the test pays one bound, not two.
+        // The unit turn is the command line's own wait: hand in a short wait under a live unit
+        // holder and read the exact relayed line. A held driver namespace lock waits in the
+        // resolver child on the one product constant, so its exact refusal line is relayed
+        // through the wrapper here with no wait; the storage and loop tests prove the wait.
         let rb_unit = support::case("direct-census-lock-unit");
         census_stage(&rb_unit);
         rb_unit.unit("ru");
@@ -10443,24 +10469,43 @@ fn direct_verb_output_census_refusals() {
         census_stage(&rb_ns);
         rb_ns.unit("ru");
         let unit_lock = census_hold_lock(&rb_unit, "unit/ru.lock");
-        let ns_lock = census_hold_lock(&rb_ns, "store-unit.lock");
-        let (unit_got, ns_got) = std::thread::scope(|scope| {
-            let h1 = scope.spawn(|| {
-                census_call(
-                    &rb_unit,
-                    &["unit", "record", "ru", "--what=the locked write"],
-                )
-            });
-            let h2 = scope.spawn(|| {
-                census_call(&rb_ns, &["unit", "record", "ru", "--what=the locked write"])
-            });
-            (
-                h1.join().expect("the unit lock refusal joins"),
-                h2.join().expect("the namespace lock refusal joins"),
-            )
-        });
+        let started = std::time::Instant::now();
+        let unit_got = record_waiting(
+            &rb_unit,
+            &["ru", "--what=the locked write"],
+            std::time::Duration::from_millis(150),
+        );
+        let elapsed = started.elapsed();
+        assert_eq!(unit_got.2, 2, "the held unit lock rc");
+        assert!(unit_got.0.is_empty(), "the held unit lock stdout");
+        assert_eq!(
+            String::from_utf8_lossy(&unit_got.1),
+            "entry.record: error: the unit lock of 'ru' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n",
+            "the held unit lock exact line"
+        );
+        assert!(
+            elapsed >= std::time::Duration::from_millis(100)
+                && elapsed < std::time::Duration::from_secs(5),
+            "the unit lock short wait elapsed: {elapsed:?}"
+        );
+        assert!(unit_lock.is_dir(), "the unit holder's lock was removed");
         census_release_lock(&unit_lock);
-        census_release_lock(&ns_lock);
+        let ns_got;
+        {
+            let _wrapped = support::wrapper_mode(
+                "own",
+                Some("store.batch: error: the storage layer's namespace 'unit' is locked (60 s timeout) (ERR_STORAGE_LOCKED)"),
+                &rb_ns.root,
+            );
+            ns_got = census_call(&rb_ns, &["unit", "record", "ru", "--what=the locked write"]);
+        }
+        assert_eq!(ns_got.2, 2, "the namespace lock refusal rc");
+        assert!(ns_got.0.is_empty(), "the namespace lock refusal stdout");
+        assert_eq!(
+            String::from_utf8_lossy(&ns_got.1),
+            "entry.record: error: the storage layer's namespace 'unit' is locked (60 s timeout) (ERR_STORAGE_LOCKED)\n",
+            "the namespace lock refusal exact line"
+        );
         for (why, got) in [
             ("a held unit lock", unit_got),
             ("a held namespace lock", ns_got),
@@ -10945,4 +10990,113 @@ fn writing_verbs_with_no_argument_answer_their_exit_code() {
         };
         failed(&format!("{verb} no argument"), got, line, 1);
     }
+}
+
+// [the-engine-r18] the command-line unit turn refuses an unmakeable lock folder at once with
+// the task verb's exact relayed line, rc 2, stdout empty, nothing landed, and no lock made
+#[test]
+fn the_command_line_unit_turn_refuses_a_lock_folder_it_cannot_make() {
+    let _serial = support::serial();
+    let case = support::case("turn-folder-line");
+    case.unit("u");
+    let backlog = case.root.join(".contexture/units/u/backlog.md");
+    let before = std::fs::read(&backlog).expect("the empty backlog");
+    let tmp = case.root.join(".contexture/tmp");
+    std::fs::create_dir_all(&tmp).expect("the tmp folder");
+    let locks = tmp.join("locks");
+    std::fs::write(&locks, b"not a folder\n").expect("the lock folder plant");
+    let started = std::time::Instant::now();
+    let got = case.task(&["add", "u", "t1", "--objective=one"]);
+    let elapsed = started.elapsed();
+    assert_eq!(
+        got.2,
+        2,
+        "rc, stdout: {}, stderr: {}",
+        String::from_utf8_lossy(&got.0),
+        String::from_utf8_lossy(&got.1)
+    );
+    assert!(
+        got.0.is_empty(),
+        "stdout: {}",
+        String::from_utf8_lossy(&got.0)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&got.1),
+        "task.add: error: cannot create the lock folder (ERR_STORAGE_WRITE)\n",
+        "the folder refusal line"
+    );
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "the no-wait refusal elapsed: {elapsed:?}"
+    );
+    assert_eq!(
+        std::fs::read(&backlog).expect("the backlog after"),
+        before,
+        "a refused turn wrote the backlog"
+    );
+    assert!(
+        std::fs::metadata(&locks).expect("the plant").is_file(),
+        "the planted lock file changed"
+    );
+    assert!(
+        !case.root.join(".contexture/tmp/locks/unit").exists(),
+        "a refused turn made the unit lock folder"
+    );
+    let _ = std::fs::remove_file(&locks);
+}
+
+// [the-engine-r18] the command-line task verb handed a short wait refuses a live unit holder
+// with its exact relayed line, rc 2, stdout empty, the holder's lock kept, and nothing landed
+#[test]
+fn the_command_line_task_verb_refuses_a_live_unit_holder_at_the_short_wait() {
+    let _serial = support::serial();
+    let case = support::case("turn-live-short");
+    case.unit("w-x");
+    let backlog = case.root.join(".contexture/units/w-x/backlog.md");
+    let before = std::fs::read(&backlog).expect("the empty backlog");
+    let lock = case.root.join(".contexture/tmp/locks/unit/w-x.lock");
+    std::fs::create_dir_all(&lock).expect("the holder lock folder");
+    let pid = std::process::id();
+    std::fs::write(lock.join("pid"), format!("{pid}\n")).expect("the holder pid");
+    let started = std::time::Instant::now();
+    let got = task_waiting(
+        &case,
+        &["add", "w-x", "t1", "--objective=one"],
+        std::time::Duration::from_millis(150),
+    );
+    let elapsed = started.elapsed();
+    assert_eq!(
+        got.2,
+        2,
+        "rc, stdout: {}, stderr: {}",
+        String::from_utf8_lossy(&got.0),
+        String::from_utf8_lossy(&got.1)
+    );
+    assert!(
+        got.0.is_empty(),
+        "stdout: {}",
+        String::from_utf8_lossy(&got.0)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&got.1),
+        "task.add: error: the unit lock of 'w-x' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n",
+        "the live holder refusal line"
+    );
+    assert!(
+        elapsed >= std::time::Duration::from_millis(100)
+            && elapsed < std::time::Duration::from_secs(5),
+        "the short wait elapsed: {elapsed:?}"
+    );
+    assert!(lock.is_dir(), "the live holder's lock folder was removed");
+    assert_eq!(
+        std::fs::read(lock.join("pid")).expect("the holder pid after"),
+        format!("{pid}\n").into_bytes(),
+        "the live holder's pid changed"
+    );
+    assert_eq!(
+        std::fs::read(&backlog).expect("the backlog after"),
+        before,
+        "a refused turn wrote the backlog"
+    );
+    let _ = std::fs::remove_dir_all(&lock);
 }
