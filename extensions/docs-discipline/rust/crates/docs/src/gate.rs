@@ -197,6 +197,8 @@ fn prepare(
     Ok((state, items, corpus_root))
 }
 
+/// The declared corpus root through the private doorway's `root` answer (the driver's place, a
+/// folder or none); an empty answer is the absolute sentinel no workspace path matches.
 fn corpus_root(verb_name: &str, state: &env::Env) -> Result<Vec<u8>, i32> {
     let answer = match state.doorway.call(&[b"root"], b"") {
         Ok(answer) => answer,

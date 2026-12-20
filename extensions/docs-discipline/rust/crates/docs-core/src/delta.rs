@@ -1030,6 +1030,81 @@ mod tests {
         assert_eq!(product_dir_from(Some(".".to_string())), ".");
     }
 
+    #[test]
+    fn corpus_root_or_sentinel_reads_a_folder_an_alias_and_none() {
+        assert_eq!(
+            corpus_root_or_sentinel(Some(b".contexture/docs")),
+            b".contexture/docs".to_vec()
+        );
+        assert_eq!(corpus_root_or_sentinel(Some(b"kb")), b"kb".to_vec());
+        assert_eq!(corpus_root_or_sentinel(Some(b"")), b"/.no-corpus".to_vec());
+        assert_eq!(corpus_root_or_sentinel(None), b"/.no-corpus".to_vec());
+    }
+
+    #[test]
+    fn untracked_half_filters_only_the_docs_under_the_answered_root() {
+        let raw = b".contexture/docs/demo/widgets.md\nkb/demo/widgets.md\ndocs/workspace/old.md\nsrc/a.ts\n";
+        assert_eq!(
+            untracked_half(b".contexture/docs", raw),
+            vec![
+                b"kb/demo/widgets.md".to_vec(),
+                b"docs/workspace/old.md".to_vec(),
+                b"src/a.ts".to_vec()
+            ]
+        );
+        assert_eq!(
+            untracked_half(b"kb", raw),
+            vec![
+                b".contexture/docs/demo/widgets.md".to_vec(),
+                b"docs/workspace/old.md".to_vec(),
+                b"src/a.ts".to_vec()
+            ]
+        );
+        let none = corpus_root_or_sentinel(Some(b""));
+        assert_eq!(
+            untracked_half(&none, raw),
+            vec![
+                b".contexture/docs/demo/widgets.md".to_vec(),
+                b"kb/demo/widgets.md".to_vec(),
+                b"docs/workspace/old.md".to_vec(),
+                b"src/a.ts".to_vec()
+            ]
+        );
+    }
+
+    #[test]
+    fn corpus_untracked_reads_the_answered_folder_alias_and_sentinel() {
+        let root = test_scratch("corpus-untracked");
+        assert!(git(&root, &[b"init", b"-q"]).is_some());
+        fs::create_dir_all(root.join(".contexture/docs/demo")).expect("dirs");
+        fs::write(root.join(".contexture/docs/demo/widgets.md"), b"doc").expect("doc");
+        fs::create_dir_all(root.join("kb/demo")).expect("dirs");
+        fs::write(root.join("kb/demo/widgets.md"), b"doc").expect("doc");
+        let add: [&[u8]; 3] = [
+            b"add",
+            b".contexture/docs/demo/widgets.md",
+            b"kb/demo/widgets.md",
+        ];
+        assert!(git(&root, &add).is_some());
+        let items = [crate::corpus::Item {
+            key: b"demo/widgets".to_vec(),
+            bytes: b"doc".to_vec(),
+        }];
+        assert_eq!(corpus_untracked(&root, b".contexture/docs", &items), (0, 1));
+        assert_eq!(corpus_untracked(&root, b"kb", &items), (0, 1));
+        assert_eq!(corpus_untracked(&root, b"/.no-corpus", &items), (1, 1));
+        let absent = [crate::corpus::Item {
+            key: b"demo/other".to_vec(),
+            bytes: b"doc".to_vec(),
+        }];
+        assert_eq!(
+            corpus_untracked(&root, b".contexture/docs", &absent),
+            (1, 1)
+        );
+        assert_eq!(corpus_untracked(&root, b"kb", &absent), (1, 1));
+        let _ = fs::remove_dir_all(&root);
+    }
+
     fn test_scratch(name: &str) -> PathBuf {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/test-scratch")
