@@ -3192,6 +3192,7 @@ impl P<'_> {
                     &self.d.dir,
                     &key,
                     crate::config::writer::Mode::Raw(&line),
+                    ctx_storage::LOCK_WAIT,
                     sink,
                 ) != 0
                 {
@@ -3241,6 +3242,7 @@ impl P<'_> {
                 &self.d.dir,
                 &key,
                 crate::config::writer::Mode::Raw(&line),
+                ctx_storage::LOCK_WAIT,
                 sink,
             ) != 0
             {
@@ -3493,6 +3495,7 @@ impl P<'_> {
             &self.d.dir,
             &q(&[b"catalog.", name]),
             crate::config::writer::Mode::Set(addr),
+            ctx_storage::LOCK_WAIT,
             sink,
         ) != 0
         {
@@ -3551,6 +3554,7 @@ impl P<'_> {
                 &self.d.dir,
                 &key,
                 crate::config::writer::Mode::Set(b"none"),
+                ctx_storage::LOCK_WAIT,
                 sink,
             ) != 0
             {
@@ -3569,8 +3573,13 @@ impl P<'_> {
                 sink,
             );
         }
-        if crate::config::writer::write(&self.d.dir, &key, crate::config::writer::Mode::Unset, sink)
-            != 0
+        if crate::config::writer::write(
+            &self.d.dir,
+            &key,
+            crate::config::writer::Mode::Unset,
+            ctx_storage::LOCK_WAIT,
+            sink,
+        ) != 0
         {
             return refuse(
                 2,
@@ -3715,6 +3724,7 @@ impl P<'_> {
                 &self.d.dir,
                 &q(&[b"catalog.", name]),
                 crate::config::writer::Mode::Set(&line),
+                ctx_storage::LOCK_WAIT,
                 sink,
             ) != 0
             {
@@ -5273,6 +5283,7 @@ impl P<'_> {
                 &self.d.dir,
                 &key,
                 crate::config::writer::Mode::Unset,
+                ctx_storage::LOCK_WAIT,
                 sink,
             ) != 0
             {
@@ -5292,6 +5303,7 @@ impl P<'_> {
             &self.d.dir,
             &key,
             crate::config::writer::Mode::Raw(&line),
+            ctx_storage::LOCK_WAIT,
             sink,
         ) != 0
         {
@@ -5558,6 +5570,7 @@ impl P<'_> {
                     &self.d.dir,
                     &q(&[b"extension.", &name]),
                     crate::config::writer::Mode::Raw(&line),
+                    ctx_storage::LOCK_WAIT,
                     sink,
                 ) != 0
             {

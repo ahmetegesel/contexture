@@ -32,7 +32,7 @@ impl Drv {
         // release removes it only while its holder pid is this process's, so a waiter that never
         // won the lock still removes nothing.
         state().lock = Some(lock.clone());
-        let taken = ctx_storage::lockdir::take(&lock, &pid);
+        let taken = ctx_storage::lockdir::take(&lock, &pid, ctx_storage::LOCK_WAIT);
         if taken.is_err() {
             state().lock = None;
         }

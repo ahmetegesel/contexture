@@ -1,12 +1,13 @@
 //! The configuration's locked writer (cfg_write_locked): the lock folder config.lock under the
 //! drawer's lock folder holding its holder pid, a dead holder's lock taken over at once and a
-//! pid-less one after ten polls of grace, a live holder refused after 600 polls 0.1 s apart; the
+//! pid-less one after ten polls of grace, a live holder refused past the wait handed in; the
 //! new text staged beside the configuration as `config.tmp.<pid>` and renamed onto it, every
 //! other line kept byte for byte, CRLF included. A hangup, interrupt, or termination while it
 //! writes removes the stage and the lock and exits 129, 130, or 143.
 
 use std::io::Write;
 use std::sync::{Mutex, Once};
+use std::time::Duration;
 
 use ctx_storage::conf::{line, records, text, Line};
 use ctx_storage::sys::{is_file, mkdir_p, path_of, q};
@@ -194,11 +195,17 @@ pub fn embed() {
     TRAPS.call_once(|| {});
 }
 
-/// One write of the drawer's configuration under its lock; its exit code, each refusal's line
-/// printed. A restore answers 3 and writes nothing when the configuration's bytes differ from
-/// the expected file's (another writer changed it).
-pub fn write(ctx: &[u8], key: &[u8], mode: Mode<'_>, sink: &mut crate::stream::Output) -> i32 {
-    match apply(ctx, key, mode) {
+/// One write of the drawer's configuration under its lock, waiting the duration handed in; its
+/// exit code, each refusal's line printed. A restore answers 3 and writes nothing when the
+/// configuration's bytes differ from the expected file's (another writer changed it).
+pub fn write(
+    ctx: &[u8],
+    key: &[u8],
+    mode: Mode<'_>,
+    wait: Duration,
+    sink: &mut crate::stream::Output,
+) -> i32 {
+    match apply(ctx, key, mode, wait) {
         Ok(()) => 0,
         Err(f) if f.stderr.is_empty() => f.rc,
         Err(f) => f.print(sink),
@@ -216,14 +223,16 @@ fn fail(rc: i32, l: &[u8]) -> Done {
     Err(f)
 }
 
-/// The write, its refusal's line returned unprinted (a restore's 3 with none).
+/// The write, its refusal's line returned unprinted (a restore's 3 with none), waiting the
+/// duration handed in for the configuration lock: the product passes `ctx_storage::LOCK_WAIT`
+/// and a test of the writer hands in a short wait.
 ///
 /// # Errors
 ///
 /// The refusal carrier for a malformed key or value, an unreadable existing configuration, an
 /// unwritable stage, a lock that cannot be taken, or a restore whose configuration changed; the
 /// restore's silent 3 carries no line.
-pub fn apply(ctx: &[u8], key: &[u8], mode: Mode<'_>) -> Done {
+pub fn apply(ctx: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -> Done {
     if !matches!(mode, Mode::Restore(_)) {
         key_ok(key)?;
     }
@@ -246,14 +255,31 @@ pub fn apply(ctx: &[u8], key: &[u8], mode: Mode<'_>) -> Done {
     }
     TRAPS.call_once(|| ctx_storage::sys::on_signals(on_signal));
     hold().active = true;
-    let rc = locked(ctx, &conf, key, mode);
+    let rc = locked(ctx, &conf, key, mode, wait);
     let mut h = hold();
     clean(&mut h);
     h.active = false;
     rc
 }
 
-fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>) -> Done {
+/// The exact refusal line a configuration lock failure carries: a holder pid that cannot be
+/// written or a live holder that kept the lock through the missed wait; an answered take passes
+/// as it stands. The pure seam beside [`locked`] and the bytes the writer prints when the lock
+/// step fails.
+pub fn lock_refusal(taken: Result<(), ctx_storage::lockdir::Fail>) -> Done {
+    match taken {
+        Ok(()) => {}
+        Err(ctx_storage::lockdir::Fail::HolderPid) => {
+            return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
+        }
+        Err(ctx_storage::lockdir::Fail::Timeout) => {
+            return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
+        }
+    }
+    Ok(())
+}
+
+fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -> Done {
     let dir = q(&[ctx, b"/tmp/locks"]);
     if !mkdir_p(&dir) {
         return fail(
@@ -263,15 +289,7 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>) -> Done {
     }
     let lock = q(&[&dir, b"/config.lock"]);
     let pid = std::process::id().to_string();
-    match ctx_storage::lockdir::take(&lock, pid.as_bytes(), ctx_storage::LOCK_WAIT) {
-        Ok(()) => {}
-        Err(ctx_storage::lockdir::Fail::HolderPid) => {
-            return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");
-        }
-        Err(ctx_storage::lockdir::Fail::Timeout) => {
-            return fail(2, b"config.lock: error: the configuration lock is held (60 s timeout) (ERR_STORAGE_LOCKED)");
-        }
-    }
+    lock_refusal(ctx_storage::lockdir::take(&lock, pid.as_bytes(), wait))?;
     hold().lock = Some(lock.clone());
     let tmp = q(&[ctx, b"/config.tmp.", pid.as_bytes()]);
     // a stage that did not land stays marked, so the cleanup removes it

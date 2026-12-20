@@ -571,7 +571,7 @@ impl Dl {
 
     fn write(&mut self, key: &[u8], mode: Mode<'_>) -> i32 {
         self.note_key(key);
-        match apply(&self.drawer, key, mode) {
+        match apply(&self.drawer, key, mode, ctx_storage::LOCK_WAIT) {
             Ok(()) => {
                 self.conf_err.clear();
                 self.conf_mark();
@@ -622,7 +622,12 @@ impl Dl {
             b"-".to_vec()
         };
         let rc = if is_file(&expect) {
-            match apply(&self.drawer, &s, Mode::Restore(&expect)) {
+            match apply(
+                &self.drawer,
+                &s,
+                Mode::Restore(&expect),
+                ctx_storage::LOCK_WAIT,
+            ) {
                 Ok(()) => 0,
                 Err(f) => f.rc,
             }
@@ -650,8 +655,8 @@ impl Dl {
                 None
             };
             let r = match v {
-                Some(v) => apply(&self.drawer, &k, Mode::Set(&v)),
-                None => apply(&self.drawer, &k, Mode::Unset),
+                Some(v) => apply(&self.drawer, &k, Mode::Set(&v), ctx_storage::LOCK_WAIT),
+                None => apply(&self.drawer, &k, Mode::Unset, ctx_storage::LOCK_WAIT),
             };
             if r.is_err() {
                 return 2;

@@ -13,12 +13,24 @@ use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 use ctx_storage::flags;
+use std::time::Duration;
 
 use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
 use super::write_wire;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    run_waiting(inputs, args, ctx_storage::LOCK_WAIT, sink)
+}
+
+/// The command line's task verb handed the wait for its turn: the product wrapper passes the
+/// one constant, and a direct command line test hands in a short wait.
+pub fn run_waiting(
+    inputs: &crate::inputs::Inputs,
+    args: &[Vec<u8>],
+    wait: Duration,
+    sink: &mut Output,
+) -> i32 {
     let Some(sub) = args.first() else {
         return wire::usage(
             &[
@@ -33,9 +45,11 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     // handler removes it before the process ends by the signal, as the record engine's Work did
     crate::signals::arm();
     match sub.as_slice() {
-        b"add" | b"update" => field(inputs, sub, rest, sink),
-        b"start" | b"complete" | b"reopen" | b"drop" | b"show" => status(inputs, sub, rest, sink),
-        b"list" => list(inputs, rest, sink),
+        b"add" | b"update" => field(inputs, sub, rest, wait, sink),
+        b"start" | b"complete" | b"reopen" | b"drop" | b"show" => {
+            status(inputs, sub, rest, wait, sink)
+        }
+        b"list" => list(inputs, rest, wait, sink),
         // dispatch refuses an unknown word first, so only a dash first argument reaches this
         // arm: it is no subcommand slot, and the shell answered it with this line
         other if other.first() == Some(&b'-') => {
@@ -47,7 +61,13 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
 }
 
 /// task add, task update: the declared fields, an update's no-field refusal, and the landing hooks.
-fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> i32 {
+fn field(
+    inputs: &crate::inputs::Inputs,
+    sub: &[u8],
+    rest: &[Vec<u8>],
+    wait: Duration,
+    sink: &mut Output,
+) -> i32 {
     let root = &inputs.root[..];
     let label = cat(&[b"task ", sub]);
     let Some(unit) = rest.first() else {
@@ -214,7 +234,7 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &mu
             details: (!details.is_empty()).then_some(details),
             refs: Some(Refs::Handed(split)),
         });
-        return carry(inputs, &job, json, Some(&text), None, sink);
+        return carry(inputs, &job, json, Some(&text), None, wait, sink);
     }
     let mut nfield = 0;
     if has_objective && !objective.is_empty() {
@@ -260,11 +280,17 @@ fn field(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &mu
         details: (!details.is_empty()).then_some(details),
         refs: has_refs.then_some(Refs::Handed(split)),
     });
-    carry(inputs, &job, json, Some(&text), None, sink)
+    carry(inputs, &job, json, Some(&text), None, wait, sink)
 }
 
 /// task start, complete, reopen, drop, show: one status move per verb, its receipt, and its hook.
-fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> i32 {
+fn status(
+    inputs: &crate::inputs::Inputs,
+    sub: &[u8],
+    rest: &[Vec<u8>],
+    wait: Duration,
+    sink: &mut Output,
+) -> i32 {
     let root = &inputs.root[..];
     let label = cat(&[b"task ", sub]);
     let Some(unit) = rest.first() else {
@@ -365,7 +391,7 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &m
             } else {
                 cat(&[b"task reopened: ", slug, b" (TODO)\n"])
             };
-            carry(inputs, &job, json, Some(&text), None, sink)
+            carry(inputs, &job, json, Some(&text), None, wait, sink)
         }
         b"show" => {
             if let Some(rc) = write_wire::scratch(root, sink) {
@@ -376,7 +402,7 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &m
                 unit: unit.clone(),
                 slug: slug.clone(),
             });
-            carry(inputs, &job, json, None, Some(b"task_show"), sink)
+            carry(inputs, &job, json, None, Some(b"task_show"), wait, sink)
         }
         b"complete" => {
             if evidence.is_empty() {
@@ -411,7 +437,7 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &m
                 date: Some(inputs.date.clone()),
             });
             let text = cat(&[b"task completed: ", slug, b" (DONE)\n"]);
-            carry(inputs, &job, json, Some(&text), None, sink)
+            carry(inputs, &job, json, Some(&text), None, wait, sink)
         }
         _ => {
             if reason.contains(&b'\r') {
@@ -439,13 +465,18 @@ fn status(inputs: &crate::inputs::Inputs, sub: &[u8], rest: &[Vec<u8>], sink: &m
                 date: Some(inputs.date.clone()),
             });
             let text = cat(&[b"task dropped: ", slug, b"\n"]);
-            carry(inputs, &job, json, Some(&text), None, sink)
+            carry(inputs, &job, json, Some(&text), None, wait, sink)
         }
     }
 }
 
 /// task list: the status filter's vocabulary and the backlog view.
-fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
+fn list(
+    inputs: &crate::inputs::Inputs,
+    rest: &[Vec<u8>],
+    wait: Duration,
+    sink: &mut Output,
+) -> i32 {
     let root = &inputs.root[..];
     let Some(unit) = rest.first() else {
         line(b"task list: error: missing unit argument", sink);
@@ -506,18 +537,18 @@ fn list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> 
         unit: unit.clone(),
         status: canon.to_vec(),
     });
-    carry(inputs, &job, json, None, Some(b"task_list"), sink)
+    carry(inputs, &job, json, None, Some(b"task_list"), wait, sink)
 }
 
 /// The eight task verbs' answer from the core and the loop, for a caller that renders it itself
 /// (the unit get verb's task address): the answer's wire bytes with today's newline, or the
 /// refusal the app prints.
-pub(crate) fn call(inputs: &crate::inputs::Inputs, job: &Job) -> wire::Answer {
+pub(crate) fn call(inputs: &crate::inputs::Inputs, job: &Job, wait: Duration) -> wire::Answer {
     // today's in-process record call armed the signal cleanup for every function, reads included,
     // so this path ends a TERM through the handler (the loop's held-turn cleanup, empty on a
     // read) with 128 plus the signal, never by the signal itself
     crate::signals::arm();
-    let ran = run_job(inputs, job);
+    let ran = run_job(inputs, job, wait);
     wire::Answer {
         rc: ran.rc,
         out: ran.out,
@@ -533,9 +564,10 @@ fn carry(
     json: bool,
     text: Option<&[u8]>,
     view: Option<&[u8]>,
+    wait: Duration,
     sink: &mut Output,
 ) -> i32 {
-    let ran = run_job(inputs, job);
+    let ran = run_job(inputs, job, wait);
     if !ran.landed {
         sink.err(&ran.err);
         return ran.rc;
@@ -584,10 +616,10 @@ struct Ran {
 }
 
 /// The loop's run turned into the app's facts.
-fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
+fn run_job(inputs: &crate::inputs::Inputs, job: &Job, wait: Duration) -> Ran {
     let store = Store::open(&inputs.root, b"unit");
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
-    let outcome = Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job);
+    let outcome = Loop::new(store, inputs.who, bin, wait).run(job);
     match outcome {
         Outcome::Answered {
             answer,

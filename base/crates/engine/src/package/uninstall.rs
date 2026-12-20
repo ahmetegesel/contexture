@@ -1444,7 +1444,14 @@ impl Un {
         };
         let drawer = under(&self.ws, b".contexture");
         for k in keys {
-            if apply(&drawer, &q(&[b"storage.", &k.key]), Mode::Unset).is_err() {
+            if apply(
+                &drawer,
+                &q(&[b"storage.", &k.key]),
+                Mode::Unset,
+                ctx_storage::LOCK_WAIT,
+            )
+            .is_err()
+            {
                 say(
                     L,
                     &q(&[
