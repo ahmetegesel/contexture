@@ -52,27 +52,6 @@ pub struct Call {
     pub inputs: crate::inputs::Inputs,
     pub ns: Vec<u8>,
     pub fields: Vec<Vec<u8>>,
-    /// the configured driver's name: `posix` when the built in layout serves the drawer
-    pub driver: Vec<u8>,
-}
-
-impl Call {
-    /// The built in posix layout serves the drawer, so a conditional write's check and write run
-    /// under the namespace lock in one call.
-    pub fn builtin(&self) -> bool {
-        self.driver == b"posix"
-    }
-}
-
-/// The configured driver's name in the resolver's precedence: CTX_STORAGE_DRIVER, then the
-/// drawer's configuration, then its legacy storage.conf, else the built in posix layout; every
-/// text read by the door's edge.
-fn driver_name(inputs: &crate::inputs::Inputs) -> Vec<u8> {
-    if !inputs.storage_driver.is_empty() {
-        return inputs.storage_driver.clone();
-    }
-    crate::config::assembly::driver_from(&inputs.config.text, &inputs.legacy)
-        .unwrap_or_else(|| b"posix".to_vec())
 }
 
 /// The caller's module and folder: neither inherited nor defaulted, and the folder must be the
@@ -161,13 +140,7 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
         Err(rc) => return rc,
     };
     let inputs = crate::inputs::gather(&d.root, &d.dir);
-    let driver = driver_name(&inputs);
-    let c = Call {
-        inputs,
-        ns,
-        fields,
-        driver,
-    };
+    let c = Call { inputs, ns, fields };
     let Some((op, rest)) = a.split_first() else {
         return usage(sink);
     };

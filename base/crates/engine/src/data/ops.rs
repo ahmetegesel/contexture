@@ -354,10 +354,10 @@ pub fn delete(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
 }
 
 /// The batch wire read whole: the actions land together, and each action's `if-match` line
-/// carries the fingerprint it was read at. The built in layout's driver reads the conditions; an
-/// external driver is handed the same wire after the core has checked its condition lines' shape,
-/// so the driver checks every condition under its namespace lock and a driver that serves no
-/// condition refuses the line instead of landing the batch without it.
+/// carries the fingerprint it was read at. The core checks the condition lines' shape above the
+/// driver for every driver, so one line answers alike; the driver checks every condition under
+/// its namespace lock, and a driver that serves no condition refuses the line instead of landing
+/// the batch without it.
 pub fn batch(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     if !args.is_empty() {
         return fail(
@@ -370,10 +370,8 @@ pub fn batch(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     if !ok {
         return fail(2, b"batch cannot read the actions on stdin", sink);
     }
-    if !c.builtin() {
-        if let Err(f) = cond::wire_conditions(&wire) {
-            return super::printed(f, sink);
-        }
+    if let Err(f) = cond::wire_conditions(&wire) {
+        return super::printed(f, sink);
     }
     done(c, DataOp::Batch { wire }, sink)
 }

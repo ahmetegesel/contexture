@@ -943,6 +943,74 @@ fn live_config_text(dir: &[u8], name: &[u8]) -> ConfigText {
     }
 }
 
+/// The two framing markers the child data door wraps its two captured streams in, so the test
+/// harness's own lines around the child run never reach the bytes a case compares.
+pub const DATA_START: &[u8] = b"\x1eDATA_START\x1e\n";
+pub const DATA_END: &[u8] = b"\x1eDATA_END\x1e\n";
+
+fn between_markers(bytes: &[u8]) -> Vec<u8> {
+    let Some(start) = bytes
+        .windows(DATA_START.len())
+        .position(|w| w == DATA_START)
+    else {
+        return bytes.to_vec();
+    };
+    let rest = &bytes[start + DATA_START.len()..];
+    match rest.windows(DATA_END.len()).position(|w| w == DATA_END) {
+        Some(end) => rest[..end].to_vec(),
+        None => rest.to_vec(),
+    }
+}
+
+/// Run the private `_data` doorway for a case in a child of this test binary, so a batch's wire
+/// reaches the door's own standard input reader; the calling test file defines `data_batch_child`
+/// as the child entry. Both captured streams come back between the framing markers.
+pub fn data_door_child(
+    case: &Case,
+    module: &str,
+    args: &[&str],
+    input: &[u8],
+) -> (Vec<u8>, Vec<u8>, i32) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let dir = case.root.join(".contexture/modules").join(module);
+    let root_text = String::from_utf8_lossy(&case.root_bytes).into_owned();
+    let dir_text = String::from_utf8_lossy(&os_bytes(dir.as_os_str())).into_owned();
+    let tmp = case.root.join(".contexture/tmp");
+    let mut cmd = Command::new(std::env::current_exe().expect("the test executable"));
+    cmd.args(["--exact", "data_batch_child", "--quiet", "--nocapture"])
+        .current_dir(&case.root)
+        .env("CTX_ENGINE_DATA_ROOT", &root_text)
+        .env("CTX_MODULE", module)
+        .env("CTX_MODULE_DIR", &dir_text)
+        .env("CTX_ENGINE_DATA_ARGS", args.join("\n"))
+        .env("CTX_STORE_RESOLVER", resolver())
+        .env("TZ", "UTC")
+        .env("LC_ALL", "C")
+        .env("CTX_CEILING_DIRECTORIES", &case.root)
+        .env("TMPDIR", &tmp)
+        .env("TEMP", &tmp)
+        .env("TMP", &tmp)
+        .env("CTX_CACHE", tmp.join("cache"))
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_STORE_WORKSPACE")
+        .env_remove("CTX_STORAGE_DRIVER")
+        .env_remove("CTX_HELP")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().expect("the data door child");
+    if let Some(mut s) = child.stdin.take() {
+        let _ = s.write_all(input);
+    }
+    let out = child.wait_with_output().expect("the data door child");
+    (
+        between_markers(&out.stdout),
+        between_markers(&out.stderr),
+        out.status.code().unwrap_or(-1),
+    )
+}
+
 /// A tiny compiled storage driver answering the capability handshake with the contract's card,
 /// an empty key listing for every namespace, and an empty place for every namespace, so the
 /// store config hook can ask whether an installed driver holds data and the private door's root
