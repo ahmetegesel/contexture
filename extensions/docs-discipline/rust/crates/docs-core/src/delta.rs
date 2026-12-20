@@ -744,7 +744,7 @@ fn logical_is_doc(rest: &[u8]) -> bool {
 }
 
 /// The declared corpus root's git spelling, or `docs` when the declaration names none; the
-/// external driver's empty answer is the absolute sentinel that matches no workspace path.
+/// empty answer of a driver answering no place is the absolute sentinel that matches no workspace path.
 #[must_use]
 pub fn corpus_root_or_sentinel(answer: Option<&[u8]>) -> Vec<u8> {
     match answer {
