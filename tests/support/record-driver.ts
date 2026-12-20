@@ -21,9 +21,9 @@ const extPath = (sb: string, name: string) => join(sb, EXT, name, 'driver');
 
 // a wrapper card at the extension root under a name, no install record, serving the target; the
 // resolver starts it through its shebang, so a shell driver is the facility under test
-export function wrap(path: string, target: string, { optional = [], contract = '4', store = SIX, mode = 'exact', modes, extra = '' }: Card = {}): string {
+export function wrap(path: string, target: string, { optional = [], contract = '5', store = SIX, mode = 'exact', modes, extra = '' }: Card = {}): string {
   const list = modes ?? `[{"name":"${mode}","description":"the ${mode} rule"}]`;
-  const card = `{"driver":"planted","version":"4.0.0","contract":"${contract}","store":[${store.map((s) => `"${s}"`).join(',')}],"search_modes":${list},"optional":[${optional.map((s) => `"${s}"`).join(',')}]${extra}}`;
+  const card = `{"driver":"planted","version":"5.0.0","contract":"${contract}","store":[${store.map((s) => `"${s}"`).join(',')}],"search_modes":${list},"optional":[${optional.map((s) => `"${s}"`).join(',')}]${extra}}`;
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, `#!/bin/sh\nif [ "\${1:-}" = capability ]; then\n  echo '${card}'\n  exit 0\nfi\nexec "${target}" "$@"\n`, { mode: 0o755 });
   utimesSync(path, PAST, PAST);

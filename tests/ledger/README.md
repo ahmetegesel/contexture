@@ -747,7 +747,23 @@ cases as named above, removed 133 closed-list rows (131 case rows and 2 hook row
 check at `closed list: ok (1606 starting cases, 88 hook starts, 127 cargo starts, 21
 projects, 2332 rows)` at that retirement; task hand-in-every-wait-and-keep-one-full-wait
 leaves the live check at `closed list: ok (1595 starting cases, 88 hook starts, 128 cargo starts,
-21 projects, 2305 rows)`. The store-verbs-and-configuration family's ledger
+21 projects, 2305 rows)`. Task decide-the-four-rules-above-the-driver then brought the suite to
+contract 5 and the four rules above the driver: it updated the planted contract 4 cards and
+handshake tails to contract 5 and version 5.0.0, converted the direct-driver health verdict
+cases in `store-posix`, `store-posix-native`, `store-fallback` and `store-fallback-native` to
+the resolver front door, kept the `store-contract` health cases as plain driver facts, deleted
+`tests/drivers/store-search.test.ts` whole (nine cases and its hook), retired 17 `store-contract`
+cases (nine search, three key-pattern, one malformed key, one key outside the ASCII alphabet,
+one reader-refusal mapping, and two health malformed/undeclared namespace rows), retitled six
+`store-contract` cases (the exact list, the key read, the contract 5 card, the two plain-fact
+health cases, and the scoped plain-fact health case), trimmed the two malformed promote rows in
+`store-fallback-native` to their missing-prefix row, retitled the `bare-base` contract 5 card
+description and the `driver-fixture` card row, and added 13 `cargo-base` rows for the new
+`base/crates/storage/tests/contract5.rs` (4) and `resolver_door.rs` (9) resolver-door tests. The
+live check reads `closed list: ok (1578 starting cases, 87 hook starts, 141 cargo starts, 21
+projects, 2289 rows)`; the store-contract and store-search sets stay closed-list only with no
+family ledger row, and the reference-check-and-turns and store-verbs-and-configuration family
+ledgers are unchanged. The store-verbs-and-configuration family's ledger
 has its dispositions reconciled and its holders planted, retired and retired from the closed list;
 its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 37 kept cases after the wait retirement) and its
 closed-list rows are removed. The master's ten answers of 2026-12-17 are recorded

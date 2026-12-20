@@ -134,7 +134,7 @@ describe('the resolver', { concurrent: true }, () => {
     detachPlaced(resolver(sb));
     utimesSync(resolver(sb), FUTURE, FUTURE);
     const r = await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']);
-    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', `driver-resolver: ERROR: driver '${w}' declares contract '3', not 4 (ERR_DRIVER_PROTOCOL)\n`]);
+    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', `driver-resolver: ERROR: driver '${w}' declares contract '3', not 5 (ERR_DRIVER_PROTOCOL)\n`]);
     expect(statSync(file).mtime.getTime()).toBe(MID.getTime());
   });
 
@@ -363,7 +363,7 @@ describe('the resolver', { concurrent: true }, () => {
           const r = await rsv(sb, [...flag, ...args], input, env);
           expect([r.code, r.stderr], fn).toEqual([0, '']);
         }
-        expect(log()).toEqual(READS.map(([fn]) => fn).filter((fn) => fn !== 'capability'));
+        expect(log()).toEqual(READS.map(([fn]) => (fn === 'store.search' ? 'store.scan' : fn)).filter((fn) => fn !== 'capability'));
       });
 
       it(`[the-engine-r25, the-engine-r21] under ${form} a put, a delete, a batch, a sweep, and an unknown function refuse rc 1 with their own line, no driver run, nothing written`, async () => {
@@ -449,7 +449,7 @@ for (const driver of DRIVERS) {
         const r = await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']);
         expect([r.code, r.stdout]).toEqual([2, '']);
         expect(r.stderr).toMatch(/\(ERR_DRIVER_PROTOCOL\)\n$/);
-        expect(r.stderr).toContain("declares contract '3', not 4");
+        expect(r.stderr).toContain("declares contract '3', not 5");
       });
     }
   });

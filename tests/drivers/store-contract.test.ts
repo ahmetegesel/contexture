@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DOCS_SHAPED, dataFile } from '../support/data-file';
 import { RECORD_ROOT, namespaceLock, placed } from '../support/drawer';
 import { holdLock } from '../support/locks';
-import { NEEDLE_ROWS, SEARCH_DATA, SEARCH_VALUES, modeList, searchAnswer } from '../support/search-fixture';
+import { modeList } from '../support/search-fixture';
 import { fresh } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { DOCS_KEYS, docsStore, listAnswer, store } from '../support/store';
@@ -14,19 +14,17 @@ import { answer, refused } from '../support/wire';
 const ALL_KEYS = DOCS_KEYS.map(([k]) => k);
 
 const CARDS = {
-  posix: `${JSON.stringify({ driver: 'posix', version: '4.0.0', contract: '4', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote', 'store.cond'] })}\n`,
-  fixture: `${JSON.stringify({ driver: 'fixture', version: '4.0.0', contract: '4', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote', 'store.cond'] })}\n`,
+  posix: `${JSON.stringify({ driver: 'posix', version: '5.0.0', contract: '5', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote', 'store.cond'] })}\n`,
+  fixture: `${JSON.stringify({ driver: 'fixture', version: '5.0.0', contract: '5', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote', 'store.cond'] })}\n`,
 };
 
 const HEALTH_ABSENT = {
-  posix: { driver: 'posix', health: 'degraded', detail: 'the storage layer is not made yet for the namespace (the first write makes it)', store: 'absent' },
-  fixture: { driver: 'fixture', health: 'degraded', detail: 'the storage layer is not made yet for the namespace (the first write makes it)', store: 'absent' },
+  posix: { driver: 'posix', namespace: 'unit', made: false, readable: true, writable: true, present: false, locked: false },
+  fixture: { driver: 'fixture', namespace: 'unit', made: false, readable: true, writable: true, present: false, locked: false },
 };
 
-async function healthOf(s: ReturnType<typeof store>, namespace: string): Promise<{ driver: string; health: string; detail: string; store: string }> {
-  const a = answer(await s.op('storage.health', [namespace]), 'storage.health');
-  expect(a.detail, 'a health detail names no folder').not.toMatch(/[\\/]/);
-  return a;
+async function healthOf(s: ReturnType<typeof store>, namespace: string): Promise<{ driver: string; namespace: string; made: boolean; readable: boolean; writable: boolean; present: boolean; locked: boolean }> {
+  return answer(await s.op('storage.health', [namespace]), 'storage.health');
 }
 
 for (const driver of ['posix'] as const) {
@@ -75,8 +73,6 @@ for (const driver of ['posix'] as const) {
         const s = store(fresh(empty), driver);
         expect((await s.scan('docs')).stdout).toBe('{"namespace":"docs","items":[]}\n');
         refused(await s.scan(), 'store.scan', 1, 'ERR_INVALID_ARGUMENT', 'store.scan takes one argument, the namespace');
-        refused(await s.scan('Bad!'), 'store.scan', 1, 'ERR_INVALID_ARGUMENT', "malformed namespace 'Bad!'");
-        refused(await s.scan('nosuch'), 'store.scan', 1, 'ERR_ENTITY_NOT_FOUND', "namespace 'nosuch' is declared by no module data file");
       });
     });
 
@@ -113,14 +109,6 @@ for (const driver of ['posix'] as const) {
         answer(await s.del('docs', 'workspace/Alpha'), 'store.delete');
       });
 
-      it('[the-engine-r19, the-engine-r-kvr01] a key outside the ASCII alphabet refuses as malformed, so no non-ASCII fold or normalization twin can be stored', async () => {
-        const s = store(fresh(empty), driver);
-        for (const key of ['workspace/Σ', 'workspace/türkçe', 'workspace/q"uote']) {
-          refused(await s.put('docs', key, 'v\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', `malformed key '${key}'`);
-        }
-        expect((await s.list('docs')).stdout).toBe(listAnswer('docs', []));
-      });
-
       it('[the-engine-r19, the-engine-r-kvr01] refuses a put whose leading run of segments folds onto a stored run of another spelling, alone and in a batch, against stored keys and within one batch', async () => {
         const sb = stage(driver, 'run-twin');
         dataFile(sb, 'modules', 'runs', 'key: <p...>\nsuffix: .md\n');
@@ -155,21 +143,12 @@ for (const driver of ['posix'] as const) {
     });
 
     describe('the key rule and the wire refusals', () => {
-      // the malformed key table lives in storage::keyrule's tests now; the door keeps one refusal
-      it('[the-engine-r21, the-engine-r-kvr01] refuses a malformed key at the door with its one line', async () => {
-        refused(await store(fresh(empty), driver).put('docs', 'workspace/.x', 'x\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', "malformed key 'workspace/.x'");
-      });
-
       it('[the-engine-r-kvr01] holds every allowed byte, a segment opening with a digit, and a 200 byte segment, each listed and read back', async () => {
         const s = store(fresh(empty), driver);
         const keys = ['0pen/x', 'workspace/A.Z_a-z.09', `workspace/${'b'.repeat(200)}`];
         for (const key of keys) answer(await s.put('docs', key, `${key}\n`), 'store.put');
         expect((await s.list('docs')).stdout).toBe(listAnswer('docs', keys));
         for (const key of keys) expect((await s.get('docs', key)).stdout).toBe(`${key}\n`);
-      });
-
-      it.each(['workspace', 'a/b/c', 'workspace/x/y'])('[modules-r10, the-engine-p4] refuses %j outside the module pattern before touching the store', async (key) => {
-        refused(await store(fresh(empty), driver).put('docs', key, 'x\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', `key '${key}' does not match the namespace pattern '<repo>/<slug>'`);
       });
 
       it.each([
@@ -179,15 +158,10 @@ for (const driver of ['posix'] as const) {
         ['store.put', ['docs', 'workspace/x', '--head=none'], 1, 'ERR_INVALID_ARGUMENT', "unknown argument '--head=none'"],
         ['store.delete', ['docs', 'workspace/x', '--op=remove'], 1, 'ERR_INVALID_ARGUMENT', "unknown argument '--op=remove'"],
         ['store.list', ['docs', 'extra', 'another'], 1, 'ERR_INVALID_ARGUMENT', 'store.list takes the namespace and an optional key prefix'],
-        ['store.list', ['docs', 'bad prefix'], 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix 'bad prefix'"],
-        ['store.list', ['docs', '/workspace'], 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix '/workspace'"],
-        ['store.list', ['docs', 'workspace/../x'], 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix 'workspace/../x'"],
         ['store.get', ['docs'], 1, 'ERR_INVALID_ARGUMENT', 'store.get takes the namespace and the key'],
         ['store.put', ['docs'], 1, 'ERR_INVALID_ARGUMENT', 'store.put takes the namespace and the key'],
         ['store.delete', ['docs'], 1, 'ERR_INVALID_ARGUMENT', 'store.delete takes the namespace and the key'],
         ['store.changes', ['docs'], 2, 'ERR_CAPABILITY_UNSUPPORTED', "unknown function 'store.changes'"],
-        ['store.list', ['nosuch'], 1, 'ERR_ENTITY_NOT_FOUND', "namespace 'nosuch' is declared by no module data file"],
-        ['store.list', ['Bad!'], 1, 'ERR_INVALID_ARGUMENT', "malformed namespace 'Bad!'"],
         ['nosuch.op', [], 2, 'ERR_CAPABILITY_UNSUPPORTED', "unknown function 'nosuch.op'"],
       ] as const)('[the-engine-r9, the-engine-r21] %s %j refuses its one fixed line', async (fn, args, rc, code, message) => {
         refused(await store(fresh(empty), driver).op(fn, args, 'x\n'), fn, rc, code, message);
@@ -218,68 +192,21 @@ for (const driver of ['posix'] as const) {
         expect((await s.list('docs')).stdout).toBe(listAnswer('docs', ['workspace/a']));
       });
 
-      it('[modules-r10] maps the reader\'s refusals: a malformed declaration rc 1, an undeclared namespace not found', async () => {
-        const sb = fresh(empty);
-        dataFile(sb, 'modules', 'probe', 'key: <a>/<b>\nmode: fast\n');
-        refused(await store(sb, driver).list('probe'), 'store.list', 1, 'ERR_INVALID_ARGUMENT', "unknown field 'mode' in the data file");
-      });
-
-      it('[modules-r10, the-engine-r19] serves the minimum declaration with its defaults, and a changes line refuses as an unknown field', async () => {
+      it('[modules-r10, the-engine-r19] serves the minimum declaration with its defaults', async () => {
         const sb = fresh(empty);
         dataFile(sb, 'modules', 'minimal', 'key: <a>/<b>\n');
         const s = store(sb, driver);
         expect((await s.put('minimal', 'a/b', 'x\n')).stdout).toBe('{"namespace":"minimal","key":"a/b"}\n');
         expect((await s.get('minimal', 'a/b')).stdout).toBe('x\n');
         expect((await s.list('minimal')).stdout).toBe(listAnswer('minimal', ['a/b']));
-        dataFile(sb, 'modules', 'minimal', 'key: <a>/<b>\nchanges: false\n');
-        refused(await s.list('minimal'), 'store.list', 1, 'ERR_INVALID_ARGUMENT', "unknown field 'changes' in the data file: the change log left the storage contract, so remove the changes line");
       });
 
-      it('[modules-r10] admits the unit module\'s <unit>/<path...> keys at any depth and refuses a bare unit', async () => {
+      it('[modules-r10, the-engine-r19] admits the unit module\'s <unit>/<path...> keys at any depth, lists them bytewise, and reads one back', async () => {
         const s = store(fresh(empty), driver);
         expect((await s.put('unit', 'storage/state', 'x\n')).stdout).toBe('{"namespace":"unit","key":"storage/state"}\n');
         answer(await s.put('unit', 'storage/lanes/foo/report', 'unit-lane\n'), 'store.put');
         expect((await s.list('unit')).stdout).toBe(listAnswer('unit', ['storage/lanes/foo/report', 'storage/state']));
         expect((await s.get('unit', 'storage/lanes/foo/report')).stdout).toBe('unit-lane\n');
-        refused(await s.put('unit', 'storage', 'x\n'), 'store.put', 1, 'ERR_INVALID_ARGUMENT', "key 'storage' does not match the namespace pattern '<unit>/<path...>'");
-      });
-    });
-
-    describe('search', () => {
-      const q = (query: string) => `query=${query}\n`;
-
-      it('[the-engine-r19, the-engine-r27, modules-r10] answers the shared exact rule over a document set', async () => {
-        const sb = fresh(empty);
-        dataFile(sb, 'modules', 'searchdoc', SEARCH_DATA.searchdoc);
-        const s = store(sb, driver);
-        for (const [key, value] of SEARCH_VALUES.searchdoc) answer(await s.put('searchdoc', key, value), 'store.put');
-        const r = await s.search('searchdoc', 'exact', '20', q('needle'));
-        answer(r, 'store.search');
-        expect(r.stdout).toBe(searchAnswer('searchdoc', 'needle', 3, NEEDLE_ROWS));
-      });
-
-      it.each([
-        [['exact', '5'], '', 'missing the query payload'],
-        [['exact', '5'], 'query=\n', 'the search query is empty'],
-        [['exact', '5'], 'query=x\nbogus=1\n', "unknown payload line 'bogus=1' (query= only)"],
-        [['exact', '5'], 'query=x\nquery=y\n', "duplicate payload line 'query='"],
-        [['exact', 'abc'], 'query=x\n', "--limit takes a number, 0 for every result: 'abc'"],
-        [['exact', '5', 'extra'], 'query=x\n', 'store.search takes the namespace, the mode, and an optional limit'],
-      ] as const)('[the-engine-r9, the-engine-r21] refuses the search wire %j %j', async (args, input, message) => {
-        refused(await store(fresh(keyed), driver).op('store.search', ['docs', ...args], input), 'store.search', 1, 'ERR_INVALID_ARGUMENT', message);
-      });
-
-      it('[the-engine-r8] refuses a mode the driver does not register, naming its registry', async () => {
-        refused(await store(fresh(keyed), driver).search('docs', 'fuzzy', '5', q('x')), 'store.search', 1, 'ERR_CAPABILITY_UNSUPPORTED',
-          "mode 'fuzzy' is not registered; registered modes: exact");
-      });
-
-      it('[the-engine-r21] relays the search\'s one refusal, a key whose document rules disagree on the section, inside its own frame and writes no answer', async () => {
-        const sb = fresh(empty);
-        dataFile(sb, 'modules', 'clash', 'key: <a>/<b>\nsuffix: .md\ndocument: <a>/<b> one doc -\ndocument: x/<b> two doc @h\n');
-        answer(await store(sb, driver).put('clash', 'x/y', 'a line\n'), 'store.put');
-        refused(await store(sb, driver).search('clash', 'exact', '20', q('line')), 'store.search', 1, 'ERR_INVALID_ARGUMENT',
-          "store.search: error: key 'x/y' matches document rules with different sections");
       });
     });
 
@@ -335,7 +262,7 @@ for (const driver of ['posix'] as const) {
     });
 
     describe('the card and the health', () => {
-      it('[the-engine-r15, the-engine-r19] answers its contract 4 descriptor card', async () => {
+      it('[the-engine-r15, the-engine-r19] answers its contract 5 descriptor card', async () => {
         const r = await store(fresh(empty), driver).op('capability', []);
         answer(r, 'capability');
         expect(r.stdout).toBe(CARDS[driver]);
@@ -346,53 +273,51 @@ for (const driver of ['posix'] as const) {
         expect(answer(r, 'store.promote')).toEqual({ namespace: 'docs', prefix: 'workspace/', state: 'none' });
       });
 
-      it('[the-engine-r24] reports the store absent on a fresh stage, then present and ok once a value lands', async () => {
+      it('[the-engine-r24] reports the plain facts of the store: absent on a fresh stage, made and present once a value lands', async () => {
         const sb = stage(driver);
         const s = store(sb, driver);
         expect(await healthOf(s, 'unit')).toEqual(HEALTH_ABSENT[driver]);
         answer(await s.put('unit', 'probe/state', 'x\n'), 'store.put');
         const after = await healthOf(s, 'unit');
-        expect(Object.keys(after)).toEqual(['driver', 'health', 'detail', 'store']);
-        expect([after.driver, after.health, after.store]).toEqual([driver, 'ok', 'present']);
+        expect(Object.keys(after)).toEqual(['driver', 'namespace', 'made', 'readable', 'writable', 'present', 'locked']);
+        expect([after.driver, after.namespace, after.made, after.present, after.locked]).toEqual([driver, 'unit', true, true, false]);
       });
 
-      it('[the-engine-r24] reports locked while a writer holds the unit namespace lock, and ok once it is released or its holder is gone', async () => {
+      it('[the-engine-r24] reports the plain locked fact while a writer holds the unit namespace lock, and unlocked once it is released or its holder is gone', async () => {
         const sb = stage(driver);
         const s = store(sb, driver);
         answer(await s.put('unit', 'probe/state', 'x\n'), 'store.put');
-        const health = () => healthOf(s, 'unit');
+        const locked = async () => (await healthOf(s, 'unit')).locked;
         const release = holdLock(sb, namespaceLock('unit'), 'live');
-        expect(await health()).toEqual({ driver, health: 'locked', detail: "the storage layer's namespace 'unit' is locked by a writer", store: 'present' });
+        expect(await locked()).toBe(true);
         release();
-        expect((await health()).health).toBe('ok');
+        expect(await locked()).toBe(false);
         holdLock(sb, namespaceLock('unit'), 'pidless');
-        expect((await health()).health).toBe('locked');
+        expect(await locked()).toBe(true);
         holdLock(sb, namespaceLock('unit'), 'dead');
-        expect((await health()).health).toBe('ok');
+        expect(await locked()).toBe(false);
       });
 
       it.each([
         ['no argument', [], 'ERR_INVALID_ARGUMENT', 'storage.health takes the namespace'],
         ['an extra argument', ['unit', 'extra'], 'ERR_INVALID_ARGUMENT', "unexpected argument 'extra'"],
-        ['a malformed namespace', ['Bad!'], 'ERR_INVALID_ARGUMENT', "malformed namespace 'Bad!'"],
-        ['an undeclared namespace', ['nosuch'], 'ERR_ENTITY_NOT_FOUND', "namespace 'nosuch' is declared by no module data file"],
       ])('[the-engine-r24] refuses %s rc 1 before any probe', async (_, args, code, message) => {
         refused(await store(fresh(empty), driver).op('storage.health', args), 'storage.health', 1, code, message);
       });
 
-      it('[the-engine-r24] scopes presence and the lock to the named namespace: a docs key and a held docs lock leave unit absent and unlocked', async () => {
+      it('[the-engine-r24] scopes the plain present and locked facts to the named namespace: a docs key and a held docs lock leave unit absent and unlocked', async () => {
         const sb = fresh(keyed);
         mkdirSync(join(sb, placed(driver, RECORD_ROOT)), { recursive: true });
         const s = store(sb, driver);
-        expect(await healthOf(s, 'unit')).toMatchObject({ health: 'ok', store: 'absent' });
-        expect(await healthOf(s, 'docs')).toMatchObject({ health: 'ok', store: 'present' });
+        expect(await healthOf(s, 'unit')).toMatchObject({ made: true, present: false, locked: false });
+        expect(await healthOf(s, 'docs')).toMatchObject({ made: true, present: true, locked: false });
         const release = holdLock(sb, namespaceLock('docs'), 'live');
-        expect(await healthOf(s, 'unit')).toMatchObject({ health: 'ok', store: 'absent' });
-        expect(await healthOf(s, 'docs')).toEqual({ driver, health: 'locked', detail: "the storage layer's namespace 'docs' is locked by a writer", store: 'present' });
+        expect(await healthOf(s, 'unit')).toMatchObject({ present: false, locked: false });
+        expect(await healthOf(s, 'docs')).toMatchObject({ present: true, locked: true });
         release();
         holdLock(sb, namespaceLock('unit'), 'live');
-        expect(await healthOf(s, 'unit')).toMatchObject({ health: 'locked', store: 'absent' });
-        expect(await healthOf(s, 'docs')).toMatchObject({ health: 'ok', store: 'present' });
+        expect(await healthOf(s, 'unit')).toMatchObject({ present: false, locked: true });
+        expect(await healthOf(s, 'docs')).toMatchObject({ present: true, locked: false });
       });
 
     });

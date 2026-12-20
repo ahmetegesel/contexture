@@ -22,8 +22,11 @@ function plant(sb: string, rel: string, bytes: string | Buffer): void {
   writeFileSync(join(sb, rel), bytes);
 }
 
+const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>
+  exec(join(sb, '.contexture/storage/scripts/driver-resolver'), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
+
 async function healthOf(sb: string, namespace: string): Promise<{ driver: string; health: string; detail: string; store: string }> {
-  const a = answer(await store(sb, 'posix').op('storage.health', [namespace]), 'storage.health');
+  const a = answer(await rsv(sb, ['storage.health', namespace]), 'storage.health');
   expect(a.detail, 'a health detail names no folder').not.toContain('/');
   return a;
 }

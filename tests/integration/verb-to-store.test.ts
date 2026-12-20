@@ -91,7 +91,7 @@ const STORE = ['list', 'get', 'put', 'delete', 'batch', 'scan'];
 
 function plantDriver(sb: string, name: string, without?: string): string {
   const log = join(sb, `${name}.calls`);
-  const card = JSON.stringify({ driver: name, version: '4.0.0', contract: '4', store: STORE.filter((s) => s !== without), search_modes: [{ name: 'exact', description: 'the exact rule' }], optional: [] });
+  const card = JSON.stringify({ driver: name, version: '5.0.0', contract: '5', store: STORE.filter((s) => s !== without), search_modes: [{ name: 'exact', description: 'the exact rule' }], optional: [] });
   put(
     join(sb, '.contexture/extensions/storage/drivers', name, 'driver'),
     [

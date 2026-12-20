@@ -18,7 +18,7 @@ function writeFakeDriver(sb: string, name: string, valid = true, schema = ''): v
         '#!/bin/sh',
         'case "$1" in',
         '  capability)',
-        '    printf \'%s\\n\' \'{"version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"exact match"}]}\'',
+        '    printf \'%s\\n\' \'{"driver":"planted","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"exact match"}]}\'',
         '    exit 0 ;;',
         '  store.list) printf \'{"namespace":"unit","keys":[]}\\n\'; exit 0 ;;',
         '  *) exit 0 ;;',
