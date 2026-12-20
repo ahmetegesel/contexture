@@ -731,6 +731,26 @@ impl Case {
         run_raw(ctx_engine::unit_verbs::objective::run, &self.inputs(), args)
     }
 
+    /// One unit stamp verb called in process with raw byte arguments.
+    pub fn stamp_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::stamp::run, &self.inputs(), args)
+    }
+
+    /// One unit close verb called in process with raw byte arguments.
+    pub fn close_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::close::run, &self.inputs(), args)
+    }
+
+    /// One unit reopen verb called in process with raw byte arguments.
+    pub fn reopen_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::reopen::run, &self.inputs(), args)
+    }
+
+    /// One unit refs verb called in process with raw byte arguments.
+    pub fn refs_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        run_raw(ctx_engine::unit_verbs::refs::run, &self.inputs(), args)
+    }
+
     /// One unit search verb called in process with raw byte arguments.
     pub fn search_raw(&self, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
         run_raw(ctx_engine::unit_verbs::search::run, &self.inputs(), args)
