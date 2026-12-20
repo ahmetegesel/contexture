@@ -14,10 +14,13 @@ mod card;
 mod freeze;
 mod gate;
 
+pub use freeze::{declared_namespaces, drain_namespaces, freeze_drain, DrainFail};
+
 use std::ffi::OsString;
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard, Once};
+use std::time::Duration;
 
 use crate::flags;
 use crate::sys::{
@@ -179,6 +182,8 @@ pub(crate) struct Res {
     target: Vec<u8>,
     method: Vec<u8>,
     mark: Vec<u8>,
+    /// the freeze drain's wait, handed in by the resolver entry
+    wait: Duration,
     mv: freeze::Marker,
     source_pass: bool,
     decl: gate::Decl,
@@ -512,6 +517,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         cli: Vec::new(),
         target: Vec::new(),
         method: Vec::new(),
+        wait: crate::LOCK_WAIT,
         mv: freeze::Marker::default(),
         source_pass: false,
         decl: gate::Decl::default(),

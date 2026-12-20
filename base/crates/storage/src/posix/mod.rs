@@ -23,10 +23,13 @@ mod undo;
 mod walk;
 mod write;
 
+pub use write::{take_namespace_lock, NamespaceLockFail};
+
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::Write;
 use std::sync::{Mutex, MutexGuard, Once};
+use std::time::Duration;
 
 use crate::keyrule;
 use crate::store_data;
@@ -99,7 +102,7 @@ pub(crate) fn tmp_found(ws: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The lock folder beside the drawer's scratch folder, made when absent.
-pub(crate) fn lock_dir(ws: &[u8]) -> Vec<u8> {
+pub fn lock_dir(ws: &[u8]) -> Vec<u8> {
     let d = q(&[&tmp_dir(ws), b"/locks"]);
     mkdir_p(&d);
     d
@@ -178,6 +181,8 @@ pub(crate) struct Drv {
     pub fname: Vec<u8>,
     pub ws: Vec<u8>,
     pub sd: Sd,
+    /// the namespace lock's wait, handed in by the driver entry
+    wait: Duration,
     /// a key served from the fallback root: one notice line after an rc 0 read
     pub fb_served: bool,
     out: Option<Box<dyn Write>>,
@@ -186,11 +191,12 @@ pub(crate) struct Drv {
 }
 
 impl Drv {
-    fn new(fname: &[u8]) -> Self {
+    fn new(fname: &[u8], wait: Duration) -> Self {
         Drv {
             fname: fname.to_vec(),
             ws: Vec::new(),
             sd: Sd::default(),
+            wait,
             fb_served: false,
             out: None,
             cache: None,
@@ -410,7 +416,7 @@ pub fn main(args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let cmd = a.first().cloned().unwrap_or_default();
     let rest: Vec<Vec<u8>> = a.iter().skip(1).cloned().collect();
-    let mut d = Drv::new(&cmd);
+    let mut d = Drv::new(&cmd, crate::LOCK_WAIT);
     match cmd.as_slice() {
         b"capability" => {
             d.answer(br#"{"driver":"posix","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote","store.cond"]}"#);

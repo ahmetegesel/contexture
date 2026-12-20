@@ -229,7 +229,7 @@ impl FileTurn {
         }
         let lock = q(&[&dir, b"/config.lock"]);
         let pid = who.to_string();
-        match lockdir::take(&lock, pid.as_bytes()) {
+        match lockdir::take(&lock, pid.as_bytes(), ctx_storage::LOCK_WAIT) {
             Ok(()) => {
                 crate::clean::hold(&lock);
                 Ok(FileTurn {

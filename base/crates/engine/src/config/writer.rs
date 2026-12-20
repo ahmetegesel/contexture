@@ -263,7 +263,7 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>) -> Done {
     }
     let lock = q(&[&dir, b"/config.lock"]);
     let pid = std::process::id().to_string();
-    match ctx_storage::lockdir::take(&lock, pid.as_bytes()) {
+    match ctx_storage::lockdir::take(&lock, pid.as_bytes(), ctx_storage::LOCK_WAIT) {
         Ok(()) => {}
         Err(ctx_storage::lockdir::Fail::HolderPid) => {
             return fail(2, b"config.lock: error: cannot write the configuration lock holder pid (ERR_STORAGE_WRITE)");

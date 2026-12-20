@@ -6,6 +6,20 @@
 //! each tool prints its `render(label)` and the cross-crate `Result` functions document their
 //! error bytes. A lock's step outcome is not a refusal and stays [`lockdir::Fail`].
 
+use std::time::Duration;
+
+/// The one wait the product hands in at every lock and turn: the storage layer's own namespace
+/// wait, the configuration and loop turns, and the freeze drain take it as a value from their
+/// caller. Tests hand in short waits; no setting or switch changes it.
+pub const LOCK_WAIT: Duration = Duration::from_secs(60);
+
+/// How many polls of `poll_ms` the wait handed in allows: the whole wait rounded up to one
+/// poll, so the product's 60 s wait is 600 polls of 0.1 s.
+pub(crate) fn polls(wait: Duration, poll_ms: u64) -> usize {
+    let step = u128::from(poll_ms.max(1)) * 1_000_000;
+    usize::try_from(wait.as_nanos().div_ceil(step)).unwrap_or(usize::MAX)
+}
+
 pub mod behavior;
 pub mod clear;
 pub mod conf;
