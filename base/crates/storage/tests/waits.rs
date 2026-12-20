@@ -352,7 +352,8 @@ fn health_answer(stdout: &str) -> &str {
 }
 
 // [the-engine-r24] the health read finds a live namespace lock through the fallback folder the
-// one lock folder rule chooses when the workspace scratch is not a folder
+// one lock folder rule chooses when the workspace scratch is not a folder; the driver reports
+// the plain locked fact the resolver door turns into the locked verdict
 #[test]
 fn the_health_read_finds_a_live_lock_through_the_fallback_folder() {
     let _serial = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -383,7 +384,7 @@ fn the_health_read_finds_a_live_lock_through_the_fallback_folder() {
     assert_eq!(rc, 0, "health without a lock reads ok: {err}");
     assert_eq!(
         health_answer(&out),
-        "{\"driver\":\"posix\",\"health\":\"ok\",\"detail\":\"the storage layer is writable and holds no key of the namespace yet\",\"store\":\"absent\"}"
+        "{\"driver\":\"posix\",\"namespace\":\"notes\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":false,\"locked\":false}"
     );
     let lock = q(&[&locks, b"/store-notes.lock"]);
     write_pid(&lock, &own_pid());
@@ -391,7 +392,7 @@ fn the_health_read_finds_a_live_lock_through_the_fallback_folder() {
     assert_eq!(rc, 0, "health with a fallback lock reads rc 0: {err}");
     assert_eq!(
         health_answer(&out),
-        "{\"driver\":\"posix\",\"health\":\"locked\",\"detail\":\"the storage layer's namespace 'notes' is locked by a writer\",\"store\":\"absent\"}"
+        "{\"driver\":\"posix\",\"namespace\":\"notes\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":false,\"locked\":true}"
     );
     let _ = remove_tree(&lock);
     let _ = remove_tree(&root);

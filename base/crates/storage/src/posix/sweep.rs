@@ -6,9 +6,9 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 
-use super::walk::{entries, px_key};
+use super::walk::entries;
 use super::{done, esc, q, Drv, INVALID, READ, WRITE};
-use crate::keyrule::{admits, key_ok, multi, segments, whole_prefix_ok};
+use crate::keyrule::{admits, key_ok, multi, pattern_admits, segments, whole_prefix_ok};
 use crate::sys::{
     exists, is_dir, is_file, is_link, lstat, mkdir_p, readable, remove_tree, searchable,
 };
@@ -154,7 +154,8 @@ fn newline_bytes(dir: &[u8], start: &[u8]) -> u64 {
 /// The pattern reading a walk shares with the guard: whether the namespace's pattern admits a
 /// path as a key, whether the key rule refuses a path the pattern's shape admits, and whether a
 /// key is a document (a pattern of the document rules or the unsearched lines names it; a
-/// namespace declaring none counts every key a document).
+/// namespace declaring none counts every key a document). The posix-only leftovers and sweep
+/// methods name their shared pure key classifier exception here.
 struct Pat<'a> {
     sfx: &'a [u8],
     keypat: &'a [u8],
@@ -185,7 +186,7 @@ impl<'a> Pat<'a> {
     }
 
     fn admit(&self, p: &[u8]) -> Option<Vec<u8>> {
-        px_key(p, self.sfx, self.keypat)
+        pat_key(p, self.sfx, self.keypat)
     }
 
     fn refused(&self, p: &[u8]) -> bool {
@@ -220,6 +221,20 @@ impl<'a> Pat<'a> {
         let ks = segments(key);
         self.docs.iter().any(|ds| admits(ds, &ks))
     }
+}
+
+/// The shared pure key classifier for the posix-only sweep walk: a stored path stripped of the
+/// suffix is a key when the key rule and the namespace pattern admit it.
+fn pat_key(rel: &[u8], sfx: &[u8], keypat: &[u8]) -> Option<Vec<u8>> {
+    let key = if sfx.is_empty() {
+        rel
+    } else {
+        if rel.len() < sfx.len() || !rel.ends_with(sfx) {
+            return None;
+        }
+        &rel[..rel.len() - sfx.len()]
+    };
+    (key_ok(key, sfx, multi(keypat)) && pattern_admits(keypat, key)).then(|| key.to_vec())
 }
 
 fn lockname(nm: &[u8]) -> bool {

@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
 
-use crate::datafile::{self, awk_fields, records, Want};
+use crate::datafile::{self, awk_fields, records, RawFacts, Want};
 use crate::drawer::under;
 use crate::flags;
 use crate::keyrule::namespace_ok;
@@ -189,6 +189,124 @@ impl Drawer {
         datafile::check_field_lines(&decl).map_err(|m| (1, m))?;
         Ok(decl)
     }
+}
+
+/// The validated declaration of one namespace read in process from `ws`: its data file bytes,
+/// the alias rule, and the pure core parse and field check, with the same messages and codes the
+/// reader maps (1 malformed declaration or namespace, 2 unreadable area or file, 3 undeclared).
+///
+/// # Errors
+///
+/// Returns the reader's exit code and message bytes for the dispatch gate to render under its
+/// function label.
+pub fn read_declaration(
+    ws: &[u8],
+    ns: &[u8],
+) -> Result<(datafile::Declaration, Vec<u8>), (i32, Vec<u8>)> {
+    if !namespace_ok(ns) {
+        return Err((1, q(&[b"malformed namespace '", ns, b"'"])));
+    }
+    let d = Drawer::new(ws);
+    if !is_dir(&d.modules) {
+        return Err((2, b"no module drawer at the workspace root".to_vec()));
+    }
+    let mut found: Option<Vec<u8>> = None;
+    for root in [&d.modules, &d.extension_modules] {
+        let f = q(&[root, b"/", ns, b"/data"]);
+        if is_file(&f) {
+            found = Some(f);
+            break;
+        }
+    }
+    if found.is_none() {
+        let walkable = |p: &[u8]| is_dir(p) && readable(p) && searchable(p);
+        if (exists(&d.state) && !walkable(&d.state))
+            || (exists(&d.retained) && !walkable(&d.retained))
+        {
+            return Err((
+                2,
+                q(&[
+                    b"the install record area cannot be read, so whether namespace '",
+                    ns,
+                    b"' is kept data is unknown",
+                ]),
+            ));
+        }
+        let f = q(&[&d.retained, b"/", ns, b"/data"]);
+        if is_file(&f) {
+            found = Some(f);
+        }
+    }
+    let Some(path) = found else {
+        return Err((
+            3,
+            q(&[b"namespace '", ns, b"' is declared by no module data file"]),
+        ));
+    };
+    let decl = d.parse(ns, &path)?;
+    Ok((decl, path))
+}
+
+/// The raw declaration facts one namespace's data file carries, for a driver's own nature: the
+/// file is located and read without validating or refusing anything; an absent or unreadable
+/// file answers defaults. The front door validates before any driver runs.
+pub fn raw_facts(ws: &[u8], ns: &[u8], with_unsearched: bool) -> RawFacts {
+    let d = Drawer::new(ws);
+    let mut found: Option<Vec<u8>> = None;
+    for root in [&d.modules, &d.extension_modules] {
+        let f = q(&[root, b"/", ns, b"/data"]);
+        if is_file(&f) {
+            found = Some(f);
+            break;
+        }
+    }
+    if found.is_none() {
+        let f = q(&[&d.retained, b"/", ns, b"/data"]);
+        if is_file(&f) {
+            found = Some(f);
+        }
+    }
+    let Some(path) = found else {
+        return datafile::raw_facts(&[], ns, false, with_unsearched);
+    };
+    let mut aliased = false;
+    if path.starts_with(&cat(&d.extension_modules, b"/")) {
+        if is_dir(&d.state) && readable(&d.state) && searchable(&d.state) {
+            if let Ok(rd) = fs::read_dir(path_of(&d.state)) {
+                for e in rd.filter_map(|e| e.ok()) {
+                    let n = os_bytes(&e.file_name());
+                    if n.first() == Some(&b'.') || !n.ends_with(b".files") {
+                        continue;
+                    }
+                    let rec = q(&[&d.state, b"/", &n]);
+                    if !is_file(&rec) || !readable(&rec) {
+                        continue;
+                    }
+                    let Ok(content) = fs::read(path_of(&rec)) else {
+                        continue;
+                    };
+                    for line in records(&content) {
+                        let f = awk_fields(line.strip_suffix(b"\r").unwrap_or(line));
+                        if f.len() == 3 && f[0] == b"module" && f[1] == ns && f[2] != ns {
+                            aliased = true;
+                        }
+                    }
+                }
+            }
+        }
+    } else if path.starts_with(&cat(&d.retained, b"/")) {
+        let origin = cat(path.strip_suffix(b"/data").unwrap_or(&path), b"/origin");
+        if let Ok(content) = fs::read(path_of(&origin)) {
+            for line in records(&content) {
+                let f = awk_fields(line.strip_suffix(b"\r").unwrap_or(line));
+                if f.len() == 3 && f[0] == b"module" && f[1] == ns && f[2] != ns {
+                    aliased = true;
+                }
+            }
+        }
+    }
+    let content = fs::read(path_of(&path)).unwrap_or_default();
+    datafile::raw_facts(&content, ns, aliased, with_unsearched)
 }
 
 /// The workspace root: the one given (CTX_STORE_WORKSPACE), else the nearest folder holding

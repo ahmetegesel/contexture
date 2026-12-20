@@ -4,8 +4,8 @@
 use std::fs;
 use std::io::Read;
 
-use super::{done, esc, q, Drv, KeyBad, INVALID, NOT_FOUND, READ};
-use ctx_storage::keyrule::list_prefix_ok;
+use super::{done, esc, q, Drv, INVALID, NOT_FOUND, READ};
+use ctx_storage::keyrule::KeyFacts;
 use ctx_storage::sys::{is_dir, is_file, path_of, readable, searchable, writable};
 
 pub(crate) const B64: &[u8; 64] =
@@ -62,9 +62,6 @@ pub(crate) fn list(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         );
     }
     let prefix = a.get(1).cloned().unwrap_or_default();
-    if !prefix.is_empty() && !list_prefix_ok(&prefix, b"", false) {
-        d.refuse(1, INVALID, &q(&[b"malformed key prefix '", &prefix, b"'"]));
-    }
     d.store_data(b"store.list", &a[0]);
     let keys = d.list_keys(&prefix, false, true);
     let mut o = q(&[b"{\"namespace\":\"", &esc(&a[0]), b"\",\"keys\":["]);
@@ -92,7 +89,6 @@ pub(crate) fn get(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     }
     let (ns, key) = (&a[0], &a[1]);
     d.store_data(b"store.get", ns);
-    d.key_for(key);
     let Some(p) = d.read_path(key) else {
         d.refuse(
             1,
@@ -129,11 +125,6 @@ pub(crate) fn get(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
 /// be read refuses rc 2.
 fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
     d.store_data(b"store.get", ns);
-    for s in keys {
-        if let Some(bad) = d.key_check(s) {
-            d.key_refuse(bad, s);
-        }
-    }
     let mut pre: &[u8] = match keys[0].iter().rposition(|&c| c == b'/') {
         Some(i) => &keys[0][..i],
         None => b"",
@@ -304,10 +295,9 @@ pub(crate) fn pid_of(lock: &[u8]) -> Vec<u8> {
     b
 }
 
-/// storage.health <namespace>: a probe of the named namespace's store, never a write: neither
-/// root made reads degraded, either unreadable reads error, then presence is the first key the
-/// pattern admits in either; either unwritable reads error with that presence, and the lock
-/// held reads locked in place of ok. No detail names a folder.
+/// storage.health <namespace>: the plain facts of the named namespace's store, never a write or
+/// a verdict: made, readable, writable, present (an admitted key in either root), and locked
+/// from its own lock. The resolver front door turns them into state, detail, and presence.
 pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
     d.store_data(b"storage.health", ns);
     let mut roots = vec![d.root_dir()];
@@ -326,69 +316,34 @@ pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
             unwrite = true;
         }
     }
-    let (mut health, mut store): (&[u8], &[u8]) = (b"ok", b"absent");
-    let detail: Vec<u8>;
-    if !made {
-        health = b"degraded";
-        detail = b"the storage layer is not made yet for the namespace (the first write makes it)"
-            .to_vec();
-    } else if unread {
-        health = b"error";
-        detail = b"the storage layer is not readable for the namespace".to_vec();
-    } else {
-        if !d.list_keys(b"", true, false).is_empty() {
-            store = b"present";
-        }
-        if unwrite {
-            health = b"error";
-            detail = b"the storage layer is not writable for the namespace".to_vec();
-        } else if lock_held(d) {
-            health = b"locked";
-            detail = q(&[
-                b"the storage layer's namespace '",
-                &d.sd.ns,
-                b"' is locked by a writer",
-            ]);
-        } else if store == b"present" {
-            detail = b"the storage layer is writable and unlocked for the namespace".to_vec();
-        } else {
-            detail =
-                b"the storage layer is writable and holds no key of the namespace yet".to_vec();
-        }
-    }
+    let keyfacts = KeyFacts {
+        suffix: d.sd.suffix.clone(),
+        pattern: d.sd.keypat.clone(),
+    };
+    let present = made && !unread && d.has_key(&keyfacts);
+    let locked = made && !unread && !unwrite && lock_held(d);
     let o = q(&[
         b"{\"driver\":\"",
         &esc(&d.name),
-        b"\",\"health\":\"",
-        health,
-        b"\",\"detail\":\"",
-        &detail,
-        b"\",\"store\":\"",
-        store,
-        b"\"}\n",
+        b"\",\"namespace\":\"",
+        &esc(ns),
+        b"\",\"made\":",
+        if made { b"true" } else { b"false" },
+        b",\"readable\":",
+        if !unread { b"true" } else { b"false" },
+        b",\"writable\":",
+        if !unwrite { b"true" } else { b"false" },
+        b",\"present\":",
+        if present { b"true" } else { b"false" },
+        b",\"locked\":",
+        if locked { b"true" } else { b"false" },
+        b"}\n",
     ]);
     d.answer(&o);
     done()
 }
 
 impl Drv {
-    pub fn key_refuse(&self, bad: KeyBad, key: &[u8]) -> ! {
-        match bad {
-            KeyBad::Malformed => self.refuse(1, INVALID, &q(&[b"malformed key '", key, b"'"])),
-            KeyBad::Pattern => self.refuse(
-                1,
-                INVALID,
-                &q(&[
-                    b"key '",
-                    key,
-                    b"' does not match the namespace pattern '",
-                    &self.sd.keypat,
-                    b"'",
-                ]),
-            ),
-        }
-    }
-
     pub fn out_write(&mut self, b: &[u8]) -> std::io::Result<()> {
         if self.out.is_none() {
             self.out = Some(ctx_storage::sys::stdout_writer()?);

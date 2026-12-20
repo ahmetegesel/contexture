@@ -5,12 +5,13 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use super::{q, Drv};
-use ctx_storage::keyrule::{key_ok, multi, pattern_admits};
+use ctx_storage::keyrule::{key_admits, KeyFacts};
 use ctx_storage::sys::{is_dir, lstat, names, path_of, searchable};
 
-/// A root's stored path, relative to the root, read as the key it holds when the key rule (the
-/// suffix clause included) and the module pattern admit it.
-pub(crate) fn px_key(rel: &[u8], sfx: &[u8], keypat: &[u8]) -> Option<Vec<u8>> {
+/// A root's stored path, relative to the root, read as the raw key it holds: the suffix stripped
+/// when the file carries it. The front door admits or refuses the key against the key rule and
+/// the namespace pattern.
+pub(crate) fn px_key(rel: &[u8], sfx: &[u8]) -> Option<Vec<u8>> {
     let key = if sfx.is_empty() {
         rel
     } else {
@@ -19,7 +20,7 @@ pub(crate) fn px_key(rel: &[u8], sfx: &[u8], keypat: &[u8]) -> Option<Vec<u8>> {
         }
         &rel[..rel.len() - sfx.len()]
     };
-    (key_ok(key, sfx, multi(keypat)) && pattern_admits(keypat, key)).then(|| key.to_vec())
+    (!key.is_empty()).then(|| key.to_vec())
 }
 
 /// The entries one folder holds as a walk meets them, each with its own type (a symbolic
@@ -112,12 +113,12 @@ impl Drv {
             scan = sp;
         }
         let lead = q(&[dir, b"/"]);
-        let (sfx, pat) = (&self.sd.suffix, &self.sd.keypat);
+        let sfx = &self.sd.suffix;
         files(&scan, &mut |line| {
             let Some(rel) = line.strip_prefix(lead.as_slice()) else {
                 return true;
             };
-            let Some(k) = px_key(rel, sfx, pat) else {
+            let Some(k) = px_key(rel, sfx) else {
                 return true;
             };
             if !prefix.is_empty() && !k.starts_with(prefix) {
@@ -128,6 +129,33 @@ impl Drv {
         });
         keys.sort();
         keys
+    }
+
+    /// Whether either root holds a stored key the namespace's key rule and pattern admit, the
+    /// plain presence fact of storage.health, stopping at the first.
+    pub fn has_key(&self, facts: &KeyFacts) -> bool {
+        let probe = |dir: &[u8]| -> bool {
+            if !is_dir(dir) {
+                return false;
+            }
+            let lead = q(&[dir, b"/"]);
+            let sfx = &self.sd.suffix;
+            let mut found = false;
+            files(dir, &mut |line| {
+                let Some(rel) = line.strip_prefix(lead.as_slice()) else {
+                    return true;
+                };
+                if let Some(k) = px_key(rel, sfx) {
+                    if key_admits(facts, &k).is_ok() {
+                        found = true;
+                        return false;
+                    }
+                }
+                true
+            });
+            found
+        };
+        probe(&self.root_dir()) || (!self.sd.fallback.is_empty() && probe(&self.fallback_dir()))
     }
 
     /// Every key of the namespace, bytewise, the root's and the fallback root's together, each

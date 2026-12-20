@@ -20,6 +20,90 @@ pub struct Want {
     pub fields: bool,
 }
 
+/// The declaration facts a driver reads for its nature alone: namespace, root, suffix, key
+/// pattern, fallback root, and the document/unsearched lines. No grammar check is made; a
+/// validated declaration is guaranteed by the front door.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct RawFacts {
+    pub ns: Vec<u8>,
+    pub root: Vec<u8>,
+    pub suffix: Vec<u8>,
+    pub keypat: Vec<u8>,
+    pub fallback: Vec<u8>,
+    pub docs: Vec<u8>,
+}
+
+/// Reads the declaration facts of one data file's bytes for the namespace, with the alias rule
+/// applied, without validating the grammar or refusing anything.
+pub fn raw_facts(content: &[u8], ns: &[u8], aliased: bool, with_unsearched: bool) -> RawFacts {
+    let mut root = Vec::new();
+    let mut fallback = Vec::new();
+    let mut suffix = Vec::new();
+    let mut keypat = Vec::new();
+    let mut docs: Vec<Vec<u8>> = Vec::new();
+    let mut unsearched: Vec<Vec<u8>> = Vec::new();
+    for rec in records(content) {
+        let line = rec.strip_suffix(b"\r").unwrap_or(rec);
+        if line.first() == Some(&b'#') || line.iter().all(|&c| is_space(c)) {
+            continue;
+        }
+        let Some(c) = line.iter().position(|&b| b == b':') else {
+            continue;
+        };
+        let field = trim(&line[..c]);
+        let value = trim(&line[c + 1..]);
+        match field {
+            b"root" => root = value.to_vec(),
+            b"fallback_root" => fallback = value.to_vec(),
+            b"suffix" => suffix = value.to_vec(),
+            b"key" => keypat = value.to_vec(),
+            b"document" => {
+                let p: Vec<&[u8]> = value
+                    .split(|c: &u8| is_space(*c))
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                if p.len() == 4 {
+                    docs.push(q(&[p[0], b"\t", p[1], b"\t", p[2], b"\t", p[3]]));
+                }
+            }
+            b"unsearched" if with_unsearched => {
+                let p: Vec<&[u8]> = value
+                    .split(|c: &u8| is_space(*c))
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                if p.len() == 1 {
+                    unsearched.push(q(&[b"@unsearched\t", p[0]]));
+                }
+            }
+            _ => {}
+        }
+    }
+    if aliased || root.is_empty() {
+        root = ns.to_vec();
+    }
+    if aliased {
+        fallback.clear();
+    }
+    if with_unsearched {
+        docs.extend(unsearched);
+    }
+    let mut out = Vec::new();
+    for (i, l) in docs.iter().enumerate() {
+        if i > 0 {
+            out.push(b'\n');
+        }
+        out.extend_from_slice(l);
+    }
+    RawFacts {
+        ns: ns.to_vec(),
+        root,
+        suffix,
+        keypat,
+        fallback,
+        docs: out,
+    }
+}
+
 /// C locale `[[:space:]]`, the shared contract.
 pub use crate::text::{is_space, trim};
 

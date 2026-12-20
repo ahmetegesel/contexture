@@ -956,7 +956,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let method = args.get(1).map(String::as_str).unwrap_or("");
     if method == "capability" {
-        println!("{{\"version\":\"4.0.0\",\"contract\":\"4\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{{\"name\":\"exact\",\"description\":\"exact match\"}}]}}");
+        println!("{{\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{{\"name\":\"exact\",\"description\":\"exact match\"}}]}}");
         return;
     }
     if method == "store.list" {
