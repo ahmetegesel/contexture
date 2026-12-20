@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { beforeAll, expect } from 'vitest';
+import { beforeAll } from 'vitest';
 import { placed } from '../support/drawer';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { posixOnly } from '../support/posix';
