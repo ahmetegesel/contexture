@@ -323,10 +323,12 @@ under `.md` would make one key's folder another key's file). A value is any byte
 allowed, at most 16 MiB (16777216 bytes).
 The resolver checks the declaration, the key rule, and the namespace's key pattern at its
 dispatch, one function (`kv_gate`) in the `exec` and the dotted arm, before it resolves or
-runs any driver: it reads and validates the named namespace's declaration once per call
-through the pure core (a malformed declaration or malformed field line refuses rc 1
+runs any driver: it reads the named namespace's declaration once per call through the pure
+core, using its suffix and pattern facts best effort when it parses for the checks that run
+first, and validates it in the declaration gate before any driver store use when the argv
+shape is one the driver accepts (a malformed declaration or malformed field line refuses rc 1
 `ERR_INVALID_ARGUMENT`, an undeclared namespace rc 1 `ERR_ENTITY_NOT_FOUND`, a declaration
-the core cannot read rc 2 `ERR_STORAGE_READ`), then checks every key of `store.get`, the key
+the core cannot read rc 2 `ERR_STORAGE_READ`); it checks every key of `store.get`, the key
 of `store.put` and `store.delete`, the key and the put's value of `store.cond`, the prefix
 of `store.list`, `store.promote`, and `storage.sweep --prefix=`, and every `key=` and
 `value_b64=` line of a `store.batch` payload. A list prefix may end inside a segment or on a
@@ -353,8 +355,13 @@ that call, then reaped) and removes the handshake's scratch file, so no process 
 stays behind. A batch value's decoded size is read with its trailing padding run aside, so no
 decoder yields more, and a line outside the wire's shape (an unknown or repeated line, a line
 outside an action, an unknown action, an action with no key) ends the gate's batch check,
-so the driver names it. The gate's refusals come before the driver's argument count and
-bounded flags. The resolver's front door is the one checkpoint every caller crosses, the
+so the driver names it. The gate's key rule, list, promote, and sweep prefixes, a value cap, and the search args, mode
+token, and limit are checked first, using the declaration's suffix and pattern facts when it
+parses and the empty default when it does not; a driver's own argument-shape refusal (argument
+count, unknown argument, malformed flag) still comes before the declaration refusal where the
+driver refused that shape first, and a valid argv shape then meets the declaration gate before
+the namespace pattern is applied, so a malformed argv answers the same first refusal on every
+driver. The resolver's front door is the one checkpoint every caller crosses, the
 private doorway and direct callers included; the driver is handed keys already checked against
 the rule and pattern, lists and scans raw keys, and never decides whether a key belongs to a
 module pattern. The posix leftover probe and sweep keep the shared pure key and pattern

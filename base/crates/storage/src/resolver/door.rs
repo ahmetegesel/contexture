@@ -415,16 +415,16 @@ impl Res {
     }
 
     /// store.search: arguments, mode, limit, and declaration are already validated at the gate;
-    /// the registered mode is checked against the driver's card, the query wire is read here,
-    /// and the exact mode runs the pure engine over the driver's raw scan values.
+    /// the registered mode is checked against the driver's card before any stdin is read, the
+    /// query wire is read here for the exact mode, and the exact mode runs the pure engine over
+    /// the driver's raw scan values; a registered faster mode forwards the raw stdin to the
+    /// driver's own store.search and answers its bytes and exit code.
     pub(super) fn door_search(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
         let (ns, mode) = (&a[0], &a[1]);
         let limit = match check_search_limit(a.get(2).map(Vec::as_slice)) {
             Ok(l) => l,
             Err(r) => self.search_fail(r, &[]),
         };
-        let mut raw = Vec::new();
-        let _ = std::io::stdin().lock().read_to_end(&mut raw);
         let exact = mode.as_slice() == b"exact";
         if !exact {
             let card = match self.verify_capabilities(path, &self.target) {
@@ -448,12 +448,16 @@ impl Res {
             if let Err(r) = check_registered_mode(mode, &refs) {
                 self.search_fail(r, &refs);
             }
+            let mut raw = Vec::new();
+            let _ = std::io::stdin().lock().read_to_end(&mut raw);
             let mut args: Vec<&[u8]> = Vec::with_capacity(a.len() + 1);
             args.push(self.method.as_slice());
             args.extend(a.iter().map(Vec::as_slice));
             let (rc, out, err) = self.run_driver(path, &args, Some(&raw));
             self.forward(&out, &err, rc);
         }
+        let mut raw = Vec::new();
+        let _ = std::io::stdin().lock().read_to_end(&mut raw);
         let mut all = raw.clone();
         all.retain(|&c| c != 0);
         let mut lines: Vec<Vec<u8>> = all.split(|&c| c == b'\n').map(|l| l.to_vec()).collect();

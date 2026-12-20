@@ -36,7 +36,9 @@ pub fn kr_esc(s: &[u8]) -> Vec<u8> {
     o
 }
 
-/// One namespace's validated declaration and the key facts read from it, read once per call.
+/// One namespace's declaration and the key facts read from it, read once per call: a valid
+/// declaration fills the facts, and a malformed, undeclared, or unreadable one keeps the empty
+/// default facts and its refusal until the declaration gate is reached.
 #[derive(Default)]
 pub struct Decl {
     read: bool,
@@ -45,6 +47,7 @@ pub struct Decl {
     pub suffix: Vec<u8>,
     pub pattern: Vec<u8>,
     pub multi: bool,
+    refusal: Option<(i32, &'static str, Vec<u8>)>,
 }
 
 impl Decl {
@@ -96,12 +99,10 @@ impl Res {
         super::bail(rc)
     }
 
-    /// The one namespace declaration read and validated at the front door: parse and field
-    /// checks through the pure core, refusals mapped to today's codes and lines under the
-    /// dispatched function's label. A malformed declaration and a malformed field line refuse
-    /// rc 1 ERR_INVALID_ARGUMENT, an undeclared namespace rc 1 ERR_ENTITY_NOT_FOUND, and an
-    /// unreadable declaration rc 2 ERR_STORAGE_READ.
-    pub fn ensure_decl(&mut self, ns: &[u8]) {
+    /// The one namespace declaration read at the front door, best effort: a valid declaration
+    /// fills the key facts, and a malformed, undeclared, or unreadable one leaves the empty
+    /// default facts and its refusal for the declaration gate.
+    fn read_best(&mut self, ns: &[u8]) {
         if self.decl.read {
             return;
         }
@@ -116,13 +117,24 @@ impl Res {
                 self.decl.decl = Some(decl);
             }
             Err((code, msg)) => {
-                let (rc, c): (i32, &str) = match code {
+                let (rc, c): (i32, &'static str) = match code {
                     3 => (1, NOT_FOUND),
                     2 => (2, READ),
                     _ => (1, INVALID),
                 };
-                self.kv_fail(rc, c, &msg);
+                self.decl.refusal = Some((rc, c, msg));
             }
+        }
+    }
+
+    /// The declaration gate: parse and field checks through the pure core, refusals mapped to
+    /// today's codes and lines under the dispatched function's label. A malformed declaration
+    /// and a malformed field line refuse rc 1 ERR_INVALID_ARGUMENT, an undeclared namespace rc 1
+    /// ERR_ENTITY_NOT_FOUND, and an unreadable declaration rc 2 ERR_STORAGE_READ.
+    pub fn ensure_decl(&mut self, ns: &[u8]) {
+        self.read_best(ns);
+        if let Some((rc, code, msg)) = self.decl.refusal.clone() {
+            self.kv_fail(rc, code, &msg);
         }
     }
 
@@ -130,7 +142,7 @@ impl Res {
         self.kv_fail(1, INVALID, &q(&[b"malformed key '", &kr_esc(key), b"'"]))
     }
 
-    fn kv_pattern(&self, key: &[u8], pattern: &[u8]) -> ! {
+    fn kv_pattern_refuse(&self, key: &[u8], pattern: &[u8]) -> ! {
         self.kv_fail(
             1,
             INVALID,
@@ -144,44 +156,35 @@ impl Res {
         )
     }
 
-    /// Keys against the pure core entry, every malformed key in order before the first pattern
-    /// refusal, preserving the gate's shape-first order across a batched get.
-    fn kv_keys(&self, keys: &[Vec<u8>]) {
-        let facts = self.decl.facts();
-        let mut first_pattern: Option<(Vec<u8>, Vec<u8>)> = None;
+    /// The gate's key rule pass before the declaration gate, with the declaration's suffix and
+    /// multi facts when it parses and the empty default when it does not; every malformed key
+    /// refuses in order before the first pattern refusal across a batched get.
+    fn kv_key_rules(&self, keys: &[Vec<u8>]) {
         for key in keys {
-            match key_admits(&facts, key) {
-                Err(KeyPatternRefusal::Malformed) => self.kv_malformed(key),
-                Err(KeyPatternRefusal::Pattern { pattern }) => {
-                    if first_pattern.is_none() {
-                        first_pattern = Some((key.clone(), pattern));
-                    }
-                }
-                Ok(()) => {}
-            }
-        }
-        if let Some((key, pattern)) = first_pattern {
-            self.kv_pattern(&key, &pattern);
+            self.kv_key_rule(key);
         }
     }
 
-    /// A key's rule first, then its namespace's pattern, through the pure core entry.
-    fn kv_key(&self, key: &[u8]) {
-        let facts = self.decl.facts();
-        if let Err(r) = key_admits(&facts, key) {
-            match r {
-                KeyPatternRefusal::Malformed => self.kv_malformed(key),
-                KeyPatternRefusal::Pattern { pattern } => self.kv_pattern(key, &pattern),
-            }
-        }
-    }
-
-    /// Only the key rule's malformed side, for a call whose extra-argument refusal the driver
-    /// still names first.
-    fn kv_key_malformed(&self, key: &[u8]) {
-        let facts = self.decl.facts();
-        if !key_ok(key, &facts.suffix, self.decl.multi) {
+    /// One key's key rule before the declaration gate.
+    fn kv_key_rule(&self, key: &[u8]) {
+        if !key_ok(key, &self.decl.suffix, self.decl.multi) {
             self.kv_malformed(key);
+        }
+    }
+
+    /// The namespace pattern after the declaration gate, over a key the key rule passed.
+    fn kv_pattern(&self, key: &[u8]) {
+        let facts = self.decl.facts();
+        match key_admits(&facts, key) {
+            Err(KeyPatternRefusal::Malformed) => self.kv_malformed(key),
+            Err(KeyPatternRefusal::Pattern { pattern }) => self.kv_pattern_refuse(key, &pattern),
+            Ok(()) => {}
+        }
+    }
+
+    fn kv_patterns(&self, keys: &[Vec<u8>]) {
+        for key in keys {
+            self.kv_pattern(key);
         }
     }
 
@@ -341,16 +344,18 @@ impl Res {
         }
     }
 
-    /// kv_batch: the batch payload staged, then every action's key against the key rule and the
-    /// module pattern, and every put's decoded value size (the trailing padding run aside),
-    /// checked in action order as the driver parses them; a line outside the wire's shape ends
-    /// the check there, so the driver names it.
-    fn kv_batch(&mut self, ns: &[u8]) {
+    /// kv_batch: the batch payload staged, then every action's key against the key rule (and,
+    /// when the argv shape is valid and the declaration parses, the module pattern), and every
+    /// put's decoded value size (the trailing padding run aside), checked in action order as
+    /// the driver parses them; a line outside the wire's shape ends the check there, so the
+    /// driver names it.
+    fn kv_batch(&mut self, ns: &[u8], with_pattern: bool) {
         self.kv_stage(true);
-        self.ensure_decl(ns);
+        self.read_best(ns);
         let wire = self.staged.wire.take().unwrap_or_default();
         let facts = self.decl.facts();
-        let bad = batch_check(&wire, &facts);
+        let check_pattern = with_pattern && self.decl.decl.is_some();
+        let bad = batch_check(&wire, &facts, check_pattern);
         self.staged.wire = Some(wire);
         if let Some((n, op, key, why)) = bad {
             let mut line = q(&[
@@ -389,56 +394,65 @@ impl Res {
     }
 
     /// kv_gate: the gate's checks for the dispatched function; a function that takes no key,
-    /// prefix, value, or declaration passes untouched, and an argument count the driver refuses
-    /// is left to it.
+    /// prefix, value, or declaration passes untouched. The key rule, prefix, and value checks
+    /// run first with the declaration's facts read best effort, then a valid argv shape meets
+    /// the declaration gate and the namespace pattern; an argument shape the driver refuses
+    /// still reaches the driver's own refusal before any declaration refusal.
     pub fn kv_gate(&mut self, a: &[Vec<u8>]) {
         let ns = a.first().cloned().unwrap_or_default();
         match self.method.as_slice() {
             b"store.get" if a.len() >= 2 => {
+                self.read_best(&ns);
+                self.kv_key_rules(&a[1..]);
                 self.ensure_decl(&ns);
-                self.kv_keys(&a[1..]);
+                self.kv_patterns(&a[1..]);
             }
             b"store.put" | b"store.delete" if a.len() >= 2 => {
-                self.ensure_decl(&ns);
-                if a.len() > 2 {
-                    self.kv_key_malformed(&a[1]);
-                } else {
-                    self.kv_key(&a[1]);
-                }
+                self.read_best(&ns);
+                self.kv_key_rule(&a[1]);
                 if self.method == b"store.put" {
                     self.kv_value(&a[1]);
                 }
-            }
-            b"store.list" => {
-                if !a.is_empty() {
+                if a.len() == 2 {
                     self.ensure_decl(&ns);
+                    self.kv_pattern(&a[1]);
                 }
+            }
+            b"store.list" if !a.is_empty() => {
+                self.read_best(&ns);
                 if a.len() >= 2 && !a[1].is_empty() {
                     self.kv_list_prefix(&a[1]);
                 }
+                if a.len() <= 2 {
+                    self.ensure_decl(&ns);
+                }
             }
             b"store.promote" if a.len() >= 2 => {
-                self.ensure_decl(&ns);
+                self.read_best(&ns);
                 self.kv_whole_prefix(&a[1]);
+                if a.len() == 2 {
+                    self.ensure_decl(&ns);
+                }
             }
             b"store.cond" if a.len() >= 3 => {
-                self.ensure_decl(&ns);
-                if a.len() == 4 && (a[1] == b"put" || a[1] == b"delete") {
-                    self.kv_key(&a[2]);
-                } else {
-                    self.kv_key_malformed(&a[2]);
-                }
+                self.read_best(&ns);
+                self.kv_key_rule(&a[2]);
                 if a[1] == b"put" {
                     self.kv_value(&a[2]);
                 }
-            }
-            b"store.batch" if !a.is_empty() => {
-                self.ensure_decl(&ns);
-                if a.len() == 1 {
-                    self.kv_batch(&ns);
+                let valid_op = a[1] == b"put" || a[1] == b"delete";
+                if a.len() == 4 && valid_op {
+                    self.ensure_decl(&ns);
+                    self.kv_pattern(&a[2]);
                 }
             }
-            b"store.scan" if !a.is_empty() => self.ensure_decl(&ns),
+            b"store.batch" if !a.is_empty() => {
+                self.kv_batch(&ns, a.len() == 1);
+                if a.len() == 1 {
+                    self.ensure_decl(&ns);
+                }
+            }
+            b"store.scan" if a.len() == 1 => self.ensure_decl(&ns),
             b"store.search" => {
                 if a.len() < 2 || a.len() > 3 {
                     self.search_fail(SearchRefusal::Args, &[]);
@@ -461,7 +475,7 @@ impl Res {
                 self.ensure_decl(&ns);
             }
             b"storage.sweep" if !a.is_empty() => {
-                self.ensure_decl(&ns);
+                self.read_best(&ns);
                 for arg in &a[1..] {
                     if let crate::flags::Kind::Flag {
                         name: b"prefix",
@@ -470,6 +484,9 @@ impl Res {
                     {
                         self.kv_whole_prefix(p);
                     }
+                }
+                if sweep_args_valid(a) {
+                    self.ensure_decl(&ns);
                 }
             }
             _ => {}
@@ -513,7 +530,48 @@ enum Why {
 /// the wire's shape ends the check.
 type Found = (usize, Vec<u8>, Vec<u8>, Why);
 
-fn batch_check(wire: &[u8], facts: &KeyFacts) -> Option<Found> {
+/// Whether a sweep argv would reach the declaration read, or the driver refuses its argument
+/// shape first: the driver's own argument loop and prefix/loose conflict, mirrored so the gate
+/// defers its declaration refusal exactly where the old driver refused arguments before it.
+fn sweep_args_valid(a: &[Vec<u8>]) -> bool {
+    if a.is_empty() {
+        return false;
+    }
+    let (mut loose, mut prefix): (bool, Vec<u8>) = (false, Vec::new());
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    for arg in &a[1..] {
+        let flag = arg.split(|&c| c == b'=').next().unwrap_or(arg).to_vec();
+        if seen.contains(&flag) {
+            return false;
+        }
+        seen.push(flag);
+        match arg.as_slice() {
+            b"--dry-run" | b"--delete" => {}
+            b"--loose" => loose = true,
+            _ if arg.starts_with(b"--stamp=") => {
+                let stamp = &arg[8..];
+                if stamp.is_empty()
+                    || stamp[0] == b'-'
+                    || !stamp
+                        .iter()
+                        .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+                {
+                    return false;
+                }
+            }
+            _ if arg.starts_with(b"--prefix=") => {
+                prefix = arg[9..].to_vec();
+                if !(prefix.ends_with(b"/") && whole_prefix_ok(&prefix, b"", false)) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    prefix.is_empty() || !loose
+}
+
+fn batch_check(wire: &[u8], facts: &KeyFacts, check_pattern: bool) -> Option<Found> {
     struct Act {
         op: Vec<u8>,
         key: Option<Vec<u8>>,
@@ -601,9 +659,11 @@ fn batch_check(wire: &[u8], facts: &KeyFacts) -> Option<Found> {
         Some(Ok(Some(bad))) => return Some(bad),
         Some(Ok(None)) | None => {}
     }
-    for (n, op, key) in done {
-        if let Err(KeyPatternRefusal::Pattern { pattern }) = key_admits(facts, &key) {
-            return Some((n, op, kr_esc(&key), Why::Pattern(pattern)));
+    if check_pattern {
+        for (n, op, key) in done {
+            if let Err(KeyPatternRefusal::Pattern { pattern }) = key_admits(facts, &key) {
+                return Some((n, op, kr_esc(&key), Why::Pattern(pattern)));
+            }
         }
     }
     None
@@ -636,7 +696,7 @@ mod tests {
             suffix: Vec::new(),
             pattern: b"<a>".to_vec(),
         };
-        batch_check(w.as_bytes(), &facts).map(|(n, o, k, why)| {
+        batch_check(w.as_bytes(), &facts, true).map(|(n, o, k, why)| {
             (
                 n,
                 String::from_utf8(o).unwrap(),
