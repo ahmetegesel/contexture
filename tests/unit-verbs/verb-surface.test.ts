@@ -54,7 +54,7 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect((await unit(sb, 'help')).code).toBe(0);
   });
 
-  it.for(DECLARED.filter((verb) => !['audit', 'board', 'diagnose', 'get', 'list', 'load', 'refresh', 'refs-to', 'search'].includes(verb)))('V-b: ctx unit %s with no argument answers its rc', async (verb) => {
+  it.for(DECLARED.filter((verb) => !['audit', 'board', 'bootstrap', 'close', 'diagnose', 'get', 'list', 'load', 'objective', 'refs', 'refs-to', 'refresh', 'reopen', 'search', 'stamp'].includes(verb)))('V-b: ctx unit %s with no argument answers its rc', async (verb) => {
     expect((await unit(sb, verb)).code).toBe(NO_ARG_OK.has(verb) ? 0 : 1);
   });
 

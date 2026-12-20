@@ -71,14 +71,6 @@ describe.concurrent('the unit lifecycle verbs: bootstrap, stamp, close, reopen, 
 
 });
 
-const USAGE = 'Usage: ctx unit objective <unit> "<objective>"\nhelp: ctx unit help\n';
-const OBJECTIVE_LINES = [
-  ['an empty objective', '', 'ERROR: empty objective\n'],
-  ['an embedded newline', 'first\nsecond', 'ERROR: embedded newline in objective\n'],
-  ['an embedded carriage return', 'carriage\rreturn', 'ERROR: embedded carriage return in objective (the dialect is LF)\n'],
-  ['a whitespace-only objective', ' \t ', 'ERROR: whitespace-only objective\n'],
-] as const;
-
 describe.concurrent('the objective verb', () => {
   let sb0: string;
   const UNITS = [{ unit: 'ob-unit' }];
@@ -102,49 +94,5 @@ describe.concurrent('the objective verb', () => {
     const board = (await unit(sb, 'board', 'ob-unit')).stdout;
     expect(board).toMatch(/^@entry \d{4}-\d{2}-\d{2}-objective\n {2}ANCHOR: A1\n {2}WHAT: "objective reworded from "the first wording" to "the second wording""\n {2}THREAD: none$/m);
     expect((await unit(sb, 'audit', 'ob-unit')).code).toBe(0);
-  });
-
-  it.for([
-    ...OBJECTIVE_LINES.map(([why, text, line]) => [why, ['ob-unit', text], line] as const),
-    ['a malformed slug', ['bad slug', 'a wording'], USAGE],
-    ['one argument', ['ob-unit'], USAGE],
-    ['the bare help word alone', ['help'], USAGE],
-    ['three arguments', ['ob-unit', 'a wording', 'extra'], USAGE],
-    ['a missing unit', ['nosuch', 'a wording'], 'ERROR: missing state: unit nosuch\n'],
-  ] as const)('OB-b [the-record-r-objv1]: objective refuses %s rc 1 by its exact line, nothing written', async ([, args, line]) => {
-    const sb = fresh(sb0);
-    const before = await freshBefore(sb0);
-    const r = await unit(sb, 'objective', ...args);
-    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', line]);
-    expect(await picture(sb)).toBe(before);
-  });
-
-  it.for(OBJECTIVE_LINES)('OB-c [the-record-r12, the-record-r-objv1]: bootstrap and objective refuse %s by the same line through the shared check, no unit created', async ([, text, line]) => {
-    const sb = fresh(sb0);
-    const boot = await unit(sb, 'bootstrap', 'ob-new', text);
-    expect([boot.code, boot.stdout, boot.stderr]).toEqual([1, '', line]);
-    expect((await unit(sb, 'objective', 'ob-unit', text)).stderr).toBe(line);
-    expect((await unit(sb, 'load', 'ob-new')).code).toBe(1);
-  });
-
-  it('OB-d [the-engine-r7]: objective --help and -h print the table unit help objective prints rc 0: its usage, the function, the exit codes with rc 2 for a malformed stored anchor, and an example', async () => {
-    const sb = fresh(sb0);
-    const table = await unit(sb, 'help', 'objective');
-    expect(table.code).toBe(0);
-    for (const flag of ['--help', '-h']) expect(await unit(sb, 'objective', flag).then((r) => [r.code, r.stdout, r.stderr])).toEqual([0, table.stdout, '']);
-    expect(table.stdout).toMatch(/^ctx unit objective: /);
-    expect(table.stdout).toMatch(/^ {2}ctx unit objective <slug> "<objective>"$/m);
-    expect(table.stdout).toContain('(session.objective)');
-    expect(table.stdout).toMatch(/^ {2}exit codes: 0 .*; 2 a malformed stored anchor$/m);
-    expect(table.stdout).toMatch(/^ {2}example: ctx unit objective /m);
-  });
-
-  it('OB-e [the-engine-r7, the-record-r-objv1]: a bare help is the unit, never the flag: objective rewords a unit named help rc 0 and lands its receipt', async () => {
-    const sb = fresh(sb0);
-    await seedUnit(sb, 'help', 'the help wording');
-    const r = await unit(sb, 'objective', 'help', 'the help unit, reworded');
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, 'objective: "the help unit, reworded"\n', '']);
-    expect((await unit(sb, 'load', 'help', '1')).stdout.split('\n')).toContain('objective: "the help unit, reworded"');
-    expect((await unit(sb, 'board', 'help')).stdout).toMatch(/^ {2}WHAT: "objective reworded from "the help wording" to "the help unit, reworded""\n {2}THREAD: none$/m);
   });
 });

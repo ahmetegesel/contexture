@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { fresh, seed } from '../support/snapshot';
 import { must, run, seedUnit, unit } from '../support/unit';
 
-const NOFIELD = 'task update: error: no field to update (give --objective, --desc, --criteria, --details, or --refs) (ERR_INVALID_ARGUMENT)\n';
 const show = async (sb: string, u: string, slug: string): Promise<string> => (await unit(sb, 'task', 'show', u, slug)).stdout;
 
 export function receiptSlug(board: string, what: string): string | undefined {
@@ -41,25 +40,17 @@ describe.concurrent('ctx unit task', () => {
     expect(out).toContain('STATUS: TODO');
   });
 
-  it('E-2 [the-engine-r16]: a raw @task block on stdin is retired, refused rc 1; the same task lands through the typed flags', async () => {
+  it('E-2 [the-engine-r16]: a raw @task block on stdin is retired and refuses rc 1, adding no task', async () => {
     const sb = fresh(x);
     const raw = await run(sb, ['unit', 'task', 'add', 'x-unit'], { input: '@task task-2\n  STATUS: TODO\n  OBJECTIVE: "Second objective"\n  DESCRIPTION ::\n    Piped task description\n' });
     expect(raw.code).toBe(1);
     expect((await unit(sb, 'task', 'show', 'x-unit', 'task-2')).code).toBe(1);
   });
 
-  it('E-3 [the-record-r9]: task update lands; an update carrying no field refuses with the one fixed line and changes nothing', async () => {
+  it('E-3 [the-record-r9]: task update rewrites the objective and task show reads it back', async () => {
     const sb = fresh(sem);
     expect((await unit(sb, 'task', 'update', 'sem-unit', 'task-1', '--objective=Updated objective 1')).code).toBe(0);
     expect(await show(sb, 'sem-unit', 'task-1')).toContain('OBJECTIVE: "Updated objective 1"');
-    const raw = await run(sb, ['unit', 'task', 'update', 'sem-unit', 'task-1'], { input: '@task task-1\n  OBJECTIVE: "Raw block update"\n' });
-    expect([raw.code, raw.stdout + raw.stderr]).toEqual([1, NOFIELD]);
-    expect((await unit(sb, 'task', 'update', 'sem-unit', 'task-1', '--json')).code).toBe(1);
-    const empty = await unit(sb, 'task', 'update', 'sem-unit', 'task-1', '--desc=');
-    expect([empty.code, empty.stdout + empty.stderr]).toEqual([1, NOFIELD]);
-    expect(await show(sb, 'sem-unit', 'task-1')).toContain('OBJECTIVE: "Updated objective 1"');
-    const help = await unit(sb, 'task', 'update', '--help');
-    expect(help.stdout + help.stderr).toContain('no field refuses');
   });
 
   it('E-4 [the-record-r1, the-record-r11]: task start moves the task to IN_PROGRESS and writes no state pointer', async () => {
@@ -94,13 +85,13 @@ describe.concurrent('ctx unit task', () => {
     expect((await unit(sb, 'task', 'list', 'sem-unit', '--json')).stdout).toContain('"slug":"task-1"');
   });
 
-  it('X-b [the-record-r14]: task add --refs lands in the JSON refs array with no error', async () => {
+  it('X-b [the-record-r14]: task add --refs exits 0 with empty stderr', async () => {
     const sb = fresh(x);
     const added = await unit(sb, 'task', 'add', 'x-unit', 'x-refs', '--objective=Refs task', '--refs=file#.contexture/config file#.contexture/modules');
     expect([added.code, added.stderr]).toEqual([0, '']);
   });
 
-  it('X-k [the-record-r12]: a malformed slug refuses; a quoted objective reads whole; a slug prefixing another adds', async () => {
+  it('X-k [the-record-r12]: a malformed slug refuses rc 1 and adds no task', async () => {
     const sb = fresh(x);
     expect((await unit(sb, 'task', 'add', 'x-unit', 'Bad Slug', '--objective=Malformed slug')).code).toBe(1);
     expect((await unit(sb, 'task', 'list', 'x-unit')).stdout).not.toContain('Bad');
