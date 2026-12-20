@@ -21,7 +21,7 @@ pub struct Done {
 /// Returns [`Fail`] for a refusal of the core, a storage read or the turn failing, or a landing
 /// the storage refused; a storage refusal keeps its own line and its own exit code.
 pub fn run(store: Store, who: u32, job: &ctx_core::job::Job) -> Result<Done, Fail> {
-    match Loop::door(store, who).run(job) {
+    match Loop::door(store, who, ctx_storage::LOCK_WAIT).run(job) {
         Outcome::Answered { answer, .. } => Ok(Done { answer }),
         Outcome::Refused(r) => Err(verbatim(&r)),
         Outcome::LandingRefused { refusal, .. } => Err(verbatim(&refusal)),

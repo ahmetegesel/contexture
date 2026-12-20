@@ -83,7 +83,7 @@ pub fn create_call(
         replace,
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"lane.create")
 }
 
@@ -142,7 +142,7 @@ pub fn record_call(
         epoch: payload.get(b"epoch".as_slice()).cloned(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"lane.record")
 }
 
@@ -215,7 +215,7 @@ pub fn write_report_call(
         body: doc.to_vec(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"lane.write_report")
 }
 
@@ -259,6 +259,6 @@ pub fn get_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered,
         art,
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"lane.get")
 }

@@ -5,6 +5,8 @@
 //! answer, so the hooks keep today's place in the output. Nothing here prints, chooses an exit
 //! code, or tells a hook before the app's answer, and nothing here matches on a case of the job.
 
+use std::time::Duration;
+
 use ctx_core::contract::{
     AddressOutcome, Answer, Ask, Data, DataCall, DataReadAnswer, Decision, HookTell, Key, Lacked,
     Landed, Landing, Notice, Refusal, UpkeepAnswer,
@@ -94,33 +96,36 @@ pub enum Outcome {
 }
 
 /// The loop for one caller: the store it answers through, the who handed in as the turn's
-/// holder, the drawer's ctx the address walk and the hooks start, and the policy its maker
-/// handed in.
+/// holder, the drawer's ctx the address walk and the hooks start, the wait its caller hands in
+/// for a lock or a turn, and the policy its maker handed in.
 pub struct Loop {
     store: Store,
     who: u32,
     bin: Vec<u8>,
+    wait: Duration,
     policy: Policy,
 }
 
 impl Loop {
-    /// The command line's loop: every address walked, the hooks told.
-    pub fn new(store: Store, who: u32, bin: Vec<u8>) -> Loop {
+    /// The command line's loop: every address walked, the hooks told, the wait handed in.
+    pub fn new(store: Store, who: u32, bin: Vec<u8>, wait: Duration) -> Loop {
         Loop {
             store,
             who,
             bin,
+            wait,
             policy: Policy::line(),
         }
     }
 
     /// The loop a module's own data door runs: a caller-supplied address lands unchecked and no
     /// hook is told, as the data program answered before the loop existed.
-    pub fn door(store: Store, who: u32) -> Loop {
+    pub fn door(store: Store, who: u32, wait: Duration) -> Loop {
         Loop {
             store,
             who,
             bin: Vec::new(),
+            wait,
             policy: Policy::door(),
         }
     }
@@ -134,7 +139,7 @@ impl Loop {
         } else {
             ctx_core::contract::TurnSet::none()
         };
-        let turns = match Turns::take(&self.store, &set, self.who) {
+        let turns = match Turns::take(&self.store, &set, self.who, self.wait) {
             Ok(t) => t,
             Err(f) => return Outcome::TurnFailed(f),
         };

@@ -98,7 +98,12 @@ fn calls(root: &[u8]) -> Vec<String> {
 #[test]
 fn the_sweep_is_carried_as_the_plans_upkeep_after_the_landing_and_its_answer_rides_back() {
     let root = drawer("sweep");
-    let run = Loop::new(Store::open(&root, b"store"), 4242, Vec::new());
+    let run = Loop::new(
+        Store::open(&root, b"store"),
+        4242,
+        Vec::new(),
+        ctx_storage::LOCK_WAIT,
+    );
     let out = run.run(&job(StoreCheckForm::Sweep, &[]));
     let (answer, landing) = match out {
         Outcome::Answered {
@@ -133,7 +138,12 @@ fn the_sweep_is_carried_as_the_plans_upkeep_after_the_landing_and_its_answer_rid
 #[test]
 fn a_dry_runs_upkeep_is_still_made_and_its_flags_are_todays() {
     let root = drawer("dry");
-    let run = Loop::new(Store::open(&root, b"store"), 4242, Vec::new());
+    let run = Loop::new(
+        Store::open(&root, b"store"),
+        4242,
+        Vec::new(),
+        ctx_storage::LOCK_WAIT,
+    );
     let out = run.run(&job(StoreCheckForm::Sweep, &[b"--dry-run"]));
     assert!(matches!(out, Outcome::Answered { .. }), "{out:?}");
     assert_eq!(
@@ -147,7 +157,12 @@ fn a_dry_runs_upkeep_is_still_made_and_its_flags_are_todays() {
 #[test]
 fn the_leftovers_probe_is_an_upkeep_and_its_answer_rides_back() {
     let root = drawer("leftovers");
-    let run = Loop::new(Store::open(&root, b"store"), 4242, Vec::new());
+    let run = Loop::new(
+        Store::open(&root, b"store"),
+        4242,
+        Vec::new(),
+        ctx_storage::LOCK_WAIT,
+    );
     match run.run(&job(StoreCheckForm::Leftovers, &[])) {
         Outcome::Answered {
             answer, landing, ..
@@ -179,7 +194,12 @@ fn the_leftovers_probe_is_an_upkeep_and_its_answer_rides_back() {
 fn a_failed_upkeep_travels_back_as_todays_storage_refusal_with_its_call_and_code() {
     let root = drawer("failed");
     std::fs::write(path_of(&q(&[&root, b"/fail-sweep"])), b"").expect("the marker");
-    let run = Loop::new(Store::open(&root, b"store"), 4242, Vec::new());
+    let run = Loop::new(
+        Store::open(&root, b"store"),
+        4242,
+        Vec::new(),
+        ctx_storage::LOCK_WAIT,
+    );
     match run.run(&job(StoreCheckForm::Sweep, &[])) {
         Outcome::Answered {
             answer, landing, ..

@@ -59,7 +59,7 @@ pub fn transfer_call(
         extra,
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"unit.transfer")
 }
 

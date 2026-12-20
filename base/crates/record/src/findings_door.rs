@@ -198,7 +198,7 @@ fn one_name(function: Function, unit: &[u8], args: &[Vec<u8>]) -> Result<(Vec<u8
 /// answered its finding verbs.
 fn run(store: Store, job: &Job) -> Result<Answered, Fail> {
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(job);
     door::result(outcome, job.function().name())
 }
 

@@ -587,7 +587,7 @@ struct Ran {
 fn run_job(inputs: &crate::inputs::Inputs, job: &Job) -> Ran {
     let store = Store::open(&inputs.root, b"unit");
     let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
-    let outcome = Loop::new(store, inputs.who, bin).run(job);
+    let outcome = Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job);
     match outcome {
         Outcome::Answered {
             answer,

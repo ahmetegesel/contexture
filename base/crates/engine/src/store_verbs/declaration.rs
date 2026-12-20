@@ -230,7 +230,7 @@ pub fn declaration(bytes: &[u8]) -> Result<Vec<u8>, Vec<u8>> {
 /// today's reader framed its own lock refusal.
 fn run(inputs: &crate::inputs::Inputs, job: &Job) -> Result<Answer, (i32, Vec<u8>)> {
     let store = Store::open(&inputs.root, wire::NS);
-    match Loop::door(store, inputs.who).run(job) {
+    match Loop::door(store, inputs.who, ctx_storage::LOCK_WAIT).run(job) {
         Outcome::Answered { answer, .. } => Ok(answer),
         Outcome::Refused(r) | Outcome::LandingRefused { refusal: r, .. } => Err((
             refusal::exit_class(&r),

@@ -6,11 +6,13 @@
 
 mod common;
 
+use std::time::{Duration, Instant};
+
 use ctx_core::contract::{HookOutcome, HookPoint, Landed, RefusalKind};
 use ctx_core::job::{Add, Caller, Job, Refs};
 use ctx_loop::run::{Loop, Outcome};
 use ctx_loop::store::Store;
-use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
+use ctx_storage::sys::{is_dir, mkdir_p, path_of, q, remove_tree};
 
 const RESOLVER: &str = r##"use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
@@ -141,7 +143,12 @@ fn calls(root: &[u8]) -> Vec<String> {
 #[test]
 fn the_rounds_read_the_unit_then_one_address_each_in_value_order_deduplicated() {
     let (root, bin) = drawer("dedup");
-    let run = Loop::new(Store::open(&root, b"unit"), 4242, bin);
+    let run = Loop::new(
+        Store::open(&root, b"unit"),
+        4242,
+        bin,
+        ctx_storage::LOCK_WAIT,
+    );
     let out = run.run(&add(&[b"has#x", b"has#x", b"missing#y"]));
     match out {
         Outcome::Refused(r) => {
@@ -174,7 +181,12 @@ fn the_rounds_read_the_unit_then_one_address_each_in_value_order_deduplicated() 
 #[test]
 fn a_landed_plan_gives_the_turn_back_then_tells_the_hook() {
     let (root, bin) = drawer("landed");
-    let run = Loop::new(Store::open(&root, b"unit"), 4242, bin.clone());
+    let run = Loop::new(
+        Store::open(&root, b"unit"),
+        4242,
+        bin.clone(),
+        ctx_storage::LOCK_WAIT,
+    );
     let out = run.run(&add(&[b"has#x", b"has#y"]));
     match out {
         Outcome::Answered { landing, tells, .. } => {
@@ -212,7 +224,12 @@ fn a_refused_landing_tells_no_hook() {
     let (root, bin) = drawer("refused");
     // the marker is not a program: the resolver reads its presence, never runs it
     std::fs::write(path_of(&q(&[&root, b"/refuse-batch"])), b"").expect("the marker");
-    let run = Loop::new(Store::open(&root, b"unit"), 4242, bin);
+    let run = Loop::new(
+        Store::open(&root, b"unit"),
+        4242,
+        bin,
+        ctx_storage::LOCK_WAIT,
+    );
     let out = run.run(&add(&[b"has#x"]));
     match out {
         Outcome::LandingRefused { refusal, landing } => {
@@ -235,5 +252,49 @@ fn a_refused_landing_tells_no_hook() {
     let lines = calls(&root);
     assert!(lines.iter().any(|l| l == "storage store.batch"));
     assert!(!lines.iter().any(|l| l.starts_with("ctx _hooks")));
+    remove_tree(&root);
+}
+
+#[test]
+fn the_loop_hands_a_short_wait_to_a_write_jobs_turn() {
+    let root = scratch("loop-short-wait");
+    let dir = q(&[&root, b"/.contexture/tmp/locks/unit"]);
+    mkdir_p(&dir);
+    let at = q(&[&dir, b"/u.lock"]);
+    std::fs::create_dir(path_of(&at)).expect("the holder lock folder");
+    let holder = format!("{}\n", std::process::id()).into_bytes();
+    std::fs::write(path_of(&q(&[&at, b"/pid"])), &holder).expect("the holder");
+    let run = Loop::new(
+        Store::open(&root, b"unit"),
+        4242,
+        Vec::new(),
+        Duration::from_millis(150),
+    );
+    let started = Instant::now();
+    let out = run.run(&add(&[]));
+    let elapsed = started.elapsed();
+    match out {
+        Outcome::TurnFailed(f) => {
+            assert_eq!(f.rc, 2);
+            assert_eq!(
+                f.stderr,
+                b"unit: error: the unit lock of 'u' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n"
+            );
+            assert!(
+                elapsed >= Duration::from_millis(100),
+                "the short wait was spent: {elapsed:?}"
+            );
+            assert!(
+                elapsed < Duration::from_secs(5),
+                "the short wait bounded the turn failure: {elapsed:?}"
+            );
+            assert!(is_dir(&at), "the live holder's lock folder is kept");
+            assert_eq!(
+                std::fs::read(path_of(&q(&[&at, b"/pid"]))).expect("the holder"),
+                holder
+            );
+        }
+        other => panic!("expected the turn failure, got {other:?}"),
+    }
     remove_tree(&root);
 }

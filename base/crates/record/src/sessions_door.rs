@@ -56,7 +56,7 @@ pub fn create_call(
         repos: door_repos(payload),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.create")
 }
 
@@ -110,7 +110,7 @@ pub fn load_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answered
         unit: unit.to_vec(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.load")
 }
 
@@ -137,7 +137,7 @@ pub fn refload_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answe
         units,
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.refload")
 }
 
@@ -170,7 +170,7 @@ pub fn board_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answere
         unit: unit.to_vec(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.board")
 }
 
@@ -203,7 +203,7 @@ pub fn audit_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answere
         unit: unit.to_vec(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.audit")
 }
 
@@ -229,7 +229,7 @@ pub fn list_call(store: Store, unit: &[u8], _args: &[Vec<u8>]) -> Result<Answere
         form: ListForm::List,
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.list")
 }
 
@@ -260,7 +260,7 @@ pub fn active_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answer
         form,
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.active")
 }
 
@@ -286,7 +286,7 @@ pub fn units_call(store: Store, unit: &[u8], args: &[Vec<u8>]) -> Result<Answere
         form: ListForm::Repo(unit.to_vec()),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.units")
 }
 
@@ -303,7 +303,7 @@ pub fn refs_to_call(store: Store, target: &[u8], args: &[Vec<u8>]) -> Result<Ans
         args: args.to_vec(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.refs_to")
 }
 
@@ -342,7 +342,7 @@ pub fn stamp_call(
         date: payload.get(b"date".as_slice()).cloned(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.stamp")
 }
 
@@ -382,7 +382,7 @@ pub fn objective_call(
         date: payload.get(b"date".as_slice()).cloned(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.objective")
 }
 
@@ -421,7 +421,7 @@ pub fn refs_call(
         units: args.to_vec(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.refs")
 }
 
@@ -459,7 +459,7 @@ pub fn close_call(
         unit: unit.to_vec(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.close")
 }
 
@@ -497,6 +497,6 @@ pub fn reopen_call(
         unit: unit.to_vec(),
     });
     door::arm();
-    let outcome = Loop::door(store, std::process::id()).run(&job);
+    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);
     door::result(outcome, b"session.reopen")
 }
