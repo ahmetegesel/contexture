@@ -5,7 +5,7 @@ import { expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { driverPath } from '../support/driver';
-import { launch } from '../support/exec';
+import { exec, launch } from '../support/exec';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { stage } from '../support/stage';
 import { listAnswer, store } from '../support/store';
@@ -32,6 +32,12 @@ async function leftovers(sb: string, namespace: string): Promise<{ driver: strin
   expect(r.stdout, 'the answer names no folder').not.toMatch(/\//);
   return answer(r, 'storage.leftovers');
 }
+
+// contract 5 (Q3): the driver lists raw stored keys, and the resolver front door filters list,
+// scan and search through the pure key rule and the module pattern, so a killed put's temp name
+// never reaches a caller's listing
+const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>
+  exec(join(sb, '.contexture/storage/scripts/driver-resolver'), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
 
 // three real keys under the record root, written through the store, so the keys are the
 // store's own and never counted beyond them
@@ -114,7 +120,7 @@ describe('the leftovers probe on posix', { concurrent: true }, () => {
     put.signal('SIGKILL');
     await put.result;
     expect(temps().length, 'the killed put left its temp').toBe(1);
-    expect((await store(sb, 'posix').list('probe')).stdout).toBe(listAnswer('probe', ['c/a']));
+    expect((await rsv(sb, ['store.list', 'probe'])).stdout).toBe(listAnswer('probe', ['c/a']));
     const root = (await leftovers(sb, 'probe')).root;
     expect([root.entries, root.keys, root.documents, root.kinds?.remnants.count]).toEqual([3, 1, 1, 1]);
     expect({ ...root.kinds, remnants: kinds().remnants }).toEqual(kinds());
