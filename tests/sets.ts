@@ -62,12 +62,7 @@ export const HEAVY: readonly SetCase[] = [
   {
     file: 'drivers/storage-freeze.test.ts',
     project: 'drivers',
-    why: 'the move freeze over a recording driver and both driver pairs, 278.4 s at the take bound',
-  },
-  {
-    file: 'drivers/storage-freeze-native.test.ts',
-    project: 'drivers',
-    why: 'the native drain over another workspace\'s namespaces, 118.3 s',
+    why: 'the move freeze over a recording driver and both driver pairs, its drain and signal cases (the full-wait take bound case retired; the drain\'s quiet rounds remain until task take-the-freezes-two-small-steps)',
   },
   {
     file: 'packages/driver-fixture.test.ts',
@@ -125,12 +120,6 @@ export const HEAVY: readonly SetCase[] = [
     why: 'the store move between posix and the fixture driver, 203.9 s',
   },
   {
-    file: 'drivers/store-contract-posix.test.ts',
-    project: 'drivers',
-    cases: ['[the-engine-r24] finds the lock by the one folder rule'],
-    why: 'the lock found by the one folder rule, the full 60 s lock wait',
-  },
-  {
     file: 'drivers/store-posix-native.test.ts',
     project: 'drivers',
     why: 'the posix store on disk and the one-pass scan, 300 s bounds',
@@ -144,11 +133,6 @@ export const HEAVY: readonly SetCase[] = [
     file: 'drivers/driver-behavior.test.ts',
     project: 'drivers',
     why: 'the driver behavior test, 60.3 s',
-  },
-  {
-    file: 'drivers/lock-wait.test.ts',
-    project: 'drivers',
-    why: 'the namespace lock wait at the shared 60 s bound, and the dead and pid-less lock recoveries',
   },
   {
     file: 'engine/data-lock-race.test.ts',
@@ -178,30 +162,6 @@ export const HEAVY: readonly SetCase[] = [
     project: 'unit-verbs',
     cases: ['KR-b [the-engine-r18]'],
     why: 'KR-b, the full 60 s unit lock wait',
-  },
-  {
-    file: 'unit-record/transfer-native.test.ts',
-    project: 'unit-record',
-    cases: ['a unit lock held past the wait refuses rc 2 naming it'],
-    why: 'the transfer-native held lock, 67.0 s',
-  },
-  {
-    file: 'engine/config-owner.test.ts',
-    project: 'engine',
-    cases: ['does not spin when a stale lock cannot be removed'],
-    why: 'the stale configuration lock wait, 119.1 s',
-  },
-  {
-    file: 'engine/config-owner-native.test.ts',
-    project: 'engine',
-    cases: ['a live holder refuses the writer rc 2 ERR_STORAGE_LOCKED'],
-    why: 'the live configuration lock wait, 117.3 s',
-  },
-  {
-    file: 'engine/config.test.ts',
-    project: 'engine',
-    cases: ['install/uninstall preserves comments and unrelated keys byte-exact'],
-    why: 'the config.lock writer integration and its stage race, 118.7 s',
   },
   {
     file: 'driver-smoke/families.test.ts',

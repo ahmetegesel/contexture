@@ -1,16 +1,14 @@
-import { chmodSync, closeSync, constants, existsSync, linkSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, linkSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { expect } from 'vitest';
 import { CTX } from '../support/ctx';
 import { configLock, lockPath } from '../support/drawer';
 import { launch } from '../support/exec';
-import { holdLock, holdMove } from '../support/locks';
-import { chmodPlant, ROOT_USER } from '../support/plants';
+import { holdLock } from '../support/locks';
 import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
-import { put } from '../support/tree';
 import { run } from '../support/unit';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes', 'signals', 'exits');
@@ -24,14 +22,6 @@ const { describe, it } = posixOnly('modes', 'signals', 'exits');
 // (base/crates/engine/src/config/schema.rs, writer.rs) and to the projects that drive their
 // public callers (tests/engine/config.test.ts, tests/store-module/config.test.ts,
 // tests/packages/uninstall-data.test.ts, tests/packages/driver-lifecycle.test.ts).
-
-const WAIT_S = 60;
-// A held lock is refused after the contract's 600 polls of 0.1 s, which is 60 s of sleep but not
-// 60 s of wall clock on a host that stretches a 100 ms sleep: here 600 sleeps took 94 s, so the
-// wait spends about 97 s. These bounds leave room for that granularity, never for a hang: the
-// lower bound still proves the wait happened, and the exec bound is one test's own clock.
-const SLEEP_SLACK_S = 240;
-const LOCK_TIMEOUT = { timeout: (WAIT_S + SLEEP_SLACK_S + 60) * 1000 };
 
 const conf = (sb: string): string => join(sb, '.contexture/config');
 const ctxBin = (_sb: string): string => CTX;
@@ -111,14 +101,5 @@ describe.concurrent('the configuration owner: the lock, its waits, and its signa
     expect(readFileSync(join(lockPath(sb, configLock()), 'pid'), 'utf8')).toBe(`${process.pid}\n`);
     expect(existsSync(conf(sb))).toBe(true);
     release();
-  });
-  it.skipIf(ROOT_USER)('does not spin when a stale lock cannot be removed, refusing rc 2 ERR_STORAGE_LOCKED after the wait', LOCK_TIMEOUT, async ({ onTestFinished }) => {
-    const sb = stage('posix', 'cfg-lock-rm-fail');
-    holdLock(sb, configLock(), 'dead');
-    chmodPlant(dirname(lockPath(sb, configLock())), 0o555, 0o755, onTestFinished);
-    const t0 = performance.now();
-    const r = await write(sb, 'set', 'timeout', '25', LOCK_TIMEOUT.timeout);
-    expect(performance.now() - t0).toBeGreaterThanOrEqual(WAIT_S * 1000 * 0.95);
-    expect([r.code, r.stderr]).toEqual([2, `config.lock: error: the configuration lock is held (${WAIT_S} s timeout) (ERR_STORAGE_LOCKED)\n`]);
   });
 });

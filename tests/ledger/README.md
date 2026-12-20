@@ -32,7 +32,7 @@ family	file	full_title	kind	door	disposition	owner_family	staying_tests	plants
 - `full_title`: the case's full title as the vitest JSON reporter names it (`assertionResult.fullName`, the ancestor titles and title joined as the reporter emits them).
 - `kind`: one of the six kinds: `logic`, `door`, `command-line-own` (the command line's own), `process`, `setup`, `shared`. `shared` means logic shared by every family; `setup` means a verb used only to prepare another subject. A mixed case is split per assertion into rows that share `file` and `full_title`.
 - `door`: `command-line`, `data-program`, `other`, or `private`.
-- `disposition`: `kept` or `retired`. Only `logic`, `door`, and `command-line-own` rows retire; a process, setup, or shared row is kept untouched. A `command-line-own` row retires only to a direct test of the command line's functions in the engine crate: its `staying_tests` names at least one `rust:` test under `base/crates/engine/tests/` and its `plants` names at least one plant. The command line's own logic (argument checks, byte checks, relabelled refusals, confirmation lines, help forms) is proven by those direct calls on every platform, with one outside case staying for each verb at the command line; process, setup, and shared rows stay non-retirable.
+- `disposition`: `kept` or `retired`. Only `logic`, `door`, and `command-line-own` rows retire; a process, setup, or shared row is kept untouched. A `command-line-own` row retires only to a direct test of the command line's functions in the engine crate: its `staying_tests` names at least one `rust:` test under `base/crates/engine/tests/` and its `plants` names at least one plant. The command line's own logic (argument checks, byte checks, relabelled refusals, confirmation lines, help forms) is proven by those direct calls on every platform, with one outside case staying for each verb at the command line; process, setup, and shared rows stay non-retirable. Under provisional Q1, the full-wait rows of task hand-in-every-wait-and-keep-one-full-wait were reclassified from process to logic retired with their short-wait code tests and plants (a wait for a lock or a turn is logic proven once: the product hands the one constant `ctx_storage::LOCK_WAIT` of 60 s at every wait call, tests of the code hand milliseconds, and every refusal line keeps the literal `(60 s timeout)`); the one kept full-wait outside case is KR-b in `tests/unit-verbs/storage-faults-native.test.ts`, kept process, and the checker is unchanged. A kept row writes `-` for either column except a recorded note of a trimmed part (`tests/engine/config.test.ts` row 29 carries its trimmed live config.lock wait part's staying tests and plant).
 - `owner_family`: `-` on every row under the reconciled one-owner convention: all eight families are taken, no `shared` row remains, and each case belongs to exactly one family ledger, whose `family` column names its owner (see "One owner for every case"). While a family is untaken, a `shared` row names the family that owns its logic, one of the eight family slugs: `task-verbs`, `unit-writing-verbs`, `entries-and-findings`, `reading-verbs`, `transfer-and-sweeps`, `lanes-and-rhythms`, `store-verbs-and-configuration`, `reference-check-and-turns`, and is sorted into that family's ledger as logic, a door's proof, or the command line's own when the family is taken; the checker still validates that form in its fixture.
 - `staying_tests`: for a retired row, the staying test of each layer the row crosses, separated by `||`: `vitest:<file>::<full_title>` (a test present and passed in the report) or `rust:<path>::<fn name>` (a test declared in that source file). A retired `command-line-own` row names at least one `rust:` entry under `base/crates/engine/tests/` (the direct engine-crate test that calls the command line's function and reads its text and exit code). A retired `data-program` door row names at least one `rust:` entry, the record crate's in-process door wiring test. A kept row writes `-`.
 - `plants`: for a retired row, its plants separated by `||` (the plant's diff or scratch kept by the retiring lane); a retired `command-line-own` row names at least one. A kept row writes `-` unless it carries a pending gap note in `plants`, as the three kept door-wide rows do for the no-hook-told rule. A retired `data-program` door row whose cited in-process wiring test only refuses before the job is built, or whose planned in-process wiring test is missing at the cut, carries a `pending-positive:` entry in `plants` naming the verb and the positive round-trip wiring test still needed.
@@ -206,15 +206,17 @@ them.
   114 retired rows over 114 distinct cases.
 
 The store-verbs-and-configuration family is retired and green: `tests/ledger/store-verbs-and-configuration.tsv`
-carries 210 rows over 208 distinct cases in 18 files, kinds logic 140 (all retired,
-including line 85 reclassified from command-line-own to logic retired), command-line-own 31
-(all retired; the original 27 kept rows minus line 85 plus lines 107, 108, 109, 162 and 163
-reclassified from logic), door 18 (12 command-line and 6 private, all kept), process 21 (17
-command-line and 4 private, all kept), setup 0, shared 0; dispositions 39 kept rows over 39
-distinct cases (12 command-line door, 6 private door, 17 command-line process, 4 private
-process) and 171 retired rows over 170 distinct cases (the retired rows include the
+carries 210 rows over 208 distinct cases in 18 files, kinds logic 142 (all retired,
+including line 85 reclassified from command-line-own to logic retired and rows 7 and 25
+reclassified from process kept to logic retired under provisional Q1),
+command-line-own 31 (all retired; the original 27 kept rows minus line 85 plus lines 107, 108,
+109, 162 and 163 reclassified from logic), door 18 (12 command-line and 6 private, all kept),
+process 19 (15 command-line and 4 private, all kept), setup 0, shared 0; dispositions 37 kept
+rows over 37 distinct cases (12 command-line door, 6 private door, 15 command-line process, 4
+private process) and 173 retired rows over 172 distinct cases (the retired rows include the
 all-retired duplicate-title pair lines 77/78, while the mixed case lines 81/82 keeps its
-process row 82). Every retired row cites the verified staying tests and plants from the
+process row 82; row 29 stays kept process with its live config.lock wait part trimmed and noted,
+the wait part retired to the config_writer_wait tests and P-E07). Every retired row cites the verified staying tests and plants from the
 logic, CLI, core, direct-engine and fix-lane reports: core and storage tests for the core
 decisions, the config and store renderer sentence tests for refusals (including the
 `base/crates/record/tests/renderer_store.rs` matrix for the store grammar, violation and
@@ -239,11 +241,15 @@ the vitest titles stay byte-identical because vitest files are not edited in the
 The retirement deleted five whole test files (`tests/engine/module-config.test.ts`,
 `tests/store-module/changes.test.ts`, `tests/store-module/scratch-faults-native.test.ts`,
 `tests/store-module/config-native.test.ts`, and `tests/store-module/declaration.test.ts`),
-trimmed 12 of the 13 remaining files keeping the 39 kept rows and the six hook rows, with
+trimmed 12 of the 13 remaining files keeping the 37 kept rows and the six hook rows, with
 `tests/store-module/concurrency.test.ts` untouched, removed 172 closed-list rows (169 case
-rows and the three hook rows of the deleted files with hooks), and left the live check at
+rows and the three hook rows of the deleted files with hooks), and left the check at
 `closed list: ok (1647 starting cases, 90 hook starts, 127 cargo starts, 21 projects, 2465
-rows)`. The family-scoped check over its report exits 0 with 39 kept, 171 retired, and zero
+rows)` at that retirement. Task hand-in-every-wait-and-keep-one-full-wait then trimmed
+`tests/engine/config-owner.test.ts` and `tests/engine/config-owner-native.test.ts`, trimmed only
+the live-lock wait part of `tests/engine/config.test.ts` and retitled it, reclassified rows 7 and
+25 logic retired under provisional Q1, and kept row 29 process with its trimmed part noted. The
+family-scoped check over its report exits 0 with 37 kept, 173 retired, and zero
 findings; the ledger-baseline check runs in its raw-logs-absent fallback against the tracked
 ledgers, with `tests/ledger/baseline.tsv` untouched and frozen at cut `de8ffb61`.
 
@@ -252,11 +258,12 @@ The reference-check-and-turns family ledger is retired and green:
 files, one row per case with `owner_family` `-`. The evidence lane flipped the 47
 `command-line-own` rows (lines 67 to 106, 127, 143 and 190 to 194) to retired, citing the direct
 engine tests in `base/crates/engine/tests/command_line.rs` and their plants. After the flips the
-ledger holds 58 kept rows over 58 distinct cases (1 door command-line line 107, 54 process, 3
-setup lines 108, 165 and 182) and 135 retired rows over 135 distinct cases (88 logic and 47
-command-line-own); doors command-line 135, data-program 19, other 39; kinds logic 88,
-command-line-own 47, process 54, setup 3, door 1, shared 0; zero pending-positive entries and
-zero fallback markers. Rows 5 and 47 to 55 cite the positive wire test
+ledger holds 54 kept rows over 54 distinct cases (1 door command-line line 107, 50 process, 3
+setup lines 108, 165 and 182) and 139 retired rows over 139 distinct cases (92 logic and 47
+command-line-own; rows 2, 10, 39 and 43 reclassified from process kept to logic retired under
+provisional Q1 with their short-wait tests and plants); doors command-line 135, data-program
+19, other 39; kinds logic 92, command-line-own 47, process 50, setup 3, door 1, shared 0; zero
+pending-positive entries and zero fallback markers. Rows 5 and 47 to 55 cite the positive wire test
 `base/crates/record/tests/wire.rs::task_add_builds_the_add_job_and_puts_its_answer_back` and
 rows 56 to 60 cite `base/crates/record/tests/wire.rs::lane_create_builds_the_create_job_and_puts_its_answer_back`.
 Each retired logic row cites the applicable core tests in
@@ -289,10 +296,16 @@ blocks and their constants), `tests/unit-verbs/record.test.ts` to C, E-13/R-f an
 `tests/unit-verbs/refs-to.test.ts` to N-b, and left `tests/drivers/storage-freeze.test.ts`,
 `tests/drivers/storage-freeze-native.test.ts`, `tests/drivers/store-contract-posix.test.ts`,
 `tests/engine/data-lock-race.test.ts`, `tests/unit-verbs/storage-faults-native.test.ts` and
-`tests/unit-verbs/storage-faults.test.ts` untouched. The scanner prints the live closed list at
-`closed list: ok (1606 starting cases, 88 hook starts, 127 cargo starts, 21 projects, 2332 rows)`;
-133 rows are removed (131 case rows and 2 hook rows, the deleted census hook and the removed
-refs-to describe hook). `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61` (sha256
+`tests/unit-verbs/storage-faults.test.ts` untouched at that retirement; its scanner printed
+`closed list: ok (1606 starting cases, 88 hook starts, 127 cargo starts, 21 projects, 2332 rows)`
+after 133 rows were removed (131 case rows and 2 hook rows, the deleted census hook and the
+removed refs-to describe hook). Task hand-in-every-wait-and-keep-one-full-wait then deleted
+`tests/drivers/storage-freeze-native.test.ts` whole, trimmed `tests/drivers/lock-wait.test.ts` to
+its 6 kept rows (removing the live-holder wait), trimmed `tests/drivers/store-contract-posix.test.ts`,
+`tests/drivers/storage-freeze.test.ts` and `tests/unit-record/transfer-native.test.ts`,
+strengthened KR-b in `tests/unit-verbs/storage-faults-native.test.ts` as the one kept full wait,
+and left the live closed list at `closed list: ok (1595 starting cases, 88 hook starts, 128 cargo
+starts, 21 projects, 2305 rows)`. `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61` (sha256
 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`); its `--check` runs the
 raw-logs-absent fallback consistency mode and the master's answer of 2026-12-19 holds that the
 raw logs are gone and the baseline is no longer regenerable from its inputs, a limit the final
@@ -361,7 +374,7 @@ route test does); row 174's outside case does not observe the plain ref's child 
 portable route test does); and rows 79 and 80 test the shared `--body` byte check while real
 stdin stays with the kept lane report door case.
 
-The task-verbs and unit-writing-verbs command-line-own retirement moved 22 rows to direct engine tests in `base/crates/engine/tests/command_line.rs` with their plants (task-verbs `E-3` row 48 retired; unit-writing `OB-b` nine rows, `OB-c` four rows, `OB-d`, `OB-e`, and `V-b` six rows), kept the twelve around-verbs hook rows with their reason (real hook child processes inherit the streams, so a blocked hook's write-standing and stream order cannot be observed through `Output::capture`), retitled the mixed `E-2`, `X-b`, and `X-k` rows (`E-2` to a raw `@task` block on stdin is retired and refuses rc 1, adding no task; `E-3` to task update rewrites the objective and task show reads it back, retiring its command-line-own row and keeping the door row; `X-b` to task add --refs exits 0 with empty stderr; `X-k` to a malformed slug refuses rc 1 and adds no task), and kept the `X-h` named-help dispatch row provisionally. The task-verbs ledger stands at 63 rows over 58 distinct cases in 15 files, 40 kept rows over 40 distinct kept cases and 23 retired rows over 22 distinct retired cases (command-line-own 14 rows: 10 kept and 4 retired); the unit-writing-verbs ledger stands at 55 rows over 55 distinct cases in 11 files, 17 kept rows over 17 distinct kept cases in 5 files and 38 retired rows over 38 distinct retired cases (command-line-own 28 rows: 6 kept hooks and 22 retired); both carry zero `pending-positive:` and fallback markers. The direct tests `task_update_no_field_refuses_with_the_fixed_line_and_help_names_it`, `objective_refuses_bad_arguments_with_todays_lines_and_writes_nothing`, `bootstrap_and_objective_refuse_bad_objective_text_share_the_line_and_create_no_unit`, `objective_help_flags_print_the_help_table`, `objective_treats_a_unit_named_help_as_a_unit`, and `writing_verbs_with_no_argument_answer_their_exit_code` hold the moved rows with the four raw helpers `stamp_raw`, `close_raw`, `reopen_raw`, and `refs_raw`; the unit-writing `V-b` direct test strengthens the outside case's rc-only assertion with exact usage lines, and the `OB-d` direct test pins exact table bytes where the outside case checks required table lines. Its retirement removed 21 closed-list rows and retitled four (the `E-3` row stays as door) and left the live closed list at `closed list: ok (1602 starting cases, 88 hook starts, 127 cargo starts, 21 projects, 2311 rows)`. `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61` (sha256 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`); its `--check` runs the raw-logs-absent fallback consistency mode and the master's 2026-12-19 answer holds that the raw logs are gone and the baseline is no longer regenerable from its inputs, a limit the final report names.
+The task-verbs and unit-writing-verbs command-line-own retirement moved 22 rows to direct engine tests in `base/crates/engine/tests/command_line.rs` with their plants (task-verbs `E-3` row 48 retired; unit-writing `OB-b` nine rows, `OB-c` four rows, `OB-d`, `OB-e`, and `V-b` six rows), kept the twelve around-verbs hook rows with their reason (real hook child processes inherit the streams, so a blocked hook's write-standing and stream order cannot be observed through `Output::capture`), retitled the mixed `E-2`, `X-b`, and `X-k` rows (`E-2` to a raw `@task` block on stdin is retired and refuses rc 1, adding no task; `E-3` to task update rewrites the objective and task show reads it back, retiring its command-line-own row and keeping the door row; `X-b` to task add --refs exits 0 with empty stderr; `X-k` to a malformed slug refuses rc 1 and adds no task), and kept the `X-h` named-help dispatch row provisionally. The task-verbs ledger stands at 63 rows over 58 distinct cases in 15 files, 40 kept rows over 40 distinct kept cases and 23 retired rows over 22 distinct retired cases (command-line-own 14 rows: 10 kept and 4 retired); the unit-writing-verbs ledger stands at 55 rows over 55 distinct cases in 11 files, 17 kept rows over 17 distinct kept cases in 5 files and 38 retired rows over 38 distinct retired cases (command-line-own 28 rows: 6 kept hooks and 22 retired); both carry zero `pending-positive:` and fallback markers. The direct tests `task_update_no_field_refuses_with_the_fixed_line_and_help_names_it`, `objective_refuses_bad_arguments_with_todays_lines_and_writes_nothing`, `bootstrap_and_objective_refuse_bad_objective_text_share_the_line_and_create_no_unit`, `objective_help_flags_print_the_help_table`, `objective_treats_a_unit_named_help_as_a_unit`, and `writing_verbs_with_no_argument_answer_their_exit_code` hold the moved rows with the four raw helpers `stamp_raw`, `close_raw`, `reopen_raw`, and `refs_raw`; the unit-writing `V-b` direct test strengthens the outside case's rc-only assertion with exact usage lines, and the `OB-d` direct test pins exact table bytes where the outside case checks required table lines. Its retirement removed 21 closed-list rows and retitled four (the `E-3` row stays as door) and left the closed list at `closed list: ok (1602 starting cases, 88 hook starts, 127 cargo starts, 21 projects, 2311 rows)` at that retirement. `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61` (sha256 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`); its `--check` runs the raw-logs-absent fallback consistency mode and the master's 2026-12-19 answer holds that the raw logs are gone and the baseline is no longer regenerable from its inputs, a limit the final report names.
 
 ## The two doors
 
@@ -713,8 +726,8 @@ task-verbs, unit-writing-verbs, entries-and-findings, reading-verbs, transfer-an
 lanes-and-rhythms, and store-verbs-and-configuration families have retired their cases and added
 their wiring tests where the data program's door requires them, so their fresh family-scoped
 checks exit 0 with zero findings. The reference-check-and-turns ledger is retired and green:
-its fresh family-scoped check over the kept-only report reads exit 0 with 58 kept rows over 58
-distinct cases and 135 retired rows over 135 distinct cases (88 logic and 47 command-line-own),
+its fresh family-scoped check over the kept-only report reads exit 0 with 54 kept rows over 54
+distinct cases and 139 retired rows over 139 distinct cases (92 logic and 47 command-line-own),
 zero absent staying rust lines, and zero pending wiring tests:
 
 | family | retired cases still present | absent staying rust lines | total findings |
@@ -731,10 +744,12 @@ zero absent staying rust lines, and zero pending wiring tests:
 Every other finding category is zero; the reference-check-and-turns retirement deleted
 `tests/unit-verbs/verb-output-native.test.ts` whole, trimmed the touched files to their kept
 cases as named above, removed 133 closed-list rows (131 case rows and 2 hook rows), and left the
-live check at `closed list: ok (1606 starting cases, 88 hook starts, 127 cargo starts, 21
-projects, 2332 rows)`. The store-verbs-and-configuration family's ledger
+check at `closed list: ok (1606 starting cases, 88 hook starts, 127 cargo starts, 21
+projects, 2332 rows)` at that retirement; task hand-in-every-wait-and-keep-one-full-wait
+leaves the live check at `closed list: ok (1595 starting cases, 88 hook starts, 128 cargo starts,
+21 projects, 2305 rows)`. The store-verbs-and-configuration family's ledger
 has its dispositions reconciled and its holders planted, retired and retired from the closed list;
-its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 39 kept cases) and its
+its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 37 kept cases after the wait retirement) and its
 closed-list rows are removed. The master's ten answers of 2026-12-17 are recorded
 here as the ledger's governing rules: ledgers tracked under `tests/ledger` with the tracked
 checker and its planted missing-row test; family order as declared; six kinds with mixed cases

@@ -1,6 +1,9 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { beforeAll, expect, describe, it } from 'vitest';
-import { unitLock } from '../support/drawer';
-import { holdLock, holdMove, sleepShim } from '../support/locks';
+import { lockPath, unitLock } from '../support/drawer';
+import { holdLock, holdMove } from '../support/locks';
 import { pictureBefore, unitPicture } from '../support/picture';
 import { fresh, seed } from '../support/snapshot';
 import { createLane, lane, must, run, seedUnit, unit } from '../support/unit';
@@ -91,10 +94,18 @@ describe.concurrent('the unit verbs under storage faults: a read-only store, an 
 
   it('KR-b [the-engine-r18]: a live holder still refuses the next writer rc 2 ERR_STORAGE_LOCKED (the native lock sleeps in process and waits the full 60 s)', async () => {
     const sb = fresh(sb0);
-    holdLock(sb, unitLock('w-unit'), 'live');
-    const r = await run(sb, ['unit', 'task', 'complete', 'w-unit', 'w-a', '--evidence=never lands'], { env: sleepShim(), timeout: LOCK_WAIT_MS });
-    expect(r.code).toBe(2);
-    expect(r.stdout + r.stderr).toContain('ERR_STORAGE_LOCKED');
+    const release = holdLock(sb, unitLock('w-unit'), 'live');
+    const lock = lockPath(sb, unitLock('w-unit'));
+    const t0 = performance.now();
+    const r = await run(sb, ['unit', 'task', 'complete', 'w-unit', 'w-a', '--evidence=never lands'], { timeout: LOCK_WAIT_MS });
+    const ms = performance.now() - t0;
+    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', "task.complete: error: the unit lock of 'w-unit' is held (60 s timeout) (ERR_STORAGE_LOCKED)\n"]);
+    expect(ms, `waited ${ms} ms`).toBeGreaterThanOrEqual(CEILING_MS * 0.95);
+    expect(existsSync(join(lock, 'pid')), 'the holder lock folder still stands before release').toBe(true);
+    expect(readFileSync(join(lock, 'pid'), 'utf8')).toBe(`${process.pid}\n`);
+    release();
+    expect((await unit(sb, 'task', 'show', 'w-unit', 'w-a')).stdout).toContain('STATUS: TODO');
+    expect(await unitPicture(sb, 'w-unit', ['w-lane'])).toBe(untouched);
   });
 
   it('[the-engine-r-mvf01, the-engine-r21]: while storage is being moved, a unit write and a lane write refuse rc 2 under their own labels with the freeze\'s message and code, every view unchanged', async () => {
