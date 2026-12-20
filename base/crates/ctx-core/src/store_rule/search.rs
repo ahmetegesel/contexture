@@ -255,7 +255,7 @@ fn process(
         .unwrap_or(&matched[0])
         .entity
         .clone();
-    let mut docs: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    let mut entries: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     let (mut cur, mut defdoc): (Option<usize>, Option<usize>) = (None, None);
     for line in value_records(content) {
         let line = strip_cr(line);
@@ -295,24 +295,24 @@ fn process(
                     match defdoc {
                         Some(i) => cur = Some(i),
                         None => {
-                            docs.push((def.clone(), key.to_vec()));
-                            defdoc = Some(docs.len() - 1);
+                            entries.push((def.clone(), key.to_vec()));
+                            defdoc = Some(entries.len() - 1);
                             cur = defdoc;
                         }
                     }
                 } else {
-                    docs.push((nt, nid));
-                    cur = Some(docs.len() - 1);
+                    entries.push((nt, nid));
+                    cur = Some(entries.len() - 1);
                 }
             }
             None if cur.is_none() => {
-                docs.push((def.clone(), key.to_vec()));
-                defdoc = Some(docs.len() - 1);
+                entries.push((def.clone(), key.to_vec()));
+                defdoc = Some(entries.len() - 1);
                 cur = defdoc;
             }
             None => {}
         }
-        let (typ, id) = docs.get(cur.unwrap_or(0)).cloned().unwrap_or_default();
+        let (typ, id) = entries.get(cur.unwrap_or(0)).cloned().unwrap_or_default();
         e.match_line(key, &sec, &typ, &id, &line);
     }
     Ok(())
