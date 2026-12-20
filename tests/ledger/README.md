@@ -775,7 +775,10 @@ removed the fixture store-driver case from
 posix guard cases). Ten closed-list rows left (seven gate-store, two parity-smoke including its
 hook, one root-move); docs-discipline has no family ledger rows, so no family ledger changed and
 `tests/sets.ts` stays as it is. The live check reads `closed list: ok (1570 starting cases, 85
-hook starts, 141 cargo starts, 21 projects, 2274 rows)`. The store-verbs-and-configuration family's ledger
+hook starts, 141 cargo starts, 21 projects, 2274 rows)`. The task's new Rust storage place
+(`base/crates/storage/tests/place.rs`), fixture driver place, core root, loop mapping, record
+refusal, and engine door root and batch condition tests sit in existing or unattributed cargo
+targets and add no closed-list rows. The store-verbs-and-configuration family's ledger
 has its dispositions reconciled and its holders planted, retired and retired from the closed list;
 its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 37 kept cases after the wait retirement) and its
 closed-list rows are removed. The master's ten answers of 2026-12-17 are recorded
