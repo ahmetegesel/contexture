@@ -11,7 +11,7 @@ import { ROOT } from '../support/root';
 import { stage } from '../support/stage';
 import { run } from '../support/unit';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('modes', 'signals', 'exits');
+const { describe, it } = posixOnly('signals', 'exits');
 
 
 // The configuration owner through the public surfaces (ctx config, ctx search config, ctx store
