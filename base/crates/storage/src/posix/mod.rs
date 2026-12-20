@@ -1,9 +1,11 @@
-//! The posix driver: the zero dependency storage driver of contract 4, store only, answering
+//! The posix driver: the zero dependency storage driver of contract 5, store only, answering
 //! the shell driver's calling convention byte for byte: capability, storage.health,
 //! storage.leftovers, and storage.sweep as its own methods, the six store functions (store.list,
-//! store.get, store.put, store.delete, store.batch, store.scan), store.search, and the optional
+//! store.get, store.put, store.delete, store.batch, store.scan), and the optional
 //! store.promote and store.cond, over each namespace's declared data file, root, and fallback
-//! root.
+//! root. The resolver's front door validates declarations and keys, filters listed and scanned
+//! keys, answers the exact search over scan values, and turns the plain health facts here into
+//! the verdict.
 //!
 //! A key's file is `<workspace>/<root>/<key><suffix>`; a namespace's fallback root is read after
 //! its root and never written, and a put, a delete, or a batch first lifts the key's top folder
@@ -17,7 +19,6 @@
 mod batch;
 mod read;
 pub(crate) use read::b64;
-mod search;
 mod sweep;
 mod undo;
 mod walk;
@@ -31,7 +32,6 @@ use std::io::Write;
 use std::sync::{Mutex, MutexGuard, Once};
 use std::time::Duration;
 
-use crate::keyrule;
 use crate::store_data;
 use crate::sys::{
     dirname, env_bytes, is_dir, is_root, mkdir_p, os_bytes, path_of, shell_pwd, stdout_writer,
@@ -161,14 +161,13 @@ fn find_workspace_root() -> Result<Vec<u8>, crate::drawer::LookupError> {
     Ok(crate::drawer::workspace_root(&dir))
 }
 
-/// The namespace's declaration as the data reader answers it.
+/// The namespace declaration's facts as the data reader answers them.
 #[derive(Default)]
 pub(crate) struct Sd {
     pub ns: Vec<u8>,
     pub root: Vec<u8>,
     pub suffix: Vec<u8>,
     pub keypat: Vec<u8>,
-    pub file: Vec<u8>,
     pub fallback: Vec<u8>,
     /// the document rules' lines, then the @unsearched lines when asked
     pub docs: Vec<u8>,
@@ -263,9 +262,10 @@ impl Drv {
         }
     }
 
-    /// The validated declaration of the namespace, read in process by the data reader; the
-    /// function's name frames a refusal. From here a hangup, interrupt, or termination cleans
-    /// up and exits 129, 130, or 143. A data read first settles a batch a dead writer left.
+    /// The declaration facts of the namespace, read in process by the data reader without
+    /// validating or refusing them: the front door validated the declaration already. From here
+    /// a hangup, interrupt, or termination cleans up and exits 129, 130, or 143. A data read
+    /// first settles a batch a dead writer left.
     pub fn store_data(&mut self, fname: &[u8], ns: &[u8]) {
         self.fname = fname.to_vec();
         let ws = match find_workspace_root() {
@@ -274,77 +274,20 @@ impl Drv {
         };
         state().ws = ws.clone();
         TRAPS.call_once(|| crate::sys::on_signals(on_signal));
-        let mut args: Vec<&[u8]> = vec![ns, b"--with-fallback"];
-        if fname == b"storage.leftovers" || fname == b"storage.sweep" {
-            args.push(b"--with-unsearched");
-        }
-        let (rc, out, err) = store_data::call(&ws, &args);
-        let mut msg: &[u8] = err.split(|&c| c == b'\n').next().unwrap_or_default();
-        msg = msg.strip_prefix(b"store-data: ").unwrap_or(msg);
-        let msg = if msg.is_empty() {
-            q(&[
-                b"the namespace '",
-                ns,
-                b"' is not declared by a usable data file",
-            ])
-        } else {
-            msg.to_vec()
-        };
-        match rc {
-            0 => {}
-            3 => self.refuse(1, NOT_FOUND, &msg),
-            2 => self.refuse(2, READ, &msg),
-            _ => self.refuse(1, INVALID, &msg),
-        }
-        let mut body = out.as_slice();
-        while let Some(b) = body.strip_suffix(b"\n") {
-            body = b;
-        }
-        let mut rest = q(&[body, b"\n"]);
-        let mut take = || -> Vec<u8> {
-            match rest.iter().position(|&c| c == b'\n') {
-                Some(i) => {
-                    let v = rest[..i].to_vec();
-                    rest.drain(..=i);
-                    v
-                }
-                None => std::mem::take(&mut rest),
-            }
-        };
-        let mut f: Vec<Vec<u8>> = (0..11).map(|_| take()).collect();
-        let docs = rest.strip_suffix(b"\n").unwrap_or(&rest).to_vec();
+        let with_unsearched = matches!(fname, b"storage.leftovers" | b"storage.sweep");
+        let f = store_data::raw_facts(&ws, ns, with_unsearched);
         self.sd = Sd {
-            ns: std::mem::take(&mut f[0]),
-            root: std::mem::take(&mut f[1]),
-            suffix: std::mem::take(&mut f[2]),
-            keypat: std::mem::take(&mut f[3]),
-            file: std::mem::take(&mut f[4]),
-            fallback: std::mem::take(&mut f[10]),
-            docs,
+            ns: f.ns,
+            root: f.root,
+            suffix: f.suffix,
+            keypat: f.keypat,
+            fallback: f.fallback,
+            docs: f.docs,
         };
         self.ws = ws;
-        if matches!(
-            fname,
-            b"store.list" | b"store.get" | b"store.scan" | b"store.search"
-        ) {
+        if matches!(fname, b"store.list" | b"store.get" | b"store.scan") {
             self.recover_for_read();
         }
-    }
-
-    /// The key rule and the module pattern before a key reaches the filesystem.
-    pub fn key_for(&self, key: &[u8]) {
-        if let Some(bad) = self.key_check(key) {
-            self.key_refuse(bad, key);
-        }
-    }
-
-    /// malformed when the key rule refuses the key (the namespace's suffix clause included),
-    /// pattern when the module pattern does not admit it
-    pub fn key_check(&self, key: &[u8]) -> Option<KeyBad> {
-        if !keyrule::key_ok(key, &self.sd.suffix, keyrule::multi(&self.sd.keypat)) {
-            return Some(KeyBad::Malformed);
-        }
-        (!keyrule::pattern_admits(&self.sd.keypat, key)).then_some(KeyBad::Pattern)
     }
 
     /// The posix mapping of a validated key in the root.
@@ -383,13 +326,6 @@ impl Drv {
     }
 }
 
-pub(crate) enum KeyBad {
-    Malformed,
-    Pattern,
-}
-
-/// The driver protocol's JSON string body, the shell driver's escape_json: the shared text
-/// contract in `storage::text::driver_esc`.
 pub(crate) use crate::text::driver_esc as esc;
 
 /// Lines of the standard input as the shell's read -r gives them: split at newlines, a last
@@ -410,8 +346,8 @@ pub(crate) fn stdin_lines() -> Vec<Vec<u8>> {
 /// escaped byte as itself, a lone trailing backslash dropped.
 pub(crate) use crate::text::unescape;
 
-/// The posix driver's entry: the six store functions, store.search, and the capability,
-/// health, leftovers, sweep, promote, and cond commands, over the namespace the arguments name.
+/// The posix driver's entry: the six store functions, and the capability, health, leftovers,
+/// sweep, promote, and cond commands, over the namespace the arguments name.
 pub fn main(args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let cmd = a.first().cloned().unwrap_or_default();
@@ -419,7 +355,7 @@ pub fn main(args: &[OsString]) -> i32 {
     let mut d = Drv::new(&cmd, crate::LOCK_WAIT);
     match cmd.as_slice() {
         b"capability" => {
-            d.answer(br#"{"driver":"posix","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote","store.cond"]}"#);
+            d.answer(br#"{"driver":"posix","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote","store.cond"]}"#);
             d.answer(b"\n");
             0
         }
@@ -430,7 +366,6 @@ pub fn main(args: &[OsString]) -> i32 {
         b"store.cond" => write::cond(&mut d, &rest),
         b"store.batch" => batch::batch(&mut d, &rest),
         b"store.scan" => read::scan(&mut d, &rest),
-        b"store.search" => search::search(&mut d, &rest),
         b"store.promote" => write::promote(&mut d, &rest),
         b"storage.health" | b"storage.leftovers" => {
             if rest.is_empty() {

@@ -123,13 +123,13 @@ describe('the fixture driver extension moves the record through the driver exten
     expect(await pkgv('parts')).toBe('driver storage/drivers/fixture');
   });
 
-  it('[plugins-r9, the-engine-r23] its driver sits at the extension-relative driver path with no module file and declares fixture, 4.0.0, contract 4', async () => {
+  it('[plugins-r9, the-engine-r23] its driver sits at the extension-relative driver path with no module file and declares fixture, 5.0.0, contract 5', async () => {
     expect(existsSync(join(PART, 'module'))).toBe(false);
     expect(isExec(join(PART, 'driver'))).toBe(true);
     const cap = (await exec(join(PART, 'driver'), ['capability'], { cwd: stage('posix', 'fixture-card') })).stdout;
     expect(cap).toContain('"driver":"fixture"');
-    expect(cap).toContain('"version":"4.0.0"');
-    expect(cap).toContain('"contract":"4"');
+    expect(cap).toContain('"version":"5.0.0"');
+    expect(cap).toContain('"contract":"5"');
   });
 
   it('[the-engine-r17] a part copied under another name answers that name in health, leftovers, and sweep, never the fixture name', async () => {

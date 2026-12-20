@@ -24,10 +24,12 @@ storage/
                             (preflight, copy and verify, check, unwind, retire), through the
                             resolver: the native ctx binary, placed here by the build (see The
                             native build), the one key rule in process (as in the resolver's
-                            dispatch gate and the posix driver)
+                            dispatch gate)
   config                    the core storage configuration schema (driver: optional string default posix)
   drivers/posix/driver      the zero-dependency baseline driver: the native ctx binary, placed here
-                            by the build (see The native build), the exact search engine in process
+                            by the build (see The native build), keeping bytes under keys, the
+                            namespace lock, batch recovery, raw listing and scanning, and reporting
+                            the plain facts of its store
   README.md                 this contract
 ```
 
@@ -95,27 +97,56 @@ The script runs under bun on any host, given the installed workspaces to time.
 
 ## The store contract
 
-The store-only driver card is contract 4, which describes posix exactly: the driver
+The store-only driver card is contract 5, which describes posix exactly: the driver
 answers `capability` and `storage.health <namespace>` as its own methods and the six data
-functions plus the search entry, with its optional `store.promote` promotion and `store.cond`
-condition, and the record's operations live in the unit module's data program over
-the store. The health probes the named namespace's store, validated through `store-data`
-like any store function (a missing, extra, or malformed argument refuses rc 1
-`ERR_INVALID_ARGUMENT`, an undeclared namespace rc 1 `ERR_ENTITY_NOT_FOUND`, a
-declaration the core cannot read rc 2 `ERR_STORAGE_READ`), by one table every driver
-answers in its own terms: the store not made (posix: the declared root and the declared
-fallback root both absent) reads `degraded`, absent; made but unreadable (posix: either
-existing root) reads `error`, absent; presence is then counted (posix: the first key the
-namespace's pattern admits under its root or its fallback root, never a stray file);
-unwritable (posix: either existing root) reads `error` with that presence; `locked`
-replaces `ok` whatever the presence; the detail names no
-folder, and the probe prints no fallback notice.
+functions in the fixed order `list`, `get`, `put`, `delete`, `batch`, and `scan`, with the
+search entry behind the search modes registry, its optional `store.promote` promotion and
+`store.cond` condition, and the record's operations live in the unit module's data program
+over the store. A driver keeps only what is its nature: bytes under keys, an atomic put and
+an all-or-none batch, listing raw keys and scanning raw values, its own namespace lock and
+wait, and reporting the plain facts of its store; it never checks a key against the
+namespace pattern, validates a declaration, runs the exact search engine, or decides a
+store's health.
 
-The resolver holds every driver but the bundled posix one to the card at dispatch: the
-contract `4`, the six store names in the fixed order (`list get put delete batch scan`),
-the one search mode `exact`, and the optional tokens `store`, `store.promote`, and
-`store.cond` alone,
-each refusal rc 2 `ERR_DRIVER_PROTOCOL` naming the expectation; the version is never
+Those four rules live above the driver, once, in the pure core (`ctx_core::store_rule`) and
+are applied at the resolver's front door, the one checkpoint every caller crosses, the
+private doorway and direct callers included. The front door reads and validates the named
+namespace's module declaration through the pure core once for every dispatched call (a
+malformed declaration or malformed field line refuses rc 1 `ERR_INVALID_ARGUMENT`, an
+undeclared namespace rc 1 `ERR_ENTITY_NOT_FOUND`, a declaration the core cannot read rc 2
+`ERR_STORAGE_READ`), checks every key and prefix against the key rule and the namespace's
+pattern before any driver runs, answers `store.search`'s exact mode over the raw scan values
+the driver returns, and turns the driver's plain health facts into the state table's verdict.
+A driver reads only the declaration facts its nature needs (for a file driver the root,
+fallback root, suffix, and namespace) and judges neither its grammar nor its keys' pattern;
+`store.list`, `store.scan`, and `store.search` filter the driver's raw keys through the pure
+key rule and pattern at the door before answering, and `store.search` keeps its answer and
+refusal bytes (the double-framed document section clash and the `store.search` label on a
+fallback scan's notice).
+
+The health probe asks the named namespace's store. The resolver validates the declaration and
+arguments first (a missing, extra, or malformed argument refuses rc 1 `ERR_INVALID_ARGUMENT`,
+an undeclared namespace rc 1 `ERR_ENTITY_NOT_FOUND`, a declaration the core cannot read rc 2
+`ERR_STORAGE_READ`), then asks the driver for the plain facts of that store, one compact
+JSON object `{"driver","namespace","made","readable","writable","present","locked"}` of
+booleans and names, never a verdict, a state table, or a detail sentence. The door turns the
+facts into the verdict by one ordered table every driver shares: the store not made (posix:
+the declared root and the declared fallback root both absent) reads `degraded`, absent; made
+but unreadable (posix: either existing root) reads `error`, absent; presence is then counted
+(posix: the first key the namespace's pattern admits under its root or its fallback root,
+never a stray file); unwritable (posix: either existing root) reads `error` with that
+presence; `locked` replaces `ok` whatever the presence; else `ok` with whether the store is
+present, and the detail names no folder; the probe prints no fallback notice. Whether a store
+is locked stays the driver's own answer from its own lock.
+
+The resolver holds every driver but the bundled posix one to the card at dispatch: contract
+`5`, the six store names in the fixed order (`list get put delete batch scan`), the search
+mode registry with `exact` first and any valid driver-registered faster modes after it as
+unique name and description objects, and the optional tokens `store`, `store.promote`, and
+`store.cond` alone, each refusal rc 2 `ERR_DRIVER_PROTOCOL` naming the expectation (`declares
+contract '<c>', not 5`, a record function family `which contract 5 does not carry`, no store
+family `contract 5 serves the store family alone`, modes without `exact` first `not the exact
+mode first`, a repeated mode `declares search mode '<m>' twice`); the version is never
 checked. Its verdict is cached under the drawer's scratch, one file per driver path, and
 stands only while it is newer than the driver, the workspace configuration, and the
 resolver itself, so a core update (a copy stamps the resolver anew) verifies every driver
@@ -131,7 +162,7 @@ mismatch refuses rc 1 `ERR_CONFLICT` (`key '<key>' changed since the read`), `ab
 a stored key rc 1 `ERR_ENTITY_EXISTS`, a stored key the driver cannot read rc 2
 `ERR_STORAGE_READ`, and a delete of an absent key rc 1 `ERR_ENTITY_NOT_FOUND`, nothing
 written. The built in posix driver answers it in process and
-the test suite's fixture driver answers it in shell; a driver that declares no `store.cond`
+the test suite's fixture driver answers it alike; a driver that declares no `store.cond`
 answers its unknown function line rc 2 `ERR_CAPABILITY_UNSUPPORTED`, and a batch carrying an
 `if-match=` line is refused by a driver that does not check it, never landed without the
 condition. The core holds no lock of its own around the read and the write: the atomicity is
@@ -146,7 +177,9 @@ never followed. A name holding a newline is never parsed: the walk prunes every 
 and notes only its parent folder, and when it found one a second walk sums the regular
 files at or below such names. One pass then classifies the listing. A regular file the
 pattern admits is a key (the storage layer's own list rule: the suffix, the key rule, the
-pattern), a document when a document rule or an `unsearched` line of the declaration
+pattern, through the shared pure key classifier that stays posix-side only for this probe and
+the sweep, the one named exception beside the plain health-fact check), a document when a
+document rule or an `unsearched` line of the declaration
 names it (every key a document when the namespace declares neither), else a key outside
 the document rules, which is a leftover; each folder above a key, or above a refused key
 (below), is a key folder, each
@@ -247,12 +280,22 @@ Six data functions, the optional promotion, and the optional condition, called t
 | `store.delete` | `<namespace> <key>` | none | `{"namespace","key"}`; posix removes the folders it empties, never the root; an extra argument refuses rc 1 |
 | `store.batch` | `<namespace>` | the action lines (`action=put\|delete`, `key=<escaped>`, an optional `if-match=<fingerprint\|absent>`, `value_b64=<base64>` for a put; any other line refuses as an unknown payload line) | `{"namespace","actions":N}`; all or none; every `if-match` checked under the namespace lock before the first act, a stored key it cannot read refusing in that action's line |
 | `store.scan` | `<namespace>` | none | `{"namespace","items":[{"key","value_b64"}]}`: every admitted key, bytewise, its raw value in base64 |
-| `store.search` | `<namespace> <mode> [<limit>]` | `query=<escaped>` | `{"namespace","query","mode","total_matches","results":[{key,entity_type,entity_id,section,snippet,score}]}`; limit 0 answers every result |
+| `store.search` | `<namespace> <mode> [<limit>]` | `query=<escaped>` | `{"namespace","query","mode","total_matches","results":[{key,entity_type,entity_id,section,snippet,score}]}`; limit 0 answers every result; `exact` is answered by the core over the driver's scan values, and further registered faster modes are forwarded to the driver; the section clash keeps its double-framed line and a fallback scan's notice reads `store.search` |
 | `store.promote` | `<namespace> <prefix>` | none | `{"namespace","prefix","state"}`: optional (the `store.promote` token); moves the prefix (whole key segments ending in a slash) from the fallback root to the root; `moved`, or `none` when the fallback holds nothing for it or none is declared; a move that empties the fallback root, or a `none` answer over an empty one, removes that root; the root already holding it refuses rc 1 `ERR_ENTITY_EXISTS` |
 | `store.cond` | `<namespace> <put\|delete> <key> <fingerprint\|absent>` | the raw bytes for a put | `{"namespace","key"}` as the put or delete it stands in for: optional (the `store.cond` token); the read, the compare, and the write in one call under the namespace lock; `ERR_CONFLICT` for a changed value, `ERR_ENTITY_EXISTS` for `absent` meeting a stored key, `ERR_STORAGE_READ` for a stored key the driver cannot read, `ERR_ENTITY_NOT_FOUND` for a delete of an absent key, nothing written |
 
+Every answer above is the front door's answer over the driver's raw store: the driver lists
+the keys it stores and scans their raw values in base64 under the root, fallback root,
+suffix, and namespace facts it reads from the declaration, and the door filters those keys
+through the key rule and the namespace's pattern (list, scan, batched get, and search alike)
+before it answers. A caller's argument checks, declaration validation, key rules, exact
+search, and health verdict all happen above the driver, at the resolver's front door, for
+every caller; the driver is handed only keys and prefixes already checked, and keeps its
+bytes, namespace lock and wait, batch atomicity and recovery, conditional write, fallback
+promotion, posix-only leftovers and sweep, and its plain health facts.
+
 The batched `store.get` is the one key read made once for many keys: every key passes the
-key rule (at the dispatch gate, then again in the driver) and the pattern first, and the
+key rule and the namespace's pattern at the dispatch gate first, and the
 first that fails refuses the whole call rc 1 with the one key form's line; an absent key is an item marked missing, never a refusal; a present
 key that cannot be read refuses the whole call rc 2 with the one key form's line; a key read
 from a deprecated fallback root prints the one notice. The value travels as a JSON string:
@@ -267,46 +310,63 @@ finds the asked keys by listing their own folders alone, one level each, as the 
 common folder would list them (the exact stored spelling, the root's copy first), so a read
 across many units never walks the namespace.
 
-Keys are exact and meet one key and value rule, held in process by the native binary
-(`keyrule.rs`) in the resolver's gate, the posix driver, and the move engine, so every key any caller can write is one every driver, posix included, can hold on any
-volume. A key is one or more segments joined by a slash; each segment opens with a letter
-or a digit and holds only letters, digits, dot, underscore, and dash, at most 200 bytes; the
-whole key is at most 512 bytes (so a posix path stays inside a 1024 byte `PATH_MAX`); and in
-a namespace whose key pattern ends in a `<name...>` placeholder no segment but the last ends
-with the namespace's suffix (`u/a` beside `u/a.md/x` under `.md` would make one key's folder
-another key's file). A value is any bytes, empty allowed, at most 16 MiB (16777216 bytes).
-The resolver checks the rule at its dispatch, one function (`kv_gate`) in the `exec` and
-the dotted arm, before it resolves or runs any driver: every key of `store.get`, the key of
-`store.put` and `store.delete`, the key and the put's value of `store.cond`, the prefix of
-`store.list`, `store.promote`, and
-`storage.sweep --prefix=`, and every `key=` and `value_b64=` line of a `store.batch`
-payload. A list prefix may end inside a segment or on a slash, its whole segments under the
-rule and its trailing part from the same alphabet opening with a letter or a digit; a
-promote or sweep prefix is whole segments ending in a slash. A refusal is rc 1
-`ERR_INVALID_ARGUMENT` with the dispatched function's own line, `<function>: error:
-malformed key '<key>'`, `malformed key prefix '<prefix>'`, a batch action as `store.batch:
-error: action <n> (<op> '<key>'): malformed key '<key>'`, or a value past the cap naming
-the key, its size, and the cap, the key written with the payload escape (a backslash, a
-newline, a tab, or a carriage return as `\\`, `\n`, `\t`, `\r`) so the line stays one;
-nothing reaches stdout and no driver runs. The gate stages a put's and a batch's stdin in
-the per verb scratch root (else the drawer's scratch, the system temp only when the drawer
-cannot hold it), a batch payload without its NUL bytes (an awk may cut a line at one while a
-shell read drops it, so the gate checks the lines the driver reads), checks it there, and
-hands the staged file to the driver as its stdin, unlinked before the exec, so nothing stays
-behind; a hangup, interrupt, or termination while it stages removes the file and exits 129,
-130, or 143 at once, even while the caller still holds stdin open; from the staging until the
-exec the same signal also stops the driver's capability handshake in flight (a termination
-sent to that call, then reaped) and removes the handshake's scratch file, so no process and no
-file stays behind. A batch value's decoded size is read with its trailing padding run aside, so no
+Keys are exact and meet one key and value rule, held once in the pure core
+(`ctx_core::store_rule`, re-exported by the storage core's `keyrule.rs` for the reserved-name
+and fold rules that stay there) and applied in the resolver's dispatch gate, with the move
+engine carrying it in process, so every key any caller can write is one every driver, posix
+included, can hold on any volume. A key is one or more segments joined by a slash; each
+segment opens with a letter or a digit and holds only letters, digits, dot, underscore, and
+dash, at most 200 bytes; the whole key is at most 512 bytes (so a posix path stays inside a
+1024 byte `PATH_MAX`); and in a namespace whose key pattern ends in a `<name...>`
+placeholder no segment but the last ends with the namespace's suffix (`u/a` beside `u/a.md/x`
+under `.md` would make one key's folder another key's file). A value is any bytes, empty
+allowed, at most 16 MiB (16777216 bytes).
+The resolver checks the declaration, the key rule, and the namespace's key pattern at its
+dispatch, one function (`kv_gate`) in the `exec` and the dotted arm, before it resolves or
+runs any driver: it reads the named namespace's declaration once per call through the pure
+core, using its suffix and pattern facts best effort when it parses for the checks that run
+first, and validates it in the declaration gate before any driver store use when the argv
+shape is one the driver accepts (a malformed declaration or malformed field line refuses rc 1
+`ERR_INVALID_ARGUMENT`, an undeclared namespace rc 1 `ERR_ENTITY_NOT_FOUND`, a declaration
+the core cannot read rc 2 `ERR_STORAGE_READ`); it checks every key of `store.get`, the key
+of `store.put` and `store.delete`, the key and the put's value of `store.cond`, the prefix
+of `store.list`, `store.promote`, and `storage.sweep --prefix=`, and every `key=` and
+`value_b64=` line of a `store.batch` payload. A list prefix may end inside a segment or on a
+slash, its whole segments under the rule and its trailing part from the same alphabet
+opening with a letter or a digit; a promote or sweep prefix is whole segments ending in a
+slash. A key is checked against the key rule first and then the namespace's pattern: across
+a batched get and across a batch's actions every malformed key refuses before the first
+pattern refusal, and a batch's value cap is checked with each action's key. A refusal is
+rc 1 `ERR_INVALID_ARGUMENT` with the dispatched function's own line, `<function>: error:
+malformed key '<key>'`, `malformed key prefix '<prefix>'`, `key '<key>' does not match the
+namespace pattern '<pattern>'`, a batch action as `store.batch: error: action <n> (<op>
+'<key>'): <message>` with the same message, or a value past the cap naming the key, its
+size, and the cap, the key written with the payload escape (a backslash, a newline, a tab,
+or a carriage return as `\\`, `\n`, `\t`, `\r`) so the line stays one; nothing reaches
+stdout and no driver runs. The gate stages a put's and a batch's stdin in the per verb
+scratch root (else the drawer's scratch, the system temp only when the drawer cannot hold
+it), a batch payload without its NUL bytes (an awk may cut a line at one while a shell read
+drops it, so the gate checks the lines the driver reads), checks it there, and hands the
+staged file to the driver as its stdin, unlinked before the exec, so nothing stays behind; a
+hangup, interrupt, or termination while it stages removes the file and exits 129, 130, or 143
+at once, even while the caller still holds stdin open; from the staging until the exec the
+same signal also stops the driver's capability handshake in flight (a termination sent to
+that call, then reaped) and removes the handshake's scratch file, so no process and no file
+stays behind. A batch value's decoded size is read with its trailing padding run aside, so no
 decoder yields more, and a line outside the wire's shape (an unknown or repeated line, a line
 outside an action, an unknown action, an action with no key) ends the gate's batch check,
-so the driver names it. The suffix clause reads the namespace's suffix and key pattern
-through the data reader, in process, when a checked key or prefix has a non final segment, and once for
-every batch; a declaration it cannot read leaves the refusal to the driver. The gate's refusals come before the driver's argument
-count, bounded flags, declaration, and pattern refusals. A direct driver call skips the
-gate (the one bypass), and every bundled driver applies the same rule for its own argument
-checks and for its list, scan, and leftovers classification, so a listing never names a key
-a read refuses. A put whose leading run of segments, the whole key included, folds under
+so the driver names it. The gate's key rule, list, promote, and sweep prefixes, a value cap, and the search args, mode
+token, and limit are checked first, using the declaration's suffix and pattern facts when it
+parses and the empty default when it does not; a driver's own argument-shape refusal (argument
+count, unknown argument, malformed flag) still comes before the declaration refusal where the
+driver refused that shape first, and a valid argv shape then meets the declaration gate before
+the namespace pattern is applied, so a malformed argv answers the same first refusal on every
+driver. The resolver's front door is the one checkpoint every caller crosses, the
+private doorway and direct callers included; the driver is handed keys already checked against
+the rule and pattern, lists and scans raw keys, and never decides whether a key belongs to a
+module pattern. The posix leftover probe and sweep keep the shared pure key and pattern
+classifier on the posix side as a named exception, and posix health checks the pure key rule
+only to compute its plain `present` fact. A put whose leading run of segments, the whole key included, folds under
 ASCII case onto the same length run of a stored key with another spelling refuses rc 1
 `ERR_ENTITY_EXISTS` on every driver and volume (`A/x` beside `a/y`); the driver checks it
 under the namespace lock in one pass per call, the live key list folded once into its
@@ -321,8 +381,8 @@ holding a second spelling (a twin, a case mismatch on a folding volume, legacy t
 case sensitive one) has each of its stored folders walked whole and the list sorted, so the
 pass answers as over the whole namespace. So a one action unit write reads the same folders
 at 0 and at 33510 keys, never the namespace root's whole tree; the native posix `store.put`
-reads its one key's folders the same way, while the fixture driver's shell put still lists
-the namespace for its twin check.
+reads its one key's folders the same way, while the fixture driver's own twin pass still
+lists the namespace for its twin check.
 
 Keys Windows cannot store as file names. In the same pass, on every operating system, a put
 whose leading run is new and ends in a segment Windows cannot store as a file name refuses
@@ -355,10 +415,16 @@ deletable, and movable. The storage move's own calls skip the test: a put or bat
 locks, the marker naming this driver as the move's target (the token the resolver's exec
 hands on), passes, so a move copies a stored reserved key into the target and back. The resolver's dispatch gate
 does not check this rule, so a driver package outside the core holds it only by running
-the same test in its own twin pass, as the fixture driver's copy does.
+the same test in its own twin pass, as the fixture driver's copy does. The twin and
+reserved-name rule is a rule about keys that needs the keys a driver lists: its home is
+grounded in the pure core (`ctx_core::store_rule`: `reserved`, `FoldSet` with `put_refusal`,
+and the door check over the live keys a driver lists for put, batch, and cond puts, built
+in a later task), decided once for every driver at the storage front door; until that build
+the posix and fixture drivers carry the fold set and reserved test in their own twin pass as
+described above, and the posix inode and folder-local live-key reads stay file-driver facts.
 
 A read or delete acts on the exact key alone, and list is bytewise. The module
-pattern filters list and scan and refuses a key outside it; `store.list` takes an optional
+pattern filters list and scan at the door and refuses a key outside it; `store.list` takes an optional
 literal bytewise key prefix (possibly ending on a slash) so a module reads its own keys
 without walking the namespace. The posix mapping is
 `<root>/<key><suffix>` under the workspace root, written by a same-directory temp (a dot,
@@ -499,8 +565,9 @@ none of them, and never in the system temp. `driver-resolver move-freeze <pid> <
 takes it for the holder pid (mkdir, exclusive), writing the target, the source (the driver
 the take's own call resolves), then the pid, and answers rc 0 only once the writes already
 past the check have drained: it polls `storage.health` through the source driver for every
-namespace `store-data --list` names until none reads `locked` for 20 polls in a row 0.1 s
-apart (a namespace found locked is probed first from then on); one still locked past the
+namespace `store-data --list` names and reads the driver's plain `locked` fact in each
+answer until none reads locked for 20 polls in a row 0.1 s apart (a namespace found locked
+is probed first from then on); one still locked past the
 shared 600 polls removes the marker and refuses rc 2 `ERR_STORAGE_LOCKED` naming the
 namespace, and a listing or a probe that fails removes it and refuses rc 2
 `ERR_STORAGE_READ`. A malformed holder pid (not a positive number), a dead one, or a target
@@ -589,13 +656,19 @@ module writes through the storage layer, and the core never re-renders a module'
 legacy value is searched as stored). The document set comes from the search schema: the
 flat form reads one document per key (section `body`), the document-set form one document
 per entity; a module with no schema falls back to the generic raw value. The search mode
-is registered by the driver, never declared by a module: the descriptor's `search_modes`
-is a list of `{name, description}` objects, `exact` alone at contract 4, `driver-resolver
-modes` prints the registry one `name<TAB>description` line per mode, and the engine reads it
-in process for `ctx _data search` and the store verbs. Every driver refuses any other mode
-naming its registry, `exact`. Posix declares the optional tokens `store`, `store.promote`,
-and `store.cond`; the resolver refuses any optional token outside `store`, `store.promote`,
-and `store.cond`.
+registry is the driver's card's `search_modes`, never declared by a module: a list of
+`{name, description}` objects whose first entry is always `exact` and which may carry
+further driver-registered faster modes after it, each a unique lowercase name and a one-line
+description; `driver-resolver modes` prints the registry one `name<TAB>description` line
+per mode, and the engine reads it in process for `ctx _data search` and the store verbs.
+`exact` is always answered by the storage core at the resolver's front door over the raw
+scan values the driver returns, filtered by the pure key rule and the namespace's pattern
+and using the declared search schema; the driver never holds the exact engine or document
+rules. Any other registered faster mode is checked against the driver's card and forwarded
+to the driver's `store.search`, while a mode the registry lacks refuses rc 1
+`ERR_CAPABILITY_UNSUPPORTED` naming the registered modes. Posix declares the optional
+tokens `store`, `store.promote`, and `store.cond`; the resolver refuses any optional token
+outside `store`, `store.promote`, and `store.cond`.
 
 ## Errors
 
@@ -642,7 +715,7 @@ line per field and a line starting with `#` a comment. Only `key` is required; `
 repeated `field` lines are optional. The namespace is never declared: it is the module's
 folder name, its installed module name, so a `namespace:` line refuses as an unknown field
 naming the fix (remove the line), as does a `changes:` line (the change log left the
-storage contract at contract 4):
+storage contract at contract 4, and contract 5 does not carry it):
 
 ```text
 key: <segment>/<segment>            # or a final <segment...> for a variable-depth key
@@ -1060,10 +1133,12 @@ condition and the write in one driver call under the namespace lock, and a batch
 `if-match` line per action. The doorway holds no lock across calls, so a caller that holds an
 invariant across keys reads them, writes one conditioned batch, and re-reads and re-applies on
 `ERR_CONFLICT` with a bounded retry. The data file beside the module manifest declares the key
-pattern, the optional root, fallback root, suffix, search schema, and `field` lines; the field
-lines are checked by the data reader at every read, and the record verbs apply the same
-validator to a write. The declared root is relative to the workspace under the built in posix
-layout and empty under an external driver; `ctx _data root` answers it. The module never names
+pattern, the optional root, fallback root, suffix, search schema, and `field` lines; the
+resolver's front door reads and validates the declaration through the pure core once for every
+call before any driver runs, the field lines are checked at every read, and the record verbs
+apply the same validator to a write; a driver reads only the root, fallback root, suffix, and
+namespace facts its nature needs. The declared root is relative to the workspace under the
+built in posix layout and empty under an external driver; `ctx _data root` answers it. The module never names
 the driver; the configured driver alone holds the data, and installing or uninstalling a driver
 package moves exactly the store's namespaces, the doorway's among them. The agent facing
 contract is docs/modules.md (The doorway to a module's own data); docs/the-engine.md states
@@ -1071,9 +1146,11 @@ the same operations beside the resolver's gates.
 
 ## Errors
 
-A store call passes the driver's answer and refusal through unchanged; the resolver's own
-`driver-resolver: ERROR: ...` line is the one shape exception. The doorway's refusal and its
-own checks use the one-line shape `<function>: error: <message> (<CODE>)`.
+A store call passes the driver's answer and refusal through unchanged, save the resolver front
+door's list and scan filtering, exact search answer, and health verdict, which answer in the
+resolver's own bytes; the resolver's own `driver-resolver: ERROR: ...` line is the one shape
+exception. The doorway's refusal and its own checks use the one-line shape `<function>: error:
+<message> (<CODE>)`.
 
 The module-addressed ref interface (`data_get` and `data_emit`) retired with the caller
 lookup, and the module-facing shell library retired with the `ctx _data` doorway: a module

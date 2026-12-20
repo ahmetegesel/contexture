@@ -6,7 +6,7 @@ import { FALLBACK_ROOT, FIXTURE_PLACE, RECORD_ROOT } from '../support/drawer';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
-import type { Run } from '../support/exec';
+import { exec, type Run } from '../support/exec';
 import { batchPayload, listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
 import { posixOnly } from '../support/posix';
@@ -15,6 +15,8 @@ const { describe, it } = posixOnly('modes', 'signals');
 
 const LEGACY = 'root: new-root\nfallback_root: old-root\nsuffix: .md\nkey: <u>/<path...>\n';
 const notice = (fn: string) => `${fn}: notice: namespace 'legacy' was read from its deprecated fallback root\n`;
+const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>
+  exec(join(sb, '.contexture/storage/scripts/driver-resolver'), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
 
 function plant(sb: string, rel: string, text: string): void {
   mkdirSync(dirname(join(sb, rel)), { recursive: true });
@@ -58,9 +60,9 @@ describe('the posix fallback root: reads after the root, writes to the root afte
     plant(sb, 'new-root/a/state.md', 'new a\n');
     plant(sb, 'old-root/b/state.md', 'old b\n');
     chmodPlant(join(sb, 'old-root'), 0o555, 0o755, onTestFinished);
-    expect(answer(await store(sb, 'posix').op('storage.health', ['legacy']), 'storage.health')).toEqual({ driver: 'posix', health: 'error', detail: 'the storage layer is not writable for the namespace', store: 'present' });
+    expect(answer(await rsv(sb, ['storage.health', 'legacy']), 'storage.health')).toEqual({ driver: 'posix', health: 'error', detail: 'the storage layer is not writable for the namespace', store: 'present' });
     chmodPlant(join(sb, 'old-root'), 0o311, 0o755, onTestFinished);
-    expect(answer(await store(sb, 'posix').op('storage.health', ['legacy']), 'storage.health')).toEqual({ driver: 'posix', health: 'error', detail: 'the storage layer is not readable for the namespace', store: 'absent' });
+    expect(answer(await rsv(sb, ['storage.health', 'legacy']), 'storage.health')).toEqual({ driver: 'posix', health: 'error', detail: 'the storage layer is not readable for the namespace', store: 'absent' });
   });
 });
 

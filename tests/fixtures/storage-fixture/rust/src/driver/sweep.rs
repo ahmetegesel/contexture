@@ -6,9 +6,9 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 
-use super::walk::{entries, px_key};
+use super::walk::entries;
 use super::{done, esc, q, Drv, INVALID, READ, WRITE};
-use ctx_storage::keyrule::{admits, key_ok, multi, segments, whole_prefix_ok};
+use ctx_storage::keyrule::{admits, key_ok, multi, pattern_admits, segments, whole_prefix_ok};
 use ctx_storage::sys::{
     exists, is_dir, is_file, is_link, lstat, mkdir_p, readable, remove_tree, searchable,
 };
@@ -185,7 +185,7 @@ impl<'a> Pat<'a> {
     }
 
     fn admit(&self, p: &[u8]) -> Option<Vec<u8>> {
-        px_key(p, self.sfx, self.keypat)
+        pat_key(p, self.sfx, self.keypat)
     }
 
     fn refused(&self, p: &[u8]) -> bool {
@@ -220,6 +220,20 @@ impl<'a> Pat<'a> {
         let ks = segments(key);
         self.docs.iter().any(|ds| admits(ds, &ks))
     }
+}
+
+/// The shared pure key classifier for the posix-only sweep walk: a stored path stripped of the
+/// suffix is a key when the key rule and the namespace pattern admit it.
+fn pat_key(rel: &[u8], sfx: &[u8], keypat: &[u8]) -> Option<Vec<u8>> {
+    let key = if sfx.is_empty() {
+        rel
+    } else {
+        if rel.len() < sfx.len() || !rel.ends_with(sfx) {
+            return None;
+        }
+        &rel[..rel.len() - sfx.len()]
+    };
+    (key_ok(key, sfx, multi(keypat)) && pattern_admits(keypat, key)).then(|| key.to_vec())
 }
 
 fn lockname(nm: &[u8]) -> bool {

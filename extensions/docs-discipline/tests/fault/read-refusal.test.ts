@@ -5,7 +5,7 @@ import { driverPath } from '@support/driver';
 import { fresh } from '@support/snapshot';
 import { docs, stageSeed } from '../support/corpus';
 
-const CARD = '{"driver":"planted","version":"4.0.0","contract":"4","store":[],"search_modes":[{"name":"exact","description":"the exact rule"}],"optional":[]}';
+const CARD = '{"driver":"planted","version":"5.0.0","contract":"5","store":[],"search_modes":[{"name":"exact","description":"the exact rule"}],"optional":[]}';
 
 function plantStoreless(sb: string): void {
   const dir = join(sb, '.contexture/extensions/storage/drivers/planted');
@@ -31,7 +31,7 @@ describe('RS5f the read verbs on a driver that declares no store', { concurrent:
     plantStoreless(sb);
     const r = await docs(sb, args, { input });
     expect(r.code, r.stdout + r.stderr).toBe(2);
-    expect(r.stderr).toContain('declares no store family');
+    expect(r.stderr).toContain("driver 'planted' declares no store family; contract 5 serves the store family alone (ERR_DRIVER_PROTOCOL)");
   });
 
   it('[docs-module-r1, the-engine-r15] null check: the same verb on the shipped posix driver answers', async () => {

@@ -20,8 +20,11 @@ function plant(sb: string, rel: string, bytes: string | Buffer): void {
   writeFileSync(join(sb, rel), bytes);
 }
 
+const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>
+  exec(join(sb, '.contexture/storage/scripts/driver-resolver'), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
+
 async function healthOf(sb: string, namespace: string): Promise<{ driver: string; health: string; detail: string; store: string }> {
-  const a = answer(await store(sb, 'posix').op('storage.health', [namespace]), 'storage.health');
+  const a = answer(await rsv(sb, ['storage.health', namespace]), 'storage.health');
   expect(a.detail, 'a health detail names no folder').not.toContain('/');
   return a;
 }
@@ -36,7 +39,7 @@ describe('the posix store on disk', { concurrent: true }, () => {
     const sb = fresh(empty);
     for (const [key, value] of DOCS_KEYS) plant(sb, `docs/${key}.md`, value);
     for (const rel of ['docs/top.md', 'docs/workspace/deep/x.md', 'docs/workspace/notes.txt', 'docs/workspace/bad name.md']) plant(sb, rel, 'x\n');
-    expect((await store(sb, 'posix').list('docs')).stdout).toBe(listAnswer('docs', DOCS_KEYS.map(([k]) => k)));
+    expect((await rsv(sb, ['store.list', 'docs'])).stdout).toBe(listAnswer('docs', DOCS_KEYS.map(([k]) => k)));
   });
 
   it('[modules-r10] maps a key to <root>/<key><suffix>, a payload with no trailing newline included', async () => {
@@ -60,14 +63,13 @@ describe('the posix store on disk', { concurrent: true }, () => {
     expect(existsSync(join(sb, RECORD_ROOT, 'storage/state.md'))).toBe(true);
     expect(existsSync(join(sb, RECORD_ROOT, 'storage/lanes/foo/report.md'))).toBe(true);
     plant(sb, join(RECORD_ROOT, 'stray.md'), 'stray\n');
-    expect((await s.list('unit')).stdout).toBe(listAnswer('unit', ['storage/lanes/foo/report', 'storage/state']));
+    expect((await rsv(sb, ['store.list', 'unit'])).stdout).toBe(listAnswer('unit', ['storage/lanes/foo/report', 'storage/state']));
   });
 
   it('[the-engine-r8] refuses a ranked mode by its registry, exact alone, even on a namespace declaring a search schema', async () => {
     const sb = fresh(empty);
     dataFile(sb, 'modules', 'searchdoc', SEARCH_DATA.searchdoc);
-    const s = store(sb, 'posix');
-    refused(await s.search('searchdoc', 'hybrid', '20', 'query=needle\n'), 'store.search', 1, 'ERR_CAPABILITY_UNSUPPORTED', "mode 'hybrid' is not registered; registered modes: exact");
+    refused(await rsv(sb, ['store.search', 'searchdoc', 'hybrid', '20'], 'query=needle\n'), 'store.search', 1, 'ERR_CAPABILITY_UNSUPPORTED', "mode 'hybrid' is not registered; registered modes: exact");
   });
 
   it('[the-engine-r19, modules-r10] scans planted files bytewise, admitting only the pattern\'s keys, a binary value in base64', async () => {
@@ -77,7 +79,7 @@ describe('the posix store on disk', { concurrent: true }, () => {
     for (const [key, value] of values) plant(sb, `scan-root/${key}.txt`, value);
     plant(sb, 'scan-root/x/y/z.txt', 'three segments\n');
     plant(sb, 'scan-root/top.txt', 'one segment\n');
-    expect((await store(sb, 'posix').scan('scanprobe')).stdout).toBe(
+    expect((await rsv(sb, ['store.scan', 'scanprobe'])).stdout).toBe(
       `${JSON.stringify({ namespace: 'scanprobe', items: values.map(([key, v]) => ({ key, value_b64: v.toString('base64') })) })}\n`);
   });
 
@@ -164,7 +166,7 @@ describe('the posix scan reads a namespace in one pass', { concurrent: true }, (
     mkdirSync(join(sb, RECORD_ROOT, 'f3'));
     symlinkSync(join(sb, 'linked/f3.md'), join(sb, RECORD_ROOT, 'f3/state.md'));
     const expected = scanAnswer('unit', [...items, ...fallback, ['f3/state', Buffer.from('the link\'s target\n')]]);
-    const one = await store(sb, 'posix').scan('unit');
+    const one = await rsv(sb, ['store.scan', 'unit']);
     expect([one.code, one.stderr]).toEqual([0, notice]);
     expect(one.stdout === expected, 'the scan answers the reference').toBe(true);
   });

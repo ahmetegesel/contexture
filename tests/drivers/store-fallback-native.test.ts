@@ -6,13 +6,15 @@ import { FALLBACK_ROOT, FIXTURE_PLACE, RECORD_ROOT } from '../support/drawer';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { fresh, seed } from '../support/snapshot';
 import { stage } from '../support/stage';
-import type { Run } from '../support/exec';
+import { exec, type Run } from '../support/exec';
 import { batchPayload, listAnswer, store } from '../support/store';
 import { answer, refused } from '../support/wire';
 
 
 const LEGACY = 'root: new-root\nfallback_root: old-root\nsuffix: .md\nkey: <u>/<path...>\n';
 const notice = (fn: string) => `${fn}: notice: namespace 'legacy' was read from its deprecated fallback root\n`;
+const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>
+  exec(join(sb, '.contexture/storage/scripts/driver-resolver'), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
 
 function plant(sb: string, rel: string, text: string): void {
   mkdirSync(dirname(join(sb, rel)), { recursive: true });
@@ -64,7 +66,7 @@ describe('the posix fallback root: reads after the root, writes to the root afte
     expect([scan.code, scan.stderr]).toEqual([0, notice('store.scan')]);
     const items = JSON.parse(scan.stdout).items.map((i: { key: string; value_b64: string }) => [i.key, Buffer.from(i.value_b64, 'base64').toString()]);
     expect(items).toEqual([['a/state', 'new a\n'], ['b/state', 'old b\n']]);
-    const search = await s.search('legacy', 'exact', '0', 'query=old\n');
+    const search = await rsv(sb, ['store.search', 'legacy', 'exact', '0'], 'query=old\n');
     expect([search.code, search.stderr]).toEqual([0, notice('store.search')]);
     expect(JSON.parse(search.stdout).results.map((r: { entity_id: string }) => r.entity_id)).toEqual(['b/state']);
   });
@@ -203,19 +205,15 @@ describe('the posix fallback root: reads after the root, writes to the root afte
     expect([readFileSync(join(sb, 'new-root/a/state.md'), 'utf8'), readFileSync(join(sb, 'old-root/a/state.md'), 'utf8')]).toEqual(['new a\n', 'old a\n']);
   });
 
-  it.each([
-    ['a prefix without its slash', ['legacy', 'b'], "malformed key prefix 'b' (whole key segments ending in a slash)"],
-    ['a dot segment', ['legacy', '../b/'], "malformed key prefix '../b/' (whole key segments ending in a slash)"],
-    ['a missing prefix', ['legacy'], 'store.promote takes the namespace and a key prefix ending in a slash'],
-  ])('[the-engine-r-b3r6t] store.promote refuses %s rc 1', async (_, args, message) => {
-    refused(await store(fresh(snap), 'posix').op('store.promote', args), 'store.promote', 1, 'ERR_INVALID_ARGUMENT', message);
+  it('[the-engine-r-b3r6t] store.promote refuses a missing prefix rc 1', async () => {
+    refused(await rsv(fresh(snap), ['store.promote', 'legacy']), 'store.promote', 1, 'ERR_INVALID_ARGUMENT', 'store.promote takes the namespace and a key prefix ending in a slash');
   });
 
   it('[the-engine-r24] the health counts the fallback: a namespace held only in its fallback reads ok and present, neither root made reads degraded', async () => {
     const sb = fresh(snap);
-    expect(answer(await store(sb, 'posix').op('storage.health', ['legacy']), 'storage.health')).toMatchObject({ health: 'degraded', store: 'absent' });
+    expect(answer(await rsv(sb, ['storage.health', 'legacy']), 'storage.health')).toMatchObject({ health: 'degraded', store: 'absent' });
     plant(sb, 'old-root/b/state.md', 'old b\n');
-    expect(answer(await store(sb, 'posix').op('storage.health', ['legacy']), 'storage.health')).toEqual({ driver: 'posix', health: 'ok', detail: 'the storage layer is writable and unlocked for the namespace', store: 'present' });
+    expect(answer(await rsv(sb, ['storage.health', 'legacy']), 'storage.health')).toEqual({ driver: 'posix', health: 'ok', detail: 'the storage layer is writable and unlocked for the namespace', store: 'present' });
   });
 
 });

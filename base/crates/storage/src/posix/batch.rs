@@ -11,8 +11,8 @@ use std::io::Write;
 use super::undo::{self, Log, Rec};
 use super::walk::{entries, px_key};
 use super::{
-    done, esc, q, state, stdin_lines, tmp_dir, unescape, Drv, KeyBad, EXISTS, INVALID, NOT_FOUND,
-    READ, WRITE,
+    done, esc, q, state, stdin_lines, tmp_dir, unescape, Drv, EXISTS, INVALID, NOT_FOUND, READ,
+    WRITE,
 };
 use crate::keyrule::{reserved, FoldSet};
 use crate::sys::{dirname, is_dir, is_file, is_link, path_of, searchable};
@@ -61,29 +61,6 @@ fn decode(s: &[u8]) -> Option<Vec<u8>> {
 }
 
 impl Drv {
-    fn batch_key(&self, n: usize, op: &[u8], key: &[u8]) {
-        match self.key_check(key) {
-            Some(KeyBad::Malformed) => {
-                self.batch_refuse(1, n, op, key, INVALID, &q(&[b"malformed key '", key, b"'"]))
-            }
-            Some(KeyBad::Pattern) => self.batch_refuse(
-                1,
-                n,
-                op,
-                key,
-                INVALID,
-                &q(&[
-                    b"key '",
-                    key,
-                    b"' does not match the namespace pattern '",
-                    &self.sd.keypat,
-                    b"'",
-                ]),
-            ),
-            None => {}
-        }
-    }
-
     /// The live keys the twin pass of a batch or a put needs, read from the entries of the
     /// folders on each written key's path alone (the root's and each folder's along the key's
     /// leading runs, one level each, in both roots), so a write never walks the namespace: where
@@ -201,7 +178,7 @@ impl Drv {
             if !is_valid(*t, p) {
                 continue;
             }
-            let Some(k) = px_key(&join(p, x), &self.sd.suffix, &self.sd.keypat) else {
+            let Some(k) = px_key(&join(p, x), &self.sd.suffix) else {
                 continue;
             };
             let f = k.to_ascii_lowercase();
@@ -466,7 +443,6 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
         if !seen_key || key.is_empty() {
             d.batch_refuse(1, n, op, b"?", INVALID, b"the action carries no key");
         }
-        d.batch_key(n, op, key);
         if op == b"put" {
             if !seen_val {
                 d.batch_refuse(1, n, b"put", key, INVALID, b"a put carries no value");

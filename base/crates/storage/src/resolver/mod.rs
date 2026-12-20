@@ -11,6 +11,7 @@
 //! termination while staging or in move-freeze; on dispatch, the driver's own.
 
 mod card;
+mod door;
 mod freeze;
 mod gate;
 
@@ -33,6 +34,7 @@ pub(crate) const INVALID: &str = "ERR_INVALID_ARGUMENT";
 pub(crate) const READ: &str = "ERR_STORAGE_READ";
 pub(crate) const WRITE: &str = "ERR_STORAGE_WRITE";
 pub(crate) const LOCKED: &str = "ERR_STORAGE_LOCKED";
+pub(crate) const NOT_FOUND: &str = "ERR_ENTITY_NOT_FOUND";
 
 const ENOEXEC: i32 = 8;
 
@@ -244,6 +246,66 @@ impl Res {
             }
         }
         (127, Vec::new())
+    }
+
+    /// One driver invocation capturing its standard output and standard error; the staged
+    /// payload (when any) is this call's input bytes.
+    pub(super) fn run_driver(
+        &self,
+        path: &[u8],
+        args: &[&[u8]],
+        input: Option<&[u8]>,
+    ) -> (i32, Vec<u8>, Vec<u8>) {
+        let build = |script: bool| self.command(path, args, script);
+        let c = match build(false) {
+            Ok(c) => c,
+            Err(name) => {
+                let line = q(&[
+                    b"ctx: ",
+                    &crate::sys::missing_interpreter(path, &name),
+                    b"\n",
+                ]);
+                return (127, Vec::new(), line);
+            }
+        };
+        let finish = |mut c: Command| -> std::io::Result<std::process::Output> {
+            c.stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+            let mut child = start(&mut c)?;
+            if let (Some(inp), Some(mut s)) = (input, child.stdin.take()) {
+                let _ = s.write_all(inp);
+            }
+            let out = child.wait_with_output();
+            ended();
+            out
+        };
+        let r = match finish(c) {
+            Err(e) if e.raw_os_error() == Some(ENOEXEC) => match build(true) {
+                Ok(c) => finish(c),
+                Err(name) => {
+                    let line = q(&[
+                        b"ctx: ",
+                        &crate::sys::missing_interpreter(path, &name),
+                        b"\n",
+                    ]);
+                    return (127, Vec::new(), line);
+                }
+            },
+            r => r,
+        };
+        match r {
+            Ok(o) => (status_rc(o.status), o.stdout, o.stderr),
+            Err(e) => (
+                spawn_rc(&e),
+                Vec::new(),
+                q(&[&spawn_line(&self.me, path, &e), b"\n"]),
+            ),
+        }
     }
 
     /// `<driver> capability` from /dev/null, its stderr to the file given (else nowhere): the
@@ -483,7 +545,13 @@ impl Res {
             bail(2);
         }
         self.kv_handoff();
-        self.exec(&path, &a)
+        match self.method.as_slice() {
+            b"store.list" => self.door_list(&path, &a),
+            b"store.scan" => self.door_scan(&path, &a),
+            b"store.search" => self.door_search(&path, &a),
+            b"storage.health" => self.door_health(&path, &a),
+            _ => self.exec(&path, &a),
+        }
     }
 }
 

@@ -30,7 +30,7 @@ describe('the Rust fixture driver on the hosted rows', () => {
     const binary = readFileSync(files[0]!);
     for (const f of files.slice(1)) expect(readFileSync(f).equals(binary), f).toBe(true);
     const card = answer(await driverOp(sb, 'fixture', 'capability'), 'capability');
-    expect(card).toMatchObject({ driver: 'fixture', version: '4.0.0', contract: '4' });
+    expect(card).toMatchObject({ driver: 'fixture', version: '5.0.0', contract: '5' });
   });
 
   it('[the-engine-r19, the-engine-r21] its own binary serves the store seams and lands below its place', async () => {

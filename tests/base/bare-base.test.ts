@@ -103,14 +103,14 @@ describe.concurrent('the bare base: the rhythm list without own or installed rhy
 
 const CARD = {
   driver: 'posix',
-  version: '4.0.0',
-  contract: '4',
+  version: '5.0.0',
+  contract: '5',
   store: ['list', 'get', 'put', 'delete', 'batch', 'scan'],
   search_modes: [{ name: 'exact', description: 'a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver' }],
   optional: ['store', 'store.promote', 'store.cond'],
 };
 
-describe('the bare base: the posix descriptor, the contract 4 store-only card', () => {
+describe('the bare base: the posix descriptor, the contract 5 store-only card', () => {
   it('[the-engine-r19, the-engine-r24] diagnose names posix with the exact card and a healthy store after a bootstrap; a planted card reads against it', async () => {
     const sb = bare();
     expect((await ctx(sb, 'unit', 'bootstrap', 'baseonly', 'the base-only probe unit')).code).toBe(0);

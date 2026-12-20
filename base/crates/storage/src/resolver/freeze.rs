@@ -13,7 +13,7 @@ use crate::sys::{
     alive, alive_since, env_bytes, is_dir, mkdir_p, path_of, q, remove_tree, writable,
 };
 
-const LOCKED_HEALTH: &[u8] = b"\"health\":\"locked\"";
+const LOCKED_FACT: &[u8] = b"\"locked\":true";
 
 /// The drain's poll step: each round waits this long after its probes.
 const POLL_MS: u64 = 100;
@@ -490,7 +490,7 @@ impl Res {
                     return Err(());
                 }
                 let line = first_line(&probe);
-                Ok(crate::sys::find(&line, LOCKED_HEALTH).is_some())
+                Ok(crate::sys::find(&line, LOCKED_FACT).is_some())
             },
         );
         if let Err(f) = result {

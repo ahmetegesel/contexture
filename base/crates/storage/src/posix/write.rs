@@ -6,7 +6,7 @@ use std::io::Write;
 use std::time::Duration;
 
 use super::{done, esc, lock_dir, q, state, Drv, EXISTS, INVALID, NOT_FOUND, READ, WRITE};
-use crate::keyrule::{whole_prefix_ok, FoldSet, PutRefusal};
+use crate::keyrule::{FoldSet, PutRefusal};
 use crate::sys::{dirname, exists, is_dir, mkdir_p, path_of};
 
 /// Why a namespace lock the posix driver takes could not be won, with the exact line the
@@ -347,7 +347,6 @@ pub(crate) fn put(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     }
     let (ns, key) = (&a[0], &a[1]);
     d.store_data(b"store.put", ns);
-    d.key_for(key);
     d.lock(b"");
     write_put(d, ns, key)
 }
@@ -444,7 +443,6 @@ pub(crate) fn delete(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     }
     let (ns, key) = (&a[0], &a[1]);
     d.store_data(b"store.delete", ns);
-    d.key_for(key);
     d.lock(b"");
     if !d.key_exists(key) {
         d.unlock();
@@ -530,7 +528,6 @@ pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         ),
     };
     d.store_data(b"store.cond", ns);
-    d.key_for(key);
     d.lock(b"");
     let now = match current(d, key) {
         Ok(Some(v)) => crate::sha256::hex(&v),
@@ -588,17 +585,6 @@ pub(crate) fn promote(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         );
     }
     let (ns, prefix) = (&a[0], &a[1]);
-    if !(prefix.ends_with(b"/") && whole_prefix_ok(prefix, b"", false)) {
-        d.refuse(
-            1,
-            INVALID,
-            &q(&[
-                b"malformed key prefix '",
-                prefix,
-                b"' (whole key segments ending in a slash)",
-            ]),
-        );
-    }
     d.store_data(b"store.promote", ns);
     let top = &prefix[..prefix.len() - 1];
     let mut moved = false;

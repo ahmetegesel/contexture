@@ -23,7 +23,7 @@ const FIXTURE_PART = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drive
 const STEPS = 100;
 const BOUND_MS = 60_000;
 const RUN_MS = 180_000;
-const CARD = '{"driver":"plant","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a planted driver"}],"optional":["store"]}';
+const CARD = '{"driver":"plant","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a planted driver"}],"optional":["store"]}';
 const CARD_LINE = `case "$1" in capability) printf '%s\\n' '${CARD}'; exit 0 ;; esac`;
 const REFUSER = ['#!/bin/sh', CARD_LINE, "printf '%s: error: a planted refusal (ERR_STORAGE_READ)\\n' \"$1\" >&2", 'exit 2', ''].join('\n');
 

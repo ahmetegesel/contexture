@@ -609,11 +609,6 @@ fn a_data_read_settles_a_dead_writers_batch_first() {
         ("read-get", vec!["store.get", "m", "x/old"], ""),
         ("read-list", vec!["store.list", "m"], ""),
         ("read-scan", vec!["store.scan", "m"], ""),
-        (
-            "read-search",
-            vec!["store.search", "m", "exact", "10"],
-            "query=old\n",
-        ),
     ] {
         let (w, before, s) = crashed(name, dead_pid(), LOG);
         let o = driver(&w, &args, input);

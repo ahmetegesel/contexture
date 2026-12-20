@@ -5,7 +5,7 @@ import { it, describe, expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { driverPath } from '../support/driver';
-import { launch } from '../support/exec';
+import { exec, launch } from '../support/exec';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { stage } from '../support/stage';
 import { listAnswer, store } from '../support/store';
@@ -30,6 +30,12 @@ async function leftovers(sb: string, namespace: string): Promise<{ driver: strin
   expect(r.stdout, 'the answer names no folder').not.toMatch(/\//);
   return answer(r, 'storage.leftovers');
 }
+
+// contract 5: argument and declaration validation sit at the resolver front door (Q3), and the
+// driver itself lists raw stored keys; the door filters list, scan and search keys through the
+// pure key rule and the module pattern
+const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>
+  exec(join(sb, '.contexture/storage/scripts/driver-resolver'), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
 
 // three real keys under the record root, written through the store, so the keys are the
 // store's own and never counted beyond them
@@ -122,15 +128,14 @@ describe('the leftovers probe on posix', { concurrent: true }, () => {
     const a = await leftovers(sb, 'unit');
     expect(a.root.kinds).toEqual(kinds({ stray_files: [1, 1], nonkey_folders: [1, 1], remnants: [2, 5], refused_keys: [3, 12] }));
     expect([a.root.keys, a.root.documents]).toEqual([3, 3]);
-    expect((await store(sb, 'posix').list('unit')).stdout).toBe(listAnswer('unit', ['u1/journal', 'u1/lanes/l1/report', 'u1/state']));
+    expect((await rsv(sb, ['store.list', 'unit'])).stdout).toBe(listAnswer('unit', ['u1/journal', 'u1/lanes/l1/report', 'u1/state']));
   });
 
 
   it('[the-engine-r-lf7vr] refuses a missing, extra, or undeclared namespace with its one line, and writes nothing', async () => {
     const sb = stage('posix', 'leftovers-refusals');
-    const s = store(sb, 'posix');
-    refused(await s.op('storage.leftovers', []), 'storage.leftovers', 1, 'ERR_INVALID_ARGUMENT', 'storage.leftovers takes the namespace');
-    refused(await s.op('storage.leftovers', ['unit', 'x']), 'storage.leftovers', 1, 'ERR_INVALID_ARGUMENT', "unexpected argument 'x'");
-    refused(await s.op('storage.leftovers', ['nope']), 'storage.leftovers', 1, 'ERR_ENTITY_NOT_FOUND', "namespace 'nope' is declared by no module data file");
+    refused(await rsv(sb, ['storage.leftovers']), 'storage.leftovers', 1, 'ERR_INVALID_ARGUMENT', 'storage.leftovers takes the namespace');
+    refused(await rsv(sb, ['storage.leftovers', 'unit', 'x']), 'storage.leftovers', 1, 'ERR_INVALID_ARGUMENT', "unexpected argument 'x'");
+    refused(await rsv(sb, ['storage.leftovers', 'nope']), 'storage.leftovers', 1, 'ERR_ENTITY_NOT_FOUND', "namespace 'nope' is declared by no module data file");
   });
 });

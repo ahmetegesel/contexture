@@ -1,6 +1,7 @@
+import { join } from 'node:path';
 import { dataFile } from './data-file';
 import { driverOp } from './driver';
-import type { Run } from './exec';
+import { exec, type Run } from './exec';
 import { type Driver, stage } from './stage';
 import { batchPayload } from './store';
 
@@ -123,7 +124,14 @@ export function side(driver: Driver, profile: Profile): string {
 
 export async function replay(sb: string, driver: Driver, plan: readonly Call[]): Promise<Run[]> {
   const runs: Run[] = [];
-  for (const c of plan) runs.push(await driverOp(sb, driver, c.fn, c.args, c.input));
+  const resolver = join(sb, '.contexture/storage/scripts/driver-resolver');
+  for (const c of plan) {
+    if (c.fn === 'store.search') {
+      runs.push(await exec(resolver, [c.fn, ...c.args], { cwd: sb, input: c.input, env: { CTX_ROOT: sb } }));
+    } else {
+      runs.push(await driverOp(sb, driver, c.fn, c.args, c.input));
+    }
+  }
   return runs;
 }
 

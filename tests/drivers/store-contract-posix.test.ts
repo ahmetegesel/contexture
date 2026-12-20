@@ -1,11 +1,15 @@
 import { join } from 'node:path';
 import { beforeAll } from 'vitest';
 import { placed } from '../support/drawer';
+import { exec } from '../support/exec';
 import { ROOT_USER, chmodPlant } from '../support/plants';
 import { posixOnly } from '../support/posix';
 import { fresh } from '../support/snapshot';
 import { docsStore, store } from '../support/store';
 import { refused } from '../support/wire';
+
+const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>
+  exec(join(sb, '.contexture/storage/scripts/driver-resolver'), args, { cwd: sb, input, env: { CTX_ROOT: sb, ...env } });
 
 // store-contract's POSIX-only half: the two cases whose plants need a value the store cannot read
 // and an unreadable module declaration. The contract itself lives unmarked in
@@ -34,7 +38,7 @@ for (const driver of ['posix'] as const) {
       it.skipIf(ROOT_USER)('[the-engine-r24] refuses rc 2 ERR_STORAGE_READ naming why when the core cannot read the namespace\'s declaration', async ({ onTestFinished }) => {
         const sb = fresh(empty);
         chmodPlant(join(sb, '.contexture/modules/unit/data'), 0o000, 0o644, onTestFinished);
-        refused(await store(sb, driver).op('storage.health', ['unit']), 'storage.health', 2, 'ERR_STORAGE_READ', "the data file of namespace 'unit' cannot be read");
+        refused(await rsv(sb, ['storage.health', 'unit']), 'storage.health', 2, 'ERR_STORAGE_READ', "the data file of namespace 'unit' cannot be read");
       });
     });
   });

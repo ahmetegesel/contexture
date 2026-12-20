@@ -1,13 +1,18 @@
-//! The key and value gate at dispatch: every key and prefix a store function takes and every
-//! value it writes meets the storage core's one key rule before any driver runs. A put's and a
-//! batch's stdin are staged in a scratch file (a batch's without its NUL bytes), checked there,
-//! and handed to the driver as its stdin, the file unlinked before the exec.
+//! The front-door gate at dispatch: every key, prefix, value, and module declaration a store
+//! function takes meets the storage core's key rule, its namespace pattern, and its declaration
+//! rule before any driver runs. A put's and a batch's stdin are staged in a scratch file (a
+//! batch's without its NUL bytes), checked there, and handed to the driver as its stdin, the file
+//! unlinked before the exec.
 
 use std::io::{Read, Write};
 
-use super::{arm, err_line, held, Res, INVALID, WRITE};
+use ctx_core::store_rule::{
+    check_search_limit, check_search_mode, key_admits, key_ok, list_prefix_ok, whole_prefix_ok,
+    KeyFacts, KeyPatternRefusal, SearchRefusal,
+};
+
+use super::{arm, err_line, held, Res, INVALID, NOT_FOUND, READ, WRITE};
 use crate::drawer::under;
-use crate::keyrule;
 use crate::posix::unescape;
 use crate::store_data;
 use crate::sys::{
@@ -31,19 +36,27 @@ pub fn kr_esc(s: &[u8]) -> Vec<u8> {
     o
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Mode {
-    Key,
-    List,
-    Whole,
-}
-
-/// The suffix and the multi segment flag of one namespace's declaration, read once.
+/// One namespace's declaration and the key facts read from it, read once per call: a valid
+/// declaration fills the facts, and a malformed, undeclared, or unreadable one keeps the empty
+/// default facts and its refusal until the declaration gate is reached.
 #[derive(Default)]
 pub struct Decl {
     read: bool,
-    sfx: Vec<u8>,
-    multi: bool,
+    pub ns: Vec<u8>,
+    pub decl: Option<ctx_core::store_rule::Declaration>,
+    pub suffix: Vec<u8>,
+    pub pattern: Vec<u8>,
+    pub multi: bool,
+    refusal: Option<(i32, &'static str, Vec<u8>)>,
+}
+
+impl Decl {
+    pub fn facts(&self) -> KeyFacts {
+        KeyFacts {
+            suffix: self.suffix.clone(),
+            pattern: self.pattern.clone(),
+        }
+    }
 }
 
 /// What the gate staged: the file, and a batch's bytes kept for the freeze's second check.
@@ -53,16 +66,24 @@ pub struct Staged {
     pub wire: Option<Vec<u8>>,
 }
 
-/// The shell's ${s#*\n}: after the first newline, or the whole when it holds none.
-fn after_nl(s: &[u8]) -> &[u8] {
-    s.iter()
-        .position(|&c| c == b'\n')
-        .map_or(s, |i| &s[i + 1..])
-}
-
-/// The shell's ${s%%\n*}: up to the first newline.
-fn upto_nl(s: &[u8]) -> &[u8] {
-    s.iter().position(|&c| c == b'\n').map_or(s, |i| &s[..i])
+/// The workspace root the resolver finds for a declaration: the walk up from the working folder
+/// to the nearest folder holding `.contexture`, its root tested before the walk stops, else the
+/// working folder.
+fn workspace_root(pwd: &[u8]) -> Vec<u8> {
+    let mut ws = pwd.to_vec();
+    loop {
+        if !ws.is_empty() && is_dir(&under(&ws, b".contexture")) {
+            return ws;
+        }
+        if ws.is_empty() || is_root(&ws) {
+            return pwd.to_vec();
+        }
+        let up = dirname(&ws);
+        if up == ws || up.is_empty() {
+            return pwd.to_vec();
+        }
+        ws = up;
+    }
 }
 
 impl Res {
@@ -78,57 +99,173 @@ impl Res {
         super::bail(rc)
     }
 
-    /// kv_decl: the namespace's suffix and key pattern through the data reader, from the
-    /// workspace the drivers find (the walk up from the working folder, its root tested before
-    /// the walk stops), read once; a declaration it cannot read leaves the refusal to the driver.
-    fn kv_decl(&mut self, ns: &[u8]) {
+    /// The one namespace declaration read at the front door, best effort: a valid declaration
+    /// fills the key facts, and a malformed, undeclared, or unreadable one leaves the empty
+    /// default facts and its refusal for the declaration gate.
+    fn read_best(&mut self, ns: &[u8]) {
         if self.decl.read {
             return;
         }
         self.decl.read = true;
-        let pwd = self.pwd.clone();
-        let mut ws = pwd.clone();
-        loop {
-            if !ws.is_empty() && is_dir(&under(&ws, b".contexture")) {
-                break;
+        let ws = workspace_root(&self.pwd);
+        match store_data::read_declaration(&ws, ns) {
+            Ok((decl, _path)) => {
+                self.decl.ns = ns.to_vec();
+                self.decl.multi = ctx_core::store_rule::multi(&decl.key);
+                self.decl.suffix = decl.suffix.clone();
+                self.decl.pattern = decl.key.clone();
+                self.decl.decl = Some(decl);
             }
-            if ws.is_empty() || is_root(&ws) {
-                ws = pwd;
-                break;
+            Err((code, msg)) => {
+                let (rc, c): (i32, &'static str) = match code {
+                    3 => (1, NOT_FOUND),
+                    2 => (2, READ),
+                    _ => (1, INVALID),
+                };
+                self.decl.refusal = Some((rc, c, msg));
             }
-            let up = dirname(&ws);
-            if up == ws || up.is_empty() {
-                ws = pwd;
-                break;
-            }
-            ws = up;
         }
-        let (rc, out, _) = store_data::call(&ws, &[ns]);
-        if rc != 0 {
-            return;
-        }
-        let out = super::card::strip_nl(out);
-        let rest = after_nl(after_nl(&out));
-        self.decl.sfx = upto_nl(rest).to_vec();
-        self.decl.multi = upto_nl(after_nl(rest)).ends_with(b"...>");
     }
 
-    /// kv_check: each item under the rule; the first one outside it refuses with
-    /// <message> '<item>'.
-    fn kv_check(&mut self, mode: Mode, ns: &[u8], msg: &[u8], items: &[Vec<u8>]) {
-        if mode == Mode::Whole || items.iter().any(|i| i.contains(&b'/')) {
-            self.kv_decl(ns);
+    /// The declaration gate: parse and field checks through the pure core, refusals mapped to
+    /// today's codes and lines under the dispatched function's label. A malformed declaration
+    /// and a malformed field line refuse rc 1 ERR_INVALID_ARGUMENT, an undeclared namespace rc 1
+    /// ERR_ENTITY_NOT_FOUND, and an unreadable declaration rc 2 ERR_STORAGE_READ.
+    pub fn ensure_decl(&mut self, ns: &[u8]) {
+        self.read_best(ns);
+        if let Some((rc, code, msg)) = self.decl.refusal.clone() {
+            self.kv_fail(rc, code, &msg);
         }
-        let (sfx, multi) = (&self.decl.sfx, self.decl.multi);
-        for s in items {
-            let ok = match mode {
-                Mode::Key => keyrule::key_ok(s, sfx, multi),
-                Mode::List => keyrule::list_prefix_ok(s, sfx, multi),
-                Mode::Whole => keyrule::whole_prefix_ok(s, sfx, multi),
-            };
-            if !ok {
-                self.kv_fail(1, INVALID, &q(&[msg, b" '", &kr_esc(s), b"'"]));
+    }
+
+    fn kv_malformed(&self, key: &[u8]) -> ! {
+        self.kv_fail(1, INVALID, &q(&[b"malformed key '", &kr_esc(key), b"'"]))
+    }
+
+    fn kv_pattern_refuse(&self, key: &[u8], pattern: &[u8]) -> ! {
+        self.kv_fail(
+            1,
+            INVALID,
+            &q(&[
+                b"key '",
+                &kr_esc(key),
+                b"' does not match the namespace pattern '",
+                pattern,
+                b"'",
+            ]),
+        )
+    }
+
+    /// The gate's key rule pass before the declaration gate, with the declaration's suffix and
+    /// multi facts when it parses and the empty default when it does not; every malformed key
+    /// refuses in order before the first pattern refusal across a batched get.
+    fn kv_key_rules(&self, keys: &[Vec<u8>]) {
+        for key in keys {
+            self.kv_key_rule(key);
+        }
+    }
+
+    /// One key's key rule before the declaration gate.
+    fn kv_key_rule(&self, key: &[u8]) {
+        if !key_ok(key, &self.decl.suffix, self.decl.multi) {
+            self.kv_malformed(key);
+        }
+    }
+
+    /// The namespace pattern after the declaration gate, over a key the key rule passed.
+    fn kv_pattern(&self, key: &[u8]) {
+        let facts = self.decl.facts();
+        match key_admits(&facts, key) {
+            Err(KeyPatternRefusal::Malformed) => self.kv_malformed(key),
+            Err(KeyPatternRefusal::Pattern { pattern }) => self.kv_pattern_refuse(key, &pattern),
+            Ok(()) => {}
+        }
+    }
+
+    fn kv_patterns(&self, keys: &[Vec<u8>]) {
+        for key in keys {
+            self.kv_pattern(key);
+        }
+    }
+
+    fn kv_list_prefix(&self, prefix: &[u8]) {
+        if !list_prefix_ok(prefix, &self.decl.suffix, self.decl.multi) {
+            self.kv_fail(
+                1,
+                INVALID,
+                &q(&[b"malformed key prefix '", &kr_esc(prefix), b"'"]),
+            );
+        }
+    }
+
+    fn kv_whole_prefix(&self, prefix: &[u8]) {
+        if !whole_prefix_ok(prefix, &self.decl.suffix, self.decl.multi) {
+            self.kv_fail(
+                1,
+                INVALID,
+                &q(&[b"malformed key prefix '", &kr_esc(prefix), b"'"]),
+            );
+        }
+    }
+
+    /// One search refusal under the store.search label, its exact today's line; the section
+    /// clash keeps its inner frame, doubled by design.
+    pub fn search_fail(&self, r: SearchRefusal, registered: &[&[u8]]) -> ! {
+        match r {
+            SearchRefusal::Args => self.kv_fail(
+                1,
+                INVALID,
+                b"store.search takes the namespace, the mode, and an optional limit",
+            ),
+            SearchRefusal::MalformedMode { mode } => {
+                self.kv_fail(1, INVALID, &q(&[b"malformed mode '", &mode, b"'"]))
             }
+            SearchRefusal::MalformedLimit { limit } => self.kv_fail(
+                1,
+                INVALID,
+                &q(&[
+                    b"--limit takes a number, 0 for every result: '",
+                    &limit,
+                    b"'",
+                ]),
+            ),
+            SearchRefusal::ModeNotRegistered { mode } => {
+                let names: Vec<Vec<u8>> = if registered.is_empty() {
+                    vec![b"exact".to_vec()]
+                } else {
+                    registered.iter().map(|m| m.to_vec()).collect()
+                };
+                let list = names.join(&b", "[..]);
+                self.kv_fail(
+                    1,
+                    "ERR_CAPABILITY_UNSUPPORTED",
+                    &q(&[
+                        b"mode '",
+                        &mode,
+                        b"' is not registered; registered modes: ",
+                        &list,
+                    ]),
+                )
+            }
+            SearchRefusal::DuplicateQuery => {
+                self.kv_fail(1, INVALID, b"duplicate payload line 'query='")
+            }
+            SearchRefusal::UnknownPayloadLine { line } => self.kv_fail(
+                1,
+                INVALID,
+                &q(&[b"unknown payload line '", &line, b"' (query= only)"]),
+            ),
+            SearchRefusal::MissingQuery => self.kv_fail(1, INVALID, b"missing the query payload"),
+            SearchRefusal::EmptyQuery => self.kv_fail(1, INVALID, b"the search query is empty"),
+            SearchRefusal::SectionClash { key } => self.kv_fail(
+                1,
+                INVALID,
+                &q(&[
+                    b"store.search: error: key '",
+                    &key,
+                    b"' matches document rules with different sections",
+                ]),
+            ),
         }
     }
 
@@ -207,16 +344,20 @@ impl Res {
         }
     }
 
-    /// kv_batch: the batch payload staged, then every action's key and decoded value size (the
-    /// trailing padding run aside) checked in action order as the driver parses them; a line
-    /// outside the wire's shape ends the check there, so the driver names it.
-    fn kv_batch(&mut self, ns: &[u8]) {
+    /// kv_batch: the batch payload staged, then every action's key against the key rule (and,
+    /// when the argv shape is valid and the declaration parses, the module pattern), and every
+    /// put's decoded value size (the trailing padding run aside), checked in action order as
+    /// the driver parses them; a line outside the wire's shape ends the check there, so the
+    /// driver names it.
+    fn kv_batch(&mut self, ns: &[u8], with_pattern: bool) {
         self.kv_stage(true);
-        self.kv_decl(ns);
+        self.read_best(ns);
         let wire = self.staged.wire.take().unwrap_or_default();
-        let bad = batch_check(&wire, &self.decl.sfx, self.decl.multi);
+        let facts = self.decl.facts();
+        let check_pattern = with_pattern && self.decl.decl.is_some();
+        let bad = batch_check(&wire, &facts, check_pattern);
         self.staged.wire = Some(wire);
-        if let Some((n, op, key, size)) = bad {
+        if let Some((n, op, key, why)) = bad {
             let mut line = q(&[
                 b"store.batch: error: action ",
                 n.to_string().as_bytes(),
@@ -226,17 +367,24 @@ impl Res {
                 &key,
                 b"'): ",
             ]);
-            match size {
-                Some(s) => line.extend_from_slice(&q(&[
+            match why {
+                Why::Size(s) => line.extend_from_slice(&q(&[
                     b"the value of key '",
                     &key,
                     b"' is ",
                     s.to_string().as_bytes(),
                     b" bytes, past the 16 MiB cap (16777216 bytes) (ERR_INVALID_ARGUMENT)",
                 ])),
-                None => line.extend_from_slice(&q(&[
+                Why::Malformed => line.extend_from_slice(&q(&[
                     b"malformed key '",
                     &key,
+                    b"' (ERR_INVALID_ARGUMENT)",
+                ])),
+                Why::Pattern(pattern) => line.extend_from_slice(&q(&[
+                    b"key '",
+                    &key,
+                    b"' does not match the namespace pattern '",
+                    &pattern,
                     b"' (ERR_INVALID_ARGUMENT)",
                 ])),
             }
@@ -246,43 +394,101 @@ impl Res {
     }
 
     /// kv_gate: the gate's checks for the dispatched function; a function that takes no key,
-    /// prefix, or value passes untouched, and an argument count the driver refuses is left to it.
+    /// prefix, value, or declaration passes untouched. The key rule, prefix, and value checks
+    /// run first with the declaration's facts read best effort, then a valid argv shape meets
+    /// the declaration gate and the namespace pattern; an argument shape the driver refuses
+    /// still reaches the driver's own refusal before any declaration refusal.
     pub fn kv_gate(&mut self, a: &[Vec<u8>]) {
         let ns = a.first().cloned().unwrap_or_default();
         match self.method.as_slice() {
             b"store.get" if a.len() >= 2 => {
-                self.kv_check(Mode::Key, &ns, b"malformed key", &a[1..])
+                self.read_best(&ns);
+                self.kv_key_rules(&a[1..]);
+                self.ensure_decl(&ns);
+                self.kv_patterns(&a[1..]);
             }
             b"store.put" | b"store.delete" if a.len() >= 2 => {
-                self.kv_check(Mode::Key, &ns, b"malformed key", &a[1..2]);
+                self.read_best(&ns);
+                self.kv_key_rule(&a[1]);
                 if self.method == b"store.put" {
                     self.kv_value(&a[1]);
                 }
+                if a.len() == 2 {
+                    self.ensure_decl(&ns);
+                    self.kv_pattern(&a[1]);
+                }
             }
-            b"store.list" if a.len() >= 2 && !a[1].is_empty() => {
-                self.kv_check(Mode::List, &ns, b"malformed key prefix", &a[1..2])
+            b"store.list" if !a.is_empty() => {
+                self.read_best(&ns);
+                if a.len() >= 2 && !a[1].is_empty() {
+                    self.kv_list_prefix(&a[1]);
+                }
+                if a.len() <= 2 {
+                    self.ensure_decl(&ns);
+                }
             }
             b"store.promote" if a.len() >= 2 => {
-                self.kv_check(Mode::Whole, &ns, b"malformed key prefix", &a[1..2])
+                self.read_best(&ns);
+                self.kv_whole_prefix(&a[1]);
+                if a.len() == 2 {
+                    self.ensure_decl(&ns);
+                }
             }
             b"store.cond" if a.len() >= 3 => {
-                self.kv_check(Mode::Key, &ns, b"malformed key", &a[2..3]);
+                self.read_best(&ns);
+                self.kv_key_rule(&a[2]);
                 if a[1] == b"put" {
                     self.kv_value(&a[2]);
                 }
+                let valid_op = a[1] == b"put" || a[1] == b"delete";
+                if a.len() == 4 && valid_op {
+                    self.ensure_decl(&ns);
+                    self.kv_pattern(&a[2]);
+                }
+            }
+            b"store.batch" if !a.is_empty() => {
+                self.kv_batch(&ns, a.len() == 1);
+                if a.len() == 1 {
+                    self.ensure_decl(&ns);
+                }
+            }
+            b"store.scan" if a.len() == 1 => self.ensure_decl(&ns),
+            b"store.search" => {
+                if a.len() < 2 || a.len() > 3 {
+                    self.search_fail(SearchRefusal::Args, &[]);
+                }
+                if let Err(r) = check_search_mode(&a[1]) {
+                    self.search_fail(r, &[]);
+                }
+                if let Err(r) = check_search_limit(a.get(2).map(Vec::as_slice)) {
+                    self.search_fail(r, &[]);
+                }
+                self.ensure_decl(&ns);
+            }
+            b"storage.health" | b"storage.leftovers" => {
+                if a.is_empty() {
+                    self.kv_fail(1, INVALID, &q(&[&self.method, b" takes the namespace"]));
+                }
+                if a.len() > 1 {
+                    self.kv_fail(1, INVALID, &q(&[b"unexpected argument '", &a[1], b"'"]));
+                }
+                self.ensure_decl(&ns);
             }
             b"storage.sweep" if !a.is_empty() => {
+                self.read_best(&ns);
                 for arg in &a[1..] {
                     if let crate::flags::Kind::Flag {
                         name: b"prefix",
                         value: Some(p),
                     } = crate::flags::classify(arg)
                     {
-                        self.kv_check(Mode::Whole, &ns, b"malformed key prefix", &[p.to_vec()]);
+                        self.kv_whole_prefix(p);
                     }
                 }
+                if sweep_args_valid(a) {
+                    self.ensure_decl(&ns);
+                }
             }
-            b"store.batch" if !a.is_empty() => self.kv_batch(&ns),
             _ => {}
         }
     }
@@ -310,12 +516,62 @@ impl Res {
     }
 }
 
-/// The batch check over the staged lines: the first failing action, its 1 based number, its
-/// operation, its escaped key, and its decoded size when past the cap; none when every action
-/// passes or a line outside the wire's shape ends the check.
-type Found = (usize, Vec<u8>, Vec<u8>, Option<u64>);
+/// Why the batch check stopped at an action: the malformed key rule, the module pattern, or the
+/// value cap.
+#[derive(Debug, PartialEq, Eq)]
+enum Why {
+    Malformed,
+    Pattern(Vec<u8>),
+    Size(u64),
+}
 
-fn batch_check(wire: &[u8], sfx: &[u8], multi: bool) -> Option<Found> {
+/// The batch check over the staged lines: the first failing action, its 1 based number, its
+/// operation, its escaped key, and its badness; none when every action passes or a line outside
+/// the wire's shape ends the check.
+type Found = (usize, Vec<u8>, Vec<u8>, Why);
+
+/// Whether a sweep argv would reach the declaration read, or the driver refuses its argument
+/// shape first: the driver's own argument loop and prefix/loose conflict, mirrored so the gate
+/// defers its declaration refusal exactly where the old driver refused arguments before it.
+fn sweep_args_valid(a: &[Vec<u8>]) -> bool {
+    if a.is_empty() {
+        return false;
+    }
+    let (mut loose, mut prefix): (bool, Vec<u8>) = (false, Vec::new());
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    for arg in &a[1..] {
+        let flag = arg.split(|&c| c == b'=').next().unwrap_or(arg).to_vec();
+        if seen.contains(&flag) {
+            return false;
+        }
+        seen.push(flag);
+        match arg.as_slice() {
+            b"--dry-run" | b"--delete" => {}
+            b"--loose" => loose = true,
+            _ if arg.starts_with(b"--stamp=") => {
+                let stamp = &arg[8..];
+                if stamp.is_empty()
+                    || stamp[0] == b'-'
+                    || !stamp
+                        .iter()
+                        .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+                {
+                    return false;
+                }
+            }
+            _ if arg.starts_with(b"--prefix=") => {
+                prefix = arg[9..].to_vec();
+                if !(prefix.ends_with(b"/") && whole_prefix_ok(&prefix, b"", false)) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    prefix.is_empty() || !loose
+}
+
+fn batch_check(wire: &[u8], facts: &KeyFacts, check_pattern: bool) -> Option<Found> {
     struct Act {
         op: Vec<u8>,
         key: Option<Vec<u8>>,
@@ -323,25 +579,36 @@ fn batch_check(wire: &[u8], sfx: &[u8], multi: bool) -> Option<Found> {
     }
     let mut n = 0usize;
     let mut open: Option<Act> = None;
-    // the action that ends: None passes on, Some(Err(())) stops the check passing
-    let shut = |act: Act, n: &mut usize| -> Result<Option<Found>, ()> {
+    let mut done: Vec<(usize, Vec<u8>, Vec<u8>)> = Vec::new();
+    // the action that ends: None passes on, Some(Err(())) stops the check passing; the key rule
+    // and the value cap are checked here in action order as the gate always did, the pattern
+    // after the whole walk so every malformed key still refuses first
+    let shut = |act: Act,
+                n: &mut usize,
+                done: &mut Vec<(usize, Vec<u8>, Vec<u8>)>|
+     -> Result<Option<Found>, ()> {
         *n += 1;
         let key = match act.key {
             Some(k) if !k.is_empty() => k,
             _ => return Err(()),
         };
-        if !keyrule::key_ok(&key, sfx, multi) {
-            return Ok(Some((*n, act.op, kr_esc(&key), None)));
+        if !key_ok(
+            &key,
+            &facts.suffix,
+            ctx_core::store_rule::multi(&facts.pattern),
+        ) {
+            return Ok(Some((*n, act.op, kr_esc(&key), Why::Malformed)));
         }
         if act.op == b"put" {
-            if let Some(v) = act.val {
+            if let Some(v) = &act.val {
                 let l = v.len() - v.iter().rev().take_while(|&&c| c == b'=').count();
                 let size = (l as u64) * 3 / 4;
                 if size > CAP {
-                    return Ok(Some((*n, act.op, kr_esc(&key), Some(size))));
+                    return Ok(Some((*n, act.op.clone(), kr_esc(&key), Why::Size(size))));
                 }
             }
         }
+        done.push((*n, act.op, key));
         Ok(None)
     };
     let body = wire.strip_suffix(b"\n").unwrap_or(wire);
@@ -355,7 +622,7 @@ fn batch_check(wire: &[u8], sfx: &[u8], multi: bool) -> Option<Found> {
         }
         if let Some(op) = line.strip_prefix(b"action=") {
             if let Some(act) = open.take() {
-                match shut(act, &mut n) {
+                match shut(act, &mut n, &mut done) {
                     Err(()) => return None,
                     Ok(Some(bad)) => return Some(bad),
                     Ok(None) => {}
@@ -387,10 +654,19 @@ fn batch_check(wire: &[u8], sfx: &[u8], multi: bool) -> Option<Found> {
             }
         }
     }
-    match open.map(|act| shut(act, &mut n)) {
-        Some(Ok(bad)) => bad,
-        _ => None,
+    match open.map(|act| shut(act, &mut n, &mut done)) {
+        Some(Err(())) => return None,
+        Some(Ok(Some(bad))) => return Some(bad),
+        Some(Ok(None)) | None => {}
     }
+    if check_pattern {
+        for (n, op, key) in done {
+            if let Err(KeyPatternRefusal::Pattern { pattern }) = key_admits(facts, &key) {
+                return Some((n, op, kr_esc(&key), Why::Pattern(pattern)));
+            }
+        }
+    }
+    None
 }
 
 /// move_staged's payload test: the staged batch holds actions and every one is a delete.
@@ -415,13 +691,17 @@ pub fn deletes_only(wire: &[u8]) -> bool {
 mod tests {
     use super::*;
 
-    fn check(w: &str) -> Option<(usize, String, String, Option<u64>)> {
-        batch_check(w.as_bytes(), b"", false).map(|(n, o, k, s)| {
+    fn check(w: &str) -> Option<(usize, String, String, Why)> {
+        let facts = KeyFacts {
+            suffix: Vec::new(),
+            pattern: b"<a>".to_vec(),
+        };
+        batch_check(w.as_bytes(), &facts, true).map(|(n, o, k, why)| {
             (
                 n,
                 String::from_utf8(o).unwrap(),
                 String::from_utf8(k).unwrap(),
-                s,
+                why,
             )
         })
     }
@@ -431,11 +711,11 @@ mod tests {
         assert_eq!(check("action=put\nkey=a\nvalue_b64=QQ==\n"), None);
         assert_eq!(
             check("action=put\nkey=a\nvalue_b64=QQ==\naction=delete\nkey=b c\n"),
-            Some((2, "delete".into(), "b c".into(), None))
+            Some((2, "delete".into(), "b c".into(), Why::Malformed))
         );
         assert_eq!(
             check("action=put\r\nkey=a\\nb\r\n\r\n"),
-            Some((1, "put".into(), "a\\nb".into(), None))
+            Some((1, "put".into(), "a\\nb".into(), Why::Malformed))
         );
         assert_eq!(
             check("action=put\nkey=\naction=delete\nkey=bad key\n"),
@@ -455,7 +735,7 @@ mod tests {
         );
         assert_eq!(
             check("action=put\nkey=bad key"),
-            Some((1, "put".into(), "bad key".into(), None))
+            Some((1, "put".into(), "bad key".into(), Why::Malformed))
         );
         let big = format!(
             "action=put\nkey=a\nvalue_b64={}==\n",
@@ -469,7 +749,7 @@ mod tests {
         let over = format!("action=put\nkey=a\nvalue_b64={}\n", "A".repeat(22_369_624));
         assert_eq!(
             check(&over),
-            Some((1, "put".into(), "a".into(), Some(16_777_218)))
+            Some((1, "put".into(), "a".into(), Why::Size(16_777_218)))
         );
         let at = format!("action=put\nkey=a\nvalue_b64={}\n", "A".repeat(22_369_621));
         assert_eq!(check(&at), None);

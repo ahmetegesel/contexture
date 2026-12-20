@@ -1,36 +1,16 @@
 //! The data file grammar: one `field: value` line per field, a line opening with # a
 //! comment, LF and CRLF read alike; the effective store fields and the document rules, every
-//! refusal worded as the shell data reader words it.
+//! refusal worded as the shell data reader words it. The pure grammar and validator live in
+//! ctx_core::store_rule::declaration; this module renders today's exact lines.
+
+pub use ctx_core::store_rule::declaration::records;
+pub use ctx_core::store_rule::Declaration;
+use ctx_core::store_rule::{
+    check_declaration_fields, parse_declaration, DeclarationRefusal, FieldLineRefusal,
+};
 
 use crate::fields;
-use crate::keyrule::{doc_pattern_ok, ends_multi, key_pattern_ok, namespace_ok, SUFFIX_CAP};
 use crate::sys::q;
-
-/// One data file's effective declaration: the namespace it serves, the root and fallback it
-/// writes and reads, the key and document patterns, and the fields the reader enforces.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct Declaration {
-    /// The namespace the declaration serves.
-    pub namespace: Vec<u8>,
-    /// The namespace's primary root under the workspace, where its writes land.
-    pub root: Vec<u8>,
-    /// The suffix a stored key's file carries after the key.
-    pub suffix: Vec<u8>,
-    /// The key pattern the data file's key line gives, enforced on every key.
-    pub key: Vec<u8>,
-    pub form: Vec<u8>,
-    pub format: Vec<u8>,
-    pub fields: Vec<u8>,
-    pub title: Vec<u8>,
-    pub snippet: Vec<u8>,
-    pub fallback: Vec<u8>,
-    /// the document rules, each `<pattern> TAB <section> TAB <entity> TAB <marker>`
-    pub documents: Vec<Vec<u8>>,
-    /// the unsearched patterns, in declaration order
-    pub unsearched: Vec<Vec<u8>>,
-    /// the field lines, each with its data file line number
-    pub field_lines: Vec<(Vec<u8>, usize)>,
-}
 
 /// What the answer carries beyond the ten lines and the document rules.
 #[derive(Debug, Default, Clone, Copy)]
@@ -40,38 +20,92 @@ pub struct Want {
     pub fields: bool,
 }
 
+/// The declaration facts a driver reads for its nature alone: namespace, root, suffix, key
+/// pattern, fallback root, and the document/unsearched lines. No grammar check is made; a
+/// validated declaration is guaranteed by the front door.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct RawFacts {
+    pub ns: Vec<u8>,
+    pub root: Vec<u8>,
+    pub suffix: Vec<u8>,
+    pub keypat: Vec<u8>,
+    pub fallback: Vec<u8>,
+    pub docs: Vec<u8>,
+}
+
+/// Reads the declaration facts of one data file's bytes for the namespace, with the alias rule
+/// applied, without validating the grammar or refusing anything.
+pub fn raw_facts(content: &[u8], ns: &[u8], aliased: bool, with_unsearched: bool) -> RawFacts {
+    let mut root = Vec::new();
+    let mut fallback = Vec::new();
+    let mut suffix = Vec::new();
+    let mut keypat = Vec::new();
+    let mut docs: Vec<Vec<u8>> = Vec::new();
+    let mut unsearched: Vec<Vec<u8>> = Vec::new();
+    for rec in records(content) {
+        let line = rec.strip_suffix(b"\r").unwrap_or(rec);
+        if line.first() == Some(&b'#') || line.iter().all(|&c| is_space(c)) {
+            continue;
+        }
+        let Some(c) = line.iter().position(|&b| b == b':') else {
+            continue;
+        };
+        let field = trim(&line[..c]);
+        let value = trim(&line[c + 1..]);
+        match field {
+            b"root" => root = value.to_vec(),
+            b"fallback_root" => fallback = value.to_vec(),
+            b"suffix" => suffix = value.to_vec(),
+            b"key" => keypat = value.to_vec(),
+            b"document" => {
+                let p: Vec<&[u8]> = value
+                    .split(|c: &u8| is_space(*c))
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                if p.len() == 4 {
+                    docs.push(q(&[p[0], b"\t", p[1], b"\t", p[2], b"\t", p[3]]));
+                }
+            }
+            b"unsearched" if with_unsearched => {
+                let p: Vec<&[u8]> = value
+                    .split(|c: &u8| is_space(*c))
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                if p.len() == 1 {
+                    unsearched.push(q(&[b"@unsearched\t", p[0]]));
+                }
+            }
+            _ => {}
+        }
+    }
+    if aliased || root.is_empty() {
+        root = ns.to_vec();
+    }
+    if aliased {
+        fallback.clear();
+    }
+    if with_unsearched {
+        docs.extend(unsearched);
+    }
+    let mut out = Vec::new();
+    for (i, l) in docs.iter().enumerate() {
+        if i > 0 {
+            out.push(b'\n');
+        }
+        out.extend_from_slice(l);
+    }
+    RawFacts {
+        ns: ns.to_vec(),
+        root,
+        suffix,
+        keypat,
+        fallback,
+        docs: out,
+    }
+}
+
 /// C locale `[[:space:]]`, the shared contract.
 pub use crate::text::{is_space, trim};
-
-/// C locale [[:cntrl:]]
-fn is_cntrl(c: u8) -> bool {
-    c < 0x20 || c == 0x7f
-}
-
-fn ltrim_space(s: &[u8]) -> &[u8] {
-    let a = s.iter().position(|&c| !is_space(c)).unwrap_or(s.len());
-    &s[a..]
-}
-
-/// awk's split(s, p, /[[:space:]]+/) over a trimmed value.
-fn split_space(s: &[u8]) -> Vec<&[u8]> {
-    if s.is_empty() {
-        return Vec::new();
-    }
-    s.split(|&c| is_space(c))
-        .filter(|t| !t.is_empty())
-        .collect()
-}
-
-/// The lines of a file as awk reads its records: split at LF, a last line without its LF
-/// still a line.
-pub fn records(content: &[u8]) -> Vec<&[u8]> {
-    if content.is_empty() {
-        return Vec::new();
-    }
-    let body = content.strip_suffix(b"\n").unwrap_or(content);
-    body.split(|&c| c == b'\n').collect()
-}
 
 /// awk's default field split: runs of blanks and tabs, none empty.
 pub fn awk_fields(line: &[u8]) -> Vec<&[u8]> {
@@ -80,63 +114,12 @@ pub fn awk_fields(line: &[u8]) -> Vec<&[u8]> {
         .collect()
 }
 
-fn root_ok(r: &[u8]) -> bool {
-    if r.is_empty() || r == b"." {
-        return false;
-    }
-    if r.first() == Some(&b'/') || r.last() == Some(&b'/') {
-        return false;
-    }
-    if r.iter().any(|&c| is_cntrl(c) || c == b' ' || c == b'\\') {
-        return false;
-    }
-    r.split(|&c| c == b'/')
-        .all(|p| !p.is_empty() && p != b"." && p != b"..")
-}
-
-fn suffix_ok(s: &[u8]) -> bool {
-    if s.is_empty() {
-        return true;
-    }
-    if s == b"." || s == b".." {
-        return false;
-    }
-    !s.iter().any(|&c| c == b'/' || c == b' ' || is_cntrl(c))
-}
-
-fn lower_word(s: &[u8]) -> bool {
-    match s.first() {
-        Some(c) if c.is_ascii_lowercase() => s
-            .iter()
-            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'),
-        _ => false,
-    }
-}
-
-fn marker_ok(s: &[u8]) -> bool {
-    if s == b"-" {
-        return true;
-    }
-    s.len() >= 2
-        && s[0] == b'@'
-        && s[1].is_ascii_alphabetic()
-        && s[2..]
-            .iter()
-            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-}
-
-fn name_token(s: &[u8]) -> bool {
-    !s.is_empty()
-        && s.iter()
-            .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'-'))
-}
-
-/// Parses one data file of the namespace; `aliased` drops the declared roots (the install
-/// record names the module under an alias). The refusal is the message after `store-data: `.
+/// Parses one data file of the namespace through the pure core; `aliased` drops the declared
+/// roots. The refusal is the message after `store-data: `.
 ///
 /// # Errors
 ///
-/// Returns the refusal message bytes, already shaped for the `store-data: ` prefix: a line
+/// Returns the rendered refusal bytes, already shaped for the `store-data: ` prefix: a line
 /// that is not a `field: value`, a duplicate field, an unknown field, or a root, key, or
 /// format the reader refuses.
 pub fn parse(
@@ -145,340 +128,150 @@ pub fn parse(
     namespace: &[u8],
     aliased: bool,
 ) -> Result<Declaration, Vec<u8>> {
-    let mut d = Declaration::default();
-    let (mut seen_root, mut seen_fb, mut seen_suffix, mut seen_key) = (false, false, false, false);
-    let (mut seen_search, mut seen_format, mut seen_fields, mut seen_title, mut seen_snippet) =
-        (false, false, false, false, false);
-    let mut search: Vec<u8> = Vec::new();
-    let (mut suffix_line, mut key_line) = (0usize, 0usize);
-    let mut doc_count = 0usize;
-
-    for (i, rec) in records(content).iter().enumerate() {
-        let lineno = i + 1;
-        let ln = lineno.to_string();
-        let ln = ln.as_bytes();
-        let line = rec.strip_suffix(b"\r").unwrap_or(rec);
-        if line.first() == Some(&b'#') {
-            continue;
-        }
-        if line.iter().all(|&c| is_space(c)) {
-            continue;
-        }
-        let Some(c) = line.iter().position(|&b| b == b':') else {
-            return Err(q(&[
-                b"line ",
-                ln,
-                b" of ",
-                fname,
-                b" is not a 'field: value' line",
-            ]));
-        };
-        let field = trim(&line[..c]);
-        let value = trim(&line[c + 1..]);
-        let dup = |name: &[u8]| -> Result<Declaration, Vec<u8>> {
-            Err(q(&[b"duplicate field '", name, b"' in the data file"]))
-        };
-        match field {
-            b"namespace" => {
-                return Err(b"unknown field 'namespace' in the data file: the namespace is the module folder's name, so remove the namespace line".to_vec())
-            }
-            b"root" => {
-                if seen_root {
-                    return dup(field);
-                }
-                seen_root = true;
-                d.root = value.to_vec();
-            }
-            b"fallback_root" => {
-                if seen_fb {
-                    return dup(field);
-                }
-                seen_fb = true;
-                d.fallback = value.to_vec();
-            }
-            b"suffix" => {
-                if seen_suffix {
-                    return dup(field);
-                }
-                seen_suffix = true;
-                d.suffix = value.to_vec();
-                suffix_line = lineno;
-            }
-            b"key" => {
-                if seen_key {
-                    return dup(field);
-                }
-                seen_key = true;
-                d.key = value.to_vec();
-                key_line = lineno;
-            }
-            b"changes" => {
-                return Err(b"unknown field 'changes' in the data file: the change log left the storage contract, so remove the changes line".to_vec())
-            }
-            b"search" => {
-                if seen_search {
-                    return dup(field);
-                }
-                seen_search = true;
-                search = value.to_vec();
-            }
-            b"format" => {
-                if seen_format {
-                    return dup(field);
-                }
-                seen_format = true;
-                d.format = value.to_vec();
-            }
-            b"fields" => {
-                if seen_fields {
-                    return dup(field);
-                }
-                seen_fields = true;
-                d.fields = value.to_vec();
-            }
-            b"title" => {
-                if seen_title {
-                    return dup(field);
-                }
-                seen_title = true;
-                d.title = value.to_vec();
-            }
-            b"snippet" => {
-                if seen_snippet {
-                    return dup(field);
-                }
-                seen_snippet = true;
-                d.snippet = value.to_vec();
-            }
-            b"modes" => {
-                return Err(b"unknown field 'modes' in the data file: the search modes are the configured driver's registry, so remove the modes line".to_vec())
-            }
-            b"document" => {
-                doc_count += 1;
-                let p = split_space(value);
-                if p.len() != 4 {
-                    return Err(q(&[b"line ", ln, b": a document rule takes the key pattern, the section, the entity type, and the head marker (or -)"]));
-                }
-                if !doc_pattern_ok(p[0]) {
-                    return Err(q(&[b"line ", ln, b": malformed document key pattern '", p[0], b"'"]));
-                }
-                if !lower_word(p[1]) {
-                    return Err(q(&[b"line ", ln, b": malformed document section '", p[1], b"'"]));
-                }
-                if !lower_word(p[2]) {
-                    return Err(q(&[b"line ", ln, b": malformed document entity type '", p[2], b"'"]));
-                }
-                if !marker_ok(p[3]) {
-                    return Err(q(&[b"line ", ln, b": malformed document head marker '", p[3], b"'"]));
-                }
-                d.documents.push(q(&[p[0], b"\t", p[1], b"\t", p[2], b"\t", p[3]]));
-            }
-            b"unsearched" => {
-                let p = split_space(value);
-                if p.len() != 1 {
-                    return Err(q(&[b"line ", ln, b": an unsearched line takes one key pattern"]));
-                }
-                if !doc_pattern_ok(p[0]) {
-                    return Err(q(&[b"line ", ln, b": malformed unsearched key pattern '", p[0], b"'"]));
-                }
-                d.unsearched.push(p[0].to_vec());
-            }
-            b"field" => {
-                let v = ltrim_space(&line[c + 1..]);
-                if v.is_empty() {
-                    return Err(q(&[b"line ", ln, b": the field line is empty"]));
-                }
-                d.field_lines.push((v.to_vec(), lineno));
-            }
-            _ => return Err(q(&[b"unknown field '", field, b"' in the data file"])),
-        }
-    }
-
-    d.namespace = namespace.to_vec();
-    if !seen_key {
-        return Err(b"the data file declares no key pattern".to_vec());
-    }
-    if !seen_root {
-        d.root = namespace.to_vec();
-    }
-    if !namespace_ok(namespace) {
-        return Err(q(&[b"malformed namespace '", namespace, b"'"]));
-    }
-    if !root_ok(&d.root) {
-        return Err(q(&[
-            b"malformed root '",
-            &d.root,
-            b"' (a workspace-relative folder inside the workspace)",
-        ]));
-    }
-    if seen_fb {
-        let (fb, root) = (&d.fallback, &d.root);
-        if !root_ok(fb) {
-            return Err(q(&[
-                b"malformed fallback root '",
-                fb,
-                b"' (a workspace-relative folder inside the workspace)",
-            ]));
-        }
-        if fb == root {
-            return Err(q(&[b"the fallback root '", fb, b"' equals the root"]));
-        }
-        if fb.starts_with(&q(&[root, b"/"])) || root.starts_with(&q(&[fb, b"/"])) {
-            return Err(q(&[
-                b"the fallback root '",
-                fb,
-                b"' and the root '",
-                root,
-                b"' are nested",
-            ]));
-        }
-    }
-    if aliased {
-        d.root = namespace.to_vec();
-        d.fallback.clear();
-    }
-    if !suffix_ok(&d.suffix) {
-        return Err(q(&[b"malformed suffix '", &d.suffix, b"'"]));
-    }
-    if !key_pattern_ok(&d.key) {
-        return Err(q(&[
-            b"malformed key pattern '",
-            &d.key,
-            b"' (a <name> placeholder per slash-separated segment, the last optionally <name...>)",
-        ]));
-    }
-    if d.suffix.len() > SUFFIX_CAP {
-        let ln = suffix_line.to_string();
-        return Err(q(&[
-            b"line ",
-            ln.as_bytes(),
-            b": the suffix '",
-            &d.suffix,
-            b"' is longer than 48 bytes (a 200 byte key segment, the suffix, and the write temp's 7 bytes fit a 255 byte file name)",
-        ]));
-    }
-    if d.suffix.is_empty() && ends_multi(&d.key) {
-        let ln = key_line.to_string();
-        return Err(q(&[
-            b"line ",
-            ln.as_bytes(),
-            b": the key pattern '",
-            &d.key,
-            b"' ends in a <name...> placeholder while the suffix is empty, so one key could be another key's folder (declare a suffix, or a fixed depth pattern)",
-        ]));
-    }
-
-    let documents = doc_count > 0;
-    let form: &[u8] = if seen_search {
-        if search != b"flat" && search != b"documents" {
-            return Err(q(&[
-                b"malformed search form '",
-                &search,
-                b"' (flat or documents)",
-            ]));
-        }
-        &search
-    } else if documents || seen_format || seen_fields || seen_title || seen_snippet {
-        if documents {
-            b"documents"
-        } else {
-            b"flat"
-        }
-    } else {
-        b""
-    };
-    let form = form.to_vec();
-    if form == b"documents" && !documents {
-        return Err(b"the document-set search form takes at least one document rule".to_vec());
-    }
-    if form == b"documents" && (seen_format || seen_fields) {
-        return Err(b"the document-set search form takes no format or fields".to_vec());
-    }
-    if form != b"documents" && documents {
-        return Err(b"a document rule needs the document-set search form".to_vec());
-    }
-
-    if d.format.is_empty() {
-        if form == b"flat" {
-            d.format = b"text".to_vec();
-        }
-    } else if d.format == b"text" || d.format == b"json" {
-        if form != b"flat" {
-            return Err(b"format is a flat-form field".to_vec());
-        }
-    } else {
-        return Err(q(&[b"malformed format '", &d.format, b"' (text or json)"]));
-    }
-
-    if form != b"flat" && seen_fields {
-        return Err(b"fields is a flat-form field".to_vec());
-    }
-    if seen_fields {
-        d.fields.retain(|&c| !is_space(c));
-        let f = &d.fields;
-        if f.is_empty()
-            || f.first() == Some(&b',')
-            || f.last() == Some(&b',')
-            || crate::sys::find(f, b",,").is_some()
-        {
-            return Err(q(&[b"malformed fields '", f, b"'"]));
-        }
-        for p in f.split(|&c| c == b',') {
-            if !name_token(p) {
-                return Err(q(&[b"malformed field name '", p, b"'"]));
-            }
-        }
-    }
-
-    if seen_title {
-        if form == b"documents" {
-            if d.title != b"head" && d.title != b"key" {
-                return Err(q(&[
-                    b"malformed document title '",
-                    &d.title,
-                    b"' (head or key)",
-                ]));
-            }
-        } else if !name_token(&d.title) {
-            return Err(q(&[b"malformed title '", &d.title, b"'"]));
-        }
-    } else {
-        d.title = if form == b"documents" {
-            b"head".to_vec()
-        } else {
-            b"key".to_vec()
-        };
-    }
-
-    if seen_snippet && d.snippet != b"line" {
-        return Err(q(&[b"malformed snippet '", &d.snippet, b"' (line)"]));
-    }
-    if !seen_snippet {
-        d.snippet = b"line".to_vec();
-    }
-    d.form = form;
-    Ok(d)
+    parse_declaration(content, fname, namespace, aliased).map_err(|r| render_refusal(&r))
 }
 
-/// The field lines checked by the field declaration check; a refusal names the data file
-/// line, its message reworded as the shell reader rewords the validator's. The core holds the
-/// rules and the kind; this program holds the reworded line its reader prints, and a test in the
-/// record crate pins it to the one renderer's sentence for every kind.
+/// The field lines checked by the field declaration check through the pure core; a refusal
+/// names the data file line, its message reworded as the shell reader rewords the validator's.
 ///
 /// # Errors
 ///
 /// Returns the line-numbered refusal message when a field line is malformed; the bytes are
 /// the contract, exactly as the shell reader prints them after `store-data: `.
 pub fn check_field_lines(d: &Declaration) -> Result<(), Vec<u8>> {
-    if d.field_lines.is_empty() {
-        return Ok(());
+    check_declaration_fields(d).map_err(|r: FieldLineRefusal| render_field_refusal(&r))
+}
+
+/// The rendered field line refusal as the shell reader prints it after `store-data: `.
+pub fn render_field_refusal(r: &FieldLineRefusal) -> Vec<u8> {
+    let num = r.line.to_string();
+    q(&[b"line ", num.as_bytes(), b": ", &field_body(&r.kind)])
+}
+
+fn num(n: usize) -> Vec<u8> {
+    n.to_string().into_bytes()
+}
+
+/// The rendered declaration refusal as the shell reader prints it after `store-data: `.
+pub fn render_refusal(r: &DeclarationRefusal) -> Vec<u8> {
+    use DeclarationRefusal as D;
+    match r {
+        D::NotFieldLine { line, fname } => {
+            let n = num(*line);
+            q(&[b"line ", &n, b" of ", fname, b" is not a 'field: value' line"])
+        }
+        D::DuplicateField { field } => q(&[b"duplicate field '", field, b"' in the data file"]),
+        D::UnknownNamespaceField => b"unknown field 'namespace' in the data file: the namespace is the module folder's name, so remove the namespace line".to_vec(),
+        D::UnknownChangesField => b"unknown field 'changes' in the data file: the change log left the storage contract, so remove the changes line".to_vec(),
+        D::UnknownModesField => b"unknown field 'modes' in the data file: the search modes are the configured driver's registry, so remove the modes line".to_vec(),
+        D::UnknownField { field } => q(&[b"unknown field '", field, b"' in the data file"]),
+        D::DocumentRuleArity { line } => {
+            let n = num(*line);
+            q(&[b"line ", &n, b": a document rule takes the key pattern, the section, the entity type, and the head marker (or -)"])
+        }
+        D::DocumentKeyPattern { line, pattern } => {
+            let n = num(*line);
+            q(&[b"line ", &n, b": malformed document key pattern '", pattern, b"'"])
+        }
+        D::DocumentSection { line, section } => {
+            let n = num(*line);
+            q(&[b"line ", &n, b": malformed document section '", section, b"'"])
+        }
+        D::DocumentEntityType { line, entity } => {
+            let n = num(*line);
+            q(&[b"line ", &n, b": malformed document entity type '", entity, b"'"])
+        }
+        D::DocumentHeadMarker { line, marker } => {
+            let n = num(*line);
+            q(&[b"line ", &n, b": malformed document head marker '", marker, b"'"])
+        }
+        D::UnsearchedArity { line } => {
+            let n = num(*line);
+            q(&[b"line ", &n, b": an unsearched line takes one key pattern"])
+        }
+        D::UnsearchedPattern { line, pattern } => {
+            let n = num(*line);
+            q(&[b"line ", &n, b": malformed unsearched key pattern '", pattern, b"'"])
+        }
+        D::EmptyFieldLine { line } => {
+            let n = num(*line);
+            q(&[b"line ", &n, b": the field line is empty"])
+        }
+        D::NoKeyPattern => b"the data file declares no key pattern".to_vec(),
+        D::MalformedNamespace { namespace } => q(&[b"malformed namespace '", namespace, b"'"]),
+        D::MalformedRoot { root } => q(&[
+            b"malformed root '",
+            root,
+            b"' (a workspace-relative folder inside the workspace)",
+        ]),
+        D::MalformedFallbackRoot { fallback } => q(&[
+            b"malformed fallback root '",
+            fallback,
+            b"' (a workspace-relative folder inside the workspace)",
+        ]),
+        D::FallbackEqualsRoot { fallback } => {
+            q(&[b"the fallback root '", fallback, b"' equals the root"])
+        }
+        D::NestedRoots { fallback, root } => q(&[
+            b"the fallback root '",
+            fallback,
+            b"' and the root '",
+            root,
+            b"' are nested",
+        ]),
+        D::MalformedSuffix { suffix } => q(&[b"malformed suffix '", suffix, b"'"]),
+        D::MalformedKeyPattern { key } => q(&[
+            b"malformed key pattern '",
+            key,
+            b"' (a <name> placeholder per slash-separated segment, the last optionally <name...>)",
+        ]),
+        D::SuffixTooLong { line, suffix } => {
+            let n = num(*line);
+            q(&[
+                b"line ",
+                &n,
+                b": the suffix '",
+                suffix,
+                b"' is longer than 48 bytes (a 200 byte key segment, the suffix, and the write temp's 7 bytes fit a 255 byte file name)",
+            ])
+        }
+        D::EmptySuffixWithMulti { line, key } => {
+            let n = num(*line);
+            q(&[
+                b"line ",
+                &n,
+                b": the key pattern '",
+                key,
+                b"' ends in a <name...> placeholder while the suffix is empty, so one key could be another key's folder (declare a suffix, or a fixed depth pattern)",
+            ])
+        }
+        D::MalformedSearchForm { form } => {
+            q(&[b"malformed search form '", form, b"' (flat or documents)"])
+        }
+        D::DocumentsWithoutRules => {
+            b"the document-set search form takes at least one document rule".to_vec()
+        }
+        D::DocumentsWithFormatOrFields => {
+            b"the document-set search form takes no format or fields".to_vec()
+        }
+        D::DocumentsRuleWithoutForm => {
+            b"a document rule needs the document-set search form".to_vec()
+        }
+        D::FormatIsFlatField => b"format is a flat-form field".to_vec(),
+        D::MalformedFormat { format } => {
+            q(&[b"malformed format '", format, b"' (text or json)"])
+        }
+        D::FieldsIsFlatField => b"fields is a flat-form field".to_vec(),
+        D::MalformedFields { fields } => q(&[b"malformed fields '", fields, b"'"]),
+        D::MalformedFieldName { name } => q(&[b"malformed field name '", name, b"'"]),
+        D::MalformedDocumentTitle { title } => {
+            q(&[b"malformed document title '", title, b"' (head or key)"])
+        }
+        D::MalformedTitle { title } => q(&[b"malformed title '", title, b"'"]),
+        D::MalformedSnippet { snippet } => {
+            q(&[b"malformed snippet '", snippet, b"' (line)"])
+        }
     }
-    let lines: Vec<&[u8]> = d.field_lines.iter().map(|(l, _)| l.as_slice()).collect();
-    let Err(r) = fields::decl_check(&lines) else {
-        return Ok(());
-    };
-    let num = d.field_lines[r.line - 1].1.to_string();
-    Err(q(&[b"line ", num.as_bytes(), b": ", &field_body(&r.kind)]))
 }
 
 /// The declaration grammar's words for one failure, before the data file line is put around it.
