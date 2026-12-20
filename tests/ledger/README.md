@@ -762,8 +762,8 @@ health cases, and the scoped plain-fact health case), trimmed the two malformed 
 description and the `driver-fixture` card row, and added 13 `cargo-base` rows for the new
 `base/crates/storage/tests/contract5.rs` (4) and `resolver_door.rs` (9) resolver-door tests. The
 live check reads `closed list: ok (1578 starting cases, 87 hook starts, 141 cargo starts, 21
-projects, 2284 rows)`; the store-contract and store-search sets stay closed-list only with no
-family ledger row, and the reference-check-and-turns and store-verbs-and-configuration family
+projects, 2284 rows)`; the store-contract set stays closed-list only with no
+family ledger row (the store-search file was deleted whole), and the reference-check-and-turns and store-verbs-and-configuration family
 ledgers are unchanged. The store-verbs-and-configuration family's ledger
 has its dispositions reconciled and its holders planted, retired and retired from the closed list;
 its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 37 kept cases after the wait retirement) and its
