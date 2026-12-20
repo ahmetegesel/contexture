@@ -33,6 +33,7 @@ fn read_function(call: &DataCall) -> Function {
         DataCall::List { .. } => Function::StoreList,
         DataCall::Scan => Function::StoreScan,
         DataCall::Search { .. } => Function::StoreSearch,
+        DataCall::Place => Function::StoragePlace,
     }
 }
 
@@ -42,6 +43,7 @@ fn read_call(call: &DataCall) -> ReadCall {
         DataCall::List { .. } => ReadCall::List,
         DataCall::Scan => ReadCall::Scan,
         DataCall::Search { .. } => ReadCall::Search,
+        DataCall::Place => ReadCall::Place,
     }
 }
 
@@ -117,7 +119,8 @@ pub fn decide_data(job: &DataJob, data: &Data) -> Decision {
         DataOp::List { prefix } => decide_read(listed(prefix), data),
         DataOp::Scan => decide_read(DataCall::Scan, data),
         DataOp::Search { text } => decide_read(searched(text), data),
-        DataOp::Root { .. } | DataOp::Fields { .. } => Decision::Planned(Plan::read()),
+        DataOp::Root => decide_read(DataCall::Place, data),
+        DataOp::Fields { .. } => Decision::Planned(Plan::read()),
         DataOp::Put { key, expect, value } => Decision::Planned(Plan::write(vec![match expect {
             None => Write::Put {
                 key: key.clone(),
@@ -344,10 +347,7 @@ pub fn answer_data(job: &DataJob, data: &Data, plan: &Plan, landing: &Landing) -
         DataOp::List { prefix } => DataAnswer::Bytes(answered_bytes(data, &listed(prefix))?),
         DataOp::Scan => DataAnswer::Bytes(answered_bytes(data, &DataCall::Scan)?),
         DataOp::Search { text } => DataAnswer::Bytes(answered_bytes(data, &searched(text))?),
-        DataOp::Root { root, builtin } => DataAnswer::Root {
-            namespace,
-            root: if *builtin { root.clone() } else { Vec::new() },
-        },
+        DataOp::Root => DataAnswer::Bytes(answered_bytes(data, &DataCall::Place)?),
         DataOp::Fields { fields } => DataAnswer::Fields {
             namespace,
             fields: fields.clone(),

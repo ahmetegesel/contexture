@@ -290,29 +290,53 @@ fn list_scan_and_search_ask_the_store_contracts_own_calls() {
 }
 
 #[test]
-fn root_answers_the_declared_root_only_under_the_built_in_layout() {
-    let builtin = job(DataOp::Root {
-        root: b".contexture/notes".to_vec(),
-        builtin: true,
-    });
+fn root_asks_the_storage_place_read_and_answers_the_driver_bytes_unread() {
+    let j = job(DataOp::Root);
     assert_eq!(
-        answered(&builtin, &Data::new(), &Plan::read()),
-        DataAnswer::Root {
-            namespace: b"notes".to_vec(),
-            root: b".contexture/notes".to_vec(),
+        lacked(j.decide(&Data::new())),
+        Lacked::Data {
+            call: DataCall::Place
         }
     );
-    let external = job(DataOp::Root {
-        root: b".contexture/notes".to_vec(),
-        builtin: false,
-    });
-    assert_eq!(
-        answered(&external, &Data::new(), &Plan::read()),
-        DataAnswer::Root {
-            namespace: b"notes".to_vec(),
-            root: Vec::new(),
-        }
-    );
+    for raw in [
+        b"{\"namespace\":\"notes\",\"root\":\".contexture/notes\"}\n".as_slice(),
+        b"{\"namespace\":\"notes\",\"root\":\"\"}\n".as_slice(),
+        b"not json at all\n".as_slice(),
+        b"bytes without a newline".as_slice(),
+    ] {
+        let data = asked(DataCall::Place, bytes(raw));
+        let plan = planned(j.decide(&data));
+        assert!(plan.writes.is_empty());
+        assert_eq!(answered(&j, &data, &plan), DataAnswer::Bytes(raw.to_vec()));
+    }
+}
+
+#[test]
+fn a_failed_storage_place_read_is_a_storage_refusal_with_its_code_and_line() {
+    let j = job(DataOp::Root);
+    for (code, line) in [
+        (
+            1,
+            b"storage.place: error: namespace 'nosuch' is declared by no module data file (ERR_ENTITY_NOT_FOUND)\n".as_slice(),
+        ),
+        (
+            2,
+            b"driver-resolver: ERROR: storage driver 'ghost' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)\n".as_slice(),
+        ),
+    ] {
+        let data = asked(DataCall::Place, failed(code, line));
+        let r = refused(j.decide(&data));
+        assert_eq!(r.function, Function::StoragePlace);
+        assert_eq!(r.code, ctx_core::contract::ERR_STORAGE_READ);
+        assert_eq!(
+            r.kind,
+            RefusalKind::ReadFailed {
+                call: ReadCall::Place,
+                code,
+                line: line.to_vec(),
+            }
+        );
+    }
 }
 
 #[test]
@@ -509,6 +533,10 @@ fn mode_function_and_turn_set_follow_the_operation() {
     assert_eq!(batch.function(), Function::StoreBatch);
     let list = job(DataOp::List { prefix: key(b"") });
     assert_eq!(list.function(), Function::StoreList);
+    let root = job(DataOp::Root);
+    assert_eq!(root.mode(), Mode::Read);
+    assert_eq!(root.function(), Function::StoragePlace);
+    assert_eq!(root.turn_set(), TurnSet::none());
 }
 
 // the typed record operations: the same decisions the store verbs make, the doorway's conditional

@@ -377,6 +377,7 @@ impl Store {
             DataCall::Search { mode, limit, query } => {
                 self.search_with(mode, limit.as_deref().unwrap_or(b"0"), query)
             }
+            DataCall::Place => self.call(b"storage.place", &[], b""),
         }
     }
 

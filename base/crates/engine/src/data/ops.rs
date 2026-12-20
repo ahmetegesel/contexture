@@ -118,19 +118,6 @@ fn render(data: &DataAnswer, sink: &mut Output) -> i32 {
             );
             0
         }
-        DataAnswer::Root { namespace, root } => {
-            out(
-                &q(&[
-                    b"{\"namespace\":",
-                    &ctx_storage::records::jesc(namespace),
-                    b",\"root\":",
-                    &ctx_storage::records::jesc(root),
-                    b"}\n",
-                ]),
-                sink,
-            );
-            0
-        }
         DataAnswer::Fields { namespace, fields } => {
             let mut line = q(&[
                 b"{\"namespace\":",
@@ -411,20 +398,13 @@ pub fn search(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     )
 }
 
-/// The caller's declared folder relative to the workspace while the built in posix layout serves
-/// it, empty under an external driver, whose own layout is not the drawer's.
+/// The caller's place as the configured driver answers it through `storage.place`, printed byte
+/// for byte as the driver returned it.
 pub fn root(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     if !args.is_empty() {
         return fail(1, b"root takes no argument", sink);
     }
-    done(
-        c,
-        DataOp::Root {
-            root: c.decl.root.clone(),
-            builtin: c.builtin(),
-        },
-        sink,
-    )
+    done(c, DataOp::Root, sink)
 }
 
 /// The declared field lines, the shape record-put, record-set, and record-check check against.

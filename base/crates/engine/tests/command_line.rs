@@ -7635,6 +7635,67 @@ fn data_door_get_fingerprint_keeps_earlier_lines_before_a_failing_key_and_its_co
 }
 
 #[test]
+fn data_door_root_answers_the_drivers_place_bytes_for_posix_alias_no_files_and_unknown_driver() {
+    let _serial = support::serial();
+    let case = support::case("data-root-place");
+    plant_notes_data(&case);
+    let extra = case.data("notes", &["root", "extra"]);
+    assert_eq!(extra.2, 1, "root extra arg rc");
+    assert_eq!(text(&extra.0), "", "root extra arg stdout");
+    assert_eq!(
+        text(&extra.1),
+        "ctx _data: error: root takes no argument\n",
+        "root extra arg stderr"
+    );
+    ok(
+        "data root posix",
+        case.data("notes", &["root"]),
+        "{\"namespace\":\"notes\",\"root\":\".contexture/notes\"}\n",
+    );
+    case.write(
+        ".contexture/extensions/modules/kb/data",
+        b"root: .contexture/docs\nkey: <repo>/<slug>\n",
+    );
+    case.write(
+        ".contexture/extensions/.state/pkg-kb.files",
+        b"module kb docs\n",
+    );
+    std::fs::create_dir_all(case.root.join(".contexture/modules/kb"))
+        .expect("the alias module folder");
+    ok(
+        "data root alias",
+        case.data("kb", &["root"]),
+        "{\"namespace\":\"kb\",\"root\":\"kb\"}\n",
+    );
+    let driver_name = if cfg!(windows) {
+        "driver.exe"
+    } else {
+        "driver"
+    };
+    let dest = case
+        .root
+        .join(".contexture/extensions/storage/drivers/empty")
+        .join(driver_name);
+    std::fs::create_dir_all(dest.parent().expect("the driver folder")).expect("the driver folder");
+    std::fs::copy(support::empty_driver(), &dest).expect("the empty driver copy");
+    case.set_config("storage.driver: empty\n");
+    ok(
+        "data root no files driver",
+        case.data("notes", &["root"]),
+        "{\"namespace\":\"notes\",\"root\":\"\"}\n",
+    );
+    case.set_config("storage.driver: ghost\n");
+    let ghost = case.data("notes", &["root"]);
+    assert_eq!(ghost.2, 2, "unknown driver rc: {}", text(&ghost.1));
+    assert_eq!(text(&ghost.0), "", "unknown driver stdout");
+    assert_eq!(
+        text(&ghost.1),
+        "driver-resolver: ERROR: storage driver 'ghost' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)\n",
+        "unknown driver stderr"
+    );
+}
+
+#[test]
 fn store_verb_help_forms_and_list_containers_print_todays_bytes() {
     let _serial = support::serial();
     let case = support::case("store-list-containers");

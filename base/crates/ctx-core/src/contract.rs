@@ -357,6 +357,8 @@ pub enum DataCall {
         limit: Option<Bytes>,
         query: Bytes,
     },
+    /// The driver's place answer for the caller's namespace: its `storage.place` bytes unread.
+    Place,
 }
 
 /// A data read's answer: the driver's whole answer, or its exit code and line as values.
@@ -369,7 +371,8 @@ pub enum DataReadAnswer {
 /// A data operation's answer as data, its text and exit code the app's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DataAnswer {
-    /// The driver's whole answer bytes: a get, list, scan, or search as the driver returned it.
+    /// The driver's whole answer bytes: a get, list, scan, search, or place as the driver
+    /// returned it.
     Bytes(Bytes),
     /// One key's fingerprint read: every key in the asked order, its raw value or its absence.
     Fingerprints(Vec<DataEntry>),
@@ -380,9 +383,6 @@ pub enum DataAnswer {
         key: Option<Key>,
         actions: Option<u64>,
     },
-    /// The doorway's root answer: the declared root while the built in layout serves it, else
-    /// empty.
-    Root { namespace: Bytes, root: Bytes },
     /// The declaration's field lines.
     Fields {
         namespace: Bytes,
@@ -1170,6 +1170,8 @@ pub enum Function {
     StoreOwn,
     StoreDrop,
     StoreCount,
+    /// The driver's place answer for one namespace: the private doorway's `storage.place` read.
+    StoragePlace,
     UnitSweep,
     RecordGet,
     RecordPut,
@@ -1244,6 +1246,7 @@ impl Function {
             Function::StoreOwn => b"store.own",
             Function::StoreDrop => b"store.drop",
             Function::StoreCount => b"store.count",
+            Function::StoragePlace => b"storage.place",
             Function::UnitSweep => b"unit.sweep",
             Function::RecordGet => b"record.get",
             Function::RecordPut => b"record.put",
@@ -1301,6 +1304,8 @@ pub enum ReadCall {
     StoreGet,
     StoreList,
     StoreSearch,
+    /// The driver's place read: `storage.place`.
+    Place,
 }
 
 /// The field a one-line or carriage-return check names. The renderer holds the words, so the core

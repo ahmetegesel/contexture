@@ -788,8 +788,8 @@ pub enum DataOp {
     Scan,
     /// search: the one text.
     Search { text: Bytes },
-    /// root: the declared root, and whether the built in layout serves it.
-    Root { root: Bytes, builtin: bool },
+    /// root: the caller's place as the driver answers it through `storage.place`.
+    Root,
     /// fields: the declaration's field lines.
     Fields { fields: Vec<Bytes> },
     /// record-get: one typed record of the caller's namespace.
@@ -1048,7 +1048,8 @@ impl Job {
                 DataOp::Put { .. } | DataOp::Delete { .. } | DataOp::Batch { .. } => {
                     Function::StoreBatch
                 }
-                DataOp::Root { .. } | DataOp::Fields { .. } => Function::StoreGet,
+                DataOp::Root => Function::StoragePlace,
+                DataOp::Fields { .. } => Function::StoreGet,
                 DataOp::RecordGet { .. } => Function::RecordGet,
                 DataOp::RecordPut { .. } => Function::RecordPut,
                 DataOp::RecordSet { .. } => Function::RecordSet,

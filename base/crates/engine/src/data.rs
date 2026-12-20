@@ -51,7 +51,6 @@ pub struct Call {
     /// What the door's edge read once: the root it works from and the drawer's configuration.
     pub inputs: crate::inputs::Inputs,
     pub ns: Vec<u8>,
-    pub decl: Declaration,
     pub fields: Vec<Vec<u8>>,
     /// the configured driver's name: `posix` when the built in layout serves the drawer
     pub driver: Vec<u8>,
@@ -108,11 +107,7 @@ fn identity(sink: &mut Output) -> Result<(Vec<u8>, Vec<u8>), i32> {
 
 /// The caller's data file read through the storage core's reader, with the field lines its
 /// declaration carries.
-fn declaration(
-    root: &[u8],
-    ns: &[u8],
-    sink: &mut Output,
-) -> Result<(Declaration, Vec<Vec<u8>>), i32> {
+fn declaration(root: &[u8], ns: &[u8], sink: &mut Output) -> Result<Vec<Vec<u8>>, i32> {
     let (rc, answer, stderr) = ctx_storage::store_data::call(root, &[ns, b"--with-fields"]);
     if rc != 0 {
         let first = stderr.split(|&c| c == b'\n').next().unwrap_or_default();
@@ -152,7 +147,7 @@ fn declaration(
     if decl.key.is_empty() {
         return Err(fail(1, b"the data file declares no key pattern", sink));
     }
-    Ok((decl, fields))
+    Ok(fields)
 }
 
 pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
@@ -161,7 +156,7 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let (decl, fields) = match declaration(&d.root, &ns, sink) {
+    let fields = match declaration(&d.root, &ns, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -170,7 +165,6 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
     let c = Call {
         inputs,
         ns,
-        decl,
         fields,
         driver,
     };

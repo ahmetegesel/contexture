@@ -943,9 +943,10 @@ fn live_config_text(dir: &[u8], name: &[u8]) -> ConfigText {
     }
 }
 
-/// A tiny compiled storage driver answering the capability handshake with the contract's card
-/// and an empty key listing for every namespace, so the store config hook can ask whether an
-/// installed driver holds data without a shell or a script.
+/// A tiny compiled storage driver answering the capability handshake with the contract's card,
+/// an empty key listing for every namespace, and an empty place for every namespace, so the
+/// store config hook can ask whether an installed driver holds data and the private door's root
+/// read reaches a driver keeping no files, without a shell or a script.
 pub fn empty_driver() -> PathBuf {
     static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     PATH.get_or_init(|| {
@@ -962,6 +963,10 @@ fn main() {
     if method == "store.list" {
         let ns = args.get(2).map(String::as_str).unwrap_or("");
         let _ = writeln!(std::io::stdout(), "{{\"namespace\":\"{}\",\"keys\":[]}}", ns);
+    }
+    if method == "storage.place" {
+        let ns = args.get(2).map(String::as_str).unwrap_or("");
+        let _ = writeln!(std::io::stdout(), "{{\"namespace\":\"{}\",\"root\":\"\"}}", ns);
     }
 }
 "###;
