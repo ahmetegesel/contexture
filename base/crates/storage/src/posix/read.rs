@@ -7,6 +7,7 @@ use std::io::Read;
 use super::{done, esc, q, Drv, KeyBad, INVALID, NOT_FOUND, READ};
 use crate::keyrule::list_prefix_ok;
 use crate::sys::{is_dir, is_file, path_of, readable, searchable, writable};
+use ctx_core::store_rule::{health_verdict, HealthDetail, HealthFacts, HealthState};
 
 pub(crate) const B64: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -321,36 +322,48 @@ pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
             unwrite = true;
         }
     }
-    let (mut health, mut store): (&[u8], &[u8]) = (b"ok", b"absent");
-    let detail: Vec<u8>;
-    if !made {
-        health = b"degraded";
-        detail = b"the storage layer is not made yet for the namespace (the first write makes it)"
-            .to_vec();
-    } else if unread {
-        health = b"error";
-        detail = b"the storage layer is not readable for the namespace".to_vec();
+    let facts = HealthFacts {
+        made,
+        readable: !unread,
+        writable: !unwrite,
+        present: made && !unread && !d.list_keys(b"", true, false).is_empty(),
+        locked: made && !unread && !unwrite && lock_held(d),
+    };
+    let verdict = health_verdict(&facts);
+    let health: &[u8] = match verdict.health {
+        HealthState::Ok => b"ok",
+        HealthState::Degraded => b"degraded",
+        HealthState::ErrorNotReadable | HealthState::ErrorNotWritable => b"error",
+        HealthState::Locked => b"locked",
+    };
+    let store: &[u8] = if verdict.store_present {
+        b"present"
     } else {
-        if !d.list_keys(b"", true, false).is_empty() {
-            store = b"present";
+        b"absent"
+    };
+    let detail: Vec<u8> = match verdict.detail {
+        HealthDetail::NotMade => {
+            b"the storage layer is not made yet for the namespace (the first write makes it)"
+                .to_vec()
         }
-        if unwrite {
-            health = b"error";
-            detail = b"the storage layer is not writable for the namespace".to_vec();
-        } else if lock_held(d) {
-            health = b"locked";
-            detail = q(&[
-                b"the storage layer's namespace '",
-                &d.sd.ns,
-                b"' is locked by a writer",
-            ]);
-        } else if store == b"present" {
-            detail = b"the storage layer is writable and unlocked for the namespace".to_vec();
-        } else {
-            detail =
-                b"the storage layer is writable and holds no key of the namespace yet".to_vec();
+        HealthDetail::NotReadable => {
+            b"the storage layer is not readable for the namespace".to_vec()
         }
-    }
+        HealthDetail::NotWritable => {
+            b"the storage layer is not writable for the namespace".to_vec()
+        }
+        HealthDetail::Locked => q(&[
+            b"the storage layer's namespace '",
+            &d.sd.ns,
+            b"' is locked by a writer",
+        ]),
+        HealthDetail::WritableUnlocked => {
+            b"the storage layer is writable and unlocked for the namespace".to_vec()
+        }
+        HealthDetail::WritableHoldsNoKey => {
+            b"the storage layer is writable and holds no key of the namespace yet".to_vec()
+        }
+    };
     let o = q(&[
         b"{\"driver\":\"posix\",\"health\":\"",
         health,

@@ -1,0 +1,220 @@
+//! The key rule and the key pattern grammar: the namespace token, the key pattern a data file
+//! declares, the document rule patterns, and the key, prefix, and pattern checks.
+
+/// The suffix cap: a 200 byte key segment, the suffix, and the write temp's 7 bytes fit a
+/// 255 byte file name.
+pub const SUFFIX_CAP: usize = 48;
+
+fn lower_or_digit(c: u8) -> bool {
+    c.is_ascii_lowercase() || c.is_ascii_digit()
+}
+
+/// The namespace token, the module name rule: lowercase letters, digits, dot, underscore,
+/// and dash, opening with a letter or a digit.
+pub fn namespace_ok(s: &[u8]) -> bool {
+    match s.first() {
+        Some(&c) if lower_or_digit(c) => s
+            .iter()
+            .all(|&c| lower_or_digit(c) || matches!(c, b'.' | b'_' | b'-')),
+        _ => false,
+    }
+}
+
+fn placeholder_name(s: &[u8]) -> bool {
+    match s.first() {
+        Some(c) if c.is_ascii_alphabetic() => {
+            s.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_')
+        }
+        _ => false,
+    }
+}
+
+/// `<name>`: one key segment.
+pub fn is_placeholder(seg: &[u8]) -> bool {
+    seg.len() >= 3
+        && seg[0] == b'<'
+        && seg[seg.len() - 1] == b'>'
+        && placeholder_name(&seg[1..seg.len() - 1])
+}
+
+/// `<name...>`: the rest of a key, one or more segments.
+pub fn is_multi_placeholder(seg: &[u8]) -> bool {
+    seg.len() >= 6
+        && seg[0] == b'<'
+        && seg.ends_with(b"...>")
+        && placeholder_name(&seg[1..seg.len() - 4])
+}
+
+/// A literal key segment of a document pattern: letters, digits, dot, underscore, dash.
+fn literal_ok(seg: &[u8]) -> bool {
+    !seg.is_empty()
+        && seg
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+}
+
+fn pattern_ok(k: &[u8], literals: bool) -> bool {
+    if k.is_empty() {
+        return false;
+    }
+    let segs: Vec<&[u8]> = k.split(|&c| c == b'/').collect();
+    let n = segs.len();
+    segs.iter().enumerate().all(|(i, seg)| {
+        (i + 1 == n && is_multi_placeholder(seg))
+            || is_placeholder(seg)
+            || (literals && literal_ok(seg))
+    })
+}
+
+/// A key pattern: a `<name>` placeholder per slash separated segment, the last optionally
+/// `<name...>`.
+pub fn key_pattern_ok(k: &[u8]) -> bool {
+    pattern_ok(k, false)
+}
+
+/// A document or unsearched pattern: placeholders as a key pattern, or literal segments.
+pub fn doc_pattern_ok(k: &[u8]) -> bool {
+    pattern_ok(k, true)
+}
+
+/// A key pattern ending in a `<name...>` placeholder, read as the shell's `*'...>'`.
+pub fn ends_multi(k: &[u8]) -> bool {
+    k.ends_with(b"...>")
+}
+
+/// awk's split(s, p, "/"): no piece for an empty string, else every piece between slashes.
+pub fn segments(s: &[u8]) -> Vec<&[u8]> {
+    if s.is_empty() {
+        return Vec::new();
+    }
+    s.split(|&c| c == b'/').collect()
+}
+
+/// One key segment: a letter or a digit, then letters, digits, dot, underscore, and dash, at
+/// most 200 bytes.
+pub fn seg_ok(s: &[u8]) -> bool {
+    s.len() <= 200
+        && match s.first() {
+            Some(c) if c.is_ascii_alphanumeric() => s
+                .iter()
+                .all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-')),
+            _ => false,
+        }
+}
+
+/// The segment ends with the namespace's suffix (an empty suffix ends nothing).
+pub fn ends_with_suffix(s: &[u8], sfx: &[u8]) -> bool {
+    !sfx.is_empty() && s.ends_with(sfx)
+}
+
+/// The key pattern's last segment is a `<name...>` placeholder.
+pub fn multi(pat: &[u8]) -> bool {
+    segments(pat)
+        .last()
+        .is_some_and(|s| is_multi_placeholder(s))
+}
+
+/// A key against a key or document pattern, both split at their slashes: a `<name>`
+/// placeholder takes one non empty segment, a final `<name...>` one or more, a literal segment
+/// (a document pattern's) only itself; no pattern admits nothing.
+pub fn admits<P: AsRef<[u8]>, K: AsRef<[u8]>>(p: &[P], k: &[K]) -> bool {
+    let (m, n) = (p.len(), k.len());
+    let Some(last) = p.last() else { return false };
+    let multi = is_multi_placeholder(last.as_ref());
+    if (multi && n < m) || (!multi && n != m) {
+        return false;
+    }
+    let one = |p: &[u8], k: &[u8]| {
+        if is_placeholder(p) {
+            !k.is_empty()
+        } else {
+            p == k
+        }
+    };
+    (0..m - 1).all(|i| one(p[i].as_ref(), k[i].as_ref()))
+        && if multi {
+            k[m - 1..].iter().all(|s| !s.as_ref().is_empty())
+        } else {
+            one(last.as_ref(), k[m - 1].as_ref())
+        }
+}
+
+/// admits over an unsplit pattern and key.
+pub fn pattern_admits(pat: &[u8], key: &[u8]) -> bool {
+    admits(&segments(pat), &segments(key))
+}
+
+/// The key pattern check over an unsplit pattern and key: the named key pattern entry.
+pub fn key_pattern_admits(pattern: &[u8], key: &[u8]) -> bool {
+    pattern_admits(pattern, key)
+}
+
+/// The facts of a namespace's key rule a caller checks a key against: the suffix and the key
+/// pattern its data file declares.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct KeyFacts {
+    pub suffix: Vec<u8>,
+    pub pattern: Vec<u8>,
+}
+
+/// The refusal of one key against its namespace's key facts: malformed under the key rule, or
+/// the key pattern that does not admit the key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyPatternRefusal {
+    Malformed,
+    Pattern { pattern: Vec<u8> },
+}
+
+/// One key against the key rule first, then its namespace's pattern.
+///
+/// # Errors
+///
+/// Returns `Malformed` when the key breaks the key rule (the suffix clause included), or
+/// `Pattern` carrying the namespace's pattern when the pattern does not admit the key.
+pub fn key_admits(facts: &KeyFacts, key: &[u8]) -> Result<(), KeyPatternRefusal> {
+    if !key_ok(key, &facts.suffix, multi(&facts.pattern)) {
+        return Err(KeyPatternRefusal::Malformed);
+    }
+    if !pattern_admits(&facts.pattern, key) {
+        return Err(KeyPatternRefusal::Pattern {
+            pattern: facts.pattern.clone(),
+        });
+    }
+    Ok(())
+}
+
+/// A key: one or more segments, at most 512 bytes; with multi no segment but the last ends
+/// with the suffix, so no key's folder is another key's file.
+pub fn key_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
+    if s.is_empty() || s.len() > 512 {
+        return false;
+    }
+    let p = segments(s);
+    let n = p.len();
+    p.iter()
+        .enumerate()
+        .all(|(i, seg)| seg_ok(seg) && !(multi && i + 1 < n && ends_with_suffix(seg, sfx)))
+}
+
+/// A listing prefix: whole segments, then a part of one or a slash.
+pub fn list_prefix_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
+    if s.is_empty() || s.len() > 512 {
+        return false;
+    }
+    let p = segments(s);
+    let n = p.len();
+    p[..n - 1]
+        .iter()
+        .all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx)))
+        && (p[n - 1].is_empty() || seg_ok(p[n - 1]))
+}
+
+/// A whole segment prefix ending in a slash.
+pub fn whole_prefix_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
+    if s.len() < 2 || s.len() > 512 || s.last() != Some(&b'/') {
+        return false;
+    }
+    segments(&s[..s.len() - 1])
+        .iter()
+        .all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx)))
+}
