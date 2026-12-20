@@ -7,6 +7,7 @@
 #![cfg(test)]
 
 use std::ffi::OsString;
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -302,6 +303,97 @@ fn the_lock_folder_falls_back_when_the_workspace_scratch_is_unwritable() {
     let expected = q(&[&tmp, b"/contexture-", &env_bytes("USER"), b"/locks"]);
     assert_eq!(lock_dir(&root), expected);
     let _ = std::fs::set_permissions(path_of(&t), std::fs::Permissions::from_mode(0o755));
+    let _ = remove_tree(&root);
+    let _ = remove_tree(&tmp);
+}
+
+// [the-engine-r24] the posix driver's health entry run in a child of this test binary, so the
+// storage library the test carries holds any planted line of the health read path
+#[test]
+fn read_health_driver_helper() {
+    let Some(ns) = std::env::var_os("CTX_READ_HEALTH_NAMESPACE") else {
+        return;
+    };
+    let args = vec![OsString::from("storage.health"), ns];
+    std::process::exit(ctx_storage::posix::main(&args));
+}
+
+fn read_health(root: &[u8], tmp: &[u8], ns: &str) -> (i32, String, String) {
+    let out = Command::new(std::env::current_exe().expect("the test executable's path"))
+        .args([
+            "--exact",
+            "read_health_driver_helper",
+            "--quiet",
+            "--nocapture",
+        ])
+        .current_dir(path_of(root))
+        .env("CTX_READ_HEALTH_NAMESPACE", ns)
+        .env("TMPDIR", path_of(tmp).into_os_string())
+        .env("CTX_CEILING_DIRECTORIES", env!("CARGO_TARGET_TMPDIR"))
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_MODULE")
+        .env_remove("CTX_STORE_WORKSPACE")
+        .output()
+        .expect("the health driver child");
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+fn health_answer(stdout: &str) -> &str {
+    let mut answers = stdout
+        .lines()
+        .filter(|l| l.starts_with("{\"driver\":\"posix\""));
+    let answer = answers.next().expect("the health answer line");
+    assert!(answers.next().is_none(), "one health answer line: {stdout}");
+    answer
+}
+
+// [the-engine-r24] the health read finds a live namespace lock through the fallback folder the
+// one lock folder rule chooses when the workspace scratch is not a folder
+#[test]
+fn the_health_read_finds_a_live_lock_through_the_fallback_folder() {
+    let _serial = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let root = scratch("health-rule-file");
+    assert!(mkdir_p(&q(&[&root, b"/.contexture/modules/notes"])));
+    assert!(mkdir_p(&q(&[&root, b"/.contexture/notes"])));
+    assert!(std::fs::write(
+        path_of(&q(&[&root, b"/.contexture/config"])),
+        b"record.format: 1\n"
+    )
+    .is_ok());
+    assert!(std::fs::write(
+        path_of(&q(&[&root, b"/.contexture/modules/notes/module"])),
+        b"# summary: notes\n# data-format: 1\n"
+    )
+    .is_ok());
+    assert!(std::fs::write(
+        path_of(&q(&[&root, b"/.contexture/modules/notes/data"])),
+        b"root: .contexture/notes\nkey: <id>\nfield: what: required block\nfield: status: optional line one-of OPEN|DONE default OPEN\n"
+    )
+    .is_ok());
+    assert!(std::fs::write(path_of(&q(&[&root, b"/.contexture/tmp"])), b"file").is_ok());
+    let tmp = scratch("health-rule-tmp");
+    let _guard = EnvGuard::set("TMPDIR", String::from_utf8_lossy(&tmp).into_owned());
+    let locks = q(&[&tmp, b"/contexture-", &env_bytes("USER"), b"/locks"]);
+    assert_eq!(lock_dir(&root), locks);
+    let (rc, out, err) = read_health(&root, &tmp, "notes");
+    assert_eq!(rc, 0, "health without a lock reads ok: {err}");
+    assert_eq!(
+        health_answer(&out),
+        "{\"driver\":\"posix\",\"health\":\"ok\",\"detail\":\"the storage layer is writable and holds no key of the namespace yet\",\"store\":\"absent\"}"
+    );
+    let lock = q(&[&locks, b"/store-notes.lock"]);
+    write_pid(&lock, &own_pid());
+    let (rc, out, err) = read_health(&root, &tmp, "notes");
+    assert_eq!(rc, 0, "health with a fallback lock reads rc 0: {err}");
+    assert_eq!(
+        health_answer(&out),
+        "{\"driver\":\"posix\",\"health\":\"locked\",\"detail\":\"the storage layer's namespace 'notes' is locked by a writer\",\"store\":\"absent\"}"
+    );
+    let _ = remove_tree(&lock);
     let _ = remove_tree(&root);
     let _ = remove_tree(&tmp);
 }
