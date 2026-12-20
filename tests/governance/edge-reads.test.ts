@@ -269,7 +269,7 @@ describe('the pid edges: the holder is read at an edge and handed down', () => {
       const sites = pidSites(ROOT, [join(ROOT, rel)]);
       expect(sites.length, rel).toBe(count);
       for (const site of sites) {
-        expect(site.text, rel).toBe('let outcome = Loop::door(store, std::process::id()).run(&job);');
+        expect(site.text, rel).toBe('let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);');
       }
     }
   });
@@ -297,9 +297,9 @@ describe('the pid edges: the holder is read at an edge and handed down', () => {
 
   it('[the-record-r10] a door reading the id twice reads red, and a door reading it none reads red', () => {
     for (const [rel, count] of DOORS) {
-      const twice = doorCopy(rel, (b) => b.replace('let outcome = Loop::door(store, std::process::id()).run(&job);', 'let _again = std::process::id();\n    let outcome = Loop::door(store, std::process::id()).run(&job);'));
+      const twice = doorCopy(rel, (b) => b.replace('let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);', 'let _again = std::process::id();\n    let outcome = Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT).run(&job);'));
       expect(pidSites(twice.root, [twice.file]).length, rel).toBe(count + 1);
-      const none = doorCopy(rel, (b) => b.replace('Loop::door(store, std::process::id())', 'Loop::door(store, 4242)'));
+      const none = doorCopy(rel, (b) => b.replace('Loop::door(store, std::process::id(), ctx_storage::LOCK_WAIT)', 'Loop::door(store, 4242, ctx_storage::LOCK_WAIT)'));
       expect(pidSites(none.root, [none.file]).length, rel).toBe(count - 1);
     }
   });
