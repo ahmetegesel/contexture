@@ -804,6 +804,83 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
 #[cfg(test)]
 mod tests {
     use super::decode;
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+
+    const START: &[u8] = b"\x1eFIXTURE_START\x1e\n";
+    const END: &[u8] = b"\x1eFIXTURE_END\x1e\n";
+
+    fn scratch(label: &str) -> PathBuf {
+        let root = std::env::current_dir()
+            .expect("the fixture test's working folder")
+            .join("target")
+            .join(format!("fixture-batch-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join(".contexture/tmp")).expect("the fixture test's scratch");
+        std::fs::write(root.join(".contexture/config"), "record.format: 1\n")
+            .expect("the fixture test's scratch");
+        let data = root.join(".contexture/modules/notes/data");
+        std::fs::create_dir_all(data.parent().expect("the data parent"))
+            .expect("the fixture test's scratch");
+        std::fs::write(data, "root: .contexture/notes\nkey: <id>\n")
+            .expect("the fixture test's scratch");
+        root
+    }
+
+    fn between(out: &[u8]) -> Vec<u8> {
+        let Some(s) = out.windows(START.len()).position(|w| w == START) else {
+            return out.to_vec();
+        };
+        let rest = &out[s + START.len()..];
+        if let Some(e) = rest.windows(END.len()).position(|w| w == END) {
+            rest[..e].to_vec()
+        } else {
+            rest.to_vec()
+        }
+    }
+
+    /// The fixture batch entry in a child of this test binary, its stdin the batch wire.
+    fn batch_child(root: &Path, stdin: &[u8]) -> (i32, String, String) {
+        let argv0 = root
+            .join(".contexture/extensions/storage/drivers/fixture/driver")
+            .to_string_lossy()
+            .into_owned();
+        let mut child = Command::new(std::env::current_exe().expect("the test binary"))
+            .args([
+                "--exact",
+                "driver::tests::fixture_child_helper",
+                "--quiet",
+                "--nocapture",
+            ])
+            .current_dir(root)
+            .env("CTX_FIXTURE_CHILD_ARGS", "store.batch\nnotes")
+            .env("CTX_FIXTURE_CHILD_ARGV0", argv0)
+            .env(
+                "CTX_CEILING_DIRECTORIES",
+                root.to_string_lossy().into_owned(),
+            )
+            .env("TMPDIR", root.join(".contexture/tmp"))
+            .env_remove("CTX_DIR")
+            .env_remove("CTX_MODULE")
+            .env_remove("CTX_STORE_WORKSPACE")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the fixture batch child");
+        if let Some(mut input) = child.stdin.take() {
+            let _ = input.write_all(stdin);
+        }
+        let out = child
+            .wait_with_output()
+            .expect("the fixture batch child's answer");
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&between(&out.stdout)).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
 
     #[test]
     fn strict_base64() {
@@ -829,5 +906,48 @@ mod tests {
         ] {
             assert_eq!(decode(bad), None, "{:?}", String::from_utf8_lossy(bad));
         }
+    }
+
+    #[test]
+    fn condition_lines_refuse_their_bytes_and_a_conditioned_batch_lands() {
+        let root = scratch("condition");
+        let (rc, out, err) =
+            batch_child(&root, b"if-match=0123\naction=put\nkey=k\nvalue_b64=YQo=\n");
+        assert_eq!(rc, 1);
+        assert_eq!(out, "");
+        assert_eq!(
+            err,
+            "store.batch: error: action 1 (? '?'): a payload line outside an action (ERR_INVALID_ARGUMENT)\n"
+        );
+        let (rc, out, err) = batch_child(
+            &root,
+            b"action=put\nkey=k\nif-match=0123\nif-match=0123\nvalue_b64=YQo=\n",
+        );
+        assert_eq!(rc, 1);
+        assert_eq!(out, "");
+        assert_eq!(
+            err,
+            "store.batch: error: action 1 (put 'k'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)\n"
+        );
+        let (rc, out, err) = batch_child(&root, b"action=put\nkey=k\nif-match=\nvalue_b64=YQo=\n");
+        assert_eq!(rc, 1);
+        assert_eq!(out, "");
+        assert_eq!(
+            err,
+            "store.batch: error: action 1 (put 'k'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n"
+        );
+        let (rc, out, err) = batch_child(
+            &root,
+            b"action=put\nkey=k\nif-match=absent\nvalue_b64=YQo=\n",
+        );
+        assert_eq!(rc, 0, "{err}");
+        assert_eq!(out, "{\"namespace\":\"notes\",\"actions\":1}\n");
+        assert_eq!(err, "");
+        assert_eq!(
+            std::fs::read(root.join(".contexture/fixture/.contexture/notes/k"))
+                .expect("the landed key"),
+            b"a\n"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
