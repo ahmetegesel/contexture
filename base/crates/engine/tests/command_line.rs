@@ -10684,3 +10684,265 @@ fn direct_task_and_lane_ref_walks_refuse_missing_and_owner_kinds() {
         "a refused walk changed a unit artifact"
     );
 }
+
+// E-3 [the-record-r9] task update with no field refuses by the fixed line, raw --desc= and
+// --json included, changes nothing, and the update section help names the rule
+#[test]
+fn task_update_no_field_refuses_with_the_fixed_line_and_help_names_it() {
+    let _serial = support::serial();
+    let case = support::case("e3");
+    case.unit("sem-unit");
+    ok(
+        "seed task",
+        case.task(&["add", "sem-unit", "task-1", "--objective=First objective"]),
+        "task added: task-1 (TODO)\n",
+    );
+    let before = units_snapshot(&case);
+    let refuse = "task update: error: no field to update (give --objective, --desc, --criteria, --details, or --refs) (ERR_INVALID_ARGUMENT)\n";
+    failed(
+        "task update no field",
+        case.task(&["update", "sem-unit", "task-1"]),
+        refuse,
+        1,
+    );
+    failed(
+        "task update empty desc raw",
+        case.task_raw(&support::word_args(&[
+            "update", "sem-unit", "task-1", "--desc=",
+        ])),
+        refuse,
+        1,
+    );
+    failed(
+        "task update json raw",
+        case.task_raw(&support::word_args(&[
+            "update", "sem-unit", "task-1", "--json",
+        ])),
+        refuse,
+        1,
+    );
+    assert_eq!(
+        units_snapshot(&case),
+        before,
+        "task update no field changed a unit artifact"
+    );
+    assert!(
+        text(&case.task(&["show", "sem-unit", "task-1"]).0)
+            .contains("OBJECTIVE: \"First objective\""),
+        "task update no field changed the task"
+    );
+    let table = "ctx unit task update: rewrite a task's fields\n\nusage:\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"...\"]\n\nhelp:\n  update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --objective, --desc, --criteria, or --details carrying no field\n";
+    let flag = case.cli(&["unit", "task", "update", "--help"]);
+    let short = case.cli(&["unit", "task", "update", "-h"]);
+    let held = case.cli(&["unit", "help", "task", "update"]);
+    for (form, got) in [("--help", &flag), ("-h", &short), ("help", &held)] {
+        assert_eq!(got.2, 0, "task update {form} rc: {}", text(&got.1));
+        assert_eq!(text(&got.1), "", "task update {form} stderr");
+        assert_eq!(text(&got.0), table, "task update {form} table");
+    }
+}
+
+// OB-b [the-record-r-objv1] objective refuses malformed slug, missing unit, whitespace-only,
+// carriage return, newline, empty objective, one argument, bare help word and three arguments
+// by today's exact lines and writes nothing
+#[test]
+fn objective_refuses_bad_arguments_with_todays_lines_and_writes_nothing() {
+    let _serial = support::serial();
+    let case = support::case("ob-b");
+    case.unit("ob-unit");
+    let before = units_snapshot(&case);
+    let usage = "Usage: ctx unit objective <unit> \"<objective>\"\nhelp: ctx unit help\n";
+    let cases: [(&str, &[&str], &str); 9] = [
+        ("malformed slug", &["bad slug", "a wording"], usage),
+        (
+            "missing unit",
+            &["nosuch", "a wording"],
+            "ERROR: missing state: unit nosuch\n",
+        ),
+        (
+            "whitespace-only",
+            &["ob-unit", " \t "],
+            "ERROR: whitespace-only objective\n",
+        ),
+        (
+            "carriage return",
+            &["ob-unit", "carriage\rreturn"],
+            "ERROR: embedded carriage return in objective (the dialect is LF)\n",
+        ),
+        (
+            "newline",
+            &["ob-unit", "first\nsecond"],
+            "ERROR: embedded newline in objective\n",
+        ),
+        (
+            "empty objective",
+            &["ob-unit", ""],
+            "ERROR: empty objective\n",
+        ),
+        ("one argument", &["ob-unit"], usage),
+        ("bare help word alone", &["help"], usage),
+        ("three arguments", &["ob-unit", "a wording", "extra"], usage),
+    ];
+    for (label, args, line) in cases {
+        failed(
+            &format!("objective {label}"),
+            case.objective_raw(&support::word_args(args)),
+            line,
+            1,
+        );
+    }
+    assert_eq!(
+        units_snapshot(&case),
+        before,
+        "objective refusals wrote a unit artifact"
+    );
+}
+
+// OB-c [the-record-r12, the-record-r-objv1] bootstrap and objective refuse bad objective text
+// by the same exact line through the shared check and create no unit
+#[test]
+fn bootstrap_and_objective_refuse_bad_objective_text_share_the_line_and_create_no_unit() {
+    let _serial = support::serial();
+    let case = support::case("ob-c");
+    case.unit("ob-unit");
+    let before = units_snapshot(&case);
+    let cases: [(&str, &str, &str); 4] = [
+        ("empty objective", "", "ERROR: empty objective\n"),
+        (
+            "embedded newline",
+            "first\nsecond",
+            "ERROR: embedded newline in objective\n",
+        ),
+        (
+            "embedded carriage return",
+            "carriage\rreturn",
+            "ERROR: embedded carriage return in objective (the dialect is LF)\n",
+        ),
+        (
+            "whitespace-only",
+            " \t ",
+            "ERROR: whitespace-only objective\n",
+        ),
+    ];
+    for (label, value, line) in cases {
+        failed(
+            &format!("bootstrap {label}"),
+            case.bootstrap_raw(&support::word_args(&["ob-new", value])),
+            line,
+            1,
+        );
+        failed(
+            &format!("objective {label}"),
+            case.objective_raw(&support::word_args(&["ob-unit", value])),
+            line,
+            1,
+        );
+    }
+    assert!(
+        !case.root.join(".contexture/units/ob-new").exists(),
+        "bootstrap with bad objective text created a unit"
+    );
+    assert_eq!(
+        units_snapshot(&case),
+        before,
+        "bad objective text wrote a unit artifact"
+    );
+}
+
+// OB-d [the-engine-r7] objective --help and -h print the table unit help objective prints,
+// rc 0, stderr empty and equal bytes
+#[test]
+fn objective_help_flags_print_the_help_table() {
+    let _serial = support::serial();
+    help_flags_print_the_table(
+        "objective",
+        "ctx unit objective <slug> \"<objective>\"",
+        &[
+            "the unit module rewrites the objective and appends its receipt, objective reworded from \"<old>\" to \"<new>\", in one atomic write (session.objective); prints objective: \"<new>\"",
+            "a rewording also closes every earlier live objective receipt, oldest first, in one CLOSES line, so only the latest stays live",
+            "the stored line is two leading spaces then CLOSES: <slug> ... (superseded: reworded again); entry closure walks the chain back from the latest",
+            "the objective is one line (an embedded double or single quote is text), checked as bootstrap checks it; an objective equal to the stored one refuses",
+            "exit codes: 0 objective reworded and printed; 1 a missing or CLOSED unit, an unchanged objective, missing arguments, or malformed input; 2 a malformed stored anchor",
+            "example: ctx unit objective my-unit \"Ship feature X behind a flag\"",
+        ],
+    );
+}
+
+// OB-e [the-engine-r7, the-record-r-objv1] a unit named help is the unit, never the flag:
+// objective rewords it rc 0 and lands its state and journal receipt
+#[test]
+fn objective_treats_a_unit_named_help_as_a_unit() {
+    let _serial = support::serial();
+    let case = support::case("ob-e");
+    case.unit("help");
+    ok(
+        "objective on unit named help",
+        case.objective_raw(&support::word_args(&["help", "the help unit, reworded"])),
+        "objective: \"the help unit, reworded\"\n",
+    );
+    let state = std::fs::read_to_string(case.root.join(".contexture/units/help/state.md"))
+        .expect("the help unit state");
+    assert!(
+        state
+            .lines()
+            .any(|l| l == "objective: \"the help unit, reworded\""),
+        "state objective not rewritten: {state}"
+    );
+    let journal = std::fs::read_to_string(case.root.join(".contexture/units/help/journal.md"))
+        .expect("the help unit journal");
+    assert!(
+        journal.contains(
+            "WHAT: \"objective reworded from \"The command line test unit help\" to \"the help unit, reworded\"\"\n"
+        ),
+        "journal receipt missing: {journal}"
+    );
+    assert!(
+        journal.contains("THREAD: none\n"),
+        "journal receipt lacks THREAD: none: {journal}"
+    );
+}
+
+// V-b [modules-r2] the six writing verbs with no argument answer rc 1 and their exact usage lines
+#[test]
+fn writing_verbs_with_no_argument_answer_their_exit_code() {
+    let _serial = support::serial();
+    let case = support::case("v-b-writing");
+    let cases: [(&str, &str); 6] = [
+        (
+            "bootstrap",
+            "Usage: ctx unit bootstrap <slug> \"<objective>\" [<repos>]\nhelp: ctx unit help\n",
+        ),
+        (
+            "close",
+            "Usage: ctx unit close <unit>\nhelp: ctx unit help\n",
+        ),
+        (
+            "objective",
+            "Usage: ctx unit objective <unit> \"<objective>\"\nhelp: ctx unit help\n",
+        ),
+        (
+            "refs",
+            "Usage: ctx unit refs <unit> [<unit> ...]\nhelp: ctx unit help\n",
+        ),
+        (
+            "reopen",
+            "Usage: ctx unit reopen <unit>\nhelp: ctx unit help\n",
+        ),
+        (
+            "stamp",
+            "Usage: ctx unit stamp <unit>\nhelp: ctx unit help\n",
+        ),
+    ];
+    for (verb, line) in cases {
+        let got = match verb {
+            "bootstrap" => case.bootstrap_raw(&[]),
+            "close" => case.close_raw(&[]),
+            "objective" => case.objective_raw(&[]),
+            "refs" => case.refs_raw(&[]),
+            "reopen" => case.reopen_raw(&[]),
+            "stamp" => case.stamp_raw(&[]),
+            other => panic!("unknown writing verb {other}"),
+        };
+        failed(&format!("{verb} no argument"), got, line, 1);
+    }
+}
