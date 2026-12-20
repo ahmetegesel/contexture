@@ -659,7 +659,9 @@ pub(crate) fn leftovers(d: &mut Drv, ns: &[u8]) -> i32 {
             .json;
     }
     let o = q(&[
-        b"{\"driver\":\"posix\",\"namespace\":\"",
+        b"{\"driver\":\"",
+        &esc(&d.name),
+        b"\",\"namespace\":\"",
         &esc(&d.sd.ns),
         b"\",\"root\":",
         &r.json,
@@ -978,7 +980,12 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         if f[0] == d.sd.ns.as_slice() {
             continue;
         }
-        if f[1..]
+        let placed: Vec<Vec<u8>> = if d.place.is_empty() {
+            f[1..].iter().map(|o| o.to_vec()).collect()
+        } else {
+            f[1..].iter().map(|o| q(&[&d.place, b"/", o])).collect()
+        };
+        if placed
             .iter()
             .any(|o| inside(o, &d.sd.root) || inside(o, &d.sd.fallback))
         {
@@ -1116,7 +1123,9 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         q(&[b"\"", &stamp, b"\""])
     };
     let o = q(&[
-        b"{\"driver\":\"posix\",\"namespace\":\"",
+        b"{\"driver\":\"",
+        &esc(&d.name),
+        b"\",\"namespace\":\"",
         &esc(&d.sd.ns),
         b"\",\"mode\":\"",
         mode,

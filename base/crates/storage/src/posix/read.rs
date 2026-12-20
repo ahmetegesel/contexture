@@ -319,7 +319,9 @@ pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
     let present = made && !unread && d.has_key(&keyfacts);
     let locked = made && !unread && !unwrite && lock_held(d);
     let o = q(&[
-        b"{\"driver\":\"posix\",\"namespace\":\"",
+        b"{\"driver\":\"",
+        &esc(&d.name),
+        b"\",\"namespace\":\"",
         &esc(ns),
         b"\",\"made\":",
         if made { b"true" } else { b"false" },
