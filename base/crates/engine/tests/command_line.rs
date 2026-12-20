@@ -7635,6 +7635,279 @@ fn data_door_get_fingerprint_keeps_earlier_lines_before_a_failing_key_and_its_co
 }
 
 #[test]
+fn data_door_root_answers_the_drivers_place_bytes_for_posix_alias_no_files_and_unknown_driver() {
+    let _serial = support::serial();
+    let case = support::case("data-root-place");
+    plant_notes_data(&case);
+    let extra = case.data("notes", &["root", "extra"]);
+    assert_eq!(extra.2, 1, "root extra arg rc");
+    assert_eq!(text(&extra.0), "", "root extra arg stdout");
+    assert_eq!(
+        text(&extra.1),
+        "ctx _data: error: root takes no argument\n",
+        "root extra arg stderr"
+    );
+    ok(
+        "data root posix",
+        case.data("notes", &["root"]),
+        "{\"namespace\":\"notes\",\"root\":\".contexture/notes\"}\n",
+    );
+    case.write(
+        ".contexture/extensions/modules/kb/data",
+        b"root: .contexture/docs\nkey: <repo>/<slug>\n",
+    );
+    case.write(
+        ".contexture/extensions/.state/pkg-kb.files",
+        b"module kb docs\n",
+    );
+    std::fs::create_dir_all(case.root.join(".contexture/modules/kb"))
+        .expect("the alias module folder");
+    ok(
+        "data root alias",
+        case.data("kb", &["root"]),
+        "{\"namespace\":\"kb\",\"root\":\"kb\"}\n",
+    );
+    let driver_name = if cfg!(windows) {
+        "driver.exe"
+    } else {
+        "driver"
+    };
+    let dest = case
+        .root
+        .join(".contexture/extensions/storage/drivers/empty")
+        .join(driver_name);
+    std::fs::create_dir_all(dest.parent().expect("the driver folder")).expect("the driver folder");
+    std::fs::copy(support::empty_driver(), &dest).expect("the empty driver copy");
+    case.set_config("storage.driver: empty\n");
+    ok(
+        "data root no files driver",
+        case.data("notes", &["root"]),
+        "{\"namespace\":\"notes\",\"root\":\"\"}\n",
+    );
+    case.set_config("storage.driver: ghost\n");
+    let ghost = case.data("notes", &["root"]);
+    assert_eq!(ghost.2, 2, "unknown driver rc: {}", text(&ghost.1));
+    assert_eq!(text(&ghost.0), "", "unknown driver stdout");
+    assert_eq!(
+        text(&ghost.1),
+        "driver-resolver: ERROR: storage driver 'ghost' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)\n",
+        "unknown driver stderr"
+    );
+}
+
+fn plant_empty_driver(case: &support::Case) {
+    let driver_name = if cfg!(windows) {
+        "driver.exe"
+    } else {
+        "driver"
+    };
+    let dest = case
+        .root
+        .join(".contexture/extensions/storage/drivers/empty")
+        .join(driver_name);
+    std::fs::create_dir_all(dest.parent().expect("the driver folder")).expect("the driver folder");
+    std::fs::copy(support::empty_driver(), &dest).expect("the empty driver copy");
+    case.set_config("storage.driver: empty\n");
+}
+
+/// The child entry `support::data_door_child` starts: runs the private door's main over the
+/// case's root with the wire its standard input carries, framing both captured streams.
+#[test]
+fn data_batch_child() {
+    let Ok(root) = std::env::var("CTX_ENGINE_DATA_ROOT") else {
+        return;
+    };
+    let raw = std::env::var("CTX_ENGINE_DATA_ARGS").unwrap_or_default();
+    let args: Vec<std::ffi::OsString> = if raw.is_empty() {
+        Vec::new()
+    } else {
+        raw.split('\n').map(std::ffi::OsString::from).collect()
+    };
+    let root_bytes = root.into_bytes();
+    let drawer = ctx_engine::listing::Drawer {
+        dir: ctx_storage::sys::q(&[&root_bytes, b"/.contexture"]),
+        root: root_bytes,
+    };
+    let mut out = ctx_engine::stream::Output::capture();
+    let rc = ctx_engine::data::main(&drawer, &args, &mut out);
+    use std::io::Write;
+    let mut stdout = std::io::stdout();
+    let _ = stdout.write_all(support::DATA_START);
+    let _ = stdout.write_all(out.out_text());
+    let _ = stdout.write_all(support::DATA_END);
+    let _ = stdout.flush();
+    let mut stderr = std::io::stderr();
+    let _ = stderr.write_all(support::DATA_START);
+    let _ = stderr.write_all(out.err_text());
+    let _ = stderr.write_all(support::DATA_END);
+    let _ = stderr.flush();
+    std::process::exit(rc);
+}
+
+// SC-23 [the-engine-r-cond1, the-engine-r21]
+#[test]
+fn data_door_batch_condition_shape_refuses_alike_for_posix_and_an_external_driver() {
+    let _serial = support::serial();
+    let case = support::case("data-batch-cond");
+    plant_notes_data(&case);
+    let wires = [
+        (
+            "outside action",
+            "if-match=0123\naction=put\nkey=k\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (? '?'): a payload line outside an action (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "duplicate if-match",
+            "action=put\nkey=k\nif-match=0123\nif-match=0123\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (put 'k'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "empty if-match",
+            "action=put\nkey=k\nif-match=\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (put 'k'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
+        ),
+    ];
+    for (label, wire, line) in wires {
+        let got = support::data_door_child(&case, "notes", &["batch"], wire.as_bytes());
+        failed(&format!("posix {label}"), got, line, 1);
+        assert!(
+            !case.root.join(".contexture/notes/k").exists(),
+            "posix {label} landed the key"
+        );
+    }
+    plant_empty_driver(&case);
+    for (label, wire, line) in wires {
+        let got = support::data_door_child(&case, "notes", &["batch"], wire.as_bytes());
+        failed(&format!("external {label}"), got, line, 1);
+    }
+    assert!(
+        !case.root.join(".contexture/notes/k").exists(),
+        "external condition refusal landed the key"
+    );
+}
+
+// SC-23 [the-engine-r-cond1, the-engine-r21]
+#[test]
+fn data_door_batch_condition_shape_answers_before_driver_shape_errors_for_every_driver() {
+    let _serial = support::serial();
+    let case = support::case("data-batch-combined");
+    plant_notes_data(&case);
+    let condition_first = [
+        (
+            "unknown action then empty condition",
+            "action=move\nkey=k\nif-match=\n",
+            "store.batch: error: action 1 (move 'k'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "malformed key then empty condition",
+            "action=put\nkey=bad key\nif-match=\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (put 'bad key'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "malformed key then duplicate condition",
+            "action=put\nkey=bad key\nif-match=0123\nif-match=0123\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (put 'bad key'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "unknown payload then empty condition",
+            "action=put\nkey=k\nnonsense=1\nif-match=\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (put 'k'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "duplicate key then duplicate condition",
+            "action=put\nkey=a\nkey=b\nif-match=0123\nif-match=0123\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (put 'b'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "valid action then unknown action with empty condition",
+            "action=put\nkey=a\nvalue_b64=YQo=\naction=move\nkey=b\nif-match=\n",
+            "store.batch: error: action 2 (move 'b'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
+        ),
+    ];
+    for (label, wire, line) in condition_first {
+        let got = support::data_door_child(&case, "notes", &["batch"], wire.as_bytes());
+        failed(&format!("posix {label}"), got, line, 1);
+    }
+    let sound_shape = [
+        (
+            "unknown action with a sound condition",
+            "action=move\nkey=k\nif-match=absent\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (move '?'): unknown action 'move' (put or delete) (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "missing key with a sound condition",
+            "action=put\nif-match=absent\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (put '?'): the action carries no key (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "malformed base64 with a sound condition",
+            "action=put\nkey=k\nif-match=absent\nvalue_b64=!!!\n",
+            "store.batch: error: action 1 (put 'k'): malformed base64 value (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "malformed key with a sound condition",
+            "action=put\nkey=bad key\nif-match=absent\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (put 'bad key'): malformed key 'bad key' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "unknown payload with a sound condition",
+            "action=put\nkey=k\nnonsense=1\nif-match=absent\nvalue_b64=YQo=\n",
+            "store.batch: error: action 1 (put 'k'): unknown payload line 'nonsense=1' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            "empty batch",
+            "",
+            "store.batch: error: action 1 (? '?'): the batch carries no actions (ERR_INVALID_ARGUMENT)\n",
+        ),
+    ];
+    for (label, wire, line) in sound_shape {
+        let got = support::data_door_child(&case, "notes", &["batch"], wire.as_bytes());
+        failed(&format!("posix {label}"), got, line, 1);
+    }
+    ok(
+        "posix conditioned batch",
+        support::data_door_child(
+            &case,
+            "notes",
+            &["batch"],
+            b"action=put\nkey=k\nif-match=absent\nvalue_b64=YQo=\n",
+        ),
+        "{\"namespace\":\"notes\",\"actions\":1}\n",
+    );
+    assert_eq!(
+        text(&std::fs::read(case.root.join(".contexture/notes/k")).expect("the landed key")),
+        "a\n",
+        "posix conditioned batch value"
+    );
+    plant_empty_driver(&case);
+    for (label, wire, line) in condition_first {
+        let got = support::data_door_child(&case, "notes", &["batch"], wire.as_bytes());
+        failed(&format!("external {label}"), got, line, 1);
+    }
+    failed(
+        "external malformed key with a sound condition",
+        support::data_door_child(
+            &case,
+            "notes",
+            &["batch"],
+            b"action=put\nkey=bad key\nif-match=absent\nvalue_b64=YQo=\n",
+        ),
+        "store.batch: error: action 1 (put 'bad key'): malformed key 'bad key' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+    ok(
+        "external conditioned batch",
+        support::data_door_child(
+            &case,
+            "notes",
+            &["batch"],
+            b"action=put\nkey=k2\nif-match=absent\nvalue_b64=YQo=\n",
+        ),
+        "{\"namespace\":\"notes\",\"actions\":1}\n",
+    );
+}
+
+#[test]
 fn store_verb_help_forms_and_list_containers_print_todays_bytes() {
     let _serial = support::serial();
     let case = support::case("store-list-containers");

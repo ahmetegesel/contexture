@@ -764,7 +764,21 @@ description and the `driver-fixture` card row, and added 13 `cargo-base` rows fo
 live check reads `closed list: ok (1578 starting cases, 87 hook starts, 141 cargo starts, 21
 projects, 2284 rows)`; the store-contract set stays closed-list only with no
 family ledger row (the store-search file was deleted whole), and the reference-check-and-turns and store-verbs-and-configuration family
-ledgers are unchanged. The store-verbs-and-configuration family's ledger
+ledgers are unchanged. Task answer-the-place-of-data-at-the-private-door-alone then retired the
+eight fixture-driven docs cases by the retire rule: it deleted
+`extensions/docs-discipline/tests/store/gate-store.test.ts` whole (six cases and its hook, seven
+rows), removed S1 from `extensions/docs-discipline/tests/store/parity-smoke.test.ts` with its
+`fixtureCorpus`/`storeCorpus` fixture setup (removing the S1 row and, since the kept `beforeAll`
+now stages only the posix corpus and starts no built program, the setup-only hook's row), and
+removed the fixture store-driver case from
+`extensions/docs-discipline/tests/integration/root-move.test.ts` (keeping its hook and the six
+posix guard cases). Ten closed-list rows left (seven gate-store, two parity-smoke including its
+hook, one root-move); docs-discipline has no family ledger rows, so no family ledger changed and
+`tests/sets.ts` stays as it is. The live check reads `closed list: ok (1570 starting cases, 85
+hook starts, 141 cargo starts, 21 projects, 2274 rows)`. The task's new Rust storage place
+(`base/crates/storage/tests/place.rs`), fixture driver place, core root, loop mapping, record
+refusal, and engine door root and batch condition tests sit in existing or unattributed cargo
+targets and add no closed-list rows. The store-verbs-and-configuration family's ledger
 has its dispositions reconciled and its holders planted, retired and retired from the closed list;
 its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 37 kept cases after the wait retirement) and its
 closed-list rows are removed. The master's ten answers of 2026-12-17 are recorded

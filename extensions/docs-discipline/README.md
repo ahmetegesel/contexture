@@ -68,7 +68,7 @@ What lands where:
 | `.contexture/extensions/rhythms/docs-authoring.md`, `.contexture/extensions/rhythms/docs-drift.md` | the two procedure rhythms | install (rhythms part) |
 | `docs/work.md` | the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW | reference (copy it into the workspace's own `.contexture/rhythms/` to own it; the starter-rhythms extension owns the installed generic `work`) |
 | `tests/sample/` | the fictional two-repo demo corpus (a workspace conventions doc among it) plus a demo backlog | reference (never copied) |
-| `tests/` | the extension's vitest project `docs-discipline`: the verbs end to end on posix (`integration/`), the read refusal on a driver without a store (`fault/`), the git path cases under a store driver (`store/`), and the package shape (`static/`); the engines' behavior cases and byte goldens live in the crate's Rust tests | reference (never copied) |
+| `tests/` | the extension's vitest project `docs-discipline`: the verbs end to end on posix (`integration/`), the read refusal on a driver without a store (`fault/`), the corpus round trip and parity cases on posix (`store/`), and the package shape (`static/`); the eight fixture-driven git path and guard cases retired, their behavior proven by docs module unit tests handing a folder, an alias, and no folder; the engines' behavior cases and byte goldens live in the crate's Rust tests | reference (never copied) |
 | `tests/write/` | the edit engine's seeds, payloads, and goldens: every write verb's result byte for byte | reference (never copied) |
 | `rust/` | the crate: `docs-core` (the engines) and `docs` (the binary); its `dist/<triple>/docs` files are the six release payloads, built by the release workflow, never tracked | reference (never copied) |
 | `README.md` | this onboarding document | reference |
@@ -172,11 +172,14 @@ into an existing file; `seed` means it is starting content to adapt; and
    module's laws (the output rules) and the two rhythms (the authoring and
    drift procedures). Updating from a release that kept the corpus at
    `docs/<repo>/`: move each corpus repo folder into `.contexture/docs/` before
-   the update (`docs/adoption.md`, Updating); under posix, while the corpus the
-   module serves is empty and a corpus doc still sits at the old place, the
-   install hook refuses naming those repos, the installer stops rc 2 with the
-   overlay and its record in place, and the same install after the move passes
-   (a temporary guard, retired in a later release). The same hook reports the
+   the update (`docs/adoption.md`, Updating); when the configured driver answers
+   a place folder through the private doorway, while the corpus the module
+   serves is empty and a corpus doc still sits at the old place, the install
+   hook refuses naming those repos, the installer stops rc 2 with the overlay
+   and its record in place, and the same install after the move passes (a
+   temporary guard, retired in a later release). A driver answering no folder
+   or a refused doorway skips the guard, and the install starts no driver-name
+   query. The same hook reports the
    readiness answer first: with no git, or outside a git repository, it prints
    `warning: the extension's readiness probe answers partial: <line>
    (installing)` and the install continues, as the retired manifest probe line
@@ -204,8 +207,9 @@ into an existing file; `seed` means it is starting content to adapt; and
    deny-by-default `.gitignore`. The agent-facing corpus is untracked by
    default: under posix it sits in the drawer at `.contexture/docs/`,
    which a tree re-including the drawer (`!/.contexture/**`) re-ignores beside
-   the scratch line, and a corpus kept in a store driver needs no line, since
-   no corpus file lives there. A workspace may instead commit its corpus to
+   the scratch line; a corpus kept under a driver answering no place needs no
+   line, since no corpus file lives there, while a file driver's place folder
+   is its own path to ignore. A workspace may instead commit its corpus to
    share it through git (drop the `.contexture/docs/` line, or whitelist
    `!/.contexture/docs/` and `!/.contexture/docs/**` where the drawer is denied):
    the check then keeps its STALE DOC and FRESH verdicts, and installing a store
@@ -245,9 +249,10 @@ into an existing file; `seed` means it is starting content to adapt; and
 5. Keep `tests/sample/` and this README as references: the sample is
    fictional and never part of the adopted corpus; `tests/` holds the
    extension's own vitest project (the binary's verbs end to end, the read
-   refusal, the gate matrix over the sample, the lifecycle hooks, and the git
-   path cases under a store driver), lives with the extension, and is never
-   copied.
+   refusal, the gate matrix over the sample, the lifecycle hooks, the corpus
+   round trip and parity cases on posix, and the docs module unit tests handing
+   the driver's place answer; the fixture-driven git path cases retired), lives
+   with the extension, and is never copied.
 
 ## Verify
 
@@ -425,13 +430,15 @@ it walk below runs every one of these.
 - A driver that does not serve the store contract (without the capability `store`)
   makes every read verb refuse rc 2 with the storage layer's refusal, which
   names the missing store family.
-- Under a store driver (any driver package) the corpus leaves
-  git and no driver keeps a change log, so the check and the gate read git's
-  delta as they do under posix with an untracked corpus: a doc
-  write rides no git delta, every claimant reads untracked, and a changed
-  governed file reports `UNTRACKED CLAIMANT` with the process-owned clean; the
-  docs-drift flow's own list of the docs it updated is the corpus half, piped
-  beside the code delta into `ctx docs check` or `ctx docs gate --stdin`.
+- Under a driver package the corpus leaves the repository's `docs/` folder and
+  no driver keeps a change log, so the check and the gate read git's delta as
+  they do under posix with an untracked corpus: a doc write rides no git delta
+  unless the workspace tracks the corpus at the declared folder; where the
+  driver answers no place (a store keeping no corpus file, the sentinel
+  `/.no-corpus`) every claimant reads untracked, and a changed governed file
+  reports `UNTRACKED CLAIMANT` with the process-owned clean; the docs-drift
+  flow's own list of the docs it updated is the corpus half, piped beside the
+  code delta into `ctx docs check` or `ctx docs gate --stdin`.
 - A corpus under another declared folder (an install under an alias, its
   corpus under the alias's name) translates at every git path the check and
   the gate compare or build: in the deltas the gate builds from git a doc
@@ -620,9 +627,10 @@ the extension's test, and the extension's vitest project (`bun run
 test:docs-discipline` from the repository's `tests/` folder) drives the verbs,
 the lifecycle and the gate matrix against the installed binary, staged from the
 repository's shipped core (`base/`) and this extension's own copies, never an
-adopted drawer; the logic runs once on posix, and the git path cases run under
-a store driver (the test suite's fixture driver package configured, a renamed
-copy of the posix driver keeping the store below its own folder of the drawer).
+adopted drawer; the logic runs once on posix; the docs module unit tests hand
+the driver's place answer (a folder, an alias, and no folder), and the eight
+fixture-driven git path and guard cases retired for task
+answer-the-place-of-data-at-the-private-door-alone.
 The crate's own Rust tests hold the engines' behavior cases and the byte
 goldens under `tests/write/` (a changed rendering updates its golden on
 purpose); the module boundaries make the single-door rule structural (`wire`
@@ -869,7 +877,7 @@ UNCOVERED: projects/demo-orders/src/tools/report.ts
 (exit 1)
 ```
 
-Under posix a riding doc whose slug is `architecture` or `overview`
+Under every driver a riding doc whose slug is `architecture` or `overview`
 marks every claimed file of its repo fresh wholesale, and any riding doc of the
 workspace repo does so for every repo (below, the workspace system-map freshens
 a file of `demo-orders`); the slug and the repo decide, never the doc kind.
@@ -901,7 +909,7 @@ the corpus half is the corpus paths of git, under the docs namespace's root:
 { git -C projects/<repo> diff --name-status --no-renames <base>..origin/<branch> | awk -F'\t' -v p=projects/<repo>/ '{ print $1 "\t" p $2 }'; git status --porcelain .contexture/docs/<repo>/ | sed 's|^ *\([A-Z?]\)[A-Z? ] *|\1\t|'; } | ctx docs check <repo>
 ```
 
-Under a store driver, or with an untracked corpus, the corpus half is the
+Under a driver answering no place, or with an untracked corpus, the corpus half is the
 reconciliation's own list, one `M` line per doc it updated at its logical
 address:
 
@@ -990,7 +998,7 @@ usage:
 
 help:
   runs the corpus audit, then feeds the aggregated status-prefixed delta to the check; it fails when either does; the default run also warns on stderr when a scanned repository is on a non-main branch or behind its last-fetched origin
-  the default delta is the working tree's (git diff, git diff --cached, the untracked files), so a clean tree hands the check nothing and a notice on stderr says so; --since=<rev> proves a committed range instead: the workspace root's repository from <rev> to the working tree (git diff <rev> plus the untracked files), the child repositories keeping their working delta (a notice names them); under every driver git carries the corpus half only where the workspace tracks the corpus at its declared folder: the untracked files leave the corpus docs out, so an untracked doc never rides, ignored or not, and an untracked corpus under --since gets a notice naming the process-owned limit; a store driver keeps no corpus file, so every claimant reads untracked there; --since joins the default form alone, and an unknown revision or a root outside a repository refuses rc 1
+  the default delta is the working tree's (git diff, git diff --cached, the untracked files), so a clean tree hands the check nothing and a notice on stderr says so; --since=<rev> proves a committed range instead: the workspace root's repository from <rev> to the working tree (git diff <rev> plus the untracked files), the child repositories keeping their working delta (a notice names them); under every driver git carries the corpus half only where the workspace tracks the corpus at its declared folder: the untracked files leave the corpus docs out, so an untracked doc never rides, ignored or not, and an untracked corpus under --since gets a notice naming the process-owned limit; a driver answering no place keeps no corpus file at the declared folder, so every claimant reads untracked there; --since joins the default form alone, and an unknown revision or a root outside a repository refuses rc 1
   git runs with core.quotePath=false, so a non-ASCII path arrives as its bytes; a path git still quotes is decoded (a quote, a backslash), and one holding a control character (a tab, a newline) cannot ride a status line, so it is left out and named in a notice; --stdin decodes the caller's delta the same way
   in the deltas the gate builds from git (the default form, --since, --drift) a doc rides only at its path under the corpus's declared folder, so a tracked file at a doc's logical address elsewhere is an ordinary file; --stdin takes the caller's delta as given, where a doc rides at its logical address docs/<repo>/<slug>.md or at that path
   the check's dead glob test (ctx docs help check) judges a glob source that claimed a deleted path against the working tree in every form, a --stdin delta's too: the workspace root's and each child repository's non-ignored files, the child repositories the default form scans; it runs only when the staged delta holds a D or R line, a repository git lists nothing for (no work tree of its own, even inside an enclosing repository) has its globs named in a [GATE NOTICE] and left unjudged, and --drift, whose incoming tree is not listed, skips it with a [GATE NOTICE]
@@ -1205,7 +1213,7 @@ and the four lifecycle hooks).
 | `tests/sample/docs/...` | authored fresh: a fictional two-repo demo (a map, two unit docs, one operational doc) |
 | `tests/sample/docs/workspace/conventions.md` | the former install seed, moved verbatim: neutralized from the source ruleset (the docs, git, security, and typography rules, the authoring and drift procedure rules), now sample data the query, store, and rule cases read; the docs rules it holds ride the module's laws and rhythms |
 | `tests/sample/backlog.md` | authored fresh: a demo backlog used by the nudge walk |
-| `tests/` (the vitest project) | authored fresh: the engines alone over the sample, the write goldens, and committed expected output; the verbs end to end on posix; the read refusal on a planted driver; the git path cases under the fixture driver; the corpus under an alias's declared folder |
+| `tests/` (the vitest project) | authored fresh: the engines alone over the sample, the write goldens, and committed expected output; the verbs end to end on posix; the read refusal on a planted driver; the corpus round trip and parity cases on posix; the corpus under an alias's declared folder; the fixture-driven git path cases retired, their behavior proven by docs module unit tests handing the driver's place answer |
 | `tests/write/` | authored fresh: the write verbs' seeds, payloads, and expected docs |
 | `tests/census.awk`, `tests/census-allow.txt` | authored fresh: the single-door census of the module (two instruments, names read with quotes deleted and the file-reading commands of a shell script counted, the classified allow-list by file and exact line, remainder zero) |
 | `tests/grammar-agreement.awk` | authored fresh: the agreement check of the `#%` schema, the prose shapes, and the audit's lists, refusing an empty side as a pass |

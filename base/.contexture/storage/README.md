@@ -98,14 +98,21 @@ The script runs under bun on any host, given the installed workspaces to time.
 ## The store contract
 
 The store-only driver card is contract 5, which describes posix exactly: the driver
-answers `capability` and `storage.health <namespace>` as its own methods and the six data
-functions in the fixed order `list`, `get`, `put`, `delete`, `batch`, and `scan`, with the
-search entry behind the search modes registry, its optional `store.promote` promotion and
-`store.cond` condition, and the record's operations live in the unit module's data program
-over the store. A driver keeps only what is its nature: bytes under keys, an atomic put and
-an all-or-none batch, listing raw keys and scanning raw values, its own namespace lock and
-wait, and reporting the plain facts of its store; it never checks a key against the
-namespace pattern, validates a declaration, runs the exact search engine, or decides a
+answers `capability`, `storage.health <namespace>`, and `storage.place <namespace>` as its
+own methods and the six data functions in the fixed order `list`, `get`, `put`, `delete`,
+`batch`, and `scan`, with the search entry behind the search modes registry, its optional
+`store.promote` promotion and `store.cond` condition, and the record's operations live in
+the unit module's data program over the store. `storage.place` is a driver's own method
+outside the six names and the optional tokens: the card and its descriptor version `5.0.0`
+stay unchanged, and a driver without it answers its unknown function line. It answers one
+compact JSON line `{"namespace":"<namespace>","root":"<folder relative to workspace or empty>"}`:
+a file driver answers the declared root in effect (an alias namespace's own name), a driver
+keeping no files answers an empty root, the core and engine pass the bytes unread, and an
+unknown or missing driver refuses rc 2 with the resolver's own line. A driver keeps only
+what is its nature: bytes under keys, an atomic put and an all-or-none batch, listing raw
+keys and scanning raw values, its own namespace lock and wait, reporting the plain facts of
+its store, and answering the place of its namespace's data; it never checks a key against
+the namespace pattern, validates a declaration, runs the exact search engine, or decides a
 store's health.
 
 Those four rules live above the driver, once, in the pure core (`ctx_core::store_rule`) and
@@ -122,7 +129,11 @@ fallback root, suffix, and namespace) and judges neither its grammar nor its key
 `store.list`, `store.scan`, and `store.search` filter the driver's raw keys through the pure
 key rule and pattern at the door before answering, and `store.search` keeps its answer and
 refusal bytes (the double-framed document section clash and the `store.search` label on a
-fallback scan's notice).
+fallback scan's notice). The shape of a batch's condition lines is checked above the driver
+too, at the private data doorway for every driver: an empty `if-match=`, a repeat for one
+action, or a condition line outside an action refuses `ERR_INVALID_ARGUMENT` in that
+action's line before the wire reaches the driver, while the driver checks every condition's
+value under its namespace lock.
 
 The health probe asks the named namespace's store. The resolver validates the declaration and
 arguments first (a missing, extra, or malformed argument refuses rc 1 `ERR_INVALID_ARGUMENT`,
@@ -270,7 +281,7 @@ unknown function line rc 2. Its callers are `ctx unit migrate --sweep`
 (per unit under its unit lock, `--prefix=<unit>/`, then `--loose` under `--all`) and
 `ctx store check --leftovers --sweep` (the store namespace whole).
 
-Six data functions, the optional promotion, and the optional condition, called through the resolver:
+Six data functions, the optional promotion, the optional condition, and the driver's own place answer, called through the resolver:
 
 | function | argv | stdin | answer |
 |---|---|---|---|
@@ -283,6 +294,7 @@ Six data functions, the optional promotion, and the optional condition, called t
 | `store.search` | `<namespace> <mode> [<limit>]` | `query=<escaped>` | `{"namespace","query","mode","total_matches","results":[{key,entity_type,entity_id,section,snippet,score}]}`; limit 0 answers every result; `exact` is answered by the core over the driver's scan values, and further registered faster modes are forwarded to the driver; the section clash keeps its double-framed line and a fallback scan's notice reads `store.search` |
 | `store.promote` | `<namespace> <prefix>` | none | `{"namespace","prefix","state"}`: optional (the `store.promote` token); moves the prefix (whole key segments ending in a slash) from the fallback root to the root; `moved`, or `none` when the fallback holds nothing for it or none is declared; a move that empties the fallback root, or a `none` answer over an empty one, removes that root; the root already holding it refuses rc 1 `ERR_ENTITY_EXISTS` |
 | `store.cond` | `<namespace> <put\|delete> <key> <fingerprint\|absent>` | the raw bytes for a put | `{"namespace","key"}` as the put or delete it stands in for: optional (the `store.cond` token); the read, the compare, and the write in one call under the namespace lock; `ERR_CONFLICT` for a changed value, `ERR_ENTITY_EXISTS` for `absent` meeting a stored key, `ERR_STORAGE_READ` for a stored key the driver cannot read, `ERR_ENTITY_NOT_FOUND` for a delete of an absent key, nothing written |
+| `storage.place` | `<namespace>` | none | `{"namespace","root"}`: the driver's own method, not a card function or optional token; the folder the namespace's data resolves to relative to the workspace, or empty when the driver keeps no files; the resolver validates the argument and declaration first and passes the driver's bytes unread |
 
 Every answer above is the front door's answer over the driver's raw store: the driver lists
 the keys it stores and scans their raw values in base64 under the root, fallback root,
@@ -292,7 +304,7 @@ before it answers. A caller's argument checks, declaration validation, key rules
 search, and health verdict all happen above the driver, at the resolver's front door, for
 every caller; the driver is handed only keys and prefixes already checked, and keeps its
 bytes, namespace lock and wait, batch atomicity and recovery, conditional write, fallback
-promotion, posix-only leftovers and sweep, and its plain health facts.
+promotion, posix-only leftovers and sweep, its plain health facts, and its `storage.place` answer.
 
 The batched `store.get` is the one key read made once for many keys: every key passes the
 key rule and the namespace's pattern at the dispatch gate first, and the
@@ -582,7 +594,7 @@ marker answers rc 0; another holder's stays, rc 1 `ERR_INVALID_ARGUMENT`), and t
 only `move-state` answers one line: `free`, `held <target>`, or `stale <target>` (a holder
 pid that is gone; a pid-less marker reads held). While a live holder's marker stands, every
 dispatched function but the reads (`store.list`, `store.get`, `store.scan`,
-`store.search`, `storage.health`, `storage.leftovers`, `capability`, and `storage.sweep`
+`store.search`, `storage.health`, `storage.leftovers`, `storage.place`, `capability`, and `storage.sweep`
 with `--dry-run`) refuses at once, before the key gate reads any stdin and before any
 driver runs, whichever driver it addresses; a function a later contract adds is a write
 until it is listed. A put or a batch meets the marker test a second time once the key gate
@@ -1086,7 +1098,7 @@ transitional compatibility.
 The one off overrides, `--driver=<name>` or `-d <name>` on the resolver and
 `CTX_STORAGE_DRIVER`, read only: they select the driver for every read (`store.list`,
 `store.get`, `store.scan`, `store.search`, `storage.health`, `storage.leftovers`,
-`capability`, and `storage.sweep` with `--dry-run`, the freeze's read list) and for the
+`storage.place`, `capability`, and `storage.sweep` with `--dry-run`, the freeze's read list) and for the
 resolver's own commands, while every other dispatched function is a write, and a write
 through an override whose driver differs from the configured one refuses rc 1
 `ERR_INVALID_ARGUMENT` with `<function>: error: the driver override '<name>' reads only;
@@ -1127,7 +1139,7 @@ the caller's own, and every call lands here at the resolver with that namespace,
 the uninstall keep or delete answer, and the storage move cover the drawer unchanged. The
 doorway's operations are `get` (the raw bytes; `--raw` one key with its fingerprint header;
 `--fingerprint` one JSON line per key), `put`, `list`, `delete`, `batch`, `scan`, `search`,
-`root`, `fields`, and the typed record verbs `record-get`, `record-put`, `record-set`, and
+`root` (the driver's place answer), `fields`, and the typed record verbs `record-get`, `record-put`, `record-set`, and
 `record-check`; a write may carry `--if-match=<fingerprint>` or `--if-match=absent`, the
 condition and the write in one driver call under the namespace lock, and a batch carries one
 `if-match` line per action. The doorway holds no lock across calls, so a caller that holds an
@@ -1137,10 +1149,12 @@ pattern, the optional root, fallback root, suffix, search schema, and `field` li
 resolver's front door reads and validates the declaration through the pure core once for every
 call before any driver runs, the field lines are checked at every read, and the record verbs
 apply the same validator to a write; a driver reads only the root, fallback root, suffix, and
-namespace facts its nature needs. The declared root is relative to the workspace under the
-built in posix layout and empty under an external driver; `ctx _data root` answers it. The module never names
-the driver; the configured driver alone holds the data, and installing or uninstalling a driver
-package moves exactly the store's namespaces, the doorway's among them. The agent facing
+namespace facts its nature needs. The place of the data is answered by the configured
+driver's own `storage.place <namespace>` method: `ctx _data root` answers that one compact
+JSON line unread (a folder relative to the workspace, or empty when the driver keeps no
+files). The module never names the driver; the configured driver alone holds the data, and
+installing or uninstalling a driver package moves exactly the store's namespaces, the
+doorway's among them. The agent facing
 contract is docs/modules.md (The doorway to a module's own data); docs/the-engine.md states
 the same operations beside the resolver's gates.
 

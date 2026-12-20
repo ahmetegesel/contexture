@@ -1,6 +1,6 @@
 //! The posix driver: the zero dependency storage driver of contract 5, store only, answering
 //! the shell driver's calling convention byte for byte: capability, storage.health,
-//! storage.leftovers, and storage.sweep as its own methods, the six store functions (store.list,
+//! storage.place, storage.leftovers, and storage.sweep as its own methods, the six store functions (store.list,
 //! store.get, store.put, store.delete, store.batch, store.scan), and the optional
 //! store.promote and store.cond, over each namespace's declared data file, root, and fallback
 //! root. The resolver's front door validates declarations and keys, filters listed and scanned
@@ -346,8 +346,8 @@ pub(crate) fn stdin_lines() -> Vec<Vec<u8>> {
 /// escaped byte as itself, a lone trailing backslash dropped.
 pub(crate) use crate::text::unescape;
 
-/// The posix driver's entry: the six store functions, and the capability, health, leftovers,
-/// sweep, promote, and cond commands, over the namespace the arguments name.
+/// The posix driver's entry: the six store functions, and the capability, health, place,
+/// leftovers, sweep, promote, and cond commands, over the namespace the arguments name.
 pub fn main(args: &[OsString]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let cmd = a.first().cloned().unwrap_or_default();
@@ -367,17 +367,17 @@ pub fn main(args: &[OsString]) -> i32 {
         b"store.batch" => batch::batch(&mut d, &rest),
         b"store.scan" => read::scan(&mut d, &rest),
         b"store.promote" => write::promote(&mut d, &rest),
-        b"storage.health" | b"storage.leftovers" => {
+        b"storage.health" | b"storage.leftovers" | b"storage.place" => {
             if rest.is_empty() {
                 d.refuse(1, INVALID, &q(&[&cmd, b" takes the namespace"]));
             }
             if rest.len() > 1 {
                 d.refuse(1, INVALID, &q(&[b"unexpected argument '", &rest[1], b"'"]));
             }
-            if cmd == b"storage.health" {
-                read::health(&mut d, &rest[0])
-            } else {
-                sweep::leftovers(&mut d, &rest[0])
+            match cmd.as_slice() {
+                b"storage.health" => read::health(&mut d, &rest[0]),
+                b"storage.place" => read::place(&mut d, &rest[0]),
+                _ => sweep::leftovers(&mut d, &rest[0]),
             }
         }
         b"storage.sweep" => sweep::sweep(&mut d, &rest),

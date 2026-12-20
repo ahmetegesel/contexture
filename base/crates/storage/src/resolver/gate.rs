@@ -465,7 +465,7 @@ impl Res {
                 }
                 self.ensure_decl(&ns);
             }
-            b"storage.health" | b"storage.leftovers" => {
+            b"storage.health" | b"storage.leftovers" | b"storage.place" => {
                 if a.is_empty() {
                     self.kv_fail(1, INVALID, &q(&[&self.method, b" takes the namespace"]));
                 }

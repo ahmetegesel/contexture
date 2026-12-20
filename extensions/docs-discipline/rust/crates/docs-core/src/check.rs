@@ -1036,4 +1036,158 @@ mod tests {
         assert_eq!(split_logical_doc(b"docs/demo/a/b.md"), None);
         assert_eq!(split_logical_doc(b"docs/demo/a.txt"), None);
     }
+
+    fn answer_doc() -> Item {
+        Item {
+            key: b"demo/widgets".to_vec(),
+            bytes: b"@doc capability widgets\n  repo: demo\n  description: \"Widget catalog and rendering.\"\n  sources: [src/widgets/*.cs]\n  keywords: [widgets]\n"
+                .to_vec(),
+        }
+    }
+
+    fn committed_scratch(name: &str, folder: &str) -> PathBuf {
+        let root = scratch(name);
+        assert!(delta::git(&root, &[b"init", b"-q"]).is_some());
+        let path = format!("{folder}/demo/widgets.md");
+        let full = root.join(&path);
+        fs::create_dir_all(full.parent().expect("parent")).expect("dirs");
+        fs::write(&full, &answer_doc().bytes).expect("doc");
+        let args: [&[u8]; 2] = [b"add", path.as_bytes()];
+        assert!(delta::git(&root, &args).is_some());
+        root
+    }
+
+    #[test]
+    fn a_doc_touch_under_the_answered_folder_or_alias_reads_fresh() {
+        let _guard = CHECK_RUN.lock().expect("the check lock");
+        for (folder, physical) in [
+            (".contexture/docs", ".contexture/docs/demo/widgets.md"),
+            ("kb", "kb/demo/widgets.md"),
+        ] {
+            let root = committed_scratch("folder-fresh", folder);
+            let mut raw = b"M\tprojects/demo/src/widgets/Widget.cs\nM\t".to_vec();
+            raw.extend_from_slice(physical.as_bytes());
+            raw.push(b'\n');
+            let delta = delta::decode(&raw, b"");
+            let items = [answer_doc()];
+            let report = run(&Spec {
+                docs: &items,
+                delta: &delta,
+                shebangs: &[],
+                universe: None,
+                corpus_root: folder.as_bytes(),
+                logical_rides: false,
+                root: &root,
+                notice_label: "[CHECK NOTICE]",
+            });
+            let text = String::from_utf8_lossy(&report.stdout);
+            assert_eq!(report.rc, 0, "{text}");
+            assert!(text.contains("FRESH: demo > widgets"), "{text}");
+            assert!(
+                text.contains("CLEAN: all affected code files have corresponding doc updates."),
+                "{text}"
+            );
+            let _ = fs::remove_dir_all(&root);
+        }
+    }
+
+    #[test]
+    fn a_logical_doc_touch_rides_the_delta_only_when_logical_rides_is_handed_true() {
+        let _guard = CHECK_RUN.lock().expect("the check lock");
+        let root = committed_scratch("logical-rides", ".contexture/docs");
+        let delta = delta::decode(
+            b"M\tprojects/demo/src/widgets/Widget.cs\nM\tdocs/demo/widgets.md\n",
+            b"",
+        );
+        let items = [answer_doc()];
+        let rides = run(&Spec {
+            docs: &items,
+            delta: &delta,
+            shebangs: &[],
+            universe: None,
+            corpus_root: b".contexture/docs",
+            logical_rides: true,
+            root: &root,
+            notice_label: "[CHECK NOTICE]",
+        });
+        let text = String::from_utf8_lossy(&rides.stdout);
+        assert_eq!(rides.rc, 0, "{text}");
+        assert!(text.contains("FRESH: demo > widgets"), "{text}");
+        let no_rides = run(&Spec {
+            docs: &items,
+            delta: &delta,
+            shebangs: &[],
+            universe: None,
+            corpus_root: b".contexture/docs",
+            logical_rides: false,
+            root: &root,
+            notice_label: "[CHECK NOTICE]",
+        });
+        let text = String::from_utf8_lossy(&no_rides.stdout);
+        assert_eq!(no_rides.rc, 1, "{text}");
+        assert!(text.contains("STALE DOC:"), "{text}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_untracked_claimant_under_the_answered_folder_or_alias_reads_process_owned() {
+        let _guard = CHECK_RUN.lock().expect("the check lock");
+        for folder in [".contexture/docs", "kb"] {
+            let root = scratch("untracked-claimant");
+            assert!(delta::git(&root, &[b"init", b"-q"]).is_some());
+            let delta = delta::decode(b"M\tprojects/demo/src/widgets/Widget.cs\n", b"");
+            let items = [answer_doc()];
+            let report = run(&Spec {
+                docs: &items,
+                delta: &delta,
+                shebangs: &[],
+                universe: None,
+                corpus_root: folder.as_bytes(),
+                logical_rides: false,
+                root: &root,
+                notice_label: "[CHECK NOTICE]",
+            });
+            let text = String::from_utf8_lossy(&report.stdout);
+            assert_eq!(report.rc, 0, "{text}");
+            assert!(text.contains("UNTRACKED CLAIMANT: demo/widgets"), "{text}");
+            assert!(
+                text.contains(
+                    "docs-check: CLEAN (PROCESS-OWNED): 1 governed file(s) carry untracked claimants"
+                ),
+                "{text}"
+            );
+            let _ = fs::remove_dir_all(&root);
+        }
+    }
+
+    #[test]
+    fn a_claimant_reads_tracked_at_the_answered_folder_and_alias_but_not_under_the_sentinel() {
+        let _guard = CHECK_RUN.lock().expect("the check lock");
+        let root = committed_scratch("claimant-place", ".contexture/docs");
+        fs::create_dir_all(root.join("kb/demo")).expect("dirs");
+        fs::write(root.join("kb/demo/widgets.md"), &answer_doc().bytes).expect("doc");
+        let args: [&[u8]; 2] = [b"add", b"kb/demo/widgets.md"];
+        assert!(delta::git(&root, &args).is_some());
+        assert!(delta::claimant_is_tracked(
+            &root,
+            b".contexture/docs",
+            b"docs/demo/widgets.md"
+        ));
+        assert!(delta::claimant_is_tracked(
+            &root,
+            b"kb",
+            b"docs/demo/widgets.md"
+        ));
+        assert!(!delta::claimant_is_tracked(
+            &root,
+            b"/.no-corpus",
+            b"docs/demo/widgets.md"
+        ));
+        assert!(!delta::claimant_is_tracked(
+            &root,
+            b"other",
+            b"docs/demo/widgets.md"
+        ));
+        let _ = fs::remove_dir_all(&root);
+    }
 }

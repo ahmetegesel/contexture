@@ -1,6 +1,6 @@
 //! The fixture driver: the storage driver of contract 5, store only, answering the shell
-//! driver's calling convention byte for byte: capability, storage.health, storage.leftovers,
-//! and storage.sweep as its own methods, the six store functions (store.list, store.get,
+//! driver's calling convention byte for byte: capability, storage.health, storage.place,
+//! storage.leftovers, and storage.sweep as its own methods, the six store functions (store.list, store.get,
 //! store.put, store.delete, store.batch, store.scan), and the optional store.promote and
 //! store.cond, over each namespace's declared data file, root, and fallback root. The resolver
 //! front door validates declarations and keys, filters list and scan keys, answers exact search
@@ -443,17 +443,17 @@ pub fn main(argv0: &std::ffi::OsStr, args: &[OsString]) -> i32 {
         b"store.batch" => batch::batch(&mut d, &rest),
         b"store.scan" => read::scan(&mut d, &rest),
         b"store.promote" => write::promote(&mut d, &rest),
-        b"storage.health" | b"storage.leftovers" => {
+        b"storage.health" | b"storage.leftovers" | b"storage.place" => {
             if rest.is_empty() {
                 d.refuse(1, INVALID, &q(&[&cmd, b" takes the namespace"]));
             }
             if rest.len() > 1 {
                 d.refuse(1, INVALID, &q(&[b"unexpected argument '", &rest[1], b"'"]));
             }
-            if cmd == b"storage.health" {
-                read::health(&mut d, &rest[0])
-            } else {
-                sweep::leftovers(&mut d, &rest[0])
+            match cmd.as_slice() {
+                b"storage.health" => read::health(&mut d, &rest[0]),
+                b"storage.place" => read::place(&mut d, &rest[0]),
+                _ => sweep::leftovers(&mut d, &rest[0]),
             }
         }
         b"storage.sweep" => sweep::sweep(&mut d, &rest),
@@ -468,4 +468,231 @@ pub fn main(argv0: &std::ffi::OsStr, args: &[OsString]) -> i32 {
 /// The call's end once it answered: what it holds given back, then rc 0.
 pub(crate) fn done() -> i32 {
     finish(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read::place_line;
+    use super::{fixture_place, INVALID};
+    use std::ffi::OsString;
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    const START: &[u8] = b"\x1eFIXTURE_START\x1e\n";
+    const END: &[u8] = b"\x1eFIXTURE_END\x1e\n";
+
+    fn scratch(label: &str) -> PathBuf {
+        let root = std::env::current_dir()
+            .expect("the fixture test's working folder")
+            .join("target")
+            .join(format!("fixture-place-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join(".contexture/tmp")).expect("the fixture test's scratch");
+        std::fs::write(root.join(".contexture/config"), "record.format: 1\n")
+            .expect("the fixture test's scratch");
+        root
+    }
+
+    fn put_data(root: &Path, rel: &str, text: &str) {
+        let p = root.join(rel);
+        if let Some(dir) = p.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        std::fs::write(p, text).expect("the fixture test's scratch");
+    }
+
+    /// The fixture driver's own entry run in a child of this test binary, since its entry
+    /// exits the process; argv0 names the part folder so its name and place are the fixture's.
+    #[test]
+    fn fixture_child_helper() {
+        let Ok(raw) = std::env::var("CTX_FIXTURE_CHILD_ARGS") else {
+            return;
+        };
+        let argv0 = std::env::var_os("CTX_FIXTURE_CHILD_ARGV0").unwrap_or_default();
+        let args: Vec<OsString> = if raw.is_empty() {
+            Vec::new()
+        } else {
+            raw.split('\n').map(OsString::from).collect()
+        };
+        let mut out = std::io::stdout();
+        let _ = out.write_all(START);
+        let _ = out.flush();
+        let rc = super::main(std::ffi::OsStr::new(&argv0), &args);
+        let _ = out.write_all(END);
+        let _ = out.flush();
+        std::process::exit(rc);
+    }
+
+    fn between(out: &[u8]) -> Vec<u8> {
+        let Some(s) = out.windows(START.len()).position(|w| w == START) else {
+            return out.to_vec();
+        };
+        let rest = &out[s + START.len()..];
+        if let Some(e) = rest.windows(END.len()).position(|w| w == END) {
+            rest[..e].to_vec()
+        } else {
+            rest.to_vec()
+        }
+    }
+
+    fn fixture_child(root: &Path, args: &[&str]) -> (i32, String, String) {
+        let argv0 = root
+            .join(".contexture/extensions/storage/drivers/fixture/driver")
+            .to_string_lossy()
+            .into_owned();
+        let out = Command::new(std::env::current_exe().expect("the test binary"))
+            .args([
+                "--exact",
+                "driver::tests::fixture_child_helper",
+                "--quiet",
+                "--nocapture",
+            ])
+            .current_dir(root)
+            .env("CTX_FIXTURE_CHILD_ARGS", args.join("\n"))
+            .env("CTX_FIXTURE_CHILD_ARGV0", argv0)
+            .env(
+                "CTX_CEILING_DIRECTORIES",
+                root.to_string_lossy().into_owned(),
+            )
+            .env("TMPDIR", root.join(".contexture/tmp"))
+            .env_remove("CTX_DIR")
+            .env_remove("CTX_MODULE")
+            .env_remove("CTX_STORE_WORKSPACE")
+            .output()
+            .expect("the fixture child");
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&between(&out.stdout)).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+
+    #[test]
+    fn storage_place_answers_the_fixture_place_prefixed_root_and_alias() {
+        let root = scratch("place");
+        put_data(
+            &root,
+            ".contexture/modules/notes/data",
+            "root: .contexture/notes\nkey: <id>\n",
+        );
+        put_data(
+            &root,
+            ".contexture/extensions/modules/kb/data",
+            "root: .contexture/docs\nkey: <repo>/<slug>\n",
+        );
+        put_data(
+            &root,
+            ".contexture/extensions/.state/pkg.files",
+            "module kb docs\n",
+        );
+        let (rc, out, err) = fixture_child(&root, &["storage.place", "notes"]);
+        assert_eq!(rc, 0, "{err}");
+        assert_eq!(err, "");
+        assert_eq!(
+            out,
+            "{\"namespace\":\"notes\",\"root\":\".contexture/fixture/.contexture/notes\"}\n"
+        );
+        let (rc, out, err) = fixture_child(&root, &["storage.place", "kb"]);
+        assert_eq!(rc, 0, "{err}");
+        assert_eq!(err, "");
+        assert_eq!(
+            out,
+            "{\"namespace\":\"kb\",\"root\":\".contexture/fixture/kb\"}\n"
+        );
+        // configured storage.root replaces the default place
+        std::fs::write(
+            root.join(".contexture/config"),
+            "record.format: 1\nstorage.root: custom/place\n",
+        )
+        .expect("the fixture test's scratch");
+        let (rc, out, err) = fixture_child(&root, &["storage.place", "notes"]);
+        assert_eq!(rc, 0, "{err}");
+        assert_eq!(err, "");
+        assert_eq!(
+            out,
+            "{\"namespace\":\"notes\",\"root\":\"custom/place/.contexture/notes\"}\n"
+        );
+        // the part's own place file answers when no storage.root is configured
+        std::fs::write(root.join(".contexture/config"), "record.format: 1\n")
+            .expect("the fixture test's scratch");
+        let part = root.join(".contexture/extensions/storage/drivers/fixture");
+        let _ = std::fs::create_dir_all(&part);
+        std::fs::write(part.join("place"), "part/place\n").expect("the fixture test's scratch");
+        let (rc, out, err) = fixture_child(&root, &["storage.place", "notes"]);
+        assert_eq!(rc, 0, "{err}");
+        assert_eq!(err, "");
+        assert_eq!(
+            out,
+            "{\"namespace\":\"notes\",\"root\":\"part/place/.contexture/notes\"}\n"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn storage_place_refuses_its_missing_and_extra_argument_directly() {
+        let root = scratch("args");
+        put_data(
+            &root,
+            ".contexture/modules/notes/data",
+            "root: .contexture/notes\nkey: <id>\n",
+        );
+        let (rc, out, err) = fixture_child(&root, &["storage.place"]);
+        assert_eq!(rc, 1);
+        assert_eq!(out, "");
+        assert_eq!(
+            err,
+            "storage.place: error: storage.place takes the namespace (ERR_INVALID_ARGUMENT)\n"
+        );
+        let (rc, out, err) = fixture_child(&root, &["storage.place", "notes", "extra"]);
+        assert_eq!(rc, 1);
+        assert_eq!(out, "");
+        assert_eq!(
+            err,
+            "storage.place: error: unexpected argument 'extra' (ERR_INVALID_ARGUMENT)\n"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_place_line_keeps_its_json_escaping_and_empty_root() {
+        assert_eq!(
+            place_line(b"notes", b".contexture/fixture/.contexture/notes"),
+            b"{\"namespace\":\"notes\",\"root\":\".contexture/fixture/.contexture/notes\"}\n"
+        );
+        assert_eq!(
+            place_line(b"ns", b""),
+            b"{\"namespace\":\"ns\",\"root\":\"\"}\n"
+        );
+        assert_eq!(
+            place_line(b"kb", b".contexture/fixture/kb"),
+            b"{\"namespace\":\"kb\",\"root\":\".contexture/fixture/kb\"}\n"
+        );
+    }
+
+    #[test]
+    fn the_fixture_place_defaults_to_its_name_folder_and_refuses_a_bad_config() {
+        let root = scratch("default");
+        let part = root.join("part");
+        let _ = std::fs::create_dir_all(&part);
+        let ws = root.to_string_lossy().into_owned().into_bytes();
+        let part_b = part.to_string_lossy().into_owned().into_bytes();
+        assert_eq!(
+            fixture_place(&ws, &part_b, b"fixture").expect("the default place"),
+            b".contexture/fixture"
+        );
+        std::fs::write(
+            root.join(".contexture/config"),
+            "storage.root: ../outside\n",
+        )
+        .expect("the fixture test's scratch");
+        let err = fixture_place(&ws, &part_b, b"fixture").expect_err("the bad place");
+        assert_eq!(err.0, 1);
+        assert_eq!(err.1, INVALID);
+        assert_eq!(
+            err.2,
+            b"the fixture driver's place (storage.root) must name a folder inside the workspace"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

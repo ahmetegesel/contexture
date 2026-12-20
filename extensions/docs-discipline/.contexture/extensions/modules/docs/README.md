@@ -93,12 +93,14 @@ The four hook lines name `bin/docs lifecycle <kind>`:
   to print: a partial answer (no git, or outside a repository) prints
   `warning: the extension's readiness probe answers partial: <line>
   (installing)` and the install continues; a ready answer prints nothing.
-  Under posix only, when the corpus index is empty and a doc whose first line
-  is `@doc <kind> <slug>` still sits at `docs/<repo>/<slug>.md`, it names
-  those repos and `docs/adoption.md` (Updating) and exits rc 1, so the
-  installer stops with the overlay and its record in place; it seeds nothing;
-  the same install after the move passes; under a store driver the readiness
-  answer still prints and the root move guard exits 0.
+  When the configured driver answers a place folder through the private
+  doorway, if the corpus index is empty and a doc whose first line is
+  `@doc <kind> <slug>` still sits at `docs/<repo>/<slug>.md`, it names those
+  repos and `docs/adoption.md` (Updating) and exits rc 1, so the installer
+  stops with the overlay and its record in place; it seeds nothing; the same
+  install after the move passes; a driver answering no folder or a doorway
+  refusal skips the guard and the install exits 0, the readiness answer still
+  printing and no driver-name query started.
 - `uninstall`: requires `CTX_ROOT` and claims nothing about the corpus, which
   the core uninstaller keeps or deletes on the human's answer.
 
@@ -113,10 +115,13 @@ and their refusal names it.
 ## The check and the gate
 
 - The delta: git, under every driver. No driver keeps a change log, so
-  `check` and every gate form read the delta from git, and a store driver,
-  which keeps no corpus file, reads every claimant untracked: a changed
-  governed file whose claimants are all untracked reports `UNTRACKED CLAIMANT`
-  and the process-owned clean, its reconciliation the docs-drift flow's.
+  `check` and every gate form read the delta from git: a driver answering no
+  place (a store keeping no corpus file, the sentinel `/.no-corpus`) reads
+  every claimant untracked, and a changed governed file whose claimants are
+  all untracked reports `UNTRACKED CLAIMANT` and the process-owned clean, its
+  reconciliation the docs-drift flow's; where a driver answers a folder, a doc
+  under that declared folder rides git only when the workspace tracks the
+  corpus there.
 - The governed set: the code extensions of `CODE_EXT_RE` (`awk` among them)
   and every extensionless file whose first line starts with `#!`, plus a
   depth-1 `docs/*.md` a doc claims; the generated and test exclusions apply
@@ -166,8 +171,11 @@ agreement, the flag collision check, the glob-home check) retired with the awk
 engines; the crate's module boundaries make the same rules structural, and the
 governance censuses hold the payload. The integration suites stage a sandbox
 under `.contexture/tmp` from the shipped copies, place the release binary at
-the module's `bin/docs`, and drive every verb end to end, under posix and the
-store fixture driver; `fault/` proves the storeless refusal.
+the module's `bin/docs`, and drive every verb end to end under posix; the
+crate's unit tests hand the driver's place answer (a folder, an alias, and no
+folder), and the eight fixture-driven git path and guard cases retired for task
+answer-the-place-of-data-at-the-private-door-alone; `fault/` proves the
+storeless refusal.
 
 ## Needs
 

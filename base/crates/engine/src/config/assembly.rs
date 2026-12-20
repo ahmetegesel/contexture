@@ -53,20 +53,6 @@ pub fn config_get(config: &ConfigText, key: &[u8]) -> Result<Option<Vec<u8>>, Ve
     }
 }
 
-/// The configured storage driver over the texts the edge read, in the reader's precedence: the
-/// drawer's configuration, then its legacy storage.conf, storage.driver before
-/// session.storage.driver in each; none when neither names one, the caller's posix default.
-pub fn driver_from(config: &ConfigText, legacy: &ConfigText) -> Option<Vec<u8>> {
-    for text in [config, legacy] {
-        for key in [&b"storage.driver"[..], b"session.storage.driver"] {
-            if let Ok(Some(v)) = config_get(text, key) {
-                return Some(v);
-            }
-        }
-    }
-    None
-}
-
 /// The drawer's folder as a path relative to the workspace root: the core asks every file by
 /// that path and the loop reads it under the root.
 fn drawer_rel(root: &[u8], drawer: &[u8]) -> Vec<u8> {
@@ -1010,7 +996,7 @@ pub fn setting_problem(file: &[u8], key: &[u8], val: &[u8], lbl: &[u8]) -> Optio
 
 #[cfg(test)]
 mod tests {
-    use super::{config_get, driver_from};
+    use super::config_get;
     use crate::inputs::ConfigText;
 
     fn text(b: &[u8]) -> ConfigText {
@@ -1054,31 +1040,5 @@ mod tests {
             one,
             Err(b"config: error: malformed quoted value for key 'search.mode' at line 2 (ERR_INVALID_ARGUMENT)".to_vec())
         );
-    }
-
-    #[test]
-    fn the_driver_precedence_reads_the_configuration_before_the_legacy_file() {
-        let config = text(b"storage.driver: alt\nsession.storage.driver: other\n");
-        let legacy = text(b"storage.driver: posix\n");
-        assert_eq!(driver_from(&config, &legacy), Some(b"alt".to_vec()));
-        assert_eq!(driver_from(&config, &legacy), driver_from(&config, &legacy));
-        // storage.driver before session.storage.driver inside one text
-        assert_eq!(
-            driver_from(
-                &text(b"session.storage.driver: other\nstorage.driver: alt\n"),
-                &ConfigText::Absent
-            ),
-            Some(b"alt".to_vec())
-        );
-        // the legacy file answers only when the configuration names no driver
-        assert_eq!(
-            driver_from(&text(b"other.key: 1\n"), &legacy),
-            Some(b"posix".to_vec())
-        );
-        assert_eq!(
-            driver_from(&ConfigText::Absent, &legacy),
-            Some(b"posix".to_vec())
-        );
-        assert_eq!(driver_from(&ConfigText::Absent, &ConfigText::Absent), None);
     }
 }

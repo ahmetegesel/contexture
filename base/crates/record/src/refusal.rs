@@ -1537,7 +1537,7 @@ fn storage_body(call: ReadCall, stderr: &[u8]) -> Vec<u8> {
                 None => first.to_vec(),
             };
         }
-        ReadCall::Health | ReadCall::Leftovers | ReadCall::Sweep => {
+        ReadCall::Health | ReadCall::Leftovers | ReadCall::Sweep | ReadCall::Place => {
             let first = stderr.split(|&c| c == b'\n').next().unwrap_or_default();
             return match first.windows(9).position(|w| w == b": error: ") {
                 Some(p) => first[p + 9..].to_vec(),
@@ -2656,6 +2656,39 @@ mod tests {
             "task.add: error: cannot read key 'u/state' (ERR_STORAGE_READ)\n"
         );
         assert_eq!(exit_class(&x), 2);
+    }
+
+    #[test]
+    fn a_storage_place_read_failed_renders_the_resolver_line_under_its_label() {
+        let gate = r(
+            Function::StoragePlace,
+            ERR_STORAGE_READ,
+            RefusalKind::ReadFailed {
+                call: ReadCall::Place,
+                code: 1,
+                line: b"storage.place: error: namespace 'nosuch' is declared by no module data file (ERR_ENTITY_NOT_FOUND)\n".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&gate),
+            "storage.place: error: namespace 'nosuch' is declared by no module data file (ERR_ENTITY_NOT_FOUND)\n"
+        );
+        assert_eq!(door_of(&gate), line_of(&gate));
+        assert_eq!(exit_class(&gate), 1);
+        let driver = r(
+            Function::StoragePlace,
+            ERR_STORAGE_READ,
+            RefusalKind::ReadFailed {
+                call: ReadCall::Place,
+                code: 2,
+                line: b"driver-resolver: ERROR: storage driver 'ghost' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)\n".to_vec(),
+            },
+        );
+        assert_eq!(
+            line_of(&driver),
+            "storage.place: error: driver-resolver: ERROR: storage driver 'ghost' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)\n"
+        );
+        assert_eq!(exit_class(&driver), 2);
     }
 
     #[test]

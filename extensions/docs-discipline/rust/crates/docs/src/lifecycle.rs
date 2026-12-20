@@ -10,6 +10,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use docs_core::wire::{self, Doorway};
+
 const USAGE: &[u8] = b"usage: docs lifecycle task-landing|load-end|install|uninstall|probe\n";
 
 const INSTALL_CTX_ROOT: &[u8] =
@@ -136,7 +138,7 @@ fn install() -> i32 {
             .as_bytes(),
         );
     }
-    if driver(&root) != "posix" {
+    if install_place(&root).is_none() {
         return 0;
     }
     let module = module_name();
@@ -157,22 +159,25 @@ fn install() -> i32 {
     2
 }
 
-/// The driver setting: `ctx store config get driver`, posix when it cannot answer.
-fn driver(root: &Path) -> String {
-    let Some(ctx) = ctx_bin() else {
-        return "posix".to_string();
-    };
-    let output = Command::new(ctx)
-        .args(["store", "config", "get", "driver"])
-        .current_dir(root)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output();
-    match output {
-        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).trim().to_string(),
-        _ => "posix".to_string(),
-    }
+/// Whether the install root-move guard applies: only when the driver answers a folder.
+fn guard_applies(place: &[u8]) -> bool {
+    !place.is_empty()
+}
+
+/// The folder the driver answers from the private doorway's `root` answer: the `root` field when
+/// it names a folder, else none.
+fn place_from_answer(answer: &[u8]) -> Option<Vec<u8>> {
+    let root = wire::json_field(answer, "root").unwrap_or_default();
+    guard_applies(&root).then_some(root)
+}
+
+/// The module's place through the private doorway in the workspace root: the driver's folder, or
+/// `None` when no runtime answers, the doorway refuses, or the driver serves no folder.
+fn install_place(root: &Path) -> Option<Vec<u8>> {
+    let ctx = ctx_bin()?;
+    let doorway = Doorway::new(ctx, root.to_path_buf());
+    let answer = doorway.call(&[b"root"], b"").ok()?;
+    place_from_answer(&answer)
 }
 
 /// `ctx <module> query --index`: stdout and stderr joined as the shell's `2>&1` read them.
@@ -386,5 +391,146 @@ mod tests {
         std::fs::write(root.join("docs/bad repo/unit.md"), "@doc capability unit\n").expect("doc");
         assert!(old_place_repos(&root).is_empty());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn with_env<T>(vars: Vec<(String, Option<OsString>)>, run: impl FnOnce() -> T) -> T {
+        let mut saved: Vec<(String, Option<OsString>)> = Vec::new();
+        for (name, value) in vars {
+            saved.push((name.clone(), std::env::var_os(&name)));
+            match value {
+                Some(value) => std::env::set_var(&name, value),
+                None => std::env::remove_var(&name),
+            }
+        }
+        let out = run();
+        for (name, value) in saved.into_iter().rev() {
+            match value {
+                Some(value) => std::env::set_var(&name, value),
+                None => std::env::remove_var(&name),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn guard_applies_only_when_the_answer_names_a_folder() {
+        assert!(guard_applies(b".contexture/docs"));
+        assert!(guard_applies(b"kb"));
+        assert!(!guard_applies(b""));
+        assert_eq!(
+            place_from_answer(br#"{"namespace":"docs","root":".contexture/docs"}"#),
+            Some(b".contexture/docs".to_vec())
+        );
+        assert_eq!(
+            place_from_answer(br#"{"namespace":"kb","root":"kb"}"#),
+            Some(b"kb".to_vec())
+        );
+        assert_eq!(
+            place_from_answer(br#"{"namespace":"docs","root":""}"#),
+            None
+        );
+        assert_eq!(place_from_answer(b"not json\n"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn install_asks_the_doorway_root_and_queries_the_index_only_with_a_folder() {
+        use std::os::unix::fs::PermissionsExt;
+
+        const WRAPPER: &str = r#"#!/bin/sh
+printf '%s\n' "$*" >> "$WRAP_LOG"
+if [ "$1" = "_data" ] && [ "$2" = "root" ]; then
+  case "$WRAP_MODE" in
+    folder) printf '%s\n' '{"namespace":"docs","root":".contexture/docs"}' ;;
+    empty) printf '%s\n' '{"namespace":"docs","root":""}' ;;
+    refusal)
+      printf '%s\n' "ctx _data: error: driver-resolver: ERROR: storage driver 'ghost' is neither the core driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)" >&2
+      exit 2
+      ;;
+  esac
+  exit 0
+fi
+if [ "$1" = "docs" ] && [ "$2" = "query" ] && [ "$3" = "--index" ]; then
+  printf '%s\n' 'index complete: 1 entries'
+  exit 0
+fi
+printf '%s\n' "unexpected call: $*" >&2
+exit 1
+"#;
+
+        let _guard = ENV_LOCK.lock().expect("the env lock");
+        let base = scratch("install-place");
+        let root = base.join("root");
+        let module = root.join("mod/docs");
+        std::fs::create_dir_all(&module).expect("dirs");
+        let wrapper = base.join("ctx-wrapper.sh");
+        let log = base.join("calls.log");
+        std::fs::write(&wrapper, WRAPPER).expect("wrapper");
+        let mut perms = std::fs::metadata(&wrapper).expect("meta").permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&wrapper, perms).expect("chmod");
+
+        let env = |mode: &str, ctx_bin: &Path| -> Vec<(String, Option<OsString>)> {
+            vec![
+                (
+                    "CTX_ROOT".to_string(),
+                    Some(root.as_os_str().to_os_string()),
+                ),
+                (
+                    "CTX_BIN".to_string(),
+                    Some(ctx_bin.as_os_str().to_os_string()),
+                ),
+                (
+                    "CTX_MODULE_DIR".to_string(),
+                    Some(module.as_os_str().to_os_string()),
+                ),
+                ("CTX_MODULE".to_string(), Some(OsString::from("docs"))),
+                ("WRAP_LOG".to_string(), Some(log.as_os_str().to_os_string())),
+                ("WRAP_MODE".to_string(), Some(OsString::from(mode))),
+            ]
+        };
+
+        // a folder: the place names it, and install starts the index query with no setting query
+        let _ = std::fs::remove_file(&log);
+        let place = with_env(env("folder", &wrapper), || install_place(&root));
+        assert_eq!(place, Some(b".contexture/docs".to_vec()));
+        let _ = std::fs::remove_file(&log);
+        let rc = with_env(env("folder", &wrapper), install);
+        assert_eq!(rc, 0);
+        let calls = std::fs::read_to_string(&log).expect("log");
+        assert_eq!(calls, "_data root\ndocs query --index\n");
+
+        // an empty root: no folder, and the index query never runs
+        let _ = std::fs::remove_file(&log);
+        let place = with_env(env("empty", &wrapper), || install_place(&root));
+        assert_eq!(place, None);
+        let _ = std::fs::remove_file(&log);
+        let rc = with_env(env("empty", &wrapper), install);
+        assert_eq!(rc, 0);
+        let calls = std::fs::read_to_string(&log).expect("log");
+        assert_eq!(calls, "_data root\n");
+
+        // a refusal: no folder, and the index query never runs
+        let _ = std::fs::remove_file(&log);
+        let place = with_env(env("refusal", &wrapper), || install_place(&root));
+        assert_eq!(place, None);
+        let _ = std::fs::remove_file(&log);
+        let rc = with_env(env("refusal", &wrapper), install);
+        assert_eq!(rc, 0);
+        let calls = std::fs::read_to_string(&log).expect("log");
+        assert_eq!(calls, "_data root\n");
+
+        // an absent runtime: no folder, and the wrapper never runs
+        let _ = std::fs::remove_file(&log);
+        let missing = base.join("no-such-ctx");
+        let place = with_env(env("folder", &missing), || install_place(&root));
+        assert_eq!(place, None);
+        let rc = with_env(env("folder", &missing), install);
+        assert_eq!(rc, 0);
+        assert!(!log.exists());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -189,6 +189,7 @@ const READS: &[&[u8]] = &[
     b"store.scan",
     b"store.search",
     b"storage.health",
+    b"storage.place",
     b"storage.leftovers",
     b"capability",
 ];
