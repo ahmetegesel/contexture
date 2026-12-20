@@ -1,5 +1,5 @@
 //! The reads: store.list, store.get (one key, or several in one batched answer), store.scan,
-//! and storage.health.
+//! storage.health, and storage.place.
 
 use std::fs;
 use std::io::Read;
@@ -333,6 +333,28 @@ pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
         if locked { b"true" } else { b"false" },
         b"}\n",
     ]);
+    d.answer(&o);
+    done()
+}
+
+/// The one compact JSON line storage.place answers: the namespace and the declared root in
+/// effect, the folder the driver keeps the namespace's files under.
+pub(crate) fn place_line(ns: &[u8], root: &[u8]) -> Vec<u8> {
+    q(&[
+        b"{\"namespace\":\"",
+        &esc(ns),
+        b"\",\"root\":\"",
+        &esc(root),
+        b"\"}\n",
+    ])
+}
+
+/// storage.place <namespace>: the namespace's declared root in effect from the driver's own raw
+/// declaration facts, never a write, a lock, a recovery, or a declaration refusal; the front
+/// door validates the argument and the declaration before any driver runs.
+pub(crate) fn place(d: &mut Drv, ns: &[u8]) -> i32 {
+    d.store_data(b"storage.place", ns);
+    let o = place_line(ns, &d.sd.root);
     d.answer(&o);
     done()
 }
