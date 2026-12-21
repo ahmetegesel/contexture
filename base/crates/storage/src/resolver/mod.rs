@@ -51,6 +51,7 @@ commands:
   move-freeze <pid> <target>        freeze every write but the move's own, once the writes in flight drain
   move-release <pid>                end the freeze the named holder took
   move-state                        free, held <target>, or stale <target>
+  move-list <namespace>             the raw driver listing the move engine checks before a move
 options:
   --driver=<name>, -d <name>        read through another driver; writes go through the configured one
 ";
@@ -183,6 +184,9 @@ pub(crate) struct Res {
     cli: Vec<u8>,
     target: Vec<u8>,
     method: Vec<u8>,
+    /// move-list: the move engine's store.list dispatch reads the driver's raw listing while
+    /// store.list itself filters at the door
+    raw_list: bool,
     mark: Vec<u8>,
     /// the freeze drain's wait, handed in by the resolver entry
     wait: Duration,
@@ -545,6 +549,9 @@ impl Res {
             bail(2);
         }
         self.kv_handoff();
+        if self.raw_list {
+            self.exec(&path, &a);
+        }
         match self.method.as_slice() {
             b"store.list" => self.door_list(&path, &a),
             b"store.scan" => self.door_scan(&path, &a),
@@ -585,6 +592,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         cli: Vec::new(),
         target: Vec::new(),
         method: Vec::new(),
+        raw_list: false,
         wait: crate::LOCK_WAIT,
         mv: freeze::Marker::default(),
         source_pass: false,
@@ -738,6 +746,11 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         b"move-freeze" => r.move_take(&rest),
         b"move-release" => r.move_release(&rest),
         b"move-state" => r.move_state(&rest),
+        b"move-list" => {
+            r.method = b"store.list".to_vec();
+            r.raw_list = true;
+            r.dispatch(rest)
+        }
         b"exec" | b"dispatch" => {
             let Some(m) = rest.first() else {
                 err_line(b"driver-resolver: ERROR: exec requires <subsystem>.<method> argument (ERR_INVALID_ARGUMENT)");
