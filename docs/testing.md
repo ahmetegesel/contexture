@@ -413,7 +413,7 @@ upward) live in `tests/governance/ceiling.test.ts`, so every task gate's governa
 release gate cover them (the governance project is 48 files and 943 tests at this change). Every
 later task's logged fast proof run adds `bun tests/support/ceiling.ts --check --set=everyday
 --log=<dir>`; the release gate starts with the `harness-plugins` bun suite and its exact chain is `bun run test:harness-plugins && cargo test --locked --manifest-path ../base/Cargo.toml && bun run test:extensions && bun support/run-set.ts fast --ceiling && bun support/run-set.ts heavy --ceiling && VITEST_PRERELEASE=1 vitest run`,
-where each `run-set.ts --ceiling` sets its log folder under `.contexture/tmp/release-gate/<set>`,
+where each `run-set.ts --ceiling` sets its log folder under `.contexture/tmp/release-gate/<fast|heavy>`,
 cleans its log layout, runs the set, and runs the ceiling check for `everyday` (fast) or `release`
 (heavy), a red stage keeping its own exit code over a green check. `tests/governance/ship-gate.test.ts` pins that chain and `tests/package.json` carries
 it. Unlogged everyday runs (`test:fast`, `test:heavy`) run no check and pay no logging, since

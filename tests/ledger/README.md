@@ -505,7 +505,7 @@ gated cost.
   gate (`bun run test:prerelease`) chains the harness-plugins bun suite, the base cargo tests,
   `test:extensions`, `bun support/run-set.ts fast --ceiling`, `bun support/run-set.ts heavy
   --ceiling`, then `VITEST_PRERELEASE=1 vitest run`; each `--ceiling` sets its log folder under
-  `.contexture/tmp/release-gate/<set>` (or `--ceiling=<dir>`), cleans only the log layout in that
+  `.contexture/tmp/release-gate/<fast|heavy>` (or `--ceiling=<dir>`), cleans only the log layout in that
   folder, runs the set, and then runs the ceiling check for `everyday` on fast and `release` on
   heavy, a red set keeping its own exit code over a green check.
   `tests/governance/ship-gate.test.ts` pins that chain and `tests/package.json` carries it.
