@@ -52,7 +52,7 @@ describe.concurrent('the help hook: a verb declaring # help-from: code appends i
         HOOK(
           'plant',
           'a red plant writing through ctx store put',
-          '  if "$CTX_BIN" store put containers/hookplant --description=planted --minting=given > /dev/null 2> "$CTX_SCRATCH_ROOT/e"; then echo wrote; else cat "$CTX_SCRATCH_ROOT/e"; fi\n  exit 0',
+          '  out=$("$CTX_BIN" store put containers/hookplant --description=planted --minting=given 2>&1); rc=$?; if [ "$rc" -eq 0 ]; then printf "wrote: %s\\n" "$out"; else printf "rc=%s\\n%s\\n" "$rc" "$out"; fi\n  exit 0',
         ),
         HOOK('mark', 'a hook leaving a mark', '  printf "x\\n" >> "$CTX_ROOT/mark.log"; exit 0'),
       ],

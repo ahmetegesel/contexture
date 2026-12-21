@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, linkSync, lstatSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, fstatSync, linkSync, lstatSync, openSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { NATIVE_BINARY } from '../support/native';
@@ -73,18 +73,25 @@ describe('placed tools: scratch-source hard links, planting unlinked first, snap
     const path = join(sb, rel);
     const beforeSha = sha256(NATIVE_BINARY);
     const beforeBytes = readFileSync(NATIVE_BINARY);
-    const beforeIno = statSync(path).ino;
     const saved = readFileSync(path);
-    replacePlaced(path, '#!/bin/sh\nexit 0\n');
-    expect(sha256(NATIVE_BINARY)).toBe(beforeSha);
-    expect(readFileSync(NATIVE_BINARY).equals(beforeBytes)).toBe(true);
-    expect(readFileSync(path, 'utf8')).toBe('#!/bin/sh\nexit 0\n');
-    expect(statSync(path).ino).not.toBe(beforeIno);
-    expect(sameFile(path, NATIVE_BINARY)).toBe(false);
-    expect(restorePlaced(path, saved, false)).toBe('copy');
-    expect(readFileSync(path).equals(beforeBytes)).toBe(true);
-    expect(sameFile(path, NATIVE_BINARY)).toBe(false);
-    expect(sha256(NATIVE_BINARY)).toBe(beforeSha);
+    // pin the old file open across the replace so its inode stays allocated, since Linux may
+    // reuse a just-freed inode for the new entry
+    const pinned = openSync(path, 'r');
+    try {
+      const beforeIno = fstatSync(pinned).ino;
+      replacePlaced(path, '#!/bin/sh\nexit 0\n');
+      expect(sha256(NATIVE_BINARY)).toBe(beforeSha);
+      expect(readFileSync(NATIVE_BINARY).equals(beforeBytes)).toBe(true);
+      expect(readFileSync(path, 'utf8')).toBe('#!/bin/sh\nexit 0\n');
+      expect(statSync(path).ino).not.toBe(beforeIno);
+      expect(sameFile(path, NATIVE_BINARY)).toBe(false);
+      expect(restorePlaced(path, saved, false)).toBe('copy');
+      expect(readFileSync(path).equals(beforeBytes)).toBe(true);
+      expect(sameFile(path, NATIVE_BINARY)).toBe(false);
+      expect(sha256(NATIVE_BINARY)).toBe(beforeSha);
+    } finally {
+      closeSync(pinned);
+    }
   });
 
   it('[testing-r2] replacePlaced, restorePlaced, and detachPlaced refuse a hard link to the link source and leave the link and the source untouched', () => {
