@@ -39,8 +39,12 @@
 // the unit, each naming its task; --tasks=<slug>,... reads only the rows whose task cell is one it
 // names, so a task's gate reads its own rows and the flag omitted reads every row, as the unit's
 // end does. A row outside the read set is neither claimed nor stale, and a row stays when its task
-// closes. Exit 0 on clean or on-list, 1 on an unexplained difference or a stale row, 2 on a usage
-// or read failure (including a damaged log line and a missing list).
+// closes. A storage row whose expected cell starts with `exact:` names the whole after storage
+// sequence: the text after the prefix holds newlines as the two characters \n and a literal
+// backslash as \\, and the row matches only an after sequence equal to the decoded text; every
+// other expected cell stays a substring the after value contains. Exit 0 on clean or on-list, 1 on
+// an unexplained difference or a stale row, 2 on a usage or read failure (including a damaged log
+// line and a missing list).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -1509,6 +1513,30 @@ function readList(path: string): Row[] {
 
 const glob = (patternText: string): RegExp => new RegExp(`^${patternText.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
 
+// An `exact:` storage cell's text with \n and \\ decoded to the sequence it names; any other
+// backslash stays as written.
+function decodeStorageSequence(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i] as string;
+    if (ch === '\\' && i + 1 < text.length) {
+      const next = text[i + 1] as string;
+      if (next === 'n') {
+        out += '\n';
+        i += 1;
+        continue;
+      }
+      if (next === '\\') {
+        out += '\\';
+        i += 1;
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- the report
 const escape = (text: string, limit = 400): string => {
   const out: string[] = [];
@@ -1968,6 +1996,7 @@ for (const difference of differences) {
     if (difference.after === null || channel === null) return false;
     const value = difference.after.channels[channel];
     if (channel === 'code') return value === row.expected;
+    if (channel === 'storage' && row.expected.startsWith('exact:')) return value === decodeStorageSequence(row.expected.slice('exact:'.length));
     return value.includes(row.expected);
   });
   // a difference may satisfy more than one row: the unit's end reads every task's rows and a
