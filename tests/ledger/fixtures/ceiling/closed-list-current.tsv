@@ -1,0 +1,5 @@
+project	file	full_title	kind	reason
+ast-doc-graph	extensions/ast-doc-graph/tests/unit/a.test.ts	the graph old starting case	logic	the ast-doc-graph fixture case starts the built program so it needs a real run
+governance	tests/governance/one.test.ts	the governance old starting case	logic	the governance fixture case starts the built program so it needs a real run
+governance	tests/governance/two.test.ts	the planted new starting case	logic	the governance fixture case starts the built program so it needs a real run
+packages	tests/packages/one.test.ts	the packages old starting case	logic	the packages fixture case starts the built program so it needs a real run

@@ -1,10 +1,12 @@
 // The one tracked manifest of the test sets: the fast local set, the heavy minimum, and the
 // platform sets. The scripts read it: test:fast runs the local cargo, the three extension crates,
 // and the fast vitest set; test:heavy runs the named heavy entries one at a time; test:prerelease
-// chains test:fast, test:heavy, and the full vitest run on the staged payload. A heavy entry with
-// cases names full-title fragments inside a mixed file; an entry without cases is wholly heavy.
-// The audit's split (unit#portable-runtime/lane/audit-synthesis/report/SPLIT) is the source of the
-// named minimum; no case is cut to reach a wall, and the fast wall is reported, never gated.
+// chains test:harness-plugins, the local cargo, test:extensions, the logged fast set with its
+// ceiling check, the logged heavy set with its ceiling check, and the full vitest run on the
+// staged payload. A heavy entry with cases names full-title fragments inside a mixed file; an
+// entry without cases is wholly heavy. The audit's split
+// (unit#portable-runtime/lane/audit-synthesis/report/SPLIT) is the source of the named minimum;
+// no case is cut to reach a wall, and time is printed and never gated.
 
 export type SetCase = {
   readonly file: string;
