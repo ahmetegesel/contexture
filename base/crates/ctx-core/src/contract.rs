@@ -321,14 +321,6 @@ pub enum Lacked {
     /// A question put to the rhythm's owner: every effective rhythm in list order and every file
     /// the rhythm roots hold that never lists.
     RhythmCatalog,
-    /// A module's search over one unit, in its own data protocol: the owning module, the unit,
-    /// the effective mode, and the query.
-    OwnerSearch {
-        owner: Bytes,
-        unit: Bytes,
-        mode: Bytes,
-        query: Bytes,
-    },
     /// The storage resolver's capability handshake: whether the configured driver is present and
     /// what it declares.
     Descriptor,
@@ -671,12 +663,6 @@ pub enum Ask {
     RhythmText { name: Bytes, text: RhythmText },
     /// The rhythms the workspace lists and the files it passes over.
     RhythmCatalog { catalog: RhythmCatalog },
-    /// A module's search over one unit: the flattened `results.<n>.<field>` lines its data
-    /// program answered, or the child's failure as values.
-    OwnerSearch {
-        unit: Bytes,
-        answer: Result<Vec<SearchLine>, ReadFailed>,
-    },
     /// The storage resolver's capability handshake, its answer as the call left it.
     Descriptor { answer: ResolverAnswer },
     /// The storage resolver's health probe of one namespace.
@@ -1006,22 +992,6 @@ impl Data {
         for ask in &self.asks {
             if let Ask::RhythmCatalog { catalog } = ask {
                 return Some(catalog);
-            }
-        }
-        None
-    }
-    /// One unit's module search answer, when it was asked: the flattened lines or the child's
-    /// failure, never confused with an unasked unit.
-    pub fn owner_search(&self, unit: &[u8]) -> Option<&Result<Vec<SearchLine>, ReadFailed>> {
-        for ask in &self.asks {
-            if let Ask::OwnerSearch {
-                unit: asked,
-                answer,
-            } = ask
-            {
-                if asked.as_slice() == unit {
-                    return Some(answer);
-                }
             }
         }
         None

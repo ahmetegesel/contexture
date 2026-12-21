@@ -52,15 +52,6 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
         Lacked::RhythmCatalog => Ok(Ask::RhythmCatalog {
             catalog: crate::rhythm::catalog(&store.root),
         }),
-        Lacked::OwnerSearch {
-            owner,
-            unit,
-            mode,
-            query,
-        } => Ok(Ask::OwnerSearch {
-            unit: unit.clone(),
-            answer: crate::owner_search::answer(&store.root, owner, unit, mode, query),
-        }),
         Lacked::Descriptor => Ok(Ask::Descriptor {
             answer: crate::diagnose::call(&store.root, b"capability", &[]),
         }),

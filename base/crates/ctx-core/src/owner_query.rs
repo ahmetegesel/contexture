@@ -14,10 +14,11 @@ use crate::contract::{
 };
 use crate::job::OwnerQuery;
 use crate::model::{item_text, next_kind, Art, BlockKind};
+use crate::store_rule::search::ExactMatcher;
 use crate::text::{q_join, split_text};
 
 /// One shown result: its entity type, id, section, and snippet.
-type Row = (Bytes, Bytes, Bytes, Bytes);
+pub(crate) type Row = (Bytes, Bytes, Bytes, Bytes);
 
 /// The unit's key prefix: the listing its artifacts are found under.
 fn prefix(unit: &[u8]) -> Key {
@@ -38,7 +39,7 @@ fn block(part: &[u8]) -> Option<BlockKind> {
 /// The listed keys the search reads, in the listing's order: the unit's state and three parts,
 /// and each lane's recipe, journal, and report under a lane whose name follows the identifier
 /// rule. Every other key is not the record's.
-fn artifacts(unit: &[u8], keys: &[Bytes]) -> Vec<(Bytes, Key)> {
+pub(crate) fn artifacts(unit: &[u8], keys: &[Bytes]) -> Vec<(Bytes, Key)> {
     let uprefix = q_join(&[unit, b"/"]);
     let mut found = Vec::new();
     for key in keys {
@@ -83,6 +84,18 @@ fn find<'a>(arts: &'a [(Bytes, Art)], part: &[u8]) -> Option<&'a Art> {
     arts.iter()
         .find(|(p, _)| p.as_slice() == part)
         .map(|(_, a)| a)
+}
+
+/// The fetched values of a unit's listed artifacts, in the listing's order, each absent key
+/// skipped and a key the data never answered told apart from one answered absent.
+pub(crate) fn load_arts(found: &[(Bytes, Key)], data: &Data) -> Option<Vec<(Bytes, Art)>> {
+    let mut arts: Vec<(Bytes, Art)> = Vec::new();
+    for (part, key) in found {
+        if let Fetched::Value(bytes) = data.value(key)? {
+            arts.push((part.clone(), Art::value(true, bytes, block(part))));
+        }
+    }
+    Some(arts)
 }
 
 /// `search.query`'s decision: the mode it answers, the unit's identifier, its listing, one
@@ -176,17 +189,29 @@ pub fn answer_owner_query(
         ListAnswer::Failed(_) => return None,
     };
     let found = artifacts(&job.unit, keys);
-    let mut arts: Vec<(Bytes, Art)> = Vec::new();
-    for (part, key) in &found {
-        if let Fetched::Value(bytes) = data.value(key)? {
-            arts.push((part.clone(), Art::value(true, bytes, block(part))));
-        }
-    }
+    let arts = load_arts(&found, data)?;
+    let (total, shown) = scan(&job.unit, &job.query, &job.entity, job.limit, &found, &arts);
+    Some(Answer::OwnerQueried {
+        wire: crate::wire::owner_query_wire(&job.unit, &job.query, total, &shown),
+    })
+}
+
+/// The unit's matching rows in record order, the total of every matching entity and section and
+/// the rows the limit lets through: backlog, knowledge, journal, then each lane's recipe, journal,
+/// and report in its first listing order. The state is never searched.
+pub(crate) fn scan(
+    unit: &[u8],
+    query: &[u8],
+    entity: &[u8],
+    limit: usize,
+    found: &[(Bytes, Key)],
+    arts: &[(Bytes, Art)],
+) -> (usize, Vec<Row>) {
     let mut s = S {
-        unit: &job.unit,
-        q: job.query.iter().map(|c| c.to_ascii_lowercase()).collect(),
-        entity: &job.entity,
-        limit: job.limit,
+        unit,
+        matcher: ExactMatcher::new(query),
+        entity,
+        limit,
         total: 0,
         shown: Vec::new(),
         seen: HashSet::new(),
@@ -201,11 +226,11 @@ pub fn answer_owner_query(
         (b"journal".as_slice(), b"journal".as_slice()),
     ] {
         s.start(section, b"");
-        if let Some(art) = find(&arts, part) {
+        if let Some(art) = find(arts, part) {
             s.block(art);
         }
     }
-    for lane in lanes(&found) {
+    for lane in lanes(found) {
         for (part, section) in [
             (b"recipe".as_slice(), b"lane_recipe".as_slice()),
             (b"journal".as_slice(), b"lane_journal".as_slice()),
@@ -213,7 +238,7 @@ pub fn answer_owner_query(
         ] {
             let key = q_join(&[b"lane/", &lane, b"/", part]);
             s.start(section, &lane);
-            let Some(art) = find(&arts, &key) else {
+            let Some(art) = find(arts, &key) else {
                 continue;
             };
             if part == b"journal" {
@@ -223,16 +248,14 @@ pub fn answer_owner_query(
             }
         }
     }
-    Some(Answer::OwnerQueried {
-        wire: crate::wire::owner_query_wire(&job.unit, &job.query, s.total, &s.shown),
-    })
+    (s.total, s.shown)
 }
 
-/// The scan's state: the unit, the folded query, the entity filter, the limit, and the rows and
-/// entity identities seen so far.
+/// The scan's state: the unit, the exact line matcher, the entity filter, the limit, and the rows
+/// and entity identities seen so far.
 struct S<'a> {
     unit: &'a [u8],
-    q: Vec<u8>,
+    matcher: ExactMatcher,
     entity: &'a [u8],
     limit: usize,
     total: usize,
@@ -294,7 +317,7 @@ impl<'a> S<'a> {
                 self.cur_id = self.unit.to_vec();
             }
         }
-        if t.first() == Some(&b'#') || !contains_ci(t, &self.q) {
+        if !self.matcher.matches(t) {
             return;
         }
         if self.entity != b"all" && self.entity != self.cur_type {
@@ -312,7 +335,7 @@ impl<'a> S<'a> {
         if self.limit > 0 && self.shown.len() >= self.limit {
             return;
         }
-        let sn = snippet(t);
+        let sn = self.matcher.snippet(t);
         self.shown.push((
             self.cur_type.clone(),
             self.cur_id.clone(),
@@ -326,57 +349,4 @@ impl<'a> S<'a> {
             self.line(t);
         }
     }
-}
-
-fn snippet(t: &[u8]) -> Vec<u8> {
-    let mut sn = t;
-    while sn
-        .first()
-        .is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n'))
-    {
-        sn = &sn[1..];
-    }
-    while sn
-        .last()
-        .is_some_and(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n'))
-    {
-        sn = &sn[..sn.len() - 1];
-    }
-    let mut i = 0;
-    while i < sn.len() && (sn[i].is_ascii_uppercase() || sn[i] == b'_') {
-        i += 1;
-    }
-    if i > 0 && sn.get(i) == Some(&b':') {
-        let mut p = i + 1;
-        while p < sn.len() && sn[p] == b' ' {
-            p += 1;
-        }
-        sn = &sn[p..];
-    }
-    if sn.first() == Some(&b'"') && sn.last() == Some(&b'"') && sn.len() >= 2 {
-        let mut s = &sn[1..sn.len() - 1];
-        while s.first().is_some_and(|&c| c == b' ' || c == b'\t') {
-            s = &s[1..];
-        }
-        while s.last().is_some_and(|&c| c == b' ' || c == b'\t') {
-            s = &s[..s.len() - 1];
-        }
-        sn = s;
-    }
-    sn.to_vec()
-}
-
-fn contains_ci(hay: &[u8], needle: &[u8]) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    if hay.len() < needle.len() {
-        return false;
-    }
-    (0..=hay.len() - needle.len()).any(|i| {
-        hay[i..i + needle.len()]
-            .iter()
-            .map(|c| c.to_ascii_lowercase())
-            .eq(needle.iter().copied())
-    })
 }

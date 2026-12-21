@@ -461,6 +461,55 @@ const CASES: readonly PlantCase[] = [
     removed: 'clean',
   },
   {
+    // an exact storage row names the whole after sequence with \n escapes: it claims only the
+    // equal sequence, and taking the exact branch out leaves the raw `exact:` cell unmatched
+    name: 'rule: an exact storage row claims its exact after sequence',
+    plant: plant(
+      [worker([{ stdout: 'same\n', storage: ['store.get', 'store.get', 'store.list', 'store.get', 'store.get'] }])],
+      [worker([{ stdout: 'same\n', storage: ['store.get', 'store.get', 'store.list', 'store.get'] }])],
+      { list: '*\tstorage\texact:store.get\\nstore.get\\nstore.list\\nstore.get\tan exact sequence\tplant-task\n' },
+    ),
+    real: 'on-list',
+    removal: oneLine(
+      SOURCE,
+      'the exact storage sequence',
+      "    if (channel === 'storage' && row.expected.startsWith('exact:')) return value === decodeStorageSequence(row.expected.slice('exact:'.length));",
+      '',
+    ),
+    removed: 'different',
+  },
+  {
+    // the exact row's sequence is shorter than the after channel: a substring row would claim
+    // store.list in it, but the exact row refuses the extra store.get and the difference stays read
+    name: 'rule: an exact storage row refuses a changed sequence a substring row would claim',
+    plant: plant(
+      [worker([{ stdout: 'same\n', storage: ['store.get', 'store.list'] }])],
+      [worker([{ stdout: 'same\n', storage: ['store.get', 'store.list', 'store.get'] }])],
+      { list: '*\tstorage\texact:store.get\\nstore.list\ta changed sequence\tplant-task\n' },
+    ),
+    real: 'different',
+    removal: oneLine(
+      SOURCE,
+      'the exact storage sequence',
+      "if (channel === 'storage' && row.expected.startsWith('exact:')) return value === decodeStorageSequence(row.expected.slice('exact:'.length));",
+      "if (channel === 'storage' && row.expected.startsWith('exact:')) return value.includes(decodeStorageSequence(row.expected.slice('exact:'.length)));",
+    ),
+    removed: 'on-list',
+  },
+  {
+    // a plain storage row still claims by substring: store.list in the longer after channel
+    // matches, and taking the includes out for equality leaves it unexplained
+    name: 'rule: a plain storage row still claims by substring',
+    plant: plant(
+      [worker([{ stdout: 'same\n', storage: ['store.list'] }])],
+      [worker([{ stdout: 'same\n', storage: ['store.get', 'store.list'] }])],
+      { list: '*\tstorage\tstore.list\ta substring row\tplant-task\n' },
+    ),
+    real: 'on-list',
+    removal: oneLine(SOURCE, 'the plain storage substring', 'return value.includes(row.expected);', 'return value === row.expected;'),
+    removed: 'different',
+  },
+  {
     // the null check of the excluded edges alone: a call that names a resolver and one that names
     // a root of another kind are left out of the channel, both sides read <not covered>, and the
     // pair is clean; the launch log's own exclusion is counted by the twin, not by this row

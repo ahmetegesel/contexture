@@ -224,6 +224,11 @@ impl Store {
 
     /// Several keys' raw values in the asked order; None when the store does not hold one.
     ///
+    /// The keys travel as one batched `store.get` call while their bytes stay within the
+    /// argument budget [`GET_ARGV_BUDGET`], the portable bound that keeps the call's argv below
+    /// the Windows command line limit; a larger ask is split into ordered chunks, each answered
+    /// whole in place, so the values and any failure keep the asked order.
+    ///
     /// # Errors
     ///
     /// Returns [`Fail`] when a read fails or the get answer is malformed.
@@ -231,71 +236,30 @@ impl Store {
         if keys.is_empty() {
             return Ok(Vec::new());
         }
-        if keys.len() == 1 {
-            return Ok(vec![self.get(keys[0])?]);
-        }
-        let ans = self.call(b"store.get", keys, b"")?;
-        let malformed = || Fail {
-            rc: 2,
-            stderr: b"store.get: error: the get answer is malformed (ERR_STORAGE_READ)\n".to_vec(),
-        };
-        if ctx_storage::json::flatten(&ans).is_err() {
-            return Err(malformed());
-        }
-        let mut out: Vec<Option<Vec<u8>>> = Vec::new();
-        let mut pos = 0;
-        while let Some(p) = find_bytes(&ans[pos..], b"\"key\":\"") {
-            let start = pos + p + 7;
-            let Some(q) = ans[start..].iter().position(|&c| c == b'"') else {
-                break;
-            };
-            let after_key = start + q + 1;
-            let next_key = find_bytes(&ans[after_key..], b"\"key\":\"")
-                .map(|x| after_key + x)
-                .unwrap_or(ans.len());
-            let item = &ans[after_key..next_key];
-            let value = find_bytes(item, b"\"value\":\"").map(|v| {
-                let mut o = Vec::new();
-                let mut i = v + 9;
-                while i < item.len() {
-                    if item[i] == b'\\' && i + 1 < item.len() {
-                        match item[i + 1] {
-                            b'n' => o.push(b'\n'),
-                            b't' => o.push(b'\t'),
-                            b'r' => o.push(b'\r'),
-                            b'b' => o.push(8),
-                            b'f' => o.push(12),
-                            b'u' if i + 5 < item.len() => {
-                                let h = &item[i + 2..i + 6];
-                                if let Ok(s) = std::str::from_utf8(h) {
-                                    if let Ok(n) = u32::from_str_radix(s, 16) {
-                                        if let Some(c) = char::from_u32(n) {
-                                            let mut buf = [0u8; 4];
-                                            o.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
-                                        }
-                                    }
-                                }
-                                i += 6;
-                                continue;
-                            }
-                            c => o.push(c),
-                        }
-                        i += 2;
-                        continue;
-                    }
-                    if item[i] == b'"' {
-                        break;
-                    }
-                    o.push(item[i]);
-                    i += 1;
+        let mut out: Vec<Option<Vec<u8>>> = Vec::with_capacity(keys.len());
+        let mut start = 0;
+        while start < keys.len() {
+            let mut end = start;
+            let mut used = 0usize;
+            while end < keys.len() {
+                let cost = keys[end].len().saturating_add(1);
+                if end > start && used.saturating_add(cost) > GET_ARGV_BUDGET {
+                    break;
                 }
-                o
-            });
-            out.push(value);
-            pos = next_key;
-        }
-        if out.len() != keys.len() {
-            return Err(malformed());
+                used = used.saturating_add(cost);
+                end += 1;
+            }
+            if end == start {
+                end = start + 1;
+            }
+            let chunk = &keys[start..end];
+            if chunk.len() == 1 {
+                out.push(self.get(chunk[0])?);
+            } else {
+                let ans = self.call(b"store.get", chunk, b"")?;
+                out.extend(decode_get_many(&ans, chunk)?);
+            }
+            start = end;
         }
         Ok(out)
     }
@@ -722,12 +686,354 @@ fn find_from(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     None
 }
 
-/// store_lib_ns: the caller's namespace, its script's path folded and walked to the nearest
-/// folder holding a module manifest.
-fn find_bytes(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    find_from(hay, needle, 0)
+/// The batched get's argument budget in bytes: the keys and one separator byte each stay under
+/// this, leaving room for the resolver path and the call's own words below the Windows command
+/// line limit of 32,767 UTF-16 units (UTF-8 bytes bound the UTF-16 units of every key).
+pub const GET_ARGV_BUDGET: usize = 16 * 1024;
+
+/// One decoded item of a batched get answer: its key and its value, None when marked missing.
+type GetItem = (Vec<u8>, Option<Vec<u8>>);
+
+/// One batched get answer's items, checked against the keys asked in order: each item's decoded
+/// key must equal the asked key at its position, and a missing marker or a value (plain or
+/// base64) answers the key's value. Any other shape is malformed.
+fn decode_get_many(ans: &[u8], keys: &[&[u8]]) -> Result<Vec<Option<Vec<u8>>>, Fail> {
+    let malformed = || Fail {
+        rc: 2,
+        stderr: b"store.get: error: the get answer is malformed (ERR_STORAGE_READ)\n".to_vec(),
+    };
+    let items = parse_get_items(ans).ok_or_else(malformed)?;
+    if items.len() != keys.len() {
+        return Err(malformed());
+    }
+    let mut out: Vec<Option<Vec<u8>>> = Vec::with_capacity(items.len());
+    for ((key, value), asked) in items.into_iter().zip(keys.iter()) {
+        if key.as_slice() != *asked {
+            return Err(malformed());
+        }
+        out.push(value);
+    }
+    Ok(out)
 }
 
+/// The batched get answer's `{namespace, items}` object as (key, value) pairs in item order:
+/// `value` is the packed JSON string, `value_b64` the base64 of a value holding NUL, and
+/// `missing: true` an absent key.
+fn parse_get_items(ans: &[u8]) -> Option<Vec<GetItem>> {
+    let mut p = Json { s: ans, i: 0 };
+    p.take(b'{')?;
+    let mut items: Option<Vec<GetItem>> = None;
+    p.ws();
+    if p.peek() == Some(b'}') {
+        p.i += 1;
+    } else {
+        loop {
+            let field = p.string()?;
+            p.take(b':')?;
+            if field == b"items" {
+                items = Some(p.items_array()?);
+            } else if field == b"namespace" {
+                p.string()?;
+            } else {
+                p.skip_value(0)?;
+            }
+            p.ws();
+            match p.peek() {
+                Some(b',') => p.i += 1,
+                Some(b'}') => {
+                    p.i += 1;
+                    break;
+                }
+                _ => return None,
+            }
+        }
+    }
+    p.ws();
+    if p.i != p.s.len() {
+        return None;
+    }
+    items
+}
+
+/// A bounded JSON reader for the batched get answer's own shape.
+struct Json<'a> {
+    s: &'a [u8],
+    i: usize,
+}
+
+impl Json<'_> {
+    fn peek(&self) -> Option<u8> {
+        self.s.get(self.i).copied()
+    }
+
+    fn ws(&mut self) {
+        while self
+            .peek()
+            .is_some_and(|c| matches!(c, b' ' | b'\t' | b'\r' | b'\n'))
+        {
+            self.i += 1;
+        }
+    }
+
+    fn take(&mut self, b: u8) -> Option<()> {
+        self.ws();
+        if self.peek() == Some(b) {
+            self.i += 1;
+            Some(())
+        } else {
+            None
+        }
+    }
+
+    fn word(&mut self, lit: &[u8]) -> Option<()> {
+        self.ws();
+        if self.s.get(self.i..self.i.checked_add(lit.len())?) == Some(lit) {
+            self.i += lit.len();
+            Some(())
+        } else {
+            None
+        }
+    }
+
+    fn string(&mut self) -> Option<Vec<u8>> {
+        self.take(b'"')?;
+        let mut o = Vec::new();
+        loop {
+            let c = self.peek()?;
+            self.i += 1;
+            match c {
+                b'"' => return Some(o),
+                b'\\' => {
+                    let e = self.peek()?;
+                    self.i += 1;
+                    match e {
+                        b'"' => o.push(b'"'),
+                        b'\\' => o.push(b'\\'),
+                        b'/' => o.push(b'/'),
+                        b'b' => o.push(8),
+                        b'f' => o.push(12),
+                        b'n' => o.push(b'\n'),
+                        b'r' => o.push(b'\r'),
+                        b't' => o.push(b'\t'),
+                        b'u' => {
+                            let v = hex4(self.s, self.i)?;
+                            self.i += 4;
+                            let cp = if (0xD800..=0xDBFF).contains(&v) {
+                                if self.s.get(self.i) != Some(&b'\\')
+                                    || self.s.get(self.i + 1) != Some(&b'u')
+                                {
+                                    return None;
+                                }
+                                let low = hex4(self.s, self.i + 2)?;
+                                if !(0xDC00..=0xDFFF).contains(&low) {
+                                    return None;
+                                }
+                                self.i += 6;
+                                0x1_0000 + ((v - 0xD800) << 10) + (low - 0xDC00)
+                            } else if (0xDC00..=0xDFFF).contains(&v) {
+                                return None;
+                            } else {
+                                v
+                            };
+                            let ch = char::from_u32(cp)?;
+                            let mut buf = [0u8; 4];
+                            o.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+                        }
+                        _ => return None,
+                    }
+                }
+                _ => o.push(c),
+            }
+        }
+    }
+
+    fn items_array(&mut self) -> Option<Vec<GetItem>> {
+        self.take(b'[')?;
+        let mut items = Vec::new();
+        self.ws();
+        if self.peek() == Some(b']') {
+            self.i += 1;
+            return Some(items);
+        }
+        loop {
+            self.take(b'{')?;
+            let mut key: Option<Vec<u8>> = None;
+            let mut value: Option<Option<Vec<u8>>> = None;
+            let mut missing = false;
+            loop {
+                let field = self.string()?;
+                self.take(b':')?;
+                match field.as_slice() {
+                    b"key" => key = Some(self.string()?),
+                    b"value" if value.is_none() => value = Some(Some(self.string()?)),
+                    b"value_b64" if value.is_none() => {
+                        let text = self.string()?;
+                        value = Some(Some(b64_decode(&text)?));
+                    }
+                    b"missing" if value.is_none() => {
+                        if self.word(b"true").is_some() {
+                            missing = true;
+                        } else if self.word(b"false").is_some() {
+                            missing = false;
+                        } else {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+                self.ws();
+                match self.peek() {
+                    Some(b',') => self.i += 1,
+                    Some(b'}') => {
+                        self.i += 1;
+                        break;
+                    }
+                    _ => return None,
+                }
+            }
+            let key = key?;
+            let item_value = if missing {
+                if value.is_some() {
+                    return None;
+                }
+                None
+            } else {
+                Some(value??)
+            };
+            items.push((key, item_value));
+            self.ws();
+            match self.peek() {
+                Some(b',') => {
+                    self.i += 1;
+                    self.ws();
+                    if self.peek() == Some(b']') {
+                        return None;
+                    }
+                }
+                Some(b']') => {
+                    self.i += 1;
+                    break;
+                }
+                _ => return None,
+            }
+        }
+        Some(items)
+    }
+
+    fn skip_value(&mut self, depth: usize) -> Option<()> {
+        if depth > 32 {
+            return None;
+        }
+        self.ws();
+        match self.peek()? {
+            b'"' => {
+                self.string()?;
+                Some(())
+            }
+            b'{' => {
+                self.i += 1;
+                self.ws();
+                if self.peek() == Some(b'}') {
+                    self.i += 1;
+                    return Some(());
+                }
+                loop {
+                    self.string()?;
+                    self.take(b':')?;
+                    self.skip_value(depth + 1)?;
+                    self.ws();
+                    match self.peek() {
+                        Some(b',') => self.i += 1,
+                        Some(b'}') => {
+                            self.i += 1;
+                            break;
+                        }
+                        _ => return None,
+                    }
+                }
+                Some(())
+            }
+            b'[' => {
+                self.i += 1;
+                self.ws();
+                if self.peek() == Some(b']') {
+                    self.i += 1;
+                    return Some(());
+                }
+                loop {
+                    self.skip_value(depth + 1)?;
+                    self.ws();
+                    match self.peek() {
+                        Some(b',') => self.i += 1,
+                        Some(b']') => {
+                            self.i += 1;
+                            break;
+                        }
+                        _ => return None,
+                    }
+                }
+                Some(())
+            }
+            _ => {
+                let start = self.i;
+                while let Some(c) = self.peek() {
+                    if matches!(c, b',' | b'}' | b']' | b' ' | b'\t' | b'\r' | b'\n') {
+                        break;
+                    }
+                    self.i += 1;
+                }
+                (self.i > start).then_some(())
+            }
+        }
+    }
+}
+
+fn hex4(s: &[u8], at: usize) -> Option<u32> {
+    let mut v = 0u32;
+    for j in 0..4 {
+        let c = *s.get(at + j)?;
+        let d = match c {
+            b'0'..=b'9' => u32::from(c - b'0'),
+            b'a'..=b'f' => u32::from(c - b'a') + 10,
+            b'A'..=b'F' => u32::from(c - b'A') + 10,
+            _ => return None,
+        };
+        v = (v << 4) | d;
+    }
+    Some(v)
+}
+
+/// Standard padded base64, refusing a malformed answer's body.
+fn b64_decode(s: &[u8]) -> Option<Vec<u8>> {
+    const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if !s.len().is_multiple_of(4) {
+        return None;
+    }
+    let val = |c: u8| B64.iter().position(|&b| b == c).map(|i| i as u32);
+    let mut o = Vec::with_capacity(s.len() / 4 * 3);
+    let groups = s.len() / 4;
+    for (g, c) in s.chunks(4).enumerate() {
+        let last = g + 1 == groups;
+        let pad = c.iter().rev().take_while(|&&b| b == b'=').count();
+        if pad > 2 || (pad > 0 && !last) {
+            return None;
+        }
+        let mut n = 0u32;
+        for &b in &c[..4 - pad] {
+            n = (n << 6) | val(b)?;
+        }
+        n <<= 6 * pad as u32;
+        let bytes = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+        if (pad == 2 && (n & 0xffff) != 0) || (pad == 1 && (n & 0xff) != 0) {
+            return None;
+        }
+        o.extend_from_slice(&bytes[..3 - pad]);
+    }
+    Some(o)
+}
+
+/// store_lib_ns: the caller's namespace, its script's path folded and walked to the nearest
+/// folder holding a module manifest.
 fn namespace_of(me: &[u8]) -> Result<Vec<u8>, Fail> {
     if ctx_storage::sys::root_len(me) == 0 {
         return Err(Fail {

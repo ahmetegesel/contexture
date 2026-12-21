@@ -10,6 +10,8 @@ use ctx_core::contract::{
 };
 use ctx_core::job::{Caller, OwnerQuery};
 use ctx_core::owner_query::{answer_owner_query, decide_owner_query};
+use ctx_core::store_rule::search::ExactMatcher;
+use ctx_core::store_rule::{exact_search, parse_declaration, SearchSchema};
 
 fn key(unit: &str, part: &str) -> Key {
     Key::new(format!("{unit}/{part}").into_bytes())
@@ -379,5 +381,139 @@ fn an_anchor_line_is_a_session_row_and_the_state_is_never_searched() {
         wire(&answer),
         "{\"unit\":\"u-a\",\"query\":\"ACTIVE\",\"mode\":\"exact\",\"total_matches\":0,\"results\":[]}",
         "the state's own words are never searched"
+    );
+}
+
+// TC20 [the-record-r13]
+// SEARCH-ID-BACKSLASH [the-record-r13]
+// SEARCH-ID-COMMON [the-record-r13]
+// SEARCH-ID-ENTRY-SLUG [the-record-r13]
+// SEARCH-ID-FIELD [the-record-r13]
+// SEARCH-ID-FINDING [the-record-r13]
+// SEARCH-ID-RARE [the-record-r13]
+// SEARCH-ID-SUCCESSOR [the-record-r13]
+// SEARCH-ID-TASK-SLUG [the-record-r13]
+// SEARCH-ID-ZERO [the-record-r13]
+#[test]
+fn the_store_exact_search_and_the_unit_owner_query_share_the_one_exact_line_rule() {
+    let lines: Vec<Vec<u8>> = [
+        "the common needle line".as_bytes().to_vec(),
+        "a rare çalışma needle".as_bytes().to_vec(),
+        "a\\b backslash needle".as_bytes().to_vec(),
+        "LEGACY_CANON needle".as_bytes().to_vec(),
+        "SEARCH_V2 needle".as_bytes().to_vec(),
+        "entry-slug needle line".as_bytes().to_vec(),
+        "task-slug needle line".as_bytes().to_vec(),
+        "  STATUS: TODO".as_bytes().to_vec(),
+        "# comment needle never matches".as_bytes().to_vec(),
+        "  WHAT: \"  a quoted needle  \"  ".as_bytes().to_vec(),
+        "a carriage\rreturn needle".as_bytes().to_vec(),
+        "nothing here matches".as_bytes().to_vec(),
+    ]
+    .to_vec();
+    let content = lines
+        .iter()
+        .flat_map(|l| l.iter().copied().chain(std::iter::once(b'\n')))
+        .collect::<Vec<u8>>();
+    let schema = {
+        let d = parse_declaration(
+            b"key: <a>/<b>\nsearch: flat\nformat: text\n",
+            b"data",
+            b"searchdoc",
+            false,
+        )
+        .unwrap();
+        SearchSchema::from_declaration(&d)
+    };
+    let unit_job = |query: &str| {
+        let mut job = owner(query);
+        job.unit = b"u-a".to_vec();
+        job
+    };
+    let data = {
+        let mut d = Data::new();
+        listing(&mut d, "u-a", &["lanes/l/report"]);
+        d.add(Ask::Group {
+            keys: vec![key("u-a", "lanes/l/report"), key("u-a", "state")],
+            answer: GroupAnswer::Keys(vec![Some(content.clone()), Some(state())]),
+        });
+        d
+    };
+    let cases: [(&str, Option<&[u8]>); 15] = [
+        ("needle", Some(b"the common needle line")),
+        ("the", Some(b"the common needle line")),
+        ("çalışma", Some("a rare çalışma needle".as_bytes())),
+        ("a\\b", Some("a\\b backslash needle".as_bytes())),
+        ("LEGACY_CANON", Some(b"LEGACY_CANON needle")),
+        ("SEARCH_V2", Some(b"SEARCH_V2 needle")),
+        ("entry-slug", Some(b"entry-slug needle line")),
+        ("task-slug", Some(b"task-slug needle line")),
+        ("STATUS", Some(b"TODO")),
+        ("status", Some(b"TODO")),
+        ("NEEDLE", Some(b"the common needle line")),
+        ("quoted", Some(b"a quoted needle")),
+        ("carriage", Some(b"a carriage\rreturn needle")),
+        ("comment", None),
+        ("zero", None),
+    ];
+    for (query, expected) in cases {
+        let matcher = ExactMatcher::new(query.as_bytes());
+        let direct: Vec<&Vec<u8>> = lines.iter().filter(|l| matcher.matches(l)).collect();
+        if let Some(snip) = expected {
+            assert_eq!(
+                direct.first().map(|l| matcher.snippet(l)),
+                Some(snip.to_vec()),
+                "{query}"
+            );
+        } else {
+            assert!(direct.is_empty(), "{query}");
+        }
+        let store = exact_search(
+            &schema,
+            &[(b"doc/one".to_vec(), content.clone())],
+            query.as_bytes(),
+            20,
+        )
+        .unwrap();
+        let owner_answer = scan(&unit_job(query), &data);
+        let owner_wire = wire(&owner_answer);
+        if let Some(snip) = expected {
+            assert_eq!(store.total_matches, 1, "{query}");
+            assert_eq!(store.hits[0].snippet, snip, "{query}");
+            assert_eq!(store.hits[0].score, 0, "{query}");
+            let quoted = String::from_utf8(ctx_core::text::jstr(snip)).unwrap();
+            assert!(
+                owner_wire.contains(&format!("\"snippet\":{quoted}")),
+                "{query}: {owner_wire}"
+            );
+            assert!(owner_wire.contains("\"total_matches\":1,"), "{query}");
+            assert!(owner_wire.contains("\"score\":0"), "{query}");
+        } else {
+            assert_eq!(store.total_matches, 0, "{query}");
+            assert!(owner_wire.contains("\"total_matches\":0,"), "{query}");
+            assert!(!owner_wire.contains("\"score\":0"), "{query}");
+        }
+    }
+}
+
+// X-m-STATE [the-record-r13]
+#[test]
+fn a_crlf_legacy_value_renders_canonical_and_an_absent_artifact_is_skipped() {
+    let backlog = b"@task t-crlf\r\n  STATUS: TODO\r\n  OBJECTIVE: \"a crlf needle\"\r\n";
+    let mut d = Data::new();
+    listing(&mut d, "u-a", &["backlog", "knowledge"]);
+    d.add(Ask::Group {
+        keys: vec![
+            key("u-a", "backlog"),
+            key("u-a", "knowledge"),
+            key("u-a", "state"),
+        ],
+        answer: GroupAnswer::Keys(vec![Some(backlog.to_vec()), None, Some(state())]),
+    });
+    let job = owner("crlf needle");
+    let answer = scan(&job, &d);
+    assert_eq!(
+        wire(&answer),
+        "{\"unit\":\"u-a\",\"query\":\"crlf needle\",\"mode\":\"exact\",\"total_matches\":1,\"results\":[{\"entity_type\":\"task\",\"entity_id\":\"t-crlf\",\"section\":\"backlog\",\"snippet\":\"a crlf needle\",\"score\":0}]}"
     );
 }
