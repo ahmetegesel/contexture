@@ -152,33 +152,42 @@ const recordedAny = (sb: string): boolean => stages(sb).some((s) => recorded(joi
 // back against the states before and after the batch
 async function killAt(sb: string, actions: readonly Action[], at: Point, before: string, after: string, wire = batchPayload(actions)): Promise<Landing> {
   const stop = 'action' in at ? `action:${at.action}` : undefined;
-  const { result, signal } = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: wire, group: true, ...(stop ? { env: { CTX_BATCH_TEST_STOP: stop } } : {}) });
+  const { result, signal, child } = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: wire, group: true, ...(stop ? { env: { CTX_BATCH_TEST_STOP: stop } } : {}) });
   let settled = false;
   void result.then(() => (settled = true));
-  try {
-    if ('action' in at) {
-      const [dir, name] = effect(sb, actions, at.action);
-      const gone = (): boolean => {
-        if (!recordedAny(sb)) return false;
-        const st = stages(sb);
-        if (st.length === 0) return false;
-        return name.includes('*') ? st.every((s) => !existsSync(join(tmp(sb), s, `val.${at.action}`))) : !existsSync(join(dir, name));
-      };
-      await until(() => settled || gone());
+  const kill = (): void => {
+    try {
       signal('SIGKILL');
-    } else if ('records' in at) {
-      await until(() => settled || recordedAny(sb));
-      await wait(at.records);
-      signal('SIGKILL');
-    } else if ('last' in at) {
-      const [dir, name] = effect(sb, actions, actions.length);
-      const gone = (): boolean => (name.includes('*') ? stages(sb).every((s) => !existsSync(join(tmp(sb), s, `val.${actions.length}`))) : !existsSync(join(dir, name)));
-      await until(() => settled || (recordedAny(sb) && gone()));
-      await wait(at.last);
-      signal('SIGKILL');
+    } catch {
+      // the batch already ended: it landed whole
     }
-  } catch {
-    // the batch already ended: it landed whole
+  };
+  if ('action' in at) {
+    const [dir, name] = effect(sb, actions, at.action);
+    const gone = (): boolean => {
+      if (!recordedAny(sb)) return false;
+      const st = stages(sb);
+      if (st.length === 0) return false;
+      return name.includes('*') ? st.every((s) => !existsSync(join(tmp(sb), s, `val.${at.action}`))) : !existsSync(join(dir, name));
+    };
+    await until(() => settled || gone());
+    // without the action stop the commit finishes quickly; dwell past that and prove the
+    // driver is still holding at the action before the kill, so a missing stop reads red here
+    await wait(150);
+    expect(alive(child.pid ?? 0), `the driver still held at ${stop}`).toBe(true);
+    expect(settled, `the driver still held at ${stop}`).toBe(false);
+    expect(child.exitCode, `the driver still held at ${stop}`).toBeNull();
+    kill();
+  } else if ('records' in at) {
+    await until(() => settled || recordedAny(sb));
+    await wait(at.records);
+    kill();
+  } else if ('last' in at) {
+    const [dir, name] = effect(sb, actions, actions.length);
+    const gone = (): boolean => (name.includes('*') ? stages(sb).every((s) => !existsSync(join(tmp(sb), s, `val.${actions.length}`))) : !existsSync(join(dir, name)));
+    await until(() => settled || (recordedAny(sb) && gone()));
+    await wait(at.last);
+    kill();
   }
   const r: Run = await result;
   const now = state(sb);

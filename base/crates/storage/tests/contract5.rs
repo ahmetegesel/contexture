@@ -141,13 +141,20 @@ fn planted_driver(sb: &Path, card: &str) {
     std::fs::create_dir_all(&dir).expect("test setup or child");
     std::fs::write(dir.join("card"), format!("{card}\n")).expect("test setup or child");
     let p = dir.join(format!("driver{}", ctx_storage::sys::EXE_SUFFIX));
-    std::fs::copy(planted_helper(), &p).expect("test setup or child");
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!(".driver.tmp.{}.{n}", std::process::id()));
+    std::fs::copy(planted_helper(), &tmp).expect("test setup or child");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755))
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))
             .expect("test setup or child");
     }
+    #[cfg(windows)]
+    {
+        let _ = std::fs::remove_file(&p);
+    }
+    std::fs::rename(&tmp, &p).expect("test setup or child");
 }
 
 const SIX: &str = r#"["list","get","put","delete","batch","scan"]"#;

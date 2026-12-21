@@ -5,7 +5,7 @@ import { beforeAll, expect } from 'vitest';
 import { exec, launch, type Launched, type Run } from '../support/exec';
 import { addFile, extPath, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { ROOT_USER } from '../support/plants';
-import { killGroupIfOurs, ours } from '../support/procs';
+import { alive, killGroupIfOurs, ours } from '../support/procs';
 import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
@@ -198,6 +198,11 @@ async function killAt(sb: string, start: (env?: Record<string, string>) => Launc
     while (Date.now() < end && !existsSync(marker)) await new Promise((r) => setTimeout(r, 1));
     expect(existsSync(marker), `the ${stop} stop marker never appeared`).toBe(true);
     if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+    // a product without the stop hook finishes its stage or plan quickly; dwell past that and
+    // prove the stop still holds the run before the kill, so a missing hook reads red here
+    await new Promise((r) => setTimeout(r, 200));
+    expect(alive(pid), `the ${stop} stop still held the run`).toBe(true);
+    expect(launched.child.exitCode, `the ${stop} stop still held the run`).toBeNull();
     launched.signal('SIGKILL');
     atLabel = `${stop} +${delay} ms`;
   } else {
