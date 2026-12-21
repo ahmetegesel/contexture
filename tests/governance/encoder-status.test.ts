@@ -19,8 +19,8 @@ const ASSIGNED = /(?:^|;|&&|\|\||(?<!\$)\(|(?<!\$)\{\s|!\s|\b(?:then|do|else|if|
 // with the docs and graph ports
 const PLANT = 'install.sh';
 
-// the docs extension's one shell encoder (the seed draw) retired with the shell port; the
-// remaining shipped encoders are the fixture driver's, whose calls all read their status
+// the docs extension's one shell encoder (the seed draw) retired with the shell port; no shipped
+// encoder call remains, the fixture driver being the thin second driver with no shell helper
 const ALLOW: readonly [file: string, line: string, why: string][] = [];
 
 const allowed = new Set(ALLOW.map(([file, line]) => `${file}\n${line}`));

@@ -6,7 +6,6 @@ import { sandbox } from '../support/sandbox';
 import {
   ALLOWED,
   EXPECTED_FILES,
-  FIXTURE,
   FLOOR,
   PER_ROOT_FLOOR,
   ROOTS,
@@ -16,11 +15,11 @@ import {
 } from './driver-nature';
 
 // The driver-nature source census (task decide-the-four-rules-above-the-driver, review finding
-// F2): the posix driver and its fixture copy hold none of the four rules above the driver,
-// except the named Q3 leftovers/sweep classifier and plain-fact health present check. Here are
-// the real tree's zero, the exact allow-list, the file floors, the planted forbidden rule lines
-// reading red, the allowed exceptions remaining green, the occurrence precision, the decoys,
-// and the missing walk failing the floor.
+// F2): the posix driver holds none of the four rules above the driver, except the named Q3
+// leftovers/sweep classifier and plain-fact health present check. Here are the real tree's
+// zero, the exact allow-list, the file floors, the planted forbidden rule lines reading red, the
+// allowed exceptions remaining green, the occurrence precision, the decoys, and the missing walk
+// failing the floor.
 
 function copied(rel: string): { root: string; file: string } {
   const root = sandbox('driver-nature-copy');
@@ -42,7 +41,8 @@ const allowedFiles = [...new Set(ALLOWED.map((a) => a.file))].sort();
 const allowedSymbols = [...new Set(ALLOWED.map((a) => a.symbol))].sort();
 
 describe('the driver-nature census: the file driver holds none of the four rules above the driver', () => {
-  it('reads zero over both driver sources with every expected file and floor, and its hits are exactly the allowed sites', () => {
+  it('reads zero over the driver source with every expected file and floor, and its hits are exactly the allowed sites', () => {
+    expect(ROOTS).toEqual([SRC]);
     const r = scan(ROOT);
     expect(r.files).toEqual(r.scanned);
     expect(r.scanned.length).toBeGreaterThanOrEqual(FLOOR);
@@ -66,9 +66,6 @@ describe('the driver-nature census: the file driver holds none of the four rules
         `${SRC}/read.rs`,
         `${SRC}/sweep.rs`,
         `${SRC}/walk.rs`,
-        `${FIXTURE}/read.rs`,
-        `${FIXTURE}/sweep.rs`,
-        `${FIXTURE}/walk.rs`,
       ].sort(),
     );
     expect(allowedSymbols).toEqual(
@@ -127,7 +124,6 @@ describe('the driver-nature census: the file driver holds none of the four rules
       'refusal-text unknown-field',
     ],
     [`${SRC}/mod.rs`, 'let j = r#"{"total_matches":1}"#;', 'search-json total_matches'],
-    [`${FIXTURE}/mod.rs`, 'let _ = key_ok(key, sfx, false);', 'symbol key_ok'],
   ] as const)(
     'a forbidden site planted in %s reads one remainder naming its file, line, kind, and symbol',
     (rel, line, marker) => {

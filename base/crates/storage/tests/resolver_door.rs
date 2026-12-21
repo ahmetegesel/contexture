@@ -281,6 +281,30 @@ fn list_and_scan_filter_raw_keys_at_the_door() {
     let _ = std::fs::remove_dir_all(&sb);
 }
 
+// RD-10 [the-engine-r-mov01, the-engine-r19] move-list answers the raw driver listing for the move engine
+#[test]
+fn move_list_answers_the_raw_driver_listing_for_the_move_engine() {
+    let sb = scratch("move-list");
+    data_file(&sb, "docs", "root: docs\nsuffix: .md\nkey: <repo>/<slug>\n");
+    let raw = b"{\"namespace\":\"docs\",\"keys\":[\"badkey\",\"workspace/a\",\"workspace/b\"]}\n";
+    fake_posix(&sb, &[("store.list.out", raw)]);
+    let (rc, out, err) = resolver(&sb, &["store.list", "docs"], b"");
+    assert_eq!(rc, 0);
+    assert_eq!(err, b"");
+    assert_eq!(
+        s(&out),
+        "{\"namespace\":\"docs\",\"keys\":[\"workspace/a\",\"workspace/b\"]}\n"
+    );
+    let (rc, out, err) = resolver(&sb, &["move-list", "docs"], b"");
+    assert_eq!(rc, 0);
+    assert_eq!(err, b"");
+    assert_eq!(
+        s(&out),
+        "{\"namespace\":\"docs\",\"keys\":[\"badkey\",\"workspace/a\",\"workspace/b\"]}\n"
+    );
+    let _ = std::fs::remove_dir_all(&sb);
+}
+
 // RD-06 [the-engine-r27, modules-r10] exact search runs in the door over scan values with its notice label
 #[test]
 fn search_answers_exactly_over_scan_values_with_its_notice_label() {

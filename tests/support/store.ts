@@ -49,8 +49,9 @@ export function docsStore(driver: Driver, withKeys: boolean): Promise<string> {
   }, driver, withKeys ? 'docs-keys' : 'docs-store');
 }
 
-// plantScript: one storage core helper replaced in the sandbox, the fixture driver's own copy
-// when the fixture is the driver whose call meets it; the plant must run on a copy-mode sandbox
+// plantScript: one storage core helper replaced in the sandbox; the product file driver is the
+// one implementation (the fixture driver is the thin second driver with no scripts folder of its
+// own); the plant must run on a copy-mode sandbox
 // (stageCopy, seed with mode copy, or fresh(snapshot, 'copy')) so the placed entry is a private
 // copy, never a hard link to the shared binary; replacePlaced and restorePlaced refuse a target
 // link loudly, and the restore copies the saved file back

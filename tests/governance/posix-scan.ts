@@ -19,9 +19,10 @@ import { POSIX_REASONS, type PosixKind } from '../support/posix';
 // linked test source outside the tracked tree is not counted.
 export const KINDS = Object.keys(POSIX_REASONS) as PosixKind[];
 
-// the suite's fixture driver is the storage core's posix implementation built as a Rust binary,
-// not the retired sh shell: its cases need POSIX file modes and signals, so the stage marker and
-// the fixtureOnly helper both read as those two kinds, never as sh.
+// the suite's fixture driver is the thin second driver, a Rust program running the product file
+// driver under another name and place, not the retired sh shell: its cases need POSIX file
+// modes and signals, so the stage marker and the fixtureOnly helper both read as those two
+// kinds, never as sh.
 const FIXTURE = /\bstage\s*\(\s*['"]fixture['"]/;
 
 export const MARKERS: Record<PosixKind, readonly RegExp[]> = {
@@ -67,8 +68,8 @@ const named = (source: string): string[] => [...stripComments(source).matchAll(C
 // fixture driver's cases name FIXTURE_DRIVER_REASON through fixtureOnly. Both are per-case skips,
 // so the cross-platform cases in the same file still run on Windows. A file whose only POSIX
 // evidence is a caseSkip call is still a marked file: the skip itself names the reason, and the
-// case's facility may sit in a helper the source does not spell. The fixture driver is the
-// storage core's Rust binary, so its cases are modes and signals, never sh.
+// case's facility may sit in a helper the source does not spell. The fixture driver is the suite's
+// thin Rust second driver, so its cases are modes and signals, never sh.
 const caseSkipped = (source: string): PosixKind[] => {
   const kinds: PosixKind[] = [];
   for (const call of stripComments(source).matchAll(/\bcaseSkip\(\s*CASE_SKIP_REASONS\.(sh|signals|modes|exits)\s*\)/g)) kinds.push(call[1] as PosixKind);

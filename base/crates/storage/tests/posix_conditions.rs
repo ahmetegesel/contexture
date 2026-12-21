@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -333,6 +334,131 @@ fn a_batch_condition_line_naming_no_fingerprint_a_second_one_or_one_outside_an_a
 }
 
 // SC-24 [the-engine-r-cond1, the-engine-r21]
+// SC-20 [the-engine-r-cond1] the conditional write holds the namespace lock from the fingerprint
+// check through the payload read and the write: while cond still reads its payload from an open
+// stdin, a plain store.put child of the same key stays blocked and the old value stays readable;
+// once cond's stdin closes, cond lands and then the plain put lands, both rc 0. A lock dropped
+// before write_put reads the payload lets the plain put finish while this test still holds
+// cond's stdin open, so the blocked reading turns red.
+#[test]
+fn a_conditional_put_holds_the_namespace_lock_while_its_stdin_is_held_open() {
+    let ws = workspace("cond-held");
+    put(&ws, "race", "old\n");
+    let mut cond = Command::new(driver_entry())
+        .args(["store.cond", "notes", "put", "race", &sha(b"old\n")])
+        .current_dir(&ws)
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_MODULE")
+        .env(
+            "CTX_CEILING_DIRECTORIES",
+            ws.parent().unwrap_or(&ws).as_os_str(),
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the cond child");
+    let mut cond_in = cond.stdin.take().expect("cond stdin pipe");
+    cond_in.write_all(b"new\n").expect("cond payload");
+    cond_in.flush().expect("cond payload flush");
+    let lock = ws.join(".contexture/tmp/locks/store-notes.lock");
+    let pid = cond.id().to_string();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let locked = loop {
+        let held = fs::read_to_string(lock.join("pid"))
+            .map(|p| p.trim() == pid)
+            .unwrap_or(false);
+        if held {
+            break true;
+        }
+        if cond.try_wait().expect("cond status").is_some() || Instant::now() >= deadline {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    if !locked {
+        drop(cond_in);
+        let _ = cond.kill();
+        let out = cond.wait_with_output().expect("cond child");
+        panic!(
+            "cond never held the namespace lock with stdin open: rc {:?} stdout {} stderr {}",
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let mut plain = Command::new(driver_entry())
+        .args(["store.put", "notes", "race"])
+        .current_dir(&ws)
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_MODULE")
+        .env(
+            "CTX_CEILING_DIRECTORIES",
+            ws.parent().unwrap_or(&ws).as_os_str(),
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the plain put child");
+    if let Some(mut stdin) = plain.stdin.take() {
+        let _ = stdin.write_all(b"from-put\n");
+    }
+    std::thread::sleep(Duration::from_millis(600));
+    if let Some(status) = plain.try_wait().expect("plain status") {
+        drop(cond_in);
+        let cond_out = cond
+            .wait_with_output()
+            .expect("cond answer after early plain");
+        panic!(
+            "the plain put finished rc {:?} while cond held its stdin open; cond rc {:?} stderr {}",
+            status.code(),
+            cond_out.status.code(),
+            String::from_utf8_lossy(&cond_out.stderr)
+        );
+    }
+    let readable = get(&ws, "race");
+    assert_eq!(
+        (readable.0, readable.1.as_str()),
+        (0, "old\n"),
+        "old value readable: {}",
+        readable.2
+    );
+    drop(cond_in);
+    let cond_out = cond.wait_with_output().expect("cond answer");
+    assert_eq!(
+        cond_out.status.code().unwrap_or(-1),
+        0,
+        "cond lands: {}",
+        String::from_utf8_lossy(&cond_out.stderr)
+    );
+    assert_eq!(
+        cond_out.stdout,
+        b"{\"namespace\":\"notes\",\"key\":\"race\"}\n"
+    );
+    assert_eq!(cond_out.stderr, b"");
+    let plain_out = plain.wait_with_output().expect("plain answer");
+    assert_eq!(
+        plain_out.status.code().unwrap_or(-1),
+        0,
+        "plain lands: {}",
+        String::from_utf8_lossy(&plain_out.stderr)
+    );
+    assert_eq!(
+        plain_out.stdout,
+        b"{\"namespace\":\"notes\",\"key\":\"race\"}\n"
+    );
+    assert_eq!(plain_out.stderr, b"");
+    let final_get = get(&ws, "race");
+    assert_eq!(
+        (final_get.0, final_get.1.as_str()),
+        (0, "from-put\n"),
+        "plain landed after cond: {}",
+        final_get.2
+    );
+    let _ = fs::remove_dir_all(&ws);
+}
+
 #[cfg(unix)]
 #[test]
 fn an_unreadable_stored_key_refuses_the_condition_and_the_conditioned_batch_writing_nothing() {

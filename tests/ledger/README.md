@@ -206,17 +206,24 @@ them.
   114 retired rows over 114 distinct cases.
 
 The store-verbs-and-configuration family is retired and green: `tests/ledger/store-verbs-and-configuration.tsv`
-carries 210 rows over 208 distinct cases in 18 files, kinds logic 142 (all retired,
-including line 85 reclassified from command-line-own to logic retired and rows 7 and 25
-reclassified from process kept to logic retired under provisional Q1),
+carries 210 rows over 208 distinct cases in 18 files, kinds logic 143 (all retired,
+including line 85 reclassified from command-line-own to logic retired, rows 7 and 25
+reclassified from process kept to logic retired under provisional Q1, and row 53 reclassified
+from process kept to logic retired under provisional Q7),
 command-line-own 31 (all retired; the original 27 kept rows minus line 85 plus lines 107, 108,
 109, 162 and 163 reclassified from logic), door 18 (12 command-line and 6 private, all kept),
-process 19 (15 command-line and 4 private, all kept), setup 0, shared 0; dispositions 37 kept
-rows over 37 distinct cases (12 command-line door, 6 private door, 15 command-line process, 4
-private process) and 173 retired rows over 172 distinct cases (the retired rows include the
+process 18 (15 command-line and 3 private, all kept), setup 0, shared 0; dispositions 36 kept
+rows over 36 distinct cases (12 command-line door, 6 private door, 15 command-line process, 3
+private process) and 174 retired rows over 173 distinct cases (the retired rows include the
 all-retired duplicate-title pair lines 77/78, while the mixed case lines 81/82 keeps its
 process row 82; row 29 stays kept process with its live config.lock wait part trimmed and noted,
-the wait part retired to the config_writer_wait tests and P-E07). Every retired row cites the verified staying tests and plants from the
+the wait part retired to the config_writer_wait tests and P-E07). Row 53, the data-doorway
+condition-race case, was retired under the retire rule to the file driver's own Rust test
+`base/crates/storage/tests/posix_conditions.rs::a_conditional_put_holds_the_namespace_lock_while_its_stdin_is_held_open`
+with the LOCKDROP plant diff sha256
+`3fcb0fe49b5abba01604bb8a78afe8b9faf6c795f3fb4fb247b32f293ee37d82` (outside red on the
+pre-deletion thin driver without `FIXTURE_COND_HOLD`, staying test red rc 101, restored green
+rc 0), and its case was deleted from `tests/engine/data-doorway.test.ts`. Every retired row cites the verified staying tests and plants from the
 logic, CLI, core, direct-engine and fix-lane reports: core and storage tests for the core
 decisions, the config and store renderer sentence tests for refusals (including the
 `base/crates/record/tests/renderer_store.rs` matrix for the store grammar, violation and
@@ -249,7 +256,7 @@ rows)` at that retirement. Task hand-in-every-wait-and-keep-one-full-wait then t
 `tests/engine/config-owner.test.ts` and `tests/engine/config-owner-native.test.ts`, trimmed only
 the live-lock wait part of `tests/engine/config.test.ts` and retitled it, reclassified rows 7 and
 25 logic retired under provisional Q1, and kept row 29 process with its trimmed part noted. The
-family-scoped check over its report exits 0 with 37 kept, 173 retired, and zero
+family-scoped check over its report exits 0 with 36 kept, 174 retired, and zero
 findings; the ledger-baseline check runs in its raw-logs-absent fallback against the tracked
 ledgers, with `tests/ledger/baseline.tsv` untouched and frozen at cut `de8ffb61`.
 
@@ -305,7 +312,7 @@ its 6 kept rows (removing the live-holder wait), trimmed `tests/drivers/store-co
 `tests/drivers/storage-freeze.test.ts` and `tests/unit-record/transfer-native.test.ts`,
 strengthened KR-b in `tests/unit-verbs/storage-faults-native.test.ts` as the one kept full wait,
 and left the live closed list at `closed list: ok (1595 starting cases, 88 hook starts, 128 cargo
-starts, 21 projects, 2305 rows)`. `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61` (sha256
+starts, 21 projects, 2305 rows)`. Task run-the-file-driver-under-another-name-as-the-second-driver then retired the data-doorway condition-race case to the file driver's own Rust test, removed its closed-list row, and added five `cargo-base` rows (four `name_place.rs` tests and `resolver_door.rs`'s `move_list_answers_the_raw_driver_listing_for_the_move_engine`), leaving the live closed list at `closed list: ok (1569 starting cases, 85 hook starts, 146 cargo starts, 21 projects, 2278 rows)`. `tests/ledger/baseline.tsv` stays frozen at cut `de8ffb61` (sha256
 `c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`); its `--check` runs the
 raw-logs-absent fallback consistency mode and the master's answer of 2026-12-19 holds that the
 raw logs are gone and the baseline is no longer regenerable from its inputs, a limit the final
@@ -449,11 +456,11 @@ grounding stands as the master's answer records, with the test support not moved
 The private `ctx _data` doorway is not the unit module's data program door: the
 store-verbs-and-configuration ledger has zero `door=data-program` rows, and its 18 `ctx _data`
 rows are `door=private`, which the master's data-program word left undecided and did not retire.
-Its 6 kept door rows (lines 44, 45, 46, 48, 49, 50), 4 kept process rows (lines 39, 43, 53, 56)
-and 8 retired logic rows (lines 40, 41, 42, 47, 51, 52, 54, 55, proven by the core data tests
+Its 6 kept door rows (lines 44, 45, 46, 48, 49, 50), 3 kept process rows (lines 39, 43, 56)
+and 9 retired logic rows (lines 40, 41, 42, 47, 51, 52, 53, 54, 55, proven by the core data tests
 and the storage posix condition tests) stand as the ledger sorted them, and no in-process
 record-crate wiring test or fallback is claimed for this family. The retirement keeps the 6 door
-and 4 process rows and deletes the 8 retired logic cases while keeping the ledger rows.
+and 3 process rows and deletes the 9 retired logic cases while keeping the ledger rows.
 
 ## The ledger baseline
 
@@ -778,9 +785,9 @@ hook, one root-move); docs-discipline has no family ledger rows, so no family le
 hook starts, 141 cargo starts, 21 projects, 2274 rows)`. The task's new Rust storage place
 (`base/crates/storage/tests/place.rs`), fixture driver place, core root, loop mapping, record
 refusal, and engine door root and batch condition tests sit in existing or unattributed cargo
-targets and add no closed-list rows. The store-verbs-and-configuration family's ledger
+targets and add no closed-list rows. Task run-the-file-driver-under-another-name-as-the-second-driver then retired the data-doorway condition-race case to the file driver's own Rust test, removed its closed-list row, and added five `cargo-base` rows (four `name_place.rs` tests and `resolver_door.rs`'s `move_list_answers_the_raw_driver_listing_for_the_move_engine`), leaving the live check at `closed list: ok (1569 starting cases, 85 hook starts, 146 cargo starts, 21 projects, 2278 rows)`. The store-verbs-and-configuration family's ledger
 has its dispositions reconciled and its holders planted, retired and retired from the closed list;
-its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 37 kept cases after the wait retirement) and its
+its 18 files are now 13 (five deleted whole, 12 of the 13 remaining files trimmed and `tests/store-module/concurrency.test.ts` untouched, keeping the 37 kept cases after the wait retirement and 36 after row 53's retirement) and its
 closed-list rows are removed. The master's ten answers of 2026-12-17 are recorded
 here as the ledger's governing rules: ledgers tracked under `tests/ledger` with the tracked
 checker and its planted missing-row test; family order as declared; six kinds with mixed cases

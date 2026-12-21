@@ -264,6 +264,7 @@ impl Res {
     }
 
     /// store.list: the driver's raw key listing filtered through the pure key rule and pattern.
+    /// The move engine's preflight asks move-list, which reaches the driver's raw listing itself.
     pub(super) fn door_list(&self, path: &[u8], a: &[Vec<u8>]) -> ! {
         let args: Vec<&[u8]> = std::iter::once(self.method.as_slice())
             .chain(a.iter().map(Vec::as_slice))

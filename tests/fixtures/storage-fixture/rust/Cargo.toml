@@ -13,9 +13,9 @@ publish = false
 [lints]
 workspace = true
 
-# the test fixture's driver part: the storage core's own posix implementation, carried here
-# with the fixture's place and name, so the drivers and driver-smoke projects exercise an
-# external driver binary over the real contract
+# the suite's thin second driver: a small program that runs the product storage core's own
+# file driver under the fixture's name and place, so the drivers and driver-smoke projects
+# exercise an external driver binary over the real contract
 [dependencies]
 ctx-storage = { path = "../../../../base/crates/storage" }
 

@@ -22,7 +22,7 @@ use std::io::Write;
 use std::process::Command;
 
 use crate::json::{after, flatten, joined, lines, listed_keys};
-use crate::keyrule::{admits, key_ok, multi, segments};
+use crate::keyrule::{admits, key_ok, multi, pattern_admits, segments};
 use crate::sys::{
     env_bytes, find, is_dir, is_file, mkdir_p, os_bytes, path_of, placed, q, searchable, writable,
 };
@@ -443,6 +443,19 @@ impl Sm {
         self.sm_run(input, out, &self.at(b"err"), &self.resolver, &args)
     }
 
+    /// sm_list_raw: the source's raw key listing through the move engine's raw-list command,
+    /// the driver named, so the preflight names every key outside the key rule.
+    fn sm_list_raw(&self, out: &[u8], driver: &[u8], ns: &[u8]) -> i32 {
+        let flag = q(&[b"--driver=", driver]);
+        self.sm_run(
+            &self.none,
+            out,
+            &self.at(b"err"),
+            &self.resolver,
+            &[&flag, b"move-list", ns],
+        )
+    }
+
     /// sm_relay: the refusal re-framed from a storage line, its message and code kept (the
     /// given code when it carries none), its rc 1 or 2 kept, or the rc and code forced.
     fn sm_relay(&self, rc: i32, line: &[u8], code: &[u8], lead: &[u8], forced: Option<i32>) -> ! {
@@ -665,7 +678,8 @@ impl Sm {
                 })
                 .collect();
 
-            let rc = self.sm_call(&self.none, &self.at(b"list"), &self.src, b"store.list", &ns);
+            let probed = self.src == b"posix";
+            let rc = self.sm_list_raw(&self.at(b"list"), &self.src, &ns);
             if rc != 0 {
                 self.relay_err(
                     rc,
@@ -688,11 +702,22 @@ impl Sm {
                     ]),
                 )
             };
-            let listed = listed_keys(&flat);
-            let n = listed.len() as u64;
+            let raw = listed_keys(&flat);
             let many = multi(pat);
-            for k in listed.iter().filter(|k| !k.is_empty()) {
-                if !key_ok(k, sfx, many) {
+            let mut listed: Vec<&[u8]> = Vec::new();
+            for k in raw.into_iter().filter(|k| !k.is_empty()) {
+                if key_ok(k, sfx, many) && pattern_admits(pat, k) {
+                    if !isdoc(k, &pats) {
+                        keys.extend_from_slice(&q(&[
+                            b"  ",
+                            &ns,
+                            b": '",
+                            k,
+                            b"' is outside the namespace's document rules\n",
+                        ]));
+                    }
+                    listed.push(k);
+                } else if !probed {
                     keys.extend_from_slice(&q(&[
                         b"  ",
                         &ns,
@@ -700,18 +725,11 @@ impl Sm {
                         k,
                         b"' is outside the key rule\n",
                     ]));
-                } else if !isdoc(k, &pats) {
-                    keys.extend_from_slice(&q(&[
-                        b"  ",
-                        &ns,
-                        b": '",
-                        k,
-                        b"' is outside the namespace's document rules\n",
-                    ]));
                 }
             }
+            let n = listed.len() as u64;
 
-            if self.src == b"posix" {
+            if probed {
                 let rc = self.sm_call(
                     &self.none,
                     &self.at(b"lo"),

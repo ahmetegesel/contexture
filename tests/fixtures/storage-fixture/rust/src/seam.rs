@@ -1,7 +1,7 @@
-//! The fixture driver's test seams. The fixture stays the storage core's posix driver carried
-//! under the test suite's own name; the suite's twin helper copies the part under another driver
-//! name and steers it through these seams, so one binary answers the store contract, the hooks,
-//! and the failures the installer cases plant.
+//! The thin second driver's test seams. The fixture is the product file driver run under the
+//! test suite's own name at its own place; the suite's twin helper copies the part under another
+//! driver name and steers it through these seams, so one binary answers the store contract, the
+//! hooks, and the failures the installer cases plant.
 //!
 //! A part's driver name is the name of the folder holding the executable (the folder above the
 //! `hooks` folder for a hook). Its place is the part's `place` file when one stands, else

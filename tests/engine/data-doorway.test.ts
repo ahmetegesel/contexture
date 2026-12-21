@@ -1,66 +1,23 @@
-import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { expect } from 'vitest';
-import { dataLock, lockPath, namespaceLock, placed } from '../support/drawer';
-import { exec } from '../support/exec';
-import { writeModule } from '../support/modules';
 import { addModule, installPkg, newPkg, writeManifest } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
-import { run, unit, waitFor } from '../support/unit';
+import { run, unit } from '../support/unit';
 import { posixOnly } from '../support/posix';
-const { describe, it } = posixOnly('sh', 'modes', 'signals');
+const { describe, it } = posixOnly('modes');
 
 
 // ctx _data, the private doorway a module's own programs reach their drawer through: answered
 // before discovery and named in no help or law, the caller known by CTX_MODULE and its folder by
 // CTX_MODULE_DIR, the namespace its own data file's, and every operation at the storage core's
-// resolver, so every gate, the uninstall answer, and the storage move cover the drawer. Each
-// condition case pairs its green with the refusal that reads red, and the last case proves a hook
-// fired by another module's verb writes its own drawer with its own tag.
+// resolver, so every gate, the uninstall answer, and the storage move cover the drawer. The
+// condition-race case retired under the retire rule to the file driver's own Rust test
+// base/crates/storage/tests/posix_conditions.rs::a_conditional_put_holds_the_namespace_lock_while_its_stdin_is_held_open,
+// and the case kept here proves a hook fired by another module's verb writes its own drawer with
+// its own tag.
 
-const DATA = ['# the notes module\'s own drawer', 'root: .contexture/notes', 'key: <id>', 'field: what: required block', 'field: why: optional block', 'field: status: optional line one-of OPEN|DONE default OPEN', 'field: tags: optional line', ''].join('\n');
-
-// notes: a workspace module declaring its drawer and one verb, the caller every case speaks as
-function notes(sb: string, name = 'notes'): string {
-  const md = writeModule(sb, 'modules', name, { manifest: '# summary: a module with a drawer of its own\n# data-format: 1', files: { data: DATA } });
-  return md;
-}
-
-const tag = (sb: string, ns = 'notes'): Record<string, string> => ({ CTX_MODULE: ns, CTX_MODULE_DIR: join(sb, `.contexture/modules/${ns}`) });
-
-function data(sb: string, args: readonly string[], { input = '', env = {}, timeout }: { input?: string | Buffer; env?: Record<string, string>; timeout?: number } = {}) {
-  return run(sb, ['_data', ...args], { input, env: { ...tag(sb), ...env }, timeout });
-}
-
-const sha = (v: string | Buffer): string => createHash('sha256').update(v).digest('hex');
-describe.concurrent('ctx _data: the conditions', () => {
-  it('excludes a plain writer at a barrier under an external driver: store.cond holds the namespace lock across its read and its write', { timeout: 120_000 }, async () => {
-    const sb = stage('fixture', 'data-cond-race-fixture');
-    notes(sb);
-    expect((await data(sb, ['put', 'race'], { input: 'old\n' })).code).toBe(0);
-    // the driver holds its conditional read until go: the interleaving is set, never timed
-    const hold = join(sb, 'cond-hold');
-    mkdirSync(hold);
-    const cond = data(sb, ['put', 'race', `--if-match=${sha('old\n')}`], { input: 'cond\n', env: { FIXTURE_COND_HOLD: hold }, timeout: 60_000 });
-    expect(await waitFor(() => existsSync(join(hold, 'ready')), 20_000)).toBe(true);
-    const started = join(hold, 'plain.started');
-    const done = join(hold, 'plain.done');
-    const resolver = join(sb, '.contexture/storage/scripts/driver-resolver');
-    const plain = exec('sh', ['-c', `printf started > '${started}'; '${resolver}' store.put notes race; printf %s $? > '${done}'`], { cwd: sb, input: 'plain\n', env: { CTX_ROOT: sb }, timeout: 60_000 });
-    expect(await waitFor(() => existsSync(started), 20_000)).toBe(true);
-    // a plain put of the same driver waits for the namespace lock the condition holds, so it
-    // cannot land between the conditional read and write; the key still reads the value it read
-    expect(await waitFor(() => existsSync(done), 2_000)).toBe(false);
-    expect((await data(sb, ['get', 'race'])).stdout).toBe('old\n');
-    writeFileSync(join(hold, 'go'), 'go\n');
-    expect((await cond).code).toBe(0);
-    const landed = await plain;
-    expect([landed.code, readFileSync(done, 'utf8')]).toEqual([0, '0']);
-    expect((await data(sb, ['get', 'race'])).stdout).toBe('plain\n');
-  });
-});
 describe.concurrent('ctx _data: the coverage the drawer inherits', () => {
   it('proves a non shell extension: a Node load-end hook fired by ctx unit load writes its own drawer with its own tag', async () => {
     const sb = stage('posix', 'data-hook');

@@ -179,6 +179,11 @@ type FolderCache = HashMap<Vec<u8>, Option<HashSet<Vec<u8>>>>;
 pub(crate) struct Drv {
     pub fname: Vec<u8>,
     pub ws: Vec<u8>,
+    /// the name the driver answers under: the folder name of its part, posix for the core entry
+    pub name: Vec<u8>,
+    /// the relative place inside the workspace every declared root is prefixed with; empty for
+    /// the core entry, which keeps every declared root where its declaration names it
+    pub place: Vec<u8>,
     pub sd: Sd,
     /// the namespace lock's wait, handed in by the driver entry
     wait: Duration,
@@ -190,10 +195,12 @@ pub(crate) struct Drv {
 }
 
 impl Drv {
-    fn new(fname: &[u8], wait: Duration) -> Self {
+    fn new(fname: &[u8], wait: Duration, name: &[u8], place: &[u8]) -> Self {
         Drv {
             fname: fname.to_vec(),
             ws: Vec::new(),
+            name: name.to_vec(),
+            place: place.to_vec(),
             sd: Sd::default(),
             wait,
             fb_served: false,
@@ -284,6 +291,12 @@ impl Drv {
             fallback: f.fallback,
             docs: f.docs,
         };
+        if !self.place.is_empty() {
+            self.sd.root = q(&[&self.place, b"/", &self.sd.root]);
+            if !self.sd.fallback.is_empty() {
+                self.sd.fallback = q(&[&self.place, b"/", &self.sd.fallback]);
+            }
+        }
         self.ws = ws;
         if matches!(fname, b"store.list" | b"store.get" | b"store.scan") {
             self.recover_for_read();
@@ -321,7 +334,7 @@ impl Drv {
         };
         let pid = first(b"pid");
         pid == token
-            && first(b"target") == b"posix"
+            && first(b"target") == self.name
             && crate::sys::alive_since(&pid, &q(&[&mark, b"/pid"]))
     }
 }
@@ -348,14 +361,36 @@ pub(crate) use crate::text::unescape;
 
 /// The posix driver's entry: the six store functions, and the capability, health, place,
 /// leftovers, sweep, promote, and cond commands, over the namespace the arguments name.
+///
+/// The name and place are internal handoff values from whoever starts the driver, read once
+/// from `CTX_DRIVER_NAME` and `CTX_DRIVER_PLACE`: unset or empty means the core entry, name
+/// `posix` and no place. They are not a user setting, configuration key, CLI flag, or
+/// documented switch, and the core entry's printed and stored bytes are unchanged.
 pub fn main(args: &[OsString]) -> i32 {
+    let mut name = env_bytes("CTX_DRIVER_NAME");
+    if name.is_empty() {
+        name = b"posix".to_vec();
+    }
+    let place = env_bytes("CTX_DRIVER_PLACE");
+    main_named(args, &name, &place)
+}
+
+/// The driver's entry over the name and place handed in: the internal value contract for a
+/// starter that runs this driver under its own part folder name at its own relative place.
+/// Direct tests call it with their own values; `main` passes the values its environment names.
+pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let cmd = a.first().cloned().unwrap_or_default();
     let rest: Vec<Vec<u8>> = a.iter().skip(1).cloned().collect();
-    let mut d = Drv::new(&cmd, crate::LOCK_WAIT);
+    let mut d = Drv::new(&cmd, crate::LOCK_WAIT, name, place);
     match cmd.as_slice() {
         b"capability" => {
-            d.answer(br#"{"driver":"posix","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver"}],"optional":["store","store.promote","store.cond"]}"#);
+            let card = q(&[
+                b"{\"driver\":\"",
+                &esc(&d.name),
+                b"\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}",
+            ]);
+            d.answer(&card);
             d.answer(b"\n");
             0
         }

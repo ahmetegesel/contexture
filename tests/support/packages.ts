@@ -95,8 +95,8 @@ export function catalogCopy(sb: string, plugin: string): string {
   return plugin;
 }
 
-// fixtureCopy: the fixture driver extension placed in the sandbox's catalog fallback under its
-// extension name, installed by name as a catalog package is
+// fixtureCopy: the thin second driver extension placed in the sandbox's catalog fallback under
+// its extension name, installed by name as a catalog package is
 export function fixtureCopy(sb: string): string {
   // the crate and its target are the suite's build, not the extension's payload
   const src = join(ROOT, 'tests/fixtures/storage-fixture');

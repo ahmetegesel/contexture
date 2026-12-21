@@ -15,12 +15,10 @@ const ALL_KEYS = DOCS_KEYS.map(([k]) => k);
 
 const CARDS = {
   posix: `${JSON.stringify({ driver: 'posix', version: '5.0.0', contract: '5', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote', 'store.cond'] })}\n`,
-  fixture: `${JSON.stringify({ driver: 'fixture', version: '5.0.0', contract: '5', store: ['list', 'get', 'put', 'delete', 'batch', 'scan'], search_modes: modeList('exact'), optional: ['store', 'store.promote', 'store.cond'] })}\n`,
 };
 
 const HEALTH_ABSENT = {
   posix: { driver: 'posix', namespace: 'unit', made: false, readable: true, writable: true, present: false, locked: false },
-  fixture: { driver: 'fixture', namespace: 'unit', made: false, readable: true, writable: true, present: false, locked: false },
 };
 
 async function healthOf(s: ReturnType<typeof store>, namespace: string): Promise<{ driver: string; namespace: string; made: boolean; readable: boolean; writable: boolean; present: boolean; locked: boolean }> {
