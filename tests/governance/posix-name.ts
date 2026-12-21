@@ -30,7 +30,7 @@ export const ROOTS: readonly ScanRoot[] = [
   { rel: CORE_SRC, kind: 'dir', floor: 44 },
   { rel: ENGINE_DATA, kind: 'file', floor: 1 },
   { rel: ENGINE_DATA_DIR, kind: 'dir', floor: 3 },
-  { rel: LOOP_SRC, kind: 'dir', floor: 16 },
+  { rel: LOOP_SRC, kind: 'dir', floor: 15 },
   { rel: RECORD_DATA_DOOR, kind: 'file', floor: 1 },
   { rel: DOCS_SRC, kind: 'dir', floor: 13 },
   { rel: DOCS_CORE_SRC, kind: 'dir', floor: 18 },

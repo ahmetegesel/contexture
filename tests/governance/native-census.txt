@@ -477,8 +477,6 @@ launch	command	base/crates/engine/src/unit_verbs/load.rs	the drawer's own ctx, t
 launch	command	base/crates/engine/src/unit_verbs/refresh.rs	the drawer's own ctx, the refresh point hook	let mut c = Command::new(path_of(&bin));
 launch	resolver	base/crates/engine/src/unit_verbs/search.rs	the storage core's resolver, its modes registry read before a non exact mode falls back	let mut c = Command::new(path_of(&r));
 launch	resolver	base/crates/engine/src/unit_verbs/search.rs	the storage core's resolver, its modes registry read before a non exact mode falls back	.output();
-launch	command	base/crates/ctx-loop/src/owner_search.rs	the unit module's own data program, one searched unit's answer as a child of this binary	let mut c = Command::new(path_of(&data));
-launch	command	base/crates/ctx-loop/src/owner_search.rs	the unit module's own data program, one searched unit's answer as a child of this binary	let mut child = match c.spawn() {
 launch	resolver	base/crates/ctx-loop/src/diagnose.rs	the diagnose verb's resolver questions: the handshake, the health probe, the leftovers probe, and the mode registry, asked of the drawer's own resolver as today	let mut c = Command::new(path_of(&prog));
 launch	resolver	base/crates/ctx-loop/src/diagnose.rs	the diagnose verb's resolver questions: the handshake, the health probe, the leftovers probe, and the mode registry, asked of the drawer's own resolver as today	match c.output() {
 launch	command	base/crates/engine/src/unit_verbs/write_wire.rs	the drawer's own ctx, a write verb's point hooks, close, stamp, or task-landing	let mut c = Command::new(path_of(&bin));

@@ -1431,11 +1431,13 @@ fn a_module_search_child_runs() {
     );
 }
 
-/// The unit data program is placed as `data.exe`; the search fan out and the migrate sweep
-/// resolve it through `sys::placed`, so a Windows drawer answers both instead of reading the
-/// program missing. Red before the fix: both verbs read `data` and refuse ERR_DRIVER_NOT_FOUND.
+/// The unit data program is placed as `data.exe`; the migrate sweep resolves it through
+/// `sys::placed`, so a Windows drawer sweeps instead of reading the program missing. The search
+/// reads the records' documents itself now, so it answers and starts no data program: with the
+/// placed data.exe moved aside, the search still answers and the sweep, once it is back, reads
+/// the placed program.
 #[test]
-fn the_search_and_the_sweep_read_the_placed_data_exe() {
+fn the_search_starts_no_data_program_and_the_sweep_reads_the_placed_data_exe() {
     let w = workspace("search-sweep-data");
     place(&w);
     fs::write(
@@ -1482,6 +1484,9 @@ fn the_search_and_the_sweep_read_the_placed_data_exe() {
         "{}",
         String::from_utf8_lossy(&o.stderr)
     );
+    let data_exe = w.join(".contexture/modules/unit/scripts/data.exe");
+    let data_off = w.join(".contexture/modules/unit/scripts/data.exe.off");
+    fs::rename(&data_exe, &data_off).unwrap();
     let o = run(&["unit", "search", "zzwindows"]);
     assert_eq!(
         o.status.code(),
@@ -1494,6 +1499,7 @@ fn the_search_and_the_sweep_read_the_placed_data_exe() {
         "{}",
         String::from_utf8_lossy(&o.stdout)
     );
+    fs::rename(&data_off, &data_exe).unwrap();
     let o = run(&["unit", "migrate", "--sweep", "--dry-run", "--all"]);
     assert_eq!(
         o.status.code(),

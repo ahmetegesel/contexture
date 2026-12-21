@@ -11,7 +11,6 @@ pub mod fetch;
 pub mod file;
 pub mod hooks;
 pub mod land;
-pub mod owner_search;
 pub mod reference;
 pub mod rhythm;
 pub mod run;

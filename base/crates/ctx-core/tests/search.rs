@@ -384,12 +384,6 @@ fn the_decision_reuses_the_scope_listing_and_asks_one_batched_group_in_listing_o
     assert_eq!(plan.upkeep, None);
     assert_eq!(plan.hooks, Vec::new());
     assert!(
-        !d.asks()
-            .iter()
-            .any(|a| matches!(a, Ask::OwnerSearch { .. })),
-        "no per-unit module search is asked"
-    );
-    assert!(
         !d.asks().iter().any(|a| matches!(
             a,
             Ask::Prefix { prefix, .. } if prefix.as_bytes() == b"u-a/"
