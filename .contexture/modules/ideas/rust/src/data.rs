@@ -4,13 +4,15 @@
 use crate::json::{self, Value};
 use crate::text::{b64decode, os_from_bytes};
 use std::io::{Read, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 
 /// The doorway's one call and its streams.
 pub struct Raw {
     pub rc: i32,
     pub out: Vec<u8>,
     pub err: Vec<u8>,
+    /// Why the child had no exit code, when it ended by a signal.
+    pub note: Option<Vec<u8>>,
 }
 
 /// The caller's own namespace, served by the engine's hidden doorway.
@@ -38,12 +40,33 @@ impl Door {
             let _ = si.write_all(input);
         }
         let out = child.wait_with_output()?;
+        let (rc, note) = match out.status.code() {
+            Some(rc) => (rc, None),
+            None => (2, Some(no_code_note(&out.status))),
+        };
         Ok(Raw {
-            rc: out.status.code().unwrap_or(2),
+            rc,
             out: out.stdout,
             err: out.stderr,
+            note,
         })
     }
+}
+
+#[cfg(unix)]
+fn no_code_note(status: &ExitStatus) -> Vec<u8> {
+    use std::os::unix::process::ExitStatusExt;
+    match status.signal() {
+        Some(sig) => {
+            format!("the ideas doorway ended by signal {sig} without an error line").into_bytes()
+        }
+        None => b"the ideas doorway ended without an exit code or an error line".to_vec(),
+    }
+}
+
+#[cfg(not(unix))]
+fn no_code_note(_status: &ExitStatus) -> Vec<u8> {
+    b"the ideas doorway ended without an exit code or an error line".to_vec()
 }
 
 /// One raw record read: its fingerprint and its bytes.
@@ -147,6 +170,12 @@ pub fn reframe(raw: &Raw) -> Reframed {
                 msg.pop();
             }
         }
+    }
+    if msg.is_empty() || msg.iter().all(|&c| c == b' ' || c == b'\t') {
+        msg = match raw.note.as_deref() {
+            Some(note) if !note.is_empty() => note.to_vec(),
+            _ => format!("the ideas doorway answered no error line (rc {})", raw.rc).into_bytes(),
+        };
     }
     Reframed {
         rc: raw.rc,

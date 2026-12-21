@@ -26,10 +26,15 @@ fn f(rc: i32, code: &[u8], msg: Vec<u8>) -> Fail {
 }
 
 fn from_reframed(r: Reframed) -> Fail {
+    let msg = if r.msg.is_empty() {
+        format!("the ideas doorway answered no error line (rc {})", r.rc).into_bytes()
+    } else {
+        r.msg
+    };
     Fail {
         rc: r.rc,
         code: r.code.unwrap_or_else(|| b"ERR_INVALID_ARGUMENT".to_vec()),
-        msg: r.msg,
+        msg,
     }
 }
 
