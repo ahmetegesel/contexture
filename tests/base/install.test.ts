@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { expect } from 'vitest';
@@ -96,7 +96,18 @@ function pathWithoutSha256sum(label: string): string {
     for (const name of readdirSync(dir)) {
       if (name === 'sha256sum') continue;
       const dst = join(bin, name);
-      if (!existsSync(dst)) symlinkSync(join(dir, name), dst);
+      // lstat, not exists, since exists follows a dangling link and misses that the name is taken
+      try {
+        lstatSync(dst);
+        continue;
+      } catch {
+        // the name is not in the scratch PATH yet, link it below
+      }
+      try {
+        symlinkSync(join(dir, name), dst);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      }
     }
   }
   return bin;

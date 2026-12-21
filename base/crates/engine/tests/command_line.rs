@@ -2855,35 +2855,37 @@ fn store_check_sweep_delete_removes_leftovers_with_no_backup_kept() {
 #[test]
 fn store_check_leftovers_newline_name_sweep_refuses_and_failed_upkeep_frame() {
     let _serial = support::serial();
-    let case = support::case("store-check-newline");
-    store_clean_fixture(&case);
-    let store = case.root.join(".contexture/store");
-    std::fs::write(store.join("bad\nname"), b"abc").expect("the newline-named file");
-    std::fs::write(store.join("stray.txt"), b"five!").expect("the stray file");
-    let before = case.snapshot_files(".contexture/store");
-    let probe = case.store_check(&["--leftovers"]);
-    assert_eq!(probe.2, 1, "check newline probe rc");
-    assert_eq!(
-        text(&probe.0),
-        "root: stray files: 1 (5 bytes)\nroot: names holding a newline: 1 (3 bytes)\n",
-        "check newline probe stdout"
-    );
-    assert_eq!(text(&probe.1), "", "check newline probe stderr");
-    let refuse = "store check: error: 1 entry whose name holds a newline lies in the sweep's reach, and the sweep never parses such a name, so it swept nothing (rename or remove each one first) (ERR_STORAGE_READ)\n";
-    for args in [
-        &["--leftovers", "--sweep", "--dry-run"][..],
-        &["--leftovers", "--sweep"][..],
-        &["--leftovers", "--sweep", "--delete"][..],
-    ] {
-        let got = case.store_check(args);
-        assert_eq!(got.2, 2, "check newline sweep {args:?} rc");
-        assert!(got.0.is_empty(), "check newline sweep {args:?} stdout");
-        assert_eq!(text(&got.1), refuse, "check newline sweep {args:?} stderr");
+    if cfg!(unix) {
+        let case = support::case("store-check-newline");
+        store_clean_fixture(&case);
+        let store = case.root.join(".contexture/store");
+        std::fs::write(store.join("bad\nname"), b"abc").expect("the newline-named file");
+        std::fs::write(store.join("stray.txt"), b"five!").expect("the stray file");
+        let before = case.snapshot_files(".contexture/store");
+        let probe = case.store_check(&["--leftovers"]);
+        assert_eq!(probe.2, 1, "check newline probe rc");
         assert_eq!(
-            case.snapshot_files(".contexture/store"),
-            before,
-            "check newline sweep {args:?} moved a file"
+            text(&probe.0),
+            "root: stray files: 1 (5 bytes)\nroot: names holding a newline: 1 (3 bytes)\n",
+            "check newline probe stdout"
         );
+        assert_eq!(text(&probe.1), "", "check newline probe stderr");
+        let refuse = "store check: error: 1 entry whose name holds a newline lies in the sweep's reach, and the sweep never parses such a name, so it swept nothing (rename or remove each one first) (ERR_STORAGE_READ)\n";
+        for args in [
+            &["--leftovers", "--sweep", "--dry-run"][..],
+            &["--leftovers", "--sweep"][..],
+            &["--leftovers", "--sweep", "--delete"][..],
+        ] {
+            let got = case.store_check(args);
+            assert_eq!(got.2, 2, "check newline sweep {args:?} rc");
+            assert!(got.0.is_empty(), "check newline sweep {args:?} stdout");
+            assert_eq!(text(&got.1), refuse, "check newline sweep {args:?} stderr");
+            assert_eq!(
+                case.snapshot_files(".contexture/store"),
+                before,
+                "check newline sweep {args:?} moved a file"
+            );
+        }
     }
     let failed = support::case("store-check-failed-upkeep");
     store_clean_fixture(&failed);
@@ -3831,33 +3833,35 @@ fn migrate_sweep_run_total_adds_items_swept_before_in_delete_and_dry_forms() {
         case.root.join(".contexture/units/g-c/notes.txt").exists(),
         "the unit after the refusal was touched"
     );
-    let dry_case = support::case("migrate-sweep-dry-midway");
-    plant_migrate_units(&dry_case);
-    write_under(&dry_case, ".contexture/units/g-a/notes.txt", b"12345");
-    write_under(&dry_case, ".contexture/units/g-b/bad\nname", b"x");
-    let dry = dry_case.migrate(&["--sweep", "--dry-run", "--all"]);
-    assert_eq!(dry.2, 2, "dry midway rc, stdout: {}", text(&dry.0));
-    assert_eq!(
-        text(&dry.0),
-        "unit g-a: stray files 1 (5 bytes); 0 folders emptied\ndry run: would stop after sweeping 1 item; nothing written\n",
-        "dry midway stdout"
-    );
-    assert_eq!(
-        text(&dry.1),
-        "unit.sweep: error: unit 'g-b': 1 entry whose name holds a newline lies in the sweep's reach, and the sweep never parses such a name, so it swept nothing (rename or remove each one first) (ERR_STORAGE_READ)\n",
-        "dry midway stderr"
-    );
-    assert!(
-        !dry_case.root.join(".contexture/backups").exists(),
-        "the dry midway refusal kept a backup"
-    );
-    assert!(
-        dry_case
-            .root
-            .join(".contexture/units/g-a/notes.txt")
-            .exists(),
-        "the dry midway refusal wrote the record"
-    );
+    if cfg!(unix) {
+        let dry_case = support::case("migrate-sweep-dry-midway");
+        plant_migrate_units(&dry_case);
+        write_under(&dry_case, ".contexture/units/g-a/notes.txt", b"12345");
+        write_under(&dry_case, ".contexture/units/g-b/bad\nname", b"x");
+        let dry = dry_case.migrate(&["--sweep", "--dry-run", "--all"]);
+        assert_eq!(dry.2, 2, "dry midway rc, stdout: {}", text(&dry.0));
+        assert_eq!(
+            text(&dry.0),
+            "unit g-a: stray files 1 (5 bytes); 0 folders emptied\ndry run: would stop after sweeping 1 item; nothing written\n",
+            "dry midway stdout"
+        );
+        assert_eq!(
+            text(&dry.1),
+            "unit.sweep: error: unit 'g-b': 1 entry whose name holds a newline lies in the sweep's reach, and the sweep never parses such a name, so it swept nothing (rename or remove each one first) (ERR_STORAGE_READ)\n",
+            "dry midway stderr"
+        );
+        assert!(
+            !dry_case.root.join(".contexture/backups").exists(),
+            "the dry midway refusal kept a backup"
+        );
+        assert!(
+            dry_case
+                .root
+                .join(".contexture/units/g-a/notes.txt")
+                .exists(),
+            "the dry midway refusal wrote the record"
+        );
+    }
 }
 
 // Row 48 [the-record-r-nudge] a render warning and the nudge keep the shell order: the view

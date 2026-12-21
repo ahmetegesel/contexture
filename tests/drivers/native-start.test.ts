@@ -15,8 +15,9 @@ const { describe, it } = posixOnly('sh', 'modes', 'signals');
 // hold what reaches a driver the resolver starts.
 
 const RESOLVER = '.contexture/storage/scripts/driver-resolver';
-const NO_STDOUT = ['sh', '-c', 'exec "$@" >&-', 'sh'];
-const NO_STDIN = ['sh', '-c', 'exec "$@" <&-', 'sh'];
+const SHELL = '/bin/sh';
+const NO_STDOUT = [SHELL, '-c', 'exec "$@" >&-', 'sh'];
+const NO_STDIN = [SHELL, '-c', 'exec "$@" <&-', 'sh'];
 const BLOCKED = ['perl', '-MPOSIX=:signal_h', '-e', 'sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGTERM)) or die; $SIG{PIPE} = "IGNORE"; exec @ARGV or die'];
 const DEFAULTED = ['perl', '-MPOSIX=:signal_h', '-e', '$SIG{PIPE} = "DEFAULT"; sigprocmask(SIG_UNBLOCK, POSIX::SigSet->new(SIGTERM)) or die; exec @ARGV or die'];
 
@@ -28,26 +29,54 @@ const resolver = (sb: string, args: readonly string[], input = '', caller: reado
 
 const refused = (r: Run, line: string): void => expect([r.code, r.stderr]).toEqual([2, `${line}\n`]);
 
-// the fixture driver wrapped to log, per call, its SIGPIPE action and whether TERM is blocked
+// a Perl single-quoted literal for a path embedded in a probe script
+const perlString = (s: string): string => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+
+// the fixture driver replaced by a direct Perl probe: it logs its inherited SIGPIPE action and
+// whether TERM is blocked before execing the real driver. No shell sits in front, since dash on
+// Linux resets the blocked mask before it starts another program.
 function logged(sb: string): string {
   const dir = join(sb, '.contexture/extensions/storage/drivers/fixture');
   const log = join(sb, 'driver-state');
-  renameSync(join(dir, 'driver'), join(dir, 'driver.real'));
-  const probe = `$o = POSIX::SigSet->new; sigprocmask(SIG_BLOCK, undef, $o); printf "%s pipe=%s term=%d\\n", $ARGV[0], (defined $SIG{PIPE} ? $SIG{PIPE} : "default"), ($o->ismember(SIGTERM) ? 1 : 0)`;
-  writeFileSync(join(dir, 'driver'), `#!/bin/sh\nperl -MPOSIX=:signal_h -e '${probe}' "\${1:-none}" >> '${log}'\nexec "\${0%/*}/driver.real" "$@"\n`, { mode: 0o755 });
+  const real = join(dir, 'driver.real');
+  renameSync(join(dir, 'driver'), real);
+  const probe = [
+    '#!/usr/bin/perl',
+    'use POSIX qw(:signal_h);',
+    'my $set = POSIX::SigSet->new;',
+    'sigprocmask(SIG_BLOCK, undef, $set);',
+    'my $pipe = defined $SIG{PIPE} ? $SIG{PIPE} : "default";',
+    `open(my $fh, ">>", ${perlString(log)}) or die "open: $!";`,
+    'printf $fh "%s pipe=%s term=%d\\n", (defined $ARGV[0] ? $ARGV[0] : "none"), $pipe, ($set->ismember(SIGTERM) ? 1 : 0);',
+    'close $fh;',
+    `exec { ${perlString(real)} } ${perlString(real)}, @ARGV or die "exec: $!";`,
+    '',
+  ].join('\n');
+  writeFileSync(join(dir, 'driver'), probe, { mode: 0o755 });
   return log;
 }
 
-// the resolver wrapped to log the state the storage tool's run_files gave it: its own SIGPIPE
-// action and whether TERM is blocked, then the real resolver
+// the resolver replaced by a direct Perl probe: it logs the state the storage tool's run_files
+// gave it, its own SIGPIPE action and whether TERM is blocked, then execs the real resolver
 function loggedResolver(sb: string): string {
   const path = join(sb, RESOLVER);
   const log = join(sb, 'resolver-state');
   const real = join(dirname(path), '.real', 'driver-resolver');
   mkdirSync(dirname(real), { recursive: true });
   renameSync(path, real);
-  const probe = `$o = POSIX::SigSet->new; sigprocmask(SIG_BLOCK, undef, $o); printf "run-files pipe=%s term=%d\\n", (defined $SIG{PIPE} ? $SIG{PIPE} : "default"), ($o->ismember(SIGTERM) ? 1 : 0)`;
-  writeFileSync(path, `#!/bin/sh\nperl -MPOSIX=:signal_h -e '${probe}' >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const probe = [
+    '#!/usr/bin/perl',
+    'use POSIX qw(:signal_h);',
+    'my $set = POSIX::SigSet->new;',
+    'sigprocmask(SIG_BLOCK, undef, $set);',
+    'my $pipe = defined $SIG{PIPE} ? $SIG{PIPE} : "default";',
+    `open(my $fh, ">>", ${perlString(log)}) or die "open: $!";`,
+    'printf $fh "run-files pipe=%s term=%d\\n", $pipe, ($set->ismember(SIGTERM) ? 1 : 0);',
+    'close $fh;',
+    `exec { ${perlString(real)} } ${perlString(real)}, @ARGV or die "exec: $!";`,
+    '',
+  ].join('\n');
+  writeFileSync(path, probe, { mode: 0o755 });
   return log;
 }
 

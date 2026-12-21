@@ -44,6 +44,28 @@ const triple = (): string | undefined => TRIPLES[`${process.platform}-${process.
 
 const sha256 = (path: string): string => createHash('sha256').update(readFileSync(path)).digest('hex');
 
+// The historical v0.89.1 ast-doc-graph extension asks its readiness probe for sqlite3's FTS5
+// trigram tokenizer, which GitHub's macOS runner's system sqlite3 lacks. That extension is
+// fixture data here, not the product under test: when the host probe fails, the tag twin drops
+// the probe line from the extracted catalog manifest before the five installs and the format 0
+// reinstall read it. The real release assets path and the Windows staged fixture stay unchanged.
+const SQLITE_TRIGRAM = "CREATE VIRTUAL TABLE _p USING fts5(x, tokenize='trigram');";
+
+function hostHasSqliteTrigram(): boolean {
+  const probe = spawnSync('sqlite3', [':memory:', SQLITE_TRIGRAM], { encoding: 'utf8' });
+  return probe.status === 0;
+}
+
+function stripTrigramProbe(sb: string): void {
+  const manifest = join(sb, '.contexture/catalog/ast-doc-graph/manifest');
+  if (!existsSync(manifest)) return;
+  const kept = readFileSync(manifest, 'utf8')
+    .split('\n')
+    .filter((line) => line.replace(/\r$/, '') !== '# probe: hooks/probe')
+    .join('\n');
+  writeFileSync(manifest, kept);
+}
+
 // The v0.89.1 release assets: CTX_RELEASE_ASSETS names the folder holding the host triple's
 // contexture-<triple>.tar.gz and the release's SHA256SUMS (the end-to-end run points it at the
 // release's own files). Unset means the tag fixture; a set folder missing either file refuses,
@@ -157,6 +179,7 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
     // drawer before and after, so the staged shape carries it too
     mkdirSync(join(sb, '.contexture/tmp'), { recursive: true });
   } else {
+    if (!hostHasSqliteTrigram()) stripTrigramProbe(sb);
     for (const name of SHIPPED) {
       const r = await exec(CTX, ['extension', 'install', name], { cwd: sb });
       if (r.code !== 0) throw new Error(`shell-era install ${name}: ${r.stderr}`);

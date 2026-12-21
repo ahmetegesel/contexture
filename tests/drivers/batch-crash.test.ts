@@ -326,7 +326,9 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     const engine = join(sb, '.contexture/storage/scripts/store-move');
     try {
       const copy = launch(engine, ['copy', 'fixture', 'posix'], { cwd: sb, env, group: true, timeout: 120_000 });
-      const watcher = killWhenGone(sb, tmp(sb), 'store-batch.*/val.100', copy.child.pid);
+      // an early action of batch 1: the mover batches at most 200 puts, so a late action can let
+      // the watcher be scheduled after the stage is removed and the kill lands between batches
+      const watcher = killWhenGone(sb, tmp(sb), 'store-batch.*/val.10', copy.child.pid);
       const killed = await copy.result;
       stopWatcher(watcher);
       expect(killed.code, `the copy was killed in its first batch [${killed.stdout}${killed.stderr}]`).toBe(137);
@@ -356,7 +358,9 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     const before = state(sb);
     const actions = SEEDED.slice(0, 300).map((a, i): Action => ({ action: 'put', key: a.key, value: `late ${i}\n` }));
     const batch = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: batchPayload(actions), group: true });
-    const watcher = killWhenGone(sb, tmp(sb), 'store-batch.*/val.150', batch.child.pid);
+    // an early action of batch 1 (mover batches at most 200 puts): the kill lands with actions
+    // left in the stage rather than in the gap between batches
+    const watcher = killWhenGone(sb, tmp(sb), 'store-batch.*/val.20', batch.child.pid);
     const killed = await batch.result;
     stopWatcher(watcher);
     expect(killed.code).toBe(137);
