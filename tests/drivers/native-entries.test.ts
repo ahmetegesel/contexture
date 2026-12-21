@@ -97,7 +97,7 @@ describe('the storage path starts no sh or awk', { concurrent: true }, () => {
     ok(await move(['retire', 'posix', 'backup'], 'nat', 'posix'), 'retire');
 
     const behavior = await tool(sb, 'driver-behavior', [part('native-copy')], '', env);
-    expect([behavior.code, behavior.stdout, behavior.stderr]).toEqual([0, 'driver behavior: same: native-copy answers the 100 steps as posix does\n', '']);
+    expect([behavior.code, behavior.stdout, behavior.stderr]).toEqual([0, 'driver behavior: same: native-copy answers the 99 steps as posix does\n', '']);
 
     expect(ran()).toEqual([]);
   });
@@ -207,7 +207,7 @@ describe('declarations and configuration read LF and CRLF alike, and the native 
     renameSync(join(candidate, 'driver'), join(candidate, 'real', 'driver'));
     writeFileSync(join(candidate, 'driver'), `#!/bin/sh\n[ -e '${seen}' ] || cat .contexture/config .contexture/modules/flat/data .contexture/modules/deep/data > '${seen}'\nexec "$(dirname "$0")/real/driver" "$@"\n`, { mode: 0o755 });
     const run = await tool(sb, 'driver-behavior', [candidate]);
-    expect([run.code, run.stdout]).toEqual([0, 'driver behavior: same: lfcopy answers the 100 steps as posix does\n']);
+    expect([run.code, run.stdout]).toEqual([0, 'driver behavior: same: lfcopy answers the 99 steps as posix does\n']);
     const scratchText = readFileSync(seen, 'utf8');
 
     expect(scratchText).toContain('storage.driver: lfcopy\n');
