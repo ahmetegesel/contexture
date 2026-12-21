@@ -57,7 +57,7 @@ export const HEAVY: readonly SetCase[] = [
   {
     file: 'packages/driver-lifecycle.test.ts',
     project: 'packages',
-    why: 'the freeze refusal is fast now (a pre-planted marker-file refusal instead of a read-only locks folder); the remaining concurrent install, reinstall and recovery cases read 13 to 49.5 s each (49.5 s slowest reinstall in the 2026-12-21 after reading), wall set by the reinstall case, each paying the behavior test plus the freeze drain',
+    why: 'the freeze refusal is fast now (a pre-planted marker-file refusal instead of a read-only locks folder); the slow concurrent install, reinstall and recovery cases read about 13 to 49.5 s each (49.5 s slowest reinstall in the 2026-12-21 after reading; about 11 to 42 s in the reviewer\'s fresh reading), wall set by the reinstall case, each paying the behavior test plus the freeze drain; the probe, flag and unreadable-configuration refusals read about 2 to 3 s and fail before the behavior test or freeze drain',
   },
   {
     file: 'drivers/storage-freeze.test.ts',
