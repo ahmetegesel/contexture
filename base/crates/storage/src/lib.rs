@@ -13,6 +13,12 @@ use std::time::Duration;
 /// caller. Tests hand in short waits; no setting or switch changes it.
 pub const LOCK_WAIT: Duration = Duration::from_secs(60);
 
+/// The freeze drain's product values beside the wait: how many quiet rounds in a row stop the
+/// drain and how long each round waits after its probes, the product handing both in from the
+/// move's drain. Tests hand in short values; no setting or switch changes them.
+pub const FREEZE_QUIET_ROUNDS: usize = 20;
+pub const FREEZE_POLL_MS: u64 = 100;
+
 /// How many polls of `poll_ms` the wait handed in allows: the whole wait rounded up to one
 /// poll, so the product's 60 s wait is 600 polls of 0.1 s.
 pub(crate) fn polls(wait: Duration, poll_ms: u64) -> usize {

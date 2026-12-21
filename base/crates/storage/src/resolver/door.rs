@@ -152,6 +152,7 @@ fn parse_scan(out: &[u8]) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
 /// The plain health facts a driver reports, compact JSON booleans and strings.
 struct Facts {
     driver: Vec<u8>,
+    namespace: Vec<u8>,
     made: bool,
     readable: bool,
     writable: bool,
@@ -208,13 +209,35 @@ fn parse_facts(out: &[u8]) -> Option<Facts> {
     }
     Some(Facts {
         driver: driver?,
+        namespace: namespace?,
         made: b[0]?,
         readable: b[1]?,
         writable: b[2]?,
         present: b[3]?,
         locked: b[4]?,
     })
-    .filter(|_| namespace.is_some())
+}
+
+/// The plain facts of every asked namespace from `storage.healths`'s one facts line each, in
+/// asked order: one locked fact per namespace, or the namespace whose line is missing, malformed,
+/// or answers another namespace first; extra answering lines refuse naming the first namespace.
+pub(super) fn parse_healths(out: &[u8], names: &[Vec<u8>]) -> Result<Vec<bool>, Vec<u8>> {
+    let mut lines = out.split(|&c| c == b'\n');
+    let mut locked = Vec::with_capacity(names.len());
+    for ns in names {
+        let line = lines.next().unwrap_or_default();
+        let Some(f) = parse_facts(line) else {
+            return Err(ns.clone());
+        };
+        if f.namespace != *ns {
+            return Err(ns.clone());
+        }
+        locked.push(f.locked);
+    }
+    if lines.any(|l| !l.is_empty()) {
+        return Err(names.first().cloned().unwrap_or_default());
+    }
+    Ok(locked)
 }
 
 fn err_all(b: &[u8]) {

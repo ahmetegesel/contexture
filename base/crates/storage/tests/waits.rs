@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 use ctx_storage::lockdir::{self, Fail};
 use ctx_storage::posix::{lock_dir, take_namespace_lock, NamespaceLockFail};
 use ctx_storage::resolver::{declared_namespaces, drain_namespaces, freeze_drain, DrainFail};
-use ctx_storage::sys::{alive, env_bytes, is_dir, mkdir_p, path_of, q, remove_tree};
+use ctx_storage::sys::{alive, env_bytes, is_dir, is_file, mkdir_p, path_of, q, remove_tree};
+use ctx_storage::{FREEZE_POLL_MS, FREEZE_QUIET_ROUNDS, LOCK_WAIT};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 static ENV_LOCK: Mutex<()> = Mutex::new(());
@@ -311,15 +312,27 @@ fn the_lock_folder_falls_back_when_the_workspace_scratch_is_unwritable() {
 // storage library the test carries holds any planted line of the health read path
 #[test]
 fn read_health_driver_helper() {
-    let Some(ns) = std::env::var_os("CTX_READ_HEALTH_NAMESPACE") else {
+    let raw = if let Some(raw) = std::env::var_os("CTX_READ_HEALTH_ARGS") {
+        raw
+    } else if let Some(ns) = std::env::var_os("CTX_READ_HEALTH_NAMESPACE") {
+        let mut raw = OsString::from("storage.health");
+        raw.push("\n");
+        raw.push(ns);
+        raw
+    } else {
         return;
     };
-    let args = vec![OsString::from("storage.health"), ns];
+    let args: Vec<OsString> = raw
+        .to_string_lossy()
+        .split('\n')
+        .map(OsString::from)
+        .collect();
     std::process::exit(ctx_storage::posix::main(&args));
 }
 
-fn read_health(root: &[u8], tmp: &[u8], ns: &str) -> (i32, String, String) {
-    let out = Command::new(std::env::current_exe().expect("the test executable's path"))
+fn driver_health_child(root: &[u8], tmp: &[u8], env: &[(&str, &str)]) -> (i32, String, String) {
+    let mut child = Command::new(std::env::current_exe().expect("the test executable's path"));
+    child
         .args([
             "--exact",
             "read_health_driver_helper",
@@ -327,19 +340,31 @@ fn read_health(root: &[u8], tmp: &[u8], ns: &str) -> (i32, String, String) {
             "--nocapture",
         ])
         .current_dir(path_of(root))
-        .env("CTX_READ_HEALTH_NAMESPACE", ns)
         .env("TMPDIR", path_of(tmp).into_os_string())
         .env("CTX_CEILING_DIRECTORIES", env!("CARGO_TARGET_TMPDIR"))
+        .env_remove("CTX_READ_HEALTH_ARGS")
+        .env_remove("CTX_READ_HEALTH_NAMESPACE")
         .env_remove("CTX_DIR")
         .env_remove("CTX_MODULE")
-        .env_remove("CTX_STORE_WORKSPACE")
-        .output()
-        .expect("the health driver child");
+        .env_remove("CTX_STORE_WORKSPACE");
+    for (k, v) in env {
+        child.env(k, v);
+    }
+    let out = child.output().expect("the health driver child");
     (
         out.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&out.stdout).into_owned(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
     )
+}
+
+fn read_health(root: &[u8], tmp: &[u8], ns: &str) -> (i32, String, String) {
+    driver_health_child(root, tmp, &[("CTX_READ_HEALTH_NAMESPACE", ns)])
+}
+
+fn read_healths(root: &[u8], tmp: &[u8], args: &[&str]) -> (i32, String, String) {
+    let raw = args.join("\n");
+    driver_health_child(root, tmp, &[("CTX_READ_HEALTH_ARGS", &raw)])
 }
 
 fn health_answer(stdout: &str) -> &str {
@@ -399,6 +424,71 @@ fn the_health_read_finds_a_live_lock_through_the_fallback_folder() {
     let _ = remove_tree(&tmp);
 }
 
+// [the-engine-r24, the-engine-r-mvf01] storage.healths answers one plain facts line per asked
+// namespace in asked order, the same facts storage.health answers alone
+#[test]
+fn the_healths_driver_answers_one_plain_facts_line_per_namespace_in_order() {
+    let _serial = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let root = workspace_tmp("healths-order");
+    assert!(mkdir_p(&q(&[&root, b"/.contexture/modules/notes"])));
+    assert!(mkdir_p(&q(&[&root, b"/.contexture/notes"])));
+    assert!(mkdir_p(&q(&[&root, b"/.contexture/modules/extra"])));
+    assert!(mkdir_p(&q(&[&root, b"/.contexture/extra"])));
+    assert!(std::fs::write(
+        path_of(&q(&[&root, b"/.contexture/config"])),
+        b"record.format: 1\n"
+    )
+    .is_ok());
+    for ns in [b"notes".as_slice(), b"extra".as_slice()] {
+        let dir = q(&[&root, b"/.contexture/modules/", ns]);
+        assert!(mkdir_p(&dir));
+        assert!(std::fs::write(
+            path_of(&q(&[&dir, b"/data"])),
+            q(&[b"root: .contexture/", ns, b"\nkey: <id>\n"])
+        )
+        .is_ok());
+    }
+    let locks = q(&[&root, b"/.contexture/tmp/locks"]);
+    write_pid(&q(&[&locks, b"/store-notes.lock"]), &own_pid());
+    let tmp = scratch("healths-order-tmp");
+    let (rc, out, err) = read_healths(&root, &tmp, &["storage.healths", "notes", "extra"]);
+    assert_eq!(rc, 0, "healths reads rc 0: {err}");
+    assert_eq!(err, "");
+    let lines: Vec<&str> = out
+        .lines()
+        .filter(|l| l.starts_with("{\"driver\":\"posix\""))
+        .collect();
+    assert_eq!(
+        lines.len(),
+        2,
+        "one plain facts line per asked namespace: {out}"
+    );
+    assert_eq!(
+        lines[0],
+        "{\"driver\":\"posix\",\"namespace\":\"notes\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":false,\"locked\":true}"
+    );
+    assert_eq!(
+        lines[1],
+        "{\"driver\":\"posix\",\"namespace\":\"extra\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":false,\"locked\":false}"
+    );
+    let (rc, out, err) = read_health(&root, &tmp, "notes");
+    assert_eq!(rc, 0, "the single health reads rc 0: {err}");
+    assert_eq!(health_answer(&out), lines[0]);
+    let (rc, out, err) = read_health(&root, &tmp, "extra");
+    assert_eq!(rc, 0, "the single health reads rc 0: {err}");
+    assert_eq!(health_answer(&out), lines[1]);
+    let (rc, _out, err) = read_healths(&root, &tmp, &["storage.healths"]);
+    assert_eq!(rc, 1, "the driver refuses healths without a namespace");
+    assert!(
+        err.contains(
+            "storage.healths: error: storage.healths takes the namespaces (ERR_INVALID_ARGUMENT)"
+        ),
+        "the driver's refusal line: {err}"
+    );
+    let _ = remove_tree(&root);
+    let _ = remove_tree(&tmp);
+}
+
 fn marker_root(label: &str) -> (Vec<u8>, Vec<u8>) {
     let root = scratch(label);
     let mark = q(&[&root, b"/storage-moving"]);
@@ -426,12 +516,14 @@ fn the_freeze_drain_refuses_a_locked_namespace_at_the_short_wait_and_removes_the
     let mut calls = 0usize;
     let fail = freeze_drain(
         Duration::from_millis(250),
+        20,
+        100,
         b"posix",
         &mark,
         || Ok(vec![b"alpha".to_vec()]),
-        |_| {
+        |names| {
             calls += 1;
-            Ok(true)
+            Ok(vec![true; names.len()])
         },
     )
     .expect_err("the locked namespace");
@@ -445,65 +537,132 @@ fn the_freeze_drain_refuses_a_locked_namespace_at_the_short_wait_and_removes_the
     let _ = remove_tree(&root);
 }
 
-// [the-engine-r-mvf01] a locked namespace is probed first from then on
+// [the-engine-r-mvf01] a locked namespace is asked first from then on, one call a round for all
 #[test]
 fn the_freeze_drain_moves_a_locked_namespace_to_the_front() {
     let root = scratch("drain-front");
     let mut list = vec![b"alpha".to_vec(), b"beta".to_vec()];
-    let mut probed: Vec<Vec<u8>> = Vec::new();
-    let fail = drain_namespaces(Duration::from_millis(250), b"posix", &mut list, |ns| {
-        probed.push(ns.to_vec());
-        Ok(ns == b"beta")
-    })
+    let mut rounds: Vec<Vec<Vec<u8>>> = Vec::new();
+    let fail = drain_namespaces(
+        Duration::from_millis(250),
+        20,
+        100,
+        b"posix",
+        &mut list,
+        |names| {
+            rounds.push(names.to_vec());
+            Ok(names.iter().map(|ns| ns == b"beta").collect())
+        },
+    )
     .expect_err("beta stayed locked");
     assert_eq!(fail, timeout_fail(b"beta"));
     assert_eq!(list, vec![b"beta".to_vec(), b"alpha".to_vec()]);
     assert_eq!(
-        probed,
+        rounds,
         vec![
-            b"alpha".to_vec(),
-            b"beta".to_vec(),
-            b"beta".to_vec(),
-            b"beta".to_vec(),
+            vec![b"alpha".to_vec(), b"beta".to_vec()],
+            vec![b"beta".to_vec(), b"alpha".to_vec()],
+            vec![b"beta".to_vec(), b"alpha".to_vec()],
         ]
     );
     let _ = remove_tree(&root);
 }
 
-// [the-engine-r-mvf01] twenty quiet rounds in a row stop the drain
+// [the-engine-r-mvf01] the product's freeze defaults are today's 60 s wait, 20 quiet rounds,
+// and 100 ms poll step; with small values handed in the drain stops exactly at the quiet rounds
 #[test]
 fn the_freeze_drain_stops_after_twenty_quiet_rounds() {
+    assert_eq!(LOCK_WAIT, Duration::from_secs(60));
+    assert_eq!(FREEZE_QUIET_ROUNDS, 20);
+    assert_eq!(FREEZE_POLL_MS, 100);
     let root = scratch("drain-quiet");
     let mut list = vec![b"alpha".to_vec()];
     let mut calls = 0usize;
     let t0 = Instant::now();
-    drain_namespaces(Duration::from_millis(150), b"posix", &mut list, |_| {
-        calls += 1;
-        Ok(false)
-    })
+    drain_namespaces(
+        Duration::from_secs(1),
+        3,
+        30,
+        b"posix",
+        &mut list,
+        |names| {
+            calls += 1;
+            assert_eq!(names, [b"alpha".to_vec()].as_slice());
+            Ok(vec![false; names.len()])
+        },
+    )
     .expect("the quiet drain");
-    assert_eq!(calls, 20, "the drain stops on the twentieth quiet round");
+    assert_eq!(
+        calls, 3,
+        "the drain stops on the third quiet round handed in"
+    );
     assert!(
-        t0.elapsed() >= Duration::from_millis(1_000),
-        "the quiet rounds ran their shared step: {:?}",
+        t0.elapsed() >= Duration::from_millis(50),
+        "the quiet rounds ran their poll step: {:?}",
+        t0.elapsed()
+    );
+    assert!(
+        t0.elapsed() < Duration::from_secs(5),
+        "the short drain returned promptly: {:?}",
         t0.elapsed()
     );
     let _ = remove_tree(&root);
 }
 
-// [the-engine-r-mvf01] a locked round resets the quiet count before twenty quiet rounds stop it
+// [the-engine-r-mvf01] a locked round resets the quiet count, moves the locked namespace to the
+// front, and the quiet rounds handed in then stop the drain
 #[test]
 fn the_freeze_drain_resets_the_quiet_count_after_a_locked_round() {
     let root = scratch("drain-reset");
-    let mut list = vec![b"alpha".to_vec()];
+    let mut list = vec![b"alpha".to_vec(), b"beta".to_vec()];
     let mut calls = 0usize;
-    drain_namespaces(Duration::from_millis(500), b"posix", &mut list, |_| {
-        calls += 1;
-        Ok(calls == 1)
-    })
-    .expect("one locked round then twenty quiet ones");
-    assert_eq!(calls, 21, "the locked round was not counted as quiet");
+    drain_namespaces(
+        Duration::from_secs(2),
+        4,
+        30,
+        b"posix",
+        &mut list,
+        |names| {
+            calls += 1;
+            Ok(if calls == 1 {
+                vec![false, true]
+            } else {
+                vec![false; names.len()]
+            })
+        },
+    )
+    .expect("one locked round then four quiet ones");
+    assert_eq!(calls, 5, "the locked round was not counted as quiet");
+    assert_eq!(list, vec![b"beta".to_vec(), b"alpha".to_vec()]);
     let _ = remove_tree(&root);
+}
+
+// [the-engine-r-mvf01] the wait and poll step handed in bound the rounds: polls(wait, poll_ms)
+#[test]
+fn the_freeze_drain_bounds_rounds_by_the_wait_and_poll_step_handed_in() {
+    for (wait_ms, poll_ms, expected) in [(5u64, 1u64, 5usize), (10, 3, 4), (3, 5, 1)] {
+        let root = scratch("drain-poll");
+        let mut list = vec![b"alpha".to_vec()];
+        let mut calls = 0usize;
+        let fail = drain_namespaces(
+            Duration::from_millis(wait_ms),
+            20,
+            poll_ms,
+            b"posix",
+            &mut list,
+            |names| {
+                calls += 1;
+                Ok(vec![true; names.len()])
+            },
+        )
+        .expect_err("always locked past the poll bound");
+        assert_eq!(fail.code, "ERR_STORAGE_LOCKED");
+        assert_eq!(
+            calls, expected,
+            "wait {wait_ms} ms in polls of {poll_ms} ms"
+        );
+        let _ = remove_tree(&root);
+    }
 }
 
 // [the-engine-r-mvf01] a listing or probe read failure refuses with its exact line and removes
@@ -515,10 +674,12 @@ fn the_freeze_drain_refuses_a_listing_or_probe_read_failure() {
     assert!(mkdir_p(&mark));
     let fail = freeze_drain(
         Duration::from_millis(150),
+        20,
+        100,
         b"posix",
         &mark,
         || declared_namespaces(&root),
-        |_| Ok(false),
+        |names| Ok(vec![false; names.len()]),
     )
     .expect_err("the missing declaration drawer");
     assert_eq!(fail.rc, 2);
@@ -533,10 +694,12 @@ fn the_freeze_drain_refuses_a_listing_or_probe_read_failure() {
     let (root, mark) = marker_root("drain-probe-fail");
     let fail = freeze_drain(
         Duration::from_millis(150),
+        20,
+        100,
         b"posix",
         &mark,
         || Ok(vec![b"db".to_vec()]),
-        |_| Err(()),
+        |names| Err(names[0].clone()),
     )
     .expect_err("the unreadable health");
     assert_eq!(fail.rc, 2);
@@ -546,6 +709,103 @@ fn the_freeze_drain_refuses_a_listing_or_probe_read_failure() {
         b"driver-resolver: ERROR: the health of namespace 'db' cannot be read through driver 'posix' (ERR_STORAGE_READ)\n"
     );
     assert!(!is_dir(&mark));
+    let _ = remove_tree(&root);
+}
+
+// [the-engine-r-mvf01] a probe error or a short answer on a namespace among several names that
+// namespace in the READ refusal and never reads quiet
+#[test]
+fn the_freeze_drain_refuses_a_missing_namespace_or_probe_error_naming_it() {
+    let (root, mark) = marker_root("drain-probe-many-error");
+    let fail = freeze_drain(
+        Duration::from_millis(150),
+        20,
+        100,
+        b"posix",
+        &mark,
+        || Ok(vec![b"alpha".to_vec(), b"beta".to_vec(), b"gamma".to_vec()]),
+        |names| {
+            assert_eq!(names.len(), 3);
+            Err(b"beta".to_vec())
+        },
+    )
+    .expect_err("the unreadable beta");
+    assert_eq!(fail.rc, 2);
+    assert_eq!(fail.code, "ERR_STORAGE_READ");
+    assert_eq!(
+        fail.line(),
+        b"driver-resolver: ERROR: the health of namespace 'beta' cannot be read through driver 'posix' (ERR_STORAGE_READ)\n"
+    );
+    assert!(!is_dir(&mark));
+    let _ = remove_tree(&root);
+
+    let (root, mark) = marker_root("drain-probe-many-short");
+    let mut calls = 0usize;
+    let fail = freeze_drain(
+        Duration::from_millis(150),
+        20,
+        100,
+        b"posix",
+        &mark,
+        || Ok(vec![b"alpha".to_vec(), b"beta".to_vec(), b"gamma".to_vec()]),
+        |_| {
+            calls += 1;
+            Ok(vec![false, false])
+        },
+    )
+    .expect_err("the missing gamma fact");
+    assert_eq!(calls, 1, "a short answer refuses at once, never quiet");
+    assert_eq!(fail.rc, 2);
+    assert_eq!(fail.code, "ERR_STORAGE_READ");
+    assert_eq!(
+        fail.line(),
+        b"driver-resolver: ERROR: the health of namespace 'gamma' cannot be read through driver 'posix' (ERR_STORAGE_READ)\n"
+    );
+    assert!(!is_dir(&mark));
+    let _ = remove_tree(&root);
+}
+
+// [the-engine-r-mvf01] one probe call a round asks every namespace, and a locked one among
+// several still locks the round, moves to the front, and is named past the bound
+#[test]
+fn the_freeze_drain_asks_once_a_round_for_every_namespace_and_a_locked_one_among_several_still_locks(
+) {
+    let root = scratch("drain-many");
+    let mut list = vec![b"alpha".to_vec(), b"beta".to_vec(), b"gamma".to_vec()];
+    let mut rounds: Vec<Vec<Vec<u8>>> = Vec::new();
+    let fail = drain_namespaces(
+        Duration::from_millis(20),
+        3,
+        5,
+        b"posix",
+        &mut list,
+        |names| {
+            rounds.push(names.to_vec());
+            Ok(names.iter().map(|ns| ns == b"beta").collect())
+        },
+    )
+    .expect_err("beta stayed locked among several");
+    assert_eq!(fail, timeout_fail(b"beta"));
+    assert_eq!(
+        rounds.len(),
+        4,
+        "one probe call a round until the wait of 20 ms in polls of 5 ms"
+    );
+    assert_eq!(
+        rounds[0],
+        vec![b"alpha".to_vec(), b"beta".to_vec(), b"gamma".to_vec()]
+    );
+    for round in &rounds[1..] {
+        assert_eq!(
+            round,
+            &vec![b"beta".to_vec(), b"alpha".to_vec(), b"gamma".to_vec()],
+            "every namespace is asked every round, the locked one first"
+        );
+    }
+    assert_eq!(
+        list,
+        vec![b"beta".to_vec(), b"alpha".to_vec(), b"gamma".to_vec()]
+    );
     let _ = remove_tree(&root);
 }
 
@@ -573,21 +833,161 @@ fn the_freeze_drain_probes_the_workspaces_own_declared_namespaces() {
     );
     let mark = q(&[&here, b"/storage-moving"]);
     assert!(mkdir_p(&mark));
-    let mut probed: Vec<Vec<u8>> = Vec::new();
+    let mut asked: Vec<Vec<Vec<u8>>> = Vec::new();
     let fail = freeze_drain(
         Duration::from_millis(150),
+        20,
+        100,
         b"posix",
         &mark,
         || declared_namespaces(&here),
-        |ns| {
-            probed.push(ns.to_vec());
-            Ok(true)
+        |names| {
+            asked.push(names.to_vec());
+            Ok(vec![true; names.len()])
         },
     )
     .expect_err("the frozen workspace's namespace stayed locked");
     assert_eq!(fail, timeout_fail(b"mvloc"));
-    assert_eq!(probed, vec![b"mvloc".to_vec(), b"mvloc".to_vec()]);
+    assert_eq!(
+        asked,
+        vec![vec![b"mvloc".to_vec()], vec![b"mvloc".to_vec()]]
+    );
     assert!(!is_dir(&mark));
     let _ = remove_tree(&here);
     let _ = remove_tree(&there);
+}
+
+/// A tiny Rust counting stand-in source driver compiled once and copied to the workspace's
+/// posix driver path: it appends each invocation's arguments to the log and answers plain facts
+/// lines for every asked namespace.
+fn counting_driver(sb: &[u8], log: &[u8]) -> Vec<u8> {
+    let dir = q(&[
+        env!("CARGO_TARGET_TMPDIR").as_bytes(),
+        b"/storage-waits-drivers-",
+        std::process::id().to_string().as_bytes(),
+    ]);
+    assert!(mkdir_p(&dir));
+    let out = q(&[
+        &dir,
+        b"/counting-driver",
+        std::env::consts::EXE_SUFFIX.as_bytes(),
+    ]);
+    if !is_file(&out) {
+        let src = q(&[&dir, b"/counting-driver.rs"]);
+        let log_s = String::from_utf8_lossy(log).into_owned();
+        let template = "use std::io::Write;\nfn main() {\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(__LOG__) else {\n        std::process::exit(2);\n    };\n    if writeln!(f, \"{}\", args.join(\" \")).is_err() || args.first().map(String::as_str) != Some(\"storage.healths\") {\n        std::process::exit(2);\n    }\n    for ns in &args[1..] {\n        println!(\"{{\\\"driver\\\":\\\"posix\\\",\\\"namespace\\\":\\\"{}\\\",\\\"made\\\":true,\\\"readable\\\":true,\\\"writable\\\":true,\\\"present\\\":false,\\\"locked\\\":false}}\", ns);\n    }\n}\n";
+        let source = template.replace("__LOG__", &format!("{log_s:?}"));
+        assert!(std::fs::write(path_of(&src), source.as_bytes()).is_ok());
+        let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+        let status = Command::new(rustc)
+            .arg("--edition=2021")
+            .arg("-o")
+            .arg(path_of(&out))
+            .arg(path_of(&src))
+            .status()
+            .expect("rustc compiles the counting driver");
+        assert!(status.success(), "the counting driver compiled");
+    }
+    let folder = q(&[sb, b"/.contexture/storage/drivers/posix"]);
+    let _ = remove_tree(&folder);
+    assert!(mkdir_p(&folder));
+    let dest = q(&[&folder, b"/driver", std::env::consts::EXE_SUFFIX.as_bytes()]);
+    assert!(std::fs::copy(path_of(&out), path_of(&dest)).is_ok());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert!(
+            std::fs::set_permissions(path_of(&dest), std::fs::Permissions::from_mode(0o755))
+                .is_ok()
+        );
+    }
+    dest
+}
+
+#[test]
+fn resolver_move_child() {
+    let Ok(raw) = std::env::var("CTX_WAITS_RESOLVER_ARGS") else {
+        return;
+    };
+    let args: Vec<OsString> = if raw.is_empty() {
+        Vec::new()
+    } else {
+        raw.split('\n').map(OsString::from).collect()
+    };
+    let rc = ctx_storage::resolver::main(&OsString::from("driver-resolver"), &args);
+    std::process::exit(rc);
+}
+
+// [the-engine-r-mvf01] one source driver start per round for every declared namespace, twenty
+// starts per take with two declared namespaces
+#[test]
+fn the_freeze_drain_starts_the_source_driver_once_a_round_for_every_declared_namespace() {
+    let root = scratch("drain-counting");
+    for ns in [b"alpha".as_slice(), b"beta".as_slice()] {
+        let dir = q(&[&root, b"/.contexture/modules/", ns]);
+        assert!(mkdir_p(&dir));
+        assert!(std::fs::write(
+            path_of(&q(&[&dir, b"/data"])),
+            q(&[b"root: .contexture/", ns, b"\nkey: <id>\n"])
+        )
+        .is_ok());
+    }
+    assert!(mkdir_p(&q(&[&root, b"/.contexture/tmp"])));
+    assert!(std::fs::write(
+        path_of(&q(&[&root, b"/.contexture/config"])),
+        b"record.format: 1\n"
+    )
+    .is_ok());
+    let log = q(&[&root, b"/count.log"]);
+    let _driver = counting_driver(&root, &log);
+    let args = format!(
+        "move-freeze\n{}\nposix",
+        String::from_utf8_lossy(&own_pid())
+    );
+    let out = Command::new(std::env::current_exe().expect("the test executable's path"))
+        .args(["--exact", "resolver_move_child", "--quiet", "--nocapture"])
+        .current_dir(path_of(&root))
+        .env("CTX_WAITS_RESOLVER_ARGS", args)
+        .env("CTX_CEILING_DIRECTORIES", env!("CARGO_TARGET_TMPDIR"))
+        .env(
+            "TMPDIR",
+            path_of(&q(&[&root, b"/.contexture/tmp"])).into_os_string(),
+        )
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_STORE_WORKSPACE")
+        .env_remove("CTX_STORAGE_DRIVER")
+        .env_remove("CTX_MODULE")
+        .output()
+        .expect("the resolver move child");
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "the take drained: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = std::fs::read_to_string(path_of(&log)).expect("the counting driver log");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines.len(),
+        20,
+        "one driver start per round across the twenty quiet rounds: {text}"
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|l| l.starts_with("storage.healths ") && *l == lines[0]),
+        "every round asks every namespace in one call: {text}"
+    );
+    let mut names: Vec<&str> = lines[0].split_whitespace().skip(1).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        vec!["alpha", "beta"],
+        "one call carries both declared namespaces: {text}"
+    );
+    assert!(is_dir(&q(&[
+        &root,
+        b"/.contexture/tmp/locks/storage-moving"
+    ])));
+    let _ = remove_tree(&root);
 }

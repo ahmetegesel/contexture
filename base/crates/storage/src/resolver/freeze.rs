@@ -13,13 +13,6 @@ use crate::sys::{
     alive, alive_since, env_bytes, is_dir, mkdir_p, path_of, q, remove_tree, writable,
 };
 
-const LOCKED_FACT: &[u8] = b"\"locked\":true";
-
-/// The drain's poll step: each round waits this long after its probes.
-const POLL_MS: u64 = 100;
-/// How many quiet rounds in a row stop the drain.
-const QUIET_ROUNDS: usize = 20;
-
 /// A freeze drain refusal: the exit code, the contract code, and the message the resolver's
 /// one stderr line carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,37 +92,49 @@ fn timeout_fail(ns: &[u8]) -> DrainFail {
     }
 }
 
-/// Drain the writes in flight over the declared namespaces for the wait handed in: probe each
-/// namespace's health until [`QUIET_ROUNDS`] quiet rounds in a row read none locked; a namespace
-/// found locked is probed first from then on, and one still locked past the wait refuses naming
-/// it. `probe` answers `Ok(true)` when its health read locked, `Ok(false)` when free, and
-/// `Err(())` when the health cannot be read. Each round sleeps [`POLL_MS`] after its probes.
+/// Drain the writes in flight over the declared namespaces for the wait, quiet rounds, and poll
+/// step handed in: a round asks `probe` once for all namespaces in list order, a snapshot of
+/// every namespace's locked fact at that round, until `quiet_rounds` rounds in a row read none
+/// locked; a namespace found locked (the first in list order) is moved to the front and asked
+/// first from then on, and one still locked past the wait refuses naming it. `probe` answers one
+/// locked fact per namespace in list order, or the namespace whose health cannot be read. Each
+/// round sleeps `poll_ms` after its probe except the last quiet one.
 ///
 /// # Errors
 ///
-/// Returns the READ refusal when a probe fails, or the LOCKED refusal naming the namespace still
-/// locked past the wait.
+/// Returns the READ refusal when a probe fails or answers fewer or more facts than asked, or the
+/// LOCKED refusal naming the namespace still locked past the wait.
 pub fn drain_namespaces<P>(
     wait: Duration,
+    quiet_rounds: usize,
+    poll_ms: u64,
     target: &[u8],
     list: &mut Vec<Vec<u8>>,
     mut probe: P,
 ) -> Result<(), DrainFail>
 where
-    P: FnMut(&[u8]) -> Result<bool, ()>,
+    P: FnMut(&[Vec<u8>]) -> Result<Vec<bool>, Vec<u8>>,
 {
-    let max = crate::polls(wait, POLL_MS);
+    let max = crate::polls(wait, poll_ms);
     let (mut n, mut free) = (0usize, 0usize);
-    while free < QUIET_ROUNDS {
+    while free < quiet_rounds {
+        let facts = match probe(list) {
+            Ok(facts) => facts,
+            Err(ns) => return Err(health_fail(target, &ns)),
+        };
+        if facts.len() != list.len() {
+            let ns = list
+                .get(facts.len())
+                .or_else(|| list.first())
+                .cloned()
+                .unwrap_or_default();
+            return Err(health_fail(target, &ns));
+        }
         let mut locked = None;
-        for ns in list.iter() {
-            match probe(ns) {
-                Ok(true) => {
-                    locked = Some(ns.clone());
-                    break;
-                }
-                Ok(false) => {}
-                Err(()) => return Err(health_fail(target, ns)),
+        for (ns, &is_locked) in list.iter().zip(facts.iter()) {
+            if is_locked {
+                locked = Some(ns.clone());
+                break;
             }
         }
         n += 1;
@@ -144,24 +149,26 @@ where
             list.insert(0, ns);
         } else {
             free += 1;
-            if free >= QUIET_ROUNDS {
+            if free >= quiet_rounds {
                 break;
             }
         }
-        std::thread::sleep(Duration::from_millis(POLL_MS));
+        std::thread::sleep(Duration::from_millis(poll_ms));
     }
     Ok(())
 }
 
 /// The freeze drain for the workspace's declarations: list the namespaces through `list`, then
-/// drain them through `probe` over the wait handed in; the marker `mark` is removed on any
-/// refusal.
+/// drain them through `probe` over the wait, quiet rounds, and poll step handed in; the marker
+/// `mark` is removed on any refusal.
 ///
 /// # Errors
 ///
 /// Returns the listing, probe, or bound refusal after removing the marker.
 pub fn freeze_drain<L, P>(
     wait: Duration,
+    quiet_rounds: usize,
+    poll_ms: u64,
     target: &[u8],
     mark: &[u8],
     list: L,
@@ -169,9 +176,11 @@ pub fn freeze_drain<L, P>(
 ) -> Result<(), DrainFail>
 where
     L: FnOnce() -> Result<Vec<Vec<u8>>, DrainFail>,
-    P: FnMut(&[u8]) -> Result<bool, ()>,
+    P: FnMut(&[Vec<u8>]) -> Result<Vec<bool>, Vec<u8>>,
 {
-    let result = list().and_then(|mut names| drain_namespaces(wait, target, &mut names, probe));
+    let result = list().and_then(|mut names| {
+        drain_namespaces(wait, quiet_rounds, poll_ms, target, &mut names, probe)
+    });
     if result.is_err() {
         let _ = remove_tree(mark);
     }
@@ -189,6 +198,7 @@ const READS: &[&[u8]] = &[
     b"store.scan",
     b"store.search",
     b"storage.health",
+    b"storage.healths",
     b"storage.place",
     b"storage.leftovers",
     b"capability",
@@ -472,26 +482,31 @@ impl Res {
         std::process::exit(0)
     }
 
-    /// move_drain: every namespace the workspace's declaration listing names, probed through the
-    /// source driver's storage.health until none reads locked for [`QUIET_ROUNDS`] rounds in a
-    /// row, [`POLL_MS`] apart; one still locked past the wait handed in refuses the take. A
-    /// namespace found locked is probed first from then on.
+    /// move_drain: every namespace the workspace's declaration listing names, asked in one
+    /// `storage.healths` call per round through the source driver until none reads locked for
+    /// the quiet rounds handed in, the poll step apart; one still locked past the wait handed in
+    /// refuses the take. A namespace found locked is asked first from then on.
     fn move_drain(&self, ws: &[u8], src: &[u8]) {
         let probe = q(&[&self.mark, b"/probe"]);
         let result = freeze_drain(
             self.wait,
+            crate::FREEZE_QUIET_ROUNDS,
+            crate::FREEZE_POLL_MS,
             &self.target,
             &self.mark,
             || declared_namespaces(ws),
-            |ns| {
-                let Ok(f) = std::fs::File::create(path_of(&probe)) else {
-                    return Err(());
-                };
-                if self.probe(src, ns, f) != 0 {
-                    return Err(());
+            |names| {
+                if names.is_empty() {
+                    return Ok(Vec::new());
                 }
-                let line = first_line(&probe);
-                Ok(crate::sys::find(&line, LOCKED_FACT).is_some())
+                let Ok(f) = std::fs::File::create(path_of(&probe)) else {
+                    return Err(names[0].clone());
+                };
+                if self.probe(src, names, f) != 0 {
+                    return Err(names[0].clone());
+                }
+                let answer = std::fs::read(path_of(&probe)).unwrap_or_default();
+                super::door::parse_healths(&answer, names)
             },
         );
         if let Err(f) = result {
@@ -551,10 +566,26 @@ impl Res {
 #[cfg(test)]
 mod tests {
     use super::{take_root, GRACE_POLLS, GRACE_POLL_MS};
+    use std::time::Duration;
 
     #[test]
     fn a_pidless_marker_gets_ten_polls_of_one_hundred_milliseconds() {
         assert_eq!((GRACE_POLLS, GRACE_POLL_MS), (10, 100));
+    }
+
+    // [the-engine-r-mvf01] the product's freeze defaults are today's 60 s wait in 600 polls of
+    // 100 ms, 20 quiet rounds, and 10 x 100 ms marker grace
+    #[test]
+    fn the_product_freeze_defaults_are_sixty_seconds_twenty_rounds_and_one_hundred_milliseconds() {
+        assert_eq!(
+            (
+                crate::LOCK_WAIT,
+                crate::FREEZE_QUIET_ROUNDS,
+                crate::FREEZE_POLL_MS,
+                crate::polls(crate::LOCK_WAIT, crate::FREEZE_POLL_MS)
+            ),
+            (Duration::from_secs(60), 20, 100, 600)
+        );
     }
 
     #[test]

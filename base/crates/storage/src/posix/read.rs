@@ -290,12 +290,12 @@ pub(crate) fn pid_of(lock: &[u8]) -> Vec<u8> {
     b
 }
 
-/// storage.health <namespace>: the plain facts of the named namespace's store, never a write or
-/// a verdict: whether either root is made, readable/searchable, writable, holds an admitted key,
-/// and whether the namespace lock is held. The resolver's front door turns them into the state,
-/// detail sentence, and store presence.
-pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
-    d.store_data(b"storage.health", ns);
+/// The plain facts line of one namespace's store, never a write or a verdict: whether either root
+/// is made, readable/searchable, writable, holds an admitted key, and whether the namespace lock
+/// is held. The resolver's front door turns them into the state, detail sentence, and store
+/// presence.
+fn facts_line(d: &mut Drv, call: &[u8], ns: &[u8]) -> Vec<u8> {
+    d.store_data(call, ns);
     let mut roots = vec![d.root_dir()];
     if !d.sd.fallback.is_empty() {
         roots.push(d.fallback_dir());
@@ -318,7 +318,7 @@ pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
     };
     let present = made && !unread && d.has_key(&keyfacts);
     let locked = made && !unread && !unwrite && lock_held(d);
-    let o = q(&[
+    q(&[
         b"{\"driver\":\"",
         &esc(&d.name),
         b"\",\"namespace\":\"",
@@ -334,7 +334,25 @@ pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
         b",\"locked\":",
         if locked { b"true" } else { b"false" },
         b"}\n",
-    ]);
+    ])
+}
+
+/// storage.health <namespace>: the plain facts of the named namespace's store, never a write or
+/// a verdict.
+pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
+    let o = facts_line(d, b"storage.health", ns);
+    d.answer(&o);
+    done()
+}
+
+/// storage.healths <namespace>...: one plain facts line per asked namespace, in the asked order,
+/// never a write or a verdict; the resolver's freeze drain asks every declared namespace in one
+/// call per round.
+pub(crate) fn healths(d: &mut Drv, names: &[Vec<u8>]) -> i32 {
+    let mut o = Vec::new();
+    for ns in names {
+        o.extend_from_slice(&facts_line(d, b"storage.healths", ns));
+    }
     d.answer(&o);
     done()
 }

@@ -45,7 +45,7 @@ fn fake_posix(sb: &Path, files: &[(&str, &[u8])]) {
     for (name, bytes) in files {
         std::fs::write(data.join(name), bytes).expect("test setup or child");
     }
-    let script = b"#!/bin/sh\nd=\"$0.d\"\nrun() {\n  m=\"$1\"\n  [ -f \"$d/$m.out\" ] && cat \"$d/$m.out\"\n  [ -f \"$d/$m.err\" ] && cat \"$d/$m.err\" >&2\n  [ -f \"$d/$m.rc\" ] && exit \"$(cat \"$d/$m.rc\")\"\n  exit 0\n}\ncase \"$1\" in\n  capability|store.list|store.scan|storage.health) run \"$1\" ;;\n  *) echo \"unexpected $1\" >&2; exit 2 ;;\nesac\n";
+    let script = b"#!/bin/sh\nd=\"$0.d\"\nrun() {\n  m=\"$1\"\n  [ -f \"$d/$m.out\" ] && cat \"$d/$m.out\"\n  [ -f \"$d/$m.err\" ] && cat \"$d/$m.err\" >&2\n  [ -f \"$d/$m.rc\" ] && exit \"$(cat \"$d/$m.rc\")\"\n  exit 0\n}\ncase \"$1\" in\n  capability|store.list|store.scan|storage.health|storage.healths) run \"$1\" ;;\n  *) echo \"unexpected $1\" >&2; exit 2 ;;\nesac\n";
     let p = dir.join("driver");
     std::fs::write(&p, script).expect("test setup or child");
     #[cfg(unix)]
@@ -436,5 +436,74 @@ fn health_turns_plain_facts_into_the_exact_verdict() {
         s(&err),
         "storage.health: error: storage.health takes the namespace (ERR_INVALID_ARGUMENT)\n"
     );
+    let _ = std::fs::remove_dir_all(&sb);
+}
+
+// RD-11 [the-engine-r24, the-engine-r-mvf01] storage.healths passes every asked namespace's
+// plain facts lines through unread, and stays a read under a live storage moving freeze
+#[test]
+fn healths_answers_every_asked_namespace_as_plain_facts_lines() {
+    let sb = scratch("healths");
+    data_file(&sb, "docs", "root: docs\nsuffix: .md\nkey: <repo>/<slug>\n");
+    data_file(&sb, "notes", "root: notes\nkey: <id>\n");
+    let first = b"{\"driver\":\"posix\",\"namespace\":\"docs\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":true,\"locked\":false}\n";
+    let second = b"{\"driver\":\"posix\",\"namespace\":\"notes\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":false,\"locked\":true}\n";
+    let mut answer = first.to_vec();
+    answer.extend_from_slice(second);
+    fake_posix(&sb, &[("storage.healths.out", &answer)]);
+    let (rc, out, err) = resolver(&sb, &["storage.healths", "docs", "notes"], b"");
+    assert_eq!(rc, 0);
+    assert_eq!(err, b"");
+    assert_eq!(out, answer);
+    let lock = sb.join(".contexture/tmp/locks/storage-moving");
+    std::fs::create_dir_all(&lock).expect("test setup or child");
+    let (rc, out, err) = resolver(&sb, &["storage.healths", "docs", "notes"], b"");
+    assert_eq!(rc, 0, "storage.healths is a read under the freeze");
+    assert_eq!(err, b"");
+    assert_eq!(out, answer);
+    let _ = std::fs::remove_dir_all(&sb);
+}
+
+// RD-12 [the-engine-r24] the healths gate refuses its arguments and every namespace's
+// declaration under its own label before any driver runs
+#[test]
+fn healths_gate_refuses_its_arguments_and_declarations_under_its_label() {
+    let sb = scratch("healths-gate");
+    data_file(&sb, "docs", "root: docs\nsuffix: .md\nkey: <repo>/<slug>\n");
+    data_file(&sb, "probe", "key: <a>/<b>\nmode: fast\n");
+    fake_posix(
+        &sb,
+        &[(
+            "storage.healths.out",
+            b"{\"driver\":\"posix\",\"namespace\":\"docs\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":false,\"locked\":false}\n",
+        )],
+    );
+    for (args, rc_want, line) in [
+        (
+            vec!["storage.healths"],
+            1,
+            "storage.healths: error: storage.healths takes the namespaces (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            vec!["storage.healths", "docs", "nosuch"],
+            1,
+            "storage.healths: error: namespace 'nosuch' is declared by no module data file (ERR_ENTITY_NOT_FOUND)\n",
+        ),
+        (
+            vec!["storage.healths", "Bad!"],
+            1,
+            "storage.healths: error: malformed namespace 'Bad!' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            vec!["storage.healths", "docs", "probe"],
+            1,
+            "storage.healths: error: unknown field 'mode' in the data file (ERR_INVALID_ARGUMENT)\n",
+        ),
+    ] {
+        let (rc, out, err) = resolver(&sb, &args, b"");
+        assert_eq!(rc, rc_want, "{}", args.join(" "));
+        assert!(out.is_empty(), "{}", args.join(" "));
+        assert_eq!(s(&err), line, "{}", args.join(" "));
+    }
     let _ = std::fs::remove_dir_all(&sb);
 }
