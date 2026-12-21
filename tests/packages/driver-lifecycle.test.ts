@@ -1,5 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
 import { expect } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
@@ -237,19 +237,13 @@ describe.concurrent('a driver extension install: a failure at each step unwinds 
     const sb = sandbox();
     await seed(sb);
     const p = twinPkg(sb);
-    const locks = dirname(lockPath(sb, moveMarker()));
-    mkdirSync(locks, { recursive: true });
+    put(lockPath(sb, moveMarker()), 'not a folder\n');
     const before = tree(sb);
-    chmodSync(locks, 0o555);
-    try {
-      const r = await install(sb, p, '--backup-old');
-      expect(r.code).toBe(2);
-      expect(r.stdout).toContain('extension install: preview of twin-pkg');
-      expect(r.stderr).toMatch(/^(extension-install: the workspace configuration cannot be put back\n)?extension-install: the install failed at the freeze \(driver-resolver: ERROR: the drawer's lock folder cannot hold the storage moving marker \(ERR_STORAGE_WRITE\)\); the install is undone\n$/);
-      expect(hookEnv(sb, 'twin-cleanup.env').CTX_DRIVER_DIRECTION).toBe('in');
-    } finally {
-      chmodSync(locks, 0o755);
-    }
+    const r = await install(sb, p, '--backup-old');
+    expect(r.code).toBe(2);
+    expect(r.stdout).toContain('extension install: preview of twin-pkg');
+    expect(r.stderr).toMatch(/^(extension-install: the workspace configuration cannot be put back\n)?extension-install: the install failed at the freeze \(driver-resolver: ERROR: the drawer's lock folder cannot hold the storage moving marker \(ERR_STORAGE_WRITE\)\); the install is undone\n$/);
+    expect(hookEnv(sb, 'twin-cleanup.env').CTX_DRIVER_DIRECTION).toBe('in');
     await unchanged(sb, before);
   });
 });

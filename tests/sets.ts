@@ -57,7 +57,7 @@ export const HEAVY: readonly SetCase[] = [
   {
     file: 'packages/driver-lifecycle.test.ts',
     project: 'packages',
-    why: 'the six driver-lifecycle cases at 505.3, 477.1, 279.8, 274.4, 267.1 and 244.7 s, and the file\'s crash and reinstall cases',
+    why: 'the freeze refusal is fast now (a pre-planted marker-file refusal instead of a read-only locks folder); the slow concurrent install, reinstall and recovery cases read about 13 to 49.5 s each (49.5 s slowest reinstall in the 2026-12-21 after reading; about 11 to 42 s in the reviewer\'s fresh reading), wall set by the reinstall case, each paying the behavior test plus the freeze drain; the probe, flag and unreadable-configuration refusals read about 2 to 3 s and fail before the behavior test or freeze drain',
   },
   {
     file: 'drivers/storage-freeze.test.ts',
@@ -143,7 +143,7 @@ export const HEAVY: readonly SetCase[] = [
     file: 'engine/migrate.test.ts',
     project: 'engine',
     cases: ['ctx migrate: the plan and the dry run', 'ctx migrate: the format 0 shell-era step'],
-    why: 'the plan and the format 0 shell-era step, 14 cases over 10 s and the whole step at 63.5 s',
+    why: 'the plan and the format 0 shell-era step: 20 format 0 cases plus 3 plan cases; format 0 about 162 s, under 29 real migrate runs each paying the freeze drain\'s 20 quiet rounds (nominal 1.9 s, measured about 4.4 s on this stretched host) plus 28 shellEra fixture builds (about 22 s)',
   },
   {
     file: 'unit-verbs/migrate-sweep.test.ts',

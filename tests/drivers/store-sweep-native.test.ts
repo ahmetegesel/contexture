@@ -5,7 +5,7 @@ import { it, describe, expect } from 'vitest';
 import { dataFile } from '../support/data-file';
 import { driverPath } from '../support/driver';
 import { FALLBACK_ROOT, RECORD_ROOT, namespaceLock } from '../support/drawer';
-import { launch } from '../support/exec';
+import { exec, launch } from '../support/exec';
 import { fileKey } from '../support/keys';
 import { holdLock, takeLock } from '../support/locks';
 import { ROOT_USER } from '../support/plants';
@@ -303,7 +303,7 @@ describe('the sweep on posix', { concurrent: true }, () => {
     refused(await op(['unit', '--prefix=u1']), 'storage.sweep', 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix 'u1' (whole key segments ending in a slash)");
     refused(await op(['unit', '--prefix=../']), 'storage.sweep', 1, 'ERR_INVALID_ARGUMENT', "malformed key prefix '../' (whole key segments ending in a slash)");
     refused(await op(['unit', '--prefix=u1/', '--loose']), 'storage.sweep', 1, 'ERR_INVALID_ARGUMENT', '--prefix and --loose name two scopes; give one or neither');
-    refused(await op(['nope']), 'storage.sweep', 1, 'ERR_ENTITY_NOT_FOUND', "namespace 'nope' is declared by no module data file");
+    refused(await exec(join(sb, '.contexture/storage/scripts/driver-resolver'), ['storage.sweep', 'nope'], { cwd: sb, env: { CTX_ROOT: sb } }), 'storage.sweep', 1, 'ERR_ENTITY_NOT_FOUND', "namespace 'nope' is declared by no module data file");
     dataFile(sb, 'modules', 'drawer', 'root: .contexture\nkey: <a>/<b>\n');
     refused(await op(['drawer', '--dry-run']), 'storage.sweep', 1, 'ERR_INVALID_ARGUMENT', "a root of namespace 'drawer' holds the drawer's backups or scratch folder, so it cannot be swept");
     dataFile(sb, 'modules', 'inbackup', 'root: .contexture/backups/old\nkey: <a>/<b>\n');
