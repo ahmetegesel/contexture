@@ -183,6 +183,17 @@ pub(crate) fn check() -> S<()> {
     }
 }
 
+/// The internal test stop: when CTX_PACKAGE_TEST_STOP names this point the run blocks in a
+/// bounded sleep until a test kills it; no output, no file, and unset leaves the run unchanged.
+pub(crate) fn test_stop(point: &[u8]) {
+    if ctx_storage::sys::env_bytes("CTX_PACKAGE_TEST_STOP").as_slice() != point {
+        return;
+    }
+    for _ in 0..12_000 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 /// The one place the piece starts a process: an extension's part, a storage core tool, or the
 /// behavior test, each through the start's child state.
 fn spawn(c: &mut Command) -> std::io::Result<Child> {
