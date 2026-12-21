@@ -62,7 +62,7 @@ export const HEAVY: readonly SetCase[] = [
   {
     file: 'drivers/storage-freeze.test.ts',
     project: 'drivers',
-    why: 'the move freeze over a recording driver and both driver pairs, its drain and signal cases (the full-wait take bound case retired; the drain\'s quiet rounds remain until task take-the-freezes-two-small-steps)',
+    why: 'the move freeze over a recording driver and both driver pairs, its drain and signal cases (the full-wait take bound case retired; the drain keeps its 20 product quiet rounds at 100 ms, now handed in by the caller and asked once a round for all declared namespaces through storage.healths)',
   },
   {
     file: 'packages/driver-fixture.test.ts',

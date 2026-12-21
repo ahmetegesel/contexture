@@ -104,22 +104,26 @@ The script runs under bun on any host, given the installed workspaces to time.
 ## The store contract
 
 The store-only driver card is contract 5, which describes posix exactly: the driver
-answers `capability`, `storage.health <namespace>`, and `storage.place <namespace>` as its
-own methods and the six data functions in the fixed order `list`, `get`, `put`, `delete`,
-`batch`, and `scan`, with the search entry behind the search modes registry, its optional
-`store.promote` promotion and `store.cond` condition, and the record's operations live in
-the unit module's data program over the store. `storage.place` is a driver's own method
-outside the six names and the optional tokens: the card and its descriptor version `5.0.0`
-stay unchanged, and a driver without it answers its unknown function line. It answers one
-compact JSON line `{"namespace":"<namespace>","root":"<folder relative to workspace or empty>"}`:
-a file driver answers the declared root in effect (an alias namespace's own name), a driver
+answers `capability`, `storage.health <namespace>`, `storage.healths <namespace>...`, and
+`storage.place <namespace>` as its own methods and the six data functions in the fixed
+order `list`, `get`, `put`, `delete`, `batch`, and `scan`, with the search entry behind the
+search modes registry, its optional `store.promote` promotion and `store.cond` condition,
+and the record's operations live in the unit module's data program over the store.
+`storage.healths` and `storage.place` are driver's own methods outside the six names and
+the optional tokens: the card and its descriptor version `5.0.0` stay unchanged, and a
+driver without one answers its unknown function line. `storage.healths` answers one compact
+JSON plain-facts line per asked namespace in the asked order, each the shape
+`storage.health` answers alone; single `storage.health <namespace>` answers as it did, its
+verdict unchanged. `storage.place` answers one compact JSON line
+`{"namespace":"<namespace>","root":"<folder relative to workspace or empty>"}`: a file
+driver answers the declared root in effect (an alias namespace's own name), a driver
 keeping no files answers an empty root, the core and engine pass the bytes unread, and an
 unknown or missing driver refuses rc 2 with the resolver's own line. A driver keeps only
 what is its nature: bytes under keys, an atomic put and an all-or-none batch, listing raw
 keys and scanning raw values, its own namespace lock and wait, reporting the plain facts of
-its store, and answering the place of its namespace's data; it never checks a key against
-the namespace pattern, validates a declaration, runs the exact search engine, or decides a
-store's health.
+its store (single and multi-namespace), and answering the place of its namespace's data; it
+never checks a key against the namespace pattern, validates a declaration, runs the exact
+search engine, or decides a store's health.
 
 Those four rules live above the driver, once, in the pure core (`ctx_core::store_rule`) and
 are applied at the resolver's front door, the one checkpoint every caller crosses, the
@@ -155,6 +159,16 @@ never a stray file); unwritable (posix: either existing root) reads `error` with
 presence; `locked` replaces `ok` whatever the presence; else `ok` with whether the store is
 present, and the detail names no folder; the probe prints no fallback notice. Whether a store
 is locked stays the driver's own answer from its own lock.
+
+`storage.healths <namespace>...` is the multi-namespace form of the same probe, used by the
+freeze's drain. The resolver validates the arguments and every asked namespace's declaration
+first (no namespace refuses rc 1 `ERR_INVALID_ARGUMENT` with `storage.healths: error:
+storage.healths takes the namespaces (ERR_INVALID_ARGUMENT)`; each declaration error keeps
+its exact line under the `storage.healths` label), then asks the driver once for all asked
+namespaces, which answers one compact JSON plain-facts line per namespace in the asked
+order, each the shape above, and the resolver passes the driver's bytes unread. The drain
+reads only each answer's `locked` fact; the single `storage.health <namespace>` probe and its
+verdict bytes are unchanged.
 
 The resolver holds every driver but the bundled posix one to the card at dispatch: contract
 `5`, the six store names in the fixed order (`list get put delete batch scan`), the search
@@ -288,7 +302,7 @@ unknown function line rc 2. Its callers are `ctx unit migrate --sweep`
 (per unit under its unit lock, `--prefix=<unit>/`, then `--loose` under `--all`) and
 `ctx store check --leftovers --sweep` (the store namespace whole).
 
-Six data functions, the optional promotion, the optional condition, and the driver's own place answer, called through the resolver:
+Six data functions, the optional promotion, the optional condition, and the driver's own healths and place answers, called through the resolver:
 
 | function | argv | stdin | answer |
 |---|---|---|---|
@@ -301,6 +315,7 @@ Six data functions, the optional promotion, the optional condition, and the driv
 | `store.search` | `<namespace> <mode> [<limit>]` | `query=<escaped>` | `{"namespace","query","mode","total_matches","results":[{key,entity_type,entity_id,section,snippet,score}]}`; limit 0 answers every result; `exact` is answered by the core over the driver's scan values, and further registered faster modes are forwarded to the driver; the section clash keeps its double-framed line and a fallback scan's notice reads `store.search` |
 | `store.promote` | `<namespace> <prefix>` | none | `{"namespace","prefix","state"}`: optional (the `store.promote` token); moves the prefix (whole key segments ending in a slash) from the fallback root to the root; `moved`, or `none` when the fallback holds nothing for it or none is declared; a move that empties the fallback root, or a `none` answer over an empty one, removes that root; the root already holding it refuses rc 1 `ERR_ENTITY_EXISTS` |
 | `store.cond` | `<namespace> <put\|delete> <key> <fingerprint\|absent>` | the raw bytes for a put | `{"namespace","key"}` as the put or delete it stands in for: optional (the `store.cond` token); the read, the compare, and the write in one call under the namespace lock; `ERR_CONFLICT` for a changed value, `ERR_ENTITY_EXISTS` for `absent` meeting a stored key, `ERR_STORAGE_READ` for a stored key the driver cannot read, `ERR_ENTITY_NOT_FOUND` for a delete of an absent key, nothing written |
+| `storage.healths` | `<namespace>...` | none | one compact JSON plain-facts line `{"driver","namespace","made","readable","writable","present","locked"}` per asked namespace, in asked order: the driver's own method, not a card function or optional token; the resolver validates every asked namespace's argument and declaration first, asks the driver once, and passes the driver's bytes unread; single `storage.health <namespace>` unchanged |
 | `storage.place` | `<namespace>` | none | `{"namespace","root"}`: the driver's own method, not a card function or optional token; the folder the namespace's data resolves to relative to the workspace, or empty when the driver keeps no files; the resolver validates the argument and declaration first and passes the driver's bytes unread |
 
 Every answer above is the front door's answer over the driver's raw store: the driver lists
@@ -311,7 +326,7 @@ before it answers. A caller's argument checks, declaration validation, key rules
 search, and health verdict all happen above the driver, at the resolver's front door, for
 every caller; the driver is handed only keys and prefixes already checked, and keeps its
 bytes, namespace lock and wait, batch atomicity and recovery, conditional write, fallback
-promotion, posix-only leftovers and sweep, its plain health facts, and its `storage.place` answer.
+promotion, posix-only leftovers and sweep, its plain health facts (single and multi-namespace), and its `storage.place` answer.
 
 The batched `store.get` is the one key read made once for many keys: every key passes the
 key rule and the namespace's pattern at the dispatch gate first, and the
@@ -570,7 +585,7 @@ leaves the read to answer from what the store holds, never a refusal. In help mo
 it answers from what the store holds and leaves the stage to the next call. So a list taken before a write never names a key the write's own settling removes
 (the storage move's unwind and retire list, then delete), and a move never copies a batch its
 dead writer left half done, since its preflight lists every namespace first. The probes that
-promise no write (`storage.health`, `storage.leftovers`, and the sweep's dry run) leave a dead
+promise no write (`storage.health`, `storage.healths`, `storage.leftovers`, and the sweep's dry run) leave a dead
 writer's stage as it stands. A read concurrent with a live batch's commit can still see part of
 it, as before: the store promises no read isolation. Past the commit point the values are as
 durable as a put's, which syncs none. The test suite's fixture driver is the thin second
@@ -583,13 +598,15 @@ A storage move stops every writer at once through the resolver's own marker,
 none of them, and never in the system temp. `driver-resolver move-freeze <pid> <target>`
 takes it for the holder pid (mkdir, exclusive), writing the target, the source (the driver
 the take's own call resolves), then the pid, and answers rc 0 only once the writes already
-past the check have drained: it polls `storage.health` through the source driver for every
-namespace `store-data --list` names and reads the driver's plain `locked` fact in each
-answer until none reads locked for 20 polls in a row 0.1 s apart (a namespace found locked
-is probed first from then on); one still locked past the
-shared 600 polls removes the marker and refuses rc 2 `ERR_STORAGE_LOCKED` naming the
-namespace, and a listing or a probe that fails removes it and refuses rc 2
-`ERR_STORAGE_READ`. A malformed holder pid (not a positive number), a dead one, or a target
+past the check have drained: it asks `storage.healths` once a round through the source
+driver for every namespace `store-data --list` names and reads the driver's plain `locked`
+fact in each answer until none reads locked for 20 quiet rounds in a row 0.1 s apart (a
+namespace found locked is asked first from then on; the bound, the quiet rounds, and the
+poll step are values handed in by the caller, the product handing in 60 s
+`ctx_storage::LOCK_WAIT`, 20 quiet rounds, and a 100 ms poll, tests handing in milliseconds
+and small counts); one still locked past the handed-in bound (600 polls of 0.1 s in the
+product) removes the marker and refuses rc 2 `ERR_STORAGE_LOCKED` naming the namespace, and
+a listing or a probe that fails removes it and refuses rc 2 `ERR_STORAGE_READ`. A malformed holder pid (not a positive number), a dead one, or a target
 name outside the driver name rule refuses rc 1 `ERR_INVALID_ARGUMENT`, a target found nowhere
 rc 2 `ERR_DRIVER_NOT_FOUND`, a live holder's marker rc 2 `ERR_STORAGE_LOCKED` at once (one move
 at a time), and a lock folder that cannot be written rc 2 `ERR_STORAGE_WRITE`, nothing
@@ -601,7 +618,7 @@ marker answers rc 0; another holder's stays, rc 1 `ERR_INVALID_ARGUMENT`), and t
 only `move-state` answers one line: `free`, `held <target>`, or `stale <target>` (a holder
 pid that is gone; a pid-less marker reads held). While a live holder's marker stands, every
 dispatched function but the reads (`store.list`, `store.get`, `store.scan`,
-`store.search`, `storage.health`, `storage.leftovers`, `storage.place`, `capability`, and `storage.sweep`
+`store.search`, `storage.health`, `storage.healths`, `storage.leftovers`, `storage.place`, `capability`, and `storage.sweep`
 with `--dry-run`) refuses at once, before the key gate reads any stdin and before any
 driver runs, whichever driver it addresses; a function a later contract adds is a write
 until it is listed. A put or a batch meets the marker test a second time once the key gate
@@ -1131,7 +1148,7 @@ transitional compatibility.
 
 The one off overrides, `--driver=<name>` or `-d <name>` on the resolver and
 `CTX_STORAGE_DRIVER`, read only: they select the driver for every read (`store.list`,
-`store.get`, `store.scan`, `store.search`, `storage.health`, `storage.leftovers`,
+`store.get`, `store.scan`, `store.search`, `storage.health`, `storage.healths`, `storage.leftovers`,
 `storage.place`, `capability`, and `storage.sweep` with `--dry-run`, the freeze's read list) and for the
 resolver's own commands, while every other dispatched function is a write, and a write
 through an override whose driver differs from the configured one refuses rc 1
