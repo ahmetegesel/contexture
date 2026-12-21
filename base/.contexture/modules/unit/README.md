@@ -97,7 +97,8 @@ The reads of one unit fetch the exact keys with `store.get` (state, then the nam
 backlog, journal, and knowledge), no list: a part the storage layer does not hold is absent, and
 the unit's absence is the same `ERR_ENTITY_NOT_FOUND` line the held probe answered. Only
 the lane writes' and the lane reads' fetch and `search.query` take `store.list <namespace> "<unit>/"` to
-discover the lane artifacts, and the all-unit reads (`session.list`, `session.active`, `session.units`)
+discover the lane artifacts (and the search verb reads its scope from the namespace listing in one
+batched group), and the all-unit reads (`session.list`, `session.active`, `session.units`)
 read every unit's state (the listing also its journal, resolved in one pass), while
 `session.refs_to`, answered by the record crate's refs module, reads every state, then
 every artifact of each unit in its scope (the active units, or every unit under `all`) and
@@ -335,16 +336,27 @@ every item's canonical span, each lane; never the state) in record order, so a l
 answers the canonical text. `exact` is the storage contract's one mode: any other refuses
 before any store call, rc 1 `ERR_CAPABILITY_UNSUPPORTED` naming `exact` as the answerable
 mode. The exact read asks no held probe: the unit's listed artifacts prove it held, a unit
-without its state refusing with the held probe's own line before any artifact is read.
+without its state refusing with the held probe's own line before any artifact is read. The
+line-match kernel is shared with the store's exact search: `ctx_core::store_rule::search`
+holds the query's ASCII fold, the column-0 `#` skip, the snippet trim of blanks, label, colon
+and one outer quote pair, and score 0 (`ExactMatcher`), while `owner_query` keeps the
+record-specific canonical render, attribution, fixed section order, state exclusion, entity
+filter, limit and wire bytes. `search.query` stays the unit data program's private door
+function, unchanged in behavior and bytes.
 
 The search verb, answered in process, lists the units through `session.active` (the default
 scope its ACTIVE units, `--all` every unit, `--unit` one, the listing narrowed to that one
-unit by `session.active <unit>`, so a one unit search reads no other unit's state), asks
-`search.query` once per unit uncapped as a child of the binary at the data program's placed
-path, and maps the merged rows onto the shared row shape in the binary (the container
-derived in the module: `<unit>/backlog`, `<unit>/knowledge`, or `<unit>/journal`, a lane
-row's the address form `<unit>/lane/<lane>/<recipe|journal|report>`; the address, the read,
-and the closed label), applying the limit once.
+unit by `session.active <unit>`, so a one unit search reads no other unit's state), then
+reads the scope's documents in the core instead of starting a data program per unit: it
+reuses the scope's namespace listing (asking one empty prefix listing for `--unit`), derives
+each unit's artifact keys in listing order, checks every scope unit's state before any
+document read, and asks one batched `store.get` group for all artifact keys. A missing named
+unit refuses `ERR_ENTITY_NOT_FOUND` before the group, a failed group refuses under
+`search.query`'s read line with the storage code and line, and the merged rows map onto the
+shared row shape in the binary (the container derived in the module: `<unit>/backlog`,
+`<unit>/knowledge`, or `<unit>/journal`, a lane row's the address form
+`<unit>/lane/<lane>/<recipe|journal|report>`; the address, the read, and the closed label),
+applying the limit once. `ctx unit search` starts no program for a unit.
 
 ## The tests
 
@@ -352,8 +364,8 @@ The vitest project `unit-record` (`tests/unit-record`, `bun run test:unit-record
 `tests/`) proves the record logic once, on posix: the record compliance cases through this
 data program over a staged store, the module's own cases (the canonical refs and the write
 refusal, the file-pointer exemption, the legacy ref, the active listing, the per-unit
-read), the audit classes, the render views (`render-views`), and the exact search's rule
-(`search`). The vitest project
+read), the audit classes, and the render views (`render-views`); the exact search rule is
+pinned by the core tests (`base/crates/ctx-core/tests/search.rs`, `owner_query.rs`). The vitest project
 `unit-verbs` (`tests/unit-verbs`, `bun run test:unit-verbs`; `bun run test:unit` runs both
 unit projects) proves the `ctx unit` and `ctx lane` verbs once, on posix: one file per verb
 family, each over its own seeded snapshot built through the verbs, the REF, UTF-8, NUL,
