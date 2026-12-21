@@ -6,12 +6,16 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use ctx_storage::sys::{mkdir_p, path_of, q};
 
 /// Serializes one label's first compile, so concurrent tests share one source and one output file.
 static COMPILE: Mutex<()> = Mutex::new(());
+
+/// Makes each placed program's temporary sibling name unique within the process.
+static NEXT_TMP: AtomicUsize = AtomicUsize::new(0);
 
 /// Compile one labeled resolver source once into the cargo target's temp folder and hand back the
 /// compiled program's path. It is a plain rustc build with no dependencies, the same form the
@@ -60,8 +64,18 @@ pub fn place_at(dest: &[u8], label: &str, source: &str) {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).expect("the placed program's folder");
     }
+    let mut tmp_name = OsString::from(".");
+    tmp_name.push(dest.file_name().expect("the placed program's name"));
+    tmp_name.push(format!(
+        ".tmp.{}.{}",
+        std::process::id(),
+        NEXT_TMP.fetch_add(1, Ordering::Relaxed)
+    ));
+    let tmp = dest.with_file_name(tmp_name);
+    fs::copy(compiled(label, source), &tmp).expect("the placed program");
+    #[cfg(windows)]
     if dest.exists() {
         fs::remove_file(&dest).expect("the old placed program");
     }
-    fs::copy(compiled(label, source), &dest).expect("the placed program");
+    fs::rename(&tmp, &dest).expect("the placed program");
 }
