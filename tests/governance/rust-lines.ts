@@ -44,9 +44,10 @@ export function rustFiles(root: string): string[] {
     .filter((f) => f.endsWith('.rs'));
 }
 
-// the suite's fixture driver is the posix driver carried as a test crate, and its lock layout
-// is the same drawer knowledge; the literal census reads it beside the shipped crates, while
-// the write and launch censuses stay on what the binary ships
+// the suite's fixture driver is a thin second driver forwarding to the product file driver; its
+// source holds no lock layout or record root literal, and the literal census reads it beside the
+// shipped crates to hold that absence, while the write and launch censuses stay on what the
+// binary ships
 export function fixtureRustFiles(root: string): string[] {
   return walk(join(root, 'tests/fixtures/storage-fixture/rust/src')).filter((f) => f.endsWith('.rs'));
 }

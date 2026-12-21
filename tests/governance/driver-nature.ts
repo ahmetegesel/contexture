@@ -2,18 +2,17 @@ import { join, relative } from 'node:path';
 import { codeLines } from './rust-lines';
 import { walk } from './walk';
 
-// The driver-nature source census: the file driver's source (the posix driver and the suite's
-// fixture driver copy) holds none of the four rules above the driver. It reads plain files only,
-// never starting a product process. A code line is scanned after comments and string and char
-// literal contents are blanked for the rule symbol list, while the method-arm and sentence and
-// refusal-text rules read the line with its strings kept and its comments blanked. The only
-// allowed sites are the named Q3 leftovers/sweep classifier and plain-fact health present
-// exception, matched by exact relative path, symbol, and the symbol's occurrence number in the
-// file; any other site reads red and an allowed site no code line takes reads dead.
+// The driver-nature source census: the file driver's source (the posix driver) holds none of the
+// four rules above the driver. It reads plain files only, never starting a product process. A
+// code line is scanned after comments and string and char literal contents are blanked for the
+// rule symbol list, while the method-arm and sentence and refusal-text rules read the line with
+// its strings kept and its comments blanked. The only allowed sites are the named Q3
+// leftovers/sweep classifier and plain-fact health present exception, matched by exact relative
+// path, symbol, and the symbol's occurrence number in the file; any other site reads red and an
+// allowed site no code line takes reads dead.
 
 export const SRC = 'base/crates/storage/src/posix';
-export const FIXTURE = 'tests/fixtures/storage-fixture/rust/src/driver';
-export const ROOTS = [SRC, FIXTURE] as const;
+export const ROOTS = [SRC] as const;
 export const PER_ROOT_FLOOR = 7;
 export const FLOOR = PER_ROOT_FLOOR * ROOTS.length;
 
@@ -25,13 +24,6 @@ export const EXPECTED_FILES = [
   `${SRC}/undo.rs`,
   `${SRC}/walk.rs`,
   `${SRC}/write.rs`,
-  `${FIXTURE}/batch.rs`,
-  `${FIXTURE}/mod.rs`,
-  `${FIXTURE}/read.rs`,
-  `${FIXTURE}/sweep.rs`,
-  `${FIXTURE}/undo.rs`,
-  `${FIXTURE}/walk.rs`,
-  `${FIXTURE}/write.rs`,
 ] as const;
 
 // every exported rule symbol of ctx_core::store_rule plus the old search engine names and the
@@ -172,9 +164,9 @@ export type Site = {
   occurrence: number;
 };
 
-// The exact named exceptions. The Q3 leftovers/sweep classifier in each sweep.rs and the
-// plain-fact health present check in each walk.rs and read.rs; matched by exact path, symbol,
-// and occurrence number in the file, nothing broader.
+// The exact named exceptions. The Q3 leftovers/sweep classifier in sweep.rs and the plain-fact
+// health present check in walk.rs and read.rs; matched by exact path, symbol, and occurrence
+// number in the file, nothing broader.
 export const ALLOWED: readonly Site[] = [
   // posix/sweep.rs Q3 classifier: pat_key and Pat's pattern reading
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'admits', occurrence: 1 },
@@ -194,24 +186,6 @@ export const ALLOWED: readonly Site[] = [
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'multi', occurrence: 3 },
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'pattern_admits', occurrence: 2 },
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'whole_prefix_ok', occurrence: 2 },
-  // tests/fixtures/storage-fixture/rust/src/driver/sweep.rs mirrored Q3 classifier
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'admits', occurrence: 1 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'key_ok', occurrence: 1 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'multi', occurrence: 1 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'pattern_admits', occurrence: 1 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'segments', occurrence: 1 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'whole_prefix_ok', occurrence: 1 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'segments', occurrence: 2 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'segments', occurrence: 3 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'segments', occurrence: 4 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'multi', occurrence: 2 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'key_ok', occurrence: 2 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'segments', occurrence: 5 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'admits', occurrence: 2 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'key_ok', occurrence: 3 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'multi', occurrence: 3 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'pattern_admits', occurrence: 2 },
-  { kind: 'symbol', file: `${FIXTURE}/sweep.rs`, symbol: 'whole_prefix_ok', occurrence: 2 },
   // posix/walk.rs plain-fact health present check using key_admits
   { kind: 'symbol', file: `${SRC}/walk.rs`, symbol: 'key_admits', occurrence: 1 },
   { kind: 'symbol', file: `${SRC}/walk.rs`, symbol: 'KeyFacts', occurrence: 1 },
@@ -220,14 +194,6 @@ export const ALLOWED: readonly Site[] = [
   // posix/read.rs constructs the KeyFacts for that health present fact
   { kind: 'symbol', file: `${SRC}/read.rs`, symbol: 'KeyFacts', occurrence: 1 },
   { kind: 'symbol', file: `${SRC}/read.rs`, symbol: 'KeyFacts', occurrence: 2 },
-  // tests/fixtures/storage-fixture/rust/src/driver/walk.rs plain-fact health present check
-  { kind: 'symbol', file: `${FIXTURE}/walk.rs`, symbol: 'key_admits', occurrence: 1 },
-  { kind: 'symbol', file: `${FIXTURE}/walk.rs`, symbol: 'KeyFacts', occurrence: 1 },
-  { kind: 'symbol', file: `${FIXTURE}/walk.rs`, symbol: 'KeyFacts', occurrence: 2 },
-  { kind: 'symbol', file: `${FIXTURE}/walk.rs`, symbol: 'key_admits', occurrence: 2 },
-  // tests/fixtures/storage-fixture/rust/src/driver/read.rs constructs the KeyFacts
-  { kind: 'symbol', file: `${FIXTURE}/read.rs`, symbol: 'KeyFacts', occurrence: 1 },
-  { kind: 'symbol', file: `${FIXTURE}/read.rs`, symbol: 'KeyFacts', occurrence: 2 },
 ];
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -347,8 +313,8 @@ export type Scan = {
   remainder: string[];
 };
 
-// Every driver source in the census's scope: both named roots walked by directory, the .rs
-// files sorted by their repository-relative path.
+// Every driver source in the census's scope: the named root walked by directory, the .rs files
+// sorted by their repository-relative path.
 export function sourceFiles(root: string): string[] {
   const out: string[] = [];
   for (const rel of ROOTS) {
