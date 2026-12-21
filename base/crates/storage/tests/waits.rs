@@ -637,6 +637,59 @@ fn the_freeze_drain_resets_the_quiet_count_after_a_locked_round() {
     let _ = remove_tree(&root);
 }
 
+// [the-engine-r-mvf01] a locked round after quiet progress resets the quiet count, so the full
+// quiet rounds handed in must be read again after the locked round
+#[test]
+fn the_freeze_drain_resets_the_quiet_count_after_quiet_progress_then_a_locked_round() {
+    let root = scratch("drain-reset-progress");
+    let mut list = vec![b"alpha".to_vec()];
+    let mut calls = 0usize;
+    drain_namespaces(Duration::from_secs(2), 3, 5, b"posix", &mut list, |_| {
+        calls += 1;
+        Ok(vec![calls == 3])
+    })
+    .expect("two quiet rounds, one locked, then three quiet rounds");
+    assert_eq!(
+        calls, 6,
+        "the locked round reset the two quiet rounds already read"
+    );
+    assert_eq!(list, vec![b"alpha".to_vec()]);
+    let _ = remove_tree(&root);
+}
+
+// [the-engine-r-mvf01] an empty declared namespace list asks the probe with the empty slice and
+// its empty facts answer is accepted, the drain still finishing by the quiet rounds handed in
+#[test]
+fn the_freeze_drain_drains_an_empty_namespace_list_by_its_quiet_rounds() {
+    let mut list: Vec<Vec<u8>> = Vec::new();
+    let mut seen: Vec<Vec<Vec<u8>>> = Vec::new();
+    let t0 = Instant::now();
+    drain_namespaces(Duration::from_secs(1), 3, 5, b"posix", &mut list, |names| {
+        seen.push(names.to_vec());
+        Ok(Vec::new())
+    })
+    .expect("the empty drain finishes by its quiet rounds");
+    assert_eq!(
+        seen.len(),
+        3,
+        "the drain reads the quiet rounds even with no namespace declared"
+    );
+    assert!(
+        seen.iter().all(Vec::is_empty),
+        "the probe is called with the empty slice and its empty facts answer accepted"
+    );
+    assert!(
+        t0.elapsed() >= Duration::from_millis(10),
+        "the empty drain ran its poll step: {:?}",
+        t0.elapsed()
+    );
+    assert!(
+        t0.elapsed() < Duration::from_secs(5),
+        "the short empty drain returned promptly: {:?}",
+        t0.elapsed()
+    );
+}
+
 // [the-engine-r-mvf01] the wait and poll step handed in bound the rounds: polls(wait, poll_ms)
 #[test]
 fn the_freeze_drain_bounds_rounds_by_the_wait_and_poll_step_handed_in() {
@@ -860,7 +913,7 @@ fn the_freeze_drain_probes_the_workspaces_own_declared_namespaces() {
 /// A tiny Rust counting stand-in source driver compiled once and copied to the workspace's
 /// posix driver path: it appends each invocation's arguments to the log and answers plain facts
 /// lines for every asked namespace.
-fn counting_driver(sb: &[u8], log: &[u8]) -> Vec<u8> {
+fn counting_driver(sb: &[u8], log: &[u8], tag: &str) -> Vec<u8> {
     let dir = q(&[
         env!("CARGO_TARGET_TMPDIR").as_bytes(),
         b"/storage-waits-drivers-",
@@ -869,7 +922,8 @@ fn counting_driver(sb: &[u8], log: &[u8]) -> Vec<u8> {
     assert!(mkdir_p(&dir));
     let out = q(&[
         &dir,
-        b"/counting-driver",
+        b"/counting-driver-",
+        tag.as_bytes(),
         std::env::consts::EXE_SUFFIX.as_bytes(),
     ]);
     if !is_file(&out) {
@@ -939,7 +993,7 @@ fn the_freeze_drain_starts_the_source_driver_once_a_round_for_every_declared_nam
     )
     .is_ok());
     let log = q(&[&root, b"/count.log"]);
-    let _driver = counting_driver(&root, &log);
+    let _driver = counting_driver(&root, &log, "two-ns");
     let args = format!(
         "move-freeze\n{}\nposix",
         String::from_utf8_lossy(&own_pid())
@@ -984,6 +1038,60 @@ fn the_freeze_drain_starts_the_source_driver_once_a_round_for_every_declared_nam
         names,
         vec!["alpha", "beta"],
         "one call carries both declared namespaces: {text}"
+    );
+    assert!(is_dir(&q(&[
+        &root,
+        b"/.contexture/tmp/locks/storage-moving"
+    ])));
+    let _ = remove_tree(&root);
+}
+
+// [the-engine-r-mvf01] a workspace declaring no namespace makes no source driver start and does
+// not panic, the take still draining its quiet rounds and leaving its marker
+#[test]
+fn the_freeze_drain_starts_no_source_driver_when_no_namespace_is_declared() {
+    let root = scratch("drain-zero-ns");
+    assert!(mkdir_p(&q(&[&root, b"/.contexture/modules"])));
+    assert!(mkdir_p(&q(&[&root, b"/.contexture/tmp"])));
+    assert!(std::fs::write(
+        path_of(&q(&[&root, b"/.contexture/config"])),
+        b"record.format: 1\n"
+    )
+    .is_ok());
+    assert!(declared_namespaces(&root)
+        .expect("the empty declaration listing")
+        .is_empty());
+    let log = q(&[&root, b"/count.log"]);
+    let _driver = counting_driver(&root, &log, "zero-ns");
+    let args = format!(
+        "move-freeze\n{}\nposix",
+        String::from_utf8_lossy(&own_pid())
+    );
+    let out = Command::new(std::env::current_exe().expect("the test executable's path"))
+        .args(["--exact", "resolver_move_child", "--quiet", "--nocapture"])
+        .current_dir(path_of(&root))
+        .env("CTX_WAITS_RESOLVER_ARGS", args)
+        .env("CTX_CEILING_DIRECTORIES", env!("CARGO_TARGET_TMPDIR"))
+        .env(
+            "TMPDIR",
+            path_of(&q(&[&root, b"/.contexture/tmp"])).into_os_string(),
+        )
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_STORE_WORKSPACE")
+        .env_remove("CTX_STORAGE_DRIVER")
+        .env_remove("CTX_MODULE")
+        .output()
+        .expect("the resolver move child");
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "the take drained with no namespace declared: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let started = std::fs::read_to_string(path_of(&log)).unwrap_or_default();
+    assert_eq!(
+        started, "",
+        "no source driver start for zero declared namespaces: {started}"
     );
     assert!(is_dir(&q(&[
         &root,

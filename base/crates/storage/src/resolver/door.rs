@@ -524,3 +524,101 @@ impl Res {
         super::bail(0)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse_healths;
+
+    fn facts(ns: &str, locked: bool) -> Vec<u8> {
+        format!(
+            "{{\"driver\":\"posix\",\"namespace\":\"{ns}\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":false,\"locked\":{locked}}}\n"
+        )
+        .into_bytes()
+    }
+
+    fn names() -> Vec<Vec<u8>> {
+        vec![b"alpha".to_vec(), b"beta".to_vec()]
+    }
+
+    // [the-engine-r-mvf01, the-engine-r24] one valid plain facts line per asked namespace is
+    // read in asked order, and a matching namespace's locked true fact is returned as true
+    #[test]
+    fn parse_healths_reads_one_locked_fact_per_asked_namespace_in_order() {
+        let mut out = facts("alpha", true);
+        out.extend(facts("beta", false));
+        assert_eq!(parse_healths(&out, &names()), Ok(vec![true, false]));
+        let mut out = facts("alpha", false);
+        out.extend(facts("beta", true));
+        assert_eq!(parse_healths(&out, &names()), Ok(vec![false, true]));
+        assert_eq!(
+            parse_healths(&facts("alpha", true), &names()[..1]),
+            Ok(vec![true])
+        );
+        assert_eq!(
+            parse_healths(&facts("alpha", false), &names()[..1]),
+            Ok(vec![false])
+        );
+    }
+
+    // [the-engine-r-mvf01, the-engine-r24] a missing answer line refuses naming the namespace
+    // whose line is missing and never reads quiet
+    #[test]
+    fn parse_healths_refuses_a_missing_line_naming_the_expected_namespace() {
+        assert_eq!(
+            parse_healths(&facts("alpha", true), &names()),
+            Err(b"beta".to_vec())
+        );
+        assert_eq!(parse_healths(b"", &names()), Err(b"alpha".to_vec()));
+        let mut out = facts("alpha", false);
+        out.push(b'\n');
+        assert_eq!(parse_healths(&out, &names()), Err(b"beta".to_vec()));
+    }
+
+    // [the-engine-r-mvf01, the-engine-r24] a malformed answer line refuses naming the expected
+    // namespace
+    #[test]
+    fn parse_healths_refuses_a_malformed_line_naming_the_expected_namespace() {
+        let mut out = facts("alpha", false);
+        out.extend_from_slice(b"not facts\n");
+        assert_eq!(parse_healths(&out, &names()), Err(b"beta".to_vec()));
+        let mut out = facts("alpha", false);
+        out.extend_from_slice(
+            b"{\"driver\":\"posix\",\"namespace\":\"beta\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":false}\n",
+        );
+        assert_eq!(parse_healths(&out, &names()), Err(b"beta".to_vec()));
+        assert_eq!(
+            parse_healths(b"garbage\n", &names()),
+            Err(b"alpha".to_vec())
+        );
+    }
+
+    // [the-engine-r-mvf01, the-engine-r24] an extra non-empty line refuses naming the first
+    // asked namespace, while trailing empty lines are not extra answers
+    #[test]
+    fn parse_healths_refuses_extra_non_empty_lines_naming_the_first_namespace() {
+        let mut out = facts("alpha", false);
+        out.extend(facts("beta", false));
+        out.extend(facts("gamma", false));
+        assert_eq!(parse_healths(&out, &names()), Err(b"alpha".to_vec()));
+        let mut out = facts("alpha", false);
+        out.extend(facts("beta", false));
+        out.extend_from_slice(b"extra\n");
+        assert_eq!(parse_healths(&out, &names()), Err(b"alpha".to_vec()));
+        let mut out = facts("alpha", false);
+        out.extend(facts("beta", false));
+        out.extend_from_slice(b"\n");
+        assert_eq!(parse_healths(&out, &names()), Ok(vec![false, false]));
+    }
+
+    // [the-engine-r-mvf01, the-engine-r24] a line answering another namespace refuses naming
+    // the namespace that was asked
+    #[test]
+    fn parse_healths_refuses_a_line_answering_another_namespace() {
+        let mut out = facts("beta", false);
+        out.extend(facts("beta", false));
+        assert_eq!(parse_healths(&out, &names()), Err(b"alpha".to_vec()));
+        let mut out = facts("alpha", false);
+        out.extend(facts("alpha", true));
+        assert_eq!(parse_healths(&out, &names()), Err(b"beta".to_vec()));
+    }
+}
