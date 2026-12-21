@@ -397,6 +397,12 @@ fn a_lock_naming_a_process_created_within_the_slack_is_waited_on() {
     let t = Instant::now();
     end(live);
     let o = put.wait_with_output().unwrap();
+    let elapsed = t.elapsed();
+    let line = format!(
+        "windows_minimum timing: a_lock_naming_a_process_created_within_the_slack_is_waited_on elapsed={} ms\n",
+        elapsed.as_millis()
+    );
+    let _ = std::io::stderr().write_all(line.as_bytes());
     assert_eq!(
         o.status.code(),
         Some(0),
@@ -404,9 +410,9 @@ fn a_lock_naming_a_process_created_within_the_slack_is_waited_on() {
         String::from_utf8_lossy(&o.stderr)
     );
     assert!(
-        t.elapsed() < Duration::from_millis(1000),
+        elapsed < Duration::from_millis(1000),
         "the put took {:?} past the holder's end",
-        t.elapsed()
+        elapsed
     );
     assert_eq!(fs::read(w.join("data/z/q.md")).unwrap(), b"q\n".to_vec());
 }
