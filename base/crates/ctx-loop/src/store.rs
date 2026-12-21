@@ -185,6 +185,7 @@ impl Store {
             }
         };
         let flight = Flight::new(&child);
+        ctx_storage::sys::ignore_sigpipe();
         if let Some(mut si) = child.stdin.take() {
             let _ = si.write_all(input);
         }
