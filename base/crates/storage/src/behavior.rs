@@ -6,7 +6,7 @@
 //! both sides at once, and compares every step: the exit code, the stdout bytes, and the
 //! stderr shape. posix is the reference, so no answer is kept here; each step carries only its
 //! intent (hold or refuse), and a reference that contradicts one proves nothing. The fixed set
-//! holds 91 unconditional steps, the last three kept-apart writers among them, plus eight
+//! holds 91 unconditional steps, three kept-apart writers w01 to w03 among them, plus eight
 //! conditional write steps for a candidate whose capability card declares `store.cond`; a
 //! candidate without it omits those eight, and the verdict line names the skip.
 //!
