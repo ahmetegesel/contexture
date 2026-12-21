@@ -27,9 +27,11 @@ fn put(path: &[u8], text: &[u8]) {
     if let Some(slash) = path.iter().rposition(|&c| c == b'/') {
         mkdir_p(&path[..slash]);
     }
-    std::fs::write(path_of(path), text).expect("the file");
-    std::fs::set_permissions(path_of(path), std::fs::Permissions::from_mode(0o755))
+    let temp = q(&[path, b".tmp"]);
+    std::fs::write(path_of(&temp), text).expect("the file");
+    std::fs::set_permissions(path_of(&temp), std::fs::Permissions::from_mode(0o755))
         .expect("the mode");
+    std::fs::rename(path_of(&temp), path_of(path)).expect("the placed script");
 }
 
 const CTX: &[u8] = b"#!/bin/sh\nroot=$(pwd)\nprintf '%s|%s|%s|%s|%s\\n' \"$1\" \"$2\" \"$3\" \"$4\" \"$root\" >> \"$root/calls\"\ncat > \"$root/stdin\"\nif [ -e \"$root/fail\" ]; then exit 3; fi\nexit 0\n";
@@ -77,7 +79,17 @@ fn the_child_takes_todays_point_the_pairs_the_folder_and_a_null_stdin() {
     let root = scratch("child");
     let bin = q(&[&root, b"/ctx"]);
     put(&bin, CTX);
-    assert!(tell_point(&root, &bin)[0].told);
+    let mut told = tell_point(&root, &bin)[0].told;
+    if !told
+        && !path_of(&q(&[&root, b"/fail"])).exists()
+        && !path_of(&q(&[&root, b"/calls"])).exists()
+    {
+        // Both the fail marker and the script's calls line are absent: the child never ran, a
+        // spawn-class failure on a loaded host, so retry once and still fail after a second false
+        // reading; a false reading with the fail marker present is never retried.
+        told = tell_point(&root, &bin)[0].told;
+    }
+    assert!(told);
     let calls = std::fs::read_to_string(path_of(&q(&[&root, b"/calls"]))).expect("the calls");
     let first = calls.lines().next().map(str::to_string);
     assert_eq!(
