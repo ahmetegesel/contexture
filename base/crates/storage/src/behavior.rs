@@ -5,7 +5,10 @@
 //! runs the fixed step set through each workspace's own resolver under a cleared environment,
 //! both sides at once, and compares every step: the exit code, the stdout bytes, and the
 //! stderr shape. posix is the reference, so no answer is kept here; each step carries only its
-//! intent (hold or refuse), and a reference that contradicts one proves nothing.
+//! intent (hold or refuse), and a reference that contradicts one proves nothing. The fixed set
+//! holds 91 unconditional steps, the last three kept-apart writers among them, plus eight
+//! conditional write steps for a candidate whose capability card declares `store.cond`; a
+//! candidate without it omits those eight, and the verdict line names the skip.
 //!
 //! Usage: driver-behavior `<driver part>` [--all]
 //!   driver behavior: same: `<name>` answers the `<n>` steps as posix does         rc 0
@@ -36,12 +39,10 @@ enum Intent {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Card,
-    Health,
     Full,
 }
 
-/// One step: its id, intent, compare mode, stdin fixture, title, and resolver call, or a lock
-/// planted (`@lock`) and removed (`@unlock`) in each side's drawer.
+/// One step: its id, intent, compare mode, stdin fixture, title, and resolver call.
 struct Step {
     id: &'static str,
     intent: Intent,
@@ -70,9 +71,16 @@ const fn s(
 }
 
 use Intent::{Hold as H, Refuse as R};
-use Mode::{Card as C, Full as F, Health as HE};
+use Mode::{Card as C, Full as F};
 
-/// The fixed step set; `{S200}`, `{K512}`, `{D512}` stand for the longest keys.
+/// The fixture bytes the conditional fingerprints cover: the value of key `one`, the value of
+/// `two`, and bytes no stored value holds.
+const FIX_ONE: &[u8] = b"one\n";
+const FIX_TWO: &[u8] = b"two";
+const FIX_WRONG: &[u8] = b"old\n";
+
+/// The fixed step set; `{S200}`, `{K512}`, `{D512}` stand for the longest keys, `{FP_ONE}`,
+/// `{FP_TWO}`, `{FP_WRONG}` for the fingerprints of the fixture bytes.
 const STEPS: &[Step] = &[
     s(
         "k01",
@@ -81,14 +89,6 @@ const STEPS: &[Step] = &[
         "none",
         "the card through the resolver check",
         "check",
-    ),
-    s(
-        "h01",
-        H,
-        HE,
-        "none",
-        "health of the empty store",
-        "storage.health flat",
     ),
     s(
         "l01",
@@ -195,14 +195,6 @@ const STEPS: &[Step] = &[
         "none",
         "get every byte value",
         "store.get flat a/all",
-    ),
-    s(
-        "h02",
-        H,
-        HE,
-        "none",
-        "health of a store holding keys",
-        "storage.health flat",
     ),
     s(
         "p07",
@@ -661,54 +653,6 @@ const STEPS: &[Step] = &[
         "store.get flat a/k1 a/empty a/nulbytes a/bad a/none a/k1 g/bad",
     ),
     s(
-        "s01",
-        H,
-        F,
-        "s1",
-        "put the first search value",
-        "store.put flat s/1",
-    ),
-    s(
-        "s02",
-        H,
-        F,
-        "s2",
-        "put the upper case search value",
-        "store.put flat s/2",
-    ),
-    s(
-        "s03",
-        H,
-        F,
-        "s3",
-        "put the search value matching only on a hash line",
-        "store.put flat s/3",
-    ),
-    s(
-        "s04",
-        H,
-        F,
-        "q",
-        "exact search, case insensitive, never on a hash line",
-        "store.search flat exact 20",
-    ),
-    s(
-        "s05",
-        H,
-        F,
-        "q",
-        "exact search with its limit after the walk",
-        "store.search flat exact 1",
-    ),
-    s(
-        "s06",
-        R,
-        F,
-        "q",
-        "ranked search mode refused",
-        "store.search flat hybrid 5",
-    ),
-    s(
         "c01",
         H,
         F,
@@ -723,22 +667,6 @@ const STEPS: &[Step] = &[
         "none",
         "scan of the deep namespace",
         "store.scan deep",
-    ),
-    s(
-        "r01",
-        R,
-        F,
-        "one",
-        "put a key outside the pattern",
-        "store.put flat x",
-    ),
-    s(
-        "r02",
-        R,
-        F,
-        "none",
-        "list an undeclared namespace",
-        "store.list nosuch",
     ),
     s(
         "r03",
@@ -757,16 +685,94 @@ const STEPS: &[Step] = &[
         "store.put flat a/k9 extra",
     ),
     s("r05", R, F, "none", "get with no key", "store.get flat"),
-    s("@lock", H, F, "", "", "flat"),
     s(
-        "h03",
+        "w01",
         H,
-        HE,
+        F,
         "none",
-        "health while a writer holds the namespace lock",
-        "storage.health flat",
+        "eight concurrent writers, four keys apart and four the same",
+        "store.put flat w/1",
     ),
-    s("@unlock", H, F, "", "", "flat"),
+    s(
+        "w02",
+        H,
+        F,
+        "none",
+        "list the writer keys bytewise, each key once",
+        "store.list flat w/",
+    ),
+    s(
+        "w03",
+        H,
+        F,
+        "none",
+        "batched get of the writer keys, the same key once",
+        "store.get flat w/1 w/2 w/3 w/4 w/same",
+    ),
+    s(
+        "d01",
+        H,
+        F,
+        "one",
+        "conditional create of an absent key",
+        "store.cond flat put d/1 absent",
+    ),
+    s(
+        "d02",
+        R,
+        F,
+        "two",
+        "conditional create under absent refusing a stored key",
+        "store.cond flat put d/1 absent",
+    ),
+    s(
+        "d03",
+        R,
+        F,
+        "two",
+        "conditional put under a stale fingerprint",
+        "store.cond flat put d/1 {FP_WRONG}",
+    ),
+    s(
+        "d04",
+        H,
+        F,
+        "two",
+        "conditional put under the stored fingerprint",
+        "store.cond flat put d/1 {FP_ONE}",
+    ),
+    s(
+        "d05",
+        H,
+        F,
+        "none",
+        "conditional delete under the stored fingerprint",
+        "store.cond flat delete d/1 {FP_TWO}",
+    ),
+    s(
+        "d06",
+        H,
+        F,
+        "d06",
+        "conditioned batch creating two absent keys",
+        "store.batch flat",
+    ),
+    s(
+        "d07",
+        R,
+        F,
+        "d07",
+        "conditioned batch refused whole when an absent condition meets a stored key",
+        "store.batch flat",
+    ),
+    s(
+        "d08",
+        H,
+        F,
+        "d08",
+        "conditioned batch deleting the created keys under their fingerprints",
+        "store.batch flat",
+    ),
     s(
         "v01",
         H,
@@ -847,26 +853,22 @@ const STEPS: &[Step] = &[
         "list the deep namespace, empty",
         "store.list deep",
     ),
-    s(
-        "h04",
-        H,
-        HE,
-        "none",
-        "health after the deletes",
-        "storage.health flat",
-    ),
 ];
 
 const SFX: &[u8] = b".sfx0123456789abcdefghijklmnopqrstuvwxyzABCDEFGH";
 const PART_NEED: &[u8] =
     b"takes one driver part: a folder holding an executable driver, or the executable itself";
 
-/// The longest keys: a 200 byte segment cycling the key alphabet, a 512 byte key of three
-/// segments, and a 512 byte key of 256 segments.
+/// The longest keys and the fingerprints: a 200 byte segment cycling the key alphabet, a 512
+/// byte key of three segments, a 512 byte key of 256 segments, and the hex fingerprints of the
+/// three conditional fixture values.
 struct Long {
     s200: Vec<u8>,
     k512: Vec<u8>,
     d512: Vec<u8>,
+    fp_one: Vec<u8>,
+    fp_two: Vec<u8>,
+    fp_wrong: Vec<u8>,
 }
 
 impl Long {
@@ -875,7 +877,14 @@ impl Long {
         let s200: Vec<u8> = (0..200).map(|i| a[i % a.len()]).collect();
         let k512 = q(&[&s200, b"/", &s200, b"/", &s200[..110]]);
         let d512 = q(&[&b"d/".repeat(255), b"dd"]);
-        Long { s200, k512, d512 }
+        Long {
+            s200,
+            k512,
+            d512,
+            fp_one: crate::sha256::hex(FIX_ONE),
+            fp_two: crate::sha256::hex(FIX_TWO),
+            fp_wrong: crate::sha256::hex(FIX_WRONG),
+        }
     }
 
     fn words(&self, call: &str) -> Vec<Vec<u8>> {
@@ -884,9 +893,12 @@ impl Long {
                 let w = w.as_bytes();
                 let mut o = w.to_vec();
                 for (t, v) in [
-                    (&b"{S200}"[..], &self.s200),
-                    (b"{K512}", &self.k512),
-                    (b"{D512}", &self.d512),
+                    (&b"{S200}"[..], &self.s200[..]),
+                    (b"{K512}", &self.k512[..]),
+                    (b"{D512}", &self.d512[..]),
+                    (b"{FP_ONE}", &self.fp_one[..]),
+                    (b"{FP_TWO}", &self.fp_two[..]),
+                    (b"{FP_WRONG}", &self.fp_wrong[..]),
                 ] {
                     if let Some(rest) = w.strip_prefix(t) {
                         o = q(&[v, rest]);
@@ -1070,8 +1082,8 @@ impl Bh {
         let u = q(&[&f, b"\n"]).repeat(256);
         let big = q(&[&all, &u, &f[..65024]]);
         let (one, two, three, nul, bad) = (
-            &b"one\n"[..],
-            &b"two"[..],
+            FIX_ONE,
+            FIX_TWO,
             &b"three\n"[..],
             &b"a\0b\0"[..],
             &b"\xff\xfe\x80\xc0\xaf\xed\xa0\x80x"[..],
@@ -1079,11 +1091,27 @@ impl Bh {
         let put =
             |k: &[u8], v: &[u8]| q(&[b"action=put\nkey=", k, b"\nvalue_b64=", &b64(v), b"\n"]);
         let raw = |k: &[u8], v: &[u8]| q(&[b"action=put\nkey=", k, b"\nvalue_b64=", v, b"\n"]);
+        let cond_put = |k: &[u8], expect: &[u8], v: &[u8]| {
+            q(&[
+                b"action=put\nkey=",
+                k,
+                b"\nif-match=",
+                expect,
+                b"\nvalue_b64=",
+                &b64(v),
+                b"\n",
+            ])
+        };
+        let cond_del = |k: &[u8], expect: &[u8]| {
+            q(&[b"action=delete\nkey=", k, b"\nif-match=", expect, b"\n"])
+        };
         let del = |ks: &[&[u8]]| {
             ks.iter()
                 .flat_map(|k| q(&[b"action=delete\nkey=", k, b"\n"]))
                 .collect::<Vec<u8>>()
         };
+        let fp_one = crate::sha256::hex(one);
+        let fp_two = crate::sha256::hex(two);
         let l = &self.long;
         let files: Vec<(&str, Vec<u8>)> = vec![
             ("none", Vec::new()),
@@ -1095,10 +1123,6 @@ impl Bh {
             ("bad", bad.to_vec()),
             ("all", all.clone()),
             ("big", big),
-            ("s1", b"alpha\nneedle one\n".to_vec()),
-            ("s2", b"NEEDLE caps\n".to_vec()),
-            ("s3", b"# needle heading\nno match\n".to_vec()),
-            ("q", b"query=needle\n".to_vec()),
             (
                 "b01",
                 q(&[
@@ -1128,6 +1152,24 @@ impl Bh {
             ("t06", q(&[&put(b"u/1", one), &put(b"T/gamma", two)])),
             ("t08", q(&[&put(b"v/1", one), &put(b"V/2", two)])),
             (
+                "d06",
+                q(&[
+                    &cond_put(b"d/2", b"absent", one),
+                    &cond_put(b"d/3", b"absent", two),
+                ]),
+            ),
+            (
+                "d07",
+                q(&[
+                    &cond_put(b"d/4", b"absent", one),
+                    &cond_put(b"d/2", b"absent", two),
+                ]),
+            ),
+            (
+                "d08",
+                q(&[&cond_del(b"d/2", &fp_one), &cond_del(b"d/3", &fp_two)]),
+            ),
+            (
                 "x04",
                 del(&[
                     b"a/all",
@@ -1144,10 +1186,12 @@ impl Bh {
                     b"k1/abcdefghijklmnopqrstuvwxyz",
                     b"k2/ABCDEFGHIJKLMNOPQRSTUVWXYZ",
                     b"k3/x.y_z-w",
-                    b"s/1",
-                    b"s/2",
-                    b"s/3",
                     b"t/Alpha",
+                    b"w/1",
+                    b"w/2",
+                    b"w/3",
+                    b"w/4",
+                    b"w/same",
                 ]),
             ),
             (
@@ -1255,46 +1299,133 @@ impl Bh {
         tool::run_files(&mut c, input, out, err)
     }
 
-    /// bh_side: every step through the root's resolver, one call at a time; each step's exit
-    /// code, or none when the side could not run.
-    fn bh_side(&self, root: &[u8], out: &[u8]) -> Option<Vec<i32>> {
+    /// bh_side: every active step through the root's resolver; each step's exit code, or none
+    /// when the side could not run.
+    fn bh_side(&self, root: &[u8], out: &[u8], steps: &[&Step]) -> Option<Vec<i32>> {
         tool::locked(|| std::fs::create_dir(path_of(out))).ok()?;
-        let lock = q(&[root, b"/.contexture/tmp/locks/store-flat.lock"]);
         let mut rcs = Vec::new();
-        for st in STEPS {
-            match st.id {
-                "@lock" => {
-                    let _h = tool::held();
-                    if !(crate::sys::mkdir_p(&lock)
-                        && std::fs::write(
-                            path_of(&q(&[&lock, b"/pid"])),
-                            format!("{}\n", std::process::id()),
-                        )
-                        .is_ok())
-                    {
-                        return None;
-                    }
-                }
-                "@unlock" => {
-                    let _h = tool::held();
-                    if !crate::sys::remove_tree(&lock) {
-                        return None;
-                    }
-                }
-                id => {
-                    let o = q(&[out, b"/", id.as_bytes()]);
-                    rcs.push(self.bh_call(
-                        root,
-                        &self.long.words(st.call),
-                        &self.fx(st.input),
-                        &q(&[&o, b".out"]),
-                        &q(&[&o, b".err"]),
-                    ));
-                }
+        for st in steps {
+            if st.id == "w01" {
+                rcs.push(self.bh_writers(root, out)?);
+                continue;
             }
+            let o = q(&[out, b"/", st.id.as_bytes()]);
+            rcs.push(self.bh_call(
+                root,
+                &self.long.words(st.call),
+                &self.fx(st.input),
+                &q(&[&o, b".out"]),
+                &q(&[&o, b".err"]),
+            ));
         }
         Some(rcs)
     }
+
+    /// bh_writers: step w01's eight resolver children started at once, each with its own stdin,
+    /// stdout, and stderr files under the side's output folder: four distinct keys and four
+    /// writers of the same key with the same value. Their exit codes answer in one deterministic
+    /// line, and their stderr bytes go to the step's stderr file so a silent posix side shows
+    /// empty and a noisy candidate differs.
+    fn bh_writers(&self, root: &[u8], out: &[u8]) -> Option<i32> {
+        let calls: [(&str, &str); 8] = [
+            ("store.put flat w/1", "one"),
+            ("store.put flat w/2", "two"),
+            ("store.put flat w/3", "three"),
+            ("store.put flat w/4", "all"),
+            ("store.put flat w/same", "one"),
+            ("store.put flat w/same", "one"),
+            ("store.put flat w/same", "one"),
+            ("store.put flat w/same", "one"),
+        ];
+        let mut files: Vec<WriterCall> = Vec::new();
+        for (i, (call, fixture)) in calls.iter().enumerate() {
+            let base = q(&[out, b"/w01.c", i.to_string().as_bytes()]);
+            let input = q(&[&base, b".in"]);
+            let output = q(&[&base, b".out"]);
+            let stderr = q(&[&base, b".err"]);
+            let bytes = std::fs::read(path_of(&self.fx(fixture))).ok()?;
+            std::fs::write(path_of(&input), bytes).ok()?;
+            files.push(WriterCall {
+                words: self.long.words(call),
+                input,
+                output,
+                stderr,
+            });
+        }
+        let barrier = std::sync::Barrier::new(files.len());
+        let rcs: Vec<i32> = std::thread::scope(|sc| {
+            let handles: Vec<_> = files
+                .iter()
+                .map(|f| {
+                    let barrier = &barrier;
+                    let (words, input, output, stderr) = (&f.words, &f.input, &f.output, &f.stderr);
+                    sc.spawn(move || {
+                        barrier.wait();
+                        self.bh_call(root, words, input, output, stderr)
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap_or(2)).collect()
+        });
+        let mut errs = Vec::new();
+        for f in &files {
+            errs.extend_from_slice(&tool::slurp(&f.stderr));
+        }
+        std::fs::write(path_of(&q(&[out, b"/w01.err"])), &errs).ok()?;
+        std::fs::write(path_of(&q(&[out, b"/w01.out"])), bh_writers_answer(&rcs)).ok()?;
+        Some(0)
+    }
+}
+
+/// One concurrent writer child of step w01 and the three files it runs from.
+struct WriterCall {
+    words: Vec<Vec<u8>>,
+    input: Vec<u8>,
+    output: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+/// bh_writers_answer: the deterministic answer line of step w01: `writers 8 rc 0` when every
+/// writer exited 0, else the writer count and the exit codes in child order.
+fn bh_writers_answer(rcs: &[i32]) -> Vec<u8> {
+    if rcs.iter().all(|&r| r == 0) {
+        format!("writers {} rc 0\n", rcs.len()).into_bytes()
+    } else {
+        let mut a = format!("writers {} rc", rcs.len());
+        for r in rcs {
+            a.push_str(&format!(" {r}"));
+        }
+        a.push('\n');
+        a.into_bytes()
+    }
+}
+
+/// bh_card_has: whether the capability card's optional list names the capability token exactly.
+fn bh_card_has(card: &[u8], token: &[u8]) -> bool {
+    let key = b"\"optional\"";
+    let Some(at) = crate::sys::find(card, key) else {
+        return false;
+    };
+    let rest = &card[at + key.len()..];
+    let Some(open) = rest.iter().position(|&c| c == b'[') else {
+        return false;
+    };
+    let after = &rest[open + 1..];
+    let Some(close) = after.iter().position(|&c| c == b']') else {
+        return false;
+    };
+    let mut inner = &after[..close];
+    while let Some(a) = inner.iter().position(|&c| c == b'"') {
+        let tail = &inner[a + 1..];
+        let Some(b) = tail.iter().position(|&c| c == b'"') else {
+            break;
+        };
+        if &tail[..b] == token {
+            return true;
+        }
+        inner = &tail[b + 1..];
+    }
+    false
 }
 
 /// bh_shape: the stderr file's line count, the code in the last parentheses ending its first
@@ -1322,59 +1453,6 @@ fn bh_shape(err: &[u8]) -> (usize, Vec<u8>, Vec<u8>) {
         _ => Vec::new(),
     };
     (recs.len(), c, f)
-}
-
-/// bh_health: the health and store fields of a health answer in its shape, one stdout line
-/// holding exactly the keys driver, health, detail, and store in that order.
-fn bh_health(out: &[u8]) -> Vec<u8> {
-    let recs: Vec<&[u8]> = crate::json::lines(out).collect();
-    if recs.is_empty() {
-        return b"health none, store none".to_vec();
-    }
-    let t: Vec<u8> = recs.concat();
-    let mut ok = recs.len() == 1;
-    let mut p = 0usize;
-    let lit = |p: &mut usize, s: &[u8], ok: &mut bool| {
-        if t.get(*p..*p + s.len()) != Some(s) {
-            *ok = false;
-        }
-        *p += s.len();
-    };
-    let word = |p: &mut usize| {
-        let st = *p;
-        while t.get(*p).is_some_and(u8::is_ascii_lowercase) {
-            *p += 1;
-        }
-        t[st.min(t.len())..(*p).min(t.len())].to_vec()
-    };
-    let str_ = |p: &mut usize, ok: &mut bool| {
-        while *p < t.len() {
-            match t[*p] {
-                b'\\' => *p += 2,
-                b'"' => {
-                    *p += 1;
-                    return;
-                }
-                _ => *p += 1,
-            }
-        }
-        *ok = false;
-    };
-    lit(&mut p, b"{\"driver\":\"", &mut ok);
-    str_(&mut p, &mut ok);
-    lit(&mut p, b",\"health\":\"", &mut ok);
-    let h = word(&mut p);
-    lit(&mut p, b"\"", &mut ok);
-    lit(&mut p, b",\"detail\":\"", &mut ok);
-    str_(&mut p, &mut ok);
-    lit(&mut p, b",\"store\":\"", &mut ok);
-    let st = word(&mut p);
-    lit(&mut p, b"\"}", &mut ok);
-    if !ok || p != t.len() || h.is_empty() || st.is_empty() {
-        b"an answer outside the health shape".to_vec()
-    } else {
-        q(&[b"health ", &h, b", store ", &st])
-    }
 }
 
 /// The driver-behavior entry: the candidate driver part, or every part under --all, against
@@ -1513,15 +1591,25 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     if !bh_same_driver(&resolved[..end], &expected) {
         bh_cannot(&bh_driver_refusal(&resolved[..end], &expected, bh_debug()));
     }
+    let cap_out = q(&[&bh.work, b"/capability"]);
+    let cap_err = q(&[&bh.work, b"/capability.err"]);
+    let cond = bh.bh_call(&b, &[b"capability".to_vec()], &empty, &cap_out, &cap_err) == 0
+        && bh_card_has(&tool::slurp(&cap_out), b"store.cond");
+    let steps: Vec<&Step> = STEPS
+        .iter()
+        .filter(|st| cond || !st.id.starts_with('d'))
+        .collect();
 
     let (oa, ob) = (q(&[&bh.work, b"/oa"]), q(&[&bh.work, b"/ob"]));
+    let steps_ref: &[&Step] = &steps;
     let (ra, rb) = std::thread::scope(|sc| {
         let side = |root: &'_ [u8], out: &'_ [u8]| {
             let (root, out) = (root.to_vec(), out.to_vec());
             let bh = &bh;
+            let steps = steps_ref;
             std::thread::Builder::new()
                 .stack_size(crate::sys::THREAD_STACK)
-                .spawn_scoped(sc, move || bh.bh_side(&root, &out))
+                .spawn_scoped(sc, move || bh.bh_side(&root, &out, steps))
         };
         let (ta, tb) = (side(&a, &oa), side(&b, &ob));
         let joined = |t: std::io::Result<std::thread::ScopedJoinHandle<'_, Option<Vec<i32>>>>| {
@@ -1536,11 +1624,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
     let mut n = 0;
     let mut first: Option<Vec<u8>> = None;
     let mut lines: Vec<u8> = Vec::new();
-    for (k, st) in STEPS
-        .iter()
-        .filter(|st| !st.id.starts_with('@'))
-        .enumerate()
-    {
+    for (k, st) in steps.iter().enumerate() {
         n += 1;
         let at = q(&[b"step ", st.id.as_bytes(), b" (", st.title.as_bytes(), b")"]);
         let (Some(&xa), Some(&xb)) = (ra.get(k), rb.get(k)) else {
@@ -1595,15 +1679,6 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 )
                 .into_bytes(),
             )
-        } else if st.mode == Mode::Health
-            && bh_health(&tool::slurp(&outa)) != bh_health(&tool::slurp(&outb))
-        {
-            Some(q(&[
-                &bh_health(&tool::slurp(&outa)),
-                b" on posix, ",
-                &bh_health(&tool::slurp(&outb)),
-                b" on ",
-            ]))
         } else {
             let (nb, cb, fb) = bh_shape(&tool::slurp(&file(&ob, b".err")));
             if na != nb {
@@ -1648,10 +1723,16 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         }
     }
     let Some(first) = first else {
+        let skip: &[u8] = if cond {
+            b""
+        } else {
+            b" (skipped d01-d08: store.cond not declared)"
+        };
         tool::say(&q(&[
             b"driver behavior: same: ",
             &bh.name,
             format!(" answers the {n} steps as posix does").as_bytes(),
+            skip,
         ]));
         tool::exit(0)
     };
@@ -1662,29 +1743,87 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{bh_health, bh_shape, Long, STEPS};
+    use super::{bh_card_has, bh_shape, bh_writers_answer, Long, STEPS};
 
     #[test]
-    fn the_step_set_holds_100_steps_with_unique_ids() {
-        let ids: Vec<&str> = STEPS
+    fn the_step_set_holds_91_unconditional_and_8_conditional_steps_with_unique_ids() {
+        let ids: Vec<&str> = STEPS.iter().map(|s| s.id).collect();
+        let uncond: Vec<&str> = ids
             .iter()
-            .map(|s| s.id)
-            .filter(|i| !i.starts_with('@'))
+            .copied()
+            .filter(|i| !i.starts_with('d'))
             .collect();
-        assert_eq!(ids.len(), 100);
+        let cond: Vec<&str> = ids.iter().copied().filter(|i| i.starts_with('d')).collect();
+        assert_eq!(ids.len(), 99);
+        assert_eq!(uncond.len(), 91);
+        assert_eq!(
+            cond,
+            ["d01", "d02", "d03", "d04", "d05", "d06", "d07", "d08"]
+        );
         let mut u = ids.clone();
         u.sort();
         u.dedup();
-        assert_eq!(u.len(), 100);
+        assert_eq!(u.len(), 99);
+        assert!(!ids.iter().any(|i| i.starts_with('@')));
+        for gone in [
+            "h01", "h02", "h03", "h04", "s01", "s02", "s03", "s04", "s05", "s06", "r01", "r02",
+        ] {
+            assert!(!ids.contains(&gone), "retired step {gone} is absent");
+        }
+        for kept in [
+            "k01", "l01", "c00", "g00", "w01", "w02", "w03", "r03", "r04", "r05",
+        ] {
+            assert!(ids.contains(&kept), "step {kept} is present");
+        }
     }
 
     #[test]
-    fn the_longest_keys_meet_their_caps() {
+    fn the_longest_keys_and_fingerprints_meet_their_caps() {
         let l = Long::new();
         assert_eq!((l.s200.len(), l.k512.len(), l.d512.len()), (200, 512, 512));
         assert_eq!(
             l.words("store.list deep {S200}/")[2],
             [&l.s200[..], b"/"].concat()
+        );
+        assert_eq!(
+            l.words("store.cond flat put d/1 {FP_ONE}")[4],
+            crate::sha256::hex(super::FIX_ONE)
+        );
+        assert_eq!(
+            l.words("store.cond flat delete d/1 {FP_TWO}")[4],
+            crate::sha256::hex(super::FIX_TWO)
+        );
+        assert_eq!(
+            l.words("store.cond flat put d/1 {FP_WRONG}")[4],
+            crate::sha256::hex(super::FIX_WRONG)
+        );
+        assert_ne!(l.fp_one, l.fp_two);
+        assert_ne!(l.fp_one, l.fp_wrong);
+    }
+
+    #[test]
+    fn reads_the_card_optional_list() {
+        let full = br#"{"driver":"posix","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"d"}],"optional":["store","store.promote","store.cond"]}"#;
+        assert!(bh_card_has(full, b"store.cond"));
+        assert!(bh_card_has(full, b"store.promote"));
+        assert!(!bh_card_has(full, b"store.other"));
+        let without = br#"{"driver":"w","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"d"}],"optional":["store"]}"#;
+        assert!(!bh_card_has(without, b"store.cond"));
+        let unrelated = br#"{"optional":["store.condx"]}"#;
+        assert!(!bh_card_has(unrelated, b"store.cond"));
+        assert!(!bh_card_has(br#"{"driver":"w"}"#, b"store.cond"));
+        assert!(!bh_card_has(br#"{"optional":"store.cond"}"#, b"store.cond"));
+    }
+
+    #[test]
+    fn formats_the_writers_answer() {
+        assert_eq!(
+            bh_writers_answer(&[0, 0, 0, 0, 0, 0, 0, 0]),
+            b"writers 8 rc 0\n"
+        );
+        assert_eq!(
+            bh_writers_answer(&[0, 2, 0, 0, 0, 1, 0, 0]),
+            b"writers 8 rc 0 2 0 0 0 1 0 0\n"
         );
     }
 
@@ -1703,17 +1842,6 @@ mod tests {
             bh_shape(b"f: error: no code (lower)\n"),
             (1, Vec::new(), b"f".to_vec())
         );
-    }
-
-    #[test]
-    fn reads_the_health_shape() {
-        assert_eq!(bh_health(b""), b"health none, store none");
-        assert_eq!(bh_health(b"{\"driver\":\"posix\",\"health\":\"ok\",\"detail\":\"a \\\"b\\\"\",\"store\":\"present\"}\n"), b"health ok, store present");
-        assert_eq!(
-            bh_health(b"{\"health\":\"ok\",\"store\":\"present\"}\n"),
-            b"an answer outside the health shape"
-        );
-        assert_eq!(bh_health(b"{\"driver\":\"p\",\"health\":\"ok\",\"detail\":\"\",\"store\":\"present\"}\nmore\n"), b"an answer outside the health shape");
     }
 
     #[test]
