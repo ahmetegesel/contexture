@@ -152,6 +152,7 @@ fn parse_scan(out: &[u8]) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
 /// The plain health facts a driver reports, compact JSON booleans and strings.
 struct Facts {
     driver: Vec<u8>,
+    namespace: Vec<u8>,
     made: bool,
     readable: bool,
     writable: bool,
@@ -208,13 +209,35 @@ fn parse_facts(out: &[u8]) -> Option<Facts> {
     }
     Some(Facts {
         driver: driver?,
+        namespace: namespace?,
         made: b[0]?,
         readable: b[1]?,
         writable: b[2]?,
         present: b[3]?,
         locked: b[4]?,
     })
-    .filter(|_| namespace.is_some())
+}
+
+/// The plain facts of every asked namespace from `storage.healths`'s one facts line each, in
+/// asked order: one locked fact per namespace, or the namespace whose line is missing, malformed,
+/// or answers another namespace first; extra answering lines refuse naming the first namespace.
+pub(super) fn parse_healths(out: &[u8], names: &[Vec<u8>]) -> Result<Vec<bool>, Vec<u8>> {
+    let mut lines = out.split(|&c| c == b'\n');
+    let mut locked = Vec::with_capacity(names.len());
+    for ns in names {
+        let line = lines.next().unwrap_or_default();
+        let Some(f) = parse_facts(line) else {
+            return Err(ns.clone());
+        };
+        if f.namespace != *ns {
+            return Err(ns.clone());
+        }
+        locked.push(f.locked);
+    }
+    if lines.any(|l| !l.is_empty()) {
+        return Err(names.first().cloned().unwrap_or_default());
+    }
+    Ok(locked)
 }
 
 fn err_all(b: &[u8]) {
@@ -499,5 +522,103 @@ impl Res {
         self.emit(&answer);
         err_all(&search_err(&err));
         super::bail(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_healths;
+
+    fn facts(ns: &str, locked: bool) -> Vec<u8> {
+        format!(
+            "{{\"driver\":\"posix\",\"namespace\":\"{ns}\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":false,\"locked\":{locked}}}\n"
+        )
+        .into_bytes()
+    }
+
+    fn names() -> Vec<Vec<u8>> {
+        vec![b"alpha".to_vec(), b"beta".to_vec()]
+    }
+
+    // [the-engine-r-mvf01, the-engine-r24] one valid plain facts line per asked namespace is
+    // read in asked order, and a matching namespace's locked true fact is returned as true
+    #[test]
+    fn parse_healths_reads_one_locked_fact_per_asked_namespace_in_order() {
+        let mut out = facts("alpha", true);
+        out.extend(facts("beta", false));
+        assert_eq!(parse_healths(&out, &names()), Ok(vec![true, false]));
+        let mut out = facts("alpha", false);
+        out.extend(facts("beta", true));
+        assert_eq!(parse_healths(&out, &names()), Ok(vec![false, true]));
+        assert_eq!(
+            parse_healths(&facts("alpha", true), &names()[..1]),
+            Ok(vec![true])
+        );
+        assert_eq!(
+            parse_healths(&facts("alpha", false), &names()[..1]),
+            Ok(vec![false])
+        );
+    }
+
+    // [the-engine-r-mvf01, the-engine-r24] a missing answer line refuses naming the namespace
+    // whose line is missing and never reads quiet
+    #[test]
+    fn parse_healths_refuses_a_missing_line_naming_the_expected_namespace() {
+        assert_eq!(
+            parse_healths(&facts("alpha", true), &names()),
+            Err(b"beta".to_vec())
+        );
+        assert_eq!(parse_healths(b"", &names()), Err(b"alpha".to_vec()));
+        let mut out = facts("alpha", false);
+        out.push(b'\n');
+        assert_eq!(parse_healths(&out, &names()), Err(b"beta".to_vec()));
+    }
+
+    // [the-engine-r-mvf01, the-engine-r24] a malformed answer line refuses naming the expected
+    // namespace
+    #[test]
+    fn parse_healths_refuses_a_malformed_line_naming_the_expected_namespace() {
+        let mut out = facts("alpha", false);
+        out.extend_from_slice(b"not facts\n");
+        assert_eq!(parse_healths(&out, &names()), Err(b"beta".to_vec()));
+        let mut out = facts("alpha", false);
+        out.extend_from_slice(
+            b"{\"driver\":\"posix\",\"namespace\":\"beta\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":false}\n",
+        );
+        assert_eq!(parse_healths(&out, &names()), Err(b"beta".to_vec()));
+        assert_eq!(
+            parse_healths(b"garbage\n", &names()),
+            Err(b"alpha".to_vec())
+        );
+    }
+
+    // [the-engine-r-mvf01, the-engine-r24] an extra non-empty line refuses naming the first
+    // asked namespace, while trailing empty lines are not extra answers
+    #[test]
+    fn parse_healths_refuses_extra_non_empty_lines_naming_the_first_namespace() {
+        let mut out = facts("alpha", false);
+        out.extend(facts("beta", false));
+        out.extend(facts("gamma", false));
+        assert_eq!(parse_healths(&out, &names()), Err(b"alpha".to_vec()));
+        let mut out = facts("alpha", false);
+        out.extend(facts("beta", false));
+        out.extend_from_slice(b"extra\n");
+        assert_eq!(parse_healths(&out, &names()), Err(b"alpha".to_vec()));
+        let mut out = facts("alpha", false);
+        out.extend(facts("beta", false));
+        out.extend_from_slice(b"\n");
+        assert_eq!(parse_healths(&out, &names()), Ok(vec![false, false]));
+    }
+
+    // [the-engine-r-mvf01, the-engine-r24] a line answering another namespace refuses naming
+    // the namespace that was asked
+    #[test]
+    fn parse_healths_refuses_a_line_answering_another_namespace() {
+        let mut out = facts("beta", false);
+        out.extend(facts("beta", false));
+        assert_eq!(parse_healths(&out, &names()), Err(b"alpha".to_vec()));
+        let mut out = facts("alpha", false);
+        out.extend(facts("alpha", true));
+        assert_eq!(parse_healths(&out, &names()), Err(b"beta".to_vec()));
     }
 }

@@ -355,9 +355,10 @@ impl Res {
         }
     }
 
-    /// One drain probe: `<source driver> storage.health <ns>` from /dev/null, its answer into the
-    /// probe file, its stderr nowhere; the take's signal handler stops it.
-    fn probe(&self, src: &[u8], ns: &[u8], answer: std::fs::File) -> i32 {
+    /// One drain probe: `<source driver> storage.healths <ns>...` from /dev/null, its plain
+    /// facts answer into the probe file for every asked namespace in one call, its stderr
+    /// nowhere; the take's signal handler stops it.
+    fn probe(&self, src: &[u8], names: &[Vec<u8>], answer: std::fs::File) -> i32 {
         let spawn = |mut c: Command| -> std::io::Result<std::process::Child> {
             c.stdin(Stdio::null()).stderr(Stdio::null());
             c.stdout(
@@ -368,7 +369,10 @@ impl Res {
             );
             start(&mut c)
         };
-        let first = match self.command(src, &[b"storage.health", ns], false) {
+        let mut argv: Vec<&[u8]> = Vec::with_capacity(names.len() + 1);
+        argv.push(b"storage.healths");
+        argv.extend(names.iter().map(Vec::as_slice));
+        let first = match self.command(src, &argv, false) {
             Ok(c) => c,
             Err(name) => {
                 self.missing(src, &name, None);
@@ -376,15 +380,13 @@ impl Res {
             }
         };
         let child = match spawn(first) {
-            Err(e) if e.raw_os_error() == Some(ENOEXEC) => {
-                match self.command(src, &[b"storage.health", ns], true) {
-                    Ok(c) => spawn(c),
-                    Err(name) => {
-                        self.missing(src, &name, None);
-                        return 127;
-                    }
+            Err(e) if e.raw_os_error() == Some(ENOEXEC) => match self.command(src, &argv, true) {
+                Ok(c) => spawn(c),
+                Err(name) => {
+                    self.missing(src, &name, None);
+                    return 127;
                 }
-            }
+            },
             r => r,
         };
         let mut child = match child {

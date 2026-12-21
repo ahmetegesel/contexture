@@ -474,6 +474,15 @@ impl Res {
                 }
                 self.ensure_decl(&ns);
             }
+            b"storage.healths" => {
+                if a.is_empty() {
+                    self.kv_fail(1, INVALID, &q(&[&self.method, b" takes the namespaces"]));
+                }
+                for ns in a {
+                    self.decl = Decl::default();
+                    self.ensure_decl(ns);
+                }
+            }
             b"storage.sweep" if !a.is_empty() => {
                 self.read_best(&ns);
                 for arg in &a[1..] {

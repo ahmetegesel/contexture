@@ -1,11 +1,11 @@
 //! The posix driver: the zero dependency storage driver of contract 5, store only, answering
 //! the shell driver's calling convention byte for byte: capability, storage.health,
-//! storage.place, storage.leftovers, and storage.sweep as its own methods, the six store functions (store.list,
-//! store.get, store.put, store.delete, store.batch, store.scan), and the optional
-//! store.promote and store.cond, over each namespace's declared data file, root, and fallback
-//! root. The resolver's front door validates declarations and keys, filters listed and scanned
-//! keys, answers the exact search over scan values, and turns the plain health facts here into
-//! the verdict.
+//! storage.healths, storage.place, storage.leftovers, and storage.sweep as its own methods, the
+//! six store functions (store.list, store.get, store.put, store.delete, store.batch, store.scan),
+//! and the optional store.promote and store.cond, over each namespace's declared data file, root,
+//! and fallback root. The resolver's front door validates declarations and keys, filters listed
+//! and scanned keys, answers the exact search over scan values, and turns the plain health facts
+//! here into the verdict.
 //!
 //! A key's file is `<workspace>/<root>/<key><suffix>`; a namespace's fallback root is read after
 //! its root and never written, and a put, a delete, or a batch first lifts the key's top folder
@@ -414,6 +414,12 @@ pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
                 b"storage.place" => read::place(&mut d, &rest[0]),
                 _ => sweep::leftovers(&mut d, &rest[0]),
             }
+        }
+        b"storage.healths" => {
+            if rest.is_empty() {
+                d.refuse(1, INVALID, &q(&[&cmd, b" takes the namespaces"]));
+            }
+            read::healths(&mut d, &rest)
         }
         b"storage.sweep" => sweep::sweep(&mut d, &rest),
         _ => d.refuse(

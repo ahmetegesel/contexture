@@ -119,6 +119,7 @@ fn known_command(cmd: &[u8]) -> bool {
             | b"store.scan"
             | b"store.promote"
             | b"storage.health"
+            | b"storage.healths"
             | b"storage.leftovers"
             | b"storage.place"
             | b"storage.sweep"
@@ -376,6 +377,7 @@ mod tests {
             &b"store.list"[..],
             b"store.scan",
             b"storage.health",
+            b"storage.healths",
             b"storage.sweep",
         ] {
             assert!(known_command(c), "{:?}", String::from_utf8_lossy(c));
