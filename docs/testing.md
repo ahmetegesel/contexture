@@ -34,6 +34,7 @@ The rules are proposed. Each names its enforcement and the moment it binds. The 
 | `testing-r13` | Sandbox: stage, never borrow; each case copies a snapshot into its own sandbox under the run root, with no fixed name and no live drawer; concurrent by default. The stage and fresh helpers default to hard links to the one built binary (copies where a link cannot be made), staging excludes the engine entry, snapshot copies preserve the links, and explicit link mode is pinned by placed-links; on macOS the Vitest configuration sets `CTX_TEST_PLACE_MODE=copy` so the suite's default sandboxes hold the seven placed storage and data tools as plain private copies during concurrent runs, because AppleSystemPolicy intermittently denies an exec when the shared inode has its link count or timestamps changed. A test that removes, renames, replaces, or retimes a placed tool stages in copy mode with the seven as plain private copies, and the planting helpers refuse a hard link to the shared binary. | harness helpers; review | task activation |
 | `testing-r14` | No timing luck: wait for a condition, hold a lock with a plant, signal only after the waiter reads the pid, and kill the process group; no sleep decides a test. | harness helpers; review | task activation |
 | `testing-r15` | Run alone: run a new case alone first, then its project, then typecheck; read `.reports/last.json` when the console is compacted. | review | task activation |
+| `testing-r18` | Ceiling on program starts: the number of program starts (`product_calls`, every launch-log call line) and storage calls of a logged run is held under a tracked ceiling that only goes down; a count above it fails naming the breach and the new closed-list cases; lowering is one command, raising is a visible hand edit with a reason, and time is printed and gates nothing. | `tests/governance/ceiling.test.ts`; ceiling check on logged runs | logged run and release |
 
 ## What deserves a test
 
@@ -365,6 +366,66 @@ The current suite carries these named slow classes:
 
 A case that exceeds the budget either names its reason and stays in its project, or moves to the release project (`driver-smoke` is the existing example). The default inner loop stays fast; the release gate runs everything.
 
+### The ceiling on program starts
+
+Time is printed and gates nothing; the gate on cost is the count of program starts, held under a
+tracked ceiling that only goes down. `tests/ledger/ceiling.tsv` is the ceiling file, beside the
+closed list and the frozen baseline, with the exact tab-separated header `set`, `project`,
+`metric`, `lowest`, `ceiling`, `reason` and the escaping and sort order `tests/ledger/README.md`
+records. `everyday` is the fast set's 16 projects and `release` the heavy set's five projects
+(`driver-smoke`, `drivers`, `engine`, `packages`, `unit-verbs`); `product_calls` counts every
+launch-log call line (one program start) and `storage_calls` sums a call's storage entries
+(POSIX only), each for `(all)` and every project of its set, 46 rows. `lowest` is the recorded
+floor; `ceiling` starts equal to it and only goes down by command; `reason` is `-` when the two
+are equal and a non-placeholder sentence when a hand raise puts the ceiling above the floor. The
+static validation refuses a ceiling below its lowest, a reason other than `-` on a floor-locked
+row, and a raise without a sentence (`RAISE without reason: <set> <project> <metric> <lowest> to
+<ceiling> (line <N>)`); the hand edit is a visible tracked change, and a hand edit raising the
+floor too is indistinguishable from a first setting without history, a named limit.
+
+The check is `bun tests/support/ceiling.ts --check --set=<everyday|release> --log=<dir>`
+(`--ceiling-file`, `--closed-list` and `--previous-closed-list` narrow it for scratch fixtures). It
+reads a logged run folder's `worker-*.jsonl` call lines, maps each call's file to its project
+(`tests/<project>/...`, `extensions/<ext>/tests/...`, and
+`tests/fixtures/worked-package/tests/...` to `packages`), counts `(all)` and each project, and
+compares them to that set's rows. Clean exits 0 printing `ceiling: ok (<set>: <N> product calls,
+<M> storage calls, <F> files; within 46 row ceilings)`; a violation exits 1 with one `ABOVE
+ceiling: <set> <project> <metric> <count> > <ceiling>` line per breach and, for the over-ceiling
+projects, names every case new on the closed list since the last commit touching `ceiling.tsv`
+(`NEW closed-list case: <project> <file> :: <full_title>`, the closed list read from git at that
+commit); without git or history it prints `CLOSED-LIST snapshot unavailable` and lists every
+current closed-list row of those projects. Usage, unreadable files, a missing log folder or a log
+with no call lines exit 2. Lowering to a measured run is one command, `bun tests/support/ceiling.ts
+--lower --set=<everyday|release> --log=<dir>`: it rewrites that set's rows atomically to
+`lowest=ceiling=measured` with reason `-`, no-ops on an equal count, and refuses an upward count
+naming the `RAISE needed` rows and writing nothing; raising is a visible hand edit with its
+sentence reason, refused without one. The time of every run is printed and gates nothing:
+`tests/support/run-set.ts` always prints `set: fast rc=<code> wall=<s> s` or `set: heavy
+entries=<n> rc=<code> wall=<s> s` and writes `wall.txt` in `CTX_TEST_CALL_LOG` when set, and the
+ceiling check prints `time: <s> s (printed, gates nothing)` when `wall.txt` is present, never
+changing its exit on a missing, zero or huge value.
+
+The gate wiring: the live file's validity and the two kept plants (a case that adds starts reads
+red naming the project, metric and the new closed-list case, with a control at the ceiling green
+and a storage-only over-ceiling red; a raise without a reason is refused, the same row with a
+sentence is green, a ceiling below lowest is refused, and `--lower` rewrites downward and refuses
+upward) live in `tests/governance/ceiling.test.ts`, so every task gate's governance run and the
+release gate cover them (the governance project is 48 files and 943 tests at this change). Every
+later task's logged fast proof run adds `bun tests/support/ceiling.ts --check --set=everyday
+--log=<dir>`; the release gate starts with the `harness-plugins` bun suite and its exact chain is `bun run test:harness-plugins && cargo test --locked --manifest-path ../base/Cargo.toml && bun run test:extensions && bun support/run-set.ts fast --ceiling && bun support/run-set.ts heavy --ceiling && VITEST_PRERELEASE=1 vitest run`,
+where each `run-set.ts --ceiling` sets its log folder under `.contexture/tmp/release-gate/<set>`,
+cleans its log layout, runs the set, and runs the ceiling check for `everyday` (fast) or `release`
+(heavy), a red stage keeping its own exit code over a green check. `tests/governance/ship-gate.test.ts` pins that chain and `tests/package.json` carries
+it. Unlogged everyday runs (`test:fast`, `test:heavy`) run no check and pay no logging, since
+logging is an overlay. Limits: the launch log covers only `tests/support/exec.ts` launch calls,
+not direct child processes or cargo crates (the closed list covers static starts), the storage
+channel is POSIX only so Windows logs carry null storage and print a notice with the POSIX ceiling
+governing, and `tests/ledger/baseline.tsv` stays frozen from cut `de8ffb61` (sha256
+`c1d1af4a5f58cb5ef8b28048305d5907b23574e46d62d8fae6c55c3d88cc9ec9`) with its raw-logs-absent
+`--check` fallback and the master's 2026-12-19 answer that it is no longer regenerable from its
+inputs, a limit the final report names. The whole-suite closed list at this change stays at 2,265
+rows (1,555 starting cases, 85 hook starts, 151 cargo starts, 21 projects).
+
 ## The flake policy
 
 A flaky test is a defect. It is not the product's proof, and a rerun is not an absolution.
@@ -432,6 +493,7 @@ The harness mechanics, the helpers, the projects, the commands, the roots, the t
 
 - The review checklist is the point-of-write enforcement. The lane recipe or task that writes a test carries this guide as a REF and the checklist as the review's first pass.
 - The outside-case ledger checker (`tests/support/check-ledger.ts`) is the ledger instrument: it reads a named vitest JSON report and a family's ledger, exits 0 only on present-and-passed kept cases, absent retired cases, and present staying tests, refuses the retirement of process, setup, and shared rows and of a command-line-own row without a `rust:` staying test under `base/crates/engine/tests/` and a plant, and reads red on a deleted row under `--complete`; `tests/governance/check-ledger.test.ts` holds its clean fixture green, a seeded command-line-own retirement green, the planted missing row red, and the command-line-own refusal readings red.
+- The ceiling on program starts (`tests/ledger/ceiling.tsv`, `tests/support/ceiling.ts`, `tests/governance/ceiling.test.ts`) is the start-count instrument: its static validation holds the table's schema, bounds and raise-with-reason rule; the check counts a logged run's launch-log call lines and storage entries and fails above the ceiling naming the breach and the new closed-list cases; `--lower` lowers one set in one command and refuses an upward count; the two kept plants and the CLI exit codes and null checks sit in the governance project, and the logged check runs on every later task's logged fast proof run and on the release gate's logged fast and heavy stages (`run-set.ts --ceiling`); the time is printed and never gated.
 - The timing reporter is the budget instrument. The release report records its numbers and names every breach and every named slow case.
 - The `posix-only` census is the platform instrument, with five plants and a floor.
 - The driver-nature source census (`tests/governance/driver-nature.test.ts`) holds the file driver's one source, the seven posix files above a seven-file floor, to its nature: no rule symbol, driver search arm, health verdict sentence or JSON, or declaration and search refusal text appears except the named Q3 leftovers/sweep classifier and plain-fact health present sites matched by exact path, symbol, and occurrence; the real tree reads zero, forbidden plants read red, the allowed exceptions stay green, and an absent walk fails its floor; the suite's thin second driver is a forwarder with no driver source of its own.
