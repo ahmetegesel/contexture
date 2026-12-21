@@ -81,8 +81,8 @@ describe('the driver behavior test: a candidate the same as posix', () => {
     expect(treeState(scratch(sb))).toBe(before);
   });
 
-  // the fixture is the suite's Rust driver, so its 100 steps cost one spawn each; the run's own
-  // timeout bounds a hang
+  // the fixture is the suite's thin second driver, so its 100 steps cost one spawn each; the
+  // run's own timeout bounds a hang
   it('[the-engine-r-bhv01] the fixture driver part, carrying its own storage core helpers, reads same', async () => {
     const sb = stage('posix', 'behavior-fixture');
     const before = treeState(scratch(sb));
@@ -133,7 +133,7 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
     const sb = stage('posix', 'behavior-fixture-flip');
     const dir = join(sandbox('part-fixflip'), 'fixflip');
     cpSync(FIXTURE_PART, dir, { recursive: true });
-    // the fixture finds its scripts beside its own path, so its real driver stays in the folder
+    // the wrapper keeps the fixture's binary beside it and plants a shell line in front of it
     renameSync(join(dir, 'driver'), join(dir, 'driver.real'));
     writeFileSync(join(dir, 'driver'), '#!/bin/sh\nif [ "$1" = store.get ] && [ $# -eq 3 ] && [ "$3" = a/bad ]; then "$0.real" "$@" | tr \'\\377\' \'\\376\'; exit 0; fi\nexec "$0.real" "$@"\n', { mode: 0o755 });
     const r = await behavior(sb, [dir]);

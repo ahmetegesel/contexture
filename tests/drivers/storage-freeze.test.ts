@@ -142,8 +142,8 @@ describe('the storage moving freeze at the dispatch, over a recording driver', {
 });
 
 // returned from the storage-matrix split: every block seeds and moves through the fixture
-// driver, the suite's Rust copy of the posix driver; the file stays POSIX-marked for its signal
-// and mode plants
+// driver, the suite's thin second driver running the product file driver under another name and
+// place; the file stays POSIX-marked for its signal and mode plants
 describe('the move\'s own writes between two drivers', { concurrent: true }, () => {
   for (const [source, target] of [['posix', 'fixture'], ['fixture', 'posix']] as const) {
     describe(`${source} to ${target}`, { concurrent: true }, () => {

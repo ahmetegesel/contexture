@@ -1,7 +1,7 @@
 //! storage.place at the resolver front door and the drivers: the gate validates its argument and
 //! declaration first, dispatch passes the driver's one compact JSON line unread after the
-//! handshake, the freeze and an override treat it as a read, posix and the external fixture
-//! answer the declared root in effect (alias included), a driver keeping no files answers an
+//! handshake, the freeze and an override treat it as a read, posix and a planted external
+//! fixture-shaped driver answer the declared root in effect (alias included), a driver keeping no files answers an
 //! empty root, and a missing or unknown driver refuses rc 2 with the resolver's line.
 
 #![cfg(test)]
@@ -164,8 +164,8 @@ fn resolver_door_storage_place_answers_posix_bytes() {
     let _ = std::fs::remove_dir_all(&sb);
 }
 
-// the resolver door runs the handshake before a configured external driver's storage.place and
-// returns its exact fixture-place-prefixed bytes unread, the arguments passed through
+// the resolver door runs the handshake before a configured planted driver's storage.place and
+// returns its exact place-prefixed bytes unread, the arguments passed through
 #[test]
 fn resolver_door_storage_place_answers_fixture_bytes_after_handshake() {
     let sb = scratch("place-fixture-door");

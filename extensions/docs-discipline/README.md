@@ -1082,8 +1082,9 @@ kept a block scalar, the new rule placed after its neighbor):
 ```
 
 The same corpus under a store driver (here the test suite's fixture driver
-package, a renamed copy of the posix driver that keeps the store below its own
-folder of the drawer; any driver package reads the same). Installing the driver
+package, a thin second driver that runs the product file driver under another
+name at another place below its own folder of the drawer; any driver package
+reads the same). Installing the driver
 package moves the corpus with the rest of the record: the installer copies every
 namespace from posix into the driver's store, verifies it, switches the driver,
 and deletes the old posix copy as the

@@ -54,10 +54,16 @@ every one of those paths carries `.exe` (the engine entry, `scripts/driver-resol
 `drivers/posix/driver.exe`, and the rest), every lookup builds the name with the suffix, and an
 invoked name is matched past it, so `ctx.exe` answers `ctx` and `driver-resolver.exe` answers
 `driver-resolver`. The binary
-answers the posix driver's functions by the name `driver`, so a copy of it at another driver
-part's path (a test's renamed copy) answers alike, and the resolver's commands by the name
-`driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of its
-own). The resolver runs the driver it resolves, the core posix path included, by an exec of
+answers the posix driver's functions by the name `driver`, and the resolver's commands by the
+name `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of
+its own). The product file driver takes its driver name and its place as internal values from
+whoever starts it: `CTX_DRIVER_NAME` and `CTX_DRIVER_PLACE`, read once at entry, unset or
+empty meaning `posix` and no place. They are never a user setting, a config key, or a CLI
+flag, and with them unset every printed and stored byte stays posix's; a starter hands them
+over to run the product file driver under another name at another place, and the test
+suite's thin second driver is one such starter, a small Rust program that validates its own
+place and forwards with the suite's switches and hooks (The test suite's thin second driver,
+below). The contract 5 card and its descriptor version `5.0.0` stay unchanged by these values. The resolver runs the driver it resolves, the core posix path included, by an exec of
 that path, so the driver keeps its own process, signals, and answers; on Windows a driver that
 is no MZ binary runs by its own first line: a `#!` line through its interpreter (`/usr/bin/env
 prog` takes prog, one trailing CR stripped, so a CRLF checkout resolves), a file with no `#!`
@@ -173,7 +179,8 @@ mismatch refuses rc 1 `ERR_CONFLICT` (`key '<key>' changed since the read`), `ab
 a stored key rc 1 `ERR_ENTITY_EXISTS`, a stored key the driver cannot read rc 2
 `ERR_STORAGE_READ`, and a delete of an absent key rc 1 `ERR_ENTITY_NOT_FOUND`, nothing
 written. The built in posix driver answers it in process and
-the test suite's fixture driver answers it alike; a driver that declares no `store.cond`
+the test suite's thin second driver answers it alike, running the product file driver under
+another name and place; a driver that declares no `store.cond`
 answers its unknown function line rc 2 `ERR_CAPABILITY_UNSUPPORTED`, and a batch carrying an
 `if-match=` line is refused by a driver that does not check it, never landed without the
 condition. The core holds no lock of its own around the read and the write: the atomicity is
@@ -393,8 +400,7 @@ holding a second spelling (a twin, a case mismatch on a folding volume, legacy t
 case sensitive one) has each of its stored folders walked whole and the list sorted, so the
 pass answers as over the whole namespace. So a one action unit write reads the same folders
 at 0 and at 33510 keys, never the namespace root's whole tree; the native posix `store.put`
-reads its one key's folders the same way, while the fixture driver's own twin pass still
-lists the namespace for its twin check.
+reads its one key's folders the same way.
 
 Keys Windows cannot store as file names. In the same pass, on every operating system, a put
 whose leading run is new and ends in a segment Windows cannot store as a file name refuses
@@ -407,8 +413,7 @@ key alphabet already). The line is `<function>: error: key '<key>' holds segment
 '<segment>', which Windows cannot store as a file name (a reserved device name or a trailing
 dot) (ERR_INVALID_ARGUMENT)`, a batch action `store.batch: error: action <n> (put '<key>'):
 ` and the same message, nothing written. The test is a function of its own that the segment
-and key rules never call (`reserved` in the native key rule; the fixture driver's copy of that
-rule, `kr_reserved`, in its Rust crate): the twin pass asks it after the
+and key rules never call (`reserved` in the native key rule): the twin pass asks it after the
 twin check, for each put action of a batch and for the single put, for each leading run of
 the key ending in a reserved segment, and refuses only a run no live key held when the call
 began (those runs held as the live list is read; the single put holds them only when its
@@ -427,12 +432,13 @@ deletable, and movable. The storage move's own calls skip the test: a put or bat
 locks, the marker naming this driver as the move's target (the token the resolver's exec
 hands on), passes, so a move copies a stored reserved key into the target and back. The resolver's dispatch gate
 does not check this rule, so a driver package outside the core holds it only by running
-the same test in its own twin pass, as the fixture driver's copy does. The twin and
+the same test in its own twin pass; the test suite's thin second driver runs the product file
+driver under another name and place and carries no twin pass of its own. The twin and
 reserved-name rule is a rule about keys that needs the keys a driver lists: its home is
 grounded in the pure core (`ctx_core::store_rule`: `reserved`, `FoldSet` with `put_refusal`,
 and the door check over the live keys a driver lists for put, batch, and cond puts, built
 in a later task), decided once for every driver at the storage front door; until that build
-the posix and fixture drivers carry the fold set and reserved test in their own twin pass as
+the posix file driver carries the fold set and reserved test in its own twin pass as
 described above, and the posix inode and folder-local live-key reads stay file-driver facts.
 
 A read or delete acts on the exact key alone, and list is bytewise. The module
@@ -567,9 +573,10 @@ dead writer left half done, since its preflight lists every namespace first. The
 promise no write (`storage.health`, `storage.leftovers`, and the sweep's dry run) leave a dead
 writer's stage as it stands. A read concurrent with a live batch's commit can still see part of
 it, as before: the store promises no read isolation. Past the commit point the values are as
-durable as a put's, which syncs none. The test suite's fixture driver is the storage core's
-posix implementation carried as its own crate, so its batch and its dead writer's recovery are
-the posix driver's, a copy that must follow this file.
+durable as a put's, which syncs none. The test suite's fixture driver is the thin second
+driver: a small Rust program that runs the product file driver under another name at another
+place (The test suite's thin second driver, below), so its batch and its dead writer's
+recovery are the posix driver's, the one implementation.
 
 A storage move stops every writer at once through the resolver's own marker,
 `.contexture/tmp/locks/storage-moving`, a folder beside the lock families named to meet
@@ -638,7 +645,7 @@ stderr goes to `/dev/null`, never with a special builtin such as `:`: a special 
 own redirect cannot open its file ends a dash shell then and there, so the `||` after it never
 prints its refusal line (bash goes on), and a shell reports a failing redirect before a
 trailing `2>/dev/null` applies, so the group carries the silence. The remaining shell scratch
-writes (the docs extension's and the fixture driver's) take that form; the configuration writer
+writes (the docs extension's) take that form; the configuration writer
 and the human's answer are the native configuration owner's, outside the shell. The governance special builtin guard census
 (`tests/governance/builtin-guards.test.ts`) holds the shipped shell to it: a special builtin's
 own file redirect (a device or a descriptor dup left out) read by a `||` or `&&` with nothing
@@ -999,7 +1006,10 @@ incoming driver part after the extension files land and before the driver's prep
 letting the install go on and any other answer unwinding it, its one line relayed. A driver author runs it by
 installing the driver extension into a throwaway workspace (`ctx extension install <extension
 source root>`); no guide names the script as a command to run. Until the installer's call lands,
-the drivers project runs it upstream (`tests/drivers/driver-behavior.test.ts`).
+the drivers project runs it upstream (`tests/drivers/driver-behavior.test.ts`) against a copy
+of the posix part under another name and the test suite's thin second driver: the product file
+driver under another name and place, so the candidate side is that same implementation and
+never an independent oracle.
 
 The argument is the driver part as a package ships it, `storage/drivers/<name>`: a folder
 holding an executable `driver`, or the executable itself, its base name the driver name
@@ -1075,8 +1085,30 @@ workspace's configured driver with only the environment above, it keeps every by
 writes under that root (a file or database driver at its default place in the workspace's
 drawer). A driver that cannot, one that needs a location from anywhere else among them,
 cannot be tested, and so cannot be installed. The test cannot see a write outside the
-root; upstream, the drivers project proves the requirement for the bundled
-drivers with a fingerprint of a mock live workspace.
+root; upstream, the drivers project proves the requirement for the test suite's thin
+second driver with a fingerprint of a mock live workspace.
+
+## The test suite's thin second driver
+
+The test suite's fixture driver extension (`tests/fixtures/storage-fixture`, driver `fixture`,
+`# format: 1`) is a thin second driver, not a driver source of its own: a small Rust program
+of the tests (main, hooks, seam, place, and forward; 12 crate tests: seam 4, place 3, forward
+5) that runs the product's own file driver under another name at another place. It resolves
+the product file driver from its workspace drawer, validates the fixture place (the workspace's
+`storage.root`, else the part's `place` file, else `.contexture/<name>`; a relative folder
+inside the workspace, or an empty place), and hands `CTX_DRIVER_NAME=<part name>` and
+`CTX_DRIVER_PLACE=<place>` over the inherited environment, leaving every other variable
+untouched; on unix it execs the product driver with argv unchanged and its argv0 the product
+path, preserving entry state, and on Windows it spawns it with inherited standard streams and
+exits with the child's code. Before that it answers the suite's pre-exec fail and slow
+switches with their exact lines, pids, and holds, captures and flips the `store.scan` answer
+for the declared and live scan-flip seams (spawning one product child only on that seam
+path), and serves the `prepare`, `finish`, and `cleanup` hooks with their exact environment,
+refusal lines, backup, and delete semantics. No driver source is copied: the thin program's
+batch, lock, and dead writer's recovery are the product file driver's, the one posix
+implementation. The governance driver-nature census reads only the one posix file driver
+source (seven files above a seven-file floor); the thin second driver's Rust source is a
+forwarder, not a driver.
 
 ## Discovery and selection
 

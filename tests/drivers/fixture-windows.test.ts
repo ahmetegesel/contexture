@@ -10,11 +10,11 @@ import { listAnswer, store } from '../support/store';
 import { seam } from '../support/twin';
 import { answer, refused } from '../support/wire';
 
-// The Rust fixture driver's hosted-row case. The full fixture matrix stays on the local POSIX
+// The thin second driver's hosted-row case. The full two-driver matrix stays on the local POSIX
 // run by shard cost; this file proves the parts the hosted rows must carry: the built binary at
 // its part path, its store seams, its twin seam, and the stage the resolver reads. It is
 // unmarked on purpose, so the Windows rows run it on every triple; on POSIX it runs beside the
-// full matrix.
+// full two-driver matrix.
 const PART = '.contexture/extensions/storage/drivers/fixture';
 
 describe('the Rust fixture driver on the hosted rows', () => {

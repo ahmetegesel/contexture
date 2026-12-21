@@ -12,7 +12,7 @@ import { sandbox } from './sandbox';
 // the resolver
 export type Driver = 'posix' | 'fixture';
 const ALL: readonly Driver[] = ['posix', 'fixture'];
-// a Windows host selects posix alone even without the leg's env: the full fixture matrix's 553
+// a Windows host selects posix alone even without the leg's env: the full two-driver matrix's 553
 // executions across projects (542 in the drivers project, 383 skips plus 159 parameter rows, and
 // 11 helper skips outside it; an audit estimate, not a measured Windows run) do not fit the
 // Windows shard cost, so the hosted rows prove the store contract on the native posix driver and
@@ -84,7 +84,7 @@ export function stage(driver: Driver = 'posix', label = 'stage', mode: PlaceMode
 export const stageCopy = (driver: Driver = 'posix', label = 'stage', source: string = NATIVE_BINARY): string => stage(driver, label, 'copy', source);
 
 // stageFixture: the fixture driver's stage under a named helper, so the unmarked hosted-row
-// case does not read as the fixture matrix's modes and signals marker (the census maps a direct
+// case does not read as the two-driver matrix's modes and signals marker (the census maps a direct
 // stage('fixture') call and fixtureOnly to those kinds). The fixture is a Rust binary now; the
 // hosted-row case stages it here.
 export const stageFixture = (label = 'stage'): string => stage('fixture', label);

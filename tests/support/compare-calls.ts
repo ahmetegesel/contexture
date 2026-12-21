@@ -158,7 +158,7 @@ const ARCHIVE_PIN_CARRIERS: readonly RegExp[] = [
 
 // POSIX cksum's CRC, the same table the engine's cksum_of folds: the installer's record line
 // carries '<crc>:<size>' of the bytes it placed, and a payload line's pair is one more way to
-// recognize the build's own bytes where the path alone would not (an extension's driver copy)
+// recognize the build's own bytes where the path alone would not (an extension's driver file)
 const CRC: readonly number[] = Array.from({ length: 256 }, (_, i) => {
   let c = i << 24;
   for (let k = 0; k < 8; k += 1) c = (c & 0x8000_0000) !== 0 ? ((c << 1) ^ 0x04c1_1db7) >>> 0 : (c << 1) >>> 0;

@@ -164,8 +164,8 @@ describe('declarations and configuration read LF and CRLF alike, and the native 
   const NOTES = '# notes\nkey: <a>/<b>\nsuffix: .md\nroot: .contexture/notes\ndocument: <a>/<b> body body -\nfield: title: required line\n';
 
   // returned from the storage-matrix split: the workspace configuration names the fixture
-  // driver, the suite's Rust copy of the posix driver; the file stays POSIX-marked for its mode
-  // and signal plants
+  // driver, the suite's thin second driver running the product file driver under another name
+  // and place; the file stays POSIX-marked for its mode and signal plants
   it.each([
     ['config', 'storage.driver: fixture\n'],
     ['config', '# the store\nsession.storage.driver: fixture\n'],
