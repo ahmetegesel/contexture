@@ -170,10 +170,17 @@ const FREEZE = `${ours('$2')} && kill -s STOP -- "-$2"`;
 const KILL = `${FREEZE}; ${killGroupIfOurs('$2')}`;
 // the point's delay, in hundredths of a second (the matrix names milliseconds 0, 2, 6, and 8)
 const pause = (delay: number | undefined): string => (delay === undefined || delay === 0 ? '' : `sleep "0.0${String(delay).padStart(2, '0')}"; `);
-const whenPlan = (stageDir: string, delay: number, pgid: number): ChildProcess =>
-  watcher(`until [ -e "$1/plan" ]; do :; done; ${pause(delay)}${KILL}`, [stageDir, String(pgid)]);
-const whenPlanAt = (stageDir: string, delay: number, pgid: number): ChildProcess =>
-  watcher(`until [ -e "$1" ]; do :; done; ${pause(delay)}${KILL}`, [stageDir, String(pgid)]);
+// The stage and plan points are watched before the run is launched, since a fast run can create
+// and remove its stage before a watcher spawned after it enters its loop. The watcher finds the
+// stage folder by glob and takes the run's process group from the folder's own pid suffix, so
+// the STOP/KILL guard still names the launched child's group.
+const FREEZE_STAGE = `${ours('$pgid')} && kill -s STOP -- "-$pgid"`;
+const KILL_STAGE = `${FREEZE_STAGE}; ${killGroupIfOurs('$pgid')}`;
+const whenStage = (stateDir: string, plan: boolean, delay: number): ChildProcess =>
+  watcher(
+    `until [ -n "$stage" ]; do for d in "$1"/.stage.*; do [ -d "$d" ]${plan ? ' && [ -e "$d/plan" ]' : ''} && stage="$d"; done; done; pgid="\${stage##*.}"; ${pause(delay)}${KILL_STAGE}`,
+    [stateDir],
+  );
 const whenExists = (p: string, pgid: number, delay?: number): ChildProcess => watcher(`until [ -e "$1" ]; do :; done; ${pause(delay)}${KILL}`, [p, String(pgid)]);
 const whenHolds = (p: string, marker: string, pgid: number, delay?: number): ChildProcess => watcher(`until grep -q "$3" "$1" 2>/dev/null; do :; done; ${pause(delay)}${KILL}`, [p, String(pgid), marker]);
 const whenGone = (p: string, pgid: number, delay?: number): ChildProcess => watcher(`while [ -e "$1" ]; do :; done; ${pause(delay)}${KILL}`, [p, String(pgid)]);
@@ -185,31 +192,38 @@ interface Landing {
   stage: string | undefined;
 }
 
-async function killAt(sb: string, launched: Launched, at: Point): Promise<Landing> {
-  const pid = launched.child.pid ?? 0;
-  const dir = join(state(sb), `.stage.${pid}`);
+async function killAt(sb: string, start: () => Launched, at: Point): Promise<Landing> {
+  const st = state(sb);
   const rec = recordPath(sb, PKG);
+  let launched: Launched;
   let w: ChildProcess | undefined;
   let atLabel: string;
   if ('plan' in at) {
-    w = whenPlan(dir, at.plan, pid);
+    w = whenStage(st, true, at.plan);
+    launched = start();
     atLabel = `plan +${at.plan} ms`;
   } else if ('stage' in at) {
-    w = whenPlanAt(dir, at.stage, pid);
+    w = whenStage(st, false, at.stage);
+    launched = start();
     atLabel = `stage +${at.stage} ms`;
-  } else if ('file' in at) {
-    const p = join(ext(sb), at.file);
-    w = at.gone ? whenGone(p, pid) : at.marker === undefined ? whenExists(p, pid) : whenHolds(p, at.marker, pid);
-    atLabel = `${at.gone ? 'after' : 'after'} ${at.file}${at.marker ? ' reads v2' : at.gone ? ' went' : ' appeared'}`;
-  } else if ('record' in at) {
-    w = at.gone ? whenGone(rec, pid, at.record) : at.marker === undefined ? whenExists(rec, pid, at.record) : whenHolds(rec, at.marker, pid, at.record);
-    atLabel = `${at.gone ? 'after the record went' : `record${at.marker ? ' reads v2' : ''}`} +${at.record} ms`;
-  } else if ('done' in at) {
-    w = whenExists(join(dir, 'done'), pid, at.done);
-    atLabel = `done +${at.done} ms`;
   } else {
-    w = whenGone(dir, pid, at.stageGone);
-    atLabel = `stage gone +${at.stageGone} ms`;
+    launched = start();
+    const pid = launched.child.pid ?? 0;
+    const dir = join(st, `.stage.${pid}`);
+    if ('file' in at) {
+      const p = join(ext(sb), at.file);
+      w = at.gone ? whenGone(p, pid) : at.marker === undefined ? whenExists(p, pid) : whenHolds(p, at.marker, pid);
+      atLabel = `${at.gone ? 'after' : 'after'} ${at.file}${at.marker ? ' reads v2' : at.gone ? ' went' : ' appeared'}`;
+    } else if ('record' in at) {
+      w = at.gone ? whenGone(rec, pid, at.record) : at.marker === undefined ? whenExists(rec, pid, at.record) : whenHolds(rec, at.marker, pid, at.record);
+      atLabel = `${at.gone ? 'after the record went' : `record${at.marker ? ' reads v2' : ''}`} +${at.record} ms`;
+    } else if ('done' in at) {
+      w = whenExists(join(dir, 'done'), pid, at.done);
+      atLabel = `done +${at.done} ms`;
+    } else {
+      w = whenGone(dir, pid, at.stageGone);
+      atLabel = `stage gone +${at.stageGone} ms`;
+    }
   }
   const r = await launched.result;
   w?.kill('SIGKILL');
@@ -322,7 +336,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
       const constructed = points(scenario.kind).filter(constructedAt).length;
       for (const at of points(scenario.kind)) {
         const sb = fresh(before);
-        const l = await killAt(sb, scenario.kill(sb), at);
+        const l = await killAt(sb, () => scenario.kill(sb), at);
         landings.push(l);
         expect([0, 137], `rc ${l.code} killed ${l.at}`).toContain(l.code);
         rightAfterKill(sb, scenario.name);
