@@ -1092,8 +1092,8 @@ second driver with a fingerprint of a mock live workspace.
 
 The test suite's fixture driver extension (`tests/fixtures/storage-fixture`, driver `fixture`,
 `# format: 1`) is a thin second driver, not a driver source of its own: a small Rust program
-of the tests (main, hooks, seam, place, and forward; 12 crate tests: seam 4, place 3, forward
-5) that runs the product's own file driver under another name at another place. It resolves
+of the tests (main, hooks, seam, place, and forward; 36 crate tests: seam 4, place 3, forward
+18, hooks 11) that runs the product's own file driver under another name at another place. It resolves
 the product file driver from its workspace drawer, validates the fixture place (the workspace's
 `storage.root`, else the part's `place` file, else `.contexture/<name>`; a relative folder
 inside the workspace, or an empty place), and hands `CTX_DRIVER_NAME=<part name>` and
