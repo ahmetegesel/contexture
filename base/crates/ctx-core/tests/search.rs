@@ -998,3 +998,78 @@ fn the_answer_carries_no_failure_and_an_unlanded_landing_answers_nothing() {
         other => panic!("expected the searched answer, got {other:?}"),
     }
 }
+
+// X-m-STATE [the-record-r13]
+#[test]
+fn an_anchor_line_after_a_task_or_entry_in_the_same_section_resets_attribution_to_a_session_row() {
+    let listing = ["u-a/state", "u-a/backlog", "u-a/journal"];
+    let world = World::new(
+        &listing,
+        &[(
+            "u-a",
+            "ACTIVE",
+            vec![
+                (
+                    "backlog",
+                    concat!(
+                        "@task t-before\n",
+                        "  STATUS: TODO\n",
+                        "  OBJECTIVE: \"a needle before the task anchor\"\n",
+                        "@anchor A2 2026-12-31\n",
+                        "  WHAT: \"a needle after the task anchor\"\n",
+                        "# a needle comment never matches\n",
+                        "@task t-after\n",
+                        "  STATUS: TODO\n",
+                        "  OBJECTIVE: \"a needle after the second task\"\n",
+                    )
+                    .as_bytes()
+                    .to_vec(),
+                ),
+                (
+                    "journal",
+                    concat!(
+                        "@entry 2026-12-12-e-before\n",
+                        "  WHAT: \"a needle before the entry anchor\"\n",
+                        "  THREAD: none\n",
+                        "@anchor A2 2026-12-31\n",
+                        "  WHAT: \"a needle after the entry anchor\"\n",
+                        "@entry 2026-12-12-e-after\n",
+                        "  WHAT: \"a needle after the second entry\"\n",
+                        "  THREAD: none\n",
+                    )
+                    .as_bytes()
+                    .to_vec(),
+                ),
+            ],
+        )],
+    );
+    let wire = wire_for(&search("needle"), &world);
+    assert_eq!(
+        wire,
+        concat!(
+            "{\"query\":\"needle\",\"mode\":\"exact\",\"total\":6,\"rows\":[",
+            "{\"module\":\"unit\",\"container\":\"u-a/backlog\",\"type\":\"task\",\"id\":\"t-before\",\"address\":\"unit#u-a/task/t-before\",\"snippet\":\"a needle before the task anchor\",\"read\":\"ctx unit get u-a/task/t-before\"},",
+            "{\"module\":\"unit\",\"container\":\"u-a/backlog\",\"type\":\"session\",\"id\":\"u-a\",\"snippet\":\"a needle after the task anchor\",\"read\":\"ctx unit load u-a\"},",
+            "{\"module\":\"unit\",\"container\":\"u-a/backlog\",\"type\":\"task\",\"id\":\"t-after\",\"address\":\"unit#u-a/task/t-after\",\"snippet\":\"a needle after the second task\",\"read\":\"ctx unit get u-a/task/t-after\"},",
+            "{\"module\":\"unit\",\"container\":\"u-a/journal\",\"type\":\"entry\",\"id\":\"2026-12-12-e-before\",\"address\":\"unit#u-a/entry/2026-12-12-e-before\",\"snippet\":\"a needle before the entry anchor\",\"read\":\"ctx unit get u-a/entry/2026-12-12-e-before\"},",
+            "{\"module\":\"unit\",\"container\":\"u-a/journal\",\"type\":\"session\",\"id\":\"u-a\",\"snippet\":\"a needle after the entry anchor\",\"read\":\"ctx unit load u-a\"},",
+            "{\"module\":\"unit\",\"container\":\"u-a/journal\",\"type\":\"entry\",\"id\":\"2026-12-12-e-after\",\"address\":\"unit#u-a/entry/2026-12-12-e-after\",\"snippet\":\"a needle after the second entry\",\"read\":\"ctx unit get u-a/entry/2026-12-12-e-after\"}",
+            "]}"
+        )
+    );
+    let anchor = wire_for(&search("2026-12-31"), &world);
+    assert_eq!(
+        anchor,
+        concat!(
+            "{\"query\":\"2026-12-31\",\"mode\":\"exact\",\"total\":2,\"rows\":[",
+            "{\"module\":\"unit\",\"container\":\"u-a/backlog\",\"type\":\"session\",\"id\":\"u-a\",\"snippet\":\"@anchor A2 2026-12-31\",\"read\":\"ctx unit load u-a\"},",
+            "{\"module\":\"unit\",\"container\":\"u-a/journal\",\"type\":\"session\",\"id\":\"u-a\",\"snippet\":\"@anchor A2 2026-12-31\",\"read\":\"ctx unit load u-a\"}",
+            "]}"
+        )
+    );
+    let comment = wire_for(&search("comment never matches"), &world);
+    assert_eq!(
+        comment,
+        "{\"query\":\"comment never matches\",\"mode\":\"exact\",\"total\":0,\"rows\":[]}"
+    );
+}
