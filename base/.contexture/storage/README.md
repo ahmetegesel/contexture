@@ -1000,13 +1000,14 @@ names a storage, scratch, or driver path.
 
 The handshake reads a driver's card; `scripts/driver-behavior` holds its behavior to posix.
 It is a private tool (no summary line, so never a verb), the native ctx binary the build
-places there, its 100 steps carried in the binary, so an adopter needs no test harness. Its
-caller is the extension installer, which runs it in the foreground on an
+places there, its 91 unconditional steps and the 8 conditional write steps a candidate
+declaring `store.cond` runs (99 steps declared), carried in the binary, so an adopter needs no
+test harness. Its caller is the extension installer, which runs it in the foreground on an
 incoming driver part after the extension files land and before the driver's prepare hook, rc 0
 letting the install go on and any other answer unwinding it, its one line relayed. A driver author runs it by
 installing the driver extension into a throwaway workspace (`ctx extension install <extension
-source root>`); no guide names the script as a command to run. Until the installer's call lands,
-the drivers project runs it upstream (`tests/drivers/driver-behavior.test.ts`) against a copy
+source root>`); no guide names the script as a command to run. The drivers project also runs it
+upstream (`tests/drivers/driver-behavior.test.ts`) against a copy
 of the posix part under another name and the test suite's thin second driver: the product file
 driver under another name and place, so the candidate side is that same implementation and
 never an independent oracle.
@@ -1037,29 +1038,26 @@ input the gate refuses, since that compares the core with itself.
 | ids | group |
 |---|---|
 | `k01` | the card through the resolver's `check`, first |
-| `h01` `l01` `c00` `g00` | the empty store: health (degraded, absent), list, scan, an absent get |
-| `p01` to `g06`, `h02` | values by put and get: one, an overwrite without a final newline, empty, NUL bytes, invalid UTF-8, every byte value; health with keys (ok, present) |
+| `l01` `c00` `g00` | the empty store: list, scan, an absent get |
+| `p01` to `g06` | values by put and get: one, an overwrite without a final newline, empty, NUL bytes, invalid UTF-8, every byte value |
 | `p07` to `p10` | every allowed key character and a leading digit |
 | `q01` to `q08`, `l02` to `l09` | list order across dash, dot, slash, digit, upper case, underscore, lower case; prefixes ending mid segment, on a slash, a dot, an underscore (literal), and a dash, a whole key, and the other case (nothing) |
 | `p20` to `l11` | the longest keys: a 200 byte final segment, a 512 byte key of three segments, a 512 byte key of 256 segments, the lists below them; the three segment key sits below the 200 byte key, a key below another key as `o/a` below `o` |
 | `t01` to `t09` | ASCII case twins refused: the whole key, a get in another case, a leading segment, in a batch against a stored key and within one batch, nothing written |
 | `b01` to `b19` | batches: in order with a delete of a key put earlier, a failing third action, a twin, a put and a delete of one key, NUL, invalid UTF-8, and empty values, a malformed base64 value, an unknown payload line, a key put twice; each failing batch leaving nothing |
 | `m01` | a batched get: present, empty, NUL, invalid UTF-8, missing, repeated, in the asked order |
-| `s01` to `s06` | the exact search: case insensitive, never on a `#` line, the limit after the walk, a ranked mode refused |
 | `c01` `c02` | the scan of both namespaces |
-| `r01` to `r05` | the driver's own refusals: a key outside the pattern, an undeclared namespace, an unknown function, an extra argument, a missing key |
-| `h03` | health locked while a live namespace lock is planted in the workspace's lock folder |
+| `r03` to `r05` | the driver's own wire refusals: an unknown function, an extra argument, a missing key |
+| `w01` to `w03` | writers kept apart: eight concurrent writes per side beside a barrier, four distinct keys and four writes of one key with one value, one deterministic answer line with every exit code and any noisy stderr, the list of every key once bytewise, and the batched get of every value exact with the same key once |
+| `d01` to `d08` | the conditional write, a candidate declaring `store.cond` alone (a card without it skips these eight by name): a create of an absent key, a stored key refused, a stale fingerprint refused, an update under the stored fingerprint, a delete under the stored fingerprint, a conditioned batch creating two absent keys, a conditioned batch refused whole when an absent condition meets a stored key, and a conditioned batch deleting the created keys under their fingerprints |
 | `v01` to `v03` | the value at the cap: 16777216 bytes holding every byte value with a newline every 65281 bytes, by put, get, and delete alone, never in a scan or a batched get |
-| `x01` to `x07`, `h04` | the deletes: a key, the same key again, a get of it, a batch per namespace deleting every key the run wrote, both lists empty, health ok with the store absent |
+| `x01` to `x07` | the deletes: a key, the same key again, a get of it, a batch per namespace deleting every key the run wrote, both lists empty |
 
 The comparison: the exit code, the stdout bytes compared byte for byte on captured files,
 and the stderr shape, nothing on rc 0 and on a refusal one line on
 both sides with the same function before `: error: ` (the resolver's `driver-resolver:
 ERROR:` line counting as its function) and the same code in its last parentheses, the
-message free. `k01` compares the exit code and the stderr shape alone; the health steps
-compare the `health` and `store` fields of an answer in its shape, one stdout line holding
-exactly the keys `driver`, `health`, `detail`, and `store` in that order, the driver name
-and detail free (an answer outside that shape reads as such and differs from posix's). posix is the
+message free. `k01` compares the exit code and the stderr shape alone. posix is the
 reference, so no answer is kept here: each step carries its intent alone, hold or refuse,
 and a reference that refuses a step it must hold, holds one it must refuse, writes to stderr
 while it holds one, or refuses without one line naming its function and code answers cannot
@@ -1068,10 +1066,14 @@ run, never same.
 The answer, one stdout line naming no path:
 
 ```text
-driver behavior: same: <name> answers the 100 steps as posix does          rc 0
+driver behavior: same: <name> answers the <n> steps as posix does          rc 0
 driver behavior: differs at step <id> (<title>): <what differed>           rc 1
 driver behavior: cannot run: <reason>                                      rc 2
 ```
+
+`<n>` is the steps actually run: 99 when the candidate's card declares `store.cond`, and 91
+when it does not, the eight conditional steps skipped by name and the same line carrying the
+suffix ` (skipped d01-d08: store.cond not declared)`.
 
 A difference names the first differing step; with `--all` every differing step's line comes
 first and the answer line last. A hangup, interrupt, or termination stops both sides (each

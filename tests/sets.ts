@@ -132,7 +132,7 @@ export const HEAVY: readonly SetCase[] = [
   {
     file: 'drivers/driver-behavior.test.ts',
     project: 'drivers',
-    why: 'the driver behavior test, 60.3 s',
+    why: 'the driver behavior test, 27 cases, 15.7 s single run',
   },
   {
     file: 'engine/data-lock-race.test.ts',

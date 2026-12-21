@@ -20,7 +20,9 @@ const SCRIPT = '.contexture/storage/scripts/driver-behavior';
 const RESOLVER = '.contexture/storage/scripts/driver-resolver';
 const POSIX_PART = join(ROOT, 'base/.contexture/storage/drivers/posix');
 const FIXTURE_PART = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture');
-const STEPS = 100;
+const STEPS = 99;
+const UNCONDITIONAL_STEPS = 91;
+const SKIP_SUFFIX = ' (skipped d01-d08: store.cond not declared)';
 const BOUND_MS = 60_000;
 const RUN_MS = 180_000;
 const CARD = '{"driver":"plant","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a planted driver"}],"optional":["store"]}';
@@ -28,6 +30,7 @@ const CARD_LINE = `case "$1" in capability) printf '%s\\n' '${CARD}'; exit 0 ;; 
 const REFUSER = ['#!/bin/sh', CARD_LINE, "printf '%s: error: a planted refusal (ERR_STORAGE_READ)\\n' \"$1\" >&2", 'exit 2', ''].join('\n');
 
 const same = (name: string): string => `driver behavior: same: ${name} answers the ${STEPS} steps as posix does\n`;
+const sameWithoutCond = (name: string): string => `driver behavior: same: ${name} answers the ${UNCONDITIONAL_STEPS} steps as posix does${SKIP_SUFFIX}\n`;
 const scratch = (sb: string): string => join(sb, '.contexture', 'tmp');
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
@@ -81,7 +84,7 @@ describe('the driver behavior test: a candidate the same as posix', () => {
     expect(treeState(scratch(sb))).toBe(before);
   });
 
-  // the fixture is the suite's thin second driver, so its 100 steps cost one spawn each; the
+  // the fixture is the suite's thin second driver, so its 99 steps cost one spawn each; the
   // run's own timeout bounds a hang
   it('[the-engine-r-bhv01] the fixture driver part, carrying its own storage core helpers, reads same', async () => {
     const sb = stage('posix', 'behavior-fixture');
@@ -95,21 +98,43 @@ describe('the driver behavior test: a candidate the same as posix', () => {
 });
 
 describe('the driver behavior test: what it catches, what it refuses, and what it leaves', { concurrent: true }, () => {
-  it('[the-engine-r-bhv01] a blind candidate, a card and nothing written, differs at the first health step', async () => {
+  it('[the-engine-r-bhv01] a blind candidate, a card and nothing written, differs at the first list step', async () => {
     const sb = stage('posix', 'behavior-blind');
     const r = await behavior(sb, [planted('blind', `#!/bin/sh\n${CARD_LINE}\nexit 0\n`)]);
-    expect(r.stdout).toMatch(/^driver behavior: differs at step h01 \(health of the empty store\): health degraded, store absent on posix, health none, store none on blind\n$/);
+    expect(r.stdout).toBe('driver behavior: differs at step l01 (list of the empty store): stdout differs, 31 bytes on posix, 0 on blind\n');
     expect(r.code).toBe(1);
     expect(r.stdout).not.toContain(sb);
   });
 
-  it.each([
-    ['an extra line after the health answer', 'extraline', 'case "$1" in storage.health) "$0.real" "$@"; rc=$?; printf \'extra\\n\'; exit $rc ;; esac'],
-    ['a bare health and store pair', 'barepair', 'case "$1" in storage.health) out=$("$0.real" "$@"); rc=$?; printf \'%s\\n\' "$out" | sed \'s/"driver":"[^"]*",//; s/,"detail":"[^"]*"//\'; exit $rc ;; esac'],
-  ] as const)('[the-engine-r-bhv01] a health answer outside its shape, %s with the health and store fields kept, differs at the first health step', async (_, name, line) => {
-    const sb = stage('posix', `behavior-${name}`);
-    const r = await behavior(sb, [wrapped(name, line)]);
-    expect(r.stdout).toBe(`driver behavior: differs at step h01 (health of the empty store): health degraded, store absent on posix, an answer outside the health shape on ${name}\n`);
+  it('[the-engine-r-bhv01] a candidate whose card does not declare store.cond skips d01-d08 by name and reads same on the 91 unconditional steps', async () => {
+    const sb = stage('posix', 'behavior-nocond');
+    const r = await behavior(sb, [wrapped('nocond', 'if [ "$1" = capability ]; then "$0.real" "$@" | sed \'s/,"store.cond"//\'; exit 0; fi')]);
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toBe(sameWithoutCond('nocond'));
+    expect(r.code).toBe(0);
+  });
+
+  it('[the-engine-r-bhv01] a candidate declaring store.cond but refusing the conditional write differs at d01', async () => {
+    const sb = stage('posix', 'behavior-badcond');
+    const r = await behavior(sb, [wrapped('badcond', 'if [ "$1" = store.cond ]; then printf \'%s: error: a planted refusal (ERR_CONFLICT)\\n\' "$1" >&2; exit 1; fi')]);
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toBe('driver behavior: differs at step d01 (conditional create of an absent key): exit code 0 on posix, 1 on badcond\n');
+    expect(r.code).toBe(1);
+  });
+
+  it('[the-engine-r-bhv01] a candidate dropping one concurrent writer\'s write differs at the writer list step', async () => {
+    const sb = stage('posix', 'behavior-loss');
+    const r = await behavior(sb, [wrapped('loss', 'if [ "$1" = store.put ] && [ "$2" = flat ] && [ "$3" = w/3 ]; then cat >/dev/null; exit 0; fi')]);
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toBe('driver behavior: differs at step w02 (list the writer keys bytewise, each key once): stdout differs, 63 bytes on posix, 57 on loss\n');
+    expect(r.code).toBe(1);
+  });
+
+  it('[the-engine-r-bhv01] a candidate doubling a writer key in the list answer differs at the writer list step', async () => {
+    const sb = stage('posix', 'behavior-doubled');
+    const r = await behavior(sb, [wrapped('doubled', 'if [ "$1" = store.list ] && [ "$2" = flat ] && [ "$3" = w/ ]; then out=$("$0.real" "$@"); rc=$?; printf \'%s\\n\' "$out" | sed \'s|"w/1"|"w/1","w/1"|\'; exit $rc; fi')]);
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toBe('driver behavior: differs at step w02 (list the writer keys bytewise, each key once): stdout differs, 63 bytes on posix, 69 on doubled\n');
     expect(r.code).toBe(1);
   });
 
@@ -145,7 +170,7 @@ describe('the driver behavior test: what it catches, what it refuses, and what i
     const sb = stageCopy('posix', 'behavior-refuser');
     replacePlaced(join(sb, '.contexture/storage/drivers/posix/driver'), REFUSER);
     const r = await behavior(sb, [planted('refuser', REFUSER)]);
-    expect(r.stdout).toBe('driver behavior: cannot run: posix refused step h01 (health of the empty store), which it must hold; nothing is proven\n');
+    expect(r.stdout).toBe('driver behavior: cannot run: posix refused step l01 (list of the empty store), which it must hold; nothing is proven\n');
     expect(r.code).toBe(2);
   });
 

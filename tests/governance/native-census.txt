@@ -246,9 +246,9 @@ write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the beh
 write	scratch	base/crates/storage/src/behavior.rs	a scratch workspace of the behavior test's work root: its drawer, the storage core copied, the two data files, the configuration, the candidate part	if std::fs::write(path_of(&d(b"/.contexture/config")), config).is_err() {
 write	scratch	base/crates/storage/src/behavior.rs	a step's stdin, stdout, and stderr files in the work root (run_files)	tool::run_files(&mut c, input, out, err)
 write	scratch	base/crates/storage/src/behavior.rs	a side's output folder in the work root	tool::locked(|| std::fs::create_dir(path_of(out))).ok()?;
-write	lock	base/crates/storage/src/behavior.rs	the namespace lock the behavior test plants in its own scratch workspace for the locked health step (h03), and its removal	if !(crate::sys::mkdir_p(&lock)
-write	lock	base/crates/storage/src/behavior.rs	the namespace lock the behavior test plants in its own scratch workspace for the locked health step (h03), and its removal	&& std::fs::write(
-write	lock	base/crates/storage/src/behavior.rs	the namespace lock the behavior test plants in its own scratch workspace for the locked health step (h03), and its removal	if !crate::sys::remove_tree(&lock) {
+write	scratch	base/crates/storage/src/behavior.rs	a concurrent writer child's stdin file in a side's output folder (w01)	std::fs::write(path_of(&input), bytes).ok()?;
+write	scratch	base/crates/storage/src/behavior.rs	the concurrent writers' concatenated stderr in a side's output folder (w01)	std::fs::write(path_of(&q(&[out, b"/w01.err"])), &errs).ok()?;
+write	scratch	base/crates/storage/src/behavior.rs	the concurrent writers' answer line in a side's output folder (w01)	std::fs::write(path_of(&q(&[out, b"/w01.out"])), bh_writers_answer(&rcs)).ok()?;
 write	scratch	base/crates/storage/src/behavior.rs	the drawer's scratch folder, made when absent and removed at the end when empty	if !is_dir(&tmp) && std::fs::create_dir(path_of(&tmp)).is_ok() {
 write	scratch	base/crates/storage/src/behavior.rs	the work root bt.XXXXXX in the drawer's scratch folder, held for removal however the run ends	let w = crate::sys::mktemp_dir(&q(&[&tmp, b"/bt."]));
 write	scratch	base/crates/storage/src/clear.rs	a call's stdin, stdout, and stderr files in store-clear's scratch (run_files)	run_files(&mut c, input, out, err)
@@ -433,7 +433,6 @@ literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its na
 literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: the library lock of '",
 literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's own namespace refusal, a store handle answering another namespace	b"lib.lock: error: the loop's store answers namespace '",
 literal	owner	base/crates/engine/src/store_verbs/wire.rs	the turn failure's lock label, stripped before today's verb label and message	.strip_prefix(b"lib.lock: error: ")
-literal	owner	base/crates/storage/src/behavior.rs	the namespace lock the behavior test plants in its own scratch workspace for the locked health step (h03)	let lock = q(&[root, b"/.contexture/tmp/locks/store-flat.lock"]);
 literal	owner	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawer's scratch folder (lock_dir)	let d = q(&[&tmp_dir(ws), b"/locks"]);
 literal	owner	base/crates/storage/src/posix/mod.rs	the storage moving marker the posix driver reads for the move's own calls (move_own)	let mark = q(&[&lock_dir(&self.ws), b"/storage-moving"]);
 literal	owner	base/crates/storage/src/posix/read.rs	the namespace lock probe of storage.health (lock_held)	let lock = q(&[&t, b"/locks/store-", &d.sd.ns, b".lock"]);
