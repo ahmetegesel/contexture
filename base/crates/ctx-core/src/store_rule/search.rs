@@ -81,11 +81,89 @@ pub enum SearchRefusal {
     SectionClash { key: Vec<u8> },
 }
 
-fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() {
+/// The exact rule's score: every hit scores 0.
+pub const EXACT_SCORE: u8 = 0;
+
+/// Fold a query for the exact rule: ASCII letters lowered, every other byte as it stands.
+pub fn fold_query(query: &[u8]) -> Vec<u8> {
+    query.to_ascii_lowercase()
+}
+
+fn find_folded(hay: &[u8], folded: &[u8]) -> Option<usize> {
+    if folded.is_empty() || hay.len() < folded.len() {
         return None;
     }
-    hay.windows(needle.len()).position(|w| w == needle)
+    hay.windows(folded.len()).position(|w| {
+        w.iter()
+            .map(|c| c.to_ascii_lowercase())
+            .eq(folded.iter().copied())
+    })
+}
+
+/// Whether one line of a value matches a folded query: a line opening with `#` never matches.
+pub fn line_matches(line: &[u8], folded_query: &[u8]) -> bool {
+    if line.first() == Some(&b'#') {
+        return false;
+    }
+    find_folded(line, folded_query).is_some()
+}
+
+/// The snippet of a matching line: the line trimmed of blanks, then a leading `[A-Z_]+` label
+/// and its colon with the blanks after it, then one outer quote pair and the blanks beside it.
+pub fn exact_snippet(line: &[u8]) -> Vec<u8> {
+    let mut sn = trim_line(line);
+    let label = sn
+        .iter()
+        .take_while(|c| c.is_ascii_uppercase() || **c == b'_')
+        .count();
+    if label > 0 && sn.get(label) == Some(&b':') {
+        sn = &sn[label + 1..];
+        let sp = sn.iter().take_while(|&&c| c == b' ').count();
+        sn = &sn[sp..];
+    }
+    let mut s = sn.to_vec();
+    if s.len() >= 2 && s[0] == b'"' && s[s.len() - 1] == b'"' {
+        let mut t: &[u8] = &s[1..];
+        let a = t.iter().take_while(|c| blank(c)).count();
+        t = &t[a..];
+        let e = t.iter().rev().take_while(|c| blank(c)).count();
+        t = &t[..t.len().saturating_sub(e)];
+        t = &t[..t.len().saturating_sub(1)];
+        let e = t.iter().rev().take_while(|c| blank(c)).count();
+        t = &t[..t.len().saturating_sub(e)];
+        s = t.to_vec();
+    }
+    s
+}
+
+/// The one exact line-match rule: an ASCII case-folded substring of one line, a column-0 `#`
+/// line never matching, the snippet trimmed of its label and outer quote pair, score 0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExactMatcher {
+    folded: Vec<u8>,
+}
+
+impl ExactMatcher {
+    pub fn new(query: &[u8]) -> ExactMatcher {
+        ExactMatcher {
+            folded: fold_query(query),
+        }
+    }
+
+    /// The folded query the matcher compares against.
+    pub fn folded(&self) -> &[u8] {
+        &self.folded
+    }
+
+    /// Whether this line matches the query.
+    pub fn matches(&self, line: &[u8]) -> bool {
+        line_matches(line, &self.folded)
+    }
+
+    /// The snippet a matching line shows.
+    pub fn snippet(&self, line: &[u8]) -> Vec<u8> {
+        exact_snippet(line)
+    }
 }
 
 fn strip_cr(mut l: Vec<u8>) -> Vec<u8> {
@@ -153,7 +231,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(query: &[u8]) -> Engine {
         Engine {
-            q: query.to_ascii_lowercase(),
+            q: fold_query(query),
             seen: HashSet::new(),
             hits: Vec::new(),
         }
@@ -161,11 +239,7 @@ impl Engine {
 
     /// One line of a value against the query, counted once per key, section, type, and id.
     pub fn match_line(&mut self, key: &[u8], sec: &[u8], typ: &[u8], id: &[u8], line: &[u8]) {
-        if line.first() == Some(&b'#') {
-            return;
-        }
-        let low = line.to_ascii_lowercase();
-        if find(&low, &self.q).is_none() {
+        if !line_matches(line, &self.q) {
             return;
         }
         if !self
@@ -174,34 +248,12 @@ impl Engine {
         {
             return;
         }
-        let mut snip: &[u8] = trim_line(line);
-        let label = snip
-            .iter()
-            .take_while(|c| c.is_ascii_uppercase() || **c == b'_')
-            .count();
-        if label > 0 && snip.get(label) == Some(&b':') {
-            snip = &snip[label + 1..];
-            let sp = snip.iter().take_while(|&&c| c == b' ').count();
-            snip = &snip[sp..];
-        }
-        let mut s = snip.to_vec();
-        if s.len() >= 2 && s[0] == b'"' && s[s.len() - 1] == b'"' {
-            let mut t: &[u8] = &s[1..];
-            let a = t.iter().take_while(|c| blank(c)).count();
-            t = &t[a..];
-            let e = t.iter().rev().take_while(|c| blank(c)).count();
-            t = &t[..t.len().saturating_sub(e)];
-            t = &t[..t.len().saturating_sub(1)];
-            let e = t.iter().rev().take_while(|c| blank(c)).count();
-            t = &t[..t.len().saturating_sub(e)];
-            s = t.to_vec();
-        }
         self.hits.push(EngineHit {
             key: key.to_vec(),
             typ: typ.to_vec(),
             id: id.to_vec(),
             sec: sec.to_vec(),
-            snip: s,
+            snip: exact_snippet(line),
         });
     }
 }
@@ -353,7 +405,7 @@ pub fn exact_search(
             entity_id: h.id,
             section: h.sec,
             snippet: h.snip,
-            score: 0,
+            score: EXACT_SCORE,
         })
         .collect();
     Ok(SearchResult {
