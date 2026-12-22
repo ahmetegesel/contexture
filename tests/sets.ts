@@ -104,7 +104,7 @@ export const HEAVY: readonly SetCase[] = [
   {
     file: 'packages/installer-crash.test.ts',
     project: 'packages',
-    why: 'the installer crash windows',
+    why: 'the installer crash windows; the live-note case launches with the plan stop hold (about 120 s)',
   },
   {
     file: 'packages/installer-settle.test.ts',
