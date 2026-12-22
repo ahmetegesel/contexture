@@ -36,7 +36,6 @@ fn entry(name: &str) -> Command {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let tmp = dir.join(format!(".{name}.tmp.{}.{n}", std::process::id()));
         fs::copy(env!("CARGO_BIN_EXE_ctx"), &tmp).unwrap();
-        let _ = fs::remove_file(&exe);
         if fs::rename(&tmp, &exe).is_err() {
             let _ = fs::remove_file(&tmp);
         }
