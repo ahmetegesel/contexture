@@ -148,6 +148,39 @@ function effect(sb: string, actions: readonly Action[], k: number): [string, str
 
 const recordedAny = (sb: string): boolean => stages(sb).some((s) => recorded(join(tmp(sb), s, 'log')) || existsSync(join(tmp(sb), s, 'done')));
 
+// a put batch held at action k by CTX_BATCH_TEST_STOP: wait until a stage is present and
+// recorded with its staged value for the action gone, then dwell 400 ms, past the measured
+// natural completion (about 152 ms for the direct batch and 249 ms for the mover copy), and
+// prove the process is still alive holding its result unsettled and exit code null before the
+// kill, so a missing stop finishes and reads red here. The dwell alone catches a missing stop;
+// the dead stage assertions after the kill pin the kill point at action k itself.
+async function heldAtPut(sb: string, k: number, l: Launched, settled: () => boolean, stop: string): Promise<void> {
+  const gone = (): boolean => {
+    if (!recordedAny(sb)) return false;
+    const st = stages(sb);
+    return st.length > 0 && st.every((s) => !existsSync(join(tmp(sb), s, `val.${k}`)));
+  };
+  await until(() => settled() || gone());
+  await wait(400);
+  expect(alive(l.child.pid ?? 0), `the process still held at ${stop}`).toBe(true);
+  expect(settled(), `the process still held at ${stop}`).toBe(false);
+  expect(l.child.exitCode, `the process still held at ${stop}`).toBeNull();
+}
+
+// a put-only batch of `last` actions SIGKILLed at action k: the dead stage's put steps moved
+// val.1 through val.k to their destinations and stopped there, so the stage still holds
+// val.k+1 through val.last and lacks val.1 through val.k
+function expectDeadActionPut(sb: string, k: number, last: number): void {
+  const dead = stages(sb);
+  expect(dead, 'the killed batch left its stage').toHaveLength(1);
+  const vals = readdirSync(join(tmp(sb), dead[0]))
+    .filter((n) => /^val\.\d+$/.test(n))
+    .map((n) => Number(n.slice(4)))
+    .sort((a, b) => a - b);
+  expect(vals, `the dead stage holds val.${k + 1} through val.${last}`).toEqual(Array.from({ length: last - k }, (_, i) => k + 1 + i));
+  for (let j = 1; j <= k; j++) expect(vals, `the dead stage lacks val.${j}`).not.toContain(j);
+}
+
 // one batch launched and SIGKILLed at its kill point; the namespace right after the kill is read
 // back against the states before and after the batch
 async function killAt(sb: string, actions: readonly Action[], at: Point, before: string, after: string, wire = batchPayload(actions)): Promise<Landing> {
@@ -343,14 +376,20 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     const env = { CTX_ROOT: sb, ...moveToken() };
     const engine = join(sb, '.contexture/storage/scripts/store-move');
     try {
-      const copy = launch(engine, ['copy', 'fixture', 'posix'], { cwd: sb, env, group: true, timeout: 120_000 });
-      // an early action of batch 1: the mover batches at most 200 puts, so a late action can let
-      // the watcher be scheduled after the stage is removed and the kill lands between batches
-      const watcher = killWhenGone(sb, tmp(sb), 'store-batch.*/val.10', copy.child.pid);
+      // an early action of batch 1: the mover batches at most 200 puts and the resolver and
+      // driver inherit the driver's stop variable, so action 20 holds the first batch while its
+      // stage is present; the driver blocks there bounded at 120 s and the kill lands inside it;
+      // the dead stage then holds val.21 through val.200 and lacks val.1 through val.20, pinning
+      // the kill point at action 20 of that first batch
+      const copy = launch(engine, ['copy', 'fixture', 'posix'], { cwd: sb, env: { ...env, CTX_BATCH_TEST_STOP: 'action:20' }, group: true, timeout: 120_000 });
+      let settled = false;
+      void copy.result.then(() => (settled = true));
+      await heldAtPut(sb, 20, copy, () => settled, 'action:20');
+      copy.signal('SIGKILL');
       const killed = await copy.result;
-      stopWatcher(watcher);
       expect(killed.code, `the copy was killed in its first batch [${killed.stdout}${killed.stderr}]`).toBe(137);
       expect(stages(sb), 'the killed batch left its stage').toHaveLength(1);
+      expectDeadActionPut(sb, 20, 200);
       expect(existsSync(join(sb, NS)) && treeState(join(sb, NS)) !== '', 'the killed batch left some keys').toBe(true);
       const unwound = await exec(engine, ['unwind', 'posix'], { cwd: sb, env });
       expect([unwound.code, unwound.stderr]).toEqual([0, '']);
@@ -375,14 +414,19 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     cpSync(join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture'), join(sb, '.contexture/extensions/storage/drivers/fixture'), { recursive: true });
     const before = state(sb);
     const actions = SEEDED.slice(0, 300).map((a, i): Action => ({ action: 'put', key: a.key, value: `late ${i}\n` }));
-    const batch = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: batchPayload(actions), group: true });
-    // an early action of batch 1 (mover batches at most 200 puts): the kill lands with actions
-    // left in the stage rather than in the gap between batches
-    const watcher = killWhenGone(sb, tmp(sb), 'store-batch.*/val.20', batch.child.pid);
+    // action 20 holds the batch while its stage is present; the driver blocks there bounded at
+    // 120 s and the kill lands inside the commit with actions left in the stage; the dead stage
+    // then holds val.21 through val.300 and lacks val.1 through val.20, pinning the kill point at
+    // action 20 of the 300-action batch
+    const batch = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: batchPayload(actions), env: { CTX_BATCH_TEST_STOP: 'action:20' }, group: true });
+    let settled = false;
+    void batch.result.then(() => (settled = true));
+    await heldAtPut(sb, 20, batch, () => settled, 'action:20');
+    batch.signal('SIGKILL');
     const killed = await batch.result;
-    stopWatcher(watcher);
     expect(killed.code).toBe(137);
     expect(state(sb), 'the kill left the batch half done').not.toBe(before);
+    expectDeadActionPut(sb, 20, 300);
     const release = holdMove(sb, 'fixture', 'live', 'posix');
     try {
       const copy = await exec(join(sb, '.contexture/storage/scripts/store-move'), ['copy', 'posix', 'fixture'], { cwd: sb, env: { CTX_ROOT: sb, ...moveToken() }, timeout: 240_000 });
