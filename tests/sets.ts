@@ -54,7 +54,7 @@ export const HEAVY: readonly SetCase[] = [
   {
     file: 'drivers/batch-crash.test.ts',
     project: 'drivers',
-    why: 'the four batch kill cases at 310 to 318 s each, with the live-writer stage case and the two store-move kills at 53 to 79 s',
+    why: 'the four batch kill cases at 78.9 to 113.0 s each in the measured run, with the live-writer stage case and the two store-move kills at 53 to 79 s',
   },
   {
     file: 'packages/driver-lifecycle.test.ts',
