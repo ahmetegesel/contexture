@@ -8,6 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 const START: &[u8] = b"\x1eDOOR_START\x1e\n";
@@ -35,6 +36,89 @@ fn data_file(sb: &Path, ns: &str, text: &str) -> PathBuf {
     p
 }
 
+const FAKE_POSIX_SOURCE: &str = r#"use std::ffi::OsString;
+use std::fs;
+use std::io::{self, Write};
+use std::path::PathBuf;
+use std::process;
+
+fn data_dir() -> PathBuf {
+    let Ok(exe) = std::env::current_exe() else {
+        process::exit(2);
+    };
+    let Some(parent) = exe.parent() else {
+        process::exit(2);
+    };
+    let name = exe
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let base = name.strip_suffix(suffix).unwrap_or(&name).to_string();
+    parent.join(format!("{base}.d"))
+}
+
+fn run(d: &PathBuf, m: &str) -> ! {
+    if let Ok(bytes) = fs::read(d.join(format!("{m}.out"))) {
+        let _ = io::stdout().write_all(&bytes);
+        let _ = io::stdout().flush();
+    }
+    if let Ok(bytes) = fs::read(d.join(format!("{m}.err"))) {
+        let _ = io::stderr().write_all(&bytes);
+        let _ = io::stderr().flush();
+    }
+    if let Ok(text) = fs::read_to_string(d.join(format!("{m}.rc"))) {
+        let rc = text.trim().parse::<i32>().unwrap_or(2);
+        process::exit(rc);
+    }
+    process::exit(0);
+}
+
+fn main() {
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let method = args
+        .first()
+        .map(|a| a.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let d = data_dir();
+    match method.as_str() {
+        "capability" | "store.list" | "store.scan" | "storage.health" | "storage.healths" => {
+            run(&d, &method)
+        }
+        _ => {
+            let _ = writeln!(io::stderr(), "unexpected {method}");
+            process::exit(2);
+        }
+    }
+}
+"#;
+
+/// Compile the fake posix driver once per test process under the cargo target's temp folder.
+fn fake_posix_helper() -> PathBuf {
+    static HELPER: Mutex<Option<PathBuf>> = Mutex::new(None);
+    let mut guard = HELPER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(p) = guard.as_ref() {
+        return p.clone();
+    }
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("resolver-door-fake-driver-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("test setup or child");
+    let out = dir.join(format!("driver{}", ctx_storage::sys::EXE_SUFFIX));
+    let src = dir.join("driver.rs");
+    std::fs::write(&src, FAKE_POSIX_SOURCE).expect("test setup or child");
+    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+    let status = Command::new(rustc)
+        .arg("--edition=2021")
+        .arg("-o")
+        .arg(&out)
+        .arg(&src)
+        .status()
+        .expect("test setup or child");
+    assert!(status.success(), "the fake posix driver compiled");
+    *guard = Some(out.clone());
+    out
+}
+
 /// A fake posix driver answering the methods under test from files beside it; the resolver
 /// skips the handshake for the core posix path so dispatch reaches it directly.
 fn fake_posix(sb: &Path, files: &[(&str, &[u8])]) {
@@ -45,15 +129,21 @@ fn fake_posix(sb: &Path, files: &[(&str, &[u8])]) {
     for (name, bytes) in files {
         std::fs::write(data.join(name), bytes).expect("test setup or child");
     }
-    let script = b"#!/bin/sh\nd=\"$0.d\"\nrun() {\n  m=\"$1\"\n  [ -f \"$d/$m.out\" ] && cat \"$d/$m.out\"\n  [ -f \"$d/$m.err\" ] && cat \"$d/$m.err\" >&2\n  [ -f \"$d/$m.rc\" ] && exit \"$(cat \"$d/$m.rc\")\"\n  exit 0\n}\ncase \"$1\" in\n  capability|store.list|store.scan|storage.health|storage.healths) run \"$1\" ;;\n  *) echo \"unexpected $1\" >&2; exit 2 ;;\nesac\n";
-    let p = dir.join("driver");
-    std::fs::write(&p, script).expect("test setup or child");
+    let p = dir.join(format!("driver{}", ctx_storage::sys::EXE_SUFFIX));
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!(".driver.tmp.{}.{n}", std::process::id()));
+    std::fs::copy(fake_posix_helper(), &tmp).expect("test setup or child");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755))
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))
             .expect("test setup or child");
     }
+    #[cfg(windows)]
+    {
+        let _ = std::fs::remove_file(&p);
+    }
+    std::fs::rename(&tmp, &p).expect("test setup or child");
 }
 
 #[test]
