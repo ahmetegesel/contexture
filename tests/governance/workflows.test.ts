@@ -316,7 +316,7 @@ function legs(w: Workflow): string[] {
 // at the 180 s child or 240 s test bound. The measured wall (run 47895869641 at 4ae0f0c9) was
 // 55.9 minutes, unit-verbs binding at 22.1, so each triple runs two shards: shard one
 // unit-verbs plus the rest of group A at 30 and 10 minutes, shard two unit-record plus the rest
-// of group B at 20 and 18, the job 45; the archive, the bare asset, the smoke and the PowerShell
+// of group B at 20 and 30, the job 45; the archive, the bare asset, the smoke and the PowerShell
 // step ride shard two alone, and the local test:windows selection is unchanged
 const WIN_PROJECTS = ['harness', 'drivers', 'unit-record', 'unit-verbs', 'governance', 'filters', 'engine', 'hooks', 'laws', 'packages', 'base', 'store-module', 'integration', 'driver-smoke'];
 const WIN_GROUPS: Readonly<Record<string, readonly string[]>> = {
@@ -329,7 +329,7 @@ const WIN_STEP_MINUTES: Readonly<Record<string, number>> = {
   'test:windows:unit-verbs': 30,
   'test:windows:a': 10,
   'test:windows:unit-record': 20,
-  'test:windows:b': 18,
+  'test:windows:b': 30,
 };
 const WIN_SHARDS: Readonly<Record<number, readonly string[]>> = {
   1: ['test:windows:unit-verbs', 'test:windows:a'],
@@ -714,7 +714,7 @@ describe.concurrent('the hosted test workflow', () => {
     expect(legs(plant(w, (c) => (c.jobs!.suite!.steps = steps(c.jobs!.suite).filter((s) => !s.run?.includes('vitest')))))).not.toEqual([]);
   });
 
-  it('splits the Windows native core suite into two shards per triple, unit-verbs 30 minutes and the rest of A 10 on shard one, unit-record 20 and the rest of B 18 on shard two, their union the 14 exactly, the archive, bare asset, smoke and PowerShell installer on shard two alone, the job 45, the local selection unchanged', () => {
+  it('splits the Windows native core suite into two shards per triple, unit-verbs 30 minutes and the rest of A 10 on shard one, unit-record 20 and the rest of B 30 on shard two, their union the 14 exactly, the archive, bare asset, smoke and PowerShell installer on shard two alone, the job 45, the local selection unchanged', () => {
     expect(windowsSplit(w)).toEqual([]);
   });
 
@@ -738,7 +738,7 @@ describe.concurrent('the hosted test workflow', () => {
     expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:a')!['timeout-minutes'] = 6)))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-verbs')!['timeout-minutes'] = 24)))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-record')!['timeout-minutes'] = 15)))).not.toEqual([]);
-    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:b')!['timeout-minutes'] = 12)))).not.toEqual([]);
+    expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:b')!['timeout-minutes'] = 18)))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!['timeout-minutes'] = 30)))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:b')!.env = {})))).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (steps(c.jobs!.windows).find((x) => x.run === 'bun run test:windows:unit-record')!.if = 'matrix.shard == 1')))).not.toEqual([]);
