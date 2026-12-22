@@ -5,7 +5,7 @@ import { beforeAll, expect } from 'vitest';
 import { exec, launch, type Launched, type Run } from '../support/exec';
 import { addFile, extPath, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { ROOT_USER } from '../support/plants';
-import { killGroupIfOurs, ours } from '../support/procs';
+import { alive, killGroupIfOurs, ours } from '../support/procs';
 import { fresh, seedSteps } from '../support/snapshot';
 import { stage } from '../support/stage';
 import { put, treeState } from '../support/tree';
@@ -161,26 +161,15 @@ const points = (kind: 'install' | 'upgrade' | 'uninstall'): Point[] => [
 ];
 
 // a watcher process that kills the run's process group at its point, polling with the shell's
-// own test so the kill never waits on the test's event loop; spawned before the test awaits.
-// The group is stopped first: the condition (a stage or plan file) proves the run is inside its
-// stage, and the stop keeps it there, so the kill cannot land after the stage was removed. The
-// floor below then counts only the points whose stage existed at the kill by construction.
+// own test so the kill never waits on the test's event loop. The condition proves the run is
+// inside its stage, and the stop keeps it there, so the kill cannot land after the stage was
+// removed. The floor below then counts only the points whose stage existed at the kill by
+// construction.
 const watcher = (script: string, args: string[]): ChildProcess => spawn('/bin/sh', ['-c', script, 'sh', ...args], { stdio: 'ignore' });
 const FREEZE = `${ours('$2')} && kill -s STOP -- "-$2"`;
 const KILL = `${FREEZE}; ${killGroupIfOurs('$2')}`;
 // the point's delay, in hundredths of a second (the matrix names milliseconds 0, 2, 6, and 8)
 const pause = (delay: number | undefined): string => (delay === undefined || delay === 0 ? '' : `sleep "0.0${String(delay).padStart(2, '0')}"; `);
-// The stage and plan points are watched before the run is launched, since a fast run can create
-// and remove its stage before a watcher spawned after it enters its loop. The watcher finds the
-// stage folder by glob and takes the run's process group from the folder's own pid suffix, so
-// the STOP/KILL guard still names the launched child's group.
-const FREEZE_STAGE = `${ours('$pgid')} && kill -s STOP -- "-$pgid"`;
-const KILL_STAGE = `${FREEZE_STAGE}; ${killGroupIfOurs('$pgid')}`;
-const whenStage = (stateDir: string, plan: boolean, delay: number): ChildProcess =>
-  watcher(
-    `until [ -n "$stage" ]; do for d in "$1"/.stage.*; do [ -d "$d" ]${plan ? ' && [ -e "$d/plan" ]' : ''} && stage="$d"; done; done; pgid="\${stage##*.}"; ${pause(delay)}${KILL_STAGE}`,
-    [stateDir],
-  );
 const whenExists = (p: string, pgid: number, delay?: number): ChildProcess => watcher(`until [ -e "$1" ]; do :; done; ${pause(delay)}${KILL}`, [p, String(pgid)]);
 const whenHolds = (p: string, marker: string, pgid: number, delay?: number): ChildProcess => watcher(`until grep -q "$3" "$1" 2>/dev/null; do :; done; ${pause(delay)}${KILL}`, [p, String(pgid), marker]);
 const whenGone = (p: string, pgid: number, delay?: number): ChildProcess => watcher(`while [ -e "$1" ]; do :; done; ${pause(delay)}${KILL}`, [p, String(pgid)]);
@@ -192,20 +181,30 @@ interface Landing {
   stage: string | undefined;
 }
 
-async function killAt(sb: string, start: () => Launched, at: Point): Promise<Landing> {
+async function killAt(sb: string, start: (env?: Record<string, string>) => Launched, at: Point): Promise<Landing> {
   const st = state(sb);
   const rec = recordPath(sb, PKG);
   let launched: Launched;
   let w: ChildProcess | undefined;
   let atLabel: string;
-  if ('plan' in at) {
-    w = whenStage(st, true, at.plan);
-    launched = start();
-    atLabel = `plan +${at.plan} ms`;
-  } else if ('stage' in at) {
-    w = whenStage(st, false, at.stage);
-    launched = start();
-    atLabel = `stage +${at.stage} ms`;
+  if ('plan' in at || 'stage' in at) {
+    const stop = 'plan' in at ? 'plan' : 'stage';
+    const delay = 'plan' in at ? at.plan : at.stage;
+    launched = start({ CTX_PACKAGE_TEST_STOP: stop });
+    const pid = launched.child.pid ?? 0;
+    const dir = join(st, `.stage.${pid}`);
+    const marker = stop === 'plan' ? join(dir, 'plan') : dir;
+    const end = Date.now() + 60_000;
+    while (Date.now() < end && !existsSync(marker)) await new Promise((r) => setTimeout(r, 1));
+    expect(existsSync(marker), `the ${stop} stop marker never appeared`).toBe(true);
+    if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+    // a product without the stop hook finishes its stage or plan quickly; dwell past that and
+    // prove the stop still holds the run before the kill, so a missing hook reads red here
+    await new Promise((r) => setTimeout(r, 200));
+    expect(alive(pid), `the ${stop} stop still held the run`).toBe(true);
+    expect(launched.child.exitCode, `the ${stop} stop still held the run`).toBeNull();
+    launched.signal('SIGKILL');
+    atLabel = `${stop} +${delay} ms`;
   } else {
     launched = start();
     const pid = launched.child.pid ?? 0;
@@ -249,20 +248,20 @@ interface Scenario {
   name: string;
   kind: 'install' | 'upgrade' | 'uninstall';
   seed: string;
-  kill: (sb: string) => Launched;
+  kill: (sb: string, env?: Record<string, string>) => Launched;
   next: (sb: string) => Promise<Run>;
   keys: string[];
 }
 
 const scenarios: Scenario[] = [
-  { name: 'first', kind: 'install', seed: 'before-first', kill: (sb) => launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
-  { name: 'upgrade', kind: 'upgrade', seed: 'before-upgrade', kill: (sb) => launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: [] },
-  { name: 'takeback', kind: 'install', seed: 'before-takeback', kill: (sb) => launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true }), next: install, keys: ['a/one'] },
+  { name: 'first', kind: 'install', seed: 'before-first', kill: (sb, env) => launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true, ...(env ? { env } : {}) }), next: install, keys: [] },
+  { name: 'upgrade', kind: 'upgrade', seed: 'before-upgrade', kill: (sb, env) => launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true, ...(env ? { env } : {}) }), next: install, keys: [] },
+  { name: 'takeback', kind: 'install', seed: 'before-takeback', kill: (sb, env) => launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true, ...(env ? { env } : {}) }), next: install, keys: ['a/one'] },
   {
     name: 'uninstall-delete',
     kind: 'uninstall',
     seed: 'before-uninstall-delete',
-    kill: (sb) => launch(CTX, ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb, group: true }),
+    kill: (sb, env) => launch(CTX, ['extension', 'uninstall', PKG, '--delete-data'], { cwd: sb, group: true, ...(env ? { env } : {}) }),
     next: (sb) => uninstallPkg(sb, '--delete-data'),
     keys: [],
   },
@@ -270,7 +269,7 @@ const scenarios: Scenario[] = [
     name: 'uninstall-keep',
     kind: 'uninstall',
     seed: 'before-uninstall-keep',
-    kill: (sb) => launch(CTX, ['extension', 'uninstall', PKG, '--keep-data'], { cwd: sb, group: true }),
+    kill: (sb, env) => launch(CTX, ['extension', 'uninstall', PKG, '--keep-data'], { cwd: sb, group: true, ...(env ? { env } : {}) }),
     next: (sb) => uninstallPkg(sb, '--keep-data'),
     keys: ['a/one'],
   },
@@ -328,15 +327,15 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
       const landings: Landing[] = [];
       let settled = 0;
       let inside = 0;
-      // the construction: the no-delay stage and plan points wait on a file inside the stage and
-      // stop the group before the kill, so the stage existed at the kill; every one must leave a
-      // note for the next run to settle. A delayed point can land after the run finished (code
-      // 0) and is not part of the floor; the loop still checks its next run when a stage remains.
+      // the construction: the no-delay stage and plan points kill the group at the product's
+      // own stop markers, so the stage existed at the kill; every one must leave a note for the
+      // next run to settle. A delayed point can land after the run finished (code 0) and is not
+      // part of the floor; the loop still checks its next run when a stage remains.
       const constructedAt = (at: Point): boolean => ('stage' in at && at.stage === 0) || ('plan' in at && at.plan === 0);
       const constructed = points(scenario.kind).filter(constructedAt).length;
       for (const at of points(scenario.kind)) {
         const sb = fresh(before);
-        const l = await killAt(sb, () => scenario.kill(sb), at);
+        const l = await killAt(sb, (env) => scenario.kill(sb, env), at);
         landings.push(l);
         expect([0, 137], `rc ${l.code} killed ${l.at}`).toContain(l.code);
         rightAfterKill(sb, scenario.name);

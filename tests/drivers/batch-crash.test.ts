@@ -76,9 +76,9 @@ const CASES: Record<string, Action[]> = {
 };
 
 // kill points: ms after the batch's records land in its log (its backups and its sync, before any
-// act); right after action k took effect, k spread through the acts, seen by a watcher process
-// polling the action's file so the test's own event loop never delays the kill; and a few ms
-// after the last action took effect (past the commit point)
+// act); right after action k took effect, k spread through the acts, where the driver's own test
+// stop blocks after the effect until the test kills it; and a few ms after the last action took
+// effect (past the commit point)
 const AFTER_RECORDS = [0, 5];
 const AT_ACTION = (n: number): number[] => [1, 2, 10, 50, 200, 500, 1000, 1500, 2000, 2500, n - 50, n - 5, n].filter((k) => k >= 1 && k <= n);
 const AFTER_LAST = [1, 3, 8];
@@ -151,27 +151,45 @@ const recordedAny = (sb: string): boolean => stages(sb).some((s) => recorded(joi
 // one batch launched and SIGKILLed at its kill point; the namespace right after the kill is read
 // back against the states before and after the batch
 async function killAt(sb: string, actions: readonly Action[], at: Point, before: string, after: string, wire = batchPayload(actions)): Promise<Landing> {
-  const { child, result, signal } = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: wire, group: true });
-  const watcher = 'action' in at ? killWhenGone(sb, ...effect(sb, actions, at.action), child.pid) : undefined;
+  const stop = 'action' in at ? `action:${at.action}` : undefined;
+  const { result, signal, child } = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: wire, group: true, ...(stop ? { env: { CTX_BATCH_TEST_STOP: stop } } : {}) });
   let settled = false;
   void result.then(() => (settled = true));
-  try {
-    if ('records' in at) {
-      await until(() => settled || recordedAny(sb));
-      await wait(at.records);
+  const kill = (): void => {
+    try {
       signal('SIGKILL');
-    } else if ('last' in at) {
-      const [dir, name] = effect(sb, actions, actions.length);
-      const gone = (): boolean => (name.includes('*') ? stages(sb).every((s) => !existsSync(join(tmp(sb), s, `val.${actions.length}`))) : !existsSync(join(dir, name)));
-      await until(() => settled || (recordedAny(sb) && gone()));
-      await wait(at.last);
-      signal('SIGKILL');
+    } catch {
+      // the batch already ended: it landed whole
     }
-  } catch {
-    // the batch already ended: it landed whole
+  };
+  if ('action' in at) {
+    const [dir, name] = effect(sb, actions, at.action);
+    const gone = (): boolean => {
+      if (!recordedAny(sb)) return false;
+      const st = stages(sb);
+      if (st.length === 0) return false;
+      return name.includes('*') ? st.every((s) => !existsSync(join(tmp(sb), s, `val.${at.action}`))) : !existsSync(join(dir, name));
+    };
+    await until(() => settled || gone());
+    // without the action stop the commit finishes quickly; dwell past that and prove the
+    // driver is still holding at the action before the kill, so a missing stop reads red here
+    await wait(150);
+    expect(alive(child.pid ?? 0), `the driver still held at ${stop}`).toBe(true);
+    expect(settled, `the driver still held at ${stop}`).toBe(false);
+    expect(child.exitCode, `the driver still held at ${stop}`).toBeNull();
+    kill();
+  } else if ('records' in at) {
+    await until(() => settled || recordedAny(sb));
+    await wait(at.records);
+    kill();
+  } else if ('last' in at) {
+    const [dir, name] = effect(sb, actions, actions.length);
+    const gone = (): boolean => (name.includes('*') ? stages(sb).every((s) => !existsSync(join(tmp(sb), s, `val.${actions.length}`))) : !existsSync(join(dir, name)));
+    await until(() => settled || (recordedAny(sb) && gone()));
+    await wait(at.last);
+    kill();
   }
   const r: Run = await result;
-  stopWatcher(watcher);
   const now = state(sb);
   const label = 'action' in at ? `right after action ${at.action}` : 'records' in at ? `${at.records} ms after the records` : `${at.last} ms after the last action`;
   return { at: label, code: r.code, mark: marker(sb), partial: now !== before && now !== after };

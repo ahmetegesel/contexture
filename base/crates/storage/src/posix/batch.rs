@@ -750,7 +750,14 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
         d.refuse(2, WRITE, b"cannot write the batch's undo log");
     }
     drop(file);
-    for s in &steps {
+    // internal test stop: action k blocks after its last step took effect and before the next
+    // action's first step, bounded at 120 s, and does nothing when the variable is unset
+    let stop = crate::sys::env_bytes("CTX_BATCH_TEST_STOP");
+    let stop_action = stop
+        .strip_prefix(b"action:")
+        .and_then(|r| std::str::from_utf8(r).ok())
+        .and_then(|r| r.parse::<usize>().ok());
+    for (i, s) in steps.iter().enumerate() {
         let ok = {
             let _held = state();
             match s.rec.kind {
@@ -761,6 +768,11 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
         };
         if !ok {
             d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed());
+        }
+        if stop_action == Some(s.n) && steps.get(i + 1).is_none_or(|next| next.n != s.n) {
+            for _ in 0..12_000 {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
         }
     }
     // the commit landed whole under the lock, so each folder's listing is read once for every put

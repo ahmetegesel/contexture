@@ -25,7 +25,7 @@ use super::needs;
 use super::settle::{self, Act};
 use super::{
     check, cksum_of, die, foreground, held, ignore_signals, mode_of, part_command, rec_file, say,
-    Out, Rec, Stop, S,
+    test_stop, Out, Rec, Stop, S,
 };
 use crate::config::schema::Key;
 use crate::discovery::{is_builtin, name_ok, Reserved};
@@ -2557,6 +2557,7 @@ impl In {
         if ctx_storage::sys::mkdir_private(&self.stage).is_err() {
             return Err(self.rollback(b"cannot create the install staging folder", 2, sink));
         }
+        test_stop(b"stage");
         let stage_dirs: &[&[u8]] = if feature {
             &[b"files", b"backup"]
         } else {
@@ -2853,6 +2854,7 @@ impl In {
     /// stash, and the kept data take back.
     fn feature_overlay(&mut self, laws: &[Vec<u8>], sink: &mut Output) -> S<()> {
         self.make_note(laws, sink)?;
+        test_stop(b"plan");
         for (rel, _, _) in self.plan.clone() {
             let t = q(&[&self.ext, b"/", &rel]);
             if !self.make_dir(&dirname(&t)) {
@@ -3101,6 +3103,7 @@ impl In {
     /// The driver extension's overlay as it was: no note, its stage and backups kept until its
     /// own move recovery reads them.
     fn driver_overlay(&mut self, laws: &[Vec<u8>], sink: &mut Output) -> S<()> {
+        test_stop(b"plan");
         for (rel, _, _) in self.plan.clone() {
             let t = q(&[&self.ext, b"/", &rel]);
             if !self.make_dir(&dirname(&t)) {

@@ -19,7 +19,7 @@ use super::driver::{carried, cp_p, first, holding, slurp, Counts, Dl};
 use super::settle::{self, Act};
 use super::{
     check, cksum_of, die, foreground, held, ignore_signals, keys_text, mode_of, part_command,
-    rec_file, say, Out, Rec, Stop, S,
+    rec_file, say, test_stop, Out, Rec, Stop, S,
 };
 use crate::config::writer::{apply, Mode};
 use crate::store_verbs::declaration;
@@ -746,6 +746,7 @@ impl Un {
                 sink,
             ));
         }
+        test_stop(b"stage");
         let mut fail = |msg: &[u8]| -> Stop {
             remove_tree(&stage);
             die(L, 2, msg, sink)
@@ -913,6 +914,7 @@ impl Un {
             rec_new: b"-".to_vec(),
             acts,
         });
+        test_stop(b"plan");
         Ok(())
     }
 
