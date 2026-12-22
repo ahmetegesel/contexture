@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use ctx_storage::lockdir::{self, Fail};
 use ctx_storage::posix::{lock_dir, take_namespace_lock, NamespaceLockFail};
 use ctx_storage::resolver::{declared_namespaces, drain_namespaces, freeze_drain, DrainFail};
-use ctx_storage::sys::{alive, env_bytes, is_dir, is_file, mkdir_p, path_of, q, remove_tree};
+use ctx_storage::sys::{alive, env_bytes, is_dir, mkdir_p, path_of, q, remove_tree};
 use ctx_storage::{FREEZE_POLL_MS, FREEZE_QUIET_ROUNDS, LOCK_WAIT};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -921,51 +921,57 @@ fn the_freeze_drain_probes_the_workspaces_own_declared_namespaces() {
     let _ = remove_tree(&there);
 }
 
-/// A tiny Rust counting stand-in source driver compiled once and copied to the workspace's
-/// posix driver path: it appends each invocation's arguments to the log and answers plain facts
-/// lines for every asked namespace.
+/// A tiny Rust counting stand-in source driver compiled directly to a unique temporary
+/// executable sibling and renamed into the workspace's posix driver path: rustc is the only
+/// process that opens the executable for write, so the parent holds no write descriptor on any
+/// executable file another test thread's child could inherit. It appends each invocation's
+/// arguments to the log and answers plain facts lines for every asked namespace.
 fn counting_driver(sb: &[u8], log: &[u8], tag: &str) -> Vec<u8> {
-    let dir = q(&[
-        env!("CARGO_TARGET_TMPDIR").as_bytes(),
-        b"/storage-waits-drivers-",
-        std::process::id().to_string().as_bytes(),
-    ]);
-    assert!(mkdir_p(&dir));
-    let out = q(&[
-        &dir,
-        b"/counting-driver-",
-        tag.as_bytes(),
-        std::env::consts::EXE_SUFFIX.as_bytes(),
-    ]);
-    if !is_file(&out) {
-        let src = q(&[&dir, b"/counting-driver-", tag.as_bytes(), b".rs"]);
-        let log_s = String::from_utf8_lossy(log).into_owned();
-        let template = "use std::io::Write;\nfn main() {\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(__LOG__) else {\n        std::process::exit(2);\n    };\n    if writeln!(f, \"{}\", args.join(\" \")).is_err() || args.first().map(String::as_str) != Some(\"storage.healths\") {\n        std::process::exit(2);\n    }\n    for ns in &args[1..] {\n        println!(\"{{\\\"driver\\\":\\\"posix\\\",\\\"namespace\\\":\\\"{}\\\",\\\"made\\\":true,\\\"readable\\\":true,\\\"writable\\\":true,\\\"present\\\":false,\\\"locked\\\":false}}\", ns);\n    }\n}\n";
-        let source = template.replace("__LOG__", &format!("{log_s:?}"));
-        assert!(std::fs::write(path_of(&src), source.as_bytes()).is_ok());
-        let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
-        let status = Command::new(rustc)
-            .arg("--edition=2021")
-            .arg("-o")
-            .arg(path_of(&out))
-            .arg(path_of(&src))
-            .status()
-            .expect("rustc compiles the counting driver");
-        assert!(status.success(), "the counting driver compiled");
-    }
     let folder = q(&[sb, b"/.contexture/storage/drivers/posix"]);
     let _ = remove_tree(&folder);
     assert!(mkdir_p(&folder));
-    let dest = q(&[&folder, b"/driver", std::env::consts::EXE_SUFFIX.as_bytes()]);
-    assert!(std::fs::copy(path_of(&out), path_of(&dest)).is_ok());
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert!(
-            std::fs::set_permissions(path_of(&dest), std::fs::Permissions::from_mode(0o755))
-                .is_ok()
-        );
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let tmp_bin = q(&[
+        &folder,
+        b"/.driver.tmp.",
+        std::process::id().to_string().as_bytes(),
+        b".",
+        n.to_string().as_bytes(),
+        suffix.as_bytes(),
+    ]);
+    let src = q(&[
+        &folder,
+        b"/counting-driver-",
+        tag.as_bytes(),
+        b"-src-",
+        std::process::id().to_string().as_bytes(),
+        b"-",
+        n.to_string().as_bytes(),
+        b".rs",
+    ]);
+    let dest = q(&[&folder, b"/driver", suffix.as_bytes()]);
+    let log_s = String::from_utf8_lossy(log).into_owned();
+    let template = "use std::io::Write;\nfn main() {\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(__LOG__) else {\n        std::process::exit(2);\n    };\n    if writeln!(f, \"{}\", args.join(\" \")).is_err() || args.first().map(String::as_str) != Some(\"storage.healths\") {\n        std::process::exit(2);\n    }\n    for ns in &args[1..] {\n        println!(\"{{\\\"driver\\\":\\\"posix\\\",\\\"namespace\\\":\\\"{}\\\",\\\"made\\\":true,\\\"readable\\\":true,\\\"writable\\\":true,\\\"present\\\":false,\\\"locked\\\":false}}\", ns);\n    }\n}\n";
+    let source = template.replace("__LOG__", &format!("{log_s:?}"));
+    assert!(std::fs::write(path_of(&src), source.as_bytes()).is_ok());
+    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+    let status = Command::new(rustc)
+        .arg("--edition=2021")
+        .arg("-o")
+        .arg(path_of(&tmp_bin))
+        .arg(path_of(&src))
+        .status()
+        .expect("rustc compiles the counting driver");
+    let _ = std::fs::remove_file(path_of(&src));
+    assert!(status.success(), "the counting driver compiled");
+    let tmp_path = path_of(&tmp_bin);
+    let dest_path = path_of(&dest);
+    #[cfg(windows)]
+    if dest_path.exists() {
+        assert!(std::fs::remove_file(&dest_path).is_ok());
     }
+    assert!(std::fs::rename(&tmp_path, &dest_path).is_ok());
     dest
 }
 
