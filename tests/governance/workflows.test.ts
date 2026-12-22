@@ -315,19 +315,23 @@ function legs(w: Workflow): string[] {
 // 10 files, 2,961 s against d65b9664's 754.94 s on the same 1,492 cases, every failure a timeout
 // at the 180 s child or 240 s test bound. The measured wall (run 47895869641 at 4ae0f0c9) was
 // 55.9 minutes, unit-verbs binding at 22.1, so each triple runs two shards: shard one
-// unit-verbs plus the rest of group A at 30 and 10 minutes, shard two unit-record plus the rest
-// of group B at 20 and 30, the job 45; the archive, the bare asset, the smoke and the PowerShell
-// step ride shard two alone, and the local test:windows selection is unchanged
+// unit-verbs plus the rest of group A (carrying packages) at 30 and 30 minutes, shard two
+// unit-record plus the rest of group B (without packages) at 20 and 30, the job 45; the archive,
+// the bare asset, the smoke and the PowerShell step ride shard two alone, and the local
+// test:windows selection is unchanged. After the seventh hosted rerun's PR x64-2 host slowdown
+// (migrate 836.278 s, data-lock-race 607.147 s with one 242.759 s round, catalog-metadata-native
+// 605.908 s with one case cut at the 240 s guard, group B still unfinished at 1,800 s) packages
+// moved from group B to group A and group A was raised from 10 to 30 minutes
 const WIN_PROJECTS = ['harness', 'drivers', 'unit-record', 'unit-verbs', 'governance', 'filters', 'engine', 'hooks', 'laws', 'packages', 'base', 'store-module', 'integration', 'driver-smoke'];
 const WIN_GROUPS: Readonly<Record<string, readonly string[]>> = {
   'test:windows:unit-verbs': ['unit-verbs'],
-  'test:windows:a': ['harness', 'drivers', 'filters', 'hooks', 'laws', 'base'],
+  'test:windows:a': ['harness', 'drivers', 'filters', 'hooks', 'laws', 'base', 'packages'],
   'test:windows:unit-record': ['unit-record'],
-  'test:windows:b': ['governance', 'engine', 'packages', 'store-module', 'integration', 'driver-smoke'],
+  'test:windows:b': ['governance', 'engine', 'store-module', 'integration', 'driver-smoke'],
 };
 const WIN_STEP_MINUTES: Readonly<Record<string, number>> = {
   'test:windows:unit-verbs': 30,
-  'test:windows:a': 10,
+  'test:windows:a': 30,
   'test:windows:unit-record': 20,
   'test:windows:b': 30,
 };
@@ -714,7 +718,7 @@ describe.concurrent('the hosted test workflow', () => {
     expect(legs(plant(w, (c) => (c.jobs!.suite!.steps = steps(c.jobs!.suite).filter((s) => !s.run?.includes('vitest')))))).not.toEqual([]);
   });
 
-  it('splits the Windows native core suite into two shards per triple, unit-verbs 30 minutes and the rest of A 10 on shard one, unit-record 20 and the rest of B 30 on shard two, their union the 14 exactly, the archive, bare asset, smoke and PowerShell installer on shard two alone, the job 45, the local selection unchanged', () => {
+  it('splits the Windows native core suite into two shards per triple, unit-verbs 30 minutes and the rest of A 30 on shard one, unit-record 20 and the rest of B 30 on shard two, their union the 14 exactly, the archive, bare asset, smoke and PowerShell installer on shard two alone, the job 45, the local selection unchanged', () => {
     expect(windowsSplit(w)).toEqual([]);
   });
 
@@ -724,6 +728,13 @@ describe.concurrent('the hosted test workflow', () => {
     expect(windowsSplit(w, { ...s, 'test:windows:a': `${s['test:windows:a'] ?? ''} --project unit-verbs` })).not.toEqual([]);
     expect(windowsSplit(w, { ...s, 'test:windows:a': (s['test:windows:a'] ?? '').replace(' --project filters', '') })).not.toEqual([]);
     expect(windowsSplit(w, { ...s, 'test:windows:b': `${s['test:windows:b'] ?? ''} --project engine` })).not.toEqual([]);
+    expect(
+      windowsSplit(w, {
+        ...s,
+        'test:windows:a': (s['test:windows:a'] ?? '').replace(' --project packages', ''),
+        'test:windows:b': `${s['test:windows:b'] ?? ''} --project packages`,
+      }),
+    ).not.toEqual([]);
     expect(windowsSplit(w, { ...s, 'test:windows': (s['test:windows'] ?? '').replace(' --project filters', '') })).not.toEqual([]);
     expect(windowsSplit(w, { ...s, 'test:windows:c': 'vitest run --project unit-verbs' })).not.toEqual([]);
     expect(windowsSplit(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((x) => x.run !== 'bun run test:windows:unit-verbs'))))).not.toEqual([]);

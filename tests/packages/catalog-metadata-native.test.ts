@@ -23,8 +23,15 @@ import { CTX } from '../support/ctx';
 // with no catalog file refuses. Every repository reaches a local bare copy through a sandbox git
 // configuration, so no test reaches the network.
 
+// Local bounds above the 240 s helper and Vitest guards that cut this file on a slow hosted host:
+// main x64-2 ran the whole file in 49,944 ms, but PR x64-2 ran it in 605,908 ms with one case cut
+// at 240,016 ms and the other cases 10 to 62 s each while a single data-lock-race round stalled
+// about 242 s. The call bound 600,000 ms and the case bound 720,000 ms (the same case bound the
+// migrate LF-block case uses) keep a genuine hang loud and finite.
+const CATALOG_METADATA_CALL_TIMEOUT_MS = 600_000;
+const CATALOG_METADATA_CASE_TIMEOUT_MS = 720_000;
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
-  exec(CTX, args, { cwd: sb, env, timeout: 240_000 });
+  exec(CTX, args, { cwd: sb, env, timeout: CATALOG_METADATA_CALL_TIMEOUT_MS });
 const cache = (sb: string): string => join(sb, '.contexture', 'tmp', 'cache');
 const key = (s: string): string => createHash('sha256').update(s).digest('hex');
 const confPath = (sb: string): string => join(sb, '.contexture', 'config');
@@ -136,7 +143,7 @@ function objects(repo: string, format: 'names' | 'sizes'): string {
   );
 }
 
-describe('catalog metadata: one file, a blobless clone, the split keys, and the cap', () => {
+describe('catalog metadata: one file, a blobless clone, the split keys, and the cap', { timeout: CATALOG_METADATA_CASE_TIMEOUT_MS }, () => {
   let big: Repo;
 
   beforeAll(() => {
