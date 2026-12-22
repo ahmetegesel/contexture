@@ -148,6 +148,23 @@ function effect(sb: string, actions: readonly Action[], k: number): [string, str
 
 const recordedAny = (sb: string): boolean => stages(sb).some((s) => recorded(join(tmp(sb), s, 'log')) || existsSync(join(tmp(sb), s, 'done')));
 
+// a put batch held at action k by CTX_BATCH_TEST_STOP: wait until a stage is present and
+// recorded with its staged value for the action gone, dwell past the natural commit, and prove
+// the process is still alive holding its result unsettled and exit code null before the kill, so
+// a missing stop reads red here
+async function heldAtPut(sb: string, k: number, l: Launched, settled: () => boolean, stop: string): Promise<void> {
+  const gone = (): boolean => {
+    if (!recordedAny(sb)) return false;
+    const st = stages(sb);
+    return st.length > 0 && st.every((s) => !existsSync(join(tmp(sb), s, `val.${k}`)));
+  };
+  await until(() => settled() || gone());
+  await wait(150);
+  expect(alive(l.child.pid ?? 0), `the process still held at ${stop}`).toBe(true);
+  expect(settled(), `the process still held at ${stop}`).toBe(false);
+  expect(l.child.exitCode, `the process still held at ${stop}`).toBeNull();
+}
+
 // one batch launched and SIGKILLed at its kill point; the namespace right after the kill is read
 // back against the states before and after the batch
 async function killAt(sb: string, actions: readonly Action[], at: Point, before: string, after: string, wire = batchPayload(actions)): Promise<Landing> {
@@ -343,12 +360,15 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     const env = { CTX_ROOT: sb, ...moveToken() };
     const engine = join(sb, '.contexture/storage/scripts/store-move');
     try {
-      const copy = launch(engine, ['copy', 'fixture', 'posix'], { cwd: sb, env, group: true, timeout: 120_000 });
-      // an early action of batch 1: the mover batches at most 200 puts, so a late action can let
-      // the watcher be scheduled after the stage is removed and the kill lands between batches
-      const watcher = killWhenGone(sb, tmp(sb), 'store-batch.*/val.10', copy.child.pid);
+      // an early action of batch 1: the mover batches at most 200 puts and the resolver and
+      // driver inherit the driver's stop variable, so action 20 holds the first batch while its
+      // stage is present; the driver blocks there bounded at 120 s and the kill lands inside it
+      const copy = launch(engine, ['copy', 'fixture', 'posix'], { cwd: sb, env: { ...env, CTX_BATCH_TEST_STOP: 'action:20' }, group: true, timeout: 120_000 });
+      let settled = false;
+      void copy.result.then(() => (settled = true));
+      await heldAtPut(sb, 20, copy, () => settled, 'action:20');
+      copy.signal('SIGKILL');
       const killed = await copy.result;
-      stopWatcher(watcher);
       expect(killed.code, `the copy was killed in its first batch [${killed.stdout}${killed.stderr}]`).toBe(137);
       expect(stages(sb), 'the killed batch left its stage').toHaveLength(1);
       expect(existsSync(join(sb, NS)) && treeState(join(sb, NS)) !== '', 'the killed batch left some keys').toBe(true);
@@ -375,12 +395,14 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     cpSync(join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture'), join(sb, '.contexture/extensions/storage/drivers/fixture'), { recursive: true });
     const before = state(sb);
     const actions = SEEDED.slice(0, 300).map((a, i): Action => ({ action: 'put', key: a.key, value: `late ${i}\n` }));
-    const batch = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: batchPayload(actions), group: true });
-    // an early action of batch 1 (mover batches at most 200 puts): the kill lands with actions
-    // left in the stage rather than in the gap between batches
-    const watcher = killWhenGone(sb, tmp(sb), 'store-batch.*/val.20', batch.child.pid);
+    // action 20 holds the batch while its stage is present; the driver blocks there bounded at
+    // 120 s and the kill lands inside the commit with actions left in the stage
+    const batch = launch(driverPath(sb, 'posix'), ['store.batch', NS], { cwd: sb, input: batchPayload(actions), env: { CTX_BATCH_TEST_STOP: 'action:20' }, group: true });
+    let settled = false;
+    void batch.result.then(() => (settled = true));
+    await heldAtPut(sb, 20, batch, () => settled, 'action:20');
+    batch.signal('SIGKILL');
     const killed = await batch.result;
-    stopWatcher(watcher);
     expect(killed.code).toBe(137);
     expect(state(sb), 'the kill left the batch half done').not.toBe(before);
     const release = holdMove(sb, 'fixture', 'live', 'posix');
