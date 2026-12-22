@@ -185,8 +185,8 @@ impl Store {
             }
         };
         let flight = Flight::new(&child);
-        ctx_storage::sys::ignore_sigpipe();
         if let Some(mut si) = child.stdin.take() {
+            let _sigpipe = ctx_storage::sys::ignore_sigpipe_guarded();
             let _ = si.write_all(input);
         }
         let out = match child.wait_with_output() {

@@ -1285,6 +1285,44 @@ pub fn ignore_sigpipe() {
 #[cfg(not(unix))]
 pub fn ignore_sigpipe() {}
 
+/// The process's SIGPIPE disposition held for a scoped write: the action in force before the
+/// ignore was set, restored when this guard drops so the caller's policy survives the write.
+pub struct SigpipeGuard {
+    #[cfg(unix)]
+    prev: usize,
+}
+
+/// SIGPIPE ignored until the returned guard drops: the previous action returns on every path,
+/// including a panic, and off unix nothing is changed.
+#[cfg(unix)]
+pub fn ignore_sigpipe_guarded() -> SigpipeGuard {
+    extern "C" {
+        fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
+    }
+    // SAFETY: sets one signal's action to ignore and returns the action it replaced
+    let prev = unsafe { signal(13, 1) };
+    SigpipeGuard { prev }
+}
+
+/// SIGPIPE set aside off unix: Windows has none, so nothing is changed.
+#[cfg(not(unix))]
+pub fn ignore_sigpipe_guarded() -> SigpipeGuard {
+    SigpipeGuard {}
+}
+
+#[cfg(unix)]
+impl Drop for SigpipeGuard {
+    fn drop(&mut self) {
+        extern "C" {
+            fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
+        }
+        // SAFETY: restores the action read before the ignore was set
+        unsafe {
+            signal(13, self.prev);
+        }
+    }
+}
+
 /// `kill -<sig> -<group>`: every process of the group sent the signal.
 #[cfg(unix)]
 pub fn kill_group(group: i32, sig: i32) {
