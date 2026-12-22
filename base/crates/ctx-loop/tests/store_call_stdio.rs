@@ -180,6 +180,11 @@ fn store_call_broken_stdout_child() {
         let _ = out.write_all(b"the answer\n");
         let _ = out.flush();
     }
+    // On macOS the SIGPIPE for a failed write can trail the write itself; a default caller waits
+    // briefly so the signal ends it before the after marker can be reached.
+    if std::env::var_os("CTX_SIGPIPE_STDOUT_IGNORED").is_none() {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
     std::fs::write(
         std::path::Path::new(&root).join("after"),
         b"reached past the broken stdout write\n",

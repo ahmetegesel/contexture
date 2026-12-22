@@ -37,6 +37,17 @@ fn scratch(label: &str) -> Vec<u8> {
     root
 }
 
+/// The expected fallback lock folder in the product's one path spelling: the raw test temp path
+/// spelled through the product's helper as `lock_dir` spells TMPDIR.
+fn fallback_locks(tmp: &[u8]) -> Vec<u8> {
+    q(&[
+        &ctx_storage::sys::decode_path(tmp),
+        b"/contexture-",
+        &env_bytes("USER"),
+        b"/locks",
+    ])
+}
+
 fn dead_pid() -> Vec<u8> {
     let mut n = 900_000u32;
     while alive(n.to_string().as_bytes()) {
@@ -269,7 +280,7 @@ fn the_lock_folder_falls_back_when_the_workspace_scratch_is_not_a_folder() {
     let tmp = scratch("rule-tmp");
     let tmp_s = String::from_utf8_lossy(&tmp).into_owned();
     let _guard = EnvGuard::set("TMPDIR", tmp_s);
-    let expected = q(&[&tmp, b"/contexture-", &env_bytes("USER"), b"/locks"]);
+    let expected = fallback_locks(&tmp);
     assert_eq!(lock_dir(&root), expected);
     let mine = own_pid();
     let taken = take_namespace_lock(&root, b"unit", &mine, Duration::from_millis(150))
@@ -301,7 +312,7 @@ fn the_lock_folder_falls_back_when_the_workspace_scratch_is_unwritable() {
     let tmp = scratch("rule-mode-tmp");
     let tmp_s = String::from_utf8_lossy(&tmp).into_owned();
     let _guard = EnvGuard::set("TMPDIR", tmp_s);
-    let expected = q(&[&tmp, b"/contexture-", &env_bytes("USER"), b"/locks"]);
+    let expected = fallback_locks(&tmp);
     assert_eq!(lock_dir(&root), expected);
     let _ = std::fs::set_permissions(path_of(&t), std::fs::Permissions::from_mode(0o755));
     let _ = remove_tree(&root);
@@ -403,7 +414,7 @@ fn the_health_read_finds_a_live_lock_through_the_fallback_folder() {
     assert!(std::fs::write(path_of(&q(&[&root, b"/.contexture/tmp"])), b"file").is_ok());
     let tmp = scratch("health-rule-tmp");
     let _guard = EnvGuard::set("TMPDIR", String::from_utf8_lossy(&tmp).into_owned());
-    let locks = q(&[&tmp, b"/contexture-", &env_bytes("USER"), b"/locks"]);
+    let locks = fallback_locks(&tmp);
     assert_eq!(lock_dir(&root), locks);
     let (rc, out, err) = read_health(&root, &tmp, "notes");
     assert_eq!(rc, 0, "health without a lock reads ok: {err}");
@@ -927,7 +938,7 @@ fn counting_driver(sb: &[u8], log: &[u8], tag: &str) -> Vec<u8> {
         std::env::consts::EXE_SUFFIX.as_bytes(),
     ]);
     if !is_file(&out) {
-        let src = q(&[&dir, b"/counting-driver.rs"]);
+        let src = q(&[&dir, b"/counting-driver-", tag.as_bytes(), b".rs"]);
         let log_s = String::from_utf8_lossy(log).into_owned();
         let template = "use std::io::Write;\nfn main() {\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(__LOG__) else {\n        std::process::exit(2);\n    };\n    if writeln!(f, \"{}\", args.join(\" \")).is_err() || args.first().map(String::as_str) != Some(\"storage.healths\") {\n        std::process::exit(2);\n    }\n    for ns in &args[1..] {\n        println!(\"{{\\\"driver\\\":\\\"posix\\\",\\\"namespace\\\":\\\"{}\\\",\\\"made\\\":true,\\\"readable\\\":true,\\\"writable\\\":true,\\\"present\\\":false,\\\"locked\\\":false}}\", ns);\n    }\n}\n";
         let source = template.replace("__LOG__", &format!("{log_s:?}"));
