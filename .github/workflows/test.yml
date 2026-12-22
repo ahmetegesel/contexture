@@ -2,13 +2,18 @@
 # macOS and Linux, ctx built and the whole suite run (fmt, clippy, cargo test, the plugin's bun
 # suite, then every vitest project); on Windows, fmt, clippy, a release build and cargo test in two shards per triple, the
 # native core's 14 projects split so shard one runs bun run test:windows:unit-verbs (unit-verbs
-# alone) then test:windows:a (the rest of group A), and shard two runs test:windows:unit-record
-# (unit-record alone) then test:windows:b (the rest of group B) and then assembles the archive,
-# places the bare asset, runs the machine smoke and proves install.ps1 on a local assets folder
-# and a file:// release mirror; every POSIX-only case skipped by name, the steps bounded at 30,
-# 10, 20 and 30 minutes inside a 45-minute job (group B 30 after the fifth hosted rerun's migrate
-# 681.3 s and data-lock-race 579.2 s crossed 18; the 497 + 1,800 + 31 s job budget stays under
-# 45 minutes). They inform and never gate a release, the
+# alone) then test:windows:a (group A, carrying packages), and shard two runs
+# test:windows:unit-record (unit-record alone) then test:windows:b (group B, without packages)
+# and then assembles the archive, places the bare asset, runs the machine smoke and proves
+# install.ps1 on a local assets folder and a file:// release mirror; every POSIX-only case skipped
+# by name, the steps bounded at 30, 30, 20 and 30 minutes inside a 45-minute job. Group A was
+# raised from 10 to 30 minutes after the seventh hosted rerun's PR x64-2 host slowdown (migrate
+# 836.278 s, data-lock-race 607.147 s with one 242.759 s round, catalog-metadata-native 605.908 s
+# with one case cut at the 240 s guard, and group B unfinished at 1,800 s): packages moved to group
+# A on shard one keeps the measured budgets (normal shard one about 1,260 s, normal shard two
+# about 850 s, slow PR shard two without packages about 1,939 s, worst shard one with group A at
+# its 1,800 s cap about 2,587 s) under the 45-minute job bound. They inform and never gate a
+# release, the
 # release gate staying bun run test:prerelease on the staged payload, and the release workflow
 # gating its Windows upload on the same cargo test and machine smoke
 name: test
@@ -135,12 +140,18 @@ jobs:
       # in 10 files, 2,961 s against d65b9664's 754.94 s on the same 1,492 cases, every failure a
       # timeout. The measured wall (run 47895869641 at 4ae0f0c9) was 55.9 minutes, unit-verbs
       # binding at 22.1, so each triple runs two shards: shard one unit-verbs alone 30 and the rest
-      # of group A 10, shard two unit-record alone 20 and the rest of group B 30, inside a
+      # of group A 30, shard two unit-record alone 20 and the rest of group B 30, inside a
       # 45-minute job that bounds the shard wall. Group B was raised from 18 to 30 minutes after
       # the fifth hosted rerun: round 4 passed x64-2 group B in 967.18 s on main and 598.05 s on
       # the PR against the 1,080 s bound, and round 5's migrate 681.3 s and data-lock-race 579.2 s
-      # pushed group B past 1,080 s unfinished; the measured job budget is about 497 s before
-      # group B plus 1,800 s plus 31 s after, 2,328 s (38.8 minutes) under the 45-minute bound.
+      # pushed group B past 1,080 s unfinished. After the seventh hosted rerun's PR x64-2 host
+      # slowdown (migrate 836.278 s, data-lock-race 607.147 s with one 242.759 s round,
+      # catalog-metadata-native 605.908 s with one case cut at the 240 s guard, group B still
+      # unfinished at 1,800 s) packages moved from group B to group A on shard one and group A was
+      # raised from 10 to 30 minutes. Measured job budgets: normal main shard one about 1,260 s
+      # (21 minutes) with group A about 371 s; normal main shard two about 850 s (14.2 minutes);
+      # slow PR shard two without packages about 1,939 s (32.3 minutes); worst shard one with group
+      # A at its 1,800 s cap about 2,587 s (43.1 minutes), all inside the 45-minute job bound.
       # The archive, the bare asset, the smoke and the PowerShell step run on shard two alone, so
       # they never race one dist name. The four groups' union is the 14 exactly, pinned by the
       # governance workflows census; the local test:windows selection is unchanged.
@@ -161,7 +172,7 @@ jobs:
         run: bun run test:windows:a
         env:
           VITEST_DRIVERS: posix
-        timeout-minutes: 10
+        timeout-minutes: 30
       - name: the native core's vitest projects, unit-record alone
         if: matrix.shard == 2
         working-directory: tests

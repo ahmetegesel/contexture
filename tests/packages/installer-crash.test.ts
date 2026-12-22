@@ -359,13 +359,15 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     });
   }
 
-  it('[the-engine-r-pk1cr] a live run\'s note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the extension, then completes', { timeout: 300_000 }, async () => {
+  it('[the-engine-r-pk1cr] a live run\'s note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the extension, then completes', { timeout: 960_000 }, async () => {
     const sb = await steps('before-first');
-    const first = launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true });
+    // the plan stop holds the product run for its nominal 120 s sleep; the launch and case
+    // bounds leave the same 120 s and 180 s headroom on a host whose short sleeps stretch
+    const first = launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true, env: { CTX_PACKAGE_TEST_STOP: 'plan' }, timeout: 900_000 });
     const dir = join(state(sb), `.stage.${first.child.pid}`);
     const plan = join(dir, 'plan');
     const until = async (): Promise<void> => {
-      const end = Date.now() + 60_000;
+      const end = Date.now() + 120_000;
       while (Date.now() < end && !existsSync(plan)) await new Promise((r) => setTimeout(r, 1));
       expect(existsSync(plan), 'the install never wrote its plan').toBe(true);
     };
