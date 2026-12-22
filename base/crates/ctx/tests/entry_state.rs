@@ -11,7 +11,10 @@ use std::io::Write;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 extern "C" {
     fn close(fd: i32) -> i32;
@@ -72,7 +75,18 @@ fn workspace(name: &str) -> PathBuf {
     ] {
         let d = c.join(p);
         fs::create_dir_all(d.parent().unwrap()).unwrap();
-        fs::copy(env!("CARGO_BIN_EXE_ctx"), &d).unwrap();
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let tmp = d.with_file_name(format!(
+            ".{}.tmp.{}.{n}",
+            d.file_name().unwrap().to_string_lossy(),
+            std::process::id()
+        ));
+        fs::copy(env!("CARGO_BIN_EXE_ctx"), &tmp).unwrap();
+        #[cfg(windows)]
+        {
+            let _ = fs::remove_file(&d);
+        }
+        fs::rename(&tmp, &d).unwrap();
     }
     w
 }

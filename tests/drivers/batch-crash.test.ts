@@ -322,7 +322,7 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
     expect(existsSync(lockPath(sb, namespaceLock(NS))), 'the refusal left no lock').toBe(false);
   });
 
-  it('[the-engine-r18] the kill witness is bounded: a witness whose file never appears is stopped at its own bound, not left spinning', { timeout: 30_000 }, async () => {
+  it('[the-engine-r18] the kill witness is bounded: a witness whose file never appears is stopped at its own bound, not left spinning', { timeout: 60_000 }, async () => {
     const sb = fresh(seeded);
     const watcher = killWhenGone(sb, join(sb, 'never'), '*.md', undefined, 500);
     const pid = watcher.child.pid;

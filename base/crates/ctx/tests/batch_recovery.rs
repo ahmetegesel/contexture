@@ -10,7 +10,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 #[cfg(windows)]
+use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(windows)]
 use std::time::Duration;
+
+#[cfg(windows)]
+static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 /// The entry named as the shell names it: a copy of this binary under that name on Windows,
 /// where arg0 cannot name an entry.
@@ -28,13 +33,12 @@ fn entry(name: &str) -> Command {
     fs::create_dir_all(&dir).unwrap();
     let exe = dir.join(format!("{name}.exe"));
     if !exe.exists() {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let tmp = dir.join(format!("{name}.{nanos}.tmp"));
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let tmp = dir.join(format!(".{name}.tmp.{}.{n}", std::process::id()));
         fs::copy(env!("CARGO_BIN_EXE_ctx"), &tmp).unwrap();
-        let _ = fs::rename(&tmp, &exe);
+        if fs::rename(&tmp, &exe).is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
     }
     Command::new(exe)
 }
