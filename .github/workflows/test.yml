@@ -6,7 +6,9 @@
 # (unit-record alone) then test:windows:b (the rest of group B) and then assembles the archive,
 # places the bare asset, runs the machine smoke and proves install.ps1 on a local assets folder
 # and a file:// release mirror; every POSIX-only case skipped by name, the steps bounded at 30,
-# 10, 20 and 18 minutes inside a 45-minute job. They inform and never gate a release, the
+# 10, 20 and 30 minutes inside a 45-minute job (group B 30 after the fifth hosted rerun's migrate
+# 681.3 s and data-lock-race 579.2 s crossed 18; the 497 + 1,800 + 31 s job budget stays under
+# 45 minutes). They inform and never gate a release, the
 # release gate staying bun run test:prerelease on the staged payload, and the release workflow
 # gating its Windows upload on the same cargo test and machine smoke
 name: test
@@ -133,12 +135,15 @@ jobs:
       # in 10 files, 2,961 s against d65b9664's 754.94 s on the same 1,492 cases, every failure a
       # timeout. The measured wall (run 47895869641 at 4ae0f0c9) was 55.9 minutes, unit-verbs
       # binding at 22.1, so each triple runs two shards: shard one unit-verbs alone 30 and the rest
-      # of group A 10, shard two unit-record alone 20 and the rest of group B 18, inside a
-      # 45-minute job that bounds the shard wall; the measured shard walls are 28.5 and 29.2
-      # minutes, so every step keeps at least 26 percent margin. The archive, the bare asset, the
-      # smoke and the PowerShell step run on shard two alone, so they never race one dist name.
-      # The four groups' union is the 14 exactly, pinned by the governance workflows census;
-      # the local test:windows selection is unchanged.
+      # of group A 10, shard two unit-record alone 20 and the rest of group B 30, inside a
+      # 45-minute job that bounds the shard wall. Group B was raised from 18 to 30 minutes after
+      # the fifth hosted rerun: round 4 passed x64-2 group B in 967.18 s on main and 598.05 s on
+      # the PR against the 1,080 s bound, and round 5's migrate 681.3 s and data-lock-race 579.2 s
+      # pushed group B past 1,080 s unfinished; the measured job budget is about 497 s before
+      # group B plus 1,800 s plus 31 s after, 2,328 s (38.8 minutes) under the 45-minute bound.
+      # The archive, the bare asset, the smoke and the PowerShell step run on shard two alone, so
+      # they never race one dist name. The four groups' union is the 14 exactly, pinned by the
+      # governance workflows census; the local test:windows selection is unchanged.
       - name: the native core's vitest projects, unit-verbs alone
         if: matrix.shard == 1
         working-directory: tests
@@ -170,7 +175,7 @@ jobs:
         run: bun run test:windows:b
         env:
           VITEST_DRIVERS: posix
-        timeout-minutes: 18
+        timeout-minutes: 30
       - name: assemble the archive
         if: matrix.shard == 2
         working-directory: tests

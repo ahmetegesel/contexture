@@ -145,7 +145,7 @@ export const HEAVY: readonly SetCase[] = [
     file: 'engine/migrate.test.ts',
     project: 'engine',
     cases: ['ctx migrate: the plan and the dry run', 'ctx migrate: the format 0 shell-era step'],
-    why: 'the plan and the format 0 shell-era step: 20 format 0 cases plus 3 plan cases; format 0 about 162 s, under 29 real migrate runs each paying the freeze drain\'s 20 quiet rounds (nominal 1.9 s, measured about 4.4 s on this stretched host) plus 28 shellEra fixture builds (about 22 s)',
+    why: 'the plan and the format 0 shell-era step: 20 format 0 cases plus 3 plan cases; format 0 about 162 s, under 29 real migrate runs each paying the freeze drain\'s 20 quiet rounds (nominal 1.9 s, measured about 4.4 s on this stretched host) plus 28 shellEra fixture builds (about 22 s); the LF-block case\'s two full format 0 migrate calls take a named 300 s call bound and 720 s case bound after the fifth hosted rerun\'s x64-2 Windows row hit the 180 s child bound under spawn-cost variance (same product passed at 118.2 s and 11.0 s); the architectural limit stays handed back to rework-the-storage-move and the cases stay on the closed list because no staying test proves the migrate door',
   },
   {
     file: 'unit-verbs/migrate-sweep.test.ts',

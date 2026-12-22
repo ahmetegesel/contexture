@@ -24,9 +24,17 @@ import { stage } from '../support/stage';
 import { put, putExec, treeState } from '../support/tree';
 
 const WINDOWS = process.platform === 'win32';
+// A full format 0 migrate takes the storage freeze and drains 20 quiet rounds, asking the source
+// driver storage.healths once per round: 20 sequential driver child starts plus 19 quiet sleeps.
+// On the x64-2 Windows runner the same product and test body spanned 11.0 s, 118.2 s and over
+// 180 s across rounds, so the two full format 0 migrate calls of the LF-block case take a local
+// 300 s bound each and the case 720 s (two calls plus three shellEra fixtures and the plan
+// refusal, which pays no freeze); a stuck migrate still fails loudly at 300 s.
+const FORMAT_ZERO_MIGRATE_TIMEOUT_MS = 300_000;
+const LF_CASE_TIMEOUT_MS = 720_000;
 
-const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
-  exec(CTX, args, { cwd: sb, env });
+const run = (sb: string, args: readonly string[], env: Record<string, string> = {}, timeout?: number): Promise<Run> =>
+  exec(CTX, args, timeout === undefined ? { cwd: sb, env } : { cwd: sb, env, timeout });
 const config = (sb: string): string => readFileSync(join(sb, '.contexture/config'), 'utf8');
 const journal = (sb: string, unit = 'u1'): string => join(sb, RECORD_ROOT, unit, 'journal.md');
 const backups = (sb: string): string[] =>
@@ -1288,11 +1296,11 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     );
   });
 
-  it('seeds the LF block once when absent, keeps an existing block whole, and refuses a half block', async () => {
+  it('seeds the LF block once when absent, keeps an existing block whole, and refuses a half block', { timeout: LF_CASE_TIMEOUT_MS }, async () => {
     const absent = await shellEra('migrate-shell-lf-absent');
     rmSync(join(absent, '.gitattributes'), { force: true });
     plantShellRuntime(absent);
-    expect((await run(absent, ['migrate'])).code).toBe(0);
+    expect((await run(absent, ['migrate'], {}, FORMAT_ZERO_MIGRATE_TIMEOUT_MS)).code).toBe(0);
     const seeded = readFileSync(join(absent, '.gitattributes'), 'utf8');
     expect(seeded.startsWith('# contexture: begin LF line endings\n')).toBe(true);
 
@@ -1300,7 +1308,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     const block = readFileSync(join(absent, '.gitattributes'), 'utf8').split('\n').filter((l) => l.startsWith('# contexture:') || l.startsWith('.contexture/') || l.startsWith('/AGENTS') || l.startsWith('/CLAUDE') || l.startsWith('/GEMINI')).join('\n');
     writeFileSync(join(whole, '.gitattributes'), `root text=auto\n${block}\n`);
     plantShellRuntime(whole);
-    expect((await run(whole, ['migrate'])).code).toBe(0);
+    expect((await run(whole, ['migrate'], {}, FORMAT_ZERO_MIGRATE_TIMEOUT_MS)).code).toBe(0);
     expect(readFileSync(join(whole, '.gitattributes'), 'utf8')).toBe(`root text=auto\n${block}\n`);
 
     const half = await shellEra('migrate-shell-lf-half');
