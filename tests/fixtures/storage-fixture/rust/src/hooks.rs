@@ -303,15 +303,15 @@ mod tests {
         let seams = ws.join(".contexture/twin-seams");
         std::fs::create_dir_all(&seams).expect("the seam folder");
         std::fs::write(seams.join("prepare-refuse"), "1\n").expect("the prepare-refuse seam");
-        let mut c = hook_child("prepare", &ws, &argv0);
-        c.env("CTX_DRIVER_NAME", "fixture");
-        let out = c.output().expect("the prepare child");
+        let out = hook_child("prepare", &ws, &argv0)
+            .output()
+            .expect("the prepare child");
         assert_eq!(out.status.code(), Some(1));
         assert_eq!(out.stderr, b"the twin refuses to prepare\n");
         let ws_str = ws.to_string_lossy().into_owned();
         assert_eq!(
             note(&ws, "twin-prepare.env"),
-            sorted_env(&[("CTX_DRIVER_NAME", "fixture"), ("CTX_ROOT", &ws_str)])
+            sorted_env(&[("CTX_ROOT", &ws_str)])
         );
         std::fs::remove_file(seams.join("prepare-refuse")).expect("remove the seam");
         std::fs::write(
@@ -426,7 +426,6 @@ mod tests {
         let ws_str = ws.to_string_lossy().into_owned();
         let mut c = hook_child("finish", &ws, &argv0);
         c.env("CTX_DRIVER_DIRECTION", "sideways");
-        c.env("CTX_DRIVER_NAME", "fixture");
         let out = c.output().expect("the finish child");
         assert_eq!(out.status.code(), Some(2));
         assert_eq!(
@@ -435,11 +434,7 @@ mod tests {
         );
         assert_eq!(
             note(&ws, "twin-finish.env.sideways"),
-            sorted_env(&[
-                ("CTX_DRIVER_DIRECTION", "sideways"),
-                ("CTX_DRIVER_NAME", "fixture"),
-                ("CTX_ROOT", &ws_str),
-            ])
+            sorted_env(&[("CTX_DRIVER_DIRECTION", "sideways"), ("CTX_ROOT", &ws_str),])
         );
         let mut c = hook_child("finish", &ws, &argv0);
         c.env("CTX_DRIVER_DIRECTION", "in");
@@ -595,16 +590,16 @@ mod tests {
         let place = ws.join(".contexture/twin");
         std::fs::create_dir_all(place.join("nested")).expect("the place");
         std::fs::write(place.join("nested/f.txt"), "x").expect("the file");
-        let mut c = hook_child("cleanup", &ws, &argv0);
-        c.env("CTX_DRIVER_NAME", "fixture");
-        let out = c.output().expect("the cleanup child");
+        let out = hook_child("cleanup", &ws, &argv0)
+            .output()
+            .expect("the cleanup child");
         assert_eq!(out.status.code(), Some(0));
         assert_eq!(out.stderr, b"");
         assert!(!place.exists());
         let ws_str = ws.to_string_lossy().into_owned();
         assert_eq!(
             note(&ws, "twin-cleanup.env"),
-            sorted_env(&[("CTX_DRIVER_NAME", "fixture"), ("CTX_ROOT", &ws_str)])
+            sorted_env(&[("CTX_ROOT", &ws_str)])
         );
         std::fs::write(
             ws.join(".contexture/config"),
