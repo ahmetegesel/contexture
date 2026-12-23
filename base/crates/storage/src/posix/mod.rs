@@ -362,22 +362,18 @@ pub(crate) use crate::text::unescape;
 /// The posix driver's entry: the six store functions, and the capability, health, place,
 /// leftovers, sweep, promote, and cond commands, over the namespace the arguments name.
 ///
-/// The name and place are internal handoff values from whoever starts the driver, read once
-/// from `CTX_DRIVER_NAME` and `CTX_DRIVER_PLACE`: unset or empty means the core entry, name
-/// `posix` and no place. They are not a user setting, configuration key, CLI flag, or
-/// documented switch, and the core entry's printed and stored bytes are unchanged.
+/// The core entry takes the name `posix` and no place and reads no environment value: the name
+/// and place are internal value arguments a starter hands directly to `main_named`. They are
+/// not a user setting, configuration key, CLI flag, or documented switch, and the core entry's
+/// printed and stored bytes are unchanged.
 pub fn main(args: &[OsString]) -> i32 {
-    let mut name = env_bytes("CTX_DRIVER_NAME");
-    if name.is_empty() {
-        name = b"posix".to_vec();
-    }
-    let place = env_bytes("CTX_DRIVER_PLACE");
-    main_named(args, &name, &place)
+    main_named(args, b"posix", b"")
 }
 
 /// The driver's entry over the name and place handed in: the internal value contract for a
 /// starter that runs this driver under its own part folder name at its own relative place.
-/// Direct tests call it with their own values; `main` passes the values its environment names.
+/// Direct tests and the tests' thin second driver call it with their own values; `main` passes
+/// the core entry's name and no place.
 pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let cmd = a.first().cloned().unwrap_or_default();

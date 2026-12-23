@@ -56,14 +56,15 @@ invoked name is matched past it, so `ctx.exe` answers `ctx` and `driver-resolver
 `driver-resolver`. The binary
 answers the posix driver's functions by the name `driver`, and the resolver's commands by the
 name `driver-resolver`, so a wrapper that runs it must keep that name (a copy in a folder of
-its own). The product file driver takes its driver name and its place as internal values from
-whoever starts it: `CTX_DRIVER_NAME` and `CTX_DRIVER_PLACE`, read once at entry, unset or
-empty meaning `posix` and no place. They are never a user setting, a config key, or a CLI
-flag, and with them unset every printed and stored byte stays posix's; a starter hands them
-over to run the product file driver under another name at another place, and the test
-suite's thin second driver is one such starter, a small Rust program that validates its own
-place and forwards with the suite's switches and hooks (The test suite's thin second driver,
-below). The contract 5 card and its descriptor version `5.0.0` stay unchanged by these values. The resolver runs the driver it resolves, the core posix path included, by an exec of
+its own). The product file driver's entry takes the name `posix` and no place and reads no
+environment value: never a user setting, a config key, or a CLI flag, and its printed and
+stored bytes are unchanged. A starter that runs the product file driver under another name
+at another place hands the name and place directly to the driver's `main_named` entry
+function as internal name and place arguments; the test suite's thin second driver is one
+such starter, a small Rust program that validates its own place and calls that function in
+its own process with the suite's switches and hooks (The test suite's thin second driver,
+below). The contract 5 card and its descriptor version `5.0.0` stay unchanged by these
+values. The resolver runs the driver it resolves, the core posix path included, by an exec of
 that path, so the driver keeps its own process, signals, and answers; on Windows a driver that
 is no MZ binary runs by its own first line: a `#!` line through its interpreter (`/usr/bin/env
 prog` takes prog, one trailing CR stripped, so a CRLF checkout resolves), a file with no `#!`
@@ -1111,23 +1112,26 @@ second driver with a fingerprint of a mock live workspace.
 
 The test suite's fixture driver extension (`tests/fixtures/storage-fixture`, driver `fixture`,
 `# format: 1`) is a thin second driver, not a driver source of its own: a small Rust program
-of the tests (main, hooks, seam, place, and forward; 36 crate tests: seam 4, place 3, forward
-18, hooks 11) that runs the product's own file driver under another name at another place. It resolves
-the product file driver from its workspace drawer, validates the fixture place (the workspace's
+of the tests (main, hooks, seam, place, and forward; 34 crate tests: seam 4, place 3, forward
+16, hooks 11) that calls the product's own file driver directly under another name at
+another place in its own process. It records the caller's entry state (the same constructor
+and SIGPIPE policy every native entry keeps), validates the fixture place (the workspace's
 `storage.root`, else the part's `place` file, else `.contexture/<name>`; a relative folder
-inside the workspace, or an empty place), and hands `CTX_DRIVER_NAME=<part name>` and
-`CTX_DRIVER_PLACE=<place>` over the inherited environment, leaving every other variable
-untouched; on unix it execs the product driver with argv unchanged and its argv0 the product
-path, preserving entry state, and on Windows it spawns it with inherited standard streams and
-exits with the child's code. Before that it answers the suite's pre-exec fail and slow
-switches with their exact lines, pids, and holds, captures and flips the `store.scan` answer
-for the declared and live scan-flip seams (spawning one product child only on that seam
-path), and serves the `prepare`, `finish`, and `cleanup` hooks with their exact environment,
-refusal lines, backup, and delete semantics. No driver source is copied: the thin program's
-batch, lock, and dead writer's recovery are the product file driver's, the one posix
-implementation. The governance driver-nature census reads only the one posix file driver
-source (seven files above a seven-file floor); the thin second driver's Rust source is a
-forwarder, not a driver.
+inside the workspace, or an empty place), and calls the product file driver's `main_named`
+entry with the computed part name and place; the environment is never the carrier. Before
+that it answers the suite's pre-exec fail and slow switches with their exact lines, pids,
+and holds, captures and flips the `store.scan` answer for the declared and live scan-flip
+seams (starting its own binary again in a hidden internal direct-call mode, with the
+validated name and place on its own argv and its standard output piped, and writing the
+captured, flipped answer out; every other call runs in this process), and serves the
+`prepare`, `finish`, and `cleanup` hooks with their exact environment, refusal lines,
+backup, and delete semantics. No driver source is copied: the thin program's batch, lock,
+and dead writer's recovery are the product file driver's, the one posix implementation. The
+governance driver-nature census reads only the one posix file driver source (seven files
+above a seven-file floor); the thin second driver's Rust source calls the product file
+driver directly and is not a driver source of its own, and the governance driver-environment
+census holds every Rust source of the product crates, code and comments alike, to no read of
+an environment value for the driver's name or place.
 
 ## Discovery and selection
 
