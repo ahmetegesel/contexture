@@ -277,6 +277,19 @@ describe('the nudge tasks through its unit', { concurrent: true }, () => {
     expect(named.stdout).toContain("[CONTEXT NUDGE: Task 'later']");
   });
 
+  it('RS5c [docs-module-r26] an idle unit with an empty corpus prints nothing rc 0 without scanning, while an in-progress or named task refuses rc 1', async () => {
+    const idle = fresh(multi);
+    rmSync(join(idle, '.contexture/docs'), { recursive: true });
+    const none = await docs(idle, ['nudge', 'nudge-idle']);
+    expect([none.code, none.stdout, none.stderr]).toEqual([0, '', '']);
+    const named = await docs(idle, ['nudge', 'nudge-idle', '--task=later']);
+    expect([named.code, named.stdout, named.stderr]).toEqual([1, '', 'ctx docs nudge: the corpus is empty\n']);
+    const busy = fresh(multi);
+    rmSync(join(busy, '.contexture/docs'), { recursive: true });
+    const inProgress = await docs(busy, ['nudge', 'nudge-multi']);
+    expect([inProgress.code, inProgress.stdout, inProgress.stderr]).toEqual([1, '', 'ctx docs nudge: the corpus is empty\n']);
+  });
+
   it('RS5c [docs-module-r26] a named task the unit lacks refuses rc 1, and a missing or empty value refuses rc 1', async () => {
     const missing = await docs(fresh(multi), ['nudge', 'nudge-multi', '--task=nosuch-task']);
     expect([missing.code, missing.stdout]).toEqual([1, '']);

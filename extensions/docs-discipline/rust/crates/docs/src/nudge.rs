@@ -90,10 +90,6 @@ pub fn run(argv: &[OsString]) -> i32 {
             repos.push(arg.clone());
         }
     }
-    let docs = match select::select(&verb_name, &state, true, &repos) {
-        Ok(docs) => docs,
-        Err(rc) => return rc,
-    };
     if tasks.is_empty() {
         match unit_output(
             &state,
@@ -126,6 +122,10 @@ pub fn run(argv: &[OsString]) -> i32 {
     if tasks.is_empty() {
         return 0;
     }
+    let docs = match select::select(&verb_name, &state, true, &repos) {
+        Ok(docs) => docs,
+        Err(rc) => return rc,
+    };
     let mut task_blocks: Vec<Vec<u8>> = Vec::new();
     for slug in &tasks {
         let mut address = first.clone();
