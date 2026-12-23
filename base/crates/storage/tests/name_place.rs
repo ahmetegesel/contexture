@@ -1,9 +1,9 @@
-//! The product file driver's internal name and place handoff: `CTX_DRIVER_NAME` and
-//! `CTX_DRIVER_PLACE` read once in `ctx_storage::posix::main`, the direct `main_named` helper
-//! called with the values, the capability card and health, leftovers and sweep names, the
-//! place-prefixed declared root and fallback root, `storage.place`, the sweep's guard over
+//! The product file driver's internal name and place values: `ctx_storage::posix::main` takes
+//! the name `posix` and no place and reads no environment value, while the direct `main_named`
+//! helper is called with the values, the capability card and health, leftovers and sweep names,
+//! the place-prefixed declared root and fallback root, `storage.place`, the sweep's guard over
 //! another namespace's root, and `move_own`'s target name; with the values unset the core entry
-//! prints and stores today's exact posix bytes and paths.
+//! prints and stores today's exact posix bytes and paths, and after it.
 
 #![cfg(test)]
 
@@ -283,12 +283,111 @@ fn unset_entry_keeps_todays_posix_bytes_and_paths() {
     let _ = fs::remove_dir_all(&sb);
 }
 
-// the environment handoff names the driver in the card, health, leftovers and sweep, prefixes
-// the declared root and fallback root with the place, answers storage.place prefixed, and leaves
-// the unplaced paths untouched; main_named handed the same values prints the same bytes
+// the core entry reads no environment value for its name or place: CTX_DRIVER_NAME and
+// CTX_DRIVER_PLACE set to alt/custom, other/elsewhere or alt/../out leave every answer and
+// stored file equal to unset, with no placed folder inside or outside the workspace
 #[test]
-fn env_name_and_place_hand_the_values_to_the_driver() {
-    let sb = scratch("env");
+fn environment_name_and_place_are_ignored_by_the_entry() {
+    fn nested_ws(label: &str) -> PathBuf {
+        let holder = scratch(label);
+        let sb = holder.join("ws");
+        fs::create_dir_all(sb.join(".contexture/modules")).expect("test setup");
+        fs::create_dir_all(sb.join(".contexture/tmp")).expect("test setup");
+        fs::write(sb.join(".contexture/config"), "record.format: 1\n").expect("test setup");
+        sb
+    }
+    fn files(dir: &Path) -> Vec<(String, Vec<u8>)> {
+        fn walk(base: &Path, p: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+            let Ok(rd) = fs::read_dir(p) else { return };
+            for e in rd {
+                let e = e.expect("test setup");
+                let q = e.path();
+                let rel = q
+                    .strip_prefix(base)
+                    .expect("test setup")
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if q.is_dir() {
+                    walk(base, &q, out);
+                } else {
+                    out.push((rel, fs::read(&q).expect("test setup")));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(dir, dir, &mut out);
+        out.sort();
+        out
+    }
+    fn scenario(sb: &Path, env: Option<(&str, &str)>) -> Vec<(i32, Vec<u8>, Vec<u8>)> {
+        let call = |args: &[&str], input: &[u8]| match env {
+            Some((name, place)) => env_set(sb, args, input, name, place),
+            None => env_unset(sb, args, input),
+        };
+        vec![
+            call(&["capability"], b""),
+            call(&["storage.health", "notes"], b""),
+            call(&["storage.place", "notes"], b""),
+            call(&["store.put", "notes", "k1"], b"new\n"),
+            call(&["store.get", "notes", "k1"], b""),
+            call(&["store.get", "notes", "k2"], b""),
+            call(&["store.list", "notes"], b""),
+            call(&["store.scan", "notes"], b""),
+            call(&["storage.leftovers", "notes"], b""),
+            call(&["storage.sweep", "notes", "--dry-run"], b""),
+        ]
+    }
+    let setup = |label: &str| {
+        let sb = nested_ws(label);
+        data_file(
+            &sb,
+            "notes",
+            "root: .contexture/notes\nfallback_root: .contexture/legacy\nkey: <id>\n",
+        );
+        fs::create_dir_all(sb.join(".contexture/legacy")).expect("test setup");
+        fs::write(sb.join(".contexture/legacy/k2"), b"old\n").expect("test setup");
+        sb
+    };
+    let baseline = setup("env-unset");
+    let expected = scenario(&baseline, None);
+    let expected_files = files(&baseline);
+    assert_eq!(expected[0].0, 0);
+    assert_eq!(s(&expected[0].1), format!("{POSIX_CARD}\n"));
+    for (label, name, place) in [
+        ("env-alt", "alt", "custom/alt"),
+        ("env-elsewhere", "other", "elsewhere"),
+        ("env-out", "alt", "../out"),
+    ] {
+        let sb = setup(label);
+        let got = scenario(&sb, Some((name, place)));
+        assert_eq!(got, expected, "{label}");
+        assert_eq!(files(&sb), expected_files, "{label}");
+        assert!(
+            !sb.join("custom").exists() && !sb.join("elsewhere").exists(),
+            "{label}: no place folder is made inside the workspace"
+        );
+        if place == "../out" {
+            let outside = sb.parent().expect("the workspace holder").join("out");
+            assert!(
+                !outside.exists(),
+                "{label}: no folder is made outside the workspace"
+            );
+        }
+        assert_eq!(
+            fs::read(sb.join(".contexture/notes/k1")).expect("the declared root path"),
+            b"new\n"
+        );
+        let _ = fs::remove_dir_all(sb.parent().expect("the workspace holder"));
+    }
+    let _ = fs::remove_dir_all(baseline.parent().expect("the workspace holder"));
+}
+
+// main_named handed alt and a place names the driver in the card, health, leftovers and sweep,
+// prefixes the declared root and fallback root with the place, answers storage.place prefixed,
+// and leaves the unplaced paths untouched
+#[test]
+fn named_name_and_place_hand_the_values_to_the_driver() {
+    let sb = scratch("named");
     data_file(
         &sb,
         "notes",
@@ -299,23 +398,18 @@ fn env_name_and_place_hand_the_values_to_the_driver() {
     let name = "alt";
     let place = "custom/alt";
 
-    let card = env_set(&sb, &["capability"], b"", name, place);
+    let card = named(&sb, &["capability"], b"", name, place);
     let expected_card = "{\"driver\":\"alt\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"a case-insensitive substring of one line, the first matching line as the snippet, alike on every driver\"}],\"optional\":[\"store\",\"store.promote\",\"store.cond\"]}\n";
     assert_eq!(s(&card.1), expected_card);
     assert_eq!((card.0, card.2.as_slice()), (0, &b""[..]));
-    assert_eq!(named(&sb, &["capability"], b"", name, place), card);
 
-    let place_ans = env_set(&sb, &["storage.place", "notes"], b"", name, place);
+    let place_ans = named(&sb, &["storage.place", "notes"], b"", name, place);
     assert_ok(
         &place_ans,
         b"{\"namespace\":\"notes\",\"root\":\"custom/alt/.contexture/notes\"}\n",
     );
-    assert_eq!(
-        named(&sb, &["storage.place", "notes"], b"", name, place),
-        place_ans
-    );
 
-    let put = env_set(&sb, &["store.put", "notes", "k1"], b"new\n", name, place);
+    let put = named(&sb, &["store.put", "notes", "k1"], b"new\n", name, place);
     assert_ok(&put, b"{\"namespace\":\"notes\",\"key\":\"k1\"}\n");
     assert_eq!(
         fs::read(sb.join("custom/alt/.contexture/notes/k1")).expect("the place-prefixed root path"),
@@ -326,9 +420,9 @@ fn env_name_and_place_hand_the_values_to_the_driver() {
         "the unplaced declared root is not written"
     );
 
-    let get_root = env_set(&sb, &["store.get", "notes", "k1"], b"", name, place);
+    let get_root = named(&sb, &["store.get", "notes", "k1"], b"", name, place);
     assert_ok(&get_root, b"new\n");
-    let get_fallback = env_set(&sb, &["store.get", "notes", "k2"], b"", name, place);
+    let get_fallback = named(&sb, &["store.get", "notes", "k2"], b"", name, place);
     assert_eq!(get_fallback.0, 0, "{}", s(&get_fallback.2));
     assert_eq!(get_fallback.1, b"old\n");
     assert_eq!(
@@ -336,13 +430,13 @@ fn env_name_and_place_hand_the_values_to_the_driver() {
         "store.get: notice: namespace 'notes' was read from its deprecated fallback root\n"
     );
 
-    let health = env_set(&sb, &["storage.health", "notes"], b"", name, place);
+    let health = named(&sb, &["storage.health", "notes"], b"", name, place);
     assert_ok(
         &health,
         b"{\"driver\":\"alt\",\"namespace\":\"notes\",\"made\":true,\"readable\":true,\"writable\":true,\"present\":true,\"locked\":false}\n",
     );
 
-    let leftovers = env_set(&sb, &["storage.leftovers", "notes"], b"", name, place);
+    let leftovers = named(&sb, &["storage.leftovers", "notes"], b"", name, place);
     let expected_leftovers = format!(
         "{{\"driver\":\"alt\",\"namespace\":\"notes\",\"root\":{{\"state\":\"walked\",\"entries\":1,\"keys\":1,\"documents\":1,{ZERO_KINDS}}},\"fallback\":{{\"state\":\"walked\",\"entries\":1,\"keys\":1,\"documents\":1,{ZERO_KINDS}}}}}\n"
     );
@@ -353,12 +447,8 @@ fn env_name_and_place_hand_the_values_to_the_driver() {
         s(&leftovers.2)
     );
     assert_eq!((leftovers.0, leftovers.2.as_slice()), (0, &b""[..]));
-    assert_eq!(
-        named(&sb, &["storage.leftovers", "notes"], b"", name, place),
-        leftovers
-    );
 
-    let sweep = env_set(
+    let sweep = named(
         &sb,
         &["storage.sweep", "notes", "--dry-run"],
         b"",
@@ -370,16 +460,6 @@ fn env_name_and_place_hand_the_values_to_the_driver() {
     );
     assert_eq!(s(&sweep.1), expected_sweep, "stderr: {}", s(&sweep.2));
     assert_eq!((sweep.0, sweep.2.as_slice()), (0, &b""[..]));
-    assert_eq!(
-        named(
-            &sb,
-            &["storage.sweep", "notes", "--dry-run"],
-            b"",
-            name,
-            place
-        ),
-        sweep
-    );
     let _ = fs::remove_dir_all(&sb);
 }
 
@@ -391,7 +471,7 @@ fn sweep_guards_another_namespace_root_under_the_place() {
     data_file(&sb, "notes", "root: .contexture/notes\nkey: <id>\n");
     data_file(&sb, "inner", "root: .contexture/notes/sub\nkey: <id>\n");
     let line = "storage.sweep: error: a root of namespace 'notes' holds the storage of namespace 'inner', so it cannot be swept (ERR_INVALID_ARGUMENT)\n";
-    let placed = env_set(
+    let placed = named(
         &sb,
         &["storage.sweep", "notes", "--dry-run"],
         b"",
@@ -428,7 +508,7 @@ fn move_own_matches_the_name_handed_in() {
             b"v\n",
             Some("alt"),
             Some("custom/alt"),
-            false,
+            true,
             &[("CTX_STORAGE_MOVE", token.as_str())],
         )
     };
