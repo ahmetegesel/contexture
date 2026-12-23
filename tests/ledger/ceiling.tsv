@@ -1,12 +1,12 @@
 set	project	metric	lowest	ceiling	reason
-everyday	(all)	product_calls	7768	7768	-
-everyday	(all)	storage_calls	5176	5176	-
+everyday	(all)	product_calls	7768	7771	PR #39's RS5c docs nudge test adds three ctx launches in extensions/docs-discipline/tests/integration/read-verbs.test.ts, so the ceiling rises to the measured count.
+everyday	(all)	storage_calls	5176	5179	PR #39's RS5c docs nudge test adds three ctx launches in extensions/docs-discipline/tests/integration/read-verbs.test.ts, so the ceiling rises to the measured count.
 everyday	ast-doc-graph	product_calls	237	237	-
 everyday	ast-doc-graph	storage_calls	142	142	-
 everyday	base	product_calls	149	149	-
 everyday	base	storage_calls	102	102	-
-everyday	docs-discipline	product_calls	857	857	-
-everyday	docs-discipline	storage_calls	1084	1084	-
+everyday	docs-discipline	product_calls	857	860	PR #39's RS5c docs nudge test adds three ctx launches in extensions/docs-discipline/tests/integration/read-verbs.test.ts, so the ceiling rises to the measured count.
+everyday	docs-discipline	storage_calls	1084	1087	PR #39's RS5c docs nudge test adds three ctx launches in extensions/docs-discipline/tests/integration/read-verbs.test.ts, so the ceiling rises to the measured count.
 everyday	drivers	product_calls	1473	1473	-
 everyday	drivers	storage_calls	36	36	-
 everyday	engine	product_calls	1195	1195	-

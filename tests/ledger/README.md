@@ -441,9 +441,13 @@ gated cost.
   through `tests/support/exec.ts`), and `storage_calls` sums `storage.length` over calls whose
   storage is a non-null array (an empty array adds 0 and counts null-storage); the storage shim is
   POSIX only, so a log whose every call carries null storage prints a notice and the POSIX ceiling
-  governs. The live initial rows are the counts measured at this cut with `lowest=ceiling` and
-  reason `-`: everyday (all) 7,768 product calls and 5,176 storage calls, release (all) 3,717 and
-  883, with each project row summing to its (all) row.
+  governs. The live rows were first set at the cut with `lowest=ceiling` and reason `-`; four
+  everyday rows were then hand-raised for PR #39's RS5c docs nudge test (three ctx launches in
+  `extensions/docs-discipline/tests/integration/read-verbs.test.ts`): everyday (all) ceiling 7,771
+  product calls and 5,179 storage calls with floor 7768 and 5176, docs-discipline ceiling 860
+  product calls and 1,087 storage calls with floor 857 and 1084, the reason sentence on those four
+  rows; release (all) stands at `lowest=ceiling` 3,717 product calls and 883 storage calls with
+  reason `-`. Each project row's ceiling sums to its (all) row's ceiling.
 - Reason and raising: `lowest` is the floor recorded for the row; `ceiling` is the current limit;
   both are non-negative integers with `ceiling >= lowest`. `reason` is `-` when the ceiling equals
   the floor (floor-locked), and otherwise a non-placeholder one-line sentence (the closed list's
