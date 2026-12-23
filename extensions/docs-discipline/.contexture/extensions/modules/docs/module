@@ -1,5 +1,5 @@
 # summary: the corpus-first documentation discipline: read (query, get, read, search, audit, check, gate, nudge) and schema-checked write verbs over a typed-block corpus
-# version: 1.15.0
+# version: 1.15.1
 # command: audit bin/docs audit
 # command: check bin/docs check
 # command: entry bin/docs entry
@@ -22,6 +22,7 @@
 # hook: load-end bin/docs lifecycle load-end
 # hook: install bin/docs lifecycle install
 # hook: uninstall bin/docs lifecycle uninstall
+# data-format: 1
 # description:
 # The docs module owns the corpus discipline: the typed-block grammar, the read and
 # write verbs, the audit, and the close gate; the corpus data lives in the storage layer
