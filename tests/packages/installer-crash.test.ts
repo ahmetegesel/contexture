@@ -194,6 +194,8 @@ async function killAt(sb: string, start: (env?: Record<string, string>) => Launc
     const pid = launched.child.pid ?? 0;
     const dir = join(st, `.stage.${pid}`);
     const marker = stop === 'plan' ? join(dir, 'plan') : dir;
+    // the stage and plan stops hold until 120 s after they began on the wall clock; the 60 s
+    // marker wait and the 200 ms dwell below stay far below that hold, so the kill lands inside it
     const end = Date.now() + 60_000;
     while (Date.now() < end && !existsSync(marker)) await new Promise((r) => setTimeout(r, 1));
     expect(existsSync(marker), `the ${stop} stop marker never appeared`).toBe(true);
@@ -359,11 +361,12 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     });
   }
 
-  it('[the-engine-r-pk1cr] a live run\'s note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the extension, then completes', { timeout: 960_000 }, async () => {
+  it('[the-engine-r-pk1cr] a live run\'s note is never touched: an install stopped before its moves keeps its note through another install, uninstall, and bare install of the extension, then completes', { timeout: 420_000 }, async () => {
     const sb = await steps('before-first');
-    // the plan stop holds the product run for its nominal 120 s sleep; the launch and case
-    // bounds leave the same 120 s and 180 s headroom on a host whose short sleeps stretch
-    const first = launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true, env: { CTX_PACKAGE_TEST_STOP: 'plan' }, timeout: 900_000 });
+    // the plan stop holds the product run until 120 s after it began on the wall clock, whatever
+    // a sleep stretches to; the 300 s launch bound leaves 180 s for plan, overlay, hooks and post
+    // work, and the 420 s case bound adds 120 s for the three other calls and the checks
+    const first = launch(CTX, ['extension', 'install', join(sb, 'catalog', PKG)], { cwd: sb, group: true, env: { CTX_PACKAGE_TEST_STOP: 'plan' }, timeout: 300_000 });
     const dir = join(state(sb), `.stage.${first.child.pid}`);
     const plan = join(dir, 'plan');
     const until = async (): Promise<void> => {

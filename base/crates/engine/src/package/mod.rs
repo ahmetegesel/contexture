@@ -183,15 +183,18 @@ pub(crate) fn check() -> S<()> {
     }
 }
 
-/// The internal test stop: when CTX_PACKAGE_TEST_STOP names this point the run blocks in a
-/// bounded sleep until a test kills it; no output, no file, and unset leaves the run unchanged.
+/// The internal test stop: when CTX_PACKAGE_TEST_STOP names this point the run holds until
+/// 120 s after it began on the wall clock, whatever a sleep stretches to, until a test kills
+/// it; no output, no file, and unset leaves the run unchanged.
 pub(crate) fn test_stop(point: &[u8]) {
     if ctx_storage::sys::env_bytes("CTX_PACKAGE_TEST_STOP").as_slice() != point {
         return;
     }
-    for _ in 0..12_000 {
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    ctx_storage::sys::hold_by_clock(
+        ctx_storage::TEST_STOP_HOLD,
+        std::time::Instant::now,
+        std::thread::sleep,
+    );
 }
 
 /// The one place the piece starts a process: an extension's part, a storage core tool, or the
