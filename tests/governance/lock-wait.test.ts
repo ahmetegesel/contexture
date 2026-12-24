@@ -326,6 +326,7 @@ function scanBounds(root: string): { scanned: string[]; defs: Line[]; hits: Boun
     'GRACE_POLLS',
     'GRACE_POLL_MS',
     'QUIET_ROUNDS',
+    'TEST_STOP_HOLD',
   ]);
   for (const l of lines) {
     const c = l.plain;

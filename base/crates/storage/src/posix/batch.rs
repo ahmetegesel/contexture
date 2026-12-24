@@ -751,7 +751,8 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
     }
     drop(file);
     // internal test stop: action k blocks after its last step took effect and before the next
-    // action's first step, bounded at 120 s, and does nothing when the variable is unset
+    // action's first step until 120 s after it began on the wall clock, whatever a sleep
+    // stretches to, and does nothing when the variable is unset
     let stop = crate::sys::env_bytes("CTX_BATCH_TEST_STOP");
     let stop_action = stop
         .strip_prefix(b"action:")
@@ -770,9 +771,11 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
             d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed());
         }
         if stop_action == Some(s.n) && steps.get(i + 1).is_none_or(|next| next.n != s.n) {
-            for _ in 0..12_000 {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
+            crate::sys::hold_by_clock(
+                crate::TEST_STOP_HOLD,
+                std::time::Instant::now,
+                std::thread::sleep,
+            );
         }
     }
     // the commit landed whole under the lock, so each folder's listing is read once for every put

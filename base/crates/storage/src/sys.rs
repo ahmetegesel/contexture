@@ -189,6 +189,24 @@ pub fn env_bytes(name: &str) -> Vec<u8> {
         .unwrap_or_default()
 }
 
+/// Sleep in slices of at most the time left until hold has passed on the clock now reads:
+/// a sleep that stretches cannot stretch the hold past its wall time. The product passes
+/// the monotonic clock and the thread sleep; tests pass a slow clock and a recording sleep.
+pub fn hold_by_clock(
+    hold: std::time::Duration,
+    mut now: impl FnMut() -> std::time::Instant,
+    mut sleep: impl FnMut(std::time::Duration),
+) {
+    let start = now();
+    loop {
+        let elapsed = now().saturating_duration_since(start);
+        if elapsed >= hold {
+            return;
+        }
+        sleep((hold - elapsed).min(std::time::Duration::from_millis(10)));
+    }
+}
+
 /// The pieces joined as the shell joins "$a$b$c".
 pub fn q(parts: &[&[u8]]) -> Vec<u8> {
     parts.concat()

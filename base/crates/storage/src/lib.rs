@@ -13,6 +13,10 @@ use std::time::Duration;
 /// caller. Tests hand in short waits; no setting or switch changes it.
 pub const LOCK_WAIT: Duration = Duration::from_secs(60);
 
+/// The test stops' hold: 120 s of wall clock from the moment the stop point is reached,
+/// whatever a sleep stretches to; no setting or switch changes it.
+pub const TEST_STOP_HOLD: Duration = Duration::from_secs(120);
+
 /// The freeze drain's product values beside the wait: how many quiet rounds in a row stop the
 /// drain and how long each round waits after its probes, the product handing both in from the
 /// move's drain. Tests hand in short values; no setting or switch changes them.
