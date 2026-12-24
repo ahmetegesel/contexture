@@ -193,6 +193,17 @@ export function subscribeEvents(deps: EventsDeps): AbortController {
               continue
             }
             const baseline = await loop.recordHash(unit)
+            if (current.state.phase !== "ordered" || current.state.noOrderCompaction) {
+              if (current.state.phase === "ordered") current.abandonCrossing()
+              await session.saveLoop(sessionID, current)
+              log("order-suppressed", {
+                sessionID,
+                unit,
+                round: current.state.round,
+                reason: current.state.noOrderCompaction ? "no-order-compaction" : current.state.phase,
+              })
+              continue
+            }
             if (!baseline) {
               current.abandonCrossing()
               await session.saveLoop(sessionID, current)
@@ -311,7 +322,8 @@ export function subscribeEvents(deps: EventsDeps): AbortController {
             phase: current.state.phase,
             round: current.state.round,
           }
-          if (current.state.phase !== "compacting") {
+          const handedSealed = current.state.phase === "handed" && loop.sealedRound(current)
+          if (current.state.phase !== "compacting" && !handedSealed) {
             // A compaction with no order before it was sealed by the hook and
             // starts no round; its end only clears the wait. No continuation
             // follows a compaction the plugin did not order.
@@ -331,6 +343,7 @@ export function subscribeEvents(deps: EventsDeps): AbortController {
               }
               current.noOrderCompactionEnded()
               await session.saveLoop(sessionID, current)
+              block?.invalidate()
               log("compaction-ended", { ...details, kind: "no-order", continued: false })
               continue
             }
@@ -343,11 +356,13 @@ export function subscribeEvents(deps: EventsDeps): AbortController {
             await loop.stopOnStorageError(sessionID, current, "compaction-ended-unsealed", "the round was not sealed")
             continue
           }
+          if (handedSealed) current.handedCompactionStarted()
           if (!current.compacted()) {
             log("compaction-continue-refused", { sessionID, phase: current.state.phase })
             continue
           }
           await session.saveLoop(sessionID, current)
+          block?.invalidate()
           await loop.continueAfterCompaction(sessionID, current, "compaction-ended")
           continue
         }

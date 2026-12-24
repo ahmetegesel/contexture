@@ -1,7 +1,7 @@
 # The OpenCode plugin
 
 The contexture plugin for OpenCode v2.4.1, ours and experimental: nothing is
-promised to others. It puts the workspace's law layer, both overlays, the
+promised to others. It puts the workspace's law layer, existing overlays, the
 configuration, the help, and the workspace's boot commands in the system prompt
 as one block; holds the three texts it intercepts and acts only on an identical
 match; takes over at the agent's own first load in a new session; replays the
@@ -83,8 +83,8 @@ held session returns before the block is placed, so nothing follows.
 
 `block.ts#makeBlock` builds one `<contexture-block>` from ctx's real output, in
 the boot's order, each output whole under its label: `ctx compose`, the composed
-law layer `AGENTS.generated.md`, the workspace overlay `AGENTS.workspace.md`,
-the local overlay `AGENTS.local.md` when it exists, `ctx config load`,
+law layer `AGENTS.generated.md`, the overlays `AGENTS.workspace.md` and
+`AGENTS.local.md` when they exist, each omitted when absent, `ctx config load`,
 `ctx help --all`, and each `bootCommands` entry in its order. The three boot
 steps the plugin runs are replaced in place by `core/src/lines.ts#bootSetupLine`,
 `#bootLoadLine`, and `#bootStampLine`, and the handoff's one load step by
@@ -198,7 +198,16 @@ The four starts, with the fallback in place:
   2..N plus the rhythm, the tree's status, and the stamp after that turn's whole
   tool run. Every later request splices the same array after the load call's
   result and the sibling tool results beside it, so a turn with parallel calls
-  keeps every call and result paired.
+  keeps every call and result paired. When `unit_bootstrap` runs inside Code
+  Mode, the inner `execute.after` event carries `codemode: true` and the turn's
+  `messageID` while the request only holds the outer `execute` call's tool
+  result. The adapter records a pending anchor keyed by session and message,
+  then on the later outer `execute` event whose structured
+  `metadata.toolCalls` names a `unit_bootstrap` for the same unit it moves the
+  record's `loadCall` to the outer execute id (`replay-anchor-moved`). If the
+  outer event or its metadata is missing, the inner id stays in place and
+  placement still logs `replay-placement-missing`; a genuinely missing load is
+  never swallowed.
 - A period after a compaction places the opening line, the law block in the
   system prompt, and the whole replay in front of the stored messages, then the
   kept stretch and the continuation when due. The opening line names the boot as
@@ -290,10 +299,15 @@ repos, refuses a held session and a lane, maps the session, and returns the
 unit's first load page. A session that already has a unit refuses unless `switch`
 is true, the case where the message clearly starts a new unit after the old one
 closed and handed off: the switch moves the mapping, starts the loop over, leaves
-the old unit closed, and the new period replaces the old unit's stored row. The
-takeover recognises the tool's call by its name and the unit in its input and
+the old unit closed, and the new period replaces the old unit's stored row. The takeover recognises the tool's call by its name and the unit in its input and
 fabricates the pages after it, as after the agent's own shell load, so the create
-and the whole load are one call. The load is offered in every mode, the reopen
+and the whole load are one call. Called inside Code Mode, where `execute.after`
+reports the inner call id while the request carries only the outer execute
+result, the takeover anchors the record's `loadCall` to the outer execute id
+once the outer event's structured `metadata.toolCalls` names that
+`unit_bootstrap`, reading metadata rather than result text; without the
+matching outer result it leaves the inner id so placement refuses and logs
+`replay-placement-missing` instead of swallowing the missing load. The load is offered in every mode, the reopen
 and the bootstrap only when the plugin acts. The boot keeps the loader's own `ctx
 unit load` and the takeover, so no law changes. Each description says to call the
 tool instead of the ctx verb: the load for any re-read once the session has its

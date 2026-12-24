@@ -44,8 +44,13 @@ const tick = async (predicate: () => boolean, attempts = 100) => {
   return predicate()
 }
 
-const bench = async (loop: Loop, watchOnly = false) => {
+const bench = async (
+  loop: Loop,
+  watchOnly = false,
+  runtimeOver: Partial<LoopRuntime> = {},
+) => {
   const sent: string[] = []
+  let invalidations = 0
   const events: Array<{ event: string; data: Record<string, unknown> }> = []
   const eventsFeed = feed()
   const state = {
@@ -92,6 +97,7 @@ const bench = async (loop: Loop, watchOnly = false) => {
     sealedRound: () => true,
     refreshTotal: async () => 1200,
     recordHash: async () => ({ hash: "baseline", pages: 19 }),
+    ...runtimeOver,
   } as unknown as LoopRuntime
   const meter = {
     resolveLine: async () => {},
@@ -103,7 +109,9 @@ const bench = async (loop: Loop, watchOnly = false) => {
   const block = {
     place: async () => null,
     order: async () => "handoff",
-    invalidate: () => {},
+    invalidate: () => {
+      invalidations += 1
+    },
     bytes: () => 0,
   } as unknown as BlockRuntime
   const controller = subscribeEvents({
@@ -118,7 +126,7 @@ const bench = async (loop: Loop, watchOnly = false) => {
     log: (event, data) => events.push({ event, data: data ?? {} }),
   })
   await tick(() => true)
-  return { sent, events, feed: eventsFeed, state, stop: () => controller.abort() }
+  return { sent, events, feed: eventsFeed, state, invalidations: () => invalidations, stop: () => controller.abort() }
 }
 
 const step = (total: number) => ({
@@ -205,6 +213,88 @@ describe("the event stream fallbacks", () => {
     await tick(() => b.sent.length === 1)
     expect(b.sent).toHaveLength(1)
     expect(b.events.some((line) => line.event === "order-injected" && line.data.via === "next-step")).toBe(true)
+    b.stop()
+  })
+
+  test("a crossing suppresses the order if a no-order compaction starts during recordHash", async () => {
+    const loop = new Loop(limits)
+    const b = await bench(loop, false, {
+      recordHash: async () => {
+        loop.noOrderCompactionStarted()
+        return { hash: "baseline", pages: 1 }
+      },
+    })
+    b.feed.push(step(1200))
+    await tick(() => b.events.some((line) => line.event === "order-suppressed"))
+    expect(b.sent).toEqual([])
+    expect(loop.state.phase).toBe("waiting")
+    expect(loop.state.round).toBe(0)
+    expect(loop.state.noOrderCompaction).toBe(true)
+    const suppressed = b.events.find((line) => line.event === "order-suppressed")
+    expect(suppressed?.data.reason).toBe("no-order-compaction")
+    b.stop()
+  })
+
+  test("compaction ended invalidates the block cache for both plugin and no-order compactions", async () => {
+    const loop = new Loop(limits)
+    loop.noOrderCompactionStarted()
+    const b = await bench(loop)
+    b.feed.push({ type: "session.compaction.ended", data: { sessionID: "session", reason: "auto", text: "s", tokens: {}, cost: 0 } })
+    await tick(() => b.events.some((line) => line.event === "compaction-ended"))
+    expect(b.invalidations()).toBe(1)
+
+    loop.observe(1200, "tool-calls")
+    loop.request()
+    loop.handoff("e1")
+    loop.idle()
+    loop.compactionRequested()
+    b.feed.push({ type: "session.compaction.ended", data: { sessionID: "session", reason: "manual", text: "s", tokens: {}, cost: 0 } })
+    await tick(() => b.invalidations() === 2)
+    expect(b.invalidations()).toBe(2)
+    b.stop()
+  })
+
+  test("auto compaction ended while phase is handed and round is sealed completes cleanly", async () => {
+    const loop = new Loop(limits)
+    loop.observe(1200, "tool-calls")
+    loop.request()
+    loop.handoff("e1")
+    loop.stamped("A2", 2, 1)
+    let continued = 0
+    const b = await bench(loop, false, {
+      sealedRound: (current) => current.state.sealed === current.state.round,
+      continueAfterCompaction: async () => {
+        continued += 1
+      },
+    })
+    b.feed.push({
+      type: "session.compaction.ended",
+      data: { sessionID: "session", reason: "auto", text: "summary", tokens: {}, cost: 0 },
+    })
+    await tick(() => b.events.some((line) => line.event === "compaction-ended"))
+    expect(loop.state.phase).toBe("continued")
+    expect(loop.state.compactions).toBe(1)
+    expect(b.invalidations()).toBe(1)
+    expect(continued).toBe(1)
+    expect(b.events.some((line) => line.event === "compaction-ended-unrelated")).toBe(false)
+    b.stop()
+  })
+
+  test("auto compaction ended while phase is handed and round is unsealed stays unrelated", async () => {
+    const loop = new Loop(limits)
+    loop.observe(1200, "tool-calls")
+    loop.request()
+    loop.handoff("e1")
+    const b = await bench(loop, false, {
+      sealedRound: (current) => current.state.sealed === current.state.round,
+    })
+    b.feed.push({
+      type: "session.compaction.ended",
+      data: { sessionID: "session", reason: "auto", text: "summary", tokens: {}, cost: 0 },
+    })
+    await tick(() => b.events.some((line) => line.event === "compaction-ended-unrelated"))
+    expect(loop.state.phase).toBe("handed")
+    expect(b.events.some((line) => line.event === "compaction-ended-unrelated")).toBe(true)
     b.stop()
   })
 })

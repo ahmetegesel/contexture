@@ -353,4 +353,57 @@ describe("the loop", () => {
     expect(loop.state.phase).toBe("handed")
     expect(loop.idle().kind).toBe("compact")
   })
+
+  test("observe ignores steps while a no-order compaction is in flight", () => {
+    const loop = new Loop(limits())
+    loop.state.round = 1
+    loop.noOrderCompactionStarted()
+    expect(loop.observe(2000, "tool-calls").kind).toBe("none")
+    expect(loop.state.phase).toBe("waiting")
+    expect(loop.state.round).toBe(1)
+    expect(loop.state.awaitingStep).toBe(true)
+    expect(loop.state.noOrderCompaction).toBe(true)
+    expect(loop.noOrderCompactionEnded()).toBe(true)
+    expect(loop.observe(2000, "tool-calls").kind).toBe("crossed")
+    expect(loop.state.round).toBe(2)
+  })
+
+  test("stamped with forRound does not seal a newer round and native or failure clears noOrderCompaction", () => {
+    const loop = new Loop(limits())
+    loop.state.round = 1
+    loop.state.sealed = 1
+    loop.noOrderCompactionStarted()
+    loop.state.round = 2
+    loop.stamped("A5", 3, 1)
+    expect(loop.state.period).toBe(3)
+    expect(loop.state.sealed).toBe(1)
+    loop.stamped("A6", 4, 2)
+    expect(loop.state.sealed).toBe(2)
+    loop.nativeCompactionStarted()
+    expect(loop.state.noOrderCompaction).toBe(false)
+    expect(loop.state.nativeCompaction).toBe(true)
+    loop.noOrderCompactionStarted()
+    loop.failed("boom")
+    expect(loop.state.noOrderCompaction).toBe(false)
+  })
+
+  test("handedCompactionStarted transitions only from handed to compacting and marks compaction requested", () => {
+    const loop = new Loop(limits())
+    expect(loop.handedCompactionStarted()).toBe(false)
+    expect(loop.state.phase).toBe("waiting")
+
+    loop.observe(1200)
+    loop.request()
+    loop.handoff("r1")
+    expect(loop.state.phase).toBe("handed")
+    expect(loop.handedCompactionStarted()).toBe(true)
+    expect(loop.state.phase).toBe("compacting")
+    expect(loop.state.awaitingStep).toBe(true)
+    expect(loop.state.compactionRequestedRound).toBe(1)
+    expect(loop.state.nativeCompaction).toBe(false)
+    expect(loop.state.noOrderCompaction).toBe(false)
+    expect(loop.handedCompactionStarted()).toBe(false)
+    expect(loop.compacted()).toBe(true)
+    expect(loop.state.phase).toBe("continued")
+  })
 })

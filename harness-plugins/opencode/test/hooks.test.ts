@@ -19,6 +19,7 @@ interface Bench {
   handlers: Map<string, (event: Record<string, unknown>) => Promise<void>>
   state: Record<string, unknown>
   places: () => number
+  placeOptions: Array<{ keepActive?: boolean } | undefined>
   seals: () => number
   compacts: () => number
 }
@@ -90,9 +91,11 @@ const bench = async (
     model: { list: async () => ({ data: [] }) },
   } as unknown as PluginContext
   let places = 0
+  const placeOptions: Array<{ keepActive?: boolean } | undefined> = []
   const replay = {
-    place: async () => {
+    place: async (_event: unknown, options?: { keepActive?: boolean }) => {
       places += 1
+      placeOptions.push(options)
       return null
     },
     observeLoad: async () => {},
@@ -144,6 +147,7 @@ const bench = async (
     handlers,
     state: state as unknown as Record<string, unknown>,
     places: () => places,
+    placeOptions,
     seals: () => seals,
     compacts: () => compacts,
   }
@@ -573,5 +577,86 @@ describe("the session hooks", () => {
     await compaction?.(event as never)
     expect((event as { result?: unknown }).result).toBeUndefined()
     expect(b.events.some((line) => line.event === "lane-compaction")).toBe(true)
+  })
+
+  test("the context hook keeps the active replay during handed and compacting phases only", async () => {
+    const loop = new Loop(limits)
+    const b = await bench(loop)
+    const context = b.handlers.get("context")
+    const event = { sessionID: "session", system: [], messages: [], options: {} }
+    await context?.(event)
+    loop.state.phase = "handed"
+    await context?.(event)
+    loop.state.phase = "compacting"
+    await context?.(event)
+    loop.state.phase = "continued"
+    await context?.(event)
+    expect(b.placeOptions).toEqual([undefined, { keepActive: true }, { keepActive: true }, undefined])
+  })
+
+  test("a no-order compaction marks itself in flight before sealRound and reconciles a racing handoff", async () => {
+    const loop = new Loop(limits)
+    loop.state.round = 1
+    let sawNoOrderDuringSeal = false
+    const b = await bench(loop, undefined, {}, undefined, undefined, {
+      sealRound: async () => {
+        sawNoOrderDuringSeal = loop.state.noOrderCompaction
+        loop.state.round = 2
+        loop.state.phase = "handoff"
+        return { anchor: "" }
+      },
+    })
+    const compaction = b.handlers.get("compaction")
+    await compaction?.({ sessionID: "session", system: [], messages: [] })
+    expect(sawNoOrderDuringSeal).toBe(true)
+    expect(loop.state.phase).toBe("compacting")
+    expect(loop.state.nativeCompaction).toBe(true)
+    expect(loop.state.noOrderCompaction).toBe(false)
+    const line = b.events.find((entry) => entry.event === "compaction-hook")
+    expect(line?.data.afterPhase).toBe("compacting")
+    expect(line?.data.afterRound).toBe(2)
+  })
+
+  test("a plugin compaction hook in handed phase with a sealed round transitions to compacting", async () => {
+    const loop = new Loop(limits)
+    loop.observe(1200, "tool-calls")
+    loop.request()
+    loop.handoff("e1")
+    loop.stamped("A2", 2, 1)
+    const b = await bench(loop, undefined, {}, undefined, undefined, {
+      sealedRound: (current) => current.state.sealed === current.state.round,
+    })
+    const compaction = b.handlers.get("compaction")
+    const event: { sessionID: string; system: unknown[]; messages: unknown[]; result?: { summary: string } } = {
+      sessionID: "session",
+      system: [],
+      messages: [],
+    }
+    await compaction?.(event)
+    expect(event.result?.summary).toBeDefined()
+    expect(loop.state.phase).toBe("compacting")
+    expect(loop.state.awaitingStep).toBe(true)
+    expect(loop.state.compactionRequestedRound).toBe(1)
+    const line = b.events.find((entry) => entry.event === "compaction-hook")
+    expect(line?.data.kind).toBe("plugin")
+    expect(line?.data.phase).toBe("handed")
+    expect(line?.data.afterPhase).toBe("compacting")
+
+    // Unsealed handed compaction leaves phase at handed so an incomplete round is not compacted.
+    const unsealed = new Loop(limits)
+    unsealed.observe(1200, "tool-calls")
+    unsealed.request()
+    unsealed.handoff("e1")
+    const b2 = await bench(unsealed, undefined, {}, undefined, undefined, {
+      sealedRound: (current) => current.state.sealed === current.state.round,
+    })
+    const event2: { sessionID: string; system: unknown[]; messages: unknown[]; result?: { summary: string } } = {
+      sessionID: "session",
+      system: [],
+      messages: [],
+    }
+    await b2.handlers.get("compaction")?.(event2)
+    expect(event2.result?.summary).toBeDefined()
+    expect(unsealed.state.phase).toBe("handed")
   })
 })

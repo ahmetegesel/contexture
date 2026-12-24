@@ -140,6 +140,9 @@ export class Loop {
     const s = this.state
     s.total = total
     s.finish = finish
+    // A no-order compaction is in flight: neither clear the wait nor open a
+    // new crossing while OpenCode is compacting this session.
+    if (s.noOrderCompaction) return { kind: "none" }
     // An idle boundary is never a model step: it cannot clear the wait a
     // compaction set, and it must not cross a second time beside a continuation.
     if (finish === "idle" && s.awaitingStep) return { kind: "none" }
@@ -310,6 +313,15 @@ export class Loop {
     s.compactionRequestedRound = s.round
     s.compactionRetried = false
     s.nativeCompaction = false
+    s.noOrderCompaction = false
+  }
+
+  /** An auto compaction arrived while handed with the round ready to compact. */
+  handedCompactionStarted(): boolean {
+    if (this.state.phase !== "handed") return false
+    this.state.phase = "compacting"
+    this.compactionRequested()
+    return true
   }
 
   markCompactionRetried(): boolean {
@@ -339,10 +351,12 @@ export class Loop {
     return true
   }
 
-  stamped(anchor: string, period: number): void {
+  stamped(anchor: string, period: number, forRound?: number): void {
     this.state.stamps += 1
     this.state.anchor = anchor
-    this.state.sealed = this.state.round
+    if (forRound === undefined || forRound === this.state.round) {
+      this.state.sealed = this.state.round
+    }
     this.state.period = period
   }
 
@@ -416,6 +430,7 @@ export class Loop {
     this.state.phase = "compacting"
     this.compactionRequested()
     this.state.nativeCompaction = true
+    this.state.noOrderCompaction = false
   }
 
   /** The user stopped the session: no order, retry, compaction, or continuation follows. */
@@ -431,6 +446,7 @@ export class Loop {
   failed(reason: string): void {
     this.state.phase = "failed"
     this.state.finish = reason
+    this.state.noOrderCompaction = false
   }
 
   /**

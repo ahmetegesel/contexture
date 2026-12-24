@@ -208,8 +208,9 @@ export function makeBlock(deps: BlockDeps): BlockRuntime {
     const handedLayer = heldSwap(bootedLayer, HELD_HANDOFF, "    " + handoffLine() + "\n")
     if (handedLayer === null) throw new BlockRefusal("handoff")
     sections.push("[AGENTS.generated.md (the law layer)]\n" + handedLayer)
-    const workspace = await exec(["cat", "AGENTS.workspace.md"], "cat")
-    sections.push("[AGENTS.workspace.md (the shared overlay)]\n" + workspace)
+    const hasWorkspace = existsSync(join(directory, "AGENTS.workspace.md"))
+    const workspace = hasWorkspace ? await exec(["cat", "AGENTS.workspace.md"], "cat") : ""
+    if (hasWorkspace) sections.push("[AGENTS.workspace.md (the shared overlay)]\n" + workspace)
     const local = existsSync(join(directory, "AGENTS.local.md"))
     const localText = local ? await exec(["cat", "AGENTS.local.md"], "cat") : ""
     if (local) sections.push("[AGENTS.local.md (the local amendment)]\n" + localText)

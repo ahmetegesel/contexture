@@ -75,7 +75,7 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
     ) {
       const fresh = await replay.recordHash(unit)
       if (fresh !== null && fresh.hash === prepared.sealedHash) {
-        loop.stamped(prepared.anchor, prepared.period)
+        loop.stamped(prepared.anchor, prepared.period, round)
         await session.saveLoop(sessionID, loop)
         log("seal-adopted", {
           sessionID,
@@ -108,7 +108,7 @@ export function makeLoop(deps: LoopDeps): LoopRuntime {
     }
     const record = await replay.buildNext(sessionID, unit, round)
     if (!record) throw new Error("the next period's replay could not be built: the first load page failed")
-    loop.stamped(record.anchor, record.period)
+    loop.stamped(record.anchor, record.period, round)
     await session.saveLoop(sessionID, loop)
     log("seal", {
       sessionID,

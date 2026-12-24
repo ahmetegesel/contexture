@@ -44,6 +44,8 @@ export interface ToolLike {
   id?: string
   tool: string
   status?: string
+  codemode?: boolean
+  messageID?: string
   input?: unknown
   result?: unknown
 }
@@ -77,8 +79,13 @@ export interface ReplayDeps {
 /** The stored period row plus the loop round the seal built it for. */
 export type PeriodRecord = ReplayRecord & { round?: number }
 
+export interface PlaceOptions {
+  /** Keep the previously placed period active while a sealed compaction is pending. */
+  keepActive?: boolean
+}
+
 export interface ReplayRuntime {
-  place: (event: ContextLike) => Promise<Placement | null>
+  place: (event: ContextLike, options?: PlaceOptions) => Promise<Placement | null>
   observeLoad: (event: ToolLike) => Promise<void>
   buildNext: (sessionID: string, unit: string, round?: number) => Promise<PeriodRecord | null>
   recordHash: (unit: string) => Promise<{ hash: string; pages: number } | null>
@@ -114,6 +121,24 @@ const exitOf = (result: unknown): number | null => {
   return null
 }
 
+const toolCallsOf = (result: unknown): Array<Record<string, unknown>> => {
+  if (!result || typeof result !== "object") return []
+  const metadata = (result as { metadata?: unknown }).metadata
+  if (!metadata || typeof metadata !== "object") return []
+  const calls = (metadata as { toolCalls?: unknown }).toolCalls
+  if (!Array.isArray(calls)) return []
+  return calls.filter((call): call is Record<string, unknown> => !!call && typeof call === "object")
+}
+
+/** Whether the outer execute's structured metadata names a bootstrap of this unit. */
+const ranBootstrapFor = (result: unknown, unit: string): boolean =>
+  toolCallsOf(result).some((call) => {
+    if (call.tool !== "unit_bootstrap") return false
+    const input = call.input
+    if (!input || typeof input !== "object") return false
+    return (input as { unit?: unknown }).unit === unit
+  })
+
 const validRecord = (value: unknown): value is PeriodRecord => {
   if (!value || typeof value !== "object") return false
   const record = value as Record<string, unknown>
@@ -147,6 +172,8 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
   const { directory, run, cat, git, config, log, session, store, laneParent } = deps
   const now = deps.now ?? (() => new Date())
   const memory = new Map<string, PeriodRecord>()
+  const active = new Map<string, PeriodRecord>()
+  const pendingAnchors = new Map<string, { unit: string; loadCall: string }>()
 
   const evidence = (sessionID: string, record: ReplayRecord, stampOutput: string[] = []) => {
     if (config.evidenceDir === "") return
@@ -185,6 +212,7 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       return null
     }
     memory.set(sessionID, parsed)
+    if (!active.has(sessionID)) active.set(sessionID, parsed)
     log("replay-restored", {
       sessionID,
       unit: parsed.unit,
@@ -197,8 +225,14 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
     return parsed
   }
 
-  const save = async (sessionID: string, record: PeriodRecord, stampOutput: string[] = []) => {
+  const save = async (
+    sessionID: string,
+    record: PeriodRecord,
+    stampOutput: string[] = [],
+    options: { keepActive?: boolean } = {},
+  ) => {
     memory.set(sessionID, record)
+    if (!options.keepActive || !active.has(sessionID)) active.set(sessionID, record)
     try {
       await store.set(replayKey(sessionID), JSON.stringify(record))
     } catch (error) {
@@ -385,10 +419,12 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       steps: record.steps,
       stamped: record.stamped,
     })
+    const keepActive = kind === "compaction" && existing !== null && existing.unit === unit
     await save(
       sessionID,
       record,
       steps.filter((step) => /^ctx unit stamp( |$)/.test(step.command)).map((step) => step.stdout),
+      { keepActive },
     )
     await deps.onBuilt?.(sessionID, record)
     return record
@@ -521,11 +557,11 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
     })
   }
 
-  const place = async (event: ContextLike): Promise<Placement | null> => {
+  const place = async (event: ContextLike, options: PlaceOptions = {}): Promise<Placement | null> => {
     if (config.watchOnly) return null
     const sessionID = event.sessionID
-    let record = await readStored(sessionID)
-    if (!record) {
+    let stored = await readStored(sessionID)
+    if (!stored) {
       const parent = laneParent(sessionID)
       if (parent !== null) {
         const unit = await session.unitOf(parent)
@@ -544,11 +580,15 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
           })
           return null
         }
-        record = await buildFull(sessionID, unit, "restart")
-        if (!record) return null
-        log("replay-restart", { sessionID, unit, period: record.period, bytes: record.bytes })
+        stored = await buildFull(sessionID, unit, "restart")
+        if (!stored) return null
+        log("replay-restart", { sessionID, unit, period: stored.period, bytes: stored.bytes })
       }
     }
+    const prior = active.get(sessionID)
+    const usePrior = options.keepActive === true && prior !== undefined && prior.unit === stored.unit
+    const record = usePrior ? prior : stored
+    if (!usePrior) active.set(sessionID, stored)
     const limits = deps.limits?.()
     if (limits && limits.line > 0) {
       const weight = replayWeight(record.bytes, config.charsPerToken, limits.line, limits.reserve)
@@ -607,7 +647,41 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
     return placed
   }
 
+  /**
+   * A unit_bootstrap run inside Code Mode reports its own inner call id to
+   * execute.after, while the request only carries the outer execute call's
+   * tool-result id. Once the outer execute event arrives for the same message,
+   * its structured metadata.toolCalls names the inner bootstrap, so the stored
+   * period moves its loadCall to the outer execute id. A missing outer event
+   * or metadata leaves the inner id in place and placement still refuses.
+   */
+  const anchorOuterExecute = async (event: ToolLike): Promise<boolean> => {
+    if (event.tool !== "execute") return false
+    const messageID = typeof event.messageID === "string" ? event.messageID : ""
+    if (messageID === "") return false
+    const key = event.sessionID + "\u0000" + messageID
+    const pending = pendingAnchors.get(key)
+    if (!pending) return false
+    const outerCall = typeof event.id === "string" ? event.id : ""
+    if (outerCall === "") return false
+    const record = await readStored(event.sessionID)
+    if (!record || record.unit !== pending.unit || record.loadCall !== pending.loadCall) return false
+    if (!ranBootstrapFor(event.result, pending.unit)) return false
+    const moved: PeriodRecord = { ...record, loadCall: outerCall }
+    pendingAnchors.delete(key)
+    await save(event.sessionID, moved)
+    log("replay-anchor-moved", {
+      sessionID: event.sessionID,
+      unit: pending.unit,
+      messageID,
+      from: pending.loadCall,
+      to: outerCall,
+    })
+    return true
+  }
+
   const observeLoad = async (event: ToolLike): Promise<void> => {
+    if (await anchorOuterExecute(event)) return
     const bootstrapUnit = bootstrapOf(event)
     if (bootstrapUnit !== null) {
       // The bootstrap tool is the agent's own page 1 load: it ran the create
@@ -631,6 +705,13 @@ export function makeReplay(deps: ReplayDeps): ReplayRuntime {
       }
       const record = await completeNew(event.sessionID, bootstrapUnit, callID)
       if (!record) return
+      const messageID = typeof event.messageID === "string" ? event.messageID : ""
+      if (event.codemode === true && messageID !== "" && callID !== "") {
+        pendingAnchors.set(event.sessionID + "\u0000" + messageID, {
+          unit: bootstrapUnit,
+          loadCall: callID,
+        })
+      }
       const outcome = await session.map(event.sessionID, bootstrapUnit, "bootstrap")
       log("load-mapped", {
         sessionID: event.sessionID,

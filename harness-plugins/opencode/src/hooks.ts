@@ -291,12 +291,15 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
       })
       return
     }
-    const placed = await replay.place(event)
+    const current = parent === null ? await session.loopFor(event.sessionID) : null
+    const keepActive =
+      current !== null && (current.state.phase === "handed" || current.state.phase === "compacting")
+    const placed = await replay.place(event, keepActive ? { keepActive: true } : undefined)
     if (session.held(event.sessionID)) {
       log("guard-held", { sessionID: event.sessionID, reason: session.held(event.sessionID), placed: placed !== null })
       return
     }
-    if (parent !== null) {
+    if (parent !== null || current === null) {
       log("lane-request", {
         sessionID: event.sessionID,
         parent,
@@ -309,7 +312,6 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
       })
       return
     }
-    const current = await session.loopFor(event.sessionID)
     if (unit) {
       if (current.state.weight.pending) {
         log("weight-pending", {
@@ -414,9 +416,18 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
       }
     }
     if (current && kind === "no-order") {
+      // Mark the no-order compaction in flight before awaiting sealRound so a
+      // concurrent step.ended event cannot open a crossing during the build.
+      current.noOrderCompactionStarted()
       try {
         await loop.sealRound(event.sessionID, current, "no-order-compaction", { force: true })
-        current.noOrderCompactionStarted()
+        if (
+          current.state.phase === "ordered" ||
+          current.state.phase === "handoff" ||
+          current.state.phase === "native"
+        ) {
+          current.nativeCompactionStarted()
+        }
         await session.saveLoop(event.sessionID, current)
         sealed = true
       } catch (error) {
@@ -433,6 +444,10 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
       }
     }
     if (kind === "plugin") {
+      if (current && phase === "handed" && loop.sealedRound(current)) {
+        current.handedCompactionStarted()
+        await session.saveLoop(event.sessionID, current)
+      }
       const summary = lines.summary(unit, round)
       const keep = orderIDOf(
         event.messages,
@@ -443,7 +458,7 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
         summary,
         metadata: keep.id !== "" ? { keepID: keep.id } : undefined,
       }
-      log("compaction-hook", {
+      const pluginLog: Record<string, unknown> = {
         sessionID: event.sessionID,
         unit,
         phase,
@@ -458,10 +473,14 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
         noModelCall: true,
         keepID: keep.id || undefined,
         keepIDSource: keep.source,
-      })
+      }
+      if (current && current.state.phase !== phase) {
+        pluginLog.afterPhase = current.state.phase
+      }
+      log("compaction-hook", pluginLog)
       return
     }
-    log("compaction-hook", {
+    const hookLog: Record<string, unknown> = {
       sessionID: event.sessionID,
       unit,
       phase,
@@ -474,7 +493,12 @@ export async function registerHooks(deps: HooksDeps): Promise<void> {
       supplied: false,
       sealed,
       noModelCall: false,
-    })
+    }
+    if (current && (current.state.phase !== phase || current.state.round !== round)) {
+      hookLog.afterPhase = current.state.phase
+      hookLog.afterRound = current.state.round
+    }
+    log("compaction-hook", hookLog)
   })
 
   await hook<IdleEvent>("experimental.idle", async (event) => {

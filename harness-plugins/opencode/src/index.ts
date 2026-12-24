@@ -120,9 +120,10 @@ export default Plugin.define({
         }
       },
       onBuilt: async (sessionID, record) => {
-        // Every period build invalidates the block: a period start, a mapping,
-        // a restart, or a lane places the block from this build's ctx output.
-        block.invalidate()
+        // Every period build invalidates the block except a compaction seal,
+        // which runs before compaction ends; compaction-ended invalidates it
+        // so the pre-compaction system prompt stays cache-stable.
+        if (record.start !== "compaction") block.invalidate()
         const current = await session.loopFor(sessionID)
         await meter.weigh(sessionID, current, record.unit, record.bytes, "replay", record.anchor)
       },

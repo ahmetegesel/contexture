@@ -559,6 +559,166 @@ describe("the replay builder", () => {
     expect(b.events.some((line) => line.event === "replay-record" && line.data.loadCall === "call_boot")).toBe(true)
   })
 
+  test("a Code Mode unit_bootstrap anchors to the outer execute result and places after the whole tool run", async () => {
+    const b = bench()
+    await b.replay.observeLoad({
+      sessionID: "session",
+      id: "call_inner",
+      tool: "unit_bootstrap",
+      status: "completed",
+      codemode: true,
+      messageID: "msg_turn",
+      input: { unit: "portable-runtime", objective: "the new work" },
+    })
+    const inner = JSON.parse(b.rows.get(replayKey("session")) ?? "{}") as ReplayRecord
+    expect(inner.loadCall).toBe("call_inner")
+    await b.replay.observeLoad({
+      sessionID: "session",
+      id: "call_outer",
+      tool: "execute",
+      status: "completed",
+      messageID: "msg_turn",
+      input: { code: "const r = await tools.unit_bootstrap({ unit: \"portable-runtime\" }); return r" },
+      result: {
+        metadata: {
+          toolCalls: [{ tool: "unit_bootstrap", status: "completed", input: { unit: "portable-runtime" } }],
+        },
+      },
+    })
+    const record = JSON.parse(b.rows.get(replayKey("session")) ?? "{}") as ReplayRecord
+    expect(record.loadCall).toBe("call_outer")
+    const moved = b.events.find((line) => line.event === "replay-anchor-moved")
+    expect(moved?.data).toMatchObject({
+      sessionID: "session",
+      unit: "portable-runtime",
+      messageID: "msg_turn",
+      from: "call_inner",
+      to: "call_outer",
+    })
+    expect(b.events.filter((line) => line.event === "replay-placement-missing")).toHaveLength(0)
+    const messages = [
+      { id: "msg_user", role: "user", content: [{ type: "text", text: "build the new thing" }] },
+      {
+        id: "msg_calls",
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            id: "call_outer",
+            name: "execute",
+            input: { code: "const r = await tools.unit_bootstrap({ unit: \"portable-runtime\" }); return r" },
+          },
+          { type: "tool-call", id: "call_sibling", name: "shell", input: { command: "ctx unit list" } },
+        ],
+      },
+      {
+        id: "msg_outer_result",
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            id: "call_outer",
+            name: "execute",
+            result: { type: "text", value: "LOAD COMPLETE" },
+          },
+        ],
+      },
+      {
+        id: "msg_sibling_result",
+        role: "tool",
+        content: [
+          { type: "tool-result", id: "call_sibling", name: "shell", result: { type: "text", value: "unit list" } },
+        ],
+      },
+    ]
+    expect(JSON.stringify(messages)).not.toContain("call_inner")
+    const placed = await b.replay.place({ sessionID: "session", messages: [...messages] })
+    expect(placed).not.toBeNull()
+    expect(placed?.at).toBe(4)
+    expect(b.events.filter((line) => line.event === "replay-placement-missing")).toHaveLength(0)
+    const placedMessages = placed?.messages as Array<{ role: string; content: Array<Record<string, unknown>> }>
+    expect(placedMessages.slice(0, 4).map((message) => message.role)).toEqual(["user", "assistant", "tool", "tool"])
+    expect(placedMessages[2]?.content[0]?.id).toBe("call_outer")
+    expect(placedMessages[3]?.content[0]?.id).toBe("call_sibling")
+    const commands = placedMessages.slice(4).flatMap((message) =>
+      message.content
+        .filter((part) => part.type === "tool-call")
+        .map((part) => (part.input as { command?: string } | undefined)?.command ?? ""),
+    )
+    expect(commands[0]).toBe("ctx unit load portable-runtime 2")
+  })
+
+  test("a missing or mismatched outer execute result keeps the inner anchor and still logs placement missing", async () => {
+    const b = bench()
+    await b.replay.observeLoad({
+      sessionID: "session",
+      id: "call_inner",
+      tool: "unit_bootstrap",
+      status: "completed",
+      codemode: true,
+      messageID: "msg_turn",
+      input: { unit: "portable-runtime", objective: "the new work" },
+    })
+    await b.replay.observeLoad({
+      sessionID: "session",
+      id: "call_outer",
+      tool: "execute",
+      status: "completed",
+      messageID: "msg_turn",
+      input: { code: "const r = await tools.unit_bootstrap({ unit: \"portable-runtime\" }); return r" },
+      result: { metadata: {} },
+    })
+    await b.replay.observeLoad({
+      sessionID: "session",
+      id: "call_other",
+      tool: "execute",
+      status: "completed",
+      messageID: "msg_turn",
+      input: { code: "const r = await tools.unit_bootstrap({ unit: \"other-unit\" }); return r" },
+      result: {
+        metadata: {
+          toolCalls: [{ tool: "unit_bootstrap", status: "completed", input: { unit: "other-unit" } }],
+        },
+      },
+    })
+    const record = JSON.parse(b.rows.get(replayKey("session")) ?? "{}") as ReplayRecord
+    expect(record.loadCall).toBe("call_inner")
+    expect(b.events.some((line) => line.event === "replay-anchor-moved")).toBe(false)
+    const messages = [
+      { id: "msg_user", role: "user", content: [{ type: "text", text: "build the new thing" }] },
+      {
+        id: "msg_calls",
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            id: "call_outer",
+            name: "execute",
+            input: { code: "const r = await tools.unit_bootstrap({ unit: \"portable-runtime\" }); return r" },
+          },
+        ],
+      },
+      {
+        id: "msg_outer_result",
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            id: "call_outer",
+            name: "execute",
+            result: { type: "text", value: "LOAD COMPLETE" },
+          },
+        ],
+      },
+    ]
+    expect(JSON.stringify(messages)).not.toContain("call_inner")
+    const placed = await b.replay.place({ sessionID: "session", messages })
+    expect(placed).toBeNull()
+    const missing = b.events.filter((line) => line.event === "replay-placement-missing")
+    expect(missing).toHaveLength(1)
+    expect(missing[0]?.data.loadCall).toBe("call_inner")
+  })
+
   test("a switch replaces the old unit's stored period with the new unit's first", async () => {
     const old = {
       version: 1 as const,
@@ -806,5 +966,30 @@ describe("the replay builder", () => {
     expect(openingLine(false)).toBe(OPENING_LINE)
     expect(PRE_STAMP_LINE).toContain("captured before this period's stamp")
     expect(PRE_STAMP_LINE).toContain("the record already includes it")
+  })
+
+  test("a compaction build keeps the prior period active while keepActive is true, then promotes after compaction", async () => {
+    const b = bench()
+    await b.replay.observeLoad(loaded())
+    const first = JSON.parse(b.rows.get(replayKey("session")) ?? "{}") as ReplayRecord
+    expect(first.period).toBe(1)
+    expect(first.start).toBe("new")
+
+    const sealed = await b.replay.buildNext("session", "portable-runtime", 1)
+    expect(sealed?.period).toBe(2)
+    expect(sealed?.start).toBe("compaction")
+    expect((await b.replay.stored("session"))?.period).toBe(2)
+
+    const preCompaction = await b.replay.place({ sessionID: "session", messages: storedMessages() }, { keepActive: true })
+    expect(preCompaction?.at).toBe(3)
+    const preEvent = [...b.events].reverse().find((line) => line.event === "replay-placed")
+    expect(preEvent?.data.period).toBe(1)
+    expect(preEvent?.data.hash).toBe(first.hash)
+
+    const postCompaction = await b.replay.place({ sessionID: "session", messages: storedMessages() })
+    expect(postCompaction?.at).toBe(0)
+    const postEvent = [...b.events].reverse().find((line) => line.event === "replay-placed")
+    expect(postEvent?.data.period).toBe(2)
+    expect(postEvent?.data.hash).toBe(sealed?.hash)
   })
 })

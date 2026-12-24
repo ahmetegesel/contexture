@@ -490,3 +490,59 @@ describe("the recovery of a failed loop", () => {
     b.stop()
   })
 })
+
+describe("auto compaction during phase handed", () => {
+  test("completes the round, promotes period 2, and yields 0 replay-placement-missing and 0 compaction-ended-unrelated", async () => {
+    const b = await bench()
+    const first = await b.replay.buildNext("session", "portable-runtime")
+    expect(first?.period).toBe(1)
+    const loop = b.loop
+    loop.state.period = first?.period ?? 0
+    loop.observe(1200, "tool-calls")
+    loop.request()
+    loop.handoff("e1")
+    await b.runtime.sealRound("session", loop, "handoff-tool")
+    const sealed = await b.stored()
+    expect(sealed?.period).toBe(2)
+    expect(loop.state.phase).toBe("handed")
+
+    // Pre-compaction throwaway request keeps period 1 active (Bug A).
+    await b.handlers.get("context")?.({
+      sessionID: "session",
+      model: { providerID: "deepseek", id: "deepseek-flash" },
+      system: [],
+      messages: prompt(),
+      options: {},
+    })
+    const beforePlaced = [...b.events].reverse().find((line) => line.event === "replay-placed")
+    expect(beforePlaced?.data.period).toBe(1)
+
+    // OpenCode auto-compacts before idle fires.
+    const compactEvent: Record<string, unknown> = { sessionID: "session", system: [], messages: prompt() }
+    await b.handlers.get("compaction")?.(compactEvent)
+    expect(compactEvent.result).toBeDefined()
+    expect(loop.state.phase).toBe("compacting")
+
+    b.feed.push({
+      type: "session.compaction.ended",
+      data: { sessionID: "session", reason: "auto", text: "summary", tokens: {}, cost: 0 },
+    })
+    await tick(() => b.events.some((line) => line.event === "compaction-ended"))
+    expect(loop.state.phase).toBe("continued")
+
+    // Next request promotes period 2 cleanly with no placement miss or unrelated compaction.
+    await b.handlers.get("context")?.({
+      sessionID: "session",
+      model: { providerID: "deepseek", id: "deepseek-flash" },
+      system: [],
+      messages: prompt(),
+      options: {},
+    })
+    const afterPlaced = [...b.events].reverse().find((line) => line.event === "replay-placed")
+    expect(afterPlaced?.data.period).toBe(2)
+    expect(afterPlaced?.data.hash).toBe(sealed?.hash)
+    expect(b.count("replay-placement-missing")).toBe(0)
+    expect(b.count("compaction-ended-unrelated")).toBe(0)
+    b.stop()
+  })
+})

@@ -136,6 +136,24 @@ describe("the laws block", () => {
     expect(textOf(parts(request)[0])).toBe(outcome.text)
   })
 
+  test("a fresh workspace without AGENTS.workspace.md still places the block", async () => {
+    setup()
+    rmSync(join(directory, "AGENTS.workspace.md"))
+    const place = runtime()
+    const outcome = await place.place(event(), null)
+    expect(outcome.kind).toBe("placed")
+    if (outcome.kind !== "placed") return
+    expect(labels(outcome.text)).toEqual([
+      "ctx compose",
+      "AGENTS.generated.md (the law layer)",
+      "AGENTS.local.md (the local amendment)",
+      "ctx config load",
+      "ctx help --all",
+      "boot command: ctx unit list",
+      "boot command: ctx rhythm list",
+    ])
+  })
+
   test("the plugin's lines replace only the boot steps it runs, and the agent's steps stay", async () => {
     setup()
     const place = runtime()
