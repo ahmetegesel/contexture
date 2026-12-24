@@ -11132,7 +11132,7 @@ fn task_update_no_field_refuses_with_the_fixed_line_and_help_names_it() {
             .contains("OBJECTIVE: \"First objective\""),
         "task update no field changed the task"
     );
-    let table = "ctx unit task update: rewrite a task's fields\n\nusage:\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"...\"]\n\nhelp:\n  update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --objective, --desc, --criteria, or --details carrying no field\n";
+    let table = "ctx unit task update: rewrite a task's fields\n\nusage:\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"]\n\nhelp:\n  update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --objective, --desc, --criteria, or --details carrying no field\n";
     let flag = case.cli(&["unit", "task", "update", "--help"]);
     let short = case.cli(&["unit", "task", "update", "-h"]);
     let held = case.cli(&["unit", "help", "task", "update"]);
