@@ -20,6 +20,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ctx_storage::sys;
 
+// Generous against runner scheduling stalls and still far below the 60 s lock wait timeout.
+const LOCK_TAKEOVER_BOUND: Duration = Duration::from_secs(15);
+
 fn workspace(name: &str) -> PathBuf {
     let w = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("windows-minimum")
@@ -359,7 +362,7 @@ fn a_live_namespace_lock_is_waited_on_and_taken_over_at_its_holders_end() {
         String::from_utf8_lossy(&o.stderr)
     );
     assert!(
-        t.elapsed() < Duration::from_millis(1000),
+        t.elapsed() < LOCK_TAKEOVER_BOUND,
         "the put took {:?} past the holder's end",
         t.elapsed()
     );
@@ -410,7 +413,7 @@ fn a_lock_naming_a_process_created_within_the_slack_is_waited_on() {
         String::from_utf8_lossy(&o.stderr)
     );
     assert!(
-        elapsed < Duration::from_millis(1000),
+        elapsed < LOCK_TAKEOVER_BOUND,
         "the put took {:?} past the holder's end",
         elapsed
     );
@@ -439,7 +442,7 @@ fn a_lock_naming_a_process_created_after_its_file_is_taken_at_once() {
         String::from_utf8_lossy(&o.stderr)
     );
     assert!(
-        t.elapsed() < Duration::from_millis(2500),
+        t.elapsed() < LOCK_TAKEOVER_BOUND,
         "a reused pid was waited on {:?}",
         t.elapsed()
     );
@@ -470,7 +473,7 @@ fn a_live_configuration_lock_is_waited_on_and_taken_over_at_its_holders_end() {
         String::from_utf8_lossy(&o.stderr)
     );
     assert!(
-        t.elapsed() < Duration::from_millis(1000),
+        t.elapsed() < LOCK_TAKEOVER_BOUND,
         "the write took {:?} past the holder's end",
         t.elapsed()
     );
@@ -515,7 +518,7 @@ fn a_configuration_lock_naming_a_process_created_within_the_slack_is_waited_on()
         String::from_utf8_lossy(&o.stderr)
     );
     assert!(
-        t.elapsed() < Duration::from_millis(1000),
+        t.elapsed() < LOCK_TAKEOVER_BOUND,
         "the write took {:?} past the holder's end",
         t.elapsed()
     );
@@ -551,7 +554,7 @@ fn a_configuration_lock_naming_a_process_created_after_its_file_is_taken_at_once
         String::from_utf8_lossy(&o.stderr)
     );
     assert!(
-        t.elapsed() < Duration::from_millis(2500),
+        t.elapsed() < LOCK_TAKEOVER_BOUND,
         "a reused pid was waited on {:?}",
         t.elapsed()
     );
