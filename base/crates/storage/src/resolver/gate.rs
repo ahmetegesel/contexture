@@ -291,11 +291,14 @@ impl Res {
             mkdir_p(&d);
             d
         };
+        let mut h = held();
         let Some((path, mut file)) = mktemp(&q(&[&dir, b"/store-gate."])) else {
+            drop(h);
             self.kv_fail(2, WRITE, b"cannot stage the payload")
         };
-        held().stage = Some(path.clone());
+        h.stage = Some(path.clone());
         self.staged.file = Some(path);
+        drop(h);
         let mut kept = wire.then(Vec::new);
         let mut buf = vec![0u8; 1 << 16];
         let mut size = 0u64;

@@ -59,7 +59,9 @@ options:
 /// What a hangup, interrupt, or termination cleans up: armed once the call stages a payload or
 /// takes the freeze (the shell's traps), the staged file, the child in flight (a handshake's
 /// driver call or the take's drain probe) with the handshake's scratch file, and the take's own
-/// marker.
+/// marker. Every field here is created and registered while HELD is held, and on_signal holds
+/// the same lock across release_held and exit_now, so a signal finds each object either whole
+/// and registered or not yet created.
 struct Held {
     armed: bool,
     stage: Option<Vec<u8>>,
