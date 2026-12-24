@@ -1,0 +1,116 @@
+{
+  "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/one-wave/step-one/workspace",
+  "build": {
+    "binary": "/Users/ahmetegesel/.local/bin/ctx",
+    "version": "ctx 0.95.1",
+    "sha256": "91a79b97f1c4b0040bdb343e7a51b7acff2f56dc3e5806298870845cdaae4a83"
+  },
+  "runs": 3,
+  "probes": {
+    "unit_load": {
+      "runs_ms": [
+        40.501,
+        34.329,
+        35.785
+      ],
+      "median_ms": 35.785,
+      "min_ms": 34.329,
+      "max_ms": 40.501,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "get_one_task": {
+      "runs_ms": [
+        7.444,
+        7.226,
+        7.167
+      ],
+      "median_ms": 7.226,
+      "min_ms": 7.167,
+      "max_ms": 7.444,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "unit_list": {
+      "runs_ms": [
+        536.61,
+        522.096,
+        527.51
+      ],
+      "median_ms": 527.51,
+      "min_ms": 522.096,
+      "max_ms": 536.61,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "search": {
+      "runs_ms": [
+        835.139,
+        826.813,
+        839.836
+      ],
+      "median_ms": 835.139,
+      "min_ms": 826.813,
+      "max_ms": 839.836,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "refs_to": {
+      "runs_ms": [
+        10577.804,
+        10564.15,
+        10593.809
+      ],
+      "median_ms": 10577.804,
+      "min_ms": 10564.15,
+      "max_ms": 10593.809,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "docs_query": {
+      "runs_ms": [
+        16.117,
+        15.82,
+        15.49
+      ],
+      "median_ms": 15.82,
+      "min_ms": 15.49,
+      "max_ms": 16.117,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "docs_write": {
+      "runs_ms": [
+        384.123,
+        200.927,
+        219.357
+      ],
+      "median_ms": 219.357,
+      "min_ms": 200.927,
+      "max_ms": 384.123,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

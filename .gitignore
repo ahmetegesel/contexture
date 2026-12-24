@@ -21,6 +21,9 @@
 # the test material (upstream only)
 !tests/
 !tests/**
+# the one-wave build's tracked step results and probes
+!one-wave/
+!one-wave/**
 # the harness plugins: the OpenCode plugin and its sandbox
 !harness-plugins/
 !harness-plugins/**
