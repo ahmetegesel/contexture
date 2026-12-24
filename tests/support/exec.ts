@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { accessSync, appendFileSync, chmodSync, constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, type Stats, writeFileSync } from 'node:fs';
 import { constants } from 'node:os';
+import { performance } from 'node:perf_hooks';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { expect, inject } from 'vitest';
 import { hostCommand, NATIVE_BINARY, PRODUCT_COMMIT, PRODUCT_COMMIT_VAR } from './native';
@@ -14,6 +15,11 @@ export interface Run {
   bytes: Buffer;
   /** the signal that ended the child, or null when it ended by its own exit: two ways to read 143 */
   signal: NodeJS.Signals | null;
+  /**
+   * the child's own wall time in ms from just before spawn to its close event, before the launch
+   * log's tree walks and line write, so a timing assertion measures the call and not the log's work
+   */
+  durationMs: number;
 }
 
 export interface ExecOptions {
@@ -655,6 +661,7 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
   const childEnv = storage === null ? env : { ...env, ...storage.env };
   // detached gives a unix call its own group, the unit the timeout kills; on Windows the tree
   // kill follows the live tree from the leader, so the call still starts detached and tracked
+  const started = performance.now();
   const child = spawn(hostCommand(cmd), args, { cwd, env: cleanEnv(cwd, childEnv), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
   const pid = child.pid;
   if (pid) groups.add(pid);
@@ -682,6 +689,7 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
       fail(e);
     });
     child.on('close', (code, signal) => {
+      const durationMs = performance.now() - started;
       clearTimeout(timer);
       // a finished call drops from the set: a unix group that still holds a member reads alive,
       // while taskkill /T follows only a live tree, so a dead Windows leader has nothing left to
@@ -697,13 +705,18 @@ export function launch(cmd: string, args: readonly string[], { cwd, input = '', 
         fail(new Error(`exec: ${[cmd, ...args].join(' ')} timed out after ${timeout} ms; its ${killed} was killed`));
         return;
       }
-      done({
+      const run: Run = {
         code: code ?? 128 + (signal ? constants.signals[signal] : 0),
         stdout: bytes.toString('utf8'),
         stderr: errBytes.toString('utf8'),
         bytes,
         signal,
-      });
+        durationMs,
+      };
+      // the timing is the call's own edge, never part of a result's compared shape: a check that
+      // deep-equals two runs compares their answers, not how long each took
+      Object.defineProperty(run, 'durationMs', { enumerable: false });
+      done(run);
     });
   });
   child.stdin.on('error', () => undefined);
