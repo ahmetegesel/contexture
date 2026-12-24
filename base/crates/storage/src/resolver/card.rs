@@ -365,12 +365,16 @@ impl Res {
     /// The driver's card: `<driver> capability` from /dev/null, its stderr held in a scratch file
     /// of the drawer; a failing driver refuses with its first stderr line, else its exit code.
     fn card(&self, path: &[u8], name: &[u8]) -> Result<Vec<u8>, ()> {
-        let errf = if mkdir_p(&q(&[&self.ctx, b"/tmp"])) {
-            mktemp(&q(&[&self.ctx, b"/tmp/cap-err."]))
-        } else {
-            None
+        let errf = {
+            let mut h = held();
+            let errf = if mkdir_p(&q(&[&self.ctx, b"/tmp"])) {
+                mktemp(&q(&[&self.ctx, b"/tmp/cap-err."]))
+            } else {
+                None
+            };
+            h.errf = errf.as_ref().map(|(p, _)| p.clone());
+            errf
         };
-        held().errf = errf.as_ref().map(|(p, _)| p.clone());
         let (rc, out) = self.capture(path, errf.as_ref().map(|(_, f)| f));
         let first = errf.as_ref().map(|(p, _)| {
             let b = std::fs::read(path_of(p)).unwrap_or_default();

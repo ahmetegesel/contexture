@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { beforeAll, expect } from 'vitest';
@@ -462,6 +462,95 @@ for (const driver of ['posix'] as const) {
       expect(r.code).toBe(code);
       expect(held(sb)).toBeUndefined();
       expect(await waitFor(() => !alive(-(run.child.pid as number)), 5_000), 'the take\'s group empties').toBe(true);
+    });
+
+    // the wipe and the take's own creation serialize on one lock: a signal that lands at the
+    // probe's creation boundary, from 0 to 80 microseconds after the marker pid appears, finds
+    // the probe either already inside the marker tree or not yet created; a spin holds the
+    // microsecond offsets, a timer would round them to milliseconds
+    it('[the-engine-r-mvf01] a SIGTERM to the take alone from 0 to 80 microseconds after its marker pid appears removes its marker and leaves no process, its caller holding stdin open', async () => {
+      const sb = fresh(base);
+      for (const afterMicros of [0, 10, 20, 30, 40, 50, 60, 70, 80]) {
+        rmSync(marker(sb), { recursive: true, force: true });
+        const release = holdLock(sb, namespaceLock('mv'), 'live');
+        const run = launch(resolver(sb), ['move-freeze', PID, 'posix'], { cwd: sb, input: null, group: false, timeout: 60_000, env: { CTX_ROOT: sb } });
+        const pidFile = join(marker(sb), 'pid');
+        let appeared: number | undefined;
+        const bound = performance.now() + 30_000;
+        for (;;) {
+          if (existsSync(pidFile)) {
+            appeared = performance.now();
+            break;
+          }
+          if (performance.now() > bound) break;
+        }
+        if (appeared === undefined) {
+          run.signal('SIGKILL');
+          release();
+          expect.fail('the marker pid never appeared');
+        }
+        const deadline = appeared + afterMicros / 1000;
+        while (performance.now() < deadline) {
+          // wait out the offset in place
+        }
+        run.signal('SIGTERM');
+        const r = await run.result;
+        release();
+        expect(r.code, `a SIGTERM ${afterMicros} microseconds after the marker pid appears`).toBe(143);
+        expect(held(sb), `a SIGTERM ${afterMicros} microseconds after the marker pid appears leaves no marker`).toBeUndefined();
+        expect(await waitFor(() => !alive(-(run.child.pid as number)), 5_000), `a SIGTERM ${afterMicros} microseconds after the marker pid appears empties the take's group`).toBe(true);
+      }
+    });
+
+    // the marker folder is created, registered, and filled under the same lock the signal handler
+    // takes: a signal from 0 to 80 microseconds after the folder appears finds the marker either
+    // unregistered behind the hold or whole and registered, never half written
+    it('[the-engine-r-mvf01] a SIGTERM to the take alone from 0 to 80 microseconds after its marker folder appears removes it whole and leaves no process, its caller holding stdin open', async () => {
+      const sb = fresh(base);
+      for (const afterMicros of [0, 10, 20, 30, 40, 50, 60, 70, 80]) {
+        rmSync(marker(sb), { recursive: true, force: true });
+        const release = holdLock(sb, namespaceLock('mv'), 'live');
+        const run = launch(resolver(sb), ['move-freeze', PID, 'posix'], { cwd: sb, input: null, group: false, timeout: 60_000, env: { CTX_ROOT: sb } });
+        const dir = marker(sb);
+        let appeared: number | undefined;
+        const bound = performance.now() + 30_000;
+        for (;;) {
+          if (existsSync(dir)) {
+            appeared = performance.now();
+            break;
+          }
+          if (performance.now() > bound) break;
+        }
+        if (appeared === undefined) {
+          run.signal('SIGKILL');
+          release();
+          expect.fail('the marker folder never appeared');
+        }
+        const deadline = appeared + afterMicros / 1000;
+        while (performance.now() < deadline) {
+          // wait out the offset in place
+        }
+        run.signal('SIGTERM');
+        const r = await run.result;
+        release();
+        expect(r.code, `a SIGTERM ${afterMicros} microseconds after the marker folder appears`).toBe(143);
+        expect(held(sb), `a SIGTERM ${afterMicros} microseconds after the marker folder appears leaves no marker`).toBeUndefined();
+        expect(await waitFor(() => !alive(-(run.child.pid as number)), 5_000), `a SIGTERM ${afterMicros} microseconds after the marker folder appears empties the take's group`).toBe(true);
+      }
+    });
+
+    it('[the-engine-r-mvf01] a SIGTERM to a store.put holding its stdin open removes its staged file, leaves no marker or probe, and exits 143, its write unlanded', async () => {
+      const sb = fresh(base);
+      const run = launch(resolver(sb), ['store.put', 'mv', 'a/two'], { cwd: sb, input: null, group: false, timeout: 60_000, env: { CTX_ROOT: sb } });
+      expect(await waitFor(() => staged(sb).length === 1, 30_000), 'the put staged its payload').toBe(true);
+      run.signal('SIGTERM');
+      const r = await run.result;
+      expect(r.code, 'the put ends by the signal code').toBe(143);
+      expect(staged(sb), 'the staged file is removed').toEqual([]);
+      expect(held(sb), 'no marker stands').toBeUndefined();
+      expect(existsSync(join(marker(sb), 'probe')), 'no probe file stands').toBe(false);
+      expect((await rsv(sb, ['store.list', 'mv'])).stdout, 'the write never landed').toBe(listAnswer('mv', ['a/one']));
+      expect(await waitFor(() => !alive(-(run.child.pid as number)), 5_000), 'the put\'s group empties').toBe(true);
     });
   });
 }

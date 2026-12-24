@@ -425,7 +425,27 @@ impl Res {
         self.env.push((b"PWD".to_vec(), super::logical(&ws)));
         arm();
         let mut miss = 0;
-        while std::fs::create_dir(path_of(&self.mark)).is_err() {
+        loop {
+            let mut h = held();
+            if std::fs::create_dir(path_of(&self.mark)).is_ok() {
+                h.marker = Some(self.mark.clone());
+                let wrote =
+                    std::fs::write(path_of(&q(&[&self.mark, b"/target"])), q(&[target, b"\n"]))
+                        .is_ok()
+                        && std::fs::write(
+                            path_of(&q(&[&self.mark, b"/source"])),
+                            q(&[&self.target, b"\n"]),
+                        )
+                        .is_ok()
+                        && std::fs::write(path_of(&q(&[&self.mark, b"/pid"])), q(&[pid, b"\n"]))
+                            .is_ok();
+                drop(h);
+                if !wrote {
+                    self.move_fail(2, WRITE, b"the storage moving marker cannot be written");
+                }
+                break;
+            }
+            drop(h);
             if !is_dir(&self.mark) {
                 self.move_fail(
                     2,
@@ -465,20 +485,13 @@ impl Res {
                 self.move_fail(2, WRITE, b"the freeze of a crashed move cannot be removed");
             }
         }
-        held().marker = Some(self.mark.clone());
-        let file = |f: &[u8]| path_of(&q(&[&self.mark, b"/", f]));
-        let wrote = std::fs::write(file(b"target"), q(&[target, b"\n"])).is_ok()
-            && std::fs::write(file(b"source"), q(&[&self.target, b"\n"])).is_ok()
-            && std::fs::write(file(b"pid"), q(&[pid, b"\n"])).is_ok();
-        if !wrote {
-            self.move_fail(2, WRITE, b"the storage moving marker cannot be written");
-        }
         self.move_drain(&ws, &src);
-        let _ = std::fs::remove_file(file(b"probe"));
-        let mut h = held();
-        h.marker = None;
-        h.armed = false;
-        drop(h);
+        {
+            let mut h = held();
+            let _ = std::fs::remove_file(path_of(&q(&[&self.mark, b"/probe"])));
+            h.marker = None;
+            h.armed = false;
+        }
         std::process::exit(0)
     }
 
@@ -499,7 +512,11 @@ impl Res {
                 if names.is_empty() {
                     return Ok(Vec::new());
                 }
-                let Ok(f) = std::fs::File::create(path_of(&probe)) else {
+                let created = {
+                    let _h = held();
+                    std::fs::File::create(path_of(&probe))
+                };
+                let Ok(f) = created else {
                     return Err(names[0].clone());
                 };
                 if self.probe(src, names, f) != 0 {
