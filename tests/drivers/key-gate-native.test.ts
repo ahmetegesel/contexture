@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { performance } from 'node:perf_hooks';
 import { join } from 'node:path';
 import { it, describe, beforeAll, expect } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
@@ -51,13 +50,14 @@ describe('the posix batch reads the folders its keys touch, never the namespace'
   }
   const put = (key: string) => batchPayload([{ action: 'put', key, value: 'v\n' }]);
 
-  // the fastest of three runs of one direct driver call, in ms
+  // the fastest of three runs of one direct driver call, in ms, the child's own time, the launch
+  // log's tree walks and line write left out
   async function fastest(sb: string, fn: string, args: readonly string[], input = ''): Promise<number> {
     const times: number[] = [];
     for (let i = 0; i < 3; i++) {
-      const t0 = performance.now();
-      expect((await driverOp(sb, 'posix', fn, args, input)).code).toBe(0);
-      times.push(performance.now() - t0);
+      const r = await driverOp(sb, 'posix', fn, args, input);
+      expect(r.code).toBe(0);
+      times.push(r.durationMs);
     }
     return Math.min(...times);
   }
