@@ -1,3 +1,5 @@
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { memoPkg } from '../support/alias-search';
@@ -9,6 +11,8 @@ describe('an aliased module in the help and the search fan-out', () => {
     const sb = stage('posix', 'alias-search');
     expect((await ctx(sb, ['extension', 'install', memoPkg(sb, 'pkg-a')])).code).toBe(0);
     expect((await ctx(sb, ['extension', 'install', '--as=memo=memo2', memoPkg(sb, 'pkg-b')])).code).toBe(0);
+    // the aliased search fans out to every alias of the origin, so give it a wider bound like the other long fan-out cases
+    appendFileSync(join(sb, '.contexture', 'config'), 'search.timeout: 120\n');
     const all = await ctx(sb, ['search', 'needle', '--json']);
     expect(all.code).toBe(0);
     const groups = JSON.parse(all.stdout).groups as { module: string; alias?: string; status: string; rows?: { module: string }[] }[];
