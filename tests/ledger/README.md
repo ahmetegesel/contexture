@@ -473,7 +473,7 @@ gated cost.
   and the `(all)` row when both are over). Clean exits 0 printing `ceiling: ok (<set>: <N> product
   calls, <M> storage calls, <F> files; within 46 row ceilings)`. The live table's validity and
   the check's behavior are held by `tests/governance/ceiling.test.ts` in the governance project
-  (48 files, 943 tests at this change), including two kept plants: a case that adds starts reads
+  (50 files, 966 tests at this change), including two kept plants: a case that adds starts reads
   red naming the project and metric and the new closed-list case; a raise without a reason is
   refused for empty, `-` and every placeholder, the same row with a sentence is green, a ceiling
   below lowest is refused, and `--lower` rewrites downward and refuses upward.
