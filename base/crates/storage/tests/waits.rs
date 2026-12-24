@@ -993,6 +993,7 @@ fn resolver_move_child() {
 // starts per take with two declared namespaces
 #[test]
 fn the_freeze_drain_starts_the_source_driver_once_a_round_for_every_declared_namespace() {
+    let _serial = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let root = scratch("drain-counting");
     for ns in [b"alpha".as_slice(), b"beta".as_slice()] {
         let dir = q(&[&root, b"/.contexture/modules/", ns]);
@@ -1067,6 +1068,7 @@ fn the_freeze_drain_starts_the_source_driver_once_a_round_for_every_declared_nam
 // not panic, the take still draining its quiet rounds and leaving its marker
 #[test]
 fn the_freeze_drain_starts_no_source_driver_when_no_namespace_is_declared() {
+    let _serial = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let root = scratch("drain-zero-ns");
     assert!(mkdir_p(&q(&[&root, b"/.contexture/modules"])));
     assert!(mkdir_p(&q(&[&root, b"/.contexture/tmp"])));
