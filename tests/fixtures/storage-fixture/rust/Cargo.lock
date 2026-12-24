@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "ctx-core"
-version = "0.95.0"
+version = "0.95.1"
 
 [[package]]
 name = "ctx-storage"
-version = "0.95.0"
+version = "0.95.1"
 dependencies = [
  "ctx-core",
  "windows-sys",
