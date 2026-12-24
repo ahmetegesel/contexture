@@ -18,7 +18,7 @@ type Job = {
   permissions?: Record<string, string>;
   env?: Record<string, string>;
   defaults?: { run?: { shell?: string } };
-  strategy?: { matrix?: { include?: Record<string, string | number>[]; os?: string[] } };
+  strategy?: { 'max-parallel'?: number; matrix?: { include?: Record<string, string | number | boolean>[]; os?: string[] } };
   steps?: Step[];
 };
 type Workflow = { on?: Record<string, Record<string, unknown> | null>; permissions?: Record<string, string>; jobs?: Record<string, Job> };
@@ -61,13 +61,43 @@ const RUNNER: Record<string, RegExp> = {
   'aarch64-pc-windows-msvc': /^windows-11-arm$/,
 };
 
+// the unix build legs: the two Linux triples in the build job and the two apple triples in one
+// macos job that runs one architecture at a time (max-parallel 1) and builds ctx and the three
+// extension binaries together, each uploading its ctx and extension dist artifacts
 function platforms(w: Workflow): string[] {
-  const legs = w.jobs?.build?.strategy?.matrix?.include ?? [];
+  const out: string[] = [];
+  const build = w.jobs?.build;
+  const macos = w.jobs?.macos;
+  if (!macos) return ['no macos job builds the apple triples'];
+  const b = build?.strategy?.matrix?.include ?? [];
+  const m = macos.strategy?.matrix?.include ?? [];
+  const legs = [...b, ...m];
   const named = legs.map((l) => String(l.triple ?? ''));
-  const out = [...named].sort().join(' ') === [...UNIX_TRIPLES].sort().join(' ') ? [] : [`the build legs ${named.join(' ')} are not the unix triples`];
+  if ([...named].sort().join(' ') !== [...UNIX_TRIPLES].sort().join(' ')) out.push(`the build and macos legs ${named.join(' ')} are not the unix triples`);
   for (const l of legs) if (!RUNNER[String(l.triple ?? '')]?.test(String(l.runner ?? ''))) out.push(`${l.triple} builds on ${l.runner}`);
-  if (w.jobs?.build?.['runs-on'] !== '${{ matrix.runner }}') out.push('the build job runs on another runner than its leg names');
-  if (!(w.jobs?.build?.if ?? '').includes("!contains(github.ref_name, '-windows')")) out.push('the build job runs on a -windows tag');
+  for (const [name, job] of [['build', build], ['macos', macos]] as const) {
+    if (job?.['runs-on'] !== '${{ matrix.runner }}') out.push(`the ${name} job runs on another runner than its leg names`);
+    if (!(job?.if ?? '').includes("!contains(github.ref_name, '-windows')")) out.push(`the ${name} job runs on a -windows tag`);
+  }
+  if (macos.defaults?.run?.shell !== 'bash') out.push('the macos job shell is not bash');
+  if (macos['timeout-minutes'] !== 60) out.push(`the macos job timeout is ${macos['timeout-minutes'] ?? 'unset'}, not 60`);
+  if (macos.strategy?.['max-parallel'] !== 1) out.push('the macos job does not run one architecture at a time (max-parallel 1)');
+  const smoking = m.filter((l) => l.smoke === true).map((l) => String(l.triple ?? ''));
+  if (smoking.join(' ') !== 'aarch64-apple-darwin') out.push(`the macos rows smoke ${smoking.join(' ') || 'nothing'}, not aarch64-apple-darwin alone`);
+  const r = steps(macos);
+  const body = r.map((s) => s.run ?? '').join('\n');
+  if (!body.includes('cargo build --release --locked --manifest-path base/Cargo.toml --target ${{ matrix.triple }}')) out.push('the macos job builds no ctx with the matrix target');
+  if (!r.some((s) => (s.run ?? '').includes('bun run release:archive ${{ matrix.triple }}') && (s.run ?? '').includes('../dist'))) out.push('the macos job assembles no ctx archive');
+  if (!body.includes('cp "target/${{ matrix.triple }}/release/ctx" "dist/contexture-${{ matrix.triple }}"')) out.push('the macos job places no bare unix binary');
+  const smoke = r.findIndex((s) => (s.run ?? '').includes('bun run smoke:archive'));
+  if (smoke < 0) out.push('the macos job runs no archive smoke');
+  else if (r[smoke]!.if !== 'matrix.smoke') out.push('the macos smoke does not run on the smoking row alone');
+  if (!r.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'contexture-${{ matrix.triple }}')) out.push('the macos job uploads no ctx dist');
+  for (const crate of ['docs-discipline', 'ast-doc-graph', 'toolchain-filters']) {
+    if (!body.includes(`extensions/${crate}/rust/Cargo.toml`)) out.push(`the macos job builds no ${crate}`);
+  }
+  if (!body.includes('rust/dist/')) out.push('the macos job stages no extension manifest dist path');
+  if (!r.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'extension-dist-${{ matrix.triple }}')) out.push('the macos job uploads no extension dist');
   return out;
 }
 
@@ -151,10 +181,12 @@ function mainRelease(w: Workflow): string[] {
   if (!needs.includes('build')) out.push('the main Release waits for no build');
   if (needs.includes('windows')) out.push('the main Release waits on Windows');
   if (!needs.includes('extensions-archive')) out.push('the main Release waits for no extension archives');
+  if (!needs.includes('macos')) out.push('the main Release waits for no macos job');
   const gate = job.if ?? '';
   if (!gate.includes("!contains(github.ref_name, '-windows')")) out.push('the main Release can run on a -windows tag');
   if (!gate.includes("needs.build.result == 'success'")) out.push('the main Release ignores the unix build');
   if (!gate.includes("needs.extensions-archive.result == 'success'")) out.push('the main Release ignores the extension archives');
+  if (!gate.includes("needs.macos.result == 'success'")) out.push('the main Release ignores the macos rows');
   const r = runs(job);
   const create = r.findIndex((s) => /gh release create \S+ --draft\b/.test(s));
   if (create >= 0 && /\s--latest=false\b/.test(r[create]!)) out.push('the main Release is made not latest');
@@ -174,6 +206,9 @@ function buildOnly(w: Workflow): string[] {
   const build = steps(w.jobs?.build);
   if (!build.some((s) => s.run?.includes('bun run release:archive ${{ matrix.triple }}'))) out.push('the build legs run no assembly script');
   if (!build.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.if === undefined)) out.push('the build legs upload no run artifact on every run');
+  const macos = steps(w.jobs?.macos);
+  if (!macos.some((s) => s.run?.includes('bun run release:archive ${{ matrix.triple }}'))) out.push('the macos legs run no assembly script');
+  if (!macos.some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.if === undefined)) out.push('the macos legs upload no run artifact on every run');
   return out;
 }
 
@@ -210,16 +245,18 @@ function draftThenPublish(w: Workflow): string[] {
   return out;
 }
 
-// the extension archives: one six-triple job builds the three crates per runner, the assemble job
-// tars each extension folder with its declared parts and its six staged triples, and the main
-// Release attaches the three and its sums cover them (EXTENSION_BINARY_SHAPE, option 1)
+// the extension archives: the extensions job builds the three crates for the Linux and Windows
+// triples and the macos job builds them beside ctx for the two apple triples, the assemble job
+// waits on both, tars each extension folder with its declared parts and its six staged triples,
+// and the main Release attaches the three and its sums cover them (EXTENSION_BINARY_SHAPE, option 1)
 function extensionArchives(w: Workflow): string[] {
   const out: string[] = [];
   const job = w.jobs?.extensions;
   if (!job) return ['no extensions job builds the extension binaries'];
   const rows = job.strategy?.matrix?.include ?? [];
   const named = [...new Set(rows.map((l) => String(l.triple ?? '')))];
-  if ([...named].sort().join(' ') !== [...TRIPLES].sort().join(' ')) out.push(`the extensions legs ${named.join(' ')} are not the six triples`);
+  const nonApple = TRIPLES.filter((t) => !t.includes('-apple-'));
+  if ([...named].sort().join(' ') !== [...nonApple].sort().join(' ')) out.push(`the extensions legs ${named.join(' ')} are not the Linux and Windows triples`);
   for (const l of rows) if (!RUNNER[String(l.triple ?? '')]?.test(String(l.runner ?? ''))) out.push(`the extensions ${l.triple} builds on ${l.runner}`);
   const r = runs(job).join('\n');
   for (const crate of ['docs-discipline', 'ast-doc-graph', 'toolchain-filters']) {
@@ -227,12 +264,27 @@ function extensionArchives(w: Workflow): string[] {
   }
   if (!steps(job).some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'extension-dist-${{ matrix.triple }}')) out.push('the extensions job uploads no per-triple dist');
   if (!r.includes('rust/dist/')) out.push('the extensions job stages no manifest dist path');
+  const macos = w.jobs?.macos;
+  if (!macos) out.push('no macos job builds the apple extension binaries');
+  else {
+    const mr = runs(macos).join('\n');
+    for (const crate of ['docs-discipline', 'ast-doc-graph', 'toolchain-filters']) {
+      if (!mr.includes(`extensions/${crate}/rust/Cargo.toml`)) out.push(`the macos job builds no ${crate}`);
+    }
+    if (!steps(macos).some((s) => s.uses?.startsWith('actions/upload-artifact@') && s.with?.name === 'extension-dist-${{ matrix.triple }}')) out.push('the macos job uploads no per-triple extension dist');
+    if (!mr.includes('rust/dist/')) out.push('the macos job stages no manifest dist path');
+  }
   const assemble = w.jobs?.['extensions-archive'];
   if (!assemble) {
     out.push('no assemble job packs the extension archives');
     return out;
   }
-  if (![assemble.needs ?? []].flat().includes('extensions')) out.push('the assemble job waits for no extensions job');
+  const needs = [assemble.needs ?? []].flat();
+  if (!needs.includes('extensions')) out.push('the assemble job waits for no extensions job');
+  if (!needs.includes('macos')) out.push('the assemble job waits for no macos job');
+  const gate = assemble.if ?? '';
+  if (!gate.includes("needs.extensions.result == 'success'")) out.push('the assemble job ignores the extensions rows');
+  if (!gate.includes("needs.macos.result == 'success'")) out.push('the assemble job ignores the macos rows');
   const ar = runs(assemble).join('\n');
   for (const ext of ['docs-discipline', 'ast-doc-graph', 'toolchain-filters']) if (!ar.includes(ext)) out.push(`the assemble job packs no ${ext}`);
   if (!ar.includes('tar -czf')) out.push('the assemble job tars no extension archive');
@@ -253,6 +305,9 @@ function bareAssets(w: Workflow): string[] {
   const build = runs(w.jobs?.build).join('\n');
   if (!build.includes('cp "target/${{ matrix.triple }}/release/ctx" "dist/contexture-${{ matrix.triple }}"')) out.push('the build job places no bare unix binary');
   if (!build.includes('sha256sum "contexture-${{ matrix.triple }}" >> SHA256SUMS') && !build.includes('shasum -a 256 "contexture-${{ matrix.triple }}" >> SHA256SUMS')) out.push('the build job writes no bare unix sum');
+  const macos = runs(w.jobs?.macos).join('\n');
+  if (!macos.includes('cp "target/${{ matrix.triple }}/release/ctx" "dist/contexture-${{ matrix.triple }}"')) out.push('the macos job places no bare unix binary');
+  if (!macos.includes('sha256sum "contexture-${{ matrix.triple }}" >> SHA256SUMS') && !macos.includes('shasum -a 256 "contexture-${{ matrix.triple }}" >> SHA256SUMS')) out.push('the macos job writes no bare unix sum');
   const windows = runs(w.jobs?.windows).join('\n');
   if (!windows.includes('cp "target/${{ matrix.triple }}/release/ctx.exe" "dist/contexture-${{ matrix.triple }}.exe"')) out.push('the windows job places no bare .exe');
   if (!windows.includes('sha256sum "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS') && !windows.includes('shasum -a 256 "contexture-${{ matrix.triple }}.exe" >> SHA256SUMS')) out.push('the windows job writes no bare .exe sum');
@@ -488,7 +543,7 @@ function toolchainChannels(w: Workflow): string[] {
 }
 
 function releaseToolchainTargets(w: Workflow): string[] {
-  return ['build', 'windows', 'extensions'].flatMap((name) => {
+  return ['build', 'windows', 'extensions', 'macos'].flatMap((name) => {
     const body = runs(w.jobs?.[name]).filter((s) => s.includes('rustup')).join('\n');
     return body.includes('rustup toolchain install 1.93 --profile minimal --target ${{ matrix.triple }}')
       ? []
@@ -560,6 +615,20 @@ describe.concurrent('the release workflow', () => {
     expect(platforms(plant(w, (c) => (c.jobs!.build!.strategy!.matrix!.include!.find((l) => l.triple === 'aarch64-unknown-linux-musl')!.runner = 'ubuntu-latest')))).not.toEqual([]);
     expect(platforms(plant(w, (c) => c.jobs!.build!.strategy!.matrix!.include!.push({ triple: 'x86_64-pc-windows-msvc', runner: 'windows-latest' })))).not.toEqual([]);
     expect(platforms(plant(w, (c) => delete c.jobs!.build!.if))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => delete c.jobs!.macos))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => c.jobs!.macos!.strategy!.matrix!.include!.pop()))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => (c.jobs!.macos!.strategy!.matrix!.include!.find((l) => l.triple === 'x86_64-apple-darwin')!.runner = 'ubuntu-latest')))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => (c.jobs!.macos!.strategy!['max-parallel'] = 2)))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => delete c.jobs!.macos!.if))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => !s.run?.includes('cargo build --release --locked --manifest-path base/Cargo.toml')))))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => !s.run?.includes('release:archive')))))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => !s.run?.includes('cp "target/')))))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => !s.run?.includes('smoke:archive')))))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => delete c.jobs!.macos!.steps!.find((s) => s.run?.includes('smoke:archive'))!.if))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => !s.run?.includes('extensions/toolchain-filters/rust/Cargo.toml')))))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => !s.run?.includes('rust/dist/')))))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => s.with?.name !== 'contexture-${{ matrix.triple }}'))))).not.toEqual([]);
+    expect(platforms(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => s.with?.name !== 'extension-dist-${{ matrix.triple }}'))))).not.toEqual([]);
   });
 
   it('makes the Windows archives on a -windows tag or a dispatch alone, with the strip, the base tag guard, and the upload behind its tests and smoke', () => {
@@ -606,8 +675,10 @@ describe.concurrent('the release workflow', () => {
   it('null check: a main Release needing Windows, off a -windows tag, ignoring the archives, made not latest, or missing the paired line reads red', () => {
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build', 'windows'])))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build'])))).not.toEqual([]);
+    expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.needs = ['build', 'extensions-archive'])))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.if = "always() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success'")))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.if = "always() && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-windows') && (github.event_name == 'push' || !inputs.build_only) && needs.build.result == 'success'")))).not.toEqual([]);
+    expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.if = "always() && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-windows') && (github.event_name == 'push' || !inputs.build_only) && needs.build.result == 'success' && needs.extensions-archive.result == 'success'")))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps!.forEach((s) => (s.run = s.run?.replace(' --draft ', ' --draft --latest=false '))))))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('extension-dist/*.tar.gz')))))).not.toEqual([]);
     expect(mainRelease(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('%s-windows')))))).not.toEqual([]);
@@ -620,10 +691,15 @@ describe.concurrent('the release workflow', () => {
   it('null check: a dropped extensions job or triple, a missing crate, tar, part or sums, and a publish without the sums or the catalog check read red', () => {
     expect(extensionArchives(plant(w, (c) => delete c.jobs!.extensions))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => c.jobs!.extensions!.strategy!.matrix!.include!.pop()))).not.toEqual([]);
-    expect(extensionArchives(plant(w, (c) => (c.jobs!.extensions!.strategy!.matrix!.include![0]!.runner = 'ubuntu-latest')))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!.extensions!.strategy!.matrix!.include![0]!.runner = 'macos-latest')))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => (c.jobs!.extensions!.steps = steps(c.jobs!.extensions).filter((s) => !s.run?.includes('extensions/docs-discipline/rust/Cargo.toml')))))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => delete c.jobs!.macos))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => !s.run?.includes('extensions/ast-doc-graph/rust/Cargo.toml')))))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => s.with?.name !== 'extension-dist-${{ matrix.triple }}'))))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => delete c.jobs!['extensions-archive']))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.needs = [])))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.needs = ['extensions'])))).not.toEqual([]);
+    expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.if = "always() && !contains(github.ref_name, '-windows') && needs.extensions.result == 'success'")))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.steps = steps(c.jobs!['extensions-archive']).filter((s) => !s.run?.includes('tar -czf')))))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.steps = steps(c.jobs!['extensions-archive']).filter((s) => !s.run?.includes('.contexture"')))))).not.toEqual([]);
     expect(extensionArchives(plant(w, (c) => (c.jobs!['extensions-archive']!.steps = steps(c.jobs!['extensions-archive']).filter((s) => !s.run?.includes('SHA256SUMS.extensions')))))).not.toEqual([]);
@@ -639,6 +715,8 @@ describe.concurrent('the release workflow', () => {
     expect(buildOnly(plant(w, (c) => delete (c.on!.workflow_dispatch as { inputs?: unknown }).inputs))).not.toEqual([]);
     expect(buildOnly(plant(w, (c) => (c.jobs!.publish!.if = "startsWith(github.ref, 'refs/tags/v')")))).not.toEqual([]);
     expect(buildOnly(plant(w, (c) => (c.jobs!.build!.steps = steps(c.jobs!.build).filter((s) => !s.uses?.startsWith('actions/upload-artifact@')))))).not.toEqual([]);
+    expect(buildOnly(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => !s.run?.includes('bun run release:archive')))))).not.toEqual([]);
+    expect(buildOnly(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => !s.uses?.startsWith('actions/upload-artifact@')))))).not.toEqual([]);
   });
 
   it('holds a read only token, raised to contents: write in the two publish jobs alone', () => {
@@ -697,6 +775,8 @@ describe.concurrent('the release workflow', () => {
   it('null check: a dropped bare copy, sum, or attach reads red', () => {
     expect(bareAssets(plant(w, (c) => (c.jobs!.build!.steps = steps(c.jobs!.build).filter((s) => !s.run?.includes('cp "target/')))))).not.toEqual([]);
     expect(bareAssets(plant(w, (c) => (c.jobs!.build!.steps = steps(c.jobs!.build).filter((s) => !s.run?.includes('sha256sum "contexture-')))))).not.toEqual([]);
+    expect(bareAssets(plant(w, (c) => (c.jobs!.macos!.steps = steps(c.jobs!.macos).filter((s) => !s.run?.includes('cp "target/')))))).not.toEqual([]);
+    expect(bareAssets(plant(w, (c) => c.jobs!.macos!.steps!.forEach((s) => (s.run = s.run?.replace(/sha256sum "contexture-\$\{\{ matrix\.triple \}\}" >> SHA256SUMS/g, ':').replace(/shasum -a 256 "contexture-\$\{\{ matrix\.triple \}\}" >> SHA256SUMS/g, ':')))))).not.toEqual([]);
     expect(bareAssets(plant(w, (c) => (c.jobs!.windows!.steps = steps(c.jobs!.windows).filter((s) => !s.run?.includes('ctx.exe')))))).not.toEqual([]);
     expect(bareAssets(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('bare/')))))).not.toEqual([]);
     expect(bareAssets(plant(w, (c) => (c.jobs!.publish!.steps = steps(c.jobs!.publish).filter((s) => !s.run?.includes('bare/*')))))).not.toEqual([]);
@@ -847,6 +927,14 @@ describe.concurrent('the toolchain pin', () => {
       releaseToolchainTargets(
         plant(release, (c) => {
           const step = c.jobs!.build!.steps!.find((s) => s.run?.includes('rustup toolchain install'))!;
+          step.run = step.run!.replace(' --target ${{ matrix.triple }}', '');
+        }),
+      ),
+    ).not.toEqual([]);
+    expect(
+      releaseToolchainTargets(
+        plant(release, (c) => {
+          const step = c.jobs!.macos!.steps!.find((s) => s.run?.includes('rustup toolchain install'))!;
           step.run = step.run!.replace(' --target ${{ matrix.triple }}', '');
         }),
       ),
