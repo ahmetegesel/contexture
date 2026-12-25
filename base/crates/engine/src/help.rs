@@ -458,7 +458,7 @@ impl<'a> Help<'a> {
         self.said = q(&[md, b"/", v]);
     }
 
-    /// usage: ctx <module> help --usage [<verb>...] renders only the declared usage lines from the
+    /// usage: `ctx <module> help --usage [<verb>...]` renders only the declared usage lines from the
     /// builtin header blocks or the module's help files, named verbs in argv order or every module
     /// verb in table order when none, each verb's declared subcommand usage lines after it, no
     /// summaries or help prose and no help-from hook; Err names the first undeclared verb.
