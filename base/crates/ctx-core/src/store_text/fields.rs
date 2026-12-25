@@ -15,9 +15,27 @@ pub const ERR_SCHEMA_VIOLATION: Code = Code::new(b"ERR_SCHEMA_VIOLATION");
 /// (`json`, `limit`, `type`, `mode`, `container`, `id`, `ref`, `unset`, `stdin`) may be declared
 /// field names, as the docs declarations declare `id`, `type`, and `ref`. Mechanical underscore
 /// names stay refused by [`name_ok`], and the `add-`/`remove-` prefixes stay reserved by
-/// [`RESERVED_PREFIXES`].
+/// [`RESERVED_PREFIXES`]. A declaration declaring `ref` treats the first `ref` value as its
+/// declared field and later `ref` lines as built-in references in canonical declared-then-built-in
+/// order; declaring `ref` as a list is refused because one line cannot split a list field from
+/// the built-in lines.
 pub const RESERVED: [&str; 0] = [];
 pub const RESERVED_PREFIXES: [&str; 2] = ["add-", "remove-"];
+
+/// The declared field names whose values are references (table 1 open question 8): the shared
+/// write plan checks their shape and walks their targets when a write adds or changes them, in
+/// addition to the built-in `ref` lines. The declared `ref` field itself is not here: docs'
+/// `see_also` declares `ref` as a shown string, not an address.
+pub const REFERENCE_FIELDS: [&str; 8] = [
+    "part_of",
+    "about",
+    "settled_in",
+    "digests",
+    "finding",
+    "read_at",
+    "successor",
+    "child",
+];
 
 pub fn reserved(name: &[u8]) -> bool {
     RESERVED.iter().any(|r| name == r.as_bytes())
@@ -170,6 +188,11 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), StoreTextError> {
         if word(rest) == b"list" {
             list = true;
             rest = ltrim(substr(rest, 5, None));
+        }
+        if name == b"ref" && list {
+            return field(StoreTextKind::FieldGrammar {
+                field: name.to_vec(),
+            });
         }
         strip_trailing_never(&mut rest);
         let mut set: Vec<u8> = Vec::new();
@@ -412,6 +435,21 @@ impl Decl {
     /// declares `ref`, none otherwise.
     pub fn declared_ref_count(&self) -> usize {
         usize::from(self.declares_ref())
+    }
+
+    /// The reference-valued declared fields this declaration declares, in declaration order
+    /// ([`REFERENCE_FIELDS`]): the names the shared write plan checks and walks when a write adds
+    /// or changes them.
+    pub fn reference_fields(&self) -> Vec<Vec<u8>> {
+        self.fields
+            .iter()
+            .filter(|f| {
+                REFERENCE_FIELDS
+                    .iter()
+                    .any(|name| f.name == name.as_bytes())
+            })
+            .map(|f| f.name.clone())
+            .collect()
     }
 
     /// The declared names in declaration order, owned for the emitter.

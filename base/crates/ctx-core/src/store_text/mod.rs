@@ -16,6 +16,6 @@ pub use error::{StoreTextError, StoreTextKind, StoreViolation};
 pub use fields::{
     apply, apply_with, conforms, decl_check, effective, list_names, moves_check, parse_move,
     removal_check, reserved, Action, ChangeFacts, Decl, FieldDecl, FieldFail, Move,
-    ERR_SCHEMA_VIOLATION, RESERVED, RESERVED_PREFIXES,
+    ERR_SCHEMA_VIOLATION, REFERENCE_FIELDS, RESERVED, RESERVED_PREFIXES,
 };
 pub use record::{b64, esc, jesc, parse, unesc, utf8_ok, Field, Malformed, Record, Shape};

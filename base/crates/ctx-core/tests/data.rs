@@ -7,7 +7,7 @@
 use ctx_core::contract::{
     Answer, Ask, CondOp, Data, DataAnswer, DataCall, DataEntry, DataReadAnswer, Decision,
     Fingerprint, Function, GroupAnswer, Key, Lacked, Landing, Plan, ReadCall, ReadFailed, Refusal,
-    RefusalKind, TurnSet, Write,
+    RefusalKind, TurnSet, Write, ERR_ENTITY_EXISTS,
 };
 use ctx_core::job::{Caller, DataJob, DataOp, GetForm, Job, Mode};
 use ctx_core::store_text::Action;
@@ -633,6 +633,30 @@ fn record_get_reads_the_removed_answer_from_the_fixed_removal_record() {
         answered(&j, &data, &plan),
         DataAnswer::RecordRemoved {
             line: b"{\"namespace\":\"notes\",\"key\":\"gone\",\"state\":\"removed\",\"why\":\"the memo was let go\",\"at\":\"2026-12-25T09:40:03.120544Z\"}\n".to_vec(),
+        }
+    );
+}
+
+#[test]
+fn record_get_refuses_a_malformed_removal_record_under_its_read_function() {
+    let j = job(DataOp::RecordGet { key: key(b"gone") });
+    let removal_key = key(b"_trace/gone/removed");
+    let mut data = asked(get_call(b"gone"), absent(b"gone"));
+    data.add(Ask::Group {
+        keys: vec![removal_key],
+        answer: GroupAnswer::Keys(vec![Some(
+            b"removed: \"false\"\nwhy: \"the memo was let go\"\nat: \"2026-12-25T09:40:03.120544Z\"\n"
+                .to_vec(),
+        )]),
+    });
+    let r = refused(j.decide(&data));
+    assert_eq!(r.function, Function::RecordGet);
+    assert_eq!(r.code, ERR_ENTITY_EXISTS);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RecordRemovedNameReused {
+            record: b"gone".to_vec(),
+            why: b"the memo was let go".to_vec(),
         }
     );
 }

@@ -29,10 +29,11 @@ decide and answer functions (the task verbs, the journal's record and reads, the
 verbs, the unit's bootstrap, stamp, objective, refs, close, reopen, load, board, audit,
 refresh, list, get, search, refs-to, diagnose, the lane's create, record, report, and show,
 `unit.transfer`, `store check`'s leftovers probe and sweep, and `ctx unit migrate --sweep`'s plan
-and segment calls, and the unit module's own `search.query`). The record crate
-keeps the data program's doors (`door`, `tasks_door`, `entries_door`, `findings_door`,
-`transfer_door`, `sessions_door`, `lanes_door`, `search_door`), the store doorway, and the
-renderer of refusals. The verbs' argument wire, their refusals, and their answer lines are the
+and segment calls, and `ctx unit search`'s shared helpers in `search.rs` with
+`Function::SearchQuery`). The record crate keeps the data program's doors (`door`,
+`tasks_door`, `entries_door`, `findings_door`, `transfer_door`, `sessions_door`,
+`lanes_door`), the store doorway, and the renderer of refusals; the private record data
+program's `search.query` and the `owner_query` module were removed. The verbs' argument wire, their refusals, and their answer lines are the
 engine crate's `unit_verbs`, one module per verb, with `wire`, `write_wire`, and `refs_wire`
 for what they share; the text views live in the engine crate's `views`.
 
@@ -78,8 +79,9 @@ The data program answers the record operations: session (`create`, `list`, `acti
 `refs_to`), task (`add`, `update`, `start`, `complete`, `reopen`, `drop`, `list`,
 `get`), entry (`record`, `get`, `list`, `closure`), finding (`add`, `update`,
 `supersede`, `drop`, `get`, `list`), transfer (`unit.transfer`), and lane (`create`, `record`,
-`write_report`, `get`), plus `search.query`. Every family routes through the pure
-core and the shared loop, `search.query` included; a door lands a caller-supplied address unchecked and tells no
+`write_report`, `get`). Every family routes through the pure core and the shared loop;
+the data program refuses the removed private `search.query` as an unknown function; a door
+lands a caller-supplied address unchecked and tells no
 hook, as it answered before the loop; a lane create's raw recipe is stored byte for byte and its
 REFS block items are shape-checked, never asked of an owner. `capability` and `storage.health` stay the driver's, and so do the
 posix driver's `storage.leftovers`, which the `ctx unit list` nudge and `ctx store check
@@ -96,8 +98,8 @@ rules.
 The reads of one unit fetch the exact keys with `store.get` (state, then the named
 backlog, journal, and knowledge), no list: a part the storage layer does not hold is absent, and
 the unit's absence is the same `ERR_ENTITY_NOT_FOUND` line the held probe answered. Only
-the lane writes' and the lane reads' fetch and `search.query` take `store.list <namespace> "<unit>/"` to
-discover the lane artifacts (and the search verb reads its scope from the namespace listing in one
+the lane writes' and the lane reads' fetches take `store.list <namespace> "<unit>/"` to
+discover the lane artifacts (and `ctx unit search` reads its scope from the namespace listing in one
 batched group), and the all-unit reads (`session.list`, `session.active`, `session.units`)
 read every unit's state (the listing also its journal, resolved in one pass), while
 `session.refs_to`, answered by the record crate's refs module, reads every state, then
@@ -331,18 +333,19 @@ remain.
 
 ## The search
 
-`search.query --mode=exact` is the record rule over the canonical render (the preambles,
-every item's canonical span, each lane; never the state) in record order, so a legacy value
-answers the canonical text. `exact` is the storage contract's one mode: any other refuses
-before any store call, rc 1 `ERR_CAPABILITY_UNSUPPORTED` naming `exact` as the answerable
-mode. The exact read asks no held probe: the unit's listed artifacts prove it held, a unit
-without its state refusing with the held probe's own line before any artifact is read. The
-line-match kernel is shared with the store's exact search: `ctx_core::store_rule::search`
-holds the query's ASCII fold, the column-0 `#` skip, the snippet trim of blanks, label, colon
-and one outer quote pair, and score 0 (`ExactMatcher`), while `owner_query` keeps the
-record-specific canonical render, attribution, fixed section order, state exclusion, entity
-filter, limit and wire bytes. `search.query` stays the unit data program's private door
-function, unchanged in behavior and bytes.
+`ctx unit search` is the record rule over the canonical render (the preambles, every item's
+canonical span, each lane; never the state) in record order, so a legacy value answers the
+canonical text. `exact` is the storage contract's one mode: any other refuses before any
+store call, rc 1 `ERR_CAPABILITY_UNSUPPORTED` naming `exact` as the answerable mode. The
+exact read asks no held probe: the unit's listed artifacts prove it held, a unit without its
+state refusing with the held probe's own line before any artifact is read. The line-match
+kernel is shared with the store's exact search: `ctx_core::store_rule::search` holds the
+query's ASCII fold, the column-0 `#` skip, the snippet trim of blanks, label, colon and one
+outer quote pair, and score 0 (`ExactMatcher`), while the shared helpers in
+`base/crates/ctx-core/src/search.rs` keep the record-specific canonical render,
+attribution, fixed section order, state exclusion, entity filter, limit and wire bytes, and
+`Function::SearchQuery` names their refusals under the `search.query` label. The private
+record data program's `search.query` and the `owner_query` module were removed.
 
 The search verb, answered in process, lists the units through `session.active` (the default
 scope its ACTIVE units, `--all` every unit, `--unit` one, the listing narrowed to that one
@@ -365,7 +368,7 @@ The vitest project `unit-record` (`tests/unit-record`, `bun run test:unit-record
 data program over a staged store, the module's own cases (the canonical refs and the write
 refusal, the file-pointer exemption, the legacy ref, the active listing, the per-unit
 read), the audit classes, and the render views (`render-views`); the exact search rule is
-pinned by the core tests (`base/crates/ctx-core/tests/search.rs`, `owner_query.rs`). The vitest project
+pinned by the core tests (`base/crates/ctx-core/tests/search.rs`). The vitest project
 `unit-verbs` (`tests/unit-verbs`, `bun run test:unit-verbs`; `bun run test:unit` runs both
 unit projects) proves the `ctx unit` and `ctx lane` verbs once, on posix: one file per verb
 family, each over its own seeded snapshot built through the verbs, the REF, UTF-8, NUL,

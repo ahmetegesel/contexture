@@ -221,6 +221,13 @@ fn finalize(open: OpenItem, item_no: usize) -> Result<RecordItem, Box<Refusal>> 
                 ));
             }
         }
+        if let Some(field) = supplied_mechanical(&rec) {
+            return Err(Box::new(Refusal::new(
+                Function::RecordWrite,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::RecordMechanicalField { field },
+            )));
+        }
         rec
     };
     Ok(RecordItem {

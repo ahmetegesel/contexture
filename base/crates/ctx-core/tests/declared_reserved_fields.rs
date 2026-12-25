@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use ctx_core::contract::{
     AddressOutcome, Ask, Data, Decision, GroupAnswer, Lacked, RefusalKind, Write,
-    ERR_ENTITY_NOT_FOUND,
+    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
 };
 use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_core::record_write::door::{decide_door, RecordDoor};
@@ -393,4 +393,50 @@ fn declaring_reserved_words_parse_and_round_trip_through_a_declaration_record() 
     assert!(d.declares_ref());
     assert!(d.field(b"id").expect("id").never);
     assert!(d.field(b"type").expect("type").required);
+}
+
+#[test]
+fn declaring_ref_as_a_list_is_refused_while_a_single_declared_ref_stands() {
+    let lines: Vec<&[u8]> = vec![b"ref: optional line list"];
+    let e = decl_check(&lines).expect_err("a list ref declaration refuses");
+    assert_eq!(e.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        e.kind,
+        StoreTextKind::FieldGrammar {
+            field: b"ref".to_vec()
+        }
+    );
+    let e = Decl::parse_declaration::<&[u8]>(&[b"ref: optional line list"], &[], None)
+        .expect_err("the declaration reader refuses a list ref");
+    assert_eq!(
+        e.kind,
+        StoreTextKind::FieldGrammar {
+            field: b"ref".to_vec()
+        }
+    );
+    let d = Decl::parse_declaration::<&[u8]>(&[b"ref: optional line"], &[], None)
+        .expect("a single declared ref parses");
+    assert!(d.declares_ref());
+    assert_eq!(d.declared_ref_count(), 1);
+}
+
+#[test]
+fn reference_fields_returns_declared_q8_names_only_in_declaration_order() {
+    let decl = Decl::parse_declaration::<&[u8]>(
+        &[
+            b"objective: optional line",
+            b"finding: optional line",
+            b"description: optional line",
+            b"about: optional line list",
+            b"ref: optional line",
+            b"child: optional line",
+        ],
+        &[],
+        None,
+    )
+    .expect("declaration");
+    assert_eq!(
+        decl.reference_fields(),
+        vec![b"finding".to_vec(), b"about".to_vec(), b"child".to_vec()]
+    );
 }

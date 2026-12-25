@@ -1126,7 +1126,9 @@ pub enum Function {
     RhythmCurrent,
     RhythmShow,
     Search,
-    /// The unit module's own search over one unit: the data program's `search.query`.
+    /// The unit module's own search over one unit: `ctx unit search`'s refusals under the
+    /// `search.query` label. The private record data program's `search.query` function and the
+    /// `owner_query` module were removed; the shared helpers live in `search.rs`.
     SearchQuery,
     SessionRefsTo,
     Diagnose,

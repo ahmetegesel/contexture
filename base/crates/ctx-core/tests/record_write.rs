@@ -550,13 +550,16 @@ fn a_removal_plan_deletes_and_writes_the_version_trace_and_fixed_removal_record(
             },
         ]
     );
-    let answer = removed_answer(b"memo/m1", Some(REMOVED_MEMO))
+    let answer = removed_answer(Function::RecordWrite, b"memo/m1", Some(REMOVED_MEMO))
         .expect("removed answer")
         .expect("a removal record stands");
     assert_eq!(answer.key, b"memo/m1".to_vec());
     assert_eq!(answer.why, b"the memo was let go".to_vec());
     assert_eq!(answer.at, AT_CHANGE.to_vec());
-    assert_eq!(removed_answer(b"memo/m1", None), Ok(None));
+    assert_eq!(
+        removed_answer(Function::RecordWrite, b"memo/m1", None),
+        Ok(None)
+    );
 }
 
 #[test]
@@ -1428,7 +1431,7 @@ fn a_malformed_standing_removal_record_refuses_create_and_removed_answer() {
     );
 
     // the removed answer refuses malformed standing bytes instead of answering absent
-    let e = removed_answer(b"memo/m1", Some(malformed)).unwrap_err();
+    let e = removed_answer(Function::RecordWrite, b"memo/m1", Some(malformed)).unwrap_err();
     assert_eq!(e.function, Function::RecordWrite);
     assert_eq!(e.code, ERR_ENTITY_EXISTS);
     assert_eq!(
@@ -1438,7 +1441,7 @@ fn a_malformed_standing_removal_record_refuses_create_and_removed_answer() {
             why: b"the memo was let go".to_vec()
         }
     );
-    let e = removed_answer(b"memo/m1", Some(garbage)).unwrap_err();
+    let e = removed_answer(Function::RecordWrite, b"memo/m1", Some(garbage)).unwrap_err();
     assert_eq!(e.code, ERR_ENTITY_EXISTS);
     assert_eq!(
         e.kind,
@@ -1447,7 +1450,30 @@ fn a_malformed_standing_removal_record_refuses_create_and_removed_answer() {
             why: Vec::new()
         }
     );
-    assert_eq!(removed_answer(b"memo/m1", None), Ok(None));
+    // the record-get path labels the same refusal with its own function
+    let e = removed_answer(Function::RecordGet, b"memo/m1", Some(malformed)).unwrap_err();
+    assert_eq!(e.function, Function::RecordGet);
+    assert_eq!(e.code, ERR_ENTITY_EXISTS);
+    assert_eq!(
+        e.kind,
+        RefusalKind::RecordRemovedNameReused {
+            record: b"memo/m1".to_vec(),
+            why: b"the memo was let go".to_vec()
+        }
+    );
+    let e = removed_answer(Function::RecordGet, b"memo/m1", Some(garbage)).unwrap_err();
+    assert_eq!(e.function, Function::RecordGet);
+    assert_eq!(
+        e.kind,
+        RefusalKind::RecordRemovedNameReused {
+            record: b"memo/m1".to_vec(),
+            why: Vec::new()
+        }
+    );
+    assert_eq!(
+        removed_answer(Function::RecordGet, b"memo/m1", None),
+        Ok(None)
+    );
 }
 
 #[test]

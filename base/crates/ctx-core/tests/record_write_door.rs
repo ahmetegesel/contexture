@@ -498,7 +498,7 @@ fn door_pins_the_store_removal_batch_answer_and_removed_json() {
         String::from_utf8(answer).expect("utf8"),
         "{\"key\":\"memo/m1\",\"state\":\"removed\",\"version\":1,\"fingerprint\":\"9006bca7ae1a90b7b40e3710e323a10604b45897af573cfb1baec4c02418218f\",\"trace\":\"_trace/memo/m1/1\"}\n"
     );
-    let removed = removed_answer(b"memo/m1", Some(REMOVED_MEMO))
+    let removed = removed_answer(Function::RecordWrite, b"memo/m1", Some(REMOVED_MEMO))
         .expect("the fixed removal record parses")
         .expect("a removed answer");
     assert_eq!(
@@ -506,14 +506,26 @@ fn door_pins_the_store_removal_batch_answer_and_removed_json() {
         "{\"namespace\":\"store\",\"key\":\"memo/m1\",\"state\":\"removed\",\"why\":\"the memo was let go\",\"at\":\"2026-12-25T09:40:03.120544Z\"}\n"
     );
     assert_eq!(
-        removed_line(b"store", b"memo/m1", Some(REMOVED_MEMO)).expect("reads"),
+        removed_line(
+            Function::RecordWrite,
+            b"store",
+            b"memo/m1",
+            Some(REMOVED_MEMO)
+        )
+        .expect("reads"),
         Some(removed_json(b"store", &removed))
     );
     assert_eq!(
-        removed_line(b"store", b"memo/m1", None).expect("absent"),
+        removed_line(Function::RecordWrite, b"store", b"memo/m1", None).expect("absent"),
         None
     );
-    let bad = removed_line(b"store", b"memo/m1", Some(b"garbage\n")).expect_err("malformed");
+    let bad = removed_line(
+        Function::RecordWrite,
+        b"store",
+        b"memo/m1",
+        Some(b"garbage\n"),
+    )
+    .expect_err("malformed");
     assert_eq!(bad.code, ERR_ENTITY_EXISTS);
 }
 
@@ -1171,4 +1183,201 @@ fn door_unit_scope_decl_parses_through_the_shared_declaration_reader() {
     let decl: Decl = rec.decl().expect("the typed declaration");
     assert_eq!(decl.container, b"unit/scope".to_vec());
     assert!(decl.remove_never);
+}
+
+#[test]
+fn wire_parser_refuses_a_supplied_mechanical_field_at_item_shape() {
+    for field in [b"_born".as_slice(), b"_changed", b"_change", b"_version"] {
+        let mut wire = b"item=record\ncontainer=memo\naddress=memo/m1\ntext: \"x\"\n".to_vec();
+        wire.extend_from_slice(field);
+        wire.extend_from_slice(b": \"1\"\n");
+        let r = parse_request(&wire).expect_err("a supplied mechanical field refuses");
+        assert_eq!(r.function, Function::RecordWrite);
+        assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+        assert_eq!(
+            r.kind,
+            RefusalKind::RecordMechanicalField {
+                field: field.to_vec()
+            }
+        );
+    }
+}
+
+#[test]
+fn door_refuses_a_mechanical_field_before_container_and_version_checks() {
+    // an undeclared container beside a mechanical field: the item-shape refusal wins
+    let wire = b"item=record\ncontainer=unit/scope\naddress=alpha/scope/new\nobjective: \"x\"\nstatus: \"in_hand\"\n_version: \"1\"\n";
+    let door = RecordDoor {
+        module: b"unit",
+        wire,
+        now: NOW,
+        date: DAY,
+    };
+    let fx = Fixture::new()
+        .put(b"alpha/scope/new", None)
+        .put(b"_trace/alpha/scope/new/removed", None);
+    let r = refused(drive(&door, &fx).1);
+    assert_eq!(r.function, Function::RecordWrite);
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RecordMechanicalField {
+            field: b"_version".to_vec()
+        }
+    );
+
+    // a version condition miss beside a mechanical field: the item-shape refusal wins
+    let wire = b"item=record\ncontainer=unit/scope\naddress=alpha/scope/begin-the-work\nif-version=2\nobjective: \"x\"\nstatus: \"in_hand\"\n_version: \"2\"\n";
+    let door = RecordDoor {
+        module: b"unit",
+        wire,
+        now: NOW,
+        date: DAY,
+    };
+    let fx = Fixture::new()
+        .put(b"_decl/unit/scope", Some(&scope_decl()))
+        .put(b"alpha/scope/begin-the-work", Some(OLD_ALPHA))
+        .put(b"_trace/alpha/scope/begin-the-work/removed", None);
+    let r = refused(drive(&door, &fx).1);
+    assert_eq!(r.function, Function::RecordWrite);
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RecordMechanicalField {
+            field: b"_version".to_vec()
+        }
+    );
+}
+
+#[test]
+fn door_checks_declared_reference_valued_fields_on_create_and_changed_value() {
+    let wait = decl_bytes(
+        "unit",
+        "unit",
+        "wait",
+        &[
+            "on: required line",
+            "for: optional line",
+            "about: optional line list",
+            "finding: optional line",
+            "description: optional line",
+        ],
+        &[],
+        true,
+    );
+    let base = || {
+        Fixture::new()
+            .put(b"_decl/unit/wait", Some(&wait))
+            .put(b"alpha/wait/w1", None)
+            .put(b"_trace/alpha/wait/w1/removed", None)
+    };
+    let create = |fields: &str, fx: Fixture| {
+        let wire = format!(
+            "item=record\ncontainer=unit/wait\naddress=alpha/wait/w1\non: \"human\"\nfor: \"the copy review\"\n{fields}"
+        );
+        let door = RecordDoor {
+            module: b"unit",
+            wire: wire.as_bytes(),
+            now: NOW,
+            date: DAY,
+        };
+        refused(drive(&door, &fx).1)
+    };
+
+    // a broken shape on a declared reference field refuses on create
+    let r = create("finding: \"unit#bad ref\"\n", base());
+    assert_eq!(r.function, Function::RecordWrite);
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefBrokenShape {
+            reference: b"unit#bad ref".to_vec()
+        }
+    );
+    // a retired short form inside a declared list field refuses on create
+    let r = create("about: \"finding#OLD\"\n", base());
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefShortForm {
+            reference: b"finding#OLD".to_vec()
+        }
+    );
+    // a missing target on a declared line field refuses on create
+    let r = create(
+        "finding: \"unit#alpha/finding/NOPE\"\n",
+        base().address("unit#alpha/finding/NOPE", AddressOutcome::Missing),
+    );
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"unit#alpha/finding/NOPE".to_vec()
+        }
+    );
+    // a missing target on one item of a declared list field refuses on create
+    let r = create(
+        "about: \"unit#alpha/scope/gone\"\n",
+        base().address("unit#alpha/scope/gone", AddressOutcome::Missing),
+    );
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"unit#alpha/scope/gone".to_vec()
+        }
+    );
+    // a declared field outside the reference-valued names is not walked
+    let wire = b"item=record\ncontainer=unit/wait\naddress=alpha/wait/w1\non: \"human\"\nfor: \"the copy review\"\ndescription: \"not an address\"\n";
+    let door = RecordDoor {
+        module: b"unit",
+        wire,
+        now: NOW,
+        date: DAY,
+    };
+    let plan = planned(drive(&door, &base()).1);
+    assert_eq!(plan.writes.len(), 1);
+
+    // a changed declared reference value refuses on update
+    let old = b"on: \"human\"\nfor: \"the copy review\"\nfinding: \"unit#ghost/finding/G\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    let old_fx = || {
+        Fixture::new()
+            .put(b"_decl/unit/wait", Some(&wait))
+            .put(b"alpha/wait/w1", Some(old))
+            .put(b"_trace/alpha/wait/w1/removed", None)
+    };
+    let changed = b"item=record\ncontainer=unit/wait\naddress=alpha/wait/w1\nif-version=1\nhow=changed\nwhy=a correction\non: \"human\"\nfor: \"the copy review\"\nfinding: \"unit#alpha/finding/NEW\"\n";
+    let door = RecordDoor {
+        module: b"unit",
+        wire: changed,
+        now: NOW,
+        date: DAY,
+    };
+    let r = refused(
+        drive(
+            &door,
+            &old_fx().address("unit#alpha/finding/NEW", AddressOutcome::Missing),
+        )
+        .1,
+    );
+    assert_eq!(r.function, Function::RecordWrite);
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"unit#alpha/finding/NEW".to_vec()
+        }
+    );
+
+    // an unchanged old declared reference is not re-walked: the fixture holds no address
+    // answer for the old ghost target and the update still plans
+    let unchanged = b"item=record\ncontainer=unit/wait\naddress=alpha/wait/w1\nif-version=1\nhow=changed\nwhy=a correction\non: \"human\"\nfor: \"the copy review\"\nfinding: \"unit#ghost/finding/G\"\n";
+    let door = RecordDoor {
+        module: b"unit",
+        wire: unchanged,
+        now: NOW,
+        date: DAY,
+    };
+    let plan = planned(drive(&door, &old_fx()).1);
+    assert_eq!(plan.writes.len(), 2);
 }

@@ -298,13 +298,17 @@ fn field_ref_values(rec: &Record, fields: &[Vec<u8>]) -> Vec<Vec<u8>> {
     out
 }
 
-fn standing_removal_refusal(record_name: &[u8], removal_bytes: &[u8]) -> Refusal {
+fn standing_removal_refusal(
+    function: Function,
+    record_name: &[u8],
+    removal_bytes: &[u8],
+) -> Refusal {
     let why = parse_removal_record(removal_bytes)
         .map(|r| r.why)
         .or_else(|| parse(removal_bytes).ok().map(|r| r.value(b"why")))
         .unwrap_or_default();
     Refusal::new(
-        Function::RecordWrite,
+        function,
         ERR_ENTITY_EXISTS,
         RefusalKind::RecordRemovedNameReused {
             record: record_name.to_vec(),
@@ -424,6 +428,7 @@ fn plan_create(data: &Data, w: &RecordWrite<'_>) -> Outcome {
     }
     if let Some(removal_bytes) = w.removal {
         return Outcome::Refused(Box::new(standing_removal_refusal(
+            Function::RecordWrite,
             w.record_name,
             removal_bytes,
         )));
@@ -686,13 +691,15 @@ pub struct RemovedAnswer {
 /// Read the answer of a removed address from its fixed removal record: `Ok(None)` when no removal
 /// record stands (`None`), a parsed record answers its key, why, and at, and a standing record
 /// that is malformed refuses `ERR_ENTITY_EXISTS` with the removed-name refusal instead of reading
-/// as absent.
+/// as absent. The caller's `function` names the refusal's label: `record.write` for a door create
+/// and `record.get` for a record read.
 ///
 /// # Errors
 ///
 /// Returns the removed-name refusal naming the record and the standing record's `why` when one is
 /// readable, `ERR_ENTITY_EXISTS`.
 pub fn removed_answer(
+    function: Function,
     record_name: &[u8],
     removal_bytes: Option<&[u8]>,
 ) -> Result<Option<RemovedAnswer>, Box<Refusal>> {
@@ -700,7 +707,11 @@ pub fn removed_answer(
         return Ok(None);
     };
     let Some(rec) = parse_removal_record(bytes) else {
-        return Err(Box::new(standing_removal_refusal(record_name, bytes)));
+        return Err(Box::new(standing_removal_refusal(
+            function,
+            record_name,
+            bytes,
+        )));
     };
     Ok(Some(RemovedAnswer {
         key: record_name.to_vec(),

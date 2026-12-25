@@ -225,6 +225,7 @@ fn decide_record_get(namespace: &[u8], key: &Key, data: &Data) -> Decision {
                 Some(GroupAnswer::Keys(values)) => {
                     let removal = values.first().and_then(|v| v.as_deref());
                     match crate::record_write::door::removed_line(
+                        Function::RecordGet,
                         namespace,
                         key.as_bytes(),
                         removal,
@@ -423,6 +424,7 @@ pub fn answer_data(job: &DataJob, data: &Data, plan: &Plan, landing: &Landing) -
                     _ => None,
                 };
                 let line = crate::record_write::door::removed_line(
+                    Function::RecordGet,
                     &namespace,
                     key.as_bytes(),
                     removal.as_deref(),

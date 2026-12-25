@@ -258,11 +258,12 @@ fn plan_for_item(
                 actions: &actions,
                 refs,
             };
+            let ref_fields = decl.reference_fields();
             let w = RecordWrite {
                 module: door.module,
                 record_name: &item.address,
                 decl,
-                ref_fields: &[],
+                ref_fields: &ref_fields,
                 old,
                 removal,
                 proposal,
@@ -429,16 +430,17 @@ pub fn removed_json(namespace: &[u8], answer: &RemovedAnswer) -> Bytes {
 }
 
 /// The removed answer read from the fixed removal record's bytes, with its JSON line: `None`
-/// when no removal record stands, the line when it parses, and the removed-name reuse refusal
-/// when a standing record is malformed.
+/// when no removal record stands, the line when it parses, and the removed-name refusal when a
+/// standing record is malformed. `function` labels the refusal (`record.get` on the read path).
 ///
 /// # Errors
 ///
 /// Returns the shared removed-name refusal (`ERR_ENTITY_EXISTS`) for malformed standing bytes.
 pub fn removed_line(
+    function: Function,
     namespace: &[u8],
     record_name: &[u8],
     removal_bytes: Option<&[u8]>,
 ) -> Result<Option<Bytes>, Box<Refusal>> {
-    Ok(removed_answer(record_name, removal_bytes)?.map(|a| removed_json(namespace, &a)))
+    Ok(removed_answer(function, record_name, removal_bytes)?.map(|a| removed_json(namespace, &a)))
 }
