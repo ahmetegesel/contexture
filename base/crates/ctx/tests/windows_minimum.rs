@@ -16,7 +16,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ctx_storage::sys;
 
@@ -292,7 +292,16 @@ fn local_time_reads_a_dated_stamp() {
         .unwrap()
         .parse::<u64>()
         .unwrap();
-    assert!(epoch > 1_700_000_000, "{epoch}");
+    // The universal epoch, not the local clock's fields rendered as seconds: a local offset
+    // answer is hours away from now and reads red here.
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    assert!(
+        epoch.abs_diff(now) <= 5,
+        "local_time(\"%s\") gave {epoch}, universal now is {now}"
+    );
 }
 
 #[test]

@@ -40,13 +40,21 @@ pub struct Inputs {
     /// The one universal reading a record's mechanical fields take, RFC 3339 UTC with six
     /// fractional digits (`YYYY-MM-DDTHH:MM:SS.ffffffZ`), read once at the start.
     pub now: Vec<u8>,
-    /// The local calendar day a write stamps, `%Y-%m-%d`.
+    /// The local calendar day a write stamps, `%Y-%m-%d`. This is one of the two local stamps
+    /// named as the exception to the one-reading rule: [`gather`] takes it from its own
+    /// [`local_time`] call, which reads the local clock again beside the one universal reading
+    /// behind [`Inputs::now`] and [`Inputs::epoch`], so a write near midnight can stamp `now`
+    /// and `date` from different instants (the blueprint fallback; neither platform's local
+    /// conversion is driven from the one `SystemTime` reading).
     pub date: Vec<u8>,
     /// The second a write stamps, `%s`; the process id when the clock gives no second (today's
     /// fallback).
     pub epoch: Vec<u8>,
     /// The local date and time a file name stamps, `%Y%m%d-%H%M%S`: the sweep's backup stamp
-    /// takes its date and time from this one read, its process id from [`Inputs::who`].
+    /// takes its date and time from this stamp, its process id from [`Inputs::who`]. Like
+    /// [`Inputs::date`], this is the local exception to the one-reading rule: [`gather`] takes
+    /// it from its own [`local_time`] call, which reads the local clock again beside the one
+    /// universal reading, never derived from the instant in [`Inputs::now`].
     pub datetime: Vec<u8>,
     /// The clock's nanoseconds at the start: the seed a generated id draws from, beside who is
     /// calling and the counter the minting keeps.
@@ -74,8 +82,13 @@ fn epoch_at(second: &[u8], who: u32) -> Vec<u8> {
 }
 
 /// The edge's one read: the root and the drawer are the caller's own; then the process, the
-/// clock's day and second and seed, the environment's storage driver, and the drawer's
-/// configuration and legacy storage.conf, each once, in that order.
+/// universal clock reading (`now`, `epoch`, and `seed`), the local day and file stamp, the
+/// environment's storage driver, and the drawer's configuration and legacy storage.conf, in
+/// that order. The one-reading rule covers the universal fields: [`Inputs::now`],
+/// [`Inputs::epoch`], and [`Inputs::seed`] all come from the single `SystemTime` read behind
+/// [`universal_clock`]. [`Inputs::date`] and [`Inputs::datetime`] are the named exception:
+/// each calls [`local_time`] separately and reads the local clock again, so a write near
+/// midnight can stamp them from instants other than `now` (the blueprint fallback).
 pub fn gather(root: &[u8], drawer: &[u8]) -> Inputs {
     let who = std::process::id();
     let (now, epoch_seconds, seed) = universal_clock();
