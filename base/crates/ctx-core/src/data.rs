@@ -150,6 +150,7 @@ pub fn decide_data(job: &DataJob, data: &Data) -> Decision {
             key,
             fields,
             actions,
+            now: _,
             date,
         } => decide_record_put(key, fields, actions, date),
         DataOp::RecordSet {
@@ -157,12 +158,14 @@ pub fn decide_data(job: &DataJob, data: &Data) -> Decision {
             fields,
             actions,
             expect,
+            now: _,
             date,
         } => decide_record_set(key, fields, actions, expect.as_ref(), date, data),
         DataOp::RecordCheck {
             key,
             fields,
             actions,
+            now: _,
             date,
         } => decide_record_check(key, fields, actions, date, data),
     }
@@ -378,6 +381,7 @@ pub fn answer_data(job: &DataJob, data: &Data, plan: &Plan, landing: &Landing) -
             key,
             fields,
             actions,
+            now: _,
             date,
         } => {
             let old = match read(data, &record_get_call(key)) {

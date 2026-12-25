@@ -634,6 +634,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         container: pc,
         id: pi,
         actions,
+        now: inputs.now.clone(),
         date: inputs.date.clone(),
         seed: inputs.seed,
         who: inputs.who,
@@ -702,6 +703,7 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         container: pc,
         id: pi,
         actions,
+        now: inputs.now.clone(),
         date: inputs.date.clone(),
     });
     run_wrote(inputs, &job, sink)

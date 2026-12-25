@@ -19,11 +19,15 @@ pub mod lanes;
 pub mod load;
 pub mod model;
 pub mod owner_query;
+pub mod record_write {
+    pub mod mechanical;
+}
 pub mod refs;
 pub mod refs_to;
 pub mod rhythm;
 pub mod search;
 pub mod sessions;
+pub mod sha256;
 pub mod store;
 pub mod store_check;
 pub mod store_decl;

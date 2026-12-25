@@ -618,6 +618,7 @@ fn record_put_plans_the_absent_condition_and_the_declared_record() {
                 b"unit#portable-runtime/task/hidden-data-command".to_vec(),
             ),
         ],
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: b"1999-12-31".to_vec(),
     });
     let plan = planned(j.decide(&Data::new()));
@@ -651,6 +652,7 @@ fn record_set_reads_the_old_record_and_conditions_on_its_fingerprint() {
         fields: notes(),
         actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
         expect: None,
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: b"1999-12-31".to_vec(),
     });
     let call = get_call(b"r1");
@@ -697,6 +699,7 @@ fn record_set_takes_the_fingerprint_the_caller_gave() {
         fields: notes(),
         actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
         expect: Some(Fingerprint::new(b"given".to_vec())),
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: b"1999-12-31".to_vec(),
     });
     let data = asked(get_call(b"r1"), bytes(b"what ::\n  x\nstatus: \"OPEN\"\n"));
@@ -715,6 +718,7 @@ fn record_set_refuses_an_absent_key_with_the_storages_line() {
         fields: notes(),
         actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
         expect: None,
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: b"1999-12-31".to_vec(),
     });
     let data = asked(get_call(b"absent"), absent(b"absent"));
@@ -735,6 +739,7 @@ fn record_set_refuses_an_absent_key_with_the_storages_line() {
         fields: notes(),
         actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
         expect: None,
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: b"1999-12-31".to_vec(),
     });
     let unreadable = asked(
@@ -765,6 +770,7 @@ fn record_check_answers_create_and_update_without_a_write() {
         key: key(b"r1"),
         fields: notes(),
         actions: vec![Action::Block(b"what".to_vec(), b"the body".to_vec())],
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: b"1999-12-31".to_vec(),
     });
     let mut data = asked(get_call(b"r1"), absent(b"r1"));
@@ -784,6 +790,7 @@ fn record_check_answers_create_and_update_without_a_write() {
         key: key(b"r1"),
         fields: notes(),
         actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: b"1999-12-31".to_vec(),
     });
     data = asked(
@@ -813,6 +820,7 @@ fn an_added_ref_with_a_unicode_blank_refuses_as_the_store_verbs_do() {
                 Action::Block(b"what".to_vec(), b"the body".to_vec()),
                 Action::Add(b"ref".to_vec(), b"unit#a/task/b\xc2\xa0c".to_vec()),
             ],
+            now: b"2026-12-25T09:40:03.120544Z".to_vec(),
             date: b"1999-12-31".to_vec(),
         },
         DataOp::RecordCheck {
@@ -822,6 +830,7 @@ fn an_added_ref_with_a_unicode_blank_refuses_as_the_store_verbs_do() {
                 Action::Block(b"what".to_vec(), b"the body".to_vec()),
                 Action::Add(b"ref".to_vec(), b"unit#a/task/b\xc2\xa0c".to_vec()),
             ],
+            now: b"2026-12-25T09:40:03.120544Z".to_vec(),
             date: b"1999-12-31".to_vec(),
         },
     ] {
@@ -844,6 +853,7 @@ fn a_remove_ref_holding_a_newline_refuses_and_escapes_its_item() {
         fields: notes(),
         actions: vec![Action::Remove(b"ref".to_vec(), b"a\nb".to_vec())],
         expect: None,
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: b"1999-12-31".to_vec(),
     });
     let data = asked(
@@ -866,6 +876,7 @@ fn record_set_refuses_a_malformed_stored_record_as_the_doorway_always_did() {
         fields: notes(),
         actions: vec![Action::Set(b"status".to_vec(), b"DONE".to_vec())],
         expect: None,
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: b"1999-12-31".to_vec(),
     });
     let data = asked(get_call(b"r1"), bytes(b"loose\n"));
@@ -889,6 +900,7 @@ fn the_record_operations_carry_their_functions_and_write_modes() {
         key: key(b"r1"),
         fields: notes(),
         actions: Vec::new(),
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: Vec::new(),
     });
     assert_eq!(put.mode(), Mode::Write);
@@ -898,6 +910,7 @@ fn the_record_operations_carry_their_functions_and_write_modes() {
         key: key(b"r1"),
         fields: notes(),
         actions: Vec::new(),
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: Vec::new(),
     });
     assert_eq!(check.mode(), Mode::Read);

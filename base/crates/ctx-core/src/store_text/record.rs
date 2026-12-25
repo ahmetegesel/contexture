@@ -56,6 +56,9 @@ pub struct Record {
 }
 
 fn name_ok(n: &[u8]) -> bool {
+    if crate::record_write::mechanical::is_mechanical(n) {
+        return true;
+    }
     match n.first() {
         Some(c) if c.is_ascii_lowercase() => n
             .iter()

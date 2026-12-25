@@ -349,6 +349,7 @@ impl Case {
         Inputs {
             root: self.root_bytes.clone(),
             drawer: q(&[&self.drawer.dir, b"/tmp/entry"]),
+            now: b"2026-09-27T00:00:00.000000Z".to_vec(),
             date: b"2026-09-27".to_vec(),
             epoch: b"1790467200".to_vec(),
             datetime: b"20260927-000000".to_vec(),

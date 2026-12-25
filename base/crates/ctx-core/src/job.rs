@@ -429,6 +429,8 @@ pub struct StorePut {
     pub container: Bytes,
     pub id: Bytes,
     pub actions: Vec<Action>,
+    /// The one universal clock reading the mechanical fields take.
+    pub now: Bytes,
     pub date: Bytes,
     pub seed: u64,
     pub who: u32,
@@ -443,6 +445,8 @@ pub struct StoreSet {
     pub container: Bytes,
     pub id: Bytes,
     pub actions: Vec<Action>,
+    /// The one universal clock reading the mechanical fields take.
+    pub now: Bytes,
     pub date: Bytes,
 }
 
@@ -799,6 +803,7 @@ pub enum DataOp {
         key: Key,
         fields: Vec<Bytes>,
         actions: Vec<Action>,
+        now: Bytes,
         date: Bytes,
     },
     /// record-set: the write forms applied to a stored record, update only; the caller's
@@ -808,6 +813,7 @@ pub enum DataOp {
         fields: Vec<Bytes>,
         actions: Vec<Action>,
         expect: Option<Fingerprint>,
+        now: Bytes,
         date: Bytes,
     },
     /// record-check: the write forms applied to a stored record with nothing written.
@@ -815,6 +821,7 @@ pub enum DataOp {
         key: Key,
         fields: Vec<Bytes>,
         actions: Vec<Action>,
+        now: Bytes,
         date: Bytes,
     },
 }
