@@ -1,0 +1,1641 @@
+//! Direct tests of family three: notes, waits, findings, their updates, old/new finding flags,
+//! joined wait arrived with a finding settle, digests and withdraw, puts-right, stamps, and the
+//! pinned refusal lines.
+
+#![cfg(test)]
+
+use std::collections::{HashMap, HashSet};
+
+use ctx_core::contract::{
+    AddressOutcome, Answer, Ask, Code, Data, Decision, GroupAnswer, Lacked, Landing, ListAnswer,
+    Plan, RefusalKind, RhythmInForce, RhythmStep, Write,
+};
+use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
+use ctx_core::unit_records::declarations::unit_declarations;
+
+type Flags = &'static [(&'static str, Option<&'static str>)];
+
+const NOW: &str = "2026-12-25T10:00:00.000001Z";
+const TODAY: &str = "2026-12-25";
+
+struct Fake {
+    keys: HashMap<Vec<u8>, Vec<u8>>,
+    rhythms: HashMap<Vec<u8>, Vec<RhythmStep>>,
+    seen: HashSet<Vec<u8>>,
+}
+
+impl Fake {
+    fn new() -> Fake {
+        let mut f = Fake {
+            keys: HashMap::new(),
+            rhythms: HashMap::new(),
+            seen: HashSet::new(),
+        };
+        for d in unit_declarations(NOW.as_bytes()) {
+            f.keys.insert(d.key().expect("key"), d.emit());
+        }
+        f
+    }
+    fn put(&mut self, key: &str, value: &str) {
+        self.keys
+            .insert(key.as_bytes().to_vec(), value.as_bytes().to_vec());
+    }
+    fn rhythm(&mut self, name: &str, steps: &[(&str, &str)]) {
+        let steps = steps
+            .iter()
+            .enumerate()
+            .map(|(i, (gate, outcome))| RhythmStep {
+                step: (i + 1) as u64,
+                gate: gate.as_bytes().to_vec(),
+                outcome: outcome.as_bytes().to_vec(),
+            })
+            .collect();
+        self.rhythms.insert(name.as_bytes().to_vec(), steps);
+    }
+    fn answer(&self, lack: &Lacked) -> Ask {
+        match lack {
+            Lacked::Group { keys } => {
+                let vals = keys
+                    .iter()
+                    .map(|k| self.keys.get(k.as_bytes()).cloned())
+                    .collect();
+                Ask::Group {
+                    keys: keys.clone(),
+                    answer: GroupAnswer::Keys(vals),
+                }
+            }
+            Lacked::Prefix { prefix } => {
+                let mut keys: Vec<Vec<u8>> = self
+                    .keys
+                    .keys()
+                    .filter(|k| {
+                        k.starts_with(prefix.as_bytes())
+                            && !k.starts_with(b"_decl")
+                            && !k.starts_with(b"_trace")
+                    })
+                    .cloned()
+                    .collect();
+                keys.sort();
+                Ask::Prefix {
+                    prefix: prefix.clone(),
+                    answer: ListAnswer::Keys(keys),
+                }
+            }
+            Lacked::Address { address } => {
+                let a = address.as_bytes();
+                let seen = self.seen.contains(a)
+                    || match a.strip_prefix(b"unit#") {
+                        Some(rest) => self.keys.contains_key(rest),
+                        None => self.rhythms.contains_key(a),
+                    };
+                Ask::Address {
+                    address: address.clone(),
+                    outcome: if seen {
+                        AddressOutcome::Seen
+                    } else {
+                        AddressOutcome::Missing
+                    },
+                }
+            }
+            Lacked::RhythmInForce { name } => {
+                let answer = match name {
+                    Some(n) => match self.rhythms.get(n.as_slice()) {
+                        Some(steps) => RhythmInForce::Steps {
+                            declared: n.clone(),
+                            steps: steps.clone(),
+                        },
+                        None => RhythmInForce::Missing,
+                    },
+                    None => RhythmInForce::Present,
+                };
+                Ask::RhythmInForce {
+                    name: name.clone(),
+                    answer,
+                }
+            }
+            other => panic!("unsupported lack {other:?}"),
+        }
+    }
+}
+
+fn rj(operands: &[&str], flags: &[(&str, Option<&str>)]) -> RecordJob {
+    RecordJob {
+        caller: Caller::given(b"test".to_vec()),
+        operands: operands.iter().map(|s| s.as_bytes().to_vec()).collect(),
+        flags: flags
+            .iter()
+            .map(|(n, v)| RecordFlag {
+                name: n.as_bytes().to_vec(),
+                value: v.map(|s| s.as_bytes().to_vec()),
+            })
+            .collect(),
+        stdin: Vec::new(),
+        now: NOW.as_bytes().to_vec(),
+        today: TODAY.as_bytes().to_vec(),
+        lane: None,
+        json: false,
+    }
+}
+
+fn job_of(variant: fn(RecordJob) -> Job, operands: &[&str], flags: &[(&str, Option<&str>)]) -> Job {
+    variant(rj(operands, flags))
+}
+
+fn run(fake: &Fake, job: Job) -> (Decision, Data) {
+    let mut data = Data::new();
+    loop {
+        match job.decide(&data) {
+            Decision::Lacked(lack) => data.add(fake.answer(&lack)),
+            d => return (d, data),
+        }
+    }
+}
+
+fn planned(fake: &Fake, job: Job) -> (Plan, Data, Job) {
+    let (d, data) = run(fake, job.clone());
+    match d {
+        Decision::Planned(p) => (p, data, job),
+        other => panic!("expected planned, got {}", describe(&other)),
+    }
+}
+
+fn describe(d: &Decision) -> String {
+    match d {
+        Decision::Refused(r) => refusal_line(r),
+        other => format!("{other:?}"),
+    }
+}
+
+fn refusal_line(r: &ctx_core::contract::Refusal) -> String {
+    match &r.kind {
+        RefusalKind::RecordCommand { act, why, next } => {
+            let mut s = String::from("refused: ");
+            if !act.is_empty() {
+                s.push_str(&String::from_utf8_lossy(act));
+                s.push_str(": ");
+            }
+            s.push_str(&String::from_utf8_lossy(why));
+            if !next.is_empty() {
+                s.push_str("; ");
+                s.push_str(&String::from_utf8_lossy(next));
+            }
+            s
+        }
+        other => format!("{other:?}"),
+    }
+}
+
+fn refused(fake: &Fake, job: Job) -> (String, Code) {
+    let (d, _) = run(fake, job);
+    match d {
+        Decision::Refused(r) => {
+            let code = r.code;
+            (refusal_line(&r), code)
+        }
+        other => panic!("expected refusal, got {}", describe(&other)),
+    }
+}
+
+fn put_value(plan: &Plan, key: &str) -> Option<String> {
+    for w in &plan.writes {
+        if let Write::PutIf { key: k, value, .. } = w {
+            if k.as_bytes() == key.as_bytes() {
+                return Some(String::from_utf8(value.clone()).expect("utf8"));
+            }
+        }
+    }
+    None
+}
+
+fn trace_values(plan: &Plan) -> Vec<String> {
+    let mut out = Vec::new();
+    for w in &plan.writes {
+        if let Write::PutIf { key: k, value, .. } = w {
+            if k.as_bytes().starts_with(b"_trace/") {
+                out.push(String::from_utf8(value.clone()).expect("utf8"));
+            }
+        }
+    }
+    out
+}
+
+fn apply_plan(fake: &mut Fake, plan: &Plan) {
+    for w in &plan.writes {
+        if let Write::PutIf { key, value, .. } = w {
+            fake.keys.insert(key.as_bytes().to_vec(), value.clone());
+        }
+    }
+}
+
+fn unit_record(unit: &str, status: &str, extra: &str) -> String {
+    let mut s = format!("title: \"{unit}\"\nobjective: \"Objective\"\nstatus: \"{status}\"\n");
+    if !extra.is_empty() {
+        s.push_str(extra);
+        if !extra.ends_with('\n') {
+            s.push('\n');
+        }
+    }
+    s.push_str("_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n");
+    s
+}
+
+fn scope_record(objective: &str, status: &str, part_of: &str) -> String {
+    format!(
+        "objective: \"{objective}\"\nstatus: \"{status}\"\npart_of: \"{part_of}\"\ntitle: \"Scope\"\n_born: \"2026-12-25T09:01:00.000002Z\"\n_changed: \"2026-12-25T09:01:00.000002Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+    )
+}
+
+fn note_record(text: &str, about: &[&str], standing: &str, extra: &str) -> String {
+    let mut s = format!("text: \"{text}\"\n");
+    for a in about {
+        s.push_str(&format!("about: \"{a}\"\n"));
+    }
+    s.push_str(&format!("standing: \"{standing}\"\n"));
+    if !extra.is_empty() {
+        s.push_str(extra);
+        if !extra.ends_with('\n') {
+            s.push('\n');
+        }
+    }
+    s.push_str("_born: \"2026-12-25T09:02:00.000003Z\"\n_changed: \"2026-12-25T09:02:00.000003Z\"\n_change: \"not_said\"\n_version: \"1\"\n");
+    s
+}
+
+fn wait_record(on: &str, for_what: &str, about: &[&str], state: &str, extra: &str) -> String {
+    let mut s = format!("on: \"{on}\"\nfor: \"{for_what}\"\n");
+    for a in about {
+        s.push_str(&format!("about: \"{a}\"\n"));
+    }
+    s.push_str(&format!("state: \"{state}\"\n"));
+    if !extra.is_empty() {
+        s.push_str(extra);
+        if !extra.ends_with('\n') {
+            s.push('\n');
+        }
+    }
+    s.push_str("_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n");
+    s
+}
+
+fn finding_record(statement: &str, status: &str, extra: &str) -> String {
+    let mut s = format!("statement: \"{statement}\"\nstatus: \"{status}\"\n");
+    if !extra.is_empty() {
+        s.push_str(extra);
+        if !extra.ends_with('\n') {
+            s.push('\n');
+        }
+    }
+    s.push_str("_born: \"2026-12-25T09:08:00.000006Z\"\n_changed: \"2026-12-25T09:08:00.000006Z\"\n_change: \"not_said\"\n_version: \"1\"\n");
+    s
+}
+
+fn base_fake() -> Fake {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    f.put(
+        "u/scope/find-the-drop",
+        &scope_record("Find the drop", "in_hand", "unit#u"),
+    );
+    f
+}
+
+// ---------------------------------------------------------------- note add
+
+#[test]
+fn note_add_pins_stored_bytes_answer_and_about_no_scope() {
+    let f = base_fake();
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[
+            ("what", Some("The form posts city")),
+            ("about", Some("find-the-drop")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/note/n1").expect("note stored");
+    assert_eq!(
+        stored,
+        "text: \"The form posts city\"\nabout: \"unit#u/scope/find-the-drop\"\nstanding: \"in_front\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "noted n1, about find-the-drop\n  it leaves the front when find-the-drop concludes\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n"
+    );
+
+    let job = job_of(Job::RecordNoteAdd, &["u"], &[("what", Some("A bad day"))]);
+    let (plan, _, _) = planned(&f, job);
+    let stored = put_value(&plan, "u/note/n1").unwrap();
+    assert!(stored.contains("standing: \"in_front\"\n"));
+    assert!(!stored.contains("about:"));
+
+    let mut f2 = base_fake();
+    f2.put("u/scope/s2", &scope_record("Second", "waiting", "unit#u"));
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[
+            ("what", Some("Two scopes")),
+            ("about", Some("find-the-drop,s2")),
+        ],
+    );
+    let (plan, data, job) = planned(&f2, job);
+    assert!(put_value(&plan, "u/note/n1")
+        .unwrap()
+        .contains("about: \"unit#u/scope/s2\"\n"));
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(out, "noted n1, about find-the-drop, s2\n  it leaves the front when the last of find-the-drop, s2 concludes\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n");
+}
+
+#[test]
+fn note_add_puts_right_marks_old_note_and_takes_its_about_same_write() {
+    let mut f = base_fake();
+    f.put(
+        "u/note/n1",
+        &note_record("old text", &["unit#u/scope/find-the-drop"], "in_front", ""),
+    );
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[
+            ("what", Some("new text")),
+            ("puts-right", Some("unit#u/note/n1")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let new_stored = put_value(&plan, "u/note/n2").unwrap();
+    assert!(
+        new_stored.contains("about: \"unit#u/scope/find-the-drop\"\n"),
+        "{new_stored}"
+    );
+    assert!(
+        new_stored.contains("puts_right: \"unit#u/note/n1\"\n"),
+        "{new_stored}"
+    );
+    let old_stored = put_value(&plan, "u/note/n1").unwrap();
+    assert!(
+        old_stored.contains("standing: \"put_right\"\n"),
+        "{old_stored}"
+    );
+    assert!(
+        old_stored.contains("left: \"put right by n2\"\n"),
+        "{old_stored}"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(out, "noted n2, about find-the-drop\n  it leaves the front when find-the-drop concludes\n  it puts right n1, which leaves the front marked put right\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n");
+
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[
+            ("what", Some("new text")),
+            ("puts-right", Some("unit#u/note/n1")),
+            ("about", Some("none")),
+        ],
+    );
+    let (plan, _, _) = planned(&f, job);
+    let new_stored = put_value(&plan, "u/note/n2").unwrap();
+    assert!(!new_stored.contains("about:"), "{new_stored}");
+}
+
+#[test]
+fn note_add_refusals_pin_the_lines() {
+    let mut f = base_fake();
+    let job = job_of(Job::RecordNoteAdd, &["u"], &[]);
+    let (line, code) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: note add: what was said or seen is required (--what=\"...\")"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[("what", Some("x")), ("about", Some("gone"))],
+    );
+    let (line, code) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: note add: gone names nothing in unit u; check the scope or name none (--about=none)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[
+            ("what", Some("x")),
+            ("puts-right", Some("unit#u/note/gone")),
+        ],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: note add: unit#u/note/gone names nothing; check the note or drop the flag (--puts-right)"
+    );
+
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[("what", Some("x")), ("ref", Some("file#gone.ts"))],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: note add: file#gone.ts names nothing; check the address or drop the flag (--ref)"
+    );
+
+    f.put("c", &unit_record("c", "closed", "outcome: \"done\""));
+    let job = job_of(Job::RecordNoteAdd, &["c"], &[("what", Some("x"))]);
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: unit c is closed; a write needs it reopened (ctx unit reopen c)"
+    );
+}
+
+// ---------------------------------------------------------------- note let-go
+
+#[test]
+fn note_let_go_takes_note_about_open_scope_and_old_entry() {
+    let mut f = base_fake();
+    f.put(
+        "u/note/n1",
+        &note_record("bad day", &["unit#u/scope/find-the-drop"], "in_front", ""),
+    );
+    let job = job_of(
+        Job::RecordNoteLetGo,
+        &["u", "n1"],
+        &[("why", Some("asked and answered"))],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/note/n1").unwrap();
+    assert!(stored.contains("standing: \"let_go\"\n"), "{stored}");
+    assert!(
+        stored.contains("left: \"let go: asked and answered\"\n"),
+        "{stored}"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "let go n1: asked and answered\n  it leaves the front; its address still answers\nnext: carry on\n"
+    );
+
+    f.put(
+        "u/entry/2026-10-09-handoff-a2",
+        "what: \"old\"\ndate: \"2026-10-09\"\nstanding: \"in_front\"\n_born: \"2026-10-09T10:00:00.000000Z\"\n_changed: \"2026-10-09T10:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    let job = job_of(
+        Job::RecordNoteLetGo,
+        &["u", "unit#u/entry/2026-10-09-handoff-a2"],
+        &[("why", Some("a handoff of the old kind"))],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/entry/2026-10-09-handoff-a2").unwrap();
+    assert!(stored.contains("standing: \"left\"\n"), "{stored}");
+    assert!(
+        stored.contains("left: \"let go: a handoff of the old kind\"\n"),
+        "{stored}"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(out, "let go old entry 2026-10-09-handoff-a2: a handoff of the old kind\n  it leaves the front; its address still answers\nnext: carry on\n");
+
+    let job = job_of(Job::RecordNoteLetGo, &["u", "n1"], &[]);
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: note let-go: reason is required; say why (--why=\"...\")"
+    );
+    let job = job_of(Job::RecordNoteLetGo, &["u", "n9"], &[("why", Some("x"))]);
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: note let-go: n9 names nothing; check the address"
+    );
+}
+
+// ---------------------------------------------------------------- note update
+
+#[test]
+fn note_update_about_trace_referrers_and_text_refusal() {
+    let mut f = Fake::new();
+    f.put("team-handbook", &unit_record("team-handbook", "active", ""));
+    f.put(
+        "team-handbook/scope/remote-days",
+        &scope_record("Remote days", "in_hand", "unit#team-handbook"),
+    );
+    f.put(
+        "team-handbook/note/n4",
+        &note_record("remote work", &[], "in_front", ""),
+    );
+    let job = job_of(
+        Job::RecordNoteUpdate,
+        &["team-handbook", "unit#team-handbook/note/n4"],
+        &[
+            ("part", Some("about")),
+            ("set", Some("remote-days")),
+            (
+                "changed",
+                Some("the remote work section now has a scope of its own"),
+            ),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "team-handbook/note/n4").unwrap();
+    assert!(
+        stored.contains("about: \"unit#team-handbook/scope/remote-days\"\n"),
+        "{stored}"
+    );
+    assert!(stored.contains("_change: \"changed\"\n"), "{stored}");
+    assert!(stored.contains("_version: \"2\"\n"), "{stored}");
+    let traces = trace_values(&plan);
+    assert_eq!(traces.len(), 1);
+    assert!(traces[0].contains("why: \"the remote work section now has a scope of its own\"\n"));
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "updated unit#team-handbook/note/n4, part about: changed: the remote work section now has a scope of its own\n  before: no scope\n  now: remote-days\n  the trace keeps the whole piece as it stood\n  note n4 is now about remote-days; it leaves the front when remote-days concludes\nnext: carry on\n"
+    );
+
+    f.put(
+        "team-handbook/scope/s",
+        "objective: \"S\"\nstatus: \"in_hand\"\npart_of: \"unit#team-handbook\"\nref: \"unit#team-handbook/note/n4\"\n_born: \"2026-12-25T09:01:00.000002Z\"\n_changed: \"2026-12-25T09:01:00.000002Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    let job = job_of(
+        Job::RecordNoteUpdate,
+        &["team-handbook", "n4"],
+        &[
+            ("part", Some("about")),
+            ("set", Some("none")),
+            ("wrong", Some("wrong scope")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.contains("  what refers to it: unit#team-handbook/scope/s\n"),
+        "{out}"
+    );
+    assert!(put_value(&plan, "team-handbook/note/n4")
+        .unwrap()
+        .contains("_change: \"wrong\"\n"));
+
+    let job = job_of(
+        Job::RecordNoteUpdate,
+        &["team-handbook", "n4"],
+        &[
+            ("part", Some("text")),
+            ("set", Some("new")),
+            ("changed", Some("x")),
+        ],
+    );
+    let (line, code) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: note update: a note's text never changes; put a new note right in its place (ctx unit note add --puts-right=n4)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
+
+    let job = job_of(
+        Job::RecordNoteUpdate,
+        &["team-handbook", "n4"],
+        &[
+            ("part", Some("about")),
+            ("set", Some("gone")),
+            ("changed", Some("x")),
+        ],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(line, "refused: note update: gone names nothing in unit team-handbook; check the scope or set none (--set)");
+}
+
+// ---------------------------------------------------------------- wait on
+
+#[test]
+fn wait_on_pins_bytes_answer_and_does_not_turn_scope() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    f.put(
+        "u/scope/s",
+        &scope_record("Waiting scope", "waiting", "unit#u"),
+    );
+    f.put(
+        "u/lane/l1",
+        "brief ::\n  goal: x\nhanded_from: \"unit#u\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    let job = job_of(
+        Job::RecordWaitOn,
+        &["u"],
+        &[
+            ("on", Some("human")),
+            ("for", Some("whether city becomes required")),
+            ("about", Some("s")),
+            ("child", Some("l1")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/wait/w1").expect("wait");
+    assert_eq!(
+        stored,
+        "on: \"human\"\nfor: \"whether city becomes required\"\nabout: \"unit#u/scope/s\"\nstate: \"open\"\nchild: \"unit#u/lane/l1\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+    );
+    assert!(
+        put_value(&plan, "u/scope/s").is_none(),
+        "wait on must not turn the scope"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(out, "waiting w1 on human, for whether city becomes required\n  about s\n  it blocks concluding s until it arrives or is let go\nnext: when it comes, ctx unit wait arrived u w1 --what=... (or with the finding it rules, in the same command)\n");
+
+    let job = job_of(
+        Job::RecordWaitOn,
+        &["u"],
+        &[
+            ("on", Some("Okan")),
+            ("for", Some("a date")),
+            ("about", Some("none")),
+        ],
+    );
+    let (_, data, job) = planned(&f, job);
+    let out = match job.answer(&data, &Plan::read(), &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(out, "waiting w1 on Okan, for a date\n  about no scope\n  it blocks only the unit's close\nnext: when it comes, ctx unit wait arrived u w1 --what=... (or with the finding it rules, in the same command)\n");
+}
+
+#[test]
+fn wait_on_required_flags_and_references_refuse_pinned_lines() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    f.put("u/scope/s", &scope_record("S", "waiting", "unit#u"));
+    let cases: [(Flags, &str); 3] = [
+        (
+            &[("for", Some("x")), ("about", Some("s"))],
+            "refused: wait on: whom it waits on is required; name the person or human (--on=human|<name>)",
+        ),
+        (
+            &[("on", Some("human")), ("about", Some("s"))],
+            "refused: wait on: what is awaited is required; say what for (--for=\"...\")",
+        ),
+        (
+            &[("on", Some("human")), ("for", Some("x"))],
+            "refused: wait on: what it is about is required; name one scope, several, or none (--about=<scope>|none)",
+        ),
+    ];
+    for (flags, expected) in cases {
+        let job = job_of(Job::RecordWaitOn, &["u"], flags);
+        let (line, code) = refused(&f, job);
+        assert_eq!(line, expected);
+        assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+    }
+    let job = job_of(
+        Job::RecordWaitOn,
+        &["u"],
+        &[
+            ("on", Some("human")),
+            ("for", Some("x")),
+            ("about", Some("gone")),
+        ],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(line, "refused: wait on: gone names nothing in unit u; check the scope or name none (--about=none)");
+    let job = job_of(
+        Job::RecordWaitOn,
+        &["u"],
+        &[
+            ("on", Some("x")),
+            ("for", Some("y")),
+            ("about", Some("none")),
+            ("child", Some("gone")),
+        ],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: wait on: lane gone names nothing in unit u; check the lane (ctx unit load u)"
+    );
+}
+
+// ---------------------------------------------------------------- wait arrived
+
+#[test]
+fn wait_arrived_plain_read_at_and_closed_line() {
+    let mut f = base_fake();
+    f.put(
+        "u/wait/w1",
+        &wait_record(
+            "Selin",
+            "numbers",
+            &["unit#u/scope/find-the-drop"],
+            "open",
+            "",
+        ),
+    );
+    let job = job_of(
+        Job::RecordWaitArrived,
+        &["u", "w1"],
+        &[("what", Some("Selin: issued numbers never change"))],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/wait/w1").unwrap();
+    assert!(stored.contains("state: \"arrived\"\n"), "{stored}");
+    assert!(stored.contains("what: \"Selin: issued numbers never change\"\n"));
+    assert!(stored.contains("read_at: \"unit#u/wait/w1\"\n"), "{stored}");
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(out, "arrived on w1 (on Selin): Selin: issued numbers never change\n  closed for every scope it was about: find-the-drop\n  read at unit#u/wait/w1\nnext: if what came rules something, settle it; if it changes what is left, edit the plan\n");
+    assert!(
+        put_value(&plan, "u/scope/find-the-drop").is_none(),
+        "a wait does not turn a scope"
+    );
+
+    f.put("u/note/n3", &note_record("read here", &[], "in_front", ""));
+    let job = job_of(
+        Job::RecordWaitArrived,
+        &["u", "w1"],
+        &[
+            ("what", Some("Selin: issued numbers never change")),
+            ("read-at", Some("unit#u/note/n3")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    assert!(put_value(&plan, "u/wait/w1")
+        .unwrap()
+        .contains("read_at: \"unit#u/note/n3\"\n"));
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(out.contains("  read at unit#u/note/n3\n"), "{out}");
+}
+
+#[test]
+fn wait_arrived_joined_finding_settle_is_one_write_and_turns_nothing_but_settles() {
+    let mut f = base_fake();
+    f.put(
+        "u/wait/w1",
+        &wait_record(
+            "human",
+            "the ruling",
+            &["unit#u/scope/find-the-drop"],
+            "open",
+            "",
+        ),
+    );
+    f.put(
+        "u/note/n1",
+        &note_record(
+            "The form posts city",
+            &["unit#u/scope/find-the-drop"],
+            "in_front",
+            "",
+        ),
+    );
+    let job = job_of(
+        Job::RecordWaitArrived,
+        &["u", "w1", "CITY_OPTIONAL"],
+        &[
+            ("statement", Some("City stays optional on the signup form")),
+            ("reason", Some("the human: many readers skip it")),
+            ("said-by", Some("human")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let wait_stored = put_value(&plan, "u/wait/w1").unwrap();
+    assert!(wait_stored.contains("state: \"arrived\"\n"));
+    assert!(wait_stored.contains("finding: \"unit#u/finding/CITY_OPTIONAL\"\n"));
+    assert!(wait_stored.contains("read_at: \"unit#u/finding/CITY_OPTIONAL\"\n"));
+    let finding_stored = put_value(&plan, "u/finding/CITY_OPTIONAL").unwrap();
+    assert!(finding_stored.contains("statement: \"City stays optional on the signup form\"\n"));
+    assert!(finding_stored.contains("said_by: \"human\"\n"));
+    assert!(finding_stored.contains("settled_in: \"unit#u/scope/find-the-drop\"\n"));
+    assert!(finding_stored.contains("status: \"stands\"\n"));
+    assert!(
+        put_value(&plan, "u/scope/find-the-drop").is_none(),
+        "wait arrived must not turn the scope"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "arrived on w1 (on human): the ruling, read at the finding CITY_OPTIONAL\n  closed for every scope it was about: find-the-drop\nnext: if what came rules something, settle it; if it changes what is left, edit the plan\nsettled CITY_OPTIONAL: City stays optional on the signup form\n  settled in find-the-drop (filled in: the scope in hand)\n  why: the human: many readers skip it\n  there are also these, live notes about find-the-drop; they stay unless you judge they are carried:\n    n1: The form posts city\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n2 acts landed as one write\n"
+    );
+
+    let job = job_of(
+        Job::RecordWaitArrived,
+        &["u", "w1", "NAMELESS"],
+        &[("reason", Some("x"))],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: finding settle: statement is required; say what is true (--statement=\"...\")"
+    );
+}
+
+#[test]
+fn wait_arrived_refusals_pin_the_lines() {
+    let mut f = base_fake();
+    f.put("u/wait/w1", &wait_record("Selin", "x", &[], "open", ""));
+    f.put("u/wait/w2", &wait_record("Selin", "x", &[], "arrived", ""));
+    let job = job_of(Job::RecordWaitArrived, &["u", "w1"], &[]);
+    let (line, _) = refused(&f, job);
+    assert_eq!(line, "refused: wait arrived: say what came (--what=\"...\") or settle the finding it rules in the same command (ctx unit finding settle)");
+    let job = job_of(Job::RecordWaitArrived, &["u", "w1"], &[("what", Some(""))]);
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: wait arrived: what came is empty; say what came (--what=\"...\")"
+    );
+    let job = job_of(Job::RecordWaitArrived, &["u", "w9"], &[("what", Some("x"))]);
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: wait arrived: w9 names nothing in unit u; check the wait (ctx unit load u)"
+    );
+    let job = job_of(Job::RecordWaitArrived, &["u", "w2"], &[("what", Some("x"))]);
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: wait arrived: w2 is not an open wait of unit u; nothing to arrive on"
+    );
+}
+
+// ---------------------------------------------------------------- wait let-go and update
+
+#[test]
+fn wait_let_go_and_wait_update_parts_and_closed_wait() {
+    let mut f = base_fake();
+    f.put(
+        "u/wait/w2",
+        &wait_record("Okan", "a lesson date", &[], "open", ""),
+    );
+    let job = job_of(
+        Job::RecordWaitLetGo,
+        &["u", "w2"],
+        &[("why", Some("away all January"))],
+    );
+    let (plan, data, job) = planned(&f, job);
+    apply_plan(&mut f, &plan);
+    let stored = put_value(&plan, "u/wait/w2").unwrap();
+    assert!(stored.contains("state: \"let_go\"\n"));
+    assert!(stored.contains("why: \"away all January\"\n"));
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(out, "let go w2 (on Okan): away all January\n  closed for every scope it was about: no scope\nnext: carry on\n");
+
+    f.put(
+        "u/wait/w1",
+        &wait_record(
+            "human",
+            "whether city becomes a required field on the form",
+            &["unit#u/scope/find-the-drop"],
+            "open",
+            "",
+        ),
+    );
+    let job = job_of(
+        Job::RecordWaitUpdate,
+        &["u", "w1"],
+        &[
+            ("part", Some("for")),
+            (
+                "replace",
+                Some("whether city becomes a required field on the form"),
+            ),
+            (
+                "with",
+                Some("whether city becomes a required field on the signup and checkout forms"),
+            ),
+            ("changed", Some("the checkout form now carries city too")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/wait/w1").unwrap();
+    assert!(
+        stored.contains(
+            "for: \"whether city becomes a required field on the signup and checkout forms\"\n"
+        ),
+        "{stored}"
+    );
+    assert!(stored.contains("_change: \"changed\"\n"));
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(out, "updated unit#u/wait/w1, part for: changed: the checkout form now carries city too\n  before: whether city becomes a required field on the form\n  now: whether city becomes a required field on the signup and checkout forms\n  the trace keeps the whole piece as it stood\nnext: carry on\n");
+
+    f.put(
+        "u/wait/w3",
+        &wait_record(
+            "human",
+            "x",
+            &[],
+            "arrived",
+            "what: \"old\"\nread_at: \"unit#u/wait/w3\"\n",
+        ),
+    );
+    let job = job_of(
+        Job::RecordWaitUpdate,
+        &["u", "w3"],
+        &[
+            ("part", Some("what")),
+            ("set", Some("new")),
+            ("changed", Some("fixed wording")),
+        ],
+    );
+    let (plan, _, _) = planned(&f, job);
+    let stored = put_value(&plan, "u/wait/w3").unwrap();
+    assert!(stored.contains("state: \"arrived\"\n"), "{stored}");
+    assert!(stored.contains("what: \"new\"\n"));
+
+    let job = job_of(
+        Job::RecordWaitUpdate,
+        &["u", "w3"],
+        &[
+            ("part", Some("state")),
+            ("set", Some("open")),
+            ("changed", Some("x")),
+        ],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(line, "refused: wait update: unknown part state; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong");
+    let job = job_of(
+        Job::RecordWaitUpdate,
+        &["u", "w3"],
+        &[
+            ("part", Some("child")),
+            ("set", Some("l1")),
+            ("changed", Some("x")),
+        ],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(line, "refused: wait update: unknown part child; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong");
+
+    let job = job_of(Job::RecordWaitLetGo, &["u", "w2"], &[("why", Some("x"))]);
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: wait let-go: w2 is not an open wait of unit u; nothing to let go"
+    );
+    let job = job_of(Job::RecordWaitLetGo, &["u", "w2"], &[]);
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: wait let-go: reason is required; say why (--why=\"...\")"
+    );
+}
+
+// ---------------------------------------------------------------- finding settle
+
+#[test]
+fn finding_settle_fills_scope_pins_answer_and_digests_notes() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    f.put(
+        "u/scope/numbering-scheme",
+        &scope_record("Numbering", "in_hand", "unit#u"),
+    );
+    f.put(
+        "u/note/n1",
+        &note_record(
+            "Today a draft takes the next number",
+            &["unit#u/scope/numbering-scheme"],
+            "in_front",
+            "",
+        ),
+    );
+    f.put(
+        "u/note/n2",
+        &note_record(
+            "The counter restarts",
+            &["unit#u/scope/numbering-scheme"],
+            "in_front",
+            "",
+        ),
+    );
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "YEAR_PREFIX"],
+        &[
+            (
+                "statement",
+                Some("The number is YEAR-NNNN and the counter restarts at 1 each January"),
+            ),
+            ("digests", Some("n1")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/YEAR_PREFIX").expect("finding");
+    assert_eq!(
+        stored,
+        "statement: \"The number is YEAR-NNNN and the counter restarts at 1 each January\"\nsettled_in: \"unit#u/scope/numbering-scheme\"\ndigests: \"unit#u/note/n1\"\nstatus: \"stands\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+    );
+    let n1 = put_value(&plan, "u/note/n1").unwrap();
+    assert!(n1.contains("standing: \"digested\"\n"), "{n1}");
+    assert!(
+        n1.contains("left: \"digested by finding YEAR_PREFIX\"\n"),
+        "{n1}"
+    );
+    assert!(put_value(&plan, "u/note/n2").is_none(), "n2 stays live");
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "settled YEAR_PREFIX: The number is YEAR-NNNN and the counter restarts at 1 each January\n  settled in numbering-scheme (filled in: the scope in hand)\n  digests, which leave the front: n1\n  there are also these, live notes about numbering-scheme; they stay unless you judge they are carried:\n    n2: The counter restarts\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n"
+    );
+
+    let mut f2 = Fake::new();
+    f2.put("u", &unit_record("u", "active", ""));
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "MOISTURE_SCALE"],
+        &[
+            ("statement", Some("The app maps 3.1 V to 0 percent")),
+            ("reason", Some("the datasheet")),
+            ("said-by", Some("human")),
+        ],
+    );
+    let (plan, data, job) = planned(&f2, job);
+    let stored = put_value(&plan, "u/finding/MOISTURE_SCALE").unwrap();
+    assert!(stored.contains("said_by: \"human\"\n"), "{stored}");
+    assert!(!stored.contains("settled_in:"), "{stored}");
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "settled MOISTURE_SCALE: The app maps 3.1 V to 0 percent\n  settled in no scope, at the unit\n  why: the datasheet\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n"
+    );
+    assert!(!out.contains("said by"), "{out}");
+}
+
+#[test]
+fn finding_settle_side_by_side_names_and_waiting_scope_turn() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    f.put(
+        "u/scope/slides",
+        &scope_record("Slides", "in_hand", "unit#u"),
+    );
+    f.put("u/scope/demo", &scope_record("Demo", "in_hand", "unit#u"));
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "F"],
+        &[("statement", Some("S")), ("reason", Some("R"))],
+    );
+    let (line, code) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: settle: 2 scopes are in hand side by side (demo, slides); say where it was settled (--in=<scope>)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
+
+    let mut f2 = Fake::new();
+    f2.put("u", &unit_record("u", "active", ""));
+    f2.put(
+        "u/scope/waiting-one",
+        &scope_record("Waiting", "waiting", "unit#u"),
+    );
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "IN_WAITING"],
+        &[
+            ("statement", Some("S")),
+            ("reason", Some("R")),
+            ("in", Some("waiting-one")),
+        ],
+    );
+    let (plan, _, _) = planned(&f2, job);
+    let scope_stored = put_value(&plan, "u/scope/waiting-one").unwrap();
+    assert!(
+        scope_stored.contains("status: \"in_hand\"\n"),
+        "{scope_stored}"
+    );
+    assert!(put_value(&plan, "u/finding/IN_WAITING").is_some());
+
+    let cases: [(Flags, &str); 4] = [
+        (
+            &[("reason", Some("R")), ("in", Some("waiting-one"))],
+            "refused: finding settle: statement is required; say what is true (--statement=\"...\")",
+        ),
+        (
+            &[("statement", Some("S")), ("in", Some("waiting-one"))],
+            "refused: finding settle: a finding needs its reason or the notes that carry it; give one (--reason=\"...\" or --digests=...)",
+        ),
+        (
+            &[("statement", Some("S")), ("reason", Some("R")), ("in", Some("gone"))],
+            "refused: finding settle: gone names nothing in unit u; check the scope or drop the flag (--in)",
+        ),
+        (
+            &[("statement", Some("S")), ("reason", Some("R")), ("digests", Some("n9"))],
+            "refused: finding settle: n9 names nothing in unit u; check it or drop it (--digests)",
+        ),
+    ];
+    for (flags, expected) in cases {
+        let job = job_of(Job::RecordFindingSettle, &["u", "F"], flags);
+        let (line, _) = refused(&f2, job);
+        assert_eq!(line, expected);
+    }
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "bad name"],
+        &[("statement", Some("S")), ("reason", Some("R"))],
+    );
+    let (line, _) = refused(&f2, job);
+    assert_eq!(
+        line,
+        "refused: finding settle: bad name is not a finding name; use upper case letters, digits, and underscores"
+    );
+    f2.put(
+        "u/finding/F",
+        &finding_record("S", "stands", "reason: \"R\""),
+    );
+    let job = job_of(
+        Job::RecordFindingSettle,
+        &["u", "F"],
+        &[("statement", Some("S")), ("reason", Some("R"))],
+    );
+    let (line, code) = refused(&f2, job);
+    assert_eq!(
+        line,
+        "refused: finding settle: F already exists in unit u; replace it (ctx unit finding replace) or pick another name"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_EXISTS);
+}
+
+// ---------------------------------------------------------------- finding replace
+
+#[test]
+fn finding_replace_marks_replaced_successors_and_pins_answer() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    f.put(
+        "u/scope/numbering-scheme",
+        &scope_record("Numbering", "in_hand", "unit#u"),
+    );
+    f.put(
+        "u/finding/YEAR_PREFIX",
+        &finding_record("Old one", "stands", "reason: \"R\""),
+    );
+    f.put(
+        "u/finding/NUMBER_AT_SENDING",
+        &finding_record("Old two", "stands", "reason: \"R\""),
+    );
+    let job = job_of(
+        Job::RecordFindingReplace,
+        &["u", "INVOICE_NUMBER"],
+        &[
+            ("replaces", Some("YEAR_PREFIX,NUMBER_AT_SENDING")),
+            (
+                "statement",
+                Some("An invoice takes its number when it is sent"),
+            ),
+            ("reason", Some("the human: the bank import reads a slash")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let new_stored = put_value(&plan, "u/finding/INVOICE_NUMBER").unwrap();
+    assert!(new_stored.contains("statement: \"An invoice takes its number when it is sent\"\n"));
+    for old in ["YEAR_PREFIX", "NUMBER_AT_SENDING"] {
+        let stored = put_value(&plan, &format!("u/finding/{old}")).unwrap();
+        assert!(stored.contains("status: \"replaced\"\n"), "{stored}");
+        assert!(
+            stored.contains("successor: \"unit#u/finding/INVOICE_NUMBER\"\n"),
+            "{stored}"
+        );
+    }
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "settled INVOICE_NUMBER, replacing YEAR_PREFIX, NUMBER_AT_SENDING: An invoice takes its number when it is sent\n  settled in numbering-scheme (filled in: the scope in hand)\n  the replaced ones are reachable at their addresses and no longer loaded\nnext: carry on\n"
+    );
+
+    let job = job_of(
+        Job::RecordFindingReplace,
+        &["u", "NEW"],
+        &[("statement", Some("S")), ("reason", Some("R"))],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: finding replace: replaces is required; name the finding or findings it replaces (--replaces=<NAME>[,<NAME>...])"
+    );
+    let job = job_of(
+        Job::RecordFindingReplace,
+        &["u", "NEW"],
+        &[
+            ("replaces", Some("GONE")),
+            ("statement", Some("S")),
+            ("reason", Some("R")),
+        ],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: finding replace: GONE names nothing in unit u; check the name or drop it (--replaces)"
+    );
+    let job = job_of(
+        Job::RecordFindingReplace,
+        &["u", "YEAR_PREFIX"],
+        &[
+            ("replaces", Some("NUMBER_AT_SENDING")),
+            ("statement", Some("S")),
+            ("reason", Some("R")),
+        ],
+    );
+    let (line, code) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: finding replace: YEAR_PREFIX already exists in unit u; pick another name"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_EXISTS);
+}
+
+// ---------------------------------------------------------------- finding withdraw
+
+#[test]
+fn finding_withdraw_sets_why_and_returns_digests_in_front() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    f.put(
+        "u/finding/REMOTE_FRIDAYS",
+        &finding_record(
+            "Fridays are often remote",
+            "stands",
+            "digests: \"unit#u/note/n4\"",
+        ),
+    );
+    f.put(
+        "u/note/n4",
+        &note_record(
+            "Friday note",
+            &[],
+            "digested",
+            "left: \"digested by finding REMOTE_FRIDAYS\"",
+        ),
+    );
+    let job = job_of(
+        Job::RecordFindingWithdraw,
+        &["u", "REMOTE_FRIDAYS"],
+        &[("why", Some("settled too early"))],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "u/finding/REMOTE_FRIDAYS").unwrap();
+    assert!(stored.contains("status: \"withdrawn\"\n"), "{stored}");
+    assert!(
+        stored.contains("withdrawn_why: \"settled too early\"\n"),
+        "{stored}"
+    );
+    assert!(stored.contains("digests: \"unit#u/note/n4\"\n"), "{stored}");
+    let note = put_value(&plan, "u/note/n4").unwrap();
+    assert!(note.contains("standing: \"in_front\"\n"), "{note}");
+    assert!(!note.contains("left:"), "{note}");
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "withdrew REMOTE_FRIDAYS: settled too early\n  its address still answers, withdrawn and why\n  what it digested comes back in front: n4, about no scope\nnext: carry on\n"
+    );
+
+    f.put(
+        "u/finding/COUNTER_LOCK",
+        &finding_record("Lock", "stands", ""),
+    );
+    let job = job_of(
+        Job::RecordFindingWithdraw,
+        &["u", "COUNTER_LOCK"],
+        &[("why", Some("settled too early"))],
+    );
+    let (_, data, job) = planned(&f, job);
+    let out = match job.answer(&data, &Plan::read(), &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "withdrew COUNTER_LOCK: settled too early\n  its address still answers, withdrawn and why\nnext: carry on\n"
+    );
+
+    let job = job_of(Job::RecordFindingWithdraw, &["u", "COUNTER_LOCK"], &[]);
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: finding withdraw: reason is required; say why (--why=\"...\")"
+    );
+    let job = job_of(
+        Job::RecordFindingWithdraw,
+        &["u", "GONE"],
+        &[("why", Some("x"))],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: finding withdraw: GONE names nothing in unit u; check the name (ctx unit load u)"
+    );
+    f.put(
+        "u/finding/W",
+        &finding_record("W", "withdrawn", "withdrawn_why: \"x\""),
+    );
+    let job = job_of(
+        Job::RecordFindingWithdraw,
+        &["u", "W"],
+        &[("why", Some("x"))],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: finding withdraw: W is already withdrawn; nothing to withdraw"
+    );
+}
+
+// ---------------------------------------------------------------- finding update
+
+#[test]
+fn finding_update_new_part_pins_answer_and_trace() {
+    let mut f = Fake::new();
+    f.put("team-handbook", &unit_record("team-handbook", "active", ""));
+    f.put(
+        "team-handbook/finding/HOLIDAY_DAYS",
+        &finding_record(
+            "Each person has 25 days of paid leave a year",
+            "stands",
+            "reason: \"contract\"",
+        ),
+    );
+    f.put(
+        "onboarding-week/finding/WELCOME_PACK",
+        &finding_record(
+            "Pack",
+            "stands",
+            "ref: \"unit#team-handbook/finding/HOLIDAY_DAYS\"",
+        ),
+    );
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["team-handbook", "HOLIDAY_DAYS"],
+        &[
+            ("part", Some("statement")),
+            ("replace", Some("25")),
+            ("with", Some("26")),
+            ("wrong", Some("the contract says 26 days; 25 was misread")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "team-handbook/finding/HOLIDAY_DAYS").unwrap();
+    assert!(
+        stored.contains("statement: \"Each person has 26 days of paid leave a year\"\n"),
+        "{stored}"
+    );
+    assert!(stored.contains("_change: \"wrong\"\n"));
+    let traces = trace_values(&plan);
+    assert_eq!(traces.len(), 1);
+    assert!(traces[0].contains("why: \"the contract says 26 days; 25 was misread\"\n"));
+    assert!(traces[0].contains("statement"), "{}", traces[0]);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "updated unit#team-handbook/finding/HOLIDAY_DAYS, part statement: it was wrong: the contract says 26 days; 25 was misread\n  before: Each person has 25 days of paid leave a year\n  now: Each person has 26 days of paid leave a year\n  the trace keeps the whole piece as it stood\n  what refers to it: unit#onboarding-week/finding/WELCOME_PACK\nnext: carry on\n"
+    );
+}
+
+#[test]
+fn finding_update_old_flags_alias_and_rhythm_pass_through_and_said_by_never() {
+    let mut f = Fake::new();
+    f.put("team-handbook", &unit_record("team-handbook", "active", ""));
+    f.put(
+        "team-handbook/finding/HOLIDAY_DAYS",
+        &finding_record(
+            "Each person has 25 days of paid leave a year",
+            "stands",
+            "reason: \"contract\"",
+        ),
+    );
+    f.rhythm(
+        "work",
+        &[
+            ("GATHER", "facts"),
+            ("DISCUSS", "talk"),
+            ("EXECUTE", "work"),
+            ("GUARDS", "checks"),
+        ],
+    );
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["team-handbook", "HOLIDAY_DAYS"],
+        &[(
+            "summary",
+            Some("Each person has 26 days of paid leave a year"),
+        )],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "team-handbook/finding/HOLIDAY_DAYS").unwrap();
+    assert!(
+        stored.contains("statement: \"Each person has 26 days of paid leave a year\"\n"),
+        "{stored}"
+    );
+    assert!(stored.contains("_change: \"not_said\"\n"), "{stored}");
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "updated unit#team-handbook/finding/HOLIDAY_DAYS, part statement: not said\n  before: Each person has 25 days of paid leave a year\n  now: Each person has 26 days of paid leave a year\n  the trace keeps the whole piece as it stood\nnext: carry on\n"
+    );
+
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["team-handbook", "HOLIDAY_DAYS"],
+        &[
+            (
+                "summary",
+                Some("Each person has 27 days of paid leave a year"),
+            ),
+            ("rhythm", Some("work 3 EXECUTE")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    assert!(put_value(&plan, "team-handbook/finding/HOLIDAY_DAYS")
+        .unwrap()
+        .contains("27 days"));
+    let unit_stored = put_value(&plan, "team-handbook").expect("stamp on unit");
+    assert!(
+        unit_stored
+            .contains("rhythm_stamp ::\n  name: \"work\"\n  step: \"3\"\n  gate: \"EXECUTE\"\n"),
+        "{unit_stored}"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(out.ends_with("next gate: 4 GUARDS: checks\n"), "{out}");
+
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["team-handbook", "HOLIDAY_DAYS"],
+        &[("part", Some("title")), ("set", Some("Holiday days"))],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(line, "refused: finding update: say whether it changed or was wrong, with why; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong");
+
+    for (part, by_act) in [
+        ("said_by", "ctx unit finding settle"),
+        ("status", "ctx unit finding settle, replace, or withdraw"),
+        ("successor", "ctx unit finding replace"),
+    ] {
+        let job = job_of(
+            Job::RecordFindingUpdate,
+            &["team-handbook", "HOLIDAY_DAYS"],
+            &[
+                ("part", Some(part)),
+                ("set", Some("x")),
+                ("changed", Some("y")),
+            ],
+        );
+        let (line, code) = refused(&f, job);
+        assert_eq!(
+            line,
+            format!("refused: finding update: {part} of unit#team-handbook/finding/HOLIDAY_DAYS changes only by its own acts ({by_act}); use that act")
+        );
+        assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
+    }
+
+    f.put(
+        "team-handbook/note/n1",
+        &note_record("old", &[], "in_front", ""),
+    );
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["team-handbook", "HOLIDAY_DAYS"],
+        &[
+            ("part", Some("digests")),
+            ("set", Some("n1")),
+            ("changed", Some("digests the note")),
+        ],
+    );
+    let (plan, _, _) = planned(&f, job);
+    let stored = put_value(&plan, "team-handbook/finding/HOLIDAY_DAYS").unwrap();
+    assert!(
+        stored.contains("digests: \"unit#team-handbook/note/n1\"\n"),
+        "{stored}"
+    );
+    let note = put_value(&plan, "team-handbook/note/n1").unwrap();
+    assert!(note.contains("standing: \"digested\"\n"), "{note}");
+
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["team-handbook", "HOLIDAY_DAYS"],
+        &[
+            ("part", Some("refs")),
+            ("set", Some("file#web/src/leave.ts")),
+            ("changed", Some("grounding")),
+        ],
+    );
+    let (line, _) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: finding update: file#web/src/leave.ts names nothing; check the address or drop it (--set)"
+    );
+}
+
+// ---------------------------------------------------------------- stamps on family three
+
+#[test]
+fn note_add_wait_on_and_finding_settle_stamp_the_unit_and_print_the_gate() {
+    let mut f = base_fake();
+    f.rhythm(
+        "work",
+        &[
+            ("GATHER", "facts"),
+            ("DISCUSS", "talk"),
+            ("EXECUTE", "work"),
+            ("GUARDS", "checks"),
+        ],
+    );
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[("what", Some("x")), ("rhythm", Some("work 3 EXECUTE"))],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let unit_stored = put_value(&plan, "u").unwrap();
+    assert!(
+        unit_stored
+            .contains("rhythm_stamp ::\n  name: \"work\"\n  step: \"3\"\n  gate: \"EXECUTE\"\n"),
+        "{unit_stored}"
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(out.ends_with("next gate: 4 GUARDS: checks\n"), "{out}");
+
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[("what", Some("x")), ("rhythm", Some("work 9 WRONG"))],
+    );
+    let (line, code) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: note add: the stamp work 9 WRONG names no step of rhythm work; see its gates (ctx rhythm show work)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    let job = job_of(
+        Job::RecordWaitOn,
+        &["u"],
+        &[
+            ("on", Some("human")),
+            ("for", Some("x")),
+            ("about", Some("find-the-drop")),
+            ("rhythm", Some("work 2 DISCUSS")),
+        ],
+    );
+    let (plan, _, _) = planned(&f, job);
+    assert!(put_value(&plan, "u").unwrap().contains("step: \"2\"\n"));
+}

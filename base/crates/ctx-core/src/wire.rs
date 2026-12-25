@@ -903,6 +903,7 @@ pub mod unit_decl {
             "put right from in_front to put_right",
             "digest from in_front to digested",
             "let go from in_front to let_go needs why",
+            "back from digested to in_front",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())
@@ -950,7 +951,7 @@ pub mod unit_decl {
             "settled_in: optional line",
             "digests: optional line list",
             "status: required line one-of stands|replaced|withdrawn",
-            "successor: optional line never",
+            "successor: optional line",
             "withdrawn_why: optional line",
         ]
         .iter()
@@ -996,6 +997,7 @@ pub mod unit_decl {
             "record from none to in_front|digested|left",
             "digest from in_front to digested",
             "let go from in_front to left needs why",
+            "back from digested to in_front",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())
@@ -2252,6 +2254,663 @@ pub mod unit_text {
             name,
             b" is out of use already; nothing changes\n",
         ])
+    }
+
+    // ---------------------------------------------------------------- family three
+
+    /// The family-three act labels.
+    pub const ACT_NOTE_ADD: &[u8] = b"note add";
+    pub const ACT_NOTE_LET_GO: &[u8] = b"note let-go";
+    pub const ACT_NOTE_UPDATE: &[u8] = b"note update";
+    pub const ACT_WAIT_ON: &[u8] = b"wait on";
+    pub const ACT_WAIT_ARRIVED: &[u8] = b"wait arrived";
+    pub const ACT_WAIT_LET_GO: &[u8] = b"wait let-go";
+    pub const ACT_WAIT_UPDATE: &[u8] = b"wait update";
+    pub const ACT_FINDING_SETTLE: &[u8] = b"finding settle";
+    pub const ACT_FINDING_REPLACE: &[u8] = b"finding replace";
+    pub const ACT_FINDING_WITHDRAW: &[u8] = b"finding withdraw";
+    pub const ACT_FINDING_UPDATE: &[u8] = b"finding update";
+
+    /// `refused: note add: what was said or seen is required (--what="...")`.
+    pub fn note_add_no_what() -> RefusalText {
+        rt(
+            ACT_NOTE_ADD,
+            b"what was said or seen is required (--what=\"...\")".to_vec(),
+            Vec::new(),
+        )
+    }
+    /// `refused: <act>: <value> names nothing in unit <unit>; check the scope or name none (--about=none)`.
+    pub fn about_missing(act: &[u8], value: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[value, b" names nothing in unit ", unit]),
+            b"check the scope or name none (--about=none)".to_vec(),
+        )
+    }
+    pub fn note_add_puts_right_missing(value: &[u8]) -> RefusalText {
+        rt(
+            ACT_NOTE_ADD,
+            cat(&[value, b" names nothing"]),
+            b"check the note or drop the flag (--puts-right)".to_vec(),
+        )
+    }
+    pub fn note_let_go_reason() -> RefusalText {
+        rt(
+            ACT_NOTE_LET_GO,
+            b"reason is required".to_vec(),
+            b"say why (--why=\"...\")".to_vec(),
+        )
+    }
+    pub fn note_let_go_missing(value: &[u8]) -> RefusalText {
+        rt(
+            ACT_NOTE_LET_GO,
+            cat(&[value, b" names nothing"]),
+            b"check the address".to_vec(),
+        )
+    }
+    pub fn note_update_shape(problem: Vec<u8>) -> RefusalText {
+        rt(
+            ACT_NOTE_UPDATE,
+            problem,
+            b"give --part=about with --set and --changed or --wrong".to_vec(),
+        )
+    }
+    pub fn note_update_no_part() -> RefusalText {
+        note_update_shape(b"a part is required".to_vec())
+    }
+    pub fn note_update_unknown_part(part: &[u8]) -> RefusalText {
+        note_update_shape(cat(&[b"unknown part ", part]))
+    }
+    pub fn note_update_one_form() -> RefusalText {
+        note_update_shape(b"give one form".to_vec())
+    }
+    pub fn note_update_empty_value() -> RefusalText {
+        note_update_shape(b"a form value is empty".to_vec())
+    }
+    pub fn note_update_reason() -> RefusalText {
+        note_update_shape(b"say whether it changed or was wrong, with why".to_vec())
+    }
+    pub fn note_update_missing(note: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_NOTE_UPDATE,
+            cat(&[note, b" names nothing in unit ", unit]),
+            cat(&[b"check the note (ctx unit load ", unit, b")"]),
+        )
+    }
+    pub fn note_text_never(note: &[u8]) -> RefusalText {
+        rt(
+            ACT_NOTE_UPDATE,
+            b"a note's text never changes".to_vec(),
+            cat(&[
+                b"put a new note right in its place (ctx unit note add --puts-right=",
+                note,
+                b")",
+            ]),
+        )
+    }
+    pub fn wait_on_no_on() -> RefusalText {
+        rt(
+            ACT_WAIT_ON,
+            b"whom it waits on is required".to_vec(),
+            b"name the person or human (--on=human|<name>)".to_vec(),
+        )
+    }
+    pub fn wait_on_no_for() -> RefusalText {
+        rt(
+            ACT_WAIT_ON,
+            b"what is awaited is required".to_vec(),
+            b"say what for (--for=\"...\")".to_vec(),
+        )
+    }
+    pub fn wait_on_no_about() -> RefusalText {
+        rt(
+            ACT_WAIT_ON,
+            b"what it is about is required".to_vec(),
+            b"name one scope, several, or none (--about=<scope>|none)".to_vec(),
+        )
+    }
+    pub fn wait_on_lane_missing(lane: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_WAIT_ON,
+            cat(&[b"lane ", lane, b" names nothing in unit ", unit]),
+            cat(&[b"check the lane (ctx unit load ", unit, b")"]),
+        )
+    }
+    pub fn wait_arrived_no_what() -> RefusalText {
+        rt(
+            ACT_WAIT_ARRIVED,
+            b"say what came (--what=\"...\") or settle the finding it rules in the same command (ctx unit finding settle)"
+                .to_vec(),
+            Vec::new(),
+        )
+    }
+    pub fn wait_arrived_empty_what() -> RefusalText {
+        rt(
+            ACT_WAIT_ARRIVED,
+            b"what came is empty".to_vec(),
+            b"say what came (--what=\"...\")".to_vec(),
+        )
+    }
+    pub fn wait_missing(act: &[u8], wait: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[wait, b" names nothing in unit ", unit]),
+            cat(&[b"check the wait (ctx unit load ", unit, b")"]),
+        )
+    }
+    pub fn wait_not_open(act: &[u8], wait: &[u8], unit: &[u8], next_word: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[wait, b" is not an open wait of unit ", unit]),
+            next_word.to_vec(),
+        )
+    }
+    pub fn wait_let_go_reason() -> RefusalText {
+        rt(
+            ACT_WAIT_LET_GO,
+            b"reason is required".to_vec(),
+            b"say why (--why=\"...\")".to_vec(),
+        )
+    }
+    pub fn finding_no_statement(act: &[u8]) -> RefusalText {
+        rt(
+            act,
+            b"statement is required".to_vec(),
+            b"say what is true (--statement=\"...\")".to_vec(),
+        )
+    }
+    pub fn finding_needs_reason(act: &[u8]) -> RefusalText {
+        rt(
+            act,
+            b"a finding needs its reason or the notes that carry it".to_vec(),
+            b"give one (--reason=\"...\" or --digests=...)".to_vec(),
+        )
+    }
+    pub fn finding_exists(act: &[u8], name: &[u8], unit: &[u8], next: Vec<u8>) -> RefusalText {
+        rt(act, cat(&[name, b" already exists in unit ", unit]), next)
+    }
+    pub fn finding_bad_name(act: &[u8], name: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[name, b" is not a finding name"]),
+            b"use upper case letters, digits, and underscores".to_vec(),
+        )
+    }
+    pub fn finding_check_name(unit: &[u8]) -> Vec<u8> {
+        cat(&[b"check the name (ctx unit load ", unit, b")"])
+    }
+    pub fn finding_names_nothing(
+        act: &[u8],
+        name: &[u8],
+        unit: &[u8],
+        next: Vec<u8>,
+    ) -> RefusalText {
+        rt(act, cat(&[name, b" names nothing in unit ", unit]), next)
+    }
+    pub fn finding_digests_missing(act: &[u8], digest: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[digest, b" names nothing in unit ", unit]),
+            b"check it or drop it (--digests)".to_vec(),
+        )
+    }
+    pub fn finding_in_missing(act: &[u8], scope: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[scope, b" names nothing in unit ", unit]),
+            b"check the scope or drop the flag (--in)".to_vec(),
+        )
+    }
+    pub fn finding_never_changes(part: &[u8], address: &[u8], by_act: &[u8]) -> RefusalText {
+        rt(
+            ACT_FINDING_UPDATE,
+            cat(&[
+                part,
+                b" of ",
+                address,
+                b" changes only by its own acts (",
+                by_act,
+                b")",
+            ]),
+            b"use that act".to_vec(),
+        )
+    }
+    pub fn finding_replace_no_replaces() -> RefusalText {
+        rt(
+            ACT_FINDING_REPLACE,
+            b"replaces is required".to_vec(),
+            b"name the finding or findings it replaces (--replaces=<NAME>[,<NAME>...])".to_vec(),
+        )
+    }
+    pub fn finding_replace_missing_name(name: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_FINDING_REPLACE,
+            cat(&[name, b" names nothing in unit ", unit]),
+            b"check the name or drop it (--replaces)".to_vec(),
+        )
+    }
+    pub fn finding_withdraw_reason() -> RefusalText {
+        rt(
+            ACT_FINDING_WITHDRAW,
+            b"reason is required".to_vec(),
+            b"say why (--why=\"...\")".to_vec(),
+        )
+    }
+    pub fn finding_already_withdrawn(name: &[u8]) -> RefusalText {
+        rt(
+            ACT_FINDING_WITHDRAW,
+            cat(&[name, b" is already withdrawn"]),
+            b"nothing to withdraw".to_vec(),
+        )
+    }
+    pub fn finding_not_standing(name: &[u8]) -> RefusalText {
+        rt(
+            ACT_FINDING_WITHDRAW,
+            cat(&[name, b" is not a standing finding"]),
+            b"nothing to withdraw".to_vec(),
+        )
+    }
+
+    fn scope_labels(scopes: &[Vec<u8>]) -> Vec<u8> {
+        if scopes.is_empty() {
+            b"no scope".to_vec()
+        } else {
+            join(scopes)
+        }
+    }
+
+    fn scope_leave_line(scopes: &[Vec<u8>]) -> Vec<u8> {
+        if scopes.is_empty() {
+            b"  about no scope it stays in front until a finding digests it or you let it go"
+                .to_vec()
+        } else if scopes.len() == 1 {
+            cat(&[b"  it leaves the front when ", &scopes[0], b" concludes"])
+        } else {
+            cat(&[
+                b"  it leaves the front when the last of ",
+                &scope_labels(scopes),
+                b" concludes",
+            ])
+        }
+    }
+
+    /// The answer of `ctx unit note add`.
+    pub fn note_add_answer(
+        id: &[u8],
+        scopes: &[Vec<u8>],
+        puts_right: Option<&[u8]>,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"noted ", id, b", about ", &scope_labels(scopes)]);
+        out.push(b'\n');
+        out.extend_from_slice(&scope_leave_line(scopes));
+        out.push(b'\n');
+        if let Some(old) = puts_right {
+            out.extend_from_slice(&cat(&[
+                b"  it puts right ",
+                old,
+                b", which leaves the front marked put right",
+            ]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"next: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of `ctx unit note let-go`.
+    pub fn note_let_go_answer(
+        old_entry: bool,
+        label: &[u8],
+        why: &[u8],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = if old_entry {
+            cat(&[b"let go old entry ", label, b": ", why])
+        } else {
+            cat(&[b"let go ", label, b": ", why])
+        };
+        out.push(b'\n');
+        out.extend_from_slice(b"  it leaves the front; its address still answers\n");
+        out.extend_from_slice(b"next: carry on\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of `ctx unit note update`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
+    pub fn note_update_answer(
+        address: &[u8],
+        note_id: &[u8],
+        about: &[Vec<u8>],
+        wrong: bool,
+        why: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let word: &[u8] = if wrong { b"it was wrong" } else { b"changed" };
+        let mut out = cat(&[b"updated ", address, b", part about: ", word, b": ", why]);
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  before: ", before]));
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  now: ", now]));
+        out.push(b'\n');
+        out.extend_from_slice(b"  the trace keeps the whole piece as it stood\n");
+        if !referrers.is_empty() {
+            out.extend_from_slice(&cat(&[b"  what refers to it: ", &join(referrers)]));
+            out.push(b'\n');
+        }
+        if about.is_empty() {
+            out.extend_from_slice(&cat(&[
+                b"  note ",
+                note_id,
+                b" is now about no scope; it stays in front until a finding digests it or you let it go",
+            ]));
+        } else {
+            out.extend_from_slice(&cat(&[
+                b"  note ",
+                note_id,
+                b" is now about ",
+                &scope_labels(about),
+                b";",
+            ]));
+            let tail = scope_leave_line(about);
+            let tail = tail.strip_prefix(b"  ").unwrap_or(&tail);
+            out.push(b' ');
+            out.extend_from_slice(tail);
+        }
+        out.push(b'\n');
+        out.extend_from_slice(b"next: carry on\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of `ctx unit wait on`.
+    pub fn wait_on_answer(
+        unit: &[u8],
+        id: &[u8],
+        on: &[u8],
+        for_what: &[u8],
+        scopes: &[Vec<u8>],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"waiting ", id, b" on ", on, b", for ", for_what]);
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  about ", &scope_labels(scopes)]));
+        out.push(b'\n');
+        if scopes.is_empty() {
+            out.extend_from_slice(b"  it blocks only the unit's close\n");
+        } else {
+            out.extend_from_slice(&cat(&[
+                b"  it blocks concluding ",
+                &scope_labels(scopes),
+                b" until it arrives or is let go",
+            ]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(&cat(&[
+            b"next: when it comes, ctx unit wait arrived ",
+            unit,
+            b" ",
+            id,
+            b" --what=... (or with the finding it rules, in the same command)\n",
+        ]));
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of `ctx unit wait arrived`.
+    pub fn wait_arrived_answer(
+        id: &[u8],
+        on: &[u8],
+        what: Option<&[u8]>,
+        finding_name: Option<&[u8]>,
+        closed: &[Vec<u8>],
+        read_at: &[u8],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let head: Vec<u8> = match (finding_name, what) {
+            (Some(name), None) => cat(&[b"the ruling, read at the finding ", name]),
+            (Some(_), Some(w)) => w.to_vec(),
+            (None, Some(w)) => w.to_vec(),
+            (None, None) => b"the ruling".to_vec(),
+        };
+        let mut out = cat(&[b"arrived on ", id, b" (on ", on, b"): ", &head]);
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[
+            b"  closed for every scope it was about: ",
+            &scope_labels(closed),
+        ]));
+        out.push(b'\n');
+        if finding_name.is_none() {
+            out.extend_from_slice(&cat(&[b"  read at ", read_at]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"next: if what came rules something, settle it; if it changes what is left, edit the plan\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of `ctx unit wait let-go`.
+    pub fn wait_let_go_answer(
+        id: &[u8],
+        on: &[u8],
+        why: &[u8],
+        closed: &[Vec<u8>],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"let go ", id, b" (on ", on, b"): ", why]);
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[
+            b"  closed for every scope it was about: ",
+            &scope_labels(closed),
+        ]));
+        out.push(b'\n');
+        out.extend_from_slice(b"next: carry on\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    fn settled_line(scope: Option<&[u8]>, filled: bool) -> Vec<u8> {
+        match scope {
+            Some(s) if filled => cat(&[b"  settled in ", s, b" (filled in: the scope in hand)"]),
+            Some(s) => cat(&[b"  settled in ", s]),
+            None => b"  settled in no scope, at the unit".to_vec(),
+        }
+    }
+
+    /// The answer of `ctx unit finding settle`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
+    pub fn finding_settle_answer(
+        name: &[u8],
+        statement: &[u8],
+        settled_scope: Option<&[u8]>,
+        filled: bool,
+        reason: Option<&[u8]>,
+        ruled_out: Option<&[u8]>,
+        digests: Option<&[Vec<u8>]>,
+        also: &[(Vec<u8>, Vec<u8>)],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"settled ", name, b": ", statement]);
+        out.push(b'\n');
+        out.extend_from_slice(&settled_line(settled_scope, filled));
+        out.push(b'\n');
+        if let Some(r) = reason {
+            out.extend_from_slice(&cat(&[b"  why: ", r]));
+            out.push(b'\n');
+        }
+        if let Some(r) = ruled_out {
+            out.extend_from_slice(&cat(&[b"  ruled out: ", r]));
+            out.push(b'\n');
+        }
+        if let Some(items) = digests {
+            out.extend_from_slice(&cat(&[b"  digests, which leave the front: ", &join(items)]));
+            out.push(b'\n');
+        }
+        if let (Some(scope), false) = (settled_scope, also.is_empty()) {
+            out.extend_from_slice(&cat(&[
+                b"  there are also these, live notes about ",
+                scope,
+                b"; they stay unless you judge they are carried:",
+            ]));
+            out.push(b'\n');
+            for (id, text) in also {
+                out.extend_from_slice(&cat(&[b"    ", id, b": ", text]));
+                out.push(b'\n');
+            }
+        }
+        out.extend_from_slice(b"next: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of `ctx unit finding replace`.
+    pub fn finding_replace_answer(
+        name: &[u8],
+        replaced: &[Vec<u8>],
+        statement: &[u8],
+        settled_scope: Option<&[u8]>,
+        filled: bool,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[
+            b"settled ",
+            name,
+            b", replacing ",
+            &join(replaced),
+            b": ",
+            statement,
+        ]);
+        out.push(b'\n');
+        out.extend_from_slice(&settled_line(settled_scope, filled));
+        out.push(b'\n');
+        out.extend_from_slice(
+            b"  the replaced ones are reachable at their addresses and no longer loaded\n",
+        );
+        out.extend_from_slice(b"next: carry on\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of `ctx unit finding withdraw`.
+    pub fn finding_withdraw_answer(
+        name: &[u8],
+        why: &[u8],
+        come_back: &[Vec<u8>],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"withdrew ", name, b": ", why]);
+        out.push(b'\n');
+        out.extend_from_slice(b"  its address still answers, withdrawn and why\n");
+        if !come_back.is_empty() {
+            out.extend_from_slice(&cat(&[
+                b"  what it digested comes back in front: ",
+                &join(come_back),
+            ]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"next: carry on\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of an old finding update alias: the reason slot reads `not said`.
+    pub fn update_answer_not_said(
+        address: &[u8],
+        part: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"updated ", address, b", part ", part, b": not said"]);
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  before: ", before]));
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  now: ", now]));
+        out.push(b'\n');
+        out.extend_from_slice(b"  the trace keeps the whole piece as it stood\n");
+        if !referrers.is_empty() {
+            out.extend_from_slice(&cat(&[b"  what refers to it: ", &join(referrers)]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"next: carry on\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The `left` value of a note put right by another.
+    pub fn put_right_left(id: &[u8]) -> Vec<u8> {
+        cat(&[b"put right by ", id])
+    }
+    /// The `left` value of a note or old entry let go.
+    pub fn let_go_left(why: &[u8]) -> Vec<u8> {
+        cat(&[b"let go: ", why])
+    }
+    /// The `left` value of a note or old entry digested by a finding.
+    pub fn digested_by_finding(name: &[u8]) -> Vec<u8> {
+        cat(&[b"digested by finding ", name])
+    }
+    /// The already-out-of-front suffix of a digest display item.
+    pub fn already_out(left: &[u8]) -> Vec<u8> {
+        cat(&[b" (already out of the front: ", left, b")"])
+    }
+    /// The already-out-of-front suffix naming the scope a note left with.
+    pub fn already_out_left_with(scope: &[u8]) -> Vec<u8> {
+        cat(&[b" (already out of the front: left with ", scope, b")"])
+    }
+    /// The comma-space joined labels of a list.
+    pub fn join_labels(items: &[Vec<u8>]) -> Vec<u8> {
+        join(items)
+    }
+    /// The suffix of a digest display item naming its about.
+    pub fn about_suffix() -> &'static [u8] {
+        b", about "
+    }
+    /// The next command hint after side-by-side scopes.
+    pub const NEXT_SAY_WHERE_SETTLED: &[u8] = b"say where it was settled (--in=<scope>)";
+    /// The next hint for an existing finding on settle.
+    pub const NEXT_SETTLE_EXISTS: &[u8] =
+        b"replace it (ctx unit finding replace) or pick another name";
+    /// The next hint for an existing finding on replace.
+    pub const NEXT_PICK_ANOTHER: &[u8] = b"pick another name";
+    /// The next hint for a wait already closed on arrived.
+    pub const NEXT_NOTHING_TO_ARRIVE: &[u8] = b"nothing to arrive on";
+    /// The next hint for a wait already closed on let-go.
+    pub const NEXT_NOTHING_TO_LET_GO: &[u8] = b"nothing to let go";
+    /// The next hint for a missing --read-at.
+    pub const NEXT_READ_AT: &[u8] = b"check the address or drop the flag (--read-at)";
+    /// The next hint for a missing --set address.
+    pub const NEXT_SET_DROP_IT: &[u8] = b"check the address or drop it (--set)";
+    /// The act a finding part that changes only by its own acts names.
+    pub fn finding_never_act(part: &[u8]) -> Vec<u8> {
+        match part {
+            b"said_by" => b"ctx unit finding settle".to_vec(),
+            b"status" => b"ctx unit finding settle, replace, or withdraw".to_vec(),
+            _ => b"ctx unit finding replace".to_vec(),
+        }
+    }
+    /// The no-scope label of answers.
+    pub fn no_scope_label() -> Vec<u8> {
+        b"no scope".to_vec()
+    }
+    /// The plain left word when no reason is stored.
+    pub fn left_label() -> Vec<u8> {
+        b"left".to_vec()
+    }
+
+    /// The joined-command tail line of two acts that landed as one write.
+    pub fn two_acts_landed() -> Vec<u8> {
+        b"2 acts landed as one write\n".to_vec()
     }
 }
 

@@ -1497,19 +1497,25 @@ impl Job {
             Job::RecordScopeUpdate(j) => crate::unit_records::scope::decide_scope_update(j, data),
             Job::RecordPlanAdd(j) => crate::unit_records::plan::decide_plan_add(j, data),
             Job::RecordPlanTick(j) => crate::unit_records::plan::decide_plan_tick(j, data),
-            Job::RecordNoteAdd(_) => crate::unit_records::note::decide_note_add(),
-            Job::RecordNoteLetGo(_) => crate::unit_records::note::decide_note_let_go(),
-            Job::RecordNoteUpdate(_) => crate::unit_records::note::decide_note_update(),
-            Job::RecordWaitOn(_) => crate::unit_records::wait::decide_wait_on(),
-            Job::RecordWaitArrived(_) => crate::unit_records::wait::decide_wait_arrived(),
-            Job::RecordWaitLetGo(_) => crate::unit_records::wait::decide_wait_let_go(),
-            Job::RecordWaitUpdate(_) => crate::unit_records::wait::decide_wait_update(),
-            Job::RecordFindingSettle(_) => crate::unit_records::finding::decide_finding_settle(),
-            Job::RecordFindingReplace(_) => crate::unit_records::finding::decide_finding_replace(),
-            Job::RecordFindingWithdraw(_) => {
-                crate::unit_records::finding::decide_finding_withdraw()
+            Job::RecordNoteAdd(j) => crate::unit_records::note::decide_note_add(j, data),
+            Job::RecordNoteLetGo(j) => crate::unit_records::note::decide_note_let_go(j, data),
+            Job::RecordNoteUpdate(j) => crate::unit_records::note::decide_note_update(j, data),
+            Job::RecordWaitOn(j) => crate::unit_records::wait::decide_wait_on(j, data),
+            Job::RecordWaitArrived(j) => crate::unit_records::wait::decide_wait_arrived(j, data),
+            Job::RecordWaitLetGo(j) => crate::unit_records::wait::decide_wait_let_go(j, data),
+            Job::RecordWaitUpdate(j) => crate::unit_records::wait::decide_wait_update(j, data),
+            Job::RecordFindingSettle(j) => {
+                crate::unit_records::finding::decide_finding_settle(j, data)
             }
-            Job::RecordFindingUpdate(_) => crate::unit_records::finding::decide_finding_update(),
+            Job::RecordFindingReplace(j) => {
+                crate::unit_records::finding::decide_finding_replace(j, data)
+            }
+            Job::RecordFindingWithdraw(j) => {
+                crate::unit_records::finding::decide_finding_withdraw(j, data)
+            }
+            Job::RecordFindingUpdate(j) => {
+                crate::unit_records::finding::decide_finding_update(j, data)
+            }
             Job::RecordLaneDelegate(_) => crate::unit_records::lane::decide_lane_delegate(),
             Job::RecordLaneRecord(_) => crate::unit_records::lane::decide_lane_record(),
             Job::RecordLaneReport(_) => crate::unit_records::lane::decide_lane_report(),
@@ -1633,19 +1639,39 @@ impl Job {
             Job::RecordPlanTick(j) => {
                 crate::unit_records::plan::answer_plan_tick(j, data, plan, landing)
             }
-            Job::RecordNoteAdd(_) => crate::unit_records::note::answer_note_add(),
-            Job::RecordNoteLetGo(_) => crate::unit_records::note::answer_note_let_go(),
-            Job::RecordNoteUpdate(_) => crate::unit_records::note::answer_note_update(),
-            Job::RecordWaitOn(_) => crate::unit_records::wait::answer_wait_on(),
-            Job::RecordWaitArrived(_) => crate::unit_records::wait::answer_wait_arrived(),
-            Job::RecordWaitLetGo(_) => crate::unit_records::wait::answer_wait_let_go(),
-            Job::RecordWaitUpdate(_) => crate::unit_records::wait::answer_wait_update(),
-            Job::RecordFindingSettle(_) => crate::unit_records::finding::answer_finding_settle(),
-            Job::RecordFindingReplace(_) => crate::unit_records::finding::answer_finding_replace(),
-            Job::RecordFindingWithdraw(_) => {
-                crate::unit_records::finding::answer_finding_withdraw()
+            Job::RecordNoteAdd(j) => {
+                crate::unit_records::note::answer_note_add(j, data, plan, landing)
             }
-            Job::RecordFindingUpdate(_) => crate::unit_records::finding::answer_finding_update(),
+            Job::RecordNoteLetGo(j) => {
+                crate::unit_records::note::answer_note_let_go(j, data, plan, landing)
+            }
+            Job::RecordNoteUpdate(j) => {
+                crate::unit_records::note::answer_note_update(j, data, plan, landing)
+            }
+            Job::RecordWaitOn(j) => {
+                crate::unit_records::wait::answer_wait_on(j, data, plan, landing)
+            }
+            Job::RecordWaitArrived(j) => {
+                crate::unit_records::wait::answer_wait_arrived(j, data, plan, landing)
+            }
+            Job::RecordWaitLetGo(j) => {
+                crate::unit_records::wait::answer_wait_let_go(j, data, plan, landing)
+            }
+            Job::RecordWaitUpdate(j) => {
+                crate::unit_records::wait::answer_wait_update(j, data, plan, landing)
+            }
+            Job::RecordFindingSettle(j) => {
+                crate::unit_records::finding::answer_finding_settle(j, data, plan, landing)
+            }
+            Job::RecordFindingReplace(j) => {
+                crate::unit_records::finding::answer_finding_replace(j, data, plan, landing)
+            }
+            Job::RecordFindingWithdraw(j) => {
+                crate::unit_records::finding::answer_finding_withdraw(j, data, plan, landing)
+            }
+            Job::RecordFindingUpdate(j) => {
+                crate::unit_records::finding::answer_finding_update(j, data, plan, landing)
+            }
             Job::RecordLaneDelegate(_) => crate::unit_records::lane::answer_lane_delegate(),
             Job::RecordLaneRecord(_) => crate::unit_records::lane::answer_lane_record(),
             Job::RecordLaneReport(_) => crate::unit_records::lane::answer_lane_report(),

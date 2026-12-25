@@ -662,7 +662,11 @@ pub fn load_scopes(
     let rows = fetch_listed(data, &keys, function, act)?;
     let mut out = Vec::new();
     for (key, bytes) in rows {
-        let name = key.rsplit(|&c| c == b'/').next().unwrap_or(&key).to_vec();
+        let name = key
+            .rsplit(|&c| c == b'/')
+            .next()
+            .unwrap_or(key.as_slice())
+            .to_vec();
         let rec = parsed(&bytes, function, act)?;
         out.push(ScopeRec {
             name,
@@ -1071,4 +1075,232 @@ pub fn check_address_ref(
             Err(refuse_text(function, ERR_ENTITY_NOT_FOUND, t))
         }
     }
+}
+
+// ---------------------------------------------------------------- family-three shared helpers
+
+/// The unit operand of a family-three command: a bare unit name or `unit#<name>`.
+///
+/// # Errors
+///
+/// Returns the pinned bad-name refusal for a missing or malformed unit name.
+pub fn record_unit_op(
+    job: &crate::job::RecordJob,
+    function: Function,
+    act: &[u8],
+) -> Result<Vec<u8>, Decision> {
+    let op = job.operand(0).unwrap_or(b"");
+    let slug = op.strip_prefix(b"unit#").unwrap_or(op);
+    if slug.is_empty() || slug.contains(&b'/') || crate::contract::Unit::new(slug).is_err() {
+        return Err(refuse_text(
+            function,
+            ERR_INVALID_ARGUMENT,
+            crate::wire::unit_text::bad_name(act, op, b"unit"),
+        ));
+    }
+    Ok(slug.to_vec())
+}
+
+/// Load the unit, its scopes, and the unit and scope declarations, refusing a unit that names
+/// nothing.
+///
+/// # Errors
+///
+/// Returns the refusal or the lack to answer first.
+pub(crate) fn need_unit_ctx(
+    data: &Data,
+    unit: &[u8],
+    function: Function,
+    act: &[u8],
+) -> Result<scope::Ctx, Decision> {
+    let ctx = scope::load_ctx(data, unit, function, act)?;
+    if ctx.unit_rec.is_none() {
+        return Err(refuse_text(
+            function,
+            ERR_ENTITY_NOT_FOUND,
+            crate::wire::unit_text::unit_missing(act, unit),
+        ));
+    }
+    Ok(ctx)
+}
+
+/// The highest generated id suffix of `letter` in a listed set of keys, plus one.
+pub fn max_generated(keys: &[Vec<u8>], letter: u8) -> u64 {
+    let mut max = 0u64;
+    for k in keys {
+        let tail = k.rsplit(|&c| c == b'/').next().unwrap_or(k);
+        if tail.first() == Some(&letter) {
+            let digits = &tail[1..];
+            if !digits.is_empty() && digits.iter().all(u8::is_ascii_digit) {
+                if let Ok(text) = std::str::from_utf8(digits) {
+                    if let Ok(n) = text.parse::<u64>() {
+                        max = max.max(n);
+                    }
+                }
+            }
+        }
+    }
+    max + 1
+}
+
+/// Mint the next generated id and its record key under `<unit>/<container>/<id>`.
+///
+/// # Errors
+///
+/// Returns the prefix lack to answer first, or the read refusal.
+pub fn mint_generated(
+    data: &Data,
+    unit: &[u8],
+    container: &[u8],
+    letter: u8,
+    function: Function,
+    act: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>), Decision> {
+    let prefix = record_name(&[unit, container, b""]);
+    let keys = need_prefix(data, &prefix, function, act)?;
+    let n = max_generated(&keys, letter);
+    let mut id = vec![letter];
+    id.extend_from_slice(n.to_string().as_bytes());
+    let key = record_name(&[unit, container, &id]);
+    Ok((id, key))
+}
+
+/// Resolve one `--about` or `--set` scope list value: `none` is the empty list, otherwise comma
+/// separated scope names or full scope addresses of the unit. `Err(item)` names the first item
+/// that names no scope.
+pub(crate) fn resolve_scopes(
+    ctx: &scope::Ctx,
+    unit: &[u8],
+    raw: &[u8],
+) -> Result<Vec<Vec<u8>>, Vec<u8>> {
+    if raw == b"none" {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for item in raw.split(|&c| c == b',') {
+        let v = item.trim_ascii();
+        if v.is_empty() {
+            continue;
+        }
+        if let Some(s) = ctx.scopes.iter().find(|s| s.name == v) {
+            out.push(scope_address(unit, &s.name));
+        } else if let Some(rest) = v.strip_prefix(&scope_address(unit, b"")[..]) {
+            if ctx.scopes.iter().any(|s| s.name == rest) {
+                out.push(scope_address(unit, rest));
+            } else {
+                return Err(v.to_vec());
+            }
+        } else {
+            return Err(v.to_vec());
+        }
+    }
+    Ok(out)
+}
+
+/// Resolve one scope name or full address to its record name and full address.
+pub(crate) fn resolve_one_scope(
+    ctx: &scope::Ctx,
+    unit: &[u8],
+    raw: &[u8],
+) -> Option<(Vec<u8>, Vec<u8>)> {
+    if let Some(s) = ctx.scopes.iter().find(|s| s.name == raw) {
+        return Some((s.name.clone(), scope_address(unit, &s.name)));
+    }
+    let rest = raw.strip_prefix(&scope_address(unit, b"")[..])?;
+    if ctx.scopes.iter().any(|s| s.name == rest) {
+        Some((rest.to_vec(), scope_address(unit, rest)))
+    } else {
+        None
+    }
+}
+
+/// The scope name a stored scope address carries, or the value untouched when it is not one.
+pub fn scope_label(addr: &[u8]) -> Vec<u8> {
+    if let Some(rest) = addr.strip_prefix(b"unit#") {
+        if let Some(at) = rest.windows(7).position(|w| w == b"/scope/") {
+            return rest[at + 7..].to_vec();
+        }
+    }
+    addr.to_vec()
+}
+
+/// Stored scope addresses as their short names, for answers.
+pub fn display_scopes(addrs: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    addrs.iter().map(|a| scope_label(a)).collect()
+}
+
+/// A list value as answers display it: `none` when empty, otherwise comma joined.
+pub fn display_list(values: &[Vec<u8>]) -> Vec<u8> {
+    if values.is_empty() {
+        b"none".to_vec()
+    } else {
+        crate::wire::unit_text::join_labels(values)
+    }
+}
+
+/// The scopes of a unit rebuilt from the data an answer was handed.
+pub fn scopes_from_data(data: &Data, unit: &[u8]) -> Vec<ScopeRec> {
+    let prefix = record_name(&[unit, b"scope", b""]);
+    let k = GroupKey::new(prefix);
+    let Some(ListAnswer::Keys(keys)) = data.prefix(&k) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for key in keys {
+        let gk = GroupKey::new(key.clone());
+        let Some(Fetched::Value(bytes)) = data.value(&gk) else {
+            continue;
+        };
+        let Ok(rec) = crate::store_text::parse(bytes) else {
+            continue;
+        };
+        let name = key
+            .rsplit(|&c| c == b'/')
+            .next()
+            .unwrap_or(key.as_slice())
+            .to_vec();
+        out.push(ScopeRec {
+            name,
+            key: key.clone(),
+            bytes: bytes.to_vec(),
+            rec,
+        });
+    }
+    out
+}
+
+/// A note's full address `unit#<unit>/note/<id>`.
+pub fn note_address(unit: &[u8], id: &[u8]) -> Vec<u8> {
+    let mut out = b"unit#".to_vec();
+    out.extend_from_slice(&record_name(&[unit, b"note", id]));
+    out
+}
+
+/// A wait's full address `unit#<unit>/wait/<id>`.
+pub fn wait_address(unit: &[u8], id: &[u8]) -> Vec<u8> {
+    let mut out = b"unit#".to_vec();
+    out.extend_from_slice(&record_name(&[unit, b"wait", id]));
+    out
+}
+
+/// A finding's full address `unit#<unit>/finding/<NAME>`.
+pub fn finding_address(unit: &[u8], name: &[u8]) -> Vec<u8> {
+    let mut out = b"unit#".to_vec();
+    out.extend_from_slice(&record_name(&[unit, b"finding", name]));
+    out
+}
+
+/// An old entry's full address `unit#<unit>/entry/<slug>`.
+pub fn entry_address(unit: &[u8], slug: &[u8]) -> Vec<u8> {
+    let mut out = b"unit#".to_vec();
+    out.extend_from_slice(&record_name(&[unit, b"entry", slug]));
+    out
+}
+
+/// Split a comma-separated flag value into trimmed non-empty items.
+pub fn split_csv(raw: &[u8]) -> Vec<Vec<u8>> {
+    raw.split(|&c| c == b',')
+        .map(|s| s.trim_ascii().to_vec())
+        .filter(|s| !s.is_empty())
+        .collect()
 }
