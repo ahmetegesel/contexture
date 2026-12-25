@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ctx, ctxIn } from '../support/ctx';
@@ -63,6 +63,22 @@ describe.concurrent('the real catalog installs by catalog name through ctx exten
     expect(deleted.code).toBe(0);
     expect(deleted.stdout).toContain('extension-uninstall: deleted 14 keys of docs\n');
     expect(existsSync(join(sb, '.contexture/docs/workspace/conventions.md'))).toBe(false);
+  });
+
+  extCase.it('[plugins-r6] docs-discipline installs on a pre-rhythm drawer without rhythm records, leaving its rhythm files for migrate, and uninstalls cleanly', async () => {
+    const sb = sandbox();
+    rmSync(join(sb, '.contexture/modules/rhythm/data'));
+    const docs = catalogCopy(sb, 'docs-discipline');
+    const installed = await install(sb, docs);
+    expect(installed.code, installed.stderr).toBe(0);
+    expect(existsSync(extPath(sb, 'rhythms/docs-authoring.md'))).toBe(true);
+    expect(existsSync(extPath(sb, 'rhythms/docs-drift.md'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/rhythms/docs-discipline'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/docs/_decl/doc.md'))).toBe(true);
+    const removed = await uninstall(sb, docs, '--keep-data');
+    expect(removed.code, removed.stderr).toBe(0);
+    expect(existsSync(extPath(sb, 'rhythms/docs-authoring.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/rhythms/docs-discipline'))).toBe(false);
   });
 
   it('[plugins-r6, modules-r20] starter-rhythms puts work and debug in the rhythm list with their use-when and activation', async () => {

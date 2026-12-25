@@ -19,7 +19,7 @@ import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('signals', 'exits');
 
 
-const NAMESPACES = ['docs', 'notebook', 'store', 'unit'] as const;
+const NAMESPACES = ['docs', 'notebook', 'rhythm', 'store', 'unit'] as const;
 type Namespace = (typeof NAMESPACES)[number];
 const DOCS_DATA = readFileSync(join(ROOT, 'extensions/docs-discipline/.contexture/extensions/modules/docs/data'), 'utf8');
 const STORE_ROOT = declaredRoot(join(ROOT, 'base/.contexture/modules/store/data'));
@@ -44,6 +44,7 @@ function bytes(n: number, seed: number): Buffer {
 const SEED: Record<Namespace, Action[]> = {
   docs: Array.from({ length: 20 }, (_, i) => ({ action: 'put', key: `workspace/d${pad(i + 1)}`, value: `@doc d${i + 1}\n` })),
   notebook: Array.from({ length: 20 }, (_, i) => ({ action: 'put', key: `k${pad(i + 1)}/x`, value: `note ${i + 1}\n` })),
+  rhythm: [],
   store: Array.from({ length: 20 }, (_, i) => ({ action: 'put', key: `containers/c${pad(i + 1)}`, value: `description: c${i + 1}\n` })),
   unit: ['u1', 'u2', 'u3'].flatMap((u) =>
     ARTIFACTS.map((a): Action => ({
@@ -53,7 +54,7 @@ const SEED: Record<Namespace, Action[]> = {
     })),
   ),
 };
-const COUNT: Record<Namespace, number> = { docs: 20, notebook: 20, store: 20, unit: 21 };
+const COUNT: Record<Namespace, number> = { docs: 20, notebook: 20, rhythm: 0, store: 20, unit: 21 };
 
 const resolver = (sb: string) => join(sb, '.contexture/storage/scripts/driver-resolver');
 const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}): Promise<Run> =>
@@ -105,6 +106,7 @@ function kept(sb: string, ns: string, data: string): void {
 // load: a batch written through the driver, the configuration naming it for the call alone,
 // since a one off override reads only
 async function load(sb: string, ns: string, actions: readonly Action[], driver = 'posix'): Promise<void> {
+  if (actions.length === 0) return;
   const conf = join(sb, '.contexture/config');
   const saved = existsSync(conf) ? readFileSync(conf, 'utf8') : undefined;
   writeFileSync(conf, `${(saved ?? '').split('\n').filter((l) => l !== '' && !l.startsWith('storage.driver:')).map((l) => `${l}\n`).join('')}storage.driver: ${driver}\n`);
@@ -160,13 +162,13 @@ async function listed(sb: string, driver: string, ns: string): Promise<string[]>
 function copied(counts: Record<Namespace, number>): string {
   const lines = NAMESPACES.map((ns) => `${ns}: ${counts[ns]} keys copied, dumps equal${ns === 'notebook' ? KEPT : ''}\n`);
   const total = NAMESPACES.reduce((n, ns) => n + counts[ns], 0);
-  return `${lines.join('')}copied ${total} keys in 4 namespaces\n`;
+  return `${lines.join('')}copied ${total} keys in 5 namespaces\n`;
 }
 
 function checked(counts: Record<Namespace, number>): string {
   const lines = NAMESPACES.map((ns) => `${ns}: ${counts[ns]} keys, dumps equal through the configured driver${ns === 'notebook' ? KEPT : ''}\n`);
   const total = NAMESPACES.reduce((n, ns) => n + counts[ns], 0);
-  return `${lines.join('')}checked ${total} keys in 4 namespaces\n`;
+  return `${lines.join('')}checked ${total} keys in 5 namespaces\n`;
 }
 
 function refusal(r: Run, cmd: string, rc: number, code: string, message: string, details: readonly string[] = []): void {
@@ -202,9 +204,9 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     expect([check.code, check.stdout, check.stderr]).toEqual([0, checked(counts), '']);
     const retire = await move(sb, ['retire', 'posix', 'backup']);
     expect([retire.code, retire.stderr]).toEqual([0, '']);
-    const stamp = /^retired 82 keys in 4 namespaces, backup stamped ([0-9]{8}-[0-9]{6}-[0-9]+)$/m.exec(retire.stdout)?.[1];
+    const stamp = /^retired 82 keys in 5 namespaces, backup stamped ([0-9]{8}-[0-9]{6}-[0-9]+)$/m.exec(retire.stdout)?.[1];
     expect(stamp, retire.stdout).toBeDefined();
-    expect(retire.stdout.split('\n').slice(0, 4)).toEqual(NAMESPACES.map((ns) => `${ns}: ${counts[ns]} keys retired${ns === 'notebook' ? KEPT : ''}`));
+    expect(retire.stdout.split('\n').slice(0, NAMESPACES.length)).toEqual(NAMESPACES.map((ns) => `${ns}: ${counts[ns]} keys retired${ns === 'notebook' ? KEPT : ''}`));
     for (const ns of NAMESPACES) expect(await listed(sb, 'posix', ns), `${ns} retired`).toEqual([]);
     const backup = join(sb, '.contexture/backups', `move-${stamp}`);
     for (const ns of NAMESPACES) {
@@ -221,7 +223,7 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     expect([recheck.code, recheck.stdout, recheck.stderr]).toEqual([0, checked(counts), '']);
     const reretire = await move(sb, ['retire', 'fixture', 'delete']);
     expect([reretire.code, reretire.stderr]).toEqual([0, '']);
-    expect(reretire.stdout.split('\n').slice(-2)).toEqual(['retired 82 keys in 4 namespaces, no backup kept', '']);
+    expect(reretire.stdout.split('\n').slice(-2)).toEqual(['retired 82 keys in 5 namespaces, no backup kept', '']);
     for (const ns of NAMESPACES) expect(await listed(sb, 'fixture', ns), `${ns} retired`).toEqual([]);
 
     expect(await scans(sb, 'posix')).toEqual(before);
@@ -242,7 +244,7 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     const before = await scans(sb, 'posix');
     const r = await move(sb, ['preflight', 'posix', 'fixture']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toBe(`${NAMESPACES.map((ns) => `${ns}: ${COUNT[ns]} keys to copy${ns === 'notebook' ? KEPT : ''}\n`).join('')}ready to copy 81 keys in 4 namespaces\n`);
+    expect(r.stdout).toBe(`${NAMESPACES.map((ns) => `${ns}: ${COUNT[ns]} keys to copy${ns === 'notebook' ? KEPT : ''}\n`).join('')}ready to copy 81 keys in 5 namespaces\n`);
     expect(existsSync(join(sb, FIXTURE_PLACE)), 'no target store is made').toBe(false);
     expect(await scans(sb, 'posix')).toEqual(before);
   });
@@ -256,7 +258,7 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     const sb = fresh(await snap('base'));
     plantDriver(sb, plant, plant, 'fixture', 'store');
     const r = await move(sb, ['copy', 'posix', plant]);
-    expect(r.stdout).toBe(`docs: 20 keys copied, dumps equal\nnotebook: 20 keys copied, dumps equal${KEPT}\n`);
+    expect(r.stdout).toBe(`docs: 20 keys copied, dumps equal\nnotebook: 20 keys copied, dumps equal${KEPT}\nrhythm: 0 keys copied, dumps equal\n`);
     refusal(r, 'copy', 2, 'ERR_STORAGE_WRITE', `the copy of namespace 'store' fails: ${why}`, details);
     pathless(sb, r);
   });
@@ -336,9 +338,9 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     const n = (ns: string): number => (names.includes(ns) ? 1 : COUNT[ns as Namespace]);
     const keptBy = (ns: string): string => (ns === 'notebook' ? KEPT : '');
     const pre = await move(sb, ['preflight', 'posix', 'fixture']);
-    expect([pre.code, pre.stdout, pre.stderr]).toEqual([0, `${all.map((ns) => `${ns}: ${n(ns)} keys to copy${keptBy(ns)}\n`).join('')}ready to copy 86 keys in 9 namespaces\n`, '']);
+    expect([pre.code, pre.stdout, pre.stderr]).toEqual([0, `${all.map((ns) => `${ns}: ${n(ns)} keys to copy${keptBy(ns)}\n`).join('')}ready to copy 86 keys in 10 namespaces\n`, '']);
     const r = await move(sb, ['copy', 'posix', 'fixture']);
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, `${all.map((ns) => `${ns}: ${n(ns)} keys copied, dumps equal${keptBy(ns)}\n`).join('')}copied 86 keys in 9 namespaces\n`, '']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([0, `${all.map((ns) => `${ns}: ${n(ns)} keys copied, dumps equal${keptBy(ns)}\n`).join('')}copied 86 keys in 10 namespaces\n`, '']);
   });
 
   it.each([
@@ -367,7 +369,7 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     await load(sb, 'store', [{ action: 'put', key: 'containers/late', value: 'late\n' }]);
     configure(sb, 'fixture');
     const r = await move(sb, ['check', 'posix']);
-    expect(r.stdout).toBe(`docs: 20 keys, dumps equal through the configured driver\nnotebook: 20 keys, dumps equal through the configured driver${KEPT}\n`);
+    expect(r.stdout).toBe(`docs: 20 keys, dumps equal through the configured driver\nnotebook: 20 keys, dumps equal through the configured driver${KEPT}\nrhythm: 0 keys, dumps equal through the configured driver\n`);
     refusal(r, 'check', 2, 'ERR_STORAGE_WRITE',
       "the check of namespace 'store' fails: the dumps differ; the counts differ (source list 21, source scan 21, copied 20, configured driver scan 20, configured driver list 20)",
       ['containers/late: missing in the target']);
@@ -398,7 +400,7 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     put(join(bk, 'unit/scan'), 'a partial scan a stopped retire left\n');
     const r = await move(sb, ['retire', 'posix', 'backup', stamp]);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout.split('\n').slice(-2)).toEqual([`retired 81 keys in 4 namespaces, backup stamped ${stamp}`, '']);
+    expect(r.stdout.split('\n').slice(-2)).toEqual([`retired 81 keys in 5 namespaces, backup stamped ${stamp}`, '']);
     expect(readFileSync(join(bk, '@other/kept'), 'utf8')).toBe('a part the run backed up first\n');
     expect(readFileSync(join(bk, 'unit/count'), 'utf8')).toBe('21\n');
     expect(readFileSync(join(bk, 'unit/scan'), 'utf8')).toContain('"namespace":"unit"');
@@ -422,7 +424,7 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     expect(await listed(sb, 'posix', 'unit')).toHaveLength(21);
     const r = await move(sb, ['unwind', 'fixture']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toBe(`${NAMESPACES.map((ns) => `${ns}: ${COUNT[ns]} keys unwound\n`).join('')}unwound 81 keys in 4 namespaces\n`);
+    expect(r.stdout).toBe(`${NAMESPACES.map((ns) => `${ns}: ${COUNT[ns]} keys unwound\n`).join('')}unwound 81 keys in 5 namespaces\n`);
     for (const ns of ['docs', 'notebook', 'store']) expect(await listed(sb, 'fixture', ns)).toEqual([]);
     expect(await listed(sb, 'fixture', 'unit')).toEqual(['zz/kept']);
     expect((await move(sb, ['unwind', 'fixture'])).stdout).toBe('unwound 0 keys in 0 namespaces\n');
@@ -433,11 +435,11 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     const sb = fresh(await snap('wide'));
     plantDriver(sb, 'refusing', 'refusing', 'fixture', 'store');
     const r = await move(sb, ['copy', 'posix', 'refusing']);
-    expect(r.stdout).toBe(`docs: 20 keys copied, dumps equal\nnotebook: 20 keys copied, dumps equal${KEPT}\n`);
+    expect(r.stdout).toBe(`docs: 20 keys copied, dumps equal\nnotebook: 20 keys copied, dumps equal${KEPT}\nrhythm: 0 keys copied, dumps equal\n`);
     refusal(r, 'copy', 2, 'ERR_STORAGE_WRITE', "copying namespace 'store' stopped after 21 of 222 keys were written: the planted refusal");
     expect(await listed(sb, 'fixture', 'store')).toHaveLength(21);
     const u = await move(sb, ['unwind', 'refusing']);
-    expect([u.code, u.stdout, u.stderr]).toEqual([0, 'docs: 20 keys unwound\nnotebook: 20 keys unwound\nstore: 21 keys unwound\nunit: 0 keys unwound\nunwound 61 keys in 4 namespaces\n', '']);
+    expect([u.code, u.stdout, u.stderr]).toEqual([0, 'docs: 20 keys unwound\nnotebook: 20 keys unwound\nrhythm: 0 keys unwound\nstore: 21 keys unwound\nunit: 0 keys unwound\nunwound 61 keys in 5 namespaces\n', '']);
     for (const ns of NAMESPACES) expect(await listed(sb, 'fixture', ns), ns).toEqual([]);
   });
 
@@ -462,7 +464,7 @@ describe('store-move between posix and the fixture driver', { concurrent: true }
     expect(readFileSync(join(run, 'written.docs'), 'utf8')).toBe(SEED.docs.map((a) => `${a.key}\n`).join(''));
     expect((await move(sb, ['unwind', 'fixture'], { CTX_SCRATCH_ROOT: other })).stdout).toBe('unwound 0 keys in 0 namespaces\n');
     expect(await listed(sb, 'fixture', 'docs')).toHaveLength(20);
-    expect((await move(sb, ['unwind', 'fixture'], { CTX_SCRATCH_ROOT: run })).stdout).toContain('unwound 81 keys in 4 namespaces\n');
+    expect((await move(sb, ['unwind', 'fixture'], { CTX_SCRATCH_ROOT: run })).stdout).toContain('unwound 81 keys in 5 namespaces\n');
     for (const ns of NAMESPACES) expect(await listed(sb, 'fixture', ns)).toEqual([]);
   });
 

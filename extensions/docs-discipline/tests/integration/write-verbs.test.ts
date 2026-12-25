@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -18,6 +19,22 @@ beforeAll(async () => {
 });
 
 const stored = (sb: string, slug: string): Promise<Run> => docs(sb, ['read', 'wtest', slug]);
+
+const traceRoot = (sb: string): string => join(sb, '.contexture/docs/_trace');
+
+function removalTrace(sb: string, old: Buffer, record: string, reason: string): void {
+  const trace = readFileSync(join(traceRoot(sb), record, '1.md'), 'utf8');
+  expect(trace).toContain(`record: "docs#${record}"\n`);
+  expect(trace).toContain('version: "1"\n');
+  expect(trace).toContain('change: "not_said"\n');
+  expect(trace).toContain(`why: "${reason}"\n`);
+  expect(trace).toContain(`fingerprint: "${createHash('sha256').update(old).digest('hex')}"\n`);
+  const whole = old.toString('utf8').replace(/\n$/, '').split('\n').map((l) => `  ${l}`).join('\n');
+  expect(trace).toContain(`whole ::\n${whole}\n`);
+  const removed = readFileSync(join(traceRoot(sb), record, 'removed.md'), 'utf8');
+  expect(removed).toMatch(/^removed: "true"\nwhy: "[^"]+"\nat: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n$/);
+  expect(removed).toContain(`why: "${reason}"\n`);
+}
 
 async function succeeds(sb: string, args: string[], slug: string, expectedFile: string, input = '', env: Record<string, string> = {}): Promise<Run> {
   const r = await docs(sb, args, { input, env });
@@ -73,9 +90,11 @@ describe('the write verbs through ctx on posix: one success per verb, the stored
   it('W25 [docs-module-r24] remove', async () => {
     const sb = fresh(wtest);
     await putDocs(sb, 'posix', { 'wtest/fresh': golden('exp-new.md') });
+    const old = readFileSync(join(sb, '.contexture/docs/wtest/fresh.md'));
     const r = await docs(sb, ['remove', 'wtest', 'fresh', '--reason=fixture removal']);
     expect([r.code, r.stdout]).toEqual([0, 'docs remove: wtest/fresh removed\n']);
     expect((await stored(sb, 'fresh')).code).toBe(1);
+    removalTrace(sb, old, 'wtest/fresh', 'fixture removal');
   });
   it('[docs-module-r24] remove --dry-run prints the doc it would delete and writes nothing', async () => {
     const sb = fresh(wtest);
@@ -220,7 +239,9 @@ describe('opaque ids through ctx on posix', { concurrent: true }, () => {
   it('[docs-module-r22] removing the highest id and adding again never hands the removed id out', async () => {
     for (const env of [SEEDED, {}]) {
       const sb = fresh(wtest);
+      const old = readFileSync(join(sb, '.contexture/docs/wtest/unit/pitfalls/unit-p1.md'));
       expect((await docs(sb, ['pitfall', 'wtest', 'unit', 'unit-p1', '--remove', '--reason=fixture removal'])).code).toBe(0);
+      removalTrace(sb, old, 'wtest/unit/pitfalls/unit-p1', 'fixture removal');
       expect((await add(sb, env)).code).toBe(0);
       const ids = await pitfallIds(sb);
       expect(ids).toHaveLength(1);

@@ -10,7 +10,7 @@ use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_core::record_write::mechanical::{changed, fill_birth};
 use ctx_core::store_text::{Field, Record};
 use ctx_record::store::{Fail, Store};
-use ctx_storage::sys::q;
+use ctx_storage::sys::{is_file, q};
 
 /// The rhythm module's namespace and its data root folder.
 pub const RHYTHM_NS: &[u8] = b"rhythm";
@@ -397,6 +397,14 @@ fn rhythm_key(pkg: &[u8], name: &[u8]) -> Vec<u8> {
     q(&[pkg, b"/", name])
 }
 
+/// Whether the drawer declares the rhythm namespace: its workspace module or an extension module
+/// carries a data file. A pre-rhythm drawer carries none, so the installer leaves the extension
+/// rhythm files for `ctx migrate` to convert instead of failing on the missing namespace.
+fn rhythm_declared(ws: &[u8]) -> bool {
+    is_file(&q(&[ws, b"/.contexture/modules/rhythm/data"]))
+        || is_file(&q(&[ws, b"/.contexture/extensions/modules/rhythm/data"]))
+}
+
 /// Write each shipped extension rhythm as a record keyed `<pkg>/<name>` untraced; on an update
 /// (`remove_stale`) delete every record under the extension's prefix that the payload no longer
 /// ships. An unchanged rhythm keeps its stored bytes; a changed one replaces them untraced.
@@ -407,6 +415,9 @@ pub(crate) fn write_extension_rhythms(
     remove_stale: bool,
     now: &[u8],
 ) -> Result<(), Fail> {
+    if !rhythm_declared(ws) {
+        return Ok(());
+    }
     let store = Store::open(ws, RHYTHM_NS);
     let prefix = q(&[pkg, b"/"]);
     let mut wanted: Vec<Vec<u8>> = Vec::with_capacity(rhythms.len());
@@ -430,6 +441,9 @@ pub(crate) fn write_extension_rhythms(
 /// Remove every rhythm record under the extension's prefix, untraced, whatever the uninstall's
 /// keep or delete answer for its data.
 pub(crate) fn remove_extension_rhythms(ws: &[u8], pkg: &[u8]) -> Result<(), Fail> {
+    if !rhythm_declared(ws) {
+        return Ok(());
+    }
     let store = Store::open(ws, RHYTHM_NS);
     let prefix = q(&[pkg, b"/"]);
     let existing = store.list_checked(&prefix)?;
@@ -451,7 +465,7 @@ pub(crate) fn module_declaration_keys(module_dir: &[u8], ns: &[u8]) -> Vec<Vec<u
             continue;
         }
         let file = q(&[&dir, b"/", &name]);
-        if !ctx_storage::sys::is_file(&file) {
+        if !is_file(&file) {
             continue;
         }
         let bytes = std::fs::read(ctx_storage::sys::path_of(&file)).unwrap_or_default();
