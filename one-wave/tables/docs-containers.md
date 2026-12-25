@@ -41,6 +41,22 @@ the ruling stands.
   - R-TEXT: `2026-12-19-ruling-printed-text-that-changes-on-purpose`
 - A35RO: the entry `2026-12-23-ruling-the-merged-list-settled-and-no-writer-kept-on-a-record-yet`,
   parts A, E, G, H, I, and K, carried in M20 at THE MERGED LIST RULED.
+- A40, the human's rulings on the names of 2026-12-25 in the master's word entry
+  `unit#one-wave-records-and-commands/entry/2026-12-25-the-masters-word-the-names-are-ruled-rhythms-the-acts-that-correct-the-lane-and-two-words`:
+  the rhythms ruling, entry
+  `unit#unified-ecosystem/entry/2026-12-25-ruling-rhythms-are-records-the-twin-of-todays-with-two-new-commands`
+  (an extension's rhythms are written as records of the rhythm module's container by the installer
+  on install and update and removed by its uninstall, untraced in this wave like the declarations
+  it writes; the migration turns rhythm files into records; the rhythm module's container sits in
+  table 1, not among the docs containers); the correcting-acts ruling, entry
+  `unit#unified-ecosystem/entry/2026-12-25-ruling-each-kind-has-its-own-update-and-nothing-in-a-unit-is-removed-or-looked-at`;
+  the lane ruling, entry
+  `unit#unified-ecosystem/entry/2026-12-25-ruling-the-lane-is-the-twin-of-todays-a-brief-a-journal-and-a-report-with-three-commands`;
+  and the two-words ruling, entry
+  `unit#unified-ecosystem/entry/2026-12-25-ruling-a-unit-is-closed-as-today-and-entry-and-journal-are-the-stored-words-the-names-walked`
+  (a unit's ending act is `close`, its status active or closed, and `entry` and `journal` are the
+  stored words). Where a ruling and this table or the master's check differ, the ruling stands.
+  The docs containers themselves stay at 25, unchanged by A40.
 - GRAMMAR: `file#extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/doc.grammar`,
   its prose shapes (sections 1 to 5) and its machine schema (section 6): the 8 kinds, the 8
   header fields, the 23 blocks (21 list blocks, the map block `rule`, the map block
@@ -197,7 +213,7 @@ one fingerprint over the assembled doc.
 | W6 one repo version record | One small record per repo in container `repo_version`, key `repo_version/<repo>/version`, fields `repo` and `version`. Conversion creates one for each repo that holds docs, at `version: 1` and `_version: 1`; a repo's first docs write with no record creates it create-only at the same two values (NC7; question 5). Every docs write that changes something raises its `version` and its `_version` by one in the same write list and leaves one trace on the repo version record; a write that changes nothing does not raise it and writes nothing. The condition is on `_version` since the private door conditions on a record's version; the shared logic guarantees `version` equals `_version` on every write and refuses a write where they differ. | R-WRITE; NC7; NC10; R-DOOR |
 | W7 the fingerprint from the printed doc | The extension computes the doc's sha256 from the doc as the extension prints it, in docs-core, with code of its own and no dependency (NC16; question 13). No fingerprint is stored on the doc record (NC16). The fingerprint changes once at the migration and holds after (MASTER reading, not ruled; R-ORDER); the code graph reads every doc again once after the migration (R-ORDER). `ctx docs read --hash` prints the logical address and that sha256. `ctx docs read` prints the doc as the extension prints it. The help on the hash and the words of R27 and R28 change accordingly. | R-WRITE; R-TEXT; R-ORDER; DOCSGROUND FOUND 8; DOCSM R27, R28; NC16 |
 | W8 the launch cost | A docs write starts at most three programs: the one listing, the one batched read, and the one private door write list (the extension's scratch and the shared logic run in process). | step four acceptance criterion; R-WRITE; DOCSGROUND FOUND 10 |
-| W9 the same printed text, intended changes listed | The docs verbs keep today's printed answers except the intended changes of R-TEXT and R-ORDER: the read help and R27, R28 on the fingerprint from the doc as printed; the doc's printed order, blocks in grammar order and entries by name (so a doc may print differently after the migration; the fingerprint changes once at the migration and holds after; the code graph reads every doc again once after the migration); the placing flags leaving the docs verbs (`--after=<key>` and `--first` on `ctx docs entry`, `ctx docs pitfall`, `ctx docs rule`, and `ctx docs section`, and the default place of an absent block), with the `--after` and `--first` help lines gone; the address by place `#N` leaving `ctx docs entry` (a keyless or legacy entry is found by its generated id); the uninstall question's piece count; the new refusals naming `ctx migrate` before the migration; the new `--reason=<text>` flag and its refusal on the removal verbs (`ctx docs entry ... --remove`, `ctx docs pitfall ... --remove`, `ctx docs rule ... --remove`, `ctx docs section ... --remove`, `ctx docs write --replace` when it drops a piece, `ctx docs remove`), with their usage lines (NC15; question 12); the refusal of an in-place key-field edit (NC4; question 3) and of a duplicate block name (NC6; question 4); the install hook's acceptance line over an unconverted corpus instead of its rc 2 index refusal (NC18; question 15); and the help and usage lines that follow. The sweep's and leftovers check's wording about documents changing is the unit module's and storage's text, not the docs extension's. The docs nudge binds `scope-in-hand` and `load-end`, and no longer the conclusion, and reads the unit's scopes in hand as JSON data through the kept JSON read `ctx unit task list <unit> --status=progress --json` wherever today's verb has it (`get`, what refers, and the lists of scopes and findings among them), parsing no printed text (A35RO E; table 4; MASTER point SIX). | R-TEXT; R-DOC; R-ORDER; A35RO E, G; MASTER; NC15; NC18 |
+| W9 the same printed text, intended changes listed | The docs verbs keep today's printed answers except the intended changes of R-TEXT and R-ORDER: the read help and R27, R28 on the fingerprint from the doc as printed; the doc's printed order, blocks in grammar order and entries by name (so a doc may print differently after the migration; the fingerprint changes once at the migration and holds after; the code graph reads every doc again once after the migration); the placing flags leaving the docs verbs (`--after=<key>` and `--first` on `ctx docs entry`, `ctx docs pitfall`, `ctx docs rule`, and `ctx docs section`, and the default place of an absent block), with the `--after` and `--first` help lines gone; the address by place `#N` leaving `ctx docs entry` (a keyless or legacy entry is found by its generated id); the uninstall question's piece count; the new refusals naming `ctx migrate` before the migration; the new `--reason=<text>` flag and its refusal on the removal verbs (`ctx docs entry ... --remove`, `ctx docs pitfall ... --remove`, `ctx docs rule ... --remove`, `ctx docs section ... --remove`, `ctx docs write --replace` when it drops a piece, `ctx docs remove`), with their usage lines (NC15; question 12); the refusal of an in-place key-field edit (NC4; question 3) and of a duplicate block name (NC6; question 4); the install hook's acceptance line over an unconverted corpus instead of its rc 2 index refusal (NC18; question 15); and the help and usage lines that follow. The installer's rhythm records are an intended change of the extensions' machinery, not of any docs verb's printed text: an install or update writes the extension's two rhythms as records of the rhythm module's container keyed `docs-discipline/<name>` and an uninstall removes them, untraced in this wave like the declarations the installer writes, and no docs verb prints differently for it (A40 rhythms ruling, point two; section 2.2 rule 1). The sweep's and leftovers check's wording about documents changing is the unit module's and storage's text, not the docs extension's. The docs nudge binds `scope-in-hand` and `load-end`, and no longer the conclusion, and reads the unit's scopes in hand as JSON data through the kept JSON read `ctx unit task list <unit> --status=progress --json` wherever today's verb has it (`get`, what refers, and the lists of scopes and findings among them), parsing no printed text (A35RO E; table 4; MASTER point SIX). | R-TEXT; R-DOC; R-ORDER; A35RO E, G; A40; MASTER; NC15; NC18 |
 
 Named limit for this wave: the private door carries whole records and no granular form, so an
 extension still writes its own stretch edits over the assembled doc where the thirteenth
@@ -226,6 +242,12 @@ Ruling: R-CONVERT; A35RO A; R-MIGRATE; R-TEXT; R-DOC; M20 PART 7.
    `# hook: install bin/docs lifecycle install`,
    `# hook: uninstall bin/docs lifecycle uninstall`,
    `# hook: upgrade bin/docs lifecycle upgrade`, `# data-format: 2`, and `# version: 1.16.0`.
+   The extension's two rhythms (`docs-authoring` and `docs-drift` under
+   `.contexture/extensions/rhythms/`) are written as records of the rhythm module's container
+   keyed `docs-discipline/<name>` by the installer on install and update, and removed by its
+   uninstall, untraced in this wave like the declarations it writes (A40 rhythms ruling, point
+   two; table 1 section 2.11); no command writes an extension's or the builtin's copy, and none of
+   the docs extension's own verbs writes or removes a rhythm record.
    `ctx migrate` runs the upgrade hook while the freeze still holds and before the format switch.
 2. The hook converts the old corpus and hands its record writes back, never writing as a
    child: migrate itself lands them through the shared loop with the freeze's pass held as a
@@ -1501,15 +1523,23 @@ are removed: R-ORDER (the human's ruling of 2026-12-25) answered them.
    asks the shared logic for an id, the docs id grammar (`<slug>-<letter>-<token>`, numbered
    forms, never recycled) stays the docs extension's own (R22), and a keyless or legacy
    entry's generated record id comes from the same draw (R-ORDER; MASTER; NC5). Its address
-   is that generated id; the address by place `#N` leaves the entry verb (R-ORDER; W9), and
-   `ctx docs ids` removes the generated-id record and creates the id-keyed record in one
-   write list with the fixed reason "keyed by ctx docs ids" and its trace (NC5). Why no ruling
+   is that generated id; the address by place `#N` leaves the entry verb (R-ORDER; W9); a
+   keyless contract rule or responsibility is keyed by `ctx docs ids`, which removes its
+   generated-id record and creates the id-keyed record in one write list with the fixed
+   reason "keyed by ctx docs ids" and its trace, the removed generated-id address answering
+   removed and why; a keyless `dependency_rules` entry or other legacy keyless entry keeps
+   its generated record id fixed at birth or conversion and is never renumbered (NC5;
+   question 1). Why no ruling
    settles the count and vocabulary: R-DOC says the pieces are "in containers the docs
    extension declares" without naming the count, and M20's part 5 estimate "the docs about
    four" was written at A32 before the A33 docs walk and before the grammar's ninety-five
    block fields were mapped. The per-block split lets the shared logic check each block's real
    fields, requiredness, types, and one-of sets by declaration; a generic entry container
-   would hold a union of fifty fields and weaken the checks (NC1).
+   would hold a union of fifty fields and weaken the checks (NC1). The rhythm module's container
+   `rhythm` is not one of these containers: it lives in the rhythm module's own namespace and its
+   declaration and record shape are table 1 section 2.11, not a docs container; the docs
+   extension's two rhythms become records of that container through the installer (section 2.2
+   rule 1; W9; questions 14 and 15), so the docs container count stays 25 (NC1).
 2. Q: Does the map block `member_source` keep its own container, and what becomes of a list
    block's `@name` marker and of a bare empty list block marker (NC3)? Provisional:
    `member_source` is its own container, one record per doc at
@@ -1664,7 +1694,12 @@ are removed: R-ORDER (the human's ruling of 2026-12-25) answered them.
     Provisional: one list per doc, as CODE QUESTION 1's provisional says, handed back in the
     private door's wire form (table 3) to migrate, which lands each list through the shared
     loop with the freeze's pass held as a value, no hook told the pass and no child writing.
-    Table 4's upgrade row and Q4 state the same one-list-per-doc grouping. Why: R-CONVERT and
+    Table 4's upgrade row and Q4 state the same one-list-per-doc grouping. The installer, not the
+    docs extension's hooks or verbs, also writes the extension's two rhythms as records of the
+    rhythm module's container keyed `docs-discipline/<name>` on install and update and removes
+    them on uninstall, untraced in this wave like the declarations it writes (A40 rhythms ruling,
+    point two; section 2.2 rule 1); the upgrade hook's hand-back stays one list of corpus record
+    writes per doc. Why: R-CONVERT and
     A35RO A rule that the hook converts and hands its record writes back for migrate to land,
     never the grouping; table 4 and this table agree on the one list per doc.
 15. Q: What does the new docs version's install hook do over an unconverted corpus (NC18)?
@@ -1672,7 +1707,11 @@ are removed: R-ORDER (the human's ruling of 2026-12-25) answered them.
     manifest's, prints one line saying `ctx migrate` is owed, and stops refusing rc 2
     through today's `ctx docs query --index` call (lifecycle.rs `install`), which now
     refuses naming `ctx migrate`; every docs command still refuses rc 1 naming `ctx migrate`
-    until the migration has run. Why: DOCSGROUND QUESTION 3 proposes the acceptance and
+    until the migration has run. Beside the install hook the installer writes the extension's
+    two rhythms as records of the rhythm module's container keyed `docs-discipline/<name>`,
+    untraced in this wave like the declarations (A40 rhythms ruling, point two; section 2.2 rule
+    1), and removes them on uninstall; the install hook itself writes no rhythm record. Why:
+    DOCSGROUND QUESTION 3 proposes the acceptance and
     saying migrate is owed; today's hook queries the index and refuses rc 2, so the rule and
     its printed line change. Alternative: refuse the install until migrate runs.
 16. Q: What happens to a file under the corpus root that is no doc (NC19)? Provisional: it
@@ -1724,7 +1763,10 @@ the 95 block fields, the 11 enums' values, the keys, first fields, and block ord
 (no piece carries a `position`, no doc carries a `skeleton`, and no `final_newline` is
 stored: R-ORDER), every repo version field, each declared field's trailing `never` where it
 never changes, and the four mechanical fields has its row. Every named choice NC1 to NC21
-maps to a question above. The containers cover every block of GRAMMAR's 23 and its 8 header
+maps to a question above. The rhythm module's container `rhythm` is not a container of this table
+(it sits in table 1 section 2.11), and the rhythm records an extension's install, update, and
+uninstall write or remove are the installer's acts, not records of any docs container; the counts
+above are unchanged by A40. The containers cover every block of GRAMMAR's 23 and its 8 header
 fields; where GRAMMAR and a ruling differ (kind change, shown names, the header reserved key,
 the fingerprint, ids, the printed order), the ruling stands and the row says so. Nothing in
 this table was built or run; the docs corpus was read through `ctx docs query` and `ctx docs
