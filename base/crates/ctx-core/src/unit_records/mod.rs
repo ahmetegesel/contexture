@@ -17,6 +17,7 @@ pub mod convert;
 pub mod declarations;
 pub mod finding;
 pub mod lane;
+pub mod load;
 pub mod note;
 pub mod plan;
 pub mod reads;

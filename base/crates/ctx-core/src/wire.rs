@@ -2254,3 +2254,395 @@ pub mod unit_text {
         ])
     }
 }
+
+/// The record load's words: its refusals, the section headers and lines, the lane load's lines,
+/// the old-entry footer, and the rhythm line label. Every byte the load prints lives here.
+pub mod load_text {
+    use super::unit_text::RefusalText;
+    use crate::text::q_join;
+
+    fn cat(parts: &[&[u8]]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for p in parts {
+            out.extend_from_slice(p);
+        }
+        out
+    }
+
+    fn num(n: u64) -> Vec<u8> {
+        n.to_string().into_bytes()
+    }
+
+    fn join(items: &[Vec<u8>]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (i, it) in items.iter().enumerate() {
+            if i > 0 {
+                out.extend_from_slice(b", ");
+            }
+            out.extend_from_slice(it);
+        }
+        out
+    }
+
+    fn rt(why: Vec<u8>, next: Vec<u8>) -> RefusalText {
+        RefusalText {
+            act: ACT_LOAD.to_vec(),
+            why,
+            next,
+        }
+    }
+
+    /// The load's act label in its refusals.
+    pub const ACT_LOAD: &[u8] = b"load";
+
+    /// `refused: load: unit <unit> names nothing; check the name (ctx unit list)`.
+    pub fn load_unit_missing(unit: &[u8]) -> RefusalText {
+        rt(
+            cat(&[b"unit ", unit, b" names nothing"]),
+            b"check the name (ctx unit list)".to_vec(),
+        )
+    }
+
+    /// `refused: load: lane <lane> names nothing in unit <unit>`.
+    pub fn load_lane_missing(lane: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            cat(&[b"lane ", lane, b" names nothing in unit ", unit]),
+            Vec::new(),
+        )
+    }
+
+    /// `refused: load: page <N> is not a page of unit <unit>; read from 1 (ctx unit load <unit> 1)`.
+    pub fn load_bad_page(page: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            cat(&[b"page ", page, b" is not a page of unit ", unit]),
+            cat(&[b"read from 1 (ctx unit load ", unit, b" 1)"]),
+        )
+    }
+
+    /// The unit line of the load.
+    pub fn unit_head(unit: &[u8], objective: &[u8]) -> Vec<u8> {
+        cat(&[b"unit ", unit, b": ", objective])
+    }
+
+    /// The status line under the unit line.
+    pub fn unit_status(status: &[u8], part_of: &[u8]) -> Vec<u8> {
+        cat(&[b"  status: ", status, b"; part of: ", part_of])
+    }
+
+    /// The next line naming the scope chain.
+    pub fn next_line(chain: &[u8]) -> Vec<u8> {
+        cat(&[b"next: ", chain])
+    }
+
+    /// The next line when no scope is in hand.
+    pub fn next_none() -> Vec<u8> {
+        b"next: no open scope".to_vec()
+    }
+
+    /// The section header of what arrived on waits.
+    pub fn sec_new_from_outside() -> Vec<u8> {
+        b"NEW FROM OUTSIDE (shown until you act there)".to_vec()
+    }
+
+    /// The heading of a referenced parent unit's compact part.
+    pub fn sec_part_of(master: &[u8], scope: &[u8]) -> Vec<u8> {
+        cat(&[b"PART OF ", master, b" ", scope])
+    }
+
+    /// The section header of the scopes in hand.
+    pub fn sec_in_hand() -> Vec<u8> {
+        b"IN HAND".to_vec()
+    }
+
+    /// The section header of the waiting scopes.
+    pub fn sec_waiting() -> Vec<u8> {
+        b"WAITING (one line each)".to_vec()
+    }
+
+    /// The section header of the open waits.
+    pub fn sec_open_waits() -> Vec<u8> {
+        b"OPEN WAITS".to_vec()
+    }
+
+    /// The section header of the notes about no scope.
+    pub fn sec_about_no_scope() -> Vec<u8> {
+        b"ABOUT NO SCOPE".to_vec()
+    }
+
+    /// The section header of the findings.
+    pub fn sec_findings() -> Vec<u8> {
+        b"FINDINGS".to_vec()
+    }
+
+    /// The section header of the concluded or dropped scopes.
+    pub fn sec_concluded() -> Vec<u8> {
+        b"CONCLUDED OR DROPPED (one line each)".to_vec()
+    }
+
+    /// The section header of the old entries.
+    pub fn sec_old_entries() -> Vec<u8> {
+        b"FROM BEFORE THE CHANGE (old entries, shown apart; they leave when digested or let go)"
+            .to_vec()
+    }
+
+    /// The line under an empty FINDINGS section.
+    pub fn none_line() -> Vec<u8> {
+        b"  none".to_vec()
+    }
+
+    /// The parent label of a scope whose part_of is the unit.
+    pub fn part_unit() -> Vec<u8> {
+        b"the unit".to_vec()
+    }
+
+    /// The parent label of a scope whose part_of is nothing.
+    pub fn part_nothing() -> Vec<u8> {
+        b"nothing".to_vec()
+    }
+
+    /// The about label of a wait or note about no scope.
+    pub fn about_no_scope() -> Vec<u8> {
+        b"no scope".to_vec()
+    }
+
+    /// The settled-in value of a finding settled at the unit.
+    pub fn settled_no_scope() -> Vec<u8> {
+        b"no scope".to_vec()
+    }
+
+    /// One scope line with its name, parent label, and text.
+    pub fn scope_head(name: &[u8], part_of: &[u8], text: &[u8]) -> Vec<u8> {
+        cat(&[b"  ", name, b" (part of ", part_of, b"): ", text])
+    }
+
+    /// The criteria line of a scope in hand.
+    pub fn criteria_line(criteria: &[u8]) -> Vec<u8> {
+        cat(&[b"    criteria: ", criteria])
+    }
+
+    /// The description line of a scope in hand.
+    pub fn description_line(description: &[u8]) -> Vec<u8> {
+        cat(&[b"    description: ", description])
+    }
+
+    /// The details line of a scope in hand.
+    pub fn details_line(details: &[u8]) -> Vec<u8> {
+        cat(&[b"    details: ", details])
+    }
+
+    /// The plan header of a scope in hand.
+    pub fn plan_header() -> Vec<u8> {
+        b"    plan:".to_vec()
+    }
+
+    /// One numbered plan line with its tick.
+    pub fn plan_item(number: u64, ticked: bool, text: &[u8]) -> Vec<u8> {
+        let mark: &[u8] = if ticked { b"[x] " } else { b"[ ] " };
+        cat(&[b"      ", &num(number), b". ", mark, text])
+    }
+
+    /// A live note about a scope in hand.
+    pub fn note_line(id: &[u8], text: &[u8]) -> Vec<u8> {
+        cat(&[b"    note ", id, b": ", text])
+    }
+
+    /// A live note about no scope.
+    pub fn no_scope_note_line(id: &[u8], text: &[u8]) -> Vec<u8> {
+        cat(&[b"  note ", id, b": ", text])
+    }
+
+    /// An open wait about one scope listed under that scope.
+    pub fn wait_about_line(id: &[u8], on: &[u8], for_what: &[u8]) -> Vec<u8> {
+        cat(&[b"    wait ", id, b" on ", on, b", for ", for_what])
+    }
+
+    /// An open wait in the OPEN WAITS section.
+    pub fn open_wait_line(id: &[u8], on: &[u8], for_what: &[u8], about: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"  ",
+            id,
+            b" on ",
+            on,
+            b", for ",
+            for_what,
+            b" (about ",
+            about,
+            b")",
+        ])
+    }
+
+    /// The handback kind word.
+    pub fn kind_handback() -> Vec<u8> {
+        b"handback".to_vec()
+    }
+
+    /// The lane return kind word.
+    pub fn kind_lane_return() -> Vec<u8> {
+        b"lane return".to_vec()
+    }
+
+    /// The plain arrival kind word.
+    pub fn kind_arrival() -> Vec<u8> {
+        b"arrival".to_vec()
+    }
+
+    /// The on phrase of a wait on a named person.
+    pub fn on_named(on: &[u8]) -> Vec<u8> {
+        cat(&[b"on ", on])
+    }
+
+    /// The on phrase of a wait whose child is a unit.
+    pub fn on_unit(name: &[u8]) -> Vec<u8> {
+        cat(&[b"on unit ", name])
+    }
+
+    /// The on phrase of a wait whose child is a lane.
+    pub fn on_lane(name: &[u8]) -> Vec<u8> {
+        cat(&[b"on lane ", name])
+    }
+
+    /// One arrival line under NEW FROM OUTSIDE.
+    pub fn arrival_line(
+        about: &[u8],
+        kind: &[u8],
+        wait_id: &[u8],
+        on_phrase: &[u8],
+        time: &[u8],
+        what: &[u8],
+    ) -> Vec<u8> {
+        cat(&[
+            b"  ", about, b": ", kind, b" on ", wait_id, b" (", on_phrase, b"), ", time, b": ",
+            what,
+        ])
+    }
+
+    /// The read-at line under an arrival line.
+    pub fn arrival_read_at(address: &[u8]) -> Vec<u8> {
+        cat(&[b"    read at ", address])
+    }
+
+    /// One scope line of a referenced parent unit.
+    pub fn part_of_scope_line(address: &[u8], objective: &[u8]) -> Vec<u8> {
+        cat(&[b"  ", address, b": ", objective])
+    }
+
+    /// One finding line of a referenced parent unit.
+    pub fn part_of_finding_line(address: &[u8], statement: &[u8]) -> Vec<u8> {
+        cat(&[b"  ", address, b": ", statement])
+    }
+
+    /// A concluded scope one line.
+    pub fn concluded_line(name: &[u8], outcome: &[u8]) -> Vec<u8> {
+        cat(&[b"  [concluded] ", name, b": ", outcome])
+    }
+
+    /// A dropped scope one line.
+    pub fn dropped_line(name: &[u8], why: &[u8]) -> Vec<u8> {
+        cat(&[b"  [dropped] ", name, b": ", why])
+    }
+
+    /// The first line of a finding in the FINDINGS section.
+    pub fn finding_head(name: &[u8], statement: &[u8]) -> Vec<u8> {
+        cat(&[b"  ", name, b": ", statement])
+    }
+
+    /// The standing finding status line.
+    pub fn finding_status_stands() -> Vec<u8> {
+        b"    status: stands".to_vec()
+    }
+
+    /// The withdrawn finding status line with its why.
+    pub fn finding_status_withdrawn(why: &[u8]) -> Vec<u8> {
+        cat(&[b"    status: withdrawn: ", why])
+    }
+
+    /// The finding reason line.
+    pub fn finding_why_line(reason: &[u8]) -> Vec<u8> {
+        cat(&[b"    why: ", reason])
+    }
+
+    /// The finding ruled-out line.
+    pub fn finding_ruled_out_line(ruled_out: &[u8]) -> Vec<u8> {
+        cat(&[b"    ruled out: ", ruled_out])
+    }
+
+    /// The finding settled-in line.
+    pub fn finding_settled_in_line(settled_in: &[u8]) -> Vec<u8> {
+        cat(&[b"    settled in: ", settled_in])
+    }
+
+    /// The finding said-by line.
+    pub fn finding_said_by_line(said_by: &[u8]) -> Vec<u8> {
+        cat(&[b"    said by: ", said_by])
+    }
+
+    /// One old entry line with its group.
+    pub fn old_entry_grouped(slug: &[u8], group: &[u8], what: &[u8]) -> Vec<u8> {
+        cat(&[b"  ", slug, b" [", group, b"]: ", what])
+    }
+
+    /// One old entry line without a group.
+    pub fn old_entry_plain(slug: &[u8], what: &[u8]) -> Vec<u8> {
+        cat(&[b"  ", slug, b": ", what])
+    }
+
+    /// The old-entry footer naming the count and the first address.
+    pub fn old_entry_footer(count: u64, first: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"  read one of the ",
+            &num(count),
+            b" old entries whole: ctx unit get ",
+            first,
+        ])
+    }
+
+    /// The rhythm line of the load.
+    pub fn rhythm_line(current: &[u8]) -> Vec<u8> {
+        cat(&[b"rhythm: ", current])
+    }
+
+    /// The stamped current line prefix with the next-gate line after it.
+    pub fn rhythm_stamped(name: &[u8], step: u64, gate: &[u8], next: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"rhythm in force: ",
+            name,
+            b" at ",
+            &num(step),
+            b" ",
+            gate,
+            b"; ",
+            next,
+        ])
+    }
+
+    /// The first line of a lane load.
+    pub fn lane_head(lane: &[u8], unit: &[u8], goal: &[u8]) -> Vec<u8> {
+        cat(&[b"lane ", lane, b" of unit ", unit, b": ", goal])
+    }
+
+    /// The report-sections line under a lane load's first line.
+    pub fn lane_report_sections(sections: &[u8]) -> Vec<u8> {
+        cat(&[b"  report sections: ", sections])
+    }
+
+    /// The handed-from heading of a lane load.
+    pub fn lane_handed_from(scope: &[u8], objective: &[u8]) -> Vec<u8> {
+        cat(&[b"HANDED FROM ", scope, b": ", objective])
+    }
+
+    /// The criteria line under a lane load's handed-from scope.
+    pub fn lane_criteria(criteria: &[u8]) -> Vec<u8> {
+        cat(&[b"  criteria: ", criteria])
+    }
+
+    /// The JSON string of a list of byte strings.
+    pub fn json_string_list(items: &[Vec<u8>]) -> Vec<u8> {
+        let quoted: Vec<Vec<u8>> = items.iter().map(|i| crate::text::jstr(i)).collect();
+        q_join(&[b"[", &quoted.join(&b','), b"]"])
+    }
+
+    /// The comma-joined labels of a list.
+    pub fn joined(items: &[Vec<u8>]) -> Vec<u8> {
+        join(items)
+    }
+}
