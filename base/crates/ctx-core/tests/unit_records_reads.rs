@@ -1,0 +1,1360 @@
+//! Direct tests of family three reads: get, history, refers, events, search, and check over the
+//! unit namespace's records, with the pinned answer and refusal lines, the old path alias,
+//! multiple addresses in one command, removed answers, history order, refers refusal, events
+//! kinds, search labels and removed never found, and check breaks.
+
+#![cfg(test)]
+
+use std::collections::{HashMap, HashSet};
+
+use ctx_core::contract::{
+    AddressOutcome, Answer, Ask, Code, Data, Decision, GroupAnswer, Lacked, Landing, ListAnswer,
+    RefusalKind,
+};
+use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
+use ctx_core::record_write::mechanical::Change;
+use ctx_core::record_write::trace::{build_trace, TraceSpec};
+use ctx_core::store_text::{Field, Record};
+use ctx_core::unit_records::declarations::unit_declarations;
+
+const NOW: &str = "2026-12-25T10:00:00.000001Z";
+
+type Flags = &'static [(&'static str, Option<&'static str>)];
+
+struct Fake {
+    keys: HashMap<Vec<u8>, Vec<u8>>,
+    seen: HashSet<Vec<u8>>,
+}
+
+impl Fake {
+    fn new() -> Fake {
+        let mut f = Fake {
+            keys: HashMap::new(),
+            seen: HashSet::new(),
+        };
+        for d in unit_declarations(NOW.as_bytes()) {
+            f.keys.insert(d.key().expect("key"), d.emit());
+        }
+        f
+    }
+    fn put(&mut self, key: &str, value: &[u8]) {
+        self.keys.insert(key.as_bytes().to_vec(), value.to_vec());
+    }
+    fn record(&mut self, key: &str, rec: &Record) {
+        self.put(key, &rec.emit(&[]));
+    }
+    fn answer(&self, lack: &Lacked) -> Ask {
+        match lack {
+            Lacked::Group { keys } => {
+                let vals = keys
+                    .iter()
+                    .map(|k| self.keys.get(k.as_bytes()).cloned())
+                    .collect();
+                Ask::Group {
+                    keys: keys.clone(),
+                    answer: GroupAnswer::Keys(vals),
+                }
+            }
+            Lacked::Prefix { prefix } => {
+                let mut keys: Vec<Vec<u8>> = self
+                    .keys
+                    .keys()
+                    .filter(|k| k.starts_with(prefix.as_bytes()))
+                    .cloned()
+                    .collect();
+                keys.sort();
+                Ask::Prefix {
+                    prefix: prefix.clone(),
+                    answer: ListAnswer::Keys(keys),
+                }
+            }
+            Lacked::Address { address } => {
+                let a = address.as_bytes();
+                let seen = self.seen.contains(a)
+                    || self.keys.contains_key(a)
+                    || self
+                        .keys
+                        .contains_key(a.strip_prefix(b"unit#").unwrap_or(a));
+                Ask::Address {
+                    address: address.clone(),
+                    outcome: if seen {
+                        AddressOutcome::Seen
+                    } else {
+                        AddressOutcome::Missing
+                    },
+                }
+            }
+            other => panic!("unsupported lack {other:?}"),
+        }
+    }
+}
+
+fn rj(operands: &[&str], flags: Flags) -> RecordJob {
+    RecordJob {
+        caller: Caller::given(b"test".to_vec()),
+        operands: operands.iter().map(|s| s.as_bytes().to_vec()).collect(),
+        flags: flags
+            .iter()
+            .map(|(n, v)| RecordFlag {
+                name: n.as_bytes().to_vec(),
+                value: v.map(|s| s.as_bytes().to_vec()),
+            })
+            .collect(),
+        stdin: Vec::new(),
+        now: NOW.as_bytes().to_vec(),
+        today: b"2026-12-25".to_vec(),
+        lane: None,
+        json: false,
+    }
+}
+
+fn job_of(variant: fn(RecordJob) -> Job, operands: &[&str], flags: Flags) -> (Job, RecordJob) {
+    let j = rj(operands, flags);
+    (variant(j.clone()), j)
+}
+
+fn run(fake: &Fake, job: &Job) -> (Decision, Data) {
+    let mut data = Data::new();
+    loop {
+        match job.decide(&data) {
+            Decision::Lacked(lack) => data.add(fake.answer(&lack)),
+            d => return (d, data),
+        }
+    }
+}
+
+fn refusal_line(r: &ctx_core::contract::Refusal) -> String {
+    match &r.kind {
+        RefusalKind::RecordCommand { act, why, next } => {
+            let mut s = String::from("refused: ");
+            if !act.is_empty() {
+                s.push_str(&String::from_utf8_lossy(act));
+                s.push_str(": ");
+            }
+            s.push_str(&String::from_utf8_lossy(why));
+            if !next.is_empty() {
+                s.push_str("; ");
+                s.push_str(&String::from_utf8_lossy(next));
+            }
+            s
+        }
+        other => format!("{other:?}"),
+    }
+}
+
+fn refused(fake: &Fake, job: &Job) -> (String, Code) {
+    let (d, _) = run(fake, job);
+    match d {
+        Decision::Refused(r) => (refusal_line(&r), r.code),
+        other => panic!("expected refusal, got {other:?}"),
+    }
+}
+
+fn text_answer(fake: &Fake, job: &Job) -> String {
+    let (d, data) = run(fake, job);
+    let plan = match d {
+        Decision::Planned(p) => p,
+        other => panic!("expected planned, got {other:?}"),
+    };
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, err, .. }) => {
+            assert!(err.is_empty());
+            String::from_utf8_lossy(&out).to_string()
+        }
+        other => panic!("expected record answer, got {other:?}"),
+    }
+}
+
+fn line_field(name: &str, values: &[&str]) -> Field {
+    Field::line(
+        name.as_bytes(),
+        values.iter().map(|v| v.as_bytes().to_vec()).collect(),
+    )
+}
+
+fn block_field(name: &str, body: &str) -> Field {
+    Field::block(name.as_bytes(), body.as_bytes().to_vec())
+}
+
+fn mech(fields: &mut Vec<Field>, born: Option<&str>, version: u64) {
+    if let Some(b) = born {
+        fields.push(line_field("_born", &[b]));
+        fields.push(line_field("_changed", &[b]));
+    }
+    fields.push(line_field("_change", &["not_said"]));
+    fields.push(line_field("_version", &[&version.to_string()]));
+}
+
+fn record(fields: Vec<Field>, born: Option<&str>, version: u64) -> Record {
+    let mut out = fields;
+    mech(&mut out, born, version);
+    Record { fields: out }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the test builder names each trace field once"
+)]
+fn trace_bytes(
+    module: &str,
+    record_name: &str,
+    version: u64,
+    at: &str,
+    change: Change,
+    why: Option<&str>,
+    part: Option<&str>,
+    old_bytes: &[u8],
+) -> Vec<u8> {
+    build_trace(&TraceSpec {
+        module: module.as_bytes(),
+        record_name: record_name.as_bytes(),
+        version,
+        at: at.as_bytes(),
+        change,
+        why: why.map(str::as_bytes),
+        part: part.map(str::as_bytes),
+        caller: None,
+        unit: None,
+        scope: None,
+        old_bytes,
+    })
+}
+
+// ---------------------------------------------------------------- get
+
+#[test]
+fn get_pins_the_finding_shape_and_hides_mechanical_fields() {
+    let mut f = Fake::new();
+    let unit = record(
+        vec![
+            line_field("title", &["Invoice numbers"]),
+            line_field("objective", &["Give invoices numbers"]),
+            line_field("status", &["active"]),
+        ],
+        Some("2026-12-15T09:00:00.000001Z"),
+        1,
+    );
+    f.record("invoice-numbers", &unit);
+    let scope = record(
+        vec![
+            line_field("objective", &["Settle numbering"]),
+            line_field("status", &["in_hand"]),
+            line_field("part_of", &["unit#invoice-numbers"]),
+        ],
+        Some("2026-12-15T09:01:00.000002Z"),
+        1,
+    );
+    f.record("invoice-numbers/scope/numbering-scheme", &scope);
+    let f1 = record(
+        vec![
+            line_field(
+                "statement",
+                &["An invoice takes its number when it is sent, as YEAR/NNNN, the counter restarting at 1 each January"],
+            ),
+            line_field("reason", &["the human: the bank import reads a slash; the timing is unchanged"]),
+            line_field("settled_in", &["unit#invoice-numbers/scope/numbering-scheme"]),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-15T10:16:00.000003Z"),
+        1,
+    );
+    f.record("invoice-numbers/finding/INVOICE_NUMBER", &f1);
+    let f2 = record(
+        vec![
+            line_field("statement", &["The counter is read and raised under a row lock in the database"]),
+            line_field("reason", &["two invoices sent at the same moment could take the same number"]),
+            line_field("withdrawn_why", &["settled too early: Ledgerly writes through one SQLite connection, so two sends cannot interleave"]),
+            line_field("settled_in", &["unit#invoice-numbers/scope/numbering-scheme"]),
+            line_field("status", &["withdrawn"]),
+        ],
+        Some("2026-12-15T10:18:00.000004Z"),
+        2,
+    );
+    f.record("invoice-numbers/finding/COUNTER_LOCK", &f2);
+    let (job, _) = job_of(
+        Job::RecordGet,
+        &[
+            "unit#invoice-numbers/finding/INVOICE_NUMBER",
+            "unit#invoice-numbers/finding/COUNTER_LOCK",
+        ],
+        &[],
+    );
+    let out = text_answer(&f, &job);
+    assert_eq!(
+        out,
+        "unit#invoice-numbers/finding/INVOICE_NUMBER: An invoice takes its number when it is sent, as YEAR/NNNN, the counter restarting at 1 each January\n  status: stands\n  why: the human: the bank import reads a slash; the timing is unchanged\n  settled in: numbering-scheme\nunit#invoice-numbers/finding/COUNTER_LOCK: The counter is read and raised under a row lock in the database\n  status: withdrawn: settled too early: Ledgerly writes through one SQLite connection, so two sends cannot interleave\n  why: two invoices sent at the same moment could take the same number\n  settled in: numbering-scheme\n"
+    );
+    assert!(!out.contains("_born"));
+    assert!(!out.contains("_version"));
+}
+
+#[test]
+fn get_accepts_the_old_path_form_translates_task_and_answers_json() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/scope/s",
+        &record(
+            vec![
+                line_field("objective", &["Do the thing"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#u"]),
+                block_field("plan", "[ ] first\n[x] second"),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/note/n1",
+        &record(
+            vec![
+                block_field("text", "A note said"),
+                line_field("standing", &["in_front"]),
+                line_field("about", &["unit#u/scope/s"]),
+            ],
+            Some("2026-12-25T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordGet, &["u/task/s", "u/note/n1"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(out.starts_with("unit#u/scope/s: Do the thing\n"));
+    assert!(out.contains("unit#u/note/n1: A note said\n"));
+    assert!(out.contains("  plan:\n    [ ] first\n    [x] second\n"));
+
+    let (jjob, _) = job_of(Job::RecordGet, &["u/task/s"], &[]);
+    let (d, data) = run(&f, &jjob);
+    let plan = match d {
+        Decision::Planned(p) => p,
+        other => panic!("expected planned, got {other:?}"),
+    };
+    let mut job2 = jjob.clone();
+    if let Job::RecordGet(j) = &mut job2 {
+        j.json = true;
+    }
+    let out = match job2.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8_lossy(&out).to_string(),
+        other => panic!("expected record answer, got {other:?}"),
+    };
+    assert!(
+        out.starts_with("{\"address\":\"unit#u/scope/s\",\"container\":\"scope\",\"name\":\"s\"")
+    );
+    assert!(out.contains(
+        "\"plan\":[{\"text\":\"first\",\"ticked\":false},{\"text\":\"second\",\"ticked\":true}]"
+    ));
+    assert!(!out.contains("_born"));
+}
+
+#[test]
+fn get_reads_a_lane_its_brief_report_section_and_journal_entry() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/lane/l1",
+        &record(
+            vec![
+                block_field(
+                    "brief",
+                    "goal: Check invoice numbering\nbranch: main\nreport: VERDICT :: what it carries\nreport: FINDINGS :: what it carries\nboundary: stay inside",
+                ),
+                block_field("report", "VERDICT ::\n  done: matched\nFINDINGS ::\n  none"),
+                line_field("handed_from", &["unit#u/scope/s"]),
+            ],
+            Some("2026-12-25T09:40:00.000020Z"),
+            2,
+        ),
+    );
+    f.record(
+        "u/lane/l1/journal/e1",
+        &record(
+            vec![
+                line_field("what", &["Read the ledger schema"]),
+                line_field("date", &["2026-12-25"]),
+            ],
+            Some("2026-12-25T09:41:00.000021Z"),
+            1,
+        ),
+    );
+    for (path, needle) in [
+        (
+            "unit#u/lane/l1",
+            "unit#u/lane/l1: Check invoice numbering\n  brief:\n    goal: Check invoice numbering\n",
+        ),
+        ("unit#u/lane/l1/brief", "unit#u/lane/l1/brief: Check invoice numbering\n  goal: Check invoice numbering\n"),
+        ("unit#u/lane/l1/report/VERDICT", "unit#u/lane/l1/report/VERDICT: done: matched\n  VERDICT:\n    done: matched\n"),
+        ("unit#u/lane/l1/journal/e1", "unit#u/lane/l1/journal/e1: Read the ledger schema\n  date: 2026-12-25\n"),
+    ] {
+        let (job, _) = job_of(Job::RecordGet, &[path], &[]);
+        let out = text_answer(&f, &job);
+        assert!(out.contains(needle), "{path}: {out}");
+    }
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/lane/l1"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(out.contains("unit#u/lane/l1/journal/e1: Read the ledger schema\n"));
+    let (oldjob, _) = job_of(Job::RecordGet, &["u/lane/l1/recipe"], &[]);
+    let old = text_answer(&f, &oldjob);
+    assert!(old.starts_with("unit#u/lane/l1/brief: Check invoice numbering\n"));
+}
+
+#[test]
+fn get_answers_removed_and_why_and_unit_things_standing() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.put(
+        "_trace/u/note/n9/removed",
+        b"removed: \"true\"\nwhy: \"the memo was let go\"\nat: \"2026-12-25T09:40:03.120544Z\"\n",
+    );
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/note/n9"], &[]);
+    let out = text_answer(&f, &job);
+    assert_eq!(
+        out,
+        "unit#u/note/n9: removed\n  why: the memo was let go\n  at: 2026-12-25T09:40:03.120544Z\n"
+    );
+
+    f.record(
+        "u/note/n1",
+        &record(
+            vec![
+                block_field("text", "A note"),
+                line_field("standing", &["let_go"]),
+                line_field("left", &["let go: asked and answered"]),
+            ],
+            Some("2026-12-25T09:02:00.000002Z"),
+            2,
+        ),
+    );
+    f.record(
+        "u/scope/s",
+        &record(
+            vec![
+                line_field("objective", &["A scope"]),
+                line_field("status", &["dropped"]),
+                line_field("dropped_why", &["not needed"]),
+                line_field("part_of", &["unit#u"]),
+            ],
+            Some("2026-12-25T09:03:00.000003Z"),
+            2,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/note/n1", "unit#u/scope/s"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(out.contains(
+        "unit#u/note/n1: A note\n  standing: let_go\n  left: let go: asked and answered\n"
+    ));
+    assert!(out.contains("unit#u/scope/s: A scope\n  status: dropped\n  dropped why: not needed\n  part of: unit#u\n"));
+}
+
+#[test]
+fn get_refuses_an_address_that_names_nothing_with_the_pinned_line() {
+    let f = Fake::new();
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/note/n404"], &[]);
+    let (line, code) = refused(&f, &job);
+    assert_eq!(
+        line,
+        "refused: get: unit#u/note/n404 names nothing; check the address"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+}
+
+// ---------------------------------------------------------------- history
+
+#[test]
+fn history_prints_traces_in_time_order_with_part_change_and_before() {
+    let mut f = Fake::new();
+    let current = record(
+        vec![
+            line_field(
+                "statement",
+                &["Each person has 25 days of paid leave a year"],
+            ),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        3,
+    );
+    f.record("team-handbook/finding/HOLIDAY_DAYS", &current);
+    let old1 = record(
+        vec![
+            line_field(
+                "statement",
+                &["Each person has 25 days of paid leave a year"],
+            ),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        1,
+    )
+    .emit(&[]);
+    let old2 = record(
+        vec![
+            line_field(
+                "statement",
+                &["Each person has 26 days of paid leave a year"],
+            ),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-10T09:00:00.000001Z"),
+        2,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/team-handbook/finding/HOLIDAY_DAYS/1",
+        &trace_bytes(
+            "unit",
+            "team-handbook/finding/HOLIDAY_DAYS",
+            1,
+            "2026-12-17T14:40:00.000000Z",
+            Change::Wrong,
+            Some("the contract says 26 days; 25 was misread"),
+            Some("statement"),
+            &old1,
+        ),
+    );
+    f.put(
+        "_trace/team-handbook/finding/HOLIDAY_DAYS/2",
+        &trace_bytes(
+            "unit",
+            "team-handbook/finding/HOLIDAY_DAYS",
+            2,
+            "2026-12-17T14:42:00.000000Z",
+            Change::Wrong,
+            Some("the earlier correction read the draft contract; the signed contract says 25"),
+            Some("statement"),
+            &old2,
+        ),
+    );
+    let (job, _) = job_of(
+        Job::RecordHistory,
+        &["unit#team-handbook/finding/HOLIDAY_DAYS"],
+        &[],
+    );
+    let out = text_answer(&f, &job);
+    assert_eq!(
+        out,
+        "history of unit#team-handbook/finding/HOLIDAY_DAYS\n  2026-12-17 14:40 part statement, it was wrong: the contract says 26 days; 25 was misread; before: Each person has 25 days of paid leave a year\n  2026-12-17 14:42 part statement, it was wrong: the earlier correction read the draft contract; the signed contract says 25; before: Each person has 26 days of paid leave a year\n"
+    );
+}
+
+#[test]
+fn history_refuses_names_nothing_with_the_pinned_line() {
+    let f = Fake::new();
+    let (job, _) = job_of(Job::RecordHistory, &["unit#u/finding/NOPE"], &[]);
+    let (line, code) = refused(&f, &job);
+    assert_eq!(
+        line,
+        "refused: history: unit#u/finding/NOPE names nothing; check the address"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+}
+
+// ---------------------------------------------------------------- refers
+
+#[test]
+fn refers_lists_referring_addresses_refuses_nothing_and_answers_json() {
+    let mut f = Fake::new();
+    f.record(
+        "team-handbook",
+        &record(
+            vec![
+                line_field("objective", &["Handbook"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-10T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "team-handbook/finding/HOLIDAY_DAYS",
+        &record(
+            vec![
+                line_field("statement", &["Each person has 25 days"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-10T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "onboarding-week",
+        &record(
+            vec![
+                line_field("objective", &["Onboarding"]),
+                line_field("status", &["active"]),
+                line_field("ref_units", &["unit#team-handbook"]),
+            ],
+            Some("2026-12-11T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "onboarding-week/finding/WELCOME_PACK",
+        &record(
+            vec![
+                line_field("statement", &["The welcome pack"]),
+                line_field("status", &["stands"]),
+                line_field("ref", &["unit#team-handbook/finding/HOLIDAY_DAYS"]),
+            ],
+            Some("2026-12-11T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "onboarding-week/scope/s",
+        &record(
+            vec![
+                line_field("objective", &["Ship"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#team-handbook"]),
+            ],
+            Some("2026-12-11T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(
+        Job::RecordRefers,
+        &["unit#team-handbook/finding/HOLIDAY_DAYS"],
+        &[],
+    );
+    assert_eq!(
+        text_answer(&f, &job),
+        "what refers to unit#team-handbook/finding/HOLIDAY_DAYS:\n  unit#onboarding-week/finding/WELCOME_PACK\n"
+    );
+    let (ujob, _) = job_of(Job::RecordRefers, &["unit#team-handbook"], &[]);
+    let out = text_answer(&f, &ujob);
+    assert_eq!(
+        out,
+        "what refers to unit#team-handbook:\n  unit#onboarding-week\n  unit#onboarding-week/finding/WELCOME_PACK\n  unit#onboarding-week/scope/s\n"
+    );
+    let (jjob, _) = job_of(
+        Job::RecordRefers,
+        &["unit#team-handbook"],
+        &[("json", None)],
+    );
+    let (d, data) = run(&f, &jjob);
+    let plan = match d {
+        Decision::Planned(p) => p,
+        other => panic!("expected planned, got {other:?}"),
+    };
+    let mut job2 = jjob.clone();
+    if let Job::RecordRefers(j) = &mut job2 {
+        j.json = true;
+    }
+    let json = match job2.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8_lossy(&out).to_string(),
+        other => panic!("expected record answer, got {other:?}"),
+    };
+    assert!(json.starts_with(
+        "{\"unit\":\"unit#team-handbook\",\"referrers\":[\"onboarding-week\"],\"rows\":["
+    ));
+    assert!(json.contains("{\"unit\":\"onboarding-week\",\"kind\":\"unit\",\"id\":\"onboarding-week\",\"ref\":\"unit#team-handbook\"}"));
+    assert!(json.contains("{\"unit\":\"onboarding-week\",\"kind\":\"scope\",\"id\":\"s\",\"ref\":\"unit#team-handbook\"}"));
+    assert!(json.ends_with("]}\n"));
+
+    let mut empty = Fake::new();
+    empty.record(
+        "x",
+        &record(
+            vec![
+                line_field("objective", &["X"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    let (njob, _) = job_of(Job::RecordRefers, &["unit#x"], &[]);
+    let (line, code) = refused(&empty, &njob);
+    assert_eq!(
+        line,
+        "refused: refers: nothing refers to unit#x; check the address or read it whole (ctx unit get unit#x)"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+    let (mjob, _) = job_of(Job::RecordRefers, &["unit#nope"], &[]);
+    let (line, code) = refused(&empty, &mjob);
+    assert_eq!(
+        line,
+        "refused: refers: unit#nope names nothing; check the address"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+}
+
+// ---------------------------------------------------------------- events
+
+#[test]
+fn events_lists_kinds_in_order_of_time() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["New objective"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-15T10:02:00.000000Z"),
+            2,
+        ),
+    );
+    f.record(
+        "u/scope/s",
+        &record(
+            vec![
+                line_field("objective", &["A scope"]),
+                line_field("status", &["concluded"]),
+                line_field("outcome", &["Done it"]),
+                line_field("part_of", &["unit#u"]),
+            ],
+            Some("2026-12-15T10:04:00.000000Z"),
+            2,
+        ),
+    );
+    f.record(
+        "u/scope/p",
+        &record(
+            vec![
+                line_field("objective", &["Plan scope"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#u"]),
+                block_field("plan", "[ ] do it"),
+            ],
+            Some("2026-12-15T10:05:00.000000Z"),
+            2,
+        ),
+    );
+    f.record(
+        "u/scope/q",
+        &record(
+            vec![
+                line_field("objective", &["Tick scope"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#u"]),
+                block_field("plan", "[x] step"),
+            ],
+            Some("2026-12-15T10:06:00.000000Z"),
+            2,
+        ),
+    );
+    f.record(
+        "u/note/n1",
+        &record(
+            vec![
+                block_field("text", "A note"),
+                line_field("standing", &["in_front"]),
+            ],
+            Some("2026-12-15T10:07:00.000000Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/wait/w1",
+        &record(
+            vec![
+                line_field("on", &["Selin"]),
+                line_field("for", &["whether numbers change"]),
+                line_field("state", &["arrived"]),
+                line_field("what", &["issued numbers never change"]),
+            ],
+            Some("2026-12-15T10:08:00.000000Z"),
+            2,
+        ),
+    );
+    f.record(
+        "u/finding/F",
+        &record(
+            vec![
+                line_field("statement", &["A fact"]),
+                line_field("status", &["withdrawn"]),
+                line_field("withdrawn_why", &["settled too early"]),
+            ],
+            Some("2026-12-15T10:09:00.000000Z"),
+            2,
+        ),
+    );
+    let unit_old = record(
+        vec![
+            line_field("objective", &["Old objective"]),
+            line_field("status", &["active"]),
+        ],
+        Some("2026-12-15T10:02:00.000000Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/u/1",
+        &trace_bytes(
+            "unit",
+            "u",
+            1,
+            "2026-12-15T10:44:00.000000Z",
+            Change::Changed,
+            Some("human"),
+            Some("objective"),
+            &unit_old,
+        ),
+    );
+    let scope_old = record(
+        vec![
+            line_field("objective", &["A scope"]),
+            line_field("status", &["in_hand"]),
+            line_field("part_of", &["unit#u"]),
+        ],
+        Some("2026-12-15T10:04:00.000000Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/u/scope/s/1",
+        &trace_bytes(
+            "unit",
+            "u/scope/s",
+            1,
+            "2026-12-15T10:14:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &scope_old,
+        ),
+    );
+    let p_old = record(
+        vec![
+            line_field("objective", &["Plan scope"]),
+            line_field("status", &["in_hand"]),
+            line_field("part_of", &["unit#u"]),
+        ],
+        Some("2026-12-15T10:05:00.000000Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/u/scope/p/1",
+        &trace_bytes(
+            "unit",
+            "u/scope/p",
+            1,
+            "2026-12-15T10:26:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &p_old,
+        ),
+    );
+    let q_old = record(
+        vec![
+            line_field("objective", &["Tick scope"]),
+            line_field("status", &["in_hand"]),
+            line_field("part_of", &["unit#u"]),
+            block_field("plan", "[ ] step"),
+        ],
+        Some("2026-12-15T10:06:00.000000Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/u/scope/q/1",
+        &trace_bytes(
+            "unit",
+            "u/scope/q",
+            1,
+            "2026-12-15T10:46:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &q_old,
+        ),
+    );
+    let wait_old = record(
+        vec![
+            line_field("on", &["Selin"]),
+            line_field("for", &["whether numbers change"]),
+            line_field("state", &["open"]),
+        ],
+        Some("2026-12-15T10:08:00.000000Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/u/wait/w1/1",
+        &trace_bytes(
+            "unit",
+            "u/wait/w1",
+            1,
+            "2026-12-15T10:32:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &wait_old,
+        ),
+    );
+    let finding_old = record(
+        vec![
+            line_field("statement", &["A fact"]),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-15T10:09:00.000000Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/u/finding/F/1",
+        &trace_bytes(
+            "unit",
+            "u/finding/F",
+            1,
+            "2026-12-15T10:30:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &finding_old,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordEvents, &["u"], &[]);
+    let out = text_answer(&f, &job);
+    assert_eq!(
+        out,
+        "events of u in order of time:\n  2026-12-15 10:02 unit begun: Old objective\n  2026-12-15 10:04 scope s begun: A scope\n  2026-12-15 10:05 scope p begun: Plan scope\n  2026-12-15 10:06 scope q begun: Tick scope\n  2026-12-15 10:07 note n1: A note\n  2026-12-15 10:08 wait w1 on Selin: whether numbers change\n  2026-12-15 10:09 finding F settled: A fact\n  2026-12-15 10:14 scope s concluded: Done it\n  2026-12-15 10:26 plan of p: added do it\n  2026-12-15 10:30 finding F withdrawn: settled too early\n  2026-12-15 10:32 wait w1 arrived: issued numbers never change\n  2026-12-15 10:44 updated unit#u, part objective, changed: human\n  2026-12-15 10:46 plan of q: ticked step\n"
+    );
+}
+
+#[test]
+fn events_refuses_missing_unit_with_the_pinned_line() {
+    let f = Fake::new();
+    let (job, _) = job_of(Job::RecordEvents, &["nope"], &[]);
+    let (line, code) = refused(&f, &job);
+    assert_eq!(
+        line,
+        "refused: events: unit nope names nothing; check the name (ctx unit list)"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+}
+
+// ---------------------------------------------------------------- search
+
+fn garden_sensors() -> Fake {
+    let mut f = Fake::new();
+    f.record(
+        "garden-sensors",
+        &record(
+            vec![
+                line_field("objective", &["Watch the garden"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-10-02T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden-sensors/scope/wire-sensors",
+        &record(
+            vec![
+                line_field("objective", &["Wire two sensors to the ESP32"]),
+                line_field("status", &["concluded"]),
+                line_field("outcome", &["Done"]),
+                line_field("part_of", &["unit#garden-sensors"]),
+            ],
+            Some("2026-10-02T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden-sensors/scope/calibrate",
+        &record(
+            vec![
+                line_field(
+                    "objective",
+                    &["Calibrate both sensors against dry and soaked soil"],
+                ),
+                line_field("status", &["concluded"]),
+                line_field("outcome", &["Calibrated"]),
+                line_field("part_of", &["unit#garden-sensors"]),
+            ],
+            Some("2026-10-03T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden-sensors/note/n1",
+        &record(
+            vec![
+                block_field(
+                    "text",
+                    "Sensor A: dry soil reads 3.1 V, soaked soil 1.4 V, shade lid on",
+                ),
+                line_field("standing", &["in_front"]),
+                line_field("about", &["unit#garden-sensors/scope/calibrate"]),
+            ],
+            Some("2026-10-02T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden-sensors/finding/SENSOR_MODEL",
+        &record(
+            vec![
+                line_field(
+                    "statement",
+                    &["Capacitive v1.2 sensors, not resistive ones, since resistive probes corrode within a season"],
+                ),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-10-02T09:03:00.000004Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden-sensors/finding/SECOND_SENSOR_BED",
+        &record(
+            vec![
+                line_field(
+                    "statement",
+                    &["The second sensor sits in bed 3, the tomatoes"],
+                ),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-10-04T09:03:00.000004Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden-sensors/entry/2026-10-02-boot-a1",
+        &record(
+            vec![
+                line_field("what", &["Boot at A1: unit begun, wire-sensors first"]),
+                line_field("date", &["2026-10-02"]),
+                line_field("period", &["A1"]),
+                line_field("group", &["boot"]),
+                line_field("standing", &["in_front"]),
+            ],
+            None,
+            1,
+        ),
+    );
+    f.record(
+        "garden-sensors/entry/2026-10-02-event-1796100001",
+        &record(
+            vec![
+                line_field("what", &["backlog/wire-sensors: DONE (two capacitive sensors on the ESP32, readings every 10 minutes)"]),
+                line_field("date", &["2026-10-02"]),
+                line_field("period", &["A1"]),
+                line_field("group", &["receipt"]),
+                line_field("standing", &["in_front"]),
+            ],
+            None,
+            1,
+        ),
+    );
+    f.record(
+        "garden-sensors/entry/2026-10-05-asked-pelin-which-bed",
+        &record(
+            vec![
+                line_field(
+                    "what",
+                    &["Asked Pelin which bed gets the second sensor. THREAD: Pelin answers"],
+                ),
+                line_field("date", &["2026-10-05"]),
+                line_field("period", &["A1"]),
+                line_field("standing", &["digested"]),
+                line_field("left", &["digested by finding SECOND_SENSOR_BED"]),
+            ],
+            None,
+            2,
+        ),
+    );
+    f
+}
+
+#[test]
+fn search_labels_standing_and_old_entries_with_the_pinned_lines() {
+    let f = garden_sensors();
+    let (job, _) = job_of(
+        Job::RecordSearch,
+        &["sensor"],
+        &[("unit", Some("garden-sensors"))],
+    );
+    assert_eq!(
+        text_answer(&f, &job),
+        "search garden-sensors for 'sensor':\n  unit#garden-sensors/note/n1 [no longer stands: left with calibrate]: Sensor A: dry soil reads 3.1 V, soaked soil 1.4 V, shade lid on\n  unit#garden-sensors/finding/SENSOR_MODEL [stands]: Capacitive v1.2 sensors, not resistive ones, since resistive probes corrode within a season\n  unit#garden-sensors/finding/SECOND_SENSOR_BED [stands]: The second sensor sits in bed 3, the tomatoes\n  unit#garden-sensors/entry/2026-10-02-boot-a1 [old entry, in front]: Boot at A1: unit begun, wire-sensors first\n  unit#garden-sensors/entry/2026-10-02-event-1796100001 [old entry, in front]: backlog/wire-sensors: DONE (two capacitive sensors on the ESP32, readings every 10 minutes)\n  unit#garden-sensors/entry/2026-10-05-asked-pelin-which-bed [old entry, digested by finding SECOND_SENSOR_BED]: Asked Pelin which bed gets the second sensor. THREAD: Pelin answers\n  unit#garden-sensors/scope/wire-sensors [concluded]: Wire two sensors to the ESP32\n  unit#garden-sensors/scope/calibrate [concluded]: Calibrate both sensors against dry and soaked soil\n"
+    );
+}
+
+#[test]
+fn search_answers_json_and_honours_type_limit_and_all() {
+    let mut f = garden_sensors();
+    f.record(
+        "closed-unit",
+        &record(
+            vec![
+                line_field("objective", &["Closed unit"]),
+                line_field("status", &["closed"]),
+            ],
+            Some("2026-10-01T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "closed-unit/finding/OUTSIDE",
+        &record(
+            vec![
+                line_field("statement", &["A sensor in a closed unit"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-10-01T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    let (djob, _) = job_of(
+        Job::RecordSearch,
+        &["sensor"],
+        &[("unit", Some("garden-sensors")), ("type", Some("finding"))],
+    );
+    let out = text_answer(&f, &djob);
+    assert_eq!(
+        out,
+        "search garden-sensors for 'sensor':\n  unit#garden-sensors/finding/SENSOR_MODEL [stands]: Capacitive v1.2 sensors, not resistive ones, since resistive probes corrode within a season\n  unit#garden-sensors/finding/SECOND_SENSOR_BED [stands]: The second sensor sits in bed 3, the tomatoes\n"
+    );
+    let (ljob, _) = job_of(
+        Job::RecordSearch,
+        &["sensor"],
+        &[("unit", Some("garden-sensors")), ("limit", Some("1"))],
+    );
+    assert_eq!(
+        text_answer(&f, &ljob),
+        "search garden-sensors for 'sensor':\n  unit#garden-sensors/note/n1 [no longer stands: left with calibrate]: Sensor A: dry soil reads 3.1 V, soaked soil 1.4 V, shade lid on\n"
+    );
+    let (ajob, _) = job_of(
+        Job::RecordSearch,
+        &["sensor"],
+        &[("all", None), ("type", Some("finding"))],
+    );
+    let all = text_answer(&f, &ajob);
+    assert!(all.contains("unit#closed-unit/finding/OUTSIDE [stands]: A sensor in a closed unit"));
+    let (defjob, _) = job_of(Job::RecordSearch, &["sensor"], &[("type", Some("finding"))]);
+    let default = text_answer(&f, &defjob);
+    assert!(!default.contains("closed-unit"));
+    let (jjob, _) = job_of(
+        Job::RecordSearch,
+        &["sensor"],
+        &[
+            ("unit", Some("garden-sensors")),
+            ("type", Some("finding")),
+            ("limit", Some("1")),
+            ("json", None),
+        ],
+    );
+    let (d, data) = run(&f, &jjob);
+    let plan = match d {
+        Decision::Planned(p) => p,
+        other => panic!("expected planned, got {other:?}"),
+    };
+    let mut job2 = jjob.clone();
+    if let Job::RecordSearch(j) = &mut job2 {
+        j.json = true;
+    }
+    let json = match job2.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8_lossy(&out).to_string(),
+        other => panic!("expected record answer, got {other:?}"),
+    };
+    assert!(json.starts_with("{\"query\":\"sensor\",\"mode\":\"exact\",\"total\":2,\"rows\":[{\"module\":\"unit\",\"container\":\"garden-sensors/finding/SENSOR_MODEL\",\"type\":\"finding\""));
+    assert!(json.contains("\"label\":\"stands\",\"unit\":\"garden-sensors\"}"));
+    assert!(json.ends_with("]}\n"));
+}
+
+#[test]
+fn search_lists_other_labels_and_never_finds_a_removed_thing() {
+    let mut f = garden_sensors();
+    f.record(
+        "garden-sensors/note/n2",
+        &record(
+            vec![
+                block_field("text", "Calendar note let go"),
+                line_field("standing", &["let_go"]),
+                line_field("left", &["let go: asked and answered"]),
+            ],
+            Some("2026-10-02T09:10:00.000000Z"),
+            2,
+        ),
+    );
+    f.record(
+        "garden-sensors/finding/OLD_ONE",
+        &record(
+            vec![
+                line_field("statement", &["Old calendar idea"]),
+                line_field("status", &["withdrawn"]),
+                line_field("withdrawn_why", &["no longer true"]),
+            ],
+            Some("2026-10-02T09:11:00.000000Z"),
+            2,
+        ),
+    );
+    f.record(
+        "garden-sensors/scope/cal2",
+        &record(
+            vec![
+                line_field("objective", &["Old calendar scope"]),
+                line_field("status", &["dropped"]),
+                line_field("dropped_why", &["not now"]),
+                line_field("part_of", &["unit#garden-sensors"]),
+            ],
+            Some("2026-10-02T09:12:00.000000Z"),
+            1,
+        ),
+    );
+    f.put(
+        "_trace/garden-sensors/note/n9/removed",
+        b"removed: \"true\"\nwhy: \"calendar removed\"\nat: \"2026-12-25T09:40:03.120544Z\"\n",
+    );
+    let (job, _) = job_of(
+        Job::RecordSearch,
+        &["calendar"],
+        &[("unit", Some("garden-sensors"))],
+    );
+    let out = text_answer(&f, &job);
+    assert!(out.contains("unit#garden-sensors/note/n2 [no longer stands: let go: asked and answered]: Calendar note let go"));
+    assert!(out.contains(
+        "unit#garden-sensors/finding/OLD_ONE [no longer stands: no longer true]: Old calendar idea"
+    ));
+    assert!(out.contains("unit#garden-sensors/scope/cal2 [dropped]: Old calendar scope"));
+    assert!(!out.contains("n9"));
+    assert!(!out.contains("removed]"));
+    let (rjob, _) = job_of(
+        Job::RecordSearch,
+        &["removed"],
+        &[("unit", Some("garden-sensors"))],
+    );
+    let (d, _) = run(&f, &rjob);
+    assert!(matches!(d, Decision::Planned(_)));
+}
+
+#[test]
+fn search_refusals_are_pinned() {
+    let f = garden_sensors();
+    let (j, _) = job_of(Job::RecordSearch, &[""], &[]);
+    assert_eq!(
+        refused(&f, &j).0,
+        "refused: search: the query is empty; give a query (\"<query>\")"
+    );
+    let (j, _) = job_of(
+        Job::RecordSearch,
+        &["x"],
+        &[("all", None), ("unit", Some("garden-sensors"))],
+    );
+    assert_eq!(
+        refused(&f, &j).0,
+        "refused: search: --all and --unit name two scopes; give one"
+    );
+    let (j, _) = job_of(Job::RecordSearch, &["calendar"], &[("tree", None)]);
+    assert_eq!(
+        refused(&f, &j).0,
+        "refused: search: unknown flag --tree; read the shared search syntax in ctx unit help search"
+    );
+    let (j, _) = job_of(Job::RecordSearch, &["calendar"], &[("mode", Some("fuzzy"))]);
+    assert_eq!(
+        refused(&f, &j).0,
+        "refused: search: fuzzy is not a mode; the one mode is exact"
+    );
+    let (j, _) = job_of(Job::RecordSearch, &["calendar"], &[("unit", Some("nope"))]);
+    let (line, code) = refused(&f, &j);
+    assert_eq!(
+        line,
+        "refused: search: unit nope names nothing; check the name (ctx unit list)"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+}
+
+// ---------------------------------------------------------------- check
+
+#[test]
+fn check_answers_clean_and_refuses_unknown_container_and_breaks_pinned() {
+    let mut f = Fake::new();
+    f.record(
+        "garden-sensors",
+        &record(
+            vec![
+                line_field("objective", &["Watch the garden"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-10-02T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "garden-sensors/scope/s1",
+        &record(
+            vec![
+                line_field("objective", &["Do it"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#garden-sensors"]),
+            ],
+            Some("2026-10-02T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordCheck, &["garden-sensors"], &[]);
+    assert_eq!(
+        text_answer(&f, &job),
+        "checked unit garden-sensors against the declarations: 2 records, every one as declared\n"
+    );
+    let (ujob, _) = job_of(Job::RecordCheck, &["garden-sensors", "notes"], &[]);
+    let (line, code) = refused(&f, &ujob);
+    assert_eq!(
+        line,
+        "refused: check: notes is not a declared container; see the declarations (ctx unit check garden-sensors)"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_INVALID_ARGUMENT");
+    let (mjob, _) = job_of(Job::RecordCheck, &["nope"], &[]);
+    let (line, code) = refused(&f, &mjob);
+    assert_eq!(
+        line,
+        "refused: check: unit nope names nothing; check the name (ctx unit list)"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+
+    f.record(
+        "garden-sensors/scope/calibrate",
+        &record(
+            vec![
+                line_field("objective", &["Calibrate"]),
+                line_field("status", &["pending"]),
+                line_field("part_of", &["unit#garden-sensors"]),
+            ],
+            Some("2026-10-03T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    let (bjob, _) = job_of(Job::RecordCheck, &["garden-sensors"], &[]);
+    let (line, code) = refused(&f, &bjob);
+    assert_eq!(
+        line,
+        "refused: check: unit#garden-sensors/scope/calibrate: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_INVALID_ARGUMENT");
+}

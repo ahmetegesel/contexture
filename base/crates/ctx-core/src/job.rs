@@ -1520,12 +1520,12 @@ impl Job {
             Job::RecordLaneRecord(_) => crate::unit_records::lane::decide_lane_record(),
             Job::RecordLaneReport(_) => crate::unit_records::lane::decide_lane_report(),
             Job::RecordLoad(j) => crate::unit_records::load::decide_load(j, data),
-            Job::RecordGet(_) => crate::unit_records::reads::decide_get(),
-            Job::RecordHistory(_) => crate::unit_records::reads::decide_history(),
-            Job::RecordRefers(_) => crate::unit_records::reads::decide_refers(),
-            Job::RecordEvents(_) => crate::unit_records::reads::decide_events(),
-            Job::RecordSearch(_) => crate::unit_records::reads::decide_search(),
-            Job::RecordCheck(_) => crate::unit_records::reads::decide_check(),
+            Job::RecordGet(j) => crate::unit_records::reads::decide_get(j, data),
+            Job::RecordHistory(j) => crate::unit_records::reads::decide_history(j, data),
+            Job::RecordRefers(j) => crate::unit_records::reads::decide_refers(j, data),
+            Job::RecordEvents(j) => crate::unit_records::reads::decide_events(j, data),
+            Job::RecordSearch(j) => crate::unit_records::reads::decide_search(j, data),
+            Job::RecordCheck(j) => crate::unit_records::reads::decide_check(j, data),
             Job::RecordRhythmWrite(j) => crate::unit_records::rhythm::decide_rhythm_write(j, data),
             Job::RecordRhythmRemove(j) => {
                 crate::unit_records::rhythm::decide_rhythm_remove(j, data)
@@ -1676,12 +1676,20 @@ impl Job {
             Job::RecordLaneRecord(_) => crate::unit_records::lane::answer_lane_record(),
             Job::RecordLaneReport(_) => crate::unit_records::lane::answer_lane_report(),
             Job::RecordLoad(j) => crate::unit_records::load::answer_load(j, data, plan, landing),
-            Job::RecordGet(_) => crate::unit_records::reads::answer_get(),
-            Job::RecordHistory(_) => crate::unit_records::reads::answer_history(),
-            Job::RecordRefers(_) => crate::unit_records::reads::answer_refers(),
-            Job::RecordEvents(_) => crate::unit_records::reads::answer_events(),
-            Job::RecordSearch(_) => crate::unit_records::reads::answer_search(),
-            Job::RecordCheck(_) => crate::unit_records::reads::answer_check(),
+            Job::RecordGet(j) => crate::unit_records::reads::answer_get(j, data, plan, landing),
+            Job::RecordHistory(j) => {
+                crate::unit_records::reads::answer_history(j, data, plan, landing)
+            }
+            Job::RecordRefers(j) => {
+                crate::unit_records::reads::answer_refers(j, data, plan, landing)
+            }
+            Job::RecordEvents(j) => {
+                crate::unit_records::reads::answer_events(j, data, plan, landing)
+            }
+            Job::RecordSearch(j) => {
+                crate::unit_records::reads::answer_search(j, data, plan, landing)
+            }
+            Job::RecordCheck(j) => crate::unit_records::reads::answer_check(j, data, plan, landing),
             Job::RecordRhythmWrite(j) => {
                 crate::unit_records::rhythm::answer_rhythm_write(j, data, plan, landing)
             }

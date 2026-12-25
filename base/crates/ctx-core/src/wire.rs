@@ -3305,3 +3305,679 @@ pub mod load_text {
         join(items)
     }
 }
+
+/// The reads family's text home: get, history, refers, events, search, and check refusals and
+/// answer lines. The core composes no sentence outside this module.
+pub mod reads_text {
+    use super::unit_text::RefusalText;
+    use crate::store_text::StoreViolation;
+    use crate::text::{jstr, q_join};
+
+    fn cat(parts: &[&[u8]]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for p in parts {
+            out.extend_from_slice(p);
+        }
+        out
+    }
+
+    fn num(n: u64) -> Vec<u8> {
+        n.to_string().into_bytes()
+    }
+
+    fn join(items: &[Vec<u8>]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (i, it) in items.iter().enumerate() {
+            if i > 0 {
+                out.extend_from_slice(b", ");
+            }
+            out.extend_from_slice(it);
+        }
+        out
+    }
+
+    fn rt(act: &[u8], why: Vec<u8>, next: Vec<u8>) -> RefusalText {
+        RefusalText {
+            act: act.to_vec(),
+            why,
+            next,
+        }
+    }
+
+    pub const LBL_SAID_BY: &[u8] = b"said by";
+    pub const LBL_RULED_OUT: &[u8] = b"ruled out";
+    pub const LBL_SETTLED_IN: &[u8] = b"settled in";
+    pub const LBL_HANDED_FROM: &[u8] = b"handed from";
+    pub const PLAN_LINE_PREFIX: &[u8] = b"plan line ";
+    pub const LEFT_LET_GO_PREFIX: &[u8] = b"let go: ";
+    pub const LEFT_UNIT: &[u8] = b"left with the unit";
+    pub const LEFT_WITH_PREFIX: &[u8] = b"left with ";
+    pub const REPLACED_BY_PREFIX: &[u8] = b"replaced by ";
+    pub const DIGESTED_BY_FINDING_PREFIX: &[u8] = b"digested by finding ";
+    pub const LET_GO: &[u8] = b"let go";
+
+    pub const ACT_GET: &[u8] = b"get";
+    pub const ACT_HISTORY: &[u8] = b"history";
+    pub const ACT_REFERS: &[u8] = b"refers";
+    pub const ACT_EVENTS: &[u8] = b"events";
+    pub const ACT_SEARCH: &[u8] = b"search";
+    pub const ACT_CHECK: &[u8] = b"check";
+
+    /// `refused: get: <address> names nothing; check the address`.
+    pub fn get_names_nothing(address: &[u8]) -> RefusalText {
+        rt(
+            ACT_GET,
+            cat(&[address, b" names nothing"]),
+            b"check the address".to_vec(),
+        )
+    }
+
+    /// `refused: history: <address> names nothing; check the address`.
+    pub fn history_names_nothing(address: &[u8]) -> RefusalText {
+        rt(
+            ACT_HISTORY,
+            cat(&[address, b" names nothing"]),
+            b"check the address".to_vec(),
+        )
+    }
+
+    /// `refused: refers: <address> names nothing; check the address`.
+    pub fn refers_names_nothing(address: &[u8]) -> RefusalText {
+        rt(
+            ACT_REFERS,
+            cat(&[address, b" names nothing"]),
+            b"check the address".to_vec(),
+        )
+    }
+
+    /// `refused: refers: nothing refers to <address>; check the address or read it whole (ctx unit get <address>)`.
+    pub fn refers_nothing_refers(address: &[u8]) -> RefusalText {
+        rt(
+            ACT_REFERS,
+            cat(&[b"nothing refers to ", address]),
+            cat(&[
+                b"check the address or read it whole (ctx unit get ",
+                address,
+                b")",
+            ]),
+        )
+    }
+
+    /// `refused: events: unit <unit> names nothing; check the name (ctx unit list)`.
+    pub fn events_unit_missing(unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_EVENTS,
+            cat(&[b"unit ", unit, b" names nothing"]),
+            b"check the name (ctx unit list)".to_vec(),
+        )
+    }
+
+    /// `refused: search: the query is empty; give a query ("<query>")`.
+    pub fn search_query_empty() -> RefusalText {
+        rt(
+            ACT_SEARCH,
+            b"the query is empty".to_vec(),
+            b"give a query (\"<query>\")".to_vec(),
+        )
+    }
+
+    /// `refused: search: --all and --unit name two scopes; give one`.
+    pub fn search_all_and_unit() -> RefusalText {
+        rt(
+            ACT_SEARCH,
+            b"--all and --unit name two scopes".to_vec(),
+            b"give one".to_vec(),
+        )
+    }
+
+    /// `refused: search: <problem>; read the shared search syntax in ctx unit help search`.
+    pub fn search_problem(problem: Vec<u8>) -> RefusalText {
+        rt(
+            ACT_SEARCH,
+            problem,
+            b"read the shared search syntax in ctx unit help search".to_vec(),
+        )
+    }
+
+    /// The unknown flag problem text `unknown flag --<name>`.
+    pub fn search_unknown_flag(name: &[u8]) -> Vec<u8> {
+        cat(&[b"unknown flag --", name])
+    }
+
+    /// The retired flag problem text `--entity is retired; use --type=<type>`.
+    pub fn search_entity_retired() -> Vec<u8> {
+        b"--entity is retired; use --type=<type> (ctx unit search \"<query>\" --type=<type>)"
+            .to_vec()
+    }
+
+    /// The bare value form problem `--<name> takes a value`.
+    pub fn search_bare_value(name: &[u8]) -> Vec<u8> {
+        cat(&[b"--", name, b" takes a value"])
+    }
+
+    /// The retired positional unit problem `search takes one query; name the unit with --unit=<unit>`.
+    pub fn search_retired_unit() -> Vec<u8> {
+        b"search takes one query; name the unit with --unit=<unit>".to_vec()
+    }
+
+    /// The malformed limit problem `--limit takes a positive whole number: '<value>'`.
+    pub fn search_bad_limit(value: &[u8]) -> Vec<u8> {
+        cat(&[b"--limit takes a positive whole number: '", value, b"'"])
+    }
+
+    /// `refused: search: <mode> is not a mode; the one mode is exact`.
+    pub fn search_not_a_mode(mode: &[u8]) -> RefusalText {
+        rt(
+            ACT_SEARCH,
+            cat(&[mode, b" is not a mode; the one mode is exact"]),
+            Vec::new(),
+        )
+    }
+
+    /// `refused: search: unit <unit> names nothing; check the name (ctx unit list)`.
+    pub fn search_unit_missing(unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_SEARCH,
+            cat(&[b"unit ", unit, b" names nothing"]),
+            b"check the name (ctx unit list)".to_vec(),
+        )
+    }
+
+    /// `refused: search: unknown type '<type>'; the types are task, scope, note, wait, finding, entry, lane, journal, all`.
+    pub fn search_unknown_type(ty: &[u8]) -> RefusalText {
+        rt(
+            ACT_SEARCH,
+            cat(&[b"unknown type '", ty, b"'"]),
+            b"the types are task, scope, note, wait, finding, entry, lane, journal, all".to_vec(),
+        )
+    }
+
+    /// `refused: check: unit <unit> names nothing; check the name (ctx unit list)`.
+    pub fn check_unit_missing(unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_CHECK,
+            cat(&[b"unit ", unit, b" names nothing"]),
+            b"check the name (ctx unit list)".to_vec(),
+        )
+    }
+
+    /// `refused: check: <container> is not a declared container; see the declarations (ctx unit check <unit>)`.
+    pub fn check_container_not_declared(container: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_CHECK,
+            cat(&[container, b" is not a declared container"]),
+            cat(&[b"see the declarations (ctx unit check ", unit, b")"]),
+        )
+    }
+
+    /// `refused: check: <address>: <rule> (see the declaration of <container>)`.
+    pub fn check_break(address: &[u8], rule: &[u8], container: &[u8]) -> RefusalText {
+        rt(
+            ACT_CHECK,
+            cat(&[
+                address,
+                b": ",
+                rule,
+                b" (see the declaration of ",
+                container,
+                b")",
+            ]),
+            Vec::new(),
+        )
+    }
+
+    /// One declaration conformance violation as the check's rule phrase.
+    pub fn violation_phrase(v: &StoreViolation) -> Vec<u8> {
+        match v {
+            StoreViolation::RequiredAbsent { field } => cat(&[field, b" is required"]),
+            StoreViolation::LineForBlock { field } => {
+                cat(&[field, b" is a line; the declaration says a block"])
+            }
+            StoreViolation::BlockForLine { field } => {
+                cat(&[field, b" is a block; the declaration says a line"])
+            }
+            StoreViolation::Count { field, count } => cat(&[
+                field,
+                b" holds ",
+                &num(*count as u64),
+                b" values; the declaration says one",
+            ]),
+            StoreViolation::NotInSet { field, set, .. } => cat(&[field, b" is not one of ", set]),
+            StoreViolation::Leftover { field } => cat(&[field, b" is not declared"]),
+        }
+    }
+
+    /// The check's clean answer line.
+    pub fn check_clean(unit: &[u8], count: u64) -> Vec<u8> {
+        let mut out = cat(&[
+            b"checked unit ",
+            unit,
+            b" against the declarations: ",
+            &num(count),
+            b" records, every one as declared",
+        ]);
+        out.push(b'\n');
+        out
+    }
+
+    /// The check's break count header line.
+    pub fn check_breaks_head(unit: &[u8], count: u64) -> Vec<u8> {
+        let mut out = cat(&[
+            b"unit ",
+            unit,
+            b": ",
+            &num(count),
+            b" records break their declarations",
+        ]);
+        out.push(b'\n');
+        out
+    }
+
+    /// A get view header line `<address>: <summary>`.
+    pub fn get_header(address: &[u8], summary: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[address, b": ", summary]);
+        out.push(b'\n');
+        out
+    }
+
+    /// A get view field line `  <label>: <value>`.
+    pub fn push_field(out: &mut Vec<u8>, label: &[u8], value: &[u8]) {
+        out.extend_from_slice(&cat(&[b"  ", label, b": ", value]));
+        out.push(b'\n');
+    }
+
+    /// A get view block field heading `  <label>:`.
+    pub fn push_block_head(out: &mut Vec<u8>, label: &[u8]) {
+        out.extend_from_slice(&cat(&[b"  ", label, b":"]));
+        out.push(b'\n');
+    }
+
+    /// A get view block body line `    <line>`.
+    pub fn push_block_line(out: &mut Vec<u8>, line: &[u8]) {
+        out.extend_from_slice(&cat(&[b"    ", line]));
+        out.push(b'\n');
+    }
+
+    /// A get view nested line `  <line>`.
+    pub fn push_indented(out: &mut Vec<u8>, line: &[u8]) {
+        out.extend_from_slice(&cat(&[b"  ", line]));
+        out.push(b'\n');
+    }
+
+    /// The display label of a stored field name.
+    pub fn field_label(name: &[u8]) -> &'static [u8] {
+        match name {
+            b"reason" => b"why",
+            b"said_by" => b"said by",
+            b"ruled_out" => b"ruled out",
+            b"settled_in" => b"settled in",
+            b"dropped_why" => b"dropped why",
+            b"withdrawn_why" => b"withdrawn why",
+            b"part_of" => b"part of",
+            b"read_at" => b"read at",
+            b"puts_right" => b"puts right",
+            b"handed_from" => b"handed from",
+            b"ref_units" => b"ref units",
+            b"rhythm_stamp" => b"rhythm stamp",
+            b"ref" => b"refs",
+            _ => b"field",
+        }
+    }
+
+    /// The display label of a stored field name as owned bytes for the fallback.
+    pub fn field_label_owned(name: &[u8]) -> Vec<u8> {
+        match name {
+            b"reason" => b"why".to_vec(),
+            b"said_by" => b"said by".to_vec(),
+            b"ruled_out" => b"ruled out".to_vec(),
+            b"settled_in" => b"settled in".to_vec(),
+            b"dropped_why" => b"dropped why".to_vec(),
+            b"withdrawn_why" => b"withdrawn why".to_vec(),
+            b"part_of" => b"part of".to_vec(),
+            b"read_at" => b"read at".to_vec(),
+            b"puts_right" => b"puts right".to_vec(),
+            b"handed_from" => b"handed from".to_vec(),
+            b"ref_units" => b"ref units".to_vec(),
+            b"rhythm_stamp" => b"rhythm stamp".to_vec(),
+            b"ref" => b"refs".to_vec(),
+            other => other.to_vec(),
+        }
+    }
+
+    /// The literal `no scope`.
+    pub fn no_scope() -> &'static [u8] {
+        b"no scope"
+    }
+
+    /// The literal `none`.
+    pub fn none() -> &'static [u8] {
+        b"none"
+    }
+
+    /// The literal `removed`.
+    pub fn removed() -> &'static [u8] {
+        b"removed"
+    }
+
+    /// A get removed answer: header, why, at.
+    pub fn get_removed_text(address: &[u8], why: &[u8], at: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[address, b": ", b"removed"]);
+        out.push(b'\n');
+        push_field(&mut out, b"why", why);
+        push_field(&mut out, b"at", at);
+        out
+    }
+
+    /// A get lane journal entry line `  <address>: <what>`.
+    pub fn lane_journal_line(address: &[u8], what: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"  ", address, b": ", what]);
+        out.push(b'\n');
+        out
+    }
+
+    /// The literal `brief` heading for a lane view.
+    pub fn lane_journal_head() -> &'static [u8] {
+        b"journal"
+    }
+
+    /// The history header `history of <address>`.
+    pub fn history_head(address: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"history of ", address]);
+        out.push(b'\n');
+        out
+    }
+
+    /// The history line's part/change slot.
+    pub fn history_slot(part: Option<&[u8]>) -> Vec<u8> {
+        match part {
+            Some(p) if !p.is_empty() => cat(&[b"part ", p]),
+            _ => b"change".to_vec(),
+        }
+    }
+
+    /// The changed or wrong phrase with why.
+    pub fn change_phrase(change: &[u8], why: &[u8]) -> Vec<u8> {
+        match change {
+            b"changed" => {
+                if why.is_empty() {
+                    b"changed".to_vec()
+                } else {
+                    cat(&[b"changed: ", why])
+                }
+            }
+            b"wrong" => {
+                if why.is_empty() {
+                    b"it was wrong".to_vec()
+                } else {
+                    cat(&[b"it was wrong: ", why])
+                }
+            }
+            _ => b"not said".to_vec(),
+        }
+    }
+
+    /// One history line.
+    pub fn history_line(
+        time: &[u8],
+        slot: &[u8],
+        change: &[u8],
+        why: &[u8],
+        before: &[u8],
+    ) -> Vec<u8> {
+        let mut out = cat(&[
+            b"  ",
+            time,
+            b" ",
+            slot,
+            b", ",
+            &change_phrase(change, why),
+            b"; before: ",
+            before,
+        ]);
+        out.push(b'\n');
+        out
+    }
+
+    /// The refers header `what refers to <address>:`.
+    pub fn refers_head(address: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"what refers to ", address, b":"]);
+        out.push(b'\n');
+        out
+    }
+
+    /// One refers row `  <address>`.
+    pub fn refers_row(address: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"  ", address]);
+        out.push(b'\n');
+        out
+    }
+
+    /// One refers row: its unit, kind, id, and reference value.
+    pub struct RefRow {
+        pub unit: Vec<u8>,
+        pub kind: &'static [u8],
+        pub id: Vec<u8>,
+        pub reference: Vec<u8>,
+    }
+
+    /// The refers JSON wire `{"unit":target,"referrers":[...],"rows":[...]}`.
+    pub fn refers_json(target: &[u8], unit_referrers: &[Vec<u8>], rows: &[RefRow]) -> Vec<u8> {
+        let refs: Vec<Vec<u8>> = unit_referrers.iter().map(|u| jstr(u)).collect();
+        let mut row_json: Vec<Vec<u8>> = Vec::new();
+        for row in rows {
+            row_json.push(q_join(&[
+                b"{\"unit\":",
+                &jstr(&row.unit),
+                b",\"kind\":",
+                &jstr(row.kind),
+                b",\"id\":",
+                &jstr(&row.id),
+                b",\"ref\":",
+                &jstr(&row.reference),
+                b"}",
+            ]));
+        }
+        let mut out = q_join(&[
+            b"{\"unit\":",
+            &jstr(target),
+            b",\"referrers\":[",
+            &refs.join(&b','),
+            b"],\"rows\":[",
+            &row_json.join(&b','),
+            b"]}",
+        ]);
+        out.push(b'\n');
+        out
+    }
+
+    /// The events header `events of <unit> in order of time:`.
+    pub fn events_head(unit: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"events of ", unit, b" in order of time:"]);
+        out.push(b'\n');
+        out
+    }
+
+    /// One events line `  <time> <body>`.
+    pub fn events_line(time: &[u8], body: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"  ", time, b" ", body]);
+        out.push(b'\n');
+        out
+    }
+
+    pub fn ev_unit_begun(objective: &[u8]) -> Vec<u8> {
+        cat(&[b"unit begun: ", objective])
+    }
+    pub fn ev_unit_closed(outcome: &[u8]) -> Vec<u8> {
+        cat(&[b"unit closed: ", outcome])
+    }
+    pub fn ev_reopened(address: &[u8], change: &[u8], why: &[u8]) -> Vec<u8> {
+        cat(&[b"reopened ", address, b", ", &change_phrase(change, why)])
+    }
+    pub fn ev_updated(address: &[u8], part: &[u8], change: &[u8], why: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"updated ",
+            address,
+            b", part ",
+            part,
+            b", ",
+            &change_phrase(change, why),
+        ])
+    }
+    pub fn ev_scope_begun(name: &[u8], waiting: bool, objective: &[u8]) -> Vec<u8> {
+        let later: &[u8] = if waiting { b" for later" } else { b"" };
+        cat(&[b"scope ", name, b" begun", later, b": ", objective])
+    }
+    pub fn ev_scope_turned_to(name: &[u8]) -> Vec<u8> {
+        cat(&[b"scope ", name, b" turned to"])
+    }
+    pub fn ev_scope_parked(name: &[u8]) -> Vec<u8> {
+        cat(&[b"scope ", name, b" parked"])
+    }
+    pub fn ev_scope_concluded(name: &[u8], outcome: &[u8]) -> Vec<u8> {
+        cat(&[b"scope ", name, b" concluded: ", outcome])
+    }
+    pub fn ev_scope_dropped(name: &[u8], why: &[u8]) -> Vec<u8> {
+        cat(&[b"scope ", name, b" dropped: ", why])
+    }
+    pub fn ev_plan_added(scope: &[u8], lines: &[Vec<u8>]) -> Vec<u8> {
+        cat(&[b"plan of ", scope, b": added ", &join(lines)])
+    }
+    pub fn ev_plan_ticked(scope: &[u8], lines: &[Vec<u8>]) -> Vec<u8> {
+        cat(&[b"plan of ", scope, b": ticked ", &join(lines)])
+    }
+    pub fn ev_note(id: &[u8], text: &[u8]) -> Vec<u8> {
+        cat(&[b"note ", id, b": ", text])
+    }
+    pub fn ev_note_let_go(id: &[u8], why: &[u8]) -> Vec<u8> {
+        cat(&[b"note ", id, b" let go: ", why])
+    }
+    pub fn ev_wait_on(id: &[u8], on: &[u8], for_what: &[u8]) -> Vec<u8> {
+        cat(&[b"wait ", id, b" on ", on, b": ", for_what])
+    }
+    pub fn ev_wait_arrived(id: &[u8], what: &[u8]) -> Vec<u8> {
+        cat(&[b"wait ", id, b" arrived: ", what])
+    }
+    pub fn ev_wait_let_go(id: &[u8], why: &[u8]) -> Vec<u8> {
+        cat(&[b"wait ", id, b" let go: ", why])
+    }
+    pub fn ev_finding_settled(name: &[u8], statement: &[u8]) -> Vec<u8> {
+        cat(&[b"finding ", name, b" settled: ", statement])
+    }
+    pub fn ev_finding_replaces(name: &[u8], old: &[Vec<u8>], statement: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"finding ",
+            name,
+            b" replaces ",
+            &join(old),
+            b": ",
+            statement,
+        ])
+    }
+    pub fn ev_finding_withdrawn(name: &[u8], why: &[u8]) -> Vec<u8> {
+        cat(&[b"finding ", name, b" withdrawn: ", why])
+    }
+    pub fn ev_lane_delegated(lane: &[u8], goal: &[u8]) -> Vec<u8> {
+        cat(&[b"lane ", lane, b" delegated: ", goal])
+    }
+    pub fn ev_lane_journal(lane: &[u8], slug: &[u8], what: &[u8]) -> Vec<u8> {
+        cat(&[b"lane ", lane, b" journal entry ", slug, b": ", what])
+    }
+    pub fn ev_lane_report(lane: &[u8], sections: &[Vec<u8>]) -> Vec<u8> {
+        cat(&[b"lane ", lane, b" report written: ", &join(sections)])
+    }
+
+    /// The search header `search <unit> for '<query>':`.
+    pub fn search_head(unit: &[u8], query: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"search ", unit, b" for '", query, b"':"]);
+        out.push(b'\n');
+        out
+    }
+
+    /// One search text row `  <address> [<label>]: <line>`.
+    pub fn search_row(address: &[u8], label: &[u8], line: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"  ", address, b" [", label, b"]: ", line]);
+        out.push(b'\n');
+        out
+    }
+
+    pub fn label_in_front() -> &'static [u8] {
+        b"in front"
+    }
+    pub fn label_stands() -> &'static [u8] {
+        b"stands"
+    }
+    pub fn label_no_longer_stands(reason: &[u8]) -> Vec<u8> {
+        cat(&[b"no longer stands: ", reason])
+    }
+    pub fn label_old_entry_in_front() -> &'static [u8] {
+        b"old entry, in front"
+    }
+    pub fn label_old_entry_digested(name: &[u8]) -> Vec<u8> {
+        cat(&[b"old entry, digested by finding ", name])
+    }
+    pub fn label_old_entry_left(left: &[u8]) -> Vec<u8> {
+        cat(&[b"old entry, ", left])
+    }
+    pub fn label_concluded() -> &'static [u8] {
+        b"concluded"
+    }
+    pub fn label_dropped() -> &'static [u8] {
+        b"dropped"
+    }
+
+    /// The read command hint `ctx unit get <path>`.
+    pub fn read_command(path: &[u8]) -> Vec<u8> {
+        cat(&[b"ctx unit get ", path])
+    }
+
+    /// One search JSON row.
+    pub struct SearchJsonRow {
+        pub unit: Vec<u8>,
+        pub container: Vec<u8>,
+        pub typ: Vec<u8>,
+        pub id: Vec<u8>,
+        pub address: Vec<u8>,
+        pub snippet: Vec<u8>,
+        pub read: Vec<u8>,
+        pub label: Vec<u8>,
+    }
+
+    /// The search JSON wire {query, mode, total, rows}.
+    pub fn search_json(query: &[u8], mode: &[u8], total: usize, rows: &[SearchJsonRow]) -> Vec<u8> {
+        let mut row_json: Vec<Vec<u8>> = Vec::new();
+        for row in rows {
+            row_json.push(q_join(&[
+                b"{\"module\":\"unit\",\"container\":",
+                &jstr(&row.container),
+                b",\"type\":",
+                &jstr(&row.typ),
+                b",\"id\":",
+                &jstr(&row.id),
+                b",\"address\":",
+                &jstr(&row.address),
+                b",\"snippet\":",
+                &jstr(&row.snippet),
+                b",\"read\":",
+                &jstr(&row.read),
+                b",\"label\":",
+                &jstr(&row.label),
+                b",\"unit\":",
+                &jstr(&row.unit),
+                b"}",
+            ]));
+        }
+        let mut out = q_join(&[
+            b"{\"query\":",
+            &jstr(query),
+            b",\"mode\":",
+            &jstr(mode),
+            b",\"total\":",
+            total.to_string().as_bytes(),
+            b",\"rows\":[",
+            &row_json.join(&b','),
+            b"]}",
+        ]);
+        out.push(b'\n');
+        out
+    }
+}
