@@ -38,6 +38,16 @@ pub fn fresh_unit_attention(objective: &[u8], branch: &[u8]) -> Vec<u8> {
     q_join(&[b"fresh unit; objective: ", objective, b"; git: ", branch])
 }
 
+/// A replaced stretch's part label: `<part> (exact stretch)`.
+pub fn replace_part_label(part: &[u8]) -> Vec<u8> {
+    q_join(&[part, b" (exact stretch)"])
+}
+
+/// Added text's part label: `<part> (text added at the end)`.
+pub fn add_part_label(part: &[u8]) -> Vec<u8> {
+    q_join(&[part, b" (text added at the end)"])
+}
+
 /// A transfer pointer's WHAT: `moved to unit <target>: <the selector parts, joined by '; '>`.
 pub fn transfer_what(target: &[u8], parts: &[Vec<u8>]) -> Vec<u8> {
     q_join(&[

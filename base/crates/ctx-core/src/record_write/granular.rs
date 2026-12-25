@@ -4,6 +4,7 @@
 //! trace's `part` field carries: the labelled part for a set, and the part with its form for a
 //! replaced stretch or added text. Pure: no file, clock, environment, or process.
 
+use crate::entry_text::{add_part_label, replace_part_label};
 use crate::store_text::{
     apply_with, parse, Action, ChangeFacts, Decl, StoreTextError, StoreTextKind,
     ERR_SCHEMA_VIOLATION,
@@ -42,16 +43,8 @@ pub enum GranularError {
 fn part_label(part: &[u8], form: &Form<'_>) -> Vec<u8> {
     match form {
         Form::Set { .. } => part.to_vec(),
-        Form::Replace { .. } => {
-            let mut out = part.to_vec();
-            out.extend_from_slice(b" (exact stretch)");
-            out
-        }
-        Form::Add { .. } => {
-            let mut out = part.to_vec();
-            out.extend_from_slice(b" (text added at the end)");
-            out
-        }
+        Form::Replace { .. } => replace_part_label(part),
+        Form::Add { .. } => add_part_label(part),
     }
 }
 
