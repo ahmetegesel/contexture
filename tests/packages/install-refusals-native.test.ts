@@ -135,7 +135,7 @@ describe.concurrent('extension-install: the collision classes', () => {
   it("[modules-r15, the-engine-r22] another extension's file refuses rc1 naming the recording package and keeps its bytes", async () => {
     const sb = sandbox();
     const one = newPkg(sb, 'pkgshared1');
-    addFile(one, 'rhythms/shared.md', 'from extension one');
+    addFile(one, 'rhythms/shared.md', '@rhythm shared\n  use when: from extension one\n  activation: propose\n  1. GO: go');
     expect((await installPkg(sb, one)).code).toBe(0);
     const two = newPkg(sb, 'pkgshared2');
     addFile(two, 'rhythms/shared.md', 'from extension two');
@@ -143,7 +143,7 @@ describe.concurrent('extension-install: the collision classes', () => {
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("another extension's file 'rhythms/shared.md' in the extension root (recorded by pkgshared1)");
     expect(r.stderr).not.toContain('.contexture/');
-    expect(readFileSync(extPath(sb, 'rhythms/shared.md'), 'utf8')).toBe('from extension one\n');
+    expect(readFileSync(extPath(sb, 'rhythms/shared.md'), 'utf8')).toBe('@rhythm shared\n  use when: from extension one\n  activation: propose\n  1. GO: go\n');
   });
 
 
@@ -221,11 +221,11 @@ describe.concurrent('extension-install: the collision classes', () => {
     put(join(sb, '.contexture/modules/docs/module'), '# summary: a workspace docs fixture\n');
     const p = newPkg(sb, 'pkgparts');
     addModule(p, 'docs');
-    addFile(p, 'rhythms/docs.md', 'the extension rhythm');
+    addFile(p, 'rhythms/docs.md', '@rhythm docs\n  use when: the extension rhythm\n  activation: propose\n  1. GO: go');
     addFile(p, 'rhythms/docs', 'the extension rhythm named exactly after the module');
     expect((await installPkg(sb, p)).code).toBe(0);
     expect(existsSync(extPath(sb, 'modules/pkgparts-docs/module'))).toBe(true);
-    expect(readFileSync(extPath(sb, 'rhythms/docs.md'), 'utf8')).toBe('the extension rhythm\n');
+    expect(readFileSync(extPath(sb, 'rhythms/docs.md'), 'utf8')).toBe('@rhythm docs\n  use when: the extension rhythm\n  activation: propose\n  1. GO: go\n');
     expect(readFileSync(extPath(sb, 'rhythms/docs'), 'utf8')).toBe('the extension rhythm named exactly after the module\n');
   });
 

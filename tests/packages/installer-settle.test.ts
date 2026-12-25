@@ -135,7 +135,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     const sb = stage('posix', 'settle-bare');
     build(sb);
     const pb = newPkg(sb, 'pkg-b');
-    put(join(pb, '.contexture/extensions/rhythms/rb.md'), '# rb\nuse when: never\nactivation: propose\n1. STEP: b\n');
+    put(join(pb, '.contexture/extensions/rhythms/rb.md'), '@rhythm rb\n  use when: never\n  activation: propose\n  1. STEP: b\n');
     writeManifest(pb, '1.0.0');
     const config = join(sb, '.contexture/config');
     const lines = existsSync(config) ? readFileSync(config, 'utf8').replace(/\n+$/, '') : '';
@@ -213,9 +213,12 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
         name: 'before',
         build: async (sb) => {
           const p = build(sb);
-          for (let i = 0; i < 12; i++) put(join(p, '.contexture/extensions', FILES[i]), `# r${i}\nuse when: never\nactivation: propose\n1. STEP: one\n`);
-          put(join(p, '.contexture/extensions/rhythms/ré-ü.md'), '# uni\nuse when: never\nactivation: propose\n1. STEP: one\n');
-          put(join(p, '.contexture/extensions/rhythms/stale.md'), '# stale\nuse when: never\nactivation: propose\n1. STEP: stale\n');
+          for (let i = 0; i < 12; i++) {
+            const stem = `r${String(i).padStart(2, '0')}`;
+            put(join(p, '.contexture/extensions', FILES[i]), `@rhythm ${stem}\n  use when: never\n  activation: propose\n  1. STEP: one\n`);
+          }
+          put(join(p, '.contexture/extensions/rhythms/ru-uni.md'), '@rhythm ru-uni\n  use when: never ü\n  activation: propose\n  1. STEP: one\n');
+          put(join(p, '.contexture/extensions/rhythms/stale.md'), '@rhythm stale\n  use when: never\n  activation: propose\n  1. STEP: stale\n');
           put(join(p, 'hooks/uninstall'), '#!/bin/sh\nexit 0\n', 0o755);
           writeManifest(p, '1.0.0');
           expect((await install(sb)).code).toBe(0);
@@ -226,9 +229,12 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
         from: 'before',
         build: async (sb) => {
           const p = build(sb, '2.0.0');
-          for (let i = 0; i < 12; i++) put(join(p, '.contexture/extensions', FILES[i]), `# r${i}\nuse when: never\nactivation: propose\n1. STEP: two\n`);
-          put(join(p, '.contexture/extensions/rhythms/ré-ü.md'), '# uni\nuse when: never\nactivation: propose\n1. STEP: two\n');
-          put(join(p, '.contexture/extensions/rhythms/r99.md'), '# r99\nuse when: never\nactivation: propose\n1. STEP: two\n');
+          for (let i = 0; i < 12; i++) {
+            const stem = `r${String(i).padStart(2, '0')}`;
+            put(join(p, '.contexture/extensions', FILES[i]), `@rhythm ${stem}\n  use when: never\n  activation: propose\n  1. STEP: two\n`);
+          }
+          put(join(p, '.contexture/extensions/rhythms/ru-uni.md'), '@rhythm ru-uni\n  use when: never ü\n  activation: propose\n  1. STEP: two\n');
+          put(join(p, '.contexture/extensions/rhythms/r99.md'), '@rhythm r99\n  use when: never\n  activation: propose\n  1. STEP: two\n');
           rmSync(join(p, 'hooks'), { recursive: true, force: true });
           writeManifest(p, '2.0.0');
         },
@@ -246,7 +252,7 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     const points: { label: string; wait: (dir: string, sb: string, pid: number) => ChildProcess }[] = [
       { label: 'plan +1', wait: (dir, _sb, pid) => spawn('/bin/sh', ['-c', `until [ -e "$1/plan" ]; do :; done; sleep 0.001; ${killGroupIfOurs('$2')}`, 'sh', dir, String(pid)], { stdio: 'ignore' }) },
       { label: 'r00 appeared', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `until [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', join(ext(sb), 'rhythms/r00.md'), String(pid)], { stdio: 'ignore' }) },
-      { label: 'unicode appeared', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `until [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', join(ext(sb), 'rhythms/ré-ü.md'), String(pid)], { stdio: 'ignore' }) },
+      { label: 'unicode appeared', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `until [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', join(ext(sb), 'rhythms/ru-uni.md'), String(pid)], { stdio: 'ignore' }) },
       { label: 'put appeared', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `until [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', join(ext(sb), `modules/${NS}/scripts/put`), String(pid)], { stdio: 'ignore' }) },
       { label: 'stale gone', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `while [ -e "$1" ]; do :; done; ${killGroupIfOurs('$2')}`, 'sh', join(ext(sb), 'rhythms/stale.md'), String(pid)], { stdio: 'ignore' }) },
       { label: 'record v2', wait: (_dir, sb, pid) => spawn('/bin/sh', ['-c', `until grep -q "version 2.0.0" "$1" 2>/dev/null; do :; done; ${killGroupIfOurs('$2')}`, 'sh', recordPath(sb, PKG), String(pid)], { stdio: 'ignore' }) },

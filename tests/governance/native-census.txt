@@ -168,6 +168,7 @@ write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: t
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree, the record, the stage, its backups, the uninstall hook stash, and the kept data	if !mkdir_p(&st)
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree, the record, the stage, its backups, the uninstall hook stash, and the kept data	|| !cp_p(
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree's files, the install record, the stashed uninstall hook, the kept data declarations, and the install stage with its backups, each undone by the rollback	if std::fs::write(path_of(&q(&[&st, b"/origin"])), origin).is_err() {
+write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the kept namespace's shipped declaration keys staged beside its kept data so a later delete-data removes them	if std::fs::write(path_of(&q(&[&st, b"/declarations"])), &body).is_err() {
 write	overlay	base/crates/engine/src/package/uninstall.rs	the package overlay: the extension tree, the record, the stage, its backups, the uninstall hook stash, and the kept data	if !mkdir_p(&self.kept_root) {
 write	store	base/crates/engine/src/package/uninstall.rs	a rename or removal through the retrying host helper	if !mkdir_p(&old)
 write	store	base/crates/engine/src/package/uninstall.rs	a rename or removal through the retrying host helper	|| ctx_storage::sys::replace(&live, &q(&[&old, b"/", ns])).is_err()

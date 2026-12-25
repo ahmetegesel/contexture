@@ -21,15 +21,15 @@ def main():
     if not root:
         refuse("run this module through the engine (CTX_ROOT is not set)")
     ctx = os.environ.get("CTX_BIN") or os.path.join(root, ".contexture", "ctx")
-    greeting = "hello, " + topic + "\n"
+    wire = "item=record\ncontainer=greeting\naddress=" + topic + "\ntext ::\n  hello, " + topic + "\n"
     run = subprocess.run(
-        [ctx, "_data", "put", topic],
-        input=greeting.encode(),
+        [ctx, "_data", "record-write"],
+        input=wire.encode(),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
     if run.returncode != 0:
-        refuse("ctx _data put " + topic + " failed: " + run.stdout.decode(errors="replace").strip())
+        refuse("ctx _data record-write " + topic + " failed: " + run.stdout.decode(errors="replace").strip())
     print("hello, " + topic)
 
 

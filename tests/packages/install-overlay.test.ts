@@ -18,7 +18,7 @@ describe.concurrent('extension-install: the overlay, the record, and the modes',
     const sb = sandbox();
     const pa = newPkg(sb, 'pkga');
     addModule(pa, 'alpha', true);
-    addFile(pa, 'rhythms/alpha.md', 'the alpha rhythm');
+    addFile(pa, 'rhythms/alpha.md', '@rhythm alpha\n  use when: the alpha fixture\n  activation: propose\n  1. GO: go');
     const r = await installPkg(sb, pa);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('installed pkga');
@@ -144,10 +144,10 @@ describe.concurrent('extension-install: the mid-write rollback and the payload p
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrb');
     addModule(p, 'alpha');
-    addFile(p, 'rhythms/x.md', 'the x rhythm');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture\n  activation: propose\n  1. GO: go');
     expect((await installPkg(sb, p)).code).toBe(0);
     put(join(p, '.contexture/extensions/modules/alpha/module'), '# summary: the alpha fixture module, updated\n# version: 2.0.0\n');
-    addFile(p, 'rhythms/x.md', 'the x rhythm, updated');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture updated\n  activation: propose\n  1. GO: go');
     writeManifest(p, '2.0.0');
     chmodPlant(extPath(sb, 'rhythms'), 0o555, 0o755, onTestFinished);
     const before = treeState(extPath(sb));
@@ -162,7 +162,7 @@ describe.concurrent('extension-install: the mid-write rollback and the payload p
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrb');
     addModule(p, 'alpha');
-    addFile(p, 'rhythms/x.md', 'the x rhythm');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture\n  activation: propose\n  1. GO: go');
     mkdirSync(extPath(sb, 'rhythms'), { recursive: true });
     chmodPlant(extPath(sb, 'rhythms'), 0o555, 0o755, onTestFinished);
     const before = treeState(extPath(sb));
@@ -177,7 +177,7 @@ describe.concurrent('extension-install: the mid-write rollback and the payload p
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrb');
     addModule(p, 'alpha');
-    addFile(p, 'rhythms/x.md', 'the x rhythm');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture\n  activation: propose\n  1. GO: go');
     mkdirSync(extPath(sb, 'rhythms'), { recursive: true });
     chmodPlant(extPath(sb, 'rhythms'), 0o555, 0o755, onTestFinished);
     const before = treeState(extPath(sb));
@@ -193,7 +193,7 @@ describe.concurrent('extension-install: the mid-write rollback and the payload p
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrb');
     addModule(p, 'alpha');
-    addFile(p, 'rhythms/x.md', 'the x rhythm');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture\n  activation: propose\n  1. GO: go');
     writeManifest(p);
     chmodPlant(join(p, '.contexture/extensions/rhythms/x.md'), 0o000, 0o644, onTestFinished);
     const before = treeState(extPath(sb));

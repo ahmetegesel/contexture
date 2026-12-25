@@ -22,6 +22,7 @@ use crate::store_verbs::wire as swire;
 use super::driver::{carried, cp_p, first, first_of, first_raw, last_line, slurp, Dl};
 use super::manifest::{parse, Manifest};
 use super::needs;
+use super::rhythm_records::{self, RecordPlan, Rhythm};
 use super::settle::{self, Act};
 use super::{
     check, cksum_of, die, foreground, held, ignore_signals, mode_of, part_command, rec_file, say,
@@ -100,6 +101,10 @@ struct In {
     drop_answer: Vec<u8>,
     /// the modules this install renamed automatically: original and installed names
     auto: Vec<(Vec<u8>, Vec<u8>)>,
+    /// the extension's parsed rhythms and its modules' shipped declaration records, planned
+    /// before any write so a malformed file refuses with nothing landed
+    rhythms: Vec<(Vec<u8>, Rhythm)>,
+    decls: Vec<RecordPlan>,
     map: Vec<(Vec<u8>, Vec<u8>)>,
     kept_return: Vec<(Vec<u8>, Vec<u8>)>,
     newpaths: Vec<Vec<u8>>,
@@ -856,7 +861,104 @@ impl In {
         self.roots(sink)?;
         self.driver_checks(sink)?;
         self.paths(sink)?;
-        self.binaries(sink)
+        self.binaries(sink)?;
+        self.records_plan(sink)
+    }
+
+    /// Parse the extension's rhythm files and its modules' shipped declaration files before any
+    /// write: a malformed file refuses rc 1 naming the file, with nothing landed.
+    fn records_plan(&mut self, sink: &mut Output) -> S<()> {
+        let mut rhythms: Vec<(Vec<u8>, Rhythm)> = Vec::new();
+        let mut decls: Vec<RecordPlan> = Vec::new();
+        for (src, rel) in self.map.clone() {
+            let s = segs(&rel);
+            if s.len() == 2 && s[0] == b"rhythms" && rel.ends_with(b".md") {
+                let fname = s[1];
+                let stem = fname.strip_suffix(b".md").unwrap_or(fname);
+                let shown = q(&[b".contexture/extensions/", &rel]);
+                if !rhythm_records::name_ok(stem) {
+                    return Err(die(
+                        L,
+                        1,
+                        &q(&[
+                            b"the rhythm file '",
+                            &shown,
+                            b"' has a file name that is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash)",
+                        ]),
+                        sink,
+                    ));
+                }
+                let Ok(bytes) = std::fs::read(path_of(&q(&[&self.payload, b"/", &src]))) else {
+                    continue;
+                };
+                match rhythm_records::parse(&bytes, stem) {
+                    Ok(r) => rhythms.push((stem.to_vec(), r)),
+                    Err(defect) => {
+                        return Err(die(
+                            L,
+                            1,
+                            &q(&[b"the rhythm file '", &shown, b"' ", &defect]),
+                            sink,
+                        ))
+                    }
+                }
+                continue;
+            }
+            if s.len() >= 4 && s[0] == b"modules" && s[2] == b"declarations" {
+                let ns = s[1];
+                let shown = q(&[b".contexture/extensions/", &rel]);
+                if s.len() != 4 {
+                    return Err(die(
+                        L,
+                        1,
+                        &q(&[
+                            b"the declaration file '",
+                            &shown,
+                            b"' is nested below declarations/ (a module's declaration files sit directly in declarations/)",
+                        ]),
+                        sink,
+                    ));
+                }
+                let fname = s[3];
+                let original = self
+                    .inames
+                    .iter()
+                    .find(|(_, inst)| inst == ns)
+                    .map(|(orig, _)| orig.clone())
+                    .unwrap_or_else(|| ns.to_vec());
+                let Ok(bytes) = std::fs::read(path_of(&q(&[&self.payload, b"/", &src]))) else {
+                    continue;
+                };
+                match rhythm_records::declaration_plan(&bytes, ns, &original, fname, &shown) {
+                    Ok((key, content)) => decls.push(RecordPlan {
+                        ns: ns.to_vec(),
+                        key,
+                        content,
+                    }),
+                    Err(msg) => return Err(die(L, 1, &msg, sink)),
+                }
+            }
+        }
+        self.rhythms = rhythms;
+        self.decls = decls;
+        Ok(())
+    }
+
+    /// The extension's rhythm records and its modules' declaration records, written untraced
+    /// after the overlay lands and before the module hooks run, with one clock reading. A rerun
+    /// keeps unchanged records' bytes; changed ones replace theirs untraced.
+    fn write_records(&mut self, sink: &mut Output) -> S<()> {
+        let now = ctx_storage::sys::universal_now();
+        let rhythms = self.rhythms.clone();
+        let have_record = self.have_record;
+        rhythm_records::write_extension_rhythms(&self.ws, &self.pkg, &rhythms, have_record, &now)
+            .map_err(|f| Stop::Exit(swire::frame(L, &f, sink)))?;
+        for plan in self.decls.clone() {
+            let store = Store::open(&self.ws, &plan.ns);
+            rhythm_records::put_content(&store, &plan.key, &plan.content, &now)
+                .map_err(|f| Stop::Exit(swire::frame(L, &f, sink)))?;
+        }
+        Ok(())
     }
 
     /// Whether an installed module name is taken: a builtin, a reserved name, a workspace module,
@@ -2698,6 +2800,7 @@ impl In {
         if self.m.kind == b"driver" {
             self.driver_past(sink)?;
         }
+        self.write_records(sink)?;
         self.declare_containers(sink)?;
         self.drop_deleted(sink)?;
         check()?;

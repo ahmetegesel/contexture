@@ -164,7 +164,7 @@ describe.concurrent('extension-install and extension-uninstall: package-level li
     const sb = sandbox();
     const p = newPkg(sb, 'pkgrbhook');
     addModule(p, 'rbh');
-    addFile(p, 'rhythms/x.md', 'rhythm x');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture\n  activation: propose\n  1. GO: go');
     put(join(p, 'hooks/uninstall'), '#!/bin/sh\necho v1\n', 0o755);
     writeManifest(p, '1.0.0');
     mkdirSync(extPath(sb, 'rhythms'), { recursive: true });
@@ -178,7 +178,7 @@ describe.concurrent('extension-install and extension-uninstall: package-level li
     expect(readFileSync(extPath(sb, '.state/pkgrbhook.uninstall'), 'utf8')).toContain('echo v1');
 
     put(join(p, 'hooks/uninstall'), '#!/bin/sh\necho v2\n', 0o755);
-    addFile(p, 'rhythms/x.md', 'rhythm x v2');
+    addFile(p, 'rhythms/x.md', '@rhythm x\n  use when: the x fixture v2\n  activation: propose\n  1. GO: go');
     chmodPlant(extPath(sb, 'rhythms'), 0o555, 0o755, onTestFinished);
     const upgFail = await installPkg(sb, p, '2.0.0');
     expect(upgFail.code).toBe(2);

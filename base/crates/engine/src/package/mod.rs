@@ -26,6 +26,7 @@ mod guide;
 mod install;
 pub mod manifest;
 pub(crate) mod needs;
+mod rhythm_records;
 mod settle;
 mod source;
 pub(crate) mod uninstall;

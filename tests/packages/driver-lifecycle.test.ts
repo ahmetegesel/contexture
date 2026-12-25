@@ -132,7 +132,7 @@ describe.concurrent('a driver extension install: the answers up front', () => {
     await seed(sb);
     const p = twinPkg(sb, { config: 'limit: optional integer min 1 default 5\n  A test setting.\n' });
     const f = newPkg(sb, 'pkg-feature');
-    addFile(f, 'rhythms/r.md', '# r');
+    addFile(f, 'rhythms/r.md', '@rhythm r\n  use when: never\n  activation: propose\n  1. STEP: r');
     writeManifest(f);
     const req = twinPkg(sb, { name: 'twin-req', driver: 'twinreq', config: 'token: required string\n  A required setting with no default.\n' });
     const before = tree(sb);

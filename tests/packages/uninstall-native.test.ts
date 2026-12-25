@@ -51,7 +51,7 @@ describe.concurrent('extension-uninstall: the removal and the changed-file prese
     const sb = sandbox();
     const pa = newPkg(sb, 'pkga');
     addModule(pa, 'alpha', true);
-    addFile(pa, 'rhythms/keep.md', 'the kept rhythm');
+    addFile(pa, 'rhythms/keep.md', '@rhythm keep\n  use when: the kept fixture\n  activation: propose\n  1. GO: go');
     expect((await installPkg(sb, pa)).code).toBe(0);
     writeFileSync(extPath(sb, 'rhythms/keep.md'), 'locally edited\n');
     rmSync(join(pa, '.contexture/extensions/rhythms/keep.md'));

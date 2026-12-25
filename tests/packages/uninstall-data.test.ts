@@ -244,7 +244,7 @@ describe.concurrent('ctx extension uninstall: the data answer', () => {
     for (const flag of ['--keep-data', '--delete-data'] as const) {
       const sb = sandbox();
       const p = newPkg(sb, 'pkg-plain');
-      addFile(p, 'rhythms/plain.md', 'a plain rhythm');
+      addFile(p, 'rhythms/plain.md', '@rhythm plain\n  use when: the plain fixture\n  activation: propose\n  1. GO: go');
       writeManifest(p);
       expect((await install(sb, p)).code).toBe(0);
       const r = await uninstall(sb, 'pkg-plain', flag);
@@ -281,7 +281,7 @@ describe.concurrent('ctx extension uninstall: the data answer', () => {
     expect([lone.code, lone.stderr]).toEqual([0, '']);
     expect(lone.stdout).toBe('kept data notebook: kept by pkg-memos, module memos (2 keys); install pkg-memos again to use it, or delete it with ctx extension uninstall pkg-memos --delete-data\nextension list: no extension is declared or installed\n');
     const p = newPkg(sb, 'pkg-plain');
-    addFile(p, 'rhythms/plain.md', 'a plain rhythm');
+    addFile(p, 'rhythms/plain.md', '@rhythm plain\n  use when: the plain fixture\n  activation: propose\n  1. GO: go');
     writeManifest(p);
     expect((await install(sb, p)).code).toBe(0);
     writeFileSync(join(keptDir(sb, 'notebook'), 'data'), 'key: <a>/<b>\nbogus: x\n');
@@ -326,7 +326,7 @@ describe.concurrent('ctx extension uninstall: the data answer', () => {
     expect(moved.stdout).toContain('extension install: preview of pkg-memos');
     expect(moved.stderr).toBe(line);
     rmSync(join(p, '.contexture/extensions/modules/memos'), { recursive: true });
-    addFile(p, 'rhythms/plain.md', 'a plain rhythm');
+    addFile(p, 'rhythms/plain.md', '@rhythm plain\n  use when: the plain fixture\n  activation: propose\n  1. GO: go');
     writeManifest(p, '2.0.0');
     const dropped = await install(sb, p);
     expect(dropped.code).toBe(1);

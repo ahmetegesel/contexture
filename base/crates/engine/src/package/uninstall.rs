@@ -16,6 +16,7 @@ use ctx_storage::sys::{
 };
 
 use super::driver::{carried, cp_p, first, holding, slurp, Counts, Dl};
+use super::rhythm_records;
 use super::settle::{self, Act};
 use super::{
     check, cksum_of, die, foreground, held, ignore_signals, keys_text, mode_of, part_command,
@@ -76,6 +77,9 @@ struct Un {
     /// the record's container lines with no live declaration: absent, answered for by the
     /// record's own removal
     absent: Vec<Vec<u8>>,
+    /// each namespace's shipped module declaration keys (`_decl/...`), read before the module
+    /// folder goes or from the kept manifest for a kept namespace
+    decl_keys: Vec<(Vec<u8>, Vec<Vec<u8>>)>,
     version: Vec<u8>,
     driver: Vec<u8>,
     dl: Option<Dl>,
@@ -353,9 +357,10 @@ impl Un {
         self.absent = self.absent_recorded(&owned)?;
         check()?;
         let counts = self.data(sink)?;
+        self.decl_keys = self.collect_decl_keys(&counts);
         let mut held: Vec<Vec<u8>> = counts
             .iter()
-            .filter(|c| c.n != b"0")
+            .filter(|c| c.n != b"0" || !self.decl_keys_of(&c.ns).is_empty())
             .map(|c| q(&[&c.ns, b" (", &keys_text(&c.n), b")"]))
             .collect();
         for c in &self.cons {
@@ -564,7 +569,95 @@ impl Un {
         Ok(v)
     }
 
+    /// The declaration keys each namespace's module shipped: from its installed declarations
+    /// folder, or from the kept manifest an earlier keep uninstall staged beside the kept data.
+    fn collect_decl_keys(&self, counts: &[Ns]) -> Vec<(Vec<u8>, Vec<Vec<u8>>)> {
+        let mut out = Vec::new();
+        for c in counts {
+            let mut keys: Vec<Vec<u8>> = Vec::new();
+            if c.kept {
+                let man = q(&[&self.kept_root, b"/", &c.ns, b"/declarations"]);
+                if let Ok(bytes) = std::fs::read(path_of(&man)) {
+                    for raw in bytes.split(|&b| b == b'\n') {
+                        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+                        if !line.is_empty() && !keys.iter().any(|k| k == line) {
+                            keys.push(line.to_vec());
+                        }
+                    }
+                }
+            } else {
+                let dir = q(&[&self.ext, b"/modules/", &c.ns]);
+                keys = rhythm_records::module_declaration_keys(&dir, &c.ns);
+            }
+            keys.sort();
+            keys.dedup();
+            out.push((c.ns.clone(), keys));
+        }
+        out
+    }
+
+    fn decl_keys_of(&self, ns: &[u8]) -> Vec<Vec<u8>> {
+        self.decl_keys
+            .iter()
+            .find(|(n, _)| n == ns)
+            .map(|(_, k)| k.clone())
+            .unwrap_or_default()
+    }
+
+    /// Remove a namespace's shipped declaration records on the record path, untraced, when the
+    /// uninstall deletes its data; an absent record is already done.
+    fn delete_decls(&self, ns: &[u8], sink: &mut Output) -> S<()> {
+        let keys = self.decl_keys_of(ns);
+        if keys.is_empty() {
+            return Ok(());
+        }
+        let store = Store::open(&self.ws, ns);
+        for key in keys {
+            if let Err(f) = rhythm_records::delete_if_present(&store, &key) {
+                let first = f
+                    .stderr
+                    .split(|&b| b == b'\n')
+                    .next()
+                    .unwrap_or(b"refused")
+                    .to_vec();
+                return Err(die(
+                    L,
+                    2,
+                    &q(&[
+                        b"deleting the data of '",
+                        ns,
+                        b"' stopped: its declaration record cannot be removed (",
+                        &first,
+                        b"); run the uninstall again to finish",
+                    ]),
+                    sink,
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn not_installed(&mut self, answer: &[u8], counts: &[Ns], sink: &mut Output) -> S<()> {
+        if let Err(f) = rhythm_records::remove_extension_rhythms(&self.ws, &self.pkg) {
+            let first = f
+                .stderr
+                .split(|&b| b == b'\n')
+                .next()
+                .unwrap_or(b"refused")
+                .to_vec();
+            return Err(die(
+                L,
+                2,
+                &q(&[
+                    b"the rhythm records of '",
+                    &self.pkg,
+                    b"' cannot be removed (",
+                    &first,
+                    b"); run the uninstall again to finish",
+                ]),
+                sink,
+            ));
+        }
         if answer == b"delete" {
             if !(writable(&self.kept_root) && searchable(&self.kept_root)) {
                 return Err(die(
@@ -707,6 +800,7 @@ impl Un {
                 sink,
             ));
         }
+        self.delete_decls(ns, sink)?;
         if kept {
             let k = q(&[&self.kept_root, b"/", ns]);
             remove_tree(&k);
@@ -754,7 +848,7 @@ impl Un {
         let kept_data: Vec<Vec<u8>> = if answer == b"keep" {
             counts
                 .iter()
-                .filter(|c| !c.kept && c.n != b"0")
+                .filter(|c| !c.kept && (c.n != b"0" || !self.decl_keys_of(&c.ns).is_empty()))
                 .map(|c| q(&[b".contexture/extensions/modules/", &c.ns, b"/data"]))
                 .collect()
         } else {
@@ -765,7 +859,7 @@ impl Un {
         let held: Vec<Vec<u8>> = if answer == b"delete" {
             counts
                 .iter()
-                .filter(|c| !c.kept && c.n != b"0")
+                .filter(|c| !c.kept && (c.n != b"0" || !self.decl_keys_of(&c.ns).is_empty()))
                 .map(|c| q(&[b".contexture/extensions/modules/", &c.ns, b"/data"]))
                 .collect()
         } else {
@@ -823,7 +917,10 @@ impl Un {
             });
         }
         if answer == b"keep" {
-            for c in counts.iter().filter(|c| !c.kept && c.n != b"0") {
+            for c in counts
+                .iter()
+                .filter(|c| !c.kept && (c.n != b"0" || !self.decl_keys_of(&c.ns).is_empty()))
+            {
                 let st = q(&[&stage, b"/kept/", &c.ns]);
                 if !mkdir_p(&st)
                     || !cp_p(
@@ -855,6 +952,21 @@ impl Un {
                         b"'",
                     ])));
                 }
+                let keys = self.decl_keys_of(&c.ns);
+                if !keys.is_empty() {
+                    let mut body = Vec::new();
+                    for k in &keys {
+                        body.extend_from_slice(k);
+                        body.push(b'\n');
+                    }
+                    if std::fs::write(path_of(&q(&[&st, b"/declarations"])), &body).is_err() {
+                        return Err(fail(&q(&[
+                            b"cannot write the kept declarations of '",
+                            &c.ns,
+                            b"'",
+                        ])));
+                    }
+                }
                 keeps.push(Act::Keep {
                     ns: c.ns.clone(),
                     prior: exists(&q(&[&self.kept_root, b"/", &c.ns])),
@@ -862,7 +974,7 @@ impl Un {
             }
         } else if answer == b"delete" {
             for c in counts {
-                if !c.kept && c.n == b"0" {
+                if c.n == b"0" && self.decl_keys_of(&c.ns).is_empty() {
                     continue;
                 }
                 delns.push(Act::DelNs {
@@ -898,9 +1010,15 @@ impl Un {
         }
         let mut files = vec![settle::PLAN.to_vec()];
         if answer == b"keep" {
-            for c in counts.iter().filter(|c| !c.kept && c.n != b"0") {
+            for c in counts
+                .iter()
+                .filter(|c| !c.kept && (c.n != b"0" || !self.decl_keys_of(&c.ns).is_empty()))
+            {
                 files.push(q(&[b"kept/", &c.ns, b"/data"]));
                 files.push(q(&[b"kept/", &c.ns, b"/origin"]));
+                if !self.decl_keys_of(&c.ns).is_empty() {
+                    files.push(q(&[b"kept/", &c.ns, b"/declarations"]));
+                }
             }
         }
         if !settle::sync(&stage, &files) {
@@ -947,7 +1065,10 @@ impl Un {
             ]));
         }
         if answer == b"keep" {
-            for c in counts.iter().filter(|c| !c.kept && c.n != b"0") {
+            for c in counts
+                .iter()
+                .filter(|c| !c.kept && (c.n != b"0" || !self.decl_keys_of(&c.ns).is_empty()))
+            {
                 let ns = &c.ns;
                 let live = q(&[&self.kept_root, b"/", ns]);
                 if !mkdir_p(&self.kept_root) {
@@ -982,7 +1103,10 @@ impl Un {
                 }
                 kept_data.push(q(&[b".contexture/extensions/modules/", ns, b"/data"]));
             }
-            for c in counts.iter().filter(|c| c.n != b"0") {
+            for c in counts {
+                if c.n == b"0" && self.decl_keys_of(&c.ns).is_empty() {
+                    continue;
+                }
                 self.outcome.extend_from_slice(&q(&[
                     b"extension-uninstall: kept the data of ",
                     &c.ns,
@@ -1112,6 +1236,24 @@ impl Un {
         }
         settle::commit(&self.stage);
         self.phase = b"removed";
+        if let Err(f) = rhythm_records::remove_extension_rhythms(&self.ws, &self.pkg) {
+            let first = f
+                .stderr
+                .split(|&b| b == b'\n')
+                .next()
+                .unwrap_or(b"refused")
+                .to_vec();
+            return Err(die(
+                L,
+                2,
+                &q(&[
+                    b"the extension is removed and its record is gone, but its rhythm records cannot be removed (",
+                    &first,
+                    b"); run the uninstall again to finish",
+                ]),
+                sink,
+            ));
+        }
         drop_ignore(&self.ext, &unignore);
         let _ = std::fs::remove_file(path_of(&self.stash));
         let delns: Vec<(Vec<u8>, bool)> = self

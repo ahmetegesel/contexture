@@ -23,7 +23,7 @@ describe.concurrent('extension-install: the six package shapes', () => {
     const sb = sandbox();
     const p = newPkg(sb, 'shape-docs');
     addModule(p, 'shapedocs');
-    addFile(p, 'rhythms/shapedocs.md', 'a shaped rhythm');
+    addFile(p, 'rhythms/shapedocs.md', '@rhythm shapedocs\n  use when: the shaped docs fixture\n  activation: propose\n  1. GO: go');
     expect((await installPkg(sb, p)).code).toBe(0);
     expect(existsSync(extPath(sb, 'modules/shapedocs/module'))).toBe(true);
     expect(existsSync(extPath(sb, 'rhythms/shapedocs.md'))).toBe(true);
@@ -43,7 +43,7 @@ describe.concurrent('extension-install: the six package shapes', () => {
   it('[modules-r16, plugins-r9] a rhythms-only package lands its rhythm part', async () => {
     const sb = sandbox();
     const p = newPkg(sb, 'shape-rhythms');
-    addFile(p, 'rhythms/shaped-ritual.md', 'a shaped-only rhythm');
+    addFile(p, 'rhythms/shaped-ritual.md', '@rhythm shaped-ritual\n  use when: the shaped ritual fixture\n  activation: propose\n  1. GO: go');
     expect((await installPkg(sb, p)).code).toBe(0);
     expect(existsSync(extPath(sb, 'rhythms/shaped-ritual.md'))).toBe(true);
   });

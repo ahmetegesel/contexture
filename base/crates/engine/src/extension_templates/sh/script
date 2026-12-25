@@ -25,8 +25,10 @@ if [ -z "${CTX_ROOT:-}" ]; then
 fi
 ctx=${CTX_BIN:-ctx}
 
-if ! printf 'hello, %s\n' "$topic" | "$ctx" _data put "$topic" >/dev/null; then
-  printf 'hello: ctx _data put %s failed\n' "$topic" >&2
+if ! {
+  printf 'item=record\ncontainer=greeting\naddress=%s\ntext ::\n  hello, %s\n' "$topic" "$topic"
+} | "$ctx" _data record-write >/dev/null; then
+  printf 'hello: ctx _data record-write %s failed\n' "$topic" >&2
   exit 2
 fi
 printf 'hello, %s\n' "$topic"
