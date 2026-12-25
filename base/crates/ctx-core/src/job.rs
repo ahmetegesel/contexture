@@ -376,7 +376,7 @@ pub struct StoreCheck {
     pub sweep_args: Vec<Bytes>,
 }
 
-/// store check <container>: the stored declaration the app read at its edge (absent when the
+/// store check `<container>`: the stored declaration the app read at its edge (absent when the
 /// container has none), and the --declaration file's canonical record when the flag named one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreCheckContainer {
@@ -462,7 +462,7 @@ pub struct StoreDelete {
     pub id: Bytes,
 }
 
-/// store put containers/<name>: the declaration to declare, its write forms, and the day a
+/// store put `containers/<name>`: the declaration to declare, its write forms, and the day a
 /// default fills. The store's kept lines are the loop's read, never the app's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreDeclare {
@@ -473,7 +473,7 @@ pub struct StoreDeclare {
     pub date: Bytes,
 }
 
-/// store set containers/<name>: the declaration to change forward only, its write forms, and the
+/// store set `containers/<name>`: the declaration to change forward only, its write forms, and the
 /// day a default fills.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreChange {

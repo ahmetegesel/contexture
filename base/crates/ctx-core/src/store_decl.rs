@@ -289,7 +289,7 @@ fn decide_drop(job: &StoreDelete, data: &Data) -> Decision {
     Decision::Planned(Plan::write(writes))
 }
 
-/// store put containers/<name>: declare a container, inheriting a dropped name's retired ids.
+/// store put `containers/<name>`: declare a container, inheriting a dropped name's retired ids.
 pub fn decide_store_declare(job: &StoreDeclare, data: &Data) -> Decision {
     let function = Function::StorePut;
     let declaration = declaration_key(&job.container);
@@ -334,7 +334,7 @@ pub fn decide_store_declare(job: &StoreDeclare, data: &Data) -> Decision {
     }]))
 }
 
-/// store set containers/<name>: change a declaration forward only, its retired ids, owner, and
+/// store set `containers/<name>`: change a declaration forward only, its retired ids, owner, and
 /// state kept.
 pub fn decide_store_change(job: &StoreChange, data: &Data) -> Decision {
     let function = Function::StoreSet;

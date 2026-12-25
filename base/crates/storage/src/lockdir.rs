@@ -114,7 +114,7 @@ fn attempt(lock: &[u8], pid: &[u8], miss: &mut usize) -> Result<Step, Fail> {
 }
 
 /// The lock taken as its writer takes it: a wait of the duration handed in, spent in polls
-/// [`POLL_MS`] apart, a dead holder taken over at once, a pid-less lock given `GRACE` polls.
+/// `POLL_MS` apart, a dead holder taken over at once, a pid-less lock given `GRACE` polls.
 ///
 /// # Errors
 ///

@@ -134,7 +134,7 @@ fn block_header(line: &[u8]) -> Option<&[u8]> {
 ///
 /// Returns the first malformed line as the storage carrier: its `line` set, its code
 /// `ERR_INVALID_ARGUMENT`, and either no message or the duplicate-field text;
-/// [`malformed_message`] renders the validator's full text.
+/// `malformed_message` renders the validator's full text.
 pub fn parse(text: &[u8]) -> Result<Record, Malformed> {
     let mut rec = Record::default();
     let mut cur: Option<usize> = None;

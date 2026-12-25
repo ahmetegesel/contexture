@@ -2402,7 +2402,7 @@ pub enum Answer {
     UpkeepRefused {
         refusal: Refusal,
     },
-    /// store check <container>: every record breaking the declaration, its key and the typed
+    /// store check `<container>`: every record breaking the declaration, its key and the typed
     /// violations the app's renderer makes today's lines of, in the listing's order.
     StoreChecked {
         container: Bytes,
@@ -2492,7 +2492,7 @@ pub enum Answer {
         wire: Bytes,
         selection: crate::load::Selection,
     },
-    /// session.stamp: the anchor moved from A<n> to A<n+1>, its dated anchor item the receipt.
+    /// session.stamp: the anchor moved from `A<n>` to `A<n+1>`, its dated anchor item the receipt.
     Stamped {
         unit: Unit,
         previous_anchor: Bytes,
