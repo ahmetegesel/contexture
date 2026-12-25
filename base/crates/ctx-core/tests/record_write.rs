@@ -8,6 +8,7 @@ use ctx_core::contract::{
     AddressOutcome, Ask, Data, Expect, Fingerprint, Function, Lacked, Ref, RefusalKind, Write,
     ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
+use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_core::record_write::granular::{
     add_at_end, apply_form, replace_stretch, set_part, Form, GranularError,
 };
@@ -16,14 +17,16 @@ use ctx_core::record_write::mechanical::{
     stored_order, version_of, Change, BORN, CHANGE, CHANGED, MECHANICAL, REF, VERSION,
 };
 use ctx_core::record_write::plan::{
-    parse_condition, plan_record, plan_remove, removed_answer, GranularForm, Outcome, Proposal,
-    RecordRemove, RecordState, RecordWrite, VersionCondition,
+    condition_from_raw, parse_condition, plan_record, plan_remove, removed_answer, GranularForm,
+    Outcome, Proposal, RecordRemove, RecordState, RecordWrite, VersionCondition,
 };
 use ctx_core::record_write::trace::{
     build_removal_record, build_removal_trace, build_trace, parse_removal_record, removal_key,
     trace_key, TraceSpec,
 };
-use ctx_core::store_text::{parse, Action, Decl, Record, StoreTextKind, ERR_SCHEMA_VIOLATION};
+use ctx_core::store_text::{
+    parse, Action, ChangeFacts, Decl, Record, StoreTextKind, ERR_SCHEMA_VIOLATION,
+};
 
 const BORN_AT: &[u8] = b"2026-12-25T09:00:00.000001Z";
 const CHANGED_AT: &[u8] = b"2026-12-25T09:40:03.120544Z";
@@ -364,6 +367,7 @@ fn an_update_plan_lands_its_put_if_and_one_trace_with_the_old_bytes() {
         module: b"unit",
         record_name: b"alpha/scope/begin-the-work",
         decl: &decl,
+        ref_fields: &[],
         old: Some(OLD_ALPHA),
         removal: None,
         proposal: Proposal::Fields {
@@ -428,6 +432,7 @@ fn a_create_plan_lands_one_put_if_absent_and_leaves_no_trace() {
         module: b"unit",
         record_name: b"alpha/scope/ship-the-door",
         decl: &decl,
+        ref_fields: &[],
         old: None,
         removal: None,
         proposal: Proposal::Fields {
@@ -472,6 +477,7 @@ fn an_equal_write_answers_unchanged_with_no_trace_and_keeps_the_standing_bytes()
         module: b"unit",
         record_name: b"alpha/scope/begin-the-work",
         decl: &decl,
+        ref_fields: &[],
         old: Some(OLD_ALPHA),
         removal: None,
         proposal: Proposal::Fields {
@@ -544,15 +550,47 @@ fn a_removal_plan_deletes_and_writes_the_version_trace_and_fixed_removal_record(
             },
         ]
     );
-    let answer = removed_answer(b"memo/m1", REMOVED_MEMO).expect("removed answer");
+    let answer = removed_answer(b"memo/m1", Some(REMOVED_MEMO))
+        .expect("removed answer")
+        .expect("a removal record stands");
     assert_eq!(answer.key, b"memo/m1".to_vec());
     assert_eq!(answer.why, b"the memo was let go".to_vec());
     assert_eq!(answer.at, AT_CHANGE.to_vec());
+    assert_eq!(removed_answer(b"memo/m1", None), Ok(None));
 }
 
 #[test]
 fn a_unit_container_declaring_remove_never_refuses_removal_and_never_writes_a_removal_record() {
     let decl = note_decl();
+    let old = b"text ::\n  a note\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    let w = RecordRemove {
+        module: b"unit",
+        record_name: b"alpha/note/n1",
+        decl: &decl,
+        old: Some(old),
+        reason: b"letting go",
+        unit: Some(b"alpha"),
+        scope: None,
+        now: AT_CHANGE,
+        condition: VersionCondition::Omitted,
+    };
+    let r = refused(plan_remove(&w));
+    assert_eq!(r.code.as_bytes(), b"ERR_INVALID_TRANSITION");
+    match r.kind {
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::KindNeverRemoved { container },
+            ..
+        } => assert_eq!(container, b"unit/note".to_vec()),
+        other => panic!("expected kind never removed, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_declaration_records_decl_names_its_full_container_path_in_the_removal_refusal() {
+    let bytes = b"module: \"unit\"\nparent: \"unit\"\nname: \"note\"\ndescription: \"one note\"\nminting: \"generated\"\nfields: \"text: required block\"\nremove: \"never\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    let rec = DeclarationRecord::parse(bytes).expect("declaration record");
+    let decl = rec.decl().expect("declaration");
+    assert_eq!(decl.container, b"unit/note".to_vec());
     let old = b"text ::\n  a note\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
     let w = RecordRemove {
         module: b"unit",
@@ -641,6 +679,7 @@ fn a_removed_name_is_never_reused_and_the_refusal_names_the_removal_reason() {
         module: b"unit",
         record_name: b"alpha/scope/ship-the-door",
         decl: &decl,
+        ref_fields: &[],
         old: None,
         removal: Some(REMOVED_MEMO),
         proposal: Proposal::Fields {
@@ -680,6 +719,7 @@ fn version_conditions_refuse_a_create_over_present_a_wrong_version_and_an_update
         module: b"unit",
         record_name: b"alpha/scope/begin-the-work",
         decl: &decl,
+        ref_fields: &[],
         old: Some(OLD_ALPHA),
         removal: None,
         proposal: Proposal::Fields {
@@ -753,6 +793,7 @@ fn a_supplied_mechanical_field_refuses_and_the_declaration_rules_refuse_their_ch
         module: b"unit",
         record_name: b"alpha/scope/begin-the-work",
         decl: &decl,
+        ref_fields: &[],
         old: Some(OLD_ALPHA),
         removal: None,
         proposal: Proposal::Fields {
@@ -785,6 +826,7 @@ fn a_supplied_mechanical_field_refuses_and_the_declaration_rules_refuse_their_ch
         module: b"ideas",
         record_name: b"2026-12-20-a1b2c",
         decl: &ideal,
+        ref_fields: &[],
         old: Some(old_idea),
         removal: None,
         proposal: Proposal::Fields {
@@ -895,6 +937,7 @@ fn references_added_or_changed_are_shape_checked_walked_and_unchanged_old_refs_a
         module: b"unit",
         record_name: b"alpha/scope/begin-the-work",
         decl: &decl,
+        ref_fields: &[],
         old: Some(OLD_ALPHA),
         removal: None,
         proposal: Proposal::Fields {
@@ -1009,7 +1052,14 @@ fn references_added_or_changed_are_shape_checked_walked_and_unchanged_old_refs_a
 fn the_three_granular_forms_work_over_stored_text_and_name_their_part_label() {
     let decl = idea_decl();
     let old_idea = b"what ::\n  an idea\nstatus: \"OPEN\"\ndumped: \"2026-12-20\"\n_born: \"2026-12-20T08:00:00.000000Z\"\n_changed: \"2026-12-20T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
-    let set = set_part(old_idea, &decl, b"what", b"a fresh idea").expect("set");
+    let set = set_part(
+        old_idea,
+        &decl,
+        b"what",
+        b"a fresh idea",
+        ChangeFacts::default(),
+    )
+    .expect("set");
     assert_eq!(set.part, b"what".to_vec());
     let set_rec = parse(&set.content).expect("record");
     assert_eq!(set_rec.value(b"what"), b"a fresh idea".to_vec());
@@ -1017,13 +1067,21 @@ fn the_three_granular_forms_work_over_stored_text_and_name_their_part_label() {
         .content
         .starts_with(b"what ::\n  a fresh idea\nstatus: \"OPEN\"\n"));
 
-    let replaced =
-        replace_stretch(old_idea, &decl, b"what", b"an idea", b"another idea").expect("replace");
+    let replaced = replace_stretch(
+        old_idea,
+        &decl,
+        b"what",
+        b"an idea",
+        b"another idea",
+        ChangeFacts::default(),
+    )
+    .expect("replace");
     assert_eq!(replaced.part, b"what (exact stretch)".to_vec());
     let rec = parse(&replaced.content).expect("record");
     assert_eq!(rec.value(b"what"), b"another idea".to_vec());
 
-    let added = add_at_end(old_idea, &decl, b"what", b", kept").expect("add");
+    let added =
+        add_at_end(old_idea, &decl, b"what", b", kept", ChangeFacts::default()).expect("add");
     assert_eq!(added.part, b"what (text added at the end)".to_vec());
     let rec = parse(&added.content).expect("record");
     assert_eq!(rec.value(b"what"), b"an idea, kept".to_vec());
@@ -1039,6 +1097,7 @@ fn the_three_granular_forms_work_over_stored_text_and_name_their_part_label() {
             old: b"the door",
             with: b"the wire",
         },
+        ChangeFacts::default(),
     )
     .expect("replace");
     assert_eq!(
@@ -1052,6 +1111,7 @@ fn the_three_granular_forms_work_over_stored_text_and_name_their_part_label() {
             part: b"objective",
             text: b", freelancers included",
         },
+        ChangeFacts::default(),
     )
     .expect("add");
     assert_eq!(
@@ -1059,7 +1119,14 @@ fn the_three_granular_forms_work_over_stored_text_and_name_their_part_label() {
         b"Ship the door, freelancers included".to_vec()
     );
     // a stretch not in the part refuses
-    match replace_stretch(old, &sdecl, b"objective", b"not there", b"x") {
+    match replace_stretch(
+        old,
+        &sdecl,
+        b"objective",
+        b"not there",
+        b"x",
+        ChangeFacts::default(),
+    ) {
         Err(GranularError::StretchMissing { part, stretch }) => {
             assert_eq!(part, b"objective".to_vec());
             assert_eq!(stretch, b"not there".to_vec());
@@ -1067,7 +1134,7 @@ fn the_three_granular_forms_work_over_stored_text_and_name_their_part_label() {
         other => panic!("expected stretch missing, got {other:?}"),
     }
     // a part not declared refuses
-    match set_part(old, &sdecl, b"nope", b"x") {
+    match set_part(old, &sdecl, b"nope", b"x", ChangeFacts::default()) {
         Err(GranularError::Store(e)) => assert_eq!(e.code, ERR_SCHEMA_VIOLATION),
         other => panic!("expected a store refusal, got {other:?}"),
     }
@@ -1081,6 +1148,7 @@ fn a_granular_plan_carries_the_forms_part_label_and_one_trace() {
         module: b"unit",
         record_name: b"alpha/scope/begin-the-work",
         decl: &decl,
+        ref_fields: &[],
         old: Some(OLD_ALPHA),
         removal: None,
         proposal: Proposal::Granular(GranularForm::Add {
@@ -1141,4 +1209,382 @@ fn a_granular_plan_carries_the_forms_part_label_and_one_trace() {
         b"in_hand".to_vec()
     );
     assert_eq!(AT_OLD, b"2026-12-25T09:00:00.000001Z");
+}
+
+fn wait_like_decl() -> Decl {
+    Decl::parse_declaration(
+        &[
+            "objective: required line",
+            "finding: optional line",
+            "about: optional line list",
+        ],
+        &[],
+        None,
+    )
+    .expect("wait declaration")
+    .with_container(b"unit/wait")
+}
+
+#[test]
+fn reference_valued_declared_fields_are_checked_on_added_or_changed_only() {
+    let decl = wait_like_decl();
+    let ref_fields = vec![b"finding".to_vec(), b"about".to_vec()];
+    let old = b"objective: \"Ship the door\"\nfinding: \"unit#ghost/finding/X\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    let actions = vec![Action::Set(
+        b"objective".to_vec(),
+        b"Ship the wire".to_vec(),
+    )];
+    let base = RecordWrite {
+        module: b"unit",
+        record_name: b"alpha/wait/w1",
+        decl: &decl,
+        ref_fields: &ref_fields,
+        old: Some(old),
+        removal: None,
+        proposal: Proposal::Fields {
+            actions: &actions,
+            refs: Vec::new(),
+        },
+        how: None,
+        why: None,
+        part: None,
+        caller: None,
+        unit: Some(b"alpha"),
+        scope: None,
+        now: AT_CHANGE,
+        today: b"2026-12-25",
+        condition: VersionCondition::Omitted,
+    };
+    // an unchanged old declared reference is not re-walked even with no data answers
+    let plan = planned(plan_record(&data_for(&[]), &base));
+    assert_eq!(plan.answer.state, RecordState::Updated);
+    assert_eq!(plan.actions.len(), 2);
+
+    // changing the declared reference to a missing target refuses
+    let missing_actions = vec![Action::Set(
+        b"finding".to_vec(),
+        b"unit#a/finding/MISSING".to_vec(),
+    )];
+    let missing = RecordWrite {
+        proposal: Proposal::Fields {
+            actions: &missing_actions,
+            refs: Vec::new(),
+        },
+        ..base.clone()
+    };
+    let r = refused(plan_record(
+        &data_for(&[(b"unit#a/finding/MISSING", AddressOutcome::Missing)]),
+        &missing,
+    ));
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"unit#a/finding/MISSING".to_vec()
+        }
+    );
+
+    // a broken shape refuses before any walk
+    let broken_actions = vec![Action::Set(b"finding".to_vec(), b"unit#bad ref".to_vec())];
+    let broken = RecordWrite {
+        proposal: Proposal::Fields {
+            actions: &broken_actions,
+            refs: Vec::new(),
+        },
+        ..base.clone()
+    };
+    let r = refused(plan_record(&data_for(&[]), &broken));
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefBrokenShape {
+            reference: b"unit#bad ref".to_vec()
+        }
+    );
+
+    // a seen target passes
+    let seen = RecordWrite {
+        proposal: Proposal::Fields {
+            actions: &missing_actions,
+            refs: Vec::new(),
+        },
+        ..base.clone()
+    };
+    let plan = planned(plan_record(
+        &data_for(&[(b"unit#a/finding/MISSING", AddressOutcome::Seen)]),
+        &seen,
+    ));
+    assert_eq!(plan.answer.state, RecordState::Updated);
+
+    // a create walks a declared reference field's new value too
+    let create_actions = vec![
+        Action::Set(b"objective".to_vec(), b"Ship the door".to_vec()),
+        Action::Set(b"finding".to_vec(), b"unit#a/finding/MISSING".to_vec()),
+    ];
+    let create = RecordWrite {
+        old: None,
+        proposal: Proposal::Fields {
+            actions: &create_actions,
+            refs: Vec::new(),
+        },
+        condition: VersionCondition::Absent,
+        ..base.clone()
+    };
+    let r = refused(plan_record(
+        &data_for(&[(b"unit#a/finding/MISSING", AddressOutcome::Missing)]),
+        &create,
+    ));
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"unit#a/finding/MISSING".to_vec()
+        }
+    );
+
+    // a list-valued declared reference field is checked the same way
+    let list_actions = vec![
+        Action::Set(b"objective".to_vec(), b"Ship the door".to_vec()),
+        Action::Add(b"about".to_vec(), b"unit#a/scope/missing".to_vec()),
+    ];
+    let list_create = RecordWrite {
+        old: None,
+        proposal: Proposal::Fields {
+            actions: &list_actions,
+            refs: Vec::new(),
+        },
+        condition: VersionCondition::Absent,
+        ..base.clone()
+    };
+    let r = refused(plan_record(
+        &data_for(&[(b"unit#a/scope/missing", AddressOutcome::Missing)]),
+        &list_create,
+    ));
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"unit#a/scope/missing".to_vec()
+        }
+    );
+}
+
+#[test]
+fn a_malformed_standing_removal_record_refuses_create_and_removed_answer() {
+    let decl = scope_decl();
+    let data = data_for(&[]);
+    let actions = vec![Action::Set(
+        b"objective".to_vec(),
+        b"Ship the door".to_vec(),
+    )];
+    let malformed =
+        b"removed: \"false\"\nwhy: \"the memo was let go\"\nat: \"2026-12-25T09:40:03.120544Z\"\n";
+    let w = RecordWrite {
+        module: b"unit",
+        record_name: b"alpha/scope/ship-the-door",
+        decl: &decl,
+        ref_fields: &[],
+        old: None,
+        removal: Some(malformed),
+        proposal: Proposal::Fields {
+            actions: &actions,
+            refs: Vec::new(),
+        },
+        how: None,
+        why: None,
+        part: None,
+        caller: None,
+        unit: Some(b"alpha"),
+        scope: None,
+        now: AT_CHANGE,
+        today: b"2026-12-25",
+        condition: VersionCondition::Absent,
+    };
+    let r = refused(plan_record(&data, &w));
+    assert_eq!(r.function, Function::RecordWrite);
+    assert_eq!(r.code, ERR_ENTITY_EXISTS);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RecordRemovedNameReused {
+            record: b"alpha/scope/ship-the-door".to_vec(),
+            why: b"the memo was let go".to_vec()
+        }
+    );
+
+    // unparseable standing bytes still refuse, never fall through to a create
+    let garbage = b"this is not a record\n";
+    let r = refused(plan_record(
+        &data,
+        &RecordWrite {
+            removal: Some(garbage),
+            ..w.clone()
+        },
+    ));
+    assert_eq!(r.code, ERR_ENTITY_EXISTS);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RecordRemovedNameReused {
+            record: b"alpha/scope/ship-the-door".to_vec(),
+            why: Vec::new()
+        }
+    );
+
+    // the removed answer refuses malformed standing bytes instead of answering absent
+    let e = removed_answer(b"memo/m1", Some(malformed)).unwrap_err();
+    assert_eq!(e.function, Function::RecordWrite);
+    assert_eq!(e.code, ERR_ENTITY_EXISTS);
+    assert_eq!(
+        e.kind,
+        RefusalKind::RecordRemovedNameReused {
+            record: b"memo/m1".to_vec(),
+            why: b"the memo was let go".to_vec()
+        }
+    );
+    let e = removed_answer(b"memo/m1", Some(garbage)).unwrap_err();
+    assert_eq!(e.code, ERR_ENTITY_EXISTS);
+    assert_eq!(
+        e.kind,
+        RefusalKind::RecordRemovedNameReused {
+            record: b"memo/m1".to_vec(),
+            why: Vec::new()
+        }
+    );
+    assert_eq!(removed_answer(b"memo/m1", None), Ok(None));
+}
+
+#[test]
+fn the_shared_if_version_helper_refuses_every_malformed_form_and_absent_on_removal() {
+    for raw in [
+        b"".as_slice(),
+        b"two".as_slice(),
+        b"0".as_slice(),
+        b"-1".as_slice(),
+    ] {
+        for removal in [false, true] {
+            let r = condition_from_raw(raw, removal).unwrap_err();
+            assert_eq!(r.function, Function::RecordWrite);
+            assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+            assert_eq!(
+                r.kind,
+                RefusalKind::RecordMalformedCondition {
+                    value: raw.to_vec()
+                }
+            );
+        }
+    }
+    assert_eq!(
+        condition_from_raw(b"absent", false),
+        Ok(VersionCondition::Absent)
+    );
+    let r = condition_from_raw(b"absent", true).unwrap_err();
+    assert_eq!(r.function, Function::RecordWrite);
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RecordMalformedCondition {
+            value: b"absent".to_vec()
+        }
+    );
+    assert_eq!(
+        condition_from_raw(b"3", false),
+        Ok(VersionCondition::Version(3))
+    );
+    assert_eq!(
+        condition_from_raw(b"3", true),
+        Ok(VersionCondition::Version(3))
+    );
+}
+
+#[test]
+fn granular_forms_carry_the_writes_how_and_why_into_the_move_check() {
+    let decl = scope_decl();
+    let old = b"objective: \"Ship the door\"\nstatus: \"concluded\"\noutcome: \"shipped\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    // without the facts the reopen move refuses
+    match apply_form(
+        old,
+        &decl,
+        Form::Set {
+            part: b"status",
+            value: b"in_hand",
+        },
+        ChangeFacts::default(),
+    ) {
+        Err(GranularError::Store(e)) => {
+            assert_eq!(e.code, ERR_INVALID_TRANSITION);
+            assert_eq!(
+                e.kind,
+                StoreTextKind::MoveNeedsField {
+                    move_name: b"reopen".to_vec(),
+                    field: b"how".to_vec()
+                }
+            );
+        }
+        other => panic!("expected a missing fact refusal, got {other:?}"),
+    }
+    let facts = ChangeFacts {
+        how: Some(Change::Changed),
+        why: Some(b"reopened for a second look"),
+    };
+    let g = apply_form(
+        old,
+        &decl,
+        Form::Set {
+            part: b"status",
+            value: b"in_hand",
+        },
+        facts,
+    )
+    .expect("with the facts the move passes");
+    assert_eq!(
+        parse(&g.content).expect("record").value(b"status"),
+        b"in_hand".to_vec()
+    );
+
+    let data = data_for(&[]);
+    let w = RecordWrite {
+        module: b"unit",
+        record_name: b"alpha/scope/begin-the-work",
+        decl: &decl,
+        ref_fields: &[],
+        old: Some(old),
+        removal: None,
+        proposal: Proposal::Granular(GranularForm::Set {
+            part: b"status",
+            value: b"in_hand",
+        }),
+        how: None,
+        why: None,
+        part: None,
+        caller: None,
+        unit: Some(b"alpha"),
+        scope: None,
+        now: AT_CHANGE,
+        today: b"2026-12-25",
+        condition: VersionCondition::Omitted,
+    };
+    let r = refused(plan_record(&data, &w));
+    assert_eq!(r.code, ERR_INVALID_TRANSITION);
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::MoveNeedsField {
+                move_name: b"reopen".to_vec(),
+                field: b"how".to_vec()
+            },
+            line: 0
+        }
+    );
+    let with = RecordWrite {
+        how: Some(Change::Changed),
+        why: Some(b"reopened for a second look"),
+        ..w.clone()
+    };
+    let plan = planned(plan_record(&data, &with));
+    assert_eq!(plan.answer.state, RecordState::Updated);
+    assert_eq!(plan.answer.version, 2);
+    assert_eq!(plan.actions.len(), 2);
+    let trace_text = match &plan.actions[1] {
+        Write::PutIf { value, .. } => String::from_utf8(value.clone()).expect("trace utf8"),
+        other => panic!("expected the trace put, got {other:?}"),
+    };
+    assert!(trace_text.contains("change: \"changed\"\n"));
+    assert!(trace_text.contains("why: \"reopened for a second look\"\n"));
 }

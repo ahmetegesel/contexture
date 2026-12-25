@@ -94,15 +94,22 @@ fn replace_in(
     Ok(out)
 }
 
-/// Apply one granular form to a stored record's text against its declaration: the new content and
+/// Apply one granular form to a stored record's text against its declaration, carrying the
+/// write's update facts (`how` and `why`) into the declaration's move check: the new content and
 /// the trace's part label, or the grammar's or a missing stretch's refusal.
 ///
 /// # Errors
 ///
 /// Returns [`GranularError::Store`] when the stored record is malformed, the part is not a
-/// declared line or block field, the value breaks the declaration or its rules; and
-/// [`GranularError::StretchMissing`] when the exact stretch to replace is not in the part.
-pub fn apply_form(stored: &[u8], decl: &Decl, form: Form<'_>) -> Result<Granular, GranularError> {
+/// declared line or block field, the value breaks the declaration or its rules, or a status move
+/// misses a needed fact; and [`GranularError::StretchMissing`] when the exact stretch to replace
+/// is not in the part.
+pub fn apply_form(
+    stored: &[u8],
+    decl: &Decl,
+    form: Form<'_>,
+    facts: ChangeFacts<'_>,
+) -> Result<Granular, GranularError> {
     let part = match form {
         Form::Set { part, .. } | Form::Replace { part, .. } | Form::Add { part, .. } => part,
     };
@@ -134,14 +141,8 @@ pub fn apply_form(stored: &[u8], decl: &Decl, form: Form<'_>) -> Result<Granular
     } else {
         Action::Set(part.to_vec(), new_value)
     };
-    let content = apply_with(
-        decl,
-        stored,
-        std::slice::from_ref(&action),
-        b"",
-        ChangeFacts::default(),
-    )
-    .map_err(GranularError::Store)?;
+    let content = apply_with(decl, stored, std::slice::from_ref(&action), b"", facts)
+        .map_err(GranularError::Store)?;
     Ok(Granular {
         content,
         part: part_label(part, &form),
@@ -158,8 +159,9 @@ pub fn set_part(
     decl: &Decl,
     part: &[u8],
     value: &[u8],
+    facts: ChangeFacts<'_>,
 ) -> Result<Granular, GranularError> {
-    apply_form(stored, decl, Form::Set { part, value })
+    apply_form(stored, decl, Form::Set { part, value }, facts)
 }
 
 /// Replace one exact stretch of a part.
@@ -173,8 +175,9 @@ pub fn replace_stretch(
     part: &[u8],
     old: &[u8],
     with: &[u8],
+    facts: ChangeFacts<'_>,
 ) -> Result<Granular, GranularError> {
-    apply_form(stored, decl, Form::Replace { part, old, with })
+    apply_form(stored, decl, Form::Replace { part, old, with }, facts)
 }
 
 /// Add text at a part's end.
@@ -187,6 +190,7 @@ pub fn add_at_end(
     decl: &Decl,
     part: &[u8],
     text: &[u8],
+    facts: ChangeFacts<'_>,
 ) -> Result<Granular, GranularError> {
-    apply_form(stored, decl, Form::Add { part, text })
+    apply_form(stored, decl, Form::Add { part, text }, facts)
 }

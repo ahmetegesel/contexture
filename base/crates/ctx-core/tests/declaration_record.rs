@@ -6,9 +6,11 @@
 
 use ctx_core::contract::ERR_ENTITY_EXISTS;
 use ctx_core::record_write::declaration::{
-    check_unique_per_parent, declaration_key, declaration_read_key, declaration_trace_key,
-    parse_declaration_key, store_alias_key, DeclarationRecord, DECL_AREA, TRACE_AREA,
+    check_declaration_change, check_unique_per_parent, declaration_key, declaration_kind,
+    declaration_read_key, declaration_trace_key, parse_declaration_key, read_declaration_record,
+    store_alias_key, DeclarationRecord, DECL_AREA, TRACE_AREA,
 };
+use ctx_core::record_write::mechanical::Change;
 use ctx_core::store_rule::key::ReservedArea;
 use ctx_core::store_text::{StoreTextKind, ERR_SCHEMA_VIOLATION};
 
@@ -239,4 +241,322 @@ fn store_alias_reads_its_declaration_key_and_trace_path_fits() {
         ctx_core::store_rule::key::reserved_area(b"_decl/unit/scope"),
         Some(ReservedArea::Decl)
     );
+}
+
+const UNIT_NOTE_DECL: &[u8] = b"module: \"unit\"
+parent: \"unit\"
+name: \"note\"
+description: \"one note\"
+minting: \"generated\"
+fields: \"text: required block\"
+remove: \"never\"
+_born: \"2026-12-20T08:00:00.000000Z\"
+_changed: \"2026-12-20T08:00:00.000000Z\"
+_change: \"not_said\"
+_version: \"1\"
+";
+
+const UNIT_JOURNAL_DECL: &[u8] = b"module: \"unit\"
+parent: \"unit/lane\"
+name: \"journal\"
+description: \"a lane's journal\"
+minting: \"generated\"
+fields: \"what: required block\"
+remove: \"never\"
+_born: \"2026-12-20T08:00:00.000000Z\"
+_changed: \"2026-12-20T08:00:00.000000Z\"
+_change: \"not_said\"
+_version: \"1\"
+";
+
+#[test]
+fn declaration_refuses_block_shaped_fields_and_moves() {
+    let block_fields = b"module: \"ideas\"
+parent: \"\"
+name: \"idea\"
+description: \"one idea\"
+minting: \"given\"
+fields ::
+  what: required block
+_born: \"2026-12-20T08:00:00.000000Z\"
+_changed: \"2026-12-20T08:00:00.000000Z\"
+_change: \"not_said\"
+_version: \"1\"
+";
+    let e = DeclarationRecord::parse(block_fields).unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationShape {
+            field: b"fields".to_vec()
+        }
+    );
+    assert_eq!(e.code, ERR_SCHEMA_VIOLATION);
+
+    let block_moves = b"module: \"ideas\"
+parent: \"\"
+name: \"idea\"
+description: \"one idea\"
+minting: \"given\"
+moves ::
+  pick from OPEN to PICKED
+_born: \"2026-12-20T08:00:00.000000Z\"
+_changed: \"2026-12-20T08:00:00.000000Z\"
+_change: \"not_said\"
+_version: \"1\"
+";
+    let e = DeclarationRecord::parse(block_moves).unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationShape {
+            field: b"moves".to_vec()
+        }
+    );
+    assert_eq!(e.code, ERR_SCHEMA_VIOLATION);
+}
+
+#[test]
+fn declaration_identity_must_match_its_namespace_and_key() {
+    let text = String::from_utf8(IDEA_DECL.to_vec()).unwrap();
+    let rec = DeclarationRecord::parse_at(b"ideas", b"_decl/idea", IDEA_DECL).expect("identity");
+    rec.matches_identity(b"ideas", b"_decl/idea")
+        .expect("match");
+
+    // module mismatch: the record says ideas, the namespace says store
+    let e = DeclarationRecord::parse_at(b"store", b"_decl/idea", IDEA_DECL).unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationModuleShape {
+            module: b"ideas".to_vec()
+        }
+    );
+    assert_eq!(e.code, ERR_SCHEMA_VIOLATION);
+    let e = read_declaration_record(b"store", b"_decl/idea", IDEA_DECL).unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationModuleShape {
+            module: b"ideas".to_vec()
+        }
+    );
+
+    // parent mismatch: parent says unit, so the record's key is _decl/unit/idea, not _decl/idea
+    let parent_unit = text.replace("parent: \"\"", "parent: \"unit\"");
+    let e =
+        DeclarationRecord::parse_at(b"ideas", b"_decl/idea", parent_unit.as_bytes()).unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationPathShape {
+            value: b"_decl/idea".to_vec()
+        }
+    );
+    DeclarationRecord::parse_at(b"ideas", b"_decl/unit/idea", parent_unit.as_bytes())
+        .expect("matching parent path");
+    let e = read_declaration_record(b"ideas", b"_decl/idea", parent_unit.as_bytes()).unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationPathShape {
+            value: b"_decl/idea".to_vec()
+        }
+    );
+
+    // key mismatch: the record's name is idea, the key names other
+    let e = DeclarationRecord::parse_at(b"ideas", b"_decl/other", IDEA_DECL).unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationPathShape {
+            value: b"_decl/other".to_vec()
+        }
+    );
+    let e = read_declaration_record(b"ideas", b"_decl/other", IDEA_DECL).unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationPathShape {
+            value: b"_decl/other".to_vec()
+        }
+    );
+
+    // the store module's containers alias resolves to the store declaration at _decl/<name>
+    let store_rec = text
+        .replace("module: \"ideas\"", "module: \"store\"")
+        .replace("name: \"idea\"", "name: \"detail\"");
+    read_declaration_record(b"store", b"containers/detail", store_rec.as_bytes())
+        .expect("store alias reads its declaration record");
+    let e = read_declaration_record(b"store", b"containers/Bad Name", store_rec.as_bytes())
+        .unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationPathShape {
+            value: b"containers/Bad Name".to_vec()
+        }
+    );
+}
+
+#[test]
+fn declaration_keys_refuse_invalid_segments() {
+    assert_eq!(parse_declaration_key(b"_decl/Bad Name"), None);
+    assert_eq!(parse_declaration_key(b"_decl/_bad"), None);
+    assert_eq!(parse_declaration_key(b"_decl/unit/_scope"), None);
+    assert_eq!(parse_declaration_key(b"_decl/unit/scope name"), None);
+    assert_eq!(store_alias_key(b"containers/Bad Name"), None);
+    assert_eq!(store_alias_key(b"containers/_bad"), None);
+    assert_eq!(declaration_read_key(b"store", b"containers/Bad Name"), None);
+    assert_eq!(declaration_read_key(b"store", b"_decl/Bad Name"), None);
+    assert_eq!(declaration_read_key(b"store", b"_decl/_idea"), None);
+}
+
+#[test]
+fn declaration_decl_sets_the_full_parent_and_name_container_path() {
+    let note = parse(UNIT_NOTE_DECL);
+    assert_eq!(note.decl().expect("decl").container, b"unit/note".to_vec());
+    let journal = parse(UNIT_JOURNAL_DECL);
+    assert_eq!(
+        journal.decl().expect("decl").container,
+        b"unit/lane/journal".to_vec()
+    );
+}
+
+#[test]
+fn declaration_mechanical_times_must_hold_the_pinned_shape() {
+    let text = String::from_utf8(IDEA_DECL.to_vec()).unwrap();
+    let bad_born = text.replace("_born: \"2026-12-20T08:00:00.000000Z\"", "_born: \"x\"");
+    let e = DeclarationRecord::parse(bad_born.as_bytes()).unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationMechanicalValue {
+            field: b"_born".to_vec(),
+            value: b"x".to_vec()
+        }
+    );
+    assert_eq!(e.code, ERR_SCHEMA_VIOLATION);
+    let bad_changed = text.replace(
+        "_changed: \"2026-12-20T08:00:00.000000Z\"",
+        "_changed: \"2026-12-20T08:00:00Z\"",
+    );
+    let e = DeclarationRecord::parse(bad_changed.as_bytes()).unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::DeclarationMechanicalValue {
+            field: b"_changed".to_vec(),
+            value: b"2026-12-20T08:00:00Z".to_vec()
+        }
+    );
+    let bad_month = text.replace(
+        "_born: \"2026-12-20T08:00:00.000000Z\"",
+        "_born: \"2026-13-20T08:00:00.000000Z\"",
+    );
+    assert!(DeclarationRecord::parse(bad_month.as_bytes()).is_err());
+    let bad_empty = text.replace(
+        "_changed: \"2026-12-20T08:00:00.000000Z\"",
+        "_changed: \"\"",
+    );
+    assert!(DeclarationRecord::parse(bad_empty.as_bytes()).is_err());
+}
+
+#[test]
+fn declaration_change_refuses_the_never_fields_and_traces_the_other_four() {
+    let old = parse(IDEA_DECL);
+    let kind = declaration_kind(b"_decl/idea");
+    for name in [&b"module"[..], b"parent", b"name", b"minting"] {
+        let fd = kind.field(name).expect("a declaration field");
+        assert!(fd.never, "{:?} never changes", name);
+    }
+    for name in [&b"description"[..], b"fields", b"moves", b"remove"] {
+        let fd = kind.field(name).expect("a declaration field");
+        assert!(!fd.never, "{:?} changes in place", name);
+    }
+    let text = String::from_utf8(IDEA_DECL.to_vec()).unwrap();
+
+    let never_cases: [(&[u8], String); 4] = [
+        (
+            b"module",
+            text.replace("module: \"ideas\"", "module: \"store\""),
+        ),
+        (b"parent", text.replace("parent: \"\"", "parent: \"unit\"")),
+        (b"name", text.replace("name: \"idea\"", "name: \"note\"")),
+        (
+            b"minting",
+            text.replace("minting: \"given\"", "minting: \"generated\""),
+        ),
+    ];
+    for (field, changed) in never_cases {
+        let new = parse(changed.as_bytes());
+        let e = check_declaration_change(
+            &old,
+            &new,
+            b"2026-12-25T10:05:44.006117Z",
+            Change::Changed,
+            Some(b"reworded"),
+        )
+        .unwrap_err();
+        assert_eq!(e.code, ERR_SCHEMA_VIOLATION);
+        assert_eq!(
+            e.kind,
+            StoreTextKind::NeverFieldChanged {
+                field: field.to_vec(),
+                container: b"_decl/idea".to_vec()
+            }
+        );
+    }
+
+    // equal declared content leaves no trace
+    assert_eq!(
+        check_declaration_change(
+            &old,
+            &old,
+            b"2026-12-25T10:05:44.006117Z",
+            Change::NotSaid,
+            None
+        ),
+        Ok(None)
+    );
+
+    let at = b"2026-12-25T10:05:44.006117Z";
+    let accepted: [(&[u8], String); 4] = [
+        (
+            b"description",
+            text.replace(
+                "description: \"one idea in the dump, kept until a unit picks it up or the human drops it\"",
+                "description: \"one idea kept in the dump\"",
+            ),
+        ),
+        (
+            b"fields",
+            text.replace(
+                "fields: \"why: optional block\"",
+                "fields: \"why: optional block never\"",
+            ),
+        ),
+        (
+            b"moves",
+            text.replace(
+                "moves: \"drop from OPEN to DROPPED needs reason\"",
+                "moves: \"drop from OPEN to DROPPED needs reason, why\"",
+            ),
+        ),
+        (b"remove", text.replace("remove: \"never\"\n", "")),
+    ];
+    let old_fp = ctx_core::sha256::hex(IDEA_DECL);
+    for (field, changed) in accepted {
+        let new = parse(changed.as_bytes());
+        let ended = check_declaration_change(&old, &new, at, Change::Changed, Some(b"reworded"))
+            .expect("accepted declaration change")
+            .expect("a trace for the change");
+        assert_eq!(ended.version, 1);
+        assert_eq!(ended.trace_key, declaration_trace_key(b"_decl/idea", 1));
+        assert_eq!(ended.trace_key, b"_trace/_decl/idea/1".to_vec());
+        let trace_text = String::from_utf8(ended.trace).expect("trace utf8");
+        assert!(
+            trace_text.contains("record: \"ideas#_decl/idea\"\n"),
+            "{:?}",
+            String::from_utf8_lossy(field)
+        );
+        assert!(trace_text.contains("version: \"1\"\n"));
+        assert!(trace_text.contains(&format!("at: \"{}\"\n", String::from_utf8_lossy(at))));
+        assert!(trace_text.contains("change: \"changed\"\n"));
+        assert!(trace_text.contains("why: \"reworded\"\n"));
+        assert!(trace_text.contains(&format!(
+            "fingerprint: \"{}\"\n",
+            String::from_utf8_lossy(&old_fp)
+        )));
+        assert!(trace_text.contains("whole ::\n  module: \"ideas\"\n"));
+    }
 }

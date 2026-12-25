@@ -195,8 +195,9 @@ pub enum ReservedArea {
     Trace,
 }
 
-/// The reserved area a key belongs to when its first segment is `_decl` or `_trace` and it
-/// carries a path under it; `None` for every module key, and for the bare area words.
+/// The reserved area a key belongs to when its first segment is `_decl` or `_trace`: the bare
+/// area words classify as their area too, and admission still requires a path under it through
+/// [`reserved_key_ok`]; `None` for every module key.
 pub fn reserved_area(key: &[u8]) -> Option<ReservedArea> {
     if key == RESERVED_DECL || key.starts_with(b"_decl/") {
         return Some(ReservedArea::Decl);

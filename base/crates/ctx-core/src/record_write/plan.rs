@@ -22,7 +22,8 @@ use crate::record_write::trace::{
     trace_key, TraceSpec,
 };
 use crate::store_text::{
-    apply_with, parse, removal_check, Action, ChangeFacts, Decl, Field, Record, StoreTextError,
+    apply_with, parse, removal_check, Action, ChangeFacts, Decl, Field, Record, Shape,
+    StoreTextError,
 };
 
 /// The version condition a record write carries: create only when absent, a named standing
@@ -46,6 +47,33 @@ pub fn parse_condition(raw: &[u8]) -> Option<VersionCondition> {
     }
     let n = text.parse::<u64>().ok()?;
     (n >= 1).then_some(VersionCondition::Version(n))
+}
+
+fn malformed_condition(raw: &[u8]) -> Refusal {
+    Refusal::new(
+        Function::RecordWrite,
+        ERR_INVALID_ARGUMENT,
+        RefusalKind::RecordMalformedCondition {
+            value: raw.to_vec(),
+        },
+    )
+}
+
+/// Read an `if-version` value with the shared refusal a malformed one carries: `absent`, or a
+/// positive decimal version; empty, non-numeric, zero, and negative refuse `ERR_INVALID_ARGUMENT`
+/// with `RecordMalformedCondition` naming the value, and `absent` refuses on a removal because a
+/// removal needs a standing record. The record write plan passes `removal = false` for create and
+/// update, the removal plan `removal = true`.
+///
+/// # Errors
+///
+/// Returns the malformed-condition refusal of the shared record write family.
+pub fn condition_from_raw(raw: &[u8], removal: bool) -> Result<VersionCondition, Box<Refusal>> {
+    match parse_condition(raw) {
+        Some(VersionCondition::Absent) if removal => Err(Box::new(malformed_condition(raw))),
+        Some(c) => Ok(c),
+        None => Err(Box::new(malformed_condition(raw))),
+    }
 }
 
 /// The three granular forms, named by what the write asks.
@@ -83,6 +111,9 @@ pub struct RecordWrite<'a> {
     pub module: &'a [u8],
     pub record_name: &'a [u8],
     pub decl: &'a Decl,
+    /// The declaration's reference-valued field names: the values a write adds or changes for
+    /// these names are shape-checked and walked in addition to the built-in `ref` lines.
+    pub ref_fields: &'a [Vec<u8>],
     /// The stored record's exact bytes when one stands at the name; `None` when absent.
     pub old: Option<&'a [u8]>,
     /// The fixed removal record's bytes when one stands at the name, read for a create's reuse
@@ -225,6 +256,39 @@ fn ref_lines(rec: &Record) -> Vec<Vec<u8>> {
     rec.field(REF).map(|f| f.values.clone()).unwrap_or_default()
 }
 
+/// The values a record holds for the reference-valued declared fields the write names: every
+/// line value in order, or a block field's body as one value.
+fn field_ref_values(rec: &Record, fields: &[Vec<u8>]) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    for name in fields {
+        if is_mechanical(name) {
+            continue;
+        }
+        if let Some(f) = rec.field(name) {
+            match f.shape {
+                Shape::Line => out.extend(f.values.iter().cloned()),
+                Shape::Block => out.push(f.body.clone()),
+            }
+        }
+    }
+    out
+}
+
+fn standing_removal_refusal(record_name: &[u8], removal_bytes: &[u8]) -> Refusal {
+    let why = parse_removal_record(removal_bytes)
+        .map(|r| r.why)
+        .or_else(|| parse(removal_bytes).ok().map(|r| r.value(b"why")))
+        .unwrap_or_default();
+    Refusal::new(
+        Function::RecordWrite,
+        ERR_ENTITY_EXISTS,
+        RefusalKind::RecordRemovedNameReused {
+            record: record_name.to_vec(),
+            why,
+        },
+    )
+}
+
 fn first_mechanical(actions: &[Action]) -> Option<Vec<u8>> {
     actions
         .iter()
@@ -335,15 +399,10 @@ fn plan_create(data: &Data, w: &RecordWrite<'_>) -> Outcome {
         );
     }
     if let Some(removal_bytes) = w.removal {
-        if let Some(removed) = parse_removal_record(removal_bytes) {
-            return refused(
-                ERR_ENTITY_EXISTS,
-                RefusalKind::RecordRemovedNameReused {
-                    record: w.record_name.to_vec(),
-                    why: removed.why,
-                },
-            );
-        }
+        return Outcome::Refused(Box::new(standing_removal_refusal(
+            w.record_name,
+            removal_bytes,
+        )));
     }
     let Proposal::Fields { actions, refs } = &w.proposal else {
         return refused(
@@ -374,6 +433,10 @@ fn plan_create(data: &Data, w: &RecordWrite<'_>) -> Outcome {
         Ok(r) => r,
         Err(e) => return store_refused(e),
     };
+    let field_refs = field_ref_values(&proposed, w.ref_fields);
+    if let Err(stop) = check_refs(data, Function::RecordWrite, &[], &field_refs) {
+        return ref_stopped(stop);
+    }
     fill_birth(&mut proposed, w.now);
     let new_bytes = emit(&proposed, &w.decl.names());
     let actions = vec![Write::PutIf {
@@ -422,6 +485,10 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
         _ => {}
     }
     let old_refs = ref_lines(&old_rec);
+    let facts = ChangeFacts {
+        how: w.how,
+        why: w.why,
+    };
     let (proposed, part): (Record, Option<Vec<u8>>) = match &w.proposal {
         Proposal::Fields { actions, refs } => {
             if let Some(field) = first_mechanical(actions) {
@@ -433,10 +500,6 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
             if let Err(stop) = check_refs(data, Function::RecordWrite, &old_refs, refs) {
                 return ref_stopped(stop);
             }
-            let facts = ChangeFacts {
-                how: w.how,
-                why: w.why,
-            };
             let new_core = match apply_with(w.decl, old_bytes, actions, w.today, facts) {
                 Ok(v) => v,
                 Err(e) => return store_refused(e),
@@ -445,10 +508,20 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
                 Ok(r) => r,
                 Err(e) => return store_refused(e),
             };
+            let old_field_refs = field_ref_values(&old_rec, w.ref_fields);
+            let new_field_refs = field_ref_values(&proposed, w.ref_fields);
+            if let Err(stop) = check_refs(
+                data,
+                Function::RecordWrite,
+                &old_field_refs,
+                &new_field_refs,
+            ) {
+                return ref_stopped(stop);
+            }
             (proposed, w.part.map(<[u8]>::to_vec))
         }
         Proposal::Granular(form) => {
-            let g = match apply_form(old_bytes, w.decl, granular_form(*form)) {
+            let g = match apply_form(old_bytes, w.decl, granular_form(*form), facts) {
                 Ok(g) => g,
                 Err(e) => return granular_refused(e),
             };
@@ -464,6 +537,16 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
                 Ok(r) => r,
                 Err(e) => return store_refused(e),
             };
+            let old_field_refs = field_ref_values(&old_rec, w.ref_fields);
+            let new_field_refs = field_ref_values(&proposed, w.ref_fields);
+            if let Err(stop) = check_refs(
+                data,
+                Function::RecordWrite,
+                &old_field_refs,
+                &new_field_refs,
+            ) {
+                return ref_stopped(stop);
+            }
             let label = if g.part.is_empty() {
                 w.part.map(<[u8]>::to_vec)
             } else {
@@ -494,12 +577,7 @@ pub fn plan_remove(w: &RecordRemove<'_>) -> Outcome {
         return refused(ERR_INVALID_ARGUMENT, RefusalKind::RecordRemovalNoReason);
     }
     if matches!(w.condition, VersionCondition::Absent) {
-        return refused(
-            ERR_INVALID_ARGUMENT,
-            RefusalKind::RecordMalformedCondition {
-                value: b"absent".to_vec(),
-            },
-        );
+        return Outcome::Refused(Box::new(malformed_condition(b"absent")));
     }
     let Some(old_bytes) = w.old else {
         return refused(
@@ -573,7 +651,7 @@ pub fn removal_read_key(record_name: &[u8]) -> Vec<u8> {
 }
 
 /// The answer of a removed address: the key, the removal's reason, and its time, read from the
-/// fixed removal record; `None` when the record is absent, malformed, or names no removal.
+/// fixed removal record.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemovedAnswer {
     pub key: Vec<u8>,
@@ -581,11 +659,28 @@ pub struct RemovedAnswer {
     pub at: Vec<u8>,
 }
 
-pub fn removed_answer(record_name: &[u8], removal_bytes: &[u8]) -> Option<RemovedAnswer> {
-    let rec = parse_removal_record(removal_bytes)?;
-    Some(RemovedAnswer {
+/// Read the answer of a removed address from its fixed removal record: `Ok(None)` when no removal
+/// record stands (`None`), a parsed record answers its key, why, and at, and a standing record
+/// that is malformed refuses `ERR_ENTITY_EXISTS` with the removed-name refusal instead of reading
+/// as absent.
+///
+/// # Errors
+///
+/// Returns the removed-name refusal naming the record and the standing record's `why` when one is
+/// readable, `ERR_ENTITY_EXISTS`.
+pub fn removed_answer(
+    record_name: &[u8],
+    removal_bytes: Option<&[u8]>,
+) -> Result<Option<RemovedAnswer>, Box<Refusal>> {
+    let Some(bytes) = removal_bytes else {
+        return Ok(None);
+    };
+    let Some(rec) = parse_removal_record(bytes) else {
+        return Err(Box::new(standing_removal_refusal(record_name, bytes)));
+    };
+    Ok(Some(RemovedAnswer {
         key: record_name.to_vec(),
         why: rec.why,
         at: rec.at,
-    })
+    }))
 }

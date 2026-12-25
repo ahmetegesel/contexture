@@ -7,11 +7,12 @@
 //! clock, environment, or process.
 
 use crate::contract::ERR_ENTITY_EXISTS;
-use crate::record_write::mechanical::MECHANICAL;
+use crate::record_write::mechanical::{Change, MECHANICAL};
+use crate::record_write::trace::{build_trace, TraceSpec};
 use crate::store_rule::key::{namespace_ok, seg_ok};
 use crate::store_text::{
-    decl_check, moves_check, parse as parse_record, Decl, Field, Record, Shape, StoreTextError,
-    StoreTextKind, ERR_SCHEMA_VIOLATION,
+    decl_check, moves_check, parse as parse_record, Decl, Field, FieldDecl, Record, Shape,
+    StoreTextError, StoreTextKind, ERR_SCHEMA_VIOLATION,
 };
 
 /// Storage's reserved declaration area at the top of every module namespace.
@@ -61,11 +62,57 @@ fn one_line(rec: &Record, name: &[u8]) -> Result<Vec<u8>, StoreTextError> {
     Ok(f.values[0].clone())
 }
 
-fn list_lines(rec: &Record, name: &[u8]) -> Vec<Vec<u8>> {
-    rec.field(name)
-        .filter(|f| f.shape == Shape::Line)
-        .map(|f| f.values.clone())
-        .unwrap_or_default()
+fn list_lines(rec: &Record, name: &[u8]) -> Result<Vec<Vec<u8>>, StoreTextError> {
+    match rec.field(name) {
+        None => Ok(Vec::new()),
+        Some(f) if f.shape == Shape::Line => Ok(f.values.clone()),
+        Some(_) => Err(StoreTextError::new(
+            ERR_SCHEMA_VIOLATION,
+            StoreTextKind::DeclarationShape {
+                field: name.to_vec(),
+            },
+        )),
+    }
+}
+
+/// Whether a value is the pinned clock spelling: RFC 3339 in UTC with six fractional digits
+/// (`YYYY-MM-DDTHH:MM:SS.ffffffZ`).
+fn timestamp_shape_ok(v: &[u8]) -> bool {
+    if v.len() != 27 {
+        return false;
+    }
+    let digit = |i: usize| v.get(i).is_some_and(u8::is_ascii_digit);
+    let at = |i: usize, c: u8| v.get(i) == Some(&c);
+    if !(0..4).all(digit)
+        || !at(4, b'-')
+        || !(5..=6).all(digit)
+        || !at(7, b'-')
+        || !(8..=9).all(digit)
+        || !at(10, b'T')
+        || !(11..=12).all(digit)
+        || !at(13, b':')
+        || !(14..=15).all(digit)
+        || !at(16, b':')
+        || !(17..=18).all(digit)
+        || !at(19, b'.')
+        || !(20..=25).all(digit)
+        || !at(26, b'Z')
+    {
+        return false;
+    }
+    let num = |from: usize, to: usize| -> u32 {
+        v.get(from..to)
+            .unwrap_or(&[])
+            .iter()
+            .fold(0u32, |a, &c| a * 10 + u32::from(c - b'0'))
+    };
+    let (month, day, hour, minute, second) =
+        (num(5, 7), num(8, 10), num(11, 13), num(14, 16), num(17, 19));
+    (1..=12).contains(&month)
+        && (1..=31).contains(&day)
+        && hour <= 23
+        && minute <= 59
+        && second <= 60
 }
 
 impl DeclarationRecord {
@@ -137,10 +184,10 @@ impl DeclarationRecord {
                 StoreTextKind::DeclarationMinting { value: minting },
             ));
         }
-        let fields = list_lines(&rec, b"fields");
+        let fields = list_lines(&rec, b"fields")?;
         let field_refs: Vec<&[u8]> = fields.iter().map(|l| l.as_slice()).collect();
         decl_check(&field_refs)?;
-        let moves = list_lines(&rec, b"moves");
+        let moves = list_lines(&rec, b"moves")?;
         let move_refs: Vec<&[u8]> = moves.iter().map(|l| l.as_slice()).collect();
         moves_check(&move_refs)?;
         let remove = match rec.field(b"remove") {
@@ -213,7 +260,7 @@ impl DeclarationRecord {
                     }
                 }
                 _ => {
-                    if value.is_empty() {
+                    if !timestamp_shape_ok(value) {
                         return Err(StoreTextError::new(
                             ERR_SCHEMA_VIOLATION,
                             StoreTextKind::DeclarationMechanicalValue {
@@ -259,8 +306,53 @@ impl DeclarationRecord {
         })
     }
 
+    /// Parse and validate a declaration record's stored bytes at `module`'s namespace and `key`:
+    /// the record's own identity must equal the namespace and key it was read at.
+    ///
+    /// # Errors
+    ///
+    /// As [`DeclarationRecord::parse`], plus `DeclarationModuleShape` when the record's module is
+    /// not the namespace and `DeclarationPathShape` when its parent and name do not make the key.
+    pub fn parse_at(
+        module: &[u8],
+        key: &[u8],
+        bytes: &[u8],
+    ) -> Result<DeclarationRecord, StoreTextError> {
+        let rec = DeclarationRecord::parse(bytes)?;
+        rec.matches_identity(module, key)?;
+        Ok(rec)
+    }
+
+    /// Check this declaration's identity against the namespace and key it was read at: `module`
+    /// must equal the namespace and `key` must equal [`DeclarationRecord::key`].
+    ///
+    /// # Errors
+    ///
+    /// Returns `ERR_SCHEMA_VIOLATION` with `DeclarationModuleShape` for a module mismatch and
+    /// `DeclarationPathShape` for a key mismatch, or a bad path segment.
+    pub fn matches_identity(&self, module: &[u8], key: &[u8]) -> Result<(), StoreTextError> {
+        if self.module != module {
+            return Err(StoreTextError::new(
+                ERR_SCHEMA_VIOLATION,
+                StoreTextKind::DeclarationModuleShape {
+                    module: self.module.clone(),
+                },
+            ));
+        }
+        if key != self.key()? {
+            return Err(StoreTextError::new(
+                ERR_SCHEMA_VIOLATION,
+                StoreTextKind::DeclarationPathShape {
+                    value: key.to_vec(),
+                },
+            ));
+        }
+        Ok(())
+    }
+
     /// The declaration grammar read as the typed declaration the write rules check, naming the
-    /// container so a rule refusal can print its name.
+    /// container so a rule refusal can print its name: the full parent and name path (`unit/note`,
+    /// `unit/lane/journal`).
     ///
     /// # Errors
     ///
@@ -268,9 +360,14 @@ impl DeclarationRecord {
     pub fn decl(&self) -> Result<Decl, StoreTextError> {
         let field_refs: Vec<&[u8]> = self.fields.iter().map(|l| l.as_slice()).collect();
         let move_refs: Vec<&[u8]> = self.moves.iter().map(|l| l.as_slice()).collect();
+        let mut container = self.parent.clone();
+        if !container.is_empty() {
+            container.push(b'/');
+        }
+        container.extend_from_slice(&self.name);
         Ok(
             Decl::parse_declaration(&field_refs, &move_refs, self.remove.as_deref())?
-                .with_container(&self.name),
+                .with_container(&container),
         )
     }
 
@@ -327,6 +424,150 @@ impl DeclarationRecord {
     }
 }
 
+/// The declaration record's own built-in kind as the typed declaration the shared rules check:
+/// `module`, `parent`, `name`, and `minting` never change; `description`, `fields`, `moves`, and
+/// `remove` change in place with a trace.
+pub fn declaration_kind(container: &[u8]) -> Decl {
+    let line = |name: &[u8], required: bool, never: bool| FieldDecl {
+        name: name.to_vec(),
+        required,
+        block: false,
+        list: false,
+        oneof: None,
+        default: None,
+        never,
+    };
+    let list = |name: &[u8]| FieldDecl {
+        name: name.to_vec(),
+        required: false,
+        block: false,
+        list: true,
+        oneof: None,
+        default: None,
+        never: false,
+    };
+    let mut minting = line(b"minting", true, true);
+    minting.oneof = Some((
+        vec![b"given".to_vec(), b"generated".to_vec()],
+        b"given|generated".to_vec(),
+    ));
+    Decl {
+        container: container.to_vec(),
+        fields: vec![
+            line(b"module", true, true),
+            line(b"parent", true, true),
+            line(b"name", true, true),
+            line(b"description", true, false),
+            minting,
+            list(b"fields"),
+            list(b"moves"),
+            line(b"remove", false, false),
+        ],
+        moves: Vec::new(),
+        remove_never: false,
+    }
+}
+
+/// One accepted change in place of a declaration record: the version it replaced, the trace key
+/// `_trace/_decl/<name>/<version>`, and the exact trace bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclarationChange {
+    pub version: u64,
+    pub trace_key: Vec<u8>,
+    pub trace: Vec<u8>,
+}
+
+fn declaration_version(rec: &DeclarationRecord) -> u64 {
+    rec.mechanical
+        .iter()
+        .find(|f| f.name == b"_version")
+        .and_then(|f| f.values.first())
+        .and_then(|v| std::str::from_utf8(v).ok())
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|n| *n >= 1)
+        .unwrap_or(1)
+}
+
+fn declaration_line_field<'a>(rec: &'a DeclarationRecord, name: &[u8]) -> Option<&'a [u8]> {
+    match name {
+        b"module" => Some(&rec.module),
+        b"parent" => Some(&rec.parent),
+        b"name" => Some(&rec.name),
+        b"description" => Some(&rec.description),
+        b"minting" => Some(&rec.minting),
+        _ => None,
+    }
+}
+
+fn declaration_content_equal(a: &DeclarationRecord, b: &DeclarationRecord) -> bool {
+    a.module == b.module
+        && a.parent == b.parent
+        && a.name == b.name
+        && a.description == b.description
+        && a.minting == b.minting
+        && a.fields == b.fields
+        && a.moves == b.moves
+        && a.remove == b.remove
+}
+
+/// Check one change in place of a declaration record against the declaration kind's own rules:
+/// a changed `module`, `parent`, `name`, or `minting` refuses `NeverFieldChanged`; a change of
+/// `description`, `fields`, `moves`, or `remove` answers the declaration's one trace keyed
+/// [`declaration_trace_key`] at the version replaced; equal declared content answers `None`.
+///
+/// # Errors
+///
+/// Returns `ERR_SCHEMA_VIOLATION` with `NeverFieldChanged` naming the never field and the
+/// declaration key, or a bad path segment from [`DeclarationRecord::key`].
+pub fn check_declaration_change(
+    old: &DeclarationRecord,
+    new: &DeclarationRecord,
+    at: &[u8],
+    change: Change,
+    why: Option<&[u8]>,
+) -> Result<Option<DeclarationChange>, StoreTextError> {
+    let key = old.key()?;
+    let kind = declaration_kind(&key);
+    for fd in &kind.fields {
+        if !fd.never {
+            continue;
+        }
+        if declaration_line_field(old, &fd.name) != declaration_line_field(new, &fd.name) {
+            return Err(StoreTextError::new(
+                ERR_SCHEMA_VIOLATION,
+                StoreTextKind::NeverFieldChanged {
+                    field: fd.name.clone(),
+                    container: key.clone(),
+                },
+            ));
+        }
+    }
+    if declaration_content_equal(old, new) {
+        return Ok(None);
+    }
+    let version = declaration_version(old);
+    let trace_key = declaration_trace_key(&key, version);
+    let old_bytes = old.emit();
+    let spec = TraceSpec {
+        module: &old.module,
+        record_name: &key,
+        version,
+        at,
+        change,
+        why,
+        part: None,
+        caller: None,
+        unit: None,
+        scope: None,
+        old_bytes: &old_bytes,
+    };
+    Ok(Some(DeclarationChange {
+        version,
+        trace_key,
+        trace: build_trace(&spec),
+    }))
+}
+
 fn check_path(parent: &[u8], name: &[u8]) -> Result<(), StoreTextError> {
     if !seg_ok(name) {
         return Err(StoreTextError::new(
@@ -374,7 +615,7 @@ pub fn declaration_key(parent: &[u8], name: &[u8]) -> Result<Vec<u8>, StoreTextE
 pub fn parse_declaration_key(key: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     let rest = key.strip_prefix(b"_decl/")?;
     let segs: Vec<&[u8]> = rest.split(|&c| c == b'/').collect();
-    if segs.is_empty() || segs.iter().any(|s| s.is_empty()) {
+    if segs.is_empty() || segs.iter().any(|s| !seg_ok(s)) {
         return None;
     }
     let name = segs.last()?.to_vec();
@@ -390,7 +631,7 @@ pub fn parse_declaration_key(key: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
 /// `_decl/<name>`; `None` for any other address.
 pub fn store_alias_key(address: &[u8]) -> Option<Vec<u8>> {
     let rest = address.strip_prefix(b"containers/")?;
-    if rest.is_empty() || rest.contains(&b'/') {
+    if !seg_ok(rest) {
         return None;
     }
     let mut out = DECL_AREA.to_vec();
@@ -411,6 +652,30 @@ pub fn declaration_read_key(module: &[u8], address: &[u8]) -> Option<Vec<u8>> {
         return Some(address.to_vec());
     }
     None
+}
+
+/// Read a declaration record at an address in `module`'s namespace: the address resolves to its
+/// declaration key (the store module's `containers/<name>` alias included), and the record's
+/// identity must equal the namespace and key it was read at.
+///
+/// # Errors
+///
+/// Returns `ERR_SCHEMA_VIOLATION` with `DeclarationPathShape` when the address names no
+/// declaration key, and as [`DeclarationRecord::parse_at`].
+pub fn read_declaration_record(
+    module: &[u8],
+    address: &[u8],
+    bytes: &[u8],
+) -> Result<DeclarationRecord, StoreTextError> {
+    let Some(key) = declaration_read_key(module, address) else {
+        return Err(StoreTextError::new(
+            ERR_SCHEMA_VIOLATION,
+            StoreTextKind::DeclarationPathShape {
+                value: address.to_vec(),
+            },
+        ));
+    };
+    DeclarationRecord::parse_at(module, &key, bytes)
 }
 
 /// The trace key for a change in place of the declaration record at `key` replacing `version`:
