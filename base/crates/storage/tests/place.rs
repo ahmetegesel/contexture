@@ -205,7 +205,7 @@ fn resolver_door_storage_place_answers_fixture_bytes_after_handshake() {
 // the contract 6 handshake guards storage.place like every other method: a contract 4 card
 // refuses rc 2 before the driver is called with the method
 #[test]
-fn resolver_door_storage_place_rides_the_contract_5_handshake() {
+fn resolver_door_storage_place_rides_the_contract_6_handshake() {
     let sb = scratch("place-handshake");
     data_file(&sb, "docs", "root: .contexture/docs\nkey: <repo>/<slug>\n");
     let bad = r#"{"driver":"bad","version":"4.0.0","contract":"4","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"d"}]}"#;

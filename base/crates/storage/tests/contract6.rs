@@ -65,6 +65,11 @@ fn child_helper() {
     let _ = out.flush();
     let rc = if mode == "posix" {
         ctx_storage::posix::main(&args)
+    } else if mode == "mover" {
+        let mut it = args.into_iter();
+        let argv0 = it.next().unwrap_or_default();
+        let rest: Vec<OsString> = it.collect();
+        ctx_storage::mover::main(&argv0, &rest)
     } else {
         ctx_storage::resolver::main(&OsString::from("driver-resolver"), &args)
     };
@@ -101,6 +106,56 @@ fn child(sb: &Path, mode: &str, args: &[&str], input: &[u8]) -> (i32, Vec<u8>, V
     let mut c = cmd.spawn().expect("test setup or child");
     if let Some(mut s) = c.stdin.take() {
         let _ = s.write_all(input);
+    }
+    let o = c.wait_with_output().expect("test setup or child");
+    (o.status.code().unwrap_or(-1), between(&o.stdout), o.stderr)
+}
+
+/// The probe driver's store-move entry under a scratch folder: a store-move copy of this test
+/// executable beside empty executable core helpers, so the entry's own home check passes and
+/// the format refusal runs before any helper is started or any scratch folder is made.
+fn move_child(sb: &Path, command: &str) -> (i32, Vec<u8>, Vec<u8>) {
+    let dir = sb.join("core");
+    std::fs::create_dir_all(&dir).expect("test setup or child");
+    for name in ["driver-resolver", "store-data", "store-clear"] {
+        let p = dir.join(format!("{name}{}", ctx_storage::sys::EXE_SUFFIX));
+        std::fs::write(&p, b"").expect("test setup or child");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(&p)
+                .expect("test setup or child")
+                .permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(&p, perm).expect("test setup or child");
+        }
+    }
+    let exe = dir.join(format!("store-move{}", ctx_storage::sys::EXE_SUFFIX));
+    let _ = std::fs::remove_file(&exe);
+    let me = std::env::current_exe().expect("test setup or child");
+    if std::fs::hard_link(&me, &exe).is_err() {
+        std::fs::copy(&me, &exe).expect("test setup or child");
+    }
+    let argv0 = s(&ctx_storage::sys::os_bytes(exe.as_os_str()));
+    let mut cmd = Command::new(&exe);
+    cmd.args(["--exact", "child_helper", "--quiet", "--nocapture"])
+        .current_dir(sb)
+        .env("PWD", sb)
+        .env("CTX_CHILD_MODE", "mover")
+        .env(
+            "CTX_CHILD_ARGS",
+            [argv0.as_str(), command, "posix", "fixture"].join("\n"),
+        )
+        .env("CTX_CEILING_DIRECTORIES", env!("CARGO_TARGET_TMPDIR"))
+        .env("TMPDIR", sb.join(".contexture/tmp"))
+        .env_remove("CTX_DIR")
+        .env_remove("CTX_STORE_WORKSPACE")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut c = cmd.spawn().expect("test setup or child");
+    if let Some(mut s) = c.stdin.take() {
+        let _ = s.write_all(b"");
     }
     let o = c.wait_with_output().expect("test setup or child");
     (o.status.code().unwrap_or(-1), between(&o.stdout), o.stderr)
@@ -439,21 +494,67 @@ fn move_refuses_a_workspace_at_record_format_2_or_above() {
     let sb = scratch("move-format");
     let drawer = sb.join(".contexture");
     let dn = ctx_storage::sys::os_bytes(drawer.as_os_str());
-    let render = |result: Result<(), (i32, &'static str, Vec<u8>)>| -> String {
-        let (rc, code, msg) = result.expect_err("the format refusal");
-        s(&ctx_storage::fail::Refusal::new(rc, code, &msg).render(b"store-move preflight"))
+    let render = |result: &Result<(), (i32, &'static str, Vec<u8>)>| -> String {
+        let (rc, code, msg) = result.as_ref().expect_err("the format refusal");
+        s(&ctx_storage::fail::Refusal::new(*rc, *code, msg).render(b"store-move preflight"))
     };
     std::fs::write(drawer.join("config"), "record.format: 2\n").expect("test setup or child");
+    let refused = ctx_storage::mover::format_refusal(&dn);
     assert_eq!(
-        render(ctx_storage::mover::format_refusal(&dn)),
+        refused,
+        Err((
+            1,
+            "ERR_INVALID_TRANSITION",
+            b"the storage move does not move a workspace at record format 2 until its rework"
+                .to_vec()
+        ))
+    );
+    assert_eq!(
+        render(&refused),
         "store-move preflight: error: the storage move does not move a workspace at record format 2 until its rework (ERR_INVALID_TRANSITION)\n"
     );
     std::fs::write(drawer.join("config"), "record.format: 3\n").expect("test setup or child");
+    let refused = ctx_storage::mover::format_refusal(&dn);
     assert_eq!(
-        render(ctx_storage::mover::format_refusal(&dn)),
+        refused,
+        Err((
+            1,
+            "ERR_INVALID_TRANSITION",
+            b"the storage move does not move a workspace at record format 3 until its rework"
+                .to_vec()
+        ))
+    );
+    assert_eq!(
+        render(&refused),
         "store-move preflight: error: the storage move does not move a workspace at record format 3 until its rework (ERR_INVALID_TRANSITION)\n"
     );
     std::fs::write(drawer.join("config"), "record.format: 1\n").expect("test setup or child");
     assert_eq!(ctx_storage::mover::format_refusal(&dn), Ok(()));
+    let _ = std::fs::remove_dir_all(&sb);
+}
+
+// C6-08 [table 3 5] the storage move's own entry applies the format refusal to every command:
+// preflight and copy at record format 2 exit rc 1 with the exact line and make no scratch folder
+#[test]
+fn move_entry_refuses_record_format_2_before_scratch() {
+    let sb = scratch("move-format-entry");
+    std::fs::write(sb.join(".contexture/config"), "record.format: 2\n")
+        .expect("test setup or child");
+    for (cmd, label) in [
+        ("preflight", "store-move preflight"),
+        ("copy", "store-move copy"),
+    ] {
+        let (rc, out, err) = move_child(&sb, cmd);
+        assert_eq!(rc, 1, "{label}");
+        assert_eq!(out, b"", "{label}");
+        assert_eq!(
+            s(&err),
+            format!("{label}: error: the storage move does not move a workspace at record format 2 until its rework (ERR_INVALID_TRANSITION)\n")
+        );
+        assert!(
+            !sb.join(".contexture/tmp/store-move").exists(),
+            "{label} made no scratch folder"
+        );
+    }
     let _ = std::fs::remove_dir_all(&sb);
 }
