@@ -781,9 +781,17 @@ impl Case {
         self.plant_module("lane");
     }
 
-    /// Plant the rhythm module manifest: the board and a stamped write read their line with it.
+    /// Plant the rhythm module manifest and its data declaration: the board, a stamped write,
+    /// and the rhythm verbs read their records with them.
     pub fn plant_rhythm_module(&self) {
         self.plant_module("rhythm");
+        let dir = self.root.join(".contexture/modules/rhythm");
+        fs::create_dir_all(&dir).expect("the rhythm module folder");
+        fs::copy(
+            workspace().join("base/.contexture/modules/rhythm/data"),
+            dir.join("data"),
+        )
+        .expect("the rhythm module's data declaration");
     }
 
     /// Remove the rhythm module manifest and folder, leaving the board and writes without it.
@@ -889,7 +897,9 @@ fn rhythm_verb(verb: &str) -> fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 {
     match verb {
         "current" => ctx_engine::rhythm_verbs::current::run,
         "list" => ctx_engine::rhythm_verbs::list::run,
+        "remove" => ctx_engine::rhythm_verbs::remove::run,
         "show" => ctx_engine::rhythm_verbs::show::run,
+        "write" => ctx_engine::rhythm_verbs::write::run,
         other => panic!("unknown rhythm verb: {other}"),
     }
 }

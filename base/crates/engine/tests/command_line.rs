@@ -11411,3 +11411,242 @@ fn the_command_line_task_verb_refuses_a_live_unit_holder_at_the_short_wait() {
     );
     let _ = std::fs::remove_dir_all(&lock);
 }
+
+// ---------------------------------------------------------------- rhythm records (family four)
+
+fn record_rhythm_record(name: &str, use_when: &str, gates: &[(&str, &str)], extra: &str) -> String {
+    let mut out =
+        format!("name: \"{name}\"\nuse_when: \"{use_when}\"\nactivation: \"propose\"\nsteps ::\n");
+    for (i, (gate, outcome)) in gates.iter().enumerate() {
+        out.push_str(&format!("  {}. {gate}: {outcome}\n", i + 1));
+    }
+    out.push_str(extra);
+    out.push_str(
+        "origin: \"workspace\"\nstanding: \"in_use\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    out
+}
+
+fn record_rhythm_probe_three() -> String {
+    record_rhythm_record(
+        "probe",
+        "the suite needs an index line",
+        &[
+            ("OPEN", "the workspace probe gate"),
+            ("CLOSE", "the workspace probe close gate"),
+            ("LAND", "the workspace probe land gate"),
+        ],
+        "",
+    )
+}
+
+fn record_unit_with_stamp(unit: &str, stamp: Option<(&str, &str, &str)>) -> String {
+    let mut out =
+        format!("title: \"{unit}\"\nobjective: \"{unit} objective\"\nstatus: \"active\"\n");
+    if let Some((name, step, gate)) = stamp {
+        out.push_str(&format!(
+            "rhythm_stamp ::\n  name: \"{name}\"\n  step: \"{step}\"\n  gate: \"{gate}\"\n"
+        ));
+    }
+    out.push_str(
+        "_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    out
+}
+
+#[test]
+fn record_rhythm_list_and_show_read_the_records_and_builtin_authoring() {
+    let _serial = support::serial();
+    let case = support::case("rhythm-records-list-show");
+    case.plant_rhythm_module();
+    case.write(
+        ".contexture/rhythms/probe.md",
+        record_rhythm_record(
+            "probe",
+            "the suite needs an index line",
+            &[
+                ("OPEN", "the workspace probe gate"),
+                ("CLOSE", "the workspace probe close gate"),
+            ],
+            "",
+        )
+        .as_bytes(),
+    );
+    case.write(
+        ".contexture/rhythms/suite/extprobe.md",
+        b"name: \"extprobe\"\nuse_when: \"the suite needs an extension index line\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: the extension probe gate\n  2. CLOSE: the extension probe close gate\norigin: \"extension\"\nextension: \"suite\"\nstanding: \"in_use\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    ok(
+        "list records",
+        case.rhythm("list", &[]),
+        &format!(
+            "probe | workspace | use when: the suite needs an index line | activation: propose\nextprobe | extension | use when: the suite needs an extension index line | activation: propose\n{LR_AUTHORING_LINE}\n{LR_SELECT}\n"
+        ),
+    );
+    ok(
+        "show record",
+        case.rhythm("show", &["probe"]),
+        "@rhythm probe\n  use when: the suite needs an index line\n  activation: propose\n  1. OPEN: the workspace probe gate\n  2. CLOSE: the workspace probe close gate\nstamp: pass --rhythm=\"probe <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\n",
+    );
+    let authoring = case.rhythm("show", &["authoring"]);
+    assert_eq!(authoring.2, 0, "show authoring rc");
+    assert_eq!(text(&authoring.1), "", "show authoring stderr");
+    let authoring_text = text(&authoring.0);
+    assert!(
+        authoring_text.starts_with("@rhythm authoring\n  use when: a human wants a new extension"),
+        "{authoring_text}"
+    );
+    assert!(
+        authoring_text.contains(
+            "\nstamp: pass --rhythm=\"authoring <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\n"
+        ),
+        "{authoring_text}"
+    );
+    assert!(
+        !authoring_text.contains("ctx unit record"),
+        "{authoring_text}"
+    );
+    failed(
+        "show missing",
+        case.rhythm("show", &["nosuch"]),
+        "refused: rhythm show: nosuch names no rhythm; see the rhythms (ctx rhythm list)\n",
+        1,
+    );
+}
+
+#[test]
+fn record_rhythm_current_reads_the_unit_record_rhythm_stamp() {
+    let _serial = support::serial();
+    let case = support::case("rhythm-records-current");
+    case.plant_rhythm_module();
+    case.write(
+        ".contexture/rhythms/probe.md",
+        record_rhythm_probe_three().as_bytes(),
+    );
+    case.write(
+        ".contexture/units/force-u.md",
+        record_unit_with_stamp("force-u", Some(("probe", "2", "CLOSE"))).as_bytes(),
+    );
+    case.write(
+        ".contexture/units/done-u.md",
+        record_unit_with_stamp("done-u", Some(("probe", "3", "LAND"))).as_bytes(),
+    );
+    case.write(
+        ".contexture/units/none-u.md",
+        record_unit_with_stamp("none-u", None).as_bytes(),
+    );
+    case.write(
+        ".contexture/units/piano-at-forty.md",
+        record_unit_with_stamp("piano-at-forty", Some(("tidepool-own", "2", "BUILD"))).as_bytes(),
+    );
+    ok(
+        "current in force",
+        case.rhythm("current", &["force-u"]),
+        "rhythm in force: probe at 2 CLOSE; next gate: 3 LAND: the workspace probe land gate\n",
+    );
+    ok(
+        "current last step",
+        case.rhythm("current", &["done-u"]),
+        "rhythm in force: probe at 3 LAND; next gate: none; probe ends at 3 LAND\n",
+    );
+    ok(
+        "current none",
+        case.rhythm("current", &["none-u"]),
+        "rhythm none in force in none-u: the design loop runs until the human confirms a rhythm (ctx rhythm list)\n",
+    );
+    ok(
+        "current no copy",
+        case.rhythm("current", &["piano-at-forty"]),
+        "rhythm in force: tidepool-own at 2 BUILD; no rhythm of that name is in effect now; see the rhythms (ctx rhythm list)\n",
+    );
+    failed(
+        "current missing unit",
+        case.rhythm("current", &["no-such-u"]),
+        "refused: current: unit no-such-u names nothing; check the name (ctx unit list)\n",
+        1,
+    );
+    failed(
+        "current malformed unit",
+        case.rhythm("current", &["bad.unit"]),
+        "rhythm current: error: malformed unit 'bad.unit' (ERR_INVALID_ARGUMENT)\n",
+        1,
+    );
+}
+
+#[test]
+fn record_rhythm_remove_marks_out_of_use_and_keeps_the_record_with_one_trace() {
+    let _serial = support::serial();
+    let case = support::case("rhythm-records-remove");
+    case.plant_rhythm_module();
+    case.write(
+        ".contexture/rhythms/work.md",
+        record_rhythm_record(
+            "work",
+            "a work request arrives",
+            &[("GATHER", "the facts"), ("LAND", "the landing")],
+            "lines ::\n  ground: the rules\n",
+        )
+        .as_bytes(),
+    );
+    ok(
+        "remove work",
+        case.rhythm("remove", &["work"]),
+        "took rhythm work out of use: a shipped copy under it shows again\nnext: carry on; ctx rhythm write work brings it back\n",
+    );
+    let kept = std::fs::read_to_string(case.root.join(".contexture/rhythms/work.md"))
+        .expect("record kept");
+    assert!(kept.contains("standing: \"out_of_use\"\n"), "{kept}");
+    assert!(kept.contains("_version: \"2\"\n"), "{kept}");
+    let trace = std::fs::read_to_string(case.root.join(".contexture/rhythms/_trace/work/1.md"))
+        .expect("one trace");
+    assert!(trace.contains("record: \"rhythm#work\"\n"), "{trace}");
+    assert!(trace.contains("whole ::\n"), "{trace}");
+    assert!(!case
+        .root
+        .join(".contexture/rhythms/_trace/work/removed.md")
+        .exists());
+    ok(
+        "remove already out of use",
+        case.rhythm("remove", &["work"]),
+        "rhythm work is out of use already; nothing changes\n",
+    );
+    failed(
+        "remove missing",
+        case.rhythm("remove", &["nosuch"]),
+        "refused: rhythm remove: nosuch names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list)\n",
+        1,
+    );
+}
+
+#[test]
+fn record_rhythm_help_lists_five_verbs_and_their_usage_lines() {
+    let _serial = support::serial();
+    let case = support::case("rhythm-records-help");
+    case.plant_rhythm_module();
+    let (out, err, rc) = case.cli(&["rhythm", "help"]);
+    assert_eq!((rc, text(&err)), (0, String::new()), "rhythm help");
+    let main = text(&out);
+    for verb in ["current", "list", "remove", "show", "write"] {
+        assert!(
+            main.contains(&format!("\n  {verb} ")),
+            "help names {verb}: {main}"
+        );
+    }
+    let usage = case.cli(&["rhythm", "help", "--usage"]);
+    assert_eq!(
+        (usage.2, text(&usage.1)),
+        (0, String::new()),
+        "rhythm help --usage"
+    );
+    assert_eq!(
+        text(&usage.0),
+        "usage:\n  ctx rhythm current <unit>\n  ctx rhythm list\n  ctx rhythm remove <name>\n  ctx rhythm show <name>\n  ctx rhythm write <name> < rhythm.txt\n"
+    );
+    let write = case.cli(&["rhythm", "help", "write"]);
+    assert_eq!(write.2, 0, "rhythm help write rc");
+    assert!(
+        text(&write.0).contains("usage:\n  ctx rhythm write <name> < rhythm.txt"),
+        "{}",
+        text(&write.0)
+    );
+}

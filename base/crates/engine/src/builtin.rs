@@ -113,7 +113,9 @@ const RHYTHM: Module = Module {
     verbs: &[
         v!("rhythm", "current"),
         v!("rhythm", "list"),
+        v!("rhythm", "remove"),
         v!("rhythm", "show"),
+        v!("rhythm", "write"),
     ],
     programs: &[],
 };

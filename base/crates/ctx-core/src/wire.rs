@@ -1120,6 +1120,8 @@ pub mod unit_text {
     pub const ACT_SCOPE_UPDATE: &[u8] = b"scope update";
     pub const ACT_PLAN_ADD: &[u8] = b"plan add";
     pub const ACT_PLAN_TICK: &[u8] = b"plan tick";
+    pub const ACT_RHYTHM_WRITE: &[u8] = b"rhythm write";
+    pub const ACT_RHYTHM_REMOVE: &[u8] = b"rhythm remove";
 
     /// The family-one next hints.
     pub const NEXT_PART_OF_FLAG: &[u8] = b"check the scope or drop the flag (--part-of)";
@@ -1689,6 +1691,45 @@ pub mod unit_text {
             b"check the unit's records (ctx unit diagnose)".to_vec(),
         )
     }
+    pub fn rhythm_write_no_rhythm(name: &[u8]) -> RefusalText {
+        rt(
+            b"rhythm write",
+            b"the text is no rhythm".to_vec(),
+            cat(&[
+                b"write @rhythm ",
+                name,
+                b" at column 0 with use when, activation, and numbered steps (stdin)",
+            ]),
+        )
+    }
+    pub fn rhythm_write_header_other(other: &[u8], name: &[u8]) -> RefusalText {
+        rt(
+            b"rhythm write",
+            cat(&[b"the header names ", other, b", not ", name]),
+            b"write one rhythm under its own name (stdin)".to_vec(),
+        )
+    }
+    pub fn rhythm_write_bad_name(name: &[u8]) -> RefusalText {
+        rt(
+            b"rhythm write",
+            cat(&[name, b" is not a rhythm name"]),
+            b"a letter or digit, then letters, digits, underscore, or dash".to_vec(),
+        )
+    }
+    pub fn rhythm_remove_no_copy(name: &[u8]) -> RefusalText {
+        rt(
+            b"rhythm remove",
+            cat(&[name, b" names no workspace rhythm"]),
+            b"only the workspace's own copy is taken out of use (ctx rhythm list)".to_vec(),
+        )
+    }
+    pub fn rhythm_unreadable(act: &[u8], name: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"the workspace rhythm ", name, b" is malformed"]),
+            cat(&[b"repair it with ctx rhythm write ", name, b" (stdin)"]),
+        )
+    }
 
     // ---------------------------------------------------------------- answers
 
@@ -2161,5 +2202,55 @@ pub mod unit_text {
         };
         out.push(b'\n');
         out
+    }
+
+    /// The answer of `ctx rhythm write`: the written workspace copy's version and step count,
+    /// the return line when an out-of-use record came back in use, then the next command.
+    pub fn rhythm_write_answer(
+        name: &[u8],
+        version: u64,
+        steps: usize,
+        back_in_use: bool,
+    ) -> Vec<u8> {
+        let mut out = cat(&[
+            b"wrote rhythm ",
+            name,
+            b" (workspace), version ",
+            &num(version),
+            b": ",
+            &num(steps as u64),
+            b" steps\n",
+        ]);
+        if back_in_use {
+            out.extend_from_slice(b"it is back in use\n");
+        }
+        out.extend_from_slice(&cat(&[
+            b"next: ctx rhythm show ",
+            name,
+            b" reads it; stamp it on an act that writes into the unit (--rhythm=\"",
+            name,
+            b" <N> <GATE>\")\n",
+        ]));
+        out
+    }
+
+    /// The answer of `ctx rhythm remove`: the workspace copy taken out of use.
+    pub fn rhythm_remove_answer(name: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"took rhythm ",
+            name,
+            b" out of use: a shipped copy under it shows again\nnext: carry on; ctx rhythm write ",
+            name,
+            b" brings it back\n",
+        ])
+    }
+
+    /// The rc 0 answer of `ctx rhythm remove` on a workspace copy already out of use.
+    pub fn rhythm_remove_unchanged(name: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"rhythm ",
+            name,
+            b" is out of use already; nothing changes\n",
+        ])
     }
 }

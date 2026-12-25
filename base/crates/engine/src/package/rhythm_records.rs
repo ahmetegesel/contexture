@@ -507,6 +507,38 @@ mod tests {
     }
 
     #[test]
+    fn the_installer_rhythm_record_key_origin_and_standing_parse_by_the_core_rule() {
+        let r = parse(GOOD, b"probe").expect("valid rhythm");
+        let content = rhythm_record(&r, b"pkg");
+        let mut full = content;
+        let born = b"2026-12-25T08:00:00.000000Z";
+        fill_birth(&mut full, born);
+        let decl = ctx_core::unit_records::declarations::rhythm_declaration(born)
+            .decl()
+            .expect("rhythm declaration");
+        let bytes = ctx_core::record_write::mechanical::emit(&full, &decl.names());
+        let parsed = ctx_core::rhythm_records::parse_rhythm_record(&bytes)
+            .expect("the core rhythm parser accepts the installer record");
+        assert_eq!(parsed.name, b"probe".to_vec());
+        assert_eq!(
+            parsed.origin,
+            ctx_core::rhythm_records::RhythmOrigin::Extension
+        );
+        assert_eq!(parsed.extension, Some(b"pkg".to_vec()));
+        assert_eq!(
+            parsed.standing,
+            ctx_core::rhythm_records::RhythmStanding::InUse
+        );
+        assert_eq!(parsed.key(), b"pkg/probe".to_vec());
+        assert!(ctx_core::rhythm_records::key_matches(b"pkg/probe", &parsed));
+        assert!(!ctx_core::rhythm_records::key_matches(b"probe", &parsed));
+        assert_eq!(
+            ctx_core::rhythm_records::emit_rhythm_record(&parsed).expect("canonical bytes"),
+            bytes
+        );
+    }
+
+    #[test]
     fn changed_text_parses_and_defaults_a_missing_activation_to_propose() {
         let r = parse(
             b"@rhythm probe\n  use when: changed\n  1. GO: go\n",

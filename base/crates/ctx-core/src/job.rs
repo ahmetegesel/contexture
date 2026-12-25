@@ -1272,6 +1272,9 @@ impl Job {
         if let Job::RecordUnitClose(_) = self {
             return TurnSet::Namespace(b"unit".to_vec());
         }
+        if matches!(self, Job::RecordRhythmWrite(_) | Job::RecordRhythmRemove(_)) {
+            return TurnSet::Namespace(b"rhythm".to_vec());
+        }
         if let Job::RecordUnitBegin(j) = self {
             let mut names: Vec<Vec<u8>> = Vec::new();
             if let Some(u) = j.unit() {
@@ -1517,8 +1520,10 @@ impl Job {
             Job::RecordEvents(_) => crate::unit_records::reads::decide_events(),
             Job::RecordSearch(_) => crate::unit_records::reads::decide_search(),
             Job::RecordCheck(_) => crate::unit_records::reads::decide_check(),
-            Job::RecordRhythmWrite(_) => crate::unit_records::rhythm::decide_rhythm_write(),
-            Job::RecordRhythmRemove(_) => crate::unit_records::rhythm::decide_rhythm_remove(),
+            Job::RecordRhythmWrite(j) => crate::unit_records::rhythm::decide_rhythm_write(j, data),
+            Job::RecordRhythmRemove(j) => {
+                crate::unit_records::rhythm::decide_rhythm_remove(j, data)
+            }
         }
     }
     /// The answer after the landing: `None` when the batch did not land whole, or the plan is
@@ -1651,8 +1656,12 @@ impl Job {
             Job::RecordEvents(_) => crate::unit_records::reads::answer_events(),
             Job::RecordSearch(_) => crate::unit_records::reads::answer_search(),
             Job::RecordCheck(_) => crate::unit_records::reads::answer_check(),
-            Job::RecordRhythmWrite(_) => crate::unit_records::rhythm::answer_rhythm_write(),
-            Job::RecordRhythmRemove(_) => crate::unit_records::rhythm::answer_rhythm_remove(),
+            Job::RecordRhythmWrite(j) => {
+                crate::unit_records::rhythm::answer_rhythm_write(j, data, plan, landing)
+            }
+            Job::RecordRhythmRemove(j) => {
+                crate::unit_records::rhythm::answer_rhythm_remove(j, data, plan, landing)
+            }
         }
     }
 }

@@ -63,13 +63,48 @@ export function rhythm(name: string, use: string, gates: readonly [string, strin
   return [`@rhythm ${name}`, `  use when: ${use}`, '  activation: propose', ...gates.map(([g, t], i) => `  ${i + 1}. ${g}: ${t}`), ''].join('\n');
 }
 
+export interface RhythmRecordOptions {
+  activation?: string;
+  lines?: readonly [string, string][];
+  origin?: 'workspace' | 'extension';
+  extension?: string;
+  standing?: 'in_use' | 'out_of_use';
+  version?: number;
+}
+
+// one rhythm module record as stored in the rhythm namespace: workspace key <name>, extension
+// key <extension>/<name>; no lines field when the rhythm has no standing lines
+export function rhythmRecord(name: string, use: string, gates: readonly [string, string][], opts: RhythmRecordOptions = {}): string {
+  const origin = opts.origin ?? 'workspace';
+  const rows = [
+    `name: "${name}"`,
+    `use_when: "${use}"`,
+    `activation: "${opts.activation ?? 'propose'}"`,
+    'steps ::',
+    ...gates.map(([g, t], i) => `  ${i + 1}. ${g}: ${t}`),
+  ];
+  if (opts.lines && opts.lines.length > 0) rows.push('lines ::', ...opts.lines.map(([n, t]) => `  ${n}: ${t}`));
+  rows.push(`origin: "${origin}"`);
+  if (origin === 'extension') rows.push(`extension: "${opts.extension ?? 'suite'}"`);
+  rows.push(`standing: "${opts.standing ?? 'in_use'}"`);
+  rows.push('_born: "2026-12-25T08:00:00.000000Z"');
+  rows.push('_changed: "2026-12-25T08:00:00.000000Z"');
+  rows.push('_change: "not_said"');
+  rows.push(`_version: "${opts.version ?? 1}"`);
+  return `${rows.join('\n')}\n`;
+}
+
+const RHYTHM_PROBE: readonly [string, string][] = [['OPEN', 'the workspace probe gate'], ['CLOSE', 'the workspace probe close gate']];
+const RHYTHM_EXTPROBE: readonly [string, string][] = [['OPEN', 'the extension probe gate'], ['CLOSE', 'the extension probe close gate']];
+
 export function plantRhythms(sb: string): void {
-  const ws = join(sb, '.contexture/rhythms');
-  const ext = join(sb, '.contexture/extensions/rhythms');
-  mkdirSync(ws, { recursive: true });
-  mkdirSync(ext, { recursive: true });
-  writeFileSync(join(ws, 'probe.md'), rhythm('probe', 'the suite needs an index line', [['OPEN', 'the workspace probe gate'], ['CLOSE', 'the workspace probe close gate']]));
-  writeFileSync(join(ext, 'extprobe.md'), rhythm('extprobe', 'the suite needs an extension index line', [['OPEN', 'the extension probe gate'], ['CLOSE', 'the extension probe close gate']]));
+  const root = join(sb, '.contexture/rhythms');
+  mkdirSync(join(root, 'suite'), { recursive: true });
+  writeFileSync(join(root, 'probe.md'), rhythmRecord('probe', 'the suite needs an index line', RHYTHM_PROBE));
+  writeFileSync(
+    join(root, 'suite/extprobe.md'),
+    rhythmRecord('extprobe', 'the suite needs an extension index line', RHYTHM_EXTPROBE, { origin: 'extension', extension: 'suite' }),
+  );
 }
 
 export function plantArtifact(sb: string, unitSlug: string, artifact: string, text: string | Buffer): void {

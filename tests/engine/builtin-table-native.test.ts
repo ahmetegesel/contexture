@@ -36,12 +36,12 @@ async function replay(sb: string): Promise<string[]> {
 }
 describe('the builtin table the binary carries', () => {
   // the fixture's own floor: a deleted, truncated or emptied baseline would otherwise replay an
-  // empty bad list and read green. 64 rows are recorded, the two top-level help rows are left
-  // out of the byte comparison, and 58 rows name a required verb after "help".
+  // empty bad list and read green. 66 rows are recorded, the two top-level help rows are left
+  // out of the byte comparison, and 60 rows name a required verb after "help".
   it('the recorded table holds its count and required-args floor', () => {
-    expect(ALL.length).toBe(64);
-    expect(CASES.length).toBe(62);
-    expect(CASES.filter((c) => c.args.length >= 3).length).toBe(58);
+    expect(ALL.length).toBe(66);
+    expect(CASES.length).toBe(64);
+    expect(CASES.filter((c) => c.args.length >= 3).length).toBe(60);
     for (const m of BUILTINS) expect(CASES.filter((c) => c.args[0] === m).length, m).toBeGreaterThan(0);
   });
 

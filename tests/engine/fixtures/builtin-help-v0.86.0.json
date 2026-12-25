@@ -477,7 +477,7 @@
    "help"
   ],
   "rc": 0,
-  "out": "ctx rhythm: the rhythms: list them, show one, and name the rhythm in force\n\nusage:\n  ctx rhythm <verb> [args...]\n  ctx rhythm help [<verb> [<sub>]]\n\nverbs:\n  current    name the rhythm in force in a unit and its next gate, read from the unit's last stamp\n  list       list the rhythms with their triggers and activations, then the select line that says what to do with them\n  show       print one rhythm whole, then the stamp line that advances it\n\ndetail: ctx rhythm help <verb>\n",
+  "out": "ctx rhythm: the rhythms: list them, show one, and name the rhythm in force\n\nusage:\n  ctx rhythm <verb> [args...]\n  ctx rhythm help [<verb> [<sub>]]\n\nverbs:\n  current    name the rhythm in force in a unit and its next gate, read from the unit's rhythm_stamp field\n  list       list the rhythms with their triggers and activations, then the select line that says what to do with them\n  remove     take the workspace's rhythm copy out of use\n  show       print one rhythm from the copy in effect\n  write      write the workspace's rhythm copy whole on standard input\n\ndetail: ctx rhythm help <verb>\n",
   "err": ""
  },
  {
@@ -487,7 +487,7 @@
    "current"
   ],
   "rc": 0,
-  "out": "ctx rhythm current: name the rhythm in force in a unit and its next gate, read from the unit's last stamp\n\nusage:\n  ctx rhythm current <unit>\n\nhelp:\n  prints one line, read from the unit's last stamped entry in record order, open or closed: rhythm in force: <name> at <N> <GATE> (entry <slug>); next gate: <N+1> <GATE>: <outcome>\n  the other lines: rhythm completed: <name> at its last gate <N> <GATE> (entry <slug>); rhythm stale: <stamp> (entry <slug>) matches no step of the effective rhythm; read it: ctx rhythm show <name>; rhythm none in force in <unit>: the design loop runs until the human confirms a rhythm (ctx rhythm list)\n  the board ends with the same line; a stamped ctx unit record prints the next gate when it writes\n  a malformed unit refuses rc 1 before any read; a unit the storage layer does not hold refuses rc 1 with the entry listing's own line; a unit served from the deprecated root prints its line, then the listing's one warning after it\n  exit codes: 0 the line printed; 1 a malformed or missing unit\n  example: ctx rhythm current my-unit\n",
+  "out": "ctx rhythm current: name the rhythm in force in a unit and its next gate, read from the unit's rhythm_stamp field\n\nusage:\n  ctx rhythm current <unit>\n\nhelp:\n  prints one line read from the unit record's rhythm_stamp field (name, step, gate): rhythm in force: <name> at <N> <GATE>; next gate: <N+1> <GATE>: <outcome>, or at the last step rhythm in force: <name> at <N> <GATE>; next gate: none; <name> ends at <N> <GATE>\n  with no stamp it prints rhythm none in force in <unit>: the design loop runs until the human confirms a rhythm (ctx rhythm list); when the stamp names a rhythm no copy in effect carries now it prints rhythm in force: <name> at <N> <GATE>; no rhythm of that name is in effect now; see the rhythms (ctx rhythm list)\n  a malformed unit refuses rc 1 before any read; a unit that names nothing refuses rc 1: refused: current: unit <unit> names nothing; check the name (ctx unit list) (ERR_ENTITY_NOT_FOUND)\n  exit codes: 0 the line printed; 1 a malformed or missing unit\n  example: ctx rhythm current my-unit\n",
   "err": ""
  },
  {
@@ -497,7 +497,17 @@
    "list"
   ],
   "rc": 0,
-  "out": "ctx rhythm list: list the rhythms with their triggers and activations, then the select line that says what to do with them\n\nusage:\n  ctx rhythm list\n\nhelp:\n  one line per effective rhythm, <name> | <origin> | use when: <trigger> | activation: <propose|auto>: the workspace's own rhythms first, then the installed ones, each in name order, then the binary's builtin authoring rhythm; a name in more than one place lists once, as the higher copy: a workspace copy shadows the installed and builtin copies, and an installed copy shadows the builtin copy\n  the last line is the select line: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop; read a rhythm with ctx rhythm show <name>\n  a grammar defect of a listed rhythm warns on stderr (rhythm list: warning: <name> (<origin>): <defect>) and the rhythm still lists, named by its file name, a missing use when reading (missing) and an activation other than propose or auto read as propose; a file holding no @rhythm line is no rhythm and warns that it holds none; a file whose name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash) never lists, and warns so when it holds an @rhythm line\n  with no workspace or installed rhythm it prints the builtin authoring line and the select line, rc 0\n  exit codes: 0 the list printed; 1 an argument given\n  example: ctx rhythm list\n",
+  "out": "ctx rhythm list: list the rhythms with their triggers and activations, then the select line that says what to do with them\n\nusage:\n  ctx rhythm list\n\nhelp:\n  one line per effective rhythm, <name> | <origin> | use when: <trigger> | activation: <propose|auto>: the workspace copies in name order, then the extension copies in extension and name byte order, then the compiled builtin authoring rhythm; a name in more than one place lists once as the higher copy: a workspace copy shadows the extension and builtin copies, and an extension copy shadows the builtin copy; an out-of-use workspace copy is skipped and the copy under it shows again\n  the last line is the select line: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop; read a rhythm with ctx rhythm show <name>\n  a malformed rhythm record is refused at write by ctx rhythm write and counted by the migration dry run, so the list prints no warning for a bad record\n  with no rhythm record it prints the builtin authoring line and the select line, rc 0\n  exit codes: 0 the list printed; 1 an argument given\n  example: ctx rhythm list\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "rhythm",
+   "help",
+   "remove"
+  ],
+  "rc": 0,
+  "out": "ctx rhythm remove: take the workspace's rhythm copy out of use\n\nusage:\n  ctx rhythm remove <name>\n\nhelp:\n  sets the workspace copy's standing to out_of_use in place with one trace holding the version as it stood; the record is kept, no name is burnt, no removal record is written, and a shipped copy under it shows again; a later ctx rhythm write brings the same record back to in_use\n  no --why and no --yes; no workspace copy of <name> refuses rc 1: refused: rhythm remove: <name> names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list) (ERR_ENTITY_NOT_FOUND)\n  a workspace copy already out of use answers rc 0 with one line, rhythm <name> is out of use already; nothing changes\n  answers: took rhythm <name> out of use: a shipped copy under it shows again, then next: carry on; ctx rhythm write <name> brings it back\n  exit codes: 0 the copy marked out of use or already out of use; 1 a refusal or bad argument; 2 a storage failure\n  example: ctx rhythm remove work\n",
   "err": ""
  },
  {
@@ -507,7 +517,17 @@
    "show"
   ],
   "rc": 0,
-  "out": "ctx rhythm show: print one rhythm whole, then the stamp line that advances it\n\nusage:\n  ctx rhythm show <name>\n\nhelp:\n  prints the effective copy of the named rhythm byte for byte (the workspace copy when it shadows an installed one), then the stamp line: stamp: ctx unit record <unit> --rhythm=\"<name> <N> <GATE>\" on each entry that advances this rhythm\n  a name no rhythm carries refuses rc 1 (ERR_ENTITY_NOT_FOUND, ctx rhythm list names them); a malformed name (a slash, a leading dot) refuses rc 1 before any read (ERR_INVALID_ARGUMENT)\n  exit codes: 0 the rhythm printed; 1 a missing or malformed name, or not exactly one argument\n  example: ctx rhythm show work\n",
+  "out": "ctx rhythm show: print one rhythm from the copy in effect\n\nusage:\n  ctx rhythm show <name>\n\nhelp:\n  prints the copy in effect from its fields in today's layout: @rhythm <name>, use when, activation, numbered steps, standing lines, then the generated stamp hint line stamp: pass --rhythm=\"<name> <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate); the builtin authoring copy prints from the binary's builtin text in the same layout\n  a name no copy carries refuses rc 1: refused: rhythm show: <name> names no rhythm; see the rhythms (ctx rhythm list) (ERR_ENTITY_NOT_FOUND); a malformed name (a slash, a leading dot) refuses rc 1 before any read (ERR_INVALID_ARGUMENT)\n  exit codes: 0 the rhythm printed; 1 a missing or malformed name, or not exactly one argument\n  example: ctx rhythm show work\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "rhythm",
+   "help",
+   "write"
+  ],
+  "rc": 0,
+  "out": "ctx rhythm write: write the workspace's rhythm copy whole on standard input\n\nusage:\n  ctx rhythm write <name> < rhythm.txt\n\nhelp:\n  reads the workspace's own copy whole on standard input in the layout ctx rhythm show prints: @rhythm <name> at column 0 matching the operand, use when, activation propose or auto, numbered steps with unique uppercase gates and outcomes, optional standing lines, and the generated stamp hint line accepted and ignored\n  makes a new workspace copy at version 1 or replaces the standing one at version + 1 with one trace; a write onto an out-of-use workspace copy brings the same record back to in_use; no command writes an extension's or the builtin's copy; no flags beyond the name and no --yes\n  the text is no rhythm or the header names another name refuses rc 1 (ERR_INVALID_ARGUMENT); a malformed name refuses rc 1\n  answers: wrote rhythm <name> (workspace), version <V>: <M> steps; an out-of-use record adds it is back in use; then next: ctx rhythm show <name> reads it and how to stamp it\n  exit codes: 0 the rhythm written; 1 a refusal or bad argument; 2 a storage failure\n  example: ctx rhythm show work | ctx rhythm write work\n",
   "err": ""
  },
  {
