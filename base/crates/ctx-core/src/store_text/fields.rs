@@ -11,17 +11,12 @@ use crate::record_write::mechanical::Change;
 /// grammar's own, outside the core code table.
 pub const ERR_SCHEMA_VIOLATION: Code = Code::new(b"ERR_SCHEMA_VIOLATION");
 
-pub const RESERVED: [&str; 9] = [
-    "json",
-    "limit",
-    "type",
-    "mode",
-    "container",
-    "id",
-    "ref",
-    "unset",
-    "stdin",
-];
+/// No declared field name is reserved for the record grammar: the former command-line words
+/// (`json`, `limit`, `type`, `mode`, `container`, `id`, `ref`, `unset`, `stdin`) may be declared
+/// field names, as the docs declarations declare `id`, `type`, and `ref`. Mechanical underscore
+/// names stay refused by [`name_ok`], and the `add-`/`remove-` prefixes stay reserved by
+/// [`RESERVED_PREFIXES`].
+pub const RESERVED: [&str; 0] = [];
 pub const RESERVED_PREFIXES: [&str; 2] = ["add-", "remove-"];
 
 pub fn reserved(name: &[u8]) -> bool {
@@ -404,6 +399,19 @@ impl Decl {
 
     pub fn field(&self, name: &[u8]) -> Option<&FieldDecl> {
         self.fields.iter().find(|f| f.name == name)
+    }
+
+    /// Whether the declaration declares the built-in `ref` word as a field of its own: the first
+    /// `ref` line of a stored record is then that declared field's value and every later `ref`
+    /// line is a built-in reference line.
+    pub fn declares_ref(&self) -> bool {
+        self.field(b"ref").is_some()
+    }
+
+    /// How many leading `ref` values belong to a declared `ref` field: one when the declaration
+    /// declares `ref`, none otherwise.
+    pub fn declared_ref_count(&self) -> usize {
+        usize::from(self.declares_ref())
     }
 
     /// The declared names in declaration order, owned for the emitter.
@@ -903,7 +911,7 @@ pub fn apply_with(
         }
     }
     check_rules(decl, &old_rec, &work, &facts)?;
-    Ok(work.emit(&decl.names()))
+    Ok(work.emit_stored(&decl.names(), decl.declares_ref()))
 }
 
 fn same_field(a: &Field, b: &Field) -> bool {
@@ -987,7 +995,13 @@ fn check_rules(
             let before = old.field(&fd.name);
             let after = work.field(&fd.name);
             let equal = match (before, after) {
-                (Some(a), Some(b)) => same_field(a, b),
+                (Some(a), Some(b)) => {
+                    if fd.name == b"ref" && !fd.list {
+                        a.shape == b.shape && a.values.first() == b.values.first()
+                    } else {
+                        same_field(a, b)
+                    }
+                }
                 (None, None) => true,
                 _ => false,
             };
@@ -1136,7 +1150,7 @@ pub fn effective(decl: &Decl, rec: &[u8]) -> Result<Vec<u8>, FieldFail> {
     let mut work = records::parse(rec)
         .map_err(|e| StoreTextError::new(ERR_INVALID_ARGUMENT, e.kind).at_line(e.line))?;
     fill_defaults(decl, &mut work, b"", false);
-    Ok(work.emit(&decl.names()))
+    Ok(work.emit_stored(&decl.names(), decl.declares_ref()))
 }
 
 /// One violation per field breaking the declaration, in declaration order, then every leftover
@@ -1174,10 +1188,15 @@ pub fn conforms(decl: &Decl, rec: &[u8]) -> Result<Vec<StoreViolation>, FieldFai
         if fd.block {
             continue;
         }
-        if !fd.list && f.values.len() > 1 {
+        let count = if fd.name == b"ref" && decl.declares_ref() {
+            usize::from(!f.values.is_empty())
+        } else {
+            f.values.len()
+        };
+        if !fd.list && count > 1 {
             out.push(StoreViolation::Count {
                 field: fd.name.clone(),
-                count: f.values.len(),
+                count,
             });
             continue;
         }
@@ -1235,10 +1254,36 @@ mod tests {
                 field: b"1a".to_vec()
             }
         );
+        for allowed in [
+            "json: optional line",
+            "limit: optional line",
+            "type: optional line",
+            "mode: optional line",
+            "container: optional line",
+            "id: optional line",
+            "ref: optional line",
+            "unset: optional line",
+            "stdin: optional line",
+        ] {
+            let b: Vec<&[u8]> = vec![allowed.as_bytes()];
+            assert!(decl_check(&b).is_ok(), "{allowed} should be allowed");
+        }
         assert_eq!(
-            kind("json: optional line"),
+            kind("add-x: optional line"),
             StoreTextKind::FieldReserved {
-                field: b"json".to_vec()
+                field: b"add-x".to_vec()
+            }
+        );
+        assert_eq!(
+            kind("remove-x: optional line"),
+            StoreTextKind::FieldReserved {
+                field: b"remove-x".to_vec()
+            }
+        );
+        assert_eq!(
+            kind("_born: optional line"),
+            StoreTextKind::FieldNameShape {
+                field: b"_born".to_vec()
             }
         );
         assert_eq!(

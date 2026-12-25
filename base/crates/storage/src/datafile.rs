@@ -359,10 +359,23 @@ fn field_body_of(field: &[u8], message: &[u8]) -> Vec<u8> {
 }
 
 fn reserved_words() -> Vec<u8> {
-    let mut s = fields::RESERVED.join(", ").into_bytes();
+    let mut parts: Vec<Vec<u8>> = fields::RESERVED
+        .iter()
+        .map(|r| r.as_bytes().to_vec())
+        .collect();
     for p in fields::RESERVED_PREFIXES {
-        s.extend_from_slice(b", any name starting with ");
-        s.extend_from_slice(p.as_bytes());
+        let mut part = b"any name starting with ".to_vec();
+        part.extend_from_slice(p.as_bytes());
+        parts.push(part);
+    }
+    let mut s = Vec::new();
+    let mut first = true;
+    for part in parts {
+        if !first {
+            s.extend_from_slice(b", ");
+        }
+        first = false;
+        s.extend_from_slice(&part);
     }
     s
 }
@@ -656,12 +669,12 @@ mod tests {
                 "line 2: field 'status': unknown clause 'wide' (a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>])",
             ),
             (
-                "key: <a>\nfield: json: optional line\n",
-                "line 2: field 'json': the name is reserved (json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-)",
+                "key: <a>\nfield: add-tag: optional line\n",
+                "line 2: field 'add-tag': the name is reserved (any name starting with add-, any name starting with remove-)",
             ),
             (
-                "key: <a>\nfield: add-tag: optional line\n",
-                "line 2: field 'add-tag': the name is reserved (json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-)",
+                "key: <a>\nfield: remove-tag: optional line\n",
+                "line 2: field 'remove-tag': the name is reserved (any name starting with add-, any name starting with remove-)",
             ),
             (
                 "key: <a>\nfield: status: optional line \n",

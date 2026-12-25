@@ -1561,11 +1561,23 @@ fn grammar_field(field: &[u8], message: &[u8]) -> Vec<u8> {
 }
 
 fn reserved_sentence() -> Vec<u8> {
-    let mut s = b"the name is reserved (".to_vec();
-    s.extend_from_slice(ctx_core::store_text::RESERVED.join(", ").as_bytes());
+    let mut parts: Vec<Vec<u8>> = ctx_core::store_text::RESERVED
+        .iter()
+        .map(|r| r.as_bytes().to_vec())
+        .collect();
     for p in ctx_core::store_text::RESERVED_PREFIXES {
-        s.extend_from_slice(b", any name starting with ");
-        s.extend_from_slice(p.as_bytes());
+        let mut part = b"any name starting with ".to_vec();
+        part.extend_from_slice(p.as_bytes());
+        parts.push(part);
+    }
+    let mut s = b"the name is reserved (".to_vec();
+    let mut first = true;
+    for part in parts {
+        if !first {
+            s.extend_from_slice(b", ");
+        }
+        first = false;
+        s.extend_from_slice(&part);
     }
     s.push(b')');
     s

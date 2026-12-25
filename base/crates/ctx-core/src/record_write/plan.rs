@@ -236,24 +236,48 @@ fn granular_refused(err: GranularError) -> Outcome {
 }
 
 /// The record with every ref line and mechanical field stripped, then the proposed ref lines
-/// appended as built-in `ref` lines.
-fn assemble(content: &[u8], refs: &[Vec<u8>]) -> Result<Record, StoreTextError> {
+/// appended as built-in `ref` lines. When the declaration declares a `ref` field of its own, the
+/// first `ref` value is that declared field and is kept at its declaration position, and the
+/// proposed built-in ref lines follow it.
+fn assemble(content: &[u8], refs: &[Vec<u8>], decl: &Decl) -> Result<Record, StoreTextError> {
     let rec = parse(content)?;
+    let ref_declared = decl.declares_ref();
     let mut out = Record::default();
     for f in rec.fields {
-        if f.name == REF || is_mechanical(&f.name) {
+        if is_mechanical(&f.name) {
+            continue;
+        }
+        if f.name == REF {
+            if ref_declared {
+                if let Some(v) = f.values.first() {
+                    out.fields.push(Field::line(REF, vec![v.clone()]));
+                }
+            }
             continue;
         }
         out.fields.push(f);
     }
     if !refs.is_empty() {
-        out.fields.push(Field::line(REF, refs.to_vec()));
+        match out.field_mut(REF) {
+            Some(f) if f.shape == Shape::Line => f.values.extend(refs.iter().cloned()),
+            _ => out.fields.push(Field::line(REF, refs.to_vec())),
+        }
     }
     Ok(out)
 }
 
-fn ref_lines(rec: &Record) -> Vec<Vec<u8>> {
-    rec.field(REF).map(|f| f.values.clone()).unwrap_or_default()
+/// The built-in ref lines of a record: every `ref` value when the declaration does not declare
+/// `ref`, and every `ref` value after the declared field's first when it does.
+fn ref_lines(rec: &Record, decl: &Decl) -> Vec<Vec<u8>> {
+    rec.field(REF)
+        .map(|f| {
+            f.values
+                .iter()
+                .skip(decl.declared_ref_count())
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The values a record holds for the reference-valued declared fields the write names: every
@@ -429,7 +453,7 @@ fn plan_create(data: &Data, w: &RecordWrite<'_>) -> Outcome {
         Ok(v) => v,
         Err(e) => return store_refused(e),
     };
-    let mut proposed = match assemble(&new_core, refs) {
+    let mut proposed = match assemble(&new_core, refs, w.decl) {
         Ok(r) => r,
         Err(e) => return store_refused(e),
     };
@@ -484,7 +508,7 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
         }
         _ => {}
     }
-    let old_refs = ref_lines(&old_rec);
+    let old_refs = ref_lines(&old_rec, w.decl);
     let facts = ChangeFacts {
         how: w.how,
         why: w.why,
@@ -504,7 +528,7 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
                 Ok(v) => v,
                 Err(e) => return store_refused(e),
             };
-            let proposed = match assemble(&new_core, refs) {
+            let proposed = match assemble(&new_core, refs, w.decl) {
                 Ok(r) => r,
                 Err(e) => return store_refused(e),
             };
@@ -529,11 +553,11 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
                 Ok(r) => r,
                 Err(e) => return store_refused(e),
             };
-            let refs = ref_lines(&rec);
+            let refs = ref_lines(&rec, w.decl);
             if let Err(stop) = check_refs(data, Function::RecordWrite, &old_refs, &refs) {
                 return ref_stopped(stop);
             }
-            let proposed = match assemble(&g.content, &refs) {
+            let proposed = match assemble(&g.content, &refs, w.decl) {
                 Ok(r) => r,
                 Err(e) => return store_refused(e),
             };

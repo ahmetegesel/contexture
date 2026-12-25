@@ -47,7 +47,8 @@ fn f(s: &str) -> Vec<u8> {
 #[test]
 fn store_grammar_arms_read_todays_sentences_through_body_and_line() {
     let grammar = "a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]";
-    let reserved = "the name is reserved (json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-)";
+    let reserved =
+        "the name is reserved (any name starting with add-, any name starting with remove-)";
     let cases: Vec<(K, usize, String)> = vec![
         (K::DeclarationCarriageReturn, 3, "declaration line 3 holds a carriage return".into()),
         (K::DeclarationNotUtf8, 3, "declaration line 3 is not valid UTF-8".into()),

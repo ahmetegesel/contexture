@@ -120,8 +120,9 @@ fn push_key(keys: &mut Vec<Key>, key: Vec<u8>) {
 /// field passes through so the shared plan refuses it.
 fn whole_record_actions(rec: &Record, old: Option<&Record>, decl: &Decl) -> Vec<Action> {
     let mut out: Vec<Action> = Vec::new();
+    let ref_declared = decl.declares_ref();
     for f in &rec.fields {
-        if f.name == REF {
+        if f.name == REF && !ref_declared {
             continue;
         }
         let name = f.name.clone();
@@ -129,7 +130,13 @@ fn whole_record_actions(rec: &Record, old: Option<&Record>, decl: &Decl) -> Vec<
             Shape::Block => out.push(Action::Block(name, f.body.clone())),
             Shape::Line => {
                 let list = decl.field(&name).is_some_and(|fd| fd.list);
-                if is_mechanical(&name) {
+                if name == REF && ref_declared && !list {
+                    // The declaration declares `ref` as its own line field: only the first
+                    // `ref` value is the declared field, later values are built-in ref lines.
+                    if let Some(v) = f.values.first() {
+                        out.push(Action::Set(name.clone(), v.clone()));
+                    }
+                } else if is_mechanical(&name) {
                     if let Some(v) = f.values.first() {
                         out.push(Action::Set(name.clone(), v.clone()));
                     }
@@ -162,7 +169,7 @@ fn whole_record_actions(rec: &Record, old: Option<&Record>, decl: &Decl) -> Vec<
     }
     if let Some(old_rec) = old {
         for of in &old_rec.fields {
-            if of.name == REF || is_mechanical(&of.name) {
+            if (of.name == REF && !ref_declared) || is_mechanical(&of.name) {
                 continue;
             }
             if rec.field(&of.name).is_none() {
@@ -241,10 +248,11 @@ fn plan_for_item(
                 None => None,
             };
             let actions = whole_record_actions(&item.fields, old_rec.as_ref(), decl);
+            let start = decl.declared_ref_count();
             let refs = item
                 .fields
                 .field(REF)
-                .map(|f| f.values.clone())
+                .map(|f| f.values.iter().skip(start).cloned().collect())
                 .unwrap_or_default();
             let proposal = Proposal::Fields {
                 actions: &actions,

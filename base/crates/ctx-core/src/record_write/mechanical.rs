@@ -75,7 +75,8 @@ pub fn stored_order(declared: &[Vec<u8>]) -> Vec<Vec<u8>> {
 
 /// The record emitted in its stored order.
 pub fn emit(record: &Record, declared: &[Vec<u8>]) -> Vec<u8> {
-    record.emit(&stored_order(declared))
+    let ref_declared = declared.iter().any(|n| n == REF);
+    record.emit_stored(declared, ref_declared)
 }
 
 fn set_line(record: &mut Record, name: &[u8], value: &[u8]) {

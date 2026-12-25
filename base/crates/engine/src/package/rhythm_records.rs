@@ -554,7 +554,7 @@ mod tests {
 
     #[test]
     fn a_declaration_file_with_a_reserved_field_refuses_naming_the_file() {
-        let bad = b"module: \"notes\"\nparent: \"\"\nname: \"note\"\ndescription: \"a note\"\nminting: \"given\"\nfields: \"ref: required line\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+        let bad = b"module: \"notes\"\nparent: \"\"\nname: \"note\"\ndescription: \"a note\"\nminting: \"given\"\nfields: \"add-x: required line\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
         let e = declaration_plan(bad, b"notes", b"notes", b"note", b"declarations/note")
             .expect_err("reserved field");
         let text = String::from_utf8_lossy(&e);

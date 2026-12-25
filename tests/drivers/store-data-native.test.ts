@@ -375,10 +375,10 @@ describe.concurrent('store-data, the data file reader', () => {
     }
   });
 
-  const RESERVED = 'json, limit, type, mode, container, id, ref, unset, stdin, any name starting with add-, any name starting with remove-';
+  const RESERVED = 'any name starting with add-, any name starting with remove-';
   // the field grammar table lives in storage::datafile's tests; the door keeps two families
   it.each([
-    ['a reserved name', 'field: json: optional line\n', `line 2: field 'json': the name is reserved (${RESERVED})`],
+    ['a reserved prefix', 'field: add-tag: optional line\n', `line 2: field 'add-tag': the name is reserved (${RESERVED})`],
     ['a declaration without a colon', 'field: status optional line\n', 'line 2: a field line is <name>: <required|optional> <line|block> [list] [one-of <A|B|...>] [default <value>]'],
   ])('[modules-r10, the-engine-r-cj0ey] %s refuses rc 1 naming the data file line', async (_, fieldText, reason) => {
     const sb = workspace();

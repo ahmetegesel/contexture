@@ -681,17 +681,7 @@ fn declare_refuses_every_malformed_or_kept_declaration_form() {
             line: 0,
         }
     );
-    // a reserved field name and a reserved prefix
-    let r = declare_refusal(with_base(vec![field(b"json: optional line")]));
-    assert_eq!(
-        r.kind,
-        RefusalKind::StoreGrammar {
-            kind: StoreTextKind::FieldReserved {
-                field: b"json".to_vec(),
-            },
-            line: 1,
-        }
-    );
+    // a reserved prefix stays refused; the old command-line words are ordinary field names now
     let r = declare_refusal(with_base(vec![field(b"add-x: optional line")]));
     assert_eq!(
         r.kind,
