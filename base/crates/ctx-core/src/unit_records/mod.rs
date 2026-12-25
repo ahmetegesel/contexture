@@ -13,6 +13,7 @@ use crate::store_text::{Decl, Field, Record, Shape, StoreTextError};
 
 pub use crate::record_write::mechanical::fill_migrated;
 
+pub mod convert;
 pub mod declarations;
 pub mod finding;
 pub mod lane;
