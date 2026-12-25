@@ -91,17 +91,19 @@ pub(crate) fn parse(text: &[u8], stem: &[u8]) -> Result<Rhythm, Vec<u8>> {
             }
             return Err(b"has no @rhythm line".to_vec());
         }
-        if use_when.is_none() {
-            if let Some(rest) = line.strip_prefix(b"  use when:") {
-                use_when = Some(trim(rest).to_vec());
-                continue;
+        if let Some(rest) = line.strip_prefix(b"  use when:") {
+            if use_when.is_some() {
+                return Err(line_no(n, b"is a second use when line"));
             }
+            use_when = Some(trim(rest).to_vec());
+            continue;
         }
-        if activation.is_none() {
-            if let Some(rest) = line.strip_prefix(b"  activation:") {
-                activation = Some(trim(rest).to_vec());
-                continue;
+        if let Some(rest) = line.strip_prefix(b"  activation:") {
+            if activation.is_some() {
+                return Err(line_no(n, b"is a second activation line"));
             }
+            activation = Some(trim(rest).to_vec());
+            continue;
         }
         let s = trim(line);
         let digits = s.iter().take_while(|c| c.is_ascii_digit()).count();
@@ -114,10 +116,22 @@ pub(crate) fn parse(text: &[u8], stem: &[u8]) -> Result<Rhythm, Vec<u8>> {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0);
             let r = &s[digits + 2..];
-            let (g, o) = match r.iter().position(|&c| c == b':') {
-                Some(c) => (trim(&r[..c]).to_vec(), trim(&r[c + 1..]).to_vec()),
-                None => (trim(r).to_vec(), Vec::new()),
+            let Some(c) = r.iter().position(|&c| c == b':') else {
+                return Err(q(&[
+                    b"step ",
+                    k.to_string().as_bytes(),
+                    b" has no colon before its outcome",
+                ]));
             };
+            let g = trim(&r[..c]).to_vec();
+            let o = trim(&r[c + 1..]).to_vec();
+            if o.is_empty() {
+                return Err(q(&[
+                    b"step ",
+                    k.to_string().as_bytes(),
+                    b" has no outcome after its gate",
+                ]));
+            }
             steps.push((k, g, o));
             continue;
         }
@@ -125,11 +139,7 @@ pub(crate) fn parse(text: &[u8], stem: &[u8]) -> Result<Rhythm, Vec<u8>> {
             if let Some(c) = rest.iter().position(|&x| x == b':') {
                 let name = trim(&rest[..c]);
                 let body = trim(&rest[c + 1..]);
-                if !name.is_empty()
-                    && name
-                        .iter()
-                        .all(|&x| x.is_ascii_alphanumeric() || x == b'_' || x == b'-')
-                {
+                if name_ok(name) {
                     lines.push((name.to_vec(), body.to_vec()));
                     continue;
                 }
@@ -164,6 +174,7 @@ pub(crate) fn parse(text: &[u8], stem: &[u8]) -> Result<Rhythm, Vec<u8>> {
         return Err(b"has no step lines".to_vec());
     }
     let mut want = 1u64;
+    let mut seen: Vec<&[u8]> = Vec::with_capacity(steps.len());
     for (k, g, _) in &steps {
         if !gate_ok(g) {
             return Err(q(&[
@@ -180,6 +191,16 @@ pub(crate) fn parse(text: &[u8], stem: &[u8]) -> Result<Rhythm, Vec<u8>> {
                 k.to_string().as_bytes(),
             ]));
         }
+        if seen.contains(&g.as_slice()) {
+            return Err(q(&[
+                b"step ",
+                k.to_string().as_bytes(),
+                b" gate '",
+                g,
+                b"' repeats an earlier gate (gates are unique within a rhythm)",
+            ]));
+        }
+        seen.push(g.as_slice());
         want = k.saturating_add(1);
     }
     Ok(Rhythm {
@@ -514,6 +535,57 @@ mod tests {
         let bad = b"@rhythm probe\n  use when: x\n  1. GO: one\n  3. END: three\n";
         let e = parse(bad, b"probe").expect_err("gap");
         assert!(String::from_utf8_lossy(&e).contains("break their 1 to N order at step 3"));
+    }
+
+    #[test]
+    fn a_step_without_a_colon_refuses() {
+        let bad = b"@rhythm probe\n  use when: x\n  1. GO\n";
+        let e = parse(bad, b"probe").expect_err("no colon");
+        assert_eq!(e, b"step 1 has no colon before its outcome");
+    }
+
+    #[test]
+    fn a_step_with_an_empty_outcome_refuses() {
+        let bad = b"@rhythm probe\n  use when: x\n  1. GO: \n";
+        let e = parse(bad, b"probe").expect_err("empty outcome");
+        assert_eq!(e, b"step 1 has no outcome after its gate");
+    }
+
+    #[test]
+    fn a_duplicate_gate_refuses_naming_step_and_gate() {
+        let bad = b"@rhythm probe\n  use when: x\n  1. GO: one\n  2. GO: two\n";
+        let e = parse(bad, b"probe").expect_err("duplicate gate");
+        let text = String::from_utf8_lossy(&e);
+        assert!(
+            text.contains("step 2 gate 'GO' repeats an earlier gate"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_standing_line_name_starting_with_an_underscore_or_dash_refuses() {
+        for bad in [
+            b"@rhythm probe\n  use when: x\n  1. GO: one\n  _ground: no\n".as_slice(),
+            b"@rhythm probe\n  use when: x\n  1. GO: one\n  -ground: no\n".as_slice(),
+        ] {
+            let e = parse(bad, b"probe").expect_err("bad standing name");
+            let text = String::from_utf8_lossy(&e);
+            assert!(
+                text.contains("is neither a step line nor a standing line"),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_second_activation_or_use_when_line_refuses() {
+        let second_activation =
+            b"@rhythm probe\n  use when: x\n  activation: auto\n  activation: propose\n  1. GO: one\n";
+        let e = parse(second_activation, b"probe").expect_err("second activation");
+        assert_eq!(e, b"line 4: is a second activation line");
+        let second_use_when = b"@rhythm probe\n  use when: x\n  use when: y\n  1. GO: one\n";
+        let e = parse(second_use_when, b"probe").expect_err("second use when");
+        assert_eq!(e, b"line 3: is a second use when line");
     }
 
     const DECL: &[u8] = b"module: \"notes\"\nparent: \"\"\nname: \"note\"\ndescription: \"a note\"\nminting: \"given\"\nfields: \"text: required block\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";

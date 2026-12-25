@@ -387,6 +387,49 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     expect((await ideas(sb, ['list', '--status=DROPPED'])).stdout).toBe('to-drop | status: DROPPED | dumped: 2026-02-03 | reason: met elsewhere, (with parens)\n');
   });
 
+  it('[ideas-r4] pick writes the table 3 4.4 trace bytes with part status, and drop records the same part', async () => {
+    const sb = sandbox();
+    const old = [
+      'what ::',
+      '  an idea kept until a unit picks it up or the human drops one',
+      'status: "OPEN"',
+      'dumped: "2026-12-20"',
+      '_born: "2026-12-20T11:02:09.314159Z"',
+      '_changed: "2026-12-20T11:02:09.314159Z"',
+      '_change: "not_said"',
+      '_version: "1"',
+      '',
+    ].join('\n');
+    plant(sb, '2026-12-20-a1b2c', old);
+    await must(ideas(sb, ['pick', '2026-12-20-a1b2c', '--by=one-wave-records-and-commands']));
+    const trace = readFileSync(join(dataRoot(sb), '_trace/2026-12-20-a1b2c/1'), 'utf8');
+    const at = /^at: "([^"]+)"$/m.exec(trace)?.[1] ?? '';
+    expect(at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
+    const fixture = [
+      'record: "ideas#2026-12-20-a1b2c"',
+      'version: "1"',
+      `at: "${at}"`,
+      'change: "not_said"',
+      'part: "status"',
+      'fingerprint: "c530456e5e3ae91ed3e9885318ec1e114a1ce2771dff475b33ed5a33444c3b51"',
+      'whole ::',
+      '  what ::',
+      '    an idea kept until a unit picks it up or the human drops one',
+      '  status: "OPEN"',
+      '  dumped: "2026-12-20"',
+      '  _born: "2026-12-20T11:02:09.314159Z"',
+      '  _changed: "2026-12-20T11:02:09.314159Z"',
+      '  _change: "not_said"',
+      '  _version: "1"',
+      '',
+    ].join('\n');
+    expect(trace).toBe(fixture);
+    plant(sb, 'another', old);
+    await must(ideas(sb, ['drop', 'another', '--reason=met elsewhere']));
+    const dropTrace = readFileSync(join(dataRoot(sb), '_trace/another/1'), 'utf8');
+    expect(dropTrace).toContain('\npart: "status"\nfingerprint: ');
+  });
+
   it('pick and drop refuse a missing pair, a missing idea, and an idea that is not OPEN, writing nothing', async () => {
     const sb = sandbox();
     await must(ideas(sb, ['add', 'open-one', '--what=o']));

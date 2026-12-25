@@ -105,6 +105,9 @@ struct In {
     /// before any write so a malformed file refuses with nothing landed
     rhythms: Vec<(Vec<u8>, Rhythm)>,
     decls: Vec<RecordPlan>,
+    /// declaration keys the previous installed version shipped that this one no longer carries:
+    /// (namespace, key), deleted untraced after the new plan lands
+    stale_decls: Vec<(Vec<u8>, Vec<u8>)>,
     map: Vec<(Vec<u8>, Vec<u8>)>,
     kept_return: Vec<(Vec<u8>, Vec<u8>)>,
     newpaths: Vec<Vec<u8>>,
@@ -870,6 +873,19 @@ impl In {
     fn records_plan(&mut self, sink: &mut Output) -> S<()> {
         let mut rhythms: Vec<(Vec<u8>, Rhythm)> = Vec::new();
         let mut decls: Vec<RecordPlan> = Vec::new();
+        // the namespaces whose payload ships a module data file: a declaration is a record of a
+        // module's own namespace, so a declaration file whose module ships no data file refuses
+        // before any write rather than landing a declaration with no container to declare
+        let mut data_ns: Vec<Vec<u8>> = self
+            .map
+            .iter()
+            .filter_map(|(_, rel)| {
+                let s = segs(rel);
+                (s.len() == 3 && s[0] == b"modules" && s[2] == b"data").then(|| s[1].to_vec())
+            })
+            .collect();
+        data_ns.sort();
+        data_ns.dedup();
         for (src, rel) in self.map.clone() {
             let s = segs(&rel);
             if s.len() == 2 && s[0] == b"rhythms" && rel.ends_with(b".md") {
@@ -919,6 +935,22 @@ impl In {
                         sink,
                     ));
                 }
+                if !data_ns.iter().any(|n| n.as_slice() == ns) {
+                    return Err(die(
+                        L,
+                        1,
+                        &q(&[
+                            b"the declaration file '",
+                            &shown,
+                            b"' belongs to namespace '",
+                            ns,
+                            b"', which ships no module data file (modules/",
+                            ns,
+                            b"/data)",
+                        ]),
+                        sink,
+                    ));
+                }
                 let fname = s[3];
                 let original = self
                     .inames
@@ -939,8 +971,29 @@ impl In {
                 }
             }
         }
+        // an update drops the declaration records the previous version shipped that the new plan
+        // no longer carries: the installed module folder still holds the prior declaration files
+        // before the overlay replaces them
+        let mut stale_decls: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        if self.have_record {
+            let mut installed_ns: Vec<Vec<u8>> =
+                self.inames.iter().map(|(_, inst)| inst.clone()).collect();
+            installed_ns.sort();
+            installed_ns.dedup();
+            for ns in installed_ns {
+                let dir = q(&[&self.ext, b"/modules/", &ns]);
+                let old = rhythm_records::module_declaration_keys(&dir, &ns);
+                for key in old {
+                    let wanted = decls.iter().any(|p| p.ns == ns && p.key == key);
+                    if !wanted && !stale_decls.iter().any(|(n, k)| *n == ns && *k == key) {
+                        stale_decls.push((ns.clone(), key));
+                    }
+                }
+            }
+        }
         self.rhythms = rhythms;
         self.decls = decls;
+        self.stale_decls = stale_decls;
         Ok(())
     }
 
@@ -956,6 +1009,11 @@ impl In {
         for plan in self.decls.clone() {
             let store = Store::open(&self.ws, &plan.ns);
             rhythm_records::put_content(&store, &plan.key, &plan.content, &now)
+                .map_err(|f| Stop::Exit(swire::frame(L, &f, sink)))?;
+        }
+        for (ns, key) in self.stale_decls.clone() {
+            let store = Store::open(&self.ws, &ns);
+            rhythm_records::delete_if_present(&store, &key)
                 .map_err(|f| Stop::Exit(swire::frame(L, &f, sink)))?;
         }
         Ok(())

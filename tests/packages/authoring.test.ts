@@ -471,6 +471,128 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
   });
 });
 
+describe.concurrent('the installer writes rhythm and declaration records', () => {
+  const RHYTHM = '@rhythm extra\n  use when: the extra fixture rhythm\n  activation: auto\n  1. GO: go\n';
+  const BAD_RHYTHM = '@rhythm extra\n  use when: the extra fixture rhythm\n  1. GO: \n';
+
+  async function withRhythm(lang: string, name = 'notes'): Promise<{ sb: string; dir: string }> {
+    const sb = sandbox(name === 'notes' ? `records-${lang}` : `records-${lang}-${name}`);
+    const dir = await make(sb, lang, name);
+    put(join(dir, '.contexture/extensions/rhythms/extra.md'), RHYTHM);
+    const manifest = join(dir, 'manifest');
+    put(manifest, readFileSync(manifest, 'utf8').replace(/# needs:/, '# part: rhythms rhythms\n# needs:'));
+    return { sb, dir };
+  }
+
+  it('[the-engine-r22] a malformed rhythm file refuses install before any write, naming the file, with no overlay and no rhythm record', async () => {
+    const sb = sandbox('records-bad-rhythm-install');
+    const dir = await make(sb, 'none');
+    put(join(dir, '.contexture/extensions/rhythms/notes-flow.md'), BAD_RHYTHM.replace('extra', 'notes-flow'));
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the rhythm file '.contexture/extensions/rhythms/notes-flow.md'");
+    expect(r.stderr).toContain('has no outcome after its gate');
+    expect(existsSync(join(sb, '.contexture/extensions/rhythms/notes-flow.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/rhythms/notes/notes-flow.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/.state/notes.files'))).toBe(false);
+  });
+
+  it('[the-engine-r22] a malformed rhythm file refuses an update naming the file and keeps the installed overlay and rhythm record as they stood', async () => {
+    const { sb, dir } = await withRhythm('sh');
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    const installed = join(sb, '.contexture/extensions/rhythms/extra.md');
+    const rec = join(sb, '.contexture/rhythms/notes/extra.md');
+    const before = readFileSync(rec, 'utf8');
+    put(join(dir, '.contexture/extensions/rhythms/extra.md'), BAD_RHYTHM);
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the rhythm file '.contexture/extensions/rhythms/extra.md'");
+    expect(readFileSync(installed, 'utf8')).toBe(RHYTHM);
+    expect(readFileSync(rec, 'utf8')).toBe(before);
+  });
+
+  it('[the-engine-r22] a malformed declaration file refuses install before any write, naming the file, with no overlay, install record, or declaration record', async () => {
+    const sb = sandbox('records-bad-decl-install');
+    const dir = await make(sb, 'sh');
+    const file = join(dir, '.contexture/extensions/modules/notes/declarations/greeting');
+    put(file, readFileSync(file, 'utf8').replace('minting: "given"', 'minting: "sometimes"'));
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the declaration file '.contexture/extensions/modules/notes/declarations/greeting' is malformed");
+    expect(existsSync(join(sb, '.contexture/extensions/modules/notes'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/.state/notes.files'))).toBe(false);
+    expect(existsSync(join(sb, 'notes/_decl/greeting'))).toBe(false);
+  });
+
+  it('[the-engine-r22] a malformed declaration file refuses an update naming the file and keeps the installed declaration record and overlay as they stood', async () => {
+    const { sb, dir } = await withRhythm('sh');
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    const decl = join(sb, 'notes/_decl/greeting');
+    const installed = join(sb, '.contexture/extensions/modules/notes/declarations/greeting');
+    const before = readFileSync(decl, 'utf8');
+    const installedBefore = readFileSync(installed, 'utf8');
+    put(join(dir, '.contexture/extensions/modules/notes/declarations/greeting'), installedBefore.replace('minting: "given"', 'minting: "sometimes"'));
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the declaration file '.contexture/extensions/modules/notes/declarations/greeting' is malformed");
+    expect(readFileSync(decl, 'utf8')).toBe(before);
+    expect(readFileSync(installed, 'utf8')).toBe(installedBefore);
+  });
+
+  it('[the-engine-r22] a declaration file whose namespace ships no module data file refuses install naming the file and namespace, landing no overlay, install record, or declaration record', async () => {
+    const sb = sandbox('records-decl-no-data');
+    const dir = join(sb, 'work/nodata2');
+    put(join(dir, 'manifest'), '# summary: a declaration without its module data file\n# version: 0.1.0\n# kind: feature\n# part: module modules/nodata2\n');
+    put(join(dir, '.contexture/extensions/modules/nodata2/module'), '# summary: nodata2 module\n# version: 0.1.0\n');
+    put(join(dir, '.contexture/extensions/modules/nodata2/declarations/note'), NOTES_DECLARATION.replace('module: "notes"', 'module: "nodata2"').replace('name: "greeting"', 'name: "note"'));
+    const r = await verb(sb, sb, ['install', './work/nodata2']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toBe("extension-install: the declaration file '.contexture/extensions/modules/nodata2/declarations/note' belongs to namespace 'nodata2', which ships no module data file (modules/nodata2/data)\n");
+    expect(existsSync(join(sb, '.contexture/extensions/modules/nodata2'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/.state/nodata2.files'))).toBe(false);
+    expect(existsSync(join(sb, 'nodata2/_decl/note'))).toBe(false);
+  });
+
+  it('[the-engine-r22] uninstall --keep-data removes the extension rhythm records while keeping the data and declaration records', async () => {
+    const { sb } = await withRhythm('sh');
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    expect((await exec(CTX, ['notes', 'hello', 'world'], { cwd: sb })).code).toBe(0);
+    const rec = join(sb, '.contexture/rhythms/notes/extra.md');
+    const data = join(sb, 'notes/world');
+    const decl = join(sb, 'notes/_decl/greeting');
+    expect(existsSync(rec)).toBe(true);
+    expect(existsSync(data)).toBe(true);
+    expect(existsSync(decl)).toBe(true);
+    const un = await verb(sb, sb, ['uninstall', 'notes', '--keep-data']);
+    expect(un.code).toBe(0);
+    expect(existsSync(rec)).toBe(false);
+    expect(existsSync(data)).toBe(true);
+    expect(existsSync(decl)).toBe(true);
+  });
+
+  it('[the-engine-r22] an update dropping a declaration file deletes its declaration record untraced while the kept declaration stays, and uninstall --delete-data removes the rest', async () => {
+    const { sb, dir } = await withRhythm('sh');
+    const extra = join(dir, '.contexture/extensions/modules/notes/declarations/extra');
+    put(extra, NOTES_DECLARATION.replace('name: "greeting"', 'name: "extra"').replace('notes greetings, one record for each topic', 'an extra declaration'));
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    expect((await exec(CTX, ['notes', 'hello', 'world'], { cwd: sb })).code).toBe(0);
+    const kept = join(sb, 'notes/_decl/greeting');
+    const dropped = join(sb, 'notes/_decl/extra');
+    expect(existsSync(kept)).toBe(true);
+    expect(existsSync(dropped)).toBe(true);
+    rmSync(extra);
+    expect((await verb(sb, sb, ['install', './work/notes'])).code).toBe(0);
+    expect(existsSync(dropped)).toBe(false);
+    expect(existsSync(kept)).toBe(true);
+    expect(existsSync(join(sb, 'notes/_trace'))).toBe(false);
+    const un = await verb(sb, sb, ['uninstall', 'notes', '--delete-data']);
+    expect(un.code).toBe(0);
+    expect(existsSync(kept)).toBe(false);
+    expect(existsSync(join(sb, 'notes/world'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/rhythms/notes/extra.md'))).toBe(false);
+  });
+});
+
 describe.concurrent('ctx extension check: a pass, the static failures, and the live failures', () => {
   it('[the-engine-r22] check reads the workspace and writes nothing there, and refuses a folder that is absent or an argument it cannot use', async () => {
     const sb = sandbox('check-read');

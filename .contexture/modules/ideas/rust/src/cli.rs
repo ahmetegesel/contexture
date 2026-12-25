@@ -141,8 +141,8 @@ impl Ctx {
         }
     }
 
-    fn send_record(&self, id: &[u8], condition: &[u8], rec: &Record) -> Wrote {
-        let request = wire::record_item(id, condition, rec);
+    fn send_record(&self, id: &[u8], condition: &[u8], rec: &Record, part: Option<&[u8]>) -> Wrote {
+        let request = wire::record_item(id, condition, rec, part);
         match self.door.call(&[b"record-write"], &request) {
             Ok(raw) if raw.rc == 0 => Wrote::Ok,
             Ok(raw) => {
@@ -278,6 +278,19 @@ fn module_name() -> Vec<u8> {
         return d;
     }
     b"ideas".to_vec()
+}
+
+/// The part a `set` changed: the one field its single operation names, or none when the call
+/// changes several fields or none; the trace carries it as the table 3 4.4 example reads.
+fn single_part(ops: &[Op]) -> Option<&[u8]> {
+    if ops.len() != 1 {
+        return None;
+    }
+    match ops.first() {
+        Some(Op::Line(field, _) | Op::Block(field, _) | Op::Unset(field)) => Some(field.as_slice()),
+        Some(Op::UnsetRef | Op::AddRef(_) | Op::RemoveRef(_)) => Some(b"ref"),
+        None => None,
+    }
 }
 
 /// The mailbox: the verb's fixed argument the manifest names, then the caller's arguments.
@@ -617,7 +630,7 @@ impl Ctx {
             rec.put_line(b"dumped", d);
         }
         rec.set_refs(&refs);
-        match self.send_record(id, b"absent", &rec) {
+        match self.send_record(id, b"absent", &rec, None) {
             Wrote::Ok => {
                 data::out(&q(&[id, b"\n"]));
                 Ok(())
@@ -810,7 +823,8 @@ impl Ctx {
             rec.put_line(field, val);
             let payload = rec.ordered_present(&decl);
             let condition = version.to_string().into_bytes();
-            match self.send_record(id, &condition, &payload) {
+            // both moves change the status field, the part the trace carries
+            match self.send_record(id, &condition, &payload, Some(b"status")) {
                 Wrote::Ok => {
                     data::out(&q(&[id, b"\n"]));
                     return Ok(());
@@ -972,6 +986,7 @@ impl Ctx {
         self.id_arg(id)?;
         self.check_refs(&added_refs)?;
         let decl = record::schema();
+        let part = single_part(&ops);
         let mut last: Option<Fail> = None;
         for _ in 0..5 {
             let raw = self.raw(id)?;
@@ -1020,7 +1035,7 @@ impl Ctx {
             }
             let payload = rec.ordered_present(&decl);
             let condition = version.to_string().into_bytes();
-            match self.send_record(id, &condition, &payload) {
+            match self.send_record(id, &condition, &payload, part) {
                 Wrote::Ok => {
                     data::out(&q(&[id, b"\n"]));
                     return Ok(());

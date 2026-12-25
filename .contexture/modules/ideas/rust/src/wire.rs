@@ -7,8 +7,9 @@ use crate::record::Record;
 use crate::text::esc;
 
 /// One `item=record` request for the idea container at the id, conditional on the version word
-/// (`absent` for a create or the standing version number for a change in place).
-pub fn record_item(id: &[u8], condition: &[u8], rec: &Record) -> Vec<u8> {
+/// (`absent` for a create or the standing version number for a change in place), and the part
+/// the change touched when the act changed one named field (the trace carries it).
+pub fn record_item(id: &[u8], condition: &[u8], rec: &Record, part: Option<&[u8]>) -> Vec<u8> {
     let mut w = Vec::new();
     w.extend_from_slice(b"item=record\ncontainer=idea\naddress=");
     w.extend_from_slice(&esc(id));
@@ -16,6 +17,11 @@ pub fn record_item(id: &[u8], condition: &[u8], rec: &Record) -> Vec<u8> {
     w.extend_from_slice(b"if-version=");
     w.extend_from_slice(&esc(condition));
     w.push(b'\n');
+    if let Some(p) = part.filter(|p| !p.is_empty()) {
+        w.extend_from_slice(b"part=");
+        w.extend_from_slice(&esc(p));
+        w.push(b'\n');
+    }
     w.extend_from_slice(&rec.emit());
     w
 }
