@@ -200,11 +200,11 @@ fn record_and_reopen_help_flags_print_the_help_tables() {
     );
     help_flags_print_the_table(
         "reopen",
-        "ctx unit reopen <slug>",
+        "ctx unit reopen <unit> (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",
         &[
-            "the unit module reopens the unit (session.reopen); the unit lifecycle resumes; use when closed work needs another pass (a fix to verify, a finding to test)",
-            "exit codes: 0 unit marked ACTIVE; 1 unit not found, not CLOSED, or bad slug",
-            "example: ctx unit reopen my-unit",
+            "requires a closed unit and exactly one of --changed or --wrong with why; the old outcome stays stored; --rhythm stamps the unit's rhythm_stamp field checked against the rhythm copy in effect and the answer prints the next gate",
+            "exit codes: 0 unit reopened; 1 missing or both reasons, a unit naming nothing, a unit not closed, or a bad stamp",
+            "example: ctx unit reopen garden-sensors --changed='the human: spring, the solar panel now'",
         ],
     );
 }
@@ -381,10 +381,12 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     );
     let all_text = String::from_utf8_lossy(&all.0);
     let lines: Vec<&str> = all_text.lines().collect();
-    assert_eq!(lines.len(), 41, "usage table order line count: {all_text}");
+    assert_eq!(lines.len(), 54, "usage table order line count: {all_text}");
     assert_eq!(lines[0], "usage:");
     assert_eq!(lines[1], "  ctx unit audit <slug>");
-    assert_eq!(lines[40], "  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]");
+    assert_eq!(lines[2], "  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(lines[52], "  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]");
+    assert_eq!(lines[53], "  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
     for line in &lines[1..] {
         assert!(line.starts_with("  ctx unit "), "usage line shape: {line}");
     }
@@ -9947,9 +9949,11 @@ fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
     let rc = match module {
         "unit" => {
             let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
+                "begin" => ctx_engine::unit_verbs::begin::run,
                 "bootstrap" => ctx_engine::unit_verbs::bootstrap::run,
                 "close" => ctx_engine::unit_verbs::close::run,
                 "objective" => ctx_engine::unit_verbs::objective::run,
+                "plan" => ctx_engine::unit_verbs::plan::run,
                 "record" => ctx_engine::unit_verbs::record::run,
                 "reopen" => ctx_engine::unit_verbs::reopen::run,
                 "refs" => ctx_engine::unit_verbs::refs::run,
@@ -9967,7 +9971,9 @@ fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
                 "search" => ctx_engine::unit_verbs::search::run,
                 "diagnose" => ctx_engine::unit_verbs::diagnose::run,
                 "refs-to" => ctx_engine::unit_verbs::refs_to::run,
+                "scope" => ctx_engine::unit_verbs::scope::run,
                 "transfer" => ctx_engine::unit_verbs::transfer::run,
+                "update" => ctx_engine::unit_verbs::update::run,
                 other => panic!("census unknown unit verb {other}"),
             };
             f(&inputs, &words[2..], &mut out)
@@ -10198,6 +10204,22 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
     const REPO: &str = "census-repo";
     let report_body =
         "@report cl\nVERDICT :: done\nFINDINGS ::\n  F1 the census finding\n\nOPEN ::\n  none\n";
+    {
+        let now = b"2026-12-25T08:00:00.000000Z";
+        for d in ctx_core::unit_records::declarations::unit_declarations(now) {
+            let key = d.key().expect("declaration key");
+            let mut path = sb.root.join(".contexture/units");
+            for seg in String::from_utf8_lossy(&key).split('/') {
+                path = path.join(seg);
+            }
+            let file = format!("{}.md", path.display());
+            let file = std::path::PathBuf::from(file);
+            if let Some(parent) = file.parent() {
+                std::fs::create_dir_all(parent).expect("declaration folder");
+            }
+            std::fs::write(&file, d.emit()).expect("declaration record");
+        }
+    }
     {
         let mut take = |argv: &[String]| -> (Vec<u8>, Vec<u8>, i32) {
             census_take(&sb, &tables, &mut rows, argv)
@@ -10552,6 +10574,86 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
         ]));
         take(&csv(&["unit", "close", "cu"]));
         take(&csv(&["unit", "reopen", "cu"]));
+        take(&csv(&[
+            "unit",
+            "begin",
+            "rnew",
+            "--objective=The record census unit",
+        ]));
+        take(&csv(&[
+            "unit",
+            "scope",
+            "begin",
+            "rnew",
+            "rscope",
+            "--objective=The record scope",
+            "--plan=first line",
+        ]));
+        take(&csv(&[
+            "unit",
+            "scope",
+            "begin",
+            "rnew",
+            "rlater",
+            "--objective=Later scope",
+            "--later",
+            "--part-of=none",
+        ]));
+        take(&csv(&["unit", "scope", "turn-to", "rnew", "rlater"]));
+        take(&csv(&["unit", "scope", "park", "rnew", "rlater"]));
+        take(&csv(&[
+            "unit",
+            "scope",
+            "drop",
+            "rnew",
+            "rlater",
+            "--why=not needed",
+        ]));
+        take(&csv(&[
+            "unit",
+            "scope",
+            "reopen",
+            "rnew",
+            "rlater",
+            "--changed=needed again",
+        ]));
+        take(&csv(&[
+            "unit",
+            "scope",
+            "conclude",
+            "rnew",
+            "rlater",
+            "--outcome=Done",
+        ]));
+        take(&csv(&[
+            "unit",
+            "scope",
+            "update",
+            "rnew",
+            "rscope",
+            "--part=objective",
+            "--set=Updated",
+            "--changed=reworded",
+        ]));
+        take(&csv(&[
+            "unit",
+            "plan",
+            "add",
+            "rnew",
+            "rscope",
+            "--line=second line",
+        ]));
+        take(&csv(&[
+            "unit", "plan", "tick", "rnew", "rscope", "--line=1",
+        ]));
+        take(&csv(&[
+            "unit",
+            "update",
+            "rnew",
+            "--part=title",
+            "--set=Record census",
+            "--changed=named",
+        ]));
     }
 
     // row 193: every help-table verb and sub-verb has a row keyed from the argv it ran
@@ -10594,7 +10696,10 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
                 .collect()
         })
         .unwrap_or_default();
-    assert_eq!(unit_subs, vec!["entry 3", "finding 6", "task 8"]);
+    assert_eq!(
+        unit_subs,
+        vec!["entry 3", "finding 6", "plan 2", "scope 7", "task 8"]
+    );
 
     // row 190: every row rc 0, legacy warnings, migrate dry run first, rows above 90
     let failed_rows: Vec<String> = rows
@@ -11649,4 +11754,130 @@ fn record_rhythm_help_lists_five_verbs_and_their_usage_lines() {
         "{}",
         text(&write.0)
     );
+}
+
+// [the-engine-r4, the-engine-r7] the record commands' help usage lines and their no-argument and
+// undeclared-option refusals answer in process with the exact lines the builtin heads declare
+#[test]
+fn record_commands_help_usage_and_refusal_lines_answer_directly() {
+    let _serial = support::serial();
+    let case = support::case("record-family-one-usage");
+    let usage = case.cli(&[
+        "unit", "help", "--usage", "begin", "plan", "scope", "update", "close", "reopen", "load",
+    ]);
+    assert_eq!(usage.2, 0, "usage rc stderr: {}", text(&usage.1));
+    assert_eq!(text(&usage.1), "", "usage stderr");
+    assert_eq!(
+        text(&usage.0),
+        "usage:\n  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan <subcommand> <unit> [args...]\n  ctx unit plan add <unit> [<scope>] --line=\"...\"... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope <subcommand> <unit> [args...]\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit close <unit> --outcome=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit reopen <unit> (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit load <unit> [<page>] [--lane=<lane>] [--json]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n",
+        "usage stdout"
+    );
+    let begin = case.cli(&["unit", "begin"]);
+    assert_eq!(
+        (begin.2, text(&begin.0), text(&begin.1)),
+        (
+            1,
+            String::new(),
+            "Usage: ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]\nhelp: ctx unit help\n".to_string()
+        ),
+        "begin no-argument usage"
+    );
+    let scope = case.cli(&["unit", "scope"]);
+    assert_eq!(
+        (scope.2, text(&scope.0), text(&scope.1)),
+        (
+            1,
+            String::new(),
+            "usage: ctx unit scope <subcommand> <unit> [args...]\nsubcommands: begin, turn-to, park, conclude, drop, reopen, update\n".to_string()
+        ),
+        "scope no-subcommand usage"
+    );
+    let plan = case.cli(&["unit", "plan"]);
+    assert_eq!(
+        (plan.2, text(&plan.0), text(&plan.1)),
+        (
+            1,
+            String::new(),
+            "usage: ctx unit plan <subcommand> <unit> [args...]\nsubcommands: add, tick\n"
+                .to_string()
+        ),
+        "plan no-subcommand usage"
+    );
+    let update = case.cli(&["unit", "update"]);
+    assert_eq!(
+        (update.2, text(&update.0), text(&update.1)),
+        (
+            1,
+            String::new(),
+            "Usage: ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\nhelp: ctx unit help\n".to_string()
+        ),
+        "update no-argument usage"
+    );
+    std::fs::create_dir_all(case.root.join(".contexture/units")).expect("units folder");
+    std::fs::write(
+        case.root.join(".contexture/units/seed.md"),
+        "objective: \"seed\"\nstatus: \"active\"\n",
+    )
+    .expect("seed record");
+    for (args, act, help) in [
+        (
+            vec!["unit", "begin", "u", "--objective=O", "--gate=x"],
+            "begin",
+            "begin",
+        ),
+        (
+            vec!["unit", "close", "u", "--outcome=O", "--yes=now"],
+            "close",
+            "close",
+        ),
+        (
+            vec![
+                "unit",
+                "scope",
+                "begin",
+                "u",
+                "s",
+                "--objective=O",
+                "--lane=l",
+            ],
+            "scope begin",
+            "scope",
+        ),
+        (
+            vec!["unit", "plan", "add", "u", "--line=l", "--piece=x"],
+            "plan add",
+            "plan",
+        ),
+        (
+            vec![
+                "unit",
+                "update",
+                "u",
+                "--part=title",
+                "--set=t",
+                "--wrong=w",
+                "--lane=l",
+            ],
+            "update",
+            "update",
+        ),
+    ] {
+        let words: Vec<&str> = args.clone();
+        let got = case.cli(&words);
+        let want = format!(
+            "refused: {act}: unknown option '{}'; check the flags (ctx unit help {help})\n",
+            args.iter()
+                .rev()
+                .find(|a| a.starts_with("--gate")
+                    || a.starts_with("--yes")
+                    || a.starts_with("--lane")
+                    || a.starts_with("--piece"))
+                .unwrap_or(&"")
+        );
+        assert_eq!(
+            (got.2, text(&got.0), text(&got.1)),
+            (1, String::new(), want),
+            "undeclared flag on {act}"
+        );
+    }
 }

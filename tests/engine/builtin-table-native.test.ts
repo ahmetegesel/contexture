@@ -39,9 +39,9 @@ describe('the builtin table the binary carries', () => {
   // empty bad list and read green. 66 rows are recorded, the two top-level help rows are left
   // out of the byte comparison, and 60 rows name a required verb after "help".
   it('the recorded table holds its count and required-args floor', () => {
-    expect(ALL.length).toBe(66);
-    expect(CASES.length).toBe(64);
-    expect(CASES.filter((c) => c.args.length >= 3).length).toBe(60);
+    expect(ALL.length).toBe(79);
+    expect(CASES.length).toBe(77);
+    expect(CASES.filter((c) => c.args.length >= 3).length).toBe(73);
     for (const m of BUILTINS) expect(CASES.filter((c) => c.args[0] === m).length, m).toBeGreaterThan(0);
   });
 

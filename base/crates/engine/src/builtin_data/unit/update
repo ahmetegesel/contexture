@@ -1,0 +1,6 @@
+#!/bin/sh
+# summary: update one labelled part of a unit with one granular form and a changed or wrong reason
+# usage: ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+# help: parts are objective, refs, title, outcome, part_of, repos, and ref_units; status and the rhythm stamp are never parts; one part, one granular form, one changed or wrong reason with why; into a closed unit only wrong is accepted; the answer lists what refers to it, omitted when none; --rhythm stamps the unit checked against the rhythm copy in effect
+# help: exit codes: 0 part updated with one trace; 1 missing or unknown part, conflicting form or reasons, a reference naming nothing, a stretch not found, a closed unit with changed, or a bad stamp
+# help: example: ctx unit update unit#team-handbook --part=objective --add=', freelancers included' --changed='the human: freelancers get the handbook too'

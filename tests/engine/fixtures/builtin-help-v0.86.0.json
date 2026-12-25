@@ -22,7 +22,7 @@
    "help"
   ],
   "rc": 0,
-  "out": "ctx unit: the unit module: the record's operations over the storage layer, one value per artifact\n\nusage:\n  ctx unit <verb> [args...]\n  ctx unit help [<verb> [<sub>]]\n\nverbs:\n  audit      the unit audit: closures, entry grammar, the backlog cross-checks; prints the open thread tail\n  board      the live board: unclosed journal entries with complete bodies, then the open tasks and the open threads\n  bootstrap  create the unit: state at A1 with its first anchor, an empty backlog and knowledge; prints the state and \"next: declare the first task\"\n  close      mark the unit CLOSED; warns on open tasks and audit findings, never refuses for them\n  diagnose   storage diagnostics: configuration, storage driver, and storage health\n  entry      journal entry operations (show, list, closure)\n  finding    finding operations (add, show, update, supersede, drop, list)\n  get        print one record entity whole, by its path: <unit>/<kind>/<id>\n  list       the units at a glance: every ACTIVE unit with its next move, or every unit, by repo\n  load       the load map plus one page; keep calling until a page reads complete\n  migrate    the record's sweep: move what the record's storage holds beyond its documents into a backup, or delete it; the root move and the pointer rewrite are ctx migrate's steps\n  objective  reword an ACTIVE unit's objective; a receipt keeps the old and new wording\n  record     record an append-only journal event with auto-injected date and anchor\n  refresh    the refresh core: the live board, then the audit (its rc is the verb's rc), then the refresh hooks\n  refs       set the read-only reference units; zero units clears\n  refs-to    the referrers of a unit or a full address: the ref_sessions that name a unit and every REF and REFS value that names it\n  reopen     mark a CLOSED unit ACTIVE again; the reverse of close\n  search     search the record entities of the active units, one unit, or every unit, in the shared search syntax\n  stamp      stamp the new period: bump the unit's anchor and append its anchor line\n  task       task operations (add, update, start, complete, reopen, drop, list, show)\n  transfer   move open tasks, findings, and open journal entries from one unit to another in one write\n\ndetail: ctx unit help <verb>\n",
+  "out": "ctx unit: the unit module: the record's operations over the storage layer, one value per artifact\n\nusage:\n  ctx unit <verb> [args...]\n  ctx unit help [<verb> [<sub>]]\n\nverbs:\n  audit      the unit audit: closures, entry grammar, the backlog cross-checks; prints the open thread tail\n  begin      create the unit: status active, its objective, an optional first note, part of another unit's scope, and the rhythm stamp\n  board      the live board: unclosed journal entries with complete bodies, then the open tasks and the open threads\n  bootstrap  create the unit: state at A1 with its first anchor, an empty backlog and knowledge; prints the state and \"next: declare the first task\"\n  close      close a unit with its outcome; status closed, the handback wait arrived, and the rhythm stamp\n  diagnose   storage diagnostics: configuration, storage driver, and storage health\n  entry      journal entry operations (show, list, closure)\n  finding    finding operations (add, show, update, supersede, drop, list)\n  get        print one record entity whole, by its path: <unit>/<kind>/<id>\n  list       the units at a glance: every ACTIVE unit with its next move, or every unit, by repo\n  load       the load map plus one page; keep calling until a page reads complete\n  migrate    the record's sweep: move what the record's storage holds beyond its documents into a backup, or delete it; the root move and the pointer rewrite are ctx migrate's steps\n  objective  reword an ACTIVE unit's objective; a receipt keeps the old and new wording\n  plan       plan operations (add, tick)\n  record     record an append-only journal event with auto-injected date and anchor\n  refresh    the refresh core: the live board, then the audit (its rc is the verb's rc), then the refresh hooks\n  refs       set the read-only reference units; zero units clears\n  refs-to    the referrers of a unit or a full address: the ref_sessions that name a unit and every REF and REFS value that names it\n  reopen     reopen a closed unit with its changed or wrong reason; status active, its outcome kept in history\n  scope      scope operations (begin, turn-to, park, conclude, drop, reopen, update)\n  search     search the record entities of the active units, one unit, or every unit, in the shared search syntax\n  stamp      stamp the new period: bump the unit's anchor and append its anchor line\n  task       task operations (add, update, start, complete, reopen, drop, list, show)\n  transfer   move open tasks, findings, and open journal entries from one unit to another in one write\n  update     update one labelled part of a unit with one granular form and a changed or wrong reason\n\ndetail: ctx unit help <verb>\n",
   "err": ""
  },
  {
@@ -62,7 +62,7 @@
    "close"
   ],
   "rc": 0,
-  "out": "ctx unit close: mark the unit CLOSED; warns on open tasks and audit findings, never refuses for them\n\nusage:\n  ctx unit close <slug>\n\nhelp:\n  the unit module closes the unit and answers its audit and open tasks (session.close); base prints their warnings on stderr, then the close hooks fire; the unit lifecycle ends; closure and supersession by reference only\n  exit codes: 0 unit marked CLOSED; 1 unit not found, already CLOSED, or bad slug\n  example: ctx unit close my-unit\n",
+  "out": "ctx unit close: close a unit with its outcome; status closed, the handback wait arrived, and the rhythm stamp\n\nusage:\n  ctx unit close <unit> --outcome=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  requires an active unit and a non-empty outcome; refuses a unit with open scopes or with open waits about no scope; a unit that is part of a scope elsewhere closes the master's wait as arrived and names it in the answer; --rhythm stamps the unit's rhythm_stamp field checked against the rhythm copy in effect and the answer prints the next gate\n  exit codes: 0 unit closed; 1 missing outcome, a unit naming nothing, an already closed unit, open scopes or waits, or a bad stamp\n  example: ctx unit close orders-csv --outcome='export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a'\n",
   "err": ""
  },
  {
@@ -221,7 +221,7 @@
    "load"
   ],
   "rc": 0,
-  "out": "ctx unit load: the load map plus one page; keep calling until a page reads complete\n\nusage:\n  ctx unit load <slug> [<page>]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n\nhelp:\n  sections in BIOS order: state, backlog, knowledge, the live journal (the board view), declared ref_sessions read-only, then the write-scope trailer; a page ends before the block that would pass the line target (about 500) or the byte budget (about 40KB), whatever section it belongs to, never mid-body, so a page may carry the end of one section and the start of the next and a section may span pages; a single over-budget block renders whole on its own page; the state lines carry no stored next action: the move is the backlog section's first IN_PROGRESS task, else its first open task (the board's rule, every status but DONE; the same derivation as ctx unit list), so a TODO before an IN_PROGRESS is not the move and a unit with no open task has none; the backlog section renders a DONE task as one line, two spaces then [DONE] <slug>: <objective>, when its head carries no head text and its objective is one line, and prints one footer line after the tasks: \"  read a finished task whole: ctx unit task show <unit> <slug>\" (the actual unit slug; <slug> is the placeholder); a DONE task with head text or a multi-line objective keeps the compact block (the @task line, the first STATUS, a quoted one-line OBJECTIVE when the objective is one line, and DESCRIPTION; REFS, ACCEPTANCE CRITERIA, and IMPLEMENTATION DETAILS drop, and today's compaction drops a block-scalar OBJECTIVE, which ctx unit task show prints whole); open and statusless tasks render whole, and the record is never edited; a unit the storage layer lacks is fatal rc=1 with zero stdout; missing backlog, knowledge, or journal warns on stderr (the artifact and its unit named, never a storage location) and prints a placeholder; the refs form streams the named units alone, read-only, and fires no load hooks\n  the journal section applies the receipt rule: a completion receipt is a live entry whose WHAT is one line backlog/<slug>: DONE (<evidence>), grouped by the task slug in the WHAT (the entry slug's suffix is never consulted); the latest receipt of the three most recently finished tasks renders whole, every other live completion receipt renders as one line, two spaces then [<ANCHOR>] <entry-slug>: backlog/<task-slug>: DONE, cut at the first colon, space, and DONE after the task slug and never by a length, with the evidence not in the line (an empty legacy anchor reads []), and one footer line follows the entries: \"  read an older completion receipt whole: ctx unit entry show <unit> <slug>\" (the actual unit slug; <slug> is the placeholder); a closed receipt is not live, never loads, and is not counted; the rule covers this form and the ref units, while the direct ctx unit board keeps every live entry whole\n  the knowledge section applies the supersession rule: a finding a SUPERSEDES line of another finding in the same knowledge names is left out, by the same rule ctx unit finding list --active-only reads, its successor staying with its SUPERSEDES line and a chain of two leaving only the last; one footer line follows the section when at least one finding was left out: \"  read a superseded finding whole: ctx unit finding show <unit> <NAME>\" (the actual unit slug; <NAME> is the placeholder); the rule covers this form, the ref units nested in it, and the refs form, while ctx unit finding show, ctx unit finding list without --active-only, and ctx unit get keep every finding whole\n  the unit module answers the unit whole (session.load, or session.refload for the refs form) and base renders and pages it\n  the view compresses: every unit#<unit>/ of the loaded unit prints as ~/, named once per page by the legend line that ends the map block, legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address); the ref units keep their addresses full; the item reads (task show, entry show, finding show, get, lane show) and stored data stay full, and a ~/ token copied into a write refuses naming its full address; a literal ~/ in stored prose (a home path) prints the same, never escaped\n  exit codes: 0 page loaded; 1 missing unit or invalid argument\n  example: ctx unit load my-unit\n  example: ctx unit load my-unit 2\n",
+  "out": "ctx unit load: the load map plus one page; keep calling until a page reads complete\n\nusage:\n  ctx unit load <unit> [<page>] [--lane=<lane>] [--json]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n\nhelp:\n  sections in BIOS order: state, backlog, knowledge, the live journal (the board view), declared ref_sessions read-only, then the write-scope trailer; a page ends before the block that would pass the line target (about 500) or the byte budget (about 40KB), whatever section it belongs to, never mid-body, so a page may carry the end of one section and the start of the next and a section may span pages; a single over-budget block renders whole on its own page; the state lines carry no stored next action: the move is the backlog section's first IN_PROGRESS task, else its first open task (the board's rule, every status but DONE; the same derivation as ctx unit list), so a TODO before an IN_PROGRESS is not the move and a unit with no open task has none; the backlog section renders a DONE task as one line, two spaces then [DONE] <slug>: <objective>, when its head carries no head text and its objective is one line, and prints one footer line after the tasks: \"  read a finished task whole: ctx unit task show <unit> <slug>\" (the actual unit slug; <slug> is the placeholder); a DONE task with head text or a multi-line objective keeps the compact block (the @task line, the first STATUS, a quoted one-line OBJECTIVE when the objective is one line, and DESCRIPTION; REFS, ACCEPTANCE CRITERIA, and IMPLEMENTATION DETAILS drop, and today's compaction drops a block-scalar OBJECTIVE, which ctx unit task show prints whole); open and statusless tasks render whole, and the record is never edited; a unit the storage layer lacks is fatal rc=1 with zero stdout; missing backlog, knowledge, or journal warns on stderr (the artifact and its unit named, never a storage location) and prints a placeholder; the refs form streams the named units alone, read-only, and fires no load hooks\n  the journal section applies the receipt rule: a completion receipt is a live entry whose WHAT is one line backlog/<slug>: DONE (<evidence>), grouped by the task slug in the WHAT (the entry slug's suffix is never consulted); the latest receipt of the three most recently finished tasks renders whole, every other live completion receipt renders as one line, two spaces then [<ANCHOR>] <entry-slug>: backlog/<task-slug>: DONE, cut at the first colon, space, and DONE after the task slug and never by a length, with the evidence not in the line (an empty legacy anchor reads []), and one footer line follows the entries: \"  read an older completion receipt whole: ctx unit entry show <unit> <slug>\" (the actual unit slug; <slug> is the placeholder); a closed receipt is not live, never loads, and is not counted; the rule covers this form and the ref units, while the direct ctx unit board keeps every live entry whole\n  the knowledge section applies the supersession rule: a finding a SUPERSEDES line of another finding in the same knowledge names is left out, by the same rule ctx unit finding list --active-only reads, its successor staying with its SUPERSEDES line and a chain of two leaving only the last; one footer line follows the section when at least one finding was left out: \"  read a superseded finding whole: ctx unit finding show <unit> <NAME>\" (the actual unit slug; <NAME> is the placeholder); the rule covers this form, the ref units nested in it, and the refs form, while ctx unit finding show, ctx unit finding list without --active-only, and ctx unit get keep every finding whole\n  the unit module answers the unit whole (session.load, or session.refload for the refs form) and base renders and pages it\n  the view compresses: every unit#<unit>/ of the loaded unit prints as ~/, named once per page by the legend line that ends the map block, legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address); the ref units keep their addresses full; the item reads (task show, entry show, finding show, get, lane show) and stored data stay full, and a ~/ token copied into a write refuses naming its full address; a literal ~/ in stored prose (a home path) prints the same, never escaped\n  exit codes: 0 page loaded; 1 missing unit or invalid argument\n  example: ctx unit load my-unit\n  example: ctx unit load my-unit 2\n",
   "err": ""
  },
  {
@@ -291,7 +291,7 @@
    "reopen"
   ],
   "rc": 0,
-  "out": "ctx unit reopen: mark a CLOSED unit ACTIVE again; the reverse of close\n\nusage:\n  ctx unit reopen <slug>\n\nhelp:\n  the unit module reopens the unit (session.reopen); the unit lifecycle resumes; use when closed work needs another pass (a fix to verify, a finding to test)\n  exit codes: 0 unit marked ACTIVE; 1 unit not found, not CLOSED, or bad slug\n  example: ctx unit reopen my-unit\n",
+  "out": "ctx unit reopen: reopen a closed unit with its changed or wrong reason; status active, its outcome kept in history\n\nusage:\n  ctx unit reopen <unit> (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  requires a closed unit and exactly one of --changed or --wrong with why; the old outcome stays stored; --rhythm stamps the unit's rhythm_stamp field checked against the rhythm copy in effect and the answer prints the next gate\n  exit codes: 0 unit reopened; 1 missing or both reasons, a unit naming nothing, a unit not closed, or a bad stamp\n  example: ctx unit reopen garden-sensors --changed='the human: spring, the solar panel now'\n",
   "err": ""
  },
  {
@@ -672,6 +672,145 @@
   ],
   "rc": 0,
   "out": "ctx store set: change one record's fields; the record must exist\n\nusage:\n  ctx store set <container>/<id> [--<field>=<value>]... [--add-<field>=<item>]... [--remove-<field>=<item>]... [--unset=<field>]... [--stdin=<field>]\n\nhelp:\n  --<field>=<one line> sets a single field, --add-<field>= and --remove-<field>= change a list item by item, --unset=<field> clears a field (a leftover the declaration no longer names included), and --stdin=<field> reads one block from stdin; ref is every container's list of full addresses <owner>#<path>\n  prints the id; a refusal writes nothing: a missing or retired record rc 1 (ERR_ENTITY_NOT_FOUND); a field the declaration lacks, a value outside its one-of set, a required field left absent, or an undeclared or dropped container rc 1 (ERR_SCHEMA_VIOLATION); malformed input rc 1 (ERR_INVALID_ARGUMENT)\n  set containers/<name> changes a declaration forward only: --description=, --minting= (either way; ids already used stay valid, retired ids stay refused), --add-fields=<field line> and --remove-fields=<field line>; a new field binds new writes and a record when next written, and ctx store check <container> names the records it leaves behind; a declaration an extension owns refuses a user change naming the extension, and the owner line is the store's kept field, never a write form\n  example: ctx store set notes/first-run --add-ref=unit#demo/task/setup\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "begin"
+  ],
+  "rc": 0,
+  "out": "ctx unit begin: create the unit: status active, its objective, an optional first note, part of another unit's scope, and the rhythm stamp\n\nusage:\n  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  creates the unit record at status active with its objective; the optional --note rides in the same write as a note about no scope; --part-of names a scope of another unit and writes the unit's part_of and a handback wait in the master unit in the same write; --rhythm stamps the unit's rhythm_stamp field checked against the rhythm copy in effect and the answer prints the next gate\n  begin takes no --repos; repos is set by ctx unit update on part repos only\n  exit codes: 0 unit begun; 1 missing objective, a unit already existing, a part-of naming nothing, or a bad stamp\n  example: ctx unit begin signup-city --objective='The welcome mail greets a reader with the city typed on the signup form'\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "plan"
+  ],
+  "rc": 0,
+  "out": "ctx unit plan: plan operations (add, tick)\n\nusage:\n  ctx unit plan <subcommand> <unit> [args...]\n\nhelp:\n  a plan line is a step of a scope; the scope is the optional operand and fills the innermost scope in hand when omitted, saying so; an act that edits the plan of a waiting scope turns it in hand\n\nsubcommands:\n  add        append plan lines to a scope\n  tick       tick plan lines done\n\ndetail: ctx unit help plan <subcommand>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "plan",
+   "add"
+  ],
+  "rc": 0,
+  "out": "ctx unit plan add: append plan lines to a scope\n\nusage:\n  ctx unit plan add <unit> [<scope>] --line=\"...\"... [--rhythm=\"<name> <N> <GATE>\"]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "plan",
+   "tick"
+  ],
+  "rc": 0,
+  "out": "ctx unit plan tick: tick plan lines done\n\nusage:\n  ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  a line ticked twice answers rc 0 saying it is ticked already; a mistaken tick is taken back by ctx unit scope update --part=plan --line=<N> --set=unticked\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "scope"
+  ],
+  "rc": 0,
+  "out": "ctx unit scope: scope operations (begin, turn-to, park, conclude, drop, reopen, update)\n\nusage:\n  ctx unit scope <subcommand> <unit> [args...]\n\nhelp:\n  the scope is the optional operand on every act but begin and turn-to and fills the innermost scope in hand when omitted, saying so; a scope is waiting, in hand, concluded, or dropped; a plan line is a step of the scope; --rhythm stamps the unit checked against the rhythm copy in effect\n\nsubcommands:\n  begin      begin a scope of work in the unit, in hand or for later\n  turn-to    turn a waiting scope in hand\n  park       make a scope in hand waiting again\n  conclude   conclude a scope with its outcome\n  drop       drop a scope with its why\n  reopen     reopen a concluded or dropped scope with its changed or wrong reason\n  update     update one labelled part of a scope\n\ndetail: ctx unit help scope <subcommand>\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "scope",
+   "begin"
+  ],
+  "rc": 0,
+  "out": "ctx unit scope begin: begin a scope of work in the unit, in hand or for later\n\nusage:\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "scope",
+   "turn-to"
+  ],
+  "rc": 0,
+  "out": "ctx unit scope turn-to: turn a waiting scope in hand\n\nusage:\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "scope",
+   "park"
+  ],
+  "rc": 0,
+  "out": "ctx unit scope park: make a scope in hand waiting again\n\nusage:\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "scope",
+   "conclude"
+  ],
+  "rc": 0,
+  "out": "ctx unit scope conclude: conclude a scope with its outcome\n\nusage:\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "scope",
+   "drop"
+  ],
+  "rc": 0,
+  "out": "ctx unit scope drop: drop a scope with its why\n\nusage:\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "scope",
+   "reopen"
+  ],
+  "rc": 0,
+  "out": "ctx unit scope reopen: reopen a concluded or dropped scope with its changed or wrong reason\n\nusage:\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "scope",
+   "update"
+  ],
+  "rc": 0,
+  "out": "ctx unit scope update: update one labelled part of a scope\n\nusage:\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are objective, criteria, description, details, plan (the line's text by replace, add, or set, its tick by --set=ticked|unticked), outcome, dropped_why, part_of, refs, and title; refusals name the act and the pinned wording\n",
+  "err": ""
+ },
+ {
+  "args": [
+   "unit",
+   "help",
+   "update"
+  ],
+  "rc": 0,
+  "out": "ctx unit update: update one labelled part of a unit with one granular form and a changed or wrong reason\n\nusage:\n  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are objective, refs, title, outcome, part_of, repos, and ref_units; status and the rhythm stamp are never parts; one part, one granular form, one changed or wrong reason with why; into a closed unit only wrong is accepted; the answer lists what refers to it, omitted when none; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 part updated with one trace; 1 missing or unknown part, conflicting form or reasons, a reference naming nothing, a stretch not found, a closed unit with changed, or a bad stamp\n  example: ctx unit update unit#team-handbook --part=objective --add=', freelancers included' --changed='the human: freelancers get the handbook too'\n",
   "err": ""
  }
 ]

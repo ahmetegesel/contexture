@@ -13,10 +13,42 @@ use ctx_record::refusal::{self, Form};
 
 use crate::stream::Output;
 
+use super::records_wire;
 use super::wire::{self, line};
 use super::write_wire;
 
+const RECORD_USAGE: &[u8] =
+    b"Usage: ctx unit close <unit> --outcome=\"...\" [--rhythm=\"<name> <N> <GATE>\"]";
+
+/// Close a unit: on a record-shaped drawer the step-five record job decides the closing move,
+/// its open-scope and open-wait refusals, the handback wait in the master unit, and the unit's
+/// rhythm stamp; the old document-shaped drawer keeps today's retired close.
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let word = records_wire::first_word(args).unwrap_or(b"");
+    if records_wire::unit_takes_records(inputs, word) {
+        return record_run(inputs, args, sink);
+    }
+    legacy_run(inputs, args, sink)
+}
+
+fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    const FLAGS: &[ctx_storage::flags::Flag] = &[
+        records_wire::value(b"outcome"),
+        records_wire::value(b"rhythm"),
+    ];
+    let parsed = match records_wire::parse(args, FLAGS, b"close", b"close", sink) {
+        Ok(p) => p,
+        Err(rc) => return rc,
+    };
+    if parsed.operands.len() != 1 {
+        return wire::usage(&[RECORD_USAGE, b"help: ctx unit help"], sink);
+    }
+    let job = Job::RecordUnitClose(records_wire::job(inputs, parsed, None, false));
+    let run = records_wire::run(inputs, &job);
+    records_wire::finish(run, inputs, sink)
+}
+
+fn legacy_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let root = &inputs.root[..];
     let [unit] = args else { return usage(sink) };
     if !wire::slug_ok(unit) {

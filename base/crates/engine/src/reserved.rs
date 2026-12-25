@@ -6,6 +6,7 @@
 /// The unit module's verbs, the builtin table's names in table order.
 pub const UNIT_VERBS: &[&[u8]] = &[
     b"audit",
+    b"begin",
     b"board",
     b"bootstrap",
     b"close",
@@ -17,15 +18,18 @@ pub const UNIT_VERBS: &[&[u8]] = &[
     b"load",
     b"migrate",
     b"objective",
+    b"plan",
     b"record",
     b"refresh",
     b"refs",
     b"refs-to",
     b"reopen",
+    b"scope",
     b"search",
     b"stamp",
     b"task",
     b"transfer",
+    b"update",
 ];
 
 /// The static verb words reserved beside the unit module's verbs.

@@ -4,6 +4,7 @@
 //! scripts answers every verb.
 
 pub mod audit;
+pub mod begin;
 pub mod board;
 pub mod bootstrap;
 pub mod close;
@@ -15,15 +16,19 @@ pub mod list;
 pub mod load;
 pub mod migrate;
 pub mod objective;
+pub mod plan;
 pub mod record;
+pub mod records_wire;
 pub mod refresh;
 pub mod refs;
 pub mod refs_to;
 pub mod refs_wire;
 pub mod reopen;
+pub mod scope;
 pub mod search;
 pub mod stamp;
 pub mod task;
 pub mod transfer;
+pub mod update;
 pub mod wire;
 pub mod write_wire;

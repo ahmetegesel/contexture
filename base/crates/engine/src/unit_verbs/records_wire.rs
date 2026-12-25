@@ -1,0 +1,259 @@
+//! The shared command-line wire of the step-five record commands in the unit module: the flag
+//! reader over the core's declared flags, the record job built from the command's operands and
+//! timestamp, the run through the shared loop in the unit namespace, and the printed answer or
+//! refused form. The record drawer is the one whose unit namespace holds a top-level unit record;
+//! the old document-shaped drawer keeps the retired verbs' path until the alias family retires it.
+
+use ctx_core::contract::{Answer as CoreAnswer, HookTell, Notice, Refusal};
+use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
+use ctx_loop::hooks;
+use ctx_loop::store::Store;
+use ctx_loop::{Loop, Outcome};
+use ctx_record::refusal::{self, Form};
+use ctx_storage::flags::{self, Flag, Item, Reader};
+
+use crate::stream::Output;
+
+use super::wire::{self, cat, line};
+
+/// One record command's parsed arguments: its positional operands in order and its declared
+/// flags in the order given.
+pub struct Parsed {
+    pub operands: Vec<Vec<u8>>,
+    pub flags: Vec<RecordFlag>,
+}
+
+/// Parse a record command's arguments against the long flags it declares. Positional words are
+/// operands; declared flags are kept in order for the core's `RecordJob`.
+///
+/// # Errors
+///
+/// Returns rc 1 after printing the refused line for an undeclared or malformed option.
+pub fn parse(
+    args: &[Vec<u8>],
+    declared: &[Flag],
+    act: &[u8],
+    help: &[u8],
+    sink: &mut Output,
+) -> Result<Parsed, i32> {
+    let mut rd = Reader::new(declared, args);
+    let mut operands = Vec::new();
+    let mut flags = Vec::new();
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(Item::Word(w)) => operands.push(w.to_vec()),
+            Ok(Item::Flag { name, value, .. }) => flags.push(RecordFlag {
+                name: name.to_vec(),
+                value: value.map(<[u8]>::to_vec),
+            }),
+            Ok(Item::Short(raw)) => return Err(unknown(act, help, raw, sink)),
+            Err(raw) => return Err(unknown(act, help, raw, sink)),
+        }
+    }
+    Ok(Parsed { operands, flags })
+}
+
+/// Refuse an option the act does not declare in the record commands' refused form, rc 1.
+fn unknown(act: &[u8], help: &[u8], raw: &[u8], sink: &mut Output) -> i32 {
+    let mut out = b"refused: ".to_vec();
+    out.extend_from_slice(act);
+    out.extend_from_slice(b": unknown option '");
+    out.extend_from_slice(raw);
+    out.extend_from_slice(b"'; check the flags (ctx unit help ");
+    out.extend_from_slice(help);
+    out.extend_from_slice(b")\n");
+    sink.err(&out);
+    1
+}
+
+/// Build one record job for the current command: the parsed operands and flags, the unit
+/// module's default caller, the command's one clock reading and local day, and the load's lane
+/// and JSON switches when the act carries them.
+pub fn job(
+    inputs: &crate::inputs::Inputs,
+    p: Parsed,
+    lane: Option<Vec<u8>>,
+    json: bool,
+) -> RecordJob {
+    // The core addresses a unit by its slug and a scope by unit and optional scope operands; the
+    // turn set reads operand 0 as the unit slug, so a full `unit#<unit>` or
+    // `unit#<unit>/scope/<scope>` operand is split into that form before the job runs.
+    let mut operands = p.operands;
+    if operands.len() == 1 {
+        if let Some(rest) = operands[0].strip_prefix(b"unit#") {
+            if let Some(at) = rest.windows(7).position(|w| w == b"/scope/") {
+                let unit = rest[..at].to_vec();
+                let scope = rest[at + 7..].to_vec();
+                if !unit.is_empty() && !scope.is_empty() && !scope.contains(&b'/') {
+                    operands = vec![unit, scope];
+                }
+            } else if !rest.contains(&b'/') && !rest.is_empty() {
+                operands[0] = rest.to_vec();
+            }
+        }
+    }
+    RecordJob {
+        caller: Caller::default(),
+        operands,
+        flags: p.flags,
+        stdin: Vec::new(),
+        now: inputs.now.clone(),
+        today: inputs.date.clone(),
+        lane,
+        json,
+    }
+}
+
+/// What one record job through the shared loop left, before the runner prints it.
+pub enum Run {
+    Answered {
+        out: Vec<u8>,
+        err: Vec<u8>,
+        notice: Option<Notice>,
+        tells: Vec<HookTell>,
+    },
+    Refused(Refusal),
+    Failed {
+        rc: i32,
+        err: Vec<u8>,
+    },
+}
+
+/// Run one record job through the shared loop in the unit namespace with the command line's
+/// policy: every address walked through its owner, the hooks told after the answer.
+pub fn run(inputs: &crate::inputs::Inputs, job: &Job) -> Run {
+    crate::signals::arm();
+    let store = Store::open(&inputs.root, b"unit");
+    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
+        Outcome::Answered {
+            answer,
+            landing,
+            tells,
+        } => match answer {
+            CoreAnswer::RecordVerb { out, err, .. } => Run::Answered {
+                out,
+                err,
+                notice: landing.notice,
+                tells,
+            },
+            _ => Run::Failed {
+                rc: 2,
+                err: cat(&[
+                    job.function().name(),
+                    b": error: the shared loop answered another verb (ERR_CAPABILITY_UNSUPPORTED)\n",
+                ]),
+            },
+        },
+        Outcome::Refused(r) => Run::Refused(r),
+        Outcome::LandingRefused { refusal, .. } => Run::Refused(refusal),
+        Outcome::TurnFailed(f) => {
+            let msg = f.stderr.strip_prefix(b"unit: error: ").unwrap_or(&f.stderr);
+            Run::Failed {
+                rc: f.rc,
+                err: cat(&[job.function().name(), b": error: ", msg]),
+            }
+        }
+        Outcome::Unsupported(_) | Outcome::Unanswered(_) => Run::Failed {
+            rc: 2,
+            err: cat(&[
+                job.function().name(),
+                b": error: the shared loop left no answer for this verb (ERR_CAPABILITY_UNSUPPORTED)\n",
+            ]),
+        },
+    }
+}
+
+/// Print one record job's run: the answer bytes and any held stderr, the plan's hooks after the
+/// answer, the storage's deprecated-root warning last; a refusal through the refused form and
+/// its exit class; the loop's own failure as it stands.
+pub fn finish(run: Run, inputs: &crate::inputs::Inputs, sink: &mut Output) -> i32 {
+    match run {
+        Run::Answered {
+            out,
+            err,
+            notice,
+            tells,
+        } => {
+            sink.out(&out);
+            if !err.is_empty() {
+                sink.err(&err);
+            }
+            if !tells.is_empty() {
+                let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+                let told = hooks::tell(&bin, &inputs.root, &tells);
+                if told.iter().any(|h| !h.told) {
+                    line(b"ERROR: hook point failed (block hook)", sink);
+                    return 1;
+                }
+            }
+            if notice.is_some() {
+                sink.err(&wire::warning(notice));
+            }
+            0
+        }
+        Run::Refused(r) => {
+            sink.err(&refusal::line(&r, Form::Refused));
+            refusal::exit_class(&r)
+        }
+        Run::Failed { rc, err } => {
+            sink.err(&err);
+            rc
+        }
+    }
+}
+
+/// Whether the drawer is record-shaped: the unit namespace holds at least one top-level unit
+/// record (a key with no slash), as every drawer the new commands write does.
+pub fn record_world(inputs: &crate::inputs::Inputs) -> bool {
+    let store = Store::open(&inputs.root, b"unit");
+    match store.list(b"") {
+        Ok(keys) => keys.iter().any(|k| !k.contains(&b'/')),
+        Err(_) => false,
+    }
+}
+
+/// Whether the unit's record exists in the unit namespace.
+pub fn unit_record_exists(inputs: &crate::inputs::Inputs, unit: &[u8]) -> bool {
+    if unit.is_empty() || unit.contains(&b'/') || unit.first() == Some(&b'-') {
+        return false;
+    }
+    let store = Store::open(&inputs.root, b"unit");
+    matches!(store.record_get(unit), Ok(Some(_)))
+}
+
+/// Whether the drawer holds the unit's old document-shaped state artifact.
+pub fn old_state_exists(inputs: &crate::inputs::Inputs, unit: &[u8]) -> bool {
+    if unit.is_empty() || unit.contains(&b'/') || unit.first() == Some(&b'-') {
+        return false;
+    }
+    let key = cat(&[unit, b"/state"]);
+    let store = Store::open(&inputs.root, b"unit");
+    matches!(store.record_get(&key), Ok(Some(_)))
+}
+
+/// Whether an act on this unit takes the record path: the unit's own record exists, or it has
+/// neither a record nor an old state document and the drawer already holds another unit's record
+/// (a missing unit in a record-shaped drawer refuses in the new words). A unit that has not been
+/// begun anywhere keeps the retired path in an old document-shaped drawer until the alias family
+/// retires it.
+pub fn unit_takes_records(inputs: &crate::inputs::Inputs, unit: &[u8]) -> bool {
+    unit_record_exists(inputs, unit) || (!old_state_exists(inputs, unit) && record_world(inputs))
+}
+
+/// The first positional word of an argument list: the token before any declared flag form.
+pub fn first_word(args: &[Vec<u8>]) -> Option<&[u8]> {
+    args.iter()
+        .find(|a| a.first() != Some(&b'-'))
+        .map(Vec::as_slice)
+}
+
+/// The long flag a value-taking option declares.
+pub const fn value(name: &'static [u8]) -> Flag {
+    flags::value(name)
+}
+
+/// The long flag a word option declares.
+pub const fn word(name: &'static [u8]) -> Flag {
+    flags::word(name)
+}

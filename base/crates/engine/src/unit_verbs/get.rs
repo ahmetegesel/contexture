@@ -8,9 +8,61 @@ use crate::views::Inputs;
 use ctx_core::job::{Caller, Job, LaneGet};
 use ctx_storage::flags;
 
+use super::records_wire;
 use super::wire::{self, line, unknown};
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    if let Some(rc) = record_world_get(inputs, args, sink) {
+        return rc;
+    }
+    legacy_run(inputs, args, sink)
+}
+
+/// The narrow record-address read the shared address walk asks of a record-shaped drawer: one
+/// path naming a record key in the unit namespace answers its stored bytes rc 0, an absent one
+/// answers rc 1. The family three read verbs replace this whole view with the pinned get shape.
+fn record_world_get(
+    inputs: &crate::inputs::Inputs,
+    args: &[Vec<u8>],
+    sink: &mut Output,
+) -> Option<i32> {
+    let [path] = args else { return None };
+    if path.is_empty() || path.first() == Some(&b'-') {
+        return None;
+    }
+    if !records_wire::record_world(inputs) {
+        return None;
+    }
+    let store = ctx_loop::store::Store::open(&inputs.root, b"unit");
+    match store.record_get(path) {
+        Ok(Some(raw)) => {
+            sink.out(&raw);
+            Some(0)
+        }
+        Ok(None) => {
+            let head = path.split(|&c| c == b'/').next().unwrap_or(path);
+            if records_wire::record_world(inputs) && !records_wire::old_state_exists(inputs, head) {
+                line(
+                    &wire::cat(&[
+                        b"get: error: '",
+                        path,
+                        b"' not found (ERR_ENTITY_NOT_FOUND)",
+                    ]),
+                    sink,
+                );
+                Some(1)
+            } else {
+                None
+            }
+        }
+        Err(f) => {
+            sink.err(&f.stderr);
+            Some(f.rc)
+        }
+    }
+}
+
+fn legacy_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let mut json = false;
     let Some(path) = args.first() else {
         return wire::usage(&[

@@ -10,9 +10,12 @@ use crate::views::{Flat, Inputs};
 use ctx_core::contract::{Answer, Notice, Refusal, RefusalKind};
 use ctx_core::job::{Caller, Job, Load, LoadRefs};
 use ctx_core::load::{paginate, PagePlan};
+use ctx_core::unit_records::load::section_key;
+use ctx_loop::store::Store;
 use ctx_record::refusal::{self, Form};
 use ctx_storage::sys::path_of;
 
+use super::records_wire;
 use super::wire::{self, line, out};
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
@@ -20,10 +23,291 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         return usage(sink);
     };
     if first == b"refs" {
-        refs_form(inputs, &args[1..], sink)
-    } else {
-        main_form(inputs, args, sink)
+        return refs_form(inputs, &args[1..], sink);
     }
+    let record_flag = args
+        .iter()
+        .any(|a| a == b"--lane" || a.starts_with(b"--lane=") || a == b"--json");
+    let word = records_wire::first_word(args).unwrap_or(b"");
+    if !record_flag && !records_wire::unit_takes_records(inputs, word) {
+        return legacy_main_form(inputs, args, sink);
+    }
+    record_main(inputs, args, sink)
+}
+
+/// The record-shaped load: the core decides the load view (or its JSON data form) over the unit's
+/// records; this runner parses the flags, pages the tagged view with the shared paginator, and
+/// prints the banners, map, page lines, hooks, and bound refusals.
+fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    const FLAGS: &[ctx_storage::flags::Flag] =
+        &[records_wire::value(b"lane"), records_wire::word(b"json")];
+    let parsed = match records_wire::parse(args, FLAGS, b"load", b"load", sink) {
+        Ok(p) => p,
+        Err(rc) => return rc,
+    };
+    if parsed.operands.is_empty() || parsed.operands.len() > 2 {
+        return usage(sink);
+    }
+    let unit = parsed.operands[0].clone();
+    if !wire::slug_ok(&unit) {
+        line(
+            &wire::cat(&[
+                b"refused: load: unit ",
+                &unit,
+                b" names nothing; check the name (ctx unit list)",
+            ]),
+            sink,
+        );
+        return 1;
+    }
+    let lane = parsed
+        .flags
+        .iter()
+        .rev()
+        .find(|f| f.name == b"lane")
+        .and_then(|f| f.value.clone());
+    if let Some(l) = &lane {
+        if !wire::slug_ok(l) {
+            line(
+                &wire::cat(&[
+                    b"refused: load: lane ",
+                    l,
+                    b" names nothing in unit ",
+                    &unit,
+                ]),
+                sink,
+            );
+            return 1;
+        }
+    }
+    let json = parsed.flags.iter().any(|f| f.name == b"json");
+    let page = match parsed.operands.get(1) {
+        Some(p) => match std::str::from_utf8(p)
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+        {
+            Some(n) if n >= 1 => n,
+            _ => 1,
+        },
+        None => 1,
+    };
+    let job = Job::RecordLoad(records_wire::job(inputs, parsed, lane.clone(), json));
+    let run = records_wire::run(inputs, &job);
+    match run {
+        records_wire::Run::Refused(r) => {
+            sink.err(&refusal::line(&r, Form::Refused));
+            refusal::exit_class(&r)
+        }
+        records_wire::Run::Failed { rc, err } => {
+            sink.err(&err);
+            rc
+        }
+        records_wire::Run::Answered {
+            out: answer,
+            err,
+            notice,
+            tells,
+        } => {
+            debug_assert!(tells.is_empty());
+            if json {
+                sink.out(&answer);
+                if !err.is_empty() {
+                    sink.err(&err);
+                }
+                if notice.is_some() {
+                    sink.err(&wire::warning(notice));
+                }
+                return 0;
+            }
+            let plan = paginate(&answer);
+            if plan.is_empty() {
+                line(b"ERROR: nothing to load", sink);
+                return 1;
+            }
+            let repos = unit_repos(inputs, &unit);
+            let rc = pages_record(
+                &plan,
+                &unit,
+                lane.as_deref(),
+                page,
+                &repos,
+                &inputs.root,
+                sink,
+            );
+            if !err.is_empty() {
+                sink.err(&err);
+            }
+            if rc == 0 && notice.is_some() {
+                sink.err(&wire::warning(notice));
+            }
+            rc
+        }
+    }
+}
+
+/// The unit record's repos field joined by commas, empty when the record holds none.
+fn unit_repos(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Vec<u8> {
+    let store = Store::open(&inputs.root, b"unit");
+    let Ok(Some(raw)) = store.record_get(unit) else {
+        return Vec::new();
+    };
+    let Ok(rec) = ctx_core::store_text::parse(&raw) else {
+        return Vec::new();
+    };
+    let mut joined = Vec::new();
+    for (i, v) in rec.values(b"repos").into_iter().enumerate() {
+        if i > 0 {
+            joined.push(b',');
+        }
+        joined.extend_from_slice(&v);
+    }
+    joined
+}
+
+/// The top-level sections of the page plan grouped by the tag's section key, in line order: the
+/// section name, its first and last line, and its first and last page.
+fn record_map(out: &mut Vec<u8>, plan: &PagePlan) {
+    let mut groups: Vec<(Vec<u8>, usize, usize, usize, usize)> = Vec::new();
+    for s in &plan.sections {
+        let key = section_key(&s.name).to_vec();
+        match groups.last_mut() {
+            Some(g) if g.0 == key => {
+                g.2 = g.2.max(s.last);
+                g.4 = g.4.max(s.to);
+            }
+            _ => groups.push((key, s.first, s.last, s.from, s.to)),
+        }
+    }
+    for (name, first, last, from, to) in groups {
+        let span = if from == to {
+            format!("page {from}")
+        } else {
+            format!("pages {from}-{to}")
+        };
+        out.extend_from_slice(
+            format!("  {}: lines {}-{} | {}\n", text(&name), first, last, span).as_bytes(),
+        );
+    }
+}
+
+/// The record load's page banner: the top-level section key of the page's first line and the page
+/// span.
+fn record_header(out: &mut Vec<u8>, plan: &PagePlan, unit: &[u8], page: usize) {
+    let sec = plan
+        .pages
+        .get(page.saturating_sub(1))
+        .map(|p| section_key(&p.section).to_vec())
+        .unwrap_or_default();
+    let npages = plan.count();
+    out.extend_from_slice(
+        format!(
+            "[load {} | {} | page {}/{} | from {}]\n",
+            text(unit),
+            text(&sec),
+            page,
+            npages,
+            text(&sec)
+        )
+        .as_bytes(),
+    );
+}
+
+/// One record load page: the pre point, the banner, the post point, the map, the write scope, the
+/// page body, and the trailer, with the end point after the last page. A blocked point prints its
+/// error line and ends the run, as today.
+fn pages_record(
+    plan: &PagePlan,
+    unit: &[u8],
+    lane: Option<&[u8]>,
+    page: usize,
+    repos: &[u8],
+    root: &[u8],
+    sink: &mut Output,
+) -> i32 {
+    let npages = plan.count();
+    if page > npages {
+        return range_error(page, npages, sink);
+    }
+    if !hook(root, unit, b"load-pre", page) {
+        line(b"ERROR: load-pre point failed (block hook)", sink);
+        return 1;
+    }
+    let mut o = Vec::new();
+    if page < npages {
+        o.extend_from_slice(
+            format!("LOAD INCOMPLETE (page {} of {}): keep calling until a page reads complete; do not start work from a partial record\n", page, npages).as_bytes(),
+        );
+    } else {
+        o.extend_from_slice(
+            format!(
+                "LOAD COMPLETE: pages {}/{}; stamp the new period: ctx unit stamp {}\n",
+                npages,
+                npages,
+                text(unit)
+            )
+            .as_bytes(),
+        );
+    }
+    out(&o, sink);
+    if !hook(root, unit, b"load-post", page) {
+        line(b"ERROR: load-post point failed (block hook)", sink);
+        return 1;
+    }
+    let mut o = Vec::new();
+    o.extend_from_slice(
+        format!(
+            "unit-load {}: {} lines, {} pages\n",
+            text(unit),
+            plan.total(),
+            npages
+        )
+        .as_bytes(),
+    );
+    record_map(&mut o, plan);
+    o.extend_from_slice(
+        format!(
+            "WRITE SCOPE: unit {} + repos: [{}]; ref units READ-ONLY\n",
+            text(unit),
+            text(repos)
+        )
+        .as_bytes(),
+    );
+    record_header(&mut o, plan, unit, page);
+    body(&mut o, plan, page);
+    if page < npages {
+        if let Some(l) = lane {
+            o.extend_from_slice(
+                format!(
+                    "keep reading: ctx unit load {} {} --lane={} ({} pages remain)\n",
+                    text(unit),
+                    page + 1,
+                    text(l),
+                    npages - page
+                )
+                .as_bytes(),
+            );
+        } else {
+            o.extend_from_slice(
+                format!(
+                    "keep reading: ctx unit load {} {} ({} pages remain)\n",
+                    text(unit),
+                    page + 1,
+                    npages - page
+                )
+                .as_bytes(),
+            );
+        }
+        out(&o, sink);
+        return 0;
+    }
+    o.extend_from_slice(format!("load complete: pages {}/{}", npages, npages).as_bytes());
+    o.push(b'\n');
+    out(&o, sink);
+    if !hook(root, unit, b"load-end", page) {
+        line(b"ERROR: load-end point failed (block hook)", sink);
+        return 1;
+    }
+    0
 }
 
 fn usage(sink: &mut Output) -> i32 {
@@ -128,7 +412,7 @@ fn refs_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output
     rc
 }
 
-fn main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+fn legacy_main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     if let Some(flag) = args.iter().find(|a| a.starts_with(b"--")) {
         return wire::unknown(b"unit load", flag, sink);
     }
