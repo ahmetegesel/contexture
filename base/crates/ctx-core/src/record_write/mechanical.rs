@@ -55,7 +55,7 @@ impl Change {
 /// Whether a record field name is one of the four mechanical names, the only underscore-leading
 /// names the record grammar admits.
 pub fn is_mechanical(name: &[u8]) -> bool {
-    MECHANICAL.iter().any(|m| *m == name)
+    MECHANICAL.contains(&name)
 }
 
 /// The stored field order: the declaration's field names, then the built-in `ref` line, then the

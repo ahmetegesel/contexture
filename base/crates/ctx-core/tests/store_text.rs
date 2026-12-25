@@ -405,3 +405,60 @@ fn a_block_body_keeps_leading_blank_and_empty_lines_as_stored() {
     assert_eq!(empty.value(b"what"), Vec::new());
     assert_eq!(empty.emit(&[]), b"what ::\n");
 }
+
+#[test]
+fn record_grammar_admits_only_the_four_mechanical_names_with_a_leading_underscore() {
+    let rec = parse(
+        b"_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    )
+    .expect("the four mechanical names read");
+    assert_eq!(rec.value(b"_born"), b"2026-12-25T09:00:00.000001Z".to_vec());
+    assert_eq!(rec.value(b"_change"), b"not_said".to_vec());
+    assert_eq!(rec.value(b"_version"), b"1".to_vec());
+    assert_eq!(
+        rec.value(b"_changed"),
+        b"2026-12-25T09:00:00.000001Z".to_vec()
+    );
+    for bad in [
+        b"_other: \"x\"\n".as_slice(),
+        b"_bornx: \"x\"\n",
+        b"_: \"x\"\n",
+        b"_Born: \"x\"\n",
+    ] {
+        assert_eq!(
+            parse(bad)
+                .expect_err("an underscore name outside the four refuses")
+                .kind,
+            StoreTextKind::RecordMalformed { line: 1 }
+        );
+    }
+    assert_eq!(
+        parse(b"_other ::\n  x\n")
+            .expect_err("a block underscore name outside the four refuses")
+            .kind,
+        StoreTextKind::RecordMalformed { line: 1 }
+    );
+    // the four are admitted as block fields too, and today's lowercase rule keeps inner underscores
+    let block = parse(b"_change ::\n  note\n").expect("a mechanical block name reads");
+    assert_eq!(block.value(b"_change"), b"note".to_vec());
+    let inner = parse(b"a_b: \"x\"\n").expect("an inner underscore still reads");
+    assert_eq!(inner.value(b"a_b"), b"x".to_vec());
+}
+
+#[test]
+fn declaration_field_names_still_refuse_the_four_mechanical_names() {
+    for name in [
+        b"_born".as_slice(),
+        b"_changed".as_slice(),
+        b"_change".as_slice(),
+        b"_version".as_slice(),
+    ] {
+        let line = [name, b": optional line"].concat();
+        assert_eq!(
+            decl_kind(&[&line]).kind,
+            StoreTextKind::FieldNameShape {
+                field: name.to_vec()
+            }
+        );
+    }
+}
