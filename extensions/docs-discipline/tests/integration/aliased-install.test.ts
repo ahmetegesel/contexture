@@ -82,13 +82,26 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
     expect(text.stdout).toContain('searched 1, failed 0, not searched 0');
   });
 
-  it('[modules-r5, modules-r13] the unit hooks nudge through the alias: a task start and the load\'s last page nudge the task, no hook failing', async () => {
+  it('[modules-r5, modules-r13] the hooks nudge through the alias: scope-in-hand and the load\'s last page nudge the task, no hook failing', async () => {
     expect((await ctx(['unit', 'bootstrap', 'alias-demo', 'the alias hook case'])).code).toBe(0);
     expect((await ctx(['unit', 'task', 'add', 'alias-demo', 'alias-task', '--objective=Run the alias case'])).code).toBe(0);
     const start = await ctx(['unit', 'task', 'start', 'alias-demo', 'alias-task']);
     expect(start.code, start.stderr).toBe(0);
     expect(start.stderr).not.toMatch(/hook failed|unknown command/);
-    expect(start.stdout).toContain("[CONTEXT NUDGE: Task 'alias-task']");
+    expect(start.stdout).not.toContain("[CONTEXT NUDGE: Task 'alias-task']");
+    const hook = await exec(join(ws, '.contexture/extensions/modules/corpus/bin/docs'), ['lifecycle', 'scope-in-hand'], {
+      cwd: ws,
+      env: {
+        CTX_ROOT: ws,
+        CTX_MODULE: 'corpus',
+        CTX_MODULE_DIR: join(ws, '.contexture/extensions/modules/corpus'),
+        CTX_BIN: CTX,
+        CTX_UNIT: 'alias-demo',
+        CTX_SCOPE: 'alias-task',
+      },
+    });
+    expect(hook.code, hook.stderr).toBe(0);
+    expect(hook.stdout).toContain("[CONTEXT NUDGE: Task 'alias-task']");
     let last: Run | undefined;
     for (let page = 1; page <= 20 && !last?.stdout.includes('load complete:'); page++) {
       last = await ctx(['unit', 'load', 'alias-demo', String(page)]);
@@ -110,7 +123,7 @@ describe('the docs module installed under an alias', { concurrent: false }, () =
     expect([w.code, w.stderr]).toEqual([0, '']);
     expect(existsSync(join(ws, 'corpus/workspace/conventions.md'))).toBe(true);
     expect(existsSync(join(ws, CORPUS, 'workspace/conventions.md'))).toBe(true);
-    expect((await ctx(['docs', 'remove', 'workspace', 'conventions'])).code).toBe(0);
+    expect((await ctx(['docs', 'remove', 'workspace', 'conventions', '--reason=alias separation'])).code).toBe(0);
     expect((await ctx(['docs', 'query', 'workspace', 'conventions'])).code).toBe(1);
     expect((await ctx(['corpus', 'query', 'workspace', 'conventions'])).stdout).toContain('Universal workspace conventions');
   });

@@ -838,6 +838,31 @@ impl Validated {
         out.into_bytes()
     }
 
+    /// Emit the record's content alone: declared fields in declaration order then built-in ref
+    /// lines, without the four mechanical fields the shared logic fills.
+    #[must_use]
+    pub fn emit_content(&self, decl: &Decl) -> Vec<u8> {
+        let mut out = String::new();
+        for declared in &decl.fields {
+            let Some(value) = self.field(&declared.name) else {
+                continue;
+            };
+            match value {
+                FieldValue::Line(text) => emit_line(&mut out, &declared.name, text),
+                FieldValue::Block(body) => emit_block(&mut out, &declared.name, body),
+                FieldValue::List(items) => {
+                    for item in items {
+                        emit_line(&mut out, &declared.name, item);
+                    }
+                }
+            }
+        }
+        for reference in &self.refs {
+            emit_line(&mut out, "ref", reference);
+        }
+        out.into_bytes()
+    }
+
     /// Check the declaration's never rule against an earlier version of the same record: a
     /// declared field carrying the trailing `never` must stand unchanged.
     ///

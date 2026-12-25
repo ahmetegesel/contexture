@@ -29,7 +29,10 @@ describe('ctx docs get', { concurrent: true }, () => {
     const natural = await docs(sb, ['query', 'demo-orders', 'operational', '--entry', 'run/Install dependencies']);
     const encoded = await docs(sb, ['query', 'demo-orders', 'operational', '--entry', 'run/Install%20dependencies']);
     expect([encoded.code, encoded.stdout, encoded.stderr]).toEqual([0, natural.stdout, '']);
-    expect(natural.stdout).toBe(`${OPERATIONAL.slice(7, 11).join('\n')}\n`);
+    expect(natural.stdout).toBe(
+      '  - step: "Install dependencies"\n    evidence: "package.json"\n    detail: "Run `npm install` at the repository root. `.nvmrc` pins Node 20, so switch to it before installing."\n',
+    );
+    void OPERATIONAL;
     const w = await docs(sb, ['entry', 'demo-orders', 'operational', 'run', 'Install%20dependencies', '--evidence=package-lock.json']);
     expect([w.code, w.stderr]).toEqual([0, '']);
     const got = await docs(sb, ['get', 'demo-orders/operational/run/Install%20dependencies']);

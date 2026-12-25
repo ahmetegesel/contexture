@@ -1,4 +1,5 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { exec, type Run } from '@support/exec';
 import { ROOT } from '@support/root';
@@ -31,6 +32,7 @@ export function addModule(sb: string): void {
     mkdirSync(join(dest, 'bin'), { recursive: true });
     copyFileSync(dist, join(dest, 'bin', `docs${BIN_SUFFIX}`));
   }
+  seedDeclarations(sb);
 }
 
 const BIN_SUFFIX = process.platform === 'win32' ? '.exe' : '';
@@ -59,9 +61,59 @@ export function placeDist(): string {
   return dest;
 }
 
-function addDocs(sb: string): void {
+function placeOf(sb: string, driver: Driver): string {
+  return driver === 'fixture' ? join(sb, '.contexture/fixture') : join(sb, CORPUS);
+}
+
+function seedDeclarations(sb: string, driver: Driver = 'posix'): void {
+  const from = join(MODULE, 'declarations');
+  const root = join(placeOf(sb, driver), '_decl');
+  if (!existsSync(from)) return;
+  mkdirSync(join(root, 'doc'), { recursive: true });
+  for (const name of readdirSync(from)) {
+    const dest = name === 'doc' || name === 'repo_version' ? join(root, `${name}.md`) : join(root, 'doc', `${name}.md`);
+    cpSync(join(from, name), dest);
+  }
+}
+
+function docsEnv(sb: string): Record<string, string> {
+  return {
+    ...process.env as Record<string, string>,
+    CTX_ROOT: sb,
+    CTX_MODULE: 'docs',
+    CTX_MODULE_DIR: join(sb, '.contexture/extensions/modules/docs'),
+    CTX_BIN: CTX,
+    LC_ALL: 'C',
+    GIT_CEILING_DIRECTORIES: dirname(sb),
+  };
+}
+
+function upgradeWire(sb: string): string {
+  const bin = join(sb, '.contexture/extensions/modules/docs/bin', `docs${BIN_SUFFIX}`);
+  const r = spawnSync(bin, ['lifecycle', 'upgrade'], { cwd: sb, env: docsEnv(sb), encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`docs lifecycle upgrade failed rc ${r.status}: ${r.stderr}`);
+  return r.stdout;
+}
+
+function landWire(sb: string, wire: string): void {
+  const chunks = wire.split('\n\n').map((c) => (c.endsWith('\n') ? c : `${c}\n`)).filter((c) => c.trim().length > 0);
+  for (const chunk of chunks) {
+    const r = spawnSync(CTX, ['_data', 'record-write'], { cwd: sb, env: docsEnv(sb), input: chunk, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`landing converted docs failed rc ${r.status}: ${r.stderr}`);
+  }
+}
+
+function addDocs(sb: string, driver: Driver = 'posix'): void {
   addModule(sb);
-  cpSync(join(SAMPLE, 'docs'), join(sb, CORPUS), { recursive: true });
+  seedDeclarations(sb, driver);
+  const place = placeOf(sb, driver);
+  cpSync(join(SAMPLE, 'docs'), place, { recursive: true });
+  const wire = upgradeWire(sb);
+  for (const [key] of stagedDocs()) {
+    const [repo, slug] = key.split('/');
+    rmSync(join(place, repo, `${slug}.md`), { force: true });
+  }
+  landWire(sb, wire);
   copyFileSync(join(SAMPLE, 'backlog.md'), join(sb, 'backlog.md'));
 }
 
@@ -77,13 +129,22 @@ export function docs(sb: string, args: readonly string[], { input = '', env = {}
 }
 
 export async function putDocs(sb: string, driver: Driver, docsByKey: Record<string, string | Buffer>): Promise<void> {
-  const s = store(sb, driver);
-  for (const [key, value] of Object.entries(docsByKey)) answer(await s.put('docs', key, value), 'store.put');
+  seedDeclarations(sb, driver);
+  const bin = join(sb, '.contexture/extensions/modules/docs/bin', `docs${BIN_SUFFIX}`);
+  const grammar = join(sb, '.contexture/extensions/modules/docs/scripts/doc.grammar');
+  for (const [key, value] of Object.entries(docsByKey)) {
+    const [repo, slug] = key.split('/');
+    const split = spawnSync(bin, ['_engine', 'split', grammar, repo, slug], { cwd: sb, env: docsEnv(sb), input: value, encoding: 'utf8' });
+    if (split.status !== 0) throw new Error(`putDocs ${key}: ${split.stderr}`);
+    const wire = split.stdout.endsWith('\n') ? split.stdout : `${split.stdout}\n`;
+    const landed = spawnSync(CTX, ['_data', 'record-write'], { cwd: sb, env: docsEnv(sb), input: wire, encoding: 'utf8' });
+    if (landed.status !== 0) throw new Error(`putDocs ${key}: ${landed.stderr}`);
+  }
 }
 
 export function stageSeed(driver: Driver, label: string, build: (sb: string) => Promise<void> = async () => undefined): Promise<string> {
   return seed(async (sb) => {
-    addDocs(sb);
+    addDocs(sb, driver);
     await build(sb);
   }, driver, label);
 }
@@ -151,14 +212,7 @@ export function storeCorpus(label: string, driver: Driver = 'fixture'): Promise<
     {
       name: 'corpus',
       build: async (sb) => {
-        if (driver === 'posix') {
-          addModule(sb);
-          await writeCorpus(sb);
-          return;
-        }
-        addDocs(sb);
-        await writeCorpus(sb);
-        rmSync(join(sb, CORPUS), { recursive: true });
+        addDocs(sb, driver);
       },
     },
   ], driver)(label);

@@ -91,7 +91,7 @@ pub fn run(argv: &[OsString]) -> i32 {
         Ok(state) => state,
         Err(rc) => return rc,
     };
-    let items = match corpus::scan(&state.doorway) {
+    let items = match corpus::scan(&state.doorway, &grammar) {
         Ok(items) => items,
         Err(e) => return env::load_error(&verb_name, &e),
     };

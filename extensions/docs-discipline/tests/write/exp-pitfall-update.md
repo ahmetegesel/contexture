@@ -13,8 +13,7 @@
     evidence: "firstSym"
   - rule: "The second invariant holds"
     evidence: "secondSym"
-    detail ::
-      a detail body line
+    detail: "a detail body line"
 
 @edges
   - direction: exposes
@@ -28,8 +27,7 @@
     class: bug
     severity: high
     trigger: "A trigger"
-    consequence ::
-      Now one line
+    consequence: "Now one line"
     evidence: "pitSym"
 
 @see_also

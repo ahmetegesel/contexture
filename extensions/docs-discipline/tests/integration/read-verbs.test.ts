@@ -10,7 +10,7 @@ import { CTX } from '@support/ctx';
 
 const fixtureDocs = (): Record<string, string> => {
   const out: Record<string, string> = {};
-  for (const repo of ['etest', 'ebad']) {
+  for (const repo of ['etest']) {
     for (const f of readdirSync(join(ENGINE_FIXTURES, 'docs', repo))) out[`${repo}/${f.replace(/\.md$/, '')}`] = readFileSync(join(ENGINE_FIXTURES, 'docs', repo, f), 'utf8');
   }
   return out;

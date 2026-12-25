@@ -114,6 +114,17 @@ pub fn audit_named(files: &[(PathBuf, String)], grammar: &Grammar) -> Report {
     finish(run)
 }
 
+/// Audit one doc's bytes under a label, without touching the filesystem.
+#[must_use]
+pub fn audit_bytes(label: &str, bytes: &[u8], grammar: &Grammar) -> Report {
+    let mut run = Run::new(grammar);
+    let doc = Doc::open(bytes);
+    if !doc.lines.is_empty() {
+        run.file(label, &doc);
+    }
+    finish(run)
+}
+
 fn finish(mut run: Run<'_>) -> Report {
     if run.errors > 0 {
         run.out.extend_from_slice(

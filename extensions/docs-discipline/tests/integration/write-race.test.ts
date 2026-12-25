@@ -26,7 +26,7 @@ const barrier = (sb: string): { hold: string; release: () => void } => {
   writeFileSync(join(scripts, 'driver-resolver'), [
     '#!/bin/sh',
     'case " $* " in',
-    "  *' store.batch '*)",
+    "  *store.batch*|*record.batch*)",
     `    if [ ! -e "${hold}" ]; then`,
     `      : > "${hold}"`,
     '      n=0',
@@ -120,7 +120,7 @@ const MOVING = (verb: string) =>
 const WRITES: readonly [verb: string, args: string[]][] = [
   ['new', ['new', 'wtest', 'held', '--kind=structural', '--description=held back', '--sources=src/held/**', '--keywords=held']],
   ['header', ['header', 'wtest', 'unit', '--add-keyword=held']],
-  ['remove', ['remove', 'wtest', 'unit']],
+  ['remove', ['remove', 'wtest', 'unit', '--reason=held']],
   ['replace', ['replace', 'wtest', 'unit', '--old=Delegate the rest', '--new=Delegate the others', '--count=1']],
   ['ids', ['ids', 'wtest']],
 ];

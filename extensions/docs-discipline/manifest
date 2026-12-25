@@ -1,5 +1,5 @@
 # summary: the corpus-first documentation discipline: the docs module, its private grammar, and its rhythms
-# version: 1.15.1
+# version: 1.16.0
 # kind: feature
 # part: module modules/docs
 # part: rhythms rhythms
@@ -14,4 +14,4 @@
 # binary: modules/docs/bin/docs x86_64-pc-windows-msvc rust/dist/x86_64-pc-windows-msvc/docs.exe
 # binary: modules/docs/bin/docs aarch64-pc-windows-msvc rust/dist/aarch64-pc-windows-msvc/docs.exe
 # description:
-# Typed-block documentation corpus with read verbs (query, get, read, search, audit, check, gate, nudge), schema-checked write verbs, unit task-landing and load-end nudges, and authoring/drift rhythms over any configured storage driver. The verbs, the four lifecycle hooks and the readiness check run as one prebuilt Rust binary.
+# Typed-block documentation corpus held as declared records with read verbs (query, get, read, search, audit, check, gate, nudge), schema-checked write verbs, unit scope-in-hand and load-end nudges, and authoring/drift rhythms over any configured storage driver. The verbs, the five hook lines and the readiness check run as one prebuilt Rust binary.

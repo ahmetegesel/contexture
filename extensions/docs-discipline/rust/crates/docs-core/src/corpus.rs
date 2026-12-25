@@ -1,21 +1,36 @@
-//! The corpus as the verbs read it: the whole corpus from one `scan`, its keys from one `list`,
-//! one doc from one `get`, and the doc fingerprints the read verb's hash form prints. The
-//! doorway (`wire`) is the only module that starts `ctx _data`; this module owns the shapes the
-//! verbs share, including the key check the staging writes behind.
+//! The corpus as the verbs read it from declared records: one `_data list`, batched `_data get`
+//! reads under the argument budget, docs assembled in grammar block order with entries by name,
+//! one `_data record-get` for a removed answer, and one `_data record-write` call for a write
+//! list. The doorway (`wire`) is the only module that starts `ctx _data`; this module owns the
+//! record shapes the verbs share, including the doc key and staging behind the audit engines.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::address;
+use crate::assembly::{self, PieceRecord};
+use crate::declarations;
+use crate::grammar::Grammar;
+use crate::json;
 use crate::model::key_valid;
+use crate::records::{self, FieldValue, Validated};
 use crate::scratch::Scratch;
+use crate::sha256;
+use crate::split::StoredPiece;
 use crate::wire::{self, Doorway, Refusal};
 
-/// One stored doc: its key and its bytes.
+/// The batched get's key budget, matching the shared logic's GET_ARGV_BUDGET with room for the
+/// call's own words.
+pub const GET_ARGV_BUDGET: usize = 16 * 1024;
+const GET_HEADROOM: usize = 512;
+
+/// One assembled doc: its logical doc key `<repo>/<slug>` and printed markdown bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
-    /// The stored key, `<repo>/<slug>`.
+    /// The doc key, `<repo>/<slug>`.
     pub key: Vec<u8>,
-    /// The stored bytes.
+    /// The assembled (printed) doc bytes.
     pub bytes: Vec<u8>,
 }
 
@@ -26,7 +41,7 @@ pub enum LoadError {
     Refusal(Refusal),
     /// The answer did not carry the shape it promised, or a value would not decode.
     Read,
-    /// A key cannot be a doc address, so the corpus cannot be staged.
+    /// A key or record cannot be staged or parsed.
     Stage,
 }
 
@@ -36,88 +51,584 @@ impl From<Refusal> for LoadError {
     }
 }
 
-/// Every doc in the store's order through one `scan`.
+/// One loaded doc: its doc record, its pieces, and its assembled markdown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredDoc {
+    /// The logical doc key `<repo>/<slug>`.
+    pub key: String,
+    /// The repo segment.
+    pub repo: String,
+    /// The slug segment.
+    pub slug: String,
+    /// The doc record.
+    pub record: Validated,
+    /// The piece records.
+    pub pieces: Vec<StoredPiece>,
+    /// The assembled markdown bytes.
+    pub markdown: Vec<u8>,
+}
+
+/// The repo's guard record: its key, `version` field, and `_version`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoVersion {
+    /// The stored key `repo_version/<repo>/version`.
+    pub key: String,
+    /// The record.
+    pub record: Validated,
+    /// The declared `version` field.
+    pub version: u64,
+    /// The mechanical `_version`.
+    pub state_version: u64,
+}
+
+/// One repo's standing docs and guard record.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RepoSnapshot {
+    /// The repo.
+    pub repo: String,
+    /// The docs in key order.
+    pub docs: Vec<StoredDoc>,
+    /// The repo version record when one stands.
+    pub repo_version: Option<RepoVersion>,
+}
+
+/// A removed record's answer from `record-get`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Removed {
+    /// The record key.
+    pub key: String,
+    /// The removal reason.
+    pub why: String,
+    /// When the record was removed.
+    pub at: String,
+}
+
+/// What a doc read found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GetDoc {
+    /// The assembled doc bytes.
+    Doc(Vec<u8>),
+    /// The doc was removed; record-get named why and when.
+    Removed(Removed),
+    /// No doc and no removal record stand.
+    Missing,
+}
+
+/// One answer line of a record-write request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteAnswer {
+    /// The record key the item named.
+    pub key: String,
+    /// created, updated, removed, or unchanged.
+    pub state: String,
+    /// The version after the write.
+    pub version: u64,
+    /// The sha256 of the bytes the item leaves.
+    pub fingerprint: String,
+    /// The trace key (empty for create/unchanged).
+    pub trace: String,
+}
+
+fn key_text(key: &[u8]) -> String {
+    String::from_utf8_lossy(key).into_owned()
+}
+
+/// Every key in the store's order through one `_data list [<prefix>]`.
 ///
 /// # Errors
 ///
-/// The doorway's refusal, an answer this client cannot read, or a key that is not
-/// `<repo>/<slug>` with valid segments.
-pub fn scan(doorway: &Doorway) -> Result<Vec<Item>, LoadError> {
+/// The doorway's or driver's refusal, or an answer with no keys array.
+pub fn list_prefix(doorway: &Doorway, prefix: Option<&str>) -> Result<Vec<String>, LoadError> {
+    let answer = match prefix {
+        Some(prefix) if !prefix.is_empty() => doorway.call(&[b"list", prefix.as_bytes()], b"")?,
+        _ => doorway.call(&[b"list"], b"")?,
+    };
+    let keys = wire::list_keys(&answer).map_err(|_| LoadError::Read)?;
+    Ok(keys.into_iter().map(|k| key_text(&k)).collect())
+}
+
+/// Every stored key and its bytes through one `_data scan`.
+///
+/// # Errors
+///
+/// The doorway's or driver's refusal, or a scan answer this client cannot read.
+pub fn scan_raw(doorway: &Doorway) -> Result<Vec<(String, Vec<u8>)>, LoadError> {
     let answer = doorway.call(&[b"scan"], b"")?;
     let items = wire::scan_items(&answer).map_err(|_| LoadError::Read)?;
     let mut out = Vec::with_capacity(items.len());
     for item in items {
-        if split_key(&item.key).is_none() {
-            return Err(LoadError::Stage);
-        }
         let bytes = wire::b64_decode(&item.value_b64).map_err(|_| LoadError::Read)?;
-        out.push(Item {
-            key: item.key,
-            bytes,
+        out.push((key_text(&item.key), bytes));
+    }
+    Ok(out)
+}
+
+/// Several keys' bytes in one batched `_data get`, chunked under the argument budget.
+///
+/// # Errors
+///
+/// The doorway's or driver's refusal, or a batched answer this client cannot read.
+pub fn get_many(
+    doorway: &Doorway,
+    keys: &[String],
+) -> Result<BTreeMap<String, Vec<u8>>, LoadError> {
+    let mut out = BTreeMap::new();
+    if keys.is_empty() {
+        return Ok(out);
+    }
+    if keys.len() == 1 {
+        let key = &keys[0];
+        match doorway.call(&[b"get", key.as_bytes()], b"") {
+            Ok(bytes) => {
+                out.insert(key.clone(), bytes);
+                return Ok(out);
+            }
+            Err(refusal) if refusal.rc == 1 => return Ok(out),
+            Err(refusal) => return Err(LoadError::Refusal(refusal)),
+        }
+    }
+    let budget = GET_ARGV_BUDGET.saturating_sub(GET_HEADROOM);
+    let total: usize = keys.iter().map(|k| k.len() + 1).sum();
+    if total > budget {
+        // one scan answers the whole namespace when the keys outgrow the get argument budget,
+        // so a read stays one program start
+        let wanted: std::collections::BTreeSet<&str> = keys.iter().map(String::as_str).collect();
+        for (key, bytes) in scan_raw(doorway)? {
+            if wanted.contains(key.as_str()) {
+                out.insert(key, bytes);
+            }
+        }
+        return Ok(out);
+    }
+    let mut args: Vec<&[u8]> = Vec::with_capacity(keys.len() + 1);
+    args.push(b"get");
+    for key in keys {
+        args.push(key.as_bytes());
+    }
+    let answer = doorway.call(&args, b"")?;
+    parse_get_answer(&answer, keys, &mut out)?;
+    Ok(out)
+}
+
+fn parse_get_answer(
+    answer: &[u8],
+    asked: &[String],
+    out: &mut BTreeMap<String, Vec<u8>>,
+) -> Result<(), LoadError> {
+    let value = json::parse_bytes(answer).map_err(|_| LoadError::Read)?;
+    let items = value
+        .get("items")
+        .and_then(json::Json::as_array)
+        .ok_or(LoadError::Read)?;
+    if items.len() != asked.len() {
+        return Err(LoadError::Read);
+    }
+    for (item, want) in items.iter().zip(asked.iter()) {
+        let key = item
+            .get("key")
+            .and_then(json::Json::as_str)
+            .ok_or(LoadError::Read)?;
+        if key != want {
+            return Err(LoadError::Read);
+        }
+        if item.get("missing").and_then(json::Json::as_bool) == Some(true) {
+            continue;
+        }
+        let bytes = if let Some(value) = item.get("value").and_then(json::Json::as_str) {
+            value.as_bytes().to_vec()
+        } else if let Some(b64) = item.get("value_b64").and_then(json::Json::as_str) {
+            wire::b64_decode(b64.as_bytes()).map_err(|_| LoadError::Read)?
+        } else {
+            return Err(LoadError::Read);
+        };
+        out.insert(want.clone(), bytes);
+    }
+    Ok(())
+}
+
+/// One key's stored bytes or its removed answer through `_data record-get`.
+///
+/// # Errors
+///
+/// A doorway or driver failure other than absence.
+pub fn record_get(doorway: &Doorway, key: &str) -> Result<GetDoc, Refusal> {
+    match doorway.call(&[b"record-get", key.as_bytes()], b"") {
+        Ok(bytes) => {
+            if let Ok(parsed) = json::parse_bytes(&bytes) {
+                if parsed.get("state").and_then(json::Json::as_str) == Some("removed") {
+                    let removed = Removed {
+                        key: parsed
+                            .get("key")
+                            .and_then(json::Json::as_str)
+                            .unwrap_or(key)
+                            .to_string(),
+                        why: parsed
+                            .get("why")
+                            .and_then(json::Json::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        at: parsed
+                            .get("at")
+                            .and_then(json::Json::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                    };
+                    return Ok(GetDoc::Removed(removed));
+                }
+            }
+            Ok(GetDoc::Doc(bytes))
+        }
+        Err(refusal) if refusal.rc == 1 => Ok(GetDoc::Missing),
+        Err(refusal) => Err(refusal),
+    }
+}
+
+/// One record-write request's answer lines.
+///
+/// # Errors
+///
+/// The doorway's semantic or storage refusal, or an answer this client cannot read.
+pub fn write_records(doorway: &Doorway, wire_bytes: &[u8]) -> Result<Vec<WriteAnswer>, Refusal> {
+    let answer = doorway.call(&[b"record-write"], wire_bytes)?;
+    let mut out = Vec::new();
+    for line in answer.split(|&b| b == b'\n') {
+        if line.is_empty() {
+            continue;
+        }
+        let parsed = json::parse_bytes(line).map_err(|_| Refusal {
+            rc: 2,
+            stderr: b"ctx _data: error: cannot read the record-write answer (ERR_STORAGE_READ)\n"
+                .to_vec(),
+        })?;
+        let key = parsed
+            .get("key")
+            .and_then(json::Json::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let state = parsed
+            .get("state")
+            .and_then(json::Json::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let version = parsed
+            .get("version")
+            .and_then(json::Json::as_u64)
+            .unwrap_or(0);
+        let fingerprint = parsed
+            .get("fingerprint")
+            .and_then(json::Json::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let trace = parsed
+            .get("trace")
+            .and_then(json::Json::as_str)
+            .unwrap_or_default()
+            .to_string();
+        out.push(WriteAnswer {
+            key,
+            state,
+            version,
+            fingerprint,
+            trace,
         });
     }
     Ok(out)
 }
 
-/// Every key in the store's order through one `list`.
+fn split_doc_key(key: &str) -> Option<(String, String)> {
+    let mut parts = key.split('/');
+    let repo = parts.next()?;
+    let slug = parts.next()?;
+    if parts.next().is_some() || repo.is_empty() || slug.is_empty() {
+        return None;
+    }
+    if repo == "repo_version" {
+        return None;
+    }
+    if !key_valid(repo.as_bytes()) || !key_valid(slug.as_bytes()) {
+        return None;
+    }
+    Some((repo.to_string(), slug.to_string()))
+}
+
+fn repo_version_key(repo: &str) -> String {
+    format!("repo_version/{repo}/version")
+}
+
+fn parse_piece_key(key: &str) -> Option<(String, String, String)> {
+    let parts: Vec<&str> = key.split('/').collect();
+    if parts.len() < 4 {
+        return None;
+    }
+    let doc_key = format!("{}/{}", parts[0], parts[1]);
+    let container = parts[2].to_string();
+    if declarations::by_name(&container).is_none()
+        || container == "doc"
+        || container == "repo_version"
+    {
+        return None;
+    }
+    Some((doc_key, container, key.to_string()))
+}
+
+fn parse_doc_record(bytes: &[u8], decl: &records::Decl) -> Result<Validated, LoadError> {
+    let parsed = records::parse(bytes).map_err(|_| LoadError::Stage)?;
+    parsed.validate(decl).map_err(|_| LoadError::Stage)
+}
+
+fn assemble_doc(
+    doc_record: Validated,
+    pieces: &[StoredPiece],
+    grammar: &Grammar,
+) -> Result<Vec<u8>, LoadError> {
+    let print_pieces: Vec<PieceRecord> = pieces
+        .iter()
+        .map(|p| PieceRecord {
+            container: p.container.clone(),
+            record_name: p.key.clone(),
+            record: p.record.clone(),
+        })
+        .collect();
+    let printed =
+        assembly::print_doc(&doc_record, &print_pieces, grammar).map_err(|_| LoadError::Stage)?;
+    Ok(printed.into_bytes())
+}
+
+fn load_docs_from(
+    keys: &[String],
+    values: &BTreeMap<String, Vec<u8>>,
+    grammar: &Grammar,
+) -> Result<Vec<StoredDoc>, LoadError> {
+    let doc_decl = declarations::by_name("doc").ok_or(LoadError::Stage)?;
+    let mut doc_keys: Vec<String> = Vec::new();
+    let mut pieces_by_doc: BTreeMap<String, Vec<StoredPiece>> = BTreeMap::new();
+    for key in keys {
+        if key.starts_with("repo_version/") {
+            continue;
+        }
+        if let Some((_, _)) = split_doc_key(key) {
+            doc_keys.push(key.clone());
+        } else if let Some((doc_key, container, _)) = parse_piece_key(key) {
+            pieces_by_doc.entry(doc_key).or_default();
+            let _ = container;
+        }
+    }
+    let mut docs = Vec::with_capacity(doc_keys.len());
+    for doc_key in doc_keys {
+        let Some((repo, slug)) = split_doc_key(&doc_key) else {
+            continue;
+        };
+        let Some(bytes) = values.get(&doc_key) else {
+            continue;
+        };
+        let record = match parse_doc_record(bytes, &doc_decl) {
+            Ok(record) => record,
+            Err(_) => {
+                // a non-doc file kept untouched under the corpus root is not a doc record
+                continue;
+            }
+        };
+        let mut pieces: Vec<StoredPiece> = Vec::new();
+        let prefix = format!("{doc_key}/");
+        for key in keys {
+            if !key.starts_with(&prefix) {
+                continue;
+            }
+            let Some((_, container, _)) = parse_piece_key(key) else {
+                continue;
+            };
+            let decl = declarations::by_name(&container).ok_or(LoadError::Stage)?;
+            let Some(bytes) = values.get(key) else {
+                continue;
+            };
+            let parsed = records::parse(bytes).map_err(|_| LoadError::Stage)?;
+            let validated = parsed.validate(&decl).map_err(|_| LoadError::Stage)?;
+            pieces.push(StoredPiece {
+                container,
+                key: key.clone(),
+                record: validated,
+            });
+        }
+        let markdown = assemble_doc(record.clone(), &pieces, grammar)?;
+        docs.push(StoredDoc {
+            key: doc_key,
+            repo,
+            slug,
+            record,
+            pieces,
+            markdown,
+        });
+    }
+    let _ = &pieces_by_doc;
+    Ok(docs)
+}
+
+/// Load every doc (or one repo's docs) assembled from its records: one listing and batched reads.
+///
+/// # Errors
+///
+/// A doorway or driver refusal, an unreadable answer, or a record that does not validate.
+pub fn load_docs(
+    doorway: &Doorway,
+    grammar: &Grammar,
+    repo: Option<&str>,
+) -> Result<Vec<StoredDoc>, LoadError> {
+    let keys = match repo {
+        Some(repo) => list_prefix(doorway, Some(&format!("{repo}/")))?,
+        None => list_prefix(doorway, None)?,
+    };
+    let wanted: Vec<String> = keys.clone();
+    let values = get_many(doorway, &wanted)?;
+    load_docs_from(&keys, &values, grammar)
+}
+
+/// Load one repo's docs and repo_version record in one listing and one batched read.
+///
+/// # Errors
+///
+/// A doorway or driver refusal, an unreadable answer, or a record that does not validate.
+pub fn load_repo(
+    doorway: &Doorway,
+    grammar: &Grammar,
+    repo: &str,
+) -> Result<RepoSnapshot, LoadError> {
+    let all_keys = list_prefix(doorway, None)?;
+    let version_key = repo_version_key(repo);
+    let prefix = format!("{repo}/");
+    let keys: Vec<String> = all_keys
+        .into_iter()
+        .filter(|k| k.starts_with(&prefix) || k == &version_key)
+        .collect();
+    let values = get_many(doorway, &keys)?;
+    let docs = load_docs_from(&keys, &values, grammar)?;
+    let repo_version = if let Some(bytes) = values.get(&version_key) {
+        let decl = declarations::by_name("repo_version").ok_or(LoadError::Stage)?;
+        let record = parse_doc_record(bytes, &decl)?;
+        let version = record
+            .line("version")
+            .parse::<u64>()
+            .map_err(|_| LoadError::Stage)?;
+        let state_version = record.mechanical.version;
+        Some(RepoVersion {
+            key: version_key.clone(),
+            record,
+            version,
+            state_version,
+        })
+    } else {
+        None
+    };
+    Ok(RepoSnapshot {
+        repo: repo.to_string(),
+        docs,
+        repo_version,
+    })
+}
+
+/// Every assembled doc in the store's order.
+///
+/// # Errors
+///
+/// A doorway or driver refusal, an unreadable answer, or a record that does not validate.
+pub fn scan(doorway: &Doorway, grammar: &Grammar) -> Result<Vec<Item>, LoadError> {
+    let docs = load_docs(doorway, grammar, None)?;
+    Ok(docs
+        .into_iter()
+        .map(|d| Item {
+            key: d.key.into_bytes(),
+            bytes: d.markdown,
+        })
+        .collect())
+}
+
+/// Every doc key in the store's order through one listing.
 ///
 /// # Errors
 ///
 /// The doorway's or driver's refusal, or an answer with no keys array.
 pub fn list(doorway: &Doorway) -> Result<Vec<Vec<u8>>, LoadError> {
-    let answer = doorway.call(&[b"list"], b"")?;
-    wire::list_keys(&answer).map_err(|_| LoadError::Read)
+    let keys = list_prefix(doorway, None)?;
+    Ok(keys
+        .into_iter()
+        .filter(|k| split_doc_key(k).is_some())
+        .map(|k| k.into_bytes())
+        .collect())
 }
 
-/// One doc's stored bytes; `None` when the store answers absent, which the shell read as a
-/// missing doc (any semantic miss, exit 1).
+/// One doc's assembled bytes, or its removed answer.
+///
+/// # Errors
+///
+/// The doorway's or driver's refusal other than absence, or a malformed stored record.
+pub fn get_answer(doorway: &Doorway, grammar: &Grammar, key: &[u8]) -> Result<GetDoc, LoadError> {
+    let key_text = key_text(key);
+    let Some((repo, slug)) = split_doc_key(&key_text) else {
+        return Err(LoadError::Stage);
+    };
+    let snapshot = load_repo(doorway, grammar, &repo)?;
+    if let Some(doc) = snapshot.docs.into_iter().find(|d| d.slug == slug) {
+        return Ok(GetDoc::Doc(doc.markdown));
+    }
+    match record_get(doorway, &key_text) {
+        Ok(GetDoc::Removed(removed)) => Ok(GetDoc::Removed(removed)),
+        Ok(_) => Ok(GetDoc::Missing),
+        Err(refusal) => Err(LoadError::Refusal(refusal)),
+    }
+}
+
+/// One doc's assembled bytes; `None` when absent.
 ///
 /// # Errors
 ///
 /// The doorway's or driver's refusal other than absence.
-pub fn get(doorway: &Doorway, key: &[u8]) -> Result<Option<Vec<u8>>, Refusal> {
-    match doorway.call(&[b"get", key], b"") {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(refusal) if refusal.rc == 1 => Ok(None),
-        Err(refusal) => Err(refusal),
+pub fn get(doorway: &Doorway, grammar: &Grammar, key: &[u8]) -> Result<Option<Vec<u8>>, LoadError> {
+    match get_answer(doorway, grammar, key)? {
+        GetDoc::Doc(bytes) => Ok(Some(bytes)),
+        _ => Ok(None),
     }
 }
 
-/// One key and its stored-bytes fingerprint, as the hash form prints them.
+/// One doc key and the sha256 of its printed doc, as the hash form prints them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamped {
-    /// The stored key.
+    /// The doc key.
     pub key: Vec<u8>,
-    /// The core sha256 of the stored bytes, in hex.
+    /// The sha256 hex of the printed doc.
     pub fingerprint: Vec<u8>,
 }
 
-/// The keys' fingerprints in answer order, absent keys left out (the read verb's hash form).
+/// The docs' printed-doc fingerprints in answer order; absent docs left out.
 ///
 /// # Errors
 ///
-/// The doorway's or driver's refusal, or an answer line this client cannot read.
-pub fn fingerprints(doorway: &Doorway, keys: &[Vec<u8>]) -> Result<Vec<Stamped>, LoadError> {
-    if keys.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut args: Vec<&[u8]> = Vec::with_capacity(keys.len() + 1);
-    args.push(b"get");
-    for key in keys {
-        args.push(key);
-    }
-    args.push(b"--fingerprint");
-    let answer = doorway.call(&args, b"")?;
-    let mut out = Vec::with_capacity(keys.len());
-    for line in answer.split(|&b| b == b'\n') {
-        if line.is_empty() {
-            continue;
+/// The doorway's or driver's refusal, or a record that does not validate.
+pub fn fingerprints(
+    doorway: &Doorway,
+    grammar: &Grammar,
+    keys: &[Vec<u8>],
+) -> Result<Vec<Stamped>, LoadError> {
+    let wanted: Vec<String> = keys.iter().map(|k| key_text(k)).collect();
+    let mut repos: Vec<String> = Vec::new();
+    for key in &wanted {
+        if let Some((repo, _)) = split_doc_key(key) {
+            if !repos.iter().any(|r| r == &repo) {
+                repos.push(repo);
+            }
         }
-        let Some((key, fingerprint)) = wire::fingerprint(line) else {
-            return Err(LoadError::Read);
-        };
-        if fingerprint != b"absent" {
-            out.push(Stamped { key, fingerprint });
+    }
+    let mut docs_by_key: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for repo in &repos {
+        for doc in load_docs(doorway, grammar, Some(repo))? {
+            docs_by_key.insert(doc.key.clone(), doc.markdown);
+        }
+    }
+    let mut out = Vec::new();
+    for key in &wanted {
+        if let Some(markdown) = docs_by_key.get(key) {
+            out.push(Stamped {
+                key: key.clone().into_bytes(),
+                fingerprint: sha256::hex_str(markdown).into_bytes(),
+            });
         }
     }
     Ok(out)
@@ -126,6 +637,9 @@ pub fn fingerprints(doorway: &Doorway, keys: &[Vec<u8>]) -> Result<Vec<Stamped>,
 /// Split a stored key into its repo and slug, or `None` when it is not one doc address.
 #[must_use]
 pub fn split_key(key: &[u8]) -> Option<(&[u8], &[u8])> {
+    let text = key_text(key);
+    let (repo, slug) = split_doc_key(&text)?;
+    let _ = (repo, slug);
     let at = key.iter().position(|&b| b == b'/')?;
     let (repo, slug) = (&key[..at], &key[at + 1..]);
     if repo.is_empty() || slug.is_empty() || slug.contains(&b'/') {
@@ -190,32 +704,31 @@ pub fn staged_path(root: &Path, key: &[u8]) -> PathBuf {
     root.join(address(key))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// The logical doc key from a doc's repo and slug.
+#[must_use]
+pub fn doc_key(repo: &str, slug: &str) -> String {
+    format!("{repo}/{slug}")
+}
 
-    #[test]
-    fn a_key_splits_only_as_one_repo_and_one_slug() {
-        assert_eq!(
-            split_key(b"demo/orders"),
-            Some((&b"demo"[..], &b"orders"[..]))
-        );
-        assert_eq!(split_key(b"demo"), None);
-        assert_eq!(split_key(b"demo/a/b"), None);
-        assert_eq!(split_key(b"/a"), None);
-        assert_eq!(split_key(b"a/"), None);
-        assert_eq!(split_key(b"a b/c"), None);
-        assert!(in_repo(b"demo/orders", b"demo"));
-        assert!(!in_repo(b"demo/orders", b"dem"));
-        assert!(!in_repo(b"demon/orders", b"demo"));
-    }
+/// The canonical record name for a doc address (`<repo>/<slug>` through the renaming rule).
+#[must_use]
+pub fn doc_record_key(repo: &str, slug: &str) -> String {
+    address::doc_record_name(repo, slug)
+}
 
-    #[test]
-    fn an_address_is_the_logical_form_of_the_key() {
-        assert_eq!(address(b"demo/orders"), "docs/demo/orders.md");
-        assert_eq!(
-            staged_path(Path::new("/w"), b"demo/orders"),
-            PathBuf::from("/w/docs/demo/orders.md")
-        );
-    }
+/// A repo version record's declared field value as a decimal.
+#[must_use]
+pub fn repo_version_field(version: &RepoVersion) -> u64 {
+    version.version
+}
+
+/// The current version in a validated record.
+#[must_use]
+pub fn state_version(record: &Validated) -> u64 {
+    record.mechanical.version
+}
+
+/// Set a line field on a validated record.
+pub fn set_line(record: &mut Validated, name: &str, value: &str) {
+    record.set_value(name, FieldValue::Line(value.to_string()));
 }

@@ -41,9 +41,10 @@ describe('the nudge and its handlers under a workspace root holding a space', { 
   });
 
   it('RS4g [docs-module-r26, modules-r5] both lifecycle modes nudge through the space-bearing root', async () => {
-    const landing = await handler('task-landing', { CTX_ACT: 'start', CTX_UNIT: UNIT, CTX_SLUGS: TASK });
-    expect([landing.code, landing.stderr]).toEqual([0, '']);
-    expect(landing.stdout).toContain(`[CONTEXT NUDGE: Task '${TASK}']`);
+    const scope = await handler('scope-in-hand', { CTX_UNIT: UNIT, CTX_SCOPE: TASK });
+    expect([scope.code, scope.stderr]).toEqual([0, '']);
+    expect(scope.stdout).toContain(`[CONTEXT NUDGE: Task '${TASK}']`);
+    expect(scope.stdout).toContain(`${CONVENTIONS_LINE}\n[CONTEXT NUDGE: Task '${TASK}']`);
     const end = await handler('load-end', { CTX_UNIT: UNIT });
     expect([end.code, end.stderr]).toEqual([0, '']);
     expect(end.stdout).toContain(`[CONTEXT NUDGE: Task '${TASK}']`);

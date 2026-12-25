@@ -310,11 +310,15 @@ pub(crate) fn declaration_plan(
     content
         .fields
         .push(Field::line(b"minting", vec![rec.minting.clone()]));
-    for l in &rec.fields {
-        content.fields.push(Field::line(b"fields", vec![l.clone()]));
+    if !rec.fields.is_empty() {
+        content
+            .fields
+            .push(Field::line(b"fields", rec.fields.clone()));
     }
-    for l in &rec.moves {
-        content.fields.push(Field::line(b"moves", vec![l.clone()]));
+    if !rec.moves.is_empty() {
+        content
+            .fields
+            .push(Field::line(b"moves", rec.moves.clone()));
     }
     if let Some(r) = &rec.remove {
         content.fields.push(Field::line(b"remove", vec![r.clone()]));
@@ -332,7 +336,12 @@ pub(crate) fn put_content(
     now: &[u8],
 ) -> Result<bool, Fail> {
     let existing = store.record_get(key)?;
-    let declared: Vec<Vec<u8>> = content.fields.iter().map(|f| f.name.clone()).collect();
+    let mut declared: Vec<Vec<u8>> = Vec::new();
+    for f in &content.fields {
+        if !declared.iter().any(|n| n == &f.name) {
+            declared.push(f.name.clone());
+        }
+    }
     let bytes = match existing {
         Some(raw) => match ctx_core::store_text::parse(&raw) {
             Ok(old) => match changed(&old, content, None, now) {

@@ -156,6 +156,15 @@ fn entry(verb_name: &str, args: &Args) -> i32 {
         return 1;
     };
     let (block, key) = entry;
+    if key.starts_with('#') {
+        return env::refuse_line(
+            verb_name,
+            1,
+            &format!(
+                "addressing an entry by its place '{key}' is gone; address it by its id or key (ERR_INVALID_ARGUMENT)"
+            ),
+        );
+    }
     let required = match env::require("query") {
         Ok(required) => required,
         Err(rc) => return rc,
@@ -169,9 +178,19 @@ fn entry(verb_name: &str, args: &Args) -> i32 {
         Err(rc) => return rc,
     };
     let doc_key = format!("{}/{}", args.repo, args.slug);
-    let bytes = match corpus::get(&state.doorway, doc_key.as_bytes()) {
-        Ok(Some(bytes)) => bytes,
-        Ok(None) => {
+    let bytes = match corpus::get_answer(&state.doorway, &grammar, doc_key.as_bytes()) {
+        Ok(corpus::GetDoc::Doc(bytes)) => bytes,
+        Ok(corpus::GetDoc::Removed(removed)) => {
+            return env::refuse_line(
+                verb_name,
+                1,
+                &format!(
+                    "no such doc: {}/{} (removed: {}) (ERR_ENTITY_NOT_FOUND)",
+                    args.repo, args.slug, removed.why
+                ),
+            )
+        }
+        Ok(corpus::GetDoc::Missing) => {
             return env::refuse_line(
                 verb_name,
                 1,
@@ -181,7 +200,7 @@ fn entry(verb_name: &str, args: &Args) -> i32 {
                 ),
             )
         }
-        Err(refusal) => return env::refuse(verb_name, &refusal),
+        Err(e) => return env::load_error(verb_name, &e),
     };
     match edit::show(
         &args.repo,
@@ -219,7 +238,11 @@ fn project(verb_name: &str, args: &Args) -> i32 {
         Ok(state) => state,
         Err(rc) => return rc,
     };
-    let items = match corpus::scan(&state.doorway) {
+    let grammar = match env::grammar(verb_name, &state.module) {
+        Ok(grammar) => grammar,
+        Err(rc) => return rc,
+    };
+    let items = match corpus::scan(&state.doorway, &grammar) {
         Ok(items) => items,
         Err(e) => return env::load_error(verb_name, &e),
     };

@@ -17,8 +17,7 @@
   - rule: "The second invariant holds"
     id: unit-r-t5sws
     evidence: "secondSym"
-    detail ::
-      a detail body line
+    detail: "a detail body line"
 
 @edges
   - direction: exposes
@@ -32,8 +31,7 @@
     class: bug
     severity: medium
     trigger: "A trigger"
-    consequence ::
-      A consequence body.
+    consequence: "A consequence body."
     evidence: "pitSym"
 
 @see_also

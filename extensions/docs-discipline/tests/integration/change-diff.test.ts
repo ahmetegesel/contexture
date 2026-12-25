@@ -219,7 +219,7 @@ describe('the nudge runs both forms', { concurrent: true }, () => {
     'Setup (demo-orders/operational):',
     '  run: Install dependencies; Start the dev server',
     '  build: Compile the service; Package the container',
-    '  test: Run the unit suite; Run the checkout integration test',
+    '  test: Run the checkout integration test; Run the unit suite',
     '  toolchain: Run `npm install` at the repository root. `.nvmrc` pins Node 20, so switch to it before installing.',
     'Pitfalls: order-flow-p1: A retried checkout can persist the same cart twice; order-flow-p2: A price edited between validation and persistence is applied inconsistently',
     '',

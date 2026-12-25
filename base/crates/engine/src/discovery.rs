@@ -151,6 +151,10 @@ fn hook(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
             point,
             b"stamp"
                 | b"task-landing"
+                | b"scope-in-hand"
+                | b"scope-concluded"
+                | b"scope-dropped"
+                | b"scope-reopened"
                 | b"close"
                 | b"load-pre"
                 | b"load-post"
@@ -161,7 +165,7 @@ fn hook(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
         return Err(at(&q(&[
             b"'",
             point,
-            b"' is not a hook point (the points: stamp, task-landing, close, load-pre, load-post, load-end, refresh; the lifecycle names: install, uninstall, upgrade)",
+            b"' is not a hook point (the points: stamp, task-landing, scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end, refresh; the lifecycle names: install, uninstall, upgrade)",
         ])));
     }
     let mut i = 1;
@@ -664,7 +668,7 @@ mod tests {
         );
         assert_eq!(
             refusal(b"# summary: a\n# hook: nowhere ./h\n"),
-            "line 2: 'nowhere' is not a hook point (the points: stamp, task-landing, close, load-pre, load-post, load-end, refresh; the lifecycle names: install, uninstall, upgrade)"
+            "line 2: 'nowhere' is not a hook point (the points: stamp, task-landing, scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end, refresh; the lifecycle names: install, uninstall, upgrade)"
         );
         assert_eq!(
             refusal(b"# summary: a\n# hook: install block ./h\n"),

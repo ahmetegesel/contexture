@@ -10,9 +10,12 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use docs_core::convert;
+use docs_core::corpus;
 use docs_core::wire::{self, Doorway};
 
-const USAGE: &[u8] = b"usage: docs lifecycle task-landing|load-end|install|uninstall|probe\n";
+const USAGE: &[u8] =
+    b"usage: docs lifecycle scope-in-hand|load-end|install|uninstall|upgrade|probe\n";
 
 const INSTALL_CTX_ROOT: &[u8] =
     b"docs install: CTX_ROOT is not set (the package installer exports it)\n";
@@ -25,10 +28,13 @@ const PROBE_NOT_REPO: &str = "git installed, workspace is not a git repository; 
 
 pub fn run(argv: &[OsString]) -> i32 {
     match argv.first().map(|a| a.to_string_lossy().into_owned()) {
-        Some(kind) if kind == "task-landing" => hook_nudge(true),
-        Some(kind) if kind == "load-end" => hook_nudge(false),
+        Some(kind) if kind == "scope-in-hand" => {
+            hook_nudge(Some(std::env::var("CTX_SCOPE").unwrap_or_default()))
+        }
+        Some(kind) if kind == "load-end" => hook_nudge(None),
         Some(kind) if kind == "install" => install(),
         Some(kind) if kind == "uninstall" => uninstall(),
+        Some(kind) if kind == "upgrade" => upgrade(),
         Some(kind) if kind == "probe" => probe(),
         _ => {
             write_err(USAGE);
@@ -86,19 +92,10 @@ fn executable(path: &Path) -> bool {
     }
 }
 
-/// A task-landing or load-end hook: the module's own nudge verb, reached by its installed name,
-/// exactly as the shell handler exec'd it.
-fn hook_nudge(task_landing: bool) -> i32 {
-    let act = std::env::var("CTX_ACT").unwrap_or_default();
-    if task_landing && act != "start" {
-        return 0;
-    }
+/// A scope-in-hand or load-end hook: the module's own nudge verb, reached by its installed name.
+fn hook_nudge(scope: Option<String>) -> i32 {
     let unit = std::env::var("CTX_UNIT").unwrap_or_default();
     if unit.is_empty() {
-        return 0;
-    }
-    let slug = std::env::var("CTX_SLUGS").unwrap_or_default();
-    if task_landing && slug.is_empty() {
         return 0;
     }
     let Some(ctx) = ctx_bin().filter(|p| executable(p)) else {
@@ -106,8 +103,8 @@ fn hook_nudge(task_landing: bool) -> i32 {
     };
     let mut command = Command::new(ctx);
     command.arg(module_name()).arg("nudge").arg(&unit);
-    if task_landing {
-        command.arg(format!("--task={slug}"));
+    if let Some(scope) = scope.filter(|s| !s.is_empty()) {
+        command.arg(format!("--task={scope}"));
     }
     command.stdin(Stdio::null());
     if let Some(root) = env_path("CTX_ROOT") {
@@ -117,6 +114,90 @@ fn hook_nudge(task_landing: bool) -> i32 {
         Ok(status) => status.code().unwrap_or(1),
         Err(_) => 127,
     }
+}
+
+/// The upgrade hook: read the old format-1 corpus through the private data doorway's reads,
+/// convert it, and print one record-write request list per doc on stdout for migrate to land.
+fn upgrade() -> i32 {
+    let Some(root) = env_path("CTX_ROOT") else {
+        write_err(b"docs upgrade: CTX_ROOT is not set (the package installer exports it)\n");
+        return 2;
+    };
+    let Some(module) = env_path("CTX_MODULE_DIR").or_else(crate::env::module_path) else {
+        write_err(b"docs upgrade: CTX_MODULE_DIR is not set (ctx migrate exports it)\n");
+        return 2;
+    };
+    let grammar = match crate::env::grammar("docs upgrade", &module) {
+        Ok(grammar) => grammar,
+        Err(rc) => return rc,
+    };
+    let Some(ctx) = ctx_bin() else {
+        write_err(b"docs upgrade: no ctx runtime serves the module (ERR_DRIVER_NOT_FOUND)\n");
+        return 2;
+    };
+    let doorway = Doorway::new(ctx, root);
+    let items = match corpus::scan_raw(&doorway) {
+        Ok(items) => items,
+        Err(error) => {
+            match error {
+                corpus::LoadError::Refusal(refusal) => {
+                    if !refusal.stderr.is_empty() {
+                        write_err(&refusal.stderr);
+                    }
+                }
+                _ => write_err(b"docs upgrade: cannot read the old corpus (ERR_STORAGE_READ)\n"),
+            }
+            return 1;
+        }
+    };
+    let conversion = convert::convert(&grammar, &items);
+    if !conversion.failures.is_empty() {
+        for failure in &conversion.failures {
+            write_err(
+                format!(
+                    "docs upgrade: {}: {}; fix: {}\n",
+                    failure.doc_key, failure.message, failure.fix
+                )
+                .as_bytes(),
+            );
+        }
+        return 1;
+    }
+    let mut summary = String::new();
+    for (container, count) in &conversion.counts.containers {
+        summary.push_str(&format!("        {container}: {count}\n"));
+    }
+    summary.push_str(&format!(
+        "    drops: comments {}; blank lines {}; bare markers {}; author order {}; non-canonical {}\n",
+        conversion.counts.comments,
+        conversion.counts.blank_lines,
+        conversion.counts.bare_markers,
+        conversion.counts.author_order,
+        conversion.counts.non_canonical
+    ));
+    if !conversion.renames.is_empty() {
+        summary.push_str("    renames:\n");
+        for (old, new) in &conversion.renames {
+            summary.push_str(&format!("      {old} -> {new}\n"));
+        }
+    }
+    if !conversion.untouched.is_empty() {
+        summary.push_str("    untouched non-doc files:\n");
+        for key in &conversion.untouched {
+            summary.push_str(&format!("      {key}\n"));
+        }
+    }
+    write_err(format!("docs upgrade: conversion counts:\n{summary}").as_bytes());
+    let mut out = Vec::new();
+    for (i, doc) in conversion.wires.iter().enumerate() {
+        if i > 0 {
+            out.push(b'\n');
+        }
+        out.extend_from_slice(&doc.wire);
+    }
+    let _ = std::io::stdout().write_all(&out);
+    let _ = std::io::stdout().flush();
+    0
 }
 
 /// The install part hook: the one time corpus root move guard, and the readiness warning that
@@ -142,6 +223,14 @@ fn install() -> i32 {
         return 0;
     }
     let module = module_name();
+    if let Some(dir) = env_path("CTX_MODULE_DIR").or_else(crate::env::module_path) {
+        if crate::env::migrate_owed(&root, &dir, &module) {
+            write_err(
+                b"docs install: the docs corpus is at its old data format; ctx migrate is owed to convert it\n",
+            );
+            return 0;
+        }
+    }
     let (rc, answer) = ctx_output(&root, &[&module, "query", "--index"]);
     if rc == 0 && find(&answer, b"index complete: ").is_some() {
         return 0;

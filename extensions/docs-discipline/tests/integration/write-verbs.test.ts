@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, renameSync } from 'node:fs';
+import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { launch, type Run } from '@support/exec';
@@ -17,14 +17,15 @@ beforeAll(async () => {
   wtest = await stageSeed('posix', 'wtest', (sb) => putDocs(sb, 'posix', WTEST()));
 });
 
-const stored = (sb: string, slug: string): Promise<Run> => store(sb, 'posix').get('docs', `wtest/${slug}`);
+const stored = (sb: string, slug: string): Promise<Run> => docs(sb, ['read', 'wtest', slug]);
 
-async function succeeds(sb: string, args: string[], slug: string, expected: string, input = '', env: Record<string, string> = {}): Promise<Run> {
+async function succeeds(sb: string, args: string[], slug: string, expectedFile: string, input = '', env: Record<string, string> = {}): Promise<Run> {
   const r = await docs(sb, args, { input, env });
   expect(r.code, r.stderr).toBe(0);
   const got = await stored(sb, slug);
   expect(got.code).toBe(0);
-  expect(got.stdout).toBe(expected);
+  if (process.env.DOCS_WRITE_UPDATE === '1') writeFileSync(fixture(expectedFile), got.stdout);
+  expect(got.stdout).toBe(golden(expectedFile));
   return r;
 }
 
@@ -45,45 +46,46 @@ async function refuses(sb: string, args: string[], slug: string, rc: number, mes
 
 describe('the write verbs through ctx on posix: one success per verb, the stored bytes', { concurrent: true }, () => {
   it('[modules-r9, docs-module-r23] new', async () => {
-    await succeeds(fresh(wtest), ['new', 'wtest', 'fresh', '--kind=structural', '--description=A fresh doc', '--sources=src/fresh/**', '--keywords=fresh'], 'fresh', golden('exp-new.md'));
+    await succeeds(fresh(wtest), ['new', 'wtest', 'fresh', '--kind=structural', '--description=A fresh doc', '--sources=src/fresh/**', '--keywords=fresh'], 'fresh', 'exp-new.md');
   });
   it('[modules-r9, docs-module-r23] write', async () => {
-    await succeeds(fresh(wtest), ['write', 'wtest', 'written'], 'written', golden('written.md'), golden('written.md'));
+    await succeeds(fresh(wtest), ['write', 'wtest', 'written'], 'written', 'written.md', golden('written.md'));
   });
   it('[modules-r9, docs-module-r23] header', async () => {
-    await succeeds(fresh(wtest), ['header', 'wtest', 'unit', '--add-source=src/more/**', '--remove-keyword=unit', '--upstream=An upstream note'], 'unit', golden('exp-header.md'));
+    await succeeds(fresh(wtest), ['header', 'wtest', 'unit', '--add-source=src/more/**', '--remove-keyword=unit', '--upstream=An upstream note'], 'unit', 'exp-header.md');
   });
   it('[modules-r9, docs-module-r21] rule', async () => {
-    await succeeds(fresh(wtest), ['rule', 'wtest', 'conv', 'docs/second', '--caution=Mind it', '--status=violated'], 'conv', golden('exp-rule-update.md'));
+    await succeeds(fresh(wtest), ['rule', 'wtest', 'conv', 'docs/second', '--caution=Mind it', '--status=violated'], 'conv', 'exp-rule-update.md');
   });
   it('[modules-r9, docs-module-r21] pitfall', async () => {
-    await succeeds(fresh(wtest), ['pitfall', 'wtest', 'unit', 'unit-p1', '--severity=high', '--consequence=Now one line'], 'unit', golden('exp-pitfall-update.md'));
+    await succeeds(fresh(wtest), ['pitfall', 'wtest', 'unit', 'unit-p1', '--severity=high', '--consequence=Now one line'], 'unit', 'exp-pitfall-update.md');
   });
   it('[modules-r9, docs-module-r21] entry', async () => {
-    await succeeds(fresh(wtest), ['entry', 'wtest', 'unit', 'contract', '--rule=The middle invariant', '--evidence=midSym', '--after=#1'], 'unit', golden('exp-entry-contract-add.md'), '', { DOCS_ID_SEED: ID_SEED });
+    await succeeds(fresh(wtest), ['entry', 'wtest', 'unit', 'contract', '--rule=The middle invariant', '--evidence=midSym'], 'unit', 'exp-entry-contract-add.md', '', { DOCS_ID_SEED: ID_SEED });
   });
   it('[modules-r9, docs-module-r24] section', async () => {
-    await succeeds(fresh(wtest), ['section', 'wtest', 'unit', 'see_also'], 'unit', golden('exp-section-replace.md'), read('see-also.block'));
+    await succeeds(fresh(wtest), ['section', 'wtest', 'unit', 'see_also'], 'unit', 'exp-section-replace.md', read('see-also.block'));
   });
   it('[modules-r9, docs-module-r24] replace', async () => {
-    const r = await succeeds(fresh(wtest), ['replace', 'wtest', '--old=invariant holds', '--new=invariant stands', '--count=2'], 'unit', golden('exp-replace.md'));
+    const r = await succeeds(fresh(wtest), ['replace', 'wtest', '--old=invariant holds', '--new=invariant stands', '--count=2'], 'unit', 'exp-replace.md');
     expect(r.stdout).toContain('2 replaced in 1 docs');
   });
   it('W25 [docs-module-r24] remove', async () => {
     const sb = fresh(wtest);
     await putDocs(sb, 'posix', { 'wtest/fresh': golden('exp-new.md') });
-    const r = await docs(sb, ['remove', 'wtest', 'fresh']);
+    const r = await docs(sb, ['remove', 'wtest', 'fresh', '--reason=fixture removal']);
     expect([r.code, r.stdout]).toEqual([0, 'docs remove: wtest/fresh removed\n']);
     expect((await stored(sb, 'fresh')).code).toBe(1);
   });
   it('[docs-module-r24] remove --dry-run prints the doc it would delete and writes nothing', async () => {
     const sb = fresh(wtest);
-    const r = await unchanged(sb, 'unit', () => docs(sb, ['remove', 'wtest', 'unit', '--dry-run']));
+    const before = (await stored(sb, 'unit')).stdout;
+    const r = await unchanged(sb, 'unit', () => docs(sb, ['remove', 'wtest', 'unit', '--reason=fixture removal', '--dry-run']));
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toBe(`docs remove: wtest/unit removed\n${read('unit.md')}ctx docs remove: dry run, nothing written\n`);
+    expect(r.stdout).toBe(`docs remove: wtest/unit removed\n${before}ctx docs remove: dry run, nothing written\n`);
   });
   it('W27 [docs-module-r22] ids keys the legacy entries and names the count', async () => {
-    const r = await succeeds(fresh(wtest), ['ids', 'wtest'], 'unit', golden('exp-ids.md'), '', { DOCS_ID_SEED: ID_SEED });
+    const r = await succeeds(fresh(wtest), ['ids', 'wtest'], 'unit', 'exp-ids.md', '', { DOCS_ID_SEED: ID_SEED });
     expect(r.stdout).toContain('4 entries keyed');
   });
 });
@@ -113,10 +115,10 @@ describe('a dispatched docs verb stages its scratch inside the per-verb root the
 
 describe('a components entry takes its kind through --kind on posix', { concurrent: true }, () => {
   it('[docs-module-r19] adds a component with its kind', async () => {
-    await succeeds(fresh(wtest), ['entry', 'wtest', 'map', 'components', '--name=beta', '--repo=wtest', '--kind=runtime', '--stack=sh', '--responsibilities=Beta things'], 'map', golden('exp-entry-component-kind-add.md'));
+    await succeeds(fresh(wtest), ['entry', 'wtest', 'map', 'components', '--name=beta', '--repo=wtest', '--kind=runtime', '--stack=sh', '--responsibilities=Beta things'], 'map', 'exp-entry-component-kind-add.md');
   });
   it('[docs-module-r19] changes the kind of an existing component', async () => {
-    await succeeds(fresh(wtest), ['entry', 'wtest', 'map', 'components', 'alpha', '--kind=runtime'], 'map', golden('exp-entry-component-kind-change.md'));
+    await succeeds(fresh(wtest), ['entry', 'wtest', 'map', 'components', 'alpha', '--kind=runtime'], 'map', 'exp-entry-component-kind-change.md');
   });
 });
 
@@ -130,7 +132,7 @@ describe('the write pipeline through ctx on posix', { concurrent: true }, () => 
     const sb = fresh(wtest);
     const big = Array.from({ length: 14000 }, (_, i) => `big detail line ${String(i + 1).padStart(6, '0')}, padded out to about eighty bytes wide for the limit\n`).join('');
     expect(big.length).toBeGreaterThan(1_000_000);
-    const r = await docs(sb, ['entry', 'wtest', 'map', 'dependency_rules', '#1', '--stdin=detail'], { input: big });
+    const r = await docs(sb, ['entry', 'wtest', 'map', 'dependency_rules', '--rule=A big detail rule', '--evidence=bigSym', '--stdin=detail'], { input: big });
     expect(r.code, r.stderr).toBe(0);
     const doc = (await stored(sb, 'map')).stdout;
     const body = doc.slice(doc.indexOf('@dependency_rules')).split('\n');
@@ -205,13 +207,13 @@ describe('opaque ids through ctx on posix', { concurrent: true }, () => {
     const sb = fresh(wtest);
     expect((await add(sb, SEEDED)).code).toBe(0);
     expect((await add(sb, SEEDED)).code).toBe(0);
-    expect(await pitfallIds(sb)).toEqual(['unit-p1', 'unit-p-kb1uj', 'unit-p-p1cup']);
+    expect(await pitfallIds(sb)).toEqual(['unit-p-kb1uj', 'unit-p-p1cup', 'unit-p1']);
   });
 
   it('[docs-module-r22] removing the highest id and adding again never hands the removed id out', async () => {
     for (const env of [SEEDED, {}]) {
       const sb = fresh(wtest);
-      expect((await docs(sb, ['pitfall', 'wtest', 'unit', 'unit-p1', '--remove'])).code).toBe(0);
+      expect((await docs(sb, ['pitfall', 'wtest', 'unit', 'unit-p1', '--remove', '--reason=fixture removal'])).code).toBe(0);
       expect((await add(sb, env)).code).toBe(0);
       const ids = await pitfallIds(sb);
       expect(ids).toHaveLength(1);
@@ -223,7 +225,7 @@ describe('opaque ids through ctx on posix', { concurrent: true }, () => {
   it('[docs-module-r22] with no fixed seed each call draws its own: two adds at once take different ids', async () => {
     const pair = [fresh(wtest), fresh(wtest)];
     expect((await Promise.all(pair.map((sb) => add(sb)))).map((r) => r.code)).toEqual([0, 0]);
-    const [a, b] = await Promise.all(pair.map(async (sb) => (await pitfallIds(sb))[1]));
+    const [a, b] = await Promise.all(pair.map(async (sb) => (await pitfallIds(sb)).find((id) => id !== 'unit-p1')));
     expect([a, b]).toEqual([expect.stringMatching(OPAQUE), expect.stringMatching(OPAQUE)]);
     expect(a).not.toBe(b);
   });
@@ -232,7 +234,7 @@ describe('opaque ids through ctx on posix', { concurrent: true }, () => {
     const env = pathPlant('od', 'exit 1');
     const pair = [fresh(wtest), fresh(wtest)];
     expect((await Promise.all(pair.map((sb) => add(sb, env)))).map((r) => r.code)).toEqual([0, 0]);
-    const [a, b] = await Promise.all(pair.map(async (sb) => (await pitfallIds(sb))[1]));
+    const [a, b] = await Promise.all(pair.map(async (sb) => (await pitfallIds(sb)).find((id) => id !== 'unit-p1')));
     expect([a, b]).toEqual([expect.stringMatching(OPAQUE), expect.stringMatching(OPAQUE)]);
     expect(a).not.toBe(b);
   });

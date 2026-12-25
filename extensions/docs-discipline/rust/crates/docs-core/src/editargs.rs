@@ -34,6 +34,8 @@ pub struct Controls {
     pub count: String,
     /// `--stdin=<field>`, dashes read as underscores.
     pub stdin_field: Option<String>,
+    /// `--reason=<text>`.
+    pub reason: String,
 }
 
 /// A parsed argument line: the controls, the field actions, and the positionals in order.
@@ -99,6 +101,7 @@ pub fn parse(args: &[String], spec: &Spec<'_>) -> Result<Parsed, String> {
                             out.controls.stdin_field = Some(field);
                         }
                     }
+                    "reason" => out.controls.reason = value.to_string(),
                     _ => {}
                 }
                 continue;
@@ -196,6 +199,9 @@ fn control_name(arg: &str) -> Option<(&'static str, &str)> {
     }
     if let Some(value) = arg.strip_prefix("--stdin=") {
         return Some(("stdin", value));
+    }
+    if let Some(value) = arg.strip_prefix("--reason=") {
+        return Some(("reason", value));
     }
     None
 }

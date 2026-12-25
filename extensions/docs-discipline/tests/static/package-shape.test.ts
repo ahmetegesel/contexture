@@ -37,7 +37,7 @@ describe('the docs-discipline package shape', () => {
     expect(manifest).not.toMatch(/^# probe:/m);
   });
 
-  it('[modules-r11, modules-r13] declares the eighteen verbs, the two point hooks, and both lifecycle lines, every one at bin/docs', () => {
+  it('[modules-r11, modules-r13] declares the eighteen verbs, the five hook lines, and data format 2 at version 1.16.0, every one at bin/docs', () => {
     const manifest = readFileSync(join(MODULE, 'module'), 'utf8');
     const commands = [...manifest.matchAll(/^# command: (\S+) (\S+)(?: (.*))?$/gm)];
     expect(commands.map((m) => m[1])).toEqual(['audit', 'check', 'entry', 'gate', 'get', 'header', 'ids', 'new', 'nudge', 'pitfall', 'query', 'read', 'remove', 'replace', 'rule', 'search', 'section', 'write']);
@@ -48,11 +48,16 @@ describe('the docs-discipline package shape', () => {
     }
     const hooks = [...manifest.matchAll(/^# hook: (\S+) (\S+) (.+)$/gm)].map((m) => [m[1], m[2], m[3]]);
     expect(hooks).toEqual([
-      ['task-landing', 'bin/docs', 'lifecycle task-landing'],
+      ['scope-in-hand', 'bin/docs', 'lifecycle scope-in-hand'],
       ['load-end', 'bin/docs', 'lifecycle load-end'],
       ['install', 'bin/docs', 'lifecycle install'],
       ['uninstall', 'bin/docs', 'lifecycle uninstall'],
+      ['upgrade', 'bin/docs', 'lifecycle upgrade'],
     ]);
+    expect(manifest).toContain('# version: 1.16.0');
+    expect(manifest).toContain('# data-format: 2');
+    expect(existsSync(join(MODULE, 'declarations/doc'))).toBe(true);
+    expect(readdirSync(join(MODULE, 'declarations')).length).toBe(25);
   });
 
   it('[plugins-r2, modules-r13] ships no shell or awk program: the scripts folder is the grammar asset alone and the hook and lifecycle files are gone', () => {

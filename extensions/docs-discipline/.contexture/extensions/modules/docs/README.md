@@ -1,23 +1,27 @@
 # docs module: internals
 
-The docs module ships with the docs-discipline extension. The package install
-overlays this directory at `<workspace>/.contexture/extensions/modules/docs/`;
-the engine discovers its eighteen verbs. The verbs, the four hooks and the
-readiness check run as one std-only Rust binary, built from the extension's
-`rust/` and installed from the six `# binary:` lines; the shell programs, the
-IO helper and the eight awk engines retired with 1.14.0. This page is the
-off-path maintainer map: it is not linked from the workspace's boot, laws, or
-help.
+The docs module ships with the docs-discipline extension, version 1.16.0
+declaring data format 2. The package install overlays this directory at
+`<workspace>/.contexture/extensions/modules/docs/`; the engine discovers its
+eighteen verbs. The verbs, the five hooks (scope-in-hand, load-end, install,
+uninstall, upgrade), and the readiness check run as one std-only Rust binary,
+built from the extension's `rust/` and installed from the six `# binary:`
+lines; the shell programs, the IO helper and the eight awk engines retired with
+1.14.0. This page is the off-path maintainer map: it is not linked from the
+workspace's boot, laws, or help.
 
 ## Layout
 
 The folder is the standard module folder (`docs/modules.md`): `module` carries
-the summary, the version, the eighteen command lines, the four hook lines, and
-the description block the compose reads; `help/` carries one help file per
-command; `laws` carries the docs laws, its layout clauses, its boot clause,
-and its close clause; `data` is the storage declaration; `scripts/doc.grammar`
-is the private grammar asset the write verbs and the audit enforce; `bin/docs`
-is the installed binary, copied by the installer from the extension's
+the summary, version 1.16.0, data format 2, the eighteen command lines, the
+five hook lines, and the description block the compose reads;
+`declarations/` carries the 25 container declaration records the installer
+writes into the docs namespace; `help/` carries one help file per command;
+`laws` carries the docs laws, its layout clauses, its boot clause, and its
+close clause; `data` is the storage declaration (`root: .contexture/docs`,
+`suffix: .md`, `key: <repo>/<path...>`); `scripts/doc.grammar` is the private
+grammar asset the write verbs and the audit enforce; `bin/docs` is the
+installed binary, copied by the installer from the extension's
 `rust/dist/<triple>/docs` and never tracked; the module ships no other program.
 
 The crate is its own workspace under `extensions/docs-discipline/rust`:
@@ -43,7 +47,7 @@ serde, base64, regex or git crate and no build dependency.
 | `query` | `query` over `glob` (`--entry`: `edit`); the retired `--search` form refuses naming `search` |
 | `get` | `entity` over one doc read through the doorway, behind the grammar |
 | `search` | `entity` over the materialized corpus, behind the grammar |
-| `read` | none: the stored bytes of one doc, or the selected docs' logical address and stored-byte sha256, through the doorway (`--hash`) |
+| `read` | `corpus`, `assembly`, `sha256`: the doc printed from its records, or the selected docs' logical address and printed-doc sha256 (`--hash`) |
 | `nudge` | `nudge` |
 | `new`, `write`, `header`, `rule`, `pitfall`, `entry`, `section`, `replace`, `ids` | `edit` (the structural edit), then `audit` (the grammar check); the write pipeline is `write` and `multi` |
 | `remove` | one conditioned delete through the doorway (`--dry-run` prints the stored doc whole and writes nothing) |
@@ -63,17 +67,22 @@ serde, base64, regex or git crate and no build dependency.
 - `gate` carries the whole close-gate logic: the git aggregation, the
   `--since` range, the drift warnings, the delta notices, and the self-planted
   eight-scenario matrix.
-- `wire` and its codec are the only modules that reach the corpus or compose a
-  doc's path: it calls `ctx _data`, the private doorway a module's own programs
-  use. The engine exports this module's installed name in `CTX_MODULE` and its
-  folder in `CTX_MODULE_DIR`, so the doorway opens this module's own namespace
-  and every storage gate, the uninstall answer, and the storage move cover it
-  unchanged. One `ctx _data scan` per whole-corpus read brings every value into
-  the module's scratch at `docs/<repo>/<slug>.md`; a write reads its repo
-  through `ctx _data get --raw` (bytes and fingerprint in one call) and commits
-  one conditioned `ctx _data batch`. Every view prints the logical address
-  `docs/<repo>/<slug>.md`, whatever the caller's spelling and whatever the
-  driver.
+- `wire` and its codec are the only modules that reach the corpus: they call
+  `ctx _data`, the private doorway a module's own programs use. The engine
+  exports this module's installed name in `CTX_MODULE` and its folder in
+  `CTX_MODULE_DIR`, so the doorway opens this module's own namespace. The
+  corpus is declared records (`doc`, `member_source`, `rule`, the 21 list
+  entry containers, and `repo_version`): reads list keys once and batch their
+  `_data get` calls under the argument budget, assemble each doc in grammar
+  block order with entries by name, and ask `record-get` for a removed answer;
+  a write reads its repo records and `repo_version` in one listing and one
+  batched read, runs the kept edit and audit engines, splits the edited doc
+  back into whole changed records and removals with the required reason,
+  conditions the list on the repo version, and lands one
+  `_data record-write` list, retried bounded on a conflict. The upgrade hook
+  reads the old format-1 corpus through `_data scan` and prints one
+  record-write list per doc on stdout for migrate to land. Every view prints
+  the logical address `docs/<repo>/<slug>.md`.
 - The scratch: each verb stages its materialized corpus, staged delta and
   payloads in one folder inside the per-verb root the engine exports at
   dispatch (`CTX_SCRATCH_ROOT`) and removes it on exit; no run holds a lock
@@ -81,28 +90,26 @@ serde, base64, regex or git crate and no build dependency.
 
 ## Lifecycle
 
-The four hook lines name `bin/docs lifecycle <kind>`:
+The five hook lines name `bin/docs lifecycle <kind>`:
 
-- `task-landing`: on `CTX_ACT=start` with a unit and a task slug, calls the
-  module's own `nudge <unit> --task=<slug>`, reached by its installed name, so
-  an alias install nudges unchanged; the other task acts exit 0.
-- `load-end`: calls `nudge <unit>` for the unit's in-progress tasks; no block
-  mode, a failing nudge warns and never blocks.
+- `scope-in-hand`: calls `nudge <unit> --task=<CTX_SCOPE>` for the scope that
+  came in hand, reading its scopes as JSON data; a voice and no veto.
+- `load-end`: calls `nudge <unit>` for the unit's scopes in hand, reading them
+  as JSON data through the kept `ctx unit task list <unit> --status=progress
+  --json` and `ctx unit get ... --json` reads; no printed text parse.
 - `install`: the readiness answer and the one-time corpus root move guard.
   It first reports the readiness answer the retired manifest probe line used
-  to print: a partial answer (no git, or outside a repository) prints
-  `warning: the extension's readiness probe answers partial: <line>
-  (installing)` and the install continues; a ready answer prints nothing.
-  When the configured driver answers a place folder through the private
-  doorway, if the corpus index is empty and a doc whose first line is
-  `@doc <kind> <slug>` still sits at `docs/<repo>/<slug>.md`, it names those
-  repos and `docs/adoption.md` (Updating) and exits rc 1, so the installer
-  stops with the overlay and its record in place; it seeds nothing; the same
-  install after the move passes; a driver answering no folder or a doorway
-  refusal skips the guard and the install exits 0, the readiness answer still
-  printing and no driver-name query started.
+  to print; a ready answer prints nothing. When the configured driver answers
+  a place folder through the private doorway, it reads the install record's
+  data format behind its manifest's: an unconverted corpus prints one line
+  saying `ctx migrate` is owed and accepts the install; a converted corpus
+  runs the index query and the old-place guard as before.
 - `uninstall`: requires `CTX_ROOT` and claims nothing about the corpus, which
   the core uninstaller keeps or deletes on the human's answer.
+- `upgrade`: `ctx migrate`'s extension-data-format step; reads the old
+  format-1 corpus through `_data scan`, converts it, and prints one
+  record-write request list per doc on stdout for migrate to land; a failed
+  conversion exits nonzero naming each bad doc and its fixing command.
 
 The readiness check is the binary's own `lifecycle probe` mode, never a
 manifest `# probe:` line: a probe line takes one program with no arguments and

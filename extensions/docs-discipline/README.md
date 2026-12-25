@@ -4,12 +4,14 @@ The docs-discipline extension packages a typed-block documentation corpus that
 agents read before code, a `docs` module whose read verbs index, project,
 read, check, nudge, and gate it and whose write verbs change it block by block, each write schema-checked and audited
 before it is stored, and a close gate that fails when a code change lands
-without its doc update. The eighteen verbs, the four lifecycle hooks and the
-readiness check run as one std-only Rust binary, installed prebuilt for the six
-release triples and declared through the extension's six `# binary:` lines; the
-only host tool it spawns is git, for the change-aware check and gate. The corpus lives over
-plain files under posix or inside the store a storage driver keeps: no
-runtime, no network, no vendor glue. Adopt it when agents working in your
+without its doc update. The eighteen verbs, the five hook lines (scope-in-hand, load-end, install,
+uninstall, upgrade), and the readiness check run as one std-only Rust binary,
+version 1.16.0 declaring data format 2, installed prebuilt for the six release
+triples and declared through the extension's six `# binary:` lines; the only
+host tool it spawns is git, for the change-aware check and gate. The corpus is
+held as declared records over the configured storage driver (doc, member_source,
+rule, entry, and repo_version records in the docs namespace), read and written
+through the private record door: no runtime, no network, no vendor glue. Adopt it when agents working in your
 repositories should consult a corpus instead of rediscovering the codebase by
 grep.
 
@@ -39,21 +41,21 @@ conventions, their summary, and the read command that serves it.
 | `ctx docs query` | the retrieval CLI: index, projection, section, owner (the most specific claimant by the check's own glob rule), rules, pitfalls, edges; `--entry <block>/<key>` prints one entry's raw lines, the key as written or in the encoded form a search row prints; the retired `--search` form refuses naming `ctx docs search` | the binary (the `query` module over `glob` and `edit`) |
 | `ctx docs search` | the entity search: `"<term>"` by the shared exact rule (a case-insensitive substring of one line), one row per matching entity, every keyed entry its own entity under its encoded key and every other line on the doc's header entity (module, container, type, id, address, snippet, read; the module, the address owner, and the read name the module's installed name, `docs` unless it is installed under an alias, as its install hook and its unit hooks reach its verbs by that name), `--repo=`, `--type=`, `--mode=exact`, `--limit=` (default 20), `--json` answering `{query, mode, total, rows}`; zero hits is rc 0; the word `help` is a query like any other, alone or with arguments after it, as `ctx search` hands it; a query cannot begin with a dash, which reads as a flag and refuses (no end of options marker, a stated limit) | the binary (the `entity` module over the grammar) |
 | `ctx docs get` | one corpus entity whole by its path `<repo>/<slug>/<key>` (an entry's id, `rule/<category>/<rule-slug>`, `<block>/<key>` for another keyed entry, or `header`, every line the header entity owns in file order), its stored lines quotes kept; the read a search row names. The key rides encoded: every ASCII byte outside letters, digits, and `- _ . / : , + @` is written `%XX` in uppercase hex, every other byte kept, so an address is one token and its read runs pasted into a shell unquoted (`ctx docs get workspace/system-map/components/store%20module`); a key spelled as one token with no percent sign also answers that spelling, the address written before the encoding | the binary (the `entity` module over the grammar) |
-| `ctx docs read` | the stored bytes at the logical address: `<repo> <slug>` or `docs/<repo>/<slug>.md` prints exactly the stored doc and nothing else; `--hash` prints one line per selected doc, `docs/<repo>/<slug>.md<TAB><sha256 of the stored bytes>`, selecting the whole corpus, a repo, or one doc; the hash is the storage layer's own fingerprint, so a caller compares freshness without reading the corpus | the binary (no engine) |
+| `ctx docs read` | the doc printed from its records at the logical address: `<repo> <slug>` or `docs/<repo>/<slug>.md` prints the assembled doc (blocks in grammar block order, entries by name) and nothing else; `--hash` prints one line per selected doc, `docs/<repo>/<slug>.md<TAB><sha256 of the printed doc>`, selecting the whole corpus, a repo, or one doc; the hash is computed in docs-core from the printed doc | the binary (no engine) |
 | `ctx docs audit` | the grammar and integrity audit: header, blocks, indentation, rule fields, the pitfall required fields and class/severity enums, symbol-only evidence, duplicate ids | the binary (the `audit` module) |
 | `ctx docs check` | the change check: coverage, freshness, and dead sources (a deleted file a header source lists exactly, or a glob that claimed a deleted path and matches no file of the working tree after the delta) over a status-prefixed delta | the binary (the `check` module over `glob` and `delta`) |
 | `ctx docs gate` | the close gate: audit then check over the aggregated working-tree delta (a committed range with `--since=<rev>`, or the incoming remote delta with `--drift`), plus a self-planted eight-scenario matrix | self-contained |
-| `ctx docs nudge` | the task nudge: matched docs, top pitfalls, forced setup targets, and (in the unit form, when the corpus holds `workspace/conventions`) one leading conventions line | the binary (the `nudge` module) |
+| `ctx docs nudge` | the scope nudge: reads scopes in hand as JSON data through `ctx unit task list <unit> --status=progress --json` and `ctx unit get ... --json`, printing matched docs, top pitfalls, forced setup targets, and (in the unit form, when the corpus holds `workspace/conventions`) one leading conventions line; bound to scope-in-hand and load-end | the binary (the `nudge` module) |
 | `ctx docs new` | a doc holding only its header (first extraction, block by block) | the binary (the `edit` module) |
 | `ctx docs write` | a whole doc from stdin (first extraction, or `--replace` for a deliberate rewrite) | the binary (the `edit` pipeline and `audit`) |
 | `ctx docs header` | header fields without a read: `--add-source`, `--remove-source` (the UNCOVERED and DEAD SOURCE fixes: a dead exact path or a dead glob removed, or the glob replaced by one that claims the renamed code), keywords, children, description, role, upstream, parent | the binary (the `edit` module) |
 | `ctx docs rule` | a `@rule` block by `<category>/<rule-slug>`: add, change fields, remove | the binary (the `edit` module) |
 | `ctx docs pitfall` | a `@pitfalls` entry by its repo-unique id: add (id assigned), change, retire | the binary (the `edit` module) |
-| `ctx docs entry` | one entry of any list block by its key (an id, a first field's value, `<from>><to>`, `<direction>:<key>`, or `#<N>`, a key also in the encoded form a search row prints): add with `--after` or `--first`, change fields (a component's kind through `--kind`), remove | the binary (the `edit` module) |
-| `ctx docs section` | a whole block from stdin: replace, create, or remove (rare) | the binary (the `edit` module) |
+| `ctx docs entry` | one entry of any list block by its key (an id, a first field's value, `<from>><to>`, `<direction>:<key>`, or the generated record id of a keyless entry; a key also in the encoded form a search row prints): add at the block's end with a drawn id, change fields (a component's kind through `--kind`; a key field never changes in place), remove with `--reason=<text>`; the placing flags `--after`/`--first` and the place `#<N>` are gone | the binary (the `edit` module) |
+| `ctx docs section` | a whole block from stdin: replace or create; `--remove --reason=<text>` removes (rare) | the binary (the `edit` module) |
 | `ctx docs replace` | counted exact replacement over a doc, a repo, or the corpus (sync sweeps; the total must equal `--count`) | the binary (the `edit` module) |
-| `ctx docs remove` | a whole doc out of the corpus (`--dry-run` prints the doc it would delete and writes nothing) | the binary (no engine) |
-| `ctx docs ids` | the one-time migration: keyless contract rules and responsibilities gain `<slug>-r-<token>` and `<slug>-o-<token>` ids | the binary (the `edit` module) |
+| `ctx docs remove` | a whole doc and its pieces out of the corpus with `--reason=<text>` (`--dry-run` prints the doc it would delete and writes nothing) | the binary (no engine) |
+| `ctx docs ids` | the one-time migration: keyless contract rules and responsibilities gain `<slug>-r-<token>` and `<slug>-o-<token>` ids by removing the generated-id record and creating the id-keyed record in one write list with the fixed reason `keyed by ctx docs ids` | the binary (the `edit` module) |
 
 The help surface is engine-owned: `ctx docs help` lists the eighteen verbs and
 `ctx docs help <verb>` prints that verb's usage and detail lines; a sole `--help` or
@@ -63,7 +65,7 @@ What lands where:
 
 | piece | what it is | lands as |
 |---|---|---|
-| `.contexture/extensions/modules/docs/` | the standard module folder: the manifest with the eighteen `# command:` lines and the four `# hook:` lines (task-landing, load-end, install, uninstall) all naming `bin/docs`; the laws; the data declaration; one `help/<command>` file per verb; the corpus grammar as the private asset `scripts/doc.grammar` (eight kinds, the block shapes, the block scalar rules, and at its foot the machine-readable schema, section 6, the `#%` lines); and `bin/docs`, the installed Rust binary (the installer copies it from the extension's `rust/dist/<triple>/docs`; never tracked) | install (module part) |
+| `.contexture/extensions/modules/docs/` | the standard module folder: the module file version 1.16.0 declaring data format 2, the eighteen `# command:` lines, and the five `# hook:` lines (scope-in-hand, load-end, install, uninstall, upgrade) all naming `bin/docs`; the 25 declaration files under `declarations/`; the laws; the data declaration; one `help/<command>` file per verb; the corpus grammar as the private asset `scripts/doc.grammar`; and `bin/docs`, the installed Rust binary (the installer copies it from the extension's `rust/dist/<triple>/docs`; never tracked) | install (module part) |
 | `AGENTS.workspace.md` | retired: no root overlay fragment ships; the laws, layout, boot, and close live in the module's laws file | retired |
 | `.contexture/extensions/rhythms/docs-authoring.md`, `.contexture/extensions/rhythms/docs-drift.md` | the two procedure rhythms | install (rhythms part) |
 | `docs/work.md` | the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW | reference (copy it into the workspace's own `.contexture/rhythms/` to own it; the starter-rhythms extension owns the installed generic `work`) |
