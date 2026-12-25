@@ -1321,6 +1321,27 @@ pub enum StoreOwnedWrite {
     Delete,
 }
 
+/// One record-write wire problem the parser refuses under the `record.write` label: the empty
+/// request, an unknown item kind, a missing item piece, a malformed field line, a stray or
+/// duplicate header, a header outside its item kind, a malformed condition or how word, or a
+/// removal without its reason. The renderer makes the sentence and prefixes the item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RecordWireProblem {
+    EmptyRequest,
+    UnknownItem { word: Bytes },
+    RecordMissingPiece,
+    RemovalMissingPiece,
+    MalformedField { line: usize },
+    DuplicateHeader { raw: Bytes },
+    StrayHeader { raw: Bytes },
+    StrayLine { raw: Bytes },
+    UnexpectedHeader { raw: Bytes, removal: bool },
+    UnexpectedLine { raw: Bytes, removal: bool },
+    MalformedCondition { value: Bytes },
+    MalformedHow { value: Bytes },
+    RemovalNoReason,
+}
+
 /// The kind of a refusal, with its named values copied from the job, from the data the core was
 /// handed, or from the storage's own answer. The core composes no sentence, label, or prefix: the
 /// renderer in the record crate makes today's exact words from the kind and these values.
@@ -1703,6 +1724,12 @@ pub enum RefusalKind {
     StoreGrammar {
         kind: crate::store_text::StoreTextKind,
         line: usize,
+    },
+    /// A malformed record-write wire: the item position (0 for a request with no item) and the
+    /// problem the parser names, rendered under the `record.write` label.
+    RecordWire {
+        item: usize,
+        problem: RecordWireProblem,
     },
     /// `field '<field>' is filled by the shared logic`: a record write supplied a mechanical field.
     RecordMechanicalField { field: Bytes },
@@ -2371,10 +2398,6 @@ pub enum Answer {
     Searched {
         wire: Option<Bytes>,
         failure: Option<ReadFailed>,
-    },
-    /// The unit module's own search: the data protocol's bytes for `search.query`.
-    OwnerQueried {
-        wire: Bytes,
     },
     /// session.refs_to: the referrers' data protocol bytes.
     RefsTo {

@@ -434,15 +434,6 @@ pub fn call(
         };
         return read.map(|a| a.out);
     }
-    if fn_name == "search.query" {
-        return ctx_record::search_door::query_call(
-            Store::open(&bytes(root), b"unit"),
-            unit.as_bytes(),
-            &args,
-            &p,
-        )
-        .map(|a| a.out);
-    }
     let msg = format!("unknown function '{fn_name}'");
     Err(Fail::refuse(
         fn_name.as_bytes(),

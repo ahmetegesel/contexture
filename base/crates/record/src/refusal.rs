@@ -135,19 +135,20 @@ pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
 /// The record-write refusals of the declaration rules and the shared write path render under the
 /// private door's own label `record.write` in both forms (table 3 1.8).
 fn is_record_write_kind(kind: &RefusalKind) -> bool {
-    matches!(
-        kind,
-        RefusalKind::StoreGrammar { kind, .. }
-            if matches!(
-                kind,
-                ctx_core::store_text::StoreTextKind::NeverFieldChanged { .. }
-                    | ctx_core::store_text::StoreTextKind::MoveRefused { .. }
-                    | ctx_core::store_text::StoreTextKind::MoveNeedsField { .. }
-                    | ctx_core::store_text::StoreTextKind::KindNeverRemoved { .. }
-                    | ctx_core::store_text::StoreTextKind::ContainerNotDeclared { .. }
-                    | ctx_core::store_text::StoreTextKind::FieldNotDeclaredInContainer { .. }
-            )
-    )
+    matches!(kind, RefusalKind::RecordWire { .. })
+        || matches!(
+            kind,
+            RefusalKind::StoreGrammar { kind, .. }
+                if matches!(
+                    kind,
+                    ctx_core::store_text::StoreTextKind::NeverFieldChanged { .. }
+                        | ctx_core::store_text::StoreTextKind::MoveRefused { .. }
+                        | ctx_core::store_text::StoreTextKind::MoveNeedsField { .. }
+                        | ctx_core::store_text::StoreTextKind::KindNeverRemoved { .. }
+                        | ctx_core::store_text::StoreTextKind::ContainerNotDeclared { .. }
+                        | ctx_core::store_text::StoreTextKind::FieldNotDeclaredInContainer { .. }
+                )
+        )
 }
 
 fn is_address(kind: &RefusalKind) -> bool {
@@ -876,6 +877,58 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         ]),
         RefusalKind::StoreSearchMalformed => b"the storage layer answered a malformed search".to_vec(),
         RefusalKind::StoreGrammar { kind, line } => store_text_body(kind, *line),
+        RefusalKind::RecordWire { item, problem } => {
+            use ctx_core::contract::RecordWireProblem as P;
+            let message = match problem {
+                P::EmptyRequest => b"a request carries at least one item".to_vec(),
+                P::UnknownItem { word } => q_join(&[
+                    b"unknown item '",
+                    &escape(word),
+                    b"' (record or remove)",
+                ]),
+                P::RecordMissingPiece => {
+                    b"a record names its container, address, and fields".to_vec()
+                }
+                P::RemovalMissingPiece => b"a removal names its container and address".to_vec(),
+                P::MalformedField { line } => {
+                    q_join(&[b"malformed record line ", line.to_string().as_bytes()])
+                }
+                P::DuplicateHeader { raw } => {
+                    q_join(&[b"duplicate line '", &escape(raw), b"'"])
+                }
+                P::StrayHeader { raw } | P::StrayLine { raw } => {
+                    q_join(&[b"stray line '", &escape(raw), b"'"])
+                }
+                P::UnexpectedHeader { raw, removal } | P::UnexpectedLine { raw, removal } => {
+                    if *removal {
+                        q_join(&[b"line '", &escape(raw), b"' does not belong to a removal"])
+                    } else {
+                        q_join(&[b"line '", &escape(raw), b"' does not belong to a record"])
+                    }
+                }
+                P::MalformedCondition { value } => q_join(&[
+                    b"malformed if-version '",
+                    &escape(value),
+                    b"' (name a version or absent)",
+                ]),
+                P::MalformedHow { value } => q_join(&[
+                    b"how takes changed, wrong, or not_said: '",
+                    &escape(value),
+                    b"'",
+                ]),
+                P::RemovalNoReason => b"a removal carries its reason".to_vec(),
+            };
+            if *item == 0 {
+                message
+            } else {
+                q_join(&[
+                    b"item ",
+                    item.to_string().as_bytes(),
+                    b": ",
+                    &message,
+                ])
+            }
+        }
         RefusalKind::RecordMechanicalField { field } => q_join(&[
             b"field '",
             &escape(field),
@@ -1788,6 +1841,69 @@ mod tests {
 
     fn door_of(r: &Refusal) -> String {
         String::from_utf8(super::line(r, Form::Door)).expect("the door's bytes")
+    }
+
+    #[test]
+    fn the_record_write_wire_problems_render_the_pinned_door_lines() {
+        use ctx_core::contract::RecordWireProblem as P;
+        let f = |s: &str| s.as_bytes().to_vec();
+        let cases: Vec<(usize, P, &str)> = vec![
+            (0, P::EmptyRequest, "a request carries at least one item"),
+            (
+                1,
+                P::UnknownItem { word: f("patch") },
+                "item 1: unknown item 'patch' (record or remove)",
+            ),
+            (
+                2,
+                P::RecordMissingPiece,
+                "item 2: a record names its container, address, and fields",
+            ),
+            (
+                1,
+                P::MalformedField { line: 2 },
+                "item 1: malformed record line 2",
+            ),
+            (
+                1,
+                P::DuplicateHeader {
+                    raw: f("if-version="),
+                },
+                "item 1: duplicate line 'if-version='",
+            ),
+            (
+                1,
+                P::StrayHeader {
+                    raw: f("container="),
+                },
+                "item 1: stray line 'container='",
+            ),
+            (
+                1,
+                P::MalformedCondition { value: f("two") },
+                "item 1: malformed if-version 'two' (name a version or absent)",
+            ),
+            (
+                1,
+                P::RemovalNoReason,
+                "item 1: a removal carries its reason",
+            ),
+        ];
+        for (item, problem, want) in cases {
+            let x = r(
+                Function::RecordWrite,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::RecordWire { item, problem },
+            );
+            assert_eq!(
+                door_of(&x),
+                format!("record.write: error: {want} (ERR_INVALID_ARGUMENT)\n")
+            );
+            assert_eq!(
+                line_of(&x),
+                format!("record.write: error: {want} (ERR_INVALID_ARGUMENT)\n")
+            );
+        }
     }
 
     #[test]

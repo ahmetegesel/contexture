@@ -18,15 +18,16 @@ pub mod job;
 pub mod lanes;
 pub mod load;
 pub mod model;
-pub mod owner_query;
 pub mod record_write {
     pub mod declaration;
+    pub mod door;
     pub mod granular;
     pub mod mechanical;
     pub mod plan;
     pub mod refs;
     pub mod rename;
     pub mod trace;
+    pub mod wire;
 }
 pub mod refs;
 pub mod refs_to;

@@ -385,6 +385,11 @@ impl Res {
         self.kv_stage(true);
         self.read_best(ns);
         let wire = self.staged.wire.take().unwrap_or_default();
+        if let Err(refusal) = ctx_core::store_rule::condition::wire_conditions(&wire) {
+            self.staged.wire = Some(wire);
+            err_line(&refusal.line());
+            super::bail(1);
+        }
         let facts = self.decl.facts();
         let check_pattern = with_pattern && self.decl.decl.is_some();
         let bad = batch_check(&wire, &facts, check_pattern, admission);

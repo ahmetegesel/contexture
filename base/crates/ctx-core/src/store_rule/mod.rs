@@ -3,11 +3,13 @@
 //! verdict table. Each is a pure check with no dependency, file, environment, clock, process, or
 //! stream; storage delegates to these functions and renders today's exact bytes.
 
+pub mod condition;
 pub mod declaration;
 pub mod health;
 pub mod key;
 pub mod search;
 
+pub use condition::{wire_conditions, ConditionRefusal};
 pub use declaration::{
     check_declaration_fields, parse_declaration, Declaration, DeclarationRefusal, FieldLineRefusal,
 };
