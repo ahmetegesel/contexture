@@ -19,6 +19,7 @@ use crate::record_write::wire::{parse_request, ItemKind, RecordItem, RecordReque
 use crate::store_text::{
     parse, Action, Decl, Record, Shape, StoreTextError, StoreTextKind, ERR_SCHEMA_VIOLATION,
 };
+use crate::wire::STORE_GET_MALFORMED_READ_ANSWER;
 
 /// One record-write doorway request: the caller's module namespace, the whole wire on standard
 /// input, the clock's one reading for the request, and the day the date default fills from.
@@ -94,8 +95,7 @@ fn answer_reads(data: &Data, keys: Vec<Key>) -> Result<Reads, Stop> {
                     RefusalKind::ReadFailed {
                         call: ReadCall::Get,
                         code: 2,
-                        line: b"store.get: error: malformed read answer (ERR_STORAGE_READ)\n"
-                            .to_vec(),
+                        line: STORE_GET_MALFORMED_READ_ANSWER.to_vec(),
                     },
                 ))));
             }

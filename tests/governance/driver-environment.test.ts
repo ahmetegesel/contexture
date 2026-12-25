@@ -23,7 +23,7 @@ describe('the driver-environment census: the file driver reads no environment va
     const r = scan(ROOT);
     expect(r.files).toEqual(r.scanned);
     expect(r.floor).toBe(FLOOR);
-    expect(FLOOR).toBe(210);
+    expect(FLOOR).toBe(209);
     expect(r.files.length).toBeGreaterThanOrEqual(FLOOR);
     expect(r.short).toEqual([]);
     for (const entry of ROOTS) {

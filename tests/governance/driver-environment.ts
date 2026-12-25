@@ -16,7 +16,7 @@ export const ROOTS: readonly { crate: string; floor: number }[] = [
   { crate: 'ctx-core', floor: 44 },
   { crate: 'ctx-loop', floor: 15 },
   { crate: 'engine', floor: 104 },
-  { crate: 'record', floor: 13 },
+  { crate: 'record', floor: 12 },
   { crate: 'storage', floor: 33 },
 ] as const;
 

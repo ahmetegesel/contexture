@@ -13,6 +13,17 @@ use crate::model;
 use crate::model::{jstr_list, kv_json, str_list_json, Kind};
 use crate::text::{jbool, jesc_body, jstr, jstr_opt, q_join, RECORD_AWK};
 
+/// The malformed read answer line the record door reports for a short group read.
+pub const STORE_GET_MALFORMED_READ_ANSWER: &[u8] =
+    b"store.get: error: malformed read answer (ERR_STORAGE_READ)\n";
+
+/// The condition-shape refusal texts, worded as the built-in driver's batch line.
+pub const BATCH_LINE_OUTSIDE_ACTION: &[u8] = b"a payload line outside an action";
+/// A second `if-match=` line in one batch action.
+pub const BATCH_LINE_DUPLICATE_IF_MATCH: &[u8] = b"duplicate payload line 'if-match='";
+/// An empty `if-match=` value in one batch action.
+pub const BATCH_LINE_EMPTY_IF_MATCH: &[u8] = b"an empty if-match (name a fingerprint or absent)";
+
 impl Task {
     fn wire(&self, shape: TaskShape) -> Bytes {
         let item = q_join(&[

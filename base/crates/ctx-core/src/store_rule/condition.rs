@@ -7,6 +7,9 @@
 //! batch without it. Pure: no file, clock, environment, or process.
 
 use crate::text::{q_join, unescape};
+use crate::wire::{
+    BATCH_LINE_DUPLICATE_IF_MATCH, BATCH_LINE_EMPTY_IF_MATCH, BATCH_LINE_OUTSIDE_ACTION,
+};
 
 /// The condition lines' shape refusal, worded as the built-in driver's batch line without its
 /// trailing newline: `store.batch: error: action N (op 'key'): text (ERR_INVALID_ARGUMENT)`.
@@ -83,23 +86,13 @@ pub fn wire_conditions(wire: &[u8]) -> Result<(), ConditionRefusal> {
             }
         } else if let Some(f) = l.strip_prefix(b"if-match=") {
             if !open {
-                return Err(batch_fail(1, b"", b"", b"a payload line outside an action"));
+                return Err(batch_fail(1, b"", b"", BATCH_LINE_OUTSIDE_ACTION));
             }
             if seen {
-                return Err(batch_fail(
-                    n + 1,
-                    &op,
-                    &key,
-                    b"duplicate payload line 'if-match='",
-                ));
+                return Err(batch_fail(n + 1, &op, &key, BATCH_LINE_DUPLICATE_IF_MATCH));
             }
             if f.is_empty() {
-                return Err(batch_fail(
-                    n + 1,
-                    &op,
-                    &key,
-                    b"an empty if-match (name a fingerprint or absent)",
-                ));
+                return Err(batch_fail(n + 1, &op, &key, BATCH_LINE_EMPTY_IF_MATCH));
             }
             seen = true;
         }
