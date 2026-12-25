@@ -32,6 +32,7 @@ pub mod record_write {
 pub mod refs;
 pub mod refs_to;
 pub mod rhythm;
+pub mod rhythm_records;
 pub mod search;
 pub mod sessions;
 pub mod sha256;
