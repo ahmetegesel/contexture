@@ -6,20 +6,26 @@
 
 #![forbid(unsafe_code)]
 
+pub mod address;
 pub mod args;
+pub mod assembly;
 pub mod audit;
 pub mod check;
 pub mod corpus;
+pub mod declarations;
 pub mod delta;
 pub mod edit;
 pub mod editargs;
 pub mod entity;
 pub mod glob;
 pub mod grammar;
+pub mod json;
 pub mod model;
 pub mod multi;
 pub mod nudge;
 pub mod query;
+pub mod records;
 pub mod scratch;
+pub mod sha256;
 pub mod wire;
 pub mod write;
