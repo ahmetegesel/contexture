@@ -1163,6 +1163,41 @@ pub enum Function {
     /// The reference check the app asks before a write: the suggestion, the shape, and the
     /// target walk for one verb's ref values.
     RefCheck,
+    /// The step-five record commands, one function each, refusals under their own act labels.
+    RecordUnitBegin,
+    RecordUnitClose,
+    RecordUnitReopen,
+    RecordUnitUpdate,
+    RecordScopeBegin,
+    RecordScopeTurnTo,
+    RecordScopePark,
+    RecordScopeConclude,
+    RecordScopeDrop,
+    RecordScopeReopen,
+    RecordScopeUpdate,
+    RecordPlanAdd,
+    RecordPlanTick,
+    RecordNoteAdd,
+    RecordNoteLetGo,
+    RecordNoteUpdate,
+    RecordWaitOn,
+    RecordWaitArrived,
+    RecordWaitLetGo,
+    RecordWaitUpdate,
+    RecordFindingSettle,
+    RecordFindingReplace,
+    RecordFindingWithdraw,
+    RecordFindingUpdate,
+    RecordLaneDelegate,
+    RecordLaneRecord,
+    RecordLaneReport,
+    RecordLoad,
+    RecordHistory,
+    RecordRefers,
+    RecordEvents,
+    RecordSearch,
+    RecordRhythmWrite,
+    RecordRhythmRemove,
 }
 
 impl Function {
@@ -1237,6 +1272,40 @@ impl Function {
             Function::ConfigSet => b"config.set",
             Function::ConfigUnset => b"config.unset",
             Function::RefCheck => b"ref.check",
+            Function::RecordUnitBegin => b"unit.begin",
+            Function::RecordUnitClose => b"unit.close",
+            Function::RecordUnitReopen => b"unit.reopen",
+            Function::RecordUnitUpdate => b"unit.update",
+            Function::RecordScopeBegin => b"scope.begin",
+            Function::RecordScopeTurnTo => b"scope.turn_to",
+            Function::RecordScopePark => b"scope.park",
+            Function::RecordScopeConclude => b"scope.conclude",
+            Function::RecordScopeDrop => b"scope.drop",
+            Function::RecordScopeReopen => b"scope.reopen",
+            Function::RecordScopeUpdate => b"scope.update",
+            Function::RecordPlanAdd => b"plan.add",
+            Function::RecordPlanTick => b"plan.tick",
+            Function::RecordNoteAdd => b"note.add",
+            Function::RecordNoteLetGo => b"note.let_go",
+            Function::RecordNoteUpdate => b"note.update",
+            Function::RecordWaitOn => b"wait.on",
+            Function::RecordWaitArrived => b"wait.arrived",
+            Function::RecordWaitLetGo => b"wait.let_go",
+            Function::RecordWaitUpdate => b"wait.update",
+            Function::RecordFindingSettle => b"finding.settle",
+            Function::RecordFindingReplace => b"finding.replace",
+            Function::RecordFindingWithdraw => b"finding.withdraw",
+            Function::RecordFindingUpdate => b"finding.update",
+            Function::RecordLaneDelegate => b"lane.delegate",
+            Function::RecordLaneRecord => b"lane.entry_record",
+            Function::RecordLaneReport => b"lane.report",
+            Function::RecordLoad => b"load",
+            Function::RecordHistory => b"history",
+            Function::RecordRefers => b"refers",
+            Function::RecordEvents => b"events",
+            Function::RecordSearch => b"record.search",
+            Function::RecordRhythmWrite => b"rhythm.write",
+            Function::RecordRhythmRemove => b"rhythm.remove",
         }
     }
 }
@@ -1757,6 +1826,9 @@ pub enum RefusalKind {
     RecordRemovalNoReason,
     /// `the text to replace is not in <part>`.
     RecordStretchMissing { part: Bytes },
+    /// A step-five record command's refusal: the act label, the why sentence, and the next
+    /// command hint, rendered `refused: <act>: <why>; <next>` with no code suffix.
+    RecordCommand { act: Bytes, why: Bytes, next: Bytes },
     /// The configuration family's refusal: the kind with its values, the renderer's sentence.
     Config { kind: crate::config::ConfigKind },
 }
@@ -2658,4 +2730,11 @@ pub enum Answer {
     /// A module's own data operation: the doorway's whole answer as data, its text and exit code
     /// the app's.
     Data(DataAnswer),
+    /// A step-five record command's answer: the command's function and the exact printed output
+    /// and stderr bytes the engine writes.
+    RecordVerb {
+        function: Function,
+        out: Bytes,
+        err: Bytes,
+    },
 }

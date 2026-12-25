@@ -568,6 +568,7 @@ impl Answer {
             }
             // the doorway's answers are not the record's data protocol: the app prints them
             Answer::Data(_) => Vec::new(),
+            Answer::RecordVerb { out, .. } => out.clone(),
             // the configuration family's answers are not the record's data protocol
             Answer::ConfigLoaded { .. }
             | Answer::ConfigGot { .. }
@@ -789,4 +790,275 @@ fn pdec(v: &[u8]) -> Bytes {
         i += 1;
     }
     o
+}
+
+/// The declaration records' own text and the step-five record commands' words, kept in this named
+/// text home so the core composes no sentence outside it.
+pub mod unit_decl {
+    /// The unit container's description.
+    pub const UNIT_DESCRIPTION: &[u8] =
+        b"one unit of work, its state, objective, outcome, and the rhythm stamp it carries";
+    /// The scope container's description.
+    pub const SCOPE_DESCRIPTION: &[u8] = b"a scope of work inside a unit";
+    /// The note container's description.
+    pub const NOTE_DESCRIPTION: &[u8] =
+        b"a note of what was said, in front until it is put right, digested, or let go";
+    /// The wait container's description.
+    pub const WAIT_DESCRIPTION: &[u8] = b"a wait on what another person or a lane will bring back";
+    /// The finding container's description.
+    pub const FINDING_DESCRIPTION: &[u8] = b"a finding that stands, is replaced, or is withdrawn";
+    /// The entry container's description.
+    pub const ENTRY_DESCRIPTION: &[u8] = b"an old journal entry carried as it stood";
+    /// The lane container's description.
+    pub const LANE_DESCRIPTION: &[u8] =
+        b"one lane sent out from a unit, its brief, its report, and the scope it was handed from";
+    /// The journal container's description.
+    pub const JOURNAL_DESCRIPTION: &[u8] = b"a lane's journal entry as it was written";
+    /// The rhythm container's description.
+    pub const RHYTHM_DESCRIPTION: &[u8] =
+        b"one rhythm kept by the rhythm module, one record for each copy, the workspace's above an extension's above the builtin";
+
+    /// The unit container's field lines, in stored declaration order.
+    pub fn unit_fields() -> Vec<Vec<u8>> {
+        [
+            "title: optional line",
+            "objective: required line",
+            "status: required line one-of active|closed",
+            "outcome: optional line",
+            "part_of: optional line",
+            "repos: optional line list",
+            "ref_units: optional line list",
+            "rhythm_stamp: optional block",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The unit container's move lines.
+    pub fn unit_moves() -> Vec<Vec<u8>> {
+        [
+            "begin from none to active needs objective",
+            "close from active to closed needs outcome",
+            "reopen from closed to active needs how, why",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The scope container's field lines.
+    pub fn scope_fields() -> Vec<Vec<u8>> {
+        [
+            "objective: required line",
+            "criteria: optional line",
+            "plan: optional line list",
+            "status: required line one-of waiting|in_hand|concluded|dropped",
+            "part_of: required line",
+            "outcome: optional line",
+            "dropped_why: optional line",
+            "title: optional line",
+            "description: optional line",
+            "details: optional line",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The scope container's move lines.
+    pub fn scope_moves() -> Vec<Vec<u8>> {
+        [
+            "begin from none to in_hand|waiting needs objective",
+            "turn to from waiting to in_hand",
+            "park from in_hand to waiting",
+            "conclude from in_hand|waiting to concluded needs outcome",
+            "drop from waiting|in_hand to dropped needs why",
+            "reopen from concluded|dropped to in_hand needs how, why",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The note container's field lines.
+    pub fn note_fields() -> Vec<Vec<u8>> {
+        [
+            "text: required line never",
+            "said_by: optional line never",
+            "about: optional line list",
+            "puts_right: optional line never",
+            "standing: required line one-of in_front|put_right|digested|let_go",
+            "left: optional line",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The note container's move lines.
+    pub fn note_moves() -> Vec<Vec<u8>> {
+        [
+            "add from none to in_front needs text",
+            "put right from in_front to put_right",
+            "digest from in_front to digested",
+            "let go from in_front to let_go needs why",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The wait container's field lines.
+    pub fn wait_fields() -> Vec<Vec<u8>> {
+        [
+            "on: required line",
+            "for: required line",
+            "about: optional line list",
+            "state: required line one-of open|arrived|let_go",
+            "what: optional line",
+            "read_at: optional line",
+            "finding: optional line",
+            "child: optional line never",
+            "why: optional line",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The wait container's move lines.
+    pub fn wait_moves() -> Vec<Vec<u8>> {
+        [
+            "on from none to open needs on, for",
+            "arrived from open to arrived",
+            "let go from open to let_go needs why",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The finding container's field lines.
+    pub fn finding_fields() -> Vec<Vec<u8>> {
+        [
+            "title: optional line",
+            "statement: required line",
+            "said_by: optional line never",
+            "reason: optional line",
+            "ruled_out: optional line",
+            "settled_in: optional line",
+            "digests: optional line list",
+            "status: required line one-of stands|replaced|withdrawn",
+            "successor: optional line never",
+            "withdrawn_why: optional line",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The finding container's move lines.
+    pub fn finding_moves() -> Vec<Vec<u8>> {
+        [
+            "settle from none to stands needs statement",
+            "replace from stands to replaced",
+            "withdraw from stands to withdrawn needs why",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The entry container's field lines.
+    pub fn entry_fields() -> Vec<Vec<u8>> {
+        [
+            "what: required line never",
+            "date: required line never",
+            "period: optional line never",
+            "group: optional line never",
+            "thread: optional line never",
+            "knowledge: optional line one-of true|false never",
+            "rhythm: optional line never",
+            "closes: optional line list never",
+            "supersedes: optional line list never",
+            "standing: required line one-of in_front|digested|left",
+            "left: optional line",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The entry container's move lines.
+    pub fn entry_moves() -> Vec<Vec<u8>> {
+        [
+            "record from none to in_front|digested|left",
+            "digest from in_front to digested",
+            "let go from in_front to left needs why",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The lane container's field lines.
+    pub fn lane_fields() -> Vec<Vec<u8>> {
+        [
+            "brief: required block",
+            "report: optional block",
+            "handed_from: required line never",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The journal container's field lines.
+    pub fn journal_fields() -> Vec<Vec<u8>> {
+        [
+            "what: required line never",
+            "date: required line never",
+            "period: optional line never",
+            "group: optional line never",
+            "thread: optional line never",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The rhythm container's field lines.
+    pub fn rhythm_fields() -> Vec<Vec<u8>> {
+        [
+            "name: required line never",
+            "use_when: required line",
+            "activation: required line one-of propose|auto",
+            "steps: required block",
+            "lines: optional block",
+            "origin: required line one-of workspace|extension never",
+            "extension: optional line never",
+            "standing: optional line one-of in_use|out_of_use default in_use",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The rhythm container's move lines.
+    pub fn rhythm_moves() -> Vec<Vec<u8>> {
+        [
+            "write from none to in_use needs name, use_when, activation, steps",
+            "remove from in_use to out_of_use",
+            "write from out_of_use to in_use needs name, use_when, activation, steps",
+        ]
+        .iter()
+        .map(|s| s.as_bytes().to_vec())
+        .collect()
+    }
+
+    /// The refusal text of a step-five command whose module is not filled yet.
+    pub const NOT_BUILT_WHY: &[u8] = b"this command is not built in this step yet";
+    /// The next step text of a not-built step-five command.
+    pub const NOT_BUILT_NEXT: &[u8] = b"build the family's module (see the lane report)";
 }

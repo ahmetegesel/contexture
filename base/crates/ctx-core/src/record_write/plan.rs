@@ -14,7 +14,7 @@ use crate::contract::{
 };
 use crate::record_write::granular::{apply_form, Form, GranularError};
 use crate::record_write::mechanical::{
-    changed, content_equal, emit, fill_birth, is_mechanical, version_of, Change, REF,
+    changed, content_equal, emit, fill_birth, fill_migrated, is_mechanical, version_of, Change, REF,
 };
 use crate::record_write::refs::{check_refs, RefStop};
 use crate::record_write::trace::{
@@ -23,7 +23,7 @@ use crate::record_write::trace::{
 };
 use crate::store_text::{
     apply_with, parse, removal_check, Action, ChangeFacts, Decl, Field, Record, Shape,
-    StoreTextError,
+    StoreTextError, StoreTextKind,
 };
 
 /// The version condition a record write carries: create only when absent, a named standing
@@ -195,13 +195,13 @@ pub enum Outcome {
     Lacked(Lacked),
 }
 
-fn refused(code: Code, kind: RefusalKind) -> Outcome {
-    Outcome::Refused(Box::new(Refusal::new(Function::RecordWrite, code, kind)))
+fn refused(function: Function, code: Code, kind: RefusalKind) -> Outcome {
+    Outcome::Refused(Box::new(Refusal::new(function, code, kind)))
 }
 
-fn store_refused(e: StoreTextError) -> Outcome {
+fn store_refused(function: Function, e: StoreTextError) -> Outcome {
     Outcome::Refused(Box::new(Refusal::new(
-        Function::RecordWrite,
+        function,
         e.code,
         RefusalKind::StoreGrammar {
             kind: e.kind,
@@ -225,10 +225,11 @@ fn granular_form(form: GranularForm<'_>) -> Form<'_> {
     }
 }
 
-fn granular_refused(err: GranularError) -> Outcome {
+fn granular_refused(function: Function, err: GranularError) -> Outcome {
     match err {
-        GranularError::Store(e) => store_refused(e),
+        GranularError::Store(e) => store_refused(function, e),
         GranularError::StretchMissing { part, .. } => refused(
+            function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::RecordStretchMissing { part },
         ),
@@ -411,15 +412,23 @@ fn update_outcome(
 /// unchanged old reference is not re-walked. One trace is built for a change in place and lands
 /// with the change in the same batch.
 pub fn plan_record(data: &Data, w: &RecordWrite<'_>) -> Outcome {
+    plan_record_with(Function::RecordWrite, data, w)
+}
+
+/// Plan one record write under the refusing command's function, so every refusal the plan makes
+/// (grammar, declaration rule, reference check, version condition) carries that function. The
+/// private door's `record.write` path keeps [`plan_record`].
+pub fn plan_record_with(function: Function, data: &Data, w: &RecordWrite<'_>) -> Outcome {
     match w.old {
-        None => plan_create(data, w),
-        Some(old_bytes) => plan_change(data, w, old_bytes),
+        None => plan_create(function, data, w),
+        Some(old_bytes) => plan_change(function, data, w, old_bytes),
     }
 }
 
-fn plan_create(data: &Data, w: &RecordWrite<'_>) -> Outcome {
+fn plan_create(function: Function, data: &Data, w: &RecordWrite<'_>) -> Outcome {
     if matches!(w.condition, VersionCondition::Version(_)) {
         return refused(
+            function,
             ERR_ENTITY_NOT_FOUND,
             RefusalKind::RecordNotFound {
                 record: w.record_name.to_vec(),
@@ -428,13 +437,14 @@ fn plan_create(data: &Data, w: &RecordWrite<'_>) -> Outcome {
     }
     if let Some(removal_bytes) = w.removal {
         return Outcome::Refused(Box::new(standing_removal_refusal(
-            Function::RecordWrite,
+            function,
             w.record_name,
             removal_bytes,
         )));
     }
     let Proposal::Fields { actions, refs } = &w.proposal else {
         return refused(
+            function,
             ERR_ENTITY_NOT_FOUND,
             RefusalKind::RecordNotFound {
                 record: w.record_name.to_vec(),
@@ -443,11 +453,12 @@ fn plan_create(data: &Data, w: &RecordWrite<'_>) -> Outcome {
     };
     if let Some(field) = first_mechanical(actions) {
         return refused(
+            function,
             ERR_INVALID_ARGUMENT,
             RefusalKind::RecordMechanicalField { field },
         );
     }
-    if let Err(stop) = check_refs(data, Function::RecordWrite, &[], refs) {
+    if let Err(stop) = check_refs(data, function, &[], refs) {
         return ref_stopped(stop);
     }
     let facts = ChangeFacts {
@@ -456,14 +467,14 @@ fn plan_create(data: &Data, w: &RecordWrite<'_>) -> Outcome {
     };
     let new_core = match apply_with(w.decl, b"", actions, w.today, facts) {
         Ok(v) => v,
-        Err(e) => return store_refused(e),
+        Err(e) => return store_refused(function, e),
     };
     let mut proposed = match assemble(&new_core, refs, w.decl) {
         Ok(r) => r,
-        Err(e) => return store_refused(e),
+        Err(e) => return store_refused(function, e),
     };
     let field_refs = field_ref_values(&proposed, w.ref_fields);
-    if let Err(stop) = check_refs(data, Function::RecordWrite, &[], &field_refs) {
+    if let Err(stop) = check_refs(data, function, &[], &field_refs) {
         return ref_stopped(stop);
     }
     fill_birth(&mut proposed, w.now);
@@ -485,15 +496,16 @@ fn plan_create(data: &Data, w: &RecordWrite<'_>) -> Outcome {
     })
 }
 
-fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
+fn plan_change(function: Function, data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
     let old_rec = match parse(old_bytes) {
         Ok(r) => r,
-        Err(e) => return store_refused(e),
+        Err(e) => return store_refused(function, e),
     };
     let old_version = version_of(&old_rec);
     match w.condition {
         VersionCondition::Absent => {
             return refused(
+                function,
                 ERR_ENTITY_EXISTS,
                 RefusalKind::RecordAlreadyExists {
                     record: w.record_name.to_vec(),
@@ -503,6 +515,7 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
         }
         VersionCondition::Version(n) if n != old_version => {
             return refused(
+                function,
                 ERR_CONFLICT,
                 RefusalKind::RecordVersionConflict {
                     record: w.record_name.to_vec(),
@@ -522,29 +535,25 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
         Proposal::Fields { actions, refs } => {
             if let Some(field) = first_mechanical(actions) {
                 return refused(
+                    function,
                     ERR_INVALID_ARGUMENT,
                     RefusalKind::RecordMechanicalField { field },
                 );
             }
-            if let Err(stop) = check_refs(data, Function::RecordWrite, &old_refs, refs) {
+            if let Err(stop) = check_refs(data, function, &old_refs, refs) {
                 return ref_stopped(stop);
             }
             let new_core = match apply_with(w.decl, old_bytes, actions, w.today, facts) {
                 Ok(v) => v,
-                Err(e) => return store_refused(e),
+                Err(e) => return store_refused(function, e),
             };
             let proposed = match assemble(&new_core, refs, w.decl) {
                 Ok(r) => r,
-                Err(e) => return store_refused(e),
+                Err(e) => return store_refused(function, e),
             };
             let old_field_refs = field_ref_values(&old_rec, w.ref_fields);
             let new_field_refs = field_ref_values(&proposed, w.ref_fields);
-            if let Err(stop) = check_refs(
-                data,
-                Function::RecordWrite,
-                &old_field_refs,
-                &new_field_refs,
-            ) {
+            if let Err(stop) = check_refs(data, function, &old_field_refs, &new_field_refs) {
                 return ref_stopped(stop);
             }
             (proposed, w.part.map(<[u8]>::to_vec))
@@ -552,28 +561,23 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
         Proposal::Granular(form) => {
             let g = match apply_form(old_bytes, w.decl, granular_form(*form), facts) {
                 Ok(g) => g,
-                Err(e) => return granular_refused(e),
+                Err(e) => return granular_refused(function, e),
             };
             let rec = match parse(&g.content) {
                 Ok(r) => r,
-                Err(e) => return store_refused(e),
+                Err(e) => return store_refused(function, e),
             };
             let refs = ref_lines(&rec, w.decl);
-            if let Err(stop) = check_refs(data, Function::RecordWrite, &old_refs, &refs) {
+            if let Err(stop) = check_refs(data, function, &old_refs, &refs) {
                 return ref_stopped(stop);
             }
             let proposed = match assemble(&g.content, &refs, w.decl) {
                 Ok(r) => r,
-                Err(e) => return store_refused(e),
+                Err(e) => return store_refused(function, e),
             };
             let old_field_refs = field_ref_values(&old_rec, w.ref_fields);
             let new_field_refs = field_ref_values(&proposed, w.ref_fields);
-            if let Err(stop) = check_refs(
-                data,
-                Function::RecordWrite,
-                &old_field_refs,
-                &new_field_refs,
-            ) {
+            if let Err(stop) = check_refs(data, function, &old_field_refs, &new_field_refs) {
                 return ref_stopped(stop);
             }
             let label = if g.part.is_empty() {
@@ -600,16 +604,21 @@ fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
 /// batch.
 pub fn plan_remove(w: &RecordRemove<'_>) -> Outcome {
     if let Err(e) = removal_check(w.decl, &w.decl.container) {
-        return store_refused(e);
+        return store_refused(Function::RecordWrite, e);
     }
     if w.reason.is_empty() {
-        return refused(ERR_INVALID_ARGUMENT, RefusalKind::RecordRemovalNoReason);
+        return refused(
+            Function::RecordWrite,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordRemovalNoReason,
+        );
     }
     if matches!(w.condition, VersionCondition::Absent) {
         return Outcome::Refused(Box::new(malformed_condition(b"absent")));
     }
     let Some(old_bytes) = w.old else {
         return refused(
+            Function::RecordWrite,
             ERR_ENTITY_NOT_FOUND,
             RefusalKind::RecordNotFound {
                 record: w.record_name.to_vec(),
@@ -618,12 +627,13 @@ pub fn plan_remove(w: &RecordRemove<'_>) -> Outcome {
     };
     let old_rec = match parse(old_bytes) {
         Ok(r) => r,
-        Err(e) => return store_refused(e),
+        Err(e) => return store_refused(Function::RecordWrite, e),
     };
     let old_version = version_of(&old_rec);
     if let VersionCondition::Version(n) = w.condition {
         if n != old_version {
             return refused(
+                Function::RecordWrite,
                 ERR_CONFLICT,
                 RefusalKind::RecordVersionConflict {
                     record: w.record_name.to_vec(),
@@ -670,6 +680,51 @@ pub fn plan_remove(w: &RecordRemove<'_>) -> Outcome {
             version: old_version,
             fingerprint: old_fp,
             trace: tkey,
+        },
+    })
+}
+
+/// Plan a migrated record's create: the content's declared fields and built-in `ref` lines in
+/// declaration order with the migrated mechanical fields (`_born` and `_changed` omitted,
+/// `_change` `not_said`, `_version` one), one put-if-absent action, a `created` answer at version
+/// one, and no trace. Pure: no clock, and an unknown old time is never invented.
+pub fn plan_migrated(record_name: &[u8], decl: &Decl, content: &Record) -> Outcome {
+    let names = decl.names();
+    for f in &content.fields {
+        if is_mechanical(&f.name) || f.name == REF {
+            continue;
+        }
+        if !names.iter().any(|n| n == &f.name) {
+            return refused(
+                Function::RecordWrite,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreGrammar {
+                    kind: StoreTextKind::FieldNotDeclaredInContainer {
+                        field: f.name.clone(),
+                        container: decl.container.clone(),
+                    },
+                    line: 0,
+                },
+            );
+        }
+    }
+    let mut rec = content.clone();
+    rec.fields.retain(|f| !is_mechanical(&f.name));
+    fill_migrated(&mut rec);
+    let bytes = emit(&rec, &names);
+    let actions = vec![Write::PutIf {
+        key: record_key(record_name),
+        value: bytes.clone(),
+        expect: Expect::Absent,
+    }];
+    Outcome::Planned(RecordPlan {
+        actions,
+        answer: RecordAnswer {
+            key: record_name.to_vec(),
+            state: RecordState::Created,
+            version: 1,
+            fingerprint: crate::record_write::trace::fingerprint(&bytes),
+            trace: Vec::new(),
         },
     })
 }

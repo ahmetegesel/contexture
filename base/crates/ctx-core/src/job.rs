@@ -845,6 +845,64 @@ pub enum GetForm {
     Fingerprints,
 }
 
+/// One labelled flag a record command was given: its name without leading dashes and its value
+/// when the flag takes one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordFlag {
+    pub name: Bytes,
+    pub value: Option<Bytes>,
+}
+
+/// The step-five record commands' shared job: the caller, the positional operands in command
+/// order, the flags in the order given, the standard-input body where the command reads one, the
+/// clock reading and local date of the write, and the lane and JSON switches of the load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordJob {
+    pub caller: Caller,
+    pub operands: Vec<Bytes>,
+    pub flags: Vec<RecordFlag>,
+    pub stdin: Bytes,
+    pub now: Bytes,
+    pub today: Bytes,
+    pub lane: Option<Bytes>,
+    pub json: bool,
+}
+
+impl RecordJob {
+    /// The `index`th positional operand, none when the command was given fewer.
+    pub fn operand(&self, index: usize) -> Option<&[u8]> {
+        self.operands.get(index).map(Vec::as_slice)
+    }
+
+    /// The first operand as a valid unit turn name.
+    pub fn unit(&self) -> Option<Unit> {
+        Unit::new(self.operands.first()?).ok()
+    }
+
+    /// The last value of the flag `name`, when the command carried it.
+    pub fn flag(&self, name: &[u8]) -> Option<&[u8]> {
+        self.flags
+            .iter()
+            .rev()
+            .find(|f| f.name.as_slice() == name)
+            .and_then(|f| f.value.as_deref())
+    }
+
+    /// Every value of the repeated flag `name`, in the order given.
+    pub fn flag_values(&self, name: &[u8]) -> Vec<&[u8]> {
+        self.flags
+            .iter()
+            .filter(|f| f.name.as_slice() == name)
+            .filter_map(|f| f.value.as_deref())
+            .collect()
+    }
+
+    /// Whether the command carried the flag `name`.
+    pub fn has_flag(&self, name: &[u8]) -> bool {
+        self.flags.iter().any(|f| f.name.as_slice() == name)
+    }
+}
+
 /// The unit verbs' jobs: the record's writes and the eight task verbs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Job {
@@ -912,6 +970,43 @@ pub enum Job {
     Data(DataJob),
     /// record-write: the private door's whole record-write request through the shared loop.
     RecordWrite(DataJob),
+    /// The step-five record commands, one variant per command over the shared record job.
+    RecordUnitBegin(RecordJob),
+    RecordUnitClose(RecordJob),
+    RecordUnitReopen(RecordJob),
+    RecordUnitUpdate(RecordJob),
+    RecordScopeBegin(RecordJob),
+    RecordScopeTurnTo(RecordJob),
+    RecordScopePark(RecordJob),
+    RecordScopeConclude(RecordJob),
+    RecordScopeDrop(RecordJob),
+    RecordScopeReopen(RecordJob),
+    RecordScopeUpdate(RecordJob),
+    RecordPlanAdd(RecordJob),
+    RecordPlanTick(RecordJob),
+    RecordNoteAdd(RecordJob),
+    RecordNoteLetGo(RecordJob),
+    RecordNoteUpdate(RecordJob),
+    RecordWaitOn(RecordJob),
+    RecordWaitArrived(RecordJob),
+    RecordWaitLetGo(RecordJob),
+    RecordWaitUpdate(RecordJob),
+    RecordFindingSettle(RecordJob),
+    RecordFindingReplace(RecordJob),
+    RecordFindingWithdraw(RecordJob),
+    RecordFindingUpdate(RecordJob),
+    RecordLaneDelegate(RecordJob),
+    RecordLaneRecord(RecordJob),
+    RecordLaneReport(RecordJob),
+    RecordLoad(RecordJob),
+    RecordGet(RecordJob),
+    RecordHistory(RecordJob),
+    RecordRefers(RecordJob),
+    RecordEvents(RecordJob),
+    RecordSearch(RecordJob),
+    RecordCheck(RecordJob),
+    RecordRhythmWrite(RecordJob),
+    RecordRhythmRemove(RecordJob),
 }
 
 impl Job {
@@ -926,6 +1021,13 @@ impl Job {
             Job::Search(_) | Job::RefsTo(_) | Job::Diagnose(_) => Mode::Read,
             Job::ConfigLoad(_) | Job::ConfigGet(_) | Job::ConfigSchema(_) => Mode::Read,
             Job::RefCheck(_) => Mode::Read,
+            Job::RecordLoad(_)
+            | Job::RecordGet(_)
+            | Job::RecordHistory(_)
+            | Job::RecordRefers(_)
+            | Job::RecordEvents(_)
+            | Job::RecordSearch(_)
+            | Job::RecordCheck(_) => Mode::Read,
             Job::ConfigWrite(_) => Mode::Write,
             Job::StoreCheck(j) => match j.form {
                 StoreCheckForm::Leftovers => Mode::Read,
@@ -966,7 +1068,36 @@ impl Job {
             | Job::StoreDrop(_)
             | Job::SweepCall(_)
             | Job::SweepGuard(_)
-            | Job::RecordWrite(_) => Mode::Write,
+            | Job::RecordWrite(_)
+            | Job::RecordUnitBegin(_)
+            | Job::RecordUnitClose(_)
+            | Job::RecordUnitReopen(_)
+            | Job::RecordUnitUpdate(_)
+            | Job::RecordScopeBegin(_)
+            | Job::RecordScopeTurnTo(_)
+            | Job::RecordScopePark(_)
+            | Job::RecordScopeConclude(_)
+            | Job::RecordScopeDrop(_)
+            | Job::RecordScopeReopen(_)
+            | Job::RecordScopeUpdate(_)
+            | Job::RecordPlanAdd(_)
+            | Job::RecordPlanTick(_)
+            | Job::RecordNoteAdd(_)
+            | Job::RecordNoteLetGo(_)
+            | Job::RecordNoteUpdate(_)
+            | Job::RecordWaitOn(_)
+            | Job::RecordWaitArrived(_)
+            | Job::RecordWaitLetGo(_)
+            | Job::RecordWaitUpdate(_)
+            | Job::RecordFindingSettle(_)
+            | Job::RecordFindingReplace(_)
+            | Job::RecordFindingWithdraw(_)
+            | Job::RecordFindingUpdate(_)
+            | Job::RecordLaneDelegate(_)
+            | Job::RecordLaneRecord(_)
+            | Job::RecordLaneReport(_)
+            | Job::RecordRhythmWrite(_)
+            | Job::RecordRhythmRemove(_) => Mode::Write,
             Job::Data(j) if j.op.writes() => Mode::Write,
             Job::Data(_) => Mode::Read,
         }
@@ -1037,6 +1168,42 @@ impl Job {
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => Function::UnitSweep,
             Job::RefCheck(_) => Function::RefCheck,
             Job::RecordWrite(_) => Function::RecordWrite,
+            Job::RecordUnitBegin(_) => Function::RecordUnitBegin,
+            Job::RecordUnitClose(_) => Function::RecordUnitClose,
+            Job::RecordUnitReopen(_) => Function::RecordUnitReopen,
+            Job::RecordUnitUpdate(_) => Function::RecordUnitUpdate,
+            Job::RecordScopeBegin(_) => Function::RecordScopeBegin,
+            Job::RecordScopeTurnTo(_) => Function::RecordScopeTurnTo,
+            Job::RecordScopePark(_) => Function::RecordScopePark,
+            Job::RecordScopeConclude(_) => Function::RecordScopeConclude,
+            Job::RecordScopeDrop(_) => Function::RecordScopeDrop,
+            Job::RecordScopeReopen(_) => Function::RecordScopeReopen,
+            Job::RecordScopeUpdate(_) => Function::RecordScopeUpdate,
+            Job::RecordPlanAdd(_) => Function::RecordPlanAdd,
+            Job::RecordPlanTick(_) => Function::RecordPlanTick,
+            Job::RecordNoteAdd(_) => Function::RecordNoteAdd,
+            Job::RecordNoteLetGo(_) => Function::RecordNoteLetGo,
+            Job::RecordNoteUpdate(_) => Function::RecordNoteUpdate,
+            Job::RecordWaitOn(_) => Function::RecordWaitOn,
+            Job::RecordWaitArrived(_) => Function::RecordWaitArrived,
+            Job::RecordWaitLetGo(_) => Function::RecordWaitLetGo,
+            Job::RecordWaitUpdate(_) => Function::RecordWaitUpdate,
+            Job::RecordFindingSettle(_) => Function::RecordFindingSettle,
+            Job::RecordFindingReplace(_) => Function::RecordFindingReplace,
+            Job::RecordFindingWithdraw(_) => Function::RecordFindingWithdraw,
+            Job::RecordFindingUpdate(_) => Function::RecordFindingUpdate,
+            Job::RecordLaneDelegate(_) => Function::RecordLaneDelegate,
+            Job::RecordLaneRecord(_) => Function::RecordLaneRecord,
+            Job::RecordLaneReport(_) => Function::RecordLaneReport,
+            Job::RecordLoad(_) => Function::RecordLoad,
+            Job::RecordGet(_) => Function::RecordGet,
+            Job::RecordHistory(_) => Function::RecordHistory,
+            Job::RecordRefers(_) => Function::RecordRefers,
+            Job::RecordEvents(_) => Function::RecordEvents,
+            Job::RecordSearch(_) => Function::RecordSearch,
+            Job::RecordCheck(_) => Function::RecordCheck,
+            Job::RecordRhythmWrite(_) => Function::RecordRhythmWrite,
+            Job::RecordRhythmRemove(_) => Function::RecordRhythmRemove,
             Job::Data(j) => match &j.op {
                 DataOp::Get { .. } => Function::StoreGet,
                 DataOp::List { .. } => Function::StoreList,
@@ -1186,6 +1353,42 @@ impl Job {
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::RefCheck(_) => &[],
             Job::Data(_) | Job::RecordWrite(_) => &[],
+            Job::RecordUnitBegin(j)
+            | Job::RecordUnitClose(j)
+            | Job::RecordUnitReopen(j)
+            | Job::RecordUnitUpdate(j)
+            | Job::RecordScopeBegin(j)
+            | Job::RecordScopeTurnTo(j)
+            | Job::RecordScopePark(j)
+            | Job::RecordScopeConclude(j)
+            | Job::RecordScopeDrop(j)
+            | Job::RecordScopeReopen(j)
+            | Job::RecordScopeUpdate(j)
+            | Job::RecordPlanAdd(j)
+            | Job::RecordPlanTick(j)
+            | Job::RecordNoteAdd(j)
+            | Job::RecordNoteLetGo(j)
+            | Job::RecordNoteUpdate(j)
+            | Job::RecordWaitOn(j)
+            | Job::RecordWaitArrived(j)
+            | Job::RecordWaitLetGo(j)
+            | Job::RecordWaitUpdate(j)
+            | Job::RecordFindingSettle(j)
+            | Job::RecordFindingReplace(j)
+            | Job::RecordFindingWithdraw(j)
+            | Job::RecordFindingUpdate(j)
+            | Job::RecordLaneDelegate(j)
+            | Job::RecordLaneRecord(j)
+            | Job::RecordLaneReport(j)
+            | Job::RecordLoad(j)
+            | Job::RecordGet(j)
+            | Job::RecordHistory(j)
+            | Job::RecordRefers(j)
+            | Job::RecordEvents(j)
+            | Job::RecordSearch(j)
+            | Job::RecordCheck(j)
+            | Job::RecordRhythmWrite(j)
+            | Job::RecordRhythmRemove(j) => j.operands.first().map_or(&[][..], Vec::as_slice),
             Job::Transfer(j) => &j.source,
         };
         Unit::new(bytes).ok()
@@ -1255,6 +1458,44 @@ impl Job {
             Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
             Job::RefCheck(j) => crate::refs::decide_ref_check(j, data),
             Job::Data(j) | Job::RecordWrite(j) => crate::data::decide_data(j, data),
+            Job::RecordUnitBegin(_) => crate::unit_records::unit::decide_unit_begin(),
+            Job::RecordUnitClose(_) => crate::unit_records::unit::decide_unit_close(),
+            Job::RecordUnitReopen(_) => crate::unit_records::unit::decide_unit_reopen(),
+            Job::RecordUnitUpdate(_) => crate::unit_records::unit::decide_unit_update(),
+            Job::RecordScopeBegin(_) => crate::unit_records::scope::decide_scope_begin(),
+            Job::RecordScopeTurnTo(_) => crate::unit_records::scope::decide_scope_turn_to(),
+            Job::RecordScopePark(_) => crate::unit_records::scope::decide_scope_park(),
+            Job::RecordScopeConclude(_) => crate::unit_records::scope::decide_scope_conclude(),
+            Job::RecordScopeDrop(_) => crate::unit_records::scope::decide_scope_drop(),
+            Job::RecordScopeReopen(_) => crate::unit_records::scope::decide_scope_reopen(),
+            Job::RecordScopeUpdate(_) => crate::unit_records::scope::decide_scope_update(),
+            Job::RecordPlanAdd(_) => crate::unit_records::plan::decide_plan_add(),
+            Job::RecordPlanTick(_) => crate::unit_records::plan::decide_plan_tick(),
+            Job::RecordNoteAdd(_) => crate::unit_records::note::decide_note_add(),
+            Job::RecordNoteLetGo(_) => crate::unit_records::note::decide_note_let_go(),
+            Job::RecordNoteUpdate(_) => crate::unit_records::note::decide_note_update(),
+            Job::RecordWaitOn(_) => crate::unit_records::wait::decide_wait_on(),
+            Job::RecordWaitArrived(_) => crate::unit_records::wait::decide_wait_arrived(),
+            Job::RecordWaitLetGo(_) => crate::unit_records::wait::decide_wait_let_go(),
+            Job::RecordWaitUpdate(_) => crate::unit_records::wait::decide_wait_update(),
+            Job::RecordFindingSettle(_) => crate::unit_records::finding::decide_finding_settle(),
+            Job::RecordFindingReplace(_) => crate::unit_records::finding::decide_finding_replace(),
+            Job::RecordFindingWithdraw(_) => {
+                crate::unit_records::finding::decide_finding_withdraw()
+            }
+            Job::RecordFindingUpdate(_) => crate::unit_records::finding::decide_finding_update(),
+            Job::RecordLaneDelegate(_) => crate::unit_records::lane::decide_lane_delegate(),
+            Job::RecordLaneRecord(_) => crate::unit_records::lane::decide_lane_record(),
+            Job::RecordLaneReport(_) => crate::unit_records::lane::decide_lane_report(),
+            Job::RecordLoad(_) => crate::unit_records::reads::decide_load(),
+            Job::RecordGet(_) => crate::unit_records::reads::decide_get(),
+            Job::RecordHistory(_) => crate::unit_records::reads::decide_history(),
+            Job::RecordRefers(_) => crate::unit_records::reads::decide_refers(),
+            Job::RecordEvents(_) => crate::unit_records::reads::decide_events(),
+            Job::RecordSearch(_) => crate::unit_records::reads::decide_search(),
+            Job::RecordCheck(_) => crate::unit_records::reads::decide_check(),
+            Job::RecordRhythmWrite(_) => crate::unit_records::rhythm::decide_rhythm_write(),
+            Job::RecordRhythmRemove(_) => crate::unit_records::rhythm::decide_rhythm_remove(),
         }
     }
     /// The answer after the landing: `None` when the batch did not land whole, or the plan is
@@ -1325,6 +1566,44 @@ impl Job {
             Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),
             Job::RefCheck(j) => crate::refs::answer_ref_check(j, data),
             Job::Data(j) | Job::RecordWrite(j) => crate::data::answer_data(j, data, plan, landing),
+            Job::RecordUnitBegin(_) => crate::unit_records::unit::answer_unit_begin(),
+            Job::RecordUnitClose(_) => crate::unit_records::unit::answer_unit_close(),
+            Job::RecordUnitReopen(_) => crate::unit_records::unit::answer_unit_reopen(),
+            Job::RecordUnitUpdate(_) => crate::unit_records::unit::answer_unit_update(),
+            Job::RecordScopeBegin(_) => crate::unit_records::scope::answer_scope_begin(),
+            Job::RecordScopeTurnTo(_) => crate::unit_records::scope::answer_scope_turn_to(),
+            Job::RecordScopePark(_) => crate::unit_records::scope::answer_scope_park(),
+            Job::RecordScopeConclude(_) => crate::unit_records::scope::answer_scope_conclude(),
+            Job::RecordScopeDrop(_) => crate::unit_records::scope::answer_scope_drop(),
+            Job::RecordScopeReopen(_) => crate::unit_records::scope::answer_scope_reopen(),
+            Job::RecordScopeUpdate(_) => crate::unit_records::scope::answer_scope_update(),
+            Job::RecordPlanAdd(_) => crate::unit_records::plan::answer_plan_add(),
+            Job::RecordPlanTick(_) => crate::unit_records::plan::answer_plan_tick(),
+            Job::RecordNoteAdd(_) => crate::unit_records::note::answer_note_add(),
+            Job::RecordNoteLetGo(_) => crate::unit_records::note::answer_note_let_go(),
+            Job::RecordNoteUpdate(_) => crate::unit_records::note::answer_note_update(),
+            Job::RecordWaitOn(_) => crate::unit_records::wait::answer_wait_on(),
+            Job::RecordWaitArrived(_) => crate::unit_records::wait::answer_wait_arrived(),
+            Job::RecordWaitLetGo(_) => crate::unit_records::wait::answer_wait_let_go(),
+            Job::RecordWaitUpdate(_) => crate::unit_records::wait::answer_wait_update(),
+            Job::RecordFindingSettle(_) => crate::unit_records::finding::answer_finding_settle(),
+            Job::RecordFindingReplace(_) => crate::unit_records::finding::answer_finding_replace(),
+            Job::RecordFindingWithdraw(_) => {
+                crate::unit_records::finding::answer_finding_withdraw()
+            }
+            Job::RecordFindingUpdate(_) => crate::unit_records::finding::answer_finding_update(),
+            Job::RecordLaneDelegate(_) => crate::unit_records::lane::answer_lane_delegate(),
+            Job::RecordLaneRecord(_) => crate::unit_records::lane::answer_lane_record(),
+            Job::RecordLaneReport(_) => crate::unit_records::lane::answer_lane_report(),
+            Job::RecordLoad(_) => crate::unit_records::reads::answer_load(),
+            Job::RecordGet(_) => crate::unit_records::reads::answer_get(),
+            Job::RecordHistory(_) => crate::unit_records::reads::answer_history(),
+            Job::RecordRefers(_) => crate::unit_records::reads::answer_refers(),
+            Job::RecordEvents(_) => crate::unit_records::reads::answer_events(),
+            Job::RecordSearch(_) => crate::unit_records::reads::answer_search(),
+            Job::RecordCheck(_) => crate::unit_records::reads::answer_check(),
+            Job::RecordRhythmWrite(_) => crate::unit_records::rhythm::answer_rhythm_write(),
+            Job::RecordRhythmRemove(_) => crate::unit_records::rhythm::answer_rhythm_remove(),
         }
     }
 }

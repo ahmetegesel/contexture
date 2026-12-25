@@ -2,7 +2,7 @@
 root: .contexture/units
 fallback_root: .contexture/sessions
 suffix: .md
-key: <unit>/<path...>
+key: <unit...>
 # the record's document set: every artifact a verb reads, none of them a search schema, so
 # the leftovers probe and the sweep count their keys as documents
 unsearched: <unit>/state

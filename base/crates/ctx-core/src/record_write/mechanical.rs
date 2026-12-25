@@ -121,6 +121,14 @@ pub fn fill_birth(record: &mut Record, now: &[u8]) {
     set_line(record, VERSION, b"1");
 }
 
+/// Fill a migrated record's mechanical fields: an unknown birth and change time are omitted,
+/// `_change` is `not_said`, and `_version` is one, with no invented clock reading.
+pub fn fill_migrated(record: &mut Record) {
+    strip_mechanical(record);
+    set_line(record, CHANGE, Change::NotSaid.as_bytes());
+    set_line(record, VERSION, b"1");
+}
+
 /// Fill a changed record's mechanical fields: born is kept (and stays omitted when it was
 /// unknown), changed takes the clock's reading, change takes how, and the version rises by one.
 pub fn fill_change(record: &mut Record, now: &[u8], how: Change) {

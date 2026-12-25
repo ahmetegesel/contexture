@@ -17,10 +17,24 @@ use ctx_core::text::{escape, q_join};
 pub enum Form {
     Line,
     Door,
+    /// The step-five record commands' line: `refused: <act>: <why>; <next>`, no code suffix and
+    /// no function label; the stable code rides the refusal's code field and is not printed.
+    Refused,
 }
 
 /// The whole line, its newline included.
 pub fn line(r: &Refusal, form: Form) -> Vec<u8> {
+    if form == Form::Refused {
+        if let RefusalKind::RecordCommand { act, why, next } = &r.kind {
+            let mut out = q_join(&[b"refused: ", act, b": ", why]);
+            if !next.is_empty() {
+                out.extend_from_slice(b"; ");
+                out.extend_from_slice(next);
+            }
+            out.push(b'\n');
+            return out;
+        }
+    }
     // the rhythm's refusals were the app's bare `ERROR:` lines before the check moved into the
     // core, so they keep that shape, no label and no code
     if bare(r) {
@@ -971,6 +985,7 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         RefusalKind::RecordStretchMissing { part } => {
             q_join(&[b"the text to replace is not in ", &escape(part)])
         }
+        RefusalKind::RecordCommand { why, .. } => why.clone(),
         RefusalKind::Config { kind } => config_body(kind),
     }
 }
@@ -4191,5 +4206,59 @@ mod tests {
                 "{kind:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod refused_form_tests {
+    use crate::refusal::{line, Form};
+    use ctx_core::contract::{Function, Refusal, RefusalKind, ERR_INVALID_ARGUMENT};
+
+    #[test]
+    fn the_refused_form_prints_the_pinned_line_with_no_code_suffix() {
+        let r = Refusal::new(
+            Function::RecordUnitBegin,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordCommand {
+                act: b"begin".to_vec(),
+                why: b"objective is required".to_vec(),
+                next: b"say what the unit is for (--objective=\"...\")".to_vec(),
+            },
+        );
+        assert_eq!(
+            line(&r, Form::Refused),
+            b"refused: begin: objective is required; say what the unit is for (--objective=\"...\")\n"
+        );
+        assert!(!String::from_utf8_lossy(&line(&r, Form::Refused)).contains("ERR_"));
+        let empty_next = Refusal::new(
+            Function::RecordUnitClose,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordCommand {
+                act: b"close".to_vec(),
+                why: b"outcome is required".to_vec(),
+                next: Vec::new(),
+            },
+        );
+        assert_eq!(
+            line(&empty_next, Form::Refused),
+            b"refused: close: outcome is required\n"
+        );
+    }
+
+    #[test]
+    fn existing_record_write_lines_are_unchanged_by_the_refused_form() {
+        let r = Refusal::new(
+            Function::RecordWrite,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordRemovalNoReason,
+        );
+        assert_eq!(
+            line(&r, Form::Line),
+            b"record.write: error: a removal carries its reason (ERR_INVALID_ARGUMENT)\n"
+        );
+        assert_eq!(
+            line(&r, Form::Door),
+            b"record.write: error: a removal carries its reason (ERR_INVALID_ARGUMENT)\n"
+        );
     }
 }
