@@ -5,9 +5,6 @@
 
 #![cfg(test)]
 
-use std::fs;
-use std::path::PathBuf;
-
 use ctx_core::contract::{
     AddressOutcome, Ask, Data, Decision, GroupAnswer, Lacked, RefusalKind, Write,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
@@ -19,31 +16,123 @@ use ctx_core::store_text::{
     ERR_SCHEMA_VIOLATION,
 };
 
-fn docs_declarations_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
-        "../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations",
-    )
-}
+const DOCS_DECLARATIONS: [(&str, &[u8]); 25] = [
+    (
+        "areas",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/areas"),
+    ),
+    (
+        "build",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/build"),
+    ),
+    (
+        "caveats",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/caveats"),
+    ),
+    (
+        "components",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/components"),
+    ),
+    (
+        "contract",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/contract"),
+    ),
+    (
+        "data_flow",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/data_flow"),
+    ),
+    (
+        "debug",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/debug"),
+    ),
+    (
+        "dependencies",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/dependencies"),
+    ),
+    (
+        "dependency_rules",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/dependency_rules"),
+    ),
+    (
+        "deployables",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/deployables"),
+    ),
+    (
+        "doc",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/doc"),
+    ),
+    (
+        "edges",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/edges"),
+    ),
+    (
+        "layers",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/layers"),
+    ),
+    (
+        "member_source",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/member_source"),
+    ),
+    (
+        "members",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/members"),
+    ),
+    (
+        "observability",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/observability"),
+    ),
+    (
+        "patterns",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/patterns"),
+    ),
+    (
+        "pitfalls",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/pitfalls"),
+    ),
+    (
+        "repo_version",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/repo_version"),
+    ),
+    (
+        "responsibilities",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/responsibilities"),
+    ),
+    (
+        "rule",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/rule"),
+    ),
+    (
+        "run",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/run"),
+    ),
+    (
+        "see_also",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/see_also"),
+    ),
+    (
+        "stages",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/stages"),
+    ),
+    (
+        "test",
+        include_bytes!("../../../../extensions/docs-discipline/.contexture/extensions/modules/docs/declarations/test"),
+    ),
+];
 
 #[test]
 fn all_25_docs_declarations_parse_at_their_declaration_keys() {
-    let dir = docs_declarations_dir();
-    let mut files: Vec<PathBuf> = fs::read_dir(&dir)
-        .expect("docs declarations folder")
-        .map(|e| e.expect("entry").path())
-        .filter(|p| p.is_file())
-        .collect();
-    files.sort();
-    assert_eq!(files.len(), 25, "the docs extension ships 25 declarations");
+    assert_eq!(
+        DOCS_DECLARATIONS.len(),
+        25,
+        "the docs extension ships 25 declarations"
+    );
     let mut names: Vec<String> = Vec::new();
-    for path in &files {
-        let bytes = fs::read(path).expect("declaration bytes");
-        let rec = DeclarationRecord::parse(&bytes)
-            .unwrap_or_else(|e| panic!("{}: {e:?}", path.display()));
+    for (name, bytes) in DOCS_DECLARATIONS {
+        let rec = DeclarationRecord::parse(bytes).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         assert_eq!(rec.module, b"docs");
         let key = rec.key().expect("declaration key");
-        let at = DeclarationRecord::parse_at(b"docs", &key, &bytes)
-            .unwrap_or_else(|e| panic!("{}: {e:?}", path.display()));
+        let at = DeclarationRecord::parse_at(b"docs", &key, bytes)
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
         assert_eq!(at.name, rec.name);
         names.push(String::from_utf8(rec.name.clone()).expect("declaration name is UTF-8"));
     }
