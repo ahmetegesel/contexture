@@ -36,9 +36,9 @@ impl Value {
         }
     }
 
-    pub fn as_int(&self) -> Option<i64> {
+    pub fn as_bool(&self) -> Option<bool> {
         match self {
-            Value::Int(n) => Some(*n),
+            Value::Bool(b) => Some(*b),
             _ => None,
         }
     }
@@ -240,19 +240,16 @@ mod tests {
 
     #[test]
     fn reads_the_doorway_answers() {
-        let v = parse(br#"{"namespace":"ideas","fields":["what: required block","status: optional line default OPEN"]}"#);
+        let v = parse(br#"{"namespace":"ideas","keys":["a","b"]}"#);
         let v = v.expect("an object");
         assert_eq!(
             v.get(b"namespace").and_then(Value::as_str),
             Some(&b"ideas"[..])
         );
-        let f = v.get(b"fields").and_then(Value::as_arr).expect("fields");
-        assert_eq!(f.len(), 2);
-        let e = parse(br#"{"key":"a\"b","snippet":"x\ny"}"#).expect("escapes");
+        let k = v.get(b"keys").and_then(Value::as_arr).expect("keys");
+        assert_eq!(k.len(), 2);
+        let e = parse(br#"{"key":"a\"b","missing":true}"#).expect("escapes");
         assert_eq!(e.get(b"key").and_then(Value::as_str), Some(&b"a\"b"[..]));
-        assert_eq!(
-            e.get(b"snippet").and_then(Value::as_str),
-            Some(&b"x\ny"[..])
-        );
+        assert_eq!(e.get(b"missing").and_then(Value::as_bool), Some(true));
     }
 }

@@ -1,5 +1,5 @@
 # summary: the idea dump: ideas kept until a unit picks one up or the human drops one; list, get, add, pick, drop, set, and search, never delete
-# version: 1.2.2
+# version: 1.3.0
 # command: add bin/ideas add
 # command: drop bin/ideas drop
 # command: get bin/ideas get
@@ -8,10 +8,11 @@
 # command: search bin/ideas search
 # command: set bin/ideas set
 # description:
-# The ideas module is the workspace's own idea module: each idea is one record of its
-# ideas container, the fields declared by its data file and every write checked by the
-# storage layer's field validator. An idea is added OPEN, then picked by a unit or
-# dropped with a reason, and never deleted: the module has no delete verb. Pick and drop
-# move only an OPEN idea and keep the pairings (picked_by only with PICKED, reason only
-# with DROPPED) as their own rules; set is the free edit, any field of any idea at any
-# time, with no status gate and no pairing check.
+# The ideas module is the workspace's own idea module: each idea is one record of the declared
+# idea container, its declaration record _decl/idea landing with the migration and a fresh
+# workspace's init. Writes go through the private record door (ctx _data record-write) as whole
+# records with ref lines, and reads through the record doorway (record-get, list and batched get);
+# the module embeds the idea field schema and its status-move pre-checks and hides the mechanical
+# record fields from every printed view. An idea is added OPEN, then picked by a unit or dropped
+# with a reason, and never deleted: the module has no delete verb; set edits fields in checked
+# writes and obeys the declaration's status moves.

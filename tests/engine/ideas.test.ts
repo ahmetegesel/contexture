@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { declaredRoot, lockPath, namespaceLock, placed } from '../support/drawer';
 import type { Run } from '../support/exec';
@@ -27,15 +27,31 @@ function copyModule(sb: string): void {
   mkdirSync(dir, { recursive: true });
   copyFileSync(CRATE_BIN, join(dir, 'ideas'));
 }
-const FIELD_LINES = [
-  'field: what: required block',
-  'field: why: optional block',
-  'field: status: optional line one-of OPEN|PICKED|DROPPED default OPEN',
-  'field: dumped: optional line default today',
-  'field: picked_by: optional line',
-  'field: reason: optional line',
-  'field: note: optional block',
-];
+// the idea declaration record planted through the test support: table 3 section 4.4 exact bytes
+const IDEA_DECLARATION = [
+  'module: "ideas"',
+  'parent: ""',
+  'name: "idea"',
+  'description: "one idea in the dump, kept until a unit picks it up or the human drops it"',
+  'minting: "given"',
+  'fields: "what: required block"',
+  'fields: "why: optional block"',
+  'fields: "status: optional line one-of OPEN|PICKED|DROPPED default OPEN"',
+  'fields: "dumped: optional line default today never"',
+  'fields: "picked_by: optional line"',
+  'fields: "reason: optional line"',
+  'fields: "note: optional block"',
+  'moves: "add from none to OPEN needs what"',
+  'moves: "pick from OPEN to PICKED needs picked_by"',
+  'moves: "drop from OPEN to DROPPED needs reason"',
+  'moves: "reopen from PICKED|DROPPED to OPEN needs how, why"',
+  'remove: "never"',
+  '_born: "2026-12-20T08:00:00.000000Z"',
+  '_changed: "2026-12-20T08:00:00.000000Z"',
+  '_change: "not_said"',
+  '_version: "1"',
+  '',
+].join('\n');
 const INV = 'ERR_INVALID_ARGUMENT';
 const SV = 'ERR_SCHEMA_VIOLATION';
 const EXISTS = 'ERR_ENTITY_EXISTS';
@@ -50,18 +66,33 @@ const today = (): string => spawnSync('date', ['+%Y-%m-%d'], { encoding: 'utf8' 
 const ideas = (sb: string, args: readonly string[], input: string | Buffer = '', env?: Record<string, string>): Promise<Run> => run(sb, ['ideas', ...args], { input, env });
 const dataRoot = (sb: string, driver = 'posix'): string => join(sb, placed(driver, existsSync(join(LIVE, 'data')) ? declaredRoot(join(LIVE, 'data')) : '.contexture/ideas'));
 
+// the four mechanical fields the shared logic fills are stored and hidden from every printed view
+const MECHANICAL_LINES = /^_(?:born|changed|change|version): .*\n/gm;
+const stripMechanical = (text: string): string => text.replace(MECHANICAL_LINES, '');
+
 function state(sb: string, driver = 'posix'): string {
   const root = dataRoot(sb, driver);
   if (!existsSync(root)) return '';
-  return readdirSync(root)
+  return readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => e.name)
     .sort()
-    .map((f) => `${f}=${readFileSync(join(root, f), 'utf8')}`)
+    .map((f) => `${f}=${stripMechanical(readFileSync(join(root, f), 'utf8'))}`)
     .join('\n');
 }
 
 function plant(sb: string, id: string, record: string): void {
-  mkdirSync(dataRoot(sb), { recursive: true });
-  writeFileSync(join(dataRoot(sb), id), record);
+  const dest = join(dataRoot(sb), id);
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, record);
+}
+
+function plantDeclaration(sb: string): void {
+  plant(sb, '_decl/idea', IDEA_DECLARATION);
+}
+
+function stored(sb: string, id: string): string {
+  return stripMechanical(readFileSync(join(dataRoot(sb), id), 'utf8'));
 }
 
 function refused(r: Run, verb: string, code: string, message: string): void {
@@ -86,6 +117,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     const snap = await seed(
       async (sb) => {
         copyModule(sb);
+        plantDeclaration(sb);
         await must(unit(sb, 'bootstrap', 'demo', 'the demo objective'));
         await must(unit(sb, 'task', 'add', 'demo', 't1', '--objective=a task to point at'));
       },
@@ -127,6 +159,12 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     writeFileSync(manifest, text.replace(/^# description:/m, '# command: delete bin/ideas delete\n# description:'));
     const planted = await tableVerbs(sb);
     expect(planted.filter((v) => DELETING.test(v))).toEqual(['delete']);
+    const source = ['cli.rs', 'data.rs', 'wire.rs', 'record.rs', 'refs.rs'].map((f) => readFileSync(join(LIVE, 'rust/src', f), 'utf8')).join('\n');
+    for (const retired of ['record-put', 'record-set', 'record-check', 'b"fields"', 'b"put"', 'b"delete"', 'b"batch"']) {
+      expect(source, `retired door op ${retired}`).not.toContain(retired);
+    }
+    expect(source).toContain('record-write');
+    expect(source).toContain('record-get');
   });
 
   it('never delete: an idea is out of the store verbs\' reach, and every verb leaves the idea in place', async () => {
@@ -146,17 +184,17 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
   it('[modules-r10] the data file declares the ideas container in field lines, and every read checks them', async () => {
     const sb = sandbox();
     const data = readFileSync(join(sb, '.contexture/modules/ideas/data'), 'utf8').split('\n');
-    expect(data.filter((l) => l.startsWith('field: '))).toEqual(FIELD_LINES);
+    expect(data.filter((l) => l.startsWith('field: '))).toEqual([]);
+    expect(data).toContain('root: .contexture/ideas');
     expect(data).toContain('key: <id>');
     expect(data.some((l) => l.startsWith('namespace:'))).toBe(false);
     const good = join(sb, '.contexture/modules/ideas/data');
     const lines = readFileSync(good, 'utf8').split('\n');
-    const at = lines.findIndex((l) => l.startsWith('field: status: ')) + 1;
-    writeFileSync(good, lines.map((l) => (l.startsWith('field: status: ') ? 'field: status: mandatory line' : l)).join('\n'));
+    writeFileSync(good, [...lines.slice(0, -1), 'field: status: mandatory line', ''].join('\n'));
     for (const args of [['list'], ['get', 'x'], ['add', 'x', '--what=y']]) {
       const r = await ideas(sb, args);
       expect(r.code).toBe(1);
-      expect(r.stderr).toContain(`line ${at}: field 'status': the presence clause is required or optional, not 'mandatory'`);
+      expect(r.stderr).toContain("field 'status': the presence clause is required or optional, not 'mandatory'");
       expect(r.stderr.split('\n').filter(Boolean)).toHaveLength(1);
     }
     expect(state(sb)).toBe('');
@@ -167,10 +205,12 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     plant(sb, 'bare', 'what ::\n  stored with no status\n');
     expect((await ideas(sb, ['list'])).stdout).toBe('bare | status: OPEN\n');
     expect((await ideas(sb, ['get', 'bare'])).stdout).toBe('what ::\n  stored with no status\nstatus: "OPEN"\n');
+    // the read default now lives in the module's embedded idea schema (mirroring _decl/idea), not
+    // in a data file field line; a data file cannot change it
     const data = join(sb, '.contexture/modules/ideas/data');
-    writeFileSync(data, readFileSync(data, 'utf8').replace('one-of OPEN|PICKED|DROPPED default OPEN', 'one-of OPEN|PICKED|DROPPED'));
-    expect((await ideas(sb, ['list'])).stdout).toBe('');
-    expect((await ideas(sb, ['get', 'bare'])).stdout).toBe('what ::\n  stored with no status\n');
+    writeFileSync(data, readFileSync(data, 'utf8').replace('key: <id>', 'key: <id>\nfield: status: optional line one-of OPEN|PICKED|DROPPED'));
+    expect((await ideas(sb, ['list'])).stdout).toBe('bare | status: OPEN\n');
+    expect((await ideas(sb, ['get', 'bare'])).stdout).toBe('what ::\n  stored with no status\nstatus: "OPEN"\n');
   });
 
   it('[the-engine-r-mrwga] add lands an idea OPEN with dumped today through the checked write, prints its id, and get prints it canonical', async () => {
@@ -180,6 +220,11 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     const canonical = ['what ::', '  a driver in rust', 'why ::', '  speed', 'status: "OPEN"', `dumped: "${today()}"`, ''].join('\n');
     expect((await ideas(sb, ['get', 'rust-driver'])).stdout).toBe(canonical);
     expect(state(sb)).toBe(`rust-driver=${canonical}`);
+    const raw = readFileSync(join(dataRoot(sb), 'rust-driver'), 'utf8');
+    const ts = '\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z';
+    expect(raw).toMatch(new RegExp(`^what ::\\n  a driver in rust\\nwhy ::\\n  speed\\nstatus: "OPEN"\\ndumped: "\\d{4}-\\d{2}-\\d{2}"\\n_born: "${ts}"\\n_changed: "${ts}"\\n_change: "not_said"\\n_version: "1"\\n$`));
+    expect((await ideas(sb, ['get', 'rust-driver'])).stdout).not.toContain('_born');
+    expect((await ideas(sb, ['get', 'rust-driver', '--json'])).stdout).not.toContain('_born');
     const block = await ideas(sb, ['add', 'block-one', '--stdin=what', '--dumped=2026-01-02', '--why=one line why'], 'a block\n\nwith a blank line\n');
     expect([block.code, block.stdout, block.stderr]).toEqual([0, 'block-one\n', '']);
     expect((await ideas(sb, ['get', 'block-one'])).stdout).toBe(['what ::', '  a block', '  ', '  with a blank line', 'why ::', '  one line why', 'status: "OPEN"', 'dumped: "2026-01-02"', ''].join('\n'));
@@ -194,9 +239,9 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     await must(ideas(sb, ['add', 'Taken', '--what=x']));
     const before = state(sb);
     const cases: [args: string[], input: string | Buffer, code: string, message: string][] = [
-      [['Taken', '--what=y'], '', EXISTS, "key 'Taken' already exists in namespace 'ideas'"],
-      [['taken', '--what=y'], '', EXISTS, "key 'taken' folds onto 'Taken' under ASCII case; keys differing only by case never coexist in namespace 'ideas'"],
-      [['TAKEN', '--what=y'], '', EXISTS, "key 'TAKEN' folds onto 'Taken' under ASCII case; keys differing only by case never coexist in namespace 'ideas'"],
+      [['Taken', '--what=y'], '', EXISTS, "record 'Taken' already exists at version 1"],
+      [['taken', '--what=y'], '', EXISTS, "action 1 (put 'taken'): key 'taken' folds onto 'Taken' under ASCII case; keys differing only by case never coexist in namespace 'ideas'"],
+      [['TAKEN', '--what=y'], '', EXISTS, "action 1 (put 'TAKEN'): key 'TAKEN' folds onto 'Taken' under ASCII case; keys differing only by case never coexist in namespace 'ideas'"],
       [['bad id', '--what=y'], '', INV, "malformed id 'bad id' (letters, digits, underscore, and dash, starting with a letter or digit)"],
       [['-x'], '', INV, 'add takes the id first (usage: ctx ideas add <id> [flags])'],
       [['fresh'], '', SV, "field 'what' is required and absent"],
@@ -215,6 +260,12 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
       [['fresh', '--what=x', '--dumped=yesterday'], '', INV, "field 'dumped': 'yesterday' is no calendar date YYYY-MM-DD (the month 01 to 12, the day within its month)"],
     ];
     for (const [args, input, code, message] of cases) refused(await ideas(sb, ['add', ...args], input), 'add', code, message);
+    expect(state(sb)).toBe(before);
+    // the declaration record is the door's authority: absent or malformed refuses in the door
+    rmSync(join(dataRoot(sb), '_decl/idea'));
+    refused(await ideas(sb, ['add', 'fresh2', '--what=x']), 'add', SV, "container 'idea' is not declared");
+    writeFileSync(join(dataRoot(sb), '_decl/idea'), IDEA_DECLARATION.split('\n').filter((l) => !l.startsWith('minting:')).join('\n'));
+    refused(await ideas(sb, ['add', 'fresh3', '--what=x']), 'add', SV, "declaration lacks field 'minting'");
     expect(state(sb)).toBe(before);
   });
 
@@ -371,7 +422,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
   it('a stored field that a move would leave beside the wrong status refuses with the module\'s own line; the move\'s own field is overwritten', async () => {
     const sb = sandbox();
     plant(sb, 'stray-reason', 'what ::\n  w\nstatus: "OPEN"\nreason: "stray"\n');
-    plant(sb, 'stray-by', 'what ::\n  w\npicked_by: "old-unit"\n');
+    plant(sb, 'stray-by', 'what ::\n  w\nstatus: "OPEN"\npicked_by: "old-unit"\n');
     const before = state(sb);
     refused(await ideas(sb, ['pick', 'stray-reason', '--by=demo']), 'pick', SV, "idea 'stray-reason' holds field 'reason', which pairs only with status DROPPED, so pick would leave it beside PICKED");
     refused(await ideas(sb, ['drop', 'stray-by', '--reason=x']), 'drop', SV, "idea 'stray-by' holds field 'picked_by', which pairs only with status PICKED, so drop would leave it beside DROPPED");
@@ -405,18 +456,21 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
   it('set sets each declared field by its flag or by one stdin block, and unsets each optional field', async () => {
     const sb = sandbox();
     await must(ideas(sb, ['add', 'full', '--what=w', '--dumped=2026-02-03']));
-    const all = await ideas(sb, ['set', 'full', '--what=new what', '--why=a why', '--status=PICKED', '--dumped=2024-02-29', '--picked_by=demo', '--reason=a reason', '--note=a note']);
+    const all = await ideas(sb, ['set', 'full', '--what=new what', '--why=a why', '--status=PICKED', '--picked_by=demo', '--reason=a reason', '--note=a note']);
     expect([all.code, all.stdout, all.stderr]).toEqual([0, 'full\n', '']);
-    expect(state(sb)).toBe(`full=${['what ::', '  new what', 'why ::', '  a why', 'status: "PICKED"', 'dumped: "2024-02-29"', 'picked_by: "demo"', 'reason: "a reason"', 'note ::', '  a note', ''].join('\n')}`);
+    expect(state(sb)).toBe(`full=${['what ::', '  new what', 'why ::', '  a why', 'status: "PICKED"', 'dumped: "2026-02-03"', 'picked_by: "demo"', 'reason: "a reason"', 'note ::', '  a note', ''].join('\n')}`);
     for (const f of ['what', 'why', 'note']) {
       const r = await ideas(sb, ['set', 'full', `--stdin=${f}`], `a ${f} block\n\nits second line\n`);
       expect([r.code, r.stdout, r.stderr]).toEqual([0, 'full\n', '']);
       expect((await ideas(sb, ['get', 'full'])).stdout).toContain(`${f} ::\n  a ${f} block\n  \n  its second line\n`);
     }
-    await must(ideas(sb, ['set', 'full', '--unset=why', '--unset=status', '--unset=dumped', '--unset=picked_by', '--unset=reason', '--unset=note']));
-    expect(state(sb)).toBe('full=what ::\n  a what block\n  \n  its second line\n');
-    await must(ideas(sb, ['set', 'full', '--status=DROPPED']));
-    expect((await ideas(sb, ['get', 'full'])).stdout).toBe('what ::\n  a what block\n  \n  its second line\nstatus: "DROPPED"\n');
+    await must(ideas(sb, ['set', 'full', '--unset=why', '--unset=note', '--unset=picked_by', '--unset=reason']));
+    expect(stored(sb, 'full')).toBe('what ::\n  a what block\n  \n  its second line\nstatus: "PICKED"\ndumped: "2026-02-03"\n');
+    refused(await ideas(sb, ['set', 'full', '--unset=status']), 'set', MOVE, "status 'PICKED' changes to '' only along a listed move; container 'idea' lists none");
+    refused(await ideas(sb, ['set', 'full', '--unset=dumped']), 'set', SV, "field 'dumped' never changes in container 'idea'");
+    refused(await ideas(sb, ['set', 'full', '--unset=what']), 'set', SV, "field 'what' is required: unset would leave it absent");
+    refused(await ideas(sb, ['set', 'full', '--status=DROPPED', '--reason=gone']), 'set', MOVE, "status 'PICKED' changes to 'DROPPED' only along a listed move; container 'idea' lists none");
+    refused(await ideas(sb, ['set', 'full', '--dumped=2024-02-29']), 'set', SV, "field 'dumped' never changes in container 'idea'");
   });
 
   it('set refuses an empty or blank value of every field exactly as add and drop refuse the empty value, and the write path keeps what required, status one of its set, and dumped a date', async () => {
@@ -488,16 +542,25 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     for (const id of ['o1', 'o2', 'd1', 'p1']) await must(ideas(sb, ['add', id, `--what=${id}`, '--dumped=2026-02-03']));
     await must(ideas(sb, ['drop', 'd1', '--reason=gone']));
     const runs: [args: string[], record: string][] = [
-      [['o1', '--status=PICKED'], 'what ::\n  o1\nstatus: "PICKED"\ndumped: "2026-02-03"\n'],
+      [['o1', '--status=PICKED', '--picked_by=demo'], 'what ::\n  o1\nstatus: "PICKED"\ndumped: "2026-02-03"\npicked_by: "demo"\n'],
       [['o2', '--reason=a reason on an OPEN idea'], 'what ::\n  o2\nstatus: "OPEN"\ndumped: "2026-02-03"\nreason: "a reason on an OPEN idea"\n'],
       [['d1', '--picked_by=demo'], 'what ::\n  d1\nstatus: "DROPPED"\ndumped: "2026-02-03"\npicked_by: "demo"\nreason: "gone"\n'],
-      [['p1', '--status=PICKED', '--picked_by=not a unit, (any line)'], 'what ::\n  p1\nstatus: "PICKED"\ndumped: "2026-02-03"\npicked_by: "not a unit, (any line)"\n'],
     ];
     for (const [args, record] of runs) {
       const r = await ideas(sb, ['set', ...args]);
       expect([r.code, r.stdout, r.stderr]).toEqual([0, `${args[0]}\n`, '']);
-      expect(readFileSync(join(dataRoot(sb), args[0]), 'utf8')).toBe(record);
+      expect(stored(sb, args[0])).toBe(record);
     }
+    const before = state(sb);
+    const moves: [args: string[], code: string, message: string][] = [
+      [['p1', '--status=PICKED'], MOVE, "move 'pick' needs 'picked_by'"],
+      [['p1', '--status=DROPPED'], MOVE, "move 'drop' needs 'reason'"],
+      [['o1', '--status=DROPPED', '--reason=x'], MOVE, "status 'PICKED' changes to 'DROPPED' only along a listed move; container 'idea' lists none"],
+      [['o1', '--status=OPEN'], MOVE, "move 'reopen' needs 'how'"],
+      [['o1', '--dumped=2026-05-05'], SV, "field 'dumped' never changes in container 'idea'"],
+    ];
+    for (const [args, code, message] of moves) refused(await ideas(sb, ['set', ...args]), 'set', code, message);
+    expect(state(sb)).toBe(before);
   });
 
   it('[the-engine-r-sx11j] set checks an added ref before the lock as add does, removes a held ref with no target check, and applies the ref actions in flag order', async () => {
@@ -536,18 +599,18 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     await must(ideas(sb, ['set', 'refs', '--unset=reason', '--unset=ref', '--add-ref=ideas#target', '--add-ref=file#AGENTS.md']));
     expect(state(sb)).toContain('refs=what ::\n  r\nwhy ::\n  a why\nstatus: "OPEN"\nref: "ideas#target"\nref: "file#AGENTS.md"\n');
     await must(ideas(sb, ['set', 'refs', '--unset=ref']));
-    expect(readFileSync(join(dataRoot(sb), 'refs'), 'utf8')).toBe('what ::\n  r\nwhy ::\n  a why\nstatus: "OPEN"\n');
+    expect(stored(sb, 'refs')).toBe('what ::\n  r\nwhy ::\n  a why\nstatus: "OPEN"\n');
     await must(ideas(sb, ['set', 'refs', '--unset=ref']));
-    expect(readFileSync(join(dataRoot(sb), 'refs'), 'utf8')).toBe('what ::\n  r\nwhy ::\n  a why\nstatus: "OPEN"\n');
+    expect(stored(sb, 'refs')).toBe('what ::\n  r\nwhy ::\n  a why\nstatus: "OPEN"\n');
   });
 
   it('[modules-r10] set writes the raw record: an idea stored with no status keeps no status line through a field change and through a ref change', async () => {
     const sb = sandbox();
     plant(sb, 'bare', 'what ::\n  stored with no status\n');
     await must(ideas(sb, ['set', 'bare', '--why=a why']));
-    expect(readFileSync(join(dataRoot(sb), 'bare'), 'utf8')).toBe('what ::\n  stored with no status\nwhy ::\n  a why\n');
+    expect(stored(sb, 'bare')).toBe('what ::\n  stored with no status\nwhy ::\n  a why\n');
     await must(ideas(sb, ['set', 'bare', '--add-ref=ideas#bare']));
-    expect(readFileSync(join(dataRoot(sb), 'bare'), 'utf8')).toBe('what ::\n  stored with no status\nwhy ::\n  a why\nref: "ideas#bare"\n');
+    expect(stored(sb, 'bare')).toBe('what ::\n  stored with no status\nwhy ::\n  a why\nref: "ideas#bare"\n');
     expect((await ideas(sb, ['get', 'bare'])).stdout).toBe('what ::\n  stored with no status\nwhy ::\n  a why\nstatus: "OPEN"\nref: "ideas#bare"\n');
   });
 
@@ -557,11 +620,11 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     const release = holdLock(sb, namespaceLock('ideas'), 'live');
     const pending = ideas(sb, ['set', 'locked', '--why=written after the release', '--add-ref=ideas#locked']);
     expect(await waitFor(() => false, 1500)).toBe(false);
-    expect(readFileSync(join(dataRoot(sb), 'locked'), 'utf8')).not.toContain('why ::');
+    expect(stored(sb, 'locked')).not.toContain('why ::');
     release();
     const r = await pending;
     expect([r.code, r.stdout, r.stderr]).toEqual([0, 'locked\n', '']);
-    expect(readFileSync(join(dataRoot(sb), 'locked'), 'utf8')).toContain('why ::\n  written after the release\n');
+    expect(stored(sb, 'locked')).toContain('why ::\n  written after the release\n');
     expect(existsSync(lockPath(sb, namespaceLock('ideas')))).toBe(false);
   }, 30_000);
 
@@ -644,7 +707,7 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     expect(runs.filter((r) => r.code === 0)).toHaveLength(1);
     const lost = runs.filter((r) => r.code === 1);
     expect(lost).toHaveLength(3);
-    for (const r of lost) expect(r.stderr).toBe(`ideas add: error: key 'same' already exists in namespace 'ideas' (${EXISTS})\n`);
+    for (const r of lost) expect(r.stderr).toMatch(new RegExp(`^ideas add: error: (action 1 \\(put 'same'\\): key 'same' already exists in namespace 'ideas'|record 'same' already exists at version 1) \\(${EXISTS}\\)\\n$`));
     expect(state(sb).match(/^same=/gm)).toHaveLength(1);
     for (const n of [1, 2, 3]) await must(ideas(sb, ['add', `raced-${n}`, '--what=r']));
     for (const n of [1, 2, 3]) {

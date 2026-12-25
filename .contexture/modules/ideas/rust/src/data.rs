@@ -69,66 +69,45 @@ fn no_code_note(_status: &ExitStatus) -> Vec<u8> {
     b"the ideas doorway ended without an exit code or an error line".to_vec()
 }
 
-/// One raw record read: its fingerprint and its bytes.
-pub struct Got {
-    pub fingerprint: Vec<u8>,
-    pub record: Vec<u8>,
-}
+/// One key and its stored bytes.
+pub type Row = (Vec<u8>, Vec<u8>);
 
-/// The raw read's answer: the fingerprint header line, then the record's bytes.
-pub fn split_raw(out: &[u8]) -> Option<Got> {
-    let nl = out.iter().position(|&c| c == b'\n')?;
-    let head = &out[..nl];
-    let rest = &out[nl + 1..];
-    let fp = head.strip_prefix(b"fingerprint: ")?;
-    if fp.is_empty() {
-        return None;
-    }
-    Some(Got {
-        fingerprint: fp.to_vec(),
-        record: rest.to_vec(),
-    })
-}
+/// One item of a batched read: its key and its bytes, `None` when marked missing.
+pub type MaybeRow = (Vec<u8>, Option<Vec<u8>>);
 
-/// The scan answer's items in order: each key and its raw value.
-pub fn scan(out: &[u8]) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
+/// The listing's keys in the driver's order: the compact JSON `{namespace, keys}` answer.
+pub fn list_keys(out: &[u8]) -> Option<Vec<Vec<u8>>> {
     let v = json::parse(out)?;
-    let items = v.get(b"items").and_then(Value::as_arr)?;
-    let mut rows = Vec::new();
-    for it in items {
-        let key = it.get(b"key").and_then(Value::as_str)?;
-        let b64 = it.get(b"value_b64").and_then(Value::as_str)?;
-        let value = b64decode(b64)?;
-        rows.push((key.to_vec(), value));
+    let keys = v.get(b"keys").and_then(Value::as_arr)?;
+    let mut rows = Vec::with_capacity(keys.len());
+    for k in keys {
+        rows.push(k.as_str()?.to_vec());
     }
     Some(rows)
 }
 
-/// The search answer: its total and its results' key and snippet.
-pub struct Found {
-    pub total: i64,
-    pub rows: Vec<(Vec<u8>, Vec<u8>)>,
-}
-
-pub fn search(out: &[u8]) -> Option<Found> {
+/// One item of the batched read: its key and its bytes, `None` when marked missing. The compact
+/// JSON `{namespace, items}` answer carries a plain `value` or a `value_b64` for bytes holding NUL.
+pub fn get_many(out: &[u8]) -> Option<Vec<MaybeRow>> {
     let v = json::parse(out)?;
-    let total = v.get(b"total_matches").and_then(Value::as_int)?;
-    let results = v.get(b"results").and_then(Value::as_arr)?;
-    let mut rows = Vec::new();
-    for r in results {
-        let key = r.get(b"key").and_then(Value::as_str)?;
-        let snippet = r.get(b"snippet").and_then(Value::as_str)?;
-        rows.push((key.to_vec(), snippet.to_vec()));
+    let items = v.get(b"items").and_then(Value::as_arr)?;
+    let mut rows = Vec::with_capacity(items.len());
+    for it in items {
+        let key = it.get(b"key").and_then(Value::as_str)?.to_vec();
+        if it.get(b"missing").and_then(Value::as_bool) == Some(true) {
+            rows.push((key, None));
+            continue;
+        }
+        let value = if let Some(s) = it.get(b"value").and_then(Value::as_str) {
+            s.to_vec()
+        } else if let Some(b64) = it.get(b"value_b64").and_then(Value::as_str) {
+            b64decode(b64)?
+        } else {
+            return None;
+        };
+        rows.push((key, Some(value)));
     }
-    Some(Found { total, rows })
-}
-
-/// The fingerprint a write answer carries.
-pub fn answer_fp(out: &[u8]) -> Option<Vec<u8>> {
-    let v = json::parse(out)?;
-    v.get(b"fingerprint")
-        .and_then(Value::as_str)
-        .map(<[u8]>::to_vec)
+    Some(rows)
 }
 
 /// The first stderr line's message, its outer prefix and code set aside: a refusal re-framed
@@ -150,12 +129,7 @@ pub fn reframe(raw: &Raw) -> Reframed {
         Some(p) => first[p + 9..].to_vec(),
         None => first,
     };
-    for pfx in [
-        b"record-put: ".as_slice(),
-        b"record-set: ".as_slice(),
-        b"record-check: ".as_slice(),
-        b"record-get: ".as_slice(),
-    ] {
+    for pfx in [b"record.write: ".as_slice(), b"record.get: ".as_slice()] {
         if let Some(rest) = msg.strip_prefix(pfx) {
             msg = rest.to_vec();
             break;
