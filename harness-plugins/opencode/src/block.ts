@@ -66,6 +66,8 @@ interface BuiltBlock {
 }
 
 const ORDER_HEADINGS = ["@handoff", "@close", "@refresh"] as const
+const UNIT_USAGE_VERBS = ["bootstrap", "stamp", "board", "audit", "load", "list", "record", "task", "finding", "close"]
+const UNIT_USAGE_ARGV = ["ctx", "unit", "help", "--usage", ...UNIT_USAGE_VERBS]
 
 export interface BlockDeps {
   directory: string
@@ -216,6 +218,7 @@ export function makeBlock(deps: BlockDeps): BlockRuntime {
     if (local) sections.push("[AGENTS.local.md (the local amendment)]\n" + localText)
     sections.push("[ctx config load]\n" + (await exec(["ctx", "config", "load"], "ctx")))
     sections.push("[ctx help --all]\n" + (await exec(["ctx", "help", "--all"], "ctx")))
+    sections.push("[" + commandOf(UNIT_USAGE_ARGV) + "]\n" + (await exec(UNIT_USAGE_ARGV, "ctx")))
     for (const argv of bootArgv(config.bootCommands)) {
       sections.push("[boot command: " + commandOf(argv) + "]\n" + (await exec(argv, "ctx")))
     }

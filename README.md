@@ -81,7 +81,7 @@ ctx unit load <unit>      # Cold-boot a fresh session onto the unit's live worki
 ctx run <command>         # Run a shell command through stream compaction, preserving exit code
 ```
 
-Run `ctx <module> help` for any module's full verb table, or read [The engine](docs/the-engine.md) and [The record](docs/the-record.md) for complete CLI documentation.
+Run `ctx <module> help` for any module's full verb table, `ctx <module> help --usage [<verb>...]` for only its declared usage lines, or read [The engine](docs/the-engine.md) and [The record](docs/the-record.md) for complete CLI documentation.
 
 ## Updating
 

@@ -154,7 +154,7 @@ describe.concurrent('the help hook: a verb declaring # help-from: code appends i
   it('[the-engine-r4]: the hook never runs for ctx help, ctx help --all, ctx <module>, or ctx <module> help; null check: ctx hk help mark runs it once', async () => {
     const sb = sandbox();
     const mark = join(sb, 'mark.log');
-    for (const args of [['help'], ['help', '--all'], ['hk'], ['hk', 'help']]) expect((await run(sb, args)).code).toBe(0);
+    for (const args of [['help'], ['help', '--all'], ['hk'], ['hk', 'help'], ['hk', 'help', '--usage', 'mark']]) expect((await run(sb, args)).code).toBe(0);
     expect(existsSync(mark)).toBe(false);
     expect((await run(sb, ['hk', 'help', 'mark'])).code).toBe(0);
     expect(readFileSync(mark, 'utf8')).toBe('x\n');
