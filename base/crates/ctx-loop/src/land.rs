@@ -77,10 +77,11 @@ fn refusal(f: Function, fail: &Fail) -> Refusal {
     )
 }
 
-/// The guard: a unit set's every write must lie under a unit whose turn the job named; a
-/// namespace set's writes all lie in the store handle's one namespace, so the guard checks the
-/// handle answers for the namespace the job named. A plan cannot widen either set. The loop
-/// refuses the whole plan before anything lands.
+/// The guard: a unit set's every write must lie under a unit whose turn the job named, or be a
+/// well-formed reserved trace key `_trace/<record-name>/<version|removed>` whose record name
+/// starts with that unit; a namespace set's writes all lie in the store handle's one namespace,
+/// so the guard checks the handle answers for the namespace the job named. A plan cannot widen
+/// either set. The loop refuses the whole plan before anything lands.
 /// The plan's writes outside the set its job named: the loop's refusal before anything lands.
 fn out_of_turn(function: Function, key: Vec<u8>) -> Refusal {
     Refusal::new(
@@ -88,6 +89,47 @@ fn out_of_turn(function: Function, key: Vec<u8>) -> Refusal {
         ERR_CAPABILITY_UNSUPPORTED,
         RefusalKind::OutOfTurn { key },
     )
+}
+
+/// The unit a reserved trace key belongs to: for `_trace/<record-name>/<version|removed>`, the
+/// first segment of the record name after `_trace`. A declaration trace (`_trace/_decl/...`) is
+/// module-scoped and belongs to no unit, and any key outside the trace shape names none.
+fn trace_owner(key: &[u8]) -> Option<&[u8]> {
+    let rest = key.strip_prefix(b"_trace/")?;
+    let slash = rest.iter().position(|&c| c == b'/')?;
+    let owner = &rest[..slash];
+    let remainder = &rest[slash + 1..];
+    if owner.is_empty()
+        || owner == b"_decl"
+        || owner == b"_trace"
+        || remainder.is_empty()
+        || remainder.ends_with(b"/")
+    {
+        return None;
+    }
+    let leaf = remainder.rsplit(|&c| c == b'/').next().unwrap_or(remainder);
+    let leaf_ok =
+        leaf == b"removed" || (!leaf.is_empty() && leaf.iter().all(|c| c.is_ascii_digit()));
+    leaf_ok.then_some(owner)
+}
+
+/// The unit whose turn a key needs under a unit set, or `None` when no unit turn admits it:
+/// declarations are module-scoped, so a unit turn refuses every `_decl/` key and its trace.
+fn unit_owner(key: &[u8]) -> Option<&[u8]> {
+    if key == b"_decl" || key.starts_with(b"_decl/") {
+        return None;
+    }
+    if key == b"_trace" {
+        return None;
+    }
+    if key.starts_with(b"_trace/") {
+        return trace_owner(key);
+    }
+    let first = key
+        .iter()
+        .position(|&c| c == b'/')
+        .map_or(key, |i| &key[..i]);
+    Some(first)
 }
 
 fn guard(plan: &Plan, set: &TurnSet, store: &Store, function: Function) -> Option<Refusal> {
@@ -106,9 +148,11 @@ fn guard(plan: &Plan, set: &TurnSet, store: &Store, function: Function) -> Optio
                     Write::File { path, .. } => return Some(out_of_turn(function, path.clone())),
                     Write::Batch { .. } => return Some(out_of_turn(function, Vec::new())),
                 };
-                let unit = key.first_segment();
-                if !units.iter().any(|u| u.as_bytes() == unit) {
-                    return Some(out_of_turn(function, key.as_bytes().to_vec()));
+                let bytes = key.as_bytes();
+                let admitted = unit_owner(bytes)
+                    .is_some_and(|unit| units.iter().any(|u| u.as_bytes() == unit));
+                if !admitted {
+                    return Some(out_of_turn(function, bytes.to_vec()));
                 }
             }
             None

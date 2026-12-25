@@ -170,6 +170,71 @@ fn a_conditional_plan_lands_as_the_record_paths_one_batch() {
 }
 
 #[test]
+fn a_unit_conditional_plan_admits_its_reserved_trace_under_turn_set_units() {
+    let root = drawer_with("unit-record-path", "record-path", RECORD_PATH_RESOLVER);
+    let fp = b"c4b4cd8611e5ab927c2ba2c74e0aa51bb30a7e39ce65452ce76c7c05cfd6826b".to_vec();
+    let plan = Plan::write(vec![
+        Write::PutIf {
+            key: Key::new(b"u/note/n1".to_vec()),
+            value: b"a".to_vec(),
+            expect: ctx_core::contract::Expect::Fingerprint(ctx_core::contract::Fingerprint::new(
+                fp.clone(),
+            )),
+        },
+        Write::PutIf {
+            key: Key::new(b"_trace/u/note/n1/1".to_vec()),
+            value: b"t".to_vec(),
+            expect: ctx_core::contract::Expect::Absent,
+        },
+    ]);
+    let landed = land(
+        &Store::open(&root, b"unit"),
+        &plan,
+        Function::RecordWrite,
+        &unit_set(&[b"u"]),
+    )
+    .expect("the traced unit record plan lands under its unit's turn");
+    assert_eq!(landed, Landed::All);
+    let wire = std::fs::read(path_of(&q(&[&root, b"/record-batch"]))).expect("the wire");
+    let expected = format!(
+        "action=put\nkey=u/note/n1\nvalue_b64=YQ==\nif-match={}\n\
+         action=put\nkey=_trace/u/note/n1/1\nvalue_b64=dA==\nif-match=absent\n",
+        String::from_utf8_lossy(&fp)
+    );
+    assert_eq!(String::from_utf8(wire).expect("utf8"), expected);
+    remove_tree(&root);
+}
+
+#[test]
+fn a_unit_turn_refuses_declaration_keys_and_another_units_trace() {
+    let root = drawer_with("unit-reserved-refused", "record-path", RECORD_PATH_RESOLVER);
+    let store = Store::open(&root, b"unit");
+    for key in [
+        b"_decl/idea".as_slice(),
+        b"_decl/unit/note".as_slice(),
+        b"_trace/_decl/idea/1".as_slice(),
+        b"_trace/v/note/n1/1".as_slice(),
+    ] {
+        let stopped = land(
+            &store,
+            &Plan::write(vec![put(key, b"a")]),
+            Function::RecordWrite,
+            &unit_set(&[b"u"]),
+        )
+        .expect_err("a unit turn refuses the key");
+        match stopped {
+            Stopped::OutOfTurn(refusal) => {
+                assert_eq!(refusal.kind, RefusalKind::OutOfTurn { key: key.to_vec() });
+            }
+            Stopped::Unsupported(_) => panic!("expected the turn guard's refusal"),
+            Stopped::Failed(_) => panic!("expected the guard's refusal, not a writer failure"),
+        }
+    }
+    assert!(!ctx_storage::sys::is_file(&q(&[&root, b"/record-batch"])));
+    remove_tree(&root);
+}
+
+#[test]
 fn a_batch_wire_lands_as_the_doors_one_batch() {
     let root = drawer_with("wire", "door", DOOR_RESOLVER);
     let wire = b"action=put\nkey=b1\nif-match=absent\nvalue_b64=YQo=\n".to_vec();
