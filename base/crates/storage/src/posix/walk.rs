@@ -6,7 +6,8 @@ use std::fs;
 
 use super::{q, Drv};
 use crate::sys::{is_dir, lstat, names, path_of, searchable};
-use ctx_core::store_rule::{key_admits, KeyFacts};
+use ctx_core::store_rule::key::{key_admits_for, reserved_area};
+use ctx_core::store_rule::KeyFacts;
 
 /// A root's stored path, relative to the root, read as the raw key it holds: the suffix stripped
 /// when the file carries it. The front door admits or refuses the key against the key rule and
@@ -43,9 +44,11 @@ pub(crate) fn entries(dir: &[u8]) -> Vec<(Vec<u8>, fs::FileType)> {
 
 /// find <start> -type f -print: every regular file at or below the start, depth first in read
 /// order, a symbolic link (the start included) never followed; each path is handed on as the
-/// lines it prints, so a name holding a newline reaches the reader as two lines. f answers
-/// false to stop the walk.
-fn files(start: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) {
+/// lines it prints, so a name holding a newline reaches the reader as two lines. With
+/// `skip_reserved`, the reserved `_decl` and `_trace` top folders of a namespace root are
+/// skipped whole, so list, scan, and the health presence probe never see them. f answers false
+/// to stop the walk.
+fn files_skipping(start: &[u8], skip_reserved: bool, f: &mut dyn FnMut(&[u8]) -> bool) {
     fn emit(p: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
         for line in p.split(|&c| c == b'\n') {
             if !f(line) {
@@ -54,14 +57,17 @@ fn files(start: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) {
         }
         true
     }
-    fn visit(dir: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
+    fn visit(dir: &[u8], top: bool, skip_reserved: bool, f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
         for (n, t) in entries(dir) {
+            if top && skip_reserved && reserved_area(&n).is_some() {
+                continue;
+            }
             let p = q(&[dir, b"/", &n]);
             if t.is_file() {
                 if !emit(&p, f) {
                     return false;
                 }
-            } else if t.is_dir() && !visit(&p, f) {
+            } else if t.is_dir() && !visit(&p, false, skip_reserved, f) {
                 return false;
             }
         }
@@ -72,7 +78,7 @@ fn files(start: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) {
             emit(start, f);
         }
         Some(m) if m.file_type().is_dir() => {
-            visit(start, f);
+            visit(start, true, skip_reserved, f);
         }
         _ => {}
     }
@@ -101,7 +107,7 @@ impl Drv {
     /// folder, a case twin of it included). With first, the walk stops at its first admitted key.
     pub fn list_root(&self, dir: &[u8], prefix: &[u8], first: bool) -> Vec<Vec<u8>> {
         let mut keys = Vec::new();
-        if !is_dir(dir) {
+        if !is_dir(dir) || reserved_area(prefix).is_some() {
             return keys;
         }
         let mut scan = dir.to_vec();
@@ -114,7 +120,7 @@ impl Drv {
         }
         let lead = q(&[dir, b"/"]);
         let sfx = &self.sd.suffix;
-        files(&scan, &mut |line| {
+        files_skipping(&scan, scan == dir, &mut |line| {
             let Some(rel) = line.strip_prefix(lead.as_slice()) else {
                 return true;
             };
@@ -131,9 +137,15 @@ impl Drv {
         keys
     }
 
-    /// Whether either root holds a stored key the namespace's key rule and pattern admit, the
-    /// plain presence fact of storage.health, stopping at the first.
-    pub fn has_key(&self, facts: &KeyFacts) -> bool {
+    /// Whether either root holds a stored module key the namespace's key rule and pattern
+    /// admit, the plain presence fact of storage.health, stopping at the first. The reserved
+    /// `_decl` and `_trace` areas are skipped by the walk and refused by the core predicate, so a
+    /// namespace holding only reserved keys reads made true, present false.
+    pub fn has_key(&self) -> bool {
+        let facts = KeyFacts {
+            suffix: self.sd.suffix.clone(),
+            pattern: self.sd.keypat.clone(),
+        };
         let probe = |dir: &[u8]| -> bool {
             if !is_dir(dir) {
                 return false;
@@ -141,12 +153,12 @@ impl Drv {
             let lead = q(&[dir, b"/"]);
             let sfx = &self.sd.suffix;
             let mut found = false;
-            files(dir, &mut |line| {
+            files_skipping(dir, true, &mut |line| {
                 let Some(rel) = line.strip_prefix(lead.as_slice()) else {
                     return true;
                 };
                 if let Some(k) = px_key(rel, sfx) {
-                    if key_admits(facts, &k).is_ok() {
+                    if key_admits_for(&facts, &k, false).is_ok() {
                         found = true;
                         return false;
                     }

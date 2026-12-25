@@ -33,7 +33,7 @@ async function leftovers(sb: string, namespace: string): Promise<{ driver: strin
   return answer(r, 'storage.leftovers');
 }
 
-// contract 5 (Q3): the driver lists raw stored keys, and the resolver front door filters list,
+// contract 6: the driver lists raw stored keys, and the resolver front door filters list,
 // scan and search through the pure key rule and the module pattern, so a killed put's temp name
 // never reaches a caller's listing
 const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>

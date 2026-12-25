@@ -472,7 +472,7 @@ fn search_section_clash_keeps_its_double_frame() {
 fn search_refuses_its_mode_and_query_lines() {
     let sb = scratch("search-mode");
     data_file(&sb, "docs", "root: docs\nsuffix: .md\nkey: <repo>/<slug>\n");
-    let card = b"{\"driver\":\"posix\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"}],\"optional\":[\"store\"]}\n";
+    let card = b"{\"driver\":\"posix\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"}],\"optional\":[\"store\"]}\n";
     fake_posix(&sb, &[("capability.out", card)]);
     let (rc, out, err) = resolver(&sb, &["store.search", "docs", "hybrid", "5"], b"query=x\n");
     assert_eq!(rc, 1);

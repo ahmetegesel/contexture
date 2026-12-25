@@ -335,7 +335,7 @@ fn value_cap_keeps_its_place_before_the_declaration_and_the_pattern() {
 fn registered_faster_mode_forwards_raw_stdin_and_answer_bytes() {
     let sb = scratch("search-faster");
     data_file(&sb, "docs", "root: docs\nsuffix: .md\nkey: <repo>/<slug>\n");
-    let card = b"{\"driver\":\"posix\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"},{\"name\":\"hybrid\",\"description\":\"faster\"}],\"optional\":[\"store\"]}\n";
+    let card = b"{\"driver\":\"posix\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"},{\"name\":\"hybrid\",\"description\":\"faster\"}],\"optional\":[\"store\"]}\n";
     let answer = b"{\"namespace\":\"docs\",\"query\":\"needle\",\"mode\":\"hybrid\",\"total_matches\":1,\"results\":[]}\n";
     let notice = b"store.search: notice: faster mode answered\n";
     fake_posix(
@@ -385,7 +385,7 @@ fn registered_faster_mode_forwards_raw_stdin_and_answer_bytes() {
 fn unregistered_mode_refuses_with_stdin_held_open() {
     let sb = scratch("search-held-open");
     data_file(&sb, "docs", "root: docs\nsuffix: .md\nkey: <repo>/<slug>\n");
-    let card = b"{\"driver\":\"posix\",\"version\":\"5.0.0\",\"contract\":\"5\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"}],\"optional\":[\"store\"]}\n";
+    let card = b"{\"driver\":\"posix\",\"version\":\"6.0.0\",\"contract\":\"6\",\"store\":[\"list\",\"get\",\"put\",\"delete\",\"batch\",\"scan\"],\"search_modes\":[{\"name\":\"exact\",\"description\":\"d\"}],\"optional\":[\"store\"]}\n";
     fake_posix(&sb, &[("capability.out", card)]);
     let (rc, out, err) = resolver_with_held_stdin(
         &sb,

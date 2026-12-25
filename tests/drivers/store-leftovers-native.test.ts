@@ -31,7 +31,7 @@ async function leftovers(sb: string, namespace: string): Promise<{ driver: strin
   return answer(r, 'storage.leftovers');
 }
 
-// contract 5: argument and declaration validation sit at the resolver front door (Q3), and the
+// contract 6: argument and declaration validation sit at the resolver front door, and the
 // driver itself lists raw stored keys; the door filters list, scan and search keys through the
 // pure key rule and the module pattern
 const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', env: Record<string, string> = {}) =>

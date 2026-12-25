@@ -6,10 +6,14 @@ import { walk } from './walk';
 // four rules above the driver. It reads plain files only, never starting a product process. A
 // code line is scanned after comments and string and char literal contents are blanked for the
 // rule symbol list, while the method-arm and sentence and refusal-text rules read the line with
-// its strings kept and its comments blanked. The only allowed sites are the named Q3
-// leftovers/sweep classifier and plain-fact health present exception, matched by exact relative
-// path, symbol, and the symbol's occurrence number in the file; any other site reads red and an
-// allowed site no code line takes reads dead.
+// its strings kept and its comments blanked. Contract 6 moves the key rule and pattern checks
+// into the pure core predicates (`key_admits_for`, `reserved_area`, `reserved_key_ok`,
+// `ReservedArea`, `RESERVED_DECL`, `RESERVED_TRACE`): those sanctioned core calls are no longer
+// forbidden symbols, while the remaining named exceptions are the reserved-aware KeyFacts
+// construction for the core predicate, the sweep's document-pattern classifier and prefix check,
+// and its refused-key shape check, matched by exact relative path, symbol, and the symbol's
+// occurrence number in the file; any other site reads red and an allowed site no code line takes
+// reads dead.
 
 export const SRC = 'base/crates/storage/src/posix';
 export const ROOTS = [SRC] as const;
@@ -164,36 +168,29 @@ export type Site = {
   occurrence: number;
 };
 
-// The exact named exceptions. The Q3 leftovers/sweep classifier in sweep.rs and the plain-fact
-// health present check in walk.rs and read.rs; matched by exact path, symbol, and occurrence
-// number in the file, nothing broader.
+// The exact named exceptions. The reserved-aware core key predicate calls in walk.rs and
+// sweep.rs (with the KeyFacts they hand in), the sweep's document-pattern reads and prefix
+// check, and its refused-key shape check; matched by exact path, symbol, and occurrence number
+// in the file, nothing broader.
 export const ALLOWED: readonly Site[] = [
-  // posix/sweep.rs Q3 classifier: pat_key and Pat's pattern reading
+  // posix/sweep.rs: the KeyFacts handed to the core predicate, the document-pattern reads, the
+  // refused-key shape check, and the sweep prefix check
+  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'KeyFacts', occurrence: 1 },
+  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'KeyFacts', occurrence: 2 },
+  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'KeyFacts', occurrence: 3 },
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'admits', occurrence: 1 },
-  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'key_ok', occurrence: 1 },
-  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'multi', occurrence: 1 },
+  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'admits', occurrence: 2 },
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'pattern_admits', occurrence: 1 },
+  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'pattern_admits', occurrence: 2 },
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'segments', occurrence: 1 },
-  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'whole_prefix_ok', occurrence: 1 },
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'segments', occurrence: 2 },
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'segments', occurrence: 3 },
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'segments', occurrence: 4 },
-  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'multi', occurrence: 2 },
-  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'key_ok', occurrence: 2 },
-  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'segments', occurrence: 5 },
-  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'admits', occurrence: 2 },
-  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'key_ok', occurrence: 3 },
-  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'multi', occurrence: 3 },
-  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'pattern_admits', occurrence: 2 },
+  { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'whole_prefix_ok', occurrence: 1 },
   { kind: 'symbol', file: `${SRC}/sweep.rs`, symbol: 'whole_prefix_ok', occurrence: 2 },
-  // posix/walk.rs plain-fact health present check using key_admits
-  { kind: 'symbol', file: `${SRC}/walk.rs`, symbol: 'key_admits', occurrence: 1 },
+  // posix/walk.rs: the KeyFacts handed to the core key predicate for health presence
   { kind: 'symbol', file: `${SRC}/walk.rs`, symbol: 'KeyFacts', occurrence: 1 },
   { kind: 'symbol', file: `${SRC}/walk.rs`, symbol: 'KeyFacts', occurrence: 2 },
-  { kind: 'symbol', file: `${SRC}/walk.rs`, symbol: 'key_admits', occurrence: 2 },
-  // posix/read.rs constructs the KeyFacts for that health present fact
-  { kind: 'symbol', file: `${SRC}/read.rs`, symbol: 'KeyFacts', occurrence: 1 },
-  { kind: 'symbol', file: `${SRC}/read.rs`, symbol: 'KeyFacts', occurrence: 2 },
 ];
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

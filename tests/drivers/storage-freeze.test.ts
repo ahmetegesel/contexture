@@ -82,7 +82,7 @@ function recorder(): { sb: string; log: () => string[] } {
   dataFile(sb, 'modules', 'mv', MV);
   const dir = join(sb, '.contexture/extensions/storage/drivers/rec');
   mkdirSync(dir, { recursive: true });
-  const card = '{"driver":"rec","version":"5.0.0","contract":"5","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a substring"}],"optional":["store"]}';
+  const card = '{"driver":"rec","version":"6.0.0","contract":"6","store":["list","get","put","delete","batch","scan"],"search_modes":[{"name":"exact","description":"a substring"}],"optional":["store"]}';
   writeFileSync(join(dir, 'driver'), [
     '#!/bin/sh',
     `case "$1" in capability) printf '%s\\n' '${card}'; exit 0 ;; esac`,

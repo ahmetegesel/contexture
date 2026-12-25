@@ -63,7 +63,7 @@ at another place hands the name and place directly to the driver's `main_named` 
 function as internal name and place arguments; the test suite's thin second driver is one
 such starter, a small Rust program that validates its own place and calls that function in
 its own process with the suite's switches and hooks (The test suite's thin second driver,
-below). The contract 5 card and its descriptor version `5.0.0` stay unchanged by these
+below). The contract 6 card and its descriptor version `6.0.0` stay unchanged by these
 values. The resolver runs the driver it resolves, the core posix path included, by an exec of
 that path, so the driver keeps its own process, signals, and answers; on Windows a driver that
 is no MZ binary runs by its own first line: a `#!` line through its interpreter (`/usr/bin/env
@@ -104,15 +104,20 @@ The script runs under bun on any host, given the installed workspaces to time.
 
 ## The store contract
 
-The store-only driver card is contract 5, which describes posix exactly: the driver
+The store-only driver card is contract 6, which describes posix exactly: the driver
 answers `capability`, `storage.health <namespace>`, `storage.healths <namespace>...`, and
-`storage.place <namespace>` as its own methods and the six data functions in the fixed
+`storage.place <namespace>` as its contract methods and the six data functions in the fixed
 order `list`, `get`, `put`, `delete`, `batch`, and `scan`, with the search entry behind the
 search modes registry, its optional `store.promote` promotion and `store.cond` condition,
-and the record's operations live in the unit module's data program over the store.
-`storage.healths` and `storage.place` are driver's own methods outside the six names and
-the optional tokens: the card and its descriptor version `5.0.0` stay unchanged, and a
-driver without one answers its unknown function line. `storage.healths` answers one compact
+and the record's operations live in the unit module's data program over the store. Contract 6
+names `storage.healths` a contract method beside `storage.health` and `storage.place`; its
+descriptor version is `6.0.0`, and the card's shape is otherwise unchanged: `storage.healths`
+and `storage.place` stay outside the six names and the optional tokens, and a driver without
+one answers its unknown function line. Contract 6 also knows the reserved `_decl` and `_trace`
+areas at the top of every module namespace as storage's own: the walk skips them whole for
+list, scan, and the plain health presence fact, so a namespace holding only reserved keys
+reads made true and present false, and the leftovers probe and sweep never count, move, or
+sweep them. `storage.healths` answers one compact
 JSON plain-facts line per asked namespace in the asked order, each the shape
 `storage.health` answers alone; single `storage.health <namespace>` answers as it did, its
 verdict unchanged. `storage.place` answers one compact JSON line
@@ -172,12 +177,12 @@ reads only each answer's `locked` fact; the single `storage.health <namespace>` 
 verdict bytes are unchanged.
 
 The resolver holds every driver but the bundled posix one to the card at dispatch: contract
-`5`, the six store names in the fixed order (`list get put delete batch scan`), the search
+`6`, the six store names in the fixed order (`list get put delete batch scan`), the search
 mode registry with `exact` first and any valid driver-registered faster modes after it as
 unique name and description objects, and the optional tokens `store`, `store.promote`, and
 `store.cond` alone, each refusal rc 2 `ERR_DRIVER_PROTOCOL` naming the expectation (`declares
-contract '<c>', not 5`, a record function family `which contract 5 does not carry`, no store
-family `contract 5 serves the store family alone`, modes without `exact` first `not the exact
+contract '<c>', not 6`, a record function family `which contract 6 does not carry`, no store
+family `contract 6 serves the store family alone`, modes without `exact` first `not the exact
 mode first`, a repeated mode `declares search mode '<m>' twice`); the version is never
 checked. Its verdict is cached under the drawer's scratch, one file per driver path, and
 stands only while it is newer than the driver, the workspace configuration, and the
@@ -208,10 +213,12 @@ in its answer (the same argument refusals as the health). Each root is walked on
 process: every entry by type and every regular file it can read sized, a symbolic link
 never followed. A name holding a newline is never parsed: the walk prunes every such name
 and notes only its parent folder, and when it found one a second walk sums the regular
-files at or below such names. One pass then classifies the listing. A regular file the
+files at or below such names. The reserved `_decl` and `_trace` top folders of each root are
+skipped whole by the walk, so they are never leftovers, never moved, and never counted. One
+pass then classifies the listing. A regular file the
 pattern admits is a key (the storage layer's own list rule: the suffix, the key rule, the
-pattern, through the shared pure key classifier that stays posix-side only for this probe and
-the sweep, the one named exception beside the plain health-fact check), a document when a
+pattern, through the pure core key predicate `key_admits_for` that the probe and the sweep
+call with the reserved areas known), a document when a
 document rule or an `unsearched` line of the declaration
 names it (every key a document when the namespace declares neither), else a key outside
 the document rules, which is a leftover; each folder above a key, or above a refused key
@@ -303,7 +310,7 @@ unknown function line rc 2. Its callers are `ctx unit migrate --sweep`
 (per unit under its unit lock, `--prefix=<unit>/`, then `--loose` under `--all`) and
 `ctx store check --leftovers --sweep` (the store namespace whole).
 
-Six data functions, the optional promotion, the optional condition, and the driver's own healths and place answers, called through the resolver:
+Six data functions, the optional promotion, the optional condition, and the contract 6 healths and place answers, called through the resolver:
 
 | function | argv | stdin | answer |
 |---|---|---|---|
@@ -316,8 +323,8 @@ Six data functions, the optional promotion, the optional condition, and the driv
 | `store.search` | `<namespace> <mode> [<limit>]` | `query=<escaped>` | `{"namespace","query","mode","total_matches","results":[{key,entity_type,entity_id,section,snippet,score}]}`; limit 0 answers every result; `exact` is answered by the core over the driver's scan values, and further registered faster modes are forwarded to the driver; the section clash keeps its double-framed line and a fallback scan's notice reads `store.search` |
 | `store.promote` | `<namespace> <prefix>` | none | `{"namespace","prefix","state"}`: optional (the `store.promote` token); moves the prefix (whole key segments ending in a slash) from the fallback root to the root; `moved`, or `none` when the fallback holds nothing for it or none is declared; a move that empties the fallback root, or a `none` answer over an empty one, removes that root; the root already holding it refuses rc 1 `ERR_ENTITY_EXISTS` |
 | `store.cond` | `<namespace> <put\|delete> <key> <fingerprint\|absent>` | the raw bytes for a put | `{"namespace","key"}` as the put or delete it stands in for: optional (the `store.cond` token); the read, the compare, and the write in one call under the namespace lock; `ERR_CONFLICT` for a changed value, `ERR_ENTITY_EXISTS` for `absent` meeting a stored key, `ERR_STORAGE_READ` for a stored key the driver cannot read, `ERR_ENTITY_NOT_FOUND` for a delete of an absent key, nothing written |
-| `storage.healths` | `<namespace>...` | none | one compact JSON plain-facts line `{"driver","namespace","made","readable","writable","present","locked"}` per asked namespace, in asked order: the driver's own method, not a card function or optional token; the resolver validates every asked namespace's argument and declaration first, asks the driver once, and passes the driver's bytes unread; single `storage.health <namespace>` unchanged |
-| `storage.place` | `<namespace>` | none | `{"namespace","root"}`: the driver's own method, not a card function or optional token; the folder the namespace's data resolves to relative to the workspace, or empty when the driver keeps no files; the resolver validates the argument and declaration first and passes the driver's bytes unread |
+| `storage.healths` | `<namespace>...` | none | one compact JSON plain-facts line `{"driver","namespace","made","readable","writable","present","locked"}` per asked namespace, in asked order: a contract 6 method beside `storage.health` and `storage.place`, not a card function or optional token; the resolver validates every asked namespace's argument and declaration first, asks the driver once, and passes the driver's bytes unread; single `storage.health <namespace>` unchanged |
+| `storage.place` | `<namespace>` | none | `{"namespace","root"}`: a contract 6 method beside `storage.health` and `storage.healths`, not a card function or optional token; the folder the namespace's data resolves to relative to the workspace, or empty when the driver keeps no files; the resolver validates the argument and declaration first and passes the driver's bytes unread |
 
 Every answer above is the front door's answer over the driver's raw store: the driver lists
 the keys it stores and scans their raw values in base64 under the root, fallback root,
@@ -399,9 +406,12 @@ the namespace pattern is applied, so a malformed argv answers the same first ref
 driver. The resolver's front door is the one checkpoint every caller crosses, the
 private doorway and direct callers included; the driver is handed keys already checked against
 the rule and pattern, lists and scans raw keys, and never decides whether a key belongs to a
-module pattern. The posix leftover probe and sweep keep the shared pure key and pattern
-classifier on the posix side as a named exception, and posix health checks the pure key rule
-only to compute its plain `present` fact. A put whose leading run of segments, the whole key included, folds under
+module pattern. Contract 6 moves both key checks the file driver kept into the pure core
+predicate (`key_admits_for` and `reserved_area`): the posix leftover probe and sweep call the
+core predicate to classify keys, and the posix plain `present` fact calls it with reserved
+areas refused and the walk skipping `_decl` and `_trace`, so a folder driver reimplements no key
+rule; the only named exceptions left in the driver are its `KeyFacts` inputs, the sweep's
+document-pattern reads and prefix check, and its refused-key shape check. A put whose leading run of segments, the whole key included, folds under
 ASCII case onto the same length run of a stored key with another spelling refuses rc 1
 `ERR_ENTITY_EXISTS` on every driver and volume (`A/x` beside `a/y`); the driver checks it
 under the namespace lock in one pass per call, the live key list folded once into its
@@ -752,7 +762,7 @@ line per field and a line starting with `#` a comment. Only `key` is required; `
 repeated `field` lines are optional. The namespace is never declared: it is the module's
 folder name, its installed module name, so a `namespace:` line refuses as an unknown field
 naming the fix (remove the line), as does a `changes:` line (the change log left the
-storage contract at contract 4, and contract 5 does not carry it):
+storage contract at contract 4, and contract 6 does not carry it):
 
 ```text
 key: <segment>/<segment>            # or a final <segment...> for a variable-depth key
@@ -917,7 +927,12 @@ Every command first refuses rc 1 `ERR_INVALID_ARGUMENT` while a `CTX_STORAGE_` v
 other than the token is set (a `CTX_STORAGE_DRIVER` override, or a location variable a
 custom driver reads, would point a driver at another store), and a namespace listing that
 exits non zero refuses rc 2
-`ERR_STORAGE_READ` quoting its first reason. The preflight reads every namespace, then
+`ERR_STORAGE_READ` quoting its first reason. Contract 6: every command then reads the
+workspace's `record.format` and refuses a workspace at record format 2 or above rc 1
+`ERR_INVALID_TRANSITION`, `store-move <command>: error: the storage move does not move a
+workspace at record format <n> until its rework (ERR_INVALID_TRANSITION)`, before any key,
+backup, or scratch folder is touched; the move's own rework is not in this wave, and the
+drawer format gate stays at 1. The preflight reads every namespace, then
 refuses in this order: rc 2 `ERR_STORAGE_READ` a source namespace whose `store.list` reads
 no key while its `storage.health` reads the store present (a blind source); rc 1
 `ERR_INVALID_ARGUMENT` each source key outside the core key rule (the native key rule) or
@@ -1018,8 +1033,8 @@ names a storage, scratch, or driver path.
 
 The handshake reads a driver's card; `scripts/driver-behavior` holds its behavior to posix.
 It is a private tool (no summary line, so never a verb), the native ctx binary the build
-places there, its 91 unconditional steps and the 8 conditional write steps a candidate
-declaring `store.cond` runs (99 steps declared), carried in the binary, so an adopter needs no
+places there, its 96 unconditional steps and the 8 conditional write steps a candidate
+declaring `store.cond` runs (104 steps declared), carried in the binary, so an adopter needs no
 test harness. Its caller is the extension installer, which runs it in the foreground on an
 incoming driver part after the extension files land and before the driver's prepare hook, rc 0
 letting the install go on and any other answer unwinding it, its one line relayed. A driver author runs it by
@@ -1038,10 +1053,12 @@ rc 1 with one line, `driver-behavior: error: <message> (ERR_INVALID_ARGUMENT)`.
 
 What it stages: one private work root (`bt.` and a random tail) in the drawer's scratch folder (a drawer that
 cannot hold it answers cannot run, never the system temp) holding two scratch workspaces,
-each a copy of this storage folder and two synthetic namespaces
-declared by data files alone: `flat` (`key: <a>/<b>`, no suffix) and `deep` (`key: <p...>`
+each a copy of this storage folder and three synthetic namespaces
+declared by data files alone: `flat` (`key: <a>/<b>`, no suffix), `deep` (`key: <p...>`
 with a 48 byte suffix, so a 200 byte final segment meets posix's 255 byte name limit
-exactly, the suffix and the 7 byte temp tail added). The reference keeps the core posix
+exactly, the suffix and the 7 byte temp tail added), and `reserved` (`key: <id>`, holding only
+reserved `_decl` and `_trace` files), with reserved files planted under every namespace root.
+The reference keeps the core posix
 driver; the candidate holds the part at `.contexture/extensions/storage/drivers/<name>` with
 `storage.driver: <name>`, its configured driver, never an override or a path, and a
 candidate that does not resolve there (a core driver of its name shadowing it) answers
@@ -1070,6 +1087,7 @@ input the gate refuses, since that compares the core with itself.
 | `d01` to `d08` | the conditional write, a candidate declaring `store.cond` alone (a card without it skips these eight by name): a create of an absent key, a stored key refused, a stale fingerprint refused, an update under the stored fingerprint, a delete under the stored fingerprint, a conditioned batch creating two absent keys, a conditioned batch refused whole when an absent condition meets a stored key, and a conditioned batch deleting the created keys under their fingerprints |
 | `v01` to `v03` | the value at the cap: 16777216 bytes holding every byte value with a newline every 65281 bytes, by put, get, and delete alone, never in a scan or a batched get |
 | `x01` to `x07` | the deletes: a key, the same key again, a get of it, a batch per namespace deleting every key the run wrote, both lists empty |
+| `y01` to `y05` | the reserved areas: list hides `_decl` and `_trace`, scan hides them, list and scan of a namespace holding only reserved files are empty, and search over it finds nothing |
 
 The comparison: the exit code, the stdout bytes compared byte for byte on captured files,
 and the stderr shape, nothing on rc 0 and on a refusal one line on
@@ -1089,7 +1107,7 @@ driver behavior: differs at step <id> (<title>): <what differed>           rc 1
 driver behavior: cannot run: <reason>                                      rc 2
 ```
 
-`<n>` is the steps actually run: 99 when the candidate's card declares `store.cond`, and 91
+`<n>` is the steps actually run: 104 when the candidate's card declares `store.cond`, and 96
 when it does not, the eight conditional steps skipped by name and the same line carrying the
 suffix ` (skipped d01-d08: store.cond not declared)`.
 

@@ -134,7 +134,7 @@ describe('the resolver', { concurrent: true }, () => {
     detachPlaced(resolver(sb));
     utimesSync(resolver(sb), FUTURE, FUTURE);
     const r = await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']);
-    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', `driver-resolver: ERROR: driver '${w}' declares contract '3', not 5 (ERR_DRIVER_PROTOCOL)\n`]);
+    expect([r.code, r.stdout, r.stderr]).toEqual([2, '', `driver-resolver: ERROR: driver '${w}' declares contract '3', not 6 (ERR_DRIVER_PROTOCOL)\n`]);
     expect(statSync(file).mtime.getTime()).toBe(MID.getTime());
   });
 
@@ -449,7 +449,7 @@ for (const driver of DRIVERS) {
         const r = await rsv(sb, [`--driver=${w}`, 'store.list', 'unit']);
         expect([r.code, r.stdout]).toEqual([2, '']);
         expect(r.stderr).toMatch(/\(ERR_DRIVER_PROTOCOL\)\n$/);
-        expect(r.stderr).toContain("declares contract '3', not 5");
+        expect(r.stderr).toContain("declares contract '3', not 6");
       });
     }
   });

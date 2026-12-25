@@ -15,11 +15,12 @@ import {
 } from './driver-nature';
 
 // The driver-nature source census (task decide-the-four-rules-above-the-driver, review finding
-// F2): the posix driver holds none of the four rules above the driver, except the named Q3
-// leftovers/sweep classifier and plain-fact health present check. Here are the real tree's
-// zero, the exact allow-list, the file floors, the planted forbidden rule lines reading red, the
-// allowed exceptions remaining green, the occurrence precision, the decoys, and the missing walk
-// failing the floor.
+// F2): the posix driver holds none of the four rules above the driver, except the contract 6
+// named exceptions: the reserved-aware core key predicate calls (with the KeyFacts they hand in)
+// and the sweep's document-pattern reads, prefix check, and refused-key shape check. Here are
+// the real tree's zero, the exact allow-list, the file floors, the planted forbidden rule lines
+// reading red, the allowed exceptions remaining green, the occurrence precision, the decoys,
+// and the missing walk failing the floor.
 
 function copied(rel: string): { root: string; file: string } {
   const root = sandbox('driver-nature-copy');
@@ -60,10 +61,9 @@ describe('the driver-nature census: the file driver holds none of the four rules
     expect(r.hits).toHaveLength(ALLOWED.length);
   });
 
-  it('allows only the named Q3 sweep classifier and plain-fact health present exceptions', () => {
+  it('allows only the contract 6 reserved-aware key predicate and sweep classifier exceptions', () => {
     expect(allowedFiles).toEqual(
       [
-        `${SRC}/read.rs`,
         `${SRC}/sweep.rs`,
         `${SRC}/walk.rs`,
       ].sort(),
@@ -72,9 +72,6 @@ describe('the driver-nature census: the file driver holds none of the four rules
       [
         'KeyFacts',
         'admits',
-        'key_admits',
-        'key_ok',
-        'multi',
         'pattern_admits',
         'segments',
         'whole_prefix_ok',
@@ -152,10 +149,10 @@ describe('the driver-nature census: the file driver holds none of the four rules
   });
 
   it('an extra occurrence of an allowed symbol in an allowed file reads red, so the allow-list is per occurrence', () => {
-    const p = planted(`${SRC}/walk.rs`, ['let _ = key_admits(&facts, k);']);
+    const p = planted(`${SRC}/walk.rs`, ['let _ = KeyFacts::default();']);
     const r = scan(p.root);
     expect(r.remainder).toHaveLength(1);
-    expect(r.remainder[0]).toContain(`${SRC}/walk.rs:150: symbol key_admits (3):`);
+    expect(r.remainder[0]).toContain(`${SRC}/walk.rs:146: symbol KeyFacts (3):`);
     expect(r.hits.some((h) => h.file === `${SRC}/walk.rs` && h.at === 1)).toBe(true);
   });
 

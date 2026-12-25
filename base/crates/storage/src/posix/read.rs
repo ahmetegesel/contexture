@@ -1,12 +1,11 @@
 //! The reads: store.list, store.get (one key, or several in one batched answer), store.scan,
-//! storage.health, and storage.place.
+//! storage.health, storage.healths, and storage.place.
 
 use std::fs;
 use std::io::Read;
 
 use super::{done, esc, q, Drv, INVALID, NOT_FOUND, READ};
 use crate::sys::{is_dir, is_file, path_of, readable, searchable, writable};
-use ctx_core::store_rule::KeyFacts;
 
 pub(crate) const B64: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -312,11 +311,7 @@ fn facts_line(d: &mut Drv, call: &[u8], ns: &[u8]) -> Vec<u8> {
             unwrite = true;
         }
     }
-    let keyfacts = KeyFacts {
-        suffix: d.sd.suffix.clone(),
-        pattern: d.sd.keypat.clone(),
-    };
-    let present = made && !unread && d.has_key(&keyfacts);
+    let present = made && !unread && d.has_key();
     let locked = made && !unread && !unwrite && lock_held(d);
     q(&[
         b"{\"driver\":\"",
