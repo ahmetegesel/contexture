@@ -4,6 +4,7 @@
 //! `ctx _data record-write` list with the repo version conditions; a conflict retries the whole
 //! attempt, bounded. The removal lands the doc's and its pieces' removal items with the reason.
 
+use std::collections::BTreeMap;
 use std::fs;
 
 use crate::audit;
@@ -100,30 +101,52 @@ fn snapshot_repos(
     doorway: &Doorway,
     sweep: &Sweep<'_>,
 ) -> Result<Vec<RepoSnapshot>, Failure> {
-    let repos: Vec<String> = if !sweep.repo.is_empty() {
+    if !sweep.repo.is_empty() {
         if !key_valid(sweep.repo.as_bytes()) {
             return Err(write::fail(
                 1,
                 format!("malformed repo: {} (ERR_INVALID_ARGUMENT)", sweep.repo),
             ));
         }
-        vec![sweep.repo.to_string()]
-    } else {
-        let keys = corpus::list(doorway).map_err(load_failure)?;
-        let mut repos: Vec<String> = Vec::new();
-        for key in keys {
-            let text = String::from_utf8_lossy(&key).into_owned();
-            if let Some((repo, _)) = text.split_once('/') {
-                if !repos.iter().any(|r| r == repo) {
-                    repos.push(repo.to_string());
-                }
-            }
+        let snapshot = corpus::load_repo(doorway, grammar, sweep.repo).map_err(load_failure)?;
+        return Ok(vec![snapshot]);
+    }
+    // one listing of the whole store groups keys by repo, then one batched read answers every
+    // repo's docs, pieces, and repo_version record in one program start
+    let all_keys = corpus::list_prefix(doorway, None).map_err(load_failure)?;
+    let mut repos: Vec<String> = Vec::new();
+    let mut keys_by_repo: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for key in all_keys {
+        let Some((repo, _)) = key.split_once('/') else {
+            continue;
+        };
+        if repo == "repo_version" || !key_valid(repo.as_bytes()) {
+            continue;
         }
-        repos
-    };
+        let repo = repo.to_string();
+        if !keys_by_repo.contains_key(&repo) {
+            repos.push(repo.clone());
+        }
+        keys_by_repo.entry(repo).or_default().push(key);
+    }
+    let mut wanted: Vec<String> = Vec::new();
+    for repo in &repos {
+        if let Some(keys) = keys_by_repo.get_mut(repo) {
+            let version_key = corpus::repo_version_key_of(repo);
+            if !keys.contains(&version_key) {
+                keys.push(version_key);
+            }
+            wanted.extend(keys.iter().cloned());
+        }
+    }
+    let values = corpus::get_many(doorway, &wanted).map_err(load_failure)?;
     let mut snapshots = Vec::new();
     for repo in repos {
-        let snapshot = corpus::load_repo(doorway, grammar, &repo).map_err(load_failure)?;
+        let Some(keys) = keys_by_repo.get(&repo) else {
+            continue;
+        };
+        let snapshot =
+            corpus::snapshot_from(&repo, keys, &values, grammar).map_err(load_failure)?;
         snapshots.push(snapshot);
     }
     Ok(snapshots)

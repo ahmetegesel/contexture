@@ -28,13 +28,13 @@ The crate is its own workspace under `extensions/docs-discipline/rust`:
 
 | crate | modules |
 |---|---|
-| `docs-core` | `wire` (the doorway client, base64, the JSON line reader, the batch wire), `scratch`, `args`, `grammar`, `model`, `id`, `edit`, `audit`, `glob`, `query`, `entity`, `nudge`, `check`, `gate`, `delta`, `write`, `read`, `multi` |
-| `docs` | the `docs` binary: one module per verb family, `env`, and `lifecycle` |
+| `docs-core` | `address` (logical addresses, the widened renaming rule, and old-address normalization), `args`, `assembly` (printing a doc from its records), `audit`, `check`, `convert` (the old-corpus conversion and its counts), `corpus` (record reads, the repo snapshot, staging), `declarations` (the 25 shipped containers), `delta`, `edit` (the kept structural edit engine), `editargs`, `entity`, `glob`, `grammar`, `json`, `model`, `multi` (whole-corpus replace, ids, and remove), `nudge`, `query`, `records` (the stored record codec and mechanical fields), `scratch`, `sha256`, `split` (markdown to records and the rename of an edited doc), `wire` (the doorway client, base64, the answer readers), and `write` (the one-doc write pipeline) |
+| `docs` | the `docs` binary: `audit`, `check`, `env`, `gate`, `get`, `lifecycle`, `main`, `nudge`, `query`, `read`, `search`, `select`, and `writes` |
 
 `wire` is the only module that spawns `ctx _data`; `delta` is the only one that
 spawns git; `model` holds the one doc and key surface, shared by `edit` and
-`audit`. The dependency posture is std only: base64, the JSON line scanner,
-the batch wire, the glob rule and the id generator are in the crate, with no
+`audit`. The dependency posture is std only: base64, the JSON answer readers,
+sha256, the glob rule, and the generated-id draw are in the crate, with no
 serde, base64, regex or git crate and no build dependency.
 
 ## The verbs and their modules
@@ -72,17 +72,22 @@ serde, base64, regex or git crate and no build dependency.
   exports this module's installed name in `CTX_MODULE` and its folder in
   `CTX_MODULE_DIR`, so the doorway opens this module's own namespace. The
   corpus is declared records (`doc`, `member_source`, `rule`, the 21 list
-  entry containers, and `repo_version`): reads list keys once and batch their
-  `_data get` calls under the argument budget, assemble each doc in grammar
-  block order with entries by name, and ask `record-get` for a removed answer;
-  a write reads its repo records and `repo_version` in one listing and one
+  entry containers, and `repo_version`): reads list the repo's prefix once and
+  batch their `_data get` calls under the argument budget (one `_data scan`
+  fallback when the keys outgrow it), assemble each doc in grammar block order
+  with entries by name, and ask `record-get` for a removed answer; a write
+  reads its repo records and `repo_version` in one prefix listing and one
   batched read, runs the kept edit and audit engines, splits the edited doc
   back into whole changed records and removals with the required reason,
   conditions the list on the repo version, and lands one
-  `_data record-write` list, retried bounded on a conflict. The upgrade hook
-  reads the old format-1 corpus through `_data scan` and prints one
-  record-write list per doc on stdout for migrate to land. Every view prints
-  the logical address `docs/<repo>/<slug>.md`.
+  `_data record-write` list, retried bounded on a conflict. A whole-corpus
+  `replace` or `ids` lists the store once, groups keys by repo, reads every
+  repo's records in one batched get (or scan fallback), and lands one combined
+  record-write list across all changed docs and repo version records. The
+  upgrade hook reads the old format-1 corpus through `_data scan`, converts it
+  with no mechanical times, and prints one record-write list per doc on stdout
+  for migrate to land. Every view prints the logical address
+  `docs/<repo>/<slug>.md`.
 - The scratch: each verb stages its materialized corpus, staged delta and
   payloads in one folder inside the per-verb root the engine exports at
   dispatch (`CTX_SCRATCH_ROOT`) and removes it on exit; no run holds a lock
@@ -151,36 +156,46 @@ and their refusal names it.
 
 ## The write pipeline
 
-One read, one structural edit by `edit` against the grammar's `#%` schema, the
-result audited over its repo in that read tree, the repo's key set re-listed,
-then one conditioned `ctx _data batch` putting every doc read: each put carries
-the fingerprint it was read at, the edited doc its new bytes, and a new doc
-`--if-match=absent`, so the whole repo lands together or nothing does. A
-conflict or a key set changed since the read retries from the read, bounded at
-five; a create-only conflict refuses `ERR_ENTITY_EXISTS`; a refusal writes
-nothing. The multi-doc verbs (`replace`, `ids`, `remove`) edit every doc of
-their scope, audit every touched repo, check the replace count, and commit one
-batch across every touched repo. Free text reaches the edit engine as its
-bytes, never through a shell, so quotes and backslashes keep their bytes.
+A write reads its repo's records and `repo_version` in one prefix listing and
+one batched read (about one to three program starts with the landing), runs
+one structural edit by `edit` against the grammar's `#%` schema, audits the
+result over its repo in that read tree, splits the edited doc back into whole
+records through `split`, and lands one list of changed whole records and
+removals with their required reason through the private door's
+`ctx _data record-write`: the shared logic fills mechanical fields, checks
+every record and reference, traces each change in place, and builds the
+driver's batch. The list is conditioned on the repo version record's
+`_version` (`if-version=absent` creates the version record at 1); a conflict
+retries the whole attempt from the read, bounded at five; a create-only
+conflict refuses `ERR_ENTITY_EXISTS`; a refusal writes nothing. The multi-doc
+verbs (`replace`, `ids`, `remove`) edit every doc of their scope, audit every
+touched repo, check the replace count, and land one combined record-write list
+across every touched repo. Free text reaches the edit engine as its bytes,
+never through a shell, so quotes and backslashes keep their bytes.
 
 The grammar is line-oriented; the `#%` schema at its foot is parsed by hand.
-`id` draws a new entry's id from a Lehmer generator, seeded from
+A keyless entry's generated id is drawn from a Lehmer generator, seeded from
 `DOCS_ID_SEED` when set, else four bytes of `/dev/urandom`, else the process id
 and the clock; a numbered id stays valid and `--id` takes either form.
 
 ## Tests
 
 The extension's vitest project `docs-discipline` runs against the installed
-binary. The crate's own tests hold the engines' behavior cases and the byte
-goldens: `audit_cases`, `edit_cases`, `read_cases`, `check_cases`, plus the
-bin's argument cases. The shell-text instruments (the single-door census, the grammar
-agreement, the flag collision check, the glob-home check) retired with the awk
-engines; the crate's module boundaries make the same rules structural, and the
-governance censuses hold the payload. The integration suites stage a sandbox
-under `.contexture/tmp` from the shipped copies, place the release binary at
-the module's `bin/docs`, and drive every verb end to end under posix; the
-crate's unit tests hand the driver's place answer (a folder, an alias, and no
-folder), and the eight fixture-driven git path and guard cases retired for task
+binary. The crate's own tests hold the records codec, declarations, address
+mapping, split and convert, assembly, the engines' behavior cases and byte
+goldens: `address_cases`, `assembly_cases`, `audit_cases`, `check_cases`,
+`declaration_cases`, `edit_cases`, `json_cases`, `read_cases`,
+`record_shape_cases`, `records_cases`, and the bin's argument cases. The
+shell-text instruments (the single-door census, the grammar agreement, the
+flag collision check, the glob-home check) retired with the awk engines; the
+crate's module boundaries make the same rules structural, and the governance
+censuses hold the payload. The integration suites stage a sandbox under
+`.contexture/tmp` from the shipped copies, place the release binary at the
+module's `bin/docs`, and drive every verb end to end under posix, including the
+launch-count wrapper proving at most three program starts per write and a
+whole-corpus replace or ids; the crate's unit tests hand the driver's place
+answer (a folder, an alias, and no folder), and the eight fixture-driven git
+path and guard cases retired for task
 answer-the-place-of-data-at-the-private-door-alone; `fault/` proves the
 storeless refusal.
 

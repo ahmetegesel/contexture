@@ -29,6 +29,8 @@ pub struct StoredPiece {
 /// One doc split into its record and pieces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SplitDoc {
+    /// The doc record's stored name (its key, after renaming and any collision counter).
+    pub doc_key: String,
     /// The doc record.
     pub record: Validated,
     /// The piece records.
@@ -166,8 +168,8 @@ fn draw_id(slug: &str, block: &str, seed: &str, taken: &BTreeSet<String>) -> Str
 ///
 /// # Errors
 ///
-/// A markdown shape outside the grammar, a duplicate block name or record name, or a record
-/// refused by its declaration.
+/// A markdown shape outside the grammar, a duplicate block name or exact duplicate input key,
+/// or a record refused by its declaration.
 pub fn parse_doc(
     repo: &str,
     slug: &str,
@@ -176,6 +178,39 @@ pub fn parse_doc(
     old: &[StoredPiece],
     seed: Option<&str>,
     deterministic: bool,
+) -> Result<SplitDoc, String> {
+    let mut renamer = address::Renamer::new(Vec::new());
+    parse_doc_with_renamer(
+        repo,
+        slug,
+        bytes,
+        grammar,
+        old,
+        seed,
+        deterministic,
+        &mut renamer,
+    )
+}
+
+/// Split one doc's markdown into records with a shared renamer so a repo's docs in store order
+/// take the lowest free counter when their record names collide, case-fold twins included.
+///
+/// # Errors
+///
+/// As [`parse_doc`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the split keeps its seven arguments and adds the shared renamer"
+)]
+pub fn parse_doc_with_renamer(
+    repo: &str,
+    slug: &str,
+    bytes: &[u8],
+    grammar: &Grammar,
+    old: &[StoredPiece],
+    seed: Option<&str>,
+    deterministic: bool,
+    renamer: &mut address::Renamer,
 ) -> Result<SplitDoc, String> {
     let doc = Doc::open(bytes);
     if doc.lines.is_empty() {
@@ -268,12 +303,13 @@ pub fn parse_doc(
     let mut pieces: Vec<StoredPiece> = Vec::new();
     let mut renames: Vec<(String, String)> = Vec::new();
     let doc_old = format!("{repo}/{slug}");
-    let doc_stored = address::doc_record_name(repo, slug);
+    let doc_plain = address::doc_record_name(repo, slug);
+    let doc_stored = renamer.assign(&doc_plain);
     if doc_stored != doc_old {
         renames.push((doc_old.clone(), doc_stored.clone()));
     }
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    names.insert(doc_stored);
+    let mut raw_rules: BTreeSet<String> = BTreeSet::new();
+    let mut raw_entries: BTreeSet<(String, String)> = BTreeSet::new();
     let mut old_used = vec![false; old.len()];
     let mut keyless_counter = 0usize;
     let mut keyless_seq: std::collections::HashMap<String, usize> =
@@ -286,9 +322,11 @@ pub fn parse_doc(
                 .ok_or_else(|| "the member_source declaration is missing".to_string())?;
             let unit = Unit::load(&doc, block.start + 1, block.end, 2, false, None);
             let record = validate(&decl, &fill_unit_fields(&decl, &unit)?)?;
-            let key = address::member_source_record_name(repo, slug);
-            if !names.insert(key.clone()) {
-                return Err(format!("record '{key}' appears twice (ERR_ENTITY_EXISTS)"));
+            let plain = address::member_source_record_name(repo, slug);
+            let key = renamer.assign(&plain);
+            let old = format!("{repo}/{slug}/member_source/member_source");
+            if key != plain || plain != old {
+                renames.push((old, key.clone()));
             }
             pieces.push(StoredPiece {
                 container: block_name,
@@ -315,12 +353,13 @@ pub fn parse_doc(
             }
             validated.fields = ordered;
             let record = validate(&decl, &validated)?;
-            let key = address::rule_record_name(repo, slug, &id);
-            if address::normalize_segment(&id) != id {
-                renames.push((format!("docs#{repo}/{slug}/rule/{id}"), key.clone()));
-            }
-            if !names.insert(key.clone()) {
+            if !raw_rules.insert(id.clone()) {
                 return Err(format!("rule '{id}' appears twice (ERR_ENTITY_EXISTS)"));
+            }
+            let plain = address::rule_record_name(repo, slug, &id);
+            let key = renamer.assign(&plain);
+            if address::normalize_segment(&id) != id || key != plain {
+                renames.push((format!("docs#{repo}/{slug}/rule/{id}"), key.clone()));
             }
             pieces.push(StoredPiece {
                 container: block_name,
@@ -408,7 +447,7 @@ pub fn parse_doc(
                         p.key.clone()
                     });
                 match matched {
-                    Some(key) => key,
+                    Some(key) => renamer.assign(&key),
                     None => loop {
                         keyless_counter += 1;
                         let seed_text = if deterministic {
@@ -421,31 +460,35 @@ pub fn parse_doc(
                                 entry.start
                             )
                         };
-                        let taken: BTreeSet<String> = names
+                        let taken: BTreeSet<String> = renamer
+                            .taken()
                             .iter()
                             .map(|k| k.rsplit('/').next().unwrap_or(k).to_string())
                             .collect();
                         let id = draw_id(slug, &block_name, &seed_text, &taken);
                         let candidate = address::entry_record_name(repo, slug, &block_name, &id);
-                        if !names.contains(&candidate) {
-                            break candidate;
+                        if address::rename_name(&candidate, renamer.taken()) == candidate {
+                            break renamer.assign(&candidate);
                         }
                     },
                 }
             } else {
-                if address::normalize_segment(&key_value) != key_value {
-                    renames.push((
-                        format!("docs#{repo}/{slug}/{block_name}/{key_value}"),
-                        address::entry_record_name(repo, slug, &block_name, &key_value),
+                if !raw_entries.insert((block_name.clone(), key_value.clone())) {
+                    let plain = address::entry_record_name(repo, slug, &block_name, &key_value);
+                    return Err(format!(
+                        "record '{plain}' appears twice in container '{block_name}' (ERR_ENTITY_EXISTS)"
                     ));
                 }
-                address::entry_record_name(repo, slug, &block_name, &key_value)
+                let plain = address::entry_record_name(repo, slug, &block_name, &key_value);
+                let key = renamer.assign(&plain);
+                if address::normalize_segment(&key_value) != key_value || key != plain {
+                    renames.push((
+                        format!("docs#{repo}/{slug}/{block_name}/{key_value}"),
+                        key.clone(),
+                    ));
+                }
+                key
             };
-            if !names.insert(key.clone()) {
-                return Err(format!(
-                    "record '{key}' appears twice in container '{block_name}' (ERR_ENTITY_EXISTS)"
-                ));
-            }
             pieces.push(StoredPiece {
                 container: block_name.clone(),
                 key,
@@ -454,6 +497,7 @@ pub fn parse_doc(
         }
     }
     Ok(SplitDoc {
+        doc_key: doc_stored,
         record: doc_record,
         pieces,
         renames,

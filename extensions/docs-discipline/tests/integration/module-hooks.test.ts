@@ -123,9 +123,9 @@ describe('the docs module handlers on scope-in-hand and load-end, in order on on
     const r = await lifecycle(handlers, 'scope-in-hand', { CTX_UNIT: 'handlers-demo', CTX_SCOPE: 'reopen-me' });
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain("[CONTEXT NUDGE: Task 'reopen-me']");
-    const complete = await unit(handlers, 'task', 'complete', 'handlers-demo', 'reopen-me', '--evidence=covered');
-    expect(complete.code, complete.stderr).toBe(0);
-    expect(complete.stdout).not.toContain('[CONTEXT NUDGE');
+    const done = await unit(handlers, 'task', 'complete', 'handlers-demo', 'reopen-me', '--evidence=covered');
+    expect(done.code, done.stderr).toBe(0);
+    expect(done.stdout).not.toContain('[CONTEXT NUDGE');
   });
 
   it('RS4e [docs-module-r26, modules-r5] the load-end prints nothing when no scope is in hand', async () => {

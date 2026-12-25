@@ -482,25 +482,19 @@ pub fn load_docs(
     load_docs_from(&keys, &values, grammar)
 }
 
-/// Load one repo's docs and repo_version record in one listing and one batched read.
+/// Build one repo's snapshot from keys and already-read values.
 ///
 /// # Errors
 ///
-/// A doorway or driver refusal, an unreadable answer, or a record that does not validate.
-pub fn load_repo(
-    doorway: &Doorway,
-    grammar: &Grammar,
+/// An unreadable answer, or a record that does not validate.
+pub fn snapshot_from(
     repo: &str,
+    keys: &[String],
+    values: &BTreeMap<String, Vec<u8>>,
+    grammar: &Grammar,
 ) -> Result<RepoSnapshot, LoadError> {
-    let all_keys = list_prefix(doorway, None)?;
+    let docs = load_docs_from(keys, values, grammar)?;
     let version_key = repo_version_key(repo);
-    let prefix = format!("{repo}/");
-    let keys: Vec<String> = all_keys
-        .into_iter()
-        .filter(|k| k.starts_with(&prefix) || k == &version_key)
-        .collect();
-    let values = get_many(doorway, &keys)?;
-    let docs = load_docs_from(&keys, &values, grammar)?;
     let repo_version = if let Some(bytes) = values.get(&version_key) {
         let decl = declarations::by_name("repo_version").ok_or(LoadError::Stage)?;
         let record = parse_doc_record(bytes, &decl)?;
@@ -523,6 +517,30 @@ pub fn load_repo(
         docs,
         repo_version,
     })
+}
+
+/// A repo's `repo_version` key.
+#[must_use]
+pub fn repo_version_key_of(repo: &str) -> String {
+    repo_version_key(repo)
+}
+
+/// Load one repo's docs and repo_version record in one listing and one batched read.
+///
+/// # Errors
+///
+/// A doorway or driver refusal, an unreadable answer, or a record that does not validate.
+pub fn load_repo(
+    doorway: &Doorway,
+    grammar: &Grammar,
+    repo: &str,
+) -> Result<RepoSnapshot, LoadError> {
+    let prefix = format!("{repo}/");
+    let mut keys = list_prefix(doorway, Some(&prefix))?;
+    let version_key = repo_version_key(repo);
+    keys.push(version_key);
+    let values = get_many(doorway, &keys)?;
+    snapshot_from(repo, &keys, &values, grammar)
 }
 
 /// Every assembled doc in the store's order.

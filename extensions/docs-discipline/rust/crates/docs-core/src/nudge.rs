@@ -1,7 +1,8 @@
-//! The task nudge: the active task's words scored against the corpus headers, the owning
-//! operational doc's setup targets forced on a setup-shaped task, and up to three pitfalls from
-//! the top three matched docs. The shell's `docs-nudge.awk` is the rule; the wrapper supplies
-//! the task block and the docs, and this engine prints one block.
+//! The task nudge: the unit's scopes in hand read as JSON data and scored against the corpus
+//! headers, the owning operational doc's setup targets forced on a setup-shaped scope, and up to
+//! three pitfalls from the top three matched docs. The docs binary supplies the structured scope
+//! fields and the selected docs, and this engine prints one block per scope with no printed-text
+//! parse.
 
 use std::collections::HashMap;
 

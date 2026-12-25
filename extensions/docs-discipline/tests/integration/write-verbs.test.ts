@@ -128,6 +128,13 @@ describe('the write pipeline through ctx on posix', { concurrent: true }, () => 
     const r = await unchanged(sb, 'unit', () => docs(sb, ['write', 'wtest', 'unit', '--replace'], { input: read('unit.md') }));
     expect([r.code, r.stdout]).toEqual([0, 'docs write: wtest/unit unchanged (nothing written)\n']);
   });
+  it('W3 [docs-module-r18] write --replace dropping a piece without --reason prints the pinned replacement-drop refusal', async () => {
+    const sb = fresh(wtest);
+    const headerOnly = '@doc capability unit\n  repo: wtest\n  description: "A fixture unit"\n  sources: [src/unit/**]\n  keywords: [fixture]\n';
+    const r = await unchanged(sb, 'unit', () => docs(sb, ['write', 'wtest', 'unit', '--replace'], { input: headerOnly }));
+    expect(r.code).toBe(1);
+    expect(r.stderr).toBe('ctx docs write: a replacement that drops a piece needs its reason; say why (--reason="...") (ERR_INVALID_ARGUMENT)\n');
+  });
   it('W21 [docs-module-r19] a --stdin body past the argument and environment limit lands whole', async () => {
     const sb = fresh(wtest);
     const big = Array.from({ length: 14000 }, (_, i) => `big detail line ${String(i + 1).padStart(6, '0')}, padded out to about eighty bytes wide for the limit\n`).join('');

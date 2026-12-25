@@ -141,10 +141,13 @@ describe('the install hook old-place guard and data-format acceptance gate', { c
     expect(hook.code, hook.stderr).toBe(0);
     expect(hook.stderr).toContain('docs upgrade: conversion counts:');
     expect(hook.stderr).toContain('doc: 1');
+    expect(hook.stderr).toContain('blank lines (including structural separators)');
     expect(hook.stdout).toContain('item=record');
     expect(hook.stdout).toContain('container=doc');
     expect(hook.stdout).toContain('address=workspace/demo');
     expect(hook.stdout).toContain('container=repo_version');
+    expect(hook.stdout).not.toContain('_born');
+    expect(hook.stdout).not.toContain('_changed');
     expect(readFileSync(join(sb, '.contexture/docs/workspace/demo.md'), 'utf8')).toBe(OLD_DOC);
     expect(existsSync(join(sb, '.contexture/docs/workspace/demo'))).toBe(false);
     rmSync(join(sb, '.contexture/docs/workspace/demo.md'));
@@ -167,7 +170,8 @@ describe('the install hook old-place guard and data-format acceptance gate', { c
     const hook = await exec(join(sb, '.contexture/extensions/modules/docs/bin/docs'), ['lifecycle', 'upgrade'], { cwd: sb, env: hookEnv(sb) });
     expect(hook.code).not.toBe(0);
     expect(hook.stderr).toContain('workspace/demo');
-    expect(hook.stderr).toMatch(/fix:/);
+    expect(hook.stderr).toMatch(/fix: edit the old doc workspace\/demo .*ctx migrate again/);
+    expect(hook.stderr).toContain('ctx docs section workspace demo see_also --remove --reason="duplicate block"');
     expect(hook.stdout).toBe('');
   });
 

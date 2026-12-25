@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::address::Renamer;
 use crate::audit;
 use crate::declarations;
 use crate::grammar::Grammar;
@@ -40,7 +41,7 @@ pub struct Counts {
     pub containers: BTreeMap<String, u64>,
     /// Comment lines inside docs.
     pub comments: u64,
-    /// Blank lines inside docs.
+    /// Blank lines inside docs, structural separators included.
     pub blank_lines: u64,
     /// Bare empty list block markers.
     pub bare_markers: u64,
@@ -92,30 +93,63 @@ fn looks_like_doc(bytes: &[u8]) -> bool {
     words.len() >= 3 && words[0] == b"@doc"
 }
 
+fn old_doc_edit_fix(action: &str, repo: &str, slug: &str) -> String {
+    format!("edit the old doc {repo}/{slug} to remove the duplicate {action}, then run ctx migrate again")
+}
+
 fn fix_for(message: &str, repo: &str, slug: &str) -> String {
     if let Some(rest) = message.strip_prefix("duplicate block name '@") {
         if let Some(block) = rest.strip_suffix("' (ERR_SCHEMA_VIOLATION)") {
             return format!(
-                "ctx docs section {repo} {slug} {block} --remove --reason=\"duplicate block\""
+                "{}; after migration, ctx docs section {repo} {slug} {block} --remove --reason=\"duplicate block\" removes one block",
+                old_doc_edit_fix(&format!("block '@{block}'"), repo, slug)
             );
         }
     }
     if let Some(rest) = message.strip_prefix("rule '") {
         if let Some(id) = rest.strip_suffix("' appears twice (ERR_ENTITY_EXISTS)") {
             return format!(
-                "ctx docs rule {repo} {slug} {id} --remove --reason=\"duplicate rule\""
+                "{}; after migration, ctx docs rule {repo} {slug} {id} --remove --reason=\"duplicate rule\" removes one rule",
+                old_doc_edit_fix(&format!("rule '{id}'"), repo, slug)
             );
         }
     }
     if message.contains("appears twice") {
         return format!(
-            "ctx docs write {repo} {slug} --replace --reason=\"fix duplicate entry\" < <doc>"
+            "{}; after migration, ctx docs write {repo} {slug} --replace --reason=\"fix duplicate entry\" < <doc> rewrites the doc",
+            old_doc_edit_fix("duplicate entry", repo, slug)
         );
     }
-    format!("ctx docs write {repo} {slug} --replace --reason=\"fix conversion\" < <doc>")
+    format!("edit the old doc {repo}/{slug} to fix the defect above, then run ctx migrate again")
 }
 
-fn count_drops(bytes: &[u8], grammar: &Grammar, canonical: &[u8], counts: &mut Counts) {
+fn duplicate_fix(repo: &str, slug: &str, container: &str, id: &str) -> String {
+    if container == "rule" {
+        format!(
+            "{}; after migration, ctx docs rule {repo} {slug} {id} --remove --reason=\"duplicate rule\" removes one rule",
+            old_doc_edit_fix(&format!("rule '{id}'"), repo, slug)
+        )
+    } else {
+        format!(
+            "{}; after migration, ctx docs entry {repo} {slug} {container} {id} --remove --reason=\"duplicate id\" removes one entry",
+            old_doc_edit_fix(&format!("{container} id '{id}'"), repo, slug)
+        )
+    }
+}
+
+fn is_content_line(line: &[u8]) -> bool {
+    line.first() != Some(&b'#')
+        && line.first() != Some(&b'@')
+        && !line.iter().all(|b| matches!(b, b' ' | b'\t' | b'\r'))
+}
+
+fn count_drops(
+    bytes: &[u8],
+    grammar: &Grammar,
+    canonical: &[u8],
+    split_doc: &split::SplitDoc,
+    counts: &mut Counts,
+) {
     let doc = crate::model::Doc::open(bytes);
     for line in &doc.lines {
         if line.first() == Some(&b'#') {
@@ -142,33 +176,42 @@ fn count_drops(bytes: &[u8], grammar: &Grammar, canonical: &[u8], counts: &mut C
                 }
                 last_order = order;
             }
-        }
-        if schema_is_list(grammar, name.as_bytes()) {
-            let entries = crate::model::entries(&doc, block);
-            let mut keys: Vec<Vec<u8>> = Vec::new();
-            for entry in &entries {
-                let unit = crate::model::Unit::load(&doc, entry.start, entry.end, 4, true, None);
-                keys.push(unit.text());
-            }
-            let mut sorted = keys.clone();
-            sorted.sort();
-            if sorted != keys {
-                counts.author_order += 1;
+            if schema.shape == b"list" {
+                let keys: Vec<&str> = split_doc
+                    .pieces
+                    .iter()
+                    .filter(|piece| piece.container == name)
+                    .map(|piece| piece.key.as_str())
+                    .collect();
+                let mut sorted = keys.clone();
+                sorted.sort_unstable();
+                if sorted != keys {
+                    counts.author_order += 1;
+                }
             }
         }
     }
-    if canonical != bytes {
-        // any remaining difference beyond the counted drops is non-canonical field syntax
-        let old_lines = doc.lines.len() as u64;
-        let printed_lines = crate::model::Doc::open(canonical).lines.len() as u64;
-        if old_lines != printed_lines {
+    // non-canonical source syntax: every content line of the old doc absent from the canonical
+    // printed doc, counted as a multiset so equal lines pair off
+    let canonical_doc = crate::model::Doc::open(canonical);
+    let mut remaining: Vec<&[u8]> = canonical_doc
+        .lines
+        .iter()
+        .map(Vec::as_slice)
+        .filter(|line| is_content_line(line))
+        .collect();
+    for line in doc
+        .lines
+        .iter()
+        .map(Vec::as_slice)
+        .filter(|line| is_content_line(line))
+    {
+        if let Some(at) = remaining.iter().position(|candidate| *candidate == line) {
+            remaining.swap_remove(at);
+        } else {
             counts.non_canonical += 1;
         }
     }
-}
-
-fn schema_is_list(grammar: &Grammar, name: &[u8]) -> bool {
-    grammar.block(name).is_some_and(|b| b.shape == b"list")
 }
 
 fn repo_version_item(repo: &str) -> Vec<u8> {
@@ -203,6 +246,7 @@ pub fn convert(grammar: &Grammar, items: &[(String, Vec<u8>)]) -> Conversion {
     let mut repos_seen: BTreeSet<String> = BTreeSet::new();
     let mut repo_rules: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut repo_ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut renamers: BTreeMap<String, Renamer> = BTreeMap::new();
     for (key, bytes) in items {
         let Some((repo, slug)) = doc_parts(key) else {
             out.untouched.push(key.clone());
@@ -213,7 +257,17 @@ pub fn convert(grammar: &Grammar, items: &[(String, Vec<u8>)]) -> Conversion {
             continue;
         }
         let report = audit::audit_bytes(&format!("docs/{key}.md"), bytes, grammar);
-        let split_doc = match split::parse_doc(&repo, &slug, bytes, grammar, &[], None, true) {
+        let mut renamer = renamers.get(&repo).cloned().unwrap_or_default();
+        let split_doc = match split::parse_doc_with_renamer(
+            &repo,
+            &slug,
+            bytes,
+            grammar,
+            &[],
+            None,
+            true,
+            &mut renamer,
+        ) {
             Ok(doc) => doc,
             Err(message) => {
                 out.failures.push(ConvertFailure {
@@ -263,13 +317,11 @@ pub fn convert(grammar: &Grammar, items: &[(String, Vec<u8>)]) -> Conversion {
                 }
             }
         }
-        if let Some((_container, id)) = duplicate {
+        if let Some((container, id)) = duplicate {
             let message = format!("id '{id}' appears twice in repo '{repo}' (ERR_ENTITY_EXISTS)");
             out.failures.push(ConvertFailure {
                 doc_key: key.clone(),
-                fix: format!(
-                    "ctx docs entry {repo} {slug} {_container} {id} --remove --reason=\"duplicate id\""
-                ),
+                fix: duplicate_fix(&repo, &slug, &container, &id),
                 message,
             });
             continue;
@@ -280,7 +332,8 @@ pub fn convert(grammar: &Grammar, items: &[(String, Vec<u8>)]) -> Conversion {
         for id in new_ids {
             repo_ids.entry(repo.clone()).or_default().insert(id);
         }
-        let doc_stored = crate::address::doc_record_name(&repo, &slug);
+        renamers.insert(repo.clone(), renamer);
+        let doc_stored = split_doc.doc_key.clone();
         // canonical printed markdown for the drop counts
         let canonical = crate::assembly::print_doc(
             &split_doc.record,
@@ -297,7 +350,7 @@ pub fn convert(grammar: &Grammar, items: &[(String, Vec<u8>)]) -> Conversion {
         )
         .unwrap_or_default()
         .into_bytes();
-        count_drops(bytes, grammar, &canonical, &mut out.counts);
+        count_drops(bytes, grammar, &canonical, &split_doc, &mut out.counts);
         out.renames.extend(split_doc.renames.clone());
         let mut wire = Vec::new();
         write::emit_record_item(

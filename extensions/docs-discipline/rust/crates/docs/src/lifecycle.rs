@@ -1,9 +1,9 @@
-//! The docs module's lifecycle surface behind `bin/docs lifecycle <kind>`: the two point hooks
-//! (task-landing and load-end) that call the module's own nudge verb, the install root move
-//! guard, the uninstall claim, and the readiness probe the install hook reports. The module
-//! manifest names the four hooks at this program; the probe is read here, never by a manifest
-//! line, since a probe line takes one program with no arguments and a prebuilt binary is
-//! always runnable.
+//! The docs module's lifecycle surface behind `bin/docs lifecycle <kind>`: the five hooks the
+//! manifest names at this program (scope-in-hand and load-end call the module's own nudge verb;
+//! install runs the readiness check and the root move guard; uninstall claims its context; the
+//! upgrade hook reads the old corpus and hands its record writes back), and the readiness probe
+//! the install hook reports. The probe is read here, never by a manifest line, since a probe
+//! line takes one program with no arguments and a prebuilt binary is always runnable.
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -168,7 +168,7 @@ fn upgrade() -> i32 {
         summary.push_str(&format!("        {container}: {count}\n"));
     }
     summary.push_str(&format!(
-        "    drops: comments {}; blank lines {}; bare markers {}; author order {}; non-canonical {}\n",
+        "    drops: comments {}; blank lines (including structural separators) {}; bare markers {}; author order {}; non-canonical {}\n",
         conversion.counts.comments,
         conversion.counts.blank_lines,
         conversion.counts.bare_markers,

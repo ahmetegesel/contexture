@@ -1,6 +1,6 @@
-//! The private data doorway's wire: one `ctx _data` client, base64, the answer shapes the
-//! module reads, and the conditioned batch it writes. This is the one module that starts
-//! `ctx _data`; no other module reaches the storage layer.
+//! The private data doorway's wire: one `ctx _data` client, base64, and the answer shapes the
+//! module reads (list, scan, get, record-get, record-write, and root). This is the one module
+//! that starts `ctx _data`; no other module reaches the storage layer.
 //!
 //! The answers are the storage layer's fixed shapes, so the readers are exact rather than a
 //! general JSON parser: a key holds no quote, backslash, or control character (the key rule
@@ -69,19 +69,10 @@ impl Doorway {
     /// The doorway's or driver's refusal: its exit code and the stderr line it printed, or
     /// this client's own line when the runtime cannot start.
     pub fn call(&self, args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, Refusal> {
-        self.call_with(args, Some(input))
+        self.call_with(args, input)
     }
 
-    /// One call with this program's own stdin handed on (a batch wire read whole).
-    ///
-    /// # Errors
-    ///
-    /// As [`Doorway::call`].
-    pub fn call_stdin(&self, args: &[&[u8]]) -> Result<Vec<u8>, Refusal> {
-        self.call_with(args, None)
-    }
-
-    fn call_with(&self, args: &[&[u8]], input: Option<&[u8]>) -> Result<Vec<u8>, Refusal> {
+    fn call_with(&self, args: &[&[u8]], input: &[u8]) -> Result<Vec<u8>, Refusal> {
         let mut c = Command::new(&self.ctx);
         c.arg("_data");
         for a in args {
@@ -97,12 +88,8 @@ impl Doorway {
             stderr: format!("ctx _data: error: {e}\n").into_bytes(),
         })?;
         if let Some(mut si) = child.stdin.take() {
-            let handed = match input {
-                Some(b) => si.write_all(b).is_ok(),
-                None => std::io::copy(&mut std::io::stdin().lock(), &mut si).is_ok(),
-            };
             // a child that refuses before reading closes its own end; its line carries the reason
-            let _ = handed;
+            let _ = si.write_all(input).is_ok();
         }
         let answer = child.wait_with_output().map_err(|e| Refusal {
             rc: 2,
@@ -348,71 +335,6 @@ pub fn list_keys(answer: &[u8]) -> Result<Vec<Vec<u8>>, WireError> {
     Ok(keys)
 }
 
-/// One fingerprint answer line: the key and the fingerprint the doorway reported (`absent`
-/// kept, as the shell's codec does).
-#[must_use]
-pub fn fingerprint(line: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
-    let key_marker = b"{\"key\":\"";
-    let at = find(line, key_marker)? + key_marker.len();
-    let rest = &line[at..];
-    let end = rest.iter().position(|&b| b == b'"')?;
-    let key = rest[..end].to_vec();
-    let fp = json_field(line, "fingerprint")?;
-    Some((key, fp))
-}
-
-/// One conditioned batch action: the storage wire's put or delete.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Action {
-    /// A put with the condition the caller read at (`absent` creates only).
-    Put {
-        /// The key.
-        key: Vec<u8>,
-        /// The fingerprint the caller read, or `absent`.
-        condition: Vec<u8>,
-        /// The value's bytes.
-        value: Vec<u8>,
-    },
-    /// A delete with the fingerprint the caller read.
-    Delete {
-        /// The key.
-        key: Vec<u8>,
-        /// The fingerprint the caller read.
-        condition: Vec<u8>,
-    },
-}
-
-/// The batch wire the doorway reads: each action's lines, the value base64 encoded.
-#[must_use]
-pub fn batch_wire(actions: &[Action]) -> Vec<u8> {
-    let mut out = Vec::new();
-    for action in actions {
-        let (op, key, condition) = match action {
-            Action::Put { key, condition, .. } | Action::Delete { key, condition } => {
-                let op: &[u8] = if matches!(action, Action::Put { .. }) {
-                    b"put"
-                } else {
-                    b"delete"
-                };
-                (op, key, condition)
-            }
-        };
-        out.extend_from_slice(b"action=");
-        out.extend_from_slice(op);
-        out.extend_from_slice(b"\nkey=");
-        out.extend_from_slice(key);
-        out.extend_from_slice(b"\nif-match=");
-        out.extend_from_slice(condition);
-        out.push(b'\n');
-        if let Action::Put { value, .. } = action {
-            out.extend_from_slice(b"value_b64=");
-            out.extend_from_slice(&b64_encode(value));
-            out.push(b'\n');
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,38 +403,6 @@ mod tests {
         assert_eq!(
             list_keys(br#"{"keys":["r/a"],"namespace":"docs"}"#).expect("shape"),
             vec![b"r/a".to_vec()]
-        );
-    }
-
-    #[test]
-    fn fingerprint_reads_absent_and_a_hash() {
-        assert_eq!(
-            fingerprint(br#"{"key":"r/a","fingerprint":"absent"}"#),
-            Some((b"r/a".to_vec(), b"absent".to_vec()))
-        );
-        assert_eq!(
-            fingerprint(br#"{"key":"r/a","fingerprint":"abc","value":"x"}"#),
-            Some((b"r/a".to_vec(), b"abc".to_vec()))
-        );
-    }
-
-    #[test]
-    fn batch_wire_puts_and_deletes_each_with_its_condition() {
-        let wire = batch_wire(&[
-            Action::Put {
-                key: b"r/a".to_vec(),
-                condition: b"absent".to_vec(),
-                value: b"hi\n".to_vec(),
-            },
-            Action::Delete {
-                key: b"r/b".to_vec(),
-                condition: b"f".to_vec(),
-            },
-        ]);
-        assert_eq!(
-            wire,
-            b"action=put\nkey=r/a\nif-match=absent\nvalue_b64=aGkK\naction=delete\nkey=r/b\nif-match=f\n"
-                .to_vec()
         );
     }
 

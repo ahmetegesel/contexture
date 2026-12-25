@@ -496,6 +496,12 @@ fn once(
         request.reason.clone()
     };
     if !diff.removed_pieces.is_empty() && removal_reason.trim().is_empty() {
+        if request.op == "write" {
+            return Err(fail(
+                1,
+                "a replacement that drops a piece needs its reason; say why (--reason=\"...\") (ERR_INVALID_ARGUMENT)",
+            ));
+        }
         return Err(fail(
             1,
             "a removal needs its reason; say why (--reason=\"...\") (ERR_INVALID_ARGUMENT)",
@@ -539,7 +545,7 @@ fn once(
         emit_record_item(
             &mut wire_bytes,
             "doc",
-            &doc_key,
+            &split_doc.doc_key,
             None,
             &split_doc.record.emit_content(&decl),
         );
