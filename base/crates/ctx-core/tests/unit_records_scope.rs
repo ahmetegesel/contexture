@@ -1,0 +1,1420 @@
+//! Direct tests of family one's unit commands: begin, close, reopen, and update, pinning stored
+//! bytes, answers, refusals, traces, and the stamp seam.
+
+#![cfg(test)]
+
+use std::collections::{HashMap, HashSet};
+
+use ctx_core::contract::{
+    AddressOutcome, Answer, Ask, Code, Data, Decision, GroupAnswer, Lacked, Landing, ListAnswer,
+    Plan, RefusalKind, RhythmInForce, RhythmStep, Write,
+};
+use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
+use ctx_core::unit_records::declarations::unit_declarations;
+
+const NOW: &str = "2026-12-25T10:00:00.000001Z";
+const TODAY: &str = "2026-12-25";
+
+struct Fake {
+    keys: HashMap<Vec<u8>, Vec<u8>>,
+    rhythms: HashMap<Vec<u8>, Vec<RhythmStep>>,
+    seen: HashSet<Vec<u8>>,
+}
+
+impl Fake {
+    fn new() -> Fake {
+        let mut f = Fake {
+            keys: HashMap::new(),
+            rhythms: HashMap::new(),
+            seen: HashSet::new(),
+        };
+        for d in unit_declarations(NOW.as_bytes()) {
+            f.keys.insert(d.key().expect("key"), d.emit());
+        }
+        f
+    }
+    fn put(&mut self, key: &str, value: &str) {
+        self.keys
+            .insert(key.as_bytes().to_vec(), value.as_bytes().to_vec());
+    }
+    fn see(&mut self, address: &str) {
+        self.seen.insert(address.as_bytes().to_vec());
+    }
+    fn answer(&self, lack: &Lacked) -> Ask {
+        match lack {
+            Lacked::Group { keys } => {
+                let vals = keys
+                    .iter()
+                    .map(|k| self.keys.get(k.as_bytes()).cloned())
+                    .collect();
+                Ask::Group {
+                    keys: keys.clone(),
+                    answer: GroupAnswer::Keys(vals),
+                }
+            }
+            Lacked::Prefix { prefix } => {
+                let mut keys: Vec<Vec<u8>> = self
+                    .keys
+                    .keys()
+                    .filter(|k| {
+                        k.starts_with(prefix.as_bytes())
+                            && !k.starts_with(b"_decl")
+                            && !k.starts_with(b"_trace")
+                    })
+                    .cloned()
+                    .collect();
+                keys.sort();
+                Ask::Prefix {
+                    prefix: prefix.clone(),
+                    answer: ListAnswer::Keys(keys),
+                }
+            }
+            Lacked::Address { address } => {
+                let a = address.as_bytes();
+                let seen = self.seen.contains(a)
+                    || match a.strip_prefix(b"unit#") {
+                        Some(rest) => self.keys.contains_key(rest),
+                        None => self.rhythms.contains_key(a),
+                    };
+                Ask::Address {
+                    address: address.clone(),
+                    outcome: if seen {
+                        AddressOutcome::Seen
+                    } else {
+                        AddressOutcome::Missing
+                    },
+                }
+            }
+            Lacked::RhythmInForce { name } => {
+                let answer = match name {
+                    Some(n) => match self.rhythms.get(n.as_slice()) {
+                        Some(steps) => RhythmInForce::Steps {
+                            declared: n.clone(),
+                            steps: steps.clone(),
+                        },
+                        None => RhythmInForce::Missing,
+                    },
+                    None => RhythmInForce::Present,
+                };
+                Ask::RhythmInForce {
+                    name: name.clone(),
+                    answer,
+                }
+            }
+            other => panic!("unsupported lack {other:?}"),
+        }
+    }
+}
+
+fn rj(operands: &[&str], flags: &[(&str, Option<&str>)]) -> RecordJob {
+    RecordJob {
+        caller: Caller::given(b"test".to_vec()),
+        operands: operands.iter().map(|s| s.as_bytes().to_vec()).collect(),
+        flags: flags
+            .iter()
+            .map(|(n, v)| RecordFlag {
+                name: n.as_bytes().to_vec(),
+                value: v.map(|s| s.as_bytes().to_vec()),
+            })
+            .collect(),
+        stdin: Vec::new(),
+        now: NOW.as_bytes().to_vec(),
+        today: TODAY.as_bytes().to_vec(),
+        lane: None,
+        json: false,
+    }
+}
+
+fn unit_job(f: fn(RecordJob) -> Job, operands: &[&str], flags: &[(&str, Option<&str>)]) -> Job {
+    f(rj(operands, flags))
+}
+
+fn run(fake: &Fake, job: Job) -> (Decision, Data) {
+    let mut data = Data::new();
+    loop {
+        match job.decide(&data) {
+            Decision::Lacked(lack) => data.add(fake.answer(&lack)),
+            d => return (d, data),
+        }
+    }
+}
+
+fn planned(fake: &Fake, job: Job) -> (Plan, Data, Job) {
+    let (d, data) = run(fake, job.clone());
+    match d {
+        Decision::Planned(p) => (p, data, job),
+        other => panic!("expected planned, got {}", describe(&other)),
+    }
+}
+
+fn describe(d: &Decision) -> String {
+    match d {
+        Decision::Refused(r) => refusal_line(r),
+        other => format!("{other:?}"),
+    }
+}
+
+fn refusal_line(r: &ctx_core::contract::Refusal) -> String {
+    match &r.kind {
+        RefusalKind::RecordCommand { act, why, next } => {
+            let mut s = String::from("refused: ");
+            if !act.is_empty() {
+                s.push_str(&String::from_utf8_lossy(act));
+                s.push_str(": ");
+            }
+            s.push_str(&String::from_utf8_lossy(why));
+            if !next.is_empty() {
+                s.push_str("; ");
+                s.push_str(&String::from_utf8_lossy(next));
+            }
+            s
+        }
+        other => format!("{other:?}"),
+    }
+}
+
+fn refused(fake: &Fake, job: Job) -> (String, Code) {
+    let (d, _) = run(fake, job);
+    match d {
+        Decision::Refused(r) => {
+            let code = r.code;
+            (refusal_line(&r), code)
+        }
+        other => panic!("expected refusal, got {}", describe(&other)),
+    }
+}
+
+fn out_of(fake: &Fake, job: Job) -> String {
+    let (plan, data, job) = planned(fake, job);
+    let land = Landing::all();
+    match job.answer(&data, &plan, &land) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).expect("utf8"),
+        other => panic!("expected record answer, got {other:?}"),
+    }
+}
+
+fn put_value(plan: &Plan, key: &str) -> Option<String> {
+    for w in &plan.writes {
+        if let Write::PutIf { key: k, value, .. } = w {
+            if k.as_bytes() == key.as_bytes() {
+                return Some(String::from_utf8(value.clone()).expect("utf8"));
+            }
+        }
+    }
+    None
+}
+
+fn trace_values(plan: &Plan) -> Vec<String> {
+    let mut out = Vec::new();
+    for w in &plan.writes {
+        if let Write::PutIf { key: k, value, .. } = w {
+            if k.as_bytes().starts_with(b"_trace/") {
+                out.push(String::from_utf8(value.clone()).expect("utf8"));
+            }
+        }
+    }
+    out
+}
+
+fn unit_record(unit: &str, objective: &str, status: &str, extra: &str) -> String {
+    let mut s = format!("title: \"{unit}\"\nobjective: \"{objective}\"\nstatus: \"{status}\"\n");
+    if !extra.is_empty() {
+        s.push_str(extra);
+        s.push('\n');
+    }
+    s.push_str("_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n");
+    s
+}
+
+fn scope_record(objective: &str, status: &str, part_of: &str, extra: &str) -> String {
+    let mut s = format!("objective: \"{objective}\"\n");
+    if !extra.is_empty() {
+        s.push_str(extra);
+        s.push('\n');
+    }
+    s.push_str(&format!("status: \"{status}\"\npart_of: \"{part_of}\"\n"));
+    s.push_str("_born: \"2026-12-25T09:01:00.000002Z\"\n_changed: \"2026-12-25T09:01:00.000002Z\"\n_change: \"not_said\"\n_version: \"1\"\n");
+    s
+}
+
+// ---------------------------------------------------------------- scope begin
+
+#[test]
+fn scope_begin_in_hand_pinned_answer_and_stored_bytes() {
+    let mut fake = Fake::new();
+    fake.put(
+        "signup-city",
+        &unit_record("signup-city", "Ship the form", "active", ""),
+    );
+    let job = unit_job(
+        Job::RecordScopeBegin,
+        &["signup-city", "find-the-drop"],
+        &[
+            (
+                "objective",
+                Some("Find where the city is lost between the form and the welcome mail"),
+            ),
+            ("plan", Some("find where the city is dropped")),
+            ("plan", Some("copy city into the contact")),
+            (
+                "plan",
+                Some("test the welcome mail with a city and with none"),
+            ),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let expected = "begun scope find-the-drop, in hand: Find where the city is lost between the form and the welcome mail\n  part of: the unit (filled in: no scope is in hand)\n  plan: 3 lines\n  chain: the unit > find-the-drop\nnext: work in it; add plan lines as steps become known (ctx unit plan add), tick them when done (ctx unit plan tick)\n";
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            assert_eq!(String::from_utf8(out).unwrap(), expected)
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(
+        put_value(&plan, "signup-city/scope/find-the-drop").expect("scope put"),
+        "objective: \"Find where the city is lost between the form and the welcome mail\"\nplan ::\n  [ ] find where the city is dropped\n  [ ] copy city into the contact\n  [ ] test the welcome mail with a city and with none\nstatus: \"in_hand\"\npart_of: \"unit#signup-city\"\ntitle: \"find-the-drop\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+    );
+}
+
+#[test]
+fn scope_begin_waiting_pinned_answer_and_later_rules() {
+    let mut fake = Fake::new();
+    fake.put(
+        "signup-city",
+        &unit_record("signup-city", "Ship the form", "active", ""),
+    );
+    let job = unit_job(
+        Job::RecordScopeBegin,
+        &["signup-city", "unsubscribe-name"],
+        &[
+            (
+                "objective",
+                Some("The unsubscribe page greets the reader by name"),
+            ),
+            ("later", None),
+            ("part-of", Some("none")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let expected = "begun scope unsubscribe-name, waiting (for later): The unsubscribe page greets the reader by name\n  part of: nothing\nnext: carry on where you are; it comes in hand when an act names it, or by ctx unit scope turn-to signup-city unsubscribe-name\n";
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            assert_eq!(String::from_utf8(out).unwrap(), expected)
+        }
+        other => panic!("{other:?}"),
+    }
+    let stored = put_value(&plan, "signup-city/scope/unsubscribe-name").expect("scope put");
+    assert!(
+        stored.contains("status: \"waiting\"\npart_of: \"none\"\n"),
+        "{stored}"
+    );
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeBegin,
+            &["signup-city", "x"],
+            &[("objective", Some("Obj")), ("later", None)],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope begin: a scope for later says what it is part of; name it (--part-of=this|none|<scope address>)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeBegin,
+            &["signup-city", "x"],
+            &[("objective", Some("Obj")), ("part-of", Some("this"))],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope begin: no scope is in hand; name a parent or say none (--part-of=none|<scope address>)"
+    );
+
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeBegin,
+            &["signup-city", "find-the-drop"],
+            &[
+                ("objective", Some("Obj")),
+                ("part-of", Some("unit#signup-city/scope/gone")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope begin: unit#signup-city/scope/gone names nothing; check the scope or drop the flag (--part-of)"
+    );
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeBegin,
+            &["signup-city", "find-the-drop"],
+            &[],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope begin: objective is required; say what the scope is for (--objective=\"...\")"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    fake.put(
+        "signup-city/scope/find-the-drop",
+        &scope_record("Taken", "in_hand", "unit#signup-city", ""),
+    );
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeBegin,
+            &["signup-city", "find-the-drop"],
+            &[("objective", Some("Obj"))],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope begin: scope find-the-drop already exists in unit signup-city; pick another name"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_EXISTS);
+}
+
+#[test]
+fn scope_begin_in_a_waiting_parent_turns_it_in_hand() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/scope/old-invoices",
+        &scope_record("Bring invoices forward", "waiting", "unit#u", ""),
+    );
+    let job = unit_job(
+        Job::RecordScopeBegin,
+        &["u", "numbering-scheme"],
+        &[
+            ("objective", Some("Give each invoice its number")),
+            ("part-of", Some("unit#u/scope/old-invoices")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "begun scope numbering-scheme, in hand: Give each invoice its number\n  part of: old-invoices\n  old-invoices is in hand now (ctx turned to it: work landed in it)\n  chain: the unit > old-invoices > numbering-scheme\nnext: work in it; add plan lines as steps become known (ctx unit plan add), tick them when done (ctx unit plan tick)\n"
+    );
+    let parent = put_value(&plan, "u/scope/old-invoices").expect("parent put");
+    assert!(parent.contains("status: \"in_hand\"\n"), "{parent}");
+    let traces = trace_values(&plan);
+    assert!(traces
+        .iter()
+        .any(|t| t.contains("record: \"unit#u/scope/old-invoices\"\n")));
+}
+
+#[test]
+fn scope_begin_refs_are_checked_in_the_core() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeBegin,
+            &["u", "s"],
+            &[("objective", Some("Obj")), ("ref", Some("file#missing.ts"))],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope begin: file#missing.ts names nothing; check the address or drop the flag (--ref)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+    fake.see("file#web/src/signup.ts");
+    let (plan, _d, _j) = planned(
+        &fake,
+        unit_job(
+            Job::RecordScopeBegin,
+            &["u", "s"],
+            &[
+                ("objective", Some("Obj")),
+                ("ref", Some("file#web/src/signup.ts")),
+            ],
+        ),
+    );
+    let stored = put_value(&plan, "u/scope/s").expect("scope put");
+    assert!(
+        stored.contains("title: \"s\"\nref: \"file#web/src/signup.ts\"\n"),
+        "{stored}"
+    );
+}
+
+// ---------------------------------------------------------------- turn-to, park
+
+#[test]
+fn scope_turn_to_pinned_answers_and_refusals() {
+    let mut fake = Fake::new();
+    fake.put(
+        "garden-sensors",
+        &unit_record("garden-sensors", "Sensors", "active", ""),
+    );
+    fake.put(
+        "garden-sensors/scope/solar-power",
+        &scope_record(
+            "Run the board on a small solar panel",
+            "waiting",
+            "unit#garden-sensors",
+            "",
+        ),
+    );
+    let job = unit_job(
+        Job::RecordScopeTurnTo,
+        &["garden-sensors", "solar-power"],
+        &[],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let expected = "solar-power is in hand: Run the board on a small solar panel\n  chain: the unit > solar-power\nnext: work in it\n";
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            assert_eq!(String::from_utf8(out).unwrap(), expected)
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(put_value(&plan, "garden-sensors/scope/solar-power")
+        .unwrap()
+        .contains("status: \"in_hand\"\n"));
+
+    let mut with_other = Fake::new();
+    with_other.put("u", &unit_record("u", "Objective", "active", ""));
+    with_other.put(
+        "u/scope/left-hand",
+        &scope_record("Left", "in_hand", "unit#u", ""),
+    );
+    with_other.put(
+        "u/scope/right-hand",
+        &scope_record("Right", "waiting", "unit#u", ""),
+    );
+    let out = out_of(
+        &with_other,
+        unit_job(Job::RecordScopeTurnTo, &["u", "right-hand"], &[]),
+    );
+    assert!(out.contains("  also in hand: left-hand; park one when you leave it for a while (ctx unit scope park)\n"), "{out}");
+
+    let mut turned = Fake::new();
+    turned.put(
+        "garden-sensors",
+        &unit_record("garden-sensors", "Sensors", "active", ""),
+    );
+    turned.put(
+        "garden-sensors/scope/solar-power",
+        &scope_record(
+            "Run the board on a small solar panel",
+            "in_hand",
+            "unit#garden-sensors",
+            "",
+        ),
+    );
+    let (line, code) = refused(
+        &turned,
+        unit_job(
+            Job::RecordScopeTurnTo,
+            &["garden-sensors", "solar-power"],
+            &[],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope turn-to: solar-power is in hand; only a waiting scope turns to"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(Job::RecordScopeTurnTo, &["garden-sensors", "gone"], &[]),
+    );
+    assert_eq!(
+        line,
+        "refused: scope turn-to: gone names nothing; check the scope (ctx unit load garden-sensors)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+
+    let mut closed = Fake::new();
+    closed.put(
+        "u",
+        &unit_record("u", "Objective", "closed", "outcome: \"Done\""),
+    );
+    closed.put("u/scope/x", &scope_record("Obj", "waiting", "unit#u", ""));
+    let (line, _) = refused(&closed, unit_job(Job::RecordScopeTurnTo, &["u", "x"], &[]));
+    assert_eq!(
+        line,
+        "refused: unit u is closed; a write needs it reopened (ctx unit reopen u)"
+    );
+}
+
+#[test]
+fn scope_park_pinned_answers_and_refusals() {
+    let mut fake = Fake::new();
+    fake.put(
+        "invoice-numbers",
+        &unit_record("invoice-numbers", "Objective", "active", ""),
+    );
+    fake.put(
+        "invoice-numbers/scope/credit-notes",
+        &scope_record(
+            "Decide whether credit notes share the invoice counter",
+            "in_hand",
+            "unit#invoice-numbers",
+            "",
+        ),
+    );
+    let job = unit_job(
+        Job::RecordScopePark,
+        &["invoice-numbers", "credit-notes"],
+        &[],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let expected = "parked credit-notes: it is waiting again, not finished\n  its line will read: Decide whether credit notes share the invoice counter\nnext: carry on in what is in hand\n";
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            assert_eq!(String::from_utf8(out).unwrap(), expected)
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(put_value(&plan, "invoice-numbers/scope/credit-notes")
+        .unwrap()
+        .contains("status: \"waiting\"\n"));
+
+    let mut planned_scope = Fake::new();
+    planned_scope.put("u", &unit_record("u", "Objective", "active", ""));
+    planned_scope.put(
+        "u/scope/left-hand",
+        &scope_record(
+            "Left hand drills",
+            "in_hand",
+            "unit#u",
+            "plan ::\n  [x] bars 1 to 16 at 72 bpm day one\n  [ ] bars 1 to 16 at 72 bpm three days running",
+        ),
+    );
+    let out = out_of(
+        &planned_scope,
+        unit_job(Job::RecordScopePark, &["u", "left-hand"], &[]),
+    );
+    assert_eq!(
+        out,
+        "parked left-hand: it is waiting again, not finished\n  its line will read: next: bars 1 to 16 at 72 bpm three days running\nnext: carry on in what is in hand\n".replace("its line will read: next: ", "its line will read: ")
+    );
+
+    let mut empty = Fake::new();
+    empty.put("u", &unit_record("u", "Objective", "active", ""));
+    let (line, code) = refused(&empty, unit_job(Job::RecordScopePark, &["u"], &[]));
+    assert_eq!(
+        line,
+        "refused: scope park: no scope is in hand; name the scope to park (ctx unit load u)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
+
+    empty.put("u/scope/a", &scope_record("A", "in_hand", "unit#u", ""));
+    empty.put("u/scope/b", &scope_record("B", "in_hand", "unit#u", ""));
+    let (line, _) = refused(&empty, unit_job(Job::RecordScopePark, &["u"], &[]));
+    assert_eq!(
+        line,
+        "refused: scope park: 2 scopes are in hand side by side (a, b); name the scope to park"
+    );
+
+    let mut waiting = Fake::new();
+    waiting.put(
+        "invoice-numbers",
+        &unit_record("invoice-numbers", "Objective", "active", ""),
+    );
+    waiting.put(
+        "invoice-numbers/scope/credit-notes",
+        &scope_record("Obj", "waiting", "unit#invoice-numbers", ""),
+    );
+    let (line, _) = refused(
+        &waiting,
+        unit_job(
+            Job::RecordScopePark,
+            &["invoice-numbers", "credit-notes"],
+            &[],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope park: credit-notes is waiting; only a scope in hand parks"
+    );
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(Job::RecordScopePark, &["invoice-numbers", "gone"], &[]),
+    );
+    assert_eq!(
+        line,
+        "refused: scope park: gone names nothing; check the scope (ctx unit load invoice-numbers)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+}
+
+// ---------------------------------------------------------------- conclude
+
+#[test]
+fn scope_conclude_pinned_answer_findings_and_parent() {
+    let mut fake = Fake::new();
+    fake.put(
+        "invoice-numbers",
+        &unit_record("invoice-numbers", "Objective", "active", ""),
+    );
+    fake.put(
+        "invoice-numbers/scope/numbering-scheme",
+        &scope_record("Scheme", "in_hand", "unit#invoice-numbers", ""),
+    );
+    fake.put(
+        "invoice-numbers/scope/when-a-number-is-given",
+        &scope_record(
+            "Numbers are given at sending",
+            "in_hand",
+            "unit#invoice-numbers/scope/numbering-scheme",
+            "",
+        ),
+    );
+    fake.put(
+        "invoice-numbers/finding/NUMBER_AT_SENDING",
+        "statement: \"A number is given at sending\"\nsettled_in: \"unit#invoice-numbers/scope/when-a-number-is-given\"\nstatus: \"stands\"\n_version: \"1\"\n",
+    );
+    let job = unit_job(
+        Job::RecordScopeConclude,
+        &["invoice-numbers"],
+        &[(
+            "outcome",
+            Some("Numbers are given at sending; drafts carry none"),
+        )],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let expected = "concluded when-a-number-is-given (filled in: the scope in hand): Numbers are given at sending; drafts carry none\n  findings settled in it: NUMBER_AT_SENDING\n  the work goes on in numbering-scheme\nnext: if the outcome holds a rule that binds later work, settle it (ctx unit finding settle)\n";
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            assert_eq!(String::from_utf8(out).unwrap(), expected)
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        put_value(&plan, "invoice-numbers/scope/when-a-number-is-given")
+            .unwrap()
+            .contains("status: \"concluded\"\n")
+    );
+}
+
+#[test]
+fn scope_conclude_criteria_met_notes_not_ticked_digests_and_waiting_turn() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/scope/s",
+        &scope_record(
+            "Write the section",
+            "waiting",
+            "unit#u",
+            "criteria: \"each case is tested\"\nplan ::\n  [x] first line\n  [ ] second line",
+        ),
+    );
+    fake.put(
+        "u/note/n1",
+        "text: \"a live note\"\nsaid_by: \"human\"\nabout: \"unit#u/scope/s\"\nstanding: \"in_front\"\n_born: \"2026-12-25T09:02:00.000003Z\"\n_changed: \"2026-12-25T09:02:00.000003Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    fake.put(
+        "u/entry/2026-12-19-event-1",
+        "what: \"old\"\ndate: \"2026-12-19\"\nstanding: \"in_front\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    let job = unit_job(
+        Job::RecordScopeConclude,
+        &["u", "s"],
+        &[
+            ("outcome", Some("Done")),
+            ("met", Some("each case is tested by a test")),
+            ("digests", Some("unit#u/entry/2026-12-19-event-1")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    let expected = "concluded s: Done\n  s is in hand now (ctx turned to it: work landed in it)\n  criteria shown met: each case is tested by a test\n  notes that leave the front with it, lost to later agents unless carried in the outcome or a finding:\n    n1: a live note\n  plan lines not ticked: 2. second line\n  digested by the outcome: unit#u/entry/2026-12-19-event-1\nnext: if the outcome holds a rule that binds later work, settle it (ctx unit finding settle)\n";
+    assert_eq!(out, expected);
+    let stored = put_value(&plan, "u/scope/s").unwrap();
+    assert!(stored.contains("status: \"concluded\"\n"), "{stored}");
+    assert!(stored.contains("outcome: \"Done\"\n"), "{stored}");
+    let entry = put_value(&plan, "u/entry/2026-12-19-event-1").unwrap();
+    assert!(entry.contains("standing: \"digested\"\n"), "{entry}");
+    assert!(
+        entry.contains("left: \"digested by the outcome of s\"\n"),
+        "{entry}"
+    );
+    assert!(
+        put_value(&plan, "u/note/n1").is_none(),
+        "notes leave derived, not stored"
+    );
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeConclude,
+            &["u", "s"],
+            &[("outcome", Some("Done"))],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope conclude: the scope has criteria; show them met (--met=\"...\")"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+}
+
+#[test]
+fn scope_conclude_refuses_open_wait_open_part_missing_digest_and_closed() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    fake.put(
+        "u/wait/w1",
+        "on: \"human\"\nfor: \"copy\"\nabout: \"unit#u/scope/s\"\nstate: \"open\"\n_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeConclude,
+            &["u", "s"],
+            &[("outcome", Some("Done"))],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope s has an open wait w1; let it arrive or let it go first (ctx unit wait arrived, ctx unit wait let-go)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
+
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    fake.put(
+        "u/scope/child",
+        &scope_record("Child", "waiting", "unit#u/scope/s", ""),
+    );
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeConclude,
+            &["u", "s"],
+            &[("outcome", Some("Done"))],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope conclude: scope s has open parts child; conclude or drop each, or say it is part of something else (ctx unit scope update unit#u/scope/s --part=part_of --set=none --changed=\"...\")"
+    );
+
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeConclude,
+            &["u", "s"],
+            &[
+                ("outcome", Some("Done")),
+                ("digests", Some("unit#u/entry/gone")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope conclude: unit#u/entry/gone names nothing; check the address or drop the flag (--digests)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+
+    fake.put(
+        "u/scope/s",
+        &scope_record("Obj", "concluded", "unit#u", "outcome: \"Earlier\""),
+    );
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeConclude,
+            &["u", "s"],
+            &[("outcome", Some("Done"))],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope conclude: s is concluded; reopen it first (ctx unit scope reopen)"
+    );
+}
+
+// ---------------------------------------------------------------- drop, reopen
+
+#[test]
+fn scope_drop_pinned_answer_and_refusals() {
+    let mut fake = Fake::new();
+    fake.put(
+        "signup-city",
+        &unit_record("signup-city", "Objective", "active", ""),
+    );
+    fake.put(
+        "signup-city/scope/unsubscribe-name",
+        &scope_record("Unsubscribe", "waiting", "none", ""),
+    );
+    let job = unit_job(
+        Job::RecordScopeDrop,
+        &["signup-city", "unsubscribe-name"],
+        &[("why", Some("the human files it later"))],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let expected = "dropped scope unsubscribe-name: the human files it later\n  its address still answers, dropped and why\nnext: carry on in what is in hand\n";
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            assert_eq!(String::from_utf8(out).unwrap(), expected)
+        }
+        other => panic!("{other:?}"),
+    }
+    let stored = put_value(&plan, "signup-city/scope/unsubscribe-name").unwrap();
+    assert!(stored.contains("status: \"dropped\"\n"), "{stored}");
+    assert!(
+        stored.contains("dropped_why: \"the human files it later\"\n"),
+        "{stored}"
+    );
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeDrop,
+            &["signup-city", "unsubscribe-name"],
+            &[],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope drop: reason is required; say why (--why=\"...\")"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    let mut with_wait = Fake::new();
+    with_wait.put("u", &unit_record("u", "Objective", "active", ""));
+    with_wait.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    with_wait.put(
+        "u/wait/w1",
+        "on: \"human\"\nfor: \"copy\"\nabout: \"unit#u/scope/s\"\nstate: \"open\"\n_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    let (line, _) = refused(
+        &with_wait,
+        unit_job(Job::RecordScopeDrop, &["u", "s"], &[("why", Some("done"))]),
+    );
+    assert_eq!(
+        line,
+        "refused: scope drop: s has an open wait w1; let it arrive or let it go first (ctx unit wait arrived, ctx unit wait let-go)"
+    );
+
+    let mut with_part = Fake::new();
+    with_part.put("u", &unit_record("u", "Objective", "active", ""));
+    with_part.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    with_part.put(
+        "u/scope/c",
+        &scope_record("Child", "waiting", "unit#u/scope/s", ""),
+    );
+    let (line, _) = refused(
+        &with_part,
+        unit_job(Job::RecordScopeDrop, &["u", "s"], &[("why", Some("done"))]),
+    );
+    assert_eq!(
+        line,
+        "refused: scope drop: s has open parts c; conclude or drop each first (ctx unit scope conclude, ctx unit scope drop)"
+    );
+
+    let mut done = Fake::new();
+    done.put("u", &unit_record("u", "Objective", "active", ""));
+    done.put(
+        "u/scope/s",
+        &scope_record("Obj", "concluded", "unit#u", "outcome: \"Done\""),
+    );
+    let (line, _) = refused(
+        &done,
+        unit_job(Job::RecordScopeDrop, &["u", "s"], &[("why", Some("done"))]),
+    );
+    assert_eq!(line, "refused: scope drop: s is concluded; nothing to drop");
+}
+
+#[test]
+fn scope_reopen_pinned_answers_notes_back_and_refusals() {
+    let mut fake = Fake::new();
+    fake.put(
+        "garden-sensors",
+        &unit_record("garden-sensors", "Sensors", "active", ""),
+    );
+    fake.put(
+        "garden-sensors/scope/solar-power",
+        &scope_record(
+            "Run the board",
+            "dropped",
+            "unit#garden-sensors",
+            "dropped_why: \"the human: waits for spring\"",
+        ),
+    );
+    let job = unit_job(
+        Job::RecordScopeReopen,
+        &["garden-sensors", "solar-power"],
+        &[(
+            "changed",
+            Some("dropped in December to pause for the winter; the human picks it up now"),
+        )],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let expected = "reopened solar-power, changed: dropped in December to pause for the winter; the human picks it up now\n  it is in hand; its drop stays in its history\nnext: work in it\n";
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            assert_eq!(String::from_utf8(out).unwrap(), expected)
+        }
+        other => panic!("{other:?}"),
+    }
+    let stored = put_value(&plan, "garden-sensors/scope/solar-power").unwrap();
+    assert!(stored.contains("status: \"in_hand\"\n"), "{stored}");
+    assert!(
+        stored.contains("dropped_why: \"the human: waits for spring\"\n"),
+        "{stored}"
+    );
+    assert!(
+        stored.contains("_change: \"changed\"\n_version: \"2\"\n"),
+        "{stored}"
+    );
+
+    let mut with_notes = Fake::new();
+    with_notes.put(
+        "team-handbook",
+        &unit_record("team-handbook", "Objective", "active", ""),
+    );
+    with_notes.put(
+        "team-handbook/scope/leave-policy",
+        &scope_record(
+            "Leave policy",
+            "concluded",
+            "unit#team-handbook",
+            "outcome: \"concluded too early: parental leave is missing\"",
+        ),
+    );
+    for id in ["n6", "n8"] {
+        with_notes.put(
+            &format!("team-handbook/note/{id}"),
+            &format!("text: \"note {id}\"\nsaid_by: \"human\"\nabout: \"unit#team-handbook/scope/leave-policy\"\nstanding: \"in_front\"\n_born: \"2026-12-25T09:02:00.000003Z\"\n_changed: \"2026-12-25T09:02:00.000003Z\"\n_change: \"not_said\"\n_version: \"1\"\n"),
+        );
+    }
+    let out = out_of(
+        &with_notes,
+        unit_job(
+            Job::RecordScopeReopen,
+            &["team-handbook", "leave-policy"],
+            &[(
+                "wrong",
+                Some("concluded too early: parental leave is missing"),
+            )],
+        ),
+    );
+    assert_eq!(
+        out,
+        "reopened leave-policy, it was wrong: concluded too early: parental leave is missing\n  it is in hand; its outcome stays in its history\n  notes back in front with it: n6, n8\nnext: work in it\n"
+    );
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeReopen,
+            &["garden-sensors", "solar-power"],
+            &[],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope reopen: say whether it changed or was wrong, with why (--changed=\"...\" or --wrong=\"...\")"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+
+    let mut in_hand = Fake::new();
+    in_hand.put(
+        "team-handbook",
+        &unit_record("team-handbook", "Objective", "active", ""),
+    );
+    in_hand.put(
+        "team-handbook/scope/leave-policy",
+        &scope_record("Obj", "in_hand", "unit#team-handbook", ""),
+    );
+    let (line, _) = refused(
+        &in_hand,
+        unit_job(
+            Job::RecordScopeReopen,
+            &["team-handbook", "leave-policy"],
+            &[("changed", Some("why"))],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope reopen: leave-policy is in hand; only a concluded or dropped scope reopens"
+    );
+
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeReopen,
+            &["garden-sensors", "gone"],
+            &[("changed", Some("why"))],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope reopen: gone names nothing in unit garden-sensors; check the scope (ctx unit load garden-sensors)"
+    );
+}
+
+// ---------------------------------------------------------------- update
+
+#[test]
+fn scope_update_pinned_objective_set_and_refusals() {
+    let mut fake = Fake::new();
+    fake.put(
+        "team-handbook",
+        &unit_record("team-handbook", "Objective", "active", ""),
+    );
+    fake.put(
+        "team-handbook/scope/leave-policy",
+        &scope_record(
+            "Write the leave section",
+            "in_hand",
+            "unit#team-handbook",
+            "",
+        ),
+    );
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["team-handbook", "leave-policy"],
+        &[
+            ("part", Some("objective")),
+            ("set", Some("Write the leave section for freelancers too")),
+            ("changed", Some("the human: freelancers get leave too")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let expected = "updated unit#team-handbook/scope/leave-policy, part objective: changed: the human: freelancers get leave too\n  before: Write the leave section\n  now: Write the leave section for freelancers too\n  the trace keeps the whole piece as it stood\nnext: carry on\n";
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            assert_eq!(String::from_utf8(out).unwrap(), expected)
+        }
+        other => panic!("{other:?}"),
+    }
+    let stored = put_value(&plan, "team-handbook/scope/leave-policy").unwrap();
+    assert!(
+        stored.contains("objective: \"Write the leave section for freelancers too\"\n"),
+        "{stored}"
+    );
+    assert!(
+        stored.contains("_change: \"changed\"\n_version: \"2\"\n"),
+        "{stored}"
+    );
+
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["team-handbook", "leave-policy"],
+            &[
+                ("part", Some("objective")),
+                ("replace", Some("missing")),
+                ("with", Some("x")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: the text to replace is not in objective of unit#team-handbook/scope/leave-policy; read it whole (ctx unit get unit#team-handbook/scope/leave-policy)"
+    );
+
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["team-handbook", "leave-policy"],
+            &[
+                ("part", Some("part_of")),
+                ("set", Some("gone")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: gone names nothing in unit team-handbook; check the scope or set none (--set)"
+    );
+
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["team-handbook", "leave-policy"],
+            &[
+                ("part", Some("refs")),
+                ("set", Some("file#gone.ts")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: file#gone.ts names nothing; check the address or drop it (--set)"
+    );
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["team-handbook", "leave-policy"],
+            &[("changed", Some("why"))],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: a part is required; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+}
+
+#[test]
+fn scope_update_pinned_untick_turns_waiting_and_set_ticked_leaves_it_waiting() {
+    let mut fake = Fake::new();
+    fake.put(
+        "signup-city",
+        &unit_record("signup-city", "Objective", "active", ""),
+    );
+    fake.put(
+        "signup-city/scope/find-the-drop",
+        &scope_record(
+            "Find where the city is lost",
+            "in_hand",
+            "unit#signup-city",
+            "plan ::\n  [ ] find where the city is dropped\n  [x] copy city into the contact",
+        ),
+    );
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["unit#signup-city/scope/find-the-drop"],
+        &[
+            ("part", Some("plan")),
+            ("line", Some("2")),
+            ("set", Some("unticked")),
+            ("wrong", Some("the line was ticked by mistake")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let expected = "updated unit#signup-city/scope/find-the-drop, part plan: it was wrong: the line was ticked by mistake\n  before: [x] copy city into the contact\n  now: [ ] copy city into the contact\n  the trace keeps the whole piece as it stood\nnext: carry on\n";
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            assert_eq!(String::from_utf8(out).unwrap(), expected)
+        }
+        other => panic!("{other:?}"),
+    }
+    let stored = put_value(&plan, "signup-city/scope/find-the-drop").unwrap();
+    assert!(
+        stored.contains(
+            "plan ::\n  [ ] find where the city is dropped\n  [ ] copy city into the contact\n"
+        ),
+        "{stored}"
+    );
+    assert!(
+        stored.contains("_change: \"wrong\"\n_version: \"2\"\n"),
+        "{stored}"
+    );
+    let traces = trace_values(&plan);
+    assert!(
+        traces[0].contains("part: \"plan line 2\"\n"),
+        "{}",
+        traces[0]
+    );
+
+    // A tick taken back on a waiting scope turns it in hand.
+    let mut waiting = Fake::new();
+    waiting.put("u", &unit_record("u", "Objective", "active", ""));
+    waiting.put(
+        "u/scope/s",
+        &scope_record("Obj", "waiting", "unit#u", "plan ::\n  [x] done line"),
+    );
+    let out = out_of(
+        &waiting,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("plan")),
+                ("line", Some("1")),
+                ("set", Some("unticked")),
+                ("wrong", Some("ticked by mistake")),
+            ],
+        ),
+    );
+    assert!(
+        out.contains("  s is in hand now (ctx turned to it: work landed in it)\n"),
+        "{out}"
+    );
+    let (plan, _d, _j) = planned(
+        &waiting,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("plan")),
+                ("line", Some("1")),
+                ("set", Some("unticked")),
+                ("wrong", Some("ticked by mistake")),
+            ],
+        ),
+    );
+    assert!(put_value(&plan, "u/scope/s")
+        .unwrap()
+        .contains("status: \"in_hand\"\n"));
+
+    // A tick set on a waiting scope's unticked line leaves it waiting (provisional rule).
+    let mut waiting2 = Fake::new();
+    waiting2.put("u", &unit_record("u", "Objective", "active", ""));
+    waiting2.put(
+        "u/scope/s",
+        &scope_record("Obj", "waiting", "unit#u", "plan ::\n  [ ] line one"),
+    );
+    let (plan, _d, _j) = planned(
+        &waiting2,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("plan")),
+                ("line", Some("1")),
+                ("set", Some("ticked")),
+                ("changed", Some("done")),
+            ],
+        ),
+    );
+    let stored = put_value(&plan, "u/scope/s").unwrap();
+    assert!(stored.contains("plan ::\n  [x] line one\n"), "{stored}");
+    assert!(
+        stored.contains("status: \"waiting\"\n"),
+        "status stays waiting: {stored}"
+    );
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["signup-city", "find-the-drop"],
+            &[
+                ("part", Some("plan")),
+                ("line", Some("9")),
+                ("set", Some("ticked")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: line 9 is not in the plan of find-the-drop; see it in ctx unit load signup-city"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+}
+
+#[test]
+fn scope_update_refuses_concluded_scope_and_closed_unit_with_changed() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/scope/s",
+        &scope_record("Obj", "concluded", "unit#u", "outcome: \"Done\""),
+    );
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("objective")),
+                ("set", Some("New")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: s is concluded; reopen it first (ctx unit scope reopen)"
+    );
+
+    let mut closed = Fake::new();
+    closed.put(
+        "u",
+        &unit_record("u", "Objective", "closed", "outcome: \"Done\""),
+    );
+    closed.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    let (line, code) = refused(
+        &closed,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("objective")),
+                ("set", Some("New")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: unit u is closed; only it was wrong may be said (--wrong=\"...\")"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
+
+    let out = out_of(
+        &closed,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("objective")),
+                ("set", Some("New")),
+                ("wrong", Some("misread")),
+            ],
+        ),
+    );
+    assert!(out.starts_with("updated unit#u/scope/s, part objective: it was wrong: misread\n"));
+}
+
+#[test]
+fn scope_update_lists_referrers_through_settled_in() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    fake.put(
+        "u/finding/F",
+        "statement: \"Settled here\"\nsettled_in: \"unit#u/scope/s\"\nstatus: \"stands\"\n_version: \"1\"\n",
+    );
+    let out = out_of(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("objective")),
+                ("set", Some("New")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert!(
+        out.contains("  what refers to it: unit#u/finding/F\n"),
+        "{out}"
+    );
+}

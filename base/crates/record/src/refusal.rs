@@ -26,7 +26,11 @@ pub enum Form {
 pub fn line(r: &Refusal, form: Form) -> Vec<u8> {
     if form == Form::Refused {
         if let RefusalKind::RecordCommand { act, why, next } = &r.kind {
-            let mut out = q_join(&[b"refused: ", act, b": ", why]);
+            let mut out = if act.is_empty() {
+                q_join(&[b"refused: ", why])
+            } else {
+                q_join(&[b"refused: ", act, b": ", why])
+            };
             if !next.is_empty() {
                 out.extend_from_slice(b"; ");
                 out.extend_from_slice(next);
@@ -4242,6 +4246,23 @@ mod refused_form_tests {
         assert_eq!(
             line(&empty_next, Form::Refused),
             b"refused: close: outcome is required\n"
+        );
+    }
+
+    #[test]
+    fn the_refused_form_prints_an_unlabelled_line_with_no_act() {
+        let r = Refusal::new(
+            Function::RecordScopeBegin,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordCommand {
+                act: Vec::new(),
+                why: b"unit u is closed".to_vec(),
+                next: b"a write needs it reopened (ctx unit reopen u)".to_vec(),
+            },
+        );
+        assert_eq!(
+            line(&r, Form::Refused),
+            b"refused: unit u is closed; a write needs it reopened (ctx unit reopen u)\n"
         );
     }
 

@@ -370,8 +370,8 @@ pub fn read_decl(data: &Data, module: &[u8], key: &[u8]) -> Result<Decl, DeclGap
         })));
     };
     let raw = match fetched {
-        crate::contract::Fetched::Absent => return Err(DeclGap::Absent),
-        crate::contract::Fetched::Value(v) => v,
+        Fetched::Absent => return Err(DeclGap::Absent),
+        Fetched::Value(v) => v,
     };
     match crate::record_write::declaration::DeclarationRecord::parse_at(module, key, raw) {
         Ok(rec) => rec.decl().map_err(DeclGap::Malformed),
@@ -447,3 +447,626 @@ pub fn not_built(function: Function) -> Decision {
 
 // The migrated record's mechanical fields are in the mechanical module and re-exported above;
 // the migrated plan in `record_write::plan::plan_migrated` lands with them and no trace.
+
+// ---------------------------------------------------------------- family-one shared helpers
+
+use crate::contract::{
+    AddressOutcome, Fetched, GroupAnswer, Key as GroupKey, Lacked as SharedLacked, ListAnswer, Ref,
+    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
+};
+use crate::record_write::mechanical::Change;
+use crate::record_write::plan::{GranularForm, Proposal, VersionCondition};
+use crate::store_text::{Action, ERR_SCHEMA_VIOLATION, REFERENCE_FIELDS};
+use crate::wire::unit_text::RefusalText;
+pub use crate::wire::unit_text::{scope_missing, scope_part_of_missing, scope_status};
+
+/// One command refusal built from a text-home refusal's act label, why sentence, and next hint.
+pub fn refuse_text(function: Function, code: Code, t: RefusalText) -> Decision {
+    Decision::refused(command_refusal(function, code, &t.act, &t.why, &t.next))
+}
+
+/// The value at one key, asking the loop for its group when unanswered: `None` is a key answered
+/// absent.
+///
+/// # Errors
+///
+/// Returns the lack to answer first, or the read failure's refusal.
+pub fn need_value(data: &Data, key: &[u8]) -> Result<Option<Vec<u8>>, Decision> {
+    let k = Key::new(key.to_vec());
+    match data.value(&k) {
+        None => Err(Decision::Lacked(Lacked::Group { keys: vec![k] })),
+        Some(Fetched::Absent) => Ok(None),
+        Some(Fetched::Value(v)) => Ok(Some(v.to_vec())),
+    }
+}
+
+/// The keys a prefix listing answers, asking the loop when unanswered.
+///
+/// # Errors
+///
+/// Returns the lack to answer first, or the read failure's refusal.
+pub fn need_prefix(
+    data: &Data,
+    prefix: &[u8],
+    function: Function,
+    act: &[u8],
+) -> Result<Vec<Vec<u8>>, Decision> {
+    let k = Key::new(prefix.to_vec());
+    match data.prefix(&k) {
+        None => Err(Decision::Lacked(Lacked::Prefix { prefix: k })),
+        Some(ListAnswer::Keys(keys)) => Ok(keys.clone()),
+        Some(ListAnswer::Failed(_)) => Err(refuse_text(
+            function,
+            ERR_STORAGE_READ,
+            crate::wire::unit_text::records_unreadable(act),
+        )),
+    }
+}
+
+/// One key with its stored bytes.
+pub type KeyedBytes = (Vec<u8>, Vec<u8>);
+/// One key with its stored bytes and its parsed record.
+pub type KeyedRecord = (Vec<u8>, Vec<u8>, Record);
+
+/// The values of a listed set of keys, asked as one group: the present pairs in key order.
+///
+/// # Errors
+///
+/// Returns the lack to answer first, or the read failure's refusal.
+pub fn fetch_listed(
+    data: &Data,
+    keys: &[Vec<u8>],
+    function: Function,
+    act: &[u8],
+) -> Result<Vec<KeyedBytes>, Decision> {
+    if keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    let keyobjs: Vec<GroupKey> = keys.iter().map(|k| GroupKey::new(k.clone())).collect();
+    match data.group(&keyobjs) {
+        None => return Err(Decision::Lacked(SharedLacked::Group { keys: keyobjs })),
+        Some(GroupAnswer::Failed(_)) => {
+            return Err(refuse_text(
+                function,
+                ERR_STORAGE_READ,
+                crate::wire::unit_text::records_unreadable(act),
+            ))
+        }
+        Some(GroupAnswer::Keys(_)) => {}
+    }
+    let mut out = Vec::new();
+    for k in keys {
+        let key = GroupKey::new(k.clone());
+        match data.value(&key) {
+            Some(Fetched::Value(v)) => out.push((k.clone(), v.to_vec())),
+            Some(Fetched::Absent) => {}
+            None => return Err(Decision::Lacked(SharedLacked::Group { keys: vec![key] })),
+        }
+    }
+    Ok(out)
+}
+
+/// One record parsed from bytes, a malformed record refused with the act's text.
+///
+/// # Errors
+///
+/// Returns the refusal for malformed stored bytes.
+pub fn parsed(bytes: &[u8], function: Function, act: &[u8]) -> Result<Record, Decision> {
+    crate::store_text::parse(bytes).map_err(|_| {
+        refuse_text(
+            function,
+            ERR_SCHEMA_VIOLATION,
+            crate::wire::unit_text::record_malformed(act),
+        )
+    })
+}
+
+/// Read one module declaration record at its key, asking its group first.
+///
+/// # Errors
+///
+/// Returns the lack to answer first, or a refusal when the declaration is absent or malformed.
+pub fn need_decl(
+    data: &Data,
+    module: &[u8],
+    segments: &[&[u8]],
+    function: Function,
+    act: &[u8],
+) -> Result<Decl, Decision> {
+    let key = decl_key(segments);
+    match read_decl(data, module, &key) {
+        Ok(d) => Ok(d),
+        Err(DeclGap::Lacked(d)) => Err(d),
+        Err(DeclGap::Absent) | Err(DeclGap::Malformed(_)) => Err(refuse_text(
+            function,
+            ERR_SCHEMA_VIOLATION,
+            crate::wire::unit_text::declaration_unreadable(act),
+        )),
+    }
+}
+
+/// The stored version of a record's bytes, one when unreadable.
+pub fn version_bytes(bytes: &[u8]) -> u64 {
+    crate::store_text::parse(bytes)
+        .map(|r| crate::record_write::mechanical::version_of(&r))
+        .unwrap_or(1)
+}
+
+/// The built-in `ref` lines of a record, past any declared `ref` field's leading value.
+pub fn builtin_refs(rec: &Record, decl: &Decl) -> Vec<Vec<u8>> {
+    rec.field(b"ref")
+        .map(|f| {
+            f.values
+                .iter()
+                .skip(decl.declared_ref_count())
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The unit's record as one write reads it.
+#[derive(Clone, Debug)]
+pub struct UnitRec {
+    pub unit: Vec<u8>,
+    pub bytes: Vec<u8>,
+    pub rec: Record,
+}
+
+/// One scope record as one write reads it.
+#[derive(Clone, Debug)]
+pub struct ScopeRec {
+    pub name: Vec<u8>,
+    pub key: Vec<u8>,
+    pub bytes: Vec<u8>,
+    pub rec: Record,
+}
+
+/// Read the unit record at its one-segment key.
+///
+/// # Errors
+///
+/// Returns the lack to answer first, or a malformed-record refusal.
+pub fn load_unit(
+    data: &Data,
+    unit: &[u8],
+    function: Function,
+    act: &[u8],
+) -> Result<Option<UnitRec>, Decision> {
+    let Some(bytes) = need_value(data, unit)? else {
+        return Ok(None);
+    };
+    let rec = parsed(&bytes, function, act)?;
+    Ok(Some(UnitRec {
+        unit: unit.to_vec(),
+        bytes,
+        rec,
+    }))
+}
+
+/// Read every scope record of a unit through its scope prefix.
+///
+/// # Errors
+///
+/// Returns the lack to answer first, or a read refusal.
+pub fn load_scopes(
+    data: &Data,
+    unit: &[u8],
+    function: Function,
+    act: &[u8],
+) -> Result<Vec<ScopeRec>, Decision> {
+    let prefix = record_name(&[unit, b"scope", b""]);
+    let keys = need_prefix(data, &prefix, function, act)?;
+    let rows = fetch_listed(data, &keys, function, act)?;
+    let mut out = Vec::new();
+    for (key, bytes) in rows {
+        let name = key.rsplit(|&c| c == b'/').next().unwrap_or(&key).to_vec();
+        let rec = parsed(&bytes, function, act)?;
+        out.push(ScopeRec {
+            name,
+            key,
+            bytes,
+            rec,
+        });
+    }
+    Ok(out)
+}
+
+/// Read every record under a prefix: the key, its bytes, and its parsed record.
+///
+/// # Errors
+///
+/// Returns the lack to answer first, or a read refusal.
+pub fn load_prefix(
+    data: &Data,
+    prefix: &[u8],
+    function: Function,
+    act: &[u8],
+) -> Result<Vec<KeyedRecord>, Decision> {
+    let keys = need_prefix(data, prefix, function, act)?;
+    let rows = fetch_listed(data, &keys, function, act)?;
+    let mut out = Vec::new();
+    for (k, b) in rows {
+        let rec = parsed(&b, function, act)?;
+        out.push((k, b, rec));
+    }
+    Ok(out)
+}
+
+/// A unit's full address `unit#<unit>`.
+pub fn unit_address(unit: &[u8]) -> Vec<u8> {
+    let mut out = b"unit#".to_vec();
+    out.extend_from_slice(unit);
+    out
+}
+
+/// A scope's full address `unit#<unit>/scope/<scope>`.
+pub fn scope_address(unit: &[u8], scope: &[u8]) -> Vec<u8> {
+    let mut out = b"unit#".to_vec();
+    out.extend_from_slice(unit);
+    out.extend_from_slice(b"/scope/");
+    out.extend_from_slice(scope);
+    out
+}
+
+/// A record's `status` value.
+pub fn status_of(rec: &Record) -> Vec<u8> {
+    rec.value(b"status")
+}
+
+/// The status as the answers print it.
+pub fn status_display(status: &[u8]) -> Vec<u8> {
+    crate::wire::unit_text::status_word(status)
+}
+
+/// The parent scope's name named in a scope or unit `part_of` value, when it names a scope of a
+/// unit.
+pub fn parent_scope_of(part_of: &[u8]) -> Option<Vec<u8>> {
+    let path = part_of.strip_prefix(b"unit#")?;
+    let at = path.windows(7).position(|w| w == b"/scope/")?;
+    Some(path[at + 7..].to_vec())
+}
+
+/// The scopes in hand of a unit, as fills read them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InHand {
+    None,
+    One(Vec<u8>),
+    Several(Vec<Vec<u8>>),
+}
+
+fn is_ancestor(anc: &[u8], desc: &[u8], scopes: &[ScopeRec]) -> bool {
+    let mut cur = desc.to_vec();
+    for _ in 0..32 {
+        let Some(rec) = scopes.iter().find(|s| s.name == cur) else {
+            return false;
+        };
+        let part_of = rec.rec.value(b"part_of");
+        let Some(parent) = parent_scope_of(&part_of) else {
+            return false;
+        };
+        if parent == anc {
+            return true;
+        }
+        if parent == cur {
+            return false;
+        }
+        cur = parent;
+    }
+    false
+}
+
+/// The unit's scopes in hand: none, the one innermost scope of one chain, or the side by side
+/// innermost scopes when more than one chain is in hand.
+pub fn in_hand(scopes: &[ScopeRec]) -> InHand {
+    let names: Vec<Vec<u8>> = scopes
+        .iter()
+        .filter(|s| status_of(&s.rec) == b"in_hand")
+        .map(|s| s.name.clone())
+        .collect();
+    if names.is_empty() {
+        return InHand::None;
+    }
+    let innermost: Vec<Vec<u8>> = names
+        .iter()
+        .filter(|n| !names.iter().any(|m| m != *n && is_ancestor(n, m, scopes)))
+        .cloned()
+        .collect();
+    match innermost.len() {
+        0 => InHand::None,
+        1 => InHand::One(innermost[0].clone()),
+        _ => InHand::Several(innermost),
+    }
+}
+
+/// The chain line of a scope: the unit or nothing, the ancestors, and the scope.
+pub fn chain_display(unit: &[u8], scope: &[u8], scopes: &[ScopeRec]) -> Vec<u8> {
+    let mut ancestors: Vec<Vec<u8>> = Vec::new();
+    let mut cur = scope.to_vec();
+    let mut base: Vec<u8> = crate::wire::unit_text::chain_base_unit();
+    for _ in 0..32 {
+        let Some(rec) = scopes.iter().find(|s| s.name == cur) else {
+            break;
+        };
+        let part_of = rec.rec.value(b"part_of");
+        let Some(parent) = parent_scope_of(&part_of) else {
+            base = if part_of == unit_address(unit) {
+                crate::wire::unit_text::chain_base_unit()
+            } else if part_of.is_empty() || part_of == b"none" {
+                crate::wire::unit_text::chain_base_nothing()
+            } else {
+                part_of
+            };
+            break;
+        };
+        if scopes.iter().any(|s| s.name == parent) {
+            if parent == cur {
+                break;
+            }
+            ancestors.push(parent.clone());
+            cur = parent;
+        } else {
+            base = part_of;
+            break;
+        }
+    }
+    ancestors.reverse();
+    let mut out = base;
+    for a in ancestors {
+        out.extend_from_slice(b" > ");
+        out.extend_from_slice(&a);
+    }
+    out.extend_from_slice(b" > ");
+    out.extend_from_slice(scope);
+    out
+}
+
+/// Ensure the namespace listing and every record's bytes are in the data for the referrer scan.
+///
+/// # Errors
+///
+/// Returns the listing or group lack to answer first, or the read failure's refusal.
+pub fn referrers_ensure(data: &Data, function: Function, act: &[u8]) -> Result<(), Decision> {
+    let k = GroupKey::new(Vec::new());
+    let keys = match data.prefix(&k) {
+        None => return Err(Decision::Lacked(SharedLacked::Prefix { prefix: k })),
+        Some(ListAnswer::Keys(keys)) => keys.clone(),
+        Some(ListAnswer::Failed(_)) => {
+            return Err(refuse_text(
+                function,
+                ERR_STORAGE_READ,
+                crate::wire::unit_text::records_unreadable(act),
+            ))
+        }
+    };
+    let keys: Vec<Vec<u8>> = keys
+        .into_iter()
+        .filter(|key| !key.starts_with(b"_decl") && !key.starts_with(b"_trace"))
+        .collect();
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let keyobjs: Vec<GroupKey> = keys.iter().map(|k| GroupKey::new(k.clone())).collect();
+    match data.group(&keyobjs) {
+        None => Err(Decision::Lacked(SharedLacked::Group { keys: keyobjs })),
+        Some(GroupAnswer::Failed(_)) => Err(refuse_text(
+            function,
+            ERR_STORAGE_READ,
+            crate::wire::unit_text::records_unreadable(act),
+        )),
+        Some(GroupAnswer::Keys(_)) => Ok(()),
+    }
+}
+
+/// Every record address that refers to `target`: its built-in `ref` lines or a reference-valued
+/// field naming the address, in the namespace listing's order.
+pub fn referrers(data: &Data, target: &[u8]) -> Vec<Vec<u8>> {
+    let k = GroupKey::new(Vec::new());
+    let Some(ListAnswer::Keys(keys)) = data.prefix(&k) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for key in keys {
+        if key.starts_with(b"_decl") || key.starts_with(b"_trace") {
+            continue;
+        }
+        let gk = GroupKey::new(key.clone());
+        let Some(Fetched::Value(v)) = data.value(&gk) else {
+            continue;
+        };
+        let Ok(rec) = crate::store_text::parse(v) else {
+            continue;
+        };
+        let mut hit = false;
+        if let Some(f) = rec.field(b"ref") {
+            if f.values.iter().any(|x| x == target) {
+                hit = true;
+            }
+        }
+        for name in REFERENCE_FIELDS {
+            if let Some(f) = rec.field(name.as_bytes()) {
+                if f.values.iter().any(|x| x == target) {
+                    hit = true;
+                }
+            }
+        }
+        if hit {
+            let mut addr = b"unit#".to_vec();
+            addr.extend_from_slice(key);
+            out.push(addr);
+        }
+    }
+    out
+}
+
+/// One record write's shared inputs for the family-one planners.
+pub struct PlanBase<'a> {
+    pub function: Function,
+    pub module: &'a [u8],
+    pub decl: &'a Decl,
+    pub record_name: &'a [u8],
+    pub old: Option<&'a [u8]>,
+    pub unit: &'a [u8],
+    pub scope: Option<&'a [u8]>,
+    pub now: &'a [u8],
+    pub today: &'a [u8],
+}
+
+fn base_condition(old: Option<&[u8]>) -> VersionCondition {
+    match old {
+        None => VersionCondition::Absent,
+        Some(b) => VersionCondition::Version(version_bytes(b)),
+    }
+}
+
+/// Plan one declared-field write through the shared record plan.
+///
+/// # Errors
+///
+/// Returns the refusal, or the lack of a reference's address answer.
+pub fn plan_fields(
+    data: &Data,
+    b: &PlanBase<'_>,
+    actions: &[Action],
+    refs: Vec<Vec<u8>>,
+    how: Option<Change>,
+    why: Option<&[u8]>,
+    part: Option<&[u8]>,
+) -> Result<RecordPlan, Decision> {
+    // Walk only the reference-valued declared fields whose new value is an address: a semantic
+    // value such as `none` is not a reference to check.
+    let ref_fields: Vec<Vec<u8>> = b
+        .decl
+        .reference_fields()
+        .into_iter()
+        .filter(|name| {
+            actions.iter().all(|a| {
+                if a.field() != name.as_slice() {
+                    return true;
+                }
+                match a {
+                    Action::Set(_, v) | Action::Add(_, v) | Action::Remove(_, v) => {
+                        crate::contract::ref_shape_ok(v)
+                    }
+                    Action::Unset(_) | Action::Block(_, _) => true,
+                }
+            })
+        })
+        .collect();
+    let w = RecordWrite {
+        module: b.module,
+        record_name: b.record_name,
+        decl: b.decl,
+        ref_fields: &ref_fields,
+        old: b.old,
+        removal: None,
+        proposal: Proposal::Fields { actions, refs },
+        how,
+        why,
+        part,
+        caller: None,
+        unit: Some(b.unit),
+        scope: b.scope,
+        now: b.now,
+        today: b.today,
+        condition: base_condition(b.old),
+    };
+    write_record(data, b.function, &w)
+}
+
+/// Plan one declared-field write without walking its declared reference fields: used for a wait
+/// whose `child` names the unit being created or closed in the same batch, which the decision
+/// itself checked.
+///
+/// # Errors
+///
+/// Returns the refusal, or the lack of a reference's address answer.
+pub fn plan_fields_unwalked(
+    data: &Data,
+    b: &PlanBase<'_>,
+    actions: &[Action],
+    refs: Vec<Vec<u8>>,
+) -> Result<RecordPlan, Decision> {
+    let empty: Vec<Vec<u8>> = Vec::new();
+    let w = RecordWrite {
+        module: b.module,
+        record_name: b.record_name,
+        decl: b.decl,
+        ref_fields: &empty,
+        old: b.old,
+        removal: None,
+        proposal: Proposal::Fields { actions, refs },
+        how: None,
+        why: None,
+        part: None,
+        caller: None,
+        unit: Some(b.unit),
+        scope: b.scope,
+        now: b.now,
+        today: b.today,
+        condition: base_condition(b.old),
+    };
+    write_record(data, b.function, &w)
+}
+
+/// Plan one granular-form write through the shared record plan.
+///
+/// # Errors
+///
+/// Returns the refusal, or the lack of a reference's address answer.
+pub fn plan_granular(
+    data: &Data,
+    b: &PlanBase<'_>,
+    form: GranularForm<'_>,
+    how: Option<Change>,
+    why: Option<&[u8]>,
+) -> Result<RecordPlan, Decision> {
+    let ref_fields = b.decl.reference_fields();
+    let w = RecordWrite {
+        module: b.module,
+        record_name: b.record_name,
+        decl: b.decl,
+        ref_fields: &ref_fields,
+        old: b.old,
+        removal: None,
+        proposal: Proposal::Granular(form),
+        how,
+        why,
+        part: None,
+        caller: None,
+        unit: Some(b.unit),
+        scope: b.scope,
+        now: b.now,
+        today: b.today,
+        condition: base_condition(b.old),
+    };
+    write_record(data, b.function, &w)
+}
+
+/// Check one address reference in the core's own decision: its full shape and its existence.
+///
+/// # Errors
+///
+/// Returns `Lacked::Address` for the address question the loop must answer first, or the pinned
+/// refusal for a malformed or missing address.
+pub fn check_address_ref(
+    data: &Data,
+    r: &[u8],
+    function: Function,
+    act: &[u8],
+    flag: &[u8],
+    missing_next: &[u8],
+) -> Result<(), Decision> {
+    let Ok(rf) = Ref::new(r) else {
+        let t = crate::wire::unit_text::ref_bad_shape(act, r, flag);
+        return Err(refuse_text(function, ERR_INVALID_ARGUMENT, t));
+    };
+    match data.address(&rf) {
+        None => Err(Decision::Lacked(SharedLacked::Address { address: rf })),
+        Some(AddressOutcome::Seen) => Ok(()),
+        Some(_) => {
+            let t = crate::wire::unit_text::ref_missing(act, r, missing_next);
+            Err(refuse_text(function, ERR_ENTITY_NOT_FOUND, t))
+        }
+    }
+}

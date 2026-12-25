@@ -1269,6 +1269,27 @@ impl Job {
             path.extend_from_slice(b"/config");
             return TurnSet::File(path);
         }
+        if let Job::RecordUnitClose(_) = self {
+            return TurnSet::Namespace(b"unit".to_vec());
+        }
+        if let Job::RecordUnitBegin(j) = self {
+            let mut names: Vec<Vec<u8>> = Vec::new();
+            if let Some(u) = j.unit() {
+                names.push(u.as_bytes().to_vec());
+            }
+            if let Some(v) = j.flag(b"part-of") {
+                if let Some(rest) = v.strip_prefix(b"unit#") {
+                    if let Some(at) = rest.windows(7).position(|w| w == b"/scope/") {
+                        names.push(rest[..at].to_vec());
+                    }
+                }
+            }
+            let units: Vec<Unit> = names
+                .into_iter()
+                .filter_map(|n| Unit::new(&n).ok())
+                .collect();
+            return TurnSet::Units(units);
+        }
         let mut set: Vec<Unit> = match self {
             Job::Transfer(j) => {
                 if j.dry {
@@ -1458,19 +1479,21 @@ impl Job {
             Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
             Job::RefCheck(j) => crate::refs::decide_ref_check(j, data),
             Job::Data(j) | Job::RecordWrite(j) => crate::data::decide_data(j, data),
-            Job::RecordUnitBegin(_) => crate::unit_records::unit::decide_unit_begin(),
-            Job::RecordUnitClose(_) => crate::unit_records::unit::decide_unit_close(),
-            Job::RecordUnitReopen(_) => crate::unit_records::unit::decide_unit_reopen(),
-            Job::RecordUnitUpdate(_) => crate::unit_records::unit::decide_unit_update(),
-            Job::RecordScopeBegin(_) => crate::unit_records::scope::decide_scope_begin(),
-            Job::RecordScopeTurnTo(_) => crate::unit_records::scope::decide_scope_turn_to(),
-            Job::RecordScopePark(_) => crate::unit_records::scope::decide_scope_park(),
-            Job::RecordScopeConclude(_) => crate::unit_records::scope::decide_scope_conclude(),
-            Job::RecordScopeDrop(_) => crate::unit_records::scope::decide_scope_drop(),
-            Job::RecordScopeReopen(_) => crate::unit_records::scope::decide_scope_reopen(),
-            Job::RecordScopeUpdate(_) => crate::unit_records::scope::decide_scope_update(),
-            Job::RecordPlanAdd(_) => crate::unit_records::plan::decide_plan_add(),
-            Job::RecordPlanTick(_) => crate::unit_records::plan::decide_plan_tick(),
+            Job::RecordUnitBegin(j) => crate::unit_records::unit::decide_unit_begin(j, data),
+            Job::RecordUnitClose(j) => crate::unit_records::unit::decide_unit_close(j, data),
+            Job::RecordUnitReopen(j) => crate::unit_records::unit::decide_unit_reopen(j, data),
+            Job::RecordUnitUpdate(j) => crate::unit_records::unit::decide_unit_update(j, data),
+            Job::RecordScopeBegin(j) => crate::unit_records::scope::decide_scope_begin(j, data),
+            Job::RecordScopeTurnTo(j) => crate::unit_records::scope::decide_scope_turn_to(j, data),
+            Job::RecordScopePark(j) => crate::unit_records::scope::decide_scope_park(j, data),
+            Job::RecordScopeConclude(j) => {
+                crate::unit_records::scope::decide_scope_conclude(j, data)
+            }
+            Job::RecordScopeDrop(j) => crate::unit_records::scope::decide_scope_drop(j, data),
+            Job::RecordScopeReopen(j) => crate::unit_records::scope::decide_scope_reopen(j, data),
+            Job::RecordScopeUpdate(j) => crate::unit_records::scope::decide_scope_update(j, data),
+            Job::RecordPlanAdd(j) => crate::unit_records::plan::decide_plan_add(j, data),
+            Job::RecordPlanTick(j) => crate::unit_records::plan::decide_plan_tick(j, data),
             Job::RecordNoteAdd(_) => crate::unit_records::note::decide_note_add(),
             Job::RecordNoteLetGo(_) => crate::unit_records::note::decide_note_let_go(),
             Job::RecordNoteUpdate(_) => crate::unit_records::note::decide_note_update(),
@@ -1566,19 +1589,45 @@ impl Job {
             Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),
             Job::RefCheck(j) => crate::refs::answer_ref_check(j, data),
             Job::Data(j) | Job::RecordWrite(j) => crate::data::answer_data(j, data, plan, landing),
-            Job::RecordUnitBegin(_) => crate::unit_records::unit::answer_unit_begin(),
-            Job::RecordUnitClose(_) => crate::unit_records::unit::answer_unit_close(),
-            Job::RecordUnitReopen(_) => crate::unit_records::unit::answer_unit_reopen(),
-            Job::RecordUnitUpdate(_) => crate::unit_records::unit::answer_unit_update(),
-            Job::RecordScopeBegin(_) => crate::unit_records::scope::answer_scope_begin(),
-            Job::RecordScopeTurnTo(_) => crate::unit_records::scope::answer_scope_turn_to(),
-            Job::RecordScopePark(_) => crate::unit_records::scope::answer_scope_park(),
-            Job::RecordScopeConclude(_) => crate::unit_records::scope::answer_scope_conclude(),
-            Job::RecordScopeDrop(_) => crate::unit_records::scope::answer_scope_drop(),
-            Job::RecordScopeReopen(_) => crate::unit_records::scope::answer_scope_reopen(),
-            Job::RecordScopeUpdate(_) => crate::unit_records::scope::answer_scope_update(),
-            Job::RecordPlanAdd(_) => crate::unit_records::plan::answer_plan_add(),
-            Job::RecordPlanTick(_) => crate::unit_records::plan::answer_plan_tick(),
+            Job::RecordUnitBegin(j) => {
+                crate::unit_records::unit::answer_unit_begin(j, data, plan, landing)
+            }
+            Job::RecordUnitClose(j) => {
+                crate::unit_records::unit::answer_unit_close(j, data, plan, landing)
+            }
+            Job::RecordUnitReopen(j) => {
+                crate::unit_records::unit::answer_unit_reopen(j, data, plan, landing)
+            }
+            Job::RecordUnitUpdate(j) => {
+                crate::unit_records::unit::answer_unit_update(j, data, plan, landing)
+            }
+            Job::RecordScopeBegin(j) => {
+                crate::unit_records::scope::answer_scope_begin(j, data, plan, landing)
+            }
+            Job::RecordScopeTurnTo(j) => {
+                crate::unit_records::scope::answer_scope_turn_to(j, data, plan, landing)
+            }
+            Job::RecordScopePark(j) => {
+                crate::unit_records::scope::answer_scope_park(j, data, plan, landing)
+            }
+            Job::RecordScopeConclude(j) => {
+                crate::unit_records::scope::answer_scope_conclude(j, data, plan, landing)
+            }
+            Job::RecordScopeDrop(j) => {
+                crate::unit_records::scope::answer_scope_drop(j, data, plan, landing)
+            }
+            Job::RecordScopeReopen(j) => {
+                crate::unit_records::scope::answer_scope_reopen(j, data, plan, landing)
+            }
+            Job::RecordScopeUpdate(j) => {
+                crate::unit_records::scope::answer_scope_update(j, data, plan, landing)
+            }
+            Job::RecordPlanAdd(j) => {
+                crate::unit_records::plan::answer_plan_add(j, data, plan, landing)
+            }
+            Job::RecordPlanTick(j) => {
+                crate::unit_records::plan::answer_plan_tick(j, data, plan, landing)
+            }
             Job::RecordNoteAdd(_) => crate::unit_records::note::answer_note_add(),
             Job::RecordNoteLetGo(_) => crate::unit_records::note::answer_note_let_go(),
             Job::RecordNoteUpdate(_) => crate::unit_records::note::answer_note_update(),

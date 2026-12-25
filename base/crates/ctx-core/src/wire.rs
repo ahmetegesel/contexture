@@ -852,7 +852,7 @@ pub mod unit_decl {
         [
             "objective: required line",
             "criteria: optional line",
-            "plan: optional line list",
+            "plan: optional block",
             "status: required line one-of waiting|in_hand|concluded|dropped",
             "part_of: required line",
             "outcome: optional line",
@@ -1061,4 +1061,1105 @@ pub mod unit_decl {
     pub const NOT_BUILT_WHY: &[u8] = b"this command is not built in this step yet";
     /// The next step text of a not-built step-five command.
     pub const NOT_BUILT_NEXT: &[u8] = b"build the family's module (see the lane report)";
+}
+
+/// The family-one unit and scope commands' answer and refusal text, kept in this named home so the
+/// core composes no sentence outside it. Every builder returns bytes ready for the answer or the
+/// refusal's refused form.
+pub mod unit_text {
+    /// One command refusal's act label, why sentence, and next-command hint.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct RefusalText {
+        pub act: Vec<u8>,
+        pub why: Vec<u8>,
+        pub next: Vec<u8>,
+    }
+
+    fn cat(parts: &[&[u8]]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for p in parts {
+            out.extend_from_slice(p);
+        }
+        out
+    }
+
+    fn num(n: u64) -> Vec<u8> {
+        n.to_string().into_bytes()
+    }
+
+    fn join(items: &[Vec<u8>]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (i, it) in items.iter().enumerate() {
+            if i > 0 {
+                out.extend_from_slice(b", ");
+            }
+            out.extend_from_slice(it);
+        }
+        out
+    }
+
+    fn rt(act: &[u8], why: Vec<u8>, next: Vec<u8>) -> RefusalText {
+        RefusalText {
+            act: act.to_vec(),
+            why,
+            next,
+        }
+    }
+
+    /// The family-one act labels.
+    pub const ACT_BEGIN: &[u8] = b"begin";
+    pub const ACT_CLOSE: &[u8] = b"close";
+    pub const ACT_REOPEN: &[u8] = b"reopen";
+    pub const ACT_UPDATE: &[u8] = b"update";
+    pub const ACT_SCOPE_BEGIN: &[u8] = b"scope begin";
+    pub const ACT_SCOPE_TURN_TO: &[u8] = b"scope turn-to";
+    pub const ACT_SCOPE_PARK: &[u8] = b"scope park";
+    pub const ACT_SCOPE_CONCLUDE: &[u8] = b"scope conclude";
+    pub const ACT_SCOPE_DROP: &[u8] = b"scope drop";
+    pub const ACT_SCOPE_REOPEN: &[u8] = b"scope reopen";
+    pub const ACT_SCOPE_UPDATE: &[u8] = b"scope update";
+    pub const ACT_PLAN_ADD: &[u8] = b"plan add";
+    pub const ACT_PLAN_TICK: &[u8] = b"plan tick";
+
+    /// The family-one next hints.
+    pub const NEXT_PART_OF_FLAG: &[u8] = b"check the scope or drop the flag (--part-of)";
+    pub const NEXT_SET_SCOPE: &[u8] = b"check the scope or set none (--set)";
+    pub const NEXT_SET_ADDRESS: &[u8] = b"check the address or drop it (--set)";
+    pub const NEXT_SET_UNIT: &[u8] = b"check the unit or drop it (--set)";
+    pub const NEXT_REF: &[u8] = b"check the address or drop the flag (--ref)";
+    pub const NEXT_DIGESTS: &[u8] = b"check the address or drop the flag (--digests)";
+    pub const SCOPE_PART_OF_NEXT: &[u8] = b"say what it is part of (--part-of=<scope>|none)";
+    pub const FILLED_SCOPE_IN_HAND: &[u8] = b"the scope you are in";
+    pub const FILLED_NO_SCOPE: &[u8] = b"no scope is in hand";
+    pub const TURN_ONLY_WAITING: &[u8] = b"only a waiting scope turns to";
+    pub const PARK_ONLY_IN_HAND: &[u8] = b"only a scope in hand parks";
+    pub const REOPEN_FIRST: &[u8] = b"reopen it first (ctx unit scope reopen)";
+    pub const NOTHING_TO_DROP: &[u8] = b"nothing to drop";
+    pub const REOPEN_ONLY_CLOSED: &[u8] = b"only a concluded or dropped scope reopens";
+
+    pub fn park_next_none(unit: &[u8]) -> Vec<u8> {
+        cat(&[b"name the scope to park (ctx unit load ", unit, b")"])
+    }
+    pub fn park_next_side() -> Vec<u8> {
+        b"name the scope to park".to_vec()
+    }
+    pub fn conclude_fill_next(unit: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"name the scope (ctx unit scope conclude ",
+            unit,
+            b" <scope>)",
+        ])
+    }
+    pub fn drop_fill_next(unit: &[u8]) -> Vec<u8> {
+        cat(&[b"name the scope (ctx unit scope drop ", unit, b" <scope>)"])
+    }
+    pub fn reopen_fill_next(unit: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"name the scope (ctx unit scope reopen ",
+            unit,
+            b" <scope>)",
+        ])
+    }
+    pub fn update_fill_next(unit: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"name the scope (ctx unit scope update ",
+            unit,
+            b" <scope> --part=... )",
+        ])
+    }
+    pub fn plan_add_fill_next(unit: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"name the scope (ctx unit plan add ",
+            unit,
+            b" <scope> --line=\"...\")",
+        ])
+    }
+    pub fn plan_tick_fill_next(unit: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"name the scope (ctx unit plan tick ",
+            unit,
+            b" <scope> --line=<N>)",
+        ])
+    }
+
+    /// The status as the answers print it: `in_hand` reads `in hand`.
+    pub fn status_word(status: &[u8]) -> Vec<u8> {
+        if status == b"in_hand" {
+            b"in hand".to_vec()
+        } else {
+            status.to_vec()
+        }
+    }
+
+    /// The chain base word for a scope that descends from its own unit.
+    pub fn chain_base_unit() -> Vec<u8> {
+        b"the unit".to_vec()
+    }
+
+    /// The chain base word for a scope that has no parent.
+    pub fn chain_base_nothing() -> Vec<u8> {
+        b"nothing".to_vec()
+    }
+
+    /// A reference that names nothing, as a refusal text with the act and next hint given.
+    pub fn ref_missing(act: &[u8], value: &[u8], next: &[u8]) -> RefusalText {
+        rt(act, cat(&[value, b" names nothing"]), next.to_vec())
+    }
+
+    fn update_shape_problem(act: &[u8], why: Vec<u8>) -> RefusalText {
+        rt(
+            act,
+            why,
+            b"give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong"
+                .to_vec(),
+        )
+    }
+    pub fn update_no_part(act: &[u8]) -> RefusalText {
+        update_shape_problem(act, b"a part is required".to_vec())
+    }
+    pub fn update_unknown_part(act: &[u8], part: &[u8]) -> RefusalText {
+        update_shape_problem(act, cat(&[b"unknown part ", part]))
+    }
+    pub fn update_one_form(act: &[u8]) -> RefusalText {
+        update_shape_problem(act, b"give one form".to_vec())
+    }
+    pub fn update_replace_pair(act: &[u8]) -> RefusalText {
+        update_shape_problem(
+            act,
+            b"a replacement needs both the stretch and what replaces it".to_vec(),
+        )
+    }
+    pub fn update_empty_value(act: &[u8]) -> RefusalText {
+        update_shape_problem(act, b"a form value is empty".to_vec())
+    }
+    pub fn update_reason(act: &[u8]) -> RefusalText {
+        update_shape_problem(
+            act,
+            b"say whether it changed or was wrong, with why".to_vec(),
+        )
+    }
+
+    fn gate_lines(out: &mut Vec<u8>, gate: Option<&[u8]>) {
+        if let Some(g) = gate {
+            out.extend_from_slice(g);
+        }
+    }
+
+    /// The next-gate line of a stamp that is not at the rhythm's last step.
+    pub fn gate_next_line(step: u64, gate: &[u8], outcome: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"next gate: ", &num(step), b" ", gate, b": ", outcome]);
+        out.push(b'\n');
+        out
+    }
+
+    /// The next-gate line of a stamp at the rhythm's last step.
+    pub fn gate_last_line(step: u64, gate: &[u8], name: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[
+            b"next gate: none; ",
+            name,
+            b" ends at ",
+            &num(step),
+            b" ",
+            gate,
+        ]);
+        out.push(b'\n');
+        out
+    }
+
+    // ---------------------------------------------------------------- refusal texts
+
+    /// `refused: unit <unit> is closed; a write needs it reopened (ctx unit reopen <unit>)`.
+    pub fn closed_unit(unit: &[u8]) -> RefusalText {
+        rt(
+            b"",
+            cat(&[b"unit ", unit, b" is closed"]),
+            cat(&[b"a write needs it reopened (ctx unit reopen ", unit, b")"]),
+        )
+    }
+
+    /// `refused: <act>: <n> scopes are in hand side by side (<names>); <next>`.
+    pub fn side_by_side(act: &[u8], names: &[Vec<u8>], next: Vec<u8>) -> RefusalText {
+        rt(
+            act,
+            cat(&[
+                &num(names.len() as u64),
+                b" scopes are in hand side by side (",
+                &join(names),
+                b")",
+            ]),
+            next,
+        )
+    }
+
+    pub fn begin_no_objective() -> RefusalText {
+        rt(
+            b"begin",
+            b"objective is required".to_vec(),
+            b"say what the unit is for (--objective=\"...\")".to_vec(),
+        )
+    }
+    pub fn begin_exists(unit: &[u8]) -> RefusalText {
+        rt(
+            b"begin",
+            cat(&[b"unit ", unit, b" already exists"]),
+            b"pick another name".to_vec(),
+        )
+    }
+    pub fn bad_name(act: &[u8], name: &[u8], kind: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[name, b" is not a ", kind, b" name"]),
+            b"pick another name".to_vec(),
+        )
+    }
+    pub fn begin_part_of_missing(addr: &[u8]) -> RefusalText {
+        rt(
+            b"begin",
+            cat(&[addr, b" names nothing"]),
+            b"check the scope or drop the flag (--part-of)".to_vec(),
+        )
+    }
+    pub fn begin_bad_part_of(addr: &[u8]) -> RefusalText {
+        rt(
+            b"begin",
+            cat(&[addr, b" is not a scope address"]),
+            b"give unit#<unit>/scope/<scope> (--part-of)".to_vec(),
+        )
+    }
+    pub fn begin_empty_note() -> RefusalText {
+        rt(
+            b"begin",
+            b"the note is empty".to_vec(),
+            b"say what was said (--note=\"...\")".to_vec(),
+        )
+    }
+    pub fn close_no_outcome(unit: &[u8]) -> RefusalText {
+        rt(
+            b"close",
+            cat(&[b"unit ", unit, b" has no outcome"]),
+            b"say what the unit ended with (--outcome=\"...\")".to_vec(),
+        )
+    }
+    pub fn unit_missing(act: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"unit ", unit, b" names nothing"]),
+            b"check the name (ctx unit list)".to_vec(),
+        )
+    }
+    pub fn close_already(unit: &[u8]) -> RefusalText {
+        rt(
+            b"close",
+            cat(&[b"unit ", unit, b" is already closed"]),
+            cat(&[b"a later turn on it starts with ctx unit reopen ", unit]),
+        )
+    }
+    pub fn close_open_scopes(unit: &[u8], names: &[Vec<u8>]) -> RefusalText {
+        rt(
+            b"",
+            cat(&[b"unit ", unit, b" has open scopes ", &join(names)]),
+            b"conclude or drop each (ctx unit scope conclude, ctx unit scope drop) first".to_vec(),
+        )
+    }
+    pub fn close_open_waits(unit: &[u8], ids: &[Vec<u8>]) -> RefusalText {
+        rt(
+            b"",
+            cat(&[
+                b"unit ",
+                unit,
+                b" has open waits ",
+                &join(ids),
+                b" about no scope",
+            ]),
+            b"let each arrive or let it go first (ctx unit wait arrived, ctx unit wait let-go)"
+                .to_vec(),
+        )
+    }
+    pub fn reopen_reason() -> RefusalText {
+        rt(
+            b"reopen",
+            b"say whether it changed or was wrong, with why (--changed=\"...\" or --wrong=\"...\")"
+                .to_vec(),
+            Vec::new(),
+        )
+    }
+    pub fn scope_reopen_reason() -> RefusalText {
+        rt(
+            b"scope reopen",
+            b"say whether it changed or was wrong, with why (--changed=\"...\" or --wrong=\"...\")"
+                .to_vec(),
+            Vec::new(),
+        )
+    }
+    pub fn reopen_not_closed(unit: &[u8]) -> RefusalText {
+        rt(
+            b"reopen",
+            cat(&[b"unit ", unit, b" is not closed"]),
+            b"nothing to take back".to_vec(),
+        )
+    }
+    pub fn update_shape(act: &[u8], problem: Vec<u8>) -> RefusalText {
+        rt(
+            act,
+            problem,
+            b"give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong"
+                .to_vec(),
+        )
+    }
+    pub fn update_closed(act: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"unit ", unit, b" is closed"]),
+            b"only it was wrong may be said (--wrong=\"...\")".to_vec(),
+        )
+    }
+    pub fn update_stretch_missing(
+        act: &[u8],
+        part: &[u8],
+        of: &[u8],
+        address: &[u8],
+    ) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"the text to replace is not in ", part, b" of ", of]),
+            cat(&[b"read it whole (ctx unit get ", address, b")"]),
+        )
+    }
+    pub fn scope_part_of_missing(act: &[u8], value: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[value, b" names nothing in unit ", unit]),
+            b"check the scope or set none (--set)".to_vec(),
+        )
+    }
+    pub fn refs_missing(act: &[u8], value: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[value, b" names nothing"]),
+            b"check the address or drop it (--set)".to_vec(),
+        )
+    }
+    pub fn ref_unit_missing(act: &[u8], unit_ref: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[unit_ref, b" names nothing"]),
+            b"check the unit or drop it (--set)".to_vec(),
+        )
+    }
+    pub fn ref_bad_shape(act: &[u8], value: &[u8], flag: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[value, b" is not a full address"]),
+            cat(&[b"give <owner>#<path> (", flag, b")"]),
+        )
+    }
+    pub fn flag_ref_missing(act: &[u8], value: &[u8], flag: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[value, b" names nothing"]),
+            cat(&[b"check the address or drop the flag (", flag, b")"]),
+        )
+    }
+    pub fn scope_begin_no_name(unit: &[u8]) -> RefusalText {
+        rt(
+            b"scope begin",
+            b"a scope name is required".to_vec(),
+            cat(&[
+                b"name it (ctx unit scope begin ",
+                unit,
+                b" <scope> --objective=\"...\")",
+            ]),
+        )
+    }
+    pub fn scope_begin_empty_plan() -> RefusalText {
+        rt(
+            b"scope begin",
+            b"a plan line is empty".to_vec(),
+            b"say what is left (--plan=\"...\")".to_vec(),
+        )
+    }
+    pub fn scope_update_line_required() -> RefusalText {
+        rt(
+            b"scope update",
+            b"a plan line is required".to_vec(),
+            b"name it (--line=<N>)".to_vec(),
+        )
+    }
+    /// The `left` value of an old entry digested by a scope's outcome.
+    pub fn digested_outcome(scope: &[u8]) -> Vec<u8> {
+        cat(&[b"digested by the outcome of ", scope])
+    }
+    /// The trace part label of a plan line edit.
+    pub fn plan_line_part(numbers: &[Vec<u8>]) -> Vec<u8> {
+        cat(&[b"plan line ", &join(numbers)])
+    }
+    /// One numbered plan line of the not-ticked answer list.
+    pub fn unticked_line(n: u64, text: &[u8]) -> Vec<u8> {
+        cat(&[&num(n), b". ", text])
+    }
+    /// One plan line as the tick answer prints it.
+    pub fn plan_line_mark(ticked: bool, text: &[u8]) -> Vec<u8> {
+        let mark: &[u8] = if ticked { b"[x] " } else { b"[ ] " };
+        cat(&[mark, text])
+    }
+    pub fn scope_begin_no_objective() -> RefusalText {
+        rt(
+            b"scope begin",
+            b"objective is required".to_vec(),
+            b"say what the scope is for (--objective=\"...\")".to_vec(),
+        )
+    }
+    pub fn scope_begin_later_part_of() -> RefusalText {
+        rt(
+            b"scope begin",
+            b"a scope for later says what it is part of".to_vec(),
+            b"name it (--part-of=this|none|<scope address>)".to_vec(),
+        )
+    }
+    pub fn scope_exists(scope: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            b"scope begin",
+            cat(&[b"scope ", scope, b" already exists in unit ", unit]),
+            b"pick another name".to_vec(),
+        )
+    }
+    pub fn scope_begin_part_of_missing(addr: &[u8]) -> RefusalText {
+        rt(
+            b"scope begin",
+            cat(&[addr, b" names nothing"]),
+            NEXT_PART_OF_FLAG.to_vec(),
+        )
+    }
+    pub fn scope_begin_this_none() -> RefusalText {
+        rt(
+            b"scope begin",
+            b"no scope is in hand".to_vec(),
+            b"name a parent or say none (--part-of=none|<scope address>)".to_vec(),
+        )
+    }
+    pub fn no_scope_in_hand(act: &[u8], next: Vec<u8>) -> RefusalText {
+        rt(act, b"no scope is in hand".to_vec(), next)
+    }
+    pub fn scope_missing(act: &[u8], scope: &[u8], unit: &[u8], in_unit: bool) -> RefusalText {
+        let why = if in_unit {
+            cat(&[scope, b" names nothing in unit ", unit])
+        } else {
+            cat(&[scope, b" names nothing"])
+        };
+        rt(
+            act,
+            why,
+            cat(&[b"check the scope (ctx unit load ", unit, b")"]),
+        )
+    }
+    pub fn scope_status(act: &[u8], scope: &[u8], status: &[u8], next: Vec<u8>) -> RefusalText {
+        rt(act, cat(&[scope, b" is ", status]), next)
+    }
+    pub fn conclude_no_outcome() -> RefusalText {
+        rt(
+            b"scope conclude",
+            b"outcome is required".to_vec(),
+            b"say what the scope ended with (--outcome=\"...\")".to_vec(),
+        )
+    }
+    pub fn conclude_criteria() -> RefusalText {
+        rt(
+            b"scope conclude",
+            b"the scope has criteria".to_vec(),
+            b"show them met (--met=\"...\")".to_vec(),
+        )
+    }
+    pub fn drop_open_wait(scope: &[u8], id: &[u8]) -> RefusalText {
+        rt(
+            b"scope drop",
+            cat(&[scope, b" has an open wait ", id]),
+            b"let it arrive or let it go first (ctx unit wait arrived, ctx unit wait let-go)"
+                .to_vec(),
+        )
+    }
+    pub fn scope_open_wait(act: &[u8], scope: &[u8], id: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"scope ", scope, b" has an open wait ", id]),
+            b"let it arrive or let it go first (ctx unit wait arrived, ctx unit wait let-go)"
+                .to_vec(),
+        )
+    }
+    pub fn conclude_open_parts(scope: &[u8], names: &[Vec<u8>], address: &[u8]) -> RefusalText {
+        rt(
+            b"scope conclude",
+            cat(&[b"scope ", scope, b" has open parts ", &join(names)]),
+            cat(&[
+                b"conclude or drop each, or say it is part of something else (ctx unit scope update ",
+                address,
+                b" --part=part_of --set=none --changed=\"...\")",
+            ]),
+        )
+    }
+    pub fn drop_no_why() -> RefusalText {
+        rt(
+            b"scope drop",
+            b"reason is required".to_vec(),
+            b"say why (--why=\"...\")".to_vec(),
+        )
+    }
+    pub fn drop_open_parts(scope: &[u8], names: &[Vec<u8>]) -> RefusalText {
+        rt(
+            b"scope drop",
+            cat(&[scope, b" has open parts ", &join(names)]),
+            b"conclude or drop each first (ctx unit scope conclude, ctx unit scope drop)".to_vec(),
+        )
+    }
+    pub fn scope_update_line_not_in(scope: &[u8], line: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            b"scope update",
+            cat(&[b"line ", line, b" is not in the plan of ", scope]),
+            cat(&[b"see it in ctx unit load ", unit]),
+        )
+    }
+    pub fn plan_add_no_line() -> RefusalText {
+        rt(
+            b"plan add",
+            b"a line is required".to_vec(),
+            b"say what is left (--line=\"...\")".to_vec(),
+        )
+    }
+    pub fn plan_tick_no_line() -> RefusalText {
+        rt(
+            b"plan tick",
+            b"a line number is required".to_vec(),
+            b"say which line (--line=<N>)".to_vec(),
+        )
+    }
+    pub fn plan_tick_not_in(scope: &[u8], line: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            b"plan tick",
+            cat(&[b"line ", line, b" is not in the plan of ", scope]),
+            cat(&[b"see it in ctx unit load ", unit]),
+        )
+    }
+    pub fn stamp_no_rhythm(act: &[u8], name: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[name, b" names no rhythm"]),
+            b"see the rhythms (ctx rhythm list)".to_vec(),
+        )
+    }
+    pub fn stamp_no_step(act: &[u8], name: &[u8], step: &[u8], gate: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[
+                b"the stamp ",
+                name,
+                b" ",
+                step,
+                b" ",
+                gate,
+                b" names no step of rhythm ",
+                name,
+            ]),
+            cat(&[b"see its gates (ctx rhythm show ", name, b")"]),
+        )
+    }
+    pub fn stamp_malformed(act: &[u8], raw: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"the stamp ", raw, b" is malformed"]),
+            b"give the rhythm name, step, and gate (--rhythm=\"<name> <N> <GATE>\")".to_vec(),
+        )
+    }
+    pub fn declaration_unreadable(act: &[u8]) -> RefusalText {
+        rt(
+            act,
+            b"a declaration the unit needs could not be read".to_vec(),
+            b"check the declarations (ctx unit diagnose)".to_vec(),
+        )
+    }
+    pub fn records_unreadable(act: &[u8]) -> RefusalText {
+        rt(
+            act,
+            b"the unit's records could not be read".to_vec(),
+            b"check the storage (ctx unit diagnose)".to_vec(),
+        )
+    }
+    pub fn record_malformed(act: &[u8]) -> RefusalText {
+        rt(
+            act,
+            b"a record could not be read".to_vec(),
+            b"check the unit's records (ctx unit diagnose)".to_vec(),
+        )
+    }
+
+    // ---------------------------------------------------------------- answers
+
+    /// The next-gate optional line of the unit begin answer.
+    pub fn unit_begin_answer(
+        unit: &[u8],
+        objective: &[u8],
+        part_of: Option<(&[u8], &[u8], &[u8])>,
+        note: Option<&[u8]>,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"begun unit ", unit, b": ", objective]);
+        out.push(b'\n');
+        if let Some((addr, master, wait)) = part_of {
+            let scope = addr
+                .iter()
+                .rposition(|&c| c == b'/')
+                .map(|p| &addr[p + 1..])
+                .unwrap_or(addr);
+            out.extend_from_slice(&cat(&[
+                b"  part of ",
+                addr,
+                b"; a wait now stands in ",
+                master,
+                b": ",
+                wait,
+                b" on unit ",
+                unit,
+                b", about ",
+                scope,
+            ]));
+            out.push(b'\n');
+        }
+        if let Some(n) = note {
+            out.extend_from_slice(&cat(&[b"  noted ", n, b", about no scope"]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(&cat(&[
+            b"next: begin a scope (ctx unit scope begin ",
+            unit,
+            b" <name> --objective=...)",
+        ]));
+        out.push(b'\n');
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    pub fn unit_close_answer(
+        unit: &[u8],
+        outcome: &[u8],
+        findings: &[Vec<u8>],
+        handback: Option<(&[u8], &[u8], &[u8])>,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"closed unit ", unit, b": ", outcome]);
+        out.push(b'\n');
+        let names = if findings.is_empty() {
+            b"none".to_vec()
+        } else {
+            join(findings)
+        };
+        out.extend_from_slice(&cat(&[b"  findings that stand: ", &names]));
+        out.push(b'\n');
+        if let Some((wait, master, scope)) = handback {
+            out.extend_from_slice(&cat(&[
+                b"  handed back: the outcome arrived on ",
+                wait,
+                b" in unit ",
+                master,
+                b", about ",
+                scope,
+                b", and closed it",
+            ]));
+            out.push(b'\n');
+            out.extend_from_slice(&cat(&[b"  ", master, b" shows it as new at its next load"]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(&cat(&[
+            b"next: nothing; a later turn on this unit starts with ctx unit reopen ",
+            unit,
+        ]));
+        out.push(b'\n');
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    pub fn unit_reopen_answer(
+        unit: &[u8],
+        wrong: bool,
+        why: &[u8],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let word: &[u8] = if wrong { b"it was wrong" } else { b"changed" };
+        let mut out = cat(&[b"reopened unit ", unit, b", ", word, b": ", why]);
+        out.push(b'\n');
+        out.extend_from_slice(b"  its close stays in its history\n");
+        out.extend_from_slice(b"next: turn to a waiting scope or begin one; a dropped scope comes back with ctx unit scope reopen\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
+    pub fn update_answer(
+        address: &[u8],
+        part: &[u8],
+        wrong: bool,
+        why: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        turned_scope: Option<&[u8]>,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let word: &[u8] = if wrong { b"it was wrong" } else { b"changed" };
+        let mut out = cat(&[
+            b"updated ",
+            address,
+            b", part ",
+            part,
+            b": ",
+            word,
+            b": ",
+            why,
+        ]);
+        out.push(b'\n');
+        if let Some(scope) = turned_scope {
+            out.extend_from_slice(&cat(&[
+                b"  ",
+                scope,
+                b" is in hand now (ctx turned to it: work landed in it)",
+            ]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(&cat(&[b"  before: ", before]));
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  now: ", now]));
+        out.push(b'\n');
+        out.extend_from_slice(b"  the trace keeps the whole piece as it stood\n");
+        if !referrers.is_empty() {
+            out.extend_from_slice(&cat(&[b"  what refers to it: ", &join(referrers)]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"next: carry on\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
+    pub fn scope_begin_answer(
+        unit: &[u8],
+        scope: &[u8],
+        objective: &[u8],
+        waiting: bool,
+        part_of: &[u8],
+        filled: Option<&[u8]>,
+        turned_parent: Option<&[u8]>,
+        criteria: Option<&[u8]>,
+        plan_count: usize,
+        chain: Option<&[u8]>,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let kind: &[u8] = if waiting {
+            b", waiting (for later): "
+        } else {
+            b", in hand: "
+        };
+        let mut out = cat(&[b"begun scope ", scope, kind, objective]);
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  part of: ", part_of]));
+        if let Some(f) = filled {
+            out.extend_from_slice(&cat(&[b" (filled in: ", f, b")"]));
+        }
+        out.push(b'\n');
+        if let Some(parent) = turned_parent {
+            out.extend_from_slice(&cat(&[
+                b"  ",
+                parent,
+                b" is in hand now (ctx turned to it: work landed in it)",
+            ]));
+            out.push(b'\n');
+        }
+        if let Some(c) = criteria {
+            out.extend_from_slice(&cat(&[b"  criteria: ", c]));
+            out.push(b'\n');
+        }
+        if plan_count > 0 {
+            let word: &[u8] = if plan_count == 1 { b"line" } else { b"lines" };
+            out.extend_from_slice(&cat(&[b"  plan: ", &num(plan_count as u64), b" ", word]));
+            out.push(b'\n');
+        }
+        if let Some(ch) = chain {
+            out.extend_from_slice(&cat(&[b"  chain: ", ch]));
+            out.push(b'\n');
+        }
+        if waiting {
+            out.extend_from_slice(&cat(&[
+                b"next: carry on where you are; it comes in hand when an act names it, or by ctx unit scope turn-to ",
+                unit,
+                b" ",
+                scope,
+            ]));
+        } else {
+            out.extend_from_slice(b"next: work in it; add plan lines as steps become known (ctx unit plan add), tick them when done (ctx unit plan tick)");
+        }
+        out.push(b'\n');
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    pub fn scope_turn_answer(
+        scope: &[u8],
+        objective: &[u8],
+        chain: &[u8],
+        also: &[Vec<u8>],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[scope, b" is in hand: ", objective]);
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  chain: ", chain]));
+        out.push(b'\n');
+        if !also.is_empty() {
+            out.extend_from_slice(&cat(&[
+                b"  also in hand: ",
+                &join(also),
+                b"; park one when you leave it for a while (ctx unit scope park)",
+            ]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"next: work in it\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    pub fn scope_park_answer(scope: &[u8], line: &[u8], gate: Option<&[u8]>) -> Vec<u8> {
+        let mut out = cat(&[b"parked ", scope, b": it is waiting again, not finished"]);
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  its line will read: ", line]));
+        out.push(b'\n');
+        out.extend_from_slice(b"next: carry on in what is in hand\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
+    pub fn scope_conclude_answer(
+        scope: &[u8],
+        filled: bool,
+        outcome: &[u8],
+        turned: bool,
+        met: Option<&[u8]>,
+        notes: &[(Vec<u8>, Vec<u8>)],
+        findings: &[Vec<u8>],
+        unticked: &[Vec<u8>],
+        digests: &[Vec<u8>],
+        parent: Option<&[u8]>,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"concluded ", scope]);
+        if filled {
+            out.extend_from_slice(b" (filled in: the scope in hand)");
+        }
+        out.extend_from_slice(&cat(&[b": ", outcome]));
+        out.push(b'\n');
+        if turned {
+            out.extend_from_slice(&cat(&[
+                b"  ",
+                scope,
+                b" is in hand now (ctx turned to it: work landed in it)",
+            ]));
+            out.push(b'\n');
+        }
+        if let Some(m) = met {
+            out.extend_from_slice(&cat(&[b"  criteria shown met: ", m]));
+            out.push(b'\n');
+        }
+        if !notes.is_empty() {
+            out.extend_from_slice(b"  notes that leave the front with it, lost to later agents unless carried in the outcome or a finding:\n");
+            for (id, text) in notes {
+                out.extend_from_slice(&cat(&[b"    ", id, b": ", text]));
+                out.push(b'\n');
+            }
+        }
+        if !findings.is_empty() {
+            out.extend_from_slice(&cat(&[b"  findings settled in it: ", &join(findings)]));
+            out.push(b'\n');
+        }
+        if !unticked.is_empty() {
+            out.extend_from_slice(&cat(&[b"  plan lines not ticked: ", &join(unticked)]));
+            out.push(b'\n');
+        }
+        if !digests.is_empty() {
+            out.extend_from_slice(&cat(&[b"  digested by the outcome: ", &join(digests)]));
+            out.push(b'\n');
+        }
+        if let Some(p) = parent {
+            out.extend_from_slice(&cat(&[b"  the work goes on in ", p]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"next: if the outcome holds a rule that binds later work, settle it (ctx unit finding settle)\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    pub fn scope_drop_answer(
+        scope: &[u8],
+        filled: bool,
+        why: &[u8],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"dropped scope ", scope]);
+        if filled {
+            out.extend_from_slice(b" (filled in: the scope in hand)");
+        }
+        out.extend_from_slice(&cat(&[b": ", why]));
+        out.push(b'\n');
+        out.extend_from_slice(b"  its address still answers, dropped and why\n");
+        out.extend_from_slice(b"next: carry on in what is in hand\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    pub fn scope_reopen_answer(
+        scope: &[u8],
+        filled: bool,
+        wrong: bool,
+        why: &[u8],
+        kept_outcome: bool,
+        notes: &[Vec<u8>],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let word: &[u8] = if wrong { b"it was wrong" } else { b"changed" };
+        let mut out = cat(&[b"reopened ", scope]);
+        if filled {
+            out.extend_from_slice(b" (filled in: the scope in hand)");
+        }
+        out.extend_from_slice(&cat(&[b", ", word, b": ", why]));
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[
+            b"  it is in hand; its ",
+            if kept_outcome { b"outcome" } else { b"drop" },
+            b" stays in its history",
+        ]));
+        out.push(b'\n');
+        if !notes.is_empty() {
+            out.extend_from_slice(&cat(&[b"  notes back in front with it: ", &join(notes)]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"next: work in it\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    fn plan_lines_out(out: &mut Vec<u8>, lines: &[(bool, Vec<u8>)]) {
+        for (i, (ticked, text)) in lines.iter().enumerate() {
+            let mark: &[u8] = if *ticked { b"[x]" } else { b"[ ]" };
+            out.extend_from_slice(&cat(&[
+                b"  ",
+                &num((i + 1) as u64),
+                b". ",
+                mark,
+                b" ",
+                text,
+            ]));
+            out.push(b'\n');
+        }
+    }
+
+    pub fn plan_add_answer(
+        unit: &[u8],
+        scope: &[u8],
+        filled: bool,
+        added: usize,
+        turned: bool,
+        lines: &[(bool, Vec<u8>)],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"plan of ", scope]);
+        if filled {
+            out.extend_from_slice(b" (filled in: the scope in hand)");
+        }
+        let word: &[u8] = if added == 1 {
+            b"line added"
+        } else {
+            b"lines added"
+        };
+        out.extend_from_slice(&cat(&[b": ", &num(added as u64), b" ", word]));
+        out.push(b'\n');
+        if turned {
+            out.extend_from_slice(&cat(&[
+                b"  ",
+                scope,
+                b" is in hand now (ctx turned to it: work landed in it)",
+            ]));
+            out.push(b'\n');
+        }
+        plan_lines_out(&mut out, lines);
+        out.extend_from_slice(&cat(&[
+            b"next: tick a line when its step is done (ctx unit plan tick ",
+            unit,
+            b" --line=N)",
+        ]));
+        out.push(b'\n');
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    pub fn plan_tick_answer(
+        scope: &[u8],
+        filled: bool,
+        numbers: &[Vec<u8>],
+        turned: bool,
+        lines: &[(bool, Vec<u8>)],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"plan of ", scope]);
+        if filled {
+            out.extend_from_slice(b" (filled in: the scope in hand)");
+        }
+        out.extend_from_slice(&cat(&[b": ticked ", &join(numbers)]));
+        out.push(b'\n');
+        if turned {
+            out.extend_from_slice(&cat(&[
+                b"  ",
+                scope,
+                b" is in hand now (ctx turned to it: work landed in it)",
+            ]));
+            out.push(b'\n');
+        }
+        plan_lines_out(&mut out, lines);
+        let next_line = lines.iter().find(|(t, _)| !*t);
+        match next_line {
+            Some((_, text)) => {
+                out.extend_from_slice(&cat(&[b"next: the next line: ", text]));
+                out.push(b'\n');
+            }
+            None => {
+                out.extend_from_slice(b"next: every line is ticked; conclude when the criteria are met (ctx unit scope conclude)\n");
+            }
+        }
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    pub fn plan_tick_already(scope: &[u8], numbers: &[Vec<u8>], many: bool) -> Vec<u8> {
+        let mut out = if many {
+            cat(&[
+                b"lines ",
+                &join(numbers),
+                b" of ",
+                scope,
+                b" are ticked already; nothing changes",
+            ])
+        } else {
+            cat(&[
+                b"line ",
+                &join(numbers),
+                b" of ",
+                scope,
+                b" is ticked already; nothing changes",
+            ])
+        };
+        out.push(b'\n');
+        out
+    }
 }
