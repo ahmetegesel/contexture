@@ -3,13 +3,13 @@
 //! plan's landed values, or the data for a read, and returns typed data. Nothing here reads a
 //! file, the clock, the environment or a stream, and nothing starts a program.
 
+use crate::contract::Key;
 use crate::contract::{
-    ref_shape_ok, Answer, Data, Decision, Entry, Fetched, Field, Function, GroupAnswer, HookPoint,
-    HookTell, Lacked, Landing, Part, Plan, ReadCall, Refusal, RefusalKind, Task, TaskShape, Unit,
-    Write, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
+    Answer, Data, Decision, Entry, Fetched, Field, Function, GroupAnswer, HookPoint, HookTell,
+    Lacked, Landing, Part, Plan, ReadCall, Refusal, RefusalKind, Task, TaskShape, Unit, Write,
+    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
     ERR_STORAGE_CORRUPT, ERR_UNIT_CLOSED,
 };
-use crate::contract::{AddressOutcome, Key, Ref};
 use crate::entry_text;
 use crate::job::{Add, Complete, Drop, List, Move, Refs, Show, Update};
 use crate::model::{is_date, item_text, next_kind, Art, BlockKind, Closer, Item, Kind, State};
@@ -206,55 +206,16 @@ pub(crate) fn need<'a>(
     })
 }
 
-/// The record's ref shape check: the retired short owners refused by name, then the full
-/// address shape. The app's own shape and suggestion check runs before the call, as today.
+/// The record's ref shape check: the shared check from `record_write::refs`.
 pub(crate) fn refs_check(function: Function, refs: &[Vec<u8>]) -> Result<(), Decision> {
-    const SHORT: &[&[u8]] = &[
-        b"journal#",
-        b"knowledge#",
-        b"backlog#",
-        b"lane#",
-        b"task#",
-        b"finding#",
-        b"entry#",
-        b"journal.md#",
-        b"knowledge.md#",
-        b"backlog.md#",
-    ];
-    for r in refs {
-        if SHORT.iter().any(|p| r.starts_with(p)) {
-            return Err(Decision::refused(Refusal::new(
-                function,
-                ERR_INVALID_ARGUMENT,
-                RefusalKind::RefShortForm {
-                    reference: r.clone(),
-                },
-            )));
-        }
-        if !ref_shape_ok(r) {
-            return Err(Decision::refused(Refusal::new(
-                function,
-                ERR_INVALID_ARGUMENT,
-                RefusalKind::RefBrokenShape {
-                    reference: r.clone(),
-                },
-            )));
-        }
-    }
-    Ok(())
+    crate::record_write::refs::check_shape(function, refs).map_err(stop_decision)
 }
 
-/// The distinct refs whose shape lets the address question be asked, in first-occurrence order.
-pub(crate) fn askable(refs: &[Vec<u8>]) -> Vec<Ref> {
-    let mut out: Vec<Ref> = Vec::new();
-    for r in refs {
-        if let Ok(rf) = Ref::new(r) {
-            if !out.contains(&rf) {
-                out.push(rf);
-            }
-        }
+fn stop_decision(stop: crate::record_write::refs::RefStop) -> Decision {
+    match stop {
+        crate::record_write::refs::RefStop::Refused(r) => Decision::Refused(r),
+        crate::record_write::refs::RefStop::Lacked(l) => Decision::Lacked(l),
     }
-    out
 }
 
 /// The values a job's addresses are asked about before its list is read: every value the app
@@ -308,12 +269,7 @@ pub(crate) fn refs_read(
 /// One address question unanswered by this data: a lack; the refusals are examined after every
 /// address has been answered, in value order, as the app examined them before its call.
 pub(crate) fn address_lack(data: &Data, refs: &[Vec<u8>]) -> Option<Decision> {
-    for r in askable(refs) {
-        if data.address(&r).is_none() {
-            return Some(Decision::Lacked(Lacked::Address { address: r }));
-        }
-    }
-    None
+    crate::record_write::refs::address_lack(data, refs).map(Decision::Lacked)
 }
 
 pub(crate) fn addresses_seen(
@@ -321,32 +277,7 @@ pub(crate) fn addresses_seen(
     function: Function,
     refs: &[Vec<u8>],
 ) -> Result<(), Decision> {
-    for r in askable(refs) {
-        let owner = r.owner();
-        let kind = match data.address(&r) {
-            Some(AddressOutcome::Seen) => continue,
-            Some(AddressOutcome::Missing) => RefusalKind::RefTargetMissing {
-                reference: r.as_bytes().to_vec(),
-            },
-            Some(AddressOutcome::NoSuchOwner) => RefusalKind::RefOwnerNotInstalled {
-                reference: r.as_bytes().to_vec(),
-                owner: owner.to_vec(),
-            },
-            Some(AddressOutcome::NoGetVerb) => RefusalKind::RefOwnerNoGetVerb {
-                reference: r.as_bytes().to_vec(),
-                owner: owner.to_vec(),
-            },
-            None => RefusalKind::RefTargetMissing {
-                reference: r.as_bytes().to_vec(),
-            },
-        };
-        return Err(Decision::refused(Refusal::new(
-            function,
-            ERR_ENTITY_NOT_FOUND,
-            kind,
-        )));
-    }
-    Ok(())
+    crate::record_write::refs::check_walk(data, function, refs).map_err(stop_decision)
 }
 
 // ---------------------------------------------------------------- the document edits

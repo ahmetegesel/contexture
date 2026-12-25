@@ -1,0 +1,199 @@
+//! The three granular write forms over a stored record's text: set one labelled part whole,
+//! replace an exact stretch of a part, and add text at a part's end. Each returns the new stored
+//! content (checked by the declaration's rules through the shared write forms) and the label the
+//! trace's `part` field carries: the labelled part for a set, and the part with its form for a
+//! replaced stretch or added text. Pure: no file, clock, environment, or process.
+
+use crate::store_text::{
+    apply_with, parse, Action, ChangeFacts, Decl, StoreTextError, StoreTextKind,
+    ERR_SCHEMA_VIOLATION,
+};
+
+/// One granular form's result: the new stored record content and the trace's `part` label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Granular {
+    pub content: Vec<u8>,
+    pub part: Vec<u8>,
+}
+
+/// The three granular forms a write may take over the stored record text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form<'a> {
+    /// Set one labelled part whole.
+    Set { part: &'a [u8], value: &'a [u8] },
+    /// Replace one exact stretch of a part.
+    Replace {
+        part: &'a [u8],
+        old: &'a [u8],
+        with: &'a [u8],
+    },
+    /// Add text at a part's end.
+    Add { part: &'a [u8], text: &'a [u8] },
+}
+
+/// Why a granular form refused: a store grammar failure from the shared write forms, or a stretch
+/// to replace that the part does not hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GranularError {
+    Store(StoreTextError),
+    StretchMissing { part: Vec<u8>, stretch: Vec<u8> },
+}
+
+fn part_label(part: &[u8], form: &Form<'_>) -> Vec<u8> {
+    match form {
+        Form::Set { .. } => part.to_vec(),
+        Form::Replace { .. } => {
+            let mut out = part.to_vec();
+            out.extend_from_slice(b" (exact stretch)");
+            out
+        }
+        Form::Add { .. } => {
+            let mut out = part.to_vec();
+            out.extend_from_slice(b" (text added at the end)");
+            out
+        }
+    }
+}
+
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || hay.len() < needle.len() {
+        return None;
+    }
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+fn not_declared(decl: &Decl, part: &[u8]) -> GranularError {
+    let kind = if decl.container.is_empty() {
+        StoreTextKind::FieldNotDeclared {
+            field: part.to_vec(),
+        }
+    } else {
+        StoreTextKind::FieldNotDeclaredInContainer {
+            field: part.to_vec(),
+            container: decl.container.clone(),
+        }
+    };
+    GranularError::Store(StoreTextError::new(ERR_SCHEMA_VIOLATION, kind))
+}
+
+/// The value of a declared line or block part as it stands in `stored`, no part yet when absent.
+fn part_value(stored: &[u8], part: &[u8]) -> Result<Vec<u8>, GranularError> {
+    let rec = parse(stored).map_err(GranularError::Store)?;
+    Ok(rec.value(part))
+}
+
+fn replace_in(
+    old: &[u8],
+    part: &[u8],
+    stretch: &[u8],
+    with: &[u8],
+) -> Result<Vec<u8>, GranularError> {
+    let Some(at) = find(old, stretch) else {
+        return Err(GranularError::StretchMissing {
+            part: part.to_vec(),
+            stretch: stretch.to_vec(),
+        });
+    };
+    let mut out = Vec::with_capacity(old.len() + with.len());
+    out.extend_from_slice(&old[..at]);
+    out.extend_from_slice(with);
+    out.extend_from_slice(&old[at + stretch.len()..]);
+    Ok(out)
+}
+
+/// Apply one granular form to a stored record's text against its declaration: the new content and
+/// the trace's part label, or the grammar's or a missing stretch's refusal.
+///
+/// # Errors
+///
+/// Returns [`GranularError::Store`] when the stored record is malformed, the part is not a
+/// declared line or block field, the value breaks the declaration or its rules; and
+/// [`GranularError::StretchMissing`] when the exact stretch to replace is not in the part.
+pub fn apply_form(stored: &[u8], decl: &Decl, form: Form<'_>) -> Result<Granular, GranularError> {
+    let part = match form {
+        Form::Set { part, .. } | Form::Replace { part, .. } | Form::Add { part, .. } => part,
+    };
+    let Some(fd) = decl.field(part) else {
+        return Err(not_declared(decl, part));
+    };
+    if fd.list {
+        return Err(GranularError::Store(StoreTextError::new(
+            ERR_SCHEMA_VIOLATION,
+            StoreTextKind::FieldListSetRefused {
+                field: part.to_vec(),
+            },
+        )));
+    }
+    let old = part_value(stored, part)?;
+    let new_value = match form {
+        Form::Set { value, .. } => value.to_vec(),
+        Form::Replace {
+            old: stretch, with, ..
+        } => replace_in(&old, part, stretch, with)?,
+        Form::Add { text, .. } => {
+            let mut out = old;
+            out.extend_from_slice(text);
+            out
+        }
+    };
+    let action = if fd.block {
+        Action::Block(part.to_vec(), new_value)
+    } else {
+        Action::Set(part.to_vec(), new_value)
+    };
+    let content = apply_with(
+        decl,
+        stored,
+        std::slice::from_ref(&action),
+        b"",
+        ChangeFacts::default(),
+    )
+    .map_err(GranularError::Store)?;
+    Ok(Granular {
+        content,
+        part: part_label(part, &form),
+    })
+}
+
+/// Set one labelled part whole.
+///
+/// # Errors
+///
+/// As [`apply_form`].
+pub fn set_part(
+    stored: &[u8],
+    decl: &Decl,
+    part: &[u8],
+    value: &[u8],
+) -> Result<Granular, GranularError> {
+    apply_form(stored, decl, Form::Set { part, value })
+}
+
+/// Replace one exact stretch of a part.
+///
+/// # Errors
+///
+/// As [`apply_form`].
+pub fn replace_stretch(
+    stored: &[u8],
+    decl: &Decl,
+    part: &[u8],
+    old: &[u8],
+    with: &[u8],
+) -> Result<Granular, GranularError> {
+    apply_form(stored, decl, Form::Replace { part, old, with })
+}
+
+/// Add text at a part's end.
+///
+/// # Errors
+///
+/// As [`apply_form`].
+pub fn add_at_end(
+    stored: &[u8],
+    decl: &Decl,
+    part: &[u8],
+    text: &[u8],
+) -> Result<Granular, GranularError> {
+    apply_form(stored, decl, Form::Add { part, text })
+}

@@ -304,6 +304,48 @@ impl Store {
         self.call(b"store.batch", &[], input).map(|_| ())
     }
 
+    /// One key's raw value on the shared logic's record path, where storage's reserved areas are
+    /// admitted; `None` when the store does not hold it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the read fails for any reason but absence.
+    pub fn record_get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, Fail> {
+        match self.call(b"record.get", &[key], b"") {
+            Ok(v) => Ok(Some(v)),
+            Err(f) if f.rc == 1 => Ok(None),
+            Err(f) => Err(f),
+        }
+    }
+
+    /// One value written raw under its key on the shared logic's record path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the write.
+    pub fn record_put(&self, key: &[u8], value: &[u8]) -> Result<(), Fail> {
+        self.call(b"record.put", &[key], value).map(|_| ())
+    }
+
+    /// One key deleted on the shared logic's record path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the delete.
+    pub fn record_delete(&self, key: &[u8]) -> Result<(), Fail> {
+        self.call(b"record.delete", &[key], b"").map(|_| ())
+    }
+
+    /// One all or nothing batch on the shared logic's record path, where storage's reserved areas
+    /// are admitted for the batch's keys.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the resolver is absent or the driver refuses the batch.
+    pub fn record_batch(&self, input: &[u8]) -> Result<(), Fail> {
+        self.call(b"record.batch", &[], input).map(|_| ())
+    }
+
     /// One value written raw under its key.
     ///
     /// # Errors

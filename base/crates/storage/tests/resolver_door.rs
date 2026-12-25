@@ -82,9 +82,15 @@ fn main() {
         .unwrap_or_default();
     let d = data_dir();
     match method.as_str() {
-        "capability" | "store.list" | "store.scan" | "storage.health" | "storage.healths" => {
-            run(&d, &method)
-        }
+        "capability"
+        | "store.list"
+        | "store.scan"
+        | "storage.health"
+        | "storage.healths"
+        | "store.get"
+        | "store.put"
+        | "store.delete"
+        | "store.batch" => run(&d, &method),
         _ => {
             let _ = writeln!(io::stderr(), "unexpected {method}");
             process::exit(2);
@@ -595,5 +601,102 @@ fn healths_gate_refuses_its_arguments_and_declarations_under_its_label() {
         assert!(out.is_empty(), "{}", args.join(" "));
         assert_eq!(s(&err), line, "{}", args.join(" "));
     }
+    let _ = std::fs::remove_dir_all(&sb);
+}
+
+// RD-13 the record path admits reserved keys while plain store paths keep the strict key rule
+#[test]
+fn the_record_path_admits_reserved_areas_while_plain_store_paths_stay_strict() {
+    let sb = scratch("record-path");
+    data_file(&sb, "probe", "key: <a>/<b>\n");
+    fake_posix(&sb, &[("store.put.rc", b"0\n"), ("store.batch.rc", b"0\n")]);
+    // a plain store put of a reserved key still refuses malformed
+    let (rc, out, err) = resolver(&sb, &["store.put", "probe", "_decl/x"], b"v\n");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.put: error: malformed key '_decl/x' (ERR_INVALID_ARGUMENT)\n"
+    );
+    // the record path's put admits it under either reserved area
+    let (rc, _out, err) = resolver(&sb, &["record.put", "probe", "_decl/x"], b"v\n");
+    assert_eq!(rc, 0);
+    assert_eq!(err, b"");
+    let (rc, _out, err) = resolver(&sb, &["record.put", "probe", "_trace/a/b"], b"v\n");
+    assert_eq!(rc, 0);
+    assert_eq!(err, b"");
+    // the record path still refuses a reserved key breaking the cap or holding an empty segment
+    let (rc, out, err) = resolver(&sb, &["record.put", "probe", "_decl//x"], b"v\n");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.put: error: malformed key '_decl//x' (ERR_INVALID_ARGUMENT)\n"
+    );
+    let long = format!("_trace/{}", "a".repeat(600));
+    let (rc, out, err) = resolver(&sb, &["record.put", "probe", &long], b"v\n");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        format!("store.put: error: malformed key '{long}' (ERR_INVALID_ARGUMENT)\n")
+    );
+    // the record path keeps the namespace pattern for a module key
+    let (rc, out, err) = resolver(&sb, &["record.put", "probe", "a"], b"v\n");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.put: error: key 'a' does not match the namespace pattern '<a>/<b>' (ERR_INVALID_ARGUMENT)\n"
+    );
+    // a plain store get of a reserved key refuses; the record path's get admits it
+    let (rc, out, err) = resolver(&sb, &["store.get", "probe", "_decl/x"], b"");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.get: error: malformed key '_decl/x' (ERR_INVALID_ARGUMENT)\n"
+    );
+    let (rc, out, err) = resolver(&sb, &["record.get", "probe", "_trace/a/b"], b"");
+    assert_eq!(rc, 0);
+    assert_eq!(err, b"");
+    assert!(out.is_empty());
+    let (rc, out, err) = resolver(&sb, &["record.get", "probe", "a"], b"");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.get: error: key 'a' does not match the namespace pattern '<a>/<b>' (ERR_INVALID_ARGUMENT)\n"
+    );
+    // a batch carrying reserved keys: plain store.batch refuses, record.batch admits
+    let wire = b"action=put\nkey=_trace/a/b\nvalue_b64=QQ==\nif-match=absent\naction=put\nkey=_decl/x\nvalue_b64=QQ==\nif-match=absent\n";
+    let (rc, out, err) = resolver(&sb, &["store.batch", "probe"], wire);
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.batch: error: action 1 (put '_trace/a/b'): malformed key '_trace/a/b' (ERR_INVALID_ARGUMENT)\n"
+    );
+    let (rc, out, err) = resolver(&sb, &["record.batch", "probe"], wire);
+    assert_eq!(rc, 0);
+    assert_eq!(err, b"");
+    assert!(out.is_empty());
+    // record.batch still refuses a reserved key with an empty segment and a non-reserved pattern miss
+    let bad = b"action=put\nkey=_decl//x\nvalue_b64=QQ==\n";
+    let (rc, out, err) = resolver(&sb, &["record.batch", "probe"], bad);
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.batch: error: action 1 (put '_decl//x'): malformed key '_decl//x' (ERR_INVALID_ARGUMENT)\n"
+    );
+    let miss = b"action=put\nkey=a\nvalue_b64=QQ==\n";
+    let (rc, out, err) = resolver(&sb, &["record.batch", "probe"], miss);
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.batch: error: action 1 (put 'a'): key 'a' does not match the namespace pattern '<a>/<b>' (ERR_INVALID_ARGUMENT)\n"
+    );
     let _ = std::fs::remove_dir_all(&sb);
 }

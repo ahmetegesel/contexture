@@ -1,0 +1,591 @@
+//! The shared record write plan: given a container's declaration, the old stored bytes or their
+//! absence, the proposed content (declared field actions or one granular form), the update facts,
+//! the clock reading, and the version condition, it checks the declaration and its rules, checks
+//! every reference the write adds or changes, judges equality before the mechanical fill, fills
+//! the mechanical fields, bumps the version, builds exactly one trace, and returns the
+//! conditional actions (`PutIf`/`DeleteIf`) that land the change and its trace in one batch with
+//! the answer's fields. A removal checks `remove: "never"`, the reason, the condition, and the
+//! standing record, and returns the delete, the version-named trace, and the fixed removal record.
+//! Pure: no file, clock, environment, or process.
+
+use crate::contract::{
+    Code, Data, Expect, Fingerprint, Function, Key, Lacked, Refusal, RefusalKind, Write,
+    ERR_CONFLICT, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+};
+use crate::record_write::granular::{apply_form, Form, GranularError};
+use crate::record_write::mechanical::{
+    changed, content_equal, emit, fill_birth, is_mechanical, version_of, Change, REF,
+};
+use crate::record_write::refs::{check_refs, RefStop};
+use crate::record_write::trace::{
+    build_removal_record, build_removal_trace, build_trace, parse_removal_record, removal_key,
+    trace_key, TraceSpec,
+};
+use crate::store_text::{
+    apply_with, parse, removal_check, Action, ChangeFacts, Decl, Field, Record, StoreTextError,
+};
+
+/// The version condition a record write carries: create only when absent, a named standing
+/// version, or omitted (the record as the shared logic read it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VersionCondition {
+    Absent,
+    Version(u64),
+    Omitted,
+}
+
+/// Read an `if-version` value: `absent`, or a positive decimal version; `None` for empty,
+/// non-numeric, zero, negative, or any other malformed value.
+pub fn parse_condition(raw: &[u8]) -> Option<VersionCondition> {
+    if raw == b"absent" {
+        return Some(VersionCondition::Absent);
+    }
+    let text = std::str::from_utf8(raw).ok()?;
+    if text.is_empty() || !text.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let n = text.parse::<u64>().ok()?;
+    (n >= 1).then_some(VersionCondition::Version(n))
+}
+
+/// The three granular forms, named by what the write asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GranularForm<'a> {
+    Set {
+        part: &'a [u8],
+        value: &'a [u8],
+    },
+    Replace {
+        part: &'a [u8],
+        old: &'a [u8],
+        with: &'a [u8],
+    },
+    Add {
+        part: &'a [u8],
+        text: &'a [u8],
+    },
+}
+
+/// What a record write proposes: the declared field actions and the full proposed ref lines, or
+/// one granular form over the stored record text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Proposal<'a> {
+    Fields {
+        actions: &'a [Action],
+        refs: Vec<Vec<u8>>,
+    },
+    Granular(GranularForm<'a>),
+}
+
+/// One record write's inputs.
+#[derive(Clone, Debug)]
+pub struct RecordWrite<'a> {
+    pub module: &'a [u8],
+    pub record_name: &'a [u8],
+    pub decl: &'a Decl,
+    /// The stored record's exact bytes when one stands at the name; `None` when absent.
+    pub old: Option<&'a [u8]>,
+    /// The fixed removal record's bytes when one stands at the name, read for a create's reuse
+    /// check; `None` when the name was never removed.
+    pub removal: Option<&'a [u8]>,
+    pub proposal: Proposal<'a>,
+    /// The explicit how (`changed`, `wrong`, or `not_said`) when the write says one.
+    pub how: Option<Change>,
+    pub why: Option<&'a [u8]>,
+    pub part: Option<&'a [u8]>,
+    pub caller: Option<&'a [u8]>,
+    pub unit: Option<&'a [u8]>,
+    pub scope: Option<&'a [u8]>,
+    pub now: &'a [u8],
+    pub today: &'a [u8],
+    pub condition: VersionCondition,
+}
+
+/// One record removal's inputs.
+#[derive(Clone, Debug)]
+pub struct RecordRemove<'a> {
+    pub module: &'a [u8],
+    pub record_name: &'a [u8],
+    pub decl: &'a Decl,
+    pub old: Option<&'a [u8]>,
+    pub reason: &'a [u8],
+    pub unit: Option<&'a [u8]>,
+    pub scope: Option<&'a [u8]>,
+    pub now: &'a [u8],
+    pub condition: VersionCondition,
+}
+
+/// The answer's state word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecordState {
+    Created,
+    Updated,
+    Removed,
+    Unchanged,
+}
+
+impl RecordState {
+    pub fn as_bytes(self) -> &'static [u8] {
+        match self {
+            RecordState::Created => b"created",
+            RecordState::Updated => b"updated",
+            RecordState::Removed => b"removed",
+            RecordState::Unchanged => b"unchanged",
+        }
+    }
+}
+
+/// One item's answer fields: the record's key (its name), the state, the version after the write
+/// (for a removal the version removed at; for an unchanged write the standing version), the
+/// sha256 hex of the record bytes the item leaves (for a removal the bytes removed), and the
+/// version-named trace key (empty for a create and an unchanged write).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordAnswer {
+    pub key: Vec<u8>,
+    pub state: RecordState,
+    pub version: u64,
+    pub fingerprint: Vec<u8>,
+    pub trace: Vec<u8>,
+}
+
+/// The conditional actions a plan lands as one batch, and the item's answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordPlan {
+    pub actions: Vec<Write>,
+    pub answer: RecordAnswer,
+}
+
+/// What a plan returned: the conditional actions and answer, a refusal, or an address the data
+/// must answer before the reference walk is decided.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Planned(RecordPlan),
+    Refused(Box<Refusal>),
+    Lacked(Lacked),
+}
+
+fn refused(code: Code, kind: RefusalKind) -> Outcome {
+    Outcome::Refused(Box::new(Refusal::new(Function::RecordWrite, code, kind)))
+}
+
+fn store_refused(e: StoreTextError) -> Outcome {
+    Outcome::Refused(Box::new(Refusal::new(
+        Function::RecordWrite,
+        e.code,
+        RefusalKind::StoreGrammar {
+            kind: e.kind,
+            line: e.line,
+        },
+    )))
+}
+
+fn ref_stopped(stop: RefStop) -> Outcome {
+    match stop {
+        RefStop::Refused(r) => Outcome::Refused(r),
+        RefStop::Lacked(l) => Outcome::Lacked(l),
+    }
+}
+
+fn granular_form(form: GranularForm<'_>) -> Form<'_> {
+    match form {
+        GranularForm::Set { part, value } => Form::Set { part, value },
+        GranularForm::Replace { part, old, with } => Form::Replace { part, old, with },
+        GranularForm::Add { part, text } => Form::Add { part, text },
+    }
+}
+
+fn granular_refused(err: GranularError) -> Outcome {
+    match err {
+        GranularError::Store(e) => store_refused(e),
+        GranularError::StretchMissing { part, .. } => refused(
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordStretchMissing { part },
+        ),
+    }
+}
+
+/// The record with every ref line and mechanical field stripped, then the proposed ref lines
+/// appended as built-in `ref` lines.
+fn assemble(content: &[u8], refs: &[Vec<u8>]) -> Result<Record, StoreTextError> {
+    let rec = parse(content)?;
+    let mut out = Record::default();
+    for f in rec.fields {
+        if f.name == REF || is_mechanical(&f.name) {
+            continue;
+        }
+        out.fields.push(f);
+    }
+    if !refs.is_empty() {
+        out.fields.push(Field::line(REF, refs.to_vec()));
+    }
+    Ok(out)
+}
+
+fn ref_lines(rec: &Record) -> Vec<Vec<u8>> {
+    rec.field(REF).map(|f| f.values.clone()).unwrap_or_default()
+}
+
+fn first_mechanical(actions: &[Action]) -> Option<Vec<u8>> {
+    actions
+        .iter()
+        .find(|a| is_mechanical(a.field()))
+        .map(|a| a.field().to_vec())
+}
+
+fn record_key(record_name: &[u8]) -> Key {
+    Key::new(record_name.to_vec())
+}
+
+fn trace_parts(
+    w: &RecordWrite<'_>,
+    old_version: u64,
+    old_bytes: &[u8],
+    part: Option<&[u8]>,
+) -> (Vec<u8>, Vec<u8>) {
+    let spec = TraceSpec {
+        module: w.module,
+        record_name: w.record_name,
+        version: old_version,
+        at: w.now,
+        change: w.how.unwrap_or(Change::NotSaid),
+        why: w.why,
+        part,
+        caller: w.caller,
+        unit: w.unit,
+        scope: w.scope,
+        old_bytes,
+    };
+    (trace_key(w.record_name, old_version), build_trace(&spec))
+}
+
+fn unchanged_outcome(old_bytes: &[u8], old_version: u64, record_name: &[u8]) -> Outcome {
+    Outcome::Planned(RecordPlan {
+        actions: Vec::new(),
+        answer: RecordAnswer {
+            key: record_name.to_vec(),
+            state: RecordState::Unchanged,
+            version: old_version,
+            fingerprint: crate::record_write::trace::fingerprint(old_bytes),
+            trace: Vec::new(),
+        },
+    })
+}
+
+fn update_outcome(
+    w: &RecordWrite<'_>,
+    old_bytes: &[u8],
+    old_rec: &Record,
+    old_version: u64,
+    proposed: &Record,
+    part: Option<&[u8]>,
+) -> Outcome {
+    if content_equal(old_rec, proposed, w.how) {
+        return unchanged_outcome(old_bytes, old_version, w.record_name);
+    }
+    let Some(new_rec) = changed(old_rec, proposed, w.how, w.now) else {
+        return unchanged_outcome(old_bytes, old_version, w.record_name);
+    };
+    let next_version = version_of(&new_rec);
+    let new_bytes = emit(&new_rec, &w.decl.names());
+    let old_fp = crate::record_write::trace::fingerprint(old_bytes);
+    let (tkey, trace_bytes) = trace_parts(w, old_version, old_bytes, part);
+    let actions = vec![
+        Write::PutIf {
+            key: record_key(w.record_name),
+            value: new_bytes.clone(),
+            expect: Expect::Fingerprint(Fingerprint::new(old_fp)),
+        },
+        Write::PutIf {
+            key: Key::new(tkey.clone()),
+            value: trace_bytes,
+            expect: Expect::Absent,
+        },
+    ];
+    Outcome::Planned(RecordPlan {
+        actions,
+        answer: RecordAnswer {
+            key: w.record_name.to_vec(),
+            state: RecordState::Updated,
+            version: next_version,
+            fingerprint: crate::record_write::trace::fingerprint(&new_bytes),
+            trace: tkey,
+        },
+    })
+}
+
+/// Plan one record write: create when no record stands, change in place when one stands, or the
+/// unchanged answer when the content equals the standing record's. References the write adds or
+/// changes are shape-checked and their targets walked through the data's address answers; an
+/// unchanged old reference is not re-walked. One trace is built for a change in place and lands
+/// with the change in the same batch.
+pub fn plan_record(data: &Data, w: &RecordWrite<'_>) -> Outcome {
+    match w.old {
+        None => plan_create(data, w),
+        Some(old_bytes) => plan_change(data, w, old_bytes),
+    }
+}
+
+fn plan_create(data: &Data, w: &RecordWrite<'_>) -> Outcome {
+    if matches!(w.condition, VersionCondition::Version(_)) {
+        return refused(
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::RecordNotFound {
+                record: w.record_name.to_vec(),
+            },
+        );
+    }
+    if let Some(removal_bytes) = w.removal {
+        if let Some(removed) = parse_removal_record(removal_bytes) {
+            return refused(
+                ERR_ENTITY_EXISTS,
+                RefusalKind::RecordRemovedNameReused {
+                    record: w.record_name.to_vec(),
+                    why: removed.why,
+                },
+            );
+        }
+    }
+    let Proposal::Fields { actions, refs } = &w.proposal else {
+        return refused(
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::RecordNotFound {
+                record: w.record_name.to_vec(),
+            },
+        );
+    };
+    if let Some(field) = first_mechanical(actions) {
+        return refused(
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordMechanicalField { field },
+        );
+    }
+    if let Err(stop) = check_refs(data, Function::RecordWrite, &[], refs) {
+        return ref_stopped(stop);
+    }
+    let facts = ChangeFacts {
+        how: w.how,
+        why: w.why,
+    };
+    let new_core = match apply_with(w.decl, b"", actions, w.today, facts) {
+        Ok(v) => v,
+        Err(e) => return store_refused(e),
+    };
+    let mut proposed = match assemble(&new_core, refs) {
+        Ok(r) => r,
+        Err(e) => return store_refused(e),
+    };
+    fill_birth(&mut proposed, w.now);
+    let new_bytes = emit(&proposed, &w.decl.names());
+    let actions = vec![Write::PutIf {
+        key: record_key(w.record_name),
+        value: new_bytes.clone(),
+        expect: Expect::Absent,
+    }];
+    Outcome::Planned(RecordPlan {
+        actions,
+        answer: RecordAnswer {
+            key: w.record_name.to_vec(),
+            state: RecordState::Created,
+            version: 1,
+            fingerprint: crate::record_write::trace::fingerprint(&new_bytes),
+            trace: Vec::new(),
+        },
+    })
+}
+
+fn plan_change(data: &Data, w: &RecordWrite<'_>, old_bytes: &[u8]) -> Outcome {
+    let old_rec = match parse(old_bytes) {
+        Ok(r) => r,
+        Err(e) => return store_refused(e),
+    };
+    let old_version = version_of(&old_rec);
+    match w.condition {
+        VersionCondition::Absent => {
+            return refused(
+                ERR_ENTITY_EXISTS,
+                RefusalKind::RecordAlreadyExists {
+                    record: w.record_name.to_vec(),
+                    version: old_version,
+                },
+            );
+        }
+        VersionCondition::Version(n) if n != old_version => {
+            return refused(
+                ERR_CONFLICT,
+                RefusalKind::RecordVersionConflict {
+                    record: w.record_name.to_vec(),
+                    expected: n,
+                    found: old_version,
+                },
+            );
+        }
+        _ => {}
+    }
+    let old_refs = ref_lines(&old_rec);
+    let (proposed, part): (Record, Option<Vec<u8>>) = match &w.proposal {
+        Proposal::Fields { actions, refs } => {
+            if let Some(field) = first_mechanical(actions) {
+                return refused(
+                    ERR_INVALID_ARGUMENT,
+                    RefusalKind::RecordMechanicalField { field },
+                );
+            }
+            if let Err(stop) = check_refs(data, Function::RecordWrite, &old_refs, refs) {
+                return ref_stopped(stop);
+            }
+            let facts = ChangeFacts {
+                how: w.how,
+                why: w.why,
+            };
+            let new_core = match apply_with(w.decl, old_bytes, actions, w.today, facts) {
+                Ok(v) => v,
+                Err(e) => return store_refused(e),
+            };
+            let proposed = match assemble(&new_core, refs) {
+                Ok(r) => r,
+                Err(e) => return store_refused(e),
+            };
+            (proposed, w.part.map(<[u8]>::to_vec))
+        }
+        Proposal::Granular(form) => {
+            let g = match apply_form(old_bytes, w.decl, granular_form(*form)) {
+                Ok(g) => g,
+                Err(e) => return granular_refused(e),
+            };
+            let rec = match parse(&g.content) {
+                Ok(r) => r,
+                Err(e) => return store_refused(e),
+            };
+            let refs = ref_lines(&rec);
+            if let Err(stop) = check_refs(data, Function::RecordWrite, &old_refs, &refs) {
+                return ref_stopped(stop);
+            }
+            let proposed = match assemble(&g.content, &refs) {
+                Ok(r) => r,
+                Err(e) => return store_refused(e),
+            };
+            let label = if g.part.is_empty() {
+                w.part.map(<[u8]>::to_vec)
+            } else {
+                Some(g.part)
+            };
+            (proposed, label)
+        }
+    };
+    update_outcome(
+        w,
+        old_bytes,
+        &old_rec,
+        old_version,
+        &proposed,
+        part.as_deref(),
+    )
+}
+
+/// Plan one removal: a container with `remove: "never"` refuses, a removal carries its reason, the
+/// condition is checked against the standing version, and the plan holds the conditional delete,
+/// the version-named trace with the reason in `why`, and the fixed removal record, all in one
+/// batch.
+pub fn plan_remove(w: &RecordRemove<'_>) -> Outcome {
+    if let Err(e) = removal_check(w.decl, &w.decl.container) {
+        return store_refused(e);
+    }
+    if w.reason.is_empty() {
+        return refused(ERR_INVALID_ARGUMENT, RefusalKind::RecordRemovalNoReason);
+    }
+    if matches!(w.condition, VersionCondition::Absent) {
+        return refused(
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordMalformedCondition {
+                value: b"absent".to_vec(),
+            },
+        );
+    }
+    let Some(old_bytes) = w.old else {
+        return refused(
+            ERR_ENTITY_NOT_FOUND,
+            RefusalKind::RecordNotFound {
+                record: w.record_name.to_vec(),
+            },
+        );
+    };
+    let old_rec = match parse(old_bytes) {
+        Ok(r) => r,
+        Err(e) => return store_refused(e),
+    };
+    let old_version = version_of(&old_rec);
+    if let VersionCondition::Version(n) = w.condition {
+        if n != old_version {
+            return refused(
+                ERR_CONFLICT,
+                RefusalKind::RecordVersionConflict {
+                    record: w.record_name.to_vec(),
+                    expected: n,
+                    found: old_version,
+                },
+            );
+        }
+    }
+    let old_fp = crate::record_write::trace::fingerprint(old_bytes);
+    let tkey = trace_key(w.record_name, old_version);
+    let trace_bytes = build_removal_trace(
+        w.module,
+        w.record_name,
+        old_version,
+        w.now,
+        w.reason,
+        old_bytes,
+        w.unit,
+        w.scope,
+    );
+    let removed_bytes = build_removal_record(w.reason, w.now);
+    let actions = vec![
+        Write::DeleteIf {
+            key: record_key(w.record_name),
+            expect: Expect::Fingerprint(Fingerprint::new(old_fp.clone())),
+        },
+        Write::PutIf {
+            key: Key::new(tkey.clone()),
+            value: trace_bytes,
+            expect: Expect::Absent,
+        },
+        Write::PutIf {
+            key: Key::new(removal_key(w.record_name)),
+            value: removed_bytes,
+            expect: Expect::Absent,
+        },
+    ];
+    Outcome::Planned(RecordPlan {
+        actions,
+        answer: RecordAnswer {
+            key: w.record_name.to_vec(),
+            state: RecordState::Removed,
+            version: old_version,
+            fingerprint: old_fp,
+            trace: tkey,
+        },
+    })
+}
+
+/// The key a read checks for a removed name's fixed removal record: `_trace/<record-name>/removed`.
+pub fn removal_read_key(record_name: &[u8]) -> Vec<u8> {
+    removal_key(record_name)
+}
+
+/// The answer of a removed address: the key, the removal's reason, and its time, read from the
+/// fixed removal record; `None` when the record is absent, malformed, or names no removal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedAnswer {
+    pub key: Vec<u8>,
+    pub why: Vec<u8>,
+    pub at: Vec<u8>,
+}
+
+pub fn removed_answer(record_name: &[u8], removal_bytes: &[u8]) -> Option<RemovedAnswer> {
+    let rec = parse_removal_record(removal_bytes)?;
+    Some(RemovedAnswer {
+        key: record_name.to_vec(),
+        why: rec.why,
+        at: rec.at,
+    })
+}

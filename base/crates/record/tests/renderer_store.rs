@@ -6,7 +6,8 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    Function, Refusal, RefusalKind, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
+    Code, Function, Refusal, RefusalKind, ERR_CONFLICT, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
+    ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
 use ctx_core::store_text::{StoreTextKind as K, StoreViolation as V, ERR_SCHEMA_VIOLATION};
 use ctx_record::refusal::{self, Form};
@@ -212,7 +213,7 @@ fn the_broken_reference_shape_sentence_reads_todays_bytes_with_its_escapes() {
 
 #[test]
 fn declaration_grammar_and_rule_refusals_render_their_sentences() {
-    let cases: Vec<(K, ctx_core::contract::Code, String, bool)> = vec![
+    let cases: Vec<(K, Code, String, bool)> = vec![
         (
             K::DeclarationRemove { value: f("sometimes") },
             ERR_INVALID_ARGUMENT,
@@ -275,7 +276,7 @@ fn declaration_grammar_and_rule_refusals_render_their_sentences() {
         ),
         (
             K::DeclarationDuplicate { module: f("ideas"), parent: f(""), name: f("idea") },
-            ctx_core::contract::ERR_ENTITY_EXISTS,
+            ERR_ENTITY_EXISTS,
             "container 'idea' of module 'ideas' is declared twice under parent ''".into(),
             false,
         ),
@@ -348,6 +349,83 @@ fn declaration_grammar_and_rule_refusals_render_their_sentences() {
             text(refusal::line(&r, Form::Door)),
             format!("{door_label}: error: {want} ({code_str})\n"),
             "door line for {kind:?}"
+        );
+    }
+}
+
+#[test]
+fn record_write_refusal_kinds_render_the_pinned_door_lines() {
+    let cases: Vec<(RefusalKind, Code, &str)> = vec![
+        (
+            RefusalKind::RecordMechanicalField {
+                field: f("_version"),
+            },
+            ERR_INVALID_ARGUMENT,
+            "field '_version' is filled by the shared logic",
+        ),
+        (
+            RefusalKind::RecordMalformedCondition { value: f("two") },
+            ERR_INVALID_ARGUMENT,
+            "malformed if-version 'two' (name a version or absent)",
+        ),
+        (
+            RefusalKind::RecordVersionConflict {
+                record: f("alpha/scope/begin-the-work"),
+                expected: 1,
+                found: 2,
+            },
+            ERR_CONFLICT,
+            "'alpha/scope/begin-the-work' stands at version 2, not 1",
+        ),
+        (
+            RefusalKind::RecordNotFound {
+                record: f("alpha/scope/begin-the-work"),
+            },
+            ERR_ENTITY_NOT_FOUND,
+            "record 'alpha/scope/begin-the-work' not found",
+        ),
+        (
+            RefusalKind::RecordAlreadyExists {
+                record: f("alpha/scope/ship-the-door"),
+                version: 2,
+            },
+            ERR_ENTITY_EXISTS,
+            "record 'alpha/scope/ship-the-door' already exists at version 2",
+        ),
+        (
+            RefusalKind::RecordRemovedNameReused {
+                record: f("memo/m1"),
+                why: f("the memo was let go"),
+            },
+            ERR_ENTITY_EXISTS,
+            "'memo/m1' was removed: the memo was let go; a removed name is never reused",
+        ),
+        (
+            RefusalKind::RecordRemovalNoReason,
+            ERR_INVALID_ARGUMENT,
+            "a removal carries its reason",
+        ),
+        (
+            RefusalKind::RecordStretchMissing {
+                part: f("objective"),
+            },
+            ERR_INVALID_ARGUMENT,
+            "the text to replace is not in objective",
+        ),
+    ];
+    for (kind, code, want) in cases {
+        let r = Refusal::new(Function::RecordWrite, code, kind.clone());
+        assert_eq!(text(refusal::body(&r)), want, "body for {kind:?}");
+        let code_str = String::from_utf8(code.as_bytes().to_vec()).expect("code utf8");
+        assert_eq!(
+            text(refusal::line(&r, Form::Door)),
+            format!("record.write: error: {want} ({code_str})\n"),
+            "door line for {kind:?}"
+        );
+        assert_eq!(
+            text(refusal::line(&r, Form::Line)),
+            format!("record.write: error: {want} ({code_str})\n"),
+            "line for {kind:?}"
         );
     }
 }

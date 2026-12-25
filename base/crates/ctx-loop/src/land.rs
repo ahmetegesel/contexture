@@ -23,8 +23,9 @@ pub enum Stopped {
 }
 
 /// One batch's bytes in today's commit grammar: `action=put`, the escaped key, the value in base
-/// 64; a delete carries no value. A conditional write and a promotion are the store contract's
-/// other calls, not this lane's.
+/// 64; a delete carries no value. A conditional put or delete carries its `if-match=` line
+/// (`absent` or the fingerprint it must stand at). A promotion and the doorway's whole-call
+/// writes are the store contract's other calls, not this lane's.
 ///
 /// # Errors
 ///
@@ -41,6 +42,17 @@ pub fn encode(writes: &[&Write]) -> Result<Vec<u8>, Unsupported> {
             Write::Delete { key } => {
                 batch.extend_from_slice(b"action=delete\n");
                 batch.extend_from_slice(&q_join(&[b"key=", &escape(key.as_bytes()), b"\n"]));
+            }
+            Write::PutIf { key, value, expect } => {
+                batch.extend_from_slice(b"action=put\n");
+                batch.extend_from_slice(&q_join(&[b"key=", &escape(key.as_bytes()), b"\n"]));
+                batch.extend_from_slice(&q_join(&[b"value_b64=", &b64(value), b"\n"]));
+                batch.extend_from_slice(&q_join(&[b"if-match=", expect.as_bytes(), b"\n"]));
+            }
+            Write::DeleteIf { key, expect } => {
+                batch.extend_from_slice(b"action=delete\n");
+                batch.extend_from_slice(&q_join(&[b"key=", &escape(key.as_bytes()), b"\n"]));
+                batch.extend_from_slice(&q_join(&[b"if-match=", expect.as_bytes(), b"\n"]));
             }
             Write::Cond { .. }
             | Write::Promote { .. }
@@ -83,7 +95,11 @@ fn guard(plan: &Plan, set: &TurnSet, store: &Store, function: Function) -> Optio
         TurnSet::Units(units) => {
             for w in &plan.writes {
                 let key = match w {
-                    Write::Put { key, .. } | Write::Delete { key } | Write::Cond { key, .. } => key,
+                    Write::Put { key, .. }
+                    | Write::Delete { key }
+                    | Write::PutIf { key, .. }
+                    | Write::DeleteIf { key, .. }
+                    | Write::Cond { key, .. } => key,
                     Write::Promote { prefix } => prefix,
                     // a workspace file is not a unit's, and the wire's keys are the driver's to
                     // read: no unit set can guard either
@@ -119,9 +135,11 @@ fn guard(plan: &Plan, set: &TurnSet, store: &Store, function: Function) -> Optio
                 let stray = match w {
                     Write::File { path: p, .. } if p == path => None,
                     Write::File { path: p, .. } => Some(p.clone()),
-                    Write::Put { key, .. } | Write::Delete { key } | Write::Cond { key, .. } => {
-                        Some(key.as_bytes().to_vec())
-                    }
+                    Write::Put { key, .. }
+                    | Write::Delete { key }
+                    | Write::PutIf { key, .. }
+                    | Write::DeleteIf { key, .. }
+                    | Write::Cond { key, .. } => Some(key.as_bytes().to_vec()),
                     Write::Promote { prefix } => Some(prefix.as_bytes().to_vec()),
                     Write::Batch { .. } => Some(Vec::new()),
                 };
@@ -161,9 +179,19 @@ pub fn land(
             Err(f) => Err(Stopped::Failed(f)),
         };
     }
+    // the shared logic's conditional record path: a plan carrying conditional puts or deletes
+    // lands as the record path's one batch, so storage's reserved areas are admitted for it
+    let conditional = plan
+        .writes
+        .iter()
+        .any(|w| matches!(w, Write::PutIf { .. } | Write::DeleteIf { .. }));
     // the doorway's two whole-call writes: the driver's own batch wire, and one conditional write
     // as the single call the doorway promises, each landed as itself and nothing else beside it
     let result = match writes.as_slice() {
+        _ if conditional => {
+            let batch = encode(&writes).map_err(Stopped::Unsupported)?;
+            store.record_batch(&batch)
+        }
         [Write::Batch { wire }] => store.batch(wire),
         [Write::Cond {
             key,

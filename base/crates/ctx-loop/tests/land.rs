@@ -114,6 +114,61 @@ fn a_conditional_write_lands_as_the_doors_one_call() {
     remove_tree(&root);
 }
 
+/// A resolver that records the record path's conditional batch: its method and its wire.
+const RECORD_PATH_RESOLVER: &str = r##"
+use std::fs;
+use std::io::Read;
+use std::path::PathBuf;
+
+fn main() {
+    let root = PathBuf::from(std::env::var_os("CTX_ROOT").expect("CTX_ROOT"));
+    let method = std::env::args().nth(1).unwrap_or_default();
+    if method != "record.batch" {
+        std::process::exit(1);
+    }
+    let mut wire = Vec::new();
+    std::io::stdin().read_to_end(&mut wire).expect("the record batch wire");
+    fs::write(root.join("record-batch"), wire).expect("the record batch");
+    std::process::exit(0);
+}
+"##;
+
+#[test]
+fn a_conditional_plan_lands_as_the_record_paths_one_batch() {
+    let root = drawer_with("record-path", "record-path", RECORD_PATH_RESOLVER);
+    let fp = b"c4b4cd8611e5ab927c2ba2c74e0aa51bb30a7e39ce65452ce76c7c05cfd6826b".to_vec();
+    let plan = Plan::write(vec![
+        Write::PutIf {
+            key: Key::new(b"u/note/n1".to_vec()),
+            value: b"a".to_vec(),
+            expect: ctx_core::contract::Expect::Fingerprint(ctx_core::contract::Fingerprint::new(
+                fp.clone(),
+            )),
+        },
+        Write::PutIf {
+            key: Key::new(b"_trace/u/note/n1/1".to_vec()),
+            value: b"t".to_vec(),
+            expect: ctx_core::contract::Expect::Absent,
+        },
+    ]);
+    let landed = land(
+        &Store::open(&root, b"unit"),
+        &plan,
+        Function::RecordWrite,
+        &TurnSet::Namespace(b"unit".to_vec()),
+    )
+    .expect("the conditional plan lands");
+    assert_eq!(landed, Landed::All);
+    let wire = std::fs::read(path_of(&q(&[&root, b"/record-batch"]))).expect("the wire");
+    let expected = format!(
+        "action=put\nkey=u/note/n1\nvalue_b64=YQ==\nif-match={}\n\
+         action=put\nkey=_trace/u/note/n1/1\nvalue_b64=dA==\nif-match=absent\n",
+        String::from_utf8_lossy(&fp)
+    );
+    assert_eq!(String::from_utf8(wire).expect("utf8"), expected);
+    remove_tree(&root);
+}
+
 #[test]
 fn a_batch_wire_lands_as_the_doors_one_batch() {
     let root = drawer_with("wire", "door", DOOR_RESOLVER);

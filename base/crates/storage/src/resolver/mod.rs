@@ -14,6 +14,7 @@ mod card;
 mod door;
 mod freeze;
 mod gate;
+pub mod record;
 
 pub use freeze::{declared_namespaces, drain_namespaces, freeze_drain, DrainFail};
 
@@ -196,6 +197,9 @@ pub(crate) struct Res {
     source_pass: bool,
     decl: gate::Decl,
     staged: gate::Staged,
+    /// the front-door admission this call carries: strict for module data programs and plain
+    /// store paths, RecordPath for the shared logic's record path
+    admission: gate::Admission,
 }
 
 impl Res {
@@ -536,7 +540,7 @@ impl Res {
     fn dispatch(&mut self, a: Vec<Vec<u8>>) -> ! {
         self.move_check(&a);
         self.move_override(&a);
-        self.kv_gate(&a);
+        self.kv_gate(&a, self.admission);
         self.move_staged();
         let path = self.resolved();
         if !searchable(&path) {
@@ -602,6 +606,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         source_pass: false,
         decl: gate::Decl::default(),
         staged: gate::Staged::default(),
+        admission: gate::Admission::Module,
     };
     let mut i = 0;
     let mut command: Vec<u8> = Vec::new();
@@ -653,6 +658,9 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
                 | b"store.batch"
                 | b"store.promote"
                 | b"storage.sweep"
+                | b"record.put"
+                | b"record.delete"
+                | b"record.batch"
         ) {
             err_line(&q(&[
                 b"driver-resolver: ERROR: ",
@@ -663,6 +671,13 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         }
     }
     r.target = r.determine_driver_name();
+    // the shared logic's record path: the direct entry carries the record-path admission with no
+    // wire header and no data-program flag, and maps to its store method for the gate and driver
+    if let Some((admission, method)) = record::route(&command) {
+        r.admission = admission;
+        r.method = method.to_vec();
+        r.dispatch(rest);
+    }
     let named = |r: &mut Res| {
         if let Some(n) = rest.first() {
             r.target = n.clone();

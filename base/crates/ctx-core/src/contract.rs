@@ -1147,6 +1147,8 @@ pub enum Function {
     RecordPut,
     RecordSet,
     RecordCheck,
+    /// The shared logic's record write plan: the door's record path refusing a record write.
+    RecordWrite,
     ConfigLoad,
     ConfigGet,
     ConfigSchema,
@@ -1222,6 +1224,7 @@ impl Function {
             Function::RecordPut => b"record.put",
             Function::RecordSet => b"record.set",
             Function::RecordCheck => b"record.check",
+            Function::RecordWrite => b"record.write",
             Function::ConfigLoad => b"config.load",
             Function::ConfigGet => b"config.get",
             Function::ConfigSchema => b"config.schema",
@@ -1249,6 +1252,7 @@ pub const ERR_INVALID_ARGUMENT: Code = Code::new(b"ERR_INVALID_ARGUMENT");
 pub const ERR_ENTITY_NOT_FOUND: Code = Code::new(b"ERR_ENTITY_NOT_FOUND");
 pub const ERR_ENTITY_EXISTS: Code = Code::new(b"ERR_ENTITY_EXISTS");
 pub const ERR_INVALID_TRANSITION: Code = Code::new(b"ERR_INVALID_TRANSITION");
+pub const ERR_CONFLICT: Code = Code::new(b"ERR_CONFLICT");
 pub const ERR_UNIT_CLOSED: Code = Code::new(b"ERR_UNIT_CLOSED");
 pub const ERR_STORAGE_READ: Code = Code::new(b"ERR_STORAGE_READ");
 pub const ERR_STORAGE_WRITE: Code = Code::new(b"ERR_STORAGE_WRITE");
@@ -1700,6 +1704,26 @@ pub enum RefusalKind {
         kind: crate::store_text::StoreTextKind,
         line: usize,
     },
+    /// `field '<field>' is filled by the shared logic`: a record write supplied a mechanical field.
+    RecordMechanicalField { field: Bytes },
+    /// `malformed if-version '<value>' (name a version or absent)`.
+    RecordMalformedCondition { value: Bytes },
+    /// `'<record>' stands at version <found>, not <expected>`.
+    RecordVersionConflict {
+        record: Bytes,
+        expected: u64,
+        found: u64,
+    },
+    /// `record '<record>' not found`.
+    RecordNotFound { record: Bytes },
+    /// `record '<record>' already exists at version <version>`.
+    RecordAlreadyExists { record: Bytes, version: u64 },
+    /// `'<record>' was removed: <why>; a removed name is never reused`.
+    RecordRemovedNameReused { record: Bytes, why: Bytes },
+    /// `a removal carries its reason`.
+    RecordRemovalNoReason,
+    /// `the text to replace is not in <part>`.
+    RecordStretchMissing { part: Bytes },
     /// The configuration family's refusal: the kind with its values, the renderer's sentence.
     Config { kind: crate::config::ConfigKind },
 }
@@ -1782,6 +1806,24 @@ impl Decision {
     }
 }
 
+/// A conditional action's expectation: the key must stand absent, or hold the exact bytes the
+/// fingerprint names. The driver reads it as `if-match=absent` or `if-match=<hex>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Expect {
+    Absent,
+    Fingerprint(Fingerprint),
+}
+
+impl Expect {
+    /// The wire's `if-match` value: `absent` or the bare fingerprint bytes.
+    pub fn as_bytes(&self) -> &[u8] {
+        match self {
+            Expect::Absent => b"absent",
+            Expect::Fingerprint(f) => f.as_bytes(),
+        }
+    }
+}
+
 /// The writes a decision means, in today's store contract's words: whole documents, one batch
 /// per module namespace, all or nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1792,6 +1834,19 @@ pub enum Write {
     },
     Delete {
         key: Key,
+    },
+    /// A conditional put: the key must stand absent or at these exact bytes before it lands; the
+    /// shared record write plan builds every create, change, and trace put with it.
+    PutIf {
+        key: Key,
+        value: Bytes,
+        expect: Expect,
+    },
+    /// A conditional delete: the key must stand at these exact bytes before it lands; the shared
+    /// record write plan builds a removal with it.
+    DeleteIf {
+        key: Key,
+        expect: Expect,
     },
     Cond {
         key: Key,
@@ -1910,6 +1965,7 @@ impl Plan {
         for w in &self.writes {
             match w {
                 Write::Put { key: k, value } if k == key => return Some(value),
+                Write::PutIf { key: k, value, .. } if k == key => return Some(value),
                 Write::Cond { key: k, value, .. } if k == key => return Some(value),
                 _ => {}
             }

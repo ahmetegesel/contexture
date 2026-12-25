@@ -973,3 +973,137 @@ fn an_owner_whose_shape_breaks_after_a_lowercase_first_letter_is_malformed() {
         );
     }
 }
+
+// ---------------------------------------------------------------- the shared check for the record write plan
+
+use ctx_core::record_write::refs::{
+    added_or_changed, check_refs, check_shape, check_walk, RefStop,
+};
+
+fn ref_data(answers: &[(&[u8], AddressOutcome)]) -> Data {
+    let mut d = Data::new();
+    for (v, outcome) in answers {
+        if let Ok(r) = Ref::new(v) {
+            d.add(Ask::Address {
+                address: r,
+                outcome: *outcome,
+            });
+        }
+    }
+    d
+}
+
+fn stop_refusal(stop: RefStop) -> Refusal {
+    match stop {
+        RefStop::Refused(r) => *r,
+        RefStop::Lacked(l) => panic!("expected a refusal, got lack {l:?}"),
+    }
+}
+
+#[test]
+fn the_shared_shape_check_refuses_short_forms_and_broken_shapes() {
+    let short = vec![b"finding#WHAT_IS_BUILT".to_vec()];
+    let r = stop_refusal(check_shape(Function::RecordWrite, &short).expect_err("short"));
+    assert_kind(
+        r,
+        Function::RecordWrite,
+        ERR_INVALID_ARGUMENT,
+        RefusalKind::RefShortForm {
+            reference: b"finding#WHAT_IS_BUILT".to_vec(),
+        },
+    );
+    for short_form in [
+        &b"journal#x"[..],
+        b"knowledge#x",
+        b"backlog#x",
+        b"lane#x",
+        b"task#x",
+        b"entry#x",
+        b"journal.md#x",
+    ] {
+        let refs = vec![short_form.to_vec()];
+        let r = stop_refusal(check_shape(Function::RecordWrite, &refs).expect_err("short"));
+        assert!(matches!(r.kind, RefusalKind::RefShortForm { .. }));
+    }
+    let broken = vec![b"unit#bad ref".to_vec()];
+    let r = stop_refusal(check_shape(Function::RecordWrite, &broken).expect_err("broken"));
+    assert_kind(
+        r,
+        Function::RecordWrite,
+        ERR_INVALID_ARGUMENT,
+        RefusalKind::RefBrokenShape {
+            reference: b"unit#bad ref".to_vec(),
+        },
+    );
+    let ok = vec![b"unit#one-wave-records-and-commands/finding/WHAT_IS_BUILT".to_vec()];
+    assert!(check_shape(Function::RecordWrite, &ok).is_ok());
+}
+
+#[test]
+fn the_shared_walk_refuses_a_missing_target_owner_not_installed_and_no_get_verb() {
+    let value = b"unit#a/note/n1".to_vec();
+    let refs = vec![value.clone()];
+    let missing = ref_data(&[(&value, AddressOutcome::Missing)]);
+    let r = stop_refusal(check_walk(&missing, Function::RecordWrite, &refs).expect_err("missing"));
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_kind(
+        r,
+        Function::RecordWrite,
+        ERR_ENTITY_NOT_FOUND,
+        RefusalKind::RefTargetMissing {
+            reference: value.clone(),
+        },
+    );
+    let nosuch = ref_data(&[(&value, AddressOutcome::NoSuchOwner)]);
+    let r = stop_refusal(check_walk(&nosuch, Function::RecordWrite, &refs).expect_err("owner"));
+    assert_kind(
+        r,
+        Function::RecordWrite,
+        ERR_ENTITY_NOT_FOUND,
+        RefusalKind::RefOwnerNotInstalled {
+            reference: value.clone(),
+            owner: b"unit".to_vec(),
+        },
+    );
+    let noget = ref_data(&[(&value, AddressOutcome::NoGetVerb)]);
+    let r = stop_refusal(check_walk(&noget, Function::RecordWrite, &refs).expect_err("no get"));
+    assert_kind(
+        r,
+        Function::RecordWrite,
+        ERR_ENTITY_NOT_FOUND,
+        RefusalKind::RefOwnerNoGetVerb {
+            reference: value.clone(),
+            owner: b"unit".to_vec(),
+        },
+    );
+    let seen = ref_data(&[(&value, AddressOutcome::Seen)]);
+    assert!(check_walk(&seen, Function::RecordWrite, &refs).is_ok());
+}
+
+#[test]
+fn the_shared_check_walks_only_added_or_changed_references() {
+    let old = b"unit#ghost/note/x".to_vec();
+    let new = b"unit#a/note/n1".to_vec();
+    let old_s = std::slice::from_ref(&old);
+    let both = vec![old.clone(), new.clone()];
+    assert_eq!(added_or_changed(old_s, old_s), Vec::<Vec<u8>>::new());
+    assert_eq!(added_or_changed(old_s, &both), vec![new.clone()]);
+    // an old untouched dangling reference is not re-walked, with empty data
+    assert!(check_refs(&Data::new(), Function::RecordWrite, old_s, old_s).is_ok());
+    // a new reference not answered is a lack
+    match check_refs(&Data::new(), Function::RecordWrite, old_s, &both) {
+        Err(RefStop::Lacked(Lacked::Address { address })) => {
+            assert_eq!(address.as_bytes(), new.as_slice());
+        }
+        other => panic!("expected a lack, got {other:?}"),
+    }
+    // a new reference walked and seen passes even when the old one is dangling
+    let data = ref_data(&[(&new, AddressOutcome::Seen)]);
+    assert!(check_refs(&data, Function::RecordWrite, old_s, &both).is_ok());
+    // a new reference walked and missing refuses
+    let missing = ref_data(&[(&new, AddressOutcome::Missing)]);
+    let r = stop_refusal(
+        check_refs(&missing, Function::RecordWrite, old_s, &both).expect_err("missing"),
+    );
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+}

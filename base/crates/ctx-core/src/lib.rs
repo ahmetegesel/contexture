@@ -21,8 +21,12 @@ pub mod model;
 pub mod owner_query;
 pub mod record_write {
     pub mod declaration;
+    pub mod granular;
     pub mod mechanical;
+    pub mod plan;
+    pub mod refs;
     pub mod rename;
+    pub mod trace;
 }
 pub mod refs;
 pub mod refs_to;

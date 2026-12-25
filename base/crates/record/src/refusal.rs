@@ -876,6 +876,48 @@ pub fn body(r: &Refusal) -> Vec<u8> {
         ]),
         RefusalKind::StoreSearchMalformed => b"the storage layer answered a malformed search".to_vec(),
         RefusalKind::StoreGrammar { kind, line } => store_text_body(kind, *line),
+        RefusalKind::RecordMechanicalField { field } => q_join(&[
+            b"field '",
+            &escape(field),
+            b"' is filled by the shared logic",
+        ]),
+        RefusalKind::RecordMalformedCondition { value } => q_join(&[
+            b"malformed if-version '",
+            &escape(value),
+            b"' (name a version or absent)",
+        ]),
+        RefusalKind::RecordVersionConflict {
+            record,
+            expected,
+            found,
+        } => q_join(&[
+            b"'",
+            &escape(record),
+            b"' stands at version ",
+            found.to_string().as_bytes(),
+            b", not ",
+            expected.to_string().as_bytes(),
+        ]),
+        RefusalKind::RecordNotFound { record } => {
+            q_join(&[b"record '", &escape(record), b"' not found"])
+        }
+        RefusalKind::RecordAlreadyExists { record, version } => q_join(&[
+            b"record '",
+            &escape(record),
+            b"' already exists at version ",
+            version.to_string().as_bytes(),
+        ]),
+        RefusalKind::RecordRemovedNameReused { record, why } => q_join(&[
+            b"'",
+            &escape(record),
+            b"' was removed: ",
+            &escape(why),
+            b"; a removed name is never reused",
+        ]),
+        RefusalKind::RecordRemovalNoReason => b"a removal carries its reason".to_vec(),
+        RefusalKind::RecordStretchMissing { part } => {
+            q_join(&[b"the text to replace is not in ", &escape(part)])
+        }
         RefusalKind::Config { kind } => config_body(kind),
     }
 }
