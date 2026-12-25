@@ -66,6 +66,13 @@ describe.concurrent('the engine-owned help', () => {
     expect((await run(sb, ['good', 'help', 'nosuch'])).code).toBe(1);
   });
 
+  it('CT-A1 [the-engine-r4]: ctx good help --usage prints only the declared usage lines in table order or argv order with no summary or help prose', async () => {
+    const all = await run(sb, ['good', 'help', '--usage']);
+    expect([all.code, all.stdout, own(all.stderr)]).toEqual([0, 'usage:\n  ctx good hi [<name>]\n  ctx good env [args...]\n', '']);
+    const ordered = await run(sb, ['good', 'help', '--usage', 'env', 'hi']);
+    expect([ordered.code, ordered.stdout, own(ordered.stderr)]).toEqual([0, 'usage:\n  ctx good env [args...]\n  ctx good hi [<name>]\n', '']);
+  });
+
   it.for([
     ['awkmod', 'show', '--help', 'prints the awk verb table'],
     ['awkmod', 'show', '-h', 'prints the awk verb table'],
@@ -195,6 +202,15 @@ describe.concurrent('the subcommand grammar: # subcommand: sections in the leadi
   it('[the-engine-r4]: the usage lines of ctx help and of the module table name the subcommand form help [<verb> [<sub>]]', async () => {
     expect((await run(sb, ['help'])).stdout).toContain("\n  ctx <module> help [<verb> [<sub>]]  the module's verb table; one verb's detail with <verb>, one subcommand's with <sub>\n");
     expect((await run(sb, ['sx', 'help'])).stdout).toContain('\nusage:\n  ctx sx <verb> [args...]\n  ctx sx help [<verb> [<sub>]]\n');
+  });
+
+  it('[the-engine-r4]: ctx <module> help --usage prints the declared section usage lines after the verb, no hook output, and refuses an unknown verb like help <verb>', async () => {
+    const sections = await run(sb, ['sx', 'help', '--usage', 'go']);
+    expect([sections.code, sections.stdout, sections.stderr]).toEqual([0, 'usage:\n  ctx sx go <subcommand> [args...]\n  ctx sx go one <x>\n  ctx sx go two [--y]\n', '']);
+    const unknown = await run(sb, ['sx', 'help', '--usage', 'nosuch']);
+    expect([unknown.code, unknown.stdout]).toEqual([1, '']);
+    expect(unknown.stderr.startsWith('ctx: unknown verb: nosuch\n')).toBe(true);
+    expect(unknown.stderr).toContain('ctx sx: the subcommand grammar fixture');
   });
 
   it('[the-engine-r4]: ctx <module> help <verb> prints the verb table, then the subcommands table (the section text, else its first usage line, else the name) and the detail line, then the hook output', async () => {

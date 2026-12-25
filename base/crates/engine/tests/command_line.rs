@@ -191,7 +191,7 @@ fn record_and_reopen_help_flags_print_the_help_tables() {
     let _serial = support::serial();
     help_flags_print_the_table(
         "record",
-        r#"ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes=...]... [--supersedes=...]... [--knowledge] [--slug=...]"#,
+        r#"ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes="<slug> (<verdict>: <reason>)"]... [--supersedes="<slug> (<verdict>: <reason>)"]... [--knowledge] [--slug=...]"#,
         &[
             "options:",
             "a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME> (any unit): without one it refuses rc 1 (ERR_INVALID_ARGUMENT), nothing written",
@@ -321,12 +321,91 @@ fn record_help_lists_the_six_verdicts_and_both_closer_rules() {
     let _serial = support::serial();
     help_flags_print_the_table(
         "record",
-        r#"ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes=...]... [--supersedes=...]... [--knowledge] [--slug=...]"#,
+        r#"ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes="<slug> (<verdict>: <reason>)"]... [--supersedes="<slug> (<verdict>: <reason>)"]... [--knowledge] [--slug=...]"#,
         &[
             r#"--closes="<slug> (<verdict>: <reason>)"   closes journal entry targets (one or more slugs before the parenthesis); the verdict done, superseded, dropped, folded, harvested, or discarded; repeatable, one CLOSES line each"#,
             "a closer naming a target whose live (unclosed) occurrence carries KNOWLEDGE: true takes only the verdict harvested or discarded: any other verdict refuses rc 1 (ERR_INVALID_ARGUMENT) naming the target, nothing written; an occurrence already closed takes any verdict",
             "a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME> (any unit): without one it refuses rc 1 (ERR_INVALID_ARGUMENT), nothing written",
         ],
+    );
+}
+
+// H4 [the-engine-r4]
+#[test]
+fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
+    let _serial = support::serial();
+    let case = support::case("h-usage");
+    let stamp = "ctx unit stamp <slug>";
+    let record = r#"ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes="<slug> (<verdict>: <reason>)"]... [--supersedes="<slug> (<verdict>: <reason>)"]... [--knowledge] [--slug=...]"#;
+    let got = case.cli(&["unit", "help", "--usage", "stamp", "record"]);
+    assert_eq!(
+        got.2,
+        0,
+        "usage named verbs rc: {}",
+        String::from_utf8_lossy(&got.1)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&got.1),
+        "",
+        "usage named verbs stderr"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&got.0),
+        format!("usage:\n  {stamp}\n  {record}\n"),
+        "usage named verbs stdout"
+    );
+    let task = case.cli(&["unit", "help", "--usage", "task"]);
+    assert_eq!(
+        task.2,
+        0,
+        "usage task rc: {}",
+        String::from_utf8_lossy(&task.1)
+    );
+    assert_eq!(String::from_utf8_lossy(&task.1), "", "usage task stderr");
+    assert_eq!(
+        String::from_utf8_lossy(&task.0),
+        "usage:\n  ctx unit task <subcommand> <unit> [args...]\n  ctx unit task add <unit> <slug> --objective=\"...\" [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"]\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"]\n  ctx unit task start <unit> <slug>\n  ctx unit task complete <unit> <slug> --evidence=\"...\"\n  ctx unit task reopen <unit> <slug>\n  ctx unit task drop <unit> <slug> [--reason=\"...\"]\n  ctx unit task list <unit> [--status=todo|progress|done|all] [--json]\n  ctx unit task show <unit> <slug> [--json]\n",
+        "usage task stdout"
+    );
+    let all = case.cli(&["unit", "help", "--usage"]);
+    assert_eq!(
+        all.2,
+        0,
+        "usage table order rc: {}",
+        String::from_utf8_lossy(&all.1)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&all.1),
+        "",
+        "usage table order stderr"
+    );
+    let all_text = String::from_utf8_lossy(&all.0);
+    let lines: Vec<&str> = all_text.lines().collect();
+    assert_eq!(lines.len(), 41, "usage table order line count: {all_text}");
+    assert_eq!(lines[0], "usage:");
+    assert_eq!(lines[1], "  ctx unit audit <slug>");
+    assert_eq!(lines[40], "  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]");
+    for line in &lines[1..] {
+        assert!(line.starts_with("  ctx unit "), "usage line shape: {line}");
+    }
+    let unknown = case.cli(&["unit", "help", "--usage", "nosuch"]);
+    assert_eq!(unknown.2, 1, "usage unknown verb rc");
+    assert!(unknown.0.is_empty(), "usage unknown verb stdout");
+    let unknown_err = String::from_utf8_lossy(&unknown.1);
+    assert!(
+        unknown_err.starts_with("ctx: unknown verb: nosuch\nctx unit: "),
+        "usage unknown verb stderr: {unknown_err}"
+    );
+    assert!(
+        unknown_err.contains("\nverbs:\n"),
+        "usage unknown verb module table: {unknown_err}"
+    );
+    let retired = case.cli(&["unit", "help", "--usage", "append"]);
+    assert_eq!(retired.2, 1, "usage retired verb rc");
+    assert!(
+        String::from_utf8_lossy(&retired.1)
+            .starts_with("ctx unit append retired: use record, task add, finding add\n"),
+        "usage retired verb stderr"
     );
 }
 
@@ -11053,7 +11132,7 @@ fn task_update_no_field_refuses_with_the_fixed_line_and_help_names_it() {
             .contains("OBJECTIVE: \"First objective\""),
         "task update no field changed the task"
     );
-    let table = "ctx unit task update: rewrite a task's fields\n\nusage:\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"...\"]\n\nhelp:\n  update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --objective, --desc, --criteria, or --details carrying no field\n";
+    let table = "ctx unit task update: rewrite a task's fields\n\nusage:\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"]\n\nhelp:\n  update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --objective, --desc, --criteria, or --details carrying no field\n";
     let flag = case.cli(&["unit", "task", "update", "--help"]);
     let short = case.cli(&["unit", "task", "update", "-h"]);
     let held = case.cli(&["unit", "help", "task", "update"]);

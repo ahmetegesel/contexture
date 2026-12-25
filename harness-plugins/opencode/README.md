@@ -85,7 +85,8 @@ held session returns before the block is placed, so nothing follows.
 the boot's order, each output whole under its label: `ctx compose`, the composed
 law layer `AGENTS.generated.md`, the overlays `AGENTS.workspace.md` and
 `AGENTS.local.md` when they exist, each omitted when absent, `ctx config load`,
-`ctx help --all`, and each `bootCommands` entry in its order. The three boot
+`ctx help --all`, the unit usage card `ctx unit help --usage bootstrap stamp board audit load list record task finding close`,
+and each `bootCommands` entry in its order. The three boot
 steps the plugin runs are replaced in place by `core/src/lines.ts#bootSetupLine`,
 `#bootLoadLine`, and `#bootStampLine`, and the handoff's one load step by
 `#handoffLine`, through `hold.ts#heldSwap`; every other boot step and every line
@@ -119,8 +120,11 @@ block's bytes are part of the non-replay prefix: `metering.ts` computes the room
 as `recordRoom(g, config.prefixBytes + blockBytes())`. The rework's proof
 workspace measured 53,046 bytes in the no-unit form and 52,969 in the unit form;
 the sandbox, which carries neither a local overlay nor a boot command, measured
-49,007 and 48,930. This head's order carries the handoff law whole; the meter
-still reads the placed block's bytes at run time.
+49,007 and 48,930. The added `[ctx unit help --usage bootstrap stamp board audit load list record task finding close]` section
+measured 1,634 bytes on both forms in a staged workspace build against the
+prior block: 1,544 bytes of usage output, an 87-byte label, one newline, and
+the two-byte section separator. This head's order carries the handoff law whole;
+the meter still reads the placed block's bytes at run time.
 
 ## The held texts
 

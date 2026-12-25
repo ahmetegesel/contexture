@@ -380,6 +380,21 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>], sink: &mut Output)
     }
     match first.as_slice() {
         f if f == b"help" || is_help(f) => {
+            if f == b"help" && rest.first().is_some_and(|a| a.as_slice() == b"--usage") {
+                let more = rest.get(1..).unwrap_or_default();
+                if let Err(v) = h.usage(target, &md, more, sink) {
+                    if more.len() == 1 && target == b"unit" {
+                        if let Some(repl) = retired(&v) {
+                            sink.put(To::Err, &q(&[b"ctx unit ", &v, b" retired: ", repl, b"\n"]));
+                            return 1;
+                        }
+                    }
+                    emit_err(&q(&[b"unknown verb: ", &v]), sink);
+                    h.module(target, To::Err, sink);
+                    return 1;
+                }
+                return 0;
+            }
             let Some((v, more)) = rest.split_first() else {
                 h.module(target, To::Out, sink);
                 return 0;
