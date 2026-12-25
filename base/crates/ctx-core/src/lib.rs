@@ -20,7 +20,9 @@ pub mod load;
 pub mod model;
 pub mod owner_query;
 pub mod record_write {
+    pub mod declaration;
     pub mod mechanical;
+    pub mod rename;
 }
 pub mod refs;
 pub mod refs_to;

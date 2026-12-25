@@ -462,3 +462,315 @@ fn declaration_field_names_still_refuse_the_four_mechanical_names() {
         );
     }
 }
+
+use ctx_core::contract::ERR_INVALID_TRANSITION;
+use ctx_core::record_write::mechanical::Change;
+use ctx_core::store_text::{apply_with, removal_check, ChangeFacts};
+
+fn has(hay: &[u8], needle: &[u8]) -> bool {
+    hay.windows(needle.len()).any(|w| w == needle)
+}
+
+fn idea_decl() -> Decl {
+    let fields: [&[u8]; 5] = [
+        b"what: required block",
+        b"status: optional line one-of OPEN|PICKED|DROPPED default OPEN",
+        b"dumped: optional line default today never",
+        b"picked_by: optional line",
+        b"reason: optional line",
+    ];
+    let moves: [&[u8]; 4] = [
+        b"add from none to OPEN needs what",
+        b"pick from OPEN to PICKED needs picked_by",
+        b"drop from OPEN to DROPPED needs reason",
+        b"reopen from PICKED|DROPPED to OPEN needs how, why",
+    ];
+    Decl::parse_declaration(&fields, &moves, Some(b"never"))
+        .expect("the idea declaration")
+        .with_container(b"idea")
+}
+
+const IDEA_OPEN: &[u8] = b"what ::\n  an idea\nstatus: \"OPEN\"\ndumped: \"2026-12-20\"\n";
+const IDEA_PICKED: &[u8] =
+    b"what ::\n  an idea\nstatus: \"PICKED\"\ndumped: \"2026-12-20\"\npicked_by: \"u1\"\n";
+
+#[test]
+fn declaration_accepts_a_trailing_never_after_default_and_one_of() {
+    let lines: [&[u8]; 3] = [
+        b"dumped: optional line default today never",
+        b"status: optional line one-of A|B default A never",
+        b"name: required line never",
+    ];
+    assert!(decl_check(&lines).is_ok());
+    let d = Decl::parse(&lines).expect("declaration with never clauses");
+    let dumped = d.field(b"dumped").expect("dumped");
+    assert!(dumped.never);
+    assert_eq!(dumped.default.as_deref(), Some(&b"today"[..]));
+    let status = d.field(b"status").expect("status");
+    assert!(status.never);
+    assert_eq!(
+        status.oneof,
+        Some((vec![b"A".to_vec(), b"B".to_vec()], b"A|B".to_vec()))
+    );
+    assert!(d.field(b"name").expect("name").never);
+    assert!(d.field(b"name").expect("name").required);
+    assert_eq!(
+        decl_kind(&[b"x: optional line never extra"]).kind,
+        StoreTextKind::FieldUnknownClause {
+            field: b"x".to_vec(),
+            rest: b"never extra".to_vec()
+        }
+    );
+}
+
+#[test]
+fn move_lines_check_their_grammar() {
+    let moves: [&[u8]; 6] = [
+        b"add from none to OPEN needs what",
+        b"turn to from waiting to in_hand",
+        b"reopen from PICKED|DROPPED to OPEN needs how, why",
+        b"conclude from in_hand|waiting to concluded needs outcome",
+        b"begin from none to in_hand|waiting needs objective",
+        b"close from active to closed needs outcome",
+    ];
+    ctx_core::store_text::moves_check(&moves).expect("valid moves");
+    for bad in [
+        b"add OPEN needs what".as_slice(),
+        b"add from to OPEN",
+        b"add from none|OPEN to OPEN",
+        b"add from OPEN to none",
+        b"add from OPEN to PICKED needs ",
+        b"add from OPEN to PICKED needs how,",
+        b"add from OPEN to PICKED needs 2bad",
+        b"from OPEN to PICKED needs a",
+    ] {
+        assert_eq!(
+            ctx_core::store_text::moves_check(&[bad]).unwrap_err().kind,
+            StoreTextKind::MoveGrammar { line: 1 },
+            "{:?}",
+            String::from_utf8_lossy(bad)
+        );
+    }
+}
+
+#[test]
+fn a_never_field_differing_refuses() {
+    let d = idea_decl();
+    let e = apply(
+        &d,
+        IDEA_OPEN,
+        &[Action::Set(b"dumped".to_vec(), b"2026-12-21".to_vec())],
+        b"2026-12-21",
+    )
+    .unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::NeverFieldChanged {
+            field: b"dumped".to_vec(),
+            container: b"idea".to_vec()
+        }
+    );
+    assert_eq!(e.code, ERR_SCHEMA_VIOLATION);
+    // an unmarked field still changes in place
+    let out = apply(
+        &d,
+        IDEA_OPEN,
+        &[Action::Block(b"what".to_vec(), b"renamed".to_vec())],
+        b"2026-12-21",
+    )
+    .expect("what changes");
+    assert!(has(&out, b"what ::\n  renamed\n"));
+}
+
+#[test]
+fn a_status_changes_only_along_a_listed_move() {
+    let d = idea_decl();
+    // unlisted move from PICKED to DROPPED
+    let e = apply(
+        &d,
+        IDEA_PICKED,
+        &[
+            Action::Set(b"status".to_vec(), b"DROPPED".to_vec()),
+            Action::Set(b"reason".to_vec(), b"let go".to_vec()),
+        ],
+        b"",
+    )
+    .expect_err("no move lists PICKED to DROPPED");
+    assert_eq!(
+        e.kind,
+        StoreTextKind::MoveRefused {
+            from: b"PICKED".to_vec(),
+            to: b"DROPPED".to_vec(),
+            container: b"idea".to_vec()
+        }
+    );
+    assert_eq!(e.code, ERR_INVALID_TRANSITION);
+    // a listed create move passes when its needed field is present
+    let born = apply(
+        &d,
+        b"",
+        &[Action::Block(b"what".to_vec(), b"an idea".to_vec())],
+        b"2026-12-20",
+    )
+    .expect("the create move add from none to OPEN holds");
+    assert!(has(&born, b"status: \"OPEN\""));
+    // a creation with a status no creating move names refuses
+    let e = apply(
+        &d,
+        b"",
+        &[
+            Action::Block(b"what".to_vec(), b"an idea".to_vec()),
+            Action::Set(b"status".to_vec(), b"PICKED".to_vec()),
+            Action::Set(b"picked_by".to_vec(), b"u1".to_vec()),
+        ],
+        b"2026-12-20",
+    )
+    .expect_err("no creating move names PICKED");
+    assert_eq!(
+        e.kind,
+        StoreTextKind::MoveRefused {
+            from: b"none".to_vec(),
+            to: b"PICKED".to_vec(),
+            container: b"idea".to_vec()
+        }
+    );
+}
+
+#[test]
+fn a_listed_move_missing_a_needed_field_refuses() {
+    let d = idea_decl();
+    let e = apply(
+        &d,
+        IDEA_OPEN,
+        &[Action::Set(b"status".to_vec(), b"PICKED".to_vec())],
+        b"",
+    )
+    .unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::MoveNeedsField {
+            move_name: b"pick".to_vec(),
+            field: b"picked_by".to_vec()
+        }
+    );
+    assert_eq!(e.code, ERR_INVALID_TRANSITION);
+    let ok = apply(
+        &d,
+        IDEA_OPEN,
+        &[
+            Action::Set(b"status".to_vec(), b"PICKED".to_vec()),
+            Action::Set(b"picked_by".to_vec(), b"u1".to_vec()),
+        ],
+        b"",
+    )
+    .expect("pick with picked_by passes");
+    assert!(has(&ok, b"status: \"PICKED\""));
+}
+
+#[test]
+fn a_move_needing_update_facts_checks_how_and_why() {
+    let d = idea_decl();
+    let actions = [Action::Set(b"status".to_vec(), b"OPEN".to_vec())];
+    // PICKED -> OPEN is the reopen move needing how and why
+    let e = apply_with(
+        &d,
+        IDEA_PICKED,
+        &actions,
+        b"",
+        ChangeFacts {
+            how: None,
+            why: None,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::MoveNeedsField {
+            move_name: b"reopen".to_vec(),
+            field: b"how".to_vec()
+        }
+    );
+    let e = apply_with(
+        &d,
+        IDEA_PICKED,
+        &actions,
+        b"",
+        ChangeFacts {
+            how: Some(Change::Changed),
+            why: None,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::MoveNeedsField {
+            move_name: b"reopen".to_vec(),
+            field: b"why".to_vec()
+        }
+    );
+    let e = apply_with(
+        &d,
+        IDEA_PICKED,
+        &actions,
+        b"",
+        ChangeFacts {
+            how: None,
+            why: Some(b"picked by mistake"),
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::MoveNeedsField {
+            move_name: b"reopen".to_vec(),
+            field: b"how".to_vec()
+        }
+    );
+    let out = apply_with(
+        &d,
+        IDEA_PICKED,
+        &actions,
+        b"",
+        ChangeFacts {
+            how: Some(Change::Wrong),
+            why: Some(b"picked by mistake"),
+        },
+    )
+    .expect("reopen with how and why passes");
+    assert!(has(&out, b"status: \"OPEN\""));
+}
+
+#[test]
+fn a_kind_that_never_removes_refuses_removal() {
+    let d = idea_decl();
+    let e = removal_check(&d, b"idea").unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::KindNeverRemoved {
+            container: b"idea".to_vec()
+        }
+    );
+    assert_eq!(e.code, ERR_INVALID_TRANSITION);
+    let allows = Decl::parse(&[b"what: required line"]).expect("no remove line");
+    assert!(removal_check(&allows, b"memo").is_ok());
+}
+
+#[test]
+fn an_undeclared_field_in_a_named_container_refuses_with_the_container() {
+    let d = idea_decl();
+    let e = apply(
+        &d,
+        IDEA_OPEN,
+        &[Action::Set(b"colour".to_vec(), b"red".to_vec())],
+        b"",
+    )
+    .unwrap_err();
+    assert_eq!(
+        e.kind,
+        StoreTextKind::FieldNotDeclaredInContainer {
+            field: b"colour".to_vec(),
+            container: b"idea".to_vec()
+        }
+    );
+    assert_eq!(e.code, ERR_SCHEMA_VIOLATION);
+}

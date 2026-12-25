@@ -83,6 +83,9 @@ pub fn function_label(function: Function) -> Vec<u8> {
 /// the command line, where the task verbs' words stand for an address refusal, and the function's
 /// name for every other kind.
 pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
+    if is_record_write_kind(&r.kind) {
+        return b"record.write".to_vec();
+    }
     // the door's form is the function's contract name, two words only at the command line
     if form == Form::Door {
         return r.function.name().to_vec();
@@ -127,6 +130,24 @@ pub fn label(r: &Refusal, form: Form) -> Vec<u8> {
         }
     }
     r.function.name().to_vec()
+}
+
+/// The record-write refusals of the declaration rules and the shared write path render under the
+/// private door's own label `record.write` in both forms (table 3 1.8).
+fn is_record_write_kind(kind: &RefusalKind) -> bool {
+    matches!(
+        kind,
+        RefusalKind::StoreGrammar { kind, .. }
+            if matches!(
+                kind,
+                ctx_core::store_text::StoreTextKind::NeverFieldChanged { .. }
+                    | ctx_core::store_text::StoreTextKind::MoveRefused { .. }
+                    | ctx_core::store_text::StoreTextKind::MoveNeedsField { .. }
+                    | ctx_core::store_text::StoreTextKind::KindNeverRemoved { .. }
+                    | ctx_core::store_text::StoreTextKind::ContainerNotDeclared { .. }
+                    | ctx_core::store_text::StoreTextKind::FieldNotDeclaredInContainer { .. }
+            )
+    )
 }
 
 fn is_address(kind: &RefusalKind) -> bool {
@@ -1351,6 +1372,91 @@ pub fn store_text_body(kind: &ctx_core::store_text::StoreTextKind, line: usize) 
             b": field '",
             field,
             b"' appears twice",
+        ]),
+        K::DeclarationRemove { value } => {
+            q_join(&[b"remove takes never, not '", value, b"'"])
+        }
+        K::MoveGrammar { line } => q_join(&[
+            b"declaration move line ",
+            line.to_string().as_bytes(),
+            b" is malformed (act from <statuses|none> to <statuses> [needs a, b])",
+        ]),
+        K::DeclarationMissing { field } => {
+            q_join(&[b"declaration lacks field '", field, b"'"])
+        }
+        K::DeclarationUnknown { field } => {
+            q_join(&[b"declaration holds unknown field '", field, b"'"])
+        }
+        K::DeclarationMinting { value } => {
+            q_join(&[b"minting takes given or generated, not '", value, b"'"])
+        }
+        K::DeclarationModuleShape { module } => q_join(&[
+            b"malformed module '",
+            module,
+            b"' (lowercase letters, digits, dot, underscore, and dash, starting with a letter or digit)",
+        ]),
+        K::DeclarationShape { field } => {
+            q_join(&[b"declaration field '", field, b"' takes one line"])
+        }
+        K::DeclarationPathShape { value } => q_join(&[
+            b"malformed declaration path '",
+            value,
+            b"' (lowercase letters, digits, dot, underscore, and dash per segment, starting with a letter or digit)",
+        ]),
+        K::DeclarationMechanicalMissing { field } => {
+            q_join(&[b"declaration lacks mechanical field '", field, b"'"])
+        }
+        K::DeclarationMechanicalValue { field, value } => q_join(&[
+            b"declaration mechanical field '",
+            field,
+            b"' reads '",
+            value,
+            b"'",
+        ]),
+        K::DeclarationDuplicate {
+            module,
+            parent,
+            name,
+        } => q_join(&[
+            b"container '",
+            name,
+            b"' of module '",
+            module,
+            b"' is declared twice under parent '",
+            parent,
+            b"'",
+        ]),
+        K::NeverFieldChanged { field, container } => q_join(&[
+            b"field '",
+            field,
+            b"' never changes in container '",
+            container,
+            b"'",
+        ]),
+        K::MoveRefused { from, to, container } => q_join(&[
+            b"status '",
+            from,
+            b"' changes to '",
+            to,
+            b"' only along a listed move; container '",
+            container,
+            b"' lists none",
+        ]),
+        K::MoveNeedsField { move_name, field } => {
+            q_join(&[b"move '", move_name, b"' needs '", field, b"'"])
+        }
+        K::KindNeverRemoved { container } => {
+            q_join(&[b"container '", container, b"' is never removed"])
+        }
+        K::ContainerNotDeclared { container } => {
+            q_join(&[b"container '", container, b"' is not declared"])
+        }
+        K::FieldNotDeclaredInContainer { field, container } => q_join(&[
+            b"field '",
+            field,
+            b"' is not declared in container '",
+            container,
+            b"'",
         ]),
     }
 }

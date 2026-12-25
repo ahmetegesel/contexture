@@ -183,6 +183,65 @@ pub fn key_admits(facts: &KeyFacts, key: &[u8]) -> Result<(), KeyPatternRefusal>
     Ok(())
 }
 
+/// Storage's own declaration area at the top of every module namespace.
+pub const RESERVED_DECL: &[u8] = b"_decl";
+/// Storage's own trace area at the top of every module namespace.
+pub const RESERVED_TRACE: &[u8] = b"_trace";
+
+/// Storage's reserved areas, known to the front door and the driver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReservedArea {
+    Decl,
+    Trace,
+}
+
+/// The reserved area a key belongs to when its first segment is `_decl` or `_trace` and it
+/// carries a path under it; `None` for every module key, and for the bare area words.
+pub fn reserved_area(key: &[u8]) -> Option<ReservedArea> {
+    if key == RESERVED_DECL || key.starts_with(b"_decl/") {
+        return Some(ReservedArea::Decl);
+    }
+    if key == RESERVED_TRACE || key.starts_with(b"_trace/") {
+        return Some(ReservedArea::Trace);
+    }
+    None
+}
+
+/// Whether every segment of a reserved key is non-empty and the key fits the 512-byte cap; the
+/// reserved areas are admitted ahead of `seg_ok` and the module's pattern, and nothing else.
+pub fn reserved_key_ok(key: &[u8]) -> bool {
+    !key.is_empty()
+        && key.len() <= 512
+        && segments(key).len() >= 2
+        && reserved_area(key).is_some()
+        && key.split(|&c| c == b'/').all(|s| !s.is_empty())
+}
+
+/// One key against the key rule for a caller that says whether its path admits the reserved
+/// areas: the shared logic's record path passes `reserved = true` and may reach a valid key under
+/// `_decl/` or `_trace/`, ahead of `seg_ok` and the namespace's pattern while keeping the 512-byte
+/// cap and non-empty segments; every other caller passes `reserved = false` and keeps the strict
+/// key rule and pattern unchanged, so no module can mint a leading underscore segment.
+///
+/// # Errors
+///
+/// As [`key_admits`]; a reserved key breaking its cap or holding an empty segment answers
+/// `Malformed`.
+pub fn key_admits_for(
+    facts: &KeyFacts,
+    key: &[u8],
+    reserved: bool,
+) -> Result<(), KeyPatternRefusal> {
+    if reserved && reserved_area(key).is_some() {
+        return if reserved_key_ok(key) {
+            Ok(())
+        } else {
+            Err(KeyPatternRefusal::Malformed)
+        };
+    }
+    key_admits(facts, key)
+}
+
 /// A key: one or more segments, at most 512 bytes; with multi no segment but the last ends
 /// with the suffix, so no key's folder is another key's file.
 pub fn key_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
