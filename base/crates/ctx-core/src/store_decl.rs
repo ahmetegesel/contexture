@@ -411,7 +411,7 @@ pub fn answer_store_delete(job: &StoreDelete, plan: &Plan, landing: &Landing) ->
     Some(Answer::StoreDeleted { id: job.id.clone() })
 }
 
-/// store put containers/<name>'s answer: the declared or changed name.
+/// store put `containers/<name>`'s answer: the declared or changed name.
 pub fn answer_store_declare(job: &StoreDeclare, plan: &Plan, landing: &Landing) -> Option<Answer> {
     if !landing.landed() {
         return None;
@@ -423,7 +423,7 @@ pub fn answer_store_declare(job: &StoreDeclare, plan: &Plan, landing: &Landing) 
     })
 }
 
-/// store set containers/<name>'s answer: the name as today's line prints it.
+/// store set `containers/<name>`'s answer: the name as today's line prints it.
 pub fn answer_store_change(job: &StoreChange, plan: &Plan, landing: &Landing) -> Option<Answer> {
     if !landing.landed() {
         return None;
