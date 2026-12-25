@@ -26,7 +26,12 @@ describe('the storage move over a module drawer the doorway wrote', { concurrent
   it('copies the drawer from the fixture driver to posix, and the doorway reads the same keys under the new driver', async () => {
     const sb = stage('fixture', 'data-move');
     const tag = notes(sb);
-    const write = (key: string, value: string) => run(sb, ['_data', 'put', key], { input: value, env: tag });
+    const write = (key: string, value: string) =>
+      exec(join(sb, '.contexture/storage/scripts/driver-resolver'), ['record.put', 'notes', key], {
+        cwd: sb,
+        input: value,
+        env: { CTX_ROOT: sb },
+      });
     expect((await write('k1', 'first note\n')).code).toBe(0);
     expect((await write('k2', 'second note\n')).code).toBe(0);
     expect(await run(sb, ['_data', 'root'], { env: tag })).toMatchObject({ code: 0, stdout: '{"namespace":"notes","root":".contexture/fixture/.contexture/notes"}\n' });

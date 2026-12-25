@@ -6,8 +6,8 @@
 
 use ctx_core::contract::{
     Answer, Ask, CondOp, Data, DataAnswer, DataCall, DataEntry, DataReadAnswer, Decision,
-    Fingerprint, Function, Key, Lacked, Landing, Plan, ReadCall, ReadFailed, Refusal, RefusalKind,
-    TurnSet, Write,
+    Fingerprint, Function, GroupAnswer, Key, Lacked, Landing, Plan, ReadCall, ReadFailed, Refusal,
+    RefusalKind, TurnSet, Write,
 };
 use ctx_core::job::{Caller, DataJob, DataOp, GetForm, Job, Mode};
 use ctx_core::store_text::Action;
@@ -592,7 +592,18 @@ fn record_get_reads_absence_as_the_storages_own_line_and_code() {
     let j = job(DataOp::RecordGet {
         key: key(b"absent"),
     });
-    let data = asked(get_call(b"absent"), absent(b"absent"));
+    let removal_key = key(b"_trace/absent/removed");
+    let mut data = asked(get_call(b"absent"), absent(b"absent"));
+    assert_eq!(
+        lacked(j.decide(&data)),
+        Lacked::Group {
+            keys: vec![removal_key.clone()],
+        }
+    );
+    data.add(Ask::Group {
+        keys: vec![removal_key],
+        answer: GroupAnswer::Keys(vec![None]),
+    });
     let r = refused(j.decide(&data));
     assert_eq!(r.function, Function::RecordGet);
     assert_eq!(
@@ -601,6 +612,27 @@ fn record_get_reads_absence_as_the_storages_own_line_and_code() {
             call: ReadCall::Get,
             code: 1,
             line: absent_read_line(b"absent"),
+        }
+    );
+}
+
+#[test]
+fn record_get_reads_the_removed_answer_from_the_fixed_removal_record() {
+    let j = job(DataOp::RecordGet { key: key(b"gone") });
+    let removal_key = key(b"_trace/gone/removed");
+    let mut data = asked(get_call(b"gone"), absent(b"gone"));
+    data.add(Ask::Group {
+        keys: vec![removal_key],
+        answer: GroupAnswer::Keys(vec![Some(
+            b"removed: \"true\"\nwhy: \"the memo was let go\"\nat: \"2026-12-25T09:40:03.120544Z\"\n"
+                .to_vec(),
+        )]),
+    });
+    let plan = planned(j.decide(&data));
+    assert_eq!(
+        answered(&j, &data, &plan),
+        DataAnswer::RecordRemoved {
+            line: b"{\"namespace\":\"notes\",\"key\":\"gone\",\"state\":\"removed\",\"why\":\"the memo was let go\",\"at\":\"2026-12-25T09:40:03.120544Z\"}\n".to_vec(),
         }
     );
 }

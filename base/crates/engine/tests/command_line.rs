@@ -7827,166 +7827,121 @@ fn data_batch_child() {
     std::process::exit(rc);
 }
 
-// SC-23 [the-engine-r-cond1, the-engine-r21]
 #[test]
-fn data_door_batch_condition_shape_refuses_alike_for_posix_and_an_external_driver() {
+fn data_door_retired_raw_write_ops_refuse_with_the_read_usage() {
     let _serial = support::serial();
-    let case = support::case("data-batch-cond");
+    let case = support::case("data-retired-writes");
     plant_notes_data(&case);
-    let wires = [
-        (
-            "outside action",
-            "if-match=0123\naction=put\nkey=k\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (? '?'): a payload line outside an action (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "duplicate if-match",
-            "action=put\nkey=k\nif-match=0123\nif-match=0123\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (put 'k'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "empty if-match",
-            "action=put\nkey=k\nif-match=\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (put 'k'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
-        ),
-    ];
-    for (label, wire, line) in wires {
-        let got = support::data_door_child(&case, "notes", &["batch"], wire.as_bytes());
-        failed(&format!("posix {label}"), got, line, 1);
-        assert!(
-            !case.root.join(".contexture/notes/k").exists(),
-            "posix {label} landed the key"
-        );
+    let usage = "usage: ctx _data get <key>... [--fingerprint | --raw] | list [<prefix>] | scan | search <text> | root | record-get <key> [--json] | record-write\n";
+    for args in [
+        vec!["put", "k"],
+        vec!["delete", "k"],
+        vec!["batch"],
+        vec!["fields"],
+        vec!["record-put", "r1"],
+        vec!["record-set", "r1"],
+        vec!["record-check", "r1"],
+    ] {
+        let got = case.data("notes", &args);
+        assert_eq!(got.2, 1, "retired {:?} rc: {}", args, text(&got.1));
+        assert_eq!(text(&got.0), "", "retired {:?} stdout", args);
+        assert_eq!(text(&got.1), usage, "retired {:?} stderr", args);
     }
-    plant_empty_driver(&case);
-    for (label, wire, line) in wires {
-        let got = support::data_door_child(&case, "notes", &["batch"], wire.as_bytes());
-        failed(&format!("external {label}"), got, line, 1);
-    }
-    assert!(
-        !case.root.join(".contexture/notes/k").exists(),
-        "external condition refusal landed the key"
-    );
 }
 
 // SC-23 [the-engine-r-cond1, the-engine-r21]
 #[test]
-fn data_door_batch_condition_shape_answers_before_driver_shape_errors_for_every_driver() {
+fn data_door_record_write_creates_reads_removes_and_refuses_through_the_product_program() {
     let _serial = support::serial();
-    let case = support::case("data-batch-combined");
+    let case = support::case("data-record-write");
     plant_notes_data(&case);
-    let condition_first = [
-        (
-            "unknown action then empty condition",
-            "action=move\nkey=k\nif-match=\n",
-            "store.batch: error: action 1 (move 'k'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "malformed key then empty condition",
-            "action=put\nkey=bad key\nif-match=\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (put 'bad key'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "malformed key then duplicate condition",
-            "action=put\nkey=bad key\nif-match=0123\nif-match=0123\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (put 'bad key'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "unknown payload then empty condition",
-            "action=put\nkey=k\nnonsense=1\nif-match=\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (put 'k'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "duplicate key then duplicate condition",
-            "action=put\nkey=a\nkey=b\nif-match=0123\nif-match=0123\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (put 'b'): duplicate payload line 'if-match=' (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "valid action then unknown action with empty condition",
-            "action=put\nkey=a\nvalue_b64=YQo=\naction=move\nkey=b\nif-match=\n",
-            "store.batch: error: action 2 (move 'b'): an empty if-match (name a fingerprint or absent) (ERR_INVALID_ARGUMENT)\n",
-        ),
-    ];
-    for (label, wire, line) in condition_first {
-        let got = support::data_door_child(&case, "notes", &["batch"], wire.as_bytes());
-        failed(&format!("posix {label}"), got, line, 1);
-    }
-    let sound_shape = [
-        (
-            "unknown action with a sound condition",
-            "action=move\nkey=k\nif-match=absent\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (move '?'): unknown action 'move' (put or delete) (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "missing key with a sound condition",
-            "action=put\nif-match=absent\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (put '?'): the action carries no key (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "malformed base64 with a sound condition",
-            "action=put\nkey=k\nif-match=absent\nvalue_b64=!!!\n",
-            "store.batch: error: action 1 (put 'k'): malformed base64 value (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "malformed key with a sound condition",
-            "action=put\nkey=bad key\nif-match=absent\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (put 'bad key'): malformed key 'bad key' (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "unknown payload with a sound condition",
-            "action=put\nkey=k\nnonsense=1\nif-match=absent\nvalue_b64=YQo=\n",
-            "store.batch: error: action 1 (put 'k'): unknown payload line 'nonsense=1' (ERR_INVALID_ARGUMENT)\n",
-        ),
-        (
-            "empty batch",
-            "",
-            "store.batch: error: action 1 (? '?'): the batch carries no actions (ERR_INVALID_ARGUMENT)\n",
-        ),
-    ];
-    for (label, wire, line) in sound_shape {
-        let got = support::data_door_child(&case, "notes", &["batch"], wire.as_bytes());
-        failed(&format!("posix {label}"), got, line, 1);
-    }
-    ok(
-        "posix conditioned batch",
-        support::data_door_child(
-            &case,
-            "notes",
-            &["batch"],
-            b"action=put\nkey=k\nif-match=absent\nvalue_b64=YQo=\n",
-        ),
-        "{\"namespace\":\"notes\",\"actions\":1}\n",
+    case.write(
+        ".contexture/notes/_decl/note",
+        b"module: \"notes\"\nparent: \"\"\nname: \"note\"\ndescription: \"a note in notes\"\nminting: \"given\"\nfields: \"what: required block\"\nfields: \"status: optional line one-of OPEN|DONE default OPEN\"\n_born: \"2026-12-25T09:00:00.000000Z\"\n_changed: \"2026-12-25T09:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
-    assert_eq!(
-        text(&std::fs::read(case.root.join(".contexture/notes/k")).expect("the landed key")),
-        "a\n",
-        "posix conditioned batch value"
-    );
-    plant_empty_driver(&case);
-    for (label, wire, line) in condition_first {
-        let got = support::data_door_child(&case, "notes", &["batch"], wire.as_bytes());
-        failed(&format!("external {label}"), got, line, 1);
-    }
+    let bad = support::data_door_child(&case, "notes", &["record-write"], b"item=patch\n");
     failed(
-        "external malformed key with a sound condition",
-        support::data_door_child(
-            &case,
-            "notes",
-            &["batch"],
-            b"action=put\nkey=bad key\nif-match=absent\nvalue_b64=YQo=\n",
-        ),
-        "store.batch: error: action 1 (put 'bad key'): malformed key 'bad key' (ERR_INVALID_ARGUMENT)\n",
+        "record-write unknown item",
+        bad,
+        "record.write: error: item 1: unknown item 'patch' (record or remove) (ERR_INVALID_ARGUMENT)\n",
         1,
     );
-    ok(
-        "external conditioned batch",
-        support::data_door_child(
-            &case,
-            "notes",
-            &["batch"],
-            b"action=put\nkey=k2\nif-match=absent\nvalue_b64=YQo=\n",
-        ),
-        "{\"namespace\":\"notes\",\"actions\":1}\n",
+    let missing_ref = support::data_door_child(
+        &case,
+        "notes",
+        &["record-write"],
+        b"item=record\ncontainer=note\naddress=r2\nwhat ::\n  x\nref: \"file#no-such-file\"\n",
+    );
+    failed(
+        "record-write walks its reference in the checked policy",
+        missing_ref,
+        "record.write: error: ref 'file#no-such-file': target not found (ERR_ENTITY_NOT_FOUND)\n",
+        1,
+    );
+    let created = support::data_door_child(
+        &case,
+        "notes",
+        &["record-write"],
+        b"item=record\ncontainer=note\naddress=r1\nif-version=absent\nwhat ::\n  the body\n",
+    );
+    assert_eq!(created.2, 0, "record-write create rc: {}", text(&created.1));
+    assert_eq!(text(&created.1), "", "record-write create stderr");
+    let line = text(&created.0);
+    assert!(
+        line.starts_with("{\"key\":\"r1\",\"state\":\"created\",\"version\":1,\"fingerprint\":\""),
+        "record-write create answer: {line}"
+    );
+    assert!(
+        line.ends_with("\",\"trace\":\"\"}\n"),
+        "record-write create answer: {line}"
+    );
+    let stored = std::fs::read(case.root.join(".contexture/notes/r1")).expect("the created record");
+    let stored_text = text(&stored);
+    assert!(
+        stored_text.starts_with("what ::\n  the body\nstatus: \"OPEN\"\n_born: \""),
+        "the created record bytes: {stored_text}"
+    );
+    assert!(
+        stored_text.contains("\"\n_changed: \""),
+        "the created record bytes: {stored_text}"
+    );
+    assert!(
+        stored_text.ends_with("\"\n_change: \"not_said\"\n_version: \"1\"\n"),
+        "the created record bytes: {stored_text}"
+    );
+    let got = support::data_door_child(&case, "notes", &["record-get", "r1"], b"");
+    assert_eq!(got.2, 0, "record-get stored rc: {}", text(&got.1));
+    assert_eq!(text(&got.0), text(&stored), "record-get stored bytes");
+    let removed = support::data_door_child(
+        &case,
+        "notes",
+        &["record-write"],
+        b"item=remove\ncontainer=note\naddress=r1\nif-version=1\nreason=the note was let go\n",
+    );
+    assert_eq!(removed.2, 0, "record-write remove rc: {}", text(&removed.1));
+    assert!(
+        text(&removed.0).starts_with("{\"key\":\"r1\",\"state\":\"removed\",\"version\":1"),
+        "record-write remove answer: {}",
+        text(&removed.0)
+    );
+    let gone = support::data_door_child(&case, "notes", &["record-get", "r1"], b"");
+    assert_eq!(gone.2, 0, "record-get removed rc: {}", text(&gone.1));
+    let answer = text(&gone.0);
+    assert!(
+        answer.starts_with("{\"namespace\":\"notes\",\"key\":\"r1\",\"state\":\"removed\",\"why\":\"the note was let go\",\"at\":\""),
+        "record-get removed answer: {answer}"
+    );
+    assert!(
+        answer.ends_with("\"}\n"),
+        "record-get removed answer: {answer}"
+    );
+    plant_empty_driver(&case);
+    let retired = case.data("notes", &["batch"]);
+    assert_eq!(retired.2, 1, "external retired batch rc");
+    assert!(
+        text(&retired.1).starts_with("usage: ctx _data "),
+        "external retired batch usage: {}",
+        text(&retired.1)
     );
 }
 

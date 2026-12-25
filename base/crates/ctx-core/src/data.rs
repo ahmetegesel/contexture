@@ -7,7 +7,8 @@
 
 use crate::contract::{
     Answer, Bytes, CondOp, Data, DataAnswer, DataCall, DataEntry, DataReadAnswer, Decision,
-    Fingerprint, Function, Key, Lacked, Landing, Plan, ReadCall, ReadFailed, Refusal, Write,
+    Fingerprint, Function, GroupAnswer, Key, Lacked, Landing, Plan, ReadCall, ReadFailed, Refusal,
+    Write,
 };
 use crate::job::{DataJob, DataOp, GetForm};
 use crate::store_text::{Action, Decl};
@@ -145,7 +146,7 @@ pub fn decide_data(job: &DataJob, data: &Data) -> Decision {
         DataOp::Batch { wire } => {
             Decision::Planned(Plan::write(vec![Write::Batch { wire: wire.clone() }]))
         }
-        DataOp::RecordGet { key } => decide_record_get(key, data),
+        DataOp::RecordGet { key } => decide_record_get(&job.namespace, key, data),
         DataOp::RecordPut {
             key,
             fields,
@@ -168,6 +169,15 @@ pub fn decide_data(job: &DataJob, data: &Data) -> Decision {
             now: _,
             date,
         } => decide_record_check(key, fields, actions, date, data),
+        DataOp::RecordWrite { wire, now, date } => {
+            let door = crate::record_write::door::RecordDoor {
+                module: &job.namespace,
+                wire,
+                now,
+                date,
+            };
+            crate::record_write::door::decide_door(&door, data)
+        }
     }
 }
 
@@ -178,24 +188,58 @@ fn record_get_call(key: &Key) -> DataCall {
     }
 }
 
+/// The fixed removal record's key for a record name, read on the shared logic's record path.
+fn removal_key_for(key: &Key) -> Key {
+    Key::new(crate::record_write::plan::removal_read_key(key.as_bytes()))
+}
+
 /// The declaration the write forms check against: the doorway refuses a malformed one before any
 /// read, as its declaration load always did.
 fn record_decl(function: Function, fields: &[Bytes]) -> Result<Decl, Decision> {
     decl_of(function, fields).map_err(|r| Decision::refused(*r))
 }
 
-/// record-get: one read; its absence and any other failure are the storage's own line and code,
-/// its answer the stored record's bytes.
-fn decide_record_get(key: &Key, data: &Data) -> Decision {
+/// record-get: the stored record's bytes, or the removed answer read from the fixed removal
+/// record; absence without a removal record is the storage's own line and code.
+fn decide_record_get(namespace: &[u8], key: &Key, data: &Data) -> Decision {
     let call = record_get_call(key);
     match read(data, &call) {
         None => Decision::Lacked(Lacked::Data { call }),
         Some(DataReadAnswer::Bytes(_)) => Decision::Planned(Plan::read()),
-        Some(DataReadAnswer::Failed(failed)) => Decision::refused(Refusal::unreadable(
-            Function::RecordGet,
-            ReadCall::Get,
-            failed,
-        )),
+        Some(DataReadAnswer::Failed(failed)) => {
+            if !absent(&failed) {
+                return Decision::refused(Refusal::unreadable(
+                    Function::RecordGet,
+                    ReadCall::Get,
+                    failed,
+                ));
+            }
+            let keys = vec![removal_key_for(key)];
+            match data.group(&keys) {
+                None => Decision::Lacked(Lacked::Group { keys }),
+                Some(GroupAnswer::Failed(f)) => Decision::refused(Refusal::unreadable(
+                    Function::RecordGet,
+                    ReadCall::Get,
+                    f.clone(),
+                )),
+                Some(GroupAnswer::Keys(values)) => {
+                    let removal = values.first().and_then(|v| v.as_deref());
+                    match crate::record_write::door::removed_line(
+                        namespace,
+                        key.as_bytes(),
+                        removal,
+                    ) {
+                        Ok(Some(_)) => Decision::Planned(Plan::read()),
+                        Ok(None) => Decision::refused(Refusal::unreadable(
+                            Function::RecordGet,
+                            ReadCall::Get,
+                            failed,
+                        )),
+                        Err(r) => Decision::refused(*r),
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -365,11 +409,28 @@ pub fn answer_data(job: &DataJob, data: &Data, plan: &Plan, landing: &Landing) -
             key: None,
             actions: Some(actions(wire)),
         },
-        DataOp::RecordGet { key } => DataAnswer::RecordGot {
-            namespace,
-            key: key.clone(),
-            record: answered_bytes(data, &record_get_call(key))?,
-        },
+        DataOp::RecordGet { key } => {
+            if let Some(record) = answered_bytes(data, &record_get_call(key)) {
+                DataAnswer::RecordGot {
+                    namespace: namespace.clone(),
+                    key: key.clone(),
+                    record,
+                }
+            } else {
+                let keys = vec![removal_key_for(key)];
+                let removal = match data.group(&keys) {
+                    Some(GroupAnswer::Keys(values)) => values.first().cloned().flatten(),
+                    _ => None,
+                };
+                let line = crate::record_write::door::removed_line(
+                    &namespace,
+                    key.as_bytes(),
+                    removal.as_deref(),
+                )
+                .ok()??;
+                DataAnswer::RecordRemoved { line }
+            }
+        }
         DataOp::RecordPut { key, .. } | DataOp::RecordSet { key, .. } => {
             DataAnswer::RecordWritten {
                 namespace,
@@ -408,6 +469,16 @@ pub fn answer_data(job: &DataJob, data: &Data, plan: &Plan, landing: &Landing) -
                 },
                 record,
             }
+        }
+        DataOp::RecordWrite { wire, now, date } => {
+            let door = crate::record_write::door::RecordDoor {
+                module: &job.namespace,
+                wire,
+                now,
+                date,
+            };
+            let lines = crate::record_write::door::answer_door(&door, data, plan, landing)?;
+            DataAnswer::RecordWrote { lines }
         }
     };
     Some(Answer::Data(answer))

@@ -378,10 +378,10 @@ async function installProbe(sb: string): Promise<void> {
 }
 
 async function putProbeData(sb: string): Promise<void> {
-  const r = await exec(shellCtx(sb), ['_data', 'put', 'probe1'], {
+  const r = await exec(resolver(sb), ['record.put', 'probe', 'probe1'], {
     cwd: sb,
     input: 'kept\n',
-    env: { CTX_MODULE: 'probe', CTX_MODULE_DIR: probeModule(sb) },
+    env: { CTX_ROOT: sb },
   });
   expect(r.code, r.stderr).toBe(0);
 }
@@ -422,7 +422,7 @@ function writeUpgrader(sb: string, format: number, hook = true): void {
     `#!/bin/sh
 printf '%s|%s|%s\\n' "$CTX_MODULE" "$CTX_HOOK_POINT" "$CTX_MODULE_DIR" > "$CTX_ROOT/.contexture/tmp/upgrader-ran"
 [ -f "$CTX_ROOT/.contexture/tmp/upgrader-fail" ] && exit 3
-printf 'new\\n' | "$CTX_BIN" _data put upgraded
+RES="$CTX_ROOT/.contexture/storage/scripts/driver-resolver"; [ -x "$RES.exe" ] && RES="$RES.exe"; printf 'new\\n' | "$RES" record.put upgrader upgraded
 `,
   );
 }
@@ -433,10 +433,10 @@ async function installUpgrader(sb: string): Promise<void> {
 }
 
 async function putUpgraderData(sb: string): Promise<void> {
-  const r = await exec(CTX, ['_data', 'put', 'probe1'], {
+  const r = await exec(resolver(sb), ['record.put', 'upgrader', 'probe1'], {
     cwd: sb,
     input: 'kept\n',
-    env: { CTX_MODULE: 'upgrader', CTX_MODULE_DIR: upgraderModule(sb) },
+    env: { CTX_ROOT: sb },
   });
   expect(r.code, r.stderr).toBe(0);
 }

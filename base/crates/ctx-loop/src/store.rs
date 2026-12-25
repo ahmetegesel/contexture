@@ -265,6 +265,45 @@ impl Store {
         Ok(out)
     }
 
+    /// Several keys' raw values on the shared logic's record path, in the asked order; `None`
+    /// when the store does not hold one. The keys travel batched under [`GET_ARGV_BUDGET`], the
+    /// same as [`Store::get_many`], and storage's reserved areas are admitted for every key.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when a read fails or the get answer is malformed.
+    pub fn record_get_many(&self, keys: &[&[u8]]) -> Result<Vec<Option<Vec<u8>>>, Fail> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut out: Vec<Option<Vec<u8>>> = Vec::with_capacity(keys.len());
+        let mut start = 0;
+        while start < keys.len() {
+            let mut end = start;
+            let mut used = 0usize;
+            while end < keys.len() {
+                let cost = keys[end].len().saturating_add(1);
+                if end > start && used.saturating_add(cost) > GET_ARGV_BUDGET {
+                    break;
+                }
+                used = used.saturating_add(cost);
+                end += 1;
+            }
+            if end == start {
+                end = start + 1;
+            }
+            let chunk = &keys[start..end];
+            if chunk.len() == 1 {
+                out.push(self.record_get(chunk[0])?);
+            } else {
+                let ans = self.call(b"record.get", chunk, b"")?;
+                out.extend(decode_get_many(&ans, chunk)?);
+            }
+            start = end;
+        }
+        Ok(out)
+    }
+
     /// The keys under a prefix, read from the driver's answer.
     ///
     /// # Errors

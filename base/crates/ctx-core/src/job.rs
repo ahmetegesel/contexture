@@ -811,6 +811,12 @@ pub enum DataOp {
         now: Bytes,
         date: Bytes,
     },
+    /// record-write: the whole door request on stdin and the clock reading it lands with.
+    RecordWrite {
+        wire: Bytes,
+        now: Bytes,
+        date: Bytes,
+    },
 }
 
 impl DataOp {
@@ -823,6 +829,7 @@ impl DataOp {
                 | DataOp::Batch { .. }
                 | DataOp::RecordPut { .. }
                 | DataOp::RecordSet { .. }
+                | DataOp::RecordWrite { .. }
         )
     }
 }
@@ -903,6 +910,8 @@ pub enum Job {
     SweepGuard(SweepGuard),
     RefCheck(RefCheck),
     Data(DataJob),
+    /// record-write: the private door's whole record-write request through the shared loop.
+    RecordWrite(DataJob),
 }
 
 impl Job {
@@ -956,7 +965,8 @@ impl Job {
             | Job::StoreOwn(_)
             | Job::StoreDrop(_)
             | Job::SweepCall(_)
-            | Job::SweepGuard(_) => Mode::Write,
+            | Job::SweepGuard(_)
+            | Job::RecordWrite(_) => Mode::Write,
             Job::Data(j) if j.op.writes() => Mode::Write,
             Job::Data(_) => Mode::Read,
         }
@@ -1026,6 +1036,7 @@ impl Job {
             Job::StoreCount(_) => Function::StoreCount,
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => Function::UnitSweep,
             Job::RefCheck(_) => Function::RefCheck,
+            Job::RecordWrite(_) => Function::RecordWrite,
             Job::Data(j) => match &j.op {
                 DataOp::Get { .. } => Function::StoreGet,
                 DataOp::List { .. } => Function::StoreList,
@@ -1046,6 +1057,7 @@ impl Job {
                 DataOp::RecordPut { .. } => Function::RecordPut,
                 DataOp::RecordSet { .. } => Function::RecordSet,
                 DataOp::RecordCheck { .. } => Function::RecordCheck,
+                DataOp::RecordWrite { .. } => Function::RecordWrite,
             },
         }
     }
@@ -1074,6 +1086,9 @@ impl Job {
         }
         if let Job::StoreDrop(j) = self {
             return TurnSet::Namespace(j.namespace.clone());
+        }
+        if let Job::RecordWrite(j) = self {
+            return TurnSet::Door(j.namespace.clone());
         }
         if let Job::Data(j) = self {
             return if j.op.writes() {
@@ -1170,7 +1185,7 @@ impl Job {
             | Job::StoreCount(_) => &[],
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::RefCheck(_) => &[],
-            Job::Data(_) => &[],
+            Job::Data(_) | Job::RecordWrite(_) => &[],
             Job::Transfer(j) => &j.source,
         };
         Unit::new(bytes).ok()
@@ -1239,7 +1254,7 @@ impl Job {
             Job::SweepCall(j) => sweep::decide_sweep_call(j),
             Job::SweepGuard(j) => sweep::decide_sweep_guard(j),
             Job::RefCheck(j) => crate::refs::decide_ref_check(j, data),
-            Job::Data(j) => crate::data::decide_data(j, data),
+            Job::Data(j) | Job::RecordWrite(j) => crate::data::decide_data(j, data),
         }
     }
     /// The answer after the landing: `None` when the batch did not land whole, or the plan is
@@ -1309,7 +1324,7 @@ impl Job {
             Job::SweepCall(j) => sweep::answer_sweep_call(j, plan, landing),
             Job::SweepGuard(j) => sweep::answer_sweep_guard(j, plan, landing),
             Job::RefCheck(j) => crate::refs::answer_ref_check(j, data),
-            Job::Data(j) => crate::data::answer_data(j, data, plan, landing),
+            Job::Data(j) | Job::RecordWrite(j) => crate::data::answer_data(j, data, plan, landing),
         }
     }
 }

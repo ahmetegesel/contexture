@@ -3,7 +3,7 @@
 //! and the storage's own refusal line travels back byte for byte, as the doorway always printed
 //! it. The app makes the answer's bytes and its exit code; this module is the door's one run.
 
-use ctx_core::contract::{Answer, Refusal, RefusalKind};
+use ctx_core::contract::{Answer, Function, Refusal, RefusalKind};
 use ctx_loop::run::{Loop, Outcome};
 use ctx_loop::store::{Fail, Store};
 
@@ -14,14 +14,20 @@ pub struct Done {
     pub answer: Answer,
 }
 
-/// Carry one data job through the loop under the door's policy.
+/// Carry one data job through the loop under the door's policy; the private record-write job
+/// runs under the checked, no-hooks record door with the drawer's ctx binary.
 ///
 /// # Errors
 ///
 /// Returns [`Fail`] for a refusal of the core, a storage read or the turn failing, or a landing
 /// the storage refused; a storage refusal keeps its own line and its own exit code.
-pub fn run(store: Store, who: u32, job: &ctx_core::job::Job) -> Result<Done, Fail> {
-    match Loop::door(store, who, ctx_storage::LOCK_WAIT).run(job) {
+pub fn run(store: Store, who: u32, bin: &[u8], job: &ctx_core::job::Job) -> Result<Done, Fail> {
+    let run = if job.function() == Function::RecordWrite {
+        Loop::record_door(store, who, bin.to_vec(), ctx_storage::LOCK_WAIT)
+    } else {
+        Loop::door(store, who, ctx_storage::LOCK_WAIT)
+    };
+    match run.run(job) {
         Outcome::Answered { answer, .. } => Ok(Done { answer }),
         Outcome::Refused(r) => Err(verbatim(&r)),
         Outcome::LandingRefused { refusal, .. } => Err(verbatim(&refusal)),

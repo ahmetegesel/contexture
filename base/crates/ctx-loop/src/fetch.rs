@@ -26,7 +26,13 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
                 Err(f) => DataReadAnswer::Failed(failed(f.rc, &f.stderr)),
             },
         }),
-        Lacked::Group { keys } => Ok(answer_group(keys, |refs| store.get_many(refs))),
+        Lacked::Group { keys } => Ok(answer_group(keys, |refs| {
+            if refs.iter().any(|k| reserved_key(k)) {
+                store.record_get_many(refs)
+            } else {
+                store.get_many(refs)
+            }
+        })),
         Lacked::Groups { .. } => Err(Unsupported::Lack),
         Lacked::Prefix { prefix } => Ok(answer_prefix(prefix, |p| store.list(p))),
         Lacked::PrefixChecked { prefix } => {
@@ -113,7 +119,13 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
 /// with the first that fails; any other lack its one answer.
 pub fn answers(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Vec<Ask>, Unsupported> {
     match lack {
-        Lacked::Groups { groups } => Ok(answer_groups(groups, |refs| store.get_many(refs))),
+        Lacked::Groups { groups } => Ok(answer_groups(groups, |refs| {
+            if refs.iter().any(|k| reserved_key(k)) {
+                store.record_get_many(refs)
+            } else {
+                store.get_many(refs)
+            }
+        })),
         _ => answer(store, bin, lack).map(|ask| vec![ask]),
     }
 }
@@ -189,6 +201,11 @@ where
         prefix: prefix.clone(),
         answer,
     }
+}
+
+/// Whether a key lies in a reserved area admitted only on the shared logic's record path.
+fn reserved_key(key: &[u8]) -> bool {
+    key.starts_with(b"_decl/") || key.starts_with(b"_trace/")
 }
 
 /// A failed call's read failure: the exit code it ended with and its line, as values.

@@ -386,6 +386,10 @@ pub enum DataAnswer {
         key: Key,
         record: Bytes,
     },
+    /// record-get: the removed address's answer line from its fixed removal record.
+    RecordRemoved { line: Bytes },
+    /// record-write: the door's answer lines in request order.
+    RecordWrote { lines: Bytes },
     /// record-put and record-set: the record the conditional write landed.
     RecordWritten {
         namespace: Bytes,
