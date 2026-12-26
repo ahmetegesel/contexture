@@ -26,7 +26,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         return wire::usage(
             &[
                 b"usage: ctx unit finding <subcommand> <unit> [args...]",
-                b"subcommands: add, show, update, supersede, drop, list",
+                b"subcommands: settle, replace, withdraw, update, add, show, supersede, drop, list",
             ],
             sink,
         );
@@ -94,7 +94,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 &cat(&[
                     b"finding: error: unknown subcommand '",
                     other,
-                    b"' (add, show, update, supersede, drop, list) (ERR_INVALID_ARGUMENT)",
+                    b"' (settle, replace, withdraw, update, add, show, supersede, drop, list) (ERR_INVALID_ARGUMENT)",
                 ]),
                 sink,
             );

@@ -864,6 +864,66 @@ fn wait_arrived_joined_finding_settle_is_one_write_and_turns_nothing_but_settles
 }
 
 #[test]
+fn wait_arrived_riding_finding_explicit_read_at_and_what_print_the_read_at_line() {
+    let mut f = base_fake();
+    f.put(
+        "u/wait/w1",
+        &wait_record(
+            "human",
+            "the ruling",
+            &["unit#u/scope/find-the-drop"],
+            "open",
+            "",
+        ),
+    );
+    f.put("u/note/n3", &note_record("read here", &[], "in_front", ""));
+    let job = job_of(
+        Job::RecordWaitArrived,
+        &["u", "w1", "CITY_OPTIONAL"],
+        &[
+            ("statement", Some("City stays optional on the signup form")),
+            ("reason", Some("the human: many readers skip it")),
+            ("read-at", Some("unit#u/note/n3")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let wait_stored = put_value(&plan, "u/wait/w1").unwrap();
+    assert!(wait_stored.contains("read_at: \"unit#u/note/n3\"\n"));
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.starts_with(
+            "arrived on w1 (on human): the ruling\n  closed for every scope it was about: find-the-drop\n  read at unit#u/note/n3\n"
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("the ruling, read at the finding"), "{out}");
+
+    let job = job_of(
+        Job::RecordWaitArrived,
+        &["u", "w1", "CITY_OPTIONAL"],
+        &[
+            ("statement", Some("City stays optional on the signup form")),
+            ("reason", Some("the human: many readers skip it")),
+            ("what", Some("the human ruled on it")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.starts_with(
+            "arrived on w1 (on human): the human ruled on it\n  closed for every scope it was about: find-the-drop\n  read at unit#u/finding/CITY_OPTIONAL\n"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
 fn wait_arrived_refusals_pin_the_lines() {
     let mut f = base_fake();
     f.put("u/wait/w1", &wait_record("Selin", "x", &[], "open", ""));
@@ -1141,13 +1201,21 @@ fn finding_settle_side_by_side_names_and_waiting_scope_turn() {
             ("in", Some("waiting-one")),
         ],
     );
-    let (plan, _, _) = planned(&f2, job);
+    let (plan, data, job) = planned(&f2, job);
     let scope_stored = put_value(&plan, "u/scope/waiting-one").unwrap();
     assert!(
         scope_stored.contains("status: \"in_hand\"\n"),
         "{scope_stored}"
     );
     assert!(put_value(&plan, "u/finding/IN_WAITING").is_some());
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.contains("  settled in waiting-one\n  waiting-one is in hand now (ctx turned to it: work landed in it)\n"),
+        "{out}"
+    );
 
     let cases: [(Flags, &str); 4] = [
         (
@@ -1288,6 +1356,39 @@ fn finding_replace_marks_replaced_successors_and_pins_answer() {
         "refused: finding replace: YEAR_PREFIX already exists in unit u; pick another name"
     );
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_EXISTS);
+}
+
+#[test]
+fn finding_replace_into_a_waiting_scope_answers_it_is_in_hand_now() {
+    let mut f = Fake::new();
+    f.put("u", &unit_record("u", "active", ""));
+    f.put(
+        "u/scope/waiting-one",
+        &scope_record("Waiting", "waiting", "unit#u"),
+    );
+    f.put(
+        "u/finding/OLD",
+        &finding_record("Old", "stands", "reason: \"R\""),
+    );
+    let job = job_of(
+        Job::RecordFindingReplace,
+        &["u", "NEW"],
+        &[
+            ("replaces", Some("OLD")),
+            ("statement", Some("A new ruling")),
+            ("reason", Some("R")),
+            ("in", Some("waiting-one")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.contains("  settled in waiting-one\n  waiting-one is in hand now (ctx turned to it: work landed in it)\n"),
+        "{out}"
+    );
 }
 
 // ---------------------------------------------------------------- finding withdraw

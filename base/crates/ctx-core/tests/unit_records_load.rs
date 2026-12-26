@@ -898,6 +898,76 @@ NEW FROM OUTSIDE (shown until you act there)
 }
 
 #[test]
+fn a_finding_riding_arrival_shows_its_ruling_in_the_load() {
+    let unit_record = parse_record(
+        unit_rec(
+            "A shop that takes orders from the corner",
+            "active",
+            Vec::new(),
+            "2026-12-15T10:00:00.000000Z",
+        )
+        .as_bytes(),
+    )
+    .expect("unit parses");
+    let ready = wait_row(
+        "w2",
+        vec![
+            line("on", &["human"]),
+            line("for", &["the ruling"]),
+            line("state", &["arrived"]),
+            line("finding", &["unit#corner-shop/finding/CITY"]),
+            line("read_at", &["unit#corner-shop/finding/CITY"]),
+            line("_changed", &["2026-12-16T09:10:00.000000Z"]),
+        ],
+    );
+    let shown = arrivals(
+        b"corner-shop",
+        &unit_record,
+        &[],
+        std::slice::from_ref(&ready),
+    );
+    assert_eq!(shown.len(), 1);
+    assert_eq!(
+        shown[0].what,
+        b"the ruling, read at the finding CITY".to_vec()
+    );
+
+    let mut f = Fake::new();
+    f.put(
+        "corner-shop",
+        unit_rec(
+            "A shop that takes orders from the corner",
+            "active",
+            Vec::new(),
+            "2026-12-15T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "corner-shop/wait/w2",
+        rec(vec![
+            line("on", &["human"]),
+            line("for", &["the ruling"]),
+            line("state", &["arrived"]),
+            line("finding", &["unit#corner-shop/finding/CITY"]),
+            line("read_at", &["unit#corner-shop/finding/CITY"]),
+            line("_changed", &["2026-12-16T09:10:00.000000Z"]),
+            line("_born", &["2026-12-15T11:00:00.000000Z"]),
+        ]),
+    );
+    let out = out_of(&f, load_job(&["corner-shop"], None, false));
+    let lines = visible_lines(&out);
+    let at = lines
+        .iter()
+        .position(|l| l == "NEW FROM OUTSIDE (shown until you act there)")
+        .expect("new section");
+    let expected = "\
+NEW FROM OUTSIDE (shown until you act there)
+  no scope: arrival on w2 (on human), 2026-12-16 09:10: the ruling, read at the finding CITY
+    read at unit#corner-shop/finding/CITY";
+    assert_eq!(lines[at..at + 3].join("\n"), expected);
+}
+
+#[test]
 fn arrivals_rule_covers_unit_wait_several_scopes_and_wait_does_not_turn_scope() {
     let unit_old_text = unit_rec(
         "A unit",

@@ -24,6 +24,19 @@ pub const BATCH_LINE_DUPLICATE_IF_MATCH: &[u8] = b"duplicate payload line 'if-ma
 /// An empty `if-match=` value in one batch action.
 pub const BATCH_LINE_EMPTY_IF_MATCH: &[u8] = b"an empty if-match (name a fingerprint or absent)";
 
+/// The display text of what arrived on a wait: the stored what when set, else, when a finding
+/// rode the arrival, `the ruling, read at the finding <NAME>` as the wait arrived answer prints
+/// it. Stored bytes stay untouched.
+pub fn wait_arrived_display(what: &[u8], finding: &[u8]) -> Vec<u8> {
+    if !what.is_empty() || finding.is_empty() {
+        return what.to_vec();
+    }
+    let name = finding.rsplit(|&c| c == b'/').next().unwrap_or(finding);
+    let mut out = b"the ruling, read at the finding ".to_vec();
+    out.extend_from_slice(name);
+    out
+}
+
 impl Task {
     fn wire(&self, shape: TaskShape) -> Bytes {
         let item = q_join(&[
@@ -2813,20 +2826,26 @@ pub mod unit_text {
     }
 
     /// The answer of `ctx unit wait arrived`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
     pub fn wait_arrived_answer(
         id: &[u8],
         on: &[u8],
         what: Option<&[u8]>,
         finding_name: Option<&[u8]>,
+        finding_defaulted: bool,
         closed: &[Vec<u8>],
         read_at: &[u8],
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
         let head: Vec<u8> = match (finding_name, what) {
-            (Some(name), None) => cat(&[b"the ruling, read at the finding ", name]),
-            (Some(_), Some(w)) => w.to_vec(),
-            (None, Some(w)) => w.to_vec(),
-            (None, None) => b"the ruling".to_vec(),
+            (Some(name), None) if finding_defaulted => {
+                cat(&[b"the ruling, read at the finding ", name])
+            }
+            (_, Some(w)) => w.to_vec(),
+            _ => b"the ruling".to_vec(),
         };
         let mut out = cat(&[b"arrived on ", id, b" (on ", on, b"): ", &head]);
         out.push(b'\n');
@@ -2835,7 +2854,8 @@ pub mod unit_text {
             &scope_labels(closed),
         ]));
         out.push(b'\n');
-        if finding_name.is_none() {
+        let head_carries_read_at = finding_name.is_some() && finding_defaulted && what.is_none();
+        if !head_carries_read_at {
             out.extend_from_slice(&cat(&[b"  read at ", read_at]));
             out.push(b'\n');
         }
@@ -2882,6 +2902,7 @@ pub mod unit_text {
         statement: &[u8],
         settled_scope: Option<&[u8]>,
         filled: bool,
+        turned: bool,
         reason: Option<&[u8]>,
         ruled_out: Option<&[u8]>,
         digests: Option<&[Vec<u8>]>,
@@ -2892,6 +2913,14 @@ pub mod unit_text {
         out.push(b'\n');
         out.extend_from_slice(&settled_line(settled_scope, filled));
         out.push(b'\n');
+        if let (Some(scope), true) = (settled_scope, turned) {
+            out.extend_from_slice(&cat(&[
+                b"  ",
+                scope,
+                b" is in hand now (ctx turned to it: work landed in it)",
+            ]));
+            out.push(b'\n');
+        }
         if let Some(r) = reason {
             out.extend_from_slice(&cat(&[b"  why: ", r]));
             out.push(b'\n');
@@ -2928,6 +2957,7 @@ pub mod unit_text {
         statement: &[u8],
         settled_scope: Option<&[u8]>,
         filled: bool,
+        turned: bool,
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
         let mut out = cat(&[
@@ -2941,6 +2971,14 @@ pub mod unit_text {
         out.push(b'\n');
         out.extend_from_slice(&settled_line(settled_scope, filled));
         out.push(b'\n');
+        if let (Some(scope), true) = (settled_scope, turned) {
+            out.extend_from_slice(&cat(&[
+                b"  ",
+                scope,
+                b" is in hand now (ctx turned to it: work landed in it)",
+            ]));
+            out.push(b'\n');
+        }
         out.extend_from_slice(
             b"  the replaced ones are reachable at their addresses and no longer loaded\n",
         );
@@ -4136,6 +4174,15 @@ pub mod reads_text {
             &num(count),
             b" records break their declarations",
         ]);
+        out.push(b'\n');
+        out
+    }
+
+    /// One check break line in the refused form, as `check_break` renders it, its newline
+    /// included.
+    pub fn check_break_line(address: &[u8], rule: &[u8], container: &[u8]) -> Vec<u8> {
+        let t = check_break(address, rule, container);
+        let mut out = cat(&[b"refused: ", &t.act, b": ", &t.why]);
         out.push(b'\n');
         out
     }

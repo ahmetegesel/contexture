@@ -1,6 +1,8 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { stage } from '../support/stage';
-import { plantRhythms, unit } from '../support/unit';
+import { plantRhythms, run, unit } from '../support/unit';
 import { plantUnitDeclarations, plantUnitRecord, readUnitRecord } from './records-inputs';
 
 const fresh = (label: string): string => {
@@ -156,7 +158,11 @@ describe.concurrent('ctx unit wait on a record drawer', () => {
     expect(load).toContain(
       'NEW FROM OUTSIDE (shown until you act there)\n  find-the-drop: arrival on w1 (on human), ',
     );
-    expect(load).toContain('    read at unit#signup-city/finding/CITY_OPTIONAL\n');
+    expect(load).toMatch(
+      /\n  find-the-drop: arrival on w1 \(on human\), \d{4}-\d{2}-\d{2} \d{2}:\d{2}: the ruling, read at the finding CITY_OPTIONAL\n    read at unit#signup-city\/finding\/CITY_OPTIONAL\n/,
+    );
+    const events = await ok(sb, 'events', 'signup-city');
+    expect(events).toMatch(/\n {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} wait w1 arrived: the ruling, read at the finding CITY_OPTIONAL\n/);
     await ok(
       sb,
       'scope',
@@ -168,17 +174,59 @@ describe.concurrent('ctx unit wait on a record drawer', () => {
       '--changed=acted there',
     );
     expect(await ok(sb, 'load', 'signup-city')).not.toContain('NEW FROM OUTSIDE');
+
+    await ok(sb, 'wait', 'on', 'signup-city', '--on=human', '--for=second ruling', '--about=find-the-drop');
+    const explicit = await ok(
+      sb,
+      'wait',
+      'arrived',
+      'signup-city',
+      'w2',
+      '--read-at=unit#signup-city/note/n1',
+      '+',
+      'finding',
+      'settle',
+      'signup-city',
+      'CITY_REQUIRED',
+      '--statement=City becomes required',
+      '--reason=the human changed their mind',
+    );
+    expect(explicit).toContain(
+      'arrived on w2 (on human): the ruling\n  closed for every scope it was about: find-the-drop\n  read at unit#signup-city/note/n1\n',
+    );
+    expect(explicit).not.toContain('the ruling, read at the finding');
+    expect(readUnitRecord(sb, 'signup-city/wait/w2')).toContain('read_at: "unit#signup-city/note/n1"\n');
+    await ok(sb, 'wait', 'on', 'signup-city', '--on=human', '--for=third ruling', '--about=find-the-drop');
+    const withWhat = await ok(
+      sb,
+      'wait',
+      'arrived',
+      'signup-city',
+      'w3',
+      '--what=the human ruled on it',
+      '+',
+      'finding',
+      'settle',
+      'signup-city',
+      'CITY_THIRD',
+      '--statement=City stays optional',
+      '--reason=the human confirmed it',
+    );
+    expect(withWhat).toContain(
+      'arrived on w3 (on human): the human ruled on it\n  closed for every scope it was about: find-the-drop\n  read at unit#signup-city/finding/CITY_THIRD\n',
+    );
+    expect(readUnitRecord(sb, 'signup-city/wait/w3')).toContain('read_at: "unit#signup-city/finding/CITY_THIRD"\n');
     await ok(sb, 'wait', 'on', 'signup-city', '--on=Okan', '--for=a date in January', '--about=none');
     expect(
-      await ok(sb, 'wait', 'update', 'signup-city', 'w2', '--part=for', '--replace=January', '--with=February', '--changed=the month moved'),
+      await ok(sb, 'wait', 'update', 'signup-city', 'w4', '--part=for', '--replace=January', '--with=February', '--changed=the month moved'),
     ).toContain(
-      'updated unit#signup-city/wait/w2, part for: changed: the month moved\n  before: a date in January\n  now: a date in February\n  the trace keeps the whole piece as it stood\nnext: carry on\n',
+      'updated unit#signup-city/wait/w4, part for: changed: the month moved\n  before: a date in January\n  now: a date in February\n  the trace keeps the whole piece as it stood\nnext: carry on\n',
     );
-    expect(await ok(sb, 'wait', 'let-go', 'signup-city', 'w2', '--why=Okan is away')).toBe(
-      'let go w2 (on Okan): Okan is away\n  closed for every scope it was about: no scope\nnext: carry on\n',
+    expect(await ok(sb, 'wait', 'let-go', 'signup-city', 'w4', '--why=Okan is away')).toBe(
+      'let go w4 (on Okan): Okan is away\n  closed for every scope it was about: no scope\nnext: carry on\n',
     );
-    await ok(sb, 'wait', 'update', 'signup-city', 'w2', '--part=for', '--set=a date in March', '--wrong=the month was misread');
-    expect(readUnitRecord(sb, 'signup-city/wait/w2')).toContain('state: "let_go"\n');
+    await ok(sb, 'wait', 'update', 'signup-city', 'w4', '--part=for', '--set=a date in March', '--wrong=the month was misread');
+    expect(readUnitRecord(sb, 'signup-city/wait/w4')).toContain('state: "let_go"\n');
     await refused(
       sb,
       ['wait', 'on', 'signup-city', '--on=human', '--for=x'],
@@ -265,6 +313,35 @@ describe.concurrent('ctx unit finding on a record drawer', () => {
     expect(
       await ok(sb, 'finding', 'withdraw', 'signup-city', 'TEMP_RULE', '--why=settled too early'),
     ).toContain('withdrew TEMP_RULE: settled too early\n  its address still answers, withdrawn and why');
+    const waitingSettle = await ok(
+      sb,
+      'finding',
+      'settle',
+      'signup-city',
+      'WAIT_SETTLE',
+      '--statement=Work landed in a waiting scope',
+      '--reason=the human said so',
+      '--in=old-invoices',
+    );
+    expect(waitingSettle).toContain(
+      '  settled in old-invoices\n  old-invoices is in hand now (ctx turned to it: work landed in it)\n',
+    );
+    await ok(sb, 'scope', 'begin', 'signup-city', 'later-replace', '--objective=Waiting for a replace', '--later', '--part-of=none');
+    await ok(sb, 'finding', 'settle', 'signup-city', 'OLD_TO_REPLACE', '--statement=Old ruling', '--reason=the first reason', '--in=numbering-scheme');
+    const waitingReplace = await ok(
+      sb,
+      'finding',
+      'replace',
+      'signup-city',
+      'NEW_REPLACING',
+      '--replaces=OLD_TO_REPLACE',
+      '--statement=New ruling',
+      '--reason=the better reason',
+      '--in=later-replace',
+    );
+    expect(waitingReplace).toContain(
+      '  settled in later-replace\n  later-replace is in hand now (ctx turned to it: work landed in it)\n',
+    );
     await refused(
       sb,
       ['finding', 'settle', 'signup-city', 'NO_REASON', '--statement=x'],
@@ -342,6 +419,55 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
     const report = await ok(sb, 'get', 'unit#signup-city/lane/write-export/report');
     expect(report).toContain('CHANGED');
     expect(report).toContain('wrote the export');
+    expect(await ok(sb, 'get', 'unit#signup-city/task/find-the-drop')).toBe(
+      'unit#signup-city/scope/find-the-drop: Find the city\n  status: in_hand\n  part of: unit#signup-city\n  title: find-the-drop\n',
+    );
+    expect(await ok(sb, 'get', 'unit#signup-city/lane/write-export/recipe')).toContain('Write the export');
+    expect(await ok(sb, 'history', 'unit#signup-city/task/find-the-drop')).toMatch(
+      /^history of unit#signup-city\/scope\/find-the-drop\n/,
+    );
+
+    // A store record live and one removed with a standing removal record; a docs entry removed
+    // with its removal record; mixed owners read in order in text and JSON.
+    expect((await run(sb, ['store', 'put', 'containers/notes', '--description=the notes', '--minting=given', '--add-fields=text: optional line'])).code).toBe(0);
+    expect((await run(sb, ['store', 'put', 'notes/n1', '--text=one'])).code).toBe(0);
+    expect((await run(sb, ['store', 'put', 'notes/n2', '--text=two'])).code).toBe(0);
+    rmSync(join(sb, '.contexture/store/notes/n2'));
+    mkdirSync(join(sb, '.contexture/store/_trace/notes/n2'), { recursive: true });
+    writeFileSync(
+      join(sb, '.contexture/store/_trace/notes/n2/removed'),
+      'removed: "true"\nwhy: "the memo was let go"\nat: "2026-12-25T09:40:03.120544Z"\n',
+    );
+    mkdirSync(join(sb, '.contexture/extensions/modules/docs'), { recursive: true });
+    writeFileSync(
+      join(sb, '.contexture/extensions/modules/docs/data'),
+      'root: .contexture/docs\nsuffix: .md\nkey: <repo>/<path...>\n',
+    );
+    mkdirSync(join(sb, '.contexture/docs/_trace/workspace/handbook/pitfalls/P1'), { recursive: true });
+    writeFileSync(
+      join(sb, '.contexture/docs/_trace/workspace/handbook/pitfalls/P1/removed.md'),
+      'removed: "true"\nwhy: "the pitfall was retracted"\nat: "2026-12-25T09:41:03.120544Z"\n',
+    );
+    expect(await ok(sb, 'get', 'store#notes/n2')).toBe(
+      'store#notes/n2: removed\n  why: the memo was let go\n  at: 2026-12-25T09:40:03.120544Z\n',
+    );
+    expect(await ok(sb, 'get', 'docs#workspace/handbook/pitfalls/P1')).toBe(
+      'docs#workspace/handbook/pitfalls/P1: removed\n  why: the pitfall was retracted\n  at: 2026-12-25T09:41:03.120544Z\n',
+    );
+    const mixed = await ok(sb, 'get', 'unit#signup-city/scope/find-the-drop', 'store#notes/n1');
+    expect(mixed).toContain('unit#signup-city/scope/find-the-drop: Find the city\n');
+    expect(mixed).toContain('text: "one"\n');
+    const mixedJson = JSON.parse(await ok(sb, 'get', 'unit#signup-city/scope/find-the-drop', 'store#notes/n1', '--json'));
+    expect(mixedJson).toHaveLength(2);
+    expect(mixedJson[0]).toMatchObject({ address: 'unit#signup-city/scope/find-the-drop' });
+    expect(mixedJson[1]).toMatchObject({ address: 'store#notes/n1' });
+    const removedJson = JSON.parse(await ok(sb, 'get', 'store#notes/n2', '--json'));
+    expect(removedJson).toMatchObject({
+      address: 'store#notes/n2',
+      status: 'removed',
+      why: 'the memo was let go',
+      at: '2026-12-25T09:40:03.120544Z',
+    });
   });
 
   it('history and events answer their usage lines at the door', async () => {
@@ -448,6 +574,10 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
       ['refers', 'unit#team-handbook/scope/unreferenced'],
       'refused: refers: nothing refers to unit#team-handbook/scope/unreferenced; check the address or read it whole (ctx unit get unit#team-handbook/scope/unreferenced)\n',
     );
+    await ok(sb, 'note', 'add', 'team-handbook', '--what=The policy names the manager', '--ref=unit#team-handbook/scope/leave-policy');
+    expect(await ok(sb, 'refers', 'unit#team-handbook/task/leave-policy')).toBe(
+      'what refers to unit#team-handbook/scope/leave-policy:\n  unit#team-handbook/finding/HOLIDAY_DAYS\n  unit#team-handbook/note/n2\n',
+    );
     expect(await ok(sb, 'search', 'calendar', '--unit=team-handbook')).toBe(
       "search team-handbook for 'calendar':\n  unit#team-handbook/note/n1 [in front]: The calendar shows leave\n",
     );
@@ -460,7 +590,7 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
       'refused: search: unknown flag --tree; read the shared search syntax in ctx unit help search\n',
     );
     expect(await ok(sb, 'check', 'team-handbook')).toBe(
-      'checked unit team-handbook against the declarations: 5 records, every one as declared\n',
+      'checked unit team-handbook against the declarations: 6 records, every one as declared\n',
     );
     await refused(
       sb,
@@ -475,7 +605,17 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
     await refused(
       sb,
       ['check', 'team-handbook'],
-      'refused: check: unit#team-handbook/scope/leave-policy: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\n',
+      'unit team-handbook: 1 records break their declarations\nrefused: check: unit#team-handbook/scope/leave-policy: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\n',
+    );
+    plantUnitRecord(
+      sb,
+      'team-handbook/scope/second-broken',
+      'objective: "Another broken scope"\nstatus: "weird"\npart_of: "unit#team-handbook"\ntitle: "second-broken"\n_born: "2026-12-25T09:03:00.000004Z"\n_changed: "2026-12-25T09:03:00.000004Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    await refused(
+      sb,
+      ['check', 'team-handbook'],
+      'unit team-handbook: 2 records break their declarations\nrefused: check: unit#team-handbook/scope/leave-policy: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\nrefused: check: unit#team-handbook/scope/second-broken: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\n',
     );
   });
 });

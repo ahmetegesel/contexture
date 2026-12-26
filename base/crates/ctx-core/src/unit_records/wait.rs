@@ -573,9 +573,10 @@ pub fn answer_wait_arrived(
     let raw_wait = job.operand(1)?;
     let wait = resolve_wait(data, &unit, raw_wait, function, act).ok()??;
     let ride = job.operand(2).filter(|v| !v.is_empty()).map(<[u8]>::to_vec);
-    let read_at: Vec<u8> = match job.flag(b"read-at") {
-        Some(v) if !v.is_empty() => v.to_vec(),
-        _ => ride
+    let explicit_read_at = job.flag(b"read-at").filter(|v| !v.is_empty());
+    let read_at: Vec<u8> = match explicit_read_at {
+        Some(v) => v.to_vec(),
+        None => ride
             .as_ref()
             .map(|n| finding_address(&unit, n))
             .unwrap_or_else(|| wait_address(&unit, &wait.id)),
@@ -584,11 +585,13 @@ pub fn answer_wait_arrived(
     let closed = labels(&wait.rec.values(b"about"));
     let gate = crate::unit_records::scope::stamp_gate(job, data, act);
     if let Some(name) = &ride {
+        let finding_defaulted = explicit_read_at.is_none();
         let head = unit_text::wait_arrived_answer(
             &wait.id,
             &wait.rec.value(b"on"),
             what,
             Some(name),
+            finding_defaulted,
             &closed,
             &read_at,
             None,
@@ -607,6 +610,7 @@ pub fn answer_wait_arrived(
         &wait.rec.value(b"on"),
         what,
         None,
+        false,
         &closed,
         &read_at,
         gate.as_deref(),

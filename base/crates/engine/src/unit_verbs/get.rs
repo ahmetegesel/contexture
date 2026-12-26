@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use crate::stream::Output;
 use crate::views::Inputs;
-use ctx_core::job::{Caller, Job, LaneGet};
+use ctx_core::job::{Caller, Job, LaneGet, RecordJob};
 use ctx_storage::flags;
 
 use super::records_wire;
@@ -25,7 +25,6 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
 /// address of another owner is handed to that owner's get where this build carries it (the store)
 /// or named with the command that reads it.
 fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    use ctx_core::job::{Caller, Job, RecordJob};
     if args.is_empty() {
         return wire::usage(&[RECORD_USAGE, b"help: ctx unit help"], sink);
     }
@@ -38,58 +37,73 @@ fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
         return wire::usage(&[RECORD_USAGE, b"help: ctx unit help"], sink);
     }
     let json = parsed.flags.iter().any(|f| f.name.as_slice() == b"json");
-    let non_unit = parsed
-        .operands
-        .iter()
-        .any(|a| a.starts_with(b"store#") || a.starts_with(b"docs#"));
-    if non_unit {
-        if parsed.operands.len() == 1 && parsed.operands[0].starts_with(b"store#") {
-            let path = parsed.operands[0]
-                .strip_prefix(b"store#")
-                .unwrap_or_default();
-            let mut forward: Vec<Vec<u8>> = vec![path.to_vec()];
-            if json {
-                forward.push(b"--json".to_vec());
-            }
-            return crate::store_verbs::records::get(inputs, &forward, sink);
-        }
-        if parsed.operands.len() == 1 {
-            let addr = &parsed.operands[0];
-            if let Some(rest) = addr.strip_prefix(b"docs#") {
-                line(
-                    &wire::cat(&[
-                        b"refused: get: docs#",
-                        rest,
-                        b" is read by its owner (ctx docs get <repo>/<slug>/<key>); ctx unit get reads the unit module's records",
-                    ]),
-                    sink,
-                );
-                return 1;
-            }
-        }
-        line(
-            b"refused: get: another owner's address is read by its own command; read the unit module's records with ctx unit get <address>...",
-            sink,
-        );
-        return 1;
-    }
+    let operands = parsed.operands;
     // The shared address walk asks the unit owner for the path after `unit#`, which for the
     // unit's own address is the bare slug: name it as the unit address the core parses.
-    let operands: Vec<Vec<u8>> = parsed
-        .operands
-        .into_iter()
-        .map(|a| {
-            if !a.contains(&b'#') && !a.contains(&b'/') {
-                wire::cat(&[b"unit#", &a])
-            } else {
-                a
+    for raw in &operands {
+        if raw.is_empty() {
+            return wire::usage(&[RECORD_USAGE, b"help: ctx unit help"], sink);
+        }
+    }
+    let mut pieces: Vec<Vec<u8>> = Vec::with_capacity(operands.len());
+    for raw in &operands {
+        let piece = if raw.starts_with(b"store#") {
+            cross_store(inputs, raw, json)
+        } else if raw.starts_with(b"docs#") {
+            cross_docs(inputs, raw, json)
+        } else {
+            cross_unit(inputs, raw, json)
+        };
+        match piece {
+            Ok(piece) => pieces.push(piece),
+            Err((rc, err)) => {
+                sink.err(&err);
+                return rc;
             }
-        })
-        .collect();
+        }
+    }
+    if json {
+        let mut out = Vec::new();
+        if pieces.len() == 1 {
+            if let Some(piece) = pieces.first() {
+                out.extend_from_slice(piece);
+            }
+            out.push(b'\n');
+        } else {
+            out.push(b'[');
+            for (i, piece) in pieces.iter().enumerate() {
+                if i > 0 {
+                    out.push(b',');
+                }
+                out.extend_from_slice(piece);
+            }
+            out.extend_from_slice(b"]\n");
+        }
+        sink.out(&out);
+    } else {
+        for piece in pieces {
+            sink.out(&piece);
+        }
+    }
+    0
+}
+
+/// One unit-owner address read through the core's RecordGet job, its printed bytes captured for
+/// ordering beside another owner's. A refusal is its rc and stderr bytes.
+fn cross_unit(
+    inputs: &crate::inputs::Inputs,
+    raw: &[u8],
+    json: bool,
+) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+    let operand = if !raw.contains(&b'#') && !raw.contains(&b'/') {
+        wire::cat(&[b"unit#", raw])
+    } else {
+        raw.to_vec()
+    };
     let job = Job::RecordGet(RecordJob {
         caller: Caller::default(),
-        operands,
-        flags: parsed.flags,
+        operands: vec![operand],
+        flags: Vec::new(),
         stdin: Vec::new(),
         now: inputs.now.clone(),
         today: inputs.date.clone(),
@@ -97,7 +111,367 @@ fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
         json,
     });
     let run = records_wire::run(inputs, &job);
-    records_wire::finish(run, inputs, sink)
+    let mut cap = Output::capture();
+    let rc = records_wire::finish(run, inputs, &mut cap);
+    if rc != 0 {
+        return Err((rc, cap.err_text().to_vec()));
+    }
+    let mut out = cap.out_text().to_vec();
+    if json {
+        trim_newline(&mut out);
+    }
+    Ok(out)
+}
+
+/// One store-owner address read: the owner's get on a live record, else its standing removal
+/// record's removed answer; without one the address names nothing.
+fn cross_store(
+    inputs: &crate::inputs::Inputs,
+    raw: &[u8],
+    json: bool,
+) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+    let path = raw.strip_prefix(b"store#").unwrap_or_default();
+    if path.is_empty() {
+        return Err(names_nothing(raw));
+    }
+    let mut args = vec![path.to_vec()];
+    if json {
+        args.push(b"--json".to_vec());
+    }
+    let mut cap = Output::capture();
+    let rc = crate::store_verbs::records::get(inputs, &args, &mut cap);
+    if rc == 0 {
+        let mut out = cap.out_text().to_vec();
+        if json {
+            trim_newline(&mut out);
+        } else {
+            ensure_newline(&mut out);
+        }
+        return Ok(out);
+    }
+    if let Some((why, at)) = removal_answer(&inputs.root, b"store", path) {
+        let (container, name) = match path.iter().position(|&c| c == b'/') {
+            Some(p) => (&path[..p], &path[p + 1..]),
+            None => (path, &b""[..]),
+        };
+        return Ok(removed_piece(raw, container, name, &why, &at, json));
+    }
+    Err(names_nothing(raw))
+}
+
+/// One docs-owner address read: the owner's get on a live record, else its standing removal
+/// record's removed answer; without one the address names nothing.
+fn cross_docs(
+    inputs: &crate::inputs::Inputs,
+    raw: &[u8],
+    json: bool,
+) -> Result<Vec<u8>, (i32, Vec<u8>)> {
+    let path = raw.strip_prefix(b"docs#").unwrap_or_default();
+    let Some(key) = docs_record_key(&inputs.root, path) else {
+        return Err(names_nothing(raw));
+    };
+    let store = ctx_loop::store::Store::open(&inputs.root, b"docs");
+    if let Ok(Some(bytes)) = store.record_get(&key) {
+        if json {
+            let mut o = b"{\"address\":".to_vec();
+            o.extend_from_slice(&json_str(raw));
+            o.extend_from_slice(b",\"content\":");
+            o.extend_from_slice(&json_str(&bytes));
+            o.push(b'}');
+            return Ok(o);
+        }
+        let mut out = bytes;
+        ensure_newline(&mut out);
+        return Ok(out);
+    }
+    if let Some((why, at)) = removal_answer(&inputs.root, b"docs", &key) {
+        return Ok(removed_piece(raw, b"docs", path, &why, &at, json));
+    }
+    Err(names_nothing(raw))
+}
+
+fn names_nothing(raw: &[u8]) -> (i32, Vec<u8>) {
+    (
+        1,
+        wire::cat(&[
+            b"refused: get: ",
+            raw,
+            b" names nothing; check the address\n",
+        ]),
+    )
+}
+
+fn json_str(v: &[u8]) -> Vec<u8> {
+    let mut out = vec![b'"'];
+    out.extend_from_slice(&wire::jesc(v));
+    out.push(b'"');
+    out
+}
+
+fn ensure_newline(out: &mut Vec<u8>) {
+    if !out.is_empty() && out.last() != Some(&b'\n') {
+        out.push(b'\n');
+    }
+}
+
+fn trim_newline(out: &mut Vec<u8>) {
+    if out.last() == Some(&b'\n') {
+        out.pop();
+    }
+}
+
+/// One removed answer rendered as the get view's removed text or JSON object.
+fn removed_piece(
+    address: &[u8],
+    container: &[u8],
+    name: &[u8],
+    why: &[u8],
+    at: &[u8],
+    json: bool,
+) -> Vec<u8> {
+    if json {
+        let mut out = b"{\"address\":".to_vec();
+        out.extend_from_slice(&json_str(address));
+        out.extend_from_slice(b",\"container\":");
+        out.extend_from_slice(&json_str(container));
+        out.extend_from_slice(b",\"name\":");
+        out.extend_from_slice(&json_str(name));
+        out.extend_from_slice(b",\"status\":\"removed\",\"why\":");
+        out.extend_from_slice(&json_str(why));
+        out.extend_from_slice(b",\"at\":");
+        out.extend_from_slice(&json_str(at));
+        out.push(b'}');
+        return out;
+    }
+    let mut out = wire::cat(&[address, b": removed\n"]);
+    out.extend_from_slice(&wire::cat(&[b"  why: ", why, b"\n"]));
+    out.extend_from_slice(&wire::cat(&[b"  at: ", at, b"\n"]));
+    out
+}
+
+/// The standing removal record's why and at for one owner record key, when one parses.
+fn removal_answer(root: &[u8], ns: &[u8], key: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let store = ctx_loop::store::Store::open(root, ns);
+    let removal_key = ctx_core::record_write::plan::removal_read_key(key);
+    let bytes = store.record_get(&removal_key).ok().flatten()?;
+    let parsed = ctx_core::record_write::plan::removed_answer(
+        ctx_core::contract::Function::RecordGet,
+        key,
+        Some(&bytes),
+    )
+    .ok()
+    .flatten()?;
+    Some((parsed.why, parsed.at))
+}
+
+/// The docs blocks whose entries key their records by the entry key.
+const DOCS_LIST_BLOCKS: [&[u8]; 21] = [
+    b"responsibilities",
+    b"contract",
+    b"dependencies",
+    b"edges",
+    b"pitfalls",
+    b"patterns",
+    b"see_also",
+    b"members",
+    b"components",
+    b"layers",
+    b"stages",
+    b"deployables",
+    b"data_flow",
+    b"dependency_rules",
+    b"run",
+    b"build",
+    b"test",
+    b"debug",
+    b"observability",
+    b"areas",
+    b"caveats",
+];
+
+fn docs_letter_block(c: u8) -> Option<&'static [u8]> {
+    match c {
+        b'r' => Some(b"contract"),
+        b'o' => Some(b"responsibilities"),
+        b'p' => Some(b"pitfalls"),
+        b'c' => Some(b"caveats"),
+        b'd' => Some(b"dependency_rules"),
+        b'a' => Some(b"patterns"),
+        b'm' => Some(b"components"),
+        b'l' => Some(b"layers"),
+        b's' => Some(b"stages"),
+        b'e' => Some(b"deployables"),
+        b'f' => Some(b"data_flow"),
+        b'u' => Some(b"run"),
+        b'b' => Some(b"build"),
+        b't' => Some(b"test"),
+        b'g' => Some(b"debug"),
+        b'v' => Some(b"observability"),
+        b'y' => Some(b"areas"),
+        b'n' => Some(b"members"),
+        b'i' => Some(b"edges"),
+        _ => None,
+    }
+}
+
+/// The block an id-keyed entry's generated id names, from its suffix letter.
+fn docs_id_block(id: &[u8]) -> Option<&'static [u8]> {
+    let parts: Vec<&[u8]> = id.split(|&c| c == b'-').collect();
+    let last = *parts.last()?;
+    if last.len() > 1 {
+        let first = *last.first()?;
+        let rest = &last[1..];
+        if rest.iter().all(u8::is_ascii_digit) {
+            if let Some(block) = docs_letter_block(first) {
+                return Some(block);
+            }
+        }
+    }
+    if last.len() == 5
+        && last
+            .iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    {
+        if let Some(prev) = parts.get(parts.len().saturating_sub(2)) {
+            if prev.len() == 1 {
+                if let Some(block) = docs_letter_block(prev[0]) {
+                    return Some(block);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn pct_decode(raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        if raw.get(i) == Some(&b'%') {
+            let hex = |b: u8| match b {
+                b'0'..=b'9' => Some(b - b'0'),
+                b'a'..=b'f' => Some(b - b'a' + 10),
+                b'A'..=b'F' => Some(b - b'A' + 10),
+                _ => None,
+            };
+            if let (Some(hi), Some(lo)) = (
+                raw.get(i + 1).copied().and_then(hex),
+                raw.get(i + 2).copied().and_then(hex),
+            ) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        if let Some(&b) = raw.get(i) {
+            out.push(b);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Map one docs path after `docs#` to its record key under the docs namespace, the same renaming
+/// and container mapping the docs module's addresses use.
+fn docs_record_key(root: &[u8], path: &[u8]) -> Option<Vec<u8>> {
+    let segs: Vec<Vec<u8>> = path.split(|&c| c == b'/').map(pct_decode).collect();
+    if segs.is_empty() || segs.iter().any(Vec::is_empty) {
+        return None;
+    }
+    let join = |parts: &[&[u8]]| -> Vec<u8> {
+        let mut out = Vec::new();
+        for (i, p) in parts.iter().enumerate() {
+            if i > 0 {
+                out.push(b'/');
+            }
+            out.extend_from_slice(p);
+        }
+        out
+    };
+    let repo = segs.first()?.as_slice();
+    let slug = segs.get(1).map(Vec::as_slice);
+    match segs.len() {
+        1 => {
+            let only = repo;
+            let sp = only.iter().position(|&c| c == b' ')?;
+            let repo = &only[..sp];
+            let slug = &only[sp + 1..];
+            Some(ctx_core::record_write::rename::normalize_name(&join(&[
+                repo, slug,
+            ])))
+        }
+        2 => Some(ctx_core::record_write::rename::normalize_name(&join(&[
+            repo, slug?,
+        ]))),
+        _ => {
+            let slug = slug?;
+            let container = segs.get(2)?.as_slice();
+            if repo == b"repo_version" && segs.len() == 3 && container == b"version" {
+                return Some(ctx_core::record_write::rename::normalize_name(&join(&[
+                    b"repo_version",
+                    slug,
+                    b"version",
+                ])));
+            }
+            if container == b"member_source" {
+                return Some(ctx_core::record_write::rename::normalize_name(&join(&[
+                    repo,
+                    slug,
+                    b"member_source",
+                    b"member_source",
+                ])));
+            }
+            if container == b"rule" {
+                if segs.len() <= 3 {
+                    return None;
+                }
+                let id = join(&segs[3..].iter().map(Vec::as_slice).collect::<Vec<_>>());
+                let id_seg: Vec<u8> = id
+                    .iter()
+                    .map(|&c| if c == b'/' { b'-' } else { c })
+                    .collect();
+                return Some(ctx_core::record_write::rename::normalize_name(&join(&[
+                    repo, slug, b"rule", &id_seg,
+                ])));
+            }
+            if segs.len() == 3 && container == b"header" {
+                return Some(ctx_core::record_write::rename::normalize_name(&join(&[
+                    repo, slug,
+                ])));
+            }
+            if segs.len() == 3 {
+                if let Some(block) = docs_id_block(container) {
+                    let id = ctx_core::record_write::rename::normalize_name(container);
+                    return Some(ctx_core::record_write::rename::normalize_name(&join(&[
+                        repo, slug, block, &id,
+                    ])));
+                }
+                let id = ctx_core::record_write::rename::normalize_name(container);
+                let mut prefix =
+                    ctx_core::record_write::rename::normalize_name(&join(&[repo, slug]));
+                prefix.push(b'/');
+                let store = ctx_loop::store::Store::open(root, b"docs");
+                let keys = store.list(&prefix).ok()?;
+                return keys
+                    .into_iter()
+                    .find(|k| k.rsplit(|&c| c == b'/').next() == Some(id.as_slice()));
+            }
+            if !DOCS_LIST_BLOCKS.contains(&container) {
+                return None;
+            }
+            if segs.len() <= 3 {
+                return None;
+            }
+            let key = join(&segs[3..].iter().map(Vec::as_slice).collect::<Vec<_>>());
+            let key_seg: Vec<u8> = key
+                .iter()
+                .map(|&c| if c == b'/' { b'-' } else { c })
+                .collect();
+            Some(ctx_core::record_write::rename::normalize_name(&join(&[
+                repo, slug, container, &key_seg,
+            ])))
+        }
+    }
 }
 
 fn legacy_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
@@ -469,7 +843,7 @@ fn cut_object(answer: &[u8], want: usize) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::cut_object;
+    use super::{cut_object, docs_record_key};
 
     #[test]
     fn an_items_object_is_cut_whole() {
@@ -479,5 +853,42 @@ mod tests {
             br#"{"slug":"b","refs":[1,2]}"#.to_vec()
         );
         assert_eq!(cut_object(a, 3), None);
+    }
+
+    #[test]
+    fn docs_addresses_map_to_their_record_keys() {
+        assert_eq!(
+            docs_record_key(b"/none", b"workspace/handbook").unwrap(),
+            b"workspace/handbook".to_vec()
+        );
+        assert_eq!(
+            docs_record_key(b"/none", b"workspace/conventions/rule/rust/tests").unwrap(),
+            b"workspace/conventions/rule/rust-tests".to_vec()
+        );
+        assert_eq!(
+            docs_record_key(b"/none", b"workspace/handbook/pitfalls/P1").unwrap(),
+            b"workspace/handbook/pitfalls/P1".to_vec()
+        );
+        assert_eq!(
+            docs_record_key(b"/none", b"workspace/handbook/pitfalls/first%20run").unwrap(),
+            b"workspace/handbook/pitfalls/first-run".to_vec()
+        );
+        assert_eq!(
+            docs_record_key(b"/none", b"workspace/store/store-p1").unwrap(),
+            b"workspace/store/pitfalls/store-p1".to_vec()
+        );
+        assert_eq!(
+            docs_record_key(
+                b"/none",
+                b"workspace/system-map/dependency_rules/system-map-d-k7m2q"
+            )
+            .unwrap(),
+            b"workspace/system-map/dependency_rules/system-map-d-k7m2q".to_vec()
+        );
+        assert_eq!(
+            docs_record_key(b"/none", b"workspace/handbook/header").unwrap(),
+            b"workspace/handbook".to_vec()
+        );
+        assert!(docs_record_key(b"/none", b"workspace/handbook/unknown/x").is_none());
     }
 }

@@ -131,31 +131,36 @@ fn parse_target(raw: &[u8]) -> Option<Target> {
     if raw.is_empty() {
         return None;
     }
-    let path: Vec<u8> = if let Some(rest) = raw.strip_prefix(b"unit#") {
-        if rest.is_empty() {
-            return None;
+    let prefixed = raw.strip_prefix(b"unit#");
+    let body = match prefixed {
+        Some(rest) => {
+            if rest.is_empty() {
+                return None;
+            }
+            rest
         }
-        rest.to_vec()
-    } else {
-        if raw.contains(&b'#') {
-            return None;
+        None => {
+            if raw.contains(&b'#') {
+                return None;
+            }
+            raw
         }
-        let mut segs: Vec<Vec<u8>> = raw.split(|&c| c == b'/').map(<[u8]>::to_vec).collect();
-        if segs.len() < 2 || segs.iter().any(|s| s.is_empty()) {
-            return None;
-        }
-        if segs.get(1).map(Vec::as_slice) == Some(b"task") {
-            segs[1] = b"scope".to_vec();
-        }
-        // An old lane recipe path reads the lane's brief.
-        if segs.get(1).map(Vec::as_slice) == Some(b"lane")
-            && matches!(segs.len(), 4 | 5)
-            && segs[3] == b"recipe"
-        {
-            segs[3] = b"brief".to_vec();
-        }
-        record_name(&segs.iter().map(Vec::as_slice).collect::<Vec<_>>())
     };
+    let mut segs: Vec<Vec<u8>> = body.split(|&c| c == b'/').map(<[u8]>::to_vec).collect();
+    if (prefixed.is_none() && segs.len() < 2) || segs.iter().any(|s| s.is_empty()) {
+        return None;
+    }
+    if segs.get(1).map(Vec::as_slice) == Some(b"task") {
+        segs[1] = b"scope".to_vec();
+    }
+    // An old lane recipe path reads the lane's brief.
+    if segs.get(1).map(Vec::as_slice) == Some(b"lane")
+        && matches!(segs.len(), 4 | 5)
+        && segs[3] == b"recipe"
+    {
+        segs[3] = b"brief".to_vec();
+    }
+    let path = record_name(&segs.iter().map(Vec::as_slice).collect::<Vec<_>>());
     let segs: Vec<&[u8]> = path.split(|&c| c == b'/').collect();
     if segs.iter().any(|s| s.is_empty()) {
         return None;
@@ -1168,7 +1173,9 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
     };
     let all = job.has_flag(b"all");
     let json = job.json || job.has_flag(b"json");
-    // The target must name something.
+    // The target must name something; a unit target answers under its canonical address while
+    // matching stored references written in either the old or the canonical spelling.
+    let mut canonical = raw.to_vec();
     if full.owner == b"unit" {
         let target = parse_target(raw);
         let Some(target) = target else {
@@ -1188,6 +1195,7 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
                 ))
             }
         }
+        canonical = target.address.clone();
     } else {
         let Ok(rf) = Ref::new(raw) else {
             return Err(refuse(
@@ -1210,7 +1218,11 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
     }
     let records = load_all_records(data, REFERS, REFERS_ACT)?;
     let scope = active_unit_scope(&records, all);
-    let is_unit_target = full.owner == b"unit" && !full.path.contains(&b'/');
+    let canonical_path = canonical
+        .strip_prefix(b"unit#")
+        .unwrap_or(&canonical)
+        .to_vec();
+    let is_unit_target = full.owner == b"unit" && !canonical_path.contains(&b'/');
     let mut text_addresses: Vec<Vec<u8>> = Vec::new();
     let mut unit_referrers: Vec<Vec<u8>> = Vec::new();
     let mut rows: Vec<rt::RefRow> = Vec::new();
@@ -1236,7 +1248,7 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
             if let Some(f) = rec.field(b"ref_units") {
                 for v in &f.values {
                     if is_unit_target {
-                        if v == raw {
+                        if v == raw || v == &canonical {
                             if !unit_referrers.iter().any(|u| u.as_slice() == unit) {
                                 unit_referrers.push(unit.to_vec());
                             }
@@ -1253,7 +1265,7 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
                                 text_addresses.push(addr.clone());
                             }
                         }
-                    } else if want_ref(v, raw) {
+                    } else if want_ref(v, raw) || want_ref(v, &canonical) {
                         rows.push(rt::RefRow {
                             unit: unit.to_vec(),
                             kind: b"unit",
@@ -1271,7 +1283,7 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
             }
         }
         for v in values {
-            if want_ref(&v, raw) {
+            if want_ref(&v, raw) || want_ref(&v, &canonical) {
                 rows.push(rt::RefRow {
                     unit: unit.to_vec(),
                     kind,
@@ -1291,11 +1303,11 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
         return Err(refuse(
             REFERS,
             ERR_ENTITY_NOT_FOUND,
-            rt::refers_nothing_refers(raw),
+            rt::refers_nothing_refers(&canonical),
         ));
     }
     Ok(RefersBuilt {
-        target: raw.to_vec(),
+        target: canonical,
         all,
         text_addresses,
         unit_referrers,
@@ -1687,11 +1699,11 @@ fn collect_events(
                     let os = old.value(b"state");
                     let ns = new.value(b"state");
                     if os != ns && ns == b"arrived" {
-                        push(
-                            time.clone(),
-                            k,
-                            rt::ev_wait_arrived(&name, &new.value(b"what")),
+                        let what = crate::wire::wait_arrived_display(
+                            &new.value(b"what"),
+                            &new.value(b"finding"),
                         );
+                        push(time.clone(), k, rt::ev_wait_arrived(&name, &what));
                     } else if os != ns && ns == b"let_go" {
                         push(
                             time.clone(),
@@ -2506,16 +2518,7 @@ fn build_check(job: &RecordJob, data: &Data) -> Result<CheckBuilt, Decision> {
 /// Returns the refusal or the lack to answer first.
 pub fn decide_check(job: &RecordJob, data: &Data) -> Decision {
     match build_check(job, data) {
-        Ok(built) => {
-            if let Some((addr, rule, container)) = built.breaks.first() {
-                return refuse(
-                    CHECK,
-                    ERR_INVALID_ARGUMENT,
-                    rt::check_break(addr, rule, container),
-                );
-            }
-            Decision::Planned(Plan::read())
-        }
+        Ok(_) => Decision::Planned(Plan::read()),
         Err(d) => d,
     }
 }
@@ -2532,7 +2535,11 @@ pub fn answer_check(
     }
     let built = build_check(job, data).ok()?;
     if !built.breaks.is_empty() {
-        return None;
+        let mut err = rt::check_breaks_head(&built.unit, built.breaks.len() as u64);
+        for (addr, rule, container) in &built.breaks {
+            err.extend_from_slice(&rt::check_break_line(addr, rule, container));
+        }
+        return Some(record_answer(CHECK, Vec::new(), err));
     }
     Some(record_answer(
         CHECK,

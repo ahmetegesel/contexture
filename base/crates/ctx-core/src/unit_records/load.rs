@@ -285,7 +285,7 @@ pub fn arrivals(
             kind,
             on_phrase,
             time: format_time(&changed),
-            what: rec.value(b"what"),
+            what: crate::wire::wait_arrived_display(&rec.value(b"what"), &rec.value(b"finding")),
             read_at,
         });
     }

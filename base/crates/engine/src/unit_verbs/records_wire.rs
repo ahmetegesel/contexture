@@ -221,7 +221,13 @@ pub fn finish(run: Run, inputs: &crate::inputs::Inputs, sink: &mut Output) -> i3
             if notice.is_some() {
                 sink.err(&wire::warning(notice));
             }
-            0
+            // A record answer carrying stderr is the check's break answer, rc 1 with the
+            // breaks on standard error; every other record answer prints clean with err empty.
+            if err.is_empty() {
+                0
+            } else {
+                1
+            }
         }
         Run::Refused(r) => {
             sink.err(&refusal::line(&r, Form::Refused));

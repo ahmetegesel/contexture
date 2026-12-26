@@ -11791,6 +11791,16 @@ fn family_three_commands_help_usage_and_direct_refusals() {
         ),
         "check no-argument usage"
     );
+    let finding = case.cli(&["unit", "finding"]);
+    assert_eq!(
+        (finding.2, text(&finding.0), text(&finding.1)),
+        (
+            1,
+            String::new(),
+            "usage: ctx unit finding <subcommand> <unit> [args...]\nsubcommands: settle, replace, withdraw, update, add, show, supersede, drop, list\n".to_string()
+        ),
+        "finding no-subcommand usage"
+    );
     for (args, act, help) in [
         (
             vec!["unit", "note", "add", "u", "--what=x", "--gate=now"],

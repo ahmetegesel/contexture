@@ -165,6 +165,21 @@ fn text_answer(fake: &Fake, job: &Job) -> String {
     }
 }
 
+fn answer_err(fake: &Fake, job: &Job) -> String {
+    let (d, data) = run(fake, job);
+    let plan = match d {
+        Decision::Planned(p) => p,
+        other => panic!("expected planned, got {other:?}"),
+    };
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, err, .. }) => {
+            assert!(out.is_empty(), "break answer writes stderr only");
+            String::from_utf8_lossy(&err).to_string()
+        }
+        other => panic!("expected record answer, got {other:?}"),
+    }
+}
+
 fn line_field(name: &str, values: &[&str]) -> Field {
     Field::line(
         name.as_bytes(),
@@ -415,6 +430,84 @@ fn get_reads_a_lane_its_brief_report_section_and_journal_entry() {
     let (oldjob, _) = job_of(Job::RecordGet, &["u/lane/l1/recipe"], &[]);
     let old = text_answer(&f, &oldjob);
     assert!(old.starts_with("unit#u/lane/l1/brief: Check invoice numbering\n"));
+}
+
+#[test]
+fn old_unit_prefixed_task_and_lane_recipe_addresses_answer_canonical() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/scope/t1",
+        &record(
+            vec![
+                line_field("objective", &["A scope"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#u"]),
+                line_field("title", &["t1"]),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/lane/l1",
+        &record(
+            vec![
+                block_field(
+                    "brief",
+                    "goal: Check invoice numbering\nbranch: main\nreport: VERDICT :: what it carries",
+                ),
+                line_field("handed_from", &["unit#u/scope/t1"]),
+            ],
+            Some("2026-12-25T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/note/n1",
+        &record(
+            vec![
+                block_field("text", "Grounded in the scope"),
+                line_field("standing", &["in_front"]),
+                line_field("ref", &["unit#u/scope/t1", "unit#u/lane/l1/brief"]),
+            ],
+            Some("2026-12-25T09:03:00.000004Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/task/t1"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(out.starts_with("unit#u/scope/t1: A scope\n"), "{out}");
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/lane/l1/recipe"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(
+        out.starts_with("unit#u/lane/l1/brief: Check invoice numbering\n"),
+        "{out}"
+    );
+    let (job, _) = job_of(Job::RecordHistory, &["unit#u/task/t1"], &[]);
+    assert_eq!(text_answer(&f, &job), "history of unit#u/scope/t1\n");
+    let (job, _) = job_of(Job::RecordHistory, &["unit#u/lane/l1/recipe"], &[]);
+    assert_eq!(text_answer(&f, &job), "history of unit#u/lane/l1/brief\n");
+    let (job, _) = job_of(Job::RecordRefers, &["unit#u/task/t1"], &[]);
+    assert_eq!(
+        text_answer(&f, &job),
+        "what refers to unit#u/scope/t1:\n  unit#u/lane/l1\n  unit#u/note/n1\n"
+    );
+    let (job, _) = job_of(Job::RecordRefers, &["unit#u/lane/l1/recipe"], &[]);
+    assert_eq!(
+        text_answer(&f, &job),
+        "what refers to unit#u/lane/l1/brief:\n  unit#u/note/n1\n"
+    );
 }
 
 #[test]
@@ -800,6 +893,20 @@ fn events_lists_kinds_in_order_of_time() {
             2,
         ),
     );
+    f.record(
+        "u/wait/w2",
+        &record(
+            vec![
+                line_field("on", &["human"]),
+                line_field("for", &["the ruling"]),
+                line_field("state", &["arrived"]),
+                line_field("finding", &["unit#u/finding/F"]),
+                line_field("read_at", &["unit#u/finding/F"]),
+            ],
+            Some("2026-12-15T10:34:00.000000Z"),
+            2,
+        ),
+    );
     let unit_old = record(
         vec![
             line_field("objective", &["Old objective"]),
@@ -915,6 +1022,29 @@ fn events_lists_kinds_in_order_of_time() {
             &wait_old,
         ),
     );
+    let wait_two_old = record(
+        vec![
+            line_field("on", &["human"]),
+            line_field("for", &["the ruling"]),
+            line_field("state", &["open"]),
+        ],
+        Some("2026-12-15T10:34:00.000000Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/u/wait/w2/1",
+        &trace_bytes(
+            "unit",
+            "u/wait/w2",
+            1,
+            "2026-12-15T10:34:30.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &wait_two_old,
+        ),
+    );
     let finding_old = record(
         vec![
             line_field("statement", &["A fact"]),
@@ -941,7 +1071,7 @@ fn events_lists_kinds_in_order_of_time() {
     let out = text_answer(&f, &job);
     assert_eq!(
         out,
-        "events of u in order of time:\n  2026-12-15 10:02 unit begun: Old objective\n  2026-12-15 10:04 scope s begun: A scope\n  2026-12-15 10:05 scope p begun: Plan scope\n  2026-12-15 10:06 scope q begun: Tick scope\n  2026-12-15 10:07 note n1: A note\n  2026-12-15 10:08 wait w1 on Selin: whether numbers change\n  2026-12-15 10:09 finding F settled: A fact\n  2026-12-15 10:14 scope s concluded: Done it\n  2026-12-15 10:26 plan of p: added do it\n  2026-12-15 10:30 finding F withdrawn: settled too early\n  2026-12-15 10:32 wait w1 arrived: issued numbers never change\n  2026-12-15 10:44 updated unit#u, part objective, changed: human\n  2026-12-15 10:46 plan of q: ticked step\n"
+        "events of u in order of time:\n  2026-12-15 10:02 unit begun: Old objective\n  2026-12-15 10:04 scope s begun: A scope\n  2026-12-15 10:05 scope p begun: Plan scope\n  2026-12-15 10:06 scope q begun: Tick scope\n  2026-12-15 10:07 note n1: A note\n  2026-12-15 10:08 wait w1 on Selin: whether numbers change\n  2026-12-15 10:09 finding F settled: A fact\n  2026-12-15 10:14 scope s concluded: Done it\n  2026-12-15 10:26 plan of p: added do it\n  2026-12-15 10:30 finding F withdrawn: settled too early\n  2026-12-15 10:32 wait w1 arrived: issued numbers never change\n  2026-12-15 10:34 wait w2 on human: the ruling\n  2026-12-15 10:34 wait w2 arrived: the ruling, read at the finding F\n  2026-12-15 10:44 updated unit#u, part objective, changed: human\n  2026-12-15 10:46 plan of q: ticked step\n"
     );
 }
 
@@ -1351,10 +1481,26 @@ fn check_answers_clean_and_refuses_unknown_container_and_breaks_pinned() {
         ),
     );
     let (bjob, _) = job_of(Job::RecordCheck, &["garden-sensors"], &[]);
-    let (line, code) = refused(&f, &bjob);
     assert_eq!(
-        line,
-        "refused: check: unit#garden-sensors/scope/calibrate: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)"
+        answer_err(&f, &bjob),
+        "unit garden-sensors: 1 records break their declarations\nrefused: check: unit#garden-sensors/scope/calibrate: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\n"
     );
-    assert_eq!(code.as_bytes(), b"ERR_INVALID_ARGUMENT");
+
+    f.record(
+        "garden-sensors/scope/calibrate-two",
+        &record(
+            vec![
+                line_field("objective", &["Calibrate twice"]),
+                line_field("status", &["pending"]),
+                line_field("part_of", &["unit#garden-sensors"]),
+            ],
+            Some("2026-10-03T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    let (mjob, _) = job_of(Job::RecordCheck, &["garden-sensors"], &[]);
+    assert_eq!(
+        answer_err(&f, &mjob),
+        "unit garden-sensors: 2 records break their declarations\nrefused: check: unit#garden-sensors/scope/calibrate: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\nrefused: check: unit#garden-sensors/scope/calibrate-two: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\n"
+    );
 }

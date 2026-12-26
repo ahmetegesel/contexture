@@ -770,6 +770,12 @@ pub(crate) fn build_settle_answer(
             also.push((id, rec.value(b"text")));
         }
     }
+    let turned = settled_addr.as_ref().is_some_and(|addr| {
+        scopes
+            .iter()
+            .find(|s| &scope_address(unit, &s.name) == addr)
+            .is_some_and(|s| s.rec.value(b"status") == b"waiting")
+    });
     if replace {
         let replaced: Vec<Vec<u8>> = match replaced_override {
             Some(r) => r.to_vec(),
@@ -781,6 +787,7 @@ pub(crate) fn build_settle_answer(
             &statement,
             settled_name.as_deref(),
             filled,
+            turned,
             gate,
         ))
     } else {
@@ -789,6 +796,7 @@ pub(crate) fn build_settle_answer(
             &statement,
             settled_name.as_deref(),
             filled,
+            turned,
             reason,
             ruled_out,
             digests_display.as_deref(),
