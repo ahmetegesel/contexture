@@ -1,6 +1,6 @@
 #!/bin/sh
 # summary: quiet old alias of ctx unit lane delegate: create a subagent lane from its brief parameters
-# usage: ctx lane create <unit> <lane-slug> --goal="..." --branch="..." --writes="..." --scope="..."... --report="..."... [--ref=...]... [--task=unit#<unit>/scope/<slug>]... [--decision=unit#<unit>/entry/<slug>]... [--rhythm="<name> <N> <GATE>"] [--fact="..."]... [--substrate="..."] [--replace]
+# usage: ctx lane create <unit> <lane-slug> --goal="..." --branch="..." --writes="..." --scope="..."... --report="..."... [--ref=...]... [--task=unit#<unit>/task/<slug>]... [--decision=unit#<unit>/entry/<slug>]... [--rhythm="<name> <N> <GATE>"] [--fact="..."]... [--substrate="..."] [--replace]
 # help: the dispatcher's act: answers as ctx unit lane delegate <unit> <lane>: composes the lane's brief from the brief parameters, stores the lane record inside its unit with an empty journal, and prints the dispatch prompt; each flag takes --name=value or --name value
 # help: options:
 # help:   --goal="..."         required: the deliverable or decision the lane feeds, and where it stops; the one aim every step serves
@@ -9,7 +9,7 @@
 # help:   --scope="..."        required, repeatable: a step or question with its exit condition, in order; the verb numbers the steps, so a value carries no number
 # help:   --report="..."       required, repeatable: a section the report owes, its name and what it carries, written NAME :: what it carries; the dispatcher reads only the report; a value that is a name alone with no " ::", or whose name is not a letter or digit then letters, digits, underscore, dash, refuses rc 1 (ERR_INVALID_ARGUMENT) naming the fix, nothing written
 # help:   --ref=...            repeatable: a pointer the subagent reads at boot, a full address <owner>#<path> its owner's get answers (a short or legacy form refuses naming its full address); the brief slices context, never dumps it
-# help:   --task=unit#<unit>/scope/<slug>   repeatable: a scope the lane works, checked to exist; its objective stands in the scope
+# help:   --task=unit#<unit>/task/<slug>   repeatable: a scope the lane works, checked to exist; its objective stands in the scope
 # help:   --decision=unit#<unit>/entry/<slug>   repeatable: an old entry holding a decision the lane honors, checked to exist
 # help:   --rhythm="<name> <N> <GATE>"   the process in force, checked against the rhythm copy in effect; delegate stores it in the unit's rhythm_stamp field and the brief's rhythm line, and the answer prints the next gate
 # help:   --fact="..."         repeatable: one isolated constraint from the dispatcher's context, kept one per line

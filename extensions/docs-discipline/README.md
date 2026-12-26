@@ -815,7 +815,7 @@ The edge view:
 ```
 
 The nudge over the demo backlog, the corpus named by its repos (in a
-workspace with a record, `ctx docs nudge <unit>` reads the in-progress tasks
+workspace with a record, `ctx docs nudge <unit>` reads the scopes in hand
 through `ctx unit` instead):
 
 ```sh
