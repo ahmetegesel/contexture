@@ -581,6 +581,74 @@ printf 'item=record\\ncontainer=upgraded\\naddress=upgraded\\ntext ::\\n  new\\n
     expect(existsSync(join(sb, '.contexture/upgrader/upgraded'))).toBe(false);
   });
 
+  it('clears an old document colliding with the incoming migrated record, keeps the backup, and lands null-time bytes', async () => {
+    const sb = stageFormatOne('posix', 'migrate-format-collision');
+    plantOldUnit(sb);
+    writeUpgrader(sb, 1);
+    await installUpgrader(sb);
+    await putUpgraderData(sb);
+    put(join(sb, '.contexture/upgrader/upgraded'), 'old document bytes\n');
+    await currentWriter(sb);
+    raiseUpgrader(sb, 2);
+    const r = await run(sb, ['migrate']);
+    expect(r.code, r.stderr).toBe(0);
+    const made = backups(sb);
+    expect(made.length).toBe(1);
+    expect(readFileSync(join(sb, '.contexture/backups', made[0]!, 'extensions/upgrader/upgraded'), 'utf8')).toBe('old document bytes\n');
+    const landed = readFileSync(join(sb, '.contexture/upgrader/upgraded'), 'utf8');
+    expect(landed).toContain('text ::\n  new\n');
+    expect(landed).toContain('_change: "not_said"');
+    expect(landed).toContain('_version: "1"');
+    expect(landed).not.toContain('_born');
+    expect(landed).not.toContain('_changed');
+  });
+
+  it('keeps indented block blank lines inside a list and separates lists only at truly empty lines', async () => {
+    const sb = stageFormatOne('posix', 'migrate-format-block-blank');
+    plantOldUnit(sb);
+    const wire =
+      'item=record\ncontainer=upgraded\naddress=upgraded\ntext ::\n  first\n  \n  second\n' +
+      '\n' +
+      'item=record\ncontainer=upgraded\naddress=second\ntext ::\n  one\n';
+    writeUpgrader(sb, 1, true, wire);
+    await installUpgrader(sb);
+    await currentWriter(sb);
+    raiseUpgrader(sb, 2);
+    const r = await run(sb, ['migrate']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain('extension-data-format: upgrader upgraded to 2; the record reads 2; 2 record lists landed');
+    const first = readFileSync(join(sb, '.contexture/upgrader/upgraded'), 'utf8');
+    expect(first).toContain('first');
+    expect(first).toContain('second');
+    expect(first).toContain('_version: "1"');
+    const second = readFileSync(join(sb, '.contexture/upgrader/second'), 'utf8');
+    expect(second).toContain('text ::\n  one\n');
+  });
+
+  it('lets the dry-run preview hook read the private doorway in its format 1 scratch copy', async () => {
+    const sb = stageFormatOne('posix', 'migrate-format-preview-read');
+    plantOldUnit(sb);
+    writeUpgrader(sb, 1);
+    await installUpgrader(sb);
+    await currentWriter(sb);
+    raiseUpgrader(sb, 2);
+    putExec(
+      join(upgraderModule(sb), 'scripts/upgrade'),
+      `#!/bin/sh
+printf 'preview-read: ' >&2
+"$CTX_BIN" _data root >&2 2>&1
+printf '\\n' >&2
+exit 0
+`,
+    );
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr.includes('record format 1')]).toEqual([0, false]);
+    expect(dry.stderr).toContain('preview-read: ');
+    expect(existsSync(upgraderMarker(sb))).toBe(false);
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+  });
+
   it('refuses a lower manifest number naming both, and writes nothing', async () => {
     const sb = stageFormatOne('posix', 'migrate-format-lower');
     plantOldUnit(sb);

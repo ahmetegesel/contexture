@@ -156,6 +156,13 @@ fn upgrade() -> i32 {
         write_err(format!("docs upgrade: {}\n", issue.line()).as_bytes());
     }
     if preview {
+        if !conversion.renames.is_empty() {
+            let mut renames = String::from("docs upgrade: renames:\n");
+            for (old, new) in &conversion.renames {
+                renames.push_str(&format!("      {old} -> {new}\n"));
+            }
+            write_err(renames.as_bytes());
+        }
         let _ = std::io::stdout().flush();
         return 0;
     }

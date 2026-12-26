@@ -484,6 +484,65 @@ describe('ctx migrate: format 2 records step', () => {
     expect(oldScope.stdout).toContain('Open task');
   });
 
+  it('migrates a real docs-discipline 1.16.0 format 1 corpus over colliding old markdown docs and lands null-time records', async () => {
+    const sb = stageFormatOne('posix', 'records-docs-upgrade');
+    const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
+    expect(install.code, install.stdout + install.stderr).toBe(0);
+    // an installation upgraded from the 1.15.1 release keeps its data-format record at 1 while
+    // its manifest now declares 2, so migrate runs the upgrade hook
+    const state = join(sb, '.contexture/extensions/.state/docs-discipline.files');
+    writeFileSync(state, readFileSync(state, 'utf8').replace(/^data-format docs 2$/m, 'data-format docs 1'));
+    const OLD_DEMO = '@doc capability demo\n  repo: workspace\n  description: "demo"\n  sources: [src/demo.sh]\n  keywords: [demo]\n\n@see_also\n  - ref: one\n    why: "one"\n\n@see_also\n  - ref: two\n    why: "two"\n';
+    const OLD_KEEP = '@doc capability keep\n  repo: workspace\n  description: "keep"\n  sources: [src/keep.sh]\n  keywords: [keep]\n';
+    put(join(sb, '.contexture/docs/workspace/demo.md'), OLD_DEMO);
+    put(join(sb, '.contexture/docs/workspace/keep.md'), OLD_KEEP);
+    put(join(sb, '.contexture/docs/notes/scratch.md'), 'not a doc\n');
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect(dry.code).toBe(0);
+    expect(dry.stderr).toContain("docs upgrade: docs#workspace/demo: duplicate block name '@see_also' merged");
+    expect(dry.stderr).toContain('docs#notes/scratch: file under the corpus root is not a doc; left in place');
+    expect(dry.stderr).not.toContain('edit the old doc');
+    expect(dry.stdout).toContain('step extension-data-format: 1 module (1 upgrade)');
+    expect(dry.stdout).toContain('docs: data format 1 -> 2');
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(backups(sb)).toEqual([]);
+
+    const r = await run(sb, ['migrate']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stderr).toContain("docs upgrade: docs#workspace/demo: duplicate block name '@see_also' merged");
+    expect(r.stderr).toContain('fix: ctx docs remove workspace demo --reason="fix duplicate block @see_also" && ctx docs write workspace demo < <doc>');
+    expect(r.stderr).not.toContain('edit the old doc');
+    expect(r.stdout).toContain('extension-data-format: docs upgraded to 2; the record reads 2; 2 record lists landed');
+    expect(cfg(sb)).toContain('record.format: 2');
+    const made = backups(sb);
+    expect(made.length).toBe(1);
+    expect(readFileSync(join(sb, '.contexture/backups', made[0]!, 'extensions/docs/workspace/demo'), 'utf8')).toBe(OLD_DEMO);
+    const demo = readFileSync(join(sb, '.contexture/docs/workspace/demo.md'), 'utf8');
+    expect(demo).not.toContain('_born');
+    expect(demo).not.toContain('_changed');
+    expect(demo).toContain('_change: "not_said"');
+    expect(demo).toContain('_version: "1"');
+    expect(demo).toContain('original ::');
+    expect(existsSync(join(sb, '.contexture/docs/_trace'))).toBe(false);
+    expect(readFileSync(join(sb, '.contexture/docs/notes/scratch.md'), 'utf8')).toBe('not a doc\n');
+    const read = await run(sb, ['docs', 'read', 'workspace', 'demo']);
+    expect([read.code, read.stderr]).toEqual([0, '']);
+    expect(read.stdout.match(/@see_also/g)?.length).toBe(1);
+    expect(read.stdout).toContain('ref: one');
+    expect(read.stdout).toContain('ref: two');
+    const audit = await run(sb, ['docs', 'audit']);
+    expect(audit.code).toBe(1);
+    expect(audit.stderr).toContain("docs#workspace/demo: duplicate block name '@see_also' merged");
+    expect(audit.stderr).toContain('docs#notes/scratch: file under the corpus root is not a doc; left in place');
+    expect(audit.stderr).not.toContain('edit the old doc');
+    const index = await run(sb, ['docs', 'query', '--index']);
+    expect([index.code, index.stderr]).toEqual([0, '']);
+    expect(index.stdout).toMatch(/workspace\s+demo\b/);
+    expect(index.stdout).toMatch(/workspace\s+keep\b/);
+    expect(index.stdout).toContain('index complete: 2 entries');
+  });
+
   it('dry-runs zero idea declarations and lands no idea declaration when the ideas module is absent', async () => {
     const sb = stageFormatOne('posix', 'records-no-ideas');
     plantUnit(sb, 'u1');

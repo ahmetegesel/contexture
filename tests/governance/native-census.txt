@@ -46,7 +46,7 @@ write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scra
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&parent);
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	ctx_storage::sys::copy_tree(
-write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	if !copy_ok || !ctx_storage::sys::mkdir_p(&q(&[&preview_dir, b"/tmp"])) {
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	|| !ctx_storage::sys::mkdir_p(&q(&[&preview_dir, b"/tmp"]))
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&parent);
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
@@ -660,3 +660,5 @@ write	overlay	base/crates/engine/src/migrate/records.rs	the old installed rhythm
 write	overlay	base/crates/engine/src/migrate/records.rs	an old workspace rhythm file holding no rhythm removed after the format switch, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {
 write	scratch	base/crates/engine/src/migrate.rs	one unit's checkpoint folder under the migration's resume state, so a killed run resumes at the next unit	if !mkdir_p(&q(&[&self.dir, b"/unit-steps/", step.id()])) {
 write	scratch	base/crates/engine/src/migrate.rs	one unit's checkpoint written under the migration's resume state after its batch landed	std::fs::write(path_of(&at), body).is_ok()
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy config read as current format 2 so its hook's private read passes the format 1 gate	std::fs::write(path_of(&at), &out).is_ok()
+write	overlay	base/crates/engine/src/migrate/upgrade.rs	an old format-1 document at an incoming migrated record key removed before landing, the backup holding it	if std::fs::remove_file(path_of(&at)).is_err() {

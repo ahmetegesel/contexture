@@ -175,6 +175,10 @@ describe('ruling one: a doc that does not fit lands as it stands, the audit name
     expect(preview.stdout).toBe('');
     expect(preview.stderr).toContain("duplicate block name '@see_also' merged");
     expect(preview.stderr).toContain('ctx docs pitfall m4 outside outside-p1 --severity=low');
+    expect(preview.stderr).toContain('docs#m8/notes: file under the corpus root is not a doc; left in place');
+    expect(preview.stderr).toContain('docs upgrade: renames:');
+    expect(preview.stderr).toContain('docs#m2/dupkey/dependencies/core -> m2/dupkey/dependencies/core-2');
+    expect(preview.stderr).not.toContain('edit the old doc');
     expect(preview.stderr).not.toContain('conversion counts');
     const read = spawnSync(CTX, ['docs', 'read', 'm1', 'dupblock'], { cwd: sb, env: envOf(sb), encoding: 'utf8' });
     expect(read.status).toBe(1);

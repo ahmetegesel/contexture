@@ -156,6 +156,32 @@ fn failed(
     None
 }
 
+/// The preview copy's own config reads as the current record format 2 so a format-1 workspace's
+/// gate does not refuse the hook's private read of the copy: the copy is scratch (never the live
+/// drawer), and the hook's read sees the same old documents at the same paths.
+fn promote_preview_config(preview_dir: &[u8]) -> bool {
+    let at = q(&[preview_dir, b"/config"]);
+    let Ok(body) = std::fs::read(path_of(&at)) else {
+        return false;
+    };
+    let mut out = Vec::new();
+    let mut wrote = false;
+    for raw in body.split_inclusive(|&c| c == b'\n') {
+        let line = raw.strip_suffix(b"\n").unwrap_or(raw);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        if line.starts_with(b"record.format:") {
+            out.extend_from_slice(b"record.format: 2\n");
+            wrote = true;
+        } else {
+            out.extend_from_slice(raw);
+        }
+    }
+    if !wrote {
+        out.extend_from_slice(b"record.format: 2\n");
+    }
+    std::fs::write(path_of(&at), &out).is_ok()
+}
+
 /// One module's own upgrade hooks run for a dry-run preview in a scratch copy of the drawer's
 /// `.contexture`: each hook gets `CTX_MIGRATE_DRY_RUN=1`, its standard output is discarded
 /// (nothing lands), and its standard error is relayed to the sink, so a hook that names what it
@@ -194,7 +220,10 @@ pub(crate) fn run_upgrade_preview(d: &Drawer, n: &[u8], nd: &[u8], sink: &mut Ou
                 )
             })
     });
-    if !copy_ok || !ctx_storage::sys::mkdir_p(&q(&[&preview_dir, b"/tmp"])) {
+    if !copy_ok
+        || !promote_preview_config(&preview_dir)
+        || !ctx_storage::sys::mkdir_p(&q(&[&preview_dir, b"/tmp"]))
+    {
         let _ = ctx_storage::sys::remove_tree(&preview);
         if !parent_existed {
             let _ = ctx_storage::sys::remove_tree(&parent);
