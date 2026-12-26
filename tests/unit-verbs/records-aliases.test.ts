@@ -195,8 +195,9 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     );
   });
 
-  it('entry show, list, and closure read entries; record becomes note add with old-flag refusals', async () => {
+  it('entry show, list, and closure read entries; record becomes note add with old-flag refusals, accepted uncarried flags, and ref and rhythm pass-through', async () => {
     const sb = await base('entry');
+    plantRhythms(sb);
     plantUnitRecord(
       sb,
       'welcome-city/entry/2026-10-02-boot-a1',
@@ -222,7 +223,59 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
       ['record', 'welcome-city', '--what=x', '--thread=the human'],
       'refused: record: --thread is gone; open a wait instead (ctx unit wait on welcome-city --on=<whom> --for=<what> --about=<scope>)\n',
     );
+    await refused(
+      sb,
+      ['record', 'welcome-city', '--what=x', '--thread=true'],
+      'refused: record: --thread is gone; open a wait instead (ctx unit wait on welcome-city --on=<whom> --for=<what> --about=<scope>)\n',
+    );
+    await refused(
+      sb,
+      ['record', 'welcome-city', '--what=x', '--closes=2026-10-02-boot-a1 (done: closes it)'],
+      'refused: record: --closes is gone; let a note go or settle a finding that digests it (ctx unit note let-go, ctx unit finding settle --digests=<note|address>)\n',
+    );
+    await refused(
+      sb,
+      ['record', 'welcome-city', '--what=x', '--supersedes=2026-10-02-boot-a1 (done: supersedes it)'],
+      'refused: record: --supersedes is gone; replace the finding (ctx unit finding replace)\n',
+    );
+    await refused(
+      sb,
+      ['record', 'welcome-city', '--what=x', '--knowledge'],
+      'refused: record: --knowledge is gone; settle a finding (ctx unit finding settle)\n',
+    );
+    expect(await ok(sb, 'record', 'welcome-city', '--what=thread none note', '--thread=none')).toBe(
+      'noted n2, about no scope\n  about no scope it stays in front until a finding digests it or you let it go\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\naccepted and not carried: --thread=none\n',
+    );
+    expect(await ok(sb, 'record', 'welcome-city', '--what=group note', '--group=boot')).toBe(
+      'noted n3, about no scope\n  about no scope it stays in front until a finding digests it or you let it go\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\naccepted and not carried: --group\n',
+    );
+    expect(await ok(sb, 'record', 'welcome-city', '--what=slug note', '--slug=old-slug')).toBe(
+      'noted n4, about no scope\n  about no scope it stays in front until a finding digests it or you let it go\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\naccepted and not carried: --slug\n',
+    );
+    expect(
+      await ok(sb, 'record', 'welcome-city', '--what=all three', '--thread=none', '--group=boot', '--slug=all-three'),
+    ).toBe(
+      'noted n5, about no scope\n  about no scope it stays in front until a finding digests it or you let it go\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\naccepted and not carried: --thread=none, --group, --slug\n',
+    );
     expect(readUnitRecord(sb, 'welcome-city/note/n1')).toContain('standing: "in_front"\n');
+    for (const n of ['n2', 'n3', 'n4', 'n5']) {
+      const note = readUnitRecord(sb, `welcome-city/note/${n}`);
+      expect(note).not.toContain('group:');
+      expect(note).not.toContain('thread:');
+      expect(note).not.toContain('slug:');
+    }
+    const passed = await ok(
+      sb,
+      'record',
+      'welcome-city',
+      '--what=ref and rhythm pass',
+      '--ref=file#.contexture/config',
+      '--rhythm=probe 1 OPEN',
+    );
+    expect(passed).toContain('noted n6, about no scope\n');
+    expect(passed).toContain('next gate: 2 CLOSE: the workspace probe close gate\n');
+    expect(readUnitRecord(sb, 'welcome-city/note/n6')).toContain('ref: "file#.contexture/config"\n');
+    expect(readUnitRecord(sb, 'welcome-city')).toContain('rhythm_stamp ::\n  name: "probe"\n  step: "1"\n  gate: "OPEN"\n');
   });
 
   it('board answers as load page 1, transfer refuses, refs-to aliases refers, and get accepts the old task path', async () => {

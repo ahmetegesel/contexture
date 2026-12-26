@@ -532,7 +532,7 @@ fn the_current_line_prints_the_four_pinned_forms() {
     };
     assert_eq!(
         current_line(b"u", Some(&last), Some(&rec)),
-        b"rhythm in force: work at 3 LAND; next gate: none; work ends at 3 LAND".to_vec()
+        b"rhythm completed: work at its last gate 3 LAND".to_vec()
     );
     let gone = RhythmStamp {
         name: b"tidepool-own".to_vec(),
@@ -541,7 +541,7 @@ fn the_current_line_prints_the_four_pinned_forms() {
     };
     assert_eq!(
         current_line(b"u", Some(&gone), None),
-        b"rhythm in force: tidepool-own at 2 BUILD; no rhythm of that name is in effect now; see the rhythms (ctx rhythm list)".to_vec()
+        b"rhythm stale: tidepool-own 2 BUILD matches no step of the effective rhythm; read it: ctx rhythm show tidepool-own".to_vec()
     );
     let stale = RhythmStamp {
         name: b"work".to_vec(),
@@ -550,6 +550,6 @@ fn the_current_line_prints_the_four_pinned_forms() {
     };
     assert_eq!(
         current_line(b"u", Some(&stale), Some(&rec)),
-        b"rhythm in force: work at 2 SHUT; no rhythm of that name is in effect now; see the rhythms (ctx rhythm list)".to_vec()
+        b"rhythm stale: work 2 SHUT matches no step of the effective rhythm; read it: ctx rhythm show work".to_vec()
     );
 }

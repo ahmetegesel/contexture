@@ -491,7 +491,7 @@ fn load_rhythm_line_reads_stamped_last_and_no_copy_forms() {
         "rhythm: rhythm in force: work at 7 GUARDS; next gate: none; work ends at 7 GUARDS"
     );
 
-    // A stamp naming no copy in effect now reads the no-copy line.
+    // A stamp naming no copy in effect now reads the stale line through current_line.
     f.put(
         "signup-city",
         unit_rec(
@@ -507,7 +507,7 @@ fn load_rhythm_line_reads_stamped_last_and_no_copy_forms() {
     let out = out_of(&f, load_job(&["signup-city"], None, false));
     assert_eq!(
         visible_lines(&out).last().expect("last"),
-        "rhythm: rhythm in force: gone at 1 OPEN; no rhythm of that name is in effect now; see the rhythms (ctx rhythm list)"
+        "rhythm: rhythm stale: gone 1 OPEN matches no step of the effective rhythm; read it: ctx rhythm show gone"
     );
 }
 

@@ -1028,9 +1028,9 @@ pub fn next_gate_line(
 }
 
 /// The line `ctx rhythm current` prints from a unit's `rhythm_stamp` and the effective copy of
-/// the stamp's rhythm, no trailing newline: the stamped line with its next gate, the last-step
-/// line, the none line without a stamp, or the dropped-copy line when no copy of the stamp's name
-/// is in effect now (a stamp whose step or gate its copy no longer carries reads the same line).
+/// the stamp's rhythm, no trailing newline: the in-force line with its next gate, today's
+/// completed line at the last gate, today's stale line when the stamp matches no step of the
+/// effective rhythm or names no copy in effect now, or the none line without a stamp.
 pub fn current_line(
     unit: &[u8],
     stamp: Option<&RhythmStamp>,
@@ -1060,26 +1060,61 @@ pub fn current_line(
         ]);
     };
     let step_s = stamp.step.to_string();
-    let mut base = words(&[
-        b"rhythm",
-        b"in",
-        b"force:",
-        &stamp.name,
-        b"at",
-        step_s.as_bytes(),
-        &stamp.gate,
-    ]);
-    base.extend_from_slice(b"; ");
+    let stale = || {
+        words(&[
+            b"rhythm",
+            b"stale:",
+            &stamp.name,
+            step_s.as_bytes(),
+            &stamp.gate,
+            b"matches",
+            b"no",
+            b"step",
+            b"of",
+            b"the",
+            b"effective",
+            b"rhythm;",
+            b"read",
+            b"it:",
+            b"ctx",
+            b"rhythm",
+            b"show",
+            &stamp.name,
+        ])
+    };
     let copy = effective.filter(|r| r.name == stamp.name);
-    if let Some(rec) = copy {
-        if let Ok(line) = next_gate_line(rec, stamp.step, &stamp.gate) {
-            base.extend_from_slice(&line);
-            return base;
+    let Some(rec) = copy else {
+        return stale();
+    };
+    match next_gate(rec, stamp.step, &stamp.gate) {
+        Ok(Some(n)) => {
+            let mut base = words(&[
+                b"rhythm",
+                b"in",
+                b"force:",
+                &stamp.name,
+                b"at",
+                step_s.as_bytes(),
+                &stamp.gate,
+            ]);
+            base.extend_from_slice(b"; ");
+            let next_s = (stamp.step + 1).to_string();
+            base.extend_from_slice(&words(&[b"next", b"gate:", next_s.as_bytes(), &n.gate]));
+            base.extend_from_slice(b": ");
+            base.extend_from_slice(&n.outcome);
+            base
         }
+        Ok(None) => words(&[
+            b"rhythm",
+            b"completed:",
+            &stamp.name,
+            b"at",
+            b"its",
+            b"last",
+            b"gate",
+            step_s.as_bytes(),
+            &stamp.gate,
+        ]),
+        Err(_) => stale(),
     }
-    base.extend_from_slice(&words(&[
-        b"no", b"rhythm", b"of", b"that", b"name", b"is", b"in", b"effect", b"now;", b"see",
-        b"the", b"rhythms", b"(ctx", b"rhythm", b"list)",
-    ]));
-    base
 }

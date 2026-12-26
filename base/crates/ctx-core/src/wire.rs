@@ -3384,27 +3384,6 @@ pub mod unit_text {
             ]),
         )
     }
-    /// A report section the brief does not name.
-    pub fn lane_report_unknown(
-        name: &[u8],
-        lane: &[u8],
-        brief_sections: &[Vec<u8>],
-    ) -> RefusalText {
-        rt(
-            ACT_LANE_REPORT,
-            cat(&[name, b" is not a section of the brief of lane ", lane]),
-            cat(&[b"its sections are ", &join(brief_sections)]),
-        )
-    }
-    /// A report line at column zero that is no section head.
-    pub fn lane_report_bad_head(line: usize) -> RefusalText {
-        rt(
-            ACT_LANE_REPORT,
-            cat(&[b"line ", &num(line as u64), b" is not a section head"]),
-            b"write NAME :: at column 0, its text after it or indented two spaces below".to_vec(),
-        )
-    }
-
     /// The answer of `ctx unit lane delegate`, followed by the dispatch prompt.
     #[expect(
         clippy::too_many_arguments,

@@ -401,21 +401,34 @@ fn record_alias(
     let mut has_what = false;
     let mut rhythm: Option<Vec<u8>> = None;
     let mut refs: Vec<Vec<u8>> = Vec::new();
+    let mut thread_none = false;
+    let mut group_ignored = false;
+    let mut slug_ignored = false;
     let mut i = 0;
+    let thread_gone = |sink: &mut Output| -> i32 {
+        alias::refused_line(
+            sink,
+            &cat(&[
+                b"record: --thread is gone; open a wait instead (ctx unit wait on ",
+                unit,
+                b" --on=<whom> --for=<what> --about=<scope>)",
+            ]),
+        )
+    };
     while i < rest.len() {
         let a = rest[i].as_slice();
         let named = a.split(|&c| c == b'=').next().unwrap_or_default();
         let inline = |lead: &[u8]| a.strip_prefix(lead).map(<[u8]>::to_vec);
         match a {
             b"--thread" | b"-t" => {
-                return alias::refused_line(
-                    sink,
-                    &cat(&[
-                        b"record: --thread is gone; open a wait instead (ctx unit wait on ",
-                        unit,
-                        b" --on=<whom> --for=<what> --about=<scope>)",
-                    ]),
-                );
+                let Some(v) = rest.get(i + 1) else {
+                    return need(a, sink);
+                };
+                if v.as_slice() != b"none" {
+                    return thread_gone(sink);
+                }
+                thread_none = true;
+                i += 1;
             }
             b"--closes" => {
                 return alias::refused_line(
@@ -424,10 +437,11 @@ fn record_alias(
                 );
             }
             b"--group" | b"-g" => {
-                return alias::refused_line(
-                    sink,
-                    b"record: --group is gone; a scope is the topic now (ctx unit note add --about=<scope>)",
-                );
+                if rest.get(i + 1).is_none() {
+                    return need(a, sink);
+                }
+                group_ignored = true;
+                i += 1;
             }
             b"--knowledge" | b"-k" => {
                 return alias::refused_line(
@@ -442,10 +456,11 @@ fn record_alias(
                 );
             }
             b"--slug" => {
-                return alias::refused_line(
-                    sink,
-                    b"record: --slug is gone; notes mint their ids (ctx unit note add)",
-                );
+                if rest.get(i + 1).is_none() {
+                    return need(a, sink);
+                }
+                slug_ignored = true;
+                i += 1;
             }
             b"--what" | b"-w" => {
                 let Some(v) = rest.get(i + 1) else {
@@ -477,25 +492,18 @@ fn record_alias(
                 b"--rhythm" => rhythm = Some(inline(b"--rhythm=").unwrap_or_default()),
                 b"--ref" => refs.push(inline(b"--ref=").unwrap_or_default()),
                 b"--thread" => {
-                    return alias::refused_line(
-                        sink,
-                        &cat(&[
-                            b"record: --thread is gone; open a wait instead (ctx unit wait on ",
-                            unit,
-                            b" --on=<whom> --for=<what> --about=<scope>)",
-                        ]),
-                    );
+                    let v = inline(b"--thread=").unwrap_or_default();
+                    if v != b"none" {
+                        return thread_gone(sink);
+                    }
+                    thread_none = true;
                 }
+                b"--group" => group_ignored = true,
+                b"--slug" => slug_ignored = true,
                 b"--closes" => {
                     return alias::refused_line(
                         sink,
                         b"record: --closes is gone; let a note go or settle a finding that digests it (ctx unit note let-go, ctx unit finding settle --digests=<note|address>)",
-                    );
-                }
-                b"--group" => {
-                    return alias::refused_line(
-                        sink,
-                        b"record: --group is gone; a scope is the topic now (ctx unit note add --about=<scope>)",
                     );
                 }
                 b"--knowledge" => {
@@ -508,12 +516,6 @@ fn record_alias(
                     return alias::refused_line(
                         sink,
                         b"record: --supersedes is gone; replace the finding (ctx unit finding replace)",
-                    );
-                }
-                b"--slug" => {
-                    return alias::refused_line(
-                        sink,
-                        b"record: --slug is gone; notes mint their ids (ctx unit note add)",
                     );
                 }
                 _ => return unknown(b"record", a, sink),
@@ -539,7 +541,27 @@ fn record_alias(
         flags.push(alias::value_flag(b"rhythm", r));
     }
     let job = Job::RecordNoteAdd(alias::job(inputs, vec![unit.to_vec()], flags, false));
-    alias::run(inputs, &job, sink)
+    let rc = alias::run(inputs, &job, sink);
+    if rc == 0 && (thread_none || group_ignored || slug_ignored) {
+        let mut msg = b"accepted and not carried: ".to_vec();
+        let mut first = true;
+        for (present, name) in [
+            (thread_none, b"--thread=none".as_slice()),
+            (group_ignored, b"--group".as_slice()),
+            (slug_ignored, b"--slug".as_slice()),
+        ] {
+            if present {
+                if !first {
+                    msg.extend_from_slice(b", ");
+                }
+                msg.extend_from_slice(name);
+                first = false;
+            }
+        }
+        msg.push(b'\n');
+        out(&msg, sink);
+    }
+    rc
 }
 
 fn usage(sink: &mut Output) -> i32 {

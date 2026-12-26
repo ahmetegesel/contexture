@@ -72,11 +72,13 @@ describe.concurrent('ctx rhythm current: the unit record rhythm_stamp field', ()
     plantRecord(sb, RECORD_ROOT, 'done-u', unitRecord('done-u', ['probe', '3', 'LAND']));
     plantRecord(sb, RECORD_ROOT, 'none-u', unitRecord('none-u'));
     plantRecord(sb, RECORD_ROOT, 'piano-at-forty', unitRecord('piano-at-forty', ['tidepool-own', '2', 'BUILD']));
+    plantRecord(sb, RECORD_ROOT, 'stale-u', unitRecord('stale-u', ['probe', '2', 'SHUT']));
     const cases: [string, string][] = [
       ['none-u', NONE('none-u')],
       ['force-u', 'rhythm in force: probe at 2 CLOSE; next gate: 3 LAND: the workspace probe land gate'],
-      ['done-u', 'rhythm in force: probe at 3 LAND; next gate: none; probe ends at 3 LAND'],
-      ['piano-at-forty', 'rhythm in force: tidepool-own at 2 BUILD; no rhythm of that name is in effect now; see the rhythms (ctx rhythm list)'],
+      ['done-u', 'rhythm completed: probe at its last gate 3 LAND'],
+      ['piano-at-forty', 'rhythm stale: tidepool-own 2 BUILD matches no step of the effective rhythm; read it: ctx rhythm show tidepool-own'],
+      ['stale-u', 'rhythm stale: probe 2 SHUT matches no step of the effective rhythm; read it: ctx rhythm show probe'],
     ];
     for (const [unit, line] of cases) {
       const r = await rh(sb, 'current', unit);

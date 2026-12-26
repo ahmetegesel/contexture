@@ -1,7 +1,7 @@
 #!/bin/sh
 # summary: lane operations (delegate, record, report)
 # usage: ctx unit lane <subcommand> <unit> <lane> [args...]
-# help: a lane is one record inside its unit: its brief, its report, and the scope handed from; delegate creates the lane, its brief, a wait on the child about the scope handed from, and prints the dispatch prompt; record writes one journal entry inside the lane; report reads the whole report on standard input, names the brief's sections, lands it, and closes the parent's wait as arrived; --rhythm on delegate stamps the unit
+# help: a lane is one record inside its unit: its brief, its report, and the scope handed from; delegate creates the lane, its brief, a wait on the child about the scope handed from, and prints the dispatch prompt; record writes one journal entry inside the lane; report reads the whole report on standard input, requires the sections the brief names (each non-empty), keeps any section beyond the brief and any text before the first section head under REPORT, lands it, and closes the parent's wait as arrived; --rhythm on delegate stamps the unit
 # subcommand: delegate send a lane out with its brief, its wait, and the dispatch prompt
 # usage: ctx unit lane delegate <unit> <lane> --goal="..." --branch="..." --writes="..." --scope="..."... --report="..."... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/task/<slug>>]... [--decision=<address>]... [--rhythm="<name> <N> <GATE>"] [--fact="..."]... [--substrate="..."] [--replace]
 # subcommand: record write one journal entry inside the lane

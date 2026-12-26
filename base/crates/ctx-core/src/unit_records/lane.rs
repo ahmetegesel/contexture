@@ -211,18 +211,6 @@ fn family_member(name: &[u8], stem: &[u8]) -> bool {
         .is_some_and(|digits| !digits.is_empty() && digits.iter().all(u8::is_ascii_digit))
 }
 
-fn name_allowed(name: &[u8], brief_sections: &[Vec<u8>]) -> bool {
-    brief_sections.iter().any(|b| {
-        if b.as_slice() == name {
-            true
-        } else if let Some(stem) = family_stem(b) {
-            family_member(name, stem)
-        } else {
-            false
-        }
-    })
-}
-
 fn text_empty(text: &[u8]) -> bool {
     text.iter().all(u8::is_ascii_whitespace)
 }
@@ -251,10 +239,6 @@ fn missing_sections(sections: &[ReportSection], brief_sections: &[Vec<u8>]) -> V
     missing
 }
 
-enum ReportErr {
-    BadHead(usize),
-}
-
 fn flush_section(sections: &mut [ReportSection], idx: usize, text_lines: &mut Vec<Vec<u8>>) {
     while text_lines.last().is_some_and(|l| l.is_empty()) {
         text_lines.pop();
@@ -265,77 +249,140 @@ fn flush_section(sections: &mut [ReportSection], idx: usize, text_lines: &mut Ve
     text_lines.clear();
 }
 
-/// Parse a lane report body in the section grammar: a head opens at column 0 as `NAME ::`, its
-/// text after the two colons or indented below; a name given twice is judged by its last head,
-/// replacing the earlier head's text so one stored part stands per name.
-fn parse_report_body(body: &[u8]) -> Result<Vec<ReportSection>, ReportErr> {
+fn trim_trailing_newlines(mut v: Vec<u8>) -> Vec<u8> {
+    while matches!(v.last(), Some(b'\n' | b'\r')) {
+        v.pop();
+    }
+    v
+}
+
+fn section_inline(line: &[u8], name: &[u8]) -> Vec<u8> {
+    let tail = line.get(name.len()..).unwrap_or(b"");
+    let after = tail.strip_prefix(b" ::").unwrap_or(b"");
+    let trimmed_lead: Vec<u8> = after
+        .iter()
+        .copied()
+        .skip_while(u8::is_ascii_whitespace)
+        .collect();
+    trimmed_lead
+        .into_iter()
+        .rev()
+        .skip_while(u8::is_ascii_whitespace)
+        .collect::<Vec<u8>>()
+        .into_iter()
+        .rev()
+        .collect()
+}
+
+/// Parse a lane report body into its stored labelled parts: a head opens at column 0 as
+/// `NAME ::`, its text after the two colons or indented below; a name given twice is judged by
+/// its last head, replacing the earlier head's text so one stored part stands per name. Text
+/// before any head is kept as the `REPORT` part (`BODY` when a section is named `REPORT`), and a
+/// body with no section head at all is kept whole as `REPORT`. Sections the brief does not name
+/// are stored as written; the caller checks only the brief's named sections.
+fn parse_report_body(body: &[u8]) -> Vec<ReportSection> {
     let mut sections: Vec<ReportSection> = Vec::new();
     let mut text_lines: Vec<Vec<u8>> = Vec::new();
+    let mut preamble: Vec<Vec<u8>> = Vec::new();
     let mut current: Option<usize> = None;
-    for (i, raw) in body.split(|&c| c == b'\n').enumerate() {
+    for raw in body.split(|&c| c == b'\n') {
         let line = raw.strip_suffix(b"\r").unwrap_or(raw);
-        let line_no = i + 1;
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        let indented = matches!(line.first(), Some(b' ') | Some(b'\t'));
-        if indented {
-            let Some(_idx) = current else {
-                return Err(ReportErr::BadHead(line_no));
-            };
-            let text = if let Some(r) = line.strip_prefix(b"  ") {
-                r
-            } else if let Some(r) = line.strip_prefix(b"\t") {
-                r
-            } else {
-                line
-            };
-            text_lines.push(text.to_vec());
+        if current.is_none() {
+            if !matches!(line.first(), Some(b' ') | Some(b'\t')) {
+                if let Some(name) = crate::lanes::section_head(line) {
+                    let idx = match sections.iter().position(|s| s.name == name) {
+                        Some(k) => {
+                            sections[k].text.clear();
+                            k
+                        }
+                        None => {
+                            sections.push(ReportSection {
+                                name: name.to_vec(),
+                                text: Vec::new(),
+                            });
+                            sections.len().saturating_sub(1)
+                        }
+                    };
+                    current = Some(idx);
+                    let inline = section_inline(line, name);
+                    if !inline.is_empty() {
+                        text_lines.push(inline);
+                    }
+                    continue;
+                }
+            }
+            preamble.push(line.to_vec());
             continue;
         }
-        let Some(name) = crate::lanes::section_head(line) else {
-            return Err(ReportErr::BadHead(line_no));
-        };
-        if let Some(idx) = current {
-            flush_section(&mut sections, idx, &mut text_lines);
-        }
-        let idx = match sections.iter().position(|s| s.name == name) {
-            Some(k) => {
-                sections[k].text.clear();
-                k
+        let indented = matches!(line.first(), Some(b' ') | Some(b'\t'));
+        if !indented {
+            if let Some(name) = crate::lanes::section_head(line) {
+                if let Some(idx) = current {
+                    flush_section(&mut sections, idx, &mut text_lines);
+                }
+                let idx = match sections.iter().position(|s| s.name == name) {
+                    Some(k) => {
+                        sections[k].text.clear();
+                        k
+                    }
+                    None => {
+                        sections.push(ReportSection {
+                            name: name.to_vec(),
+                            text: Vec::new(),
+                        });
+                        sections.len().saturating_sub(1)
+                    }
+                };
+                current = Some(idx);
+                let inline = section_inline(line, name);
+                if !inline.is_empty() {
+                    text_lines.push(inline);
+                }
+                continue;
             }
-            None => {
-                sections.push(ReportSection {
-                    name: name.to_vec(),
-                    text: Vec::new(),
-                });
-                sections.len().saturating_sub(1)
-            }
-        };
-        current = Some(idx);
-        let tail = line.get(name.len()..).unwrap_or(b"");
-        let after = tail.strip_prefix(b" ::").unwrap_or(b"");
-        let trimmed_lead: Vec<u8> = after
-            .iter()
-            .copied()
-            .skip_while(u8::is_ascii_whitespace)
-            .collect();
-        let inline: Vec<u8> = trimmed_lead
-            .into_iter()
-            .rev()
-            .skip_while(u8::is_ascii_whitespace)
-            .collect::<Vec<u8>>()
-            .into_iter()
-            .rev()
-            .collect();
-        if !inline.is_empty() {
-            text_lines.push(inline);
+            // A column-zero line inside a section that is no head stays that section's text.
+            text_lines.push(line.to_vec());
+            continue;
         }
+        let text = if let Some(r) = line.strip_prefix(b"  ") {
+            r
+        } else if let Some(r) = line.strip_prefix(b"\t") {
+            r
+        } else {
+            line
+        };
+        text_lines.push(text.to_vec());
     }
     if let Some(idx) = current {
         flush_section(&mut sections, idx, &mut text_lines);
     }
-    Ok(sections)
+    if sections.is_empty() {
+        if body.iter().all(u8::is_ascii_whitespace) {
+            return Vec::new();
+        }
+        return vec![ReportSection {
+            name: b"REPORT".to_vec(),
+            text: trim_trailing_newlines(body.to_vec()),
+        }];
+    }
+    if !preamble.is_empty() {
+        let name = if sections.iter().any(|s| s.name == b"REPORT") {
+            b"BODY".to_vec()
+        } else {
+            b"REPORT".to_vec()
+        };
+        sections.insert(
+            0,
+            ReportSection {
+                name,
+                text: preamble.join(&b'\n'),
+            },
+        );
+    }
+    sections
 }
 
 fn check_flag_values(job: &RecordJob, function: Function, act: &[u8]) -> Result<(), Decision> {
@@ -1256,26 +1303,8 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
             unit_text::lane_report_empty(),
         );
     }
-    let sections = match parse_report_body(body) {
-        Ok(s) => s,
-        Err(ReportErr::BadHead(line)) => {
-            return refuse_text(
-                function,
-                ERR_INVALID_ARGUMENT,
-                unit_text::lane_report_bad_head(line),
-            );
-        }
-    };
+    let sections = parse_report_body(body);
     let brief_sections = stored_brief_sections(&lane_rec);
-    for s in &sections {
-        if !name_allowed(&s.name, &brief_sections) {
-            return refuse_text(
-                function,
-                ERR_INVALID_ARGUMENT,
-                unit_text::lane_report_unknown(&s.name, &lane, &brief_sections),
-            );
-        }
-    }
     let missing = missing_sections(&sections, &brief_sections);
     if !missing.is_empty() {
         return refuse_text(

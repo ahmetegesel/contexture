@@ -890,22 +890,6 @@ fn lane_report_refusals() {
     );
     assert_eq!(code, ERR_INVALID_ARGUMENT);
 
-    let job = report_job_at(NOW, "CHANGED :: x\nTESTS :: y\nSEVERITY :: high\n");
-    let (line, code) = refused(&f, job);
-    assert_eq!(
-        line,
-        "refused: lane report: SEVERITY is not a section of the brief of lane w; its sections are CHANGED, TESTS"
-    );
-    assert_eq!(code, ERR_INVALID_ARGUMENT);
-
-    let job = report_job_at(NOW, "## not a head\nCHANGED :: x\n");
-    let (line, code) = refused(&f, job);
-    assert_eq!(
-        line,
-        "refused: lane report: line 1 is not a section head; write NAME :: at column 0, its text after it or indented two spaces below"
-    );
-    assert_eq!(code, ERR_INVALID_ARGUMENT);
-
     let job = Job::RecordLaneReport(rj_at(NOW, &["u", "gone"], &[], "X :: y\n"));
     let (line, code) = refused(&f, job);
     assert_eq!(
@@ -997,4 +981,58 @@ fn lane_report_accepts_inline_text_and_family_sections() {
         "refused: lane report: the report lacks sections SCENARIO_N; a lane's report carries the sections its brief names (CHANGED, SCENARIO_N); write it (ctx unit lane report u w)"
     );
     assert_eq!(code, ERR_INVALID_ARGUMENT);
+}
+
+#[test]
+fn lane_report_accepts_sections_beyond_brief_and_keeps_preamble_under_report() {
+    // A section the brief does not name is stored as written, after the brief's sections.
+    let mut f = base_fake();
+    let flags = delegate_flags();
+    create_lane(&mut f, &flags);
+    let body = "CHANGED :: x\nTESTS :: y\nSEVERITY :: high\n";
+    let job = report_job_at(NOW, body);
+    let (plan, data, job) = planned(&f, job);
+    let lane = put_value(&plan, "u/lane/w").unwrap();
+    assert!(lane
+        .contains("report ::\n  CHANGED ::\n    x\n  TESTS ::\n    y\n  SEVERITY ::\n    high\n"));
+    let out = answer_out(&job, &data, &plan);
+    assert!(out.starts_with("wrote the report of lane w: CHANGED, TESTS, SEVERITY ("));
+
+    // A first line that is no section head is kept in a leading REPORT part and the report lands.
+    let mut f = base_fake();
+    create_lane(&mut f, &flags);
+    let job = report_job_at(NOW, "## not a head\nCHANGED :: x\nTESTS :: y\n");
+    let (plan, data, job) = planned(&f, job);
+    let lane = put_value(&plan, "u/lane/w").unwrap();
+    assert!(lane.contains(
+        "report ::\n  REPORT ::\n    ## not a head\n  CHANGED ::\n    x\n  TESTS ::\n    y\n"
+    ));
+    let out = answer_out(&job, &data, &plan);
+    assert!(out.starts_with("wrote the report of lane w: REPORT, CHANGED, TESTS ("));
+
+    // A preamble before a section named REPORT is kept under BODY so both parts stand.
+    let mut f = base_fake();
+    create_lane(&mut f, &flags);
+    let job = report_job_at(
+        NOW,
+        "note before\nREPORT :: body\nCHANGED :: x\nTESTS :: y\n",
+    );
+    let (plan, _, _) = planned(&f, job);
+    let lane = put_value(&plan, "u/lane/w").unwrap();
+    assert!(lane.contains(
+        "report ::\n  BODY ::\n    note before\n  REPORT ::\n    body\n  CHANGED ::\n    x\n  TESTS ::\n    y\n"
+    ));
+
+    // A body with no section head at all is kept whole under REPORT when the brief names no section.
+    let mut f = base_fake();
+    f.put(
+        "u/lane/w",
+        &lane_record("  goal: x\n  branch: b\n  writes: w", "unit#u/scope/s"),
+    );
+    let job = report_job_at(NOW, "a plain report\nsecond line\n");
+    let (plan, data, job) = planned(&f, job);
+    let lane = put_value(&plan, "u/lane/w").unwrap();
+    assert!(lane.contains("report ::\n  REPORT ::\n    a plain report\n    second line\n"));
+    let out = answer_out(&job, &data, &plan);
+    assert!(out.starts_with("wrote the report of lane w: REPORT ("));
 }

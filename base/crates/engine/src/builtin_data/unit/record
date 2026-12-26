@@ -16,4 +16,5 @@
 # help: a closer naming a target whose live (unclosed) occurrence carries KNOWLEDGE: true takes only the verdict harvested or discarded: any other verdict refuses rc 1 (ERR_INVALID_ARGUMENT) naming the target, nothing written; an occurrence already closed takes any verdict
 # help: a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME> (any unit): without one it refuses rc 1 (ERR_INVALID_ARGUMENT), nothing written
 # help: every flag value is one line: an embedded newline or carriage return refuses before any write
+# help: on a record drawer an old record call answers as a note about no scope; --ref and --rhythm pass through; --thread with a value other than none, --closes, --supersedes, and --knowledge refuse naming the new act; --thread=none, --group, and --slug are accepted and not carried, the answer saying so in one line
 

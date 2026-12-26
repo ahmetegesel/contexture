@@ -1,5 +1,5 @@
 //! ctx rhythm current: one line read from the unit record's `rhythm_stamp` field and the rhythm
-//! copy in effect, printed in the pinned stamped, last-step, no-stamp, or no-copy form. The
+//! copy in effect, printed in the pinned in-force, completed, stale, or no-stamp form. The
 //! unit record lives at key `<unit>` in the unit namespace; the effective copy comes from the
 //! rhythm records and the compiled builtin.
 

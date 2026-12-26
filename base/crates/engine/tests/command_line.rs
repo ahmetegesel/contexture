@@ -11501,6 +11501,10 @@ fn record_rhythm_current_reads_the_unit_record_rhythm_stamp() {
         ".contexture/units/piano-at-forty.md",
         record_unit_with_stamp("piano-at-forty", Some(("tidepool-own", "2", "BUILD"))).as_bytes(),
     );
+    case.write(
+        ".contexture/units/stale-u.md",
+        record_unit_with_stamp("stale-u", Some(("probe", "2", "SHUT"))).as_bytes(),
+    );
     ok(
         "current in force",
         case.rhythm("current", &["force-u"]),
@@ -11509,7 +11513,7 @@ fn record_rhythm_current_reads_the_unit_record_rhythm_stamp() {
     ok(
         "current last step",
         case.rhythm("current", &["done-u"]),
-        "rhythm in force: probe at 3 LAND; next gate: none; probe ends at 3 LAND\n",
+        "rhythm completed: probe at its last gate 3 LAND\n",
     );
     ok(
         "current none",
@@ -11519,7 +11523,12 @@ fn record_rhythm_current_reads_the_unit_record_rhythm_stamp() {
     ok(
         "current no copy",
         case.rhythm("current", &["piano-at-forty"]),
-        "rhythm in force: tidepool-own at 2 BUILD; no rhythm of that name is in effect now; see the rhythms (ctx rhythm list)\n",
+        "rhythm stale: tidepool-own 2 BUILD matches no step of the effective rhythm; read it: ctx rhythm show tidepool-own\n",
+    );
+    ok(
+        "current stale gate",
+        case.rhythm("current", &["stale-u"]),
+        "rhythm stale: probe 2 SHUT matches no step of the effective rhythm; read it: ctx rhythm show probe\n",
     );
     failed(
         "current missing unit",

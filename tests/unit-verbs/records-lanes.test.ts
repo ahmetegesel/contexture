@@ -236,7 +236,7 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
     expect(existsSync(join(sb, RECORD_ROOT, '_trace/signup-city/lane/write-export/2.md'))).toBe(false);
   });
 
-  it('report refuses an empty body, a missing or empty brief section, an unknown section, a malformed head, and a missing lane', async () => {
+  it('report refuses an empty body, a missing or empty brief section, and a missing lane; accepts sections beyond the brief and a non-section first line', async () => {
     const sb = await seeded('report-refusals');
     await ok(sb, 'lane', 'delegate', 'signup-city', 'write-export', ...laneFlags);
     const reportOf = async (body: string, args: string[], stderr: string) => {
@@ -251,20 +251,16 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
       'refused: lane report: the report lacks sections TESTS; a lane\'s report carries the sections its brief names (CHANGED, TESTS); write it (ctx unit lane report signup-city write-export)\n',
     );
     await reportOf(
-      'CHANGED :: x\nTESTS :: y\nSEVERITY :: high\n',
-      ['signup-city', 'write-export'],
-      'refused: lane report: SEVERITY is not a section of the brief of lane write-export; its sections are CHANGED, TESTS\n',
-    );
-    await reportOf(
-      '## not a head\nCHANGED :: x\n',
-      ['signup-city', 'write-export'],
-      'refused: lane report: line 1 is not a section head; write NAME :: at column 0, its text after it or indented two spaces below\n',
-    );
-    await reportOf(
       'X :: y\n',
       ['signup-city', 'gone'],
       'refused: lane report: lane gone names nothing in unit signup-city; check the lane (ctx unit load signup-city)\n',
     );
+    const body = '## not a head\nCHANGED :: x\nTESTS :: y\nVERDICT :: done\n';
+    const accepted = await reportRun(sb, ['signup-city', 'write-export'], body);
+    expect([accepted.code, accepted.stderr]).toEqual([0, '']);
+    expect(accepted.stdout).toContain(`wrote the report of lane write-export: REPORT, CHANGED, TESTS, VERDICT (${Buffer.byteLength(body)} bytes)\n`);
+    const lane = readUnitRecord(sb, 'signup-city/lane/write-export');
+    expect(lane).toContain('report ::\n  REPORT ::\n    ## not a head\n  CHANGED ::\n    x\n  TESTS ::\n    y\n  VERDICT ::\n    done\n');
   });
 
   it('delegate --rhythm stamps the unit, records the rhythm line in the brief, and prints the next gate', async () => {
