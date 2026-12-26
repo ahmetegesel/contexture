@@ -1,0 +1,305 @@
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { CTX } from '../support/ctx';
+import { exec, type Run } from '../support/exec';
+import { RECORD_ROOT } from '../support/drawer';
+import { stage } from '../support/stage';
+import { put, putExec, treeState } from '../support/tree';
+
+const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
+  exec(CTX, args, { cwd: sb, env });
+const cfg = (sb: string): string => readFileSync(join(sb, '.contexture/config'), 'utf8');
+const backups = (sb: string): string[] =>
+  existsSync(join(sb, '.contexture/backups'))
+    ? readdirSync(join(sb, '.contexture/backups')).filter((n) => n.startsWith('migrate-'))
+    : [];
+const hasTrace = (sb: string, root: string): boolean => existsSync(join(sb, '.contexture', root, '_trace'));
+
+const OLD_STATE = (unit: string): string =>
+  `status: ACTIVE\ncurrent_anchor: A2\nobjective: "${unit} objective"\nrepos: [contexture]\n`;
+const OLD_BACKLOG = `@task open-task
+  STATUS: TODO
+  OBJECTIVE: "Open task"
+  CRITERIA: "the open task accepts"
+@task done-task
+  STATUS: DONE
+  OBJECTIVE: "Done task"
+`;
+const OLD_KNOWLEDGE = `@finding OPEN_ONE
+  SUMMARY ::
+    an open finding
+  REF: "file#./x.ts"
+`;
+const OLD_JOURNAL = (stamp: string): string =>
+  `@anchor A1 ("continues A0")\n\n@entry 2026-12-25-backlog-done-task-completed\n  ANCHOR: A1\n  WHAT: "backlog/done-task: DONE (evidence)"\n  THREAD: none\n  RHYTHM: ${stamp}\n\n@entry 2026-12-25-event-1\n  ANCHOR: A1\n  WHAT: "a plain old entry"\n  THREAD: none\n`;
+const OLD_RECIPE = `@recipe lane-one\n  UNIT: u1\n  LANE: lane-one\n  BRANCH: main\n\nGOAL ::\n  do the lane work\n\nSCOPE ::\n  1. answer the lane question\n\nREPORT ::\n  FINDINGS :: each answer\n`;
+const OLD_REPORT = `@report lane-one\n\nFINDINGS :: an answer\n  detail line\n`;
+const OLD_LANE_JOURNAL = `@entry 2026-12-25-lane-event-1\n  WHAT: "the lane took one step"\n  THREAD: none\n`;
+const WORK_RHYTHM = `@rhythm work\n  use when: a work request arrives\n  activation: propose\n  1. OPEN: begin the work\n  2. CLOSE: end the work\n`;
+const EXT_RHYTHM = `@rhythm ext\n  use when: an extension rhythm is needed\n  activation: propose\n  1. STEP: do the step\n  2. END: finish\n`;
+
+function plantUnit(sb: string, unit: string, stamp = 'work 1 OPEN'): void {
+  const dir = join(sb, RECORD_ROOT, unit);
+  put(join(dir, 'state.md'), OLD_STATE(unit));
+  put(join(dir, 'backlog.md'), OLD_BACKLOG);
+  put(join(dir, 'knowledge.md'), OLD_KNOWLEDGE);
+  put(join(dir, 'journal.md'), OLD_JOURNAL(stamp));
+  put(join(dir, 'lanes/lane-one/recipe.md'), OLD_RECIPE.replace('UNIT: u1', `UNIT: ${unit}`));
+  put(join(dir, 'lanes/lane-one/report.md'), OLD_REPORT);
+  put(join(dir, 'lanes/lane-one/journal.md'), OLD_LANE_JOURNAL);
+}
+
+function plantKnownFixture(sb: string): void {
+  plantUnit(sb, 'u1');
+  put(
+    join(sb, '.contexture/store/containers/detail'),
+    'description: "one version of the detail behind a task or finding summary"\nminting: "given"\nfields: "of: required line"\nfields: "unit: required line"\nfields: "status: required line one-of current|replaced"\nfields: "version: required line"\nfields: "change: required line one-of first|changed|wrong"\nfields: "why: optional line"\nfields: "anchor: required line"\nfields: "body: required block"\n',
+  );
+  put(
+    join(sb, '.contexture/store/detail/d-one'),
+    'of: "u1/task/open-task"\nunit: "u1"\nstatus: "current"\nversion: "1"\nchange: "first"\nanchor: "A1"\nbody ::\n  the old detail\n',
+  );
+  put(join(sb, '.contexture/modules/ideas/data'), 'root: .contexture/ideas\nkey: <id>\n');
+  put(
+    join(sb, '.contexture/ideas/i1'),
+    'what ::\n  an old idea\nstatus: "OPEN"\ndumped: "2026-12-01"\n',
+  );
+  put(join(sb, '.contexture/rhythms/work.md'), WORK_RHYTHM);
+  put(join(sb, '.contexture/extensions/rhythms/ext.md'), EXT_RHYTHM);
+  put(
+    join(sb, '.contexture/extensions/.state/suite.files'),
+    'package suite\nversion 0.1.0\nkind feature\nfile rw-r--r-- 0:11 .contexture/extensions/rhythms/ext.md\n',
+  );
+}
+
+function plantNoRhythmAndMalformed(sb: string): void {
+  plantKnownFixture(sb);
+  put(join(sb, '.contexture/rhythms/plain.md'), 'just notes, no rhythm header\n');
+}
+
+const backupDir = (sb: string): string =>
+  join(sb, '.contexture/backups', backups(sb)[0]!);
+
+describe('ctx migrate: format 2 records step', () => {
+  it('dry-runs the conversion counts with drops named and writes nothing, then migrates a copied fixture workspace', async () => {
+    const sb = stage('posix', 'records-migrate');
+    plantNoRhythmAndMalformed(sb);
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('step records-2: convert the unit module');
+    expect(dry.stdout).toContain('units: 1 (active 1, closed 0); unit declarations 8');
+    expect(dry.stdout).toContain('tasks: 2 (todo 1, in progress 0, done 1); scopes concluded 1, dropped 0');
+    expect(dry.stdout).toContain('findings: 1 (supersedes links 0)');
+    expect(dry.stdout).toContain('entries: 2 (live 2, closed 0); period markers dropped: 1 unit journal, 0 lane journal (1 total)');
+    expect(dry.stdout).toContain('lanes: 1 (recipes 1, journals 1, reports 1); lane entries: 1 (live 1, closed 0); lane anchors dropped 0');
+    expect(dry.stdout).toContain('store: declarations 1 (detail 1), builtin declarations 1; records 1, details 1 (detail 1)');
+    expect(dry.stdout).toContain('ideas: 1 (OPEN 1); idea declarations 1');
+    expect(dry.stdout).toContain('rhythms: files 3, converted 2; rhythm declarations 1; dropped rhythm files: no rhythm 1, unowned 0, duplicate 0');
+    expect(dry.stdout).toContain('stamps: carried 1, failed 0');
+    expect(dry.stdout).toContain('dropped: current anchors 1, period markers unit 1, period markers lane 0, scope rhythm 0, lane rhythm 0, looked 0, gate facts 0, words 0, old lane fields 0, old unit fields 1, store kept lines 0, rhythm files no rhythm 1, rhythm files unowned 0, duplicate rhythms 0 (total 4)');
+    expect(dry.stdout).toContain('modules declaring nothing: none');
+    expect(dry.stdout).toContain('step record-format: write record.format 2 and record.written-by ctx');
+    expect(dry.stdout).toContain('step records-cleanup: remove 8 old documents and 2 old rhythm files after the format switch; the backup holds them');
+    expect(dry.stdout).toContain('dry run: 3 steps, nothing written');
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(backups(sb)).toEqual([]);
+
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(cfg(sb)).toContain('record.written-by: ');
+    expect(r.stdout).toContain('records-2: 16 records landed through the record path, no traces');
+    expect(r.stdout).toContain('step records-2: done; stamped');
+    expect(r.stdout).toContain('records-cleanup: removed 8 old documents and 2 old rhythm files after the switch');
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/backlog.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/store/containers/detail'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/rhythms/ext.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/rhythms/plain.md'))).toBe(false);
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toContain('objective: "u1 objective"');
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1/scope/open-task.md'), 'utf8')).toContain('status: "waiting"');
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1/scope/done-task.md'), 'utf8')).toContain('status: "concluded"');
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toContain('rhythm_stamp ::');
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1/lane/lane-one.md'), 'utf8')).toContain('handed_from: "unit#u1"');
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1/lane/lane-one/journal/2026-12-25-lane-event-1.md'), 'utf8')).toContain('the lane took one step');
+    expect(readFileSync(join(sb, '.contexture/store/_decl/detail'), 'utf8')).toContain('module: "store"');
+    expect(readFileSync(join(sb, '.contexture/store/detail/d-one'), 'utf8')).toContain('_version: "1"');
+    expect(readFileSync(join(sb, '.contexture/store/detail/d-one'), 'utf8')).not.toContain('_born');
+    expect(readFileSync(join(sb, '.contexture/ideas/_decl/idea'), 'utf8')).toContain('name: "idea"');
+    expect(readFileSync(join(sb, '.contexture/ideas/i1'), 'utf8')).toContain('_change: "not_said"');
+    expect(readFileSync(join(sb, '.contexture/rhythms/work.md'), 'utf8')).toContain('name: "work"');
+    expect(readFileSync(join(sb, '.contexture/rhythms/work.md'), 'utf8')).not.toContain('@rhythm');
+    expect(readFileSync(join(sb, '.contexture/rhythms/suite/ext.md'), 'utf8')).toContain('origin: "extension"');
+    expect(readFileSync(join(sb, '.contexture/rhythms/_decl/rhythm.md'), 'utf8')).toContain('name: "rhythm"');
+    expect(hasTrace(sb, 'units')).toBe(false);
+    expect(hasTrace(sb, 'store')).toBe(false);
+    expect(hasTrace(sb, 'ideas')).toBe(false);
+    expect(hasTrace(sb, 'rhythms')).toBe(false);
+    const kept = backupDir(sb);
+    expect(readFileSync(join(kept, 'records/unit/u1/state'), 'utf8')).toBe(OLD_STATE('u1'));
+    expect(readFileSync(join(kept, 'old-rhythms/rhythms/work.md'), 'utf8')).toBe(WORK_RHYTHM);
+    expect(readFileSync(join(kept, 'old-rhythms/rhythms/plain.md'), 'utf8')).toBe('just notes, no rhythm header\n');
+    expect(readFileSync(join(kept, 'old-rhythms/extensions/rhythms/ext.md'), 'utf8')).toBe(EXT_RHYTHM);
+    expect(readFileSync(join(kept, 'records/store/containers/detail'), 'utf8')).toContain('minting: "given"');
+    expect(readFileSync(join(kept, 'MANIFEST'), 'utf8')).toContain('records: 10');
+    expect(readFileSync(join(kept, 'MANIFEST'), 'utf8')).toContain('rhythms: 3');
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
+
+    const list = await run(sb, ['rhythm', 'list']);
+    expect([list.code, list.stderr]).toEqual([0, '']);
+    expect(list.stdout).toContain('work');
+    expect(list.stdout).toContain('ext');
+    expect(list.stdout).toContain('authoring');
+    const show = await run(sb, ['rhythm', 'show', 'ext']);
+    expect([show.code, show.stderr]).toEqual([0, '']);
+    expect(show.stdout).toContain('@rhythm ext');
+    const current = await run(sb, ['rhythm', 'current', 'u1']);
+    expect([current.code, current.stderr]).toEqual([0, '']);
+    expect(current.stdout).toContain('rhythm in force: work at 1 OPEN; next gate: 2 CLOSE: end');
+
+    const again = await run(sb, ['migrate', '--dry-run']);
+    expect([again.code, again.stderr]).toEqual([0, '']);
+    expect(again.stdout).toContain('nothing to migrate, nothing written');
+  });
+
+  it('fails a malformed rhythm file naming the file and writes nothing', async () => {
+    const sb = stage('posix', 'records-malformed');
+    plantKnownFixture(sb);
+    put(join(sb, '.contexture/rhythms/bad.md'), '@rhythm bad\n  use when: broken\n');
+    const before = treeState(join(sb, '.contexture'));
+    const r = await run(sb, ['migrate', '--dry-run']);
+    expect(r.code).toBe(1);
+    expect(r.stdout).toBe('');
+    expect(r.stderr).toContain("the rhythm file '.contexture/rhythms/bad.md' is malformed");
+    expect(r.stderr).toContain('ERR_INVALID_ARGUMENT');
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(backups(sb)).toEqual([]);
+  });
+
+  it('counts an unparseable unit stamp and leaves it off the migrated unit', async () => {
+    const sb = stage('posix', 'records-badstamp');
+    plantUnit(sb, 'u1', 'work nope OPEN');
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('stamps: carried 0, failed 1');
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).not.toContain('rhythm_stamp');
+  });
+
+  it('names a module holding data and declaring nothing in the dry run and refuses the run', async () => {
+    const sb = stage('posix', 'records-undeclared');
+    plantUnit(sb, 'u1');
+    put(join(sb, '.contexture/modules/notes/module'), '# summary: the notes module\n# command: notes scripts/x\n');
+    put(join(sb, '.contexture/notes/one.md'), 'an undeclared record\n');
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('modules declaring nothing: 1 (notes)');
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    const r = await run(sb, ['migrate']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toBe(
+      "ctx migrate: error: module 'notes' holds data and declares nothing; add its data declaration, then retry (ERR_INVALID_ARGUMENT)\n",
+    );
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(backups(sb)).toEqual([]);
+  });
+
+  it('resumes after a kill between units at the next unit, reuses the backup, and leaves no traces', async () => {
+    const sb = stage('posix', 'records-resume-unit');
+    plantUnit(sb, 'a-one');
+    plantUnit(sb, 'b-two');
+    const first = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'records-2-unit:a-one' });
+    expect(first.code).toBe(1);
+    expect(first.stdout).toContain('step records-2');
+    expect(first.stderr).toContain("stopped between units by CTX_MIGRATE_TEST_STOP after the records-2 checkpoint of 'a-one'");
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state/unit-steps/records-2/a-one'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state/unit-steps/records-2/b-two'))).toBe(false);
+    expect(existsSync(join(sb, RECORD_ROOT, 'a-one.md'))).toBe(true);
+    expect(existsSync(join(sb, RECORD_ROOT, 'b-two.md'))).toBe(false);
+    expect(existsSync(join(sb, RECORD_ROOT, 'a-one/state.md'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state/steps/records-2'))).toBe(false);
+    const made = backups(sb);
+    expect(made.length).toBe(1);
+    const kept = backupDir(sb);
+
+    const second = await run(sb, ['migrate']);
+    expect([second.code, second.stderr]).toEqual([0, '']);
+    expect(second.stdout).toContain('resuming from the last stamped step');
+    expect(second.stdout).toContain(`ctx migrate: backup ${kept}`);
+    expect(existsSync(join(sb, RECORD_ROOT, 'b-two.md'))).toBe(true);
+    expect(existsSync(join(sb, RECORD_ROOT, 'a-one/state.md'))).toBe(false);
+    expect(existsSync(join(sb, RECORD_ROOT, 'b-two/state.md'))).toBe(false);
+    expect(backups(sb)).toEqual(made);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
+    expect(hasTrace(sb, 'units')).toBe(false);
+  });
+
+  it('resumes after the format switch and before cleanup, removing the old documents then', async () => {
+    const sb = stage('posix', 'records-resume-switch');
+    plantUnit(sb, 'u1');
+    const first = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'record-format' });
+    expect(first.code).toBe(1);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(true);
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1.md'))).toBe(true);
+    const second = await run(sb, ['migrate']);
+    expect([second.code, second.stderr]).toEqual([0, '']);
+    expect(second.stdout).toContain('step records-cleanup');
+    expect(second.stdout).not.toContain('step records-2');
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1.md'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
+  });
+
+  it('runs an upgrade hook child with no CTX_STORAGE_MOVE token while freeze is held as a value', async () => {
+    const sb = stage('posix', 'records-hook-env');
+    plantUnit(sb, 'u1');
+    const src = join(sb, 'sources/upgrader');
+    const mod = join(src, '.contexture/extensions/modules/upgrader');
+    mkdirSync(join(mod, 'scripts'), { recursive: true });
+    writeFileSync(
+      join(src, 'manifest'),
+      '# summary: the migrate upgrader\n# kind: feature\n# version: 0.1.0\n# part: module modules/upgrader\n# needs: sh\n',
+    );
+    writeFileSync(
+      join(mod, 'module'),
+      '# summary: the migrate upgrader module\n# command: upgrader-ping scripts/ping\n# data-format: 1\n# hook: upgrade sh {module}/scripts/upgrade\n',
+    );
+    writeFileSync(join(mod, 'data'), 'root: .contexture/upgrader\nkey: <id>\n');
+    putExec(join(mod, 'scripts/ping'), "#!/bin/sh\nprintf 'pong\\n'\n");
+    putExec(
+      join(mod, 'scripts/upgrade'),
+      `#!/bin/sh\nprintf '%s|%s\\n' "\${CTX_STORAGE_MOVE-unset}" "$CTX_HOOK_POINT" > "$CTX_ROOT/.contexture/tmp/upgrader-env"\n`,
+    );
+    const install = await run(sb, ['extension', 'install', './sources/upgrader']);
+    expect(install.code, install.stderr).toBe(0);
+    writeFileSync(
+      join(sb, '.contexture/extensions/modules/upgrader/module'),
+      '# summary: the migrate upgrader module\n# command: upgrader-ping scripts/ping\n# data-format: 2\n# hook: upgrade sh {module}/scripts/upgrade\n',
+    );
+    const r = await run(sb, ['migrate']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(readFileSync(join(sb, '.contexture/tmp/upgrader-env'), 'utf8')).toBe('unset|upgrade\n');
+  });
+
+  it('lists every renamed record name in the dry run', async () => {
+    const sb = stage('posix', 'records-rename');
+    plantUnit(sb, 'u1');
+    put(
+      join(sb, RECORD_ROOT, 'u1/journal.md'),
+      `${readFileSync(join(sb, RECORD_ROOT, 'u1/journal.md'), 'utf8')}\n@entry 2026-12-25-event-2:colon\n  ANCHOR: A1\n  WHAT: "a time stamped entry"\n  THREAD: none\n`,
+    );
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('renames: 1');
+    expect(dry.stdout).toContain('unit entry: 2026-12-25-event-2:colon -> 2026-12-25-event-2-colon');
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/entry/2026-12-25-event-2-colon.md'))).toBe(true);
+  });
+});

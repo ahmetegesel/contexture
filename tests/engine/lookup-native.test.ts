@@ -80,10 +80,10 @@ describe('the format gate', () => {
   });
   it('refuses a format newer than this ctx reads, naming it and the ctx that wrote it', async () => {
     const sb = stage('posix', 'lookup-format-newer');
-    writeFileSync(join(sb, '.contexture/config'), 'record.format: 2\nrecord.written-by: 0.99.0\n');
+    writeFileSync(join(sb, '.contexture/config'), 'record.format: 3\nrecord.written-by: 0.99.0\n');
     const r = await run(sb, ['help']);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("record.format is 2, written by ctx 0.99.0");
+    expect(r.stderr).toContain("record.format is 3, written by ctx 0.99.0");
     expect(r.stderr).toContain('update ctx');
     expect(r.stderr).toContain('ERR_INVALID_TRANSITION');
   });

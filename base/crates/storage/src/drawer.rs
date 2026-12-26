@@ -8,8 +8,9 @@
 //!
 //! The format gate reads the drawer's shape: a `.contexture/ctx` or `.contexture/ctx.exe`
 //! entry marks format 0 whatever `record.format` says, an absent or 1 `record.format` reads
-//! current, and a number above 1 is newer than this binary. The engine serves format 0 to
-//! `ctx migrate` alone; the storage tools read the same drawer and answer format 0.
+//! current, format 2 is the one-wave record format this binary reads, and a number above 2 is
+//! newer than this binary. The engine serves format 0 to `ctx migrate` alone; the storage tools
+//! read the same drawer and answer format 0.
 
 use crate::conf;
 use crate::sys::{dirname, enter, env_bytes, is_file, is_root, os_bytes, q, same_dir, shell_pwd};
@@ -149,12 +150,12 @@ impl LookupError {
                         n.as_bytes(),
                         b", written by ctx ",
                         ctx,
-                        b", newer than this ctx reads (1); update ctx to a version that reads it",
+                        b", newer than this ctx reads (2); update ctx to a version that reads it",
                     ]),
                     None => q(&[
                         b"this drawer's record.format is ",
                         n.as_bytes(),
-                        b", newer than this ctx reads (1); update ctx to a version that reads it",
+                        b", newer than this ctx reads (2); update ctx to a version that reads it",
                     ]),
                 }
             }
@@ -272,7 +273,7 @@ pub fn find(start: &[u8]) -> Result<Vec<u8>, LookupError> {
 pub fn lookup(start: &[u8]) -> Result<Found, LookupError> {
     let dir = find(start)?;
     let format = format(&dir)?;
-    if format > 1 {
+    if format > 2 {
         let written_by = conf::get_file(&q(&[&dir, b"/config"]), b"record.written-by")
             .ok()
             .flatten()
@@ -648,8 +649,17 @@ mod tests {
             .expect("the configuration is writable");
         assert_eq!(
             lookup(&s.0),
+            Ok(Found {
+                dir: dir.clone(),
+                format: 2
+            })
+        );
+        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 3\n")
+            .expect("the configuration is writable");
+        assert_eq!(
+            lookup(&s.0),
             Err(LookupError::Newer {
-                format: 2,
+                format: 3,
                 written_by: None
             })
         );

@@ -1,0 +1,34 @@
+ctx migrate: plan (record.format 1, written by ctx 0.95.1)
+  step records-2: convert the unit module's records, store declarations and records, ideas, rhythm files, and unit stamps to format 2
+    units: 110 (active 14, closed 96); unit declarations 8
+    tasks: 1217 (todo 96, in progress 10, done 1111); scopes concluded 1111, dropped 0
+    findings: 1156 (supersedes links 44)
+    entries: 9610 (live 3805, closed 5805); period markers dropped: 483 unit journal, 85 lane journal (568 total)
+    lanes: 2664 (recipes 2664, journals 2662, reports 2645); lane entries: 17641 (live 17607, closed 34); lane anchors dropped 85
+    store: declarations 3 (detail 1, ideas 1, ideas-rehearsal 1), builtin declarations 1; records 402, details 402 (detail 402)
+    ideas: 80 (DROPPED 15, OPEN 30, PICKED 35); idea declarations 1
+    rhythms: files 6, converted 6; rhythm declarations 1; dropped rhythm files: no rhythm 0, unowned 0, duplicate 0
+    stamps: carried 49, failed 0
+    renames: 17
+      unit journal: 2026-09-10T00:31:30+03:00 -> 2026-09-10T00-31-30-03-00
+      unit journal: 2026-09-10T04:09:00+03:00 -> 2026-09-10T04-09-00-03-00
+      unit journal: 2026-09-10T04:09:30+03:00 -> 2026-09-10T04-09-30-03-00
+      unit journal: 2026-09-10T04:10:30+03:00 -> 2026-09-10T04-10-30-03-00
+      unit journal: 2026-09-10T04:11:00+03:00 -> 2026-09-10T04-11-00-03-00
+      unit journal: 2026-09-10T04:12:30+03:00 -> 2026-09-10T04-12-30-03-00
+      unit journal: 2026-09-10T04:15:00+03:00 -> 2026-09-10T04-15-00-03-00
+      unit journal: 2026-09-10T04:15:40+03:00 -> 2026-09-10T04-15-40-03-00
+      unit journal: 2026-09-10T04:16:00+03:00 -> 2026-09-10T04-16-00-03-00
+      unit journal: 2026-09-10T00:23:10+03:00 -> 2026-09-10T00-23-10-03-00
+      unit journal: 2026-09-10T00:24:30+03:00 -> 2026-09-10T00-24-30-03-00
+      unit journal: 2026-09-10T00:27:00+03:00 -> 2026-09-10T00-27-00-03-00
+      unit journal: 2026-09-10T00:27:45+03:00 -> 2026-09-10T00-27-45-03-00
+      unit journal: 2026-09-10T00:27:55+03:00 -> 2026-09-10T00-27-55-03-00
+      unit entry: 2026-09-06-v0-12-0-shipped -> 2026-09-06-v0-12-0-shipped-2
+      unit journal: 2026-09-12-task-4-self-check -> 2026-09-12-task-4-self-check-2
+      unit entry: 2026-09-06-v0-12-0-shipped -> 2026-09-06-v0-12-0-shipped-2
+    dropped: current anchors 110, period markers unit 483, period markers lane 85, scope rhythm 0, lane rhythm 1332, looked 0, gate facts 0, words 0, old lane fields 5617, old unit fields 554, store kept lines 104, rhythm files no rhythm 0, rhythm files unowned 0, duplicate rhythms 0 (total 8285)
+    modules declaring nothing: none
+  step record-format: write record.format 2 and record.written-by ctx 0.96.0 (now written by ctx 0.95.1)
+  step records-cleanup: remove 8410 old documents and 4 old rhythm files after the format switch; the backup holds them
+dry run: 3 steps, nothing written

@@ -76,6 +76,9 @@ pub struct Store {
     pub ns: Vec<u8>,
     pub root: Vec<u8>,
     resolver: Option<Vec<u8>>,
+    /// The migration's freeze token, passed to the resolver child alone for this store's calls
+    /// and never put in the process environment or handed to hooks and installers.
+    freeze: Option<Vec<u8>>,
     /// The warning the last store call relayed, extended when a read comes from the deprecated
     /// fallback root; a caller clears it before a read it judges.
     pub notice: std::cell::RefCell<Vec<u8>>,
@@ -112,6 +115,7 @@ impl Store {
                 ns,
                 root,
                 resolver: None,
+                freeze: None,
                 notice: std::cell::RefCell::new(Vec::new()),
             });
         }
@@ -119,6 +123,7 @@ impl Store {
             ns,
             root,
             resolver: r,
+            freeze: None,
             notice: std::cell::RefCell::new(Vec::new()),
         })
     }
@@ -130,6 +135,20 @@ impl Store {
             ns: ns.to_vec(),
             root: root.to_vec(),
             resolver: resolver(root),
+            freeze: None,
+            notice: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+
+    /// A copy of this store carrying the migration's freeze token as a value: its resolver
+    /// child receives `CTX_STORAGE_MOVE` for this store's calls alone, the process environment
+    /// untouched and every hook and installer started elsewhere seeing no token.
+    pub fn with_freeze(&self, token: Option<Vec<u8>>) -> Store {
+        Store {
+            ns: self.ns.clone(),
+            root: self.root.clone(),
+            resolver: self.resolver.clone(),
+            freeze: token,
             notice: std::cell::RefCell::new(Vec::new()),
         }
     }
@@ -170,8 +189,16 @@ impl Store {
         }
         c.current_dir(path_of(&self.root))
             .env("CTX_ROOT", path_of(&self.root))
-            .env_remove("CTX_DIR")
-            .stdin(Stdio::piped())
+            .env_remove("CTX_DIR");
+        match &self.freeze {
+            Some(t) => {
+                c.env("CTX_STORAGE_MOVE", path_of(t));
+            }
+            None => {
+                c.env_remove("CTX_STORAGE_MOVE");
+            }
+        }
+        c.stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         ctx_storage::entry::child(&mut c);

@@ -24,6 +24,8 @@ use crate::listing::Drawer;
 use crate::refuse;
 use crate::stream::{Output, To};
 
+mod records;
+
 /// The ctx version every format stamp records.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -129,7 +131,9 @@ enum Step {
     RootMove,
     PointerRewrite,
     FormatZero,
+    Records,
     RecordFormat,
+    Cleanup,
     ExtensionFormats,
 }
 
@@ -140,7 +144,9 @@ impl Step {
             Step::RootMove => b"root-move",
             Step::PointerRewrite => b"pointer-rewrite",
             Step::FormatZero => b"format-0",
+            Step::Records => b"records-2",
             Step::RecordFormat => b"record-format",
+            Step::Cleanup => b"records-cleanup",
             Step::ExtensionFormats => b"extension-data-format",
         }
     }
@@ -236,13 +242,21 @@ struct Plan {
     steps: Vec<Step>,
     shell: Option<Shell>,
     formats: Vec<ExtFormat>,
+    records: Option<records::RecordsPlan>,
 }
 
 impl Plan {
     fn has_record_steps(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|s| matches!(s, Step::RootMove | Step::PointerRewrite | Step::FormatZero))
+        self.steps.iter().any(|s| {
+            matches!(
+                s,
+                Step::RootMove
+                    | Step::PointerRewrite
+                    | Step::FormatZero
+                    | Step::Records
+                    | Step::Cleanup
+            )
+        })
     }
 }
 
@@ -271,6 +285,9 @@ fn warn(msg: &[u8], sink: &mut Output) {
 }
 
 pub fn main(d: &Drawer, format: u64, args: &[OsString], sink: &mut Output) -> i32 {
+    // The freeze's pass is a value handed to the migration's resolver child alone, never an
+    // inherited environment token; clear any ambient one so no child sees it.
+    std::env::remove_var("CTX_STORAGE_MOVE");
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     let (mut dry, mut help) = (false, false);
     for one in &a {
@@ -654,10 +671,27 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
     } else {
         None
     };
+    let records_plan = if shell.is_none() {
+        Some(records::plan_records(d, store, &keys, format, sink)?)
+    } else {
+        None
+    };
     if shell.is_none() {
-        let format_ok = config_value(&d.dir, FORMAT_KEY).as_deref() == Some(b"1");
+        let format_ok = config_value(&d.dir, FORMAT_KEY).as_deref() == Some(b"2");
+        if format < 2
+            || (state.stamped(Step::Records).is_none()
+                && records_plan.as_ref().is_some_and(|r| r.has_old_data()))
+        {
+            steps.push(Step::Records);
+        }
         if !format_ok || written.as_deref() != Some(VERSION.as_bytes()) {
             steps.push(Step::RecordFormat);
+        }
+        if records_plan
+            .as_ref()
+            .is_some_and(records::RecordsPlan::cleanup_needed)
+        {
+            steps.push(Step::Cleanup);
         }
     }
     let formats = if shell.is_none() {
@@ -678,6 +712,7 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
         steps,
         shell,
         formats,
+        records: records_plan,
     })
 }
 
@@ -709,6 +744,7 @@ fn plan_shell_only(d: &Drawer, state: &State, sink: &mut Output) -> Result<Plan,
         steps,
         shell: Some(shell),
         formats: Vec::new(),
+        records: None,
     })
 }
 
@@ -924,7 +960,7 @@ fn print_plan(p: &Plan, sink: &mut Output) {
                 sink.put(
                     To::Out,
                     &q(&[
-                        b"    record-format: write record.format 1 and record.written-by ctx ",
+                        b"    record-format: write record.format 2 and record.written-by ctx ",
                         VERSION.as_bytes(),
                         b"\n",
                     ]),
@@ -934,17 +970,27 @@ fn print_plan(p: &Plan, sink: &mut Output) {
                     b"    recompose: the law layer after the runtime is reseeded\n",
                 );
             }
+            Step::Records => {
+                if let Some(rec) = &p.records {
+                    records::print_records_plan(rec, sink);
+                }
+            }
             Step::RecordFormat => {
                 sink.put(
                     To::Out,
                     &q(&[
-                        b"  step record-format: write record.format 1 and record.written-by ctx ",
+                        b"  step record-format: write record.format 2 and record.written-by ctx ",
                         VERSION.as_bytes(),
                         b" (now ",
                         &written_phrase(p.written.as_deref()),
                         b")\n",
                     ]),
                 );
+            }
+            Step::Cleanup => {
+                if let Some(rec) = &p.records {
+                    records::print_cleanup_plan(rec, sink);
+                }
             }
             Step::ExtensionFormats => {
                 let upgrades = p.formats.iter().filter(|f| f.upgrade).count();
@@ -1863,6 +1909,26 @@ impl State {
             .map(|b| b.trim_ascii().to_vec())
     }
 
+    /// One unit's checkpoint inside a step, so a killed run resumes at the next unit.
+    fn unit_stamp(&self, step: Step, unit: &[u8]) -> bool {
+        let at = q(&[&self.dir, b"/unit-steps/", step.id(), b"/", unit]);
+        if !mkdir_p(&q(&[&self.dir, b"/unit-steps/", step.id()])) {
+            return false;
+        }
+        let body = q(&[
+            b"ctx ",
+            VERSION.as_bytes(),
+            b" ",
+            &local_time("%Y-%m-%dT%H:%M:%S"),
+            b"\n",
+        ]);
+        std::fs::write(path_of(&at), body).is_ok()
+    }
+
+    fn unit_stamped(&self, step: Step, unit: &[u8]) -> bool {
+        is_file(&q(&[&self.dir, b"/unit-steps/", step.id(), b"/", unit]))
+    }
+
     fn backup(&self) -> Option<Vec<u8>> {
         std::fs::read(path_of(&q(&[&self.dir, b"/backup"])))
             .ok()
@@ -1988,13 +2054,18 @@ impl Freeze {
         if !out.stderr.is_empty() {
             sink.put(To::Err, &out.stderr);
         }
-        std::env::set_var("CTX_STORAGE_MOVE", path_of(&pid));
         Ok(Freeze {
             resolver,
             root: d.root.clone(),
             pid,
             held: true,
         })
+    }
+
+    /// The freeze's pass token as a value: handed to the resolver child by the one store that
+    /// carries it, never placed in the process environment or a hook's or installer's child.
+    fn token(&self) -> &[u8] {
+        &self.pid
     }
 
     fn release(&mut self, sink: &mut Output) -> bool {
@@ -2027,7 +2098,6 @@ impl Freeze {
         };
         if ok {
             self.held = false;
-            std::env::remove_var("CTX_STORAGE_MOVE");
         }
         ok
     }
@@ -2048,7 +2118,6 @@ impl Freeze {
         ) {
             if o.status.success() {
                 self.held = false;
-                std::env::remove_var("CTX_STORAGE_MOVE");
             }
         }
     }
@@ -2139,6 +2208,13 @@ fn backup(
         manifest.extend_from_slice(&shell.version);
         manifest.extend_from_slice(b"\nruntime: ");
         manifest.extend_from_slice(shell.runtime.len().to_string().as_bytes());
+    }
+    if let Some(rec) = &p.records {
+        let (docs, rhythms) = records::backup_counts(rec);
+        manifest.extend_from_slice(b"\nrecords: ");
+        manifest.extend_from_slice(docs.to_string().as_bytes());
+        manifest.extend_from_slice(b"\nrhythms: ");
+        manifest.extend_from_slice(rhythms.to_string().as_bytes());
     }
     manifest.extend_from_slice(b"\nsteps:");
     for step in &p.steps {
@@ -2261,6 +2337,9 @@ fn backup(
             ));
         }
     }
+    if let Some(rec) = &p.records {
+        records::backup_records(d, rec, &dir, sink)?;
+    }
     state.set_backup(&dir);
     Ok(dir)
 }
@@ -2268,6 +2347,11 @@ fn backup(
 fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
     if !p.both_roots.is_empty() {
         return both_refusal(&p.both_roots, sink);
+    }
+    if let Some(rec) = &p.records {
+        if !rec.undeclared_modules.is_empty() {
+            return records::undeclared_refusal(&rec.undeclared_modules, sink);
+        }
     }
     let state = State::new(d);
     let resuming = state.exists();
@@ -2291,7 +2375,9 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
             Step::RootMove,
             Step::PointerRewrite,
             Step::FormatZero,
+            Step::Records,
             Step::RecordFormat,
+            Step::Cleanup,
             Step::ExtensionFormats,
         ] {
             if let Some(stamp) = state.stamped(step) {
@@ -2361,6 +2447,10 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
             ]),
         );
     }
+    let frozen_store = match &freeze {
+        Some(f) => store.with_freeze(Some(f.token().to_vec())),
+        None => store.with_freeze(None),
+    };
     if p.steps.is_empty() {
         let format_zero_stamped = resuming && state.stamped(Step::FormatZero).is_some();
         if resuming {
@@ -2372,7 +2462,7 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
         sink.put(
             To::Out,
             &q(&[
-                b"ctx migrate: nothing left to migrate; record.format 1, written by ctx ",
+                b"ctx migrate: nothing left to migrate; record.format 2, written by ctx ",
                 VERSION.as_bytes(),
                 b"\nmigrated: 0\n",
             ]),
@@ -2403,10 +2493,21 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
                 Ok(()) => 0,
                 Err(rc) => rc,
             },
-            Step::RootMove => root_move(store, &p, sink),
-            Step::PointerRewrite => pointer_rewrite(d, store, &p, sink),
+            Step::RootMove => root_move(&frozen_store, &p, sink),
+            Step::PointerRewrite => pointer_rewrite(d, &frozen_store, &p, sink),
             Step::FormatZero => format_zero(d, &p, &backup_dir, &state, late_freeze, sink),
+            Step::Records => {
+                let token = freeze.as_ref().map(|f| f.token().to_vec());
+                match &p.records {
+                    Some(rec) => records::run_records(d, rec, &state, token.as_deref(), sink),
+                    None => 0,
+                }
+            }
             Step::RecordFormat => record_format(d, &p, sink),
+            Step::Cleanup => {
+                let token = freeze.as_ref().map(|f| f.token().to_vec());
+                records::cleanup_old(d, token.as_deref(), sink)
+            }
             Step::ExtensionFormats => {
                 // The hook writes its module's data through the store, so the moving freeze is
                 // released first; the core steps it guarded are done.
@@ -2478,7 +2579,7 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
             done_now.to_string().as_bytes(),
             b" step",
             if done_now == 1 { b"" } else { b"s" },
-            b"; record.format 1, written by ctx ",
+            b"; record.format 2, written by ctx ",
             VERSION.as_bytes(),
             b"\n",
         ]),
@@ -2607,13 +2708,13 @@ fn record_format(d: &Drawer, p: &Plan, sink: &mut Output) -> i32 {
     if let Err(rc) = write_key(d, WRITTEN_KEY, VERSION.as_bytes(), sink) {
         return rc;
     }
-    if let Err(rc) = write_key(d, FORMAT_KEY, b"1", sink) {
+    if let Err(rc) = write_key(d, FORMAT_KEY, b"2", sink) {
         return rc;
     }
     sink.put(
         To::Out,
         &q(&[
-            b"  record-format: record.format 1 and record.written-by ctx ",
+            b"  record-format: record.format 2 and record.written-by ctx ",
             VERSION.as_bytes(),
             b" (was ",
             &written_phrase(p.written.as_deref()),

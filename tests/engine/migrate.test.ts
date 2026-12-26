@@ -139,9 +139,9 @@ describe('ctx migrate: the plan and the dry run', () => {
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(r.stdout).toContain('ctx migrate: plan (record.format 1, written by no ctx yet)');
     expect(r.stdout).toContain('step pointer-rewrite: 1 old pointer in 1 artifacts (u1/journal: 1)');
-    expect(r.stdout).toContain('step record-format: write record.format 1 and record.written-by ctx');
+    expect(r.stdout).toContain('step record-format: write record.format 2 and record.written-by ctx');
     expect(r.stdout).not.toContain('step runtime-anchor');
-    expect(r.stdout).toContain('dry run: 2 steps, nothing written');
+    expect(r.stdout).toContain('dry run: 4 steps, nothing written');
     expect(treeState(join(sb, '.contexture'))).toBe(before);
     expect(backups(sb)).toEqual([]);
     expect(readFileSync(journal(sb), 'utf8')).toContain('REF: "journal#old"');
@@ -178,9 +178,9 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
     const ctxVersion = await version(sb);
     const r = await run(sb, ['migrate']);
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toContain(`migrated: 2 steps; record.format 1, written by ctx ${ctxVersion}`);
-    expect(readFileSync(journal(sb), 'utf8')).toContain('REF: "unit#u1/entry/old"');
-    expect(config(sb)).toContain('record.format: 1');
+    expect(r.stdout).toContain(`migrated: 4 steps; record.format 2, written by ctx ${ctxVersion}`);
+    expect(existsSync(journal(sb))).toBe(false);
+    expect(config(sb)).toContain('record.format: 2');
     expect(config(sb)).toContain(`record.written-by: ${ctxVersion}`);
     const made = backups(sb);
     expect(made.length).toBe(1);
@@ -188,8 +188,8 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
     expect(readFileSync(join(kept, 'files/u1/journal.md'), 'utf8')).toContain('REF: "journal#old"');
     expect(readFileSync(join(kept, 'MANIFEST'), 'utf8')).toContain(`ctx: ${ctxVersion}`);
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
-    const audit = await run(sb, ['unit', 'audit', 'u1']);
-    expect([audit.code, audit.stderr]).toEqual([0, '']);
+    const load = await run(sb, ['unit', 'load', 'u1']);
+    expect([load.code, load.stderr]).toEqual([0, '']);
   });
 
   it('moves a unit still in the deprecated root whole and removes the emptied root', async () => {
@@ -202,7 +202,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
     const r = await run(sb, ['migrate']);
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(r.stdout).toContain('root-move: 2 units checked, 1 moved out of the deprecated root');
-    expect(existsSync(join(sb, RECORD_ROOT, 'u2/state.md'))).toBe(true);
+    expect(existsSync(join(sb, RECORD_ROOT, 'u2.md'))).toBe(true);
     expect(existsSync(join(sb, FALLBACK_ROOT))).toBe(false);
   });
 
@@ -296,10 +296,10 @@ describe('ctx migrate: the resume', () => {
     expect(backup).toBeTruthy();
     const second = await run(sb, ['migrate']);
     expect([second.code, second.stderr]).toEqual([0, '']);
-    expect(second.stdout).toContain('1 step, resuming from the last stamped step');
+    expect(second.stdout).toContain('3 steps, resuming from the last stamped step');
     expect(second.stdout).toContain('resume: pointer-rewrite already stamped at ctx ');
     expect(second.stdout).toContain(`ctx migrate: backup ${backup}`);
-    expect(second.stdout).toContain('migrated: 1 step');
+    expect(second.stdout).toContain('migrated: 3 steps');
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
     expect(config(sb)).toContain('record.written-by: ');
   });
@@ -313,7 +313,7 @@ describe('ctx migrate: the refusals', () => {
       const r = await run(sb, args);
       expect(r.code, args.join(' ')).toBe(1);
       expect(r.stderr).toContain('record.format is 3, written by ctx 9.9.9');
-      expect(r.stderr).toContain('newer than this ctx reads (1)');
+      expect(r.stderr).toContain('newer than this ctx reads (2)');
       expect(r.stderr).toContain('ERR_INVALID_TRANSITION');
     }
   });
@@ -465,7 +465,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
     expect([dry.code, dry.stderr]).toEqual([0, '']);
     expect(dry.stdout).toContain('step extension-data-format: 1 module (1 upgrade)');
     expect(dry.stdout).toContain('upgrader: data format 1 -> 2');
-    expect(dry.stdout).toContain('dry run: 1 step, nothing written');
+    expect(dry.stdout).toContain('dry run: 4 steps, nothing written');
     expect(treeState(join(sb, '.contexture'))).toBe(before);
 
     const r = await run(sb, ['migrate']);
@@ -575,7 +575,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect([dry.code, dry.stderr]).toEqual([0, '']);
     expect(dry.stdout).not.toContain('extension-data-format');
-    expect(dry.stdout).toContain('nothing to migrate, nothing written');
+    expect(dry.stdout).toContain('dry run: 3 steps, nothing written');
   });
 
   it('refuses a broken install record, a malformed installed module file, and a number it cannot compare, writing nothing', async () => {
@@ -702,7 +702,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     const real = await run(sb, ['migrate']);
     expect(real.code, real.stderr).toBe(0);
     expect(real.stderr).not.toContain('error');
-    expect(real.stdout).toContain('migrated: 2 steps; record.format 1, written by ctx');
+    expect(real.stdout).toContain('migrated: 2 steps; record.format 2, written by ctx');
     expect(real.stdout).toContain(extensionsLine(WINDOWS ? 1 : 6, 0));
     expect(real.stdout).toContain(`format-0 loaders: ${WINDOWS ? 2 : 1} rewritten to ctx compose`);
     expect(real.stdout).toContain(
@@ -714,7 +714,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(cfg).toContain('extension.docs-discipline: ahmetegesel/contexture/extensions/docs-discipline@v0.89.1');
     expect(cfg).toContain('extension.git: ./sources/git');
     expect(cfg).toContain('extension.probe: ./sources/probe');
-    expect(cfg).toContain('record.format: 1');
+    expect(cfg).toContain('record.format: 2');
     expect(cfg).toContain('record.written-by: ');
 
     if (WINDOWS) {
@@ -802,7 +802,12 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect((await run(sb, ['compose', '--check'])).code).toBe(0);
     const again = await run(sb, ['migrate', '--dry-run']);
     expect(again.code).toBe(0);
-    expect(again.stdout).toContain('nothing to migrate, nothing written');
+    expect(again.stdout).toContain('step records-2');
+    const settled = await run(sb, ['migrate']);
+    expect(settled.code, settled.stderr).toBe(0);
+    expect((await run(sb, ['migrate', '--dry-run'])).stdout).toContain(
+      'nothing to migrate, nothing written',
+    );
   });
 
   it('plans the format 0 step alone for a transplanted runtime, backs its plain files up, and reseeds so the record steps run next', async () => {
@@ -837,7 +842,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     const real = await run(sb, ['migrate']);
     expect(real.code, real.stderr).toBe(0);
     expect(real.stdout).toContain('format-0 extensions:');
-    expect(config(sb)).toContain('record.format: 1');
+    expect(config(sb)).toContain('record.format: 2');
     // the backup holds the transplanted entries as plain files
     const made = backups(sb);
     expect(made.length).toBe(1);
@@ -852,7 +857,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(again.stdout).toContain('step pointer-rewrite: 1 old pointer');
     const settled = await run(sb, ['migrate']);
     expect(settled.code, settled.stderr).toBe(0);
-    expect(readFileSync(journal(sb), 'utf8')).toContain('REF: "unit#u1/entry/old"');
+    expect(readFileSync(join(sb, RECORD_ROOT, 'u1/entry/2026-01-01-old.md'), 'utf8')).toContain('ref: "unit#u1/entry/old"');
     expect((await run(sb, ['migrate', '--dry-run'])).stdout).toContain(
       'nothing to migrate, nothing written',
     );
@@ -894,6 +899,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     }
     const sb = sandbox('migrate-anchor-normalize');
     expect((await run(sb, ['init', '--extensions=none', '--non-interactive'])).code).toBe(0);
+    expect((await run(sb, ['migrate'])).code).toBe(0);
     expect((await run(sb, ['migrate', '--dry-run'])).stdout).toContain('nothing to migrate, nothing written');
     // the pre anchor shape: the seven entries and no anchor, each an absolute link to the binary
     rmSync(join(sb, '.contexture/runtime'));
@@ -910,7 +916,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     const learned = await run(sb, ['migrate']);
     expect(learned.code, learned.stderr).toBe(0);
     expect(learned.stdout).toContain('step runtime-anchor: done; stamped');
-    expect(learned.stdout).toContain('record.format 1');
+    expect(learned.stdout).toContain('record.format 2');
     expect(config(sb)).toBe(before);
     expect(readlinkSync(join(sb, '.contexture/runtime'))).toBe(CTX);
     for (const [rel, target] of ANCHOR_LINKS) {
@@ -926,6 +932,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     async () => {
     const sb = sandbox('migrate-anchor-broken');
     expect((await run(sb, ['init', '--extensions=none', '--non-interactive'])).code).toBe(0);
+    expect((await run(sb, ['migrate'])).code).toBe(0);
     // a clone whose drawer kept the seven links and not the anchor: nothing reads until the re-point
     rmSync(join(sb, '.contexture/runtime'));
     const absent = await run(sb, ['migrate', '--dry-run']);
@@ -1238,9 +1245,14 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(second.code, second.stderr).toBe(0);
     expect(second.stdout).toContain(extensionsLine(WINDOWS ? 0 : 5, 0, 0));
     expect(second.stdout).toContain('.contexture/backups/');
-    expect(config(sb)).toContain('record.format: 1');
+    expect(config(sb)).toContain('record.format: 2');
     const again = await run(sb, ['migrate', '--dry-run']);
-    expect(again.stdout).toContain('nothing to migrate, nothing written');
+    expect(again.stdout).toContain('step records-2');
+    const done = await run(sb, ['migrate']);
+    expect(done.code, done.stderr).toBe(0);
+    expect((await run(sb, ['migrate', '--dry-run'])).stdout).toContain(
+      'nothing to migrate, nothing written',
+    );
   });
 
   it('leaves an extension with an unmet need uninstalled, its data kept and named', async () => {
@@ -1279,7 +1291,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(second.stdout).toContain('resuming from the last stamped step');
     expect(second.stdout).toContain('format-0 loaders: 1 rewritten to ctx compose');
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
-    expect(config(sb)).toContain('record.format: 1');
+    expect(config(sb)).toContain('record.format: 2');
 
     // a kill past the step's stamp leaves no closing line; the run that settles the drawer must
     // still print the team command and name the drawer's real format
@@ -1290,7 +1302,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
     expect(lateFirst.stdout).not.toContain('git ls-files -z -- .contexture');
     const lateSecond = await run(late, ['migrate']);
     expect(lateSecond.code, lateSecond.stderr).toBe(0);
-    expect(lateSecond.stdout).toContain('record format 1');
+    expect(lateSecond.stdout).toContain('record format 2');
     expect(lateSecond.stdout).toContain(
       'git ls-files -z -- .contexture AGENTS.md AGENTS.workspace.md AGENTS.local.md CLAUDE.md GEMINI.md | git add --renormalize --pathspec-from-file=- --pathspec-file-nul',
     );
