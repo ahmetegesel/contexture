@@ -5,12 +5,12 @@ import { CTX, ctx } from '../support/ctx';
 import { exec } from '../support/exec';
 import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, out, recordText, uninstall } from '../support/packages';
 import { twinPkg } from '../support/twin';
-import { stage } from '../support/stage';
+import { stageFormatOne } from '../support/stage';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 
 
-const sandbox = () => stage('posix', 'pkg-discovery');
+const sandbox = () => stageFormatOne('posix', 'pkg-discovery');
 const resolve = (sb: string, driver: string) =>
   exec('./.contexture/storage/scripts/driver-resolver', ['resolve'], { cwd: sb, env: { CTX_STORAGE_DRIVER: driver } });
 const lines = (text: string): string[] => text.replace(/\n+$/, '').split('\n');

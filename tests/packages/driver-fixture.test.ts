@@ -6,7 +6,7 @@ import { FIXTURE_PLACE } from '../support/drawer';
 import { exec, type Run } from '../support/exec';
 import { extPath, fixtureCopy, isExec, out, recordText, writeManifest } from '../support/packages';
 import { posixOnly } from '../support/posix';
-import { FIXTURE_PACKAGE, stage } from '../support/stage';
+import { FIXTURE_PACKAGE, stageFormatOne } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { twinPkg } from '../support/twin';
 
@@ -22,10 +22,10 @@ const scan = async (sb: string, driver: string, ns: string): Promise<string> =>
 const conf = (sb: string): string => (existsSync(join(sb, '.contexture/config')) ? readFileSync(join(sb, '.contexture/config'), 'utf8').replace(/^record\.format: 1\n/, '') : '');
 const tree = (sb: string): string => treeState(sb).split('\n').filter((l) => !l.startsWith('.contexture/tmp') && !l.startsWith('extensions/')).join('\n');
 const PART = join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture');
-const pkgv = async (field: string): Promise<string> => out(await ctx(stage('posix', 'fixture-manifest'), '_package', join(FIXTURE_PACKAGE, 'manifest'), field));
+const pkgv = async (field: string): Promise<string> => out(await ctx(stageFormatOne('posix', 'fixture-manifest'), '_package', join(FIXTURE_PACKAGE, 'manifest'), field));
 
 async function seeded(label: string): Promise<string> {
-  const sb = stage('posix', label);
+  const sb = stageFormatOne('posix', label);
   fixtureCopy(sb);
   expect((await run(sb, ['unit', 'bootstrap', 'demo', 'a unit to move'])).code).toBe(0);
   expect((await run(sb, ['unit', 'record', 'demo', '--what=an event to move'])).code).toBe(0);
@@ -54,7 +54,7 @@ describe('the fixture driver extension moves the record through the driver exten
   });
 
   it('[CONTAINER_PART, the-engine-r17] a driver extension declares its container after the move, owned and readable through the driver', SLOW, async () => {
-    const sb = stage('posix', 'fixture-container');
+    const sb = stageFormatOne('posix', 'fixture-container');
     const p = join(sb, 'extensions/storage-fixture');
     fixtureCopy(sb);
     put(join(p, 'containers/notes'), 'description: "the fixture notes"\nminting: "generated"\nfields: "text: required line"\n');
@@ -102,7 +102,7 @@ describe('the fixture driver extension moves the record through the driver exten
   });
 
   it('[the-engine-r19, the-engine-r23, plugins-r6] installed, it resolves from the extension root and never lists, and its uninstall removes the driver, while the retired driver name fts5 resolves nothing', SLOW, async () => {
-    const sb = stage('posix', 'fixture-resolve');
+    const sb = stageFormatOne('posix', 'fixture-resolve');
     const pkg = fixtureCopy(sb);
     expect((await run(sb, ['extension', 'install', pkg])).code).toBe(0);
     expect(isExec(extPath(sb, 'storage/drivers/fixture/driver'))).toBe(true);
@@ -116,7 +116,7 @@ describe('the fixture driver extension moves the record through the driver exten
   });
 
   it('[plugins-r9, modules-r16] its manifest validates and reads its kind, driver name, storage format, and part as declared', async () => {
-    expect((await ctx(stage('posix', 'fixture-validate'), '_package', join(FIXTURE_PACKAGE, 'manifest'), 'validate')).code).toBe(0);
+    expect((await ctx(stageFormatOne('posix', 'fixture-validate'), '_package', join(FIXTURE_PACKAGE, 'manifest'), 'validate')).code).toBe(0);
     expect(await pkgv('kind')).toBe('driver');
     expect(await pkgv('driver')).toBe('fixture');
     expect(await pkgv('format')).toBe('1');
@@ -126,14 +126,14 @@ describe('the fixture driver extension moves the record through the driver exten
   it('[plugins-r9, the-engine-r23] its driver sits at the extension-relative driver path with no module file and declares fixture, 6.0.0, contract 6', async () => {
     expect(existsSync(join(PART, 'module'))).toBe(false);
     expect(isExec(join(PART, 'driver'))).toBe(true);
-    const cap = (await exec(join(PART, 'driver'), ['capability'], { cwd: stage('posix', 'fixture-card') })).stdout;
+    const cap = (await exec(join(PART, 'driver'), ['capability'], { cwd: stageFormatOne('posix', 'fixture-card') })).stdout;
     expect(cap).toContain('"driver":"fixture"');
     expect(cap).toContain('"version":"6.0.0"');
     expect(cap).toContain('"contract":"6"');
   });
 
   it('[the-engine-r17] a part copied under another name answers that name in health, leftovers, and sweep, never the fixture name', async () => {
-    const sb = stage('posix', 'fixture-name');
+    const sb = stageFormatOne('posix', 'fixture-name');
     const part = join(sb, '.contexture/extensions/storage/drivers/candidate');
     cpSync(PART, part, { recursive: true });
     const answer = async (args: readonly string[]): Promise<{ driver: string }> =>
@@ -144,7 +144,7 @@ describe('the fixture driver extension moves the record through the driver exten
   });
 
   it('[the-engine-r22] the twin helper inherits no config schema: a twin declares one only when the case gives it', () => {
-    const sb = stage('posix', 'twin-config');
+    const sb = stageFormatOne('posix', 'twin-config');
     const bare = twinPkg(sb, { name: 'bare-drv', driver: 'baredrv' });
     const configured = twinPkg(sb, { name: 'cfg-drv', driver: 'cfgdrv', config: 'limit: optional integer min 1 default 5\n' });
     expect(existsSync(join(bare, '.contexture/extensions/storage/drivers/baredrv/config'))).toBe(false);

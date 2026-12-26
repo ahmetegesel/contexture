@@ -11,7 +11,7 @@ import { holdMove, moveToken } from '../support/locks';
 import { ROOT_USER } from '../support/plants';
 import { alive, killGroupIfOurs } from '../support/procs';
 import { fresh, seed } from '../support/snapshot';
-import { FIXTURE_PACKAGE, stage } from '../support/stage';
+import { FIXTURE_PACKAGE, stage, stageFormatOne } from '../support/stage';
 import { type Action, batchPayload, store } from '../support/store';
 import { put, treeState } from '../support/tree';
 import { answer, b64 } from '../support/wire';
@@ -368,7 +368,7 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
   });
 
   it('[the-engine-r-mov01] a store-move copy into posix SIGKILLed in the middle of a batch, then unwound and run again under the move\'s freeze, loses nothing', { timeout: CASE_BOUND_MS }, async () => {
-    const sb = stage('fixture', 'batch-crash-move');
+    const sb = stageFormatOne('fixture', 'batch-crash-move');
     dataFile(sb, 'extensions', NS, 'root: crash\nsuffix: .md\nkey: <a>/<rest...>\n');
     for (let i = 0; i < 1000; i++) put(join(sb, FIXTURE_PLACE, NS, `${key(i)}.md`), `kept ${i}\n`);
     const source = treeState(join(sb, FIXTURE_PLACE, NS));
@@ -408,7 +408,7 @@ describe.skipIf(ROOT_USER)('a native batch SIGKILLed through its commit', { conc
   });
 
   it('[the-engine-r-mov01] a batch SIGKILLed in the middle of its commit, then a store-move copy out of posix under the move\'s freeze: the copy reads the namespace as it stood before the batch', { timeout: CASE_BOUND_MS }, async () => {
-    const sb = stage('posix', 'batch-crash-move-out');
+    const sb = stageFormatOne('posix', 'batch-crash-move-out');
     dataFile(sb, 'extensions', NS, 'root: crash\nsuffix: .md\nkey: <a>/<rest...>\n');
     answer(await store(sb, 'posix').batch(NS, SEEDED.slice(0, 300)), 'store.batch');
     cpSync(join(FIXTURE_PACKAGE, '.contexture/extensions/storage/drivers/fixture'), join(sb, '.contexture/extensions/storage/drivers/fixture'), { recursive: true });

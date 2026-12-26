@@ -4,13 +4,13 @@ import { expect } from 'vitest';
 import { addFile, addModule, declareHook, extPath, install, installPkg, newPkg, recordPath, uninstall, writeManifest } from '../support/packages';
 import { twinPkg } from '../support/twin';
 import { chmodPlant, ROOT_USER } from '../support/plants';
-import { stage } from '../support/stage';
+import { stageFormatOne } from '../support/stage';
 import { put } from '../support/tree';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 
 
-const sandbox = () => stage('posix', 'pkg-hooks');
+const sandbox = () => stageFormatOne('posix', 'pkg-hooks');
 
 describe.concurrent('extension-install: the module part hooks', () => {
   it('[modules-r13, the-engine-r22] the install hook runs after the overlay and the record with the roots exported; the uninstall hook runs before the removal', async () => {

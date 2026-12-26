@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec } from '../support/exec';
 import { addFile, addModule, extPath, install, installPkg, newPkg, recordText, writeManifest } from '../support/packages';
-import { stage } from '../support/stage';
+import { stageFormatOne } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
@@ -11,7 +11,7 @@ import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 
 
-const sandbox = () => stage('posix', 'pkg-refuse');
+const sandbox = () => stageFormatOne('posix', 'pkg-refuse');
 const manifestText = (lines: readonly string[]): string => lines.map((l) => `# ${l}\n`).join('');
 
 describe.concurrent('extension-install: the manifest refusals at install', () => {

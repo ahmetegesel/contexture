@@ -9,7 +9,7 @@ import { failingShells } from '../support/no-shell';
 import { holdMove, moveToken } from '../support/locks';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { stage } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { batchPayload } from '../support/store';
 import { answer } from '../support/wire';
 import { posixOnly } from '../support/posix';
@@ -46,7 +46,7 @@ const ok = (r: Run, what: string): void => expect([r.code, r.stderr], what).toEq
 describe('the storage path starts no sh or awk', { concurrent: true }, () => {
   it('store-data, the resolver over the posix driver, store-clear, store-move, and driver-behavior with a native candidate answer under a PATH whose sh, bash, and awk fail, and none of the three runs', { timeout: 600_000 }, async () => {
     const { env, ran } = failingShells();
-    const sb = stage('posix', 'no-shell');
+    const sb = stageFormatOne('posix', 'no-shell');
 
     const data = await tool(sb, 'store-data', ['unit'], '', env);
     ok(data, 'store-data');
@@ -80,7 +80,7 @@ describe('the storage path starts no sh or awk', { concurrent: true }, () => {
     expect([pre.code, pre.stderr]).toEqual([1, 'store-move preflight: error: the target already holds keys and a move never merges, counted below (ERR_ENTITY_EXISTS)\n  store: 2 keys\n']);
 
     // the move's whole run over an empty store, posix to the native package and back retired
-    const empty = stage('posix', 'no-shell-move');
+    const empty = stageFormatOne('posix', 'no-shell-move');
     nativePackage(empty, 'nat');
     const move = async (args: readonly string[], target: string, source: string) => {
       const release = holdMove(empty, target, 'live', source);
@@ -132,7 +132,7 @@ describe('the storage path starts no sh or awk', { concurrent: true }, () => {
     ok(await tool(sb, 'store-clear', ['namespace', 'store'], '', env), 'store-clear namespace');
     expect(answer(await rsv(['store.list', 'store']), 'store.list').keys).toEqual([]);
 
-    const empty = stage('posix', 'no-shell-unwind');
+    const empty = stageFormatOne('posix', 'no-shell-unwind');
     nativePackage(empty, 'nat');
     const move = async (args: readonly string[]) => {
       const release = holdMove(empty, 'nat', 'live', 'posix');
@@ -174,7 +174,7 @@ describe('declarations and configuration read LF and CRLF alike, and the native 
     const sb = stage('fixture', 'crlf-config');
     const conf = join(sb, '.contexture', name);
     // a drawer keeps its configuration file; the storage.conf case names the driver there alone
-    if (name !== 'config') writeFileSync(join(sb, '.contexture/config'), 'record.format: 1\n');
+    if (name !== 'config') writeFileSync(join(sb, '.contexture/config'), 'record.format: 2\n');
     const resolve = async () => [await tool(sb, 'driver-resolver', ['resolve']), await tool(sb, 'driver-resolver', ['store.list', 'store'])];
     writeFileSync(conf, lf);
     const asLf = await resolve();

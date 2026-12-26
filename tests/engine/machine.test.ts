@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec } from '../support/exec';
 import { hookFile, verb, writeModule } from '../support/modules';
-import { stage } from '../support/stage';
+import { stageFormatOne } from '../support/stage';
 
 const run = (sb: string, args: readonly string[]) => exec(CTX, args, { cwd: sb });
 
 describe('a machine drawer: the runtime it starts is the running binary', () => {
   it('carries no engine entry, record.format 1, and still fires the point hooks, the ref owner get, and the docs index path', async () => {
-    const sb = stage('posix', 'machine-drawer');
+    const sb = stageFormatOne('posix', 'machine-drawer');
     expect(existsSync(join(sb, '.contexture/ctx'))).toBe(false);
     expect(readFileSync(join(sb, '.contexture/config'), 'utf8')).toContain('record.format: 1');
     writeModule(sb, 'modules', 'probe', {

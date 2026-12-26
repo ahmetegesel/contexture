@@ -28,7 +28,7 @@ describe('the shared drawer lookup', () => {
     const sb = stage('posix', 'lookup-sub');
     mkdirSync(join(sb, 'a/b/c'), { recursive: true });
     const r = await run(join(sb, 'a/b/c'), ['config', 'get', 'record.format']);
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, '1\n', '']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([0, '2\n', '']);
   });
 
   it('walks past a .contexture folder holding no configuration', async () => {
@@ -36,7 +36,7 @@ describe('the shared drawer lookup', () => {
     mkdirSync(join(sb, 'a/.contexture'), { recursive: true });
     mkdirSync(join(sb, 'a/b'), { recursive: true });
     const r = await run(join(sb, 'a/b'), ['config', 'get', 'record.format']);
-    expect([r.code, r.stdout]).toEqual([0, '1\n']);
+    expect([r.code, r.stdout]).toEqual([0, '2\n']);
   });
 
   it('tests the ceiling folder then stops, so a drawer above it is invisible and one at it is found', async () => {
@@ -61,7 +61,7 @@ describe('the shared drawer lookup', () => {
     const walked = stage('posix', 'lookup-dir');
     const other = stage('posix', 'lookup-dir-other');
     const ok = await run(walked, ['config', 'get', 'record.format'], { CTX_DIR: join(walked, '.contexture') });
-    expect([ok.code, ok.stdout]).toEqual([0, '1\n']);
+    expect([ok.code, ok.stdout]).toEqual([0, '2\n']);
     const bad = await run(walked, ['config', 'get', 'record.format'], { CTX_DIR: join(other, '.contexture') });
     expect(bad.code).toBe(1);
     expect(bad.stderr).toContain('CTX_DIR names');
@@ -137,6 +137,6 @@ describe('a ctx found by name through a symlinked PATH entry', () => {
     symlinkSync(NATIVE_BINARY, join(bin, CTX_FILE));
     mkdirSync(join(sb, 'sub/deep'), { recursive: true });
     const r = await exec('ctx', ['config', 'get', 'record.format'], { cwd: join(sb, 'sub/deep'), env: { PATH: bin } });
-    expect([r.code, r.stdout, r.stderr]).toEqual([0, '1\n', '']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([0, '2\n', '']);
   });
 });

@@ -6,7 +6,7 @@ import { holdMove, moveToken } from '../support/locks';
 import { posixOnly } from '../support/posix';
 import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
-import { stage } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 
 // The storage core's private tools answer on stdout last; a reader gone before that answer ends
 // the tool by SIGPIPE (rc 141) as the shell tool's write ended it, and only after the tool has
@@ -36,7 +36,7 @@ describe('a storage tool whose stdout reader is gone ends by SIGPIPE, its scratc
   });
 
   it('store-move preflight', async () => {
-    const sb = stage('posix', 'pipe-move');
+    const sb = stageFormatOne('posix', 'pipe-move');
     cpSync(POSIX_PART, join(sb, '.contexture/extensions/storage/drivers/nat'), { recursive: true });
     const release = holdMove(sb, 'nat', 'live', 'posix');
     const r = await intoBrokenStdout(sb, 'store-move', ['preflight', 'posix', 'nat'], moveToken()).finally(release);

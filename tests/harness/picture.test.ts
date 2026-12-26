@@ -128,7 +128,7 @@ describe.concurrent('the cheap picture helper on file-backed storage', () => {
 
   it('on fallback storage named by the legacy session.storage.driver key the picture asks the product', async () => {
     const sb = stageFixture('picture-legacy-session');
-    writeFileSync(join(sb, '.contexture', 'config'), 'record.format: 1\nsession.storage.driver: fixture\n');
+    writeFileSync(join(sb, '.contexture', 'config'), 'record.format: 2\nsession.storage.driver: fixture\n');
     await must(unit(sb, 'bootstrap', UNIT, 'the picture unit'));
     const was = await unitPicture(sb, UNIT);
     expect(was).toBe(await unitChecksum(sb, UNIT));
@@ -139,7 +139,7 @@ describe.concurrent('the cheap picture helper on file-backed storage', () => {
 
   it('on fallback storage named in storage.conf the picture asks the product', async () => {
     const sb = stageFixture('picture-legacy-conf');
-    writeFileSync(join(sb, '.contexture', 'config'), 'record.format: 1\n');
+    writeFileSync(join(sb, '.contexture', 'config'), 'record.format: 2\n');
     writeFileSync(join(sb, '.contexture', 'storage.conf'), 'storage.driver: fixture\n');
     await must(unit(sb, 'bootstrap', UNIT, 'the picture unit'));
     const was = await unitPicture(sb, UNIT);
@@ -151,7 +151,7 @@ describe.concurrent('the cheap picture helper on file-backed storage', () => {
 
   it('on fallback storage named by a quoted and commented storage.driver the picture asks the product', async () => {
     const sb = stageFixture('picture-quoted-driver');
-    writeFileSync(join(sb, '.contexture', 'config'), '# storage.driver: posix\nrecord.format: 1\nstorage.driver: "fixture" # the fixture driver\n');
+    writeFileSync(join(sb, '.contexture', 'config'), '# storage.driver: posix\nrecord.format: 2\nstorage.driver: "fixture" # the fixture driver\n');
     await must(unit(sb, 'bootstrap', UNIT, 'the picture unit'));
     const was = await unitPicture(sb, UNIT);
     expect(was).toBe(await unitChecksum(sb, UNIT));

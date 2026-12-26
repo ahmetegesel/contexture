@@ -7,7 +7,7 @@ import { holdMove } from '../support/locks';
 import { addFile, newPkg, recordText, writeManifest } from '../support/packages';
 import { alive } from '../support/procs';
 import { sandbox as scratch } from '../support/sandbox';
-import { stage } from '../support/stage';
+import { stageFormatOne } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { hookEnv, seam, twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
@@ -16,7 +16,7 @@ const { describe, it } = posixOnly('modes', 'signals', 'exits');
 
 
 const SLOW = { timeout: 1_200_000 };
-const sandbox = (label = 'drv') => stage('posix', label);
+const sandbox = (label = 'drv') => stageFormatOne('posix', label);
 const ctx = (sb: string, args: readonly string[], env: Record<string, string> = {}, input = ''): Promise<Run> =>
   exec(CTX, args, { cwd: sb, env, input, timeout: 600_000 });
 const install = (sb: string, pkg: string, ...flags: string[]) => ctx(sb, ['extension', 'install', pkg, ...flags]);

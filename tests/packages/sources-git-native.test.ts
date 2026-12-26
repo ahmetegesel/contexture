@@ -26,7 +26,7 @@ const update = (sb: string, names: readonly string[], env: Record<string, string
   run(sb, ['extension', 'update', ...names], env);
 const list = (sb: string): Promise<Run> => run(sb, ['extension', 'list']);
 const confPath = (sb: string): string => join(sb, '.contexture', 'config');
-const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8').replace(/^record\.format: 1\n/, '') : '');
+const confText = (sb: string): string => (existsSync(confPath(sb)) ? readFileSync(confPath(sb), 'utf8').replace(/^record\.format: 2\n/, '') : '');
 const cache = (sb: string): string => join(sb, '.contexture', 'tmp', 'cache');
 const moduleDir = (sb: string, module: string): string => join(sb, '.contexture', 'extensions', 'modules', module);
 const moduleVersion = (sb: string, module: string): string =>

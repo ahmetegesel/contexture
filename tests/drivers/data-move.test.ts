@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { exec } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
 import { fixtureOnly } from '../support/posix';
-import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stage } from '../support/stage';
+import { FIXTURE_DRIVER_REASON, FIXTURE_SELECTED, stageFormatOne } from '../support/stage';
 import { put } from '../support/tree';
 import { run } from '../support/unit';
 
@@ -24,7 +24,7 @@ function notes(sb: string): Record<string, string> {
 
 describe('the storage move over a module drawer the doorway wrote', { concurrent: false }, () => {
   it('copies the drawer from the fixture driver to posix, and the doorway reads the same keys under the new driver', async () => {
-    const sb = stage('fixture', 'data-move');
+    const sb = stageFormatOne('fixture', 'data-move');
     const tag = notes(sb);
     const write = (key: string, value: string) =>
       exec(join(sb, '.contexture/storage/scripts/driver-resolver'), ['record.put', 'notes', key], {

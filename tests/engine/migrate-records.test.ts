@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
-import { stage } from '../support/stage';
+import { stageFormatOne } from '../support/stage';
 import { put, putExec, treeState } from '../support/tree';
 
 const run = (sb: string, args: readonly string[], env: Record<string, string> = {}): Promise<Run> =>
@@ -83,7 +83,7 @@ const backupDir = (sb: string): string =>
 
 describe('ctx migrate: format 2 records step', () => {
   it('dry-runs the conversion counts with drops named and writes nothing, then migrates a copied fixture workspace', async () => {
-    const sb = stage('posix', 'records-migrate');
+    const sb = stageFormatOne('posix', 'records-migrate');
     plantNoRhythmAndMalformed(sb);
     const before = treeState(join(sb, '.contexture'));
     const dry = await run(sb, ['migrate', '--dry-run']);
@@ -177,7 +177,7 @@ describe('ctx migrate: format 2 records step', () => {
   });
 
   it('fails a malformed rhythm file naming the file and writes nothing', async () => {
-    const sb = stage('posix', 'records-malformed');
+    const sb = stageFormatOne('posix', 'records-malformed');
     plantKnownFixture(sb);
     put(join(sb, '.contexture/rhythms/bad.md'), '@rhythm bad\n  use when: broken\n');
     const before = treeState(join(sb, '.contexture'));
@@ -191,7 +191,7 @@ describe('ctx migrate: format 2 records step', () => {
   });
 
   it('counts an unparseable unit stamp and leaves it off the migrated unit', async () => {
-    const sb = stage('posix', 'records-badstamp');
+    const sb = stageFormatOne('posix', 'records-badstamp');
     plantUnit(sb, 'u1', 'work nope OPEN');
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect([dry.code, dry.stderr]).toEqual([0, '']);
@@ -202,7 +202,7 @@ describe('ctx migrate: format 2 records step', () => {
   });
 
   it('names a module holding data and declaring nothing in the dry run and refuses the run', async () => {
-    const sb = stage('posix', 'records-undeclared');
+    const sb = stageFormatOne('posix', 'records-undeclared');
     plantUnit(sb, 'u1');
     put(join(sb, '.contexture/modules/notes/module'), '# summary: the notes module\n# command: notes scripts/x\n');
     put(join(sb, '.contexture/notes/one.md'), 'an undeclared record\n');
@@ -221,7 +221,7 @@ describe('ctx migrate: format 2 records step', () => {
   });
 
   it('resumes after a kill between units at the next unit, reuses the backup, and leaves no traces', async () => {
-    const sb = stage('posix', 'records-resume-unit');
+    const sb = stageFormatOne('posix', 'records-resume-unit');
     plantUnit(sb, 'a-one');
     plantUnit(sb, 'b-two');
     const first = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'records-2-unit:a-one' });
@@ -252,7 +252,7 @@ describe('ctx migrate: format 2 records step', () => {
   });
 
   it('resumes after the format switch and before cleanup, removing the old documents then', async () => {
-    const sb = stage('posix', 'records-resume-switch');
+    const sb = stageFormatOne('posix', 'records-resume-switch');
     plantUnit(sb, 'u1');
     const first = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'record-format' });
     expect(first.code).toBe(1);
@@ -269,7 +269,7 @@ describe('ctx migrate: format 2 records step', () => {
   });
 
   it('runs an upgrade hook child with no CTX_STORAGE_MOVE token while freeze is held as a value', async () => {
-    const sb = stage('posix', 'records-hook-env');
+    const sb = stageFormatOne('posix', 'records-hook-env');
     plantUnit(sb, 'u1');
     const src = join(sb, 'sources/upgrader');
     const mod = join(src, '.contexture/extensions/modules/upgrader');
@@ -300,7 +300,7 @@ describe('ctx migrate: format 2 records step', () => {
   });
 
   it('lists every renamed record name in the dry run', async () => {
-    const sb = stage('posix', 'records-rename');
+    const sb = stageFormatOne('posix', 'records-rename');
     plantUnit(sb, 'u1');
     put(
       join(sb, RECORD_ROOT, 'u1/journal.md'),
@@ -316,7 +316,7 @@ describe('ctx migrate: format 2 records step', () => {
   });
 
   it('keeps legacy lane recipes and non-section reports, counts next_action, and normalizes old idea refs', async () => {
-    const sb = stage('posix', 'records-legacy-shapes');
+    const sb = stageFormatOne('posix', 'records-legacy-shapes');
     plantUnit(sb, 'u1');
     put(
       join(sb, RECORD_ROOT, 'u1/lanes/lane-one/recipe.md'),
@@ -375,7 +375,7 @@ describe('ctx migrate: format 2 records step', () => {
   });
 
   it('dry-runs zero idea declarations and lands no idea declaration when the ideas module is absent', async () => {
-    const sb = stage('posix', 'records-no-ideas');
+    const sb = stageFormatOne('posix', 'records-no-ideas');
     plantUnit(sb, 'u1');
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect([dry.code, dry.stderr]).toEqual([0, '']);

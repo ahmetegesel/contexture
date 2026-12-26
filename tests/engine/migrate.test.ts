@@ -20,7 +20,7 @@ import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, lockPath, moveMarker, RECORD_ROOT } from '../support/drawer';
 import { sandbox } from '../support/sandbox';
 import { plantShellRuntime, shellCtx, shellEra, shellRelease } from '../support/shell-era';
-import { stage } from '../support/stage';
+import { stageFormatOne } from '../support/stage';
 import { put, putExec, treeState } from '../support/tree';
 
 const WINDOWS = process.platform === 'win32';
@@ -131,7 +131,7 @@ async function version(sb: string): Promise<string> {
 
 describe('ctx migrate: the plan and the dry run', () => {
   it('prints the plan and each step changes and writes nothing', async () => {
-    const sb = stage('posix', 'migrate-dry');
+    const sb = stageFormatOne('posix', 'migrate-dry');
     await unit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     const before = treeState(join(sb, '.contexture'));
@@ -148,7 +148,7 @@ describe('ctx migrate: the plan and the dry run', () => {
   });
 
   it("leaves a dead writer's batch untouched, so the dry run writes nothing", async () => {
-    const sb = stage('posix', 'migrate-dry-dead');
+    const sb = stageFormatOne('posix', 'migrate-dry-dead');
     await unit(sb);
     const planted = join(sb, RECORD_ROOT, 'u1/planted.txt');
     put(planted, 'planted\n');
@@ -163,7 +163,7 @@ describe('ctx migrate: the plan and the dry run', () => {
   });
 
   it('answers --help without a plan', async () => {
-    const sb = stage('posix', 'migrate-help');
+    const sb = stageFormatOne('posix', 'migrate-help');
     const r = await run(sb, ['migrate', '--help']);
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(r.stdout).toContain('usage: ctx migrate [--dry-run]');
@@ -172,7 +172,7 @@ describe('ctx migrate: the plan and the dry run', () => {
 
 describe('ctx migrate: the run, the backup and the stamp', () => {
   it('rewrites the pointer, backs the old bytes up, and stamps the format with the writing ctx', async () => {
-    const sb = stage('posix', 'migrate-run');
+    const sb = stageFormatOne('posix', 'migrate-run');
     await unit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     const ctxVersion = await version(sb);
@@ -193,7 +193,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
   });
 
   it('moves a unit still in the deprecated root whole and removes the emptied root', async () => {
-    const sb = stage('posix', 'migrate-root');
+    const sb = stageFormatOne('posix', 'migrate-root');
     await unit(sb);
     put(join(sb, FALLBACK_ROOT, 'u2/state.md'), 'status: ACTIVE\ncurrent_anchor: A1\nobjective: "fallback"\nrepos: []\n');
     const dry = await run(sb, ['migrate', '--dry-run']);
@@ -207,7 +207,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
   });
 
   it('refuses a unit held in both roots and moves nothing of it', async () => {
-    const sb = stage('posix', 'migrate-root-conflict');
+    const sb = stageFormatOne('posix', 'migrate-root-conflict');
     await unit(sb);
     put(join(sb, FALLBACK_ROOT, 'u1/state.md'), 'status: ACTIVE\ncurrent_anchor: A1\nobjective: "both"\nrepos: []\n');
     put(join(sb, FALLBACK_ROOT, 'u2/state.md'), 'status: ACTIVE\ncurrent_anchor: A1\nobjective: "fallback"\nrepos: []\n');
@@ -219,7 +219,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
   });
 
   it('refuses a unit held in both roots alone, with no fallback unit to trigger the step', async () => {
-    const sb = stage('posix', 'migrate-root-both-alone');
+    const sb = stageFormatOne('posix', 'migrate-root-both-alone');
     await unit(sb);
     mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });
     cpSync(join(sb, RECORD_ROOT, 'u1'), join(sb, FALLBACK_ROOT, 'u1'), { recursive: true });
@@ -235,7 +235,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
   });
 
   it('refuses before moving an earlier fallback unit when a later unit is held in both roots', async () => {
-    const sb = stage('posix', 'migrate-root-both-later');
+    const sb = stageFormatOne('posix', 'migrate-root-both-later');
     await unit(sb);
     mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });
     cpSync(join(sb, RECORD_ROOT, 'u1'), join(sb, FALLBACK_ROOT, 'u0'), { recursive: true });
@@ -251,7 +251,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
 
 describe('ctx migrate: the freeze', () => {
   it('reports and clears a dead holder before the run', async () => {
-    const sb = stage('posix', 'migrate-dead-holder');
+    const sb = stageFormatOne('posix', 'migrate-dead-holder');
     await unit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     const mark = lockPath(sb, moveMarker());
@@ -267,7 +267,7 @@ describe('ctx migrate: the freeze', () => {
   });
 
   it('refuses while a live holder holds the freeze and leaves its marker', async () => {
-    const sb = stage('posix', 'migrate-live-holder');
+    const sb = stageFormatOne('posix', 'migrate-live-holder');
     await unit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     const mark = lockPath(sb, moveMarker());
@@ -284,7 +284,7 @@ describe('ctx migrate: the freeze', () => {
 
 describe('ctx migrate: the resume', () => {
   it('resumes from the last stamped step, skips it, and reuses the backup', async () => {
-    const sb = stage('posix', 'migrate-resume');
+    const sb = stageFormatOne('posix', 'migrate-resume');
     await unit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     const first = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'pointer-rewrite' });
@@ -307,7 +307,7 @@ describe('ctx migrate: the resume', () => {
 
 describe('ctx migrate: the refusals', () => {
   it('refuses a drawer newer than this ctx, naming the ctx that wrote it', async () => {
-    const sb = stage('posix', 'migrate-newer');
+    const sb = stageFormatOne('posix', 'migrate-newer');
     writeFileSync(join(sb, '.contexture/config'), 'record.format: 3\nrecord.written-by: 9.9.9\n');
     for (const args of [['unit', 'list'], ['migrate'], ['migrate', '--dry-run']]) {
       const r = await run(sb, args);
@@ -451,7 +451,7 @@ async function currentWriter(sb: string): Promise<void> {
 
 describe('ctx migrate: the extension data formats and upgrade hooks', () => {
   it('records the install data format, backs the module data up, runs the upgrade hook after it, and stamps the new number', async () => {
-    const sb = stage('posix', 'migrate-format-upgrade');
+    const sb = stageFormatOne('posix', 'migrate-format-upgrade');
     await unit(sb);
     writeUpgrader(sb, 1);
     await installUpgrader(sb);
@@ -495,7 +495,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
   });
 
   it('refuses a lower manifest number naming both, and writes nothing', async () => {
-    const sb = stage('posix', 'migrate-format-lower');
+    const sb = stageFormatOne('posix', 'migrate-format-lower');
     await unit(sb);
     writeUpgrader(sb, 2);
     await installUpgrader(sb);
@@ -516,7 +516,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
   });
 
   it('refuses a rise with no upgrade hook, naming the missing line', async () => {
-    const sb = stage('posix', 'migrate-format-no-hook');
+    const sb = stageFormatOne('posix', 'migrate-format-no-hook');
     await unit(sb);
     writeUpgrader(sb, 1, false);
     await installUpgrader(sb);
@@ -531,7 +531,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
   });
 
   it('stops on a failing upgrade hook, keeps the old record, and resumes after the hook is fixed', async () => {
-    const sb = stage('posix', 'migrate-format-fail');
+    const sb = stageFormatOne('posix', 'migrate-format-fail');
     await unit(sb);
     writeUpgrader(sb, 1);
     await installUpgrader(sb);
@@ -566,7 +566,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
   });
 
   it('leaves a module with no data-format line out of the record and the compare', async () => {
-    const sb = stage('posix', 'migrate-format-absent');
+    const sb = stageFormatOne('posix', 'migrate-format-absent');
     await unit(sb);
     writeProbe(sb);
     await installProbe(sb);
@@ -579,7 +579,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
   });
 
   it('refuses a broken install record, a malformed installed module file, and a number it cannot compare, writing nothing', async () => {
-    const sb = stage('posix', 'migrate-format-broken');
+    const sb = stageFormatOne('posix', 'migrate-format-broken');
     await unit(sb);
     writeUpgrader(sb, 1);
     await installUpgrader(sb);
@@ -621,7 +621,7 @@ describe('ctx migrate: the format 0 shell-era step', () => {
   it.skipIf(process.platform === 'win32')(
     'refuses a CTX_RELEASE_ASSETS folder that lacks the host archive instead of using the tag twin (POSIX only: a POSIX sh fixture)',
     async () => {
-      const empty = stage('posix', 'migrate-assets-missing');
+      const empty = stageFormatOne('posix', 'migrate-assets-missing');
       const saved = process.env.CTX_RELEASE_ASSETS;
       process.env.CTX_RELEASE_ASSETS = empty;
       try {

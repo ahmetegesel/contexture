@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
 import { addModule, declareHook, extPath, newPkg, writeManifest } from '../support/packages';
-import { stage } from '../support/stage';
+import { stageFormatOne } from '../support/stage';
 import { put } from '../support/tree';
 import { hookEnv, twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
@@ -14,7 +14,7 @@ const { describe, it } = posixOnly('modes');
 // Each module part hook runs with its own module's tag and folder, whatever the caller
 // exported; an extension hook, the readiness probe, and a driver hook run with no tag at all.
 
-const sandbox = () => stage('posix', 'pkg-identity');
+const sandbox = () => stageFormatOne('posix', 'pkg-identity');
 // the caller's own tag and folder, which no hook may inherit
 const CALLER = { CTX_MODULE: 'caller', CTX_MODULE_DIR: '/nowhere/caller', CTX_ROOT: '/nowhere', CTX_BIN: '/nowhere/ctx', LC_ALL: 'en_US.UTF-8', CTX_EXTENSION_INSTALL: 'caller' };
 const pkg = (sb: string, args: readonly string[]): Promise<Run> =>

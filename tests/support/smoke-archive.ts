@@ -163,7 +163,7 @@ async function main(): Promise<void> {
         const loader = readFileSync(join(ws, 'AGENTS.md'), 'utf8');
         if (!loader.includes('ctx compose')) throw new Error('the loader does not say ctx compose');
         const config = readFileSync(join(ws, '.contexture/config'), 'utf8');
-        if (!config.includes('record.format: 1')) throw new Error(`the configuration holds no record.format 1: ${JSON.stringify(config)}`);
+        if (!config.includes('record.format: 2')) throw new Error(`the configuration holds no record.format 2: ${JSON.stringify(config)}`);
         if (!config.includes('catalog.official: ahmetegesel/contexture/extensions@')) throw new Error('the configuration holds no official catalog pin');
         if (existsSync(join(ws, '.contexture/ctx'))) throw new Error('the machine drawer carries an engine entry');
         for (const link of [

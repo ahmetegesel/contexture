@@ -4,12 +4,12 @@ import { inject } from 'vitest';
 import { cloneFile, defaultPlaceMode, linkedEntries, PLACED_ENTRIES, relinkEntries, type PlaceMode } from './placed';
 import { NATIVE_BINARY } from './native';
 import { sandbox } from './sandbox';
-import { stage, type Driver } from './stage';
+import { stage, stageFormatOne, type Driver, type RecordFormat } from './stage';
 
 const PLACED_SET = new Set(PLACED_ENTRIES.map((rel) => rel.replace(/\\/g, '/')));
 
-export async function seed(build: (sb: string) => Promise<void>, driver: Driver = 'posix', label = 'seed', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): Promise<string> {
-  const sb = stage(driver, label, mode, source);
+export async function seed(build: (sb: string) => Promise<void>, driver: Driver = 'posix', label = 'seed', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY, format: RecordFormat = 2): Promise<string> {
+  const sb = format === 1 ? stageFormatOne(driver, label, mode, source) : stage(driver, label, mode, source);
   await build(sb);
   return sb;
 }
@@ -95,7 +95,7 @@ async function publish(path: string, build: () => Promise<string>): Promise<stri
   }
 }
 
-export function seedSteps(id: string, steps: readonly Step[], driver: Driver = 'posix', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY): (name: string) => Promise<string> {
+export function seedSteps(id: string, steps: readonly Step[], driver: Driver = 'posix', mode: PlaceMode = defaultPlaceMode(), source: string = NATIVE_BINARY, format: RecordFormat = 2): (name: string) => Promise<string> {
   const parent = new Map(steps.map((s, i) => [s.name, s.from ?? steps[i - 1]?.name]));
   const build = new Map(steps.map((s) => [s.name, s.build]));
   const memo = new Map<string, Promise<string>>();
@@ -107,7 +107,7 @@ export function seedSteps(id: string, steps: readonly Step[], driver: Driver = '
     const from = parent.get(name);
     const label = `${id}-${name}`;
     const made = publish(join(inject('sandboxRoot'), label), async () => {
-      const sb = from === undefined ? stage(driver, `${label}-build`, mode, source) : copy(await snap(from), `${label}-build`, mode, source);
+      const sb = from === undefined ? (format === 1 ? stageFormatOne(driver, `${label}-build`, mode, source) : stage(driver, `${label}-build`, mode, source)) : copy(await snap(from), `${label}-build`, mode, source);
       await make(sb);
       return sb;
     });

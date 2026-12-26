@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { exec, launch, type Run } from '../support/exec';
 import { addModule, declareHook, extPath, newPkg, recordPath, recordText, writeManifest } from '../support/packages';
 import { alive } from '../support/procs';
-import { stage } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { put } from '../support/tree';
 import { seam, twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
@@ -43,7 +43,7 @@ async function gone(pid: number, ms = 5_000): Promise<boolean> {
 
 describe.concurrent('held children in a process group of their own', () => {
   it('[the-engine-r17] a run killed during a held step leaves that step\'s group running and noted in its run folder; the next driver extension run stops the group before it recovers the stopped move', SLOW, async () => {
-    const sb = stage('posix', 'held-orphan');
+    const sb = stageFormatOne('posix', 'held-orphan');
     expect((await ctx(sb, ['unit', 'bootstrap', 'demo', 'a unit to move'])).code).toBe(0);
     const p = twinPkg(sb);
     seam(sb, 'slow-batch');
