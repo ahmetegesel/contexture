@@ -1,19 +1,23 @@
 #!/bin/sh
-# summary: finding operations (add, show, update, supersede, drop, list)
+# summary: finding operations (settle, replace, withdraw, update, add, show, supersede, drop, list)
 # usage: ctx unit finding <subcommand> <unit> [args...]
-# help: --ref repeats (one REF line each), each a full address <owner>#<path> (unit#<unit>/entry/<slug>, unit#<unit>/task/<slug>, unit#<unit>/finding/<NAME>, unit#<unit>/lane/<lane>/<artifact>[/<SECTION or slug>], file#<path>[#<symbol>], store#<container>/<id>, docs#<repo>/<slug>/<id>), one token without blanks, control characters, or double quotes, its target checked through its owner's get before any write (a short or legacy form refuses naming its full address); an update with --ref replaces the list
-# help: the unit module holds the record rules: a CLOSED unit refuses every write; a NAME the knowledge already carries is refused (rc 1, ERR_ENTITY_EXISTS), a missing predecessor too (ERR_ENTITY_NOT_FOUND); a new NAME is upper case letters, digits, and underscores
-# subcommand: add add a finding to the knowledge
+# help: a finding is the knowledge's settled truth; NAME is upper case letters, digits, and underscores; --ref repeats (one REF line each), its target checked through its owner's get before any write; --rhythm stamps the unit checked against the rhythm copy in effect; the unit module holds the record rules: a CLOSED unit refuses every write
+# subcommand: settle settle a finding with its statement and its reason or its digests
+# usage: ctx unit finding settle <unit> <NAME> --statement="..." [--title="..."] [--reason="<why>"] [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# subcommand: replace replace one or more findings with a new settled finding
+# usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement="..." [--title="..."] [--reason="<why>"] [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# subcommand: withdraw withdraw a finding with its why
+# usage: ctx unit finding withdraw <unit> <NAME> --why="..." [--rhythm="<name> <N> <GATE>"]
+# subcommand: update update one labelled part of a finding with a granular form and a changed or wrong reason
+# usage: ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+# help: parts are statement, title, reason, ruled_out, settled_in, digests, refs, withdrawn_why; said_by, status, and successor never change; an invocation carrying only today's --summary and/or --ref runs the quiet old alias recording changed or wrong as not said
+# subcommand: add add a finding to the knowledge (old alias of settle)
 # usage: ctx unit finding add <unit> <NAME> --summary="..." [--ref=...]... [--supersedes=...]
-# subcommand: show print one finding
+# subcommand: show print one finding (old alias of ctx unit get)
 # usage: ctx unit finding show <unit> <NAME> [--json]
-# subcommand: update rewrite a finding's summary or refs
-# usage: ctx unit finding update <unit> <NAME> [--summary="..."] [--ref=...]...
-# help: update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --summary carrying no field
-# subcommand: supersede replace a finding with its successor
+# subcommand: supersede replace a finding with its successor (old alias of replace)
 # usage: ctx unit finding supersede <unit> <old-name> <new-name> --summary="..." [--ref=...]...
-# subcommand: drop remove a finding
+# subcommand: drop remove a finding (old alias of withdraw)
 # usage: ctx unit finding drop <unit> <NAME>
 # subcommand: list list the knowledge's findings
 # usage: ctx unit finding list <unit> [--active-only] [--json]
-

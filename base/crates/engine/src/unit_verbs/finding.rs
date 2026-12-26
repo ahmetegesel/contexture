@@ -35,9 +35,19 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     // handler removes it before the process ends by the signal, as the record engine's Work did
     crate::signals::arm();
     match sub.as_slice() {
+        b"settle" => record_settle(inputs, rest, sink),
+        b"replace" => record_replace(inputs, rest, sink),
+        b"withdraw" => record_withdraw(inputs, rest, sink),
+        b"update" => {
+            let unit = rest.first().map(Vec::as_slice).unwrap_or(b"");
+            if super::records_wire::unit_takes_records(inputs, unit) {
+                record_update(inputs, rest, sink)
+            } else {
+                update(inputs, rest, sink)
+            }
+        }
         b"add" => add(inputs, rest, sink),
         b"show" => show(inputs, rest, sink),
-        b"update" => update(inputs, rest, sink),
         b"supersede" => supersede(inputs, rest, sink),
         b"drop" => drop(inputs, rest, sink),
         b"list" => list(inputs, rest, sink),
@@ -56,6 +66,106 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         }
         _ => 1,
     }
+}
+
+const RECORD_SETTLE_USAGE: &[u8] = b"Usage: ctx unit finding settle <unit> <NAME> --statement=\"...\" [--title=\"...\"] [--reason=\"<why>\"] [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]";
+const RECORD_REPLACE_USAGE: &[u8] = b"Usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement=\"...\" [--title=\"...\"] [--reason=\"<why>\"] [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]";
+const RECORD_WITHDRAW_USAGE: &[u8] = b"Usage: ctx unit finding withdraw <unit> <NAME> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]";
+const RECORD_UPDATE_USAGE: &[u8] = b"Usage: ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]";
+
+fn record_settle(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    const FLAGS: &[flags::Flag] = &[
+        super::records_wire::value(b"statement"),
+        super::records_wire::value(b"title"),
+        super::records_wire::value(b"reason"),
+        super::records_wire::value(b"ruled-out"),
+        super::records_wire::value(b"said-by"),
+        super::records_wire::value(b"in"),
+        super::records_wire::value(b"digests"),
+        super::records_wire::value(b"ref"),
+        super::records_wire::value(b"rhythm"),
+    ];
+    let parsed = match super::records_wire::parse(args, FLAGS, b"finding settle", b"finding", sink)
+    {
+        Ok(p) => p,
+        Err(rc) => return rc,
+    };
+    if parsed.operands.len() != 2 {
+        return wire::usage(&[RECORD_SETTLE_USAGE, b"help: ctx unit help"], sink);
+    }
+    let job = Job::RecordFindingSettle(super::records_wire::job(inputs, parsed, None, false));
+    let run = super::records_wire::run(inputs, &job);
+    super::records_wire::finish(run, inputs, sink)
+}
+
+fn record_replace(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    const FLAGS: &[flags::Flag] = &[
+        super::records_wire::value(b"replaces"),
+        super::records_wire::value(b"statement"),
+        super::records_wire::value(b"title"),
+        super::records_wire::value(b"reason"),
+        super::records_wire::value(b"ruled-out"),
+        super::records_wire::value(b"said-by"),
+        super::records_wire::value(b"in"),
+        super::records_wire::value(b"digests"),
+        super::records_wire::value(b"ref"),
+        super::records_wire::value(b"rhythm"),
+    ];
+    let parsed = match super::records_wire::parse(args, FLAGS, b"finding replace", b"finding", sink)
+    {
+        Ok(p) => p,
+        Err(rc) => return rc,
+    };
+    if parsed.operands.len() != 2 {
+        return wire::usage(&[RECORD_REPLACE_USAGE, b"help: ctx unit help"], sink);
+    }
+    let job = Job::RecordFindingReplace(super::records_wire::job(inputs, parsed, None, false));
+    let run = super::records_wire::run(inputs, &job);
+    super::records_wire::finish(run, inputs, sink)
+}
+
+fn record_withdraw(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    const FLAGS: &[flags::Flag] = &[
+        super::records_wire::value(b"why"),
+        super::records_wire::value(b"rhythm"),
+    ];
+    let parsed =
+        match super::records_wire::parse(args, FLAGS, b"finding withdraw", b"finding", sink) {
+            Ok(p) => p,
+            Err(rc) => return rc,
+        };
+    if parsed.operands.len() != 2 {
+        return wire::usage(&[RECORD_WITHDRAW_USAGE, b"help: ctx unit help"], sink);
+    }
+    let job = Job::RecordFindingWithdraw(super::records_wire::job(inputs, parsed, None, false));
+    let run = super::records_wire::run(inputs, &job);
+    super::records_wire::finish(run, inputs, sink)
+}
+
+fn record_update(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    const FLAGS: &[flags::Flag] = &[
+        super::records_wire::value(b"part"),
+        super::records_wire::value(b"replace"),
+        super::records_wire::value(b"with"),
+        super::records_wire::value(b"add"),
+        super::records_wire::value(b"set"),
+        super::records_wire::value(b"changed"),
+        super::records_wire::value(b"wrong"),
+        super::records_wire::value(b"summary"),
+        super::records_wire::value(b"ref"),
+        super::records_wire::value(b"rhythm"),
+    ];
+    let parsed = match super::records_wire::parse(args, FLAGS, b"finding update", b"finding", sink)
+    {
+        Ok(p) => p,
+        Err(rc) => return rc,
+    };
+    if parsed.operands.len() != 2 {
+        return wire::usage(&[RECORD_UPDATE_USAGE, b"help: ctx unit help"], sink);
+    }
+    let job = Job::RecordFindingUpdate(super::records_wire::job(inputs, parsed, None, false));
+    let run = super::records_wire::run(inputs, &job);
+    super::records_wire::finish(run, inputs, sink)
 }
 
 /// The uppercase NAME a new finding takes.

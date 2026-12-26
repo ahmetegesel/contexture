@@ -18,7 +18,7 @@ const IDEAS = join(ROOT, '.contexture/modules/ideas');
 // left, and the AWKHELP instrument's plants prove it still reads a help arm red
 const FILE_FLOOR = 1;
 const VERB_FLOOR = 23;
-const SUB_COUNT = 38;
+const SUB_COUNT = 48;
 
 const isFile = (f: string): boolean => statSync(f).isFile();
 const scripts = (module: string): string[] => kids(join(module, 'scripts')).filter(isFile);
@@ -172,7 +172,7 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
 
   it('[the-engine-r7, the-engine-r4] every declared subcommand\'s sole -h and --help print ctx <module> help <verb> <sub> byte for byte on stdout rc 0 with an empty stderr, its first line naming the subcommand', async () => {
     const per = (m: string, v: string): number => subs.filter(([a, b]) => a === m && b === v).length;
-    expect([per('unit', 'entry'), per('unit', 'finding'), per('unit', 'plan'), per('unit', 'scope'), per('unit', 'task'), per('store', 'config'), per('ast-doc-graph', 'query')]).toEqual([3, 6, 2, 7, 8, 5, 7]);
+    expect([per('unit', 'entry'), per('unit', 'finding'), per('unit', 'note'), per('unit', 'plan'), per('unit', 'scope'), per('unit', 'task'), per('unit', 'wait'), per('store', 'config'), per('ast-doc-graph', 'query')]).toEqual([3, 9, 3, 2, 7, 8, 4, 5, 7]);
     expect(subs).toHaveLength(SUB_COUNT);
     const bad = (
       await Promise.all(
@@ -194,7 +194,7 @@ describe.concurrent('the verb help census: the engine owns a sole -h or --help a
       const list = /\(([a-z][a-z0-9_-]*(?:, [a-z][a-z0-9_-]*)*)\)$/.exec(summary)?.[1];
       if (list !== undefined) lists.push([mv, list, subs.filter(([a, b]) => a === m && b === v).map(([, , s]) => s).join(', ')]);
     }
-    expect(lists.map(([mv]) => mv)).toEqual(['store config', 'unit entry', 'unit finding', 'unit plan', 'unit scope', 'unit task']);
+    expect(lists.map(([mv]) => mv)).toEqual(['store config', 'unit entry', 'unit finding', 'unit note', 'unit plan', 'unit scope', 'unit task', 'unit wait']);
     expect(lists.filter(([, list, declared]) => list !== declared)).toEqual([]);
   });
 

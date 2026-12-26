@@ -11,55 +11,93 @@ use ctx_storage::flags;
 use super::records_wire;
 use super::wire::{self, line, unknown};
 
+const RECORD_USAGE: &[u8] = b"Usage: ctx unit get <address>... [--json]";
+
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    if let Some(rc) = record_world_get(inputs, args, sink) {
-        return rc;
+    if records_wire::record_world(inputs) {
+        return record_run(inputs, args, sink);
     }
     legacy_run(inputs, args, sink)
 }
 
-/// The narrow record-address read the shared address walk asks of a record-shaped drawer: one
-/// path naming a record key in the unit namespace answers its stored bytes rc 0, an absent one
-/// answers rc 1. The family three read verbs replace this whole view with the pinned get shape.
-fn record_world_get(
-    inputs: &crate::inputs::Inputs,
-    args: &[Vec<u8>],
-    sink: &mut Output,
-) -> Option<i32> {
-    let [path] = args else { return None };
-    if path.is_empty() || path.first() == Some(&b'-') {
-        return None;
+/// On a record-shaped drawer `ctx unit get` answers the pinned family-three get view through the
+/// core's RecordGet job: one or more addresses, the old path form as an alias, and --json. An
+/// address of another owner is handed to that owner's get where this build carries it (the store)
+/// or named with the command that reads it.
+fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    use ctx_core::job::{Caller, Job, RecordJob};
+    if args.is_empty() {
+        return wire::usage(&[RECORD_USAGE, b"help: ctx unit help"], sink);
     }
-    if !records_wire::record_world(inputs) {
-        return None;
+    const FLAGS: &[flags::Flag] = &[flags::word(b"json")];
+    let parsed = match records_wire::parse(args, FLAGS, b"get", b"get", sink) {
+        Ok(p) => p,
+        Err(rc) => return rc,
+    };
+    if parsed.operands.is_empty() {
+        return wire::usage(&[RECORD_USAGE, b"help: ctx unit help"], sink);
     }
-    let store = ctx_loop::store::Store::open(&inputs.root, b"unit");
-    match store.record_get(path) {
-        Ok(Some(raw)) => {
-            sink.out(&raw);
-            Some(0)
+    let json = parsed.flags.iter().any(|f| f.name.as_slice() == b"json");
+    let non_unit = parsed
+        .operands
+        .iter()
+        .any(|a| a.starts_with(b"store#") || a.starts_with(b"docs#"));
+    if non_unit {
+        if parsed.operands.len() == 1 && parsed.operands[0].starts_with(b"store#") {
+            let path = parsed.operands[0]
+                .strip_prefix(b"store#")
+                .unwrap_or_default();
+            let mut forward: Vec<Vec<u8>> = vec![path.to_vec()];
+            if json {
+                forward.push(b"--json".to_vec());
+            }
+            return crate::store_verbs::records::get(inputs, &forward, sink);
         }
-        Ok(None) => {
-            let head = path.split(|&c| c == b'/').next().unwrap_or(path);
-            if records_wire::record_world(inputs) && !records_wire::old_state_exists(inputs, head) {
+        if parsed.operands.len() == 1 {
+            let addr = &parsed.operands[0];
+            if let Some(rest) = addr.strip_prefix(b"docs#") {
                 line(
                     &wire::cat(&[
-                        b"get: error: '",
-                        path,
-                        b"' not found (ERR_ENTITY_NOT_FOUND)",
+                        b"refused: get: docs#",
+                        rest,
+                        b" is read by its owner (ctx docs get <repo>/<slug>/<key>); ctx unit get reads the unit module's records",
                     ]),
                     sink,
                 );
-                Some(1)
-            } else {
-                None
+                return 1;
             }
         }
-        Err(f) => {
-            sink.err(&f.stderr);
-            Some(f.rc)
-        }
+        line(
+            b"refused: get: another owner's address is read by its own command; read the unit module's records with ctx unit get <address>...",
+            sink,
+        );
+        return 1;
     }
+    // The shared address walk asks the unit owner for the path after `unit#`, which for the
+    // unit's own address is the bare slug: name it as the unit address the core parses.
+    let operands: Vec<Vec<u8>> = parsed
+        .operands
+        .into_iter()
+        .map(|a| {
+            if !a.contains(&b'#') && !a.contains(&b'/') {
+                wire::cat(&[b"unit#", &a])
+            } else {
+                a
+            }
+        })
+        .collect();
+    let job = Job::RecordGet(RecordJob {
+        caller: Caller::default(),
+        operands,
+        flags: parsed.flags,
+        stdin: Vec::new(),
+        now: inputs.now.clone(),
+        today: inputs.date.clone(),
+        lane: None,
+        json,
+    });
+    let run = records_wire::run(inputs, &job);
+    records_wire::finish(run, inputs, sink)
 }
 
 fn legacy_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {

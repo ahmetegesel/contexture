@@ -381,12 +381,19 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     );
     let all_text = String::from_utf8_lossy(&all.0);
     let lines: Vec<&str> = all_text.lines().collect();
-    assert_eq!(lines.len(), 54, "usage table order line count: {all_text}");
+    assert_eq!(lines.len(), 70, "usage table order line count: {all_text}");
     assert_eq!(lines[0], "usage:");
     assert_eq!(lines[1], "  ctx unit audit <slug>");
     assert_eq!(lines[2], "  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]");
-    assert_eq!(lines[52], "  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]");
-    assert_eq!(lines[53], "  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(lines[5], "  ctx unit check <unit> [<container>]");
+    assert_eq!(lines[12], "  ctx unit events <unit>");
+    assert_eq!(lines[23], "  ctx unit get <address>... [--json]");
+    assert_eq!(lines[24], "  ctx unit history <address>");
+    assert_eq!(lines[30], "  ctx unit note <subcommand> <unit> [args...]");
+    assert_eq!(lines[39], "  ctx unit refers <address> [--all] [--json]");
+    assert_eq!(lines[63], "  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]");
+    assert_eq!(lines[64], "  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(lines[69], "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
     for line in &lines[1..] {
         assert!(line.starts_with("  ctx unit "), "usage line shape: {line}");
     }
@@ -727,7 +734,7 @@ fn get_refuses_missing_unknown_and_malformed_paths() {
     assert_eq!(text(&help.1), "", "get help stderr");
     assert_eq!(text(&help.0), text(&table.0), "get help bytes");
     assert!(
-        text(&help.0).contains("  ctx unit get <unit>/<kind>/<id> [--json]"),
+        text(&help.0).contains("  ctx unit get <address>... [--json]"),
         "get help usage line: {}",
         text(&help.0)
     );
@@ -9951,14 +9958,20 @@ fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
             let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
                 "begin" => ctx_engine::unit_verbs::begin::run,
                 "bootstrap" => ctx_engine::unit_verbs::bootstrap::run,
+                "check" => ctx_engine::unit_verbs::check::run,
                 "close" => ctx_engine::unit_verbs::close::run,
+                "events" => ctx_engine::unit_verbs::events::run,
+                "history" => ctx_engine::unit_verbs::history::run,
+                "note" => ctx_engine::unit_verbs::note::run,
                 "objective" => ctx_engine::unit_verbs::objective::run,
                 "plan" => ctx_engine::unit_verbs::plan::run,
                 "record" => ctx_engine::unit_verbs::record::run,
+                "refers" => ctx_engine::unit_verbs::refers::run,
                 "reopen" => ctx_engine::unit_verbs::reopen::run,
                 "refs" => ctx_engine::unit_verbs::refs::run,
                 "stamp" => ctx_engine::unit_verbs::stamp::run,
                 "task" => ctx_engine::unit_verbs::task::run,
+                "wait" => ctx_engine::unit_verbs::wait::run,
                 "finding" => ctx_engine::unit_verbs::finding::run,
                 "entry" => ctx_engine::unit_verbs::entry::run,
                 "list" => ctx_engine::unit_verbs::list::run,
@@ -10654,6 +10667,125 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "--set=Record census",
             "--changed=named",
         ]));
+        take(&csv(&["unit", "check", "rnew"]));
+        take(&csv(&[
+            "unit",
+            "note",
+            "add",
+            "rnew",
+            "--what=the census note",
+            "--about=rscope",
+        ]));
+        take(&csv(&[
+            "unit",
+            "note",
+            "update",
+            "rnew",
+            "n1",
+            "--part=about",
+            "--set=none",
+            "--changed=the census moved it",
+        ]));
+        take(&csv(&[
+            "unit",
+            "note",
+            "let-go",
+            "rnew",
+            "n1",
+            "--why=census",
+        ]));
+        take(&csv(&[
+            "unit",
+            "wait",
+            "on",
+            "rnew",
+            "--on=human",
+            "--for=the census answer",
+            "--about=rscope",
+        ]));
+        take(&csv(&[
+            "unit",
+            "wait",
+            "update",
+            "rnew",
+            "w1",
+            "--part=for",
+            "--set=the census answer, reworded",
+            "--changed=the census reworded it",
+        ]));
+        take(&csv(&[
+            "unit",
+            "wait",
+            "arrived",
+            "rnew",
+            "w1",
+            "--what=the census came",
+        ]));
+        take(&csv(&[
+            "unit",
+            "wait",
+            "on",
+            "rnew",
+            "--on=human",
+            "--for=the second census answer",
+            "--about=none",
+        ]));
+        take(&csv(&[
+            "unit",
+            "wait",
+            "let-go",
+            "rnew",
+            "w2",
+            "--why=census",
+        ]));
+        take(&csv(&[
+            "unit",
+            "finding",
+            "settle",
+            "rnew",
+            "CENSUS_SETTLE",
+            "--statement=the census finding stands",
+            "--reason=the census settles it",
+            "--in=rscope",
+        ]));
+        take(&csv(&[
+            "unit",
+            "finding",
+            "settle",
+            "rnew",
+            "CENSUS_OLD",
+            "--statement=the old census finding",
+            "--reason=the census settles it",
+            "--in=rscope",
+        ]));
+        take(&csv(&[
+            "unit",
+            "finding",
+            "replace",
+            "rnew",
+            "CENSUS_NEW",
+            "--replaces=CENSUS_OLD",
+            "--statement=the new census finding",
+            "--reason=the census merged them",
+            "--in=rscope",
+        ]));
+        take(&csv(&[
+            "unit",
+            "finding",
+            "withdraw",
+            "rnew",
+            "CENSUS_NEW",
+            "--why=the census let it go",
+        ]));
+        take(&csv(&[
+            "unit",
+            "note",
+            "add",
+            "rnew",
+            "--what=grounded in the census finding",
+            "--ref=unit#rnew/finding/CENSUS_SETTLE",
+        ]));
+        take(&csv(&["unit", "refers", "unit#rnew/finding/CENSUS_SETTLE"]));
     }
 
     // row 193: every help-table verb and sub-verb has a row keyed from the argv it ran
@@ -10698,7 +10830,15 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
         .unwrap_or_default();
     assert_eq!(
         unit_subs,
-        vec!["entry 3", "finding 6", "plan 2", "scope 7", "task 8"]
+        vec![
+            "entry 3",
+            "finding 9",
+            "note 3",
+            "plan 2",
+            "scope 7",
+            "task 8",
+            "wait 4"
+        ]
     );
 
     // row 190: every row rc 0, legacy warnings, migrate dry run first, rows above 90
@@ -11872,6 +12012,130 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
                     || a.starts_with("--yes")
                     || a.starts_with("--lane")
                     || a.starts_with("--piece"))
+                .unwrap_or(&"")
+        );
+        assert_eq!(
+            (got.2, text(&got.0), text(&got.1)),
+            (1, String::new(), want),
+            "undeclared flag on {act}"
+        );
+    }
+}
+
+// [the-engine-r4, the-engine-r7] the family three record commands' help usage lines and their
+// no-argument and undeclared-option refusals answer in process with the exact lines the builtin
+// heads declare
+#[test]
+fn family_three_commands_help_usage_and_direct_refusals() {
+    let _serial = support::serial();
+    let case = support::case("record-family-three-usage");
+    let usage = case.cli(&[
+        "unit", "help", "--usage", "note", "wait", "finding", "get", "history", "refers", "events",
+        "check",
+    ]);
+    assert_eq!(usage.2, 0, "usage rc stderr: {}", text(&usage.1));
+    assert_eq!(text(&usage.1), "", "usage stderr");
+    let got = text(&usage.0);
+    for line in [
+        "  ctx unit note <subcommand> <unit> [args...]",
+        "  ctx unit note add <unit> --what=\"...\" [--said-by=human|<name>] [--about=<scope>[,<scope>...]|none] [--puts-right=<unit#<unit>/note/<note>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit note let-go <unit> <note|address> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit note update <unit> <note|address> --part=about --set=<scope>[,<scope>...]|none (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit wait <subcommand> <unit> [args...]",
+        "  ctx unit wait on <unit> --on=human|<name> --for=\"...\" --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit wait let-go <unit> <wait> --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]",
+        "  ctx unit get <address>... [--json]",
+        "  ctx unit history <address>",
+        "  ctx unit refers <address> [--all] [--json]",
+        "  ctx unit events <unit>",
+        "  ctx unit check <unit> [<container>]",
+    ] {
+        assert!(got.contains(line), "usage line missing: {line}\n{got}");
+    }
+    let note = case.cli(&["unit", "note"]);
+    assert_eq!(
+        (note.2, text(&note.0), text(&note.1)),
+        (
+            1,
+            String::new(),
+            "usage: ctx unit note <subcommand> <unit> [args...]\nsubcommands: add, let-go, update\n".to_string()
+        ),
+        "note no-subcommand usage"
+    );
+    let wait = case.cli(&["unit", "wait"]);
+    assert_eq!(
+        (wait.2, text(&wait.0), text(&wait.1)),
+        (
+            1,
+            String::new(),
+            "usage: ctx unit wait <subcommand> <unit> [args...]\nsubcommands: on, arrived, let-go, update\n".to_string()
+        ),
+        "wait no-subcommand usage"
+    );
+    let check = case.cli(&["unit", "check"]);
+    assert_eq!(
+        (check.2, text(&check.0), text(&check.1)),
+        (
+            1,
+            String::new(),
+            "Usage: ctx unit check <unit> [<container>]\nhelp: ctx unit help\n".to_string()
+        ),
+        "check no-argument usage"
+    );
+    for (args, act, help) in [
+        (
+            vec!["unit", "note", "add", "u", "--what=x", "--gate=now"],
+            "note add",
+            "note",
+        ),
+        (
+            vec![
+                "unit",
+                "wait",
+                "on",
+                "u",
+                "--on=human",
+                "--for=x",
+                "--about=none",
+                "--piece=x",
+            ],
+            "wait on",
+            "wait",
+        ),
+        (
+            vec![
+                "unit",
+                "finding",
+                "settle",
+                "u",
+                "NAME",
+                "--statement=x",
+                "--gate=now",
+            ],
+            "finding settle",
+            "finding",
+        ),
+        (
+            vec!["unit", "history", "u", "--bogus=1"],
+            "history",
+            "history",
+        ),
+        (vec!["unit", "refers", "u", "--bogus=1"], "refers", "refers"),
+        (vec!["unit", "events", "u", "--bogus=1"], "events", "events"),
+        (vec!["unit", "check", "u", "--bogus=1"], "check", "check"),
+    ] {
+        let words: Vec<&str> = args.clone();
+        let got = case.cli(&words);
+        let want = format!(
+            "refused: {act}: unknown option '{}'; check the flags (ctx unit help {help})\n",
+            args.iter()
+                .rev()
+                .find(|a| a.starts_with("--gate")
+                    || a.starts_with("--piece")
+                    || a.starts_with("--bogus"))
                 .unwrap_or(&"")
         );
         assert_eq!(

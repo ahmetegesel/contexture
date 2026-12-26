@@ -97,6 +97,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'put right from in_front to put_right',
       'digest from in_front to digested',
       'let go from in_front to let_go needs why',
+      'back from digested to in_front',
     ],
   },
   '_decl/unit/wait': {
@@ -135,7 +136,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'settled_in: optional line',
       'digests: optional line list',
       'status: required line one-of stands|replaced|withdrawn',
-      'successor: optional line never',
+      'successor: optional line',
       'withdrawn_why: optional line',
     ],
     moves: [
@@ -166,6 +167,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'record from none to in_front|digested|left',
       'digest from in_front to digested',
       'let go from in_front to left needs why',
+      'back from digested to in_front',
     ],
   },
   '_decl/unit/lane': {

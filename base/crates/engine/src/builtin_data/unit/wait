@@ -1,0 +1,13 @@
+#!/bin/sh
+# summary: wait operations (on, arrived, let-go, update)
+# usage: ctx unit wait <subcommand> <unit> [args...]
+# help: a wait says whom it waits on, what for, and what it is about (one scope, several, or none); an arrival says what came or rides a finding settled in the same command (+ finding settle); a wait does not turn a scope in hand; --rhythm stamps the unit checked against the rhythm copy in effect
+# subcommand: on open a wait on a person or a lane
+# usage: ctx unit wait on <unit> --on=human|<name> --for="..." --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm="<name> <N> <GATE>"]
+# subcommand: arrived say what came on an open wait
+# usage: ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]
+# subcommand: let-go let go an open wait with its why
+# usage: ctx unit wait let-go <unit> <wait> --why="..." [--rhythm="<name> <N> <GATE>"]
+# subcommand: update update one labelled part of a wait
+# usage: ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+# help: parts are on, for, about, what, read_at, finding, and why; state and child are never parts; a closed wait stays closed while its fields remain correctable with a trace

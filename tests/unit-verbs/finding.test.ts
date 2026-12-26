@@ -42,7 +42,7 @@ describe.concurrent('ctx unit finding', () => {
     expect([empty.code, empty.stdout + empty.stderr]).toEqual([1, NOFIELD]);
     expect(await show(sb, 'arch-unit', 'ARCH_DECISION')).toContain('Updated architecture decision');
     const help = await unit(sb, 'finding', 'update', '--help');
-    expect(help.stdout + help.stderr).toContain('no field refuses');
+    expect(help.stdout + help.stderr).toContain('granular form');
   });
 
   it('E-11c: finding supersede lists the successor; finding drop removes the finding', async () => {

@@ -1,0 +1,5 @@
+#!/bin/sh
+# summary: what refers to one address, across the active units or every unit
+# usage: ctx unit refers <address> [--all] [--json]
+# help: reads every ref into the address and, for a unit's own address unit#<unit>, every unit whose reference units name it and every ref into that unit; the active units by default and --all every unit closed included; --json prints the rows as JSON
+# help: a target nothing refers to refuses rc 1 with refused: refers: nothing refers to <address>; check the address or read it whole (ctx unit get <address>); a missing address refuses naming nothing

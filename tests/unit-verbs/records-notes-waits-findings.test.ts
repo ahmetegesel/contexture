@@ -1,0 +1,407 @@
+import { describe, expect, it } from 'vitest';
+import { stage } from '../support/stage';
+import { plantRhythms, unit } from '../support/unit';
+import { plantUnitDeclarations, plantUnitRecord, readUnitRecord } from './records-inputs';
+
+const fresh = (label: string): string => {
+  const sb = stage('posix', `recf3-${label}`);
+  plantUnitDeclarations(sb);
+  return sb;
+};
+
+const ok = async (sb: string, ...args: string[]) => {
+  const r = await unit(sb, ...args);
+  expect([r.code, r.stderr], args.join(' ')).toEqual([0, '']);
+  return r.stdout;
+};
+
+const refused = async (sb: string, args: string[], stderr: string) => {
+  const r = await unit(sb, ...args);
+  expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([1, '', stderr]);
+};
+
+describe.concurrent('ctx unit note on a record drawer', () => {
+  it('note add, puts-right, let-go, and update answer pinned and keep note standing', async () => {
+    const sb = fresh('note');
+    await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
+    await ok(sb, 'scope', 'begin', 'signup-city', 'find-the-drop', '--objective=Find the city');
+    expect(
+      await ok(
+        sb,
+        'note',
+        'add',
+        'signup-city',
+        '--what=The form posts city to the handler',
+        '--about=find-the-drop',
+      ),
+    ).toBe(
+      'noted n1, about find-the-drop\n  it leaves the front when find-the-drop concludes\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n',
+    );
+    expect(readUnitRecord(sb, 'signup-city/note/n1')).toContain('standing: "in_front"\n');
+    expect(await ok(sb, 'note', 'add', 'signup-city', '--what=a second note')).toBe(
+      'noted n2, about no scope\n  about no scope it stays in front until a finding digests it or you let it go\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n',
+    );
+    expect(
+      await ok(
+        sb,
+        'note',
+        'add',
+        'signup-city',
+        '--what=the form posts only name and email',
+        '--puts-right=unit#signup-city/note/n1',
+      ),
+    ).toContain('noted n3, about find-the-drop\n  it leaves the front when find-the-drop concludes\n  it puts right n1, which leaves the front marked put right\n');
+    const old = readUnitRecord(sb, 'signup-city/note/n1');
+    expect(old).toContain('standing: "put_right"\nleft: "put right by n3"\n');
+    expect(
+      await ok(
+        sb,
+        'note',
+        'let-go',
+        'signup-city',
+        'n3',
+        '--why=the form handler now reads city',
+      ),
+    ).toBe('let go n3: the form handler now reads city\n  it leaves the front; its address still answers\nnext: carry on\n');
+    expect(readUnitRecord(sb, 'signup-city/note/n3')).toContain('standing: "let_go"\n');
+    await ok(
+      sb,
+      'note',
+      'add',
+      'signup-city',
+      '--what=grounded in the note',
+      '--ref=unit#signup-city/note/n2',
+    );
+    expect(
+      await ok(
+        sb,
+        'note',
+        'update',
+        'signup-city',
+        'n2',
+        '--part=about',
+        '--set=find-the-drop',
+        '--changed=it is about the form now',
+      ),
+    ).toContain(
+      'updated unit#signup-city/note/n2, part about: changed: it is about the form now\n  before: no scope\n  now: find-the-drop\n  the trace keeps the whole piece as it stood\n  what refers to it: unit#signup-city/note/n4\n  note n2 is now about find-the-drop; it leaves the front when find-the-drop concludes\nnext: carry on\n',
+    );
+    await refused(
+      sb,
+      ['note', 'update', 'signup-city', 'n2', '--part=text', '--set=new', '--wrong=misread'],
+      'refused: note update: a note\'s text never changes; put a new note right in its place (ctx unit note add --puts-right=n2)\n',
+    );
+    await refused(
+      sb,
+      ['note', 'add', 'signup-city'],
+      'refused: note add: what was said or seen is required (--what="...")\n',
+    );
+    await refused(
+      sb,
+      ['note', 'add', 'signup-city', '--what=x', '--about=gone'],
+      'refused: note add: gone names nothing in unit signup-city; check the scope or name none (--about=none)\n',
+    );
+  });
+});
+
+describe.concurrent('ctx unit wait on a record drawer', () => {
+  it('wait on, arrived with a joined finding settle, let-go, and update answer pinned and show new until an act', async () => {
+    const sb = fresh('wait');
+    await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
+    await ok(sb, 'scope', 'begin', 'signup-city', 'find-the-drop', '--objective=Find the city');
+    await ok(
+      sb,
+      'note',
+      'add',
+      'signup-city',
+      '--what=The form posts city to the handler',
+      '--about=find-the-drop',
+    );
+    expect(
+      await ok(
+        sb,
+        'wait',
+        'on',
+        'signup-city',
+        '--on=human',
+        '--for=whether city becomes a required field on the form',
+        '--about=find-the-drop',
+      ),
+    ).toBe(
+      'waiting w1 on human, for whether city becomes a required field on the form\n  about find-the-drop\n  it blocks concluding find-the-drop until it arrives or is let go\nnext: when it comes, ctx unit wait arrived signup-city w1 --what=... (or with the finding it rules, in the same command)\n',
+    );
+    const joined = await ok(
+      sb,
+      'wait',
+      'arrived',
+      'signup-city',
+      'w1',
+      '+',
+      'finding',
+      'settle',
+      'signup-city',
+      'CITY_OPTIONAL',
+      '--statement=City stays optional on the signup form',
+      '--reason=the human: many readers skip it',
+      '--said-by=human',
+    );
+    expect(joined).toContain(
+      'arrived on w1 (on human): the ruling, read at the finding CITY_OPTIONAL\n  closed for every scope it was about: find-the-drop\nnext: if what came rules something, settle it; if it changes what is left, edit the plan\nsettled CITY_OPTIONAL: City stays optional on the signup form\n  settled in find-the-drop (filled in: the scope in hand)\n  why: the human: many readers skip it\n  there are also these, live notes about find-the-drop; they stay unless you judge they are carried:\n    n1: The form posts city to the handler\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n2 acts landed as one write\n',
+    );
+    const wait = readUnitRecord(sb, 'signup-city/wait/w1');
+    expect(wait).toContain('state: "arrived"\n');
+    expect(wait).toContain('read_at: "unit#signup-city/finding/CITY_OPTIONAL"\n');
+    expect(wait).toContain('finding: "unit#signup-city/finding/CITY_OPTIONAL"\n');
+    const load = await ok(sb, 'load', 'signup-city');
+    expect(load).toContain(
+      'NEW FROM OUTSIDE (shown until you act there)\n  find-the-drop: arrival on w1 (on human), ',
+    );
+    expect(load).toContain('    read at unit#signup-city/finding/CITY_OPTIONAL\n');
+    await ok(
+      sb,
+      'scope',
+      'update',
+      'signup-city',
+      'find-the-drop',
+      '--part=objective',
+      '--add=, acted on',
+      '--changed=acted there',
+    );
+    expect(await ok(sb, 'load', 'signup-city')).not.toContain('NEW FROM OUTSIDE');
+    await ok(sb, 'wait', 'on', 'signup-city', '--on=Okan', '--for=a date in January', '--about=none');
+    expect(
+      await ok(sb, 'wait', 'update', 'signup-city', 'w2', '--part=for', '--replace=January', '--with=February', '--changed=the month moved'),
+    ).toContain(
+      'updated unit#signup-city/wait/w2, part for: changed: the month moved\n  before: a date in January\n  now: a date in February\n  the trace keeps the whole piece as it stood\nnext: carry on\n',
+    );
+    expect(await ok(sb, 'wait', 'let-go', 'signup-city', 'w2', '--why=Okan is away')).toBe(
+      'let go w2 (on Okan): Okan is away\n  closed for every scope it was about: no scope\nnext: carry on\n',
+    );
+    await ok(sb, 'wait', 'update', 'signup-city', 'w2', '--part=for', '--set=a date in March', '--wrong=the month was misread');
+    expect(readUnitRecord(sb, 'signup-city/wait/w2')).toContain('state: "let_go"\n');
+    await refused(
+      sb,
+      ['wait', 'on', 'signup-city', '--on=human', '--for=x'],
+      'refused: wait on: what it is about is required; name one scope, several, or none (--about=<scope>|none)\n',
+    );
+    await refused(
+      sb,
+      ['wait', 'arrived', 'signup-city', 'w1', '--what=again'],
+      'refused: wait arrived: w1 is not an open wait of unit signup-city; nothing to arrive on\n',
+    );
+  });
+});
+
+describe.concurrent('ctx unit finding on a record drawer', () => {
+  it('settle, replace, withdraw, and update answer pinned with digests, successors, and referrers', async () => {
+    const sb = fresh('finding');
+    await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
+    await ok(sb, 'scope', 'begin', 'signup-city', 'numbering-scheme', '--objective=How numbers are formed');
+    await ok(sb, 'scope', 'begin', 'signup-city', 'old-invoices', '--objective=Old invoices', '--later', '--part-of=none');
+    await ok(sb, 'note', 'add', 'signup-city', '--what=The number should show the year', '--about=numbering-scheme');
+    await ok(sb, 'note', 'add', 'signup-city', '--what=Today a draft takes the next number', '--about=numbering-scheme');
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'settle',
+        'signup-city',
+        'YEAR_PREFIX',
+        '--statement=The number is YEAR-NNNN and the counter restarts at 1 each January',
+        '--digests=n1',
+      ),
+    ).toContain(
+      'settled YEAR_PREFIX: The number is YEAR-NNNN and the counter restarts at 1 each January\n  settled in numbering-scheme (filled in: the scope in hand)\n  digests, which leave the front: n1\n  there are also these, live notes about numbering-scheme; they stay unless you judge they are carried:\n    n2: Today a draft takes the next number\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n',
+    );
+    expect(readUnitRecord(sb, 'signup-city/note/n1')).toContain('standing: "digested"\nleft: "digested by finding YEAR_PREFIX"\n');
+    await ok(
+      sb,
+      'finding',
+      'settle',
+      'signup-city',
+      'NUMBER_AT_SENDING',
+      '--statement=A draft has no number',
+      '--reason=the human said so',
+      '--said-by=human',
+    );
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'replace',
+        'signup-city',
+        'INVOICE_NUMBER',
+        '--replaces=YEAR_PREFIX,NUMBER_AT_SENDING',
+        '--statement=An invoice takes its number when it is sent',
+        '--reason=the human: the bank import reads a slash',
+        '--said-by=human',
+      ),
+    ).toBe(
+      'settled INVOICE_NUMBER, replacing YEAR_PREFIX, NUMBER_AT_SENDING: An invoice takes its number when it is sent\n  settled in numbering-scheme (filled in: the scope in hand)\n  the replaced ones are reachable at their addresses and no longer loaded\nnext: carry on\n',
+    );
+    expect(readUnitRecord(sb, 'signup-city/finding/YEAR_PREFIX')).toContain('status: "replaced"\nsuccessor: "unit#signup-city/finding/INVOICE_NUMBER"\n');
+    await ok(sb, 'note', 'add', 'signup-city', '--what=grounded in the finding', '--ref=unit#signup-city/finding/INVOICE_NUMBER');
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'update',
+        'signup-city',
+        'INVOICE_NUMBER',
+        '--part=statement',
+        '--replace=sent',
+        '--with=filed',
+        '--wrong=the contract says filed',
+      ),
+    ).toContain(
+      'updated unit#signup-city/finding/INVOICE_NUMBER, part statement: it was wrong: the contract says filed\n  before: An invoice takes its number when it is sent\n  now: An invoice takes its number when it is filed\n  the trace keeps the whole piece as it stood\n  what refers to it: unit#signup-city/finding/NUMBER_AT_SENDING, unit#signup-city/finding/YEAR_PREFIX, unit#signup-city/note/n3\nnext: carry on\n',
+    );
+    await refused(
+      sb,
+      ['finding', 'update', 'signup-city', 'INVOICE_NUMBER', '--part=said_by', '--set=human', '--wrong=x'],
+      'refused: finding update: said_by of unit#signup-city/finding/INVOICE_NUMBER changes only by its own acts (ctx unit finding settle); use that act\n',
+    );
+    await ok(sb, 'finding', 'settle', 'signup-city', 'TEMP_RULE', '--statement=a temporary rule', '--reason=just in case', '--in=numbering-scheme');
+    expect(
+      await ok(sb, 'finding', 'withdraw', 'signup-city', 'TEMP_RULE', '--why=settled too early'),
+    ).toContain('withdrew TEMP_RULE: settled too early\n  its address still answers, withdrawn and why');
+    await refused(
+      sb,
+      ['finding', 'settle', 'signup-city', 'NO_REASON', '--statement=x'],
+      'refused: finding settle: a finding needs its reason or the notes that carry it; give one (--reason="..." or --digests=...)\n',
+    );
+  });
+
+  it('finding update tells old flags from new and --rhythm passes through the old alias stamping the unit', async () => {
+    const sb = fresh('finding-alias');
+    plantRhythms(sb);
+    await ok(sb, 'begin', 'team-handbook', '--objective=Handbook', '--rhythm=probe 1 OPEN');
+    await ok(sb, 'finding', 'settle', 'team-handbook', 'HOLIDAY_DAYS', '--statement=Each person has 25 days of paid leave a year', '--reason=first reason');
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'update',
+        'team-handbook',
+        'HOLIDAY_DAYS',
+        '--summary=Each person has 26 days of paid leave a year',
+        '--rhythm=probe 2 CLOSE',
+      ),
+    ).toContain(
+      'updated unit#team-handbook/finding/HOLIDAY_DAYS, part statement: not said\n  before: Each person has 25 days of paid leave a year\n  now: Each person has 26 days of paid leave a year\n  the trace keeps the whole piece as it stood\nnext: carry on\nnext gate: none; probe ends at 2 CLOSE\n',
+    );
+    expect(readUnitRecord(sb, 'team-handbook')).toContain('rhythm_stamp ::\n  name: "probe"\n  step: "2"\n  gate: "CLOSE"\n');
+    await refused(
+      sb,
+      ['finding', 'update', 'team-handbook', 'HOLIDAY_DAYS', '--part=statement', '--set=x'],
+      'refused: finding update: say whether it changed or was wrong, with why; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong\n',
+    );
+  });
+});
+
+describe.concurrent('ctx unit reads on a record drawer', () => {
+  it('get reads several addresses, the old path alias, --json, lane views, and refusals', async () => {
+    const sb = fresh('get');
+    await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
+    await ok(sb, 'scope', 'begin', 'signup-city', 'find-the-drop', '--objective=Find the city');
+    await ok(sb, 'note', 'add', 'signup-city', '--what=a note about nothing');
+    await ok(sb, 'note', 'let-go', 'signup-city', 'n1', '--why=it was a bad day');
+    expect(await ok(sb, 'get', 'signup-city/task/find-the-drop')).toBe(
+      'unit#signup-city/scope/find-the-drop: Find the city\n  status: in_hand\n  part of: unit#signup-city\n  title: find-the-drop\n',
+    );
+    expect(await ok(sb, 'get', 'unit#signup-city/note/n1')).toContain(
+      'unit#signup-city/note/n1: a note about nothing\n  standing: let_go\n  left: let go: it was a bad day\n',
+    );
+    await refused(
+      sb,
+      ['get', 'unit#signup-city/finding/NO_SUCH'],
+      'refused: get: unit#signup-city/finding/NO_SUCH names nothing; check the address\n',
+    );
+    const two = await ok(sb, 'get', 'unit#signup-city/scope/find-the-drop', 'unit#signup-city/note/n1');
+    expect(two).toContain('unit#signup-city/scope/find-the-drop: Find the city\n');
+    expect(two).toContain('unit#signup-city/note/n1: a note about nothing\n');
+    const json = await ok(sb, 'get', 'signup-city/task/find-the-drop', '--json');
+    expect(JSON.parse(json)).toMatchObject({
+      address: 'unit#signup-city/scope/find-the-drop',
+      container: 'scope',
+      name: 'find-the-drop',
+      objective: 'Find the city',
+      status: 'in_hand',
+    });
+    plantUnitRecord(
+      sb,
+      'signup-city/lane/write-export',
+      'brief ::\n  goal: Write the export\n  report: CHANGED :: what changed\nreport ::\n  CHANGED ::\n    wrote the export\nhanded_from: "unit#signup-city/scope/find-the-drop"\n_born: "2026-12-25T09:02:00.000003Z"\n_changed: "2026-12-25T09:02:00.000003Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    const brief = await ok(sb, 'get', 'unit#signup-city/lane/write-export/brief');
+    expect(brief).toContain('Write the export');
+    const report = await ok(sb, 'get', 'unit#signup-city/lane/write-export/report');
+    expect(report).toContain('CHANGED');
+    expect(report).toContain('wrote the export');
+  });
+
+  it('history and events answer their usage lines at the door', async () => {
+    const sb = fresh('trace-usage');
+    const h = await unit(sb, 'history');
+    expect([h.code, h.stdout, h.stderr]).toEqual([
+      1,
+      '',
+      'Usage: ctx unit history <address>\nhelp: ctx unit help\n',
+    ]);
+    const e = await unit(sb, 'events');
+    expect([e.code, e.stdout, e.stderr]).toEqual([
+      1,
+      '',
+      'Usage: ctx unit events <unit>\nhelp: ctx unit help\n',
+    ]);
+  });
+
+  it('refers, search, and check answer pinned and refuse as their rows say', async () => {
+    const sb = fresh('reads');
+    await ok(sb, 'begin', 'team-handbook', '--objective=Handbook');
+    await ok(sb, 'scope', 'begin', 'team-handbook', 'leave-policy', '--objective=Write the leave section');
+    await ok(sb, 'finding', 'settle', 'team-handbook', 'HOLIDAY_DAYS', '--statement=Each person has 25 days of paid leave', '--reason=the contract says so', '--in=leave-policy');
+    await ok(sb, 'scope', 'begin', 'team-handbook', 'unreferenced', '--objective=Nothing refers here', '--later', '--part-of=none');
+    await ok(sb, 'note', 'add', 'team-handbook', '--what=The calendar shows leave', '--ref=unit#team-handbook/finding/HOLIDAY_DAYS');
+    expect(await ok(sb, 'refers', 'unit#team-handbook/finding/HOLIDAY_DAYS')).toBe(
+      'what refers to unit#team-handbook/finding/HOLIDAY_DAYS:\n  unit#team-handbook/note/n1\n',
+    );
+    expect(JSON.parse(await ok(sb, 'refers', 'unit#team-handbook/finding/HOLIDAY_DAYS', '--json'))).toMatchObject({
+      unit: 'unit#team-handbook/finding/HOLIDAY_DAYS',
+    });
+    await refused(
+      sb,
+      ['refers', 'unit#team-handbook/scope/unreferenced'],
+      'refused: refers: nothing refers to unit#team-handbook/scope/unreferenced; check the address or read it whole (ctx unit get unit#team-handbook/scope/unreferenced)\n',
+    );
+    expect(await ok(sb, 'search', 'calendar', '--unit=team-handbook')).toBe(
+      "search team-handbook for 'calendar':\n  unit#team-handbook/note/n1 [in front]: The calendar shows leave\n",
+    );
+    expect(await ok(sb, 'search', 'absent-word', '--unit=team-handbook')).toBe(
+      "search team-handbook for 'absent-word':\n",
+    );
+    await refused(
+      sb,
+      ['search', 'calendar', '--tree'],
+      'refused: search: unknown flag --tree; read the shared search syntax in ctx unit help search\n',
+    );
+    expect(await ok(sb, 'check', 'team-handbook')).toBe(
+      'checked unit team-handbook against the declarations: 5 records, every one as declared\n',
+    );
+    await refused(
+      sb,
+      ['check', 'team-handbook', 'notes'],
+      'refused: check: notes is not a declared container; see the declarations (ctx unit check team-handbook)\n',
+    );
+    plantUnitRecord(
+      sb,
+      'team-handbook/scope/leave-policy',
+      'objective: "Write the leave section"\nstatus: "weird"\npart_of: "unit#team-handbook"\ntitle: "leave-policy"\n_born: "2026-12-25T09:02:00.000003Z"\n_changed: "2026-12-25T09:02:00.000003Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    await refused(
+      sb,
+      ['check', 'team-handbook'],
+      'refused: check: unit#team-handbook/scope/leave-policy: status is not one of waiting|in_hand|concluded|dropped (see the declaration of scope)\n',
+    );
+  });
+});

@@ -1,0 +1,10 @@
+#!/bin/sh
+# summary: note operations (add, let-go, update)
+# usage: ctx unit note <subcommand> <unit> [args...]
+# help: notes are what was said or seen; a note is about no scope unless --about names one; its text never changes and a wrong text is put right by a new note naming --puts-right; letting a note go takes any note whatever it is about; --rhythm stamps the unit checked against the rhythm copy in effect
+# subcommand: add add a note
+# usage: ctx unit note add <unit> --what="..." [--said-by=human|<name>] [--about=<scope>[,<scope>...]|none] [--puts-right=<unit#<unit>/note/<note>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# subcommand: let-go let go a note or an old entry with its why
+# usage: ctx unit note let-go <unit> <note|address> --why="..." [--rhythm="<name> <N> <GATE>"]
+# subcommand: update update what a note is about
+# usage: ctx unit note update <unit> <note|address> --part=about --set=<scope>[,<scope>...]|none (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]

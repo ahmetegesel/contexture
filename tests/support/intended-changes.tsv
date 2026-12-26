@@ -839,3 +839,13 @@ tests/base/init.test.ts :: init-settle :: <binary> init --extensions=none	tree	.
 * :: * :: <binary> unit help plan	stdout	*	the new ctx unit plan verb's help head is added	build-the-unit-the-scope-the-plan-and-the-load
 * :: * :: <binary> unit help scope	stdout	*	the new ctx unit scope verb's help head is added	build-the-unit-the-scope-the-plan-and-the-load
 * :: * :: <binary> unit help update	stdout	*	the new ctx unit update verb's help head is added	build-the-unit-the-scope-the-plan-and-the-load
+* :: * :: <binary> unit help get	stdout	*	the get help head moves to the address form with several addresses and the old path alias	build-notes-waits-findings-and-the-correcting-acts
+* :: * :: <binary> unit help search	stdout	*	the search help head names the stored kinds and labels used by the record search	build-notes-waits-findings-and-the-correcting-acts
+* :: * :: <binary> unit help finding	stdout	*	the finding help table lists settle, replace, withdraw, and update in its new grammar beside the old aliases	build-notes-waits-findings-and-the-correcting-acts
+* :: * :: <binary> unit help check	stdout	*	the new ctx unit check verb's help head is added	build-notes-waits-findings-and-the-correcting-acts
+* :: * :: <binary> unit help events	stdout	*	the new ctx unit events verb's help head is added	build-notes-waits-findings-and-the-correcting-acts
+* :: * :: <binary> unit help history	stdout	*	the new ctx unit history verb's help head is added	build-notes-waits-findings-and-the-correcting-acts
+* :: * :: <binary> unit help note	stdout	*	the new ctx unit note verb's help head is added	build-notes-waits-findings-and-the-correcting-acts
+* :: * :: <binary> unit help refers	stdout	*	the new ctx unit refers verb's help head is added	build-notes-waits-findings-and-the-correcting-acts
+* :: * :: <binary> unit help wait	stdout	*	the new ctx unit wait verb's help head is added	build-notes-waits-findings-and-the-correcting-acts
+* :: * :: <binary> unit help --usage	stdout	*	the unit help usage table gains the note, wait, finding, get, history, refers, events, search, and check usage lines	build-notes-waits-findings-and-the-correcting-acts
