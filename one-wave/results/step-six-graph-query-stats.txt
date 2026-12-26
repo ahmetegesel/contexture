@@ -1,5 +1,5 @@
 @graph_stats
-  DATABASE: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-raw-logs-and-old-address-census/master-copy/.contexture/cache/ast-doc-graph/graph.json
+  DATABASE: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/refresh-step-six-trial-final/master-copy/.contexture/cache/ast-doc-graph/graph.json
   SYMBOLS: 0
   EDGES: 12
     DEFINES: 12

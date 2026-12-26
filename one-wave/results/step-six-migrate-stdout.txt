@@ -118,7 +118,7 @@ ctx migrate: plan (record.format 1, written by ctx 0.95.1)
     lanes: 2664 (recipes 2664, journals 2662, reports 2645); lane entries: 17641 (live 17607, closed 34); lane anchors dropped 85
     store: declarations 3 (detail 1, ideas 1, ideas-rehearsal 1); records 402, details 402 (detail 402)
     ideas: 80 (DROPPED 15, OPEN 30, PICKED 35); idea declarations 1
-    rhythms: files 6, converted 6; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0
+    rhythms: files 6, converted 6; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 0
     rhythm files left in place (no @rhythm header): 0 (none)
     stamps: carried 49, failed 0
     renames: 17
@@ -148,10 +148,10 @@ ctx migrate: plan (record.format 1, written by ctx 0.95.1)
   step records-cleanup: remove 8410 old documents and 4 old rhythm files after the format switch; the backup holds them
 ctx migrate: 4 steps
 ctx migrate: storage freeze taken with driver 'posix'
-ctx migrate: backup /Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-raw-logs-and-old-address-census/master-copy/.contexture/backups/migrate-20261226-211946-35745
+ctx migrate: backup /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/refresh-step-six-trial-final/master-copy/.contexture/backups/migrate-20261226-225905-3673
   records-2: 33001 records landed through the record path, no traces
 step records-2: done; stamped
-  extension-data-format: docs data format 1 -> 2; its upgrade hook runs after the backup under /Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-raw-logs-and-old-address-census/master-copy/.contexture/backups/migrate-20261226-211946-35745/extensions/docs
+  extension-data-format: docs data format 1 -> 2; its upgrade hook runs after the backup under /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/refresh-step-six-trial-final/master-copy/.contexture/backups/migrate-20261226-225905-3673/extensions/docs
 {"key":"workspace/ast-doc-graph","state":"created","version":1,"fingerprint":"5a54269a1ab5298f48012d288c4d98908b1e1fc2211d9983f88355af71224969","trace":""}
 {"key":"workspace/ast-doc-graph/responsibilities/ast-doc-graph-o1","state":"created","version":1,"fingerprint":"c6c2e6e3864af3e752fcb82119b3caaf500065ec8fbdb83adf3f75cbc8960934","trace":""}
 {"key":"workspace/ast-doc-graph/responsibilities/ast-doc-graph-o2","state":"created","version":1,"fingerprint":"cbdc5483c85a7a15c8fa993e809b53fb42acadbb008c7ae4402fdc232afced8b","trace":""}

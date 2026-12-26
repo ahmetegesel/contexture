@@ -1,27 +1,38 @@
-# root live workspace on main release ctx 0.96.0 (old record format): old @head report section reads
+# migrated copy with branch ctx at 1901f305, binary sha 839f82770ef387f05af563ac1c10b60d44f8c6a91d08336791520a5144d27df1 (new record format 2): old @head report section reads
 $ ctx unit get hook-system/lane/review-arc/report/orientation
-rc=0
-@orientation
-  STATUS: COMPLETE
-  TASKS:
-    1. ac-audit: DONE (exit: "all 38 AC lines of the five specs re-derived from artifacts; every line PASS; the two sequencing exceptions named")
-    2. claims: DONE (exit: "all six load-bearing claim groups re-derived; every group holds; the date fix proven load-bearing")
-    3. findings: DONE (exit: "2 in-scope findings fixed (README dev loop, base scratch ignore); 7 beyond-scope/residual recorded with cites")
-    4. guards: DONE (exit: "tests/run.sh rc0 8/0/2; ctx session audit rc0; ctx docs gate rc0; forbid grep 0 hits")
-  LOAD_BEARING: [pf-ac-audit, pmm-ac-audit, dd-ac-audit, bt-ac-audit, tp-ac-audit, rename-map-sweep, module-assembly-walks, dogfood-gate-wiring, base-split-untracked, runner-presence, date-fix, fixes, guards-green]
+rc=0 stdout_lines=11 stderr_bytes=0
+unit#hook-system/lane/review-arc/report/orientation: @orientation
+  orientation:
+    @orientation
+      STATUS: COMPLETE
+      TASKS:
+        1. ac-audit: DONE (exit: "all 38 AC lines of the five specs re-derived from artifacts; every line PASS; the two sequencing exceptions named")
+        2. claims: DONE (exit: "all six load-bearing claim groups re-derived; every group holds; the date fix proven load-bearing")
+        3. findings: DONE (exit: "2 in-scope findings fixed (README dev loop, base scratch ignore); 7 beyond-scope/residual recorded with cites")
+
 $ ctx unit get hook-system/lane/review-arc/report/pf-ac-audit
-rc=0
-@claim pf-ac-audit
-  VERDICT: "plugin-frame: 9/9 AC lines PASS (line 8 pass-at-execution, intentionally superseded)."
-  EVIDENCE: backlog.md:350-359 ("the nine AC lines")
-  MARK: VERIFIED
-  DETAILS ::
-    1 PASS `git ls-files examples` = 0; `git ls-tree -r HEAD examples | wc -l` = 71 (the pre-move tree); plugins/ holds starter-rhythms, toolchain-filters, lane-isolation, docs-discipline, ast-doc-graph; the only root entries beyond README.md/tests/ are the mirrored trees and the AGENTS.workspace.md overlay fragments (the settled anatomy, unit#hook-system/entry/plugin-wrapped-anatomy; docs/plugins.md Anatomy block names them)
-    2 PASS each README line 3 reads "The <name> plugin ..." and each carries Adoption, Needs, Contributing headers (starter-rhythms 16/117/123; toolchain-filters 48/100/104; lane-isolation 22/46/51; docs-discipline 72/293/301; ast-doc-graph 11/373/380); docs/plugins.md (60 lines now; 57 at plugin-frame time) carries naming ("address it as \"the <name> plugin\""), anatomy, Adopt, Contribute, the test convention; linked at README.md:114, README.md:173, docs/modules.md:253
-    3 PASS `git ls-files plugins/docs-discipline/tests/sample` = 5; gitignore lines in README Execute step 3 (grep "projects/.gitkeep" = 1); one starter-rhythms README (work+debug merged, "REPRODUCE|TRACE|HYPOTHESIS" = 3); ast-doc-graph at plugins/ast-doc-graph/.contexture/modules/ast-doc-graph/ (module, bin, extractors, loader, schema.sql, spec.md, scripts); `grep -rn ".contexture/scripts/" plugins/ast-doc-graph` = none
-    4 PASS `git grep -n "examples/" -- ":!CHANGELOG.md"` rc1 zero; `gitignore.fragment` and `tool-filters` rc1 zero; archive lines name base/ plugins/ at README.md:39, .contexture/ONBOARDING.md:53,68 (base copy lockstep); delete-at-close ONBOARDING.md:107 names plugins/
-    5 PASS `tests/filter-tests.sh` -> "filter-tests: 18 passed, 0 failed" (core 3 + plugin 11 + mechanics 4), rc0
-    6 PASS `diff <(sed -n 5,8p plugins/lane-isolation/AGENTS.workspace.md) <(sed -n 21,24p AGENTS.workspace.md)` empty; the @git branch/worktree line vs AGENTS.workspace.md:26,31 empty (line numbers shifted by the dogfood insertions; content identical)
-    7 PASS `grep -rn ".contexture/scripts/" plugins docs/plugins.md store#containers/ideas` = none; the interim exception is dead (plugin-module-migrations removed it: stronger than the AC)
-    8 PASS-at-execution, superseded by design: the marker existed at plugin-frame time (receipt unit#hook-system/entry/backlog-plugin-frame-DONE: "the .contexture/scripts/ only in the docs plugin's marked interim paths"), and plugin-module-migrations' AC6 required it dead ("no plugin material recommends .contexture/scripts/ anywhere (F3 dead)"); current grep "interim" in the README = none, which is the successor's success condition, not a regression
-    9 PASS `tree=$(git write-tree)` = c3e96c64; `git archive "$tree" base/ plugins/ | tar -t` = 146 entries; base/AGENTS.md, base/.contexture/ctx, 106 plugins/ entries present; README.md:39 still pins v0.50.0 (pre-base/), the ship breath updates the pin (recorded residual)
+rc=0 stdout_lines=17 stderr_bytes=0
+unit#hook-system/lane/review-arc/report/pf-ac-audit: @claim pf-ac-audit
+  pf-ac-audit:
+    @claim pf-ac-audit
+      VERDICT: "plugin-frame: 9/9 AC lines PASS (line 8 pass-at-execution, intentionally superseded)."
+      EVIDENCE: backlog.md:350-359 ("the nine AC lines")
+      MARK: VERIFIED
+      DETAILS ::
+        1 PASS `git ls-files examples` = 0; `git ls-tree -r HEAD examples | wc -l` = 71 (the pre-move tree); plugins/ holds starter-rhythms, toolchain-filters, lane-isolation, docs-discipline, ast-doc-graph; the only root entries beyond README.md/tests/ are the mirrored trees and the AGENTS.workspace.md overlay fragments (the settled anatomy, unit#hook-system/entry/plugin-wrapped-anatomy; docs/plugins.md Anatomy block names them)
+
+$ ctx unit get hook-system/lane/review-arc/report/risks
+rc=0 stdout_lines=13 stderr_bytes=0
+unit#hook-system/lane/review-arc/report/risks: @risks
+  risks:
+    @risks
+      UNVERIFIED: F3, the docs-check extension gap: a delta touching only .awk or extension-less files exits CLEAN rc0 with no doc update (control .sh -> STALE rc1). CODE_EXT_RE at docs-check.awk:8, applied at :234,:252. The fix belongs to the docs module's own unit (engine + plugin copy + plugin tests); recorded, not fixed here.
+      UNVERIFIED: F4 corpus freshness is partly delta-based (the corpus docs are new in this delta, so FRESH reads from the delta); a post-commit `ctx docs gate` re-run is owed at close, as the test-pipeline lane flagged.
+      UNVERIFIED: F5 the fresh-checkout skip paths (the ctx-tests ideas section and the docs plugin suite's exit-77 path) were not executed here; the live drawer exists.
+      UNVERIFIED: F6 governance's payload check read `git ls-files base/` against the index; a HEAD-only checkout was not exercised.
+      UNVERIFIED: F7 per-suite planted failures remain filters, session, governance only; ctx/hook/record-audit/plugin plant paths were not exercised.
+
+$ ctx unit get hook-system/lane/review-arc/report/does-not-exist
+rc=0 stdout_lines=1 stderr_bytes=0
+unit#hook-system/lane/review-arc/report/does-not-exist: 
+

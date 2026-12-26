@@ -1,12 +1,13 @@
-trial_head: 539b101434a6f1e1782b678262a3effa4e83b31f
-worktree_head_at_capture: 20a9275ed104edc84cb952de0c13cf1cb7e5a8d3
-worktree_diff_from_trial_head: one-wave/tables/README.md one-wave/tables/docs-containers.md one-wave/tables/door-and-record-form.md one-wave/tables/unit-containers.md 
+trial_head: 1901f305b42df4abcdb6e44ec61f996183b18303
+worktree_head_at_capture: 1901f305b42df4abcdb6e44ec61f996183b18303
+worktree_diff_from_trial_head: none (worktree clean at trial head)
 ctx_version: ctx 0.96.0
 ctx_binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx
-ctx_binary_sha256: 5c058361b7540a037da8672f323b6caf11c23abb3c3c8ed7cc4c642644ed6aca
+ctx_binary_sha256: 839f82770ef387f05af563ac1c10b60d44f8c6a91d08336791520a5144d27df1
 docs_binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/extensions/docs-discipline/rust/dist/aarch64-apple-darwin/docs
-docs_binary_sha256: 3335e060f8bcde203e0afa625372f34ebfc48cacebf26215692ddf1f7969c91d
+docs_binary_sha256: 895f7185f7dd72bcc7ca74d8d9ea93b922e0c0bbb112051847df9b57cdd4863f
+docs_extension_version: 1.16.0
 master_source: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/one-wave/step-one/workspace
 master_source_size: 147M
-scratch_copy: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-raw-logs-and-old-address-census/master-copy
+scratch_copy: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/tmp/refresh-step-six-trial-final/master-copy
 scratch_copy_size: 366M

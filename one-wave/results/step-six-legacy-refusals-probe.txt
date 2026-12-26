@@ -1,4 +1,4 @@
-# migrated copy with branch ctx at trial head 539b1014
+# migrated copy with branch ctx at 1901f305, binary sha 839f82770ef387f05af563ac1c10b60d44f8c6a91d08336791520a5144d27df1
 renamed rc=0 piri-workspace-integration/lane/poc-review/journal/2026-09-10T00-23-10-03-00
 renamed rc=0 piri-workspace-integration/lane/poc-review/journal/2026-09-10T00-24-30-03-00
 renamed rc=0 piri-workspace-integration/lane/poc-review/journal/2026-09-10T00-27-00-03-00
@@ -13,5 +13,5 @@ renamed rc=0 piri-workspace-integration/lane/machinery-review/journal/2026-09-10
 renamed rc=0 piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04-15-00-03-00
 renamed rc=0 piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04-15-40-03-00
 renamed rc=0 piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04-16-00-03-00
-# root live workspace with root ctx 0.96.0
-root_colon_path rc=1 stderr=get: error: malformed path 'piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:23:10+03:00': <unit>/task/<slug>, <unit>/entry/<slug>, <unit>/finding/<NAME>, <unit>/lane/<lane>/<recipe|report>[/<SECTION>], or <unit>/lane/<lane>/journal[/<slug>] (ERR_INVALID_ARGUMENT)
+# the old colon path on the migrated copy
+old_colon_rc=1 stderr=refused: get: piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:23:10+03:00 names nothing; check the address

@@ -9,3 +9,7 @@ rc=0 stdout_lines=12
 $ ctx docs read --hash workspace the-record
 docs/workspace/the-record.md	7a2499b083a7a4bf9d8fbcef0e38671bf6bceddf542c20406334944868fc8efe
 rc=0
+$ ctx store get detail/unified-ecosystem--build-the-record-as-pieces--20
+rc=0 stdout_bytes=163195
+$ ctx unit get store#detail/unified-ecosystem--build-the-record-as-pieces--20
+rc=0 stdout_bytes=163195

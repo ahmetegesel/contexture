@@ -1,12 +1,3 @@
-config_after:
-extension.docs-discipline: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/extensions/docs-discipline
-extension.ast-doc-graph: https://github.com/ahmetegesel/contexture/releases/download/v0.95.1/ast-doc-graph.tar.gz pin=afde0e43e883917a1f33979814d392dc78ed3d1cbd6d5175c0de35a93b7b88d2
-extension.git: ahmetegesel/contexture/extensions/git@v0.95.1 pin=45b7a73f3824e70c32dc26dff4831c95f78b47f2
-extension.starter-rhythms: ahmetegesel/contexture/extensions/starter-rhythms@v0.95.1 pin=45b7a73f3824e70c32dc26dff4831c95f78b47f2
-extension.toolchain-filters: https://github.com/ahmetegesel/contexture/releases/download/v0.95.1/toolchain-filters.tar.gz pin=ce44861c971d4d1fdbae78af6400518dc6e7431a5ce576f95b2bbee7e2c0fa47
-record.written-by: 0.96.0
-record.format: 2
-catalog.official: ahmetegesel/contexture/extensions@v0.95.1 pin=45b7a73f3824e70c32dc26dff4831c95f78b47f2
 --- namespace file counts
 units total: 32406
 units _decl: 8

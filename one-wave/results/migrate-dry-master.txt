@@ -118,7 +118,7 @@ ctx migrate: plan (record.format 1, written by ctx 0.95.1)
     lanes: 2664 (recipes 2664, journals 2662, reports 2645); lane entries: 17641 (live 17607, closed 34); lane anchors dropped 85
     store: declarations 3 (detail 1, ideas 1, ideas-rehearsal 1); records 402, details 402 (detail 402)
     ideas: 80 (DROPPED 15, OPEN 30, PICKED 35); idea declarations 1
-    rhythms: files 6, converted 6; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0
+    rhythms: files 6, converted 6; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 0
     rhythm files left in place (no @rhythm header): 0 (none)
     stamps: carried 49, failed 0
     renames: 17

@@ -1,4 +1,20 @@
-docs upgrade: renames:
+docs upgrade: conversion counts:
+        build: 1
+        components: 16
+        contract: 239
+        dependencies: 25
+        dependency_rules: 2
+        doc: 12
+        edges: 1
+        pitfalls: 26
+        repo_version: 1
+        responsibilities: 25
+        rule: 40
+        run: 6
+        see_also: 30
+        test: 4
+    drops: comments 0; blank lines (including structural separators) 105; bare markers 0; author order 30; non-canonical 35
+    renames:
       docs#workspace/ast-doc-graph/dependencies/ctx engine -> workspace/ast-doc-graph/dependencies/ctx-engine
       docs#workspace/ast-doc-graph/dependencies/storage core -> workspace/ast-doc-graph/dependencies/storage-core
       docs#workspace/ast-doc-graph/dependencies/docs module -> workspace/ast-doc-graph/dependencies/docs-module
