@@ -74,18 +74,25 @@ describe.concurrent('the module law fragments', () => {
   it('[the-record-r-lst33] names the unit listing among the unit laws\' named looks by a form the verb runs, ctx unit list --repo=<repo>', () => {
     const queries = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  queries: named looks: '));
     expect(queries).toHaveLength(1);
-    expect(queries[0]).toContain('named looks: ctx unit entry closure, ctx unit list --repo=<repo>, ctx unit refs-to (');
+    expect(queries[0]).toContain('named looks: ctx unit list --repo=<repo>');
+    expect(queries[0]).toContain('ctx unit refers');
+    expect(queries[0]).toContain('ctx unit check');
     expect(queries[0]).not.toMatch(/ctx unit list --repo(?!=<repo>)/);
+    expect(queries[0]).not.toMatch(/ctx unit (entry|refs-to|stamp|refresh|audit|bootstrap|task)\b/);
   });
 
-  it('[the-record-r-9rk9q, the-record-r-xfer1] names the ctx unit transfer pointer as the one exemption from the harvest verdict rule in the unit laws\' liveness clause, so the law never contradicts a moved original closing superseded', () => {
+  it('[the-record-r-9rk9q, the-record-r-xfer1] states the record liveness rule of the new model: no record is edited in place, nothing in a unit is removed, and each leaving act names its why', () => {
     const liveness = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  liveness :: '));
     expect(liveness).toHaveLength(1);
-    const rule = 'a live KNOWLEDGE-flagged entry closes only harvested (the closing entry REFs the finding it landed, unit#<unit>/finding/<NAME>) or discarded, and the record verb refuses any other verdict on it';
-    expect(liveness[0]).toContain(rule);
-    const after = liveness[0]!.slice(liveness[0]!.indexOf(rule) + rule.length);
-    expect(after).toMatch(/^; the one exemption is the ctx unit transfer pointer, /);
-    for (const part of ['closes a moved original superseded', 'the copy keeps its KNOWLEDGE: true flag live', 'the harvest moves with the copy']) expect(after).toContain(part);
+    for (const part of [
+      'entries and records are never edited in place',
+      'a change is a new version with one trace holding the whole record as it stood',
+      'nothing in a unit is removed',
+      'a note or a wait leaves the front by its own act',
+      'a finding stops standing by replace or withdraw with its why',
+      'a scope leaves the open work by conclude or drop with its why',
+      'every one of them still answers at its address',
+    ]) expect(liveness[0]).toContain(part);
     expect(liveness[0]).not.toMatch(/ - |—|–|\.contexture\//);
   });
 });

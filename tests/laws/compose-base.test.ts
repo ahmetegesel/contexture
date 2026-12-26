@@ -40,7 +40,7 @@ describe.concurrent('the base-only composition (unit, lane, and rhythm, no docs)
     expect(moduleBlock(g, 'lane')).toContain('The lane module is the subagent dispatch surface');
     expect(count(g, /^@module rhythm$/)).toBe(1);
     expect(moduleBlock(g, 'rhythm')).toContain('The rhythm module is the process surface');
-    expect(moduleBlock(g, 'rhythm')).toContain('installed, and the builtin rhythms');
+    expect(moduleBlock(g, 'rhythm')).toContain("workspace's copies keyed <name>");
     expect(moduleBlock(g, 'rhythm')).toContain('help: ctx rhythm help');
     expect(count(g, /^@module store$/)).toBe(1);
     expect(moduleBlock(g, 'store')).toContain('The store module is the free container module');
@@ -77,7 +77,7 @@ describe.concurrent('the base-only composition (unit, lane, and rhythm, no docs)
     const g = layer(base);
     expect(count(g, /^ {2}unit of work = the unit/)).toBe(1);
     expect(count(g, /^ {2}branch\/worktree: the recipe names/)).toBe(1);
-    expect(count(g, /^ {2}boundary-warning: every lane recipe/)).toBe(1);
+    expect(count(g, /^ {2}boundary-warning: every lane brief/)).toBe(1);
     expect(count(g, /^@git$/)).toBe(0);
     expect(count(g, /^ {2}branch\/worktree on demand/)).toBe(0);
   });
@@ -90,18 +90,20 @@ describe.concurrent('the base-only composition (unit, lane, and rhythm, no docs)
     expect(bullets[0]).not.toContain('corpus search');
   });
 
-  it('[modules-r19] composes @boot 9 with a start gate for a newly confirmed rhythm: the next gate ctx rhythm current names when that rhythm is in force, else its first step', () => {
+  it('[modules-r19] composes @boot 9 with the record\'s derived move and a start gate for a newly confirmed rhythm: the next gate ctx rhythm current names when that rhythm is in force, else its first step', () => {
     const g = layer(base);
-    const nine = g.split('\n').filter((l) => l.startsWith('  9. continue from the backlog'));
+    const nine = g.split('\n').filter((l) => l.startsWith('  9. continue from the record'));
     expect(nine).toHaveLength(1);
     expect(count(g, /else at its first step \(ctx rhythm show <name>\)/)).toBe(1);
-    expect(nine[0]).toContain('ctx unit list prints it) in the confirmed rhythm: at the next gate ctx rhythm current names when that rhythm is the one in force, else at its first step (ctx rhythm show <name>); or in the default design loop when no rhythm is confirmed (@rhythms)');
+    expect(nine[0]).toContain('the innermost scope in hand, else the first waiting scope');
+    expect(nine[0]).toContain('ctx unit list prints each unit\'s next move');
+    expect(nine[0]).toContain('in the confirmed rhythm: at the next gate ctx rhythm current names when that rhythm is the one in force, else at its first step (ctx rhythm show <name>); or in the default design loop when no rhythm is confirmed (@rhythms)');
   });
 
-  it('[modules-r19] composes @laws#cli-doorway naming every ctx verb the record is reached through, ctx rhythm current beside ctx unit and ctx lane, as @boot 6 uses it', () => {
+  it('[modules-r19] composes @laws#cli-doorway naming every ctx verb the record is reached through, ctx rhythm beside ctx unit and ctx lane', () => {
     const doorway = layer(base).split('\n').filter((l) => l.startsWith('  cli-doorway: '));
     expect(doorway).toHaveLength(1);
-    expect(doorway[0]).toContain('interact with the record strictly through its ctx verbs (ctx unit, ctx lane, ctx rhythm current);');
+    expect(doorway[0]).toContain('interact with the record strictly through its ctx verbs (ctx unit, ctx rhythm, ctx lane);');
     expect(doorway[0]).not.toContain('strictly through ctx unit and ctx lane;');
   });
 
