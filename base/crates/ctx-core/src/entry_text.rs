@@ -113,7 +113,7 @@ pub fn lane_recipe(brief: &LaneBrief, unit: &[u8], lane: &[u8]) -> Vec<u8> {
         lane,
         b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach\n",
     ]));
-    o.extend_from_slice(b"  2. every shell command runs through the runner: ctx run <cmd>, or piped through it; never leave a background process running when you finish; a command that hangs is stopped, never abandoned\n");
+    o.extend_from_slice(b"  2. every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned\n");
     o.extend_from_slice(&q_join(&[
         b"  3. the record only through ctx: your record writes are your lane journal (ctx lane record ",
         unit,

@@ -238,15 +238,7 @@ fn pages_record(
             format!("LOAD INCOMPLETE (page {} of {}): keep calling until a page reads complete; do not start work from a partial record\n", page, npages).as_bytes(),
         );
     } else {
-        o.extend_from_slice(
-            format!(
-                "LOAD COMPLETE: pages {}/{}; stamp the new period: ctx unit stamp {}\n",
-                npages,
-                npages,
-                text(unit)
-            )
-            .as_bytes(),
-        );
+        o.extend_from_slice(format!("LOAD COMPLETE: pages {}/{}\n", npages, npages).as_bytes());
     }
     out(&o, sink);
     if !hook(root, unit, b"load-post", page) {
@@ -740,15 +732,7 @@ fn pages_main(
             format!("LOAD INCOMPLETE (page {} of {}): keep calling until a page reads complete; do not start work from a partial record\n", page, npages).as_bytes(),
         );
     } else {
-        o.extend_from_slice(
-            format!(
-                "LOAD COMPLETE: pages {}/{}; stamp the new period: ctx unit stamp {}\n",
-                npages,
-                npages,
-                text(slug)
-            )
-            .as_bytes(),
-        );
+        o.extend_from_slice(format!("LOAD COMPLETE: pages {}/{}\n", npages, npages).as_bytes());
     }
     out(&o, sink);
     if !hook(root, slug, b"load-post", page) {

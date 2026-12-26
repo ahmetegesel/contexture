@@ -166,7 +166,7 @@ REPORT (ctx lane report u1 lane-1, the body on stdin; self-sufficient: the dispa
 
 const BOUNDARY_RULES: &str = r#"BOUNDARY (hard rules) ::
   1. never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/lane-1/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach
-  2. every shell command runs through the runner: ctx run <cmd>, or piped through it; never leave a background process running when you finish; a command that hangs is stopped, never abandoned
+  2. every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned
   3. the record only through ctx: your record writes are your lane journal (ctx lane record u1 lane-1) and your report (ctx lane report u1 lane-1), plus only what the write scope adds
   4. write scope: read only
   5. a decision within this recipe is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it
@@ -316,7 +316,7 @@ fn create_composes_the_exact_recipe_whole_from_the_brief() {
     assert!(text.contains("\nSUBSTRATE ::\n  the branch at abc1234; tests only\n"));
     assert!(text.contains(BOUNDARY_RULES));
     assert!(text.contains(
-        "  2. every shell command runs through the runner: ctx run <cmd>, or piped through it; never leave a background process running when you finish; a command that hangs is stopped, never abandoned\n"
+        "  2. every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned\n"
     ));
     assert!(
         !text.contains("storage"),

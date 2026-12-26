@@ -296,7 +296,7 @@ describe.concurrent('ctx unit load on a record drawer', () => {
     await ok(sb, 'scope', 'begin', 'signup-city', 'find-the-drop', '--objective=Find where the city is lost', '--plan=find where the city is dropped');
     await ok(sb, 'scope', 'begin', 'signup-city', 'unsubscribe-name', '--objective=The unsubscribe page greets the reader by name', '--later', '--part-of=none');
     const out = await ok(sb, 'load', 'signup-city');
-    expect(out).toContain('LOAD COMPLETE: pages 1/1; stamp the new period: ctx unit stamp signup-city\n');
+    expect(out).toContain('LOAD COMPLETE: pages 1/1\n');
     expect(out).toContain(
       '[load signup-city | state | page 1/1 | from state]\nunit signup-city: The welcome mail greets a reader with the city typed on the signup form\n  status: active; part of: nothing\nnext: the unit > find-the-drop\nIN HAND\n  find-the-drop (part of the unit): Find where the city is lost\n    plan:\n      1. [ ] find where the city is dropped\nWAITING (one line each)\n  unsubscribe-name (part of nothing): The unsubscribe page greets the reader by name\nABOUT NO SCOPE\n  note n1: The form posts city, but the subscribe handler copies only name and email\nFINDINGS\n  none\nrhythm: rhythm in force: probe at 1 OPEN; next gate: 2 CLOSE: the workspace probe close gate\nload complete: pages 1/1\n',
     );
@@ -326,7 +326,7 @@ describe.concurrent('ctx unit load on a record drawer', () => {
     expect(first).toContain('LOAD INCOMPLETE (page 1 of 2): keep calling until a page reads complete');
     expect(first).toContain('keep reading: ctx unit load signup-city 2 (1 pages remain)\n');
     const second = await ok(sb, 'load', 'signup-city', '2');
-    expect(second).toContain('LOAD COMPLETE: pages 2/2;');
+    expect(second).toContain('LOAD COMPLETE: pages 2/2\n');
     expect(second).toContain('load complete: pages 2/2\n');
     plantUnitRecord(
       sb,
