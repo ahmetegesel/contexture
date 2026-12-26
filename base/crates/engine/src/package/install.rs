@@ -9,6 +9,8 @@
 use std::ffi::OsString;
 use std::process::Command;
 
+use ctx_core::record_write::declaration::DeclarationRecord;
+use ctx_core::store_text::Field;
 use ctx_record::store::Store;
 use ctx_storage::drawer::under;
 use ctx_storage::records;
@@ -68,6 +70,19 @@ struct ConPlan {
     name: Vec<u8>,
     orig: Vec<u8>,
     file: Vec<u8>,
+    /// The effective declaration for the installed name is a migrated `_decl/<name>` record:
+    /// a live declaration this extension owns or a dropped declaration it takes over. Its write
+    /// goes to the declaration record instead of the legacy `containers/<name>` line.
+    migrated: bool,
+}
+
+/// One container declaration as it already stands: its name, whether it is live, its owner, and
+/// whether the effective declaration is the migrated `_decl/<name>` record.
+struct ConEx {
+    name: Vec<u8>,
+    live: bool,
+    owner: Vec<u8>,
+    migrated: bool,
 }
 
 #[derive(Default)]
@@ -1382,7 +1397,7 @@ impl In {
         let values = store
             .get_many(&refs)
             .map_err(|f| Stop::Exit(swire::frame(L, &f, sink)))?;
-        let mut existing: Vec<(Vec<u8>, bool, Vec<u8>)> = Vec::new();
+        let mut existing: Vec<ConEx> = Vec::new();
         for (i, k) in keys.iter().enumerate() {
             let raw = values.get(i).cloned().flatten().unwrap_or_default();
             let rec = records::parse(&raw).map_err(|e| {
@@ -1399,11 +1414,46 @@ impl In {
                     sink,
                 )
             })?;
-            existing.push((
-                k.strip_prefix(b"containers/").unwrap_or(k).to_vec(),
-                rec.value(b"state") != b"dropped",
-                rec.value(b"owner"),
-            ));
+            existing.push(ConEx {
+                name: k.strip_prefix(b"containers/").unwrap_or(k).to_vec(),
+                live: rec.value(b"state") != b"dropped",
+                owner: rec.value(b"owner"),
+                migrated: false,
+            });
+        }
+        let migrated = match swire::migrated_declarations(&store, L, sink) {
+            Ok(v) => v,
+            Err(rc) => return Err(Stop::Exit(rc)),
+        };
+        for (name, raw) in migrated {
+            let rec = records::parse(&raw).map_err(|e| {
+                die(
+                    L,
+                    1,
+                    &q(&[
+                        b"the container declaration '",
+                        &name,
+                        b"' cannot be read (",
+                        &ctx_record::refusal::store_text_body(&e.kind, e.line),
+                        b")",
+                    ]),
+                    sink,
+                )
+            })?;
+            let live = rec.value(b"state") != b"dropped";
+            let owner = rec.value(b"owner");
+            if let Some(e) = existing.iter_mut().find(|e| e.name == name) {
+                e.live = live;
+                e.owner = owner;
+                e.migrated = true;
+            } else {
+                existing.push(ConEx {
+                    name,
+                    live,
+                    owner,
+                    migrated: true,
+                });
+            }
         }
         let declared = self.m.containers.clone();
         for r in &self.record {
@@ -1413,10 +1463,10 @@ impl In {
             if declared.iter().any(|c| c.name == r.f[2]) {
                 continue;
             }
-            let live = existing.iter().find(|(n, live, owner)| {
-                *live
-                    && n.as_slice() == r.f[1].as_slice()
-                    && owner.as_slice() == self.pkg.as_slice()
+            let live = existing.iter().find(|c| {
+                c.live
+                    && c.name.as_slice() == r.f[1].as_slice()
+                    && c.owner.as_slice() == self.pkg.as_slice()
             });
             if live.is_some() {
                 let n = crate::store_verbs::declaration::count(&store, &r.f[1], L, sink)
@@ -1455,8 +1505,10 @@ impl In {
                 .find(|r| r.f.len() == 3 && r.f[0] == b"container" && r.f[2] == c.name)
                 .map(|r| r.f[1].clone());
             let recorded_live = recorded.as_ref().is_some_and(|r| {
-                existing.iter().any(|(n, live, owner)| {
-                    *live && n.as_slice() == r.as_slice() && owner.as_slice() == self.pkg.as_slice()
+                existing.iter().any(|c| {
+                    c.live
+                        && c.name.as_slice() == r.as_slice()
+                        && c.owner.as_slice() == self.pkg.as_slice()
                 })
             });
             let given = self
@@ -1510,15 +1562,17 @@ impl In {
                 ));
             }
             let folded = swire::lower(&target);
-            if let Some((n, _, owner)) = existing
+            if let Some(con) = existing
                 .iter()
-                .find(|(n, live, _)| *live && swire::lower(n) == folded)
+                .find(|c| c.live && swire::lower(&c.name) == folded)
             {
-                if !(n.as_slice() == target.as_slice() && owner.as_slice() == self.pkg.as_slice()) {
-                    let who = if owner.is_empty() {
+                if !(con.name.as_slice() == target.as_slice()
+                    && con.owner.as_slice() == self.pkg.as_slice())
+                {
+                    let who = if con.owner.is_empty() {
                         b"as a workspace container".to_vec()
                     } else {
-                        q(&[b"by extension '", owner, b"'"])
+                        q(&[b"by extension '", &con.owner, b"'"])
                     };
                     let ask = if given.is_some() {
                         q(&[
@@ -1563,20 +1617,181 @@ impl In {
                 ));
             }
             planned.push(target.clone());
+            let migrated = existing.iter().any(|e| e.name == target && e.migrated);
             self.cons.push(ConPlan {
                 name: target,
                 orig: c.name.clone(),
                 file: c.file.clone(),
+                migrated,
             });
         }
         Ok(())
+    }
+
+    /// The declaration record bytes for an installed container on a migrated `_decl/<name>`
+    /// declaration: a dropped declaration is taken over as a new record born at the version after
+    /// its last one with the old traces kept, a live one this extension owns changes in place
+    /// keeping its birth and raising its version when its fields or owner change; an unchanged
+    /// declaration keeps its stored bytes. Untraced like every installer declaration write.
+    fn write_migrated_declaration(
+        &self,
+        name: &[u8],
+        file: &[u8],
+        now: &[u8],
+        sink: &mut Output,
+    ) -> S<()> {
+        let path = q(&[&self.pkg_root, b"/", file]);
+        let bytes = std::fs::read(path_of(&path)).unwrap_or_default();
+        let decl = match crate::store_verbs::declaration::declaration(&bytes) {
+            Ok(d) => d,
+            Err(m) => {
+                return Err(die(
+                    L,
+                    1,
+                    &q(&[b"the container declaration '", file, b"': ", &m]),
+                    sink,
+                ))
+            }
+        };
+        let core = records::parse(&decl).map_err(|e| {
+            die(
+                L,
+                1,
+                &q(&[
+                    b"the container declaration '",
+                    file,
+                    b"': ",
+                    &ctx_record::refusal::store_text_body(&e.kind, e.line),
+                ]),
+                sink,
+            )
+        })?;
+        let description = core.value(b"description");
+        let minting = core.value(b"minting");
+        let fields = core.values(b"fields");
+        let key = q(&[b"_decl/", name]);
+        let store = Store::open(&self.ws, swire::NS);
+        let old_raw = match store.record_get(&key) {
+            Ok(v) => v,
+            Err(f) => return Err(Stop::Exit(swire::frame(L, &f, sink))),
+        };
+        let mut new_dr = DeclarationRecord::new(b"store", b"", name, &description, &minting)
+            .with_fields(fields)
+            .with_owner(self.pkg.clone());
+        let (born, version) = match &old_raw {
+            Some(raw) => {
+                let old_dr = match DeclarationRecord::parse_at(b"store", &key, raw) {
+                    Ok(d) => d,
+                    Err(e) => {
+                        return Err(die(
+                            L,
+                            1,
+                            &q(&[
+                                b"the container declaration '",
+                                name,
+                                b"' cannot be read (",
+                                &ctx_record::refusal::store_text_body(&e.kind, e.line),
+                                b")",
+                            ]),
+                            sink,
+                        ))
+                    }
+                };
+                if let Some(orig) = &old_dr.original {
+                    new_dr = new_dr.with_original(orig.clone());
+                }
+                let dropped = old_dr.state.as_deref() == Some(b"dropped");
+                let old_rec = match records::parse(raw) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        return Err(die(
+                            L,
+                            1,
+                            &q(&[
+                                b"the container declaration '",
+                                name,
+                                b"' cannot be read (",
+                                &ctx_record::refusal::store_text_body(&e.kind, e.line),
+                                b")",
+                            ]),
+                            sink,
+                        ))
+                    }
+                };
+                if !dropped {
+                    let proto = new_dr.clone().emit();
+                    let new_rec = records::parse(&proto).map_err(|e| {
+                        die(
+                            L,
+                            1,
+                            &q(&[
+                                b"the container declaration '",
+                                name,
+                                b"' cannot be read (",
+                                &ctx_record::refusal::store_text_body(&e.kind, e.line),
+                                b")",
+                            ]),
+                            sink,
+                        )
+                    })?;
+                    if ctx_core::record_write::mechanical::content_equal(&old_rec, &new_rec, None) {
+                        return Ok(());
+                    }
+                }
+                let old_ver = ctx_core::record_write::mechanical::version_of(&old_rec);
+                let old_born = old_rec.value(b"_born");
+                let born = if dropped {
+                    Some(now.to_vec())
+                } else if old_born.is_empty() {
+                    None
+                } else {
+                    Some(old_born)
+                };
+                (born, old_ver.saturating_add(1))
+            }
+            None => (Some(now.to_vec()), 1),
+        };
+        let mut mechanical = Vec::new();
+        if let Some(b) = born {
+            mechanical.push(Field::line(b"_born", vec![b]));
+        }
+        mechanical.push(Field::line(b"_changed", vec![now.to_vec()]));
+        mechanical.push(Field::line(b"_change", vec![b"not_said".to_vec()]));
+        mechanical.push(Field::line(
+            b"_version",
+            vec![version.to_string().into_bytes()],
+        ));
+        let new_dr = new_dr.with_mechanical(mechanical);
+        let out = new_dr.emit();
+        if let Err(e) = DeclarationRecord::parse_at(b"store", &key, &out) {
+            return Err(die(
+                L,
+                1,
+                &q(&[
+                    b"the container declaration '",
+                    name,
+                    b"' cannot be read (",
+                    &ctx_record::refusal::store_text_body(&e.kind, e.line),
+                    b")",
+                ]),
+                sink,
+            ));
+        }
+        store
+            .record_put(&key, &out)
+            .map_err(|f| Stop::Exit(swire::frame(L, &f, sink)))
     }
 
     /// The containers' declarations written with this extension as their owner, through the
     /// store's internal entry: after the overlay's commit, before the module hooks run.
     fn declare_containers(&mut self, sink: &mut Output) -> S<()> {
         let cons = self.cons.clone();
+        let now = ctx_storage::sys::universal_now();
         for c in cons {
+            if c.migrated {
+                self.write_migrated_declaration(&c.name, &c.file, &now, sink)?;
+                continue;
+            }
             let file = q(&[&self.pkg_root, b"/", &c.file]);
             let mut cmd = Command::new(path_of(&self.ctx_bin));
             cmd.arg("_store")

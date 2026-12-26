@@ -44,7 +44,7 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect(recordText(sb, 'pkg-notes')).toMatch(/^container notes notes$/m);
     const plain = await store(sb, ['put', 'containers/plain', '--description=a plain container', '--minting=given']);
     expect(plain.code).toBe(0);
-    expect(await getText(sb, 'plain')).toBe('description: "a plain container"\nminting: "given"\n');
+    expect(await getText(sb, 'plain')).toMatch(/^module: "store"\nparent: ""\nname: "plain"\ndescription: "a plain container"\nminting: "given"\n_born: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_changed: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_change: "not_said"\n_version: "1"\n$/);
     const help = await say(sb, ['help', '--all']);
     expect(help.stdout).not.toContain('_store');
   });
@@ -98,7 +98,7 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     const third = notesPkg(sb, 'pkg-third', 'taken');
     const w = await install(sb, third);
     expect([w.code, w.stderr]).toEqual([1, "extension-install: container name 'taken' is taken as a workspace container; install it under another name: --as=container:taken=<alias>\n"]);
-    expect(await getText(sb, 'taken')).toBe('description: "a workspace container"\nminting: "given"\n');
+    expect(await getText(sb, 'taken')).toMatch(/^module: "store"\nparent: ""\nname: "taken"\ndescription: "a workspace container"\nminting: "given"\n_born: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_changed: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_change: "not_said"\n_version: "1"\n$/);
     const aliased = notesPkg(sb, 'pkg-alias', 'alias-source');
     const takenAlias = await installAs(sb, aliased, '--as=container:alias-source=taken');
     expect([takenAlias.code, takenAlias.stderr]).toEqual([1, "extension-install: container name 'taken' is taken as a workspace container; choose another alias: --as=container:alias-source=<alias>\n"]);
@@ -163,9 +163,15 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     const sb = sandbox();
     expect((await store(sb, ['put', 'containers/free', '--description=old', '--minting=given'])).code).toBe(0);
     expect((await store(sb, ['delete', 'containers/free'])).code).toBe(0);
-    expect(await getText(sb, 'free')).toBe('description: "old"\nminting: "given"\nstate: "dropped"\n');
+    expect(await getText(sb, 'free')).toMatch(/^module: "store"\nparent: ""\nname: "free"\ndescription: "old"\nminting: "given"\nstate: "dropped"\n_born: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_changed: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_change: "not_said"\n_version: "2"\n$/);
     expect((await install(sb, notesPkg(sb, 'pkg-free', 'free'))).code).toBe(0);
-    expect(await getText(sb, 'free')).toBe('description: "the notes container"\nminting: "generated"\nfields: "title: required line"\nfields: "body: optional block"\nowner: "pkg-free"\n');
+    expect(await getText(sb, 'free')).toMatch(/^module: "store"\nparent: ""\nname: "free"\ndescription: "the notes container"\nminting: "generated"\nfields: "title: required line"\nfields: "body: optional block"\nowner: "pkg-free"\n_born: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_changed: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_change: "not_said"\n_version: "3"\n$/);
+    const listed = await store(sb, ['list', 'containers']);
+    expect(listed.stdout).toContain('free | description: the notes container | minting: generated\n');
+    const putNote = await store(sb, ['put', 'free', '--title=first', '--stdin=body'], 'the body\n');
+    expect(putNote.code).toBe(0);
+    expect((await store(sb, ['get', `free/${putNote.stdout.trim()}`])).stdout).toContain('title: "first"');
+    expect(existsSync(join(sb, '.contexture/store/_trace/_decl/free/1'))).toBe(true);
   });
 
   it('[CONTAINER_PART] the native store internal entry writes the owner and counts records: own refuses without the installer tag and for an owner a live declaration lacks', async () => {
