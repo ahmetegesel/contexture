@@ -20,6 +20,7 @@ use ctx_core::record_write::mechanical::Change;
 use ctx_core::record_write::plan::{removed_answer, VersionCondition};
 use ctx_core::record_write::wire::{parse_request, ItemKind};
 use ctx_core::store_text::{Decl, Field, StoreTextKind, ERR_SCHEMA_VIOLATION};
+use ctx_core::unit_records::declarations::finding_declaration;
 
 const NOW: &[u8] = b"2026-12-25T09:40:03.120544Z";
 const DAY: &[u8] = b"2026-12-25";
@@ -1379,5 +1380,107 @@ fn door_checks_declared_reference_valued_fields_on_create_and_changed_value() {
         date: DAY,
     };
     let plan = planned(drive(&door, &old_fx()).1);
+    assert_eq!(plan.writes.len(), 2);
+}
+
+#[test]
+fn door_checks_ref_units_and_handed_from_as_references() {
+    let lane = decl_bytes(
+        "unit",
+        "unit",
+        "lane",
+        &[
+            "brief: required line",
+            "ref_units: optional line list",
+            "handed_from: optional line",
+        ],
+        &[],
+        true,
+    );
+    let base = || {
+        Fixture::new()
+            .put(b"_decl/unit/lane", Some(&lane))
+            .put(b"alpha/lane/l1", None)
+            .put(b"_trace/alpha/lane/l1/removed", None)
+    };
+    let run = |wire: &str, target: &str| {
+        let door = RecordDoor {
+            module: b"unit",
+            wire: wire.as_bytes(),
+            now: NOW,
+            date: DAY,
+        };
+        refused(drive(&door, &base().address(target, AddressOutcome::Missing)).1)
+    };
+    let r = run(
+        "item=record\ncontainer=unit/lane\naddress=alpha/lane/l1\nbrief: \"b\"\nref_units: \"unit#ghost\"\n",
+        "unit#ghost",
+    );
+    assert_eq!(r.function, Function::RecordWrite);
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"unit#ghost".to_vec()
+        }
+    );
+    let r = run(
+        "item=record\ncontainer=unit/lane\naddress=alpha/lane/l1\nbrief: \"b\"\nhanded_from: \"unit#alpha/scope/gone\"\n",
+        "unit#alpha/scope/gone",
+    );
+    assert_eq!(r.function, Function::RecordWrite);
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"unit#alpha/scope/gone".to_vec()
+        }
+    );
+}
+
+#[test]
+fn door_actual_finding_declaration_refuses_a_successor_change_and_replace_sets_it() {
+    let decl = finding_declaration(NOW).emit();
+    let old = b"statement: \"Stands\"\nstatus: \"stands\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    let base = || {
+        Fixture::new()
+            .put(b"_decl/unit/finding", Some(&decl))
+            .put(b"alpha/finding/F", Some(old))
+            .put(b"_trace/alpha/finding/F/1", None)
+    };
+    let direct = b"item=record\ncontainer=unit/finding\naddress=alpha/finding/F\nif-version=1\nhow=changed\nwhy=a correction\nstatement: \"Stands\"\nstatus: \"stands\"\nsuccessor: \"unit#alpha/finding/NEXT\"\n";
+    let door = RecordDoor {
+        module: b"unit",
+        wire: direct,
+        now: NOW,
+        date: DAY,
+    };
+    let r = refused(drive(&door, &base()).1);
+    assert_eq!(r.function, Function::RecordWrite);
+    assert_eq!(r.code, ERR_SCHEMA_VIOLATION);
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::NeverFieldChanged {
+                field: b"successor".to_vec(),
+                container: b"unit/finding".to_vec()
+            },
+            line: 0
+        }
+    );
+    let replace = b"item=record\ncontainer=unit/finding\naddress=alpha/finding/F\nif-version=1\nhow=changed\nwhy=replaced\nstatement: \"Stands\"\nstatus: \"replaced\"\nsuccessor: \"unit#alpha/finding/NEXT\"\n";
+    let door = RecordDoor {
+        module: b"unit",
+        wire: replace,
+        now: NOW,
+        date: DAY,
+    };
+    let plan = planned(
+        drive(
+            &door,
+            &base().address("unit#alpha/finding/NEXT", AddressOutcome::Seen),
+        )
+        .1,
+    );
     assert_eq!(plan.writes.len(), 2);
 }

@@ -572,3 +572,19 @@ fn plan_tick_refuses_missing_line_number_not_in_plan_and_closed_states() {
         "refused: plan tick: s is concluded; reopen it first (ctx unit scope reopen)"
     );
 }
+
+#[test]
+fn plan_add_refuses_an_empty_line_in_the_plan_add_words() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    let (line, code) = refused(
+        &fake,
+        unit_job(Job::RecordPlanAdd, &["u", "s"], &[("line", Some(""))]),
+    );
+    assert_eq!(
+        line,
+        "refused: plan add: a line is empty; say what is left (--line=\"...\")"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+}

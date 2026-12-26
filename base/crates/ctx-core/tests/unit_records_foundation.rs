@@ -18,9 +18,10 @@ use ctx_core::unit_records::declarations::{
     wait_declaration,
 };
 use ctx_core::unit_records::{
-    command_refusal, decl_key, emit_brief, emit_plan, emit_report, emit_stamp, parse_address,
-    parse_brief, parse_plan, parse_report, parse_stamp, planned_decision, read_decl, record_name,
-    write_record, BriefLine, DeclGap, FormatError, PlanLine, ReportSection, RhythmStamp,
+    command_refusal, decl_key, emit_brief, emit_plan, emit_report, emit_stamp, max_generated,
+    parse_address, parse_brief, parse_plan, parse_report, parse_stamp, planned_decision, read_decl,
+    record_name, write_record, BriefLine, DeclGap, FormatError, PlanLine, ReportSection,
+    RhythmStamp,
 };
 
 const NOW: &[u8] = b"2026-12-25T08:00:00.000000Z";
@@ -471,4 +472,59 @@ fn the_shared_plan_helper_produces_one_plan_with_its_actions() {
     assert_eq!(parse_plan(b""), Ok(Vec::new()));
     assert_eq!(emit_plan(&[]), Vec::<u8>::new());
     assert_eq!(parse_report(b""), Ok(Vec::new()));
+}
+
+#[test]
+fn parse_report_accepts_inline_head_text_and_round_trips_indented_text() {
+    let inline = b"VERDICT :: done: invoice ids match the ledger\n  and the counter restarts\nFINDINGS ::\n  none";
+    assert_eq!(
+        parse_report(inline),
+        Ok(vec![
+            ReportSection {
+                name: b"VERDICT".to_vec(),
+                text: b"done: invoice ids match the ledger\nand the counter restarts".to_vec(),
+            },
+            ReportSection {
+                name: b"FINDINGS".to_vec(),
+                text: b"none".to_vec(),
+            },
+        ])
+    );
+    let bare = b"VERDICT ::\n  done: invoice ids match the ledger\nFINDINGS :: none";
+    assert_eq!(
+        parse_report(bare),
+        Ok(vec![
+            ReportSection {
+                name: b"VERDICT".to_vec(),
+                text: b"done: invoice ids match the ledger".to_vec(),
+            },
+            ReportSection {
+                name: b"FINDINGS".to_vec(),
+                text: b"none".to_vec(),
+            },
+        ])
+    );
+    let sections = parse_report(inline).expect("inline sections");
+    let emitted = emit_report(&sections);
+    assert_eq!(
+        emitted,
+        b"VERDICT ::\n  done: invoice ids match the ledger\n  and the counter restarts\nFINDINGS ::\n  none"
+    );
+    assert_eq!(parse_report(&emitted), Ok(sections));
+    assert!(parse_report(b"VERDICT :: done\n  more\nVERDICT :: again").is_err());
+}
+
+#[test]
+fn max_generated_does_not_overflow_on_the_highest_u64_suffix() {
+    let keys = vec![b"u/note/n18446744073709551615".to_vec()];
+    assert_eq!(max_generated(&keys, b'n'), 1);
+    let both = vec![
+        b"u/note/n18446744073709551615".to_vec(),
+        b"u/note/n1".to_vec(),
+    ];
+    assert_eq!(max_generated(&both, b'n'), 2);
+    assert_eq!(
+        max_generated(&[b"u/note/n2".to_vec(), b"u/note/n5".to_vec()], b'n'),
+        6
+    );
 }

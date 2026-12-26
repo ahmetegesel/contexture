@@ -279,11 +279,30 @@ pub fn unit_takes_records(inputs: &crate::inputs::Inputs, unit: &[u8]) -> bool {
     unit_record_exists(inputs, unit) || (!old_state_exists(inputs, unit) && record_world(inputs))
 }
 
-/// The first positional word of an argument list: the token before any declared flag form.
+/// The first positional word of an argument list: the token before any declared flag form,
+/// skipping the separate value a value-taking long option carries (`--outcome Done`).
 pub fn first_word(args: &[Vec<u8>]) -> Option<&[u8]> {
-    args.iter()
-        .find(|a| a.first() != Some(&b'-'))
-        .map(Vec::as_slice)
+    const WORD_FLAGS: &[&[u8]] = &[b"--json"];
+    let mut i = 0;
+    while i < args.len() {
+        let item = &args[i];
+        if item == b"--" {
+            return args.get(i + 1).map(Vec::as_slice);
+        }
+        if item.first() == Some(&b'-') {
+            if item.starts_with(b"--")
+                && !item.contains(&b'=')
+                && !WORD_FLAGS.contains(&item.as_slice())
+            {
+                i += 2;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        return Some(item.as_slice());
+    }
+    None
 }
 
 /// The long flag a value-taking option declares.
@@ -298,7 +317,7 @@ pub const fn word(name: &'static [u8]) -> Flag {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_operands;
+    use super::{first_word, normalize_operands};
 
     fn v(items: &[&[u8]]) -> Vec<Vec<u8>> {
         items.iter().map(|s| s.to_vec()).collect()
@@ -334,5 +353,36 @@ mod tests {
             normalize_operands(v(&[b"signup-city/note/n1"])),
             v(&[b"signup-city/note/n1"])
         );
+    }
+
+    #[test]
+    fn first_word_skips_values_of_value_taking_flags() {
+        assert_eq!(
+            first_word(&v(&[b"--outcome", b"Done", b"signup-city"])),
+            Some(&b"signup-city"[..])
+        );
+        assert_eq!(
+            first_word(&v(&[b"--changed", b"why", b"signup-city"])),
+            Some(&b"signup-city"[..])
+        );
+        assert_eq!(
+            first_word(&v(&[b"--wrong=why", b"signup-city"])),
+            Some(&b"signup-city"[..])
+        );
+        assert_eq!(
+            first_word(&v(&[b"--json", b"signup-city"])),
+            Some(&b"signup-city"[..])
+        );
+        assert_eq!(
+            first_word(&v(&[
+                b"--outcome",
+                b"Done",
+                b"--rhythm",
+                b"work 1 EXECUTE",
+                b"u"
+            ])),
+            Some(&b"u"[..])
+        );
+        assert_eq!(first_word(&v(&[b"signup-city"])), Some(&b"signup-city"[..]));
     }
 }

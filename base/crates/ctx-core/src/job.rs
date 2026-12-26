@@ -1009,6 +1009,22 @@ pub enum Job {
     RecordRhythmRemove(RecordJob),
 }
 
+/// The unit a record job's first operand names: a bare slug, `unit#<slug>`, or a full scope
+/// address `unit#<unit>/scope/<scope>`; an address with another path names no unit turn.
+fn record_operand_bytes(job: &RecordJob) -> &[u8] {
+    let Some(op) = job.operands.first() else {
+        return &[];
+    };
+    let rest = op.strip_prefix(b"unit#").unwrap_or(op.as_slice());
+    if let Some(at) = rest.windows(7).position(|w| w == b"/scope/") {
+        return &rest[..at];
+    }
+    if rest.contains(&b'/') {
+        return &[];
+    }
+    rest
+}
+
 impl Job {
     pub fn mode(&self) -> Mode {
         match self {
@@ -1270,6 +1286,9 @@ impl Job {
             return TurnSet::File(path);
         }
         if let Job::RecordUnitClose(_) = self {
+            // Provisional: the close locks the whole unit namespace until the master unit a
+            // handback wait lands in can be resolved before the lock; extend to the unit and
+            // master pair then.
             return TurnSet::Namespace(b"unit".to_vec());
         }
         if matches!(self, Job::RecordRhythmWrite(_) | Job::RecordRhythmRemove(_)) {
@@ -1325,6 +1344,42 @@ impl Job {
     /// loop's.
     fn unit(&self) -> Option<Unit> {
         let bytes = match self {
+            Job::RecordUnitBegin(j)
+            | Job::RecordUnitClose(j)
+            | Job::RecordUnitReopen(j)
+            | Job::RecordUnitUpdate(j)
+            | Job::RecordScopeBegin(j)
+            | Job::RecordScopeTurnTo(j)
+            | Job::RecordScopePark(j)
+            | Job::RecordScopeConclude(j)
+            | Job::RecordScopeDrop(j)
+            | Job::RecordScopeReopen(j)
+            | Job::RecordScopeUpdate(j)
+            | Job::RecordPlanAdd(j)
+            | Job::RecordPlanTick(j)
+            | Job::RecordNoteAdd(j)
+            | Job::RecordNoteLetGo(j)
+            | Job::RecordNoteUpdate(j)
+            | Job::RecordWaitOn(j)
+            | Job::RecordWaitArrived(j)
+            | Job::RecordWaitLetGo(j)
+            | Job::RecordWaitUpdate(j)
+            | Job::RecordFindingSettle(j)
+            | Job::RecordFindingReplace(j)
+            | Job::RecordFindingWithdraw(j)
+            | Job::RecordFindingUpdate(j)
+            | Job::RecordLaneDelegate(j)
+            | Job::RecordLaneRecord(j)
+            | Job::RecordLaneReport(j)
+            | Job::RecordLoad(j)
+            | Job::RecordGet(j)
+            | Job::RecordHistory(j)
+            | Job::RecordRefers(j)
+            | Job::RecordEvents(j)
+            | Job::RecordSearch(j)
+            | Job::RecordCheck(j)
+            | Job::RecordRhythmWrite(j)
+            | Job::RecordRhythmRemove(j) => record_operand_bytes(j),
             Job::Bootstrap(j) => &j.unit,
             Job::Stamp(j) => &j.unit,
             Job::Objective(j) => &j.unit,
@@ -1377,42 +1432,6 @@ impl Job {
             Job::SweepPlan(_) | Job::SweepCall(_) | Job::SweepGuard(_) => &[],
             Job::RefCheck(_) => &[],
             Job::Data(_) | Job::RecordWrite(_) => &[],
-            Job::RecordUnitBegin(j)
-            | Job::RecordUnitClose(j)
-            | Job::RecordUnitReopen(j)
-            | Job::RecordUnitUpdate(j)
-            | Job::RecordScopeBegin(j)
-            | Job::RecordScopeTurnTo(j)
-            | Job::RecordScopePark(j)
-            | Job::RecordScopeConclude(j)
-            | Job::RecordScopeDrop(j)
-            | Job::RecordScopeReopen(j)
-            | Job::RecordScopeUpdate(j)
-            | Job::RecordPlanAdd(j)
-            | Job::RecordPlanTick(j)
-            | Job::RecordNoteAdd(j)
-            | Job::RecordNoteLetGo(j)
-            | Job::RecordNoteUpdate(j)
-            | Job::RecordWaitOn(j)
-            | Job::RecordWaitArrived(j)
-            | Job::RecordWaitLetGo(j)
-            | Job::RecordWaitUpdate(j)
-            | Job::RecordFindingSettle(j)
-            | Job::RecordFindingReplace(j)
-            | Job::RecordFindingWithdraw(j)
-            | Job::RecordFindingUpdate(j)
-            | Job::RecordLaneDelegate(j)
-            | Job::RecordLaneRecord(j)
-            | Job::RecordLaneReport(j)
-            | Job::RecordLoad(j)
-            | Job::RecordGet(j)
-            | Job::RecordHistory(j)
-            | Job::RecordRefers(j)
-            | Job::RecordEvents(j)
-            | Job::RecordSearch(j)
-            | Job::RecordCheck(j)
-            | Job::RecordRhythmWrite(j)
-            | Job::RecordRhythmRemove(j) => j.operands.first().map_or(&[][..], Vec::as_slice),
             Job::Transfer(j) => &j.source,
         };
         Unit::new(bytes).ok()

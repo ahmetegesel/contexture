@@ -960,3 +960,123 @@ fn stamp_flow_resolves_unknown_name_and_bad_step_with_act_prefix() {
     assert_eq!(unit_text::ACT_BEGIN, b"begin");
     let _ = Key::new(b"k".to_vec());
 }
+
+#[test]
+fn unit_update_lists_a_unit_referring_through_ref_units() {
+    let mut fake = Fake::new();
+    fake.put(
+        "team-handbook",
+        &unit_record("team-handbook", "Objective", "active", ""),
+    );
+    fake.put(
+        "other",
+        &unit_record(
+            "other",
+            "Other",
+            "active",
+            "ref_units: \"unit#team-handbook\"",
+        ),
+    );
+    let out = out_of(
+        &fake,
+        unit_job(
+            Job::RecordUnitUpdate,
+            &["team-handbook"],
+            &[
+                ("part", Some("objective")),
+                ("set", Some("New objective")),
+                ("changed", Some("reworded")),
+            ],
+        ),
+    );
+    assert!(out.contains("  what refers to it: unit#other\n"), "{out}");
+}
+
+#[test]
+fn unit_update_refuses_a_non_unit_ref_units_item_and_takes_a_short_part_of() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/scope/s",
+        "objective: \"Obj\"\nstatus: \"in_hand\"\npart_of: \"unit#u\"\n_born: \"2026-12-25T09:01:00.000002Z\"\n_changed: \"2026-12-25T09:01:00.000002Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordUnitUpdate,
+            &["u"],
+            &[
+                ("part", Some("ref_units")),
+                ("set", Some("unit#u/scope/s")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: update: unit#u/scope/s names nothing; check the unit or drop it (--set)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+
+    let out = out_of(
+        &fake,
+        unit_job(
+            Job::RecordUnitUpdate,
+            &["u"],
+            &[
+                ("part", Some("part_of")),
+                ("set", Some("s")),
+                ("changed", Some("now part of s")),
+            ],
+        ),
+    );
+    assert!(out.contains("  now: unit#u/scope/s\n"), "{out}");
+}
+
+#[test]
+fn unit_reopen_refuses_an_empty_chosen_flag_and_equal_unit_update_is_unchanged() {
+    let mut fake = Fake::new();
+    fake.put(
+        "u",
+        &unit_record("u", "Objective", "closed", "outcome: \"Done\""),
+    );
+    let refuse = "refused: reopen: say whether it changed or was wrong, with why (--changed=\"...\" or --wrong=\"...\")";
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordUnitReopen,
+            &["u"],
+            &[("changed", Some("why")), ("wrong", Some(""))],
+        ),
+    );
+    assert_eq!(line, refuse);
+    let (line, _) = refused(
+        &fake,
+        unit_job(Job::RecordUnitReopen, &["u"], &[("wrong", Some(""))]),
+    );
+    assert_eq!(line, refuse);
+
+    let old_unit = "title: \"u\"\nobjective: \"Same\"\nstatus: \"active\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"changed\"\n_version: \"2\"\n";
+    let mut equal = Fake::new();
+    equal.put("u", old_unit);
+    let job = unit_job(
+        Job::RecordUnitUpdate,
+        &["u"],
+        &[
+            ("part", Some("objective")),
+            ("set", Some("Same")),
+            ("changed", Some("same reason")),
+        ],
+    );
+    let (plan, data, job) = planned(&equal, job);
+    assert!(plan.put(&Key::new(b"u".to_vec())).is_none());
+    assert!(trace_values(&plan).is_empty());
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "unchanged unit#u, part objective: nothing changes\n  before: Same\n  now: Same\nnext: carry on\n"
+    );
+}

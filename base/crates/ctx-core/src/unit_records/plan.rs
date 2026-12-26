@@ -145,7 +145,7 @@ pub fn decide_plan_add(job: &RecordJob, data: &Data) -> Decision {
                 return refuse_text(
                     function,
                     ERR_INVALID_ARGUMENT,
-                    unit_text::scope_begin_empty_plan(),
+                    unit_text::plan_add_empty_line(),
                 );
             }
             added.push(line.to_vec());

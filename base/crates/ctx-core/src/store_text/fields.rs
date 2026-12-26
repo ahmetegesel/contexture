@@ -26,7 +26,7 @@ pub const RESERVED_PREFIXES: [&str; 2] = ["add-", "remove-"];
 /// write plan checks their shape and walks their targets when a write adds or changes them, in
 /// addition to the built-in `ref` lines. The declared `ref` field itself is not here: docs'
 /// `see_also` declares `ref` as a shown string, not an address.
-pub const REFERENCE_FIELDS: [&str; 8] = [
+pub const REFERENCE_FIELDS: [&str; 10] = [
     "part_of",
     "about",
     "settled_in",
@@ -35,6 +35,8 @@ pub const REFERENCE_FIELDS: [&str; 8] = [
     "read_at",
     "successor",
     "child",
+    "ref_units",
+    "handed_from",
 ];
 
 pub fn reserved(name: &[u8]) -> bool {
@@ -1021,6 +1023,31 @@ fn find_move<'a>(
     Err(first_missing.unwrap_or_default())
 }
 
+/// Whether a status move taken by this write from the old record to the new one names `field` in
+/// its `needs`: a never field so named is filled by the move itself (finding replace writing
+/// `successor`), while a direct change of the field with its status standing still refuses.
+fn moved_sets_field(decl: &Decl, old: &Record, work: &Record, field: &[u8]) -> bool {
+    for status in decl.status_fields() {
+        let old_val = old.field(&status).map(first_line_value).unwrap_or_default();
+        let new_val = work
+            .field(&status)
+            .map(first_line_value)
+            .unwrap_or_default();
+        if old_val == new_val {
+            continue;
+        }
+        if decl.moves.iter().any(|m| {
+            !m.create
+                && m.from.contains(&old_val)
+                && m.to.contains(&new_val)
+                && m.needs.iter().any(|n| n == field)
+        }) {
+            return true;
+        }
+    }
+    false
+}
+
 fn check_rules(
     decl: &Decl,
     old: &Record,
@@ -1046,7 +1073,7 @@ fn check_rules(
                 (None, None) => true,
                 _ => false,
             };
-            if !equal {
+            if !equal && !moved_sets_field(decl, old, work, &fd.name) {
                 return Err(field_fail(
                     ERR_SCHEMA_VIOLATION,
                     StoreTextKind::NeverFieldChanged {

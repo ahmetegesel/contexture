@@ -1614,3 +1614,159 @@ fn granular_forms_carry_the_writes_how_and_why_into_the_move_check() {
     assert!(trace_text.contains("change: \"changed\"\n"));
     assert!(trace_text.contains("why: \"reopened for a second look\"\n"));
 }
+
+#[test]
+fn ref_units_and_handed_from_are_shared_reference_fields_checked_by_the_plan() {
+    let decl = Decl::parse_declaration(
+        &[
+            "objective: required line",
+            "ref_units: optional line list",
+            "handed_from: optional line",
+        ],
+        &[],
+        None,
+    )
+    .expect("declaration")
+    .with_container(b"unit/record");
+    assert_eq!(
+        decl.reference_fields(),
+        vec![b"ref_units".to_vec(), b"handed_from".to_vec()]
+    );
+    let ref_fields = decl.reference_fields();
+    let base = RecordWrite {
+        module: b"unit",
+        record_name: b"u/lane/l1",
+        decl: &decl,
+        ref_fields: &ref_fields,
+        old: None,
+        removal: None,
+        proposal: Proposal::Fields {
+            actions: &[],
+            refs: Vec::new(),
+        },
+        how: None,
+        why: None,
+        part: None,
+        caller: None,
+        unit: Some(b"u"),
+        scope: None,
+        now: AT_CHANGE,
+        today: b"2026-12-25",
+        condition: VersionCondition::Absent,
+    };
+    let units_action = vec![
+        Action::Set(b"objective".to_vec(), b"Ship".to_vec()),
+        Action::Add(b"ref_units".to_vec(), b"unit#ghost".to_vec()),
+    ];
+    let w = RecordWrite {
+        proposal: Proposal::Fields {
+            actions: &units_action,
+            refs: Vec::new(),
+        },
+        ..base.clone()
+    };
+    let r = refused(plan_record(
+        &data_for(&[(b"unit#ghost", AddressOutcome::Missing)]),
+        &w,
+    ));
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"unit#ghost".to_vec()
+        }
+    );
+
+    let handed_action = vec![
+        Action::Set(b"objective".to_vec(), b"Ship".to_vec()),
+        Action::Set(b"handed_from".to_vec(), b"unit#u/scope/gone".to_vec()),
+    ];
+    let w = RecordWrite {
+        proposal: Proposal::Fields {
+            actions: &handed_action,
+            refs: Vec::new(),
+        },
+        ..base
+    };
+    let r = refused(plan_record(
+        &data_for(&[(b"unit#u/scope/gone", AddressOutcome::Missing)]),
+        &w,
+    ));
+    assert_eq!(r.code, ERR_ENTITY_NOT_FOUND);
+    assert_eq!(
+        r.kind,
+        RefusalKind::RefTargetMissing {
+            reference: b"unit#u/scope/gone".to_vec()
+        }
+    );
+}
+
+#[test]
+fn a_never_successor_field_refuses_a_direct_change_and_its_replace_move_sets_it() {
+    let decl = Decl::parse_declaration(
+        &[
+            "statement: required line",
+            "status: required line one-of stands|replaced|withdrawn",
+            "successor: optional line never",
+        ],
+        &[
+            "settle from none to stands needs statement",
+            "replace from stands to replaced needs successor",
+            "withdraw from stands to withdrawn needs why",
+        ],
+        Some(b"never"),
+    )
+    .expect("finding declaration")
+    .with_container(b"unit/finding");
+    let old = b"statement: \"Stands\"\nstatus: \"stands\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    let direct = vec![Action::Set(
+        b"successor".to_vec(),
+        b"unit#u/finding/NEXT".to_vec(),
+    )];
+    let w = RecordWrite {
+        module: b"unit",
+        record_name: b"u/finding/F",
+        decl: &decl,
+        ref_fields: &[],
+        old: Some(old),
+        removal: None,
+        proposal: Proposal::Fields {
+            actions: &direct,
+            refs: Vec::new(),
+        },
+        how: None,
+        why: None,
+        part: None,
+        caller: None,
+        unit: Some(b"u"),
+        scope: None,
+        now: AT_CHANGE,
+        today: b"2026-12-25",
+        condition: VersionCondition::Omitted,
+    };
+    let r = refused(plan_record(&data_for(&[]), &w));
+    assert_eq!(r.code, ERR_SCHEMA_VIOLATION);
+    assert_eq!(
+        r.kind,
+        RefusalKind::StoreGrammar {
+            kind: StoreTextKind::NeverFieldChanged {
+                field: b"successor".to_vec(),
+                container: b"unit/finding".to_vec()
+            },
+            line: 0
+        }
+    );
+    let replace = vec![
+        Action::Set(b"status".to_vec(), b"replaced".to_vec()),
+        Action::Set(b"successor".to_vec(), b"unit#u/finding/NEXT".to_vec()),
+    ];
+    let w = RecordWrite {
+        proposal: Proposal::Fields {
+            actions: &replace,
+            refs: Vec::new(),
+        },
+        ..w
+    };
+    let plan = planned(plan_record(&data_for(&[]), &w));
+    assert_eq!(plan.answer.state, RecordState::Updated);
+}

@@ -63,7 +63,6 @@ fn key_admits_for_admits_reserved_only_when_reserved_is_true() {
         b"_decl/unit/lane/journal",
         b"_decl/rhythm",
         b"_trace/alpha/scope/begin-the-work/1",
-        b"_trace/_decl/idea/1",
     ] {
         assert_eq!(
             key_admits_for(&f, key, true),
@@ -155,8 +154,6 @@ fn list_prefix_ok_for_admits_reserved_only_when_reserved_is_true() {
         b"_decl/",
         b"_decl/unit/",
         b"_decl/unit/finding",
-        b"_trace",
-        b"_decl",
     ] {
         assert!(
             list_prefix_ok_for(prefix, sfx, true, true),
@@ -169,7 +166,13 @@ fn list_prefix_ok_for_admits_reserved_only_when_reserved_is_true() {
             String::from_utf8_lossy(prefix)
         );
     }
-    for prefix in [&b"_trace/u//"[..], b"_trace/../x/", b"_trace/bad name/"] {
+    for prefix in [
+        &b"_trace/u//"[..],
+        b"_trace/../x/",
+        b"_trace/bad name/",
+        b"_trace",
+        b"_decl",
+    ] {
         assert!(
             !list_prefix_ok_for(prefix, sfx, true, true),
             "record path refuses malformed {:?}",
@@ -190,4 +193,70 @@ fn list_prefix_ok_for_admits_reserved_only_when_reserved_is_true() {
     }
     assert!(!list_prefix_ok_for(b"u//", sfx, true, true));
     assert!(!list_prefix_ok_for(b"u//", sfx, true, false));
+}
+
+#[test]
+fn reserved_keys_refuse_traversal_invalid_segments_suffix_conflicts_and_oversize() {
+    let facts = KeyFacts {
+        suffix: b".md".to_vec(),
+        pattern: b"<name...>".to_vec(),
+    };
+    let over_key = {
+        let mut k = b"_decl/".to_vec();
+        k.extend_from_slice(&[b'a'; 512]);
+        k
+    };
+    let over_seg = {
+        let mut k = b"_decl/".to_vec();
+        k.extend_from_slice(&[b'a'; 201]);
+        k
+    };
+    assert!(over_key.len() > 512);
+    assert!(!reserved_key_ok(&over_key));
+    assert!(!reserved_key_ok(&over_seg));
+    assert_eq!(
+        key_admits_for(&facts, &over_key, true),
+        Err(KeyPatternRefusal::Malformed)
+    );
+    assert_eq!(
+        key_admits_for(&facts, &over_seg, true),
+        Err(KeyPatternRefusal::Malformed)
+    );
+    for bad in [
+        &b"_decl/.."[..],
+        b"_trace/../x",
+        b"_decl/a b",
+        b"_decl/a//b",
+        b"_decl/",
+        b"_decl",
+        b"_trace",
+        b"_trace/_decl/idea/1",
+    ] {
+        assert!(
+            !reserved_key_ok(bad),
+            "structural reserved key refuses {:?}",
+            String::from_utf8_lossy(bad)
+        );
+        assert_eq!(
+            key_admits_for(&facts, bad, true),
+            Err(KeyPatternRefusal::Malformed),
+            "record admission refuses {:?}",
+            String::from_utf8_lossy(bad)
+        );
+        if bad != b"_decl" && bad != b"_trace" {
+            assert!(
+                !list_prefix_ok_for(&[bad, b"/"].concat(), b".md", true, true),
+                "record list prefix refuses {:?}",
+                String::from_utf8_lossy(bad)
+            );
+        }
+    }
+    assert_eq!(
+        key_admits_for(&facts, b"_decl/a/b.md/c", true),
+        Err(KeyPatternRefusal::Malformed)
+    );
+    assert!(!list_prefix_ok_for(b"_trace/a/b.md/", b".md", true, true));
+    assert!(list_prefix_ok_for(b"_decl/", b".md", true, true));
+    assert!(list_prefix_ok_for(b"_trace/", b".md", true, true));
+    assert_eq!(key_admits_for(&facts, b"_decl/unit/scope", true), Ok(()));
 }

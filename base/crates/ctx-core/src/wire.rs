@@ -951,7 +951,7 @@ pub mod unit_decl {
             "settled_in: optional line",
             "digests: optional line list",
             "status: required line one-of stands|replaced|withdrawn",
-            "successor: optional line",
+            "successor: optional line never",
             "withdrawn_why: optional line",
         ]
         .iter()
@@ -963,7 +963,7 @@ pub mod unit_decl {
     pub fn finding_moves() -> Vec<Vec<u8>> {
         [
             "settle from none to stands needs statement",
-            "replace from stands to replaced",
+            "replace from stands to replaced needs successor",
             "withdraw from stands to withdrawn needs why",
         ]
         .iter()
@@ -1628,6 +1628,13 @@ pub mod unit_text {
             b"say what is left (--line=\"...\")".to_vec(),
         )
     }
+    pub fn plan_add_empty_line() -> RefusalText {
+        rt(
+            b"plan add",
+            b"a line is empty".to_vec(),
+            b"say what is left (--line=\"...\")".to_vec(),
+        )
+    }
     pub fn plan_tick_no_line() -> RefusalText {
         rt(
             b"plan tick",
@@ -1863,17 +1870,74 @@ pub mod unit_text {
         turned_scope: Option<&[u8]>,
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
-        let word: &[u8] = if wrong { b"it was wrong" } else { b"changed" };
-        let mut out = cat(&[
-            b"updated ",
+        update_answer_impl(
             address,
-            b", part ",
             part,
-            b": ",
-            word,
-            b": ",
+            wrong,
             why,
-        ]);
+            before,
+            now,
+            referrers,
+            turned_scope,
+            false,
+            gate,
+        )
+    }
+
+    /// The answer of a scope update: like [`update_answer`], its first line marking `(filled in:
+    /// the scope in hand)` when the scope operand was omitted.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
+    pub fn scope_update_answer(
+        address: &[u8],
+        part: &[u8],
+        wrong: bool,
+        why: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        turned_scope: Option<&[u8]>,
+        filled: bool,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        update_answer_impl(
+            address,
+            part,
+            wrong,
+            why,
+            before,
+            now,
+            referrers,
+            turned_scope,
+            filled,
+            gate,
+        )
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
+    fn update_answer_impl(
+        address: &[u8],
+        part: &[u8],
+        wrong: bool,
+        why: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        turned_scope: Option<&[u8]>,
+        filled: bool,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let word: &[u8] = if wrong { b"it was wrong" } else { b"changed" };
+        let mut out = cat(&[b"updated ", address]);
+        if filled {
+            out.extend_from_slice(b" (filled in: the scope in hand)");
+        }
+        out.extend_from_slice(&cat(&[b", part ", part, b": ", word, b": ", why]));
         out.push(b'\n');
         if let Some(scope) = turned_scope {
             out.extend_from_slice(&cat(&[
@@ -1888,6 +1952,36 @@ pub mod unit_text {
         out.extend_from_slice(&cat(&[b"  now: ", now]));
         out.push(b'\n');
         out.extend_from_slice(b"  the trace keeps the whole piece as it stood\n");
+        if !referrers.is_empty() {
+            out.extend_from_slice(&cat(&[b"  what refers to it: ", &join(referrers)]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"next: carry on\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of an equal update: nothing landed, no trace, and the first line says
+    /// `unchanged` rather than claiming a change.
+    pub fn update_answer_unchanged(
+        address: &[u8],
+        part: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        filled: bool,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"unchanged ", address]);
+        if filled {
+            out.extend_from_slice(b" (filled in: the scope in hand)");
+        }
+        out.extend_from_slice(&cat(&[b", part ", part, b": nothing changes"]));
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  before: ", before]));
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  now: ", now]));
+        out.push(b'\n');
         if !referrers.is_empty() {
             out.extend_from_slice(&cat(&[b"  what refers to it: ", &join(referrers)]));
             out.push(b'\n');
@@ -2891,7 +2985,36 @@ pub mod unit_text {
         referrers: &[Vec<u8>],
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
-        let mut out = cat(&[b"updated ", address, b", part ", part, b": not said"]);
+        update_answer_not_said_impl(address, part, before, now, referrers, false, gate)
+    }
+
+    /// The answer of a scope update alias: filled marker for an omitted scope operand.
+    pub fn scope_update_answer_not_said(
+        address: &[u8],
+        part: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        filled: bool,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        update_answer_not_said_impl(address, part, before, now, referrers, filled, gate)
+    }
+
+    fn update_answer_not_said_impl(
+        address: &[u8],
+        part: &[u8],
+        before: &[u8],
+        now: &[u8],
+        referrers: &[Vec<u8>],
+        filled: bool,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"updated ", address]);
+        if filled {
+            out.extend_from_slice(b" (filled in: the scope in hand)");
+        }
+        out.extend_from_slice(&cat(&[b", part ", part, b": not said"]));
         out.push(b'\n');
         out.extend_from_slice(&cat(&[b"  before: ", before]));
         out.push(b'\n');

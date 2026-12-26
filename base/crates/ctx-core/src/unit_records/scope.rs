@@ -16,9 +16,9 @@ use crate::unit_records::update::{
 use crate::unit_records::{
     builtin_refs, chain_display, check_address_ref, hook_scope_concluded, hook_scope_dropped,
     hook_scope_in_hand, hook_scope_reopened, in_hand, load_prefix, load_scopes, load_unit,
-    need_decl, parse_plan, plan_fields, plan_granular, record_answer, referrers, referrers_ensure,
-    refuse_text, scope_address, scope_part_of_missing, status_display, status_of, unit_address,
-    InHand, PlanBase, ScopeRec, UnitRec,
+    need_decl, need_value, parse_plan, plan_fields, plan_granular, record_answer, referrers,
+    referrers_ensure, refuse_text, scope_address, scope_part_of_missing, status_display, status_of,
+    unit_address, InHand, PlanBase, ScopeRec, UnitRec,
 };
 use crate::wire::unit_text;
 
@@ -140,6 +140,20 @@ pub(crate) fn stamp_plan(
 
 fn find_scope<'a>(scopes: &'a [ScopeRec], name: &[u8]) -> Option<&'a ScopeRec> {
     scopes.iter().find(|s| s.name == name)
+}
+
+/// The one scope in hand of a unit read from the pre-landing data an answer is handed: the scope
+/// an omitted operand was filled from.
+fn answer_in_hand(data: &Data, unit: &[u8]) -> Option<Vec<u8>> {
+    let prefix = unit_prefix(unit, b"scope");
+    for k in prefix_keys(data, &prefix) {
+        let bytes = data_bytes(data, &k)?;
+        let rec = crate::store_text::parse(&bytes).ok()?;
+        if status_of(&rec) == b"in_hand" {
+            return Some(k.rsplit(|&c| c == b'/').next().unwrap_or(&k).to_vec());
+        }
+    }
+    None
 }
 
 pub(crate) fn stamp_gate(job: &RecordJob, data: &Data, act: &[u8]) -> Option<Vec<u8>> {
@@ -535,12 +549,8 @@ pub fn answer_scope_begin(
     } else {
         (part_of_val.clone(), None)
     };
-    let turned_parent: Option<Vec<u8>> = if !later {
-        crate::unit_records::parent_scope_of(&part_of_val)
-            .filter(|p| find_scope(&scopes, p).is_some_and(|s| status_of(&s.rec) == b"waiting"))
-    } else {
-        None
-    };
+    let turned_parent: Option<Vec<u8>> = crate::unit_records::parent_scope_of(&part_of_val)
+        .filter(|p| find_scope(&scopes, p).is_some_and(|s| status_of(&s.rec) == b"waiting"));
     let criteria = job.flag(b"criteria").filter(|v| !v.is_empty());
     let mut plan_count = 0usize;
     for raw in job.flag_values(b"plan") {
@@ -586,11 +596,7 @@ pub fn answer_scope_begin(
         later,
         &part_display,
         if filled.is_some() { filled } else { None },
-        if later {
-            None
-        } else {
-            turned_parent.as_deref()
-        },
+        turned_parent.as_deref(),
         criteria,
         plan_count,
         chain.as_deref(),
@@ -830,7 +836,10 @@ pub fn answer_scope_park(
         return None;
     }
     let (unit, scope_op) = scope_operands(job)?;
-    let scope = scope_op.clone()?;
+    let scope = match scope_op {
+        Some(s) => s,
+        None => answer_in_hand(data, &unit)?,
+    };
     let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_PARK);
     let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
     let bytes = data_bytes(data, &key)?;
@@ -972,18 +981,43 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
         );
     }
     let mut digest_addrs: Vec<Vec<u8>> = Vec::new();
-    for d in job.flag_values(b"digests") {
-        if let Err(d) = check_address_ref(
-            data,
-            d,
-            function,
-            act,
-            b"--digests",
-            unit_text::NEXT_DIGESTS,
-        ) {
+    let digests = job.flag_values(b"digests");
+    if !digests.is_empty() {
+        if let Err(d) = need_decl(data, b"unit", &[b"unit", b"entry"], function, act) {
             return d;
         }
-        digest_addrs.push(d.to_vec());
+        let refuse_digest = |value: &[u8]| {
+            refuse_text(
+                function,
+                ERR_ENTITY_NOT_FOUND,
+                unit_text::flag_ref_missing(act, value, b"--digests"),
+            )
+        };
+        for d in digests {
+            let Some(rest) = d.strip_prefix(b"unit#") else {
+                return refuse_digest(d);
+            };
+            let Some(slash) = rest.iter().position(|&c| c == b'/') else {
+                return refuse_digest(d);
+            };
+            let (owner, tail) = (&rest[..slash], &rest[slash + 1..]);
+            let Some(slug) = tail.strip_prefix(b"entry/") else {
+                return refuse_digest(d);
+            };
+            if owner != unit.as_slice() || slug.is_empty() || slug.contains(&b'/') {
+                return refuse_digest(d);
+            }
+            let key = crate::unit_records::record_name(&[&unit, b"entry", slug]);
+            let bytes = match need_value(data, &key) {
+                Ok(Some(b)) => b,
+                Ok(None) => return refuse_digest(d),
+                Err(d) => return d,
+            };
+            if crate::store_text::parse(&bytes).is_err() {
+                return refuse_digest(d);
+            }
+            digest_addrs.push(d.to_vec());
+        }
     }
     let stamp = match resolve_stamp(job, data, function, act) {
         Ok(s) => s,
@@ -1104,6 +1138,16 @@ pub fn answer_scope_conclude(
     let rec = crate::store_text::parse(&bytes).ok()?;
     let was_waiting = rec.value(b"status") == b"waiting";
     let scope_addr = scope_address(&unit, &scope);
+    let scopes_now = crate::unit_records::scopes_from_data(data, &unit);
+    let about_closed = |a: &Vec<u8>| -> bool {
+        if a == &scope_addr {
+            return true;
+        }
+        scopes_now.iter().any(|s| {
+            scope_address(&unit, &s.name) == *a
+                && matches!(status_of(&s.rec).as_slice(), b"concluded" | b"dropped")
+        })
+    };
     let note_prefix = unit_prefix(&unit, b"note");
     let mut notes: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     for k in prefix_keys(data, &note_prefix) {
@@ -1113,8 +1157,10 @@ pub fn answer_scope_conclude(
         let Ok(r) = crate::store_text::parse(&nb) else {
             continue;
         };
+        let about = r.values(b"about");
         if r.value(b"standing") == b"in_front"
-            && r.values(b"about").iter().any(|a| a == &scope_addr)
+            && about.iter().any(|a| a == &scope_addr)
+            && about.iter().all(about_closed)
         {
             let id = k.rsplit(|&c| c == b'/').next().unwrap_or(&k).to_vec();
             notes.push((id, r.value(b"text")));
@@ -1321,9 +1367,11 @@ pub fn answer_scope_drop(
         return None;
     }
     let (unit, scope_op) = scope_operands(job)?;
-    let _ = unit;
     let filled = scope_op.is_none();
-    let scope = scope_op.clone()?;
+    let scope = match scope_op {
+        Some(s) => s,
+        None => answer_in_hand(data, &unit)?,
+    };
     let why: &[u8] = match job.flag(b"why").filter(|v| !v.is_empty()) {
         Some(v) => v,
         None if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG) => {
@@ -1354,12 +1402,12 @@ pub fn decide_scope_reopen(job: &RecordJob, data: &Data) -> Decision {
             unit_text::bad_name(act, op, b"unit"),
         );
     };
-    let changed = job.flag(b"changed").filter(|v| !v.is_empty());
-    let wrong = job.flag(b"wrong").filter(|v| !v.is_empty());
+    let changed = job.flag(b"changed");
+    let wrong = job.flag(b"wrong");
     let alias = job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG);
     let (how, why) = match (changed, wrong) {
-        (Some(c), None) => (Change::Changed, c.to_vec()),
-        (None, Some(w)) => (Change::Wrong, w.to_vec()),
+        (Some(c), None) if !c.is_empty() => (Change::Changed, c.to_vec()),
+        (None, Some(w)) if !w.is_empty() => (Change::Wrong, w.to_vec()),
         (None, None) if alias => (Change::NotSaid, Vec::new()),
         _ => {
             return refuse_text(
@@ -1471,9 +1519,11 @@ pub fn answer_scope_reopen(
         }
         found?
     };
+    let changed = job.flag(b"changed").filter(|v| !v.is_empty());
+    let wrong = job.flag(b"wrong").filter(|v| !v.is_empty());
     let alias_not_said = job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG)
-        && job.flag(b"changed").filter(|v| !v.is_empty()).is_none()
-        && job.flag(b"wrong").filter(|v| !v.is_empty()).is_none();
+        && changed.is_none()
+        && wrong.is_none();
     let gate = stamp_gate(job, data, unit_text::ACT_SCOPE_REOPEN);
     let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
     let bytes = data_bytes(data, &key)?;
@@ -1504,12 +1554,15 @@ pub fn answer_scope_reopen(
             gate.as_deref(),
         )
     } else {
-        let wrong = job.flag(b"wrong").is_some();
-        let why = job.flag(b"wrong").or_else(|| job.flag(b"changed"))?;
+        let (is_wrong, why) = match (changed, wrong) {
+            (Some(c), None) => (false, c),
+            (None, Some(w)) => (true, w),
+            _ => return None,
+        };
         unit_text::scope_reopen_answer(
             &scope,
             filled,
-            wrong,
+            is_wrong,
             why,
             kept_outcome,
             &notes,
@@ -1601,6 +1654,18 @@ fn plan_edit(
                 b"plan",
                 address,
             )?;
+            if new_text.contains(&b'\n') || new_text.contains(&b'\r') {
+                let flag: &[u8] = match spec.form {
+                    UpdateForm::Replace { .. } => b"with",
+                    UpdateForm::Add(_) => b"add",
+                    UpdateForm::Set(_) => b"set",
+                };
+                return Err(refuse_text(
+                    function,
+                    ERR_INVALID_ARGUMENT,
+                    unit_text::lane_value_one_line(act, flag),
+                ));
+            }
             lines[n - 1].text = new_text;
         }
     }
@@ -1753,21 +1818,17 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
             };
             let value = if v == b"none" {
                 b"none".to_vec()
-            } else if let Some(name) = v.strip_prefix(&scope_address(&unit, b"")[..]) {
-                if !scope_ok(name) || find_scope(&ctx.scopes, name).is_none() {
-                    return refuse_text(
-                        function,
-                        ERR_ENTITY_NOT_FOUND,
-                        scope_part_of_missing(act, v, &unit),
-                    );
-                }
-                scope_address(&unit, name)
             } else {
-                return refuse_text(
-                    function,
-                    ERR_ENTITY_NOT_FOUND,
-                    scope_part_of_missing(act, v, &unit),
-                );
+                match crate::unit_records::resolve_one_scope(&ctx, &unit, v) {
+                    Some((_, addr)) => addr,
+                    None => {
+                        return refuse_text(
+                            function,
+                            ERR_ENTITY_NOT_FOUND,
+                            scope_part_of_missing(act, v, &unit),
+                        );
+                    }
+                }
             };
             let refs = builtin_refs(&rec.rec, &ctx.scope_decl);
             let sb = PlanBase {
@@ -1975,17 +2036,29 @@ pub fn answer_scope_update(
     };
     let refs = referrers(data, &address);
     let gate = stamp_gate(job, data, act);
-    let out = if spec.reason.not_said() {
-        unit_text::update_answer_not_said(
+    let unchanged = plan.put(&crate::contract::Key::new(key.clone())).is_none();
+    let out = if unchanged {
+        unit_text::update_answer_unchanged(
             &address,
             spec.part,
             &before,
             &now,
             &refs,
+            filled,
+            gate.as_deref(),
+        )
+    } else if spec.reason.not_said() {
+        unit_text::scope_update_answer_not_said(
+            &address,
+            spec.part,
+            &before,
+            &now,
+            &refs,
+            filled,
             gate.as_deref(),
         )
     } else {
-        unit_text::update_answer(
+        unit_text::scope_update_answer(
             &address,
             spec.part,
             spec.reason.wrong(),
@@ -1994,10 +2067,10 @@ pub fn answer_scope_update(
             &now,
             &refs,
             turned.as_deref(),
+            filled,
             gate.as_deref(),
         )
     };
-    let _ = filled;
     Some(record_answer(Function::RecordScopeUpdate, out, Vec::new()))
 }
 

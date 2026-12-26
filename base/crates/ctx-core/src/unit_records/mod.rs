@@ -281,10 +281,14 @@ pub fn parse_report(body: &[u8]) -> Result<Vec<ReportSection>, FormatError> {
             return Err(FormatError::Report { line: i + 1 });
         };
         let tail = &line[name.len()..];
-        let tail = tail.strip_prefix(b" ::").unwrap_or(&[]);
-        if !tail.trim_ascii().is_empty() {
+        let after = tail.strip_prefix(b" ::").unwrap_or(&[]);
+        let inline: Vec<u8> = if after.is_empty() {
+            Vec::new()
+        } else if let Some(rest) = after.strip_prefix(b" ") {
+            rest.trim_ascii().to_vec()
+        } else {
             return Err(FormatError::Report { line: i + 1 });
-        }
+        };
         if out.iter().any(|s| s.name == name) {
             return Err(FormatError::Report { line: i + 1 });
         }
@@ -296,6 +300,9 @@ pub fn parse_report(body: &[u8]) -> Result<Vec<ReportSection>, FormatError> {
             }
         }
         lines.clear();
+        if !inline.is_empty() {
+            lines.push(inline);
+        }
         out.push(ReportSection {
             name: name.to_vec(),
             text: Vec::new(),
@@ -942,6 +949,15 @@ pub fn referrers(data: &Data, target: &[u8]) -> Vec<Vec<u8>> {
                 }
             }
         }
+        if let Some(f) = rec.field(b"ref_units") {
+            let short = target.strip_prefix(b"unit#").filter(|r| !r.contains(&b'/'));
+            if f.values
+                .iter()
+                .any(|x| x == target || short.is_some_and(|s| x.as_slice() == s))
+            {
+                hit = true;
+            }
+        }
         if hit {
             let mut addr = b"unit#".to_vec();
             addr.extend_from_slice(key);
@@ -1170,8 +1186,10 @@ pub(crate) fn need_unit_ctx(
     Ok(ctx)
 }
 
-/// The highest generated id suffix of `letter` in a listed set of keys, plus one.
+/// The next generated id suffix of `letter` not used in a listed set of keys: the highest
+/// suffix plus one, or the lowest unused positive suffix when the highest would overflow `u64`.
 pub fn max_generated(keys: &[Vec<u8>], letter: u8) -> u64 {
+    let mut used: Vec<u64> = Vec::new();
     let mut max = 0u64;
     for k in keys {
         let tail = k.rsplit(|&c| c == b'/').next().unwrap_or(k);
@@ -1180,13 +1198,26 @@ pub fn max_generated(keys: &[Vec<u8>], letter: u8) -> u64 {
             if !digits.is_empty() && digits.iter().all(u8::is_ascii_digit) {
                 if let Ok(text) = std::str::from_utf8(digits) {
                     if let Ok(n) = text.parse::<u64>() {
+                        used.push(n);
                         max = max.max(n);
                     }
                 }
             }
         }
     }
-    max + 1
+    match max.checked_add(1) {
+        Some(n) if !used.contains(&n) => n,
+        _ => {
+            let mut n = 1u64;
+            while used.contains(&n) {
+                n = match n.checked_add(1) {
+                    Some(next) => next,
+                    None => return 1,
+                };
+            }
+            n
+        }
+    }
 }
 
 /// Mint the next generated id and its record key under `<unit>/<container>/<id>`.

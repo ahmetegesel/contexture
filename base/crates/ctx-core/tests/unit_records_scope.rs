@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use ctx_core::contract::{
     AddressOutcome, Answer, Ask, Code, Data, Decision, GroupAnswer, Lacked, Landing, ListAnswer,
-    Plan, RefusalKind, RhythmInForce, RhythmStep, Write,
+    Plan, RefusalKind, RhythmInForce, RhythmStep, TurnSet, Unit, Write,
 };
 use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
 use ctx_core::unit_records::declarations::unit_declarations;
@@ -1417,4 +1417,351 @@ fn scope_update_lists_referrers_through_settled_in() {
         out.contains("  what refers to it: unit#u/finding/F\n"),
         "{out}"
     );
+}
+
+#[test]
+fn scope_park_and_drop_fill_the_one_scope_in_hand_in_their_answers() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/scope/s",
+        &scope_record("Obj", "in_hand", "unit#u", "plan ::\n  [ ] next step"),
+    );
+    let job = unit_job(Job::RecordScopePark, &["u"], &[]);
+    let (plan, data, job) = planned(&fake, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "parked s: it is waiting again, not finished\n  its line will read: next step\nnext: carry on in what is in hand\n"
+    );
+    let stored = put_value(&plan, "u/scope/s").unwrap();
+    assert!(stored.contains("status: \"waiting\"\n"), "{stored}");
+
+    let out = out_of(
+        &fake,
+        unit_job(Job::RecordScopeDrop, &["u"], &[("why", Some("not needed"))]),
+    );
+    assert_eq!(
+        out,
+        "dropped scope s (filled in: the scope in hand): not needed\n  its address still answers, dropped and why\nnext: carry on in what is in hand\n"
+    );
+}
+
+#[test]
+fn scope_conclude_digests_accept_only_this_units_existing_entry_addresses() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    fake.put(
+        "u/note/n1",
+        "text: \"a note\"\nstanding: \"in_front\"\n_version: \"1\"\n",
+    );
+    fake.put(
+        "u/wait/w1",
+        "on: \"human\"\nfor: \"x\"\nstate: \"open\"\n_version: \"1\"\n",
+    );
+    fake.put(
+        "u/finding/F",
+        "statement: \"stands\"\nstatus: \"stands\"\n_version: \"1\"\n",
+    );
+    fake.put("other", &unit_record("other", "Other", "active", ""));
+    fake.put(
+        "other/entry/2026-12-19-event-1",
+        "what: \"old\"\ndate: \"2026-12-19\"\nstanding: \"in_front\"\n_version: \"1\"\n",
+    );
+    for addr in [
+        "unit#u/note/n1",
+        "unit#u/wait/w1",
+        "unit#u/finding/F",
+        "unit#other/entry/2026-12-19-event-1",
+    ] {
+        let (line, code) = refused(
+            &fake,
+            unit_job(
+                Job::RecordScopeConclude,
+                &["u", "s"],
+                &[("outcome", Some("Done")), ("digests", Some(addr))],
+            ),
+        );
+        assert_eq!(
+            line,
+            format!(
+                "refused: scope conclude: {addr} names nothing; check the address or drop the flag (--digests)"
+            )
+        );
+        assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+    }
+}
+
+#[test]
+fn scope_begin_later_in_a_waiting_parent_answers_the_parent_in_hand() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/scope/parent",
+        &scope_record("Parent", "waiting", "unit#u", ""),
+    );
+    let job = unit_job(
+        Job::RecordScopeBegin,
+        &["u", "child"],
+        &[
+            ("objective", Some("Child work")),
+            ("later", None),
+            ("part-of", Some("unit#u/scope/parent")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.contains("  parent is in hand now (ctx turned to it: work landed in it)\n"),
+        "{out}"
+    );
+    let parent = put_value(&plan, "u/scope/parent").unwrap();
+    assert!(parent.contains("status: \"in_hand\"\n"), "{parent}");
+}
+
+#[test]
+fn reopen_flags_refuse_both_or_an_empty_chosen_why_and_answer_the_chosen_one() {
+    let mut fake = Fake::new();
+    fake.put(
+        "u",
+        &unit_record("u", "Objective", "closed", "outcome: \"Done\""),
+    );
+    fake.put(
+        "u/scope/s",
+        &scope_record("Obj", "concluded", "unit#u", "outcome: \"Done\""),
+    );
+    let refuse = "refused: reopen: say whether it changed or was wrong, with why (--changed=\"...\" or --wrong=\"...\")";
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordUnitReopen,
+            &["u"],
+            &[("changed", Some("why")), ("wrong", Some(""))],
+        ),
+    );
+    assert_eq!(line, refuse);
+    let (line, _) = refused(
+        &fake,
+        unit_job(Job::RecordUnitReopen, &["u"], &[("wrong", Some(""))]),
+    );
+    assert_eq!(line, refuse);
+    let refuse_scope = "refused: scope reopen: say whether it changed or was wrong, with why (--changed=\"...\" or --wrong=\"...\")";
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeReopen,
+            &["u", "s"],
+            &[("changed", Some("why")), ("wrong", Some(""))],
+        ),
+    );
+    assert_eq!(line, refuse_scope);
+    let (line, _) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeReopen,
+            &["u", "s"],
+            &[("changed", Some(""))],
+        ),
+    );
+    assert_eq!(line, refuse_scope);
+
+    let mut active = Fake::new();
+    active.put("u", &unit_record("u", "Objective", "active", ""));
+    active.put(
+        "u/scope/s",
+        &scope_record("Obj", "concluded", "unit#u", "outcome: \"Done\""),
+    );
+    let out = out_of(
+        &active,
+        unit_job(
+            Job::RecordScopeReopen,
+            &["u", "s"],
+            &[("wrong", Some("misread"))],
+        ),
+    );
+    assert!(
+        out.starts_with("reopened s, it was wrong: misread\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn scope_update_takes_a_short_part_of_and_prints_the_filled_marker() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/scope/parent",
+        &scope_record("Parent", "waiting", "unit#u", ""),
+    );
+    fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    let out = out_of(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("part_of")),
+                ("set", Some("parent")),
+                ("changed", Some("moved under parent")),
+            ],
+        ),
+    );
+    assert!(out.contains("  now: unit#u/scope/parent\n"), "{out}");
+
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u"],
+        &[
+            ("part", Some("objective")),
+            ("set", Some("New")),
+            ("changed", Some("why")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.starts_with(
+            "updated unit#u/scope/s (filled in: the scope in hand), part objective: changed: why\n"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn equal_scope_update_and_plan_tick_update_answer_unchanged_with_no_trace() {
+    let old_scope = "objective: \"Same\"\nplan ::\n  [x] done line\nstatus: \"in_hand\"\npart_of: \"unit#u\"\n_born: \"2026-12-25T09:01:00.000002Z\"\n_changed: \"2026-12-25T09:01:00.000002Z\"\n_change: \"changed\"\n_version: \"2\"\n";
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put("u/scope/s", old_scope);
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u", "s"],
+        &[
+            ("part", Some("objective")),
+            ("set", Some("Same")),
+            ("changed", Some("the line was ticked by mistake")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job.clone());
+    assert!(plan
+        .put(&ctx_core::contract::Key::new(b"u/scope/s".to_vec()))
+        .is_none());
+    assert!(trace_values(&plan).is_empty());
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "unchanged unit#u/scope/s, part objective: nothing changes\n  before: Same\n  now: Same\nnext: carry on\n"
+    );
+
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u", "s"],
+        &[
+            ("part", Some("plan")),
+            ("line", Some("1")),
+            ("set", Some("ticked")),
+            ("changed", Some("the line was ticked by mistake")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    assert!(plan
+        .put(&ctx_core::contract::Key::new(b"u/scope/s".to_vec()))
+        .is_none());
+    assert!(trace_values(&plan).is_empty());
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        out.starts_with("unchanged unit#u/scope/s, part plan: nothing changes\n"),
+        "{out}"
+    );
+    assert!(!out.contains("trace"), "{out}");
+}
+
+#[test]
+fn scope_conclude_lists_only_notes_whose_every_scope_leaves() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    fake.put(
+        "u/scope/open",
+        &scope_record("Open", "waiting", "unit#u", ""),
+    );
+    fake.put(
+        "u/scope/closed",
+        &scope_record("Closed", "concluded", "unit#u", "outcome: \"Done\""),
+    );
+    fake.put(
+        "u/note/n1",
+        "text: \"stays with open\"\nabout: \"unit#u/scope/s\"\nabout: \"unit#u/scope/open\"\nstanding: \"in_front\"\n_version: \"1\"\n",
+    );
+    fake.put(
+        "u/note/n2",
+        "text: \"leaves with s\"\nabout: \"unit#u/scope/s\"\nabout: \"unit#u/scope/closed\"\nstanding: \"in_front\"\n_version: \"1\"\n",
+    );
+    let out = out_of(
+        &fake,
+        unit_job(
+            Job::RecordScopeConclude,
+            &["u", "s"],
+            &[("outcome", Some("Done"))],
+        ),
+    );
+    assert!(out.contains("    n2: leaves with s\n"), "{out}");
+    assert!(!out.contains("n1:"), "{out}");
+}
+
+#[test]
+fn scope_update_refuses_a_newline_in_a_plan_lines_text() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/scope/s",
+        &scope_record("Obj", "in_hand", "unit#u", "plan ::\n  [ ] line"),
+    );
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("plan")),
+                ("line", Some("1")),
+                ("add", Some("bad\nline")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: --add holds more than one line; give one line of valid UTF-8"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
+}
+
+#[test]
+fn a_full_scope_address_operand_carries_its_units_turn() {
+    for job in [
+        Job::RecordScopePark(rj(&["unit#u/scope/s"], &[])),
+        Job::RecordScopeUpdate(rj(&["unit#u/scope/s"], &[])),
+    ] {
+        assert_eq!(
+            job.turn_set(),
+            TurnSet::Units(vec![Unit::new(b"u").unwrap()])
+        );
+    }
 }

@@ -16,9 +16,9 @@ use crate::unit_records::update::{
 };
 use crate::unit_records::{
     builtin_refs, check_address_ref, hook_unit_close, load_prefix, load_scopes, load_unit,
-    need_decl, need_prefix, need_value, plan_fields, plan_granular, record_answer, referrers,
-    referrers_ensure, refuse_text, scope_address, scope_part_of_missing, status_of, unit_address,
-    PlanBase,
+    max_generated, need_decl, need_prefix, need_value, plan_fields, plan_granular, record_answer,
+    referrers, referrers_ensure, refuse_text, scope_address, scope_part_of_missing, status_of,
+    unit_address, PlanBase,
 };
 use crate::wire::unit_text;
 
@@ -54,24 +54,6 @@ fn parse_scope_ref(addr: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     }
     Unit::new(master).ok()?;
     Some((master.to_vec(), scope.to_vec()))
-}
-
-fn max_generated(keys: &[Vec<u8>], letter: u8) -> u64 {
-    let mut max = 0u64;
-    for k in keys {
-        let tail = k.rsplit(|&c| c == b'/').next().unwrap_or(k);
-        if tail.first() == Some(&letter) {
-            let digits = &tail[1..];
-            if !digits.is_empty() && digits.iter().all(u8::is_ascii_digit) {
-                if let Ok(text) = std::str::from_utf8(digits) {
-                    if let Ok(n) = text.parse::<u64>() {
-                        max = max.max(n);
-                    }
-                }
-            }
-        }
-    }
-    max + 1
 }
 
 fn gen_id(letter: u8, n: u64) -> Vec<u8> {
@@ -670,12 +652,12 @@ pub fn decide_unit_reopen(job: &RecordJob, data: &Data) -> Decision {
         }
         Err(d) => return d,
     };
-    let changed = job.flag(b"changed").filter(|v| !v.is_empty());
-    let wrong = job.flag(b"wrong").filter(|v| !v.is_empty());
+    let changed = job.flag(b"changed");
+    let wrong = job.flag(b"wrong");
     let alias = job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG);
     let (how, why) = match (changed, wrong) {
-        (Some(c), None) => (Change::Changed, c.to_vec()),
-        (None, Some(w)) => (Change::Wrong, w.to_vec()),
+        (Some(c), None) if !c.is_empty() => (Change::Changed, c.to_vec()),
+        (None, Some(w)) if !w.is_empty() => (Change::Wrong, w.to_vec()),
         (None, None) if alias => (Change::NotSaid, Vec::new()),
         _ => return refuse_text(function, ERR_INVALID_ARGUMENT, unit_text::reopen_reason()),
     };
@@ -730,15 +712,20 @@ pub fn answer_unit_reopen(
     }
     let unit = unit_slug(job.operand(0)?)?;
     let gate = stamp_gate(job, data, b"reopen");
+    let changed = job.flag(b"changed").filter(|v| !v.is_empty());
+    let wrong = job.flag(b"wrong").filter(|v| !v.is_empty());
     let out = if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG)
-        && job.flag(b"changed").filter(|v| !v.is_empty()).is_none()
-        && job.flag(b"wrong").filter(|v| !v.is_empty()).is_none()
+        && changed.is_none()
+        && wrong.is_none()
     {
         unit_text::unit_reopen_not_said_answer(&unit, gate.as_deref())
     } else {
-        let wrong = job.flag(b"wrong").is_some();
-        let why = job.flag(b"wrong").or_else(|| job.flag(b"changed"))?;
-        unit_text::unit_reopen_answer(&unit, wrong, why, gate.as_deref())
+        let (is_wrong, why) = match (changed, wrong) {
+            (Some(c), None) => (false, c),
+            (None, Some(w)) => (true, w),
+            _ => return None,
+        };
+        unit_text::unit_reopen_answer(&unit, is_wrong, why, gate.as_deref())
     };
     Some(record_answer(Function::RecordUnitReopen, out, Vec::new()))
 }
@@ -850,12 +837,25 @@ fn unit_part_actions(
                     scope_part_of_missing(act, v, unit),
                 )
             };
-            if parse_scope_ref(v).is_none() {
-                return Err(missing());
-            }
-            check_address_ref(data, v, function, act, b"--set", unit_text::NEXT_SET_SCOPE)?;
+            let resolved: Vec<u8> = if parse_scope_ref(v).is_some() {
+                v.to_vec()
+            } else {
+                let scopes = load_scopes(data, unit, function, act)?;
+                match scopes.iter().find(|s| s.name == v) {
+                    Some(s) => scope_address(unit, &s.name),
+                    None => return Err(missing()),
+                }
+            };
+            check_address_ref(
+                data,
+                &resolved,
+                function,
+                act,
+                b"--set",
+                unit_text::NEXT_SET_SCOPE,
+            )?;
             Ok((
-                vec![Action::Set(b"part_of".to_vec(), v.to_vec())],
+                vec![Action::Set(b"part_of".to_vec(), resolved)],
                 refs_unchanged,
             ))
         }
@@ -902,6 +902,14 @@ fn unit_part_actions(
                         t.extend_from_slice(&item);
                         t
                     };
+                    let slug = one.strip_prefix(b"unit#").unwrap_or(b"");
+                    if slug.is_empty() || slug.contains(&b'/') || Unit::new(slug).is_err() {
+                        return Err(refuse_text(
+                            function,
+                            ERR_ENTITY_NOT_FOUND,
+                            unit_text::ref_unit_missing(act, &one),
+                        ));
+                    }
                     check_address_ref(
                         data,
                         &one,
@@ -1058,6 +1066,7 @@ pub fn answer_unit_update(
         .map(<[u8]>::to_vec)
         .unwrap_or_else(|| old_bytes.clone());
     let new_rec = crate::store_text::parse(&new_bytes).ok()?;
+    let unchanged = plan.put(&unit_key).is_none();
     let (before, now) = if spec.part == b"refs" {
         (
             list_display(&builtin_ref_values(&old_rec)),
@@ -1076,7 +1085,17 @@ pub fn answer_unit_update(
     };
     let refs = referrers(data, &unit_address(&unit));
     let gate = stamp_gate(job, data, act);
-    let out = if spec.reason.not_said() {
+    let out = if unchanged {
+        unit_text::update_answer_unchanged(
+            &unit_address(&unit),
+            spec.part,
+            &before,
+            &now,
+            &refs,
+            false,
+            gate.as_deref(),
+        )
+    } else if spec.reason.not_said() {
         unit_text::update_answer_not_said(
             &unit_address(&unit),
             spec.part,

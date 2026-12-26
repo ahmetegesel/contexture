@@ -93,7 +93,7 @@ Declaration record (one per container of every module, in the `_decl` reserved a
 | `name` | never | the container's name, unique per parent | `"scope"` | A33 declarations entry; TABLE3 4.2 |
 | `description` | in place with a trace | changed in place with a trace by the shared logic or a migration step when ctx's own declaration changes | `"a scope of work inside a unit"` | NC6 (declaration fields follow the record rules); TABLE3 4.2 |
 | `minting` | never | `given` or `generated` | `"given"` | A33 declarations entry (minting); store container `detail` declares `given`; NC32 (question 31); TABLE3 4.2 |
-| `fields` | in place with a trace | changed by the module's declaration update, a migration step when ctx's own declaration changes | `["objective: required line", "criteria: optional line", "plan: optional lines", "status: required line one-of waiting|in_hand|concluded|dropped", "part_of: required line", "outcome: optional line", "dropped_why: optional line", "title: optional line", "description: optional line", "details: optional line"]` | M20 PART 5; ML35 part H; TABLE3 4.2 (field line grammar, trailing `never` on a field that never changes); UPD40; NC7; question 21 |
+| `fields` | in place with a trace | changed by the module's declaration update, a migration step when ctx's own declaration changes | `["objective: required line", "criteria: optional line", "plan: optional block", "status: required line one-of waiting|in_hand|concluded|dropped", "part_of: required line", "outcome: optional line", "dropped_why: optional line", "title: optional line", "description: optional line", "details: optional line"]` | M20 PART 5; ML35 part H; TABLE3 4.2 (field line grammar, trailing `never` on a field that never changes); UPD40; NC7; question 21 |
 | `moves` | in place with a trace | one line per status move: the move's name, `from` the statuses it may start from (`none` for a creating move, alternatives joined by `|`), `to` the status it ends in, and `needs` the fields it requires; names moves, not a face's commands | `["begin from none to in_hand|waiting needs objective", "turn to from waiting to in_hand", "park from in_hand to waiting", "conclude from in_hand|waiting to concluded needs outcome", "drop from waiting|in_hand to dropped needs why", "reopen from concluded|dropped to in_hand needs how, why"]` | A33 rules entry; ML35 part H (moves list names moves, not commands); TABLE3 4.2, 4.3 (move line grammar); NC7 |
 | `remove` | in place with a trace | the one line saying a thing of this kind is never removed: `remove: "never"`; absent, a record of the container may be removed and is traced (the foundation, for the modules that remove); every unit module container (unit, scope, note, wait, finding, entry, lane, journal) and the rhythm module's `rhythm` carry it, and no unit container and no rhythm writes a removal record (3.9, 2.11) | `"never"` | M20 PART 5 second piece; A33 rules entry (the third rule is remove: never); UPD40; RHYR40; MASTER third rule (the kinds list is a misreading); TABLE3 4.2, 4.3 |
 | `_born`, `_changed`, `_change`, `_version` | as 1.1 | shared logic at every write; declarations are records like any, the mechanical fields stored after the declared fields | `_born "2026-12-25T08:00:00.000000Z"`, `_changed "2026-12-25T08:00:00.000000Z"`, `_change "not_said"`, `_version 1` | M20 PART 3; A33 declarations entry; 1.1; TABLE3 2.1 (mechanical fields after declared fields and ref lines) |
@@ -720,7 +720,7 @@ The declaration follows the TABLE3 4.2 to 4.4 grammar: the declared fields in th
   "fields": [
     "objective: required line",
     "criteria: optional line",
-    "plan: optional lines",
+    "plan: optional block",
     "status: required line one-of waiting|in_hand|concluded|dropped",
     "part_of: required line",
     "outcome: optional line",
@@ -762,8 +762,8 @@ The declaration follows the same grammar; `unit` is a top-level container of mod
     "status: required line one-of active|closed",
     "outcome: optional line",
     "part_of: optional line",
-    "repos: optional lines",
-    "ref_units: optional lines",
+    "repos: optional line list",
+    "ref_units: optional line list",
     "rhythm_stamp: optional block"
   ],
   "moves": [
@@ -798,7 +798,7 @@ The rhythm module's one container, a top-level declaration of module `rhythm` (2
     "lines: optional block",
     "origin: required line one-of workspace|extension never",
     "extension: optional line never",
-    "standing: required line one-of in_use|out_of_use default in_use"
+    "standing: optional line one-of in_use|out_of_use default in_use"
   ],
   "moves": [
     "write from none to in_use needs name, use_when, activation, steps",

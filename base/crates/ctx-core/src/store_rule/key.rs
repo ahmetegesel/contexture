@@ -208,14 +208,24 @@ pub fn reserved_area(key: &[u8]) -> Option<ReservedArea> {
     None
 }
 
-/// Whether every segment of a reserved key is non-empty and the key fits the 512-byte cap; the
-/// reserved areas are admitted ahead of `seg_ok` and the module's pattern, and nothing else.
+/// The segments of a reserved key when its first segment is `_decl` or `_trace`, it has at least
+/// two segments, the key fits the 512-byte cap, and every later segment passes [`seg_ok`].
+fn reserved_segments(key: &[u8]) -> Option<Vec<&[u8]>> {
+    if key.is_empty() || key.len() > 512 {
+        return None;
+    }
+    let p: Vec<&[u8]> = key.split(|&c| c == b'/').collect();
+    if p.len() < 2 || (p[0] != RESERVED_DECL && p[0] != RESERVED_TRACE) {
+        return None;
+    }
+    p[1..].iter().all(|s| seg_ok(s)).then_some(p)
+}
+
+/// Whether a reserved key is well formed: its first segment is `_decl` or `_trace`, it has at
+/// least two segments, the key fits the 512-byte cap, and every later segment passes [`seg_ok`].
+/// The reserved areas are admitted ahead of the module's pattern, and nothing else.
 pub fn reserved_key_ok(key: &[u8]) -> bool {
-    !key.is_empty()
-        && key.len() <= 512
-        && segments(key).len() >= 2
-        && reserved_area(key).is_some()
-        && key.split(|&c| c == b'/').all(|s| !s.is_empty())
+    reserved_segments(key).is_some()
 }
 
 /// One key against the key rule for a caller that says whether its path admits the reserved
@@ -234,7 +244,15 @@ pub fn key_admits_for(
     reserved: bool,
 ) -> Result<(), KeyPatternRefusal> {
     if reserved && reserved_area(key).is_some() {
-        return if reserved_key_ok(key) {
+        let multi = multi(&facts.pattern);
+        let ok = reserved_segments(key).is_some_and(|p| {
+            let n = p.len();
+            p[..n - 1]
+                .iter()
+                .skip(1)
+                .all(|seg| !(multi && ends_with_suffix(seg, &facts.suffix)))
+        });
+        return if ok {
             Ok(())
         } else {
             Err(KeyPatternRefusal::Malformed)
@@ -283,10 +301,13 @@ pub fn list_prefix_ok_for(s: &[u8], sfx: &[u8], multi: bool, reserved: bool) -> 
     }
     let p = segments(s);
     let n = p.len();
-    p[1..].iter().enumerate().all(|(i, seg)| {
-        let last = i + 2 == n;
-        (last && seg.is_empty()) || seg_ok(seg)
-    })
+    if n < 2 || (p[0] != RESERVED_DECL && p[0] != RESERVED_TRACE) {
+        return false;
+    }
+    p[1..n - 1]
+        .iter()
+        .all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx)))
+        && (p[n - 1].is_empty() || seg_ok(p[n - 1]))
 }
 
 /// A whole segment prefix ending in a slash.

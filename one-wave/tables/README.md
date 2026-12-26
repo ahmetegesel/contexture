@@ -577,17 +577,18 @@ The six defects of the final consistency check, applied before this README's cou
 
 Computed after the six fixes were applied and this README was written, then recomputed after
 step four's core harden edit to `door-and-record-form.md` (commit `609385de`: `RESERVED` empty,
-declared `ref` split from built-in ref lines, list `ref` refused), which changed that file's
-bytes while keeping its line count; the other four table files were not edited.
+declared `ref` split from built-in ref lines, list `ref` refused) and step five's family-one harden
+edit to `unit-containers.md` (declaration examples brought to the landed grammar), which changed
+those files' bytes while keeping their line counts; the other three table files were not edited.
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
-| `unit-containers.md` | 856 | 134,964 | `a60a794f5bf3e94e08daba1da8f6799537f416fad951cbb76184c8af38f04d44` |
+| `unit-containers.md` | 856 | 134,972 | `07bd78d2ffac917f26f7fc0a585710074e3b80d11f3b41b5f1a637653792a51d` |
 | `commands.md` | 1,807 | 286,522 | `c56b9200a62a089d7797cf9719f80a9e39a2f8db8e20cb1e5323de329d6e69b4` |
 | `door-and-record-form.md` | 551 | 111,863 | `8a8abdab759292d598b757bdac788b3ef783dfa5b968be24ab1112521ab997ce` |
 | `hooks.md` | 627 | 73,127 | `82fa81ca6c87ff58a8f7d1fea0e9de53a2071e840b31e95f036a0ed7572727a7` |
 | `docs-containers.md` | 1,775 | 139,199 | `9814aeeac00a9f5ac2143a39c5f65ed552c509dd8a8d771b86873d4b034492b0` |
-| **Total (five tables)** | **5,616** | **745,675** | |
+| **Total (five tables)** | **5,616** | **745,683** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

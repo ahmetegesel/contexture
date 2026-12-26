@@ -210,6 +210,16 @@ describe.concurrent('ctx unit scope and plan on a record drawer', () => {
     expect(stored).toContain('status: "in_hand"\n');
     expect(stored).toContain('dropped_why: "the human files it later"\n');
     expect(stored).toContain('_change: "changed"\n');
+
+    await ok(sb, 'begin', 'pocket-unit', '--objective=Pocket work');
+    await ok(sb, 'scope', 'begin', 'pocket-unit', 'solo', '--objective=Solo work');
+    expect(await ok(sb, 'scope', 'park', 'pocket-unit')).toBe(
+      'parked solo: it is waiting again, not finished\n  its line will read: Solo work\nnext: carry on in what is in hand\n',
+    );
+    await ok(sb, 'scope', 'turn-to', 'pocket-unit', 'solo');
+    expect(await ok(sb, 'scope', 'drop', 'pocket-unit', '--why=not needed')).toBe(
+      'dropped scope solo (filled in: the scope in hand): not needed\n  its address still answers, dropped and why\nnext: carry on in what is in hand\n',
+    );
   });
 
   it('scope update answers before and now, lists what refers to it when a finding names it, and refuses a concluded scope', async () => {
@@ -234,6 +244,20 @@ describe.concurrent('ctx unit scope and plan on a record drawer', () => {
       ),
     ).toBe(
       'updated unit#team-handbook/scope/leave-policy, part objective: changed: the human: freelancers get leave too\n  before: Write the leave section\n  now: Write the leave section for freelancers too\n  the trace keeps the whole piece as it stood\n  what refers to it: unit#team-handbook/finding/LEAVE_RULE\nnext: carry on\n',
+    );
+    expect(
+      await ok(
+        sb,
+        'scope',
+        'update',
+        'team-handbook',
+        'leave-policy',
+        '--part=objective',
+        '--set=Write the leave section for freelancers too',
+        '--changed=the human: freelancers get leave too',
+      ),
+    ).toBe(
+      'unchanged unit#team-handbook/scope/leave-policy, part objective: nothing changes\n  before: Write the leave section for freelancers too\n  now: Write the leave section for freelancers too\n  what refers to it: unit#team-handbook/finding/LEAVE_RULE\nnext: carry on\n',
     );
     await ok(sb, 'scope', 'conclude', 'team-handbook', 'leave-policy', '--outcome=Written');
     await refused(
