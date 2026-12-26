@@ -3,14 +3,14 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, recordPath, recordText, uninstall, writeManifest } from '../support/packages';
 import { chmodPlant, ROOT_USER } from '../support/plants';
-import { stageFormatOne } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { twinPkg } from '../support/twin';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 
 
-const sandbox = () => stageFormatOne('posix', 'pkg-overlay');
+const sandbox = () => stage('posix', 'pkg-overlay');
 const files = (state: string): string => state.split('\n').filter((l) => !l.includes('/ ')).join('\n');
 
 describe.concurrent('extension-install: the overlay, the record, and the modes', () => {
@@ -103,7 +103,7 @@ describe.concurrent('extension-install: the six package shapes', () => {
 
 
   it('[modules-r16, plugins-r9, the-engine-r23] a driver extension records its kind, driver name, and storage format and lands the driver executable', { timeout: 900_000 }, async () => {
-    const sb = sandbox();
+    const sb = stageFormatOne('posix', 'pkg-overlay-driver');
     const p = twinPkg(sb, { name: 'shape-driver', driver: 'shapedrv', format: 4 });
     expect((await install(sb, p)).code).toBe(0);
     const rec = recordText(sb, 'shape-driver');

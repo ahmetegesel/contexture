@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec } from '../support/exec';
 import { addFile, addModule, extPath, install, installPkg, newPkg, recordText, writeManifest } from '../support/packages';
-import { stageFormatOne } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
@@ -11,7 +11,7 @@ import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 
 
-const sandbox = () => stageFormatOne('posix', 'pkg-refuse');
+const sandbox = () => stage('posix', 'pkg-refuse');
 const manifestText = (lines: readonly string[]): string => lines.map((l) => `# ${l}\n`).join('');
 
 describe.concurrent('extension-install: the manifest refusals at install', () => {
@@ -309,7 +309,7 @@ describe.concurrent('extension-install: the one driver name ahead of the extensi
   });
 
   it('N16 [modules-r15, the-engine-r19]: a driver of the same name in a retired place (the storage core, the workspace drivers, a module) stands ahead of nothing, so the driver extension installs', { timeout: 900_000 }, async () => {
-    const sb = sandbox();
+    const sb = stageFormatOne('posix', 'pkg-refuse-driver');
     for (const ahead of ['.contexture/storage/drivers/fakedrv/driver', '.contexture/drivers/fakedrv/driver', '.contexture/modules/m/drivers/fakedrv']) put(join(sb, ahead), '#!/bin/sh\nexit 0\n', 0o755);
     const p = twinPkg(sb, { name: 'pkgahead', driver: 'fakedrv' });
     expect((await install(sb, p)).code).toBe(0);

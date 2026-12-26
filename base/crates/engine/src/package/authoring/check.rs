@@ -89,7 +89,7 @@ impl Scratch {
         if !mkdir_p(&q(&[&dir, b"/laws"])) {
             return None;
         }
-        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 1\n").ok()?;
+        std::fs::write(path_of(&q(&[&dir, b"/config"])), b"record.format: 2\n").ok()?;
         let exe = std::env::current_exe()
             .ok()
             .map(|p| os_bytes(p.as_os_str()))?;

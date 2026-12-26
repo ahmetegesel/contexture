@@ -62,7 +62,7 @@ const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', e
 const engine = (sb: string) => join(sb, '.contexture/storage/scripts/store-move');
 
 function configure(sb: string, driver?: string, place?: string): void {
-  const lines = [driver && `storage.driver: ${driver}`, place && `storage.root: ${place}`].filter(Boolean);
+  const lines = ['record.format: 1', driver && `storage.driver: ${driver}`, place && `storage.root: ${place}`].filter(Boolean);
   writeFileSync(join(sb, '.contexture/config'), lines.map((l) => `${l}\n`).join(''));
 }
 

@@ -44,7 +44,8 @@ async function gone(pid: number, ms = 5_000): Promise<boolean> {
 describe.concurrent('held children in a process group of their own', () => {
   it('[the-engine-r17] a run killed during a held step leaves that step\'s group running and noted in its run folder; the next driver extension run stops the group before it recovers the stopped move', SLOW, async () => {
     const sb = stageFormatOne('posix', 'held-orphan');
-    expect((await ctx(sb, ['unit', 'bootstrap', 'demo', 'a unit to move'])).code).toBe(0);
+    const seeded = await exec('./.contexture/storage/scripts/driver-resolver', ['store.put', 'unit', 'demo/state'], { cwd: sb, input: 'demo/state seeded\n', env: { CTX_ROOT: sb } });
+    expect(seeded.code, seeded.stderr).toBe(0);
     const p = twinPkg(sb);
     seam(sb, 'slow-batch');
     const run = launch(CTX, ['extension', 'install', p, '--backup-old'], { cwd: sb, input: null, timeout: 600_000 });

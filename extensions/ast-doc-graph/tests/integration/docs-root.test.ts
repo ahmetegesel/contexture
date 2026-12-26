@@ -88,7 +88,7 @@ describe('the docs side through the read verb', { concurrent: true }, () => {
     expect(before.some((edge) => edge.includes(' GOVERNS '))).toBe(true);
     expect(before.some((edge) => edge.includes(' WARNS '))).toBe(true);
     expect(before.some((edge) => edge.includes(' COVERS '))).toBe(true);
-    const removed = await docsVerb(repo, ['docs', 'remove', 'orders', 'order-flow']);
+    const removed = await docsVerb(repo, ['docs', 'remove', 'orders', 'order-flow', '--reason=a delta removal test']);
     expect(removed.code, removed.stderr).toBe(0);
     const r = await index(repo, ['--delta']);
     expect(r.code, r.stderr).toBe(0);

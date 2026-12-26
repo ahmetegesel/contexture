@@ -92,7 +92,7 @@ describe('the storage path starts no sh or awk', { concurrent: true }, () => {
     };
     ok(await move(['preflight', 'posix', 'nat'], 'nat', 'posix'), 'preflight');
     ok(await move(['copy', 'posix', 'nat'], 'nat', 'posix'), 'copy');
-    writeFileSync(join(empty, '.contexture/config'), 'storage.driver: nat\n');
+    writeFileSync(join(empty, '.contexture/config'), 'record.format: 1\nstorage.driver: nat\n');
     ok(await move(['check', 'posix'], 'nat', 'posix'), 'check');
     ok(await move(['retire', 'posix', 'backup'], 'nat', 'posix'), 'retire');
 

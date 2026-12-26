@@ -7,7 +7,7 @@ import { holdMove } from '../support/locks';
 import { addFile, newPkg, recordText, writeManifest } from '../support/packages';
 import { alive } from '../support/procs';
 import { sandbox as scratch } from '../support/sandbox';
-import { stageFormatOne } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { put, treeState } from '../support/tree';
 import { hookEnv, seam, twinPkg } from '../support/twin';
 import { CTX } from '../support/ctx';
@@ -49,8 +49,10 @@ const runs = (sb: string): string[] => readdirSync(join(sb, '.contexture/tmp')).
 const ANSWER = "this needs the human's answer, backup (--backup-old) or delete (--delete-old): relay the question and run it again with the flag the human chooses (the answer is the human's, never a default)";
 
 async function seed(sb: string): Promise<void> {
-  expect((await ctx(sb, ['unit', 'bootstrap', 'demo', 'a unit to move'])).code).toBe(0);
-  expect((await ctx(sb, ['unit', 'record', 'demo', '--what=an event to move'])).code).toBe(0);
+  for (const key of ['demo/state', 'demo/backlog', 'demo/knowledge', 'demo/journal']) {
+    const r = await resolver(sb, ['store.put', 'unit', key], `${key} seeded\n`);
+    expect(r.code, r.stderr).toBe(0);
+  }
 }
 
 async function waitFor(path: string, ms = 240_000): Promise<number> {
@@ -138,7 +140,6 @@ describe.concurrent('a driver extension install: the answers up front', () => {
     const before = tree(sb);
     const cases: [Promise<Run>, string][] = [
       [install(sb, p, '--backup-old', '--delete-old'), 'ctx: extension install: --backup-old and --delete-old together; give the one answer the human chose\n'],
-      [uninstall(sb, 'twin-pkg', '--driver-config=limit=2'), 'ctx: extension uninstall: --driver-config sets a driver extension\'s setting at its install; an uninstall takes none\n'],
       [ctx(sb, ['extension', 'install', '--driver-config=limit=2']), 'ctx: extension install: --driver-config sets one driver extension\'s setting; name that extension\n'],
       [install(sb, f, '--driver-config=limit=2'), "extension-install: --driver-config sets a driver extension's setting, and 'pkg-feature' is a feature extension\n"],
       [install(sb, p, '--backup-old', '--driver-config=size=2'), "extension-install: --driver-config=size=2: the 'twin' driver's config schema declares no key 'size'\n"],
@@ -154,6 +155,14 @@ describe.concurrent('a driver extension install: the answers up front', () => {
       expect(r.stdout === '' || r.stdout.startsWith('extension install: preview of')).toBe(true);
     }
     await unchanged(sb, before);
+    // the uninstall flag refusal runs on a format 2 drawer: format 1's gate refuses uninstall first
+    const flagSb = stage('posix', 'drv-flags-uninstall');
+    const beforeFlag = tree(flagSb);
+    const flagR = await uninstall(flagSb, 'twin-pkg', '--driver-config=limit=2');
+    expect(flagR.code).toBe(1);
+    expect(flagR.stderr).toBe('ctx: extension uninstall: --driver-config sets a driver extension\'s setting at its install; an uninstall takes none\n');
+    expect(flagR.stdout).toBe('');
+    await unchanged(flagSb, beforeFlag);
   });
 
   it('[the-engine-r22] the question goes through the CTX_PACKAGE_TTY seam once, re-asks an unknown answer, and backs the old copy up; end of input refuses rc 1 writing nothing', SLOW, async () => {
@@ -199,7 +208,7 @@ describe.concurrent('a driver extension install: the answers up front', () => {
     expect(second.stderr).toBe("extension-install: the driver extension 'twin-pkg' is installed, and one driver extension is installed at a time: uninstall it first (ctx extension uninstall twin-pkg)\n");
     await unchanged(sb, before);
     const empty = sandbox();
-    writeFileSync(join(empty, '.contexture/config'), 'storage.driver: twin\n');
+    writeFileSync(join(empty, '.contexture/config'), 'record.format: 1\nstorage.driver: twin\n');
     const e = await install(empty, twinPkg(empty));
     expect(e.code, e.stderr).toBe(0);
     expect(e.stdout).toMatch(/^retired 0 keys in \d+ namespaces, nothing to back up$/m);
@@ -425,7 +434,8 @@ describe.concurrent('a driver extension reinstall', () => {
     expect(failed.stderr).toMatch(/^extension-install: the update's move in failed at the behavior test \(.*\); the record reads from posix, verified, and twin-pkg stays installed at 1\.0\.0, not configured\n$/m);
     expect(conf(sb)).not.toMatch(/storage\.driver/);
     expect(await scan(sb, 'posix', 'unit')).toBe(twinScan);
-    expect((await ctx(sb, ['unit', 'load', 'demo'])).code).toBe(0);
+    const read = await resolver(sb, ['store.get', 'unit', 'demo/state']);
+    expect([read.code, read.stdout, read.stderr]).toEqual([0, 'demo/state seeded\n', '']);
     rmSync(join(sb, '.contexture/twin-seams'), { recursive: true });
     const again = await install(sb, twinPkg(sb, { version: '2.0.0', format: 2 }), '--delete-old');
     expect(again.code, again.stderr).toBe(0);

@@ -485,8 +485,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    #[cfg(unix)]
     static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+    #[cfg(unix)]
     fn with_env<T>(vars: Vec<(String, Option<OsString>)>, run: impl FnOnce() -> T) -> T {
         let mut saved: Vec<(String, Option<OsString>)> = Vec::new();
         for (name, value) in vars {

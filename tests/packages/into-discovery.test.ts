@@ -5,12 +5,12 @@ import { CTX, ctx } from '../support/ctx';
 import { exec } from '../support/exec';
 import { addFile, addModule, extPath, install, installPkg, isExec, newPkg, out, recordText, uninstall } from '../support/packages';
 import { twinPkg } from '../support/twin';
-import { stageFormatOne } from '../support/stage';
+import { stage, stageFormatOne } from '../support/stage';
 import { posixOnly } from '../support/posix';
 const { describe, it } = posixOnly('modes');
 
 
-const sandbox = () => stageFormatOne('posix', 'pkg-discovery');
+const sandbox = () => stage('posix', 'pkg-discovery');
 const resolve = (sb: string, driver: string) =>
   exec('./.contexture/storage/scripts/driver-resolver', ['resolve'], { cwd: sb, env: { CTX_STORAGE_DRIVER: driver } });
 const lines = (text: string): string[] => text.replace(/\n+$/, '').split('\n');
@@ -41,7 +41,7 @@ describe.concurrent('extension-install into discovery: the engine, the resolver,
 
 
   it('[the-engine-r19, the-engine-r23] a driver extension resolves by its name from the extension root and never lists as a module', { timeout: 900_000 }, async () => {
-    const sb = sandbox();
+    const sb = stageFormatOne('posix', 'pkg-discovery-driver');
     const p = twinPkg(sb, { name: 'shape-driver', driver: 'shapedrv' });
     expect((await install(sb, p)).code).toBe(0);
     expect(out(await resolve(sb, 'shapedrv'))).toBe(join(realpathSync(sb), '.contexture/extensions/storage/drivers/shapedrv/driver'));
@@ -82,7 +82,7 @@ describe.concurrent('extension-install into discovery: the engine, the resolver,
 
 
   it('[the-engine-r19, the-engine-r22, the-engine-r23] a driver extension lands executable, resolves from the extension root, records its kind and name, stays unlisted, and uninstalls', { timeout: 900_000 }, async () => {
-    const sb = sandbox();
+    const sb = stageFormatOne('posix', 'pkg-discovery-uninstall');
     const p = twinPkg(sb, { name: 'pkgdrv', driver: 'fakedrv' });
     expect((await install(sb, p)).code).toBe(0);
     expect(isExec(extPath(sb, 'storage/drivers/fakedrv/driver'))).toBe(true);
