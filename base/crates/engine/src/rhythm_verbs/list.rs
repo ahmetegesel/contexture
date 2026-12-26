@@ -1,9 +1,9 @@
 //! ctx rhythm list: one line per effective rhythm with its trigger and activation, the warnings of
-//! the files that never list, and the select line. The effective names, their origins, and their
+//! any reported grammar defect, and the select line. The effective names, their origins, and their
 //! grammar defects are the pure core's answer over the shared loop's read; this file makes today's
 //! bytes, and a failed stdout write is passed over as the shell's list passed over it.
 
-use ctx_core::contract::{Answer, RhythmLine, RhythmOrigin, RhythmSkip};
+use ctx_core::contract::{Answer, RhythmLine, RhythmOrigin};
 use ctx_core::job::{Job, RhythmList};
 
 use crate::rhythm;
@@ -38,9 +38,6 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                         b"\n",
                     ]));
                 }
-            }
-            for s in &catalog.skipped {
-                err.extend_from_slice(&skip_warning(s));
             }
             out.extend_from_slice(rhythm::SELECT_LINE);
             out.push(b'\n');
@@ -94,28 +91,6 @@ fn shown(r: &RhythmLine) -> &'static [u8] {
         RhythmOrigin::Extension if r.builtin_copy => b"extension, shadows the builtin copy",
         RhythmOrigin::Extension => b"extension",
         RhythmOrigin::Builtin => b"builtin",
-    }
-}
-
-/// A file the roots hold that never lists: a name the rule refuses though its file holds an
-/// `@rhythm` line, or a file holding none.
-fn skip_warning(s: &RhythmSkip) -> Vec<u8> {
-    if s.holds_rhythm {
-        cat(&[
-            b"rhythm list: warning: ",
-            &s.name,
-            b" (",
-            origin(&s.origin),
-            b"): the file name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash), so it never lists\n",
-        ])
-    } else {
-        cat(&[
-            b"rhythm list: warning: ",
-            &s.name,
-            b" (",
-            origin(&s.origin),
-            b"): no @rhythm line\n",
-        ])
     }
 }
 

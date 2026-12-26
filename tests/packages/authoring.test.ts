@@ -473,7 +473,7 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
 
 describe.concurrent('the installer writes rhythm and declaration records', () => {
   const RHYTHM = '@rhythm extra\n  use when: the extra fixture rhythm\n  activation: auto\n  1. GO: go\n';
-  const BAD_RHYTHM = '@rhythm extra\n  use when: the extra fixture rhythm\n  1. GO: \n';
+  const BAD_RHYTHM = '@rhythm extra\n  use when: the extra fixture rhythm\n  activation: propose\n  1. GO: \n';
 
   async function withRhythm(lang: string, name = 'notes'): Promise<{ sb: string; dir: string }> {
     const sb = sandbox(name === 'notes' ? `records-${lang}` : `records-${lang}-${name}`);
@@ -495,6 +495,26 @@ describe.concurrent('the installer writes rhythm and declaration records', () =>
     expect(existsSync(join(sb, '.contexture/extensions/rhythms/notes-flow.md'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/rhythms/notes/notes-flow.md'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/extensions/.state/notes.files'))).toBe(false);
+  });
+
+  it('[the-engine-r22] a rhythm file missing its activation refuses install by the one core grammar, naming the file', async () => {
+    const sb = sandbox('records-no-activation-rhythm-install');
+    const dir = await make(sb, 'none');
+    put(join(dir, '.contexture/extensions/rhythms/notes-flow.md'), '@rhythm notes-flow\n  use when: the extra fixture rhythm\n  1. GO: go\n');
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("the rhythm file '.contexture/extensions/rhythms/notes-flow.md'");
+    expect(r.stderr).toContain('has no activation line (propose or auto)');
+    expect(existsSync(join(sb, '.contexture/rhythms/notes/notes-flow.md'))).toBe(false);
+  });
+
+  it('[the-engine-r22] a rhythm file with no @rhythm line is no rhythm: install lands no rhythm record for it', async () => {
+    const sb = sandbox('records-no-rhythm-file');
+    const dir = await make(sb, 'none');
+    put(join(dir, '.contexture/extensions/rhythms/notes-flow.md'), 'just prose, no rhythm header\n');
+    const r = await verb(sb, sb, ['install', './work/notes']);
+    expect(r.code).toBe(0);
+    expect(existsSync(join(sb, '.contexture/rhythms/notes/notes-flow.md'))).toBe(false);
   });
 
   it('[the-engine-r22] a malformed rhythm file refuses an update naming the file and keeps the installed overlay and rhythm record as they stood', async () => {

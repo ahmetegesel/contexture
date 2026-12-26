@@ -5,14 +5,16 @@
 //! and the data the decision already fetched.
 
 use crate::contract::{
-    Answer, Data, Decision, Fetched, Function, Key, Landing, Plan, Write, ERR_ENTITY_NOT_FOUND,
-    ERR_INVALID_ARGUMENT, ERR_STORAGE_CORRUPT,
+    Answer, Data, Decision, Expect, Fetched, Fingerprint, Function, Key, Landing, Plan, Write,
+    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_CORRUPT,
 };
 use crate::job::RecordJob;
+use crate::record_write::mechanical::Change;
 use crate::record_write::plan::{Proposal, RecordWrite, VersionCondition};
+use crate::record_write::trace::{build_trace, fingerprint, trace_key, TraceSpec};
 use crate::rhythm_records::{
-    key_matches, name_ok, parse_rhythm_record, parse_rhythm_text, RhythmOrigin, RhythmRecord,
-    RhythmStanding, RhythmStandingLine, RhythmStepDef, RhythmTextError,
+    emit_rhythm_record, key_matches, name_ok, parse_rhythm_record, parse_rhythm_text, RhythmDraft,
+    RhythmOrigin, RhythmRecord, RhythmStanding, RhythmStandingLine, RhythmStepDef, RhythmTextError,
 };
 use crate::store_text::Action;
 use crate::unit_records::declarations::rhythm_declaration;
@@ -47,7 +49,7 @@ fn lines_block(lines: &[RhythmStandingLine]) -> Vec<u8> {
     out
 }
 
-fn write_actions(draft: &crate::rhythm_records::RhythmDraft, old_exists: bool) -> Vec<Action> {
+fn write_actions(draft: &RhythmDraft, old_exists: bool) -> Vec<Action> {
     let mut actions = vec![
         Action::Set(b"name".to_vec(), draft.name.clone()),
         Action::Set(b"use_when".to_vec(), draft.use_when.clone()),
@@ -81,14 +83,73 @@ fn plan_puts_record(plan: &Plan, name: &[u8]) -> bool {
         .any(|w| matches!(w, Write::PutIf { key, .. } if key.as_bytes() == name))
 }
 
+/// Plan a repair write over an unparsable standing workspace rhythm record: the new bytes are the
+/// version-one workspace record from the draft, the condition holds the old exact bytes by
+/// fingerprint, and one trace at `_trace/<name>/1` keeps those old raw bytes whole.
+fn plan_repair(job: &RecordJob, name: &[u8], draft: RhythmDraft, old_bytes: &[u8]) -> Decision {
+    let function = Function::RecordRhythmWrite;
+    let act: &[u8] = unit_text::ACT_RHYTHM_WRITE;
+    if rhythm_decl(job).is_none() {
+        return refuse_text(
+            function,
+            ERR_STORAGE_CORRUPT,
+            unit_text::declaration_unreadable(act),
+        );
+    }
+    let new_rec = RhythmRecord::from_draft(draft, RhythmOrigin::Workspace, None).with_mechanical(
+        Some(job.now.as_slice().to_vec()),
+        Some(job.now.as_slice().to_vec()),
+        Change::NotSaid,
+        1,
+    );
+    let Ok(new_bytes) = emit_rhythm_record(&new_rec) else {
+        return refuse_text(
+            function,
+            ERR_STORAGE_CORRUPT,
+            unit_text::rhythm_unreadable(act, name),
+        );
+    };
+    let old_fp = fingerprint(old_bytes);
+    let trace_bytes = build_trace(&TraceSpec {
+        module: b"rhythm",
+        record_name: name,
+        version: 1,
+        at: job.now.as_slice(),
+        change: Change::NotSaid,
+        why: None,
+        part: None,
+        caller: None,
+        unit: None,
+        scope: None,
+        old_bytes,
+    });
+    Decision::Planned(Plan {
+        writes: vec![
+            Write::PutIf {
+                key: Key::new(name.to_vec()),
+                value: new_bytes,
+                expect: Expect::Fingerprint(Fingerprint::new(old_fp)),
+            },
+            Write::PutIf {
+                key: Key::new(trace_key(name, 1)),
+                value: trace_bytes,
+                expect: Expect::Absent,
+            },
+        ],
+        upkeep: None,
+        hooks: Vec::new(),
+    })
+}
+
 /// Decide `ctx rhythm write`: the whole workspace copy on standard input in the show layout,
 /// made or replaced (or brought back from out of use) with its trace, never an extension's or
-/// the builtin's copy.
+/// the builtin's copy. A malformed standing workspace record is repaired by the same write: the
+/// raw old bytes stand in one trace and the new record lands at version one.
 ///
 /// # Errors
 ///
 /// Returns the refusal for a malformed name, text that is no rhythm, a header naming another
-/// name, or a malformed standing workspace record, or the shared plan's refusal or lack.
+/// name, a missing declaration, or the shared plan's refusal or lack.
 pub fn decide_rhythm_write(job: &RecordJob, data: &Data) -> Decision {
     let function = Function::RecordRhythmWrite;
     let act: &[u8] = unit_text::ACT_RHYTHM_WRITE;
@@ -130,13 +191,7 @@ pub fn decide_rhythm_write(job: &RecordJob, data: &Data) -> Decision {
     let old_rec = match &old {
         Some(bytes) => match parse_rhythm_record(bytes) {
             Ok(r) if key_matches(name, &r) && r.origin == RhythmOrigin::Workspace => Some(r),
-            _ => {
-                return refuse_text(
-                    function,
-                    ERR_STORAGE_CORRUPT,
-                    unit_text::rhythm_unreadable(act, name),
-                );
-            }
+            _ => return plan_repair(job, name, draft, bytes),
         },
         None => None,
     };
@@ -144,7 +199,7 @@ pub fn decide_rhythm_write(job: &RecordJob, data: &Data) -> Decision {
         return refuse_text(
             function,
             ERR_STORAGE_CORRUPT,
-            unit_text::rhythm_unreadable(act, name),
+            unit_text::declaration_unreadable(act),
         );
     };
     let actions = write_actions(&draft, old.is_some());
@@ -257,7 +312,7 @@ pub fn decide_rhythm_remove(job: &RecordJob, data: &Data) -> Decision {
         return refuse_text(
             function,
             ERR_STORAGE_CORRUPT,
-            unit_text::rhythm_unreadable(act, name),
+            unit_text::declaration_unreadable(act),
         );
     };
     let actions = vec![Action::Set(b"standing".to_vec(), b"out_of_use".to_vec())];

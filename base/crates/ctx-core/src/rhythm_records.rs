@@ -383,11 +383,41 @@ fn validate_steps(
     Ok(out)
 }
 
+/// The generated column-0 stamp hint line of show-layout text for `name`.
+fn hint_line(name: &[u8]) -> Vec<u8> {
+    let mut out = words(&[b"stamp:", b"pass"]);
+    out.extend_from_slice(b" --rhythm=\"");
+    out.extend_from_slice(name);
+    out.push(b' ');
+    out.extend_from_slice(&words(&[
+        b"<N>",
+        b"<GATE>\"",
+        b"on",
+        b"an",
+        b"act",
+        b"that",
+        b"writes",
+        b"into",
+        b"the",
+        b"unit",
+        b"(ctx",
+        b"rhythm",
+        b"current",
+        b"<unit>",
+        b"names",
+        b"the",
+        b"next",
+        b"gate)",
+    ]));
+    out
+}
+
 /// Parse show-layout rhythm text under the expected name: `@rhythm <name>` at column 0, the
-/// two-space `use when` and `activation` lines, numbered steps 1 to N in order with unique
-/// uppercase gates and non-empty outcomes, optional two-space standing lines after the steps, and
-/// the generated column-0 `stamp:` hint line accepted and ignored; trailing blank lines and CRLF
-/// endings are tolerated.
+/// strict two-space `use when` and `activation` lines, numbered two-space steps 1 to N in order
+/// with unique uppercase gates and non-empty outcomes, optional two-space standing lines after the
+/// steps, and at most one generated column-0 `stamp:` hint line after the last step, equal to the
+/// generated wording for the expected name; trailing blank lines only, and CRLF endings, are
+/// tolerated.
 ///
 /// # Errors
 ///
@@ -397,17 +427,28 @@ pub fn parse_rhythm_text(text: &[u8], expected: &[u8]) -> Result<RhythmDraft, Rh
     if trim(text).is_empty() {
         return Err(RhythmTextError::NoRhythm(RhythmDefect::Empty));
     }
+    let hint = hint_line(expected);
     let mut header = false;
     let mut use_when: Option<Vec<u8>> = None;
     let mut activation: Option<RhythmActivation> = None;
     let mut steps_started = false;
+    let mut hint_seen = false;
+    let mut pending_blank: Option<usize> = None;
     let mut raw_steps: Vec<(usize, u64, Vec<u8>, Vec<u8>)> = Vec::new();
     let mut lines: Vec<RhythmStandingLine> = Vec::new();
     for (i0, raw) in text.split(|&c| c == b'\n').enumerate() {
         let line_no = i0 + 1;
         let line = raw.strip_suffix(b"\r").unwrap_or(raw);
         if trim(line).is_empty() {
+            if pending_blank.is_none() {
+                pending_blank = Some(line_no);
+            }
             continue;
+        }
+        if let Some(blank) = pending_blank {
+            return Err(RhythmTextError::NoRhythm(RhythmDefect::UnexpectedLine {
+                line: blank,
+            }));
         }
         if !header {
             let Some(name) = header_rest(line) else {
@@ -424,12 +465,23 @@ pub fn parse_rhythm_text(text: &[u8], expected: &[u8]) -> Result<RhythmDraft, Rh
             header = true;
             continue;
         }
+        if hint_seen {
+            return Err(RhythmTextError::NoRhythm(RhythmDefect::UnexpectedLine {
+                line: line_no,
+            }));
+        }
         if line.first() == Some(&b'@') {
             return Err(RhythmTextError::NoRhythm(RhythmDefect::UnexpectedLine {
                 line: line_no,
             }));
         }
         if line.starts_with(b"stamp:") {
+            if !steps_started || line != hint.as_slice() {
+                return Err(RhythmTextError::NoRhythm(RhythmDefect::UnexpectedLine {
+                    line: line_no,
+                }));
+            }
+            hint_seen = true;
             continue;
         }
         let Some(rest) = line.strip_prefix(b"  ") else {
@@ -437,12 +489,21 @@ pub fn parse_rhythm_text(text: &[u8], expected: &[u8]) -> Result<RhythmDraft, Rh
                 line: line_no,
             }));
         };
-        let trimmed = trim(rest);
-        let digits = trimmed.iter().take_while(|c| c.is_ascii_digit()).count();
+        if matches!(rest.first(), Some(b' ' | b'\t')) {
+            return Err(RhythmTextError::NoRhythm(RhythmDefect::UnexpectedLine {
+                line: line_no,
+            }));
+        }
+        let digits = rest.iter().take_while(|c| c.is_ascii_digit()).count();
         let is_step = digits > 0
-            && trimmed.get(digits) == Some(&b'.')
-            && matches!(trimmed.get(digits + 1), Some(b' ' | b'\t'));
+            && rest.get(digits) == Some(&b'.')
+            && matches!(rest.get(digits + 1), Some(b' ' | b'\t'));
         if is_step {
+            if !lines.is_empty() {
+                return Err(RhythmTextError::NoRhythm(RhythmDefect::UnexpectedLine {
+                    line: line_no,
+                }));
+            }
             let (step, gate, outcome) =
                 parse_step_body(rest, line_no).map_err(RhythmTextError::NoRhythm)?;
             raw_steps.push((line_no, step, gate, outcome));
@@ -455,7 +516,7 @@ pub fn parse_rhythm_text(text: &[u8], expected: &[u8]) -> Result<RhythmDraft, Rh
                     line: line_no,
                 }));
             };
-            let key = trim(&rest[..colon]);
+            let key = &rest[..colon];
             if use_when_key(key) {
                 if use_when.is_some() {
                     return Err(RhythmTextError::NoRhythm(RhythmDefect::DuplicateUseWhen));

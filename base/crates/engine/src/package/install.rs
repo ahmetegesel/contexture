@@ -908,7 +908,8 @@ impl In {
                     continue;
                 };
                 match rhythm_records::parse(&bytes, stem) {
-                    Ok(r) => rhythms.push((stem.to_vec(), r)),
+                    Ok(Some(r)) => rhythms.push((stem.to_vec(), r)),
+                    Ok(None) => continue,
                     Err(defect) => {
                         return Err(die(
                             L,

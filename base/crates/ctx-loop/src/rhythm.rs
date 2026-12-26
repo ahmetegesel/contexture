@@ -8,7 +8,7 @@
 
 use ctx_core::contract::{
     RhythmAnswer, RhythmCatalog, RhythmInForce, RhythmLine, RhythmOrigin as ContractRhythmOrigin,
-    RhythmSkip, RhythmStep, RhythmText,
+    RhythmStep, RhythmText,
 };
 use ctx_core::rhythm_records::{
     effective_copies, effective_copy, key_matches, name_ok as core_name_ok, parse_rhythm_record,
@@ -178,9 +178,7 @@ pub fn steps(root: &[u8], name: &[u8]) -> RhythmAnswer {
 }
 
 /// The list's catalog: every effective rhythm in list order with its origin, whether an
-/// extension copy or the builtin copy sits under it, its `use when` and activation values, then
-/// every passed-over record (none: malformed records are refused at write and counted by the
-/// migration dry run).
+/// extension copy or the builtin copy sits under it, its `use when` and activation values.
 pub fn catalog(root: &[u8]) -> RhythmCatalog {
     let all = records(root);
     let builtin = builtin_record(b"authoring");
@@ -207,8 +205,5 @@ pub fn catalog(root: &[u8]) -> RhythmCatalog {
             }
         })
         .collect();
-    RhythmCatalog {
-        rhythms,
-        skipped: Vec::<RhythmSkip>::new(),
-    }
+    RhythmCatalog { rhythms }
 }

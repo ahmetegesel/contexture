@@ -437,7 +437,6 @@ fn catalog_answers_effective_copies_shadows_byte_order_and_out_of_use() {
     assert_eq!(authoring.origin, RhythmOrigin::Builtin);
     assert!(!authoring.extension_copy);
     assert!(authoring.builtin_copy);
-    assert!(c.skipped.is_empty());
     // the effective steps follow the same resolution
     match steps(&root, b"same") {
         RhythmAnswer::Steps { steps, .. } => {
@@ -585,5 +584,4 @@ fn malformed_and_mismatched_records_are_passed_over() {
     let c = catalog(&root);
     assert_eq!(c.rhythms.len(), 1);
     assert_eq!(c.rhythms[0].name, b"authoring".to_vec());
-    assert!(c.skipped.is_empty());
 }

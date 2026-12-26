@@ -209,6 +209,33 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
     expect(waitAfter).toContain('_version: "2"\n');
   });
 
+  it('report judges a repeated section by its last head and answers an identical second report unchanged with no trace', async () => {
+    const sb = await seeded('report-repeat');
+    await ok(sb, 'lane', 'delegate', 'signup-city', 'write-export', ...laneFlags);
+    const body = 'CHANGED :: first\nCHANGED ::\n  second\nTESTS :: done\n';
+    const first = await reportRun(sb, ['signup-city', 'write-export'], body);
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    expect(first.stdout).toBe(
+      `wrote the report of lane write-export: CHANGED, TESTS (${Buffer.byteLength(body)} bytes)\n` +
+        "  arrived on the parent's wait w1 on lane write-export: read at unit#signup-city/lane/write-export/report\n" +
+        "  shown as new at the parent's load until the parent acts there\n" +
+        'next: the parent reads the report (ctx unit get unit#signup-city/lane/write-export/report); to send the lane out again, open a new wait (ctx unit wait on signup-city --on=human --for="..." --about=find-the-drop --child=write-export)\n',
+    );
+    const lane = readUnitRecord(sb, 'signup-city/lane/write-export');
+    expect(lane).toContain('report ::\n  CHANGED ::\n    second\n  TESTS ::\n    done\n');
+    expect(lane).not.toContain('first');
+    expect(lane).toContain('_version: "2"\n');
+    const again = await reportRun(sb, ['signup-city', 'write-export'], body);
+    expect([again.code, again.stderr]).toEqual([0, '']);
+    expect(again.stdout).toBe(
+      `wrote the report of lane write-export: CHANGED, TESTS (${Buffer.byteLength(body)} bytes)\n` +
+        '  the report is unchanged; no trace is written\n' +
+        'next: the parent reads the report (ctx unit get unit#signup-city/lane/write-export/report); to send the lane out again, open a new wait (ctx unit wait on signup-city --on=human --for="..." --about=find-the-drop --child=write-export)\n',
+    );
+    expect(readUnitRecord(sb, 'signup-city/lane/write-export')).toContain('_version: "2"\n');
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/signup-city/lane/write-export/2.md'))).toBe(false);
+  });
+
   it('report refuses an empty body, a missing or empty brief section, an unknown section, a malformed head, and a missing lane', async () => {
     const sb = await seeded('report-refusals');
     await ok(sb, 'lane', 'delegate', 'signup-city', 'write-export', ...laneFlags);

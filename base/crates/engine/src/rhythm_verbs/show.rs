@@ -5,7 +5,7 @@
 use ctx_core::contract::RhythmText;
 
 use crate::stream::Output;
-use crate::unit_verbs::wire::{cat, line, out};
+use crate::unit_verbs::wire::{line, out};
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let [name] = args else {
@@ -13,17 +13,6 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         line(b"help: ctx rhythm help", sink);
         return 1;
     };
-    if !ctx_loop::rhythm::name_ok(name) {
-        line(
-            &cat(&[
-                b"rhythm show: error: malformed rhythm name '",
-                name,
-                b"' (ERR_INVALID_ARGUMENT)",
-            ]),
-            sink,
-        );
-        return 1;
-    }
     match ctx_loop::rhythm::text(&inputs.root, name) {
         RhythmText::Text(body) => {
             out(&body, sink);

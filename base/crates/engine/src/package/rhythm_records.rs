@@ -8,6 +8,7 @@
 
 use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_core::record_write::mechanical::{changed, fill_birth};
+use ctx_core::rhythm_records::{RhythmDefect, RhythmTextError};
 use ctx_core::store_text::{Field, Record};
 use ctx_record::store::{Fail, Store};
 use ctx_storage::sys::{is_file, q};
@@ -33,186 +34,110 @@ pub(crate) struct RecordPlan {
     pub content: Record,
 }
 
-/// A rhythm name: a letter or digit, then letters, digits, underscore, or dash.
+/// A rhythm name: the one core grammar rule.
 pub(crate) fn name_ok(v: &[u8]) -> bool {
-    !v.is_empty()
-        && v[0].is_ascii_alphanumeric()
-        && v.iter()
-            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    ctx_core::rhythm_records::name_ok(v)
 }
 
-fn trim(s: &[u8]) -> &[u8] {
-    let a = s
-        .iter()
-        .position(|&c| !c.is_ascii_whitespace())
-        .unwrap_or(s.len());
-    let b = s
-        .iter()
-        .rposition(|&c| !c.is_ascii_whitespace())
-        .map(|i| i + 1)
-        .unwrap_or(a);
-    &s[a..b]
-}
-
-fn gate_ok(g: &[u8]) -> bool {
-    g.first().is_some_and(u8::is_ascii_uppercase)
-        && g.iter()
-            .all(|&c| c.is_ascii_uppercase() || c == b'_' || c == b'+')
-}
-
-fn line_no(n: usize, what: &[u8]) -> Vec<u8> {
-    q(&[b"line ", n.to_string().as_bytes(), b": ", what])
-}
-
-/// Parse one extension rhythm file's bytes: its `@rhythm <name>` line must name the file stem,
-/// it needs its `use when` line, activation `propose` or `auto` (absent reads propose), steps
-/// numbered 1 to N with gates in the stamp grammar, and standing lines after the header. A
-/// malformed file answers the defect naming what is wrong.
-pub(crate) fn parse(text: &[u8], stem: &[u8]) -> Result<Rhythm, Vec<u8>> {
-    let mut declared: Option<Vec<u8>> = None;
-    let mut use_when: Option<Vec<u8>> = None;
-    let mut activation: Option<Vec<u8>> = None;
-    let mut steps: Vec<(u64, Vec<u8>, Vec<u8>)> = Vec::new();
-    let mut lines: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-    for (i0, raw) in text.split(|&c| c == b'\n').enumerate() {
-        let n = i0 + 1;
-        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
-        if trim(line).is_empty() {
-            continue;
+fn defect_text(d: &RhythmDefect) -> Vec<u8> {
+    match d {
+        RhythmDefect::Empty | RhythmDefect::NoHeader => b"has no @rhythm line".to_vec(),
+        RhythmDefect::BadHeader => b"its @rhythm line is not @rhythm <name>".to_vec(),
+        RhythmDefect::MissingUseWhen => b"has no use when line".to_vec(),
+        RhythmDefect::DuplicateUseWhen => b"has a second use when line".to_vec(),
+        RhythmDefect::EmptyUseWhen => b"its use when line is empty".to_vec(),
+        RhythmDefect::MissingActivation => b"has no activation line (propose or auto)".to_vec(),
+        RhythmDefect::DuplicateActivation => b"has a second activation line".to_vec(),
+        RhythmDefect::BadActivation(v) => {
+            q(&[b"activation '", v, b"' is neither propose nor auto"])
         }
-        if declared.is_none() {
-            if let Some(rest) = line.strip_prefix(b"@rhythm") {
-                if rest.first().is_some_and(|c| *c == b' ' || *c == b'\t')
-                    && rest.iter().any(|c| !c.is_ascii_whitespace())
-                {
-                    declared = Some(trim(&rest[1..]).to_vec());
-                    continue;
-                }
-            }
-            return Err(b"has no @rhythm line".to_vec());
-        }
-        if let Some(rest) = line.strip_prefix(b"  use when:") {
-            if use_when.is_some() {
-                return Err(line_no(n, b"is a second use when line"));
-            }
-            use_when = Some(trim(rest).to_vec());
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix(b"  activation:") {
-            if activation.is_some() {
-                return Err(line_no(n, b"is a second activation line"));
-            }
-            activation = Some(trim(rest).to_vec());
-            continue;
-        }
-        let s = trim(line);
-        let digits = s.iter().take_while(|c| c.is_ascii_digit()).count();
-        if digits > 0
-            && s.get(digits) == Some(&b'.')
-            && matches!(s.get(digits + 1), Some(b' ' | b'\t'))
-        {
-            let k: u64 = std::str::from_utf8(&s[..digits])
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0);
-            let r = &s[digits + 2..];
-            let Some(c) = r.iter().position(|&c| c == b':') else {
-                return Err(q(&[
-                    b"step ",
-                    k.to_string().as_bytes(),
-                    b" has no colon before its outcome",
-                ]));
-            };
-            let g = trim(&r[..c]).to_vec();
-            let o = trim(&r[c + 1..]).to_vec();
-            if o.is_empty() {
-                return Err(q(&[
-                    b"step ",
-                    k.to_string().as_bytes(),
-                    b" has no outcome after its gate",
-                ]));
-            }
-            steps.push((k, g, o));
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix(b"  ") {
-            if let Some(c) = rest.iter().position(|&x| x == b':') {
-                let name = trim(&rest[..c]);
-                let body = trim(&rest[c + 1..]);
-                if name_ok(name) {
-                    lines.push((name.to_vec(), body.to_vec()));
-                    continue;
-                }
-            }
-        }
-        return Err(line_no(n, b"is neither a step line nor a standing line"));
+        RhythmDefect::NoSteps => b"has no step lines".to_vec(),
+        RhythmDefect::BadStep { line } => q(&[
+            b"line ",
+            line.to_string().as_bytes(),
+            b" is not a numbered step line",
+        ]),
+        RhythmDefect::StepOrder { line, step } => q(&[
+            b"the steps break their 1 to N order at step ",
+            step.to_string().as_bytes(),
+            b" (line ",
+            line.to_string().as_bytes(),
+            b")",
+        ]),
+        RhythmDefect::BadGate { line, gate } => q(&[
+            b"line ",
+            line.to_string().as_bytes(),
+            b" gate '",
+            gate,
+            b"' is outside the stamp grammar",
+        ]),
+        RhythmDefect::DuplicateGate { line, gate } => q(&[
+            b"line ",
+            line.to_string().as_bytes(),
+            b" gate '",
+            gate,
+            b"' repeats an earlier gate (gates are unique within a rhythm)",
+        ]),
+        RhythmDefect::EmptyOutcome { line } => q(&[
+            b"line ",
+            line.to_string().as_bytes(),
+            b" has no outcome after its gate",
+        ]),
+        RhythmDefect::BadStanding { line } => q(&[
+            b"line ",
+            line.to_string().as_bytes(),
+            b" is neither a step line nor a standing line",
+        ]),
+        RhythmDefect::BadStandingName { line } => q(&[
+            b"line ",
+            line.to_string().as_bytes(),
+            b" is neither a step line nor a standing line",
+        ]),
+        RhythmDefect::StandingBeforeSteps { line } => q(&[
+            b"line ",
+            line.to_string().as_bytes(),
+            b" is a standing line before the steps",
+        ]),
+        RhythmDefect::UnexpectedLine { line } => q(&[
+            b"line ",
+            line.to_string().as_bytes(),
+            b" is not a line of the show layout",
+        ]),
     }
-    let Some(declared) = declared else {
-        return Err(b"has no @rhythm line".to_vec());
+}
+
+/// Parse one extension rhythm file's bytes by the one core show-layout grammar: `@rhythm <name>`
+/// must name the file stem, `use when` and `activation` are required, steps run 1 to N with unique
+/// gates in the stamp grammar, and standing lines follow the steps. A file with no `@rhythm` line
+/// (or empty) is no rhythm and answers `Ok(None)`, the migration's same rule; any other malformed
+/// text answers the defect naming what is wrong.
+pub(crate) fn parse(text: &[u8], stem: &[u8]) -> Result<Option<Rhythm>, Vec<u8>> {
+    let draft = match ctx_core::rhythm_records::parse_rhythm_text(text, stem) {
+        Ok(d) => d,
+        Err(RhythmTextError::NoRhythm(RhythmDefect::Empty))
+        | Err(RhythmTextError::NoRhythm(RhythmDefect::NoHeader)) => return Ok(None),
+        Err(RhythmTextError::HeaderOther { other }) => {
+            return Err(q(&[
+                b"its @rhythm line names '",
+                &other,
+                b"', not the file name '",
+                stem,
+                b"'",
+            ]));
+        }
+        Err(RhythmTextError::NoRhythm(d)) => return Err(defect_text(&d)),
     };
-    if declared != stem {
-        return Err(q(&[
-            b"its @rhythm line names '",
-            &declared,
-            b"', not the file name '",
-            stem,
-            b"'",
-        ]));
-    }
-    let Some(use_when) = use_when else {
-        return Err(b"has no use when line".to_vec());
-    };
-    let activation = activation.unwrap_or_else(|| b"propose".to_vec());
-    if activation != b"propose" && activation != b"auto" {
-        return Err(q(&[
-            b"activation '",
-            &activation,
-            b"' is neither propose nor auto",
-        ]));
-    }
-    if steps.is_empty() {
-        return Err(b"has no step lines".to_vec());
-    }
-    let mut want = 1u64;
-    let mut seen: Vec<&[u8]> = Vec::with_capacity(steps.len());
-    for (k, g, _) in &steps {
-        if !gate_ok(g) {
-            return Err(q(&[
-                b"step ",
-                k.to_string().as_bytes(),
-                b" gate '",
-                g,
-                b"' is outside the stamp grammar",
-            ]));
-        }
-        if *k != want {
-            return Err(q(&[
-                b"the steps break their 1 to N order at step ",
-                k.to_string().as_bytes(),
-            ]));
-        }
-        if seen.contains(&g.as_slice()) {
-            return Err(q(&[
-                b"step ",
-                k.to_string().as_bytes(),
-                b" gate '",
-                g,
-                b"' repeats an earlier gate (gates are unique within a rhythm)",
-            ]));
-        }
-        seen.push(g.as_slice());
-        want = k.saturating_add(1);
-    }
-    Ok(Rhythm {
-        name: stem.to_vec(),
-        use_when,
-        activation,
-        steps: steps
+    Ok(Some(Rhythm {
+        name: draft.name,
+        use_when: draft.use_when,
+        activation: draft.activation.as_bytes().to_vec(),
+        steps: draft
+            .steps
             .into_iter()
-            .map(|(_, gate, outcome)| (gate, outcome))
+            .map(|s| (s.gate, s.outcome))
             .collect(),
-        lines,
-    })
+        lines: draft.lines.into_iter().map(|l| (l.name, l.text)).collect(),
+    }))
 }
 
 fn join_lines(parts: &[Vec<u8>]) -> Vec<u8> {
@@ -493,7 +418,9 @@ mod tests {
 
     #[test]
     fn a_valid_rhythm_parses_its_lines_steps_and_standing_lines() {
-        let r = parse(GOOD, b"probe").expect("valid rhythm");
+        let r = parse(GOOD, b"probe")
+            .expect("valid rhythm")
+            .expect("a rhythm");
         assert_eq!(r.name, b"probe");
         assert_eq!(r.use_when, b"the suite needs a rhythm");
         assert_eq!(r.activation, b"auto");
@@ -508,7 +435,9 @@ mod tests {
 
     #[test]
     fn the_installer_rhythm_record_key_origin_and_standing_parse_by_the_core_rule() {
-        let r = parse(GOOD, b"probe").expect("valid rhythm");
+        let r = parse(GOOD, b"probe")
+            .expect("valid rhythm")
+            .expect("a rhythm");
         let content = rhythm_record(&r, b"pkg");
         let mut full = content;
         let born = b"2026-12-25T08:00:00.000000Z";
@@ -539,21 +468,19 @@ mod tests {
     }
 
     #[test]
-    fn changed_text_parses_and_defaults_a_missing_activation_to_propose() {
-        let r = parse(
+    fn changed_text_without_activation_refuses_by_the_one_core_grammar() {
+        let e = parse(
             b"@rhythm probe\n  use when: changed\n  1. GO: go\n",
             b"probe",
         )
-        .expect("changed rhythm");
-        assert_eq!(r.activation, b"propose");
-        assert_eq!(r.use_when, b"changed");
-        assert!(r.lines.is_empty());
+        .expect_err("missing activation");
+        assert_eq!(e, b"has no activation line (propose or auto)");
     }
 
     #[test]
-    fn a_file_with_no_rhythm_line_refuses() {
-        let e = parse(b"just prose\n", b"probe").expect_err("no @rhythm");
-        assert_eq!(e, b"has no @rhythm line");
+    fn a_file_with_no_rhythm_line_is_no_rhythm() {
+        assert_eq!(parse(b"just prose\n", b"probe"), Ok(None));
+        assert_eq!(parse(b"  \n\n", b"probe"), Ok(None));
     }
 
     #[test]
@@ -564,7 +491,7 @@ mod tests {
 
     #[test]
     fn a_bad_gate_refuses() {
-        let bad = b"@rhythm probe\n  use when: x\n  1. lower: bad\n";
+        let bad = b"@rhythm probe\n  use when: x\n  activation: propose\n  1. lower: bad\n";
         let e = parse(bad, b"probe").expect_err("bad gate");
         assert!(String::from_utf8_lossy(&e).contains("gate 'lower' is outside the stamp grammar"));
     }
@@ -578,41 +505,42 @@ mod tests {
 
     #[test]
     fn a_step_gap_refuses() {
-        let bad = b"@rhythm probe\n  use when: x\n  1. GO: one\n  3. END: three\n";
+        let bad =
+            b"@rhythm probe\n  use when: x\n  activation: propose\n  1. GO: one\n  3. END: three\n";
         let e = parse(bad, b"probe").expect_err("gap");
         assert!(String::from_utf8_lossy(&e).contains("break their 1 to N order at step 3"));
     }
 
     #[test]
     fn a_step_without_a_colon_refuses() {
-        let bad = b"@rhythm probe\n  use when: x\n  1. GO\n";
+        let bad = b"@rhythm probe\n  use when: x\n  activation: propose\n  1. GO\n";
         let e = parse(bad, b"probe").expect_err("no colon");
-        assert_eq!(e, b"step 1 has no colon before its outcome");
+        assert_eq!(e, b"line 4 is not a numbered step line");
     }
 
     #[test]
     fn a_step_with_an_empty_outcome_refuses() {
-        let bad = b"@rhythm probe\n  use when: x\n  1. GO: \n";
+        let bad = b"@rhythm probe\n  use when: x\n  activation: propose\n  1. GO: \n";
         let e = parse(bad, b"probe").expect_err("empty outcome");
-        assert_eq!(e, b"step 1 has no outcome after its gate");
+        assert_eq!(e, b"line 4 has no outcome after its gate");
     }
 
     #[test]
     fn a_duplicate_gate_refuses_naming_step_and_gate() {
-        let bad = b"@rhythm probe\n  use when: x\n  1. GO: one\n  2. GO: two\n";
+        let bad =
+            b"@rhythm probe\n  use when: x\n  activation: propose\n  1. GO: one\n  2. GO: two\n";
         let e = parse(bad, b"probe").expect_err("duplicate gate");
         let text = String::from_utf8_lossy(&e);
-        assert!(
-            text.contains("step 2 gate 'GO' repeats an earlier gate"),
-            "{text}"
-        );
+        assert!(text.contains("gate 'GO' repeats an earlier gate"), "{text}");
     }
 
     #[test]
     fn a_standing_line_name_starting_with_an_underscore_or_dash_refuses() {
         for bad in [
-            b"@rhythm probe\n  use when: x\n  1. GO: one\n  _ground: no\n".as_slice(),
-            b"@rhythm probe\n  use when: x\n  1. GO: one\n  -ground: no\n".as_slice(),
+            b"@rhythm probe\n  use when: x\n  activation: propose\n  1. GO: one\n  _ground: no\n"
+                .as_slice(),
+            b"@rhythm probe\n  use when: x\n  activation: propose\n  1. GO: one\n  -ground: no\n"
+                .as_slice(),
         ] {
             let e = parse(bad, b"probe").expect_err("bad standing name");
             let text = String::from_utf8_lossy(&e);
@@ -628,10 +556,10 @@ mod tests {
         let second_activation =
             b"@rhythm probe\n  use when: x\n  activation: auto\n  activation: propose\n  1. GO: one\n";
         let e = parse(second_activation, b"probe").expect_err("second activation");
-        assert_eq!(e, b"line 4: is a second activation line");
+        assert_eq!(e, b"has a second activation line");
         let second_use_when = b"@rhythm probe\n  use when: x\n  use when: y\n  1. GO: one\n";
         let e = parse(second_use_when, b"probe").expect_err("second use when");
-        assert_eq!(e, b"line 3: is a second use when line");
+        assert_eq!(e, b"has a second use when line");
     }
 
     const DECL: &[u8] = b"module: \"notes\"\nparent: \"\"\nname: \"note\"\ndescription: \"a note\"\nminting: \"given\"\nfields: \"text: required block\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";

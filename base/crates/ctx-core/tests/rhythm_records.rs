@@ -228,6 +228,56 @@ fn show_layout_text_parses_with_the_generated_hint_ignored() {
 }
 
 #[test]
+fn strict_show_layout_refuses_bad_hints_blanks_true_indentation_and_late_steps() {
+    let err = |text: &[u8]| parse_rhythm_text(text, b"probe").expect_err("refused");
+    let unexpected = |text: &[u8], line| {
+        assert_eq!(
+            err(text),
+            RhythmTextError::NoRhythm(RhythmDefect::UnexpectedLine { line })
+        );
+    };
+    // A garbage hint line at the end is refused.
+    unexpected(
+        b"@rhythm probe\n  use when: x\n  activation: propose\n  1. GO: go\nstamp: totally garbage\n",
+        5,
+    );
+    // A hint before the steps is refused.
+    unexpected(
+        b"@rhythm probe\n  use when: x\n  activation: propose\nstamp: pass --rhythm=\"probe <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\n  1. GO: go\n",
+        4,
+    );
+    // An exact generated hint for another name is refused.
+    unexpected(
+        b"@rhythm probe\n  use when: x\n  activation: propose\n  1. GO: go\nstamp: pass --rhythm=\"other <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\n",
+        5,
+    );
+    // A duplicate hint is refused.
+    unexpected(
+        b"@rhythm probe\n  use when: x\n  activation: propose\n  1. GO: go\nstamp: pass --rhythm=\"probe <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\nstamp: pass --rhythm=\"probe <N> <GATE>\" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)\n",
+        6,
+    );
+    // A leading blank line and an interior blank line are refused, not skipped.
+    unexpected(
+        b"\n@rhythm probe\n  use when: x\n  activation: propose\n  1. GO: go\n",
+        1,
+    );
+    unexpected(
+        b"@rhythm probe\n  use when: x\n\n  activation: propose\n  1. GO: go\n",
+        3,
+    );
+    // A step line after a standing line is refused.
+    unexpected(
+        b"@rhythm probe\n  use when: x\n  activation: propose\n  1. GO: go\n  ground: the rules\n  2. CLOSE: close\n",
+        6,
+    );
+    // The two-space indentation is strict: a third space is refused.
+    unexpected(
+        b"@rhythm probe\n   use when: x\n  activation: propose\n  1. GO: go\n",
+        2,
+    );
+}
+
+#[test]
 fn show_layout_refusals_name_the_one_grammar_defect() {
     let err = |text: &[u8]| parse_rhythm_text(text, b"probe").expect_err("refused");
     assert_eq!(

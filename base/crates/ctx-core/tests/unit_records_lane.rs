@@ -791,6 +791,65 @@ fn lane_report_second_replaces_with_trace_without_reopening_wait() {
 }
 
 #[test]
+fn lane_report_identical_second_report_answers_unchanged_without_a_trace() {
+    let mut f = base_fake();
+    let flags = delegate_flags();
+    create_lane(&mut f, &flags);
+    let body = report_body();
+    let first = report_job_at(NOW, &body);
+    let (plan, _, _) = planned(&f, first);
+    apply_plan(&mut f, &plan);
+    let before = f.get("u/lane/w").unwrap();
+
+    let second = report_job_at(NOW2, &body);
+    let (plan2, data2, job2) = planned(&f, second);
+    assert!(
+        write_keys(&plan2).is_empty(),
+        "an identical report writes nothing and leaves no trace"
+    );
+    assert_eq!(
+        answer_out(&job2, &data2, &plan2),
+        format!(
+            "wrote the report of lane w: CHANGED, TESTS ({} bytes)\n  the report is unchanged; no trace is written\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=human --for=\"...\" --about=s --child=w)\n",
+            body.len()
+        )
+    );
+    assert_eq!(f.get("u/lane/w").unwrap(), before);
+}
+
+#[test]
+fn lane_report_judges_a_repeated_section_by_its_last_head() {
+    let mut f = base_fake();
+    let flags = delegate_flags();
+    create_lane(&mut f, &flags);
+    let body = "CHANGED :: first\nCHANGED ::\n  second\nTESTS :: done\n";
+    let job = report_job_at(NOW, body);
+    let (plan, data, job) = planned(&f, job);
+    let lane = put_value(&plan, "u/lane/w").expect("lane report stored");
+    assert_eq!(
+        lane,
+        format!(
+            "brief ::\n{}\nreport ::\n  CHANGED ::\n    second\n  TESTS ::\n    done\nhanded_from: \"unit#u/scope/s\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"2\"\n",
+            lane_w_brief_body("Check invoice numbering against the ledger")
+        )
+    );
+    assert!(!lane.contains("first"), "{lane}");
+    let out = answer_out(&job, &data, &plan);
+    assert!(out.starts_with("wrote the report of lane w: CHANGED, TESTS ("));
+
+    // A repeated name whose last head is empty leaves the section unmet.
+    let mut f2 = base_fake();
+    create_lane(&mut f2, &flags);
+    let job = report_job_at(NOW, "CHANGED :: first\nTESTS :: done\nCHANGED ::\n");
+    let (line, code) = refused(&f2, job);
+    assert_eq!(
+        line,
+        "refused: lane report: the report lacks sections CHANGED; a lane's report carries the sections its brief names (CHANGED, TESTS); write it (ctx unit lane report u w)"
+    );
+    assert_eq!(code, ERR_INVALID_ARGUMENT);
+}
+
+#[test]
 fn lane_report_refusals() {
     let mut f = base_fake();
     let flags = delegate_flags();

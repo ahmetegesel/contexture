@@ -11463,6 +11463,12 @@ fn record_rhythm_list_and_show_read_the_records_and_builtin_authoring() {
         "refused: rhythm show: nosuch names no rhythm; see the rhythms (ctx rhythm list)\n",
         1,
     );
+    failed(
+        "show malformed name",
+        case.rhythm("show", &["bad.name"]),
+        "refused: rhythm show: bad.name names no rhythm; see the rhythms (ctx rhythm list)\n",
+        1,
+    );
 }
 
 #[test]
@@ -11519,7 +11525,7 @@ fn record_rhythm_current_reads_the_unit_record_rhythm_stamp() {
     failed(
         "current malformed unit",
         case.rhythm("current", &["bad.unit"]),
-        "rhythm current: error: malformed unit 'bad.unit' (ERR_INVALID_ARGUMENT)\n",
+        "refused: current: unit bad.unit names nothing; check the name (ctx unit list)\n",
         1,
     );
 }

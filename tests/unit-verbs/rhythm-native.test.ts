@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Run } from '../support/exec';
@@ -58,6 +58,8 @@ describe.concurrent('ctx rhythm show: the copy in effect from its fields', () =>
     expect(authoring.stdout.startsWith('@rhythm authoring\n')).toBe(true);
     expect(authoring.stdout).toContain(`\n${HINT('authoring')}\n`);
     expect(authoring.stdout).not.toContain('ctx unit record');
+    const malformed = await rh(sb, 'show', 'bad.name');
+    expect([malformed.code, malformed.stdout, malformed.stderr]).toEqual([1, '', 'refused: rhythm show: bad.name names no rhythm; see the rhythms (ctx rhythm list)\n']);
   });
 });
 
@@ -82,6 +84,8 @@ describe.concurrent('ctx rhythm current: the unit record rhythm_stamp field', ()
     }
     const missing = await rh(sb, 'current', 'no-such-u');
     expect([missing.code, missing.stdout, missing.stderr]).toEqual([1, '', 'refused: current: unit no-such-u names nothing; check the name (ctx unit list)\n']);
+    const malformed = await rh(sb, 'current', 'bad.unit');
+    expect([malformed.code, malformed.stdout, malformed.stderr]).toEqual([1, '', 'refused: current: unit bad.unit names nothing; check the name (ctx unit list)\n']);
   });
 });
 
@@ -145,6 +149,23 @@ describe.concurrent('ctx rhythm write: the workspace copy whole on standard inpu
       expect([r.code, r.stdout, r.stderr], name).toEqual([1, '', err]);
     }
     expect((await rh(sb, 'list')).stdout).not.toMatch(/^(broken|work) /m);
+  });
+
+  it('repairs a malformed workspace record with one trace holding the old raw bytes at version 1', async () => {
+    const sb = stage('posix', 'rhythm-write-repair');
+    plantRecord(sb, '.contexture/rhythms', 'work', 'not a rhythm record\n');
+    const work = showText('work', 'a work request arrives', [['GATHER', 'the facts'], ['LAND', 'the landing']]);
+    const repaired = await writeRhythm(sb, 'work', work);
+    expect([repaired.code, repaired.stdout, repaired.stderr]).toEqual([
+      0,
+      'wrote rhythm work (workspace), version 1: 2 steps\nnext: ctx rhythm show work reads it; stamp it on an act that writes into the unit (--rhythm="work <N> <GATE>")\n',
+      '',
+    ]);
+    expect(readFileSync(join(sb, '.contexture/rhythms/work.md'), 'utf8')).toContain('_version: "1"\n');
+    const trace = join(sb, '.contexture/rhythms/_trace/work/1.md');
+    expect(existsSync(trace)).toBe(true);
+    expect(readFileSync(trace, 'utf8')).toContain('whole ::\n  not a rhythm record\n');
+    expect((await rh(sb, 'show', 'work')).stdout).toBe(work);
   });
 });
 

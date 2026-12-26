@@ -472,22 +472,10 @@ pub struct RhythmLine {
     pub defects: Vec<Bytes>,
 }
 
-/// A file the rhythm list passes over: its name, the root it sits under, and why. A file holding
-/// no `@rhythm` line carries `holds_rhythm` false; a name the rhythm rule refuses though its file
-/// holds one carries it true.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RhythmSkip {
-    pub name: Bytes,
-    pub origin: RhythmOrigin,
-    pub holds_rhythm: bool,
-}
-
-/// The rhythm list's answer: every effective rhythm in list order, then every file passed over in
-/// file order.
+/// The rhythm list's answer: every effective rhythm in list order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RhythmCatalog {
     pub rhythms: Vec<RhythmLine>,
-    pub skipped: Vec<RhythmSkip>,
 }
 
 /// The effective copy of a rhythm as the loop read it: its text, absent when no rhythm of that

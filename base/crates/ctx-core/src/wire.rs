@@ -1749,7 +1749,11 @@ pub mod unit_text {
         rt(
             act,
             cat(&[b"the workspace rhythm ", name, b" is malformed"]),
-            cat(&[b"repair it with ctx rhythm write ", name, b" (stdin)"]),
+            cat(&[
+                b"write the workspace copy again to repair it (ctx rhythm write ",
+                name,
+                b" < rhythm.txt)",
+            ]),
         )
     }
 
@@ -3385,14 +3389,6 @@ pub mod unit_text {
             b"write NAME :: at column 0, its text after it or indented two spaces below".to_vec(),
         )
     }
-    /// A report section named twice.
-    pub fn lane_report_duplicate(name: &[u8]) -> RefusalText {
-        rt(
-            ACT_LANE_REPORT,
-            cat(&[b"section ", name, b" appears twice"]),
-            b"write each section once".to_vec(),
-        )
-    }
 
     /// The answer of `ctx unit lane delegate`, followed by the dispatch prompt.
     #[expect(
@@ -3460,6 +3456,14 @@ pub mod unit_text {
         out
     }
 
+    /// What a lane report answer's middle line says after a standing report was already there.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum ReportAfter {
+        None,
+        Replaced,
+        Unchanged,
+    }
+
     /// The answer of `ctx unit lane report`.
     pub fn lane_report_answer(
         unit: &[u8],
@@ -3467,7 +3471,7 @@ pub mod unit_text {
         sections: &[Vec<u8>],
         bytes: usize,
         arrived: Option<&[u8]>,
-        replaced: bool,
+        after: ReportAfter,
         about: &[u8],
     ) -> Vec<u8> {
         let mut out = cat(&[
@@ -3496,10 +3500,16 @@ pub mod unit_text {
             out.extend_from_slice(
                 b"  shown as new at the parent's load until the parent acts there\n",
             );
-        } else if replaced {
-            out.extend_from_slice(
-                b"  replaced the earlier report, with a trace; the wait is not reopened\n",
-            );
+        } else {
+            match after {
+                ReportAfter::Replaced => out.extend_from_slice(
+                    b"  replaced the earlier report, with a trace; the wait is not reopened\n",
+                ),
+                ReportAfter::Unchanged => {
+                    out.extend_from_slice(b"  the report is unchanged; no trace is written\n")
+                }
+                ReportAfter::None => {}
+            }
         }
         out.extend_from_slice(&cat(&[
             b"next: the parent reads the report (ctx unit get unit#",

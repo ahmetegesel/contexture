@@ -355,3 +355,42 @@ fn write_refuses_text_that_is_no_rhythm_a_foreign_header_and_a_bad_name() {
     );
     assert_eq!(code, ctx_core::contract::ERR_INVALID_ARGUMENT);
 }
+
+#[test]
+fn write_repairs_a_malformed_workspace_record_with_one_trace_keeping_the_old_bytes() {
+    let mut fake = Fake::new();
+    let malformed = b"not a rhythm record\n";
+    fake.put("work", malformed);
+    let job = Job::RecordRhythmWrite(rj(&["work"], WORK_TEXT));
+    let (plan, data, job) = planned(&fake, job);
+    let stored = put_value(&plan, "work").expect("repaired record written");
+    assert_eq!(
+        stored,
+        format!(
+            "name: \"work\"\nuse_when: \"a work request arrives\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: open it\n  2. CLOSE: close it\nlines ::\n  ground: the rules\norigin: \"workspace\"\nstanding: \"in_use\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n"
+        )
+    );
+    let trace = trace_value(&plan, "_trace/work/1").expect("one trace holding the raw old bytes");
+    assert!(trace.contains("record: \"rhythm#work\"\n"), "{trace}");
+    assert!(trace.contains("version: \"1\"\n"), "{trace}");
+    assert!(
+        trace.contains("whole ::\n  not a rhythm record\n"),
+        "{trace}"
+    );
+    assert_eq!(
+        answer_text(&job, &data, &plan),
+        "wrote rhythm work (workspace), version 1: 2 steps\nnext: ctx rhythm show work reads it; stamp it on an act that writes into the unit (--rhythm=\"work <N> <GATE>\")\n"
+    );
+}
+
+#[test]
+fn remove_of_a_malformed_workspace_record_refuses_naming_the_write_repair_path() {
+    let mut fake = Fake::new();
+    fake.put("work", b"not a rhythm record\n");
+    let (line, code) = refused(&fake, Job::RecordRhythmRemove(rj(&["work"], "")));
+    assert_eq!(
+        line,
+        "refused: rhythm remove: the workspace rhythm work is malformed; write the workspace copy again to repair it (ctx rhythm write work < rhythm.txt)"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_STORAGE_CORRUPT);
+}

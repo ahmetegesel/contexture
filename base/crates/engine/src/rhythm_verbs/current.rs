@@ -9,7 +9,7 @@ use ctx_core::unit_records::parse_stamp;
 use ctx_loop::store::Store;
 
 use crate::stream::Output;
-use crate::unit_verbs::wire::{self, cat, line, out};
+use crate::unit_verbs::wire::{self, line, out};
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let [unit] = args else {
@@ -18,15 +18,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         return 1;
     };
     if !wire::slug_ok(unit) {
-        line(
-            &cat(&[
-                b"rhythm current: error: malformed unit '",
-                unit,
-                b"' (ERR_INVALID_ARGUMENT)",
-            ]),
-            sink,
-        );
-        return 1;
+        return super::current_missing(unit, sink);
     }
     let store = Store::open(&inputs.root, b"unit");
     let raw = match store.record_get(unit) {

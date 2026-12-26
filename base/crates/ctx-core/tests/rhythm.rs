@@ -6,8 +6,8 @@
 
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Part, Refusal, RefusalKind,
-    RhythmCatalog, RhythmCurrent, RhythmInForce, RhythmLine, RhythmOrigin, RhythmSkip, RhythmStep,
-    RhythmText, Unit,
+    RhythmCatalog, RhythmCurrent, RhythmInForce, RhythmLine, RhythmOrigin, RhythmStep, RhythmText,
+    Unit,
 };
 use ctx_core::job::{Job, RhythmCurrent as CurrentJob, RhythmList, RhythmShow};
 
@@ -98,11 +98,6 @@ fn list_answers_the_loops_catalog_whole() {
             use_when: b"the suite needs it".to_vec(),
             activation: b"auto".to_vec(),
             defects: vec![b"no step line".to_vec()],
-        }],
-        skipped: vec![RhythmSkip {
-            name: b"b".to_vec(),
-            origin: RhythmOrigin::Extension,
-            holds_rhythm: true,
         }],
     };
     let job = Job::RhythmList(RhythmList);

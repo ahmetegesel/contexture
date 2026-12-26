@@ -227,17 +227,22 @@ fn text_empty(text: &[u8]) -> bool {
     text.iter().all(u8::is_ascii_whitespace)
 }
 
+fn last_section<'a>(sections: &'a [ReportSection], name: &[u8]) -> Option<&'a ReportSection> {
+    sections.iter().rev().find(|s| s.name == name)
+}
+
 fn missing_sections(sections: &[ReportSection], brief_sections: &[Vec<u8>]) -> Vec<Vec<u8>> {
     let mut missing = Vec::new();
     for b in brief_sections {
         let met = if let Some(stem) = family_stem(b) {
             sections
                 .iter()
-                .any(|s| family_member(&s.name, stem) && !text_empty(&s.text))
+                .filter(|s| family_member(&s.name, stem))
+                .any(|s| {
+                    last_section(sections, &s.name).is_some_and(|last| !text_empty(&last.text))
+                })
         } else {
-            sections
-                .iter()
-                .any(|s| s.name == *b && !text_empty(&s.text))
+            last_section(sections, b).is_some_and(|s| !text_empty(&s.text))
         };
         if !met {
             missing.push(b.clone());
@@ -248,9 +253,21 @@ fn missing_sections(sections: &[ReportSection], brief_sections: &[Vec<u8>]) -> V
 
 enum ReportErr {
     BadHead(usize),
-    Duplicate(Vec<u8>),
 }
 
+fn flush_section(sections: &mut [ReportSection], idx: usize, text_lines: &mut Vec<Vec<u8>>) {
+    while text_lines.last().is_some_and(|l| l.is_empty()) {
+        text_lines.pop();
+    }
+    if let Some(prev) = sections.get_mut(idx) {
+        prev.text = text_lines.join(&b'\n');
+    }
+    text_lines.clear();
+}
+
+/// Parse a lane report body in the section grammar: a head opens at column 0 as `NAME ::`, its
+/// text after the two colons or indented below; a name given twice is judged by its last head,
+/// replacing the earlier head's text so one stored part stands per name.
 fn parse_report_body(body: &[u8]) -> Result<Vec<ReportSection>, ReportErr> {
     let mut sections: Vec<ReportSection> = Vec::new();
     let mut text_lines: Vec<Vec<u8>> = Vec::new();
@@ -263,7 +280,7 @@ fn parse_report_body(body: &[u8]) -> Result<Vec<ReportSection>, ReportErr> {
         }
         let indented = matches!(line.first(), Some(b' ') | Some(b'\t'));
         if indented {
-            let Some(idx) = current else {
+            let Some(_idx) = current else {
                 return Err(ReportErr::BadHead(line_no));
             };
             let text = if let Some(r) = line.strip_prefix(b"  ") {
@@ -273,25 +290,29 @@ fn parse_report_body(body: &[u8]) -> Result<Vec<ReportSection>, ReportErr> {
             } else {
                 line
             };
-            let _ = idx;
             text_lines.push(text.to_vec());
             continue;
         }
         let Some(name) = crate::lanes::section_head(line) else {
             return Err(ReportErr::BadHead(line_no));
         };
-        if sections.iter().any(|s| s.name == name) {
-            return Err(ReportErr::Duplicate(name.to_vec()));
-        }
         if let Some(idx) = current {
-            while text_lines.last().is_some_and(|l| l.is_empty()) {
-                text_lines.pop();
-            }
-            if let Some(prev) = sections.get_mut(idx) {
-                prev.text = text_lines.join(&b'\n');
-            }
+            flush_section(&mut sections, idx, &mut text_lines);
         }
-        text_lines.clear();
+        let idx = match sections.iter().position(|s| s.name == name) {
+            Some(k) => {
+                sections[k].text.clear();
+                k
+            }
+            None => {
+                sections.push(ReportSection {
+                    name: name.to_vec(),
+                    text: Vec::new(),
+                });
+                sections.len().saturating_sub(1)
+            }
+        };
+        current = Some(idx);
         let tail = line.get(name.len()..).unwrap_or(b"");
         let after = tail.strip_prefix(b" ::").unwrap_or(b"");
         let trimmed_lead: Vec<u8> = after
@@ -307,22 +328,12 @@ fn parse_report_body(body: &[u8]) -> Result<Vec<ReportSection>, ReportErr> {
             .into_iter()
             .rev()
             .collect();
-        sections.push(ReportSection {
-            name: name.to_vec(),
-            text: Vec::new(),
-        });
-        current = sections.len().checked_sub(1);
         if !inline.is_empty() {
             text_lines.push(inline);
         }
     }
     if let Some(idx) = current {
-        while text_lines.last().is_some_and(|l| l.is_empty()) {
-            text_lines.pop();
-        }
-        if let Some(prev) = sections.get_mut(idx) {
-            prev.text = text_lines.join(&b'\n');
-        }
+        flush_section(&mut sections, idx, &mut text_lines);
     }
     Ok(sections)
 }
@@ -1254,13 +1265,6 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
                 unit_text::lane_report_bad_head(line),
             );
         }
-        Err(ReportErr::Duplicate(name)) => {
-            return refuse_text(
-                function,
-                ERR_INVALID_ARGUMENT,
-                unit_text::lane_report_duplicate(&name),
-            );
-        }
     };
     let brief_sections = stored_brief_sections(&lane_rec);
     for s in &sections {
@@ -1361,10 +1365,16 @@ pub fn answer_lane_report(
     let unit = record_unit_op(job, function, act).ok()?;
     let lane = lane_operand(job, function, act).ok()?;
     let lane_key = lane_key_of(&unit, &lane);
-    let stored = plan
+    let old_bytes = data_bytes(data, &lane_key);
+    let new_bytes = plan
         .put(&crate::contract::Key::new(lane_key.clone()))
-        .map(<[u8]>::to_vec)
-        .or_else(|| data_bytes(data, &lane_key))?;
+        .map(<[u8]>::to_vec);
+    let wrote = match (&new_bytes, &old_bytes) {
+        (Some(new), Some(old)) => new != old,
+        (Some(_), None) => true,
+        (None, _) => false,
+    };
+    let stored = new_bytes.or(old_bytes.clone())?;
     let rec = crate::store_text::parse(&stored).ok()?;
     let sections = rec
         .field(b"report")
@@ -1376,13 +1386,18 @@ pub fn answer_lane_report(
         .ok()
         .flatten()
         .map(|w| w.id);
-    let old_rec = data_bytes(data, &lane_key)
+    let old_had_report = old_bytes
         .as_deref()
-        .and_then(|b| crate::store_text::parse(b).ok());
-    let replaced = old_rec
-        .as_ref()
-        .and_then(|r| r.field(b"report"))
-        .is_some_and(|f| !f.body.is_empty());
+        .and_then(|b| crate::store_text::parse(b).ok())
+        .and_then(|r| r.field(b"report").map(|f| !f.body.is_empty()))
+        .unwrap_or(false);
+    let after = if wrote && old_had_report {
+        unit_text::ReportAfter::Replaced
+    } else if !wrote && old_had_report {
+        unit_text::ReportAfter::Unchanged
+    } else {
+        unit_text::ReportAfter::None
+    };
     let handed_from = rec.value(b"handed_from");
     let about = handed_about(&handed_from, &unit);
     let out = unit_text::lane_report_answer(
@@ -1391,7 +1406,7 @@ pub fn answer_lane_report(
         &names,
         job.stdin.len(),
         arrived.as_deref(),
-        replaced,
+        after,
         &about,
     );
     Some(record_answer(function, out, Vec::new()))
