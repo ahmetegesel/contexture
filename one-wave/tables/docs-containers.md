@@ -56,7 +56,7 @@ the ruling stands.
   `unit#unified-ecosystem/entry/2026-12-25-ruling-a-unit-is-closed-as-today-and-entry-and-journal-are-the-stored-words-the-names-walked`
   (a unit's ending act is `close`, its status active or closed, and `entry` and `journal` are the
   stored words). Where a ruling and this table or the master's check differ, the ruling stands.
-  The docs containers themselves stay at 25, unchanged by A40.
+  The docs containers themselves stay at 25, unchanged by A40. Synced on 2026-12-26 to the master's check of steps three to five, the four 2026-12-26 rulings, and step six: every docs container declares `remove: "free"` except `pitfalls` (retired) and carries the optional `original` block field never; conversion passes over failing docs and names each piece with what is off and the post-migration docs command, the dry-run preview and audit name the same; migrated data records omit unknown times from the stored bytes and show null in the view alone, and the literal time is gone; a colliding old entry address resolves by its shown key field with the repo and never answers with another record.
 - GRAMMAR: `file#extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/doc.grammar`,
   its prose shapes (sections 1 to 5) and its machine schema (section 6): the 8 kinds, the 8
   header fields, the 23 blocks (21 list blocks, the map block `rule`, the map block
@@ -110,7 +110,7 @@ the stored form.
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | written once by the shared logic at the first write from the clock handed in; a migrated record carries null where no time is known, never an invented time | `"2026-12-25T09:00:00.000001Z"` | R-TIME; A35RO H; R-MAP (a migrated record carries only what is known) |
+| `_born` | never | written once by the shared logic at the first write from the clock handed in; a migrated record omits `_born` and `_changed` from its stored bytes where no time is known (this table's view shows null), never an invented time (MCHECK answer twelve) | `"2026-12-25T09:00:00.000001Z"` | R-TIME; A35RO H; R-MAP (a migrated record carries only what is known) |
 | `_changed` | only by its own acts (every write) | every write that changes the record sets it to the clock reading; equals `_born` at birth | `"2026-12-25T10:05:00.000300Z"` | R-TIME |
 | `_change` | only by its own acts (every write) | how the last change came, one of `changed`, `wrong`, `not_said`; `not_said` at birth and on a write that is no correction; a correction sets `changed` or `wrong`, its why going on the trace and not on the record | `"changed"` | R-TIME; R-RULES (a correction's why goes on the trace); CORR (6), (16) |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place, never decreased; the trace is named by the record's name and the version it replaced | `3` | R-TIME; R-TRACE (the trace's name) |
@@ -162,9 +162,14 @@ spelling is table 3's (sections 4.2 to 4.4): a record like any other, carrying `
 `parent` (the empty string `""` at top level), `name`, `description`, `minting`, `fields`
 (one line per declared field in today's field grammar: name, required or optional, line,
 block, list, one-of, default, and the trailing word `never` where the field never changes),
-`moves` (one line per status move; none for docs), and `remove: "never"` only where a thing of
-this kind is never removed (absent on every docs container, since every docs record may be
-removed with a reason and a trace); it has no `kinds` field. The four mechanical fields follow
+`moves` (one line per status move; none for docs), and the removal rule's line `remove`:
+`"free"` components: every docs container except `pitfalls` declares `remove: "free"` (a
+removal is allowed and the removed name is free again, born at the version after its last one
+with the removal record given way in the same write and older traces kept), `pitfalls` carries
+no `remove` line (a removal is allowed and its id stays retired; RULED26 ruling two); it has no
+`kinds` field. Every docs container also declares `original`, an optional block never (added to
+all 25 shipped declaration files, MC7 2186bb8a), holding an unknown grammar field or block or
+carried old content, never changing after migration (MCHECK answer one; RULED26 ruling one). The four mechanical fields follow
 the declared fields in stored text and are filled by the shared logic; they are not listed in
 `fields` (table 3 sections 2.1, 4.2, 4.4). The three rules a declaration states, and how the
 docs declarations state them:
@@ -179,12 +184,17 @@ docs declarations state them:
   whose value is one of the eight document kinds, not a record status; a document kind is a
   doc field changed in place with a trace only by `ctx docs write --replace` (NC9; question 7).
   `rule.status` is a content enum changed in place with a trace, not a record lifecycle.
-- A thing of this kind is never removed: the declaration's third rule is the one line
-  `remove: "never"` (table 3 section 4.3; CORR (17)), and no docs container carries it,
-  because every docs record may be removed by its verbs with a reason and a trace (section 2,
-  W3 and W4); the eight document kinds are the `kind` field's fixed one-of set in GRAMMAR,
-  kept by the grammar's own audit and write verbs (DOCSM R1, R7, R18, R23), and a kinds list
-  is not a declaration rule.
+- The removal rule: the declaration's third rule is the line `remove`: `"never"` (never
+  removed), `"free"` (removed and the name free again, born at the version after its last
+  one, the removal record given way in the same write while older traces stay), or absent
+  (removed and the name retired; table 3 section 4.3; RULED26 ruling two). The docs'
+  containers whose names today's verbs give back declare `remove: "free"`: 24 of the 25,
+  every container except `pitfalls`. `pitfalls` carries no `remove` line, so a removed
+  pitfall's id stays retired, never recycled. The shared write plan reads the declaration:
+  a free name is recreated at the next version with the removal record given way in the
+  same write and older traces kept; a retired name still refuses. The eight document kinds
+  are the `kind` field's fixed one-of set in GRAMMAR, kept by the grammar's own audit and
+  write verbs (DOCSM R1, R7, R18, R23), and a kinds list is not a declaration rule.
 
 This table's descriptive declaration lines keep the docs grammar's own type words (`word`,
 `text`, `list`, `enum`, `int`, `id`, `bare`, `bool`) and presence words (`required`,
@@ -221,12 +231,15 @@ corrections verdict hoped the shared layer would hold the granular forms; accept
 wave, the docs extension keeping its edit engine (W2; MASTER; CORR (13)).
 
 An op the docs extension writes for a doc removal: `ctx docs remove <repo> <slug>
---reason=<text>` removes the doc record and its member_source, rule, and entry records as
+`--reason=<text>` removes the doc record and its member_source, rule, and entry records as
 removal items, every one of them carrying that reason in its `why` and its trace; under
-R-TRACE point four each address answers removed and why and the name is never reused; an
-uninstall that deletes removes the module's whole namespace and frees its names (A35RO G; CORR
-(4), (18)). Today's `ctx docs new` that re-creates a removed doc is refused while the name is
-held (A35RO G; the intended change of part 9 is named there).
+R-TRACE point four each address answers removed and why; the 24 containers whose names
+today's verbs give back declare `remove: "free"`, so a removed doc name can be created
+again by `ctx docs new` and a removed entry's name can be written again, born at the version
+after its last one with the removal record given way in the same write and older traces kept;
+`pitfalls` carries no `remove` line so a removed pitfall's id stays retired (RULED26 ruling
+two). An uninstall that deletes removes the module's whole namespace and frees its names
+(A35RO G; CORR (4), (18)).
 
 ### 2.2 The conversion of part 7
 
@@ -244,24 +257,35 @@ Ruling: R-CONVERT; A35RO A; R-MIGRATE; R-TEXT; R-DOC; M20 PART 7.
    `# hook: upgrade bin/docs lifecycle upgrade`, `# data-format: 2`, and `# version: 1.16.0`.
    The extension's two rhythms (`docs-authoring` and `docs-drift` under
    `.contexture/extensions/rhythms/`) are written as records of the rhythm module's container
-   keyed `docs-discipline/<name>` by the installer on install and update, and removed by its
-   uninstall, untraced in this wave like the declarations it writes (A40 rhythms ruling, point
-   two; table 1 section 2.11); no command writes an extension's or the builtin's copy, and none of
-   the docs extension's own verbs writes or removes a rhythm record.
-   `ctx migrate` runs the upgrade hook while the freeze still holds and before the format switch.
+   keyed `docs-discipline/<name>` by the installer on install and update (extension derived
+   from the key and `status: in_use`, RULED26 ruling three), and removed by its uninstall,
+   untraced in this wave like the declarations it writes (A40 rhythms ruling, point two;
+   MCHECK answer eleven; table 1 section 2.11); no command writes an extension's or the
+   builtin's copy, and none of the docs extension's own verbs writes or removes a rhythm
+   record. `ctx migrate` runs the upgrade hook under the held freeze and before the format
+   switch.
 2. The hook converts the old corpus and hands its record writes back, never writing as a
-   child: migrate itself lands them through the shared loop with the freeze's pass held as a
-   value, no hook told the pass. The hook's hand-back grouping as one list per doc is a named
-   choice (NC17; question 14) aligned with CODE QUESTION 1's provisional and table 4's hook
-   contract; the ruling names only that the hook hands its writes back and migrate lands them.
-   The docs grammar stays the extension's own; the core carries no copy of it.
-3. The new docs version installs over a corpus not yet converted; every docs command refuses
-   rc 1 naming `ctx migrate` until the migration has run. A workspace at format 1 admits,
-   beside `ctx migrate`, the extension verbs install, update, and list, `--version`, and help
-   (A35RO A). The new docs version's install hook accepts an unconverted corpus: it reads the
-   install record's data format behind its manifest's, writes one line saying `ctx migrate` is
-   owed, and does not refuse rc 2 through its today `ctx docs query --index` call, which now
-   refuses naming `ctx migrate` (NC18; question 15; DOCSGROUND QUESTION 3).
+   child: migrate itself captures the lists (one per doc in the private door's wire form)
+   and lands them through the shared record door with the freeze's pass held as a value, no
+   hook told the pass (MC2/MC7; table 4 Q4). The hook's hand-back grouping as one list per
+   doc is a named choice (NC17; question 14) aligned with CODE QUESTION 1's provisional and
+   table 4's hook contract; the ruling names only that the hook hands its writes back and
+   migrate lands them. The docs grammar stays the extension's own; the core carries no copy
+   of it. A refused landing leaves the step unstamped and `record.format: 1`, so a rerun
+   resumes. `ctx migrate --dry-run` starts each upgrade hook only in a scratch copy of
+   `.contexture` under `.contexture/tmp/migrate-preview-<pid>-<module>` with
+   `CTX_MIGRATE_DRY_RUN=1`, relays its issues on stderr, and removes the copy (MC7 2186bb8a).
+3. The new docs version installs over a corpus not yet converted; every other command at
+   format 1 refuses with `ctx: this workspace is at record format 1; run ctx migrate to move it
+   to format 2 first (ERR_INVALID_TRANSITION)` until the migration has run. A workspace at
+   format 1 admits only `ctx migrate`, the extension verbs `install`, `update`, and `list`,
+   `--version`, every help form, and the private hook reads (`ctx _data root` under
+   `CTX_HOOK_POINT=install` and `root`, `get`, `list`, `scan`, `search` under
+   `CTX_HOOK_POINT=upgrade` while the freeze is held; step six lane 2 a1c52130). The new docs
+   version's install hook accepts an unconverted corpus: it reads the install record's data
+   format behind its manifest's, writes one line saying `ctx migrate` is owed, and does not
+   refuse rc 2 through its today `ctx docs query --index` call (NC18; question 15; DOCSGROUND
+   QUESTION 3).
 4. The conversion lands each old doc as one `doc` record, one `member_source` record for a
    `@member_source` map block, one `rule` record per `@rule`, one entry record per list entry
    (a pitfall in `pitfalls`, a keyless or legacy entry with a generated record id, NC5), and
@@ -273,23 +297,45 @@ Ruling: R-CONVERT; A35RO A; R-MIGRATE; R-TEXT; R-DOC; M20 PART 7.
    and every drop and counts every kind of piece. A doc prints its blocks in grammar order
    and entries by name; the code graph reads every doc again once after the migration, and
    the fingerprint changes once at the migration and holds after (R-ORDER; MASTER reading).
-5. A doc that fails to convert (duplicate block name, duplicate id or rule slug in one repo,
-   a doc outside the grammar) stops the migration before the switch, the corpus left whole,
-   naming each such doc and the docs command that puts it right (R-CONVERT; DOCSGROUND
-   QUESTION 10; NC6). A non-canonical field syntax is not a conversion failure: the extension
-   prints fields canonically and the source syntax is dropped and counted (NC8; question 6).
-   An existing doc whose repo or slug the widened key rule refuses (a leading dash or
-   underscore, a trailing dot, a Windows reserved device name) is converted under the one
-   renaming rule applied to its record name, its shown fields kept, its old address resolving
-   through the same normalizer, and the dry run listing the rename (NC20; question 17). A
-   file under the corpus root that is no doc is kept in place untouched, not converted and not
-   refused, and the dry run names it (NC19; question 16; DOCSGROUND FOUND 15; QUESTION 10).
+   Converted records land by the migrated path of step six: their unknown `_born` and
+   `_changed` are omitted from the stored bytes (null in the view alone), `_change` is
+   `not_said`, and `_version` is 1 (MCHECK answer twelve; MC2 98a938ab).
+5. The conversion passes over every failing doc, lands it as it stands, and names each piece
+   with what is off and the docs command that puts it right once migration ran; the
+   migration never stops on a doc that does not fit, and no fix line tells to edit the old
+   doc (RULED26 ruling one, amending A33's point four; MC7 2186bb8a). The seven cases:
+   - a duplicate block name is one block with both sets of entries, the marker kept on the
+     doc record as `original`, named as a duplicate block with its fix;
+   - a duplicate key or id takes the lowest free counter by the renaming rule, the first
+     keeping the plain name, the rename listed, and the issue names duplicate key or id;
+   - a missing required field, a value outside its set, or a wrong shape lands with what it
+     holds (lenient validation, no command acting on records by A33; `plan_migrated` takes
+     declared fields without required/one-of/shape validation), the issue and audit naming
+     field, value, and what is off;
+   - a header repo unlike its address keeps the address repo, the old header line kept in
+     the doc's `original`, the issue naming the mismatch;
+   - an unknown grammar field or block is kept in the record's `original` and named;
+   - the old fix lines telling to edit the old doc are gone; every fix is a post-migration
+     docs command (for an `original` issue a compound `ctx docs remove ... --reason=... && ctx
+     docs write ... < doc`, since `original` is declared never and `write --replace` refuses
+     dropping it; duplicate/defect fixes use `ctx docs rule`, `pitfall`, `entry`, `header`,
+     or `write --replace` as named);
+   - a non-doc file under the corpus root is left in place untouched and named by the dry run
+     and by `ctx docs audit` with no docs command.
+   `ctx migrate --dry-run` names the same issues, and `ctx docs audit` names each converted
+   piece after migration with `<piece>: <what>; fix: <docs command>` (RULED26 ruling one; MC7).
+   A non-canonical field syntax is not a conversion issue: the extension prints fields
+   canonically and the source syntax is dropped and counted (NC8; question 6).
 6. Every old doc's content lands: the header fields in the doc record, each rule, pitfall,
-   list entry, and member_source record; the author's order of entries inside a block,
-   comments and blank lines inside a doc, and any bare empty list block marker are dropped by
-   design and counted; no skeleton, no position, and no final newline are stored (R-ORDER); and
-   the migrated records carry null for an unknown birth and change time, `_change: "not_said"`,
-   and `_version: 1` (R-MAP; R-TIME; NC9).
+   list entry, and member_source record; an unknown grammar field or block lands in the
+   record's `original`; the author's order of entries inside a block, comments and blank lines
+   inside a doc, and any bare empty list block marker are dropped by design and counted; no
+   skeleton, no position, and no final newline are stored (R-ORDER); the migrated records
+   carry no literal time (the old `2026-12-25T00:00:00.000000Z` literal is gone from
+   conversion, split, and write): an unknown `_born` and `_changed` are omitted from the
+   stored bytes and read null in the view alone, `_change: "not_said"`, and `_version: 1`
+   (R-MAP; R-TIME; MCHECK answer twelve; MC2 98a938ab). A declaration of the docs extension is
+   born at the migration with known times.
 
 ## 3. The containers and their fields
 
@@ -343,9 +389,9 @@ generate an id, so the id grammar (`<slug>-<letter>-<token>`, numbered forms, ne
 stays the docs extension's own (R22; NC1; question 1). Each container's declaration record is table 3's spelling: it carries
 `module: "docs"`, `parent` as in the table with `""` at top level, its `name`, its
 `description`, its `minting: "given"`, its `fields` lines (one per declared field, with the
-trailing `never` on a field that never changes), its `moves` lines (none for docs), and a
-`remove: "never"` line only where a thing of this kind is never removed (absent on all
-twenty-five, since every docs record may be removed with a reason and a trace); it has no
+trailing `never` on a field that never changes), its `moves` lines (none for docs), a `remove: "free"` line on the 24 containers whose names
+today's verbs give back, no `remove` line on `pitfalls` (its id stays retired; RULED26 ruling
+two), and the optional block never field `original` on all 25 (MC7 2186bb8a); it has no
 `kinds` field. The four mechanical fields are added to every record by the shared logic and
 follow the declared fields in stored text; they are not listed in `fields`. `_version` is
 never in a `never` list: every write raises it (1.1). The eight header fields are `repo`,
@@ -389,8 +435,8 @@ field lines with type and presence: `kind` (word, required, one-of the eight kin
 (word, required, never), `repo` (word, required, never), `role` (word, optional),
 `description` (text, required), `sources` (list, optional; required on the kinds in 3.1's
 paragraph), `keywords` (list, optional; required on the kinds in 3.1's paragraph), `upstream`
-(text, optional), `parent` (word, optional), `children` (list, optional); no `skeleton` and no
-`final_newline` field (R-ORDER); no moves lines; no `remove: "never"` line (a doc
+(text, optional), `parent` (word, optional), `children` (list, optional), `original` (block,
+optional, never); no `skeleton` and no `final_newline` field (R-ORDER); no moves lines; a `remove: "free"` line (a doc
 may be removed with a reason and a trace); no `kinds` field; the four mechanical fields follow
 the declared fields. The doc record is the top-level record of a doc; every other container's
 records sit inside it at `<repo>/<slug>/<container>/<id-renamed>` (R-DOC; R-NAME).
@@ -409,7 +455,7 @@ optional. Every field also changes by the whole-doc rewrite `ctx docs write --re
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `null` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `null` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `null` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -429,7 +475,7 @@ optional. Every field also changes by the whole-doc rewrite `ctx docs write --re
 Declaration of `member_source`: name `member_source`, parent `doc`, minting given, key
 `<repo>/<slug>/member_source/member_source` (one record per doc, its fixed id the block's
 grammar name); field lines with type and presence: `pattern` (text, required), `sources`
-(list, required); no moves lines; no `remove: "never"` line; no `kinds` field; mechanical
+(list, required), `original` (block, optional, never); no moves lines; a `remove: "free"` line; no `kinds` field; mechanical
 fields after declared fields. The map block `member_source` is the grammar's only map block
 besides `rule`; it holds fields of its own, so it has its own container (R-ORDER): the shared
 declaration check refuses a `member_source` record missing either required field and refuses a
@@ -441,7 +487,7 @@ choice NC3 and question 2 (the count of containers is 25, NC1).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:00:00.000001Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:00:00.000001Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:00:00.000001Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -467,8 +513,9 @@ never), `directive` (enum, required, must or should or never),
 `prevalence` (enum, required, universal or dominant or rare), `layer` (enum, required,
 workspace or repo), `provenance` (enum, required, extracted or ratified), `scope` (text,
 optional), `exception` (text, optional), `caution` (text, optional), `enforced_at` (list,
-optional), `evidence` (text, required), `anti` (text, optional), `good` (text, optional); no
-moves lines; no `remove: "never"` line; no `kinds` field; mechanical fields after declared
+optional), `evidence` (text, required), `anti` (text, optional), `good` (text, optional),
+`original` (block, optional, never); no
+moves lines; a `remove: "free"` line; no `kinds` field; mechanical fields after declared
 fields. One record per `@rule <category>/<rule-slug>` block of a conventions doc. The shown
 `id` field holds the two-part id as written, e.g. `rust/tests`; the record name applies the
 one renaming rule to it, the slash becoming a dash, e.g.
@@ -477,11 +524,11 @@ from the shown `id` (R-DOC; R-RENAME; R-NAME; NC12).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:00:00.000002Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:00:00.000002Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:00:00.000002Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
-| `id` | never | the shown `<category>/<rule-slug>` at birth; an id never changes (R22); a removed rule's record name is never reused by the record removal rule (R-TRACE point 4), and today's verb's note that a slug is not recycled is policy it does not enforce (DOCSM R21); `ctx docs rule` refuses an id as a field | `"git/conventional-commits"` | GRAMMAR `@rule` line; DOCSM R21, R22; R-TRACE point 4; R-RENAME; NC4; NC12 |
+| `id` | never | the shown `<category>/<rule-slug>` at birth; an id never changes (R22); `rule` declares `remove: "free"`, so a removed rule's name is free again, born at the next version with the removal record given way and older traces kept, and an old id still resolves by its shown key (RULED26 ruling two; MC2); today's verb never enforced the not-recycled policy (DOCSM R21); `ctx docs rule` refuses an id as a field | `"git/conventional-commits"` | GRAMMAR `@rule` line; DOCSM R21, R22; R-TRACE point 4; R-RENAME; NC4; NC12 |
 | `directive` | in place with a trace | `ctx docs rule --directive=<must, should, never>`; rewrite | `"must"` | GRAMMAR field `rule.directive`; DOCSM R24 |
 | `statement` | in place with a trace | `ctx docs rule --statement=<text>`; rewrite | `"Use Conventional Commits (type(scope): description) for every commit message."` | GRAMMAR field `rule.statement`; DOCSM R24 |
 | `status` | in place with a trace | `ctx docs rule --status=<followed, aspirational, violated>`; rewrite | `"followed"` | GRAMMAR field `rule.status`; DOCSM R24 |
@@ -512,7 +559,7 @@ failure (NC8; question 6).
 
 The twenty-one list-block containers share one record shape: parent `doc`, minting given, one
 record per entry of that block, key `<repo>/<slug>/<block>/<id-renamed>`, the block's grammar
-fields beside the four mechanical fields; no moves lines; no `remove: "never"` line; no
+fields beside the four mechanical fields; no moves lines; a `remove: "free"` line; no
 `kinds` field. A list block's marker line gets no record of its own (R-ORDER): the block prints
 at its grammar order with its marker when its container holds entries, and its entries print
 by name. A table below gives each container's declaration and field rows. The shared rules for
@@ -548,9 +595,12 @@ all twenty-one:
 - Creation is `ctx docs entry <repo> <slug> <block> [--<field>=...]` (an id-keyed block mints
   a new id by R22 unless `--id` names one, in either form; a keyless block draws a generated
   record id by NC5), or `ctx docs pitfall` for `pitfalls`, or `ctx docs write` / `write
-  --replace`. Removal is `--remove --reason=<text>` on the entry verb (the id or record name
-  retires and is never reused, R-TRACE point 4; today's note that an id is not recycled is
-  policy the verb does not enforce, DOCSM R21), `ctx docs section --remove --reason=<text>`
+  --replace`. Removal is `--remove --reason=<text>` on the entry verb (the 24 containers
+  whose names today's verbs give back declare `remove: "free"`, so the removed name is free
+  again, born at the next version with the removal record given way in the same write while
+  older traces stay; `pitfalls` carries no `remove` line so a removed pitfall's id stays
+  retired, never recycled; RULED26 ruling two; today's note that an id is not recycled was
+  policy the verb did not enforce, DOCSM R21), `ctx docs section --remove --reason=<text>`
   on the whole block, `ctx docs write --replace --reason=<text>` of the doc when it drops an
   entry, or `ctx docs remove --reason=<text>` (NC15; question 12). The placing flags
   `--after=<key>` and `--first` leave the docs verbs (W9; R-ORDER): an entry prints in its
@@ -575,8 +625,8 @@ word).
 
 Declaration: name `responsibilities`, parent `doc`, minting given, key
 `<repo>/<slug>/responsibilities/<id-renamed>`; field lines with type and presence: `text`
-(bare, required), `id` (id, new, never); no moves lines; no
-`remove: "never"` line; no `kinds` field; mechanical fields after declared fields. The bare
+(bare, required), `id` (id, new, never), `original` (block, optional, never); no moves lines; a
+`remove: "free"` line; no `kinds` field; mechanical fields after declared fields. The bare
 first field's record id is the entry's `id` when present; a legacy keyless entry has a
 generated record id drawn by the docs extension's own grammar (R-ORDER; R22; NC5; question 1),
 fixed at birth or conversion, and `ctx docs ids` removes the generated-id record and creates
@@ -584,32 +634,32 @@ the id-keyed record in one write list (NC5; question 1).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:03:00.000003Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:03:00.000003Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:03:00.000003Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
 | `text` | in place with a trace | `ctx docs entry ... responsibilities <key> --text=<text>`; rewrite | `"Owns the agent-facing corpus discipline as the eighteen docs verbs"` | GRAMMAR field `responsibilities.text` bare; DOCSM R21 |
-| `id` | never | the `<slug>-o-<token>` or numbered `o<N>` id at birth, or given by `--id`; `ctx docs ids` on a keyless entry removes the generated-id record and creates the id-keyed record in one write list (NC5; question 1); an id never changes and a removed record name is never reused (R22; R-TRACE point 4) | `"docs-module-o1"` | GRAMMAR field `responsibilities.id` new; DOCSM R22; R-TRACE point 4; NC4; NC5 |
+| `id` | never | the `<slug>-o-<token>` or numbered `o<N>` id at birth, or given by `--id`; `ctx docs ids` on a keyless entry removes the generated-id record and creates the id-keyed record in one write list (NC5; question 1); an id never changes; `responsibilities` declares `remove: "free"`, so a removed record's name is free again at the next version with the removal record given way and older traces kept (RULED26 ruling two) | `"docs-module-o1"` | GRAMMAR field `responsibilities.id` new; DOCSM R22; R-TRACE point 4; NC4; NC5 |
 
 #### 3.4.2 `contract`
 
 Declaration: name `contract`, parent `doc`, minting given, key
 `<repo>/<slug>/contract/<id-renamed>`; field lines with type and presence: `rule` (text,
 required), `id` (id, new, never), `evidence` (text, required), `detail` (text, optional),
-`absence_scope` (list, optional); no moves lines; no
-`remove: "never"` line; no `kinds` field; mechanical fields after declared fields. A keyless
+`absence_scope` (list, optional), `original` (block, optional, never); no moves lines; a
+`remove: "free"` line; no `kinds` field; mechanical fields after declared fields. A keyless
 contract entry has a generated record id drawn by the docs extension's own grammar (R-ORDER;
 R22; NC5; question 1), fixed at birth or conversion, and `ctx docs ids` removes the
 generated-id record and creates the id-keyed record in one write list (NC5; question 1).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:04:00.000004Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:04:00.000004Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:04:00.000004Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
 | `rule` | in place with a trace | `ctx docs entry ... contract <key> --rule=<text>`; rewrite | `"ctx store is a base builtin beside lane and rhythm (the builtin list, never the reserved list), its grammar verb first"` | GRAMMAR field `contract.rule`; DOCSM R21 |
-| `id` | never | the `<slug>-r-<token>` or numbered `r<N>` id at birth, or `--id`; `ctx docs ids` on a keyless entry removes the generated-id record and creates the id-keyed record in one write list (NC5; question 1); an id never changes and a removed record name is never reused (R22; R-TRACE point 4) | `"store-r1"` | GRAMMAR field `contract.id` new; DOCSM R22; R-TRACE point 4; NC4; NC5 |
+| `id` | never | the `<slug>-r-<token>` or numbered `r<N>` id at birth, or `--id`; `ctx docs ids` on a keyless entry removes the generated-id record and creates the id-keyed record in one write list (NC5; question 1); an id never changes; `contract` declares `remove: "free"`, so a removed record's name is free again at the next version with the removal record given way and older traces kept (RULED26 ruling two) | `"store-r1"` | GRAMMAR field `contract.id` new; DOCSM R22; R-TRACE point 4; NC4; NC5 |
 | `evidence` | in place with a trace | `--evidence=<text>`; rewrite | `"CONTAINERS_DECL"` | GRAMMAR field `contract.evidence`; DOCSM R21 |
 | `detail` | in place with a trace | `--detail=<text>` or `--unset=detail`; rewrite | `null` | GRAMMAR field `contract.detail`; DOCSM R21 |
 | `absence_scope` | in place with a trace | `--absence-scope=<glob>` or `--add-absence-scope` and `--remove-absence-scope`; rewrite | `[]` | GRAMMAR field `contract.absence_scope`; DOCSM R21 |
@@ -619,13 +669,13 @@ generated-id record and creates the id-keyed record in one write list (NC5; ques
 Declaration: name `dependencies`, parent `doc`, minting given, key
 `<repo>/<slug>/dependencies/<target-renamed>`; field lines with type and presence: `target`
 (word, required, never), `nature` (enum, required, internal or external), `why` (text,
-required); no moves lines; no `remove: "never"` line; no `kinds`
+required), `original` (block, optional, never); no moves lines; a `remove: "free"` line; no `kinds`
 field; mechanical fields after declared fields. The record id is the shown `target` through
 the renaming rule: `storage core` becomes `storage-core` (R-RENAME; NC11).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:05:00.000005Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:05:00.000005Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:05:00.000005Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -639,14 +689,14 @@ Declaration: name `edges`, parent `doc`, minting given, key
 `<repo>/<slug>/edges/<direction-key-renamed>`; field lines with type and presence:
 `direction` (enum, required, never, exposes or consumes), `via` (enum, required, http,
 graphql, amqp, grpc, ftp, ws, events, or streams), `key` (text, required, never), `detail`
-(text, required); no moves lines; no `remove: "never"` line; no
+(text, required), `original` (block, optional, never); no moves lines; a `remove: "free"` line; no
 `kinds` field; mechanical fields after declared fields. The
 composite key is `<direction>:<key>` in today's addressing; the record id is that value
 through the renaming rule, the colon and spaces becoming dashes (R-RENAME; R21; NC11).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:06:00.000006Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:06:00.000006Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:06:00.000006Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -661,7 +711,7 @@ Declaration: name `pitfalls`, parent `doc`, minting given, key
 `<repo>/<slug>/pitfalls/<id-renamed>`; field lines with type and presence: `id` (id,
 required, never), `summary` (text, required), `class` (enum, required, bug, tech-debt,
 gotcha, or drift-risk), `severity` (enum, required, low, medium, high, or critical), `trigger`
-(text, required), `consequence` (text, required), `evidence` (text, required); no moves lines; no `remove: "never"` line; no `kinds` field; mechanical
+(text, required), `consequence` (text, required), `evidence` (text, required), `original` (block, optional, never); no moves lines; no `remove` line (its id stays retired); no `kinds` field; mechanical
 fields after declared fields. The `ctx docs pitfall` verb is the shorthand of `ctx docs entry
 ... pitfalls`; it draws the id `<slug>-p-<token>` or takes `--id`, and
 `--remove --reason=<text>` retires the record with its reason (R22; DOCSM R21; NC15;
@@ -669,7 +719,7 @@ R-TEXT).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:07:00.000007Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:07:00.000007Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:07:00.000007Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -686,12 +736,12 @@ R-TEXT).
 Declaration: name `patterns`, parent `doc`, minting given, key
 `<repo>/<slug>/patterns/<name-renamed>`; field lines with type and presence: `name` (text,
 required, never), `mechanic` (text, required), `where` (list, required), `gotcha` (text,
-optional), `diverges_from_convention` (text, optional); no moves
-lines; no `remove: "never"` line; no `kinds` field; mechanical fields after declared fields.
+optional), `diverges_from_convention` (text, optional), `original` (block, optional, never); no moves
+lines; a `remove: "free"` line; no `kinds` field; mechanical fields after declared fields.
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:08:00.000008Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:08:00.000008Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:08:00.000008Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -705,12 +755,12 @@ lines; no `remove: "never"` line; no `kinds` field; mechanical fields after decl
 
 Declaration: name `see_also`, parent `doc`, minting given, key
 `<repo>/<slug>/see_also/<ref-renamed>`; field lines with type and presence: `ref` (word,
-required, never), `why` (text, required); no moves lines; no
-`remove: "never"` line; no `kinds` field; mechanical fields after declared fields.
+required, never), `why` (text, required), `original` (block, optional, never); no moves lines; a
+`remove: "free"` line; no `kinds` field; mechanical fields after declared fields.
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:09:00.000009Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:09:00.000009Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:09:00.000009Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -721,12 +771,12 @@ required, never), `why` (text, required); no moves lines; no
 
 Declaration: name `members`, parent `doc`, minting given, key
 `<repo>/<slug>/members/<name-renamed>`; field lines with type and presence: `name` (word,
-required, never), `note` (text, required), `sources` (list, required); no moves lines; no `remove: "never"` line; no `kinds` field; mechanical fields
+required, never), `note` (text, required), `sources` (list, required), `original` (block, optional, never); no moves lines; a `remove: "free"` line; no `kinds` field; mechanical fields
 after declared fields. The `members` block is catalog-only (GRAMMAR `#% allows catalog`).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:10:00.000010Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:10:00.000010Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:10:00.000010Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -739,14 +789,14 @@ after declared fields. The `members` block is catalog-only (GRAMMAR `#% allows c
 Declaration: name `components`, parent `doc`, minting given, key
 `<repo>/<slug>/components/<name-renamed>`; field lines with type and presence: `name` (text,
 required, never), `repo` (word, required), `kind` (word, required), `stack` (text, required),
-`responsibilities` (text, required), `sources` (list, optional);
-no moves lines; no `remove: "never"` line; no `kinds` field; mechanical fields after declared
+`responsibilities` (text, required), `sources` (list, optional), `original` (block, optional, never);
+no moves lines; a `remove: "free"` line; no `kinds` field; mechanical fields after declared
 fields. The record id is the shown `name` through the renaming rule: `store module` becomes
 `store-module`, the shown name staying a field (R-DOC; R-RENAME; NC11).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:11:00.000011Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:11:00.000011Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:11:00.000011Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -762,12 +812,12 @@ fields. The record id is the shown `name` through the renaming rule: `store modu
 Declaration: name `layers`, parent `doc`, minting given, key
 `<repo>/<slug>/layers/<name-renamed>`; field lines with type and presence: `name` (text,
 required, never), `order` (int, required), `responsibilities` (text, required),
-`allowed_dependencies` (list, required), `path_patterns` (list, required); no moves lines; no `remove: "never"` line; no `kinds` field; mechanical fields
+`allowed_dependencies` (list, required), `path_patterns` (list, required), `original` (block, optional, never); no moves lines; a `remove: "free"` line; no `kinds` field; mechanical fields
 after declared fields.
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:12:00.000012Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:12:00.000012Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:12:00.000012Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -782,12 +832,12 @@ after declared fields.
 Declaration: name `stages`, parent `doc`, minting given, key
 `<repo>/<slug>/stages/<stage-renamed>`; field lines with type and presence: `stage` (text,
 required, never), `order` (int, required), `description` (text, required), `evidence` (text,
-required); no moves lines; no `remove: "never"` line; no `kinds`
+required), `original` (block, optional, never); no moves lines; a `remove: "free"` line; no `kinds`
 field; mechanical fields after declared fields.
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:13:00.000013Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:13:00.000013Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:13:00.000013Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -801,12 +851,12 @@ field; mechanical fields after declared fields.
 Declaration: name `deployables`, parent `doc`, minting given, key
 `<repo>/<slug>/deployables/<name-renamed>`; field lines with type and presence: `name` (text,
 required, never), `type` (text, required), `runtime` (text, required), `entrypoint` (text,
-required), `evidence` (text, required), `detail` (text, required); no moves lines; no `remove: "never"` line; no `kinds` field; mechanical fields
+required), `evidence` (text, required), `detail` (text, required), `original` (block, optional, never); no moves lines; a `remove: "free"` line; no `kinds` field; mechanical fields
 after declared fields. The block is architecture-only (GRAMMAR `#% allows architecture`).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:14:00.000014Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:14:00.000014Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:14:00.000014Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -822,14 +872,14 @@ after declared fields. The block is architecture-only (GRAMMAR `#% allows archit
 Declaration: name `data_flow`, parent `doc`, minting given, key
 `<repo>/<slug>/data_flow/<from-to-renamed>`; field lines with type and presence: `from`
 (text, required, never), `to` (text, required, never), `evidence` (text, required), `detail`
-(text, required); no moves lines; no `remove: "never"` line; no
+(text, required), `original` (block, optional, never); no moves lines; a `remove: "free"` line; no
 `kinds` field; mechanical fields after declared fields. The composite key is `<from>><to>` in
 today's addressing; the record id is that value through the renaming rule, spaces and `>`
 becoming dashes (R-RENAME; R21; NC11).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:15:00.000015Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:15:00.000015Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:15:00.000015Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -842,8 +892,8 @@ becoming dashes (R-RENAME; R21; NC11).
 
 Declaration: name `dependency_rules`, parent `doc`, minting given, key
 `<repo>/<slug>/dependency_rules/<id-renamed>`; field lines with type and presence: `rule`
-(text, required), `evidence` (text, required), `detail` (text, required); no moves lines; no
-`remove: "never"` line; no `kinds` field; mechanical fields after declared fields. GRAMMAR
+(text, required), `evidence` (text, required), `detail` (text, required), `original` (block, optional, never); no moves lines; a
+`remove: "free"` line; no `kinds` field; mechanical fields after declared fields. GRAMMAR
 gives this block `key=none`; each entry's record id is a generated id drawn by the docs
 extension's own grammar (R-ORDER; R22's `<slug>-<letter>-<token>`, numbered forms, never
 recycled), fixed at birth or conversion and never renumbered or changed, and the entry is
@@ -853,7 +903,7 @@ NC5; question 1).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:16:00.000016Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:16:00.000016Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:16:00.000016Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -866,7 +916,7 @@ NC5; question 1).
 Five containers share one grammar shape (GRAMMAR's `#% field run|build|test|debug|observability`
 lines): parent `doc`, minting given, key `<repo>/<slug>/<block>/<step-renamed>`; field lines
 with type and presence: `step` (text, required, never), `evidence` (text, required), `detail`
-(text, required); no moves lines; no `remove: "never"` line; no
+(text, required), `original` (block, optional, never); no moves lines; a `remove: "free"` line; no
 `kinds` field; mechanical fields after declared fields. Their declarations differ in name and
 key word (`run`, `build`, `test`, `debug`, `observability`); each renders its block's
 entries, and `debug` and `observability` are operational-only blocks (GRAMMAR `#% allows
@@ -876,7 +926,7 @@ shown step staying a field (R-DOC; R-RENAME; NC11).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:17:00.000017Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:17:00.000017Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:17:00.000017Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -889,13 +939,13 @@ shown step staying a field (R-DOC; R-RENAME; NC11).
 Declaration: name `areas`, parent `doc`, minting given, key
 `<repo>/<slug>/areas/<area-renamed>`; field lines with type and presence: `area` (text,
 required, never), `axis` (enum, required, mechanism or capability), `overview` (text,
-required), `points_to` (word, required); no moves lines; no
-`remove: "never"` line; no `kinds` field; mechanical fields after declared fields. The block
+required), `points_to` (word, required), `original` (block, optional, never); no moves lines; a
+`remove: "free"` line; no `kinds` field; mechanical fields after declared fields. The block
 is overview-only (GRAMMAR `#% allows overview`).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:18:00.000018Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:18:00.000018Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:18:00.000018Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -908,13 +958,13 @@ is overview-only (GRAMMAR `#% allows overview`).
 
 Declaration: name `caveats`, parent `doc`, minting given, key
 `<repo>/<slug>/caveats/<id-renamed>`; field lines with type and presence: `id` (id, required,
-never), `text` (text, required); no moves lines; no
-`remove: "never"` line; no `kinds` field; mechanical fields after declared fields. The block
+never), `text` (text, required), `original` (block, optional, never); no moves lines; a
+`remove: "free"` line; no `kinds` field; mechanical fields after declared fields. The block
 is overview-only (GRAMMAR `#% allows overview`).
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T09:19:00.000019Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T09:19:00.000019Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:19:00.000019Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each change in place | `1` | 1.1 |
@@ -925,7 +975,7 @@ is overview-only (GRAMMAR `#% allows overview`).
 
 Declaration: name `repo_version`, parent none (`parent: ""`), minting given, key
 `repo_version/<repo>/version`; field lines with type and presence: `repo` (word, required,
-never), `version` (int, required); no moves lines; no `remove: "never"` line; no `kinds`
+never), `version` (int, required), `original` (block, optional, never); no moves lines; a `remove: "free"` line; no `kinds`
 field; mechanical fields after declared fields. One record per repo whose docs are written,
 the one guard of part 8: every docs write conditions its one list of record writes on this
 record's `_version` and raises `version` and `_version` by one in the same list; a write that
@@ -939,7 +989,7 @@ below shows the record after one docs write has raised it from 1 to 2.
 
 | field | how it changes | the acts | example value | ruling or named choice |
 | --- | --- | --- | --- | --- |
-| `_born` | never | shared logic at first write; null when migrated unknown | `"2026-12-25T08:00:00.000000Z"` | 1.1 |
+| `_born` | never | shared logic at first write; omitted when migrated unknown (view null) | `"2026-12-25T08:00:00.000000Z"` | 1.1 |
 | `_changed` | only by its own acts (every write) | shared logic at each write | `"2026-12-25T09:30:00.000020Z"` | 1.1 |
 | `_change` | only by its own acts (every write) | `changed`, `wrong`, or `not_said` | `"not_said"` | 1.1 |
 | `_version` | only by its own acts (every write) | 1 at birth, one more at each docs write to the repo that changes something; the condition the list names | `2` | R-WRITE (a write conditioned on that one version); 1.1; NC7 |
@@ -1040,9 +1090,11 @@ the encoding is a surface spelling only and never enters the record name.
   rule or an id-keyed entry, `step`, `name`, `target`, `ref`, `stage`, `area`, `from`/`to`,
   `direction`/`key`) and the old address finds the record through the extension's normalizer;
   when a renamed name collides, the lowest free counter suffixes the record name and the dry
-  run lists the rename (R-RENAME). The first, plain-named record keeps the old address; a
-  record given a counter suffix is reachable only by its new name, and the dry run lists it
-  (R-RENAME; question 17). An existing doc whose repo or slug the widened key rule refuses
+  run lists the rename (R-RENAME). The first, plain-named record keeps its plain name; the
+  docs extension resolves an old entry address by the entry's shown key field read with the
+  repo, so a colliding old address reaches the entry whose shown key it names and never
+  answers with another record; a missing entry refuses not found (MCHECK answer thirteen;
+  MC2 98a938ab). An existing doc whose repo or slug the widened key rule refuses
   keeps its shown fields and takes the renamed record name through the same rule, its old
   address resolving through the normalizer (NC20; question 17). In today's corpus the
   conversion lists every piece name holding a space, a slash, a colon, an apostrophe, a `>`,
@@ -1053,12 +1105,17 @@ the encoding is a surface spelling only and never enters the record name.
 A record's name is its stored identity and never changes: a corrected shown value in a key
 field is refused rather than renaming the record, and a changed key is a new entry created
 and the old removed in one write list (NC4; question 3; CORR (19)). A removed record leaves
-its address answering removed and why and its name is never reused (R-TRACE point four); an
-uninstall that deletes removes the module's whole namespace and frees its names (A35RO G).
+its address answering removed and why; on the 24 free containers the name may be written
+again at the next version with the removal record given way and older traces kept, while a
+pitfall's id stays retired (RULED26 ruling two); an uninstall that deletes removes the
+module's whole namespace and frees its names (A35RO G).
 Pointers in details, ideas, the corpus, guides, and other units are never rewritten, because
-the old logical address still resolves through the same rule (R-RENAME); a record given a
-counter-suffixed name after a collision is reachable only by its new name, while the old
-address still reaches the first, plain-named record (R-RENAME; question 17).
+the old logical address still resolves through the same rule (R-RENAME); an old entry
+address is resolved by the entry's shown key field read with the repo, so after a collision
+it reaches the entry whose shown key it names and never another record (MCHECK answer
+thirteen; MC2 98a938ab). A removed entry of a free container leaves its address answering
+removed and why and its name may be written again; a pitfall's id stays retired (RULED26
+ruling two).
 
 ## 5. Stored example records
 
@@ -1072,8 +1129,9 @@ stored bytes (MASTER). Values are illustrative shapes from GRAMMAR and today's c
 an example invented for a container with no live instance is marked `illustrative` with its
 doc kind in its heading, and its evidence strings are illustrative shapes unless a real
 greppable symbol is named. Long values are shortened with `...` as exact prefixes; the
-mechanical fields carry real shapes, and a migrated record carries null for an unknown birth
-or change time, `_change: "not_said"`, and `_version: 1` (1.1; NC9).
+mechanical fields carry real shapes, and a migrated record omits an unknown birth or change
+time from its stored bytes (null in the view alone), with `_change: "not_said"` and
+`_version: 1` (MCHECK answer twelve) (1.1; NC9).
 
 ### 5.1 `doc`: `workspace/operations`
 
@@ -1464,9 +1522,10 @@ One declaration record for the `doc` container, shown in the table 1 section 4 J
 over table 3's declaration spelling (sections 4.2 to 4.4; stored bytes are table 3 section
 4.4's record grammar, optional absent fields omitted): module, parent (the empty string at top level),
 name, description, minting, fields lines in table 3's field grammar with the trailing `never`
-on a field that never changes, moves lines (none for docs, shown as an empty list), and
-`remove: "never"` only where a thing of this kind is never removed (absent here, shown as
-null; stored text omits the line); there is no `never` list and no `kinds` field. The `fields`
+on a field that never changes, moves lines (none for docs, shown as an empty list), the
+`remove: "free"` line (the `doc` container is one of the 24 free containers; `pitfalls`
+shows no `remove` key and stays retired), the `original` optional block never field, and no
+`kinds` field. The `fields`
 list carries only the declared fields; the shared logic adds the four mechanical fields,
 which follow the declared fields in stored text. The other twenty-four differ in `name`,
 `parent`, `fields`, and `remove`; the summary table and each container's declaration line
@@ -1489,10 +1548,11 @@ give theirs:
     "keywords: optional list",
     "upstream: optional line",
     "parent: optional line",
-    "children: optional list"
+    "children: optional list",
+    "original: optional block never"
   ],
   "moves": [],
-  "remove": null,
+  "remove": "free",
   "_born": "2026-12-25T08:00:00.000000Z",
   "_changed": "2026-12-25T08:00:00.000000Z",
   "_change": "not_said",
@@ -1518,8 +1578,10 @@ are removed: R-ORDER (the human's ruling of 2026-12-25) answered them.
    `member_source` and `rule` hold fields of their own and keep their containers, and a list
    block's marker holds no fields of its own and gets no record. Each declaration record is
    spelled as table 3's provisional grammar (module, parent `""` at top, name, description,
-   minting, fields lines with trailing `never`, moves lines, `remove: "never"` only where never
-   removed, no `kinds` field, mechanical fields after declared fields). Since no docs container
+   minting, fields lines with trailing `never`, moves lines, the removal line `remove`
+   (`"free"` on the 24 containers whose names today's verbs give back, absent retired on
+   `pitfalls`; RULED26 ruling two), the `original` optional block never field, no `kinds`
+   field, mechanical fields after declared fields). Since no docs container
    asks the shared logic for an id, the docs id grammar (`<slug>-<letter>-<token>`, numbered
    forms, never recycled) stays the docs extension's own (R22), and a keyless or legacy
    entry's generated record id comes from the same draw (R-ORDER; MASTER; NC5). Its address
@@ -1564,13 +1626,11 @@ are removed: R-ORDER (the human's ruling of 2026-12-25) answered them.
    today's DOCSM R21 says a key edits the given fields in place and only an id is refused as
    a field; the record model's names never change and no ruling states whether the docs
    verbs keep the old behavior or refuse the rename.
-4. Q: May a doc hold two blocks of the same name (NC6)? Provisional: no; one block per block
-   name per doc, and a hand-written doc with a second block of one name fails conversion,
-   stops the migration before the switch, and names the docs command that puts it right. Why:
-   with no block record (R-ORDER) two blocks of one name share one entry container and would
-   print one block marker over their mixed entries; today's `ctx docs section` replaces or
-   creates one block by name and a projection slices a block by name; GRAMMAR does not forbid
-   a second block of one name and no ruling names the duplicate case for the conversion.
+4. Q: May a doc hold two blocks of the same name (NC6)? Answered by RULED26 ruling one
+   (MC7 2186bb8a): a hand-written doc's duplicate block name is one block with both sets of
+   entries, the marker kept on the doc record as `original`, and the issue and docs audit name
+   it as a duplicate block with the post-migration command that puts it right; a new write's
+   duplicate block name still refuses.
 5. Q: What is the repo version record's container, key, fields, condition, birth, and
    version hand-keeping (NC7)? Provisional: container `repo_version`, parent none, minting
    given, key `repo_version/<repo>/version`, fields `repo` (never) and `version` (int, raised
@@ -1608,8 +1668,8 @@ are removed: R-ORDER (the human's ruling of 2026-12-25) answered them.
    `repo` are fields of the doc record (the `@doc` line and the header's `repo`), `slug` and
    `repo` never change, and `kind` changes in place with a trace only by `ctx docs write
    --replace` (the whole-doc rewrite; `ctx docs header` refuses a kind change); migrated
-   records carry null for an unknown `_born` and `_changed`, `_change: "not_said"`, and
-   `_version: 1`; there is no `header` container (R-DOC says the doc is one record with its
+   data records omit an unknown `_born` and `_changed` from the stored bytes (null in the
+   view alone), with `_change: "not_said"` and `_version: 1` (MCHECK answer twelve); there is no `header` container (R-DOC says the doc is one record with its
    header as fields), and the reserved `header` key renders the `@doc` line and the doc
    record's header fields, then each block in grammar order from its `member_source`, `rule`,
    and entry records, entries by name; no comment or blank line is stored (R-ORDER; ENTITY
@@ -1632,7 +1692,8 @@ are removed: R-ORDER (the human's ruling of 2026-12-25) answered them.
    the names are lowercase, the mechanical fields open with an underscore and follow table
    1 section 1.1, the envelope, trace, declaration record fields, and reserved areas are
    table 3's (module, parent `""` at top, name, description, minting, fields lines with
-   trailing never, moves lines, `remove: "never"` only where never removed, no `kinds`
+   trailing never, moves lines, the removal line `remove` with `free` on the 24 containers
+   and absent retired on `pitfalls`, the `original` optional block never field, no `kinds`
    field, mechanical fields after declared fields); there are no `skeleton`, `position`, or
    `final_newline` fields (R-ORDER); the stored form is the record grammar of table 3 section
    2.1 with the mechanical fields of section 2.2, and the JSON blocks in section 5 are the
@@ -1722,17 +1783,20 @@ are removed: R-ORDER (the human's ruling of 2026-12-25) answered them.
     naming the docs command, which would break that expectation, and no ruling settles the
     case.
 17. Q: How is an existing doc whose repo or slug the widened key rule refuses converted,
-    and what does the old address of a counter-suffixed collision reach (NC20)? Provisional:
-    an existing doc whose repo or slug the widened key rule refuses (a leading dash or
-    underscore, a trailing dot, a Windows reserved device name; R2 says such a doc stored
-    today stays readable and writable) keeps its shown `repo` and `slug` fields and takes
-    its record name through the one renaming rule, its old address resolving through the
-    same normalizer, and the dry run lists the rename; when a renamed name collides, the
-    first plain-named record keeps the old address and the counter-suffixed record is
-    reachable only by its new name (R-RENAME). Why: R2 tolerates existing such names while
-    A35RO G's widened rule refuses new ones, 3.0 assumed doc keys already pass R2, and no
-    ruling says whether an existing doc's record name is renamed or how its old address
-    resolves.
+    and what does the old address of a counter-suffixed collision reach (NC20)? Answered by
+    MCHECK answer thirteen (MC2 98a938ab): the docs extension resolves an old entry address
+    by the entry's shown key field read with the repo, so it reaches the entry whose shown
+    key it names and never answers with another record; a missing entry refuses not found.
+    Provisional for the rest: an existing doc whose repo or slug the widened key rule
+    refuses (a leading dash or underscore, a trailing dot, a Windows reserved device name; R2
+    says such a doc stored today stays readable and writable) keeps its shown `repo` and
+    `slug` fields and takes its record name through the one renaming rule, its old address
+    resolving by its shown key, and the dry run lists the rename; when a renamed name
+    collides, the first plain-named record keeps its plain name and the counter-suffixed
+    record is reached by its shown key (R-RENAME). Why: R2 tolerates existing such names
+    while A35RO G's widened rule refuses new ones, 3.0 assumed doc keys already pass R2, and
+    no ruling says whether an existing doc's record name is renamed or how its old address
+    resolves beyond MCHECK answer thirteen.
 18. Q: What order do the entries inside a block print in, may `layers` and `stages` print by
     their `order` field, and does a doc print with a closing newline (NC21)? Provisional:
     blocks print in the grammar's block order (3.0); the entries of a block print by name,

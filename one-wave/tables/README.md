@@ -15,24 +15,35 @@ The files live in the worktree `.worktrees/one-wave-records-and-commands` on bra
 A40 rework and this README commit together after the paused S1 commit `4ceaa7da`. The code
 on main was read at the root checkout.
 
-STATE :: the names are ruled at A40 and STOP ONE passed. All five tables are reworked to
-the human's four A40 rulings of 2026-12-25, independently reviewed by seven read-only lanes
-(five table reviews and two cross-checks), hardened by four harden lanes, brought through the
-cross-table pass, and checked by a final read-only consistency lane whose six remaining
-defects are applied before this README's counts were taken. The two earlier human rulings of
-2026-12-25 (the `scope-in-hand` hook point and the docs keeping no order of their own) stand
-as ruled. The master's check points not taken back by A40 remain provisional until the human
-or the master rules otherwise.
+STATE :: the names are ruled at A40; STOP ONE was a notice, not a gate (the stops are notices,
+and the work went on with the open questions recorded). All five tables are reworked to the
+human's four A40 rulings of 2026-12-25, independently reviewed by seven read-only lanes (five
+table reviews and two cross-checks), hardened by four harden lanes, brought through the
+cross-table pass, and checked by a final read-only consistency lane whose six remaining defects
+are applied before this README's counts were taken. The two earlier human rulings of 2026-12-25
+(the `scope-in-hand` hook point and the docs keeping no order of their own) stand as ruled. On
+2026-12-26 the tables are synced to the master's check of steps three to five, the four
+2026-12-26 rulings (RULED26, entry `2026-12-26-event-1798287785`), and step six's mechanics
+(branch commits `946c6a48`, `98a938ab`, `7e0def05`, `11e1e56b`, `725c5cfe`, `e584dd9e`, and
+`2186bb8a`): the `original` field on the migrated records and all 25 docs containers, stored
+fields `status` and `left_why` with the rhythm record's `status` and key-derived origin and
+extension, the declaration's third word `remove: "free"` beside `never` with absence retired,
+reopened scope waiting, scope update on concluded or dropped scopes, unit close requiring its
+outcome and reopen optional, lane report accepting sections beyond the brief, rhythm current's
+completed and stale lines, the record alias flags, an optional declared `ref` refused, docs
+conversion passing over failing docs and naming issues with post-migration commands, the
+format 1 gate, fresh init at format 2, and migrate's order and failure cases. The master's
+remaining check points not ruled otherwise stay provisional.
 
 ## 1. The five tables at a glance
 
 | Table | File | What it holds | Authority and sources | Open questions |
 | --- | --- | --- | --- | --- |
-| 1 | `unit-containers.md` | The eight unit module containers (`unit`, `scope`, `note`, `wait`, `finding`, `entry`, `lane`, `journal`) and the rhythm module's one container `rhythm`; mechanical and cross-cutting fields; reserved-area records (trace, removal record for modules that remove, declaration); status moves; stored examples as the table 1 view (4.1 to 4.13); the census | M20 (master detail `store#detail/unified-ecosystem--build-the-record-as-pieces--20`) parts 3 to 10; D23 (draft `store#detail/unified-ecosystem--settle-what-is-live-and-how-is-digested--23`, parts THE NAMES, THE SET, WHAT IS STORED, READS, KEPT FOR COMPATIBILITY); the rulings in unit `unified-ecosystem` findings; the A35 merged list parts A to O; the four A40 rulings of 2026-12-25; table 3 for reserved-area and stored-form names; master check; cross-pass decisions | Section 5, question numbers 1 to 39 with retired 4, 5, 19, 26, 29, 30, 32, 33, answered notes 14, 18, 20, 34, and new 35 to 39; NC1 to NC42 with retired ones named |
+| 1 | `unit-containers.md` | The eight unit module containers (`unit`, `scope`, `note`, `wait`, `finding`, `entry`, `lane`, `journal`) and the rhythm module's one container `rhythm`; mechanical and cross-cutting fields; the `original` block on the migrated records, stored names `status` and `left_why`, the rhythm record's `status` with key-derived origin and extension; reserved-area records (trace, removal record for modules that remove, declaration); status moves; stored examples as the table 1 view (4.1 to 4.13); the census | M20 (master detail `store#detail/unified-ecosystem--build-the-record-as-pieces--20`) parts 3 to 10; D23 (draft `store#detail/unified-ecosystem--settle-what-is-live-and-how-is-digested--23`, parts THE NAMES, THE SET, WHAT IS STORED, READS, KEPT FOR COMPATIBILITY); the rulings in unit `unified-ecosystem` findings; the A35 merged list parts A to O; the four A40 rulings of 2026-12-25; table 3 for reserved-area and stored-form names; master check; cross-pass decisions | Section 5, question numbers 1 to 39 with retired 4, 5, 19, 26, 29, 30, 32, 33, answered notes 14, 18, 20, 34, and new 35 to 39; NC1 to NC42 with retired ones named |
 | 2 | `commands.md` | INDEX, HOW A ROW READS, 1 THE NEW COMMANDS (1.1 the unit and a scope, 1.2 notes, waits, findings, 1.3 the lane, 1.4 the rhythm module, 1.5 the five kinds' updates, 1.6 reads, 1.7 kept reads and tools), 2 TODAY VERBS, 3 REFERENCE-WRITING ACTS, 4 WHAT THE RULINGS CHANGED FROM THE REPLAY, 5 SELF-CHECK, 6 OPEN QUESTIONS, 7 KEPT ITEMS, DRIFTS, LIMITS; 37 `ctx unit` commands and 5 `ctx rhythm` commands (42 usage rows in all) | D23 draft of the verbs; M20; the findings named in the sources; the replay report of lane `replay-the-scenarios-on-the-draft-of-a35`; the help mechanism at main `8dc45b2c`; today's `ctx help --all` and module help tables; the A40 rulings and both earlier human rulings of 2026-12-25 | Section 6, question numbers 1 to 55 with retired 8, 13, 24, 25, 29, 32, ruled notes 38 and 39, and new 40 to 55 |
-| 3 | `door-and-record-form.md` | The private door wire (request list, shared logic fills, checks, traces and builds, conditions on versions, list form and answer, pinned request and answer, driver batch, read side, refusals, host of the batch condition-shape check, private search function), the stored record text and field order, mechanical fields, traces and the removal record kept in the foundation for the modules that remove, declaration records and their three rules, addresses and reserved areas; the lane record with `brief`, `report`, `handed_from` and its journal container inside | M20 parts 4, 5, 6, and 8; D23 THE SET, FOR ANYTHING THAT STATES WHAT IS TRUE NOW, WHAT IS STORED; findings HOW_PIECES, CORRECTIONS, SEPARATION, UNIT_VERBS, THREE_RUNG; the ground reports; the code on main `8dc45b2c`; master check; cross-pass decisions; the four A40 rulings | Section 6, 20 question rows in table form, with the A40 rows for the rhythm container, `rhythm_stamp`, and the lane record, and the foundation's removal record for modules that remove |
+| 3 | `door-and-record-form.md` | The private door wire (request list, shared logic fills, checks, traces and builds, conditions on versions, list form and answer, pinned request and answer, driver batch, read side, refusals, host of the batch condition-shape check, private search function), the stored record text and field order, mechanical fields, traces and the removal record kept in the foundation for the modules that remove, declaration records and their removal rule (`never`, `free`, or absent retired) and carried `owner`/`state`/`original` lines, addresses and reserved areas; the lane record with `brief`, `report`, `handed_from` and its journal container inside | M20 parts 4, 5, 6, and 8; D23 THE SET, FOR ANYTHING THAT STATES WHAT IS TRUE NOW, WHAT IS STORED; findings HOW_PIECES, CORRECTIONS, SEPARATION, UNIT_VERBS, THREE_RUNG; the ground reports; the code on main `8dc45b2c`; master check; cross-pass decisions; the four A40 rulings | Section 6, 20 question rows in table form, with the A40 rows for the rhythm container, `rhythm_stamp`, and the lane record, and the foundation's removal record for modules that remove |
 | 4 | `hooks.md` | The hook grammar and runner, today's seven point hooks and lifecycle names, the after-wave hook points (`scope-in-hand`, `scope-concluded`, `scope-dropped`, `scope-reopened`, `close` keeping today's name provisionally, `load-pre`, `load-post`, `load-end`; `stamp` and `refresh` gone), what each hands, the context names, lifecycle names, the docs extension binding before and after, every row's ruling or named choice | M20; A35 merged list part E and ruling entry `2026-12-23-ruling-the-merged-list-settled-and-no-writer-kept-on-a-record-yet`; finding `UNIT_VERBS_AS_SETTLED` amended at A39 and A40; the master's check (points one and six, machine form); the human ruling of 2026-12-25 on `scope-in-hand`; the A40 rulings; code on main `8dc45b2c` | Section 6, Q1 to Q10 with the scope point names ruled (`scope-in-hand`, `scope-concluded`, `scope-dropped`, `scope-reopened`) and only the context pairs and the `close` point name provisional; Q3 answered by the master, Q8 by docs-containers NC18 |
-| 5 | `docs-containers.md` | The 25 docs containers (`doc`, `member_source`, `rule`, the 21 list-block entry containers, `repo_version`), common shape, printing a doc (blocks in grammar order, entries by name), declaration records, the docs write path and conversion, addresses kept on every surface and record-name mapping, 26 stored JSON examples as the table 1 view, one declaration record example, and the census | M20; the human's ruling R-ORDER of 2026-12-25 (the docs keep no order of their own); A33 rulings; the docs grammar (`extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/doc.grammar`), `entity.rs`, and the docs module corpus rules; the ground reports; table 1 and table 3 for the shared shape; master check, cross-pass, and the A40 ruling on rhythm records | Section 6, question numbers 1 to 18 with provisional answers and the NC1 to NC21 map (NC2 retired); installer writes and removes the extension's two rhythm records untraced |
+| 5 | `docs-containers.md` | The 25 docs containers (`doc`, `member_source`, `rule`, the 21 list-block entry containers, `repo_version`), common shape, printing a doc (blocks in grammar order, entries by name), declaration records, the docs write path and conversion (passing over failing docs and naming each piece with its post-migration fix, the dry-run preview and audit naming the same), addresses kept on every surface and record-name mapping (a colliding old entry address resolved by its shown key field), 26 stored JSON examples as the table 1 view, one declaration record example, and the census | M20; the human's ruling R-ORDER of 2026-12-25 (the docs keep no order of their own); A33 rulings; the docs grammar (`extensions/docs-discipline/.contexture/extensions/modules/docs/scripts/doc.grammar`), `entity.rs`, and the docs module corpus rules; the ground reports; table 1 and table 3 for the shared shape; master check, cross-pass, and the A40 ruling on rhythm records | Section 6, question numbers 1 to 18 with provisional answers and the NC1 to NC21 map (NC2 retired); 24 containers declare `remove: "free"` and `pitfalls` stays retired, every container carries `original`; installer writes and removes the extension's two rhythm records untraced |
 
 ## 2. Authority order, the A40 rulings, and the cross-pass decisions
 
@@ -68,8 +79,12 @@ and the four entries it names in unit `unified-ecosystem`):
   a unit is removed: a note or a wait is let go, a finding is withdrawn, a scope is dropped,
   each with its why, and a note can be let go whatever it is about. Every unit module container
   declares `remove: "never"`; the removal record and its trace stay in the foundation for the
-  modules that remove. There is no `looked` field and no corrected-since part of the load; an
-  update's answer still lists what refers to the corrected thing.
+  modules that remove. The 2026-12-26 ruling adds the third word `remove: "free"` beside
+  `never`: absence stays retired, `free` lets a removed name be written again at the version
+  after its last one with the removal record given way in the same write and older traces
+  kept, and the docs extension declares `free` on 24 containers with `pitfalls` retired. There
+  is no `looked` field and no corrected-since part of the load; an update's answer still lists
+  what refers to the corrected thing.
 - **The lane is the twin of today's** (`2026-12-25-ruling-the-lane-is-the-twin-of-todays-a-brief-a-journal-and-a-report-with-three-commands`).
   A lane is one record inside its unit with its `brief`, its `report`, and its `handed_from`,
   and its journal entries records inside it in the `journal` container; nothing else is inside
@@ -81,7 +96,12 @@ and the four entries it names in unit `unified-ecosystem`):
 - **Two words** (`2026-12-25-ruling-a-unit-is-closed-as-today-and-entry-and-journal-are-the-stored-words-the-names-walked`).
   A unit's ending act is `close`, today's word, and its status is `active` or `closed`, stored
   and shown alike. `entry` (a unit's old entry) and `journal` (a lane's journal) are the
-  stored words at today's real addresses, new entries and migrated ones alike.
+  stored words at today's real addresses, new entries and migrated ones alike. The 2026-12-26
+  ruling renames the status field to `status` on note, entry, rhythm, and wait, renames `left`
+  to `left_why` on note and entry (`left` staying the old entry status word alone), removes
+  `origin` and `extension` from the rhythm record (derived from its key `<name>` or
+  `<extension>/<name>`), and keeps `--child` on `ctx unit wait on` (ruled 2026-12-26, not
+  A40's own words).
 
 The two earlier human rulings of 2026-12-25 stand beside them: the `scope-in-hand` hook point,
 ruled on all three ways a scope comes in hand, a voice and no veto, handing the unit and the
@@ -91,6 +111,59 @@ position on any piece, no `final_newline`, blocks printing in grammar order and 
 name, keyless entries getting a generated id, the docs placing flags and address by place
 leaving the docs verbs, and the proof of step four counts of every kind of piece adding up and
 every old address answering rather than a byte-equal rebuild.
+
+The four 2026-12-26 rulings (RULED26, entry `2026-12-26-event-1798287785`) and the master's
+check of steps three to five taken on 2026-12-26 stand in the tables as follows:
+
+- **A doc that does not fit passes conversion and is named**: the migration never stops for a
+  failing doc; a duplicate block name merges to one block with both entries, a duplicate key
+  or id takes the lowest free counter with the first plain and the rename listed, a missing
+  required field or outside-set value or wrong shape lands with what it holds, a header repo
+  unlike its address keeps the address, an unknown grammar field or block is kept as
+  `original`, and a non-doc file is left in place and named; dry-run preview and `ctx docs
+  audit` name each piece with what is off and the post-migration docs command, and no fix
+  line says edit the old doc.
+- **A removed name is free when its container declares `remove: "free"`**: the declaration's
+  third rule is `remove`: `never` (never removed), `free` (removed and free again), or absent
+  (removed and retired); the shared write plan checks it in the one place every write passes;
+  docs 24 containers declare `free` and `pitfalls` stays retired; store retired ids carried by
+  migration stay untouched.
+- **The added stored words with three changes**: `status` on note, entry, rhythm, and wait;
+  `left_why` on note and entry; rhythm `origin` and `extension` removed, derived from the key;
+  `lines`, `in_use`, `out_of_use`, `handed_from`, and `child` stand.
+- **`--child` stays on `ctx unit wait on`**: a parent wait may name a lane setting `child`, the
+  flag ruled 2026-12-26; no child command carries a lane name beyond its own three; question 52
+  answered as built.
+- **Master check answers carried**: `original` optional block never on `unit`, `scope`,
+  `finding`, `entry`, `lane`, `journal`, and all 25 docs containers; stored pointers stay as
+  written and reads resolve old task, recipe, and recipe-section addresses; a waiting scope
+  concluded tells `scope-concluded` alone and `scope-in-hand` fires only on begin in hand,
+  turn-to, or ctx turning a waiting scope in hand for work going on; close requires its
+  outcome with no alias and reopen's reason is optional recorded `not_said`; scope update takes
+  parts on concluded or dropped scopes without reopening; lane report keeps sections beyond
+  the brief and preamble under `REPORT`, refusing only an empty body or a missing or empty
+  brief-named section; rhythm current keeps today's completed and stale lines; the record
+  alias accepts `--thread=none`, `--group`, and `--slug` not carried in one line and refuses
+  `--thread` non-none, `--closes`, `--supersedes`, and `--knowledge` naming the new act; an
+  optional declared `ref` is refused beside a list ref; migrated data records omit unknown
+  `_born` and `_changed` from stored bytes (null in the view alone, `_change` `not_said`,
+  `_version` 1) and declarations are born at migration; docs old entry addresses resolve by
+  their shown key field with the repo; a reopened scope lands waiting; TO GO removed (unit
+  update `refs` part, finding `title`, brief scope reference check, new journal `group`,
+  `rhythm#` get surface, reopen-reason example in ideas) and TO STAY kept (`load --json`, the
+  tick-back turning a waiting scope in hand).
+- **Step six mechanics**: the format 1 gate refuses every other command with `ctx: this
+  workspace is at record format 1; run ctx migrate to move it to format 2 first
+  (ERR_INVALID_TRANSITION)` and admits only `ctx migrate`, `extension install`, `extension
+  update <ext>`, `extension list`, `--version`, every help form, and the private hook reads
+  (`ctx _data root` under `CTX_HOOK_POINT=install`, and `root`, `get`, `list`, `scan`,
+  `search` under `CTX_HOOK_POINT=upgrade` while the freeze is held); fresh init writes format
+  2 with the rhythm module data and the unit and rhythm declarations seeded untraced; migrate
+  runs `records-2`, `extension-data-format`, `record-format`, `records-cleanup`, holding the
+  freeze through the hook landing and leaving `record.format: 1` on a refused landing so a
+  rerun resumes; its dry-run preview runs each upgrade hook in a scratch copy under
+  `.contexture/tmp/migrate-preview-<pid>-<module>` with `CTX_MIGRATE_DRY_RUN=1`, relaying
+  issues on stderr; the eight failure cases are pinned on copies.
 
 What A40 takes back from the master's check and the earlier drafts:
 
@@ -123,18 +196,23 @@ Cross-pass decisions that stand and are carried in the tables:
   the caller is one line field `kind:id` omitted when unsaid; the removal record's fields are
   `removed`, `why`, and `at`, kept for the modules that remove (the store's records and the
   docs' entries; no unit container or rhythm writes one).
-- The declaration field order is `module`, `parent`, `name`; the third rule is
-  `remove: "never"` with no `kinds` list.
-- A note's standing at birth is `in_front`; a child's finding is a proposal in its report
+- The declaration field order is `module`, `parent`, `name`; the third rule is the removal
+  line `remove` with `never`, `free`, or absent retired, with no `kinds` list; a declaration
+  also carries the old `owner`, `state`, and `original` lines where it had them.
+- A note's status at birth is `in_front`; a child's finding is a proposal in its report
   that the parent settles in the unit; an update's `what refers to it` line is omitted when
-  nothing refers to it.
+  nothing refers to it. `unit update` has no `refs` part (MASTER check 15); a finding has no
+  `title` field or `--title` flag; brief scope steps are free text; a new journal entry
+  carries no `group`; `rhythm#<name>` is read by `ctx rhythm show`, not `ctx unit get`.
 - `finding update`'s old and new calls are told apart by their flags: only today's flags
   and `--rhythm`, which passes through the old alias without switching old or new and stamps
   the unit, run the alias; old and new flags together map `--summary` and `--ref` to their
   parts and land as one command of acts joined by `+`, each act one part with changed or
   wrong recorded as `not_said`.
 - A lane sent out again gets a new wait by `ctx unit wait on ... --child=<lane>` setting the
-  wait's `child` to `unit#<unit>/lane/<lane>` at birth; `child` is never a `wait update` part.
+  wait's `child` to `unit#<unit>/lane/<lane>` at birth (`--child` ruled 2026-12-26, RULED26
+  ruling four, not A40's own words); `child` is never a `wait update` part. An old lane address
+  ending in `recipe` answers with the lane's brief (the corrective notice; MASTER check 17).
 - The load keeps its pages and prints the one rhythm line labeled `rhythm:`, with the none
   line pinned; `--json` stays wherever today's verb has it, and the docs nudge reads the kept
   JSON scopes in hand and parses no printed text; `ctx docs ids` keys only keyless contract
@@ -205,8 +283,8 @@ gate and word acts; the unit's search keeps today's spelling, the query first wi
 `--json` stays wherever today's verb has it, including the kept `ctx unit task list <unit>
 --status=progress --json` the docs nudge reads, parsing no printed text; nothing in a unit is
 removed, a note or wait is let go, a finding withdrawn, a scope dropped, a unit closed, and a
-workspace rhythm taken out of use by `ctx rhythm remove`; the third rule of a declaration is
-`remove: "never"` with no `kinds` list; the stored form is table 3's record grammar and the
+workspace rhythm taken out of use by `ctx rhythm remove`; the removal rule of a declaration is the line
+`remove`: `"never"`, `"free"`, or absent retired, with no `kinds` list (RULED26 ruling two); the stored form is table 3's record grammar and the
 JSON shapes a view; a keyless entry's record name is a generated id; the door carries whole
 records and no granular form, accepted for this wave with the docs keeping their edit engine.
 
@@ -240,226 +318,202 @@ The two earlier human rulings of 2026-12-25:
 
 ## 6. Open questions with provisional answers
 
-Every table's question section is the full text; the pointers and short answers below name
-the provisional answer each table holds to. A question the human ruled at A40 names that
-ruling and is kept as a ruled note; the remaining ones stand on the provisional answer until
-the master or the human answers.
+Every table's question section is the full text; the short answers below name the state each
+table holds to after the 2026-12-26 sync. A question the human or the master answered names
+that answer; the remaining ones stand on the provisional answer.
 
 ### Table 1, `unit-containers.md` section 5 (question numbers 1 to 39; retired 4, 5, 19, 26, 29, 30, 32, 33; answered notes 14, 18, 20, 34; new 35 to 39)
 
 - Q1 stored field names and the JSON view: stored spelling is lowercase with underscore
-  mechanical fields; the A40 ruled words are stored as ruled; table 3 grammar is the stored
-  form and section 4 is the view. Q9 `_change` on every write (`not_said` for non-updates).
-  Q10 unknown migrated times are null (`_change` `not_said`, `_version` 1). Q18 container
-  words and address forms ruled: `unit`, `scope`, `note`, `wait`, `finding`, `entry`, `lane`,
-  and `journal` at today's real addresses with no alias, `scope`, `note`, `wait`, and
-  `finding` declared once under the unit, the rhythm module's own container `rhythm` keyed
-  `<name>` or `<extension>/<name>`, `gate` gone, old task and other old addresses answering
-  as aliases beside the new. Q20 removal record and third rule ruled: `remove: "never"` on
-  every unit module container and the rhythm container, the removal record (`removed`, `why`,
-  `at`) and its trace staying in the foundation for modules that remove, no `kinds` list.
-  Q21 declaration record fields and order (`module`, `parent`, `name`, `description`,
-  `minting`, `fields`, `moves`, `remove`, then mechanical). Q31 generated id minting (`n1`,
-  `w1`; `entry` and `journal` carry given slugs; the other containers and the rhythm are
-  given names). Q34 unit status words `active` and `closed` ruled, stored and shown alike.
-- Q2 `reopen` lands `in_hand` on a scope and `active` on a unit, old outcome or reason kept
-  stored and unshown. Q3 `description` and `details` are fields; `begin` takes objective,
-  criteria, plan, `--ref`, fills `part_of`, and title is born from the name; references are
-  built-in `ref` lines. Q11 criteria met is not stored, only shown in the conclude answer.
-  Q12 a ticked line answers rc 0, `scope update` takes the tick back, and no separate untick
-  act or line removal exists. Q15 a kind's update does not turn a waiting scope in hand,
-  except the tick-taking scope update (`--part=plan --line=<N> --set=unticked`, provisional).
-  Q25 a waiting scope concluded directly turns and concludes in one write.
+  mechanical fields; the A40 ruled words and the 2026-12-26 stored names (`status`,
+  `left_why`, no rhythm `origin`/`extension`) are stored as ruled; table 3 grammar is the
+  stored form and section 4 is the view. Q9 `_change` on every write (`not_said` for
+  non-updates). Q10 a migrated data record omits unknown `_born` and `_changed` from stored
+  bytes (null in the view alone), `_change` `not_said`, `_version` 1; a declaration is born at
+  migration. Q18 container words and addresses ruled: `unit`, `scope`, `note`, `wait`,
+  `finding`, `entry`, `lane`, and `journal` at today's real addresses with no alias, the
+  rhythm module's own container `rhythm` keyed `<name>` or `<extension>/<name>`, `gate` gone,
+  old addresses answering. Q20 removal rule: `remove: "never"` on every unit module container
+  and the rhythm container, `remove: "free"` on 24 docs containers with `pitfalls` retired
+  (absence retired), the removal record and trace in the foundation for modules that remove,
+  no `kinds` list. Q21 declaration record fields and order (`module`, `parent`, `name`,
+  `description`, `minting`, `fields`, `moves`, `remove`, then mechanical), with carried
+  `owner`, `state`, and `original` lines where an old declaration had them. Q31 generated id
+  minting (`n1`, `w1`; `entry` and `journal` carry given slugs). Q34 unit status words
+  `active` and `closed` ruled, stored and shown alike.
+- Q2 a reopened scope lands `waiting` (MCHECK answer sixteen), ctx turning it in hand when
+  work lands in it; a reopened unit lands `active`; old outcome or reason kept stored and
+  unshown. Q3 `description` and `details` are fields; `begin` takes objective, criteria, plan,
+  `--ref`, fills `part_of`, title born from the name; references are built-in `ref` lines. Q11
+  criteria met is not stored, only shown in the conclude answer. Q12 a ticked line answers rc
+  0, `scope update` takes the tick back, no separate untick act or line removal. Q15 a kind's
+  update does not turn a waiting scope in hand except the tick-taking scope update
+  (provisional); a concluded or dropped scope takes the same parts without reopening (MCHECK
+  answer six). Q25 a waiting scope concluded directly writes once and does not turn in hand;
+  it tells `scope-concluded` alone (MCHECK answer four).
 - Q8 every act that writes a reference refuses a reference to nothing in the core's own
-  decision (master note one lean, provisional; the acts are listed in the row, including
-  `lane record` refs at birth and `wait on`'s `child` via `--child` or a handback or delegate).
-- Q6 note explicit leaves are stored and natural leaves derived. Q7 old entry text and all
-  carried fields never change, including built-in ref lines; only `standing` and `left`
-  change with a trace. Q16 wait fields are editable in place with a trace by `wait update`;
-  `state` is not a part and `child` never changes; a closed wait keeps its state. Q22
-  `puts_right` on the new note and the old note's standing becomes `put_right` in the same
-  write. Q23 a closed wait is final; a new need is a new wait. Q24 a `child` field on a wait
-  set at birth (handback, delegate, or `--child=<lane>` for a resend), never a `wait update`
-  part. Q27 `finding update` on part `digests` amends a finding's digests, and `withdraw`
-  leaves the set stored and returns what it digested to the front. Q28 `successor` and
-  `withdrawn_why` fields, `said_by` never a part.
+  decision (provisional; acts listed in the row, brief scope steps free text not references by
+  MASTER check 15).
+- Q6 explicit leaves stored, natural leaves derived. Q7 old entry text and carried fields never
+  change; only `status` and `left_why` change with a trace. Q16 wait fields editable by `wait
+  update`; `status` is not a part and `child` never changes; a closed wait keeps its status.
+  Q22 `puts_right` on the new note and the old note's `status` becomes `put_right` in the same
+  write. Q23 a closed wait is final. Q24 `child` set at birth (handback, delegate, or
+  `--child=<lane>`, ruled 2026-12-26), never a `wait update` part (MCHECK answer fifteen
+  removed a `group` on a new journal entry, kept on a migrated one). Q27 `finding update` on
+  `digests` amends, `withdraw` leaves the set stored and returns what it digested to the
+  front. Q28 `successor` and `withdrawn_why` fields, `said_by` never a part.
 - Q13 a lane's `brief` is fixed at birth and rewritten whole by `delegate --replace` on an
   unstarted lane; `report` is a map of labelled section to text written whole on stdin,
-  refused when empty or lacking a section the brief names, its landing closing the parent's
-  wait as arrived. Q14 child records inside a lane ruled: no nested containers, `--lane` only
-  on load, child finding a proposal in its report. Q17 `handed_from` fills from the scope in
-  hand, a named scope, or the unit.
+  refused when empty or lacking a section the brief names, sections beyond the brief kept,
+  preamble under `REPORT` (`BODY` on collision), its landing closing the parent's wait as
+  arrived; an old lane address ending in `recipe` answers with the brief (MASTER check 17).
+  Q14 child records inside a lane ruled: no nested containers, `--lane` only on load. Q17
+  `handed_from` fills from the scope in hand, a named scope, or the unit.
 - Q35 the unit's `rhythm_stamp` field, its block shape (`name`, `step`, `gate`), the acts
-  carrying `--rhythm`, the next-gate answer, `ctx rhythm current`'s one line, and the load's
-  `rhythm:` label. Q36 the rhythm container's fields (`name`, `use_when`, `activation`,
-  `steps`, `lines`, `origin`, `extension`, `standing`), keys `<name>` and
+  carrying `--rhythm`, the next-gate answer, `ctx rhythm current`'s in-force, completed,
+  stale, and none lines (MCHECK answer eight), and the load's `rhythm:` label. Q36 the rhythm
+  container's fields (`name`, `use_when`, `activation`, `steps`, `lines`, `status`; `origin`
+  and `extension` derived from the key by RULED26 ruling three), keys `<name>` and
   `<extension>/<name>`, shadowing, `write` replacing and bringing back an out-of-use copy,
-  and `remove` setting `out_of_use` with one trace and no removal record. Q37 the five kind
-  updates' parts, forms, answers, referrer omission, closed-unit rule, and old-call mapping
-  including `--rhythm` pass-through and old plus new flags landing as acts joined by `+`.
-  Q38 no unit module container and no rhythm record writes a removal record. Q39 the
-  migration of rhythm files and old unit last stamps, and the installer's untraced rhythm
-  record writes and removals.
+  `remove` setting `out_of_use` with one trace and no removal record. Q37 the five kind
+  updates' parts (unit update without `refs`; finding update without `title`), forms,
+  answers, referrer omission, closed-unit only wrong (CORR verdict 11, not provisional),
+  concluded and dropped scope update, and old-call mapping including `--rhythm` pass-through
+  and old plus new flags landing as acts joined by `+`. Q38 no unit module container and no
+  rhythm record writes a removal record. Q39 the migration of rhythm files (a no-rhythm file
+  left in place, named by the dry run, never removed by cleanup) and old unit last stamps,
+  and the installer's untraced rhythm record writes and removals around the declaration
+  rules, its accepted limit.
 
 ### Table 2, `commands.md` section 6 (question numbers 1 to 55; retired 8, 13, 24, 25, 29, 32; ruled notes 38, 39; new 40 to 55)
 
-- Names and wording: Q1 the names are ruled at A40 (37 `ctx unit` commands and 5 `ctx
-  rhythm` commands, section 1), the flags in section 1 provisional (`--why` required on drop,
-  let-go, and withdraw; `--in`; plan scope as optional operand; `--rhythm` optional stamp; no
-  `--gate`, `--yes`, `--piece`, `--hands`, `--also`, `--shapes`, or `--takes`; `--replace` on
-  delegate; `--said-by`; `--title`; `--later` and `--part-of`; `--puts-right`; `--read-at`;
-  `ctx rhythm write` and `remove`; `begin` takes no `--repos`; no `--lane` but load). Q2 keep
-  the replay's `there are also these` line. Q3 no short form of a finding. Q15 the four
-  stable refusal codes are reused. Q33 an alias recording a fact the old verb never took
-  prints `not said`. Q38 unit status words ruled `active` and `closed`. Q39 container words
-  ruled `entry` and `journal` with `gate` gone.
+- Names and wording: Q1 the command names are ruled at A40 and the stored words amended on
+  2026-12-26; the flags are this table's own named choices (MASTER check 17: the names are
+  ruled, the flags are the tables' own). Q2 keep the replay's `there are also these` line. Q3
+  no short form of a finding. Q15 the four stable refusal codes are reused. Q33 aliases
+  recording a fact the old verb never took print `not said`; close has no alias and requires
+  its outcome whoever calls it (MCHECK answer five). Q38 unit status words `active` and
+  `closed`. Q39 container words `entry` and `journal` with `gate` gone.
 - Scope and writes: Q4 only a note, a handback, and an update cross into another unit. Q5 a
-  waiting scope's line stays one line and notes about no scope show in `ABOUT NO SCOPE`. Q6
-  a finding records the scope it was settled in when one is in hand, `--in` otherwise. Q9 no
-  `--from`; `note add` works into an active unit; an update into a closed unit accepts only
-  `--wrong`. Q10 first note riding on begin is `--note`. Q11 optional `--ref` on scope begin,
-  note add, finding settle and replace, and lane record. Q12 `--read-at` filled by the
-  command, optional on `wait arrived`. Q18 `get` accepts the old path form as an alias,
-  translating kinds; a rhythm address is read with `ctx rhythm show`. Q22 unit reopen
-  requires `--changed` or `--wrong` with a why. Q23 a line ticked twice answers rc 0; `scope
-  update` takes the tick back. Q26 `--lane` is an operand of load only, ruled by A40. Q27
-  `repos` is set by `ctx unit update` on part `repos` only, the bootstrap alias carrying the
-  old repos argument at birth. Q28 plan add and plan tick turn a waiting scope in hand. Q30
-  `--said-by` is optional on finding settle and replace. Q34 the old-entry footer is `read
-  one of the <N> old entries whole: ctx unit get <address>` and the page budget stays today's.
-  Q36 old flags on the list, load, refers, and write aliases map as stated in the row. Q47
-  unit and scope update parts and their aliases. Q48 one scope update on a waiting scope does
-  not turn it in hand, except the tick-taking update (provisional). Q49 `note update` takes
-  `about` only. Q50 `wait update` parts, with `state` and `child` never parts and a closed
-  wait still editable with a trace.
-- Lanes and rhythms: Q7 the report is the lane's field written whole on stdin, ruled by A40;
-  no partial report, no conclude, and a lane has no status, conclude, or reopen. Q14 the
-  report's section grammar (`NAME ::`) and refusal when empty or lacking a brief section.
-  Q21 a report section name is the brief's name and today's `_N` family syntax survives. Q35
-  the lane report act, its answer, the lane record, and the old lane flags; a report written
-  again replaces the previous one with a trace without reopening the wait. Q52 the lane
-  record fields (`brief`, `report`, `handed_from`), the report's landing on the parent's
-  wait, and a resend wait by `ctx unit wait on ... --child=<lane>`. Q31 rhythm copies,
-  keying, and shadowing. Q37 `ctx rhythm`'s five commands as the rhythms' home, ruled by
-  A40, with `write` and `remove` behavior and refusals. Q40 `ctx rhythm write` and `remove`
-  named choices (operand, layout, `in_use` return line, rc 0 on an already out-of-use copy).
-  Q41 the unit's `rhythm_stamp` field and which acts carry `--rhythm`. Q42 the rhythm
-  container's fields, keying, and standing. Q43 the load's one rhythm line labeled `rhythm:`
-  with none line pinned. Q44 `ctx rhythm show`'s generated stamp hint line. Q45 the migration
-  of rhythm files and unit last stamps. Q46 the installer's rhythm records written and
-  removed untraced. Q51 `finding update`'s old and new flags, with `--rhythm` pass-through
-  and old plus new flags landing as acts joined by `+`, each `not_said`.
-- Reads, hooks, and removal: Q16 search keeps today's spelling, query first with `--unit`
-  (master answer taken). Q17 `--json` stays wherever today's verb has it; no `--json` on the
-  other new acts or on `ctx rhythm` (master answer). Q19 `list`, `diagnose`, and `migrate
-  --sweep` stay with today's surfaces. Q20 every act in section 3 refuses a reference to
-  nothing in the core's own decision (master note one lean, provisional). Q53 nothing in a
-  unit is removed; the removal record and trace stay in the foundation for the modules that
-  remove. Q54 the wording of `ctx unit stamp`'s gone line. Q55 the close point keeps today's
-  name `close` and fires after `ctx unit close` lands; a lane report landing and the
-  `--rhythm` flag fire no hook.
+  waiting scope's line stays one line, notes about no scope in `ABOUT NO SCOPE`. Q6 finding's
+  scope. Q9 no `--from`; into a closed unit only `--wrong` (CORR verdict 11, not
+  provisional). Q10 first note is `--note`. Q11 optional `--ref` on scope begin, note add,
+  finding settle and replace, lane record. Q12 `--read-at` filled by the command, optional on
+  `wait arrived`. Q18 `get` accepts the old path form; `rhythm#<name>` is read by `ctx rhythm
+  show`, not `ctx unit get`. Q22 unit reopen's reason is optional and recorded `not_said`
+  when absent (MCHECK answer five); a scope reopen requires `--changed` or `--wrong` and
+  lands waiting (MCHECK answer sixteen). Q23 a line ticked twice answers rc 0; `scope update`
+  takes the tick back. Q26 `--lane` only on load. Q27 `repos` set by `unit update` part
+  `repos` only, the bootstrap alias carrying the old repos argument at birth; MASTER check 15
+  removed the `refs` part from `unit update` (`ref_units` stays), correcting the earlier
+  credit to a ruling that did not name it. Q28 plan add and plan tick turn a waiting scope in
+  hand. Q30 `--said-by` optional. Q34 old-entry footer and page budget kept. Q36 old flags on
+  aliases map as the rows state, including the record alias's `--thread=none`, `--group`,
+  `--slug` accepted and not carried in one line and its refusals for `--thread` non-none,
+  `--closes`, `--supersedes`, `--knowledge` (MCHECK answer nine). Q47 unit and scope update
+  parts (unit update without `refs`). Q48 one scope update on a waiting scope does not turn it
+  in hand, except the tick-taking update (provisional); concluded and dropped scopes take
+  the same parts without reopening. Q49 `note update` takes `about` only. Q50 `wait update`
+  parts, `status` and `child` never parts.
+- Lanes and rhythms: Q7 the report is the lane's field written whole on stdin. Q14 the
+  report's section grammar and its refusals (empty body, missing or empty brief section);
+  sections beyond the brief kept, preamble under `REPORT`, no unknown-section or bad-head
+  refusal (MCHECK answer seven). Q21 a report section name is the brief's name and the `_N`
+  family syntax survives. Q35 the lane report act, its answer, the lane record, old lane
+  flags. Q52 the lane record fields (`brief`, `report`, `handed_from`), the report's landing,
+  and a resend wait by `ctx unit wait on ... --child=<lane>`, ruled 2026-12-26 (RULED26
+  ruling four; not A40's own words); an old lane `recipe` address answers with the brief. Q31
+  rhythm copies and shadowing. Q37 `ctx rhythm`'s five commands as the rhythms' home. Q40
+  `ctx rhythm write` and `remove` named choices. Q41 the unit's `rhythm_stamp` and the acts
+  carrying `--rhythm`. Q42 the rhythm container's fields with `status` and key-derived
+  origin and extension. Q43 the load's one rhythm line labeled `rhythm:`. Q44 `ctx rhythm
+  show`'s stamp hint line. Q45 the migration of rhythm files and unit last stamps (a
+  no-rhythm file left named, never cleaned up). Q46 the installer's rhythm records written
+  untraced. Q51 `finding update`'s old and new flags, `--rhythm` pass-through, joined acts.
+- Reads, hooks, and removal: Q16 search keeps the query first with `--unit`. Q17 `--json`
+  stays wherever today's verb has it, the docs nudge reading the kept JSON scopes in hand.
+  Q19 `list`, `diagnose`, and `migrate --sweep` stay. Q20 every act in section 3 refuses a
+  reference to nothing in the core's own decision (provisional). Q53 nothing in a unit is
+  removed; the removal rule has `never`, `free`, or absent retired; the removal record and
+  trace stay in the foundation for the modules that remove. Q54 `ctx unit stamp`'s gone line.
+  Q55 the close point keeps today's name `close`; a lane report landing and `--rhythm` fire
+  no hook.
 
 ### Table 3, `door-and-record-form.md` section 6 (20 question rows)
 
-- The two master-check notes: the home of the batch condition-shape check is recommended at
-  the resolver's gate, with the pure check moved from `engine/src/data/cond.rs` into
-  `ctx-core` and called by `resolver/gate.rs` on every `store.batch` wire, chosen in step
-  four (row 1.9); the private search function `search.query` has no caller named in the table
-  and is removed in step four unless the master names a caller (row 1.10).
-- Answered by the master's check, the cross-pass, or A40: the stored serialization is table
-  3's record grammar and table 1's JSON-like shapes are a view; the trace's fingerprint (bare
-  64 lowercase hex), trace scope (full record name), caller (`kind:id` omitted when unsaid),
-  and removal record (`removed`, `why`, `at`) are decided; the declaration field order is
-  `module`, `parent`, `name` and the third rule is `remove: "never"` with the `kinds` list a
-  misreading; references are stored as built-in `ref` lines; the removal record and its trace
-  stay in the foundation for the modules that remove, while every unit module container and
-  the rhythm container declares `remove: "never"`; the rhythm module's container `rhythm`,
-  its declaration `_decl/rhythm`, its fields and keying, the unit's `rhythm_stamp` stored
-  block, and the lane record's fields (`brief`, `report`, `handed_from`) with its journal
-  container inside are pinned.
-- Remaining provisional rows: the wire spelling (`ctx _data record-write`, whole records
-  only, one JSON answer line per item, no nested lane container and no lane field); the
-  `if-version` omission and words; the reserved areas' words and key layout (`_decl` and
-  `_trace`, rhythm module namespace key line `key: <name...>`); the mechanical fields' names,
-  spellings, order, and omitted unknown times; the declaration words and move-line grammar
-  (the 1.5 scaffold declarations do not amend table 1); whether unchanged references are
-  re-walked on an update; the door's read side and dry-run form; the name cap for the trace
-  key (records 484 bytes, segments 200 bytes); where an update's changed or wrong and its why
-  are stored; the writer of a workspace module's declaration (the ideas declaration by the
-  migration before its data; `_decl/rhythm` among ctx's own declarations).
+- The two master-check notes: the condition-shape check moved into `ctx-core` and called at
+  the resolver gate on every `store.batch` wire (row 1.9); the private search function
+  `search.query` was removed in step four (row 1.10).
+- Answered by the master's check, the cross-pass, A40, and the 2026-12-26 rulings: the stored
+  serialization is table 3's grammar and table 1's JSON-like shapes are a view; trace fields
+  (`fingerprint` bare 64 lowercase hex, `scope` full record name, `caller` `kind:id` omitted
+  when unsaid); removal record fields `removed`, `why`, `at`; declaration field order
+  `module`, `parent`, `name`, the removal rule `never`, `free`, or absent retired, carried
+  `owner`, `state`, `original` lines where old declarations had them; the `original` optional
+  block never on `unit`, `scope`, `finding`, `entry`, `lane`, `journal`, and all 25 docs
+  containers; declaring `ref` optional or as a list refused (MASTER check 10); references
+  stored as built-in `ref` lines; the rhythm container `rhythm`, its declaration `_decl/rhythm`,
+  fields with `status` and key-derived origin and extension, the unit's `rhythm_stamp` block,
+  and the lane record fields (`brief`, `report`, `handed_from`, `original`) with its journal
+  container inside.
+- Remaining provisional rows: the wire spelling; `if-version` omission and words; reserved
+  area words and layout; the remaining mechanical spellings and the migrated record's omitted
+  unknown times (MCHECK answer twelve: omitted stored, null in the view alone); declaration
+  words and move-line grammar; whether unchanged references are re-walked; the door's read
+  side; the trace key name cap; where an update's changed or wrong and why are stored; the
+  writer of a workspace module's declaration.
 
 ### Table 4, `hooks.md` section 6 (Q1 to Q10)
 
-- Q1 the context pairs the scope points hand: `CTX_UNIT` and `CTX_SCOPE` for `scope-in-hand`,
-  `scope-concluded`, `scope-dropped`, and `scope-reopened`; `close` hands `CTX_UNIT` only;
-  the point names are ruled (`scope-in-hand` by the human 2026-12-25, the other scope points
-  at A40), while the pairs remain the table's named choice; `CTX_ACT` and `CTX_SLUGS` leave.
-- Q2 whether the new scope and unit points hand anything beyond the identifiers (provisional:
-  no; `scope-in-hand` hands unit and scope only per the human ruling).
-- Q3 answered by the master: the five points are what changes, not a closed list; the load
-  keeps its pages, `load-end` fires after the last page with today's pairs, and `load-pre`
-  and `load-post` stay over the paged load.
-- Q4 the `upgrade` hook's environment and returned write list: the name `upgrade` and its
-  environment stay as today, with no `CTX_STORAGE_MOVE` token after the wave; the hook hands
-  one list of record writes per doc to stdout in the private door's wire form for migrate to
-  land with the freeze pass held as a value.
-- Q5 the docs extension binds `scope-in-hand` (all three ways a scope comes in hand) and
+- Q1 the context pairs: `CTX_UNIT` and `CTX_SCOPE` for the scope points, `CTX_UNIT` only for
+  `close`; point names ruled; pairs the table's named choice. Q2 the new scope and unit points
+  hand no more than the identifiers. Q3 answered by the master: the load keeps its pages,
+  `load-end` fires after the last page with today's pairs, `load-pre` and `load-post` stay.
+  Q4 the `upgrade` hook's environment stays as today with no `CTX_STORAGE_MOVE`; it hands one
+  list of record writes per doc on stdout for migrate to land through the shared record door
+  with the freeze token as a value; a dry-run preview runs it in a scratch copy with
+  `CTX_MIGRATE_DRY_RUN=1`, relaying issues on stderr. Q5 the docs extension binds
+  `scope-in-hand` (on begin in hand, turn-to, or ctx turning a waiting scope in hand) and
   `load-end`; the nudge reads the kept JSON scopes in hand (`ctx unit task list <unit>
-  --status=progress --json`); whether it binds `scope-dropped` or `scope-reopened` (no,
-  provisional) and the scope-selection spelling remain open, no `--scope` flag invented.
-- Q6 the docs version is 1.16.0 in both module file and manifest (provisional).
-- Q7 the `upgrade` hook's read path under the format-1 gate, through the door's reads while
-  migrate holds the freeze (provisional).
-- Q8 answered by docs-containers NC18: at format 1 the install hook reads the install
-  record's data format behind its manifest's, writes one line saying `ctx migrate` is owed,
-  accepts the install without the index query's refusal, every docs command refuses rc 1
-  naming `ctx migrate` until migration, and the old-place guard runs only on a converted
-  corpus.
-- Q9 a lane's report landing fires no hook point (provisional). Q10 the hook point for a
-  unit's close keeps today's name `close`, fired after the close lands and its answer prints
-  with `CTX_UNIT` only, and a manifest line naming `unit-end` is refused at parse
-  (provisional, the master's reading).
+  --status=progress --json`); whether it binds `scope-dropped` or `scope-reopened` and the
+  scope-selection spelling stay open. Q6 docs version 1.16.0 in module file and manifest
+  (provisional). Q7 answered by step six: the format 1 gate admits the upgrade hook's private
+  reads under `CTX_HOOK_POINT=upgrade` while the freeze is held. Q8 answered by
+  docs-containers NC18. Q9 a lane report landing fires no hook point (provisional). Q10 the
+  close point keeps today's name `close`, fired after close lands with `CTX_UNIT` only, and
+  `unit-end` is refused at parse (provisional).
 
 ### Table 5, `docs-containers.md` section 6 (question numbers 1 to 18)
 
-- Q1 25 declarations, one per grammar block shape (`doc`, `member_source`, `rule`, the 21
-  list-block entry containers, `repo_version`), no `block` container; declarations follow
-  table 3's spelling; the docs id grammar is the extension's own; a keyless or legacy entry
-  gets a generated id from the same draw, and `ctx docs ids` keys only keyless contract rules
-  and responsibilities, removing the generated-id record and creating the id-keyed record in
-  one write list with the fixed reason `keyed by ctx docs ids`. Q2 `member_source` keeps its
-  own container with required `pattern` and `sources`; a list block's marker line holds no
-  fields, and a bare empty marker is dropped by design and counted. Q3 a natural or composite
-  key field never changes in place; a different key is a new entry created and the old
-  removed in one write list. Q4 one block per block name; a hand-written duplicate fails
-  conversion and names the fixing command. Q5 `repo_version` container with key
-  `repo_version/<repo>/version`, fields `repo` and `version`, condition on `_version`,
-  conversion creating version 1 and a repo's first write creating it create-only. Q6 field
-  values render canonically; non-canonical source syntax is dropped by design and counted.
-  Q7 `kind`, `slug`, and `repo` are doc fields; migrated records carry null times; `kind`
-  changes in place only by `ctx docs write --replace`; no `header` container, the reserved
-  `header` key renders the doc lines and blocks. Q8 an unchanged `write --replace` prints the
-  same unchanged line and writes nothing. Q9 the stored field spellings are this table's and
-  table 3's, with no `skeleton`, `position`, or `final_newline` fields. Q10 the docs data
-  file's key line widens to the doc, piece, and repo-version key shapes. Q11 an entry's key
-  becomes its record id through the one renaming rule; the shown values stay in grammar
-  fields and old addresses normalize. Q12 every docs removal takes a required
-  `--reason=<text>`, landing as the removal item's `why`. Q13 the write-path choices: W1's
-  split listing and batched read, W2's codec keeping the edit engine, W7's sha256 from the
-  printed doc with no stored fingerprint, and the accepted limit that the private door
-  carries whole records only. Q14 the upgrade hook hands one list per doc in the private
-  door's wire form to migrate, and the installer writes the extension's two rhythms as
-  records of the rhythm module's container keyed `docs-discipline/<name>` untraced and removes
-  them on uninstall; the upgrade hook's hand-back stays corpus writes per doc. Q15 the
-  install hook at format 1 accepts the install, writes one line saying `ctx migrate` is owed,
-  and every docs command refuses rc 1 naming `ctx migrate` until migration; the installer
-  writes the two rhythm records untraced and removes them on uninstall, and the install hook
-  itself writes no rhythm record. Q16 a non-doc file under the corpus root is kept untouched
-  and named by the dry run. Q17 an existing doc whose repo or slug the widened key rule
-  refuses keeps its shown fields and takes its record name through the one renaming rule; a
-  collision's first plain record keeps the old address. Q18 blocks print in the grammar's
-  block order and entries by name (record name ascending); `layers` and `stages` may print
-  by their `order` field; a doc prints one closing newline and no field stores it.
+- Q1 25 declarations, one per grammar block shape, no `block` container; declarations follow
+  table 3's spelling; 24 declare `remove: "free"` and `pitfalls` stays retired, and all 25
+  carry the `original` optional block never (MC7 2186bb8a); `ctx docs ids` keys only keyless
+  contract rules and responsibilities. Q2 `member_source` keeps its own container; a bare
+  empty marker is dropped by design and counted. Q3 a natural or composite key never changes
+  in place; a different key is a new entry and the old removed in one write list. Q4 answered
+  by RULED26 ruling one: a hand-written duplicate block name becomes one block with both sets
+  of entries, its marker kept as `original`, named with its post-migration fix; a new write's
+  duplicate refuses. Q5 `repo_version` container, key, fields, condition on `_version`,
+  conversion creating version 1 and first write create-only. Q6 field values render
+  canonically, non-canonical source syntax dropped by design and counted. Q7 `kind`, `slug`,
+  `repo` are doc fields; migrated data records omit unknown `_born` and `_changed` from
+  stored bytes (null in the view alone, `_change` `not_said`, `_version` 1); no `header`
+  container. Q8 an unchanged `write --replace` prints unchanged. Q9 stored field spellings
+  with the removal rule `free` on 24 containers, absent retired on `pitfalls`, and `original`
+  on all 25. Q10 the docs data file's key line. Q11 an entry's key becomes its record id
+  through the one renaming rule; old addresses normalize, and a colliding old address
+  resolves by the entry's shown key field, never another record (MCHECK answer thirteen). Q12
+  every docs removal takes `--reason=<text>`; the 24 free containers let a removed name be
+  written again, `pitfalls` stays retired. Q13 write-path choices. Q14 the upgrade hook hands
+  one list per doc, landed through the shared record door; installer rhythm records written
+  and removed untraced. Q15 the install hook at format 1 accepts, writes the owed line, and
+  the format 1 gate refuses until migration. Q16 a non-doc file under the corpus root is
+  kept untouched and named by the dry run and audit. Q17 an existing renamed doc keeps its
+  shown fields and takes its record name through the one rule; a colliding old address
+  resolves by its shown key field, never another record. Q18 blocks print in grammar order
+  and entries by name; `layers` and `stages` may print by `order`; one closing newline and no
+  stored newline.
 
 ## 7. Cross-table divergences resolved
 
@@ -505,7 +559,7 @@ Record and command divergences resolved:
   arrive or let it go; the closed-unit refusals of `scope update`, `wait arrived`, and
   `wait let-go` are aligned; section 3 no longer duplicates `close` or `scope reopen`.
 - `ctx unit check` mentions no `kinds` list; Q53 says no ideas removal (door 4.4
-  `remove: "never"`); the load prints the one rhythm line labeled `rhythm:` with the none
+  `remove: "never"`, the docs' 24 containers `remove: "free"` and `pitfalls` retired); the load prints the one rhythm line labeled `rhythm:` with the none
   line pinned; `turn-to` names the waiting scope operand; delegate `--rhythm` stamps the
   unit and writes the brief's rhythm line; `rhythm write` shows 10 steps, includes
   `in_use` in its from column, and adds the back-in-use line for an out-of-use copy;
@@ -553,6 +607,14 @@ Hooks and docs divergences resolved:
   the private door's wire form; the install hook at format 1 takes docs-containers NC18 and
   hooks Q8 is marked answered; the docs nudge binds `scope-in-hand` and `load-end`.
 
+The 2026-12-26 sync was made against the branch at 2186bb8a after MC1 to MC7 (the master
+check, the four rulings, and step six): every table row stated above as answered or taken was
+brought to its answer in place, the cross-table terms held (`original` field, `status` and
+`left_why`, removal rule `never`, `free`, or absent retired, key-derived rhythm origin,
+`--child` ruled 2026-12-26, the format 1 gate and migrate order), and the hashes and counts
+below were recomputed. The live corpus was not touched by this lane; MC3 restored its root
+doc through the root docs verbs, and the tables stay at the branch draft.
+
 The six defects of the final consistency check, applied before this README's counts:
 
 1. `commands.md` `ctx unit scope drop` refusal split into the open wait form (let it arrive
@@ -575,21 +637,22 @@ The six defects of the final consistency check, applied before this README's cou
 
 ## 8. Counts and sha256 of the five table files
 
-Computed after the six fixes were applied and this README was written, then recomputed after
+Computed after the six fixes were applied and this README was written, recomputed after
 step four's core harden edit to `door-and-record-form.md` (commit `609385de`: `RESERVED` empty,
 declared `ref` split from built-in ref lines, list `ref` refused), step five's family-one harden
-edit to `unit-containers.md` (declaration examples brought to the landed grammar), and step five's
+edit to `unit-containers.md` (declaration examples brought to the landed grammar), step five's
 final touch-up edits to `commands.md` and `door-and-record-form.md` (hardened printed lines,
-reserved-key suffix rule at the gate); the other two table files were not edited.
+reserved-key suffix rule at the gate), and again on 2026-12-26 after the master check, the four
+2026-12-26 rulings, and step six sync edited all five tables through branch head `2186bb8a`.
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
-| `unit-containers.md` | 856 | 134,972 | `07bd78d2ffac917f26f7fc0a585710074e3b80d11f3b41b5f1a637653792a51d` |
-| `commands.md` | 1,820 | 290,454 | `ed29bf0a324826360edabf9d1c46c5fdd58c8e81c941ba2d26ea3718eaf2b955` |
-| `door-and-record-form.md` | 551 | 112,127 | `d95b7dffc3786fc6fac94809f54fef76c04432afea5e832d1a973a503353cd7d` |
-| `hooks.md` | 627 | 73,127 | `82fa81ca6c87ff58a8f7d1fea0e9de53a2071e840b31e95f036a0ed7572727a7` |
-| `docs-containers.md` | 1,775 | 139,199 | `9814aeeac00a9f5ac2143a39c5f65ed552c509dd8a8d771b86873d4b034492b0` |
-| **Total (five tables)** | **5,629** | **749,879** | |
+| `unit-containers.md` | 866 | 142,981 | `79f17d81e2d18e2047c9322fb0775fc83da092ab329b1cd8a83b822255921ff9` |
+| `commands.md` | 1,827 | 301,429 | `40b703156ed997e645f32408bb8f5c33a8e38463101d44093dafcb2fd2dfd9e5` |
+| `door-and-record-form.md` | 551 | 117,667 | `aaab7f4de73e8b15fddb2a8f6631d4d3d26f6bef5a948f1527c8e543d7e3077b` |
+| `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
+| `docs-containers.md` | 1,839 | 146,457 | `e83349435e7f2632842be075a7275affea4192d16551c6ca2233cf05c88d4d9f` |
+| **Total (five tables)** | **5,710** | **783,401** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.
