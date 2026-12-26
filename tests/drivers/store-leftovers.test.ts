@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { expect } from 'vitest';
 import { dataFile } from '../support/data-file';
-import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
+import { FALLBACK_ROOT, RECORD_ROOT, plantLegacyUnitData } from '../support/drawer';
 import { driverPath } from '../support/driver';
 import { exec, launch } from '../support/exec';
 import { ROOT_USER, chmodPlant } from '../support/plants';
@@ -43,6 +43,7 @@ const rsv = (sb: string, args: readonly string[], input: string | Buffer = '', e
 // store's own and never counted beyond them
 async function keyed(label: string): Promise<string> {
   const sb = stage('posix', label);
+  plantLegacyUnitData(sb);
   const s = store(sb, 'posix');
   for (const key of ['u1/state', 'u1/journal', 'u1/lanes/l1/report']) answer(await s.put('unit', key, `${key}\n`), 'store.put');
   return sb;

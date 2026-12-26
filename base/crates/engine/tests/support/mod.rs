@@ -169,7 +169,24 @@ pub fn case(label: &str) -> Case {
     ] {
         fs::create_dir_all(dir.join(sub)).expect("the scratch drawer");
     }
-    fs::copy(unit_data(), dir.join(".contexture/modules/unit/data"))
+    // The minimal drawer stands at the format-1 record shape: the shipped declaration no longer
+    // carries the old document unsearched lines, so the fixture adds them for the old verbs.
+    let mut unit_decl = fs::read(unit_data()).expect("the unit module's data declaration");
+    if !unit_decl
+        .windows(b"unsearched:".len())
+        .any(|w| w == b"unsearched:")
+    {
+        unit_decl.extend_from_slice(
+            b"unsearched: <unit>/state\n\
+              unsearched: <unit>/backlog\n\
+              unsearched: <unit>/knowledge\n\
+              unsearched: <unit>/journal\n\
+              unsearched: <unit>/lanes/<lane>/recipe\n\
+              unsearched: <unit>/lanes/<lane>/journal\n\
+              unsearched: <unit>/lanes/<lane>/report\n",
+        );
+    }
+    fs::write(dir.join(".contexture/modules/unit/data"), unit_decl)
         .expect("the unit module's data declaration");
     fs::copy(
         workspace().join("base/.contexture/modules/unit/module"),

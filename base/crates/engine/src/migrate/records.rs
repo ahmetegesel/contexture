@@ -41,9 +41,21 @@ const UNIT_DATA: &[u8] = include_bytes!("../../../../.contexture/modules/unit/da
 /// The rhythm module's data declaration as the binary ships it.
 const RHYTHM_DATA: &[u8] = include_bytes!("../../../../.contexture/modules/rhythm/data");
 
+/// One unit's migrated record counts by container, for the dry run's per-unit lines.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct UnitRecordCounts {
+    pub(crate) units: u64,
+    pub(crate) scopes: u64,
+    pub(crate) findings: u64,
+    pub(crate) entries: u64,
+    pub(crate) lanes: u64,
+    pub(crate) lane_journals: u64,
+}
+
 /// The conversion preview and the cleanup facts the plan carries for the records step.
 pub(crate) struct RecordsPlan {
     pub(crate) converted: Migrated,
+    pub(crate) unit_counts: BTreeMap<Vec<u8>, UnitRecordCounts>,
     pub(crate) old_unit_keys: Vec<Vec<u8>>,
     pub(crate) old_store_keys: Vec<Vec<u8>>,
     pub(crate) old_idea_keys: Vec<Vec<u8>>,
@@ -458,7 +470,8 @@ pub(crate) fn plan_records(
         old_unit_keys = unit_keys;
         let (store_declarations, store_records, store_keys) = gather_store(&d.root, sink)?;
         old_store_keys = store_keys;
-        let (ideas, idea_keys) = if namespace_present(d, b"ideas") {
+        let ideas_present = namespace_present(d, b"ideas");
+        let (ideas, idea_keys) = if ideas_present {
             gather_namespace(&d.root, b"ideas", None, sink)?
         } else {
             (Vec::new(), Vec::new())
@@ -470,6 +483,7 @@ pub(crate) fn plan_records(
             store_declarations,
             store_records,
             ideas,
+            ideas_present,
             rhythms: rhythms.files,
             taken: TakenNames::default(),
         };
@@ -514,8 +528,10 @@ pub(crate) fn plan_records(
             .iter()
             .filter(|k| k.starts_with(b"containers/"))
             .count();
+    let unit_counts = unit_record_counts(&converted);
     Ok(RecordsPlan {
         converted,
+        unit_counts,
         old_unit_keys,
         old_store_keys,
         old_idea_keys,
@@ -585,6 +601,33 @@ fn map_phrase(label: &[u8], map: &BTreeMap<Vec<u8>, u64>) -> Vec<u8> {
     out
 }
 
+fn unit_record_counts(converted: &Migrated) -> BTreeMap<Vec<u8>, UnitRecordCounts> {
+    let mut out: BTreeMap<Vec<u8>, UnitRecordCounts> = BTreeMap::new();
+    for r in &converted.records {
+        if r.namespace != UNIT_NS || reserved(&r.key) {
+            continue;
+        }
+        let mut segs = r.key.split(|&c| c == b'/');
+        let Some(unit) = segs.next() else {
+            continue;
+        };
+        let rest: Vec<&[u8]> = segs.collect();
+        let entry = out.entry(unit.to_vec()).or_default();
+        match rest.as_slice() {
+            [] => entry.units = entry.units.saturating_add(1),
+            [b"scope", _] => entry.scopes = entry.scopes.saturating_add(1),
+            [b"finding", _] => entry.findings = entry.findings.saturating_add(1),
+            [b"entry", _] => entry.entries = entry.entries.saturating_add(1),
+            [b"lane", _] => entry.lanes = entry.lanes.saturating_add(1),
+            [b"lane", _, b"journal", _] => {
+                entry.lane_journals = entry.lane_journals.saturating_add(1);
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// The dry run's counts of the records step, held against step one's census, with every drop
 /// named and every rename listed.
 pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
@@ -604,9 +647,35 @@ pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
             c.units_closed.to_string().as_bytes(),
             b"); unit declarations ",
             c.unit_declarations.to_string().as_bytes(),
+            b" (workspace-wide)",
         ]),
         sink,
     );
+    line(
+        b"    per unit record counts (sorted by unit; declarations stand workspace-wide):",
+        sink,
+    );
+    for (unit, n) in &p.unit_counts {
+        line(
+            &q(&[
+                b"      ",
+                unit,
+                b": unit ",
+                n.units.to_string().as_bytes(),
+                b", scope ",
+                n.scopes.to_string().as_bytes(),
+                b", finding ",
+                n.findings.to_string().as_bytes(),
+                b", entry ",
+                n.entries.to_string().as_bytes(),
+                b", lane ",
+                n.lanes.to_string().as_bytes(),
+                b", lane journal ",
+                n.lane_journals.to_string().as_bytes(),
+            ]),
+            sink,
+        );
+    }
     line(
         &q(&[
             b"    tasks: ",
@@ -728,10 +797,13 @@ pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
         sink,
     );
     for r in &p.converted.renames {
+        let unit: &[u8] = if r.unit.is_empty() { b"-" } else { &r.unit };
         line(
             &q(&[
                 b"      ",
                 &r.namespace,
+                b" ",
+                unit,
                 b" ",
                 &r.kind,
                 b": ",
@@ -1021,6 +1093,7 @@ pub(crate) fn run_records(
         }
     }
 
+    let mut landed = 0usize;
     if !state.unit_stamped(Step::Records, b"@decl") {
         if let Err(rc) = land_batch(
             &unit_store,
@@ -1030,9 +1103,9 @@ pub(crate) fn run_records(
         ) {
             return rc;
         }
+        landed += decls.len();
         state.unit_stamp(Step::Records, b"@decl");
     }
-    let mut landed = 0usize;
     for (unit, records) in &unit_groups {
         if state.unit_stamped(Step::Records, unit) {
             continue;

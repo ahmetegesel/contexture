@@ -58,12 +58,12 @@ function plantKnownFixture(sb: string): void {
   );
   put(
     join(sb, '.contexture/store/detail/d-one'),
-    'of: "u1/task/open-task"\nunit: "u1"\nstatus: "current"\nversion: "1"\nchange: "first"\nanchor: "A1"\nbody ::\n  the old detail\n',
+    'of: "unit#u1/task/open-task"\nunit: "u1"\nstatus: "current"\nversion: "1"\nchange: "first"\nanchor: "A1"\nref: "unit#u1/lane/lane-one/recipe"\nbody ::\n  the old detail\n',
   );
   put(join(sb, '.contexture/modules/ideas/data'), 'root: .contexture/ideas\nkey: <id>\n');
   put(
     join(sb, '.contexture/ideas/i1'),
-    'what ::\n  an old idea\nstatus: "OPEN"\ndumped: "2026-12-01"\n',
+    'what ::\n  an old idea\nstatus: "OPEN"\ndumped: "2026-12-01"\nref: "unit#u1/task/open-task"\nref: "unit#u1/lane/lane-one/recipe"\n',
   );
   put(join(sb, '.contexture/rhythms/work.md'), WORK_RHYTHM);
   put(join(sb, '.contexture/extensions/rhythms/ext.md'), EXT_RHYTHM);
@@ -90,6 +90,8 @@ describe('ctx migrate: format 2 records step', () => {
     expect([dry.code, dry.stderr]).toEqual([0, '']);
     expect(dry.stdout).toContain('step records-2: convert the unit module');
     expect(dry.stdout).toContain('units: 1 (active 1, closed 0); unit declarations 8');
+    expect(dry.stdout).toContain('per unit record counts');
+    expect(dry.stdout).toContain('      u1: unit 1, scope 2, finding 1, entry 2, lane 1, lane journal 1');
     expect(dry.stdout).toContain('tasks: 2 (todo 1, in progress 0, done 1); scopes concluded 1, dropped 0');
     expect(dry.stdout).toContain('findings: 1 (supersedes links 0)');
     expect(dry.stdout).toContain('entries: 2 (live 2, closed 0); period markers dropped: 1 unit journal, 0 lane journal (1 total)');
@@ -110,7 +112,7 @@ describe('ctx migrate: format 2 records step', () => {
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(cfg(sb)).toContain('record.format: 2');
     expect(cfg(sb)).toContain('record.written-by: ');
-    expect(r.stdout).toContain('records-2: 16 records landed through the record path, no traces');
+    expect(r.stdout).toContain('records-2: 24 records landed through the record path, no traces');
     expect(r.stdout).toContain('step records-2: done; stamped');
     expect(r.stdout).toContain('records-cleanup: removed 8 old documents and 2 old rhythm files after the switch');
     expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
@@ -127,12 +129,22 @@ describe('ctx migrate: format 2 records step', () => {
     expect(readFileSync(join(sb, '.contexture/store/_decl/detail'), 'utf8')).toContain('module: "store"');
     expect(readFileSync(join(sb, '.contexture/store/detail/d-one'), 'utf8')).toContain('_version: "1"');
     expect(readFileSync(join(sb, '.contexture/store/detail/d-one'), 'utf8')).not.toContain('_born');
+    const detailText = readFileSync(join(sb, '.contexture/store/detail/d-one'), 'utf8');
+    expect(detailText).toContain('of: "unit#u1/scope/open-task"');
+    expect(detailText).toContain('ref: "unit#u1/lane/lane-one/brief"');
     expect(readFileSync(join(sb, '.contexture/ideas/_decl/idea'), 'utf8')).toContain('name: "idea"');
-    expect(readFileSync(join(sb, '.contexture/ideas/i1'), 'utf8')).toContain('_change: "not_said"');
+    const ideaText = readFileSync(join(sb, '.contexture/ideas/i1'), 'utf8');
+    expect(ideaText).toContain('_change: "not_said"');
+    expect(ideaText).toContain('ref: "unit#u1/scope/open-task"');
+    expect(ideaText).toContain('ref: "unit#u1/lane/lane-one/brief"');
     expect(readFileSync(join(sb, '.contexture/rhythms/work.md'), 'utf8')).toContain('name: "work"');
     expect(readFileSync(join(sb, '.contexture/rhythms/work.md'), 'utf8')).not.toContain('@rhythm');
     expect(readFileSync(join(sb, '.contexture/rhythms/suite/ext.md'), 'utf8')).toContain('origin: "extension"');
     expect(readFileSync(join(sb, '.contexture/rhythms/_decl/rhythm.md'), 'utf8')).toContain('name: "rhythm"');
+    const migratedData = readFileSync(join(sb, '.contexture/modules/unit/data'), 'utf8');
+    expect(migratedData).toContain('key: <unit...>');
+    expect(migratedData).toContain('fallback_root: .contexture/sessions');
+    expect(migratedData).not.toContain('unsearched:');
     expect(hasTrace(sb, 'units')).toBe(false);
     expect(hasTrace(sb, 'store')).toBe(false);
     expect(hasTrace(sb, 'ideas')).toBe(false);
@@ -297,9 +309,68 @@ describe('ctx migrate: format 2 records step', () => {
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect([dry.code, dry.stderr]).toEqual([0, '']);
     expect(dry.stdout).toContain('renames: 1');
-    expect(dry.stdout).toContain('unit entry: 2026-12-25-event-2:colon -> 2026-12-25-event-2-colon');
+    expect(dry.stdout).toContain('unit u1 entry: 2026-12-25-event-2:colon -> 2026-12-25-event-2-colon');
     const r = await run(sb, ['migrate']);
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(existsSync(join(sb, RECORD_ROOT, 'u1/entry/2026-12-25-event-2-colon.md'))).toBe(true);
+  });
+
+  it('keeps legacy lane recipes and non-section reports, counts next_action, and normalizes old idea refs', async () => {
+    const sb = stage('posix', 'records-legacy-shapes');
+    plantUnit(sb, 'u1');
+    put(
+      join(sb, RECORD_ROOT, 'u1/lanes/lane-one/recipe.md'),
+      '@context: "legacy lane work"\n\nMISSION\n  GOAL: "Keep every legacy brief line"\n  TASKS:\n    1. one: do the first thing\n  BRANCH: main\n\nGROUND_AND_REFS\n  REFS: [unit#u1/task/open-task, unit#u1/lane/lane-one/recipe]\n  FACTS ::\n    a legacy fact is kept\n  WRITE_SCOPE: [./README.md, docs/the-record.md]\n\nOUTPUTS\n  REPORT: ctx lane report u1 lane-one\n',
+    );
+    put(
+      join(sb, RECORD_ROOT, 'u1/lanes/lane-one/report.md'),
+      '@orientation\n  STATUS: COMPLETE\n  VERDICT: EXECUTE-READY\n\n@claim coverage\n  EVIDENCE: "every line mapped"\n',
+    );
+    put(
+      join(sb, RECORD_ROOT, 'u1/state.md'),
+      `${OLD_STATE('u1')}next_action: "a legacy pointer"\n`,
+    );
+    put(join(sb, '.contexture/modules/ideas/data'), 'root: .contexture/ideas\nkey: <id>\n');
+    put(
+      join(sb, '.contexture/ideas/i1'),
+      'what ::\n  an old idea\nstatus: "OPEN"\nref: "unit#u1/task/open-task"\nref: "unit#u1/lane/lane-one/recipe"\n',
+    );
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('old unit fields 2');
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    const laneText = readFileSync(join(sb, RECORD_ROOT, 'u1/lane/lane-one.md'), 'utf8');
+    expect(laneText).toContain('goal: Keep every legacy brief line');
+    expect(laneText).toContain('fact: a legacy fact is kept');
+    expect(laneText).toContain('writes: ./README.md, docs/the-record.md');
+    expect(laneText).toContain('task: one: do the first thing');
+    expect(laneText).toContain('ref: unit#u1/scope/open-task');
+    expect(laneText).toContain('ref: unit#u1/lane/lane-one/brief');
+    expect(laneText).not.toContain('goal: \n');
+    expect(laneText).toContain('report ::');
+    expect(laneText).toContain('@orientation');
+    expect(laneText).toContain('every line mapped');
+    const ideaText = readFileSync(join(sb, '.contexture/ideas/i1'), 'utf8');
+    expect(ideaText).toContain('ref: "unit#u1/scope/open-task"');
+    expect(ideaText).toContain('ref: "unit#u1/lane/lane-one/brief"');
+    const oldBrief = await run(sb, ['unit', 'get', 'unit#u1/lane/lane-one/recipe']);
+    expect([oldBrief.code, oldBrief.stderr]).toEqual([0, '']);
+    expect(oldBrief.stdout).toContain('Keep every legacy brief line');
+    const oldScope = await run(sb, ['unit', 'get', 'unit#u1/task/open-task']);
+    expect([oldScope.code, oldScope.stderr]).toEqual([0, '']);
+    expect(oldScope.stdout).toContain('Open task');
+  });
+
+  it('dry-runs zero idea declarations and lands no idea declaration when the ideas module is absent', async () => {
+    const sb = stage('posix', 'records-no-ideas');
+    plantUnit(sb, 'u1');
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('ideas: 0 (none); idea declarations 0');
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(existsSync(join(sb, '.contexture/ideas/_decl/idea'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/ideas/_decl'))).toBe(false);
   });
 });

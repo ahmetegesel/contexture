@@ -258,6 +258,7 @@ impl DroppedCounts {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rename {
     pub namespace: Vec<u8>,
+    pub unit: Vec<u8>,
     pub kind: Vec<u8>,
     pub old: Vec<u8>,
     pub new: Vec<u8>,
@@ -438,6 +439,7 @@ pub struct WorkspaceInput {
     pub store_declarations: Vec<OldArtifact>,
     pub store_records: Vec<OldArtifact>,
     pub ideas: Vec<OldArtifact>,
+    pub ideas_present: bool,
     pub rhythms: Vec<OldRhythmFile>,
     pub taken: TakenNames,
 }
@@ -720,6 +722,8 @@ pub fn normalize_old_address(addr: &[u8], map: &RenameMap) -> Vec<u8> {
                     .unwrap_or_else(|| j.to_vec());
                 out.extend_from_slice(b"/journal/");
                 out.extend_from_slice(&jnew);
+            } else if lane_rest == b"/recipe" {
+                out.extend_from_slice(b"/brief");
             } else {
                 out.extend_from_slice(lane_rest);
             }
@@ -781,6 +785,7 @@ struct Assignments {
 
 fn assign_child(
     old: &[u8],
+    unit: &[u8],
     taken: &mut Vec<Vec<u8>>,
     renames: &mut Vec<Rename>,
     kind: &[u8],
@@ -791,6 +796,7 @@ fn assign_child(
     if new != old {
         renames.push(Rename {
             namespace: UNIT_NS.to_vec(),
+            unit: unit.to_vec(),
             kind: kind.to_vec(),
             old: old.to_vec(),
             new: new.clone(),
@@ -821,6 +827,7 @@ fn build_assignments(
     if new_unit != unit {
         renames.push(Rename {
             namespace: UNIT_NS.to_vec(),
+            unit: unit.to_vec(),
             kind: b"unit".to_vec(),
             old: unit.to_vec(),
             new: new_unit.clone(),
@@ -834,7 +841,14 @@ fn build_assignments(
             continue;
         }
         let old_name = it.slug().to_vec();
-        let new_name = assign_child(&old_name, &mut t_scopes, renames, b"scope", &mut scopes);
+        let new_name = assign_child(
+            &old_name,
+            unit,
+            &mut t_scopes,
+            renames,
+            b"scope",
+            &mut scopes,
+        );
         scope_order.push(new_name);
     }
     let mut t_findings = taken.findings.clone();
@@ -847,6 +861,7 @@ fn build_assignments(
         let old_name = it.name().to_vec();
         let new_name = assign_child(
             &old_name,
+            unit,
             &mut t_findings,
             renames,
             b"finding",
@@ -862,7 +877,14 @@ fn build_assignments(
             continue;
         }
         let old_name = it.slug().to_vec();
-        let new_name = assign_child(&old_name, &mut t_entries, renames, b"entry", &mut entries);
+        let new_name = assign_child(
+            &old_name,
+            unit,
+            &mut t_entries,
+            renames,
+            b"entry",
+            &mut entries,
+        );
         entry_order.push(new_name);
     }
     let mut t_lanes = taken.lanes.clone();
@@ -870,7 +892,7 @@ fn build_assignments(
     let mut lane_order = Vec::new();
     for lane in &old.lanes {
         let old_name = lane.name.clone();
-        let new_name = assign_child(&old_name, &mut t_lanes, renames, b"lane", &mut lanes);
+        let new_name = assign_child(&old_name, unit, &mut t_lanes, renames, b"lane", &mut lanes);
         lane_order.push(new_name);
     }
     let mut journals = BTreeMap::new();
@@ -891,6 +913,7 @@ fn build_assignments(
             if new_slug != old_slug {
                 renames.push(Rename {
                     namespace: UNIT_NS.to_vec(),
+                    unit: unit.to_vec(),
                     kind: b"journal".to_vec(),
                     old: old_slug,
                     new: new_slug.clone(),
@@ -1473,17 +1496,6 @@ fn convert_entry(
     Ok((key, bytes))
 }
 
-fn split_list(value: &[u8]) -> Vec<Vec<u8>> {
-    let mut out = Vec::new();
-    for part in value.split(|&c| c == b',') {
-        let t = trim_ascii(part);
-        if !t.is_empty() {
-            out.push(t.to_vec());
-        }
-    }
-    out
-}
-
 fn strip_number_prefix(line: &[u8]) -> &[u8] {
     let digits = line.iter().take_while(|c| c.is_ascii_digit()).count();
     if digits == 0 {
@@ -1501,10 +1513,13 @@ fn strip_number_prefix(line: &[u8]) -> &[u8] {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RecipeSection {
+    Headers,
     Goal,
     Refs,
     Scope,
+    Tasks,
     Facts,
+    Writes,
     Substrate,
     Boundary,
     Boot,
@@ -1514,36 +1529,106 @@ enum RecipeSection {
 }
 
 fn recipe_section_of(line: &[u8]) -> Option<RecipeSection> {
-    if line.starts_with(b"GOAL ") || line == b"GOAL ::" {
-        return Some(RecipeSection::Goal);
+    let name = line
+        .strip_suffix(b" ::")
+        .unwrap_or_else(|| line.split(|&c| c == b' ').next().unwrap_or(line));
+    let upper: Vec<u8> = name.iter().map(u8::to_ascii_uppercase).collect();
+    let head = upper
+        .split(|&c| c == b' ' || c == b'(')
+        .next()
+        .unwrap_or(&upper);
+    match head {
+        b"GOAL" | b"BRIEF" => Some(RecipeSection::Goal),
+        b"REFS" => Some(RecipeSection::Refs),
+        b"SCOPE" => Some(RecipeSection::Scope),
+        b"TASKS" => Some(RecipeSection::Tasks),
+        b"FACTS" => Some(RecipeSection::Facts),
+        b"SUBSTRATE" => Some(RecipeSection::Substrate),
+        b"BOUNDARY" => Some(RecipeSection::Boundary),
+        b"BOOT" => Some(RecipeSection::Boot),
+        b"JOURNAL" => Some(RecipeSection::Journal),
+        b"REPORT" => Some(RecipeSection::Report),
+        b"WRITE_SCOPE" | b"WRITES" => Some(RecipeSection::Writes),
+        _ => None,
     }
-    if line.starts_with(b"REFS ") || line == b"REFS ::" {
-        return Some(RecipeSection::Refs);
-    }
-    if line.starts_with(b"SCOPE ") || line == b"SCOPE ::" {
-        return Some(RecipeSection::Scope);
-    }
-    if line.starts_with(b"FACTS ") || line == b"FACTS ::" {
-        return Some(RecipeSection::Facts);
-    }
-    if line.starts_with(b"SUBSTRATE ") || line == b"SUBSTRATE ::" {
-        return Some(RecipeSection::Substrate);
-    }
-    if line.starts_with(b"BOUNDARY ") || line == b"BOUNDARY ::" {
-        return Some(RecipeSection::Boundary);
-    }
-    if line.starts_with(b"BOOT ") || line == b"BOOT ::" {
-        return Some(RecipeSection::Boot);
-    }
-    if line.starts_with(b"JOURNAL ") || line == b"JOURNAL ::" {
-        return Some(RecipeSection::Journal);
-    }
-    if line.starts_with(b"REPORT ") || line == b"REPORT ::" {
-        return Some(RecipeSection::Report);
-    }
-    None
 }
 
+fn legacy_container(line: &[u8]) -> bool {
+    let t = trim_ascii(line);
+    let upper: Vec<u8> = t.iter().map(u8::to_ascii_uppercase).collect();
+    let head = upper.split(|&c| c == b' ').next().unwrap_or(&upper);
+    let _ = upper;
+    matches!(
+        head,
+        b"MISSION" | b"GROUND_AND_REFS" | b"OUTPUTS" | b"HEADERS"
+    )
+}
+
+fn header_key(label: &[u8]) -> Option<RecipeSection> {
+    let upper: Vec<u8> = trim_ascii(label)
+        .iter()
+        .map(u8::to_ascii_uppercase)
+        .collect();
+    let head = upper
+        .split(|&c| c == b' ' || c == b'(')
+        .next()
+        .unwrap_or(&upper);
+    match head {
+        b"GOAL" | b"OBJECTIVE" | b"BRIEF" => Some(RecipeSection::Goal),
+        b"REFS" | b"REF" => Some(RecipeSection::Refs),
+        b"WRITE_SCOPE" | b"WRITES" => Some(RecipeSection::Writes),
+        b"FACTS" | b"FACT" => Some(RecipeSection::Facts),
+        b"TASKS" | b"TASK" => Some(RecipeSection::Tasks),
+        b"DECISION" | b"DECISIONS" => Some(RecipeSection::Unknown),
+        b"BRANCH" | b"WORKTREE" => Some(RecipeSection::Headers),
+        b"SCOPE" => Some(RecipeSection::Scope),
+        b"SUBSTRATE" => Some(RecipeSection::Substrate),
+        b"BOUNDARY" => Some(RecipeSection::Boundary),
+        b"REPORT" => Some(RecipeSection::Report),
+        b"RHYTHM" | b"RHYTHM_STAMP" => Some(RecipeSection::Journal),
+        _ => None,
+    }
+}
+
+fn split_list_brackets(value: &[u8]) -> Vec<Vec<u8>> {
+    let t = trim_ascii(value);
+    let inner = t
+        .strip_prefix(b"[")
+        .unwrap_or(t)
+        .strip_suffix(b"]")
+        .unwrap_or_else(|| t.strip_prefix(b"[").unwrap_or(t));
+    let mut out = Vec::new();
+    for part in inner.split(|&c| c == b',') {
+        let p = trim_ascii(part);
+        let p = p.strip_prefix(b"- ").unwrap_or(p);
+        let p = trim_ascii(p);
+        if !p.is_empty() {
+            out.push(p.to_vec());
+        }
+    }
+    out
+}
+
+fn flatten_recipe(recipe: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for raw in recipe.split(|&c| c == b'\n') {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        let t = trim_ascii(line);
+        if t.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(b' ');
+        }
+        out.extend_from_slice(t);
+    }
+    out
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one parser reads the standard and legacy recipe shapes together"
+)]
 fn brief_from_recipe(
     recipe: &[u8],
     dropped: &mut DroppedCounts,
@@ -1563,47 +1648,339 @@ fn brief_from_recipe(
     let mut facts: Vec<Vec<u8>> = Vec::new();
     let mut substrate: Vec<Vec<u8>> = Vec::new();
     let mut boundaries: Vec<Vec<u8>> = Vec::new();
+    let mut writes: Vec<Vec<u8>> = Vec::new();
     let mut report: Vec<Vec<u8>> = Vec::new();
     let mut report_seen: Vec<Vec<u8>> = Vec::new();
     let mut section: Option<RecipeSection> = None;
+    let mut block: Option<(RecipeSection, usize)> = None;
+    let mut pending: Option<(RecipeSection, Vec<u8>)> = None;
+    let mut local_dropped: u64 = 0;
+    let mut mapped = false;
+
+    let push_block_line = |kind: RecipeSection,
+                           body: &[u8],
+                           tasks: &mut Vec<Vec<u8>>,
+                           facts: &mut Vec<Vec<u8>>,
+                           refs: &mut Vec<Vec<u8>>,
+                           scopes: &mut Vec<Vec<u8>>,
+                           writes: &mut Vec<Vec<u8>>,
+                           boundaries: &mut Vec<Vec<u8>>,
+                           goal: &mut Vec<Vec<u8>>,
+                           substrate: &mut Vec<Vec<u8>>| {
+        let t = trim_ascii(body);
+        if t.is_empty() {
+            return;
+        }
+        let t = t.strip_prefix(b"- ").unwrap_or(t);
+        match kind {
+            RecipeSection::Tasks => {
+                let starts = t.first().is_some_and(u8::is_ascii_digit) || t.starts_with(b"- ");
+                if starts || tasks.is_empty() {
+                    tasks.push(strip_number_prefix(trim_ascii(t)).to_vec());
+                } else if let Some(last) = tasks.last_mut() {
+                    last.push(b' ');
+                    last.extend_from_slice(trim_ascii(t));
+                }
+            }
+            RecipeSection::Scope => scopes.push(strip_number_prefix(trim_ascii(t)).to_vec()),
+            RecipeSection::Facts => facts.push(trim_ascii(t).to_vec()),
+            RecipeSection::Refs => refs.push(trim_ascii(t).to_vec()),
+            RecipeSection::Writes => writes.push(trim_ascii(t).to_vec()),
+            RecipeSection::Boundary => boundaries.push(trim_ascii(t).to_vec()),
+            RecipeSection::Goal => goal.push(body.to_vec()),
+            RecipeSection::Substrate => substrate.push(trim_ascii(t).to_vec()),
+            _ => {}
+        }
+    };
+
     for line in lines {
-        if let Some(rest) = line.strip_prefix(b"@recipe ") {
-            let _ = rest;
+        if let Some((kind, mut buf)) = pending.take() {
+            let t = trim_ascii(line);
+            if !buf.is_empty() {
+                buf.push(b' ');
+            }
+            buf.extend_from_slice(t);
+            let closed = buf.contains(&b']');
+            if closed {
+                let items = split_list_brackets(&buf);
+                match kind {
+                    RecipeSection::Refs => {
+                        if !items.is_empty() {
+                            mapped = true;
+                        }
+                        refs.extend(items);
+                    }
+                    RecipeSection::Writes => {
+                        if !items.is_empty() {
+                            mapped = true;
+                            writes.push(items.join(&b", "[..]));
+                        }
+                    }
+                    _ => {}
+                }
+            } else {
+                pending = Some((kind, buf));
+            }
             continue;
         }
-        if section.is_none() && line.starts_with(b"  ") {
-            let inner = line.strip_prefix(b"  ").unwrap_or(line);
-            if let Some(colon) = inner.iter().position(|&c| c == b':') {
-                let label = trim_ascii(inner.get(..colon).unwrap_or(&[]));
-                let value = trim_ascii(inner.get(colon.saturating_add(1)..).unwrap_or(&[]));
-                let upper: Vec<u8> = label.iter().map(u8::to_ascii_uppercase).collect();
-                match upper.as_slice() {
-                    b"UNIT" | b"LANE" => {}
-                    b"BRANCH" => branch = Some(value.to_vec()),
-                    b"RHYTHM" => {
-                        dropped.lane_rhythm = dropped.lane_rhythm.saturating_add(1);
-                    }
-                    b"TASKS" => tasks.extend(split_list(value)),
-                    b"DECISIONS" => decisions.extend(split_list(value)),
-                    _ => {
-                        dropped.old_lane_fields = dropped.old_lane_fields.saturating_add(1);
-                    }
+        let indent = line.iter().take_while(|&&c| c == b' ').count();
+        let trimmed = trim_ascii(line);
+        if trimmed.is_empty() {
+            continue;
+        }
+        // A body line of an active indented block continues while deeper than its header.
+        if let Some((kind, block_indent)) = block {
+            if indent > block_indent {
+                push_block_line(
+                    kind,
+                    line,
+                    &mut tasks,
+                    &mut facts,
+                    &mut refs,
+                    &mut scopes,
+                    &mut writes,
+                    &mut boundaries,
+                    &mut goal,
+                    &mut substrate,
+                );
+                if !matches!(
+                    kind,
+                    RecipeSection::Boot
+                        | RecipeSection::Journal
+                        | RecipeSection::Report
+                        | RecipeSection::Unknown
+                ) {
+                    mapped = true;
                 }
                 continue;
             }
+            block = None;
         }
-        if !line.starts_with(b" ") && !line.starts_with(b"\t") {
+        // Column-0 lines open sections or structural containers.
+        if indent == 0 {
+            if trimmed.starts_with(b"@recipe ")
+                || trimmed.starts_with(b"@context:")
+                || trimmed.starts_with(b"@context ")
+                || trimmed.starts_with(b"@lane ")
+                || trimmed.starts_with(b"# recipe")
+            {
+                continue;
+            }
+            if trimmed.starts_with(b"## ") {
+                let upper: Vec<u8> = trimmed[3..].iter().map(u8::to_ascii_uppercase).collect();
+                if upper.starts_with(b"FACTS") {
+                    section = Some(RecipeSection::Headers);
+                } else {
+                    section = Some(RecipeSection::Unknown);
+                }
+                continue;
+            }
+            if trimmed.starts_with(b"#") {
+                continue;
+            }
             if let Some(sec) = recipe_section_of(line) {
                 section = Some(sec);
                 continue;
             }
-            if line.contains(&b':') && line.ends_with(b"::") {
-                dropped.old_lane_fields = dropped.old_lane_fields.saturating_add(1);
+            if legacy_container(line) {
+                section = Some(RecipeSection::Headers);
+                continue;
+            }
+            if trimmed.ends_with(b"::") && trimmed.contains(&b':') {
+                local_dropped = local_dropped.saturating_add(1);
                 section = Some(RecipeSection::Unknown);
                 continue;
             }
+        }
+        let in_header_mode = matches!(section, None | Some(RecipeSection::Headers));
+        if in_header_mode {
+            // A legacy header or section block line: `KEY: value`, `KEY ::`, or `- FACTS: ...`.
+            let t = trimmed.strip_prefix(b"- ").unwrap_or(trimmed);
+            let is_header = if let Some(colon) = t.iter().position(|&c| c == b':') {
+                let label = trim_ascii(t.get(..colon).unwrap_or(&[]));
+                let after = trim_ascii(t.get(colon.saturating_add(1)..).unwrap_or(&[]));
+                let label_ok = !label.is_empty()
+                    && label.iter().all(|&c| {
+                        c.is_ascii_alphanumeric()
+                            || c == b'_'
+                            || c == b' '
+                            || c == b'/'
+                            || c == b'('
+                            || c == b')'
+                            || c == b'-'
+                    });
+                label_ok && (after.is_empty() || after == b":" || !label.starts_with(b"@"))
+            } else {
+                false
+            };
+            if is_header {
+                let colon = t.iter().position(|&c| c == b':').unwrap_or(0);
+                let label = trim_ascii(t.get(..colon).unwrap_or(&[]));
+                let raw_value = trim_ascii(t.get(colon.saturating_add(1)..).unwrap_or(&[]));
+                let value = if raw_value == b":" {
+                    &b""[..]
+                } else {
+                    raw_value
+                };
+                let upper: Vec<u8> = label.iter().map(u8::to_ascii_uppercase).collect();
+                if upper == b"UNIT" || upper == b"LANE" {
+                    continue;
+                }
+                if upper == b"RHYTHM" {
+                    dropped.lane_rhythm = dropped.lane_rhythm.saturating_add(1);
+                    continue;
+                }
+                if upper.starts_with(b"BRANCH") || upper.starts_with(b"WORKTREE") {
+                    if !value.is_empty() {
+                        branch = Some(unquote(value));
+                        mapped = true;
+                    }
+                    continue;
+                }
+                if upper.starts_with(b"DECISION") {
+                    if value.is_empty() {
+                        block = Some((RecipeSection::Unknown, indent));
+                    } else if upper == b"DECISIONS" {
+                        let items = split_list_brackets(value);
+                        if !items.is_empty() {
+                            mapped = true;
+                        }
+                        decisions.extend(items);
+                    } else {
+                        decisions.push(unquote(value));
+                        mapped = true;
+                    }
+                    continue;
+                }
+                if upper.starts_with(b"RHYTHM") {
+                    dropped.lane_rhythm = dropped.lane_rhythm.saturating_add(1);
+                    continue;
+                }
+                match header_key(label) {
+                    Some(RecipeSection::Goal) => {
+                        if value.is_empty() {
+                            block = Some((RecipeSection::Goal, indent));
+                        } else {
+                            goal.push(unquote(value));
+                            mapped = true;
+                        }
+                    }
+                    Some(RecipeSection::Refs) => {
+                        let v = trim_ascii(value);
+                        if v.is_empty() {
+                            block = Some((RecipeSection::Refs, indent));
+                        } else if v.starts_with(b"[") && !v.contains(&b']') {
+                            pending = Some((RecipeSection::Refs, v.to_vec()));
+                        } else {
+                            let items = split_list_brackets(v);
+                            if !items.is_empty() {
+                                mapped = true;
+                            }
+                            refs.extend(items);
+                        }
+                    }
+                    Some(RecipeSection::Writes) => {
+                        let v = trim_ascii(value);
+                        if v.is_empty() {
+                            block = Some((RecipeSection::Writes, indent));
+                        } else if v.starts_with(b"[") && !v.contains(&b']') {
+                            pending = Some((RecipeSection::Writes, v.to_vec()));
+                        } else {
+                            let items = split_list_brackets(v);
+                            if !items.is_empty() {
+                                writes.push(items.join(&b", "[..]));
+                                mapped = true;
+                            }
+                        }
+                    }
+                    Some(RecipeSection::Facts) => {
+                        if value.is_empty() {
+                            block = Some((RecipeSection::Facts, indent));
+                        } else {
+                            facts.push(unquote(value));
+                            mapped = true;
+                        }
+                    }
+                    Some(RecipeSection::Tasks) => {
+                        if value.is_empty() {
+                            block = Some((RecipeSection::Tasks, indent));
+                        } else {
+                            let items = split_list_brackets(value);
+                            if !items.is_empty() {
+                                mapped = true;
+                            }
+                            tasks.extend(items);
+                        }
+                    }
+                    Some(RecipeSection::Scope) => {
+                        if value.is_empty() {
+                            block = Some((RecipeSection::Scope, indent));
+                        } else {
+                            let items = split_list_brackets(value);
+                            if !items.is_empty() {
+                                mapped = true;
+                            }
+                            scopes.extend(items);
+                        }
+                    }
+                    Some(RecipeSection::Substrate) => {
+                        if value.is_empty() {
+                            block = Some((RecipeSection::Substrate, indent));
+                        } else {
+                            substrate.push(unquote(value));
+                            mapped = true;
+                        }
+                    }
+                    Some(RecipeSection::Boundary) => {
+                        if value.is_empty() {
+                            block = Some((RecipeSection::Boundary, indent));
+                        } else {
+                            boundaries.push(unquote(value));
+                            mapped = true;
+                        }
+                    }
+                    Some(RecipeSection::Report) => {
+                        if value.is_empty() {
+                            block = Some((RecipeSection::Report, indent));
+                        } else {
+                            report.push(unquote(value));
+                            mapped = true;
+                        }
+                    }
+                    Some(RecipeSection::Boot) | Some(RecipeSection::Journal) => {}
+                    Some(RecipeSection::Headers) | Some(RecipeSection::Unknown) | None => {
+                        local_dropped = local_dropped.saturating_add(1);
+                    }
+                }
+                continue;
+            }
+            // A legacy indented block header such as `  FACTS ::` or `  TASKS:`.
+            if trimmed.ends_with(b"::") {
+                let label = trim_ascii(&trimmed[..trimmed.len().saturating_sub(3)]);
+                match header_key(label) {
+                    Some(
+                        kind @ (RecipeSection::Facts
+                        | RecipeSection::Tasks
+                        | RecipeSection::Refs
+                        | RecipeSection::Writes
+                        | RecipeSection::Goal
+                        | RecipeSection::Scope
+                        | RecipeSection::Boundary
+                        | RecipeSection::Substrate),
+                    ) => {
+                        block = Some((kind, indent));
+                        continue;
+                    }
+                    _ => {
+                        local_dropped = local_dropped.saturating_add(1);
+                        block = Some((RecipeSection::Unknown, indent));
+                        continue;
+                    }
+                }
+            }
             continue;
         }
+        // A body line of a named section.
         let Some(sec) = section else {
             continue;
         };
@@ -1613,12 +1990,44 @@ fn brief_from_recipe(
             continue;
         }
         match sec {
-            RecipeSection::Goal => goal.push(body.to_vec()),
-            RecipeSection::Refs => refs.push(body_trim.to_vec()),
-            RecipeSection::Scope => scopes.push(strip_number_prefix(body_trim).to_vec()),
-            RecipeSection::Facts => facts.push(body_trim.to_vec()),
-            RecipeSection::Substrate => substrate.push(body_trim.to_vec()),
-            RecipeSection::Boundary => boundaries.push(body_trim.to_vec()),
+            RecipeSection::Goal => {
+                goal.push(body.to_vec());
+                mapped = true;
+            }
+            RecipeSection::Refs => {
+                refs.push(body_trim.to_vec());
+                mapped = true;
+            }
+            RecipeSection::Scope => {
+                scopes.push(strip_number_prefix(body_trim).to_vec());
+                mapped = true;
+            }
+            RecipeSection::Tasks => {
+                let starts = body_trim.first().is_some_and(u8::is_ascii_digit);
+                if starts || tasks.is_empty() {
+                    tasks.push(strip_number_prefix(body_trim).to_vec());
+                } else if let Some(last) = tasks.last_mut() {
+                    last.push(b' ');
+                    last.extend_from_slice(body_trim);
+                }
+                mapped = true;
+            }
+            RecipeSection::Facts => {
+                facts.push(body_trim.to_vec());
+                mapped = true;
+            }
+            RecipeSection::Writes => {
+                writes.push(body_trim.to_vec());
+                mapped = true;
+            }
+            RecipeSection::Substrate => {
+                substrate.push(body_trim.to_vec());
+                mapped = true;
+            }
+            RecipeSection::Boundary => {
+                boundaries.push(body_trim.to_vec());
+                mapped = true;
+            }
             RecipeSection::Boot | RecipeSection::Journal => {}
             RecipeSection::Unknown => {}
             RecipeSection::Report => {
@@ -1629,8 +2038,16 @@ fn brief_from_recipe(
                     }
                 }
             }
+            RecipeSection::Headers => {}
         }
     }
+    if goal.is_empty() && !trim_ascii(recipe).is_empty() {
+        goal.push(flatten_recipe(recipe));
+        if !mapped {
+            local_dropped = 0;
+        }
+    }
+    dropped.old_lane_fields = dropped.old_lane_fields.saturating_add(local_dropped);
     let mut out: Vec<BriefLine> = Vec::new();
     if goal.is_empty() {
         out.push(BriefLine {
@@ -1649,6 +2066,12 @@ fn brief_from_recipe(
         out.push(BriefLine {
             key: b"branch".to_vec(),
             value: b,
+        });
+    }
+    for w in writes {
+        out.push(BriefLine {
+            key: b"writes".to_vec(),
+            value: w,
         });
     }
     for (key, values) in [
@@ -1678,13 +2101,24 @@ fn brief_from_recipe(
     out
 }
 
+fn trim_trailing_newlines(mut v: Vec<u8>) -> Vec<u8> {
+    while matches!(v.last(), Some(b'\n' | b'\r')) {
+        v.pop();
+    }
+    v
+}
+
 fn parse_old_report(report: &[u8]) -> Vec<ReportSection> {
     let mut names: Vec<Vec<u8>> = Vec::new();
     let mut bodies: Vec<Vec<Vec<u8>>> = Vec::new();
+    let mut preamble: Vec<Vec<u8>> = Vec::new();
     let mut current: Option<usize> = None;
     for raw in report.split(|&c| c == b'\n') {
         let line = raw.strip_suffix(b"\r").unwrap_or(raw);
-        if current.is_none() && (line.starts_with(b"@report ") || trim_ascii(line).is_empty()) {
+        if current.is_none() && line.starts_with(b"@report ") {
+            continue;
+        }
+        if current.is_none() && trim_ascii(line).is_empty() {
             continue;
         }
         if !line.starts_with(b" ") && !line.starts_with(b"\t") && !line.is_empty() {
@@ -1714,9 +2148,31 @@ fn parse_old_report(report: &[u8]) -> Vec<ReportSection> {
             if let Some(lines) = bodies.get_mut(idx) {
                 lines.push(body.to_vec());
             }
+        } else if !trim_ascii(line).is_empty() {
+            preamble.push(line.to_vec());
         }
     }
+    if names.is_empty() {
+        if trim_ascii(report).is_empty() {
+            return Vec::new();
+        }
+        return vec![ReportSection {
+            name: b"REPORT".to_vec(),
+            text: trim_trailing_newlines(report.to_vec()),
+        }];
+    }
     let mut out = Vec::new();
+    if !preamble.is_empty() {
+        let name = if names.iter().any(|n| n == b"REPORT") {
+            b"BODY".to_vec()
+        } else {
+            b"REPORT".to_vec()
+        };
+        out.push(ReportSection {
+            name,
+            text: preamble.join(&b'\n'),
+        });
+    }
     for (name, mut lines) in names.into_iter().zip(bodies.into_iter()) {
         while lines.last().is_some_and(|l| l.is_empty()) {
             lines.pop();
@@ -1754,12 +2210,26 @@ fn convert_lane(
         counts.lane_reports = counts.lane_reports.saturating_add(1);
     }
     let recipe = lane.recipe.as_deref().unwrap_or(&[]);
-    let brief_lines = brief_from_recipe(recipe, dropped, warnings, &lane_key);
+    let brief_lines: Vec<BriefLine> = brief_from_recipe(recipe, dropped, warnings, &lane_key)
+        .into_iter()
+        .map(|mut l| {
+            if l.key == b"ref" {
+                l.value = normalize_old_address(&l.value, map);
+            }
+            l
+        })
+        .collect();
     let brief_body = emit_brief(&brief_lines);
     let mut fields: Vec<Field> = Vec::new();
     fields.push(Field::block(b"brief", brief_body));
     if let Some(report_bytes) = lane.report.as_deref() {
-        let sections = parse_old_report(report_bytes);
+        let mut sections = parse_old_report(report_bytes);
+        if sections.is_empty() && !report_bytes.is_empty() {
+            sections.push(ReportSection {
+                name: b"REPORT".to_vec(),
+                text: trim_trailing_newlines(report_bytes.to_vec()),
+            });
+        }
         if !sections.is_empty() {
             fields.push(Field::block(b"report", emit_report(&sections)));
         }
@@ -1859,6 +2329,16 @@ pub fn convert_unit(
     taken: &TakenNames,
     unit_names: &BTreeMap<Vec<u8>, Vec<u8>>,
 ) -> Result<Converted, ConvertError> {
+    convert_unit_mapped(unit, old, taken, unit_names).map(|(converted, _)| converted)
+}
+
+/// The unit conversion with the rename map it built, so the whole workspace shares one map.
+fn convert_unit_mapped(
+    unit: &[u8],
+    old: &OldUnit,
+    taken: &TakenNames,
+    unit_names: &BTreeMap<Vec<u8>, Vec<u8>>,
+) -> Result<(Converted, RenameMap), ConvertError> {
     let state_art = Art::value(true, &old.state, None);
     let state = State::from_art(&state_art);
     let backlog = Art::value(true, &old.backlog, Some(BlockKind::Backlog));
@@ -1879,6 +2359,13 @@ pub fn convert_unit(
     let mut out = Converted::new(UNIT_NS);
     out.renames = renames;
     let mut records: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    // The old state's `next_action` field is skipped by the model and counted here as dropped.
+    let next_actions = state_art
+        .lines
+        .iter()
+        .filter(|l| l.body.starts_with(b"next_action:"))
+        .count() as u64;
+    out.dropped.old_unit_fields = out.dropped.old_unit_fields.saturating_add(next_actions);
 
     let unit_rec = convert_unit_record(
         unit,
@@ -2002,7 +2489,7 @@ pub fn convert_unit(
     }
 
     records.sort_by(|x, y| x.0.cmp(&y.0));
-    Ok(out.finish(records))
+    Ok((out.finish(records), map))
 }
 
 fn build_rename_map(
@@ -2054,6 +2541,40 @@ fn build_rename_map(
 
 // ---------------------------------------------------------------- store conversion
 
+/// The declared fields and built-in lines whose values are full record addresses.
+fn address_field(name: &[u8]) -> bool {
+    matches!(
+        name,
+        b"ref"
+            | b"of"
+            | b"part_of"
+            | b"about"
+            | b"settled_in"
+            | b"digests"
+            | b"successor"
+            | b"finding"
+            | b"child"
+            | b"read_at"
+            | b"ref_units"
+            | b"replaces"
+    )
+}
+
+/// A store or ideas record with every address-valued field and built-in ref line normalized
+/// through the workspace rename map.
+fn normalize_record_addresses(rec: &Record, map: &RenameMap) -> Record {
+    let mut out = rec.clone();
+    for f in &mut out.fields {
+        if !address_field(&f.name) || f.shape != store_text::Shape::Line {
+            continue;
+        }
+        for v in &mut f.values {
+            *v = normalize_old_address(v, map);
+        }
+    }
+    out
+}
+
 fn mechanical_at(now: &[u8]) -> Vec<Field> {
     timestamp_now_fields(now)
 }
@@ -2089,6 +2610,7 @@ pub fn convert_store(
     declarations_in: &[OldArtifact],
     records_in: &[OldArtifact],
     now: &[u8],
+    map: &RenameMap,
 ) -> Result<Converted, ConvertError> {
     let mut out = Converted::new(STORE_NS);
     let mut decl_records: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
@@ -2185,6 +2707,7 @@ pub fn convert_store(
         let rec = store_text::parse(&art.bytes).map_err(|_| ConvertError::MalformedRecord {
             key: art.key.clone(),
         })?;
+        let rec = normalize_record_addresses(&rec, map);
         let container = art.key.split(|&c| c == b'/').next().unwrap_or(&[]).to_vec();
         let bytes = match decls.get(&container) {
             Some(decl) => match plan_migrated(&art.key, decl, &rec) {
@@ -2331,7 +2854,11 @@ fn idea_declaration_record(now: &[u8]) -> Result<DeclarationRecord, ConvertError
 /// # Errors
 ///
 /// Returns [`ConvertError::MalformedRecord`] naming an unreadable old idea record.
-pub fn convert_ideas(records_in: &[OldArtifact], now: &[u8]) -> Result<Converted, ConvertError> {
+pub fn convert_ideas(
+    records_in: &[OldArtifact],
+    now: &[u8],
+    map: &RenameMap,
+) -> Result<Converted, ConvertError> {
     let mut out = Converted::new(IDEAS_NS);
     let decl = idea_declaration_record(now)?;
     let bytes = decl.emit();
@@ -2365,6 +2892,7 @@ pub fn convert_ideas(records_in: &[OldArtifact], now: &[u8]) -> Result<Converted
         let rec = store_text::parse(&art.bytes).map_err(|_| ConvertError::MalformedRecord {
             key: art.key.clone(),
         })?;
+        let rec = normalize_record_addresses(&rec, map);
         let status = {
             let raw = rec.value(b"status");
             if raw.is_empty() {
@@ -2517,16 +3045,27 @@ pub fn convert_workspace(input: &WorkspaceInput) -> Result<Migrated, ConvertErro
             .collect::<Vec<_>>(),
         &input.taken.units,
     );
+    let mut workspace_map = RenameMap {
+        unit_names: unit_names.clone(),
+        unit_children: BTreeMap::new(),
+    };
     for (unit, old) in &input.units {
-        let converted = convert_unit(unit, old, &input.taken, &unit_names)?;
+        let (converted, map) = convert_unit_mapped(unit, old, &input.taken, &unit_names)?;
+        for (k, v) in map.unit_names {
+            workspace_map.unit_names.entry(k).or_insert(v);
+        }
+        workspace_map.unit_children.extend(map.unit_children);
         migrated.merge(converted);
     }
     migrated.merge(convert_store(
         &input.store_declarations,
         &input.store_records,
         &input.now,
+        &workspace_map,
     )?);
-    migrated.merge(convert_ideas(&input.ideas, &input.now)?);
+    if input.ideas_present {
+        migrated.merge(convert_ideas(&input.ideas, &input.now, &workspace_map)?);
+    }
     migrated.merge(convert_rhythms(&input.rhythms, &input.now)?);
     Ok(migrated)
 }

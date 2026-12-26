@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { expect } from 'vitest';
 import { dataFile } from '../support/data-file';
-import { FIXTURE_PLACE, RECORD_ROOT, declaredRoot, leaks, lockPath, moveMarker } from '../support/drawer';
+import { FIXTURE_PLACE, RECORD_ROOT, declaredRoot, leaks, lockPath, moveMarker, plantLegacyUnitData } from '../support/drawer';
 import { exec, launch, type Run } from '../support/exec';
 import { holdMove, moveToken } from '../support/locks';
 import { plantDriver } from '../support/planted';
@@ -123,6 +123,7 @@ const snap = seedSteps('store-move', [
     name: 'base',
     build: async (sb) => {
       configure(sb);
+      plantLegacyUnitData(sb);
       dataFile(sb, 'extensions', 'docs', DOCS_DATA);
       kept(sb, 'notebook', 'key: <a>/<b>\n');
       for (const ns of NAMESPACES) await load(sb, ns, SEED[ns]);

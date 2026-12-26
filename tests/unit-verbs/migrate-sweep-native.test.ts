@@ -4,7 +4,7 @@ import { beforeAll, expect, describe, it } from 'vitest';
 import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks } from '../support/drawer';
 import { fileKey } from '../support/keys';
 import { fresh, seed } from '../support/snapshot';
-import { createLane, lane, must, run, seedUnit, unit } from '../support/unit';
+import { createLane, lane, must, plantLegacyUnitData, run, seedUnit, unit } from '../support/unit';
 
 // ctx unit migrate --sweep over a sandbox record: two active units and a CLOSED one, every
 // kind planted beside real documents, keys outside the document rules among them (lane
@@ -84,6 +84,7 @@ describe.concurrent('ctx unit migrate --sweep', () => {
   let snap: string;
   beforeAll(async () => {
     snap = await seed(async (sb) => {
+      plantLegacyUnitData(sb);
       await seedUnit(sb, 'sw-a', 'the sweep unit with a lane');
       await must(unit(sb, 'task', 'add', 'sw-a', 't1', '--objective=the sweep task'));
       await must(unit(sb, 'record', 'sw-a', '--what=a sweep entry'));

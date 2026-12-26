@@ -1,7 +1,8 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { data } from './data';
 import { RECORD_ROOT } from './drawer';
+export { plantLegacyUnitData } from './drawer';
 import { exec, type Run } from './exec';
 import { artifactPath } from './record';
 import { CTX } from './ctx';

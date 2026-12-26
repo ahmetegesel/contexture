@@ -433,6 +433,31 @@ fn number(v: &[u8]) -> Option<u64> {
     std::str::from_utf8(v).ok()?.parse().ok()
 }
 
+/// The `# data-format:` line and the upgrade hook presence of an installed module's manifest,
+/// read leniently for a module whose manifest carries a retired hook point; None when the file
+/// cannot be read.
+fn module_data_format(mf: &[u8]) -> Option<(Vec<u8>, bool)> {
+    let body = std::fs::read(path_of(mf)).ok()?;
+    let mut format = Vec::new();
+    let mut has_upgrade = false;
+    for raw in body.split(|&c| c == b'\n') {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if let Some(rest) = line.strip_prefix(b"# data-format:") {
+            format = rest.trim_ascii().to_vec();
+        }
+        if let Some(rest) = line.strip_prefix(b"# hook:") {
+            let words: Vec<&[u8]> = rest
+                .split(|&c| c == b' ' || c == b'\t')
+                .filter(|w| !w.is_empty())
+                .collect();
+            if words.first().copied() == Some(b"upgrade".as_slice()) {
+                has_upgrade = true;
+            }
+        }
+    }
+    Some((format, has_upgrade))
+}
+
 /// The installed modules whose manifest's `# data-format:` differs from their install record's
 /// line: a higher number is the upgrade step, a lower one refuses before any write, and a record
 /// with no line takes the number the manifest declares. A shell-era drawer's extensions are
@@ -475,8 +500,33 @@ fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
         }
         for module in modules {
             let mf = q(&[&d.dir, b"/extensions/modules/", &module, b"/module"]);
-            let m = match crate::discovery::manifest(&mf) {
-                Ok(m) => m,
+            let (declared, has_upgrade) = match crate::discovery::manifest(&mf) {
+                Ok(m) => (
+                    m.data_format,
+                    m.hooks.iter().any(|h| h.point == b"upgrade"),
+                ),
+                Err(e) if e
+                    .windows(b"is not a hook point".len())
+                    .any(|w| w == b"is not a hook point") =>
+                {
+                    // An installed module from before the record's hook points may still carry a
+                    // retired hook name; the migration reads only its data format line here.
+                    match module_data_format(&mf) {
+                        Some(v) => v,
+                        None => {
+                            return Err(refuse_now(
+                                2,
+                                b"ERR_STORAGE_READ",
+                                &q(&[
+                                    b"the installed module '",
+                                    &module,
+                                    b"' of extension '",
+                                    &ext,
+                                    b"' cannot be read (absent, unreadable, or malformed); reinstall the extension or repair its module file, then retry",
+                                ]), sink))
+                        }
+                    }
+                }
                 Err(_) => {
                     return Err(refuse_now(
                         2,
@@ -490,14 +540,13 @@ fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
                         ]), sink))
                 }
             };
-            if m.data_format.is_empty() {
+            if declared.is_empty() {
                 continue;
             }
             let old = recorded
                 .iter()
                 .find(|(name, _)| name == &module)
                 .map(|(_, n)| n.clone());
-            let declared = m.data_format;
             let Some(new) = number(&declared) else {
                 return Err(refuse_now(
                     2,
@@ -559,7 +608,7 @@ fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
             if new == current {
                 continue;
             }
-            if !m.hooks.iter().any(|h| h.point == b"upgrade") {
+            if !has_upgrade {
                 return Err(refuse_now(
                     1,
                     TRANSITION,
@@ -3618,5 +3667,169 @@ mod tests {
                 (b"C:/sources/x".to_vec(), Vec::new())
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_freeze_stays_held_while_a_hook_like_child_runs_through_the_entry_path() {
+        use crate::hooks;
+        use crate::listing::Drawer;
+        use crate::stream::Output;
+        use ctx_storage::sys::q;
+        use std::path::PathBuf;
+
+        fn link_file(src: &std::path::Path, dest: &std::path::Path) {
+            if dest.is_file() {
+                return;
+            }
+            if std::fs::hard_link(src, dest).is_err() {
+                std::fs::copy(src, dest).expect("entry copy");
+            }
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o755))
+                .expect("entry mode");
+        }
+
+        fn ctx_binary() -> PathBuf {
+            if let Some(p) = std::env::var_os("CTX_ENGINE_CTX") {
+                return PathBuf::from(p);
+            }
+            let exe = std::env::current_exe().expect("test exe");
+            let profile = exe
+                .parent()
+                .and_then(std::path::Path::parent)
+                .expect("test profile");
+            for candidate in [
+                profile.join("ctx"),
+                profile
+                    .parent()
+                    .map(|t| t.join("release/ctx"))
+                    .unwrap_or_default(),
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/release/ctx"),
+            ] {
+                if candidate.is_file() {
+                    return candidate;
+                }
+            }
+            panic!("the built ctx binary is absent; build it before running this test");
+        }
+
+        let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let base = workspace.join("base");
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe
+            .parent()
+            .and_then(std::path::Path::parent)
+            .expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("freeze-hook-child-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for sub in [
+            ".contexture/modules/unit/scripts",
+            ".contexture/modules/store",
+            ".contexture/units",
+            ".contexture/tmp/entry",
+            ".contexture/storage/scripts",
+            ".contexture/storage/drivers/posix",
+            ".contexture/extensions/modules/upgrader/scripts",
+        ] {
+            std::fs::create_dir_all(root.join(sub)).expect("scratch drawer");
+        }
+        for (from, to) in [
+            (
+                base.join(".contexture/modules/unit/data"),
+                root.join(".contexture/modules/unit/data"),
+            ),
+            (
+                base.join(".contexture/modules/unit/module"),
+                root.join(".contexture/modules/unit/module"),
+            ),
+            (
+                base.join(".contexture/modules/store/data"),
+                root.join(".contexture/modules/store/data"),
+            ),
+            (
+                base.join(".contexture/modules/store/module"),
+                root.join(".contexture/modules/store/module"),
+            ),
+            (
+                base.join(".contexture/storage/config"),
+                root.join(".contexture/storage/config"),
+            ),
+        ] {
+            std::fs::copy(from, to).expect("fixture copy");
+        }
+        std::fs::write(root.join(".contexture/config"), "record.format: 1\n").expect("config");
+        let bin = ctx_binary();
+        link_file(&bin, &root.join(".contexture/tmp/entry/ctx"));
+        link_file(
+            &bin,
+            &root.join(".contexture/storage/scripts/driver-resolver"),
+        );
+        link_file(&bin, &root.join(".contexture/storage/scripts/store-data"));
+        link_file(&bin, &root.join(".contexture/modules/unit/scripts/data"));
+        link_file(&bin, &root.join(".contexture/storage/drivers/posix/driver"));
+        let module_dir = root.join(".contexture/extensions/modules/upgrader");
+        std::fs::write(
+            module_dir.join("module"),
+            "# summary: the hook probe module\n# command: upgrader-ping scripts/ping\n# hook: upgrade sh {module}/scripts/upgrade\n",
+        )
+        .expect("module manifest");
+        let hook = module_dir.join("scripts/upgrade");
+        std::fs::write(
+            &hook,
+            "#!/bin/sh\nstate=$($CTX_ROOT/.contexture/storage/scripts/driver-resolver move-state 2>/dev/null)\nprintf '%s|%s|%s\\n' \"${CTX_STORAGE_MOVE-unset}\" \"$CTX_HOOK_POINT\" \"$state\" > \"$CTX_ROOT/.contexture/tmp/hook-child\"\n",
+        )
+        .expect("hook script");
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755))
+                .expect("hook mode");
+        }
+        let root_bytes = ctx_storage::sys::os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes.clone(),
+        };
+        std::env::remove_var("CTX_STORAGE_MOVE");
+        let mut sink = Output::capture();
+        let mut freeze = super::Freeze::take(&drawer, b"posix", &mut sink).expect("freeze take");
+        let resolver = root.join(".contexture/storage/scripts/driver-resolver");
+        let state = super::freeze_state(
+            &root_bytes,
+            ctx_storage::sys::os_bytes(resolver.as_os_str()).as_slice(),
+        )
+        .expect("freeze state");
+        assert_eq!(String::from_utf8_lossy(&state).trim(), "held posix");
+        let rc = hooks::run_upgrade(
+            &drawer,
+            b"upgrader",
+            ctx_storage::sys::os_bytes(module_dir.as_os_str()).as_slice(),
+            &mut sink,
+        );
+        assert_eq!(
+            rc,
+            0,
+            "hook child failed: {}",
+            String::from_utf8_lossy(sink.err_text())
+        );
+        let seen =
+            std::fs::read_to_string(root.join(".contexture/tmp/hook-child")).expect("hook output");
+        assert_eq!(seen.trim(), "unset|upgrade|held posix");
+        let still = super::freeze_state(
+            &root_bytes,
+            ctx_storage::sys::os_bytes(resolver.as_os_str()).as_slice(),
+        )
+        .expect("freeze state after child");
+        assert_eq!(String::from_utf8_lossy(&still).trim(), "held posix");
+        assert!(freeze.release(&mut sink), "freeze release");
+        let free = super::freeze_state(
+            &root_bytes,
+            ctx_storage::sys::os_bytes(resolver.as_os_str()).as_slice(),
+        )
+        .expect("freeze state after release");
+        assert_eq!(String::from_utf8_lossy(&free).trim(), "free");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

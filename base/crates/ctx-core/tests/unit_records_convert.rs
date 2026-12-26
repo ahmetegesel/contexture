@@ -303,7 +303,7 @@ fn store_declarations_and_records_and_details_convert() {
         key: b"detail/d1".to_vec(),
         bytes: b"note ::\n  body\nobjective: \"one\"\nref: \"unit#u1/task/t1\"\n".to_vec(),
     }];
-    let c = convert_store(&decls, &records, NOW).expect("store convert");
+    let c = convert_store(&decls, &records, NOW, &RenameMap::default()).expect("store convert");
     assert_eq!(c.namespace, STORE_NS);
     assert_eq!(c.counts.store_declarations, 1);
     assert_eq!(c.counts.store_builtin_declarations, 1);
@@ -359,7 +359,7 @@ fn store_declarations_and_records_and_details_convert() {
     let rec = parse(rec_bytes);
     assert_eq!(
         String::from_utf8_lossy(rec_bytes),
-        "objective: \"one\"\nnote ::\n  body\nref: \"unit#u1/task/t1\"\n_change: \"not_said\"\n_version: \"1\"\n"
+        "objective: \"one\"\nnote ::\n  body\nref: \"unit#u1/scope/t1\"\n_change: \"not_said\"\n_version: \"1\"\n"
     );
     assert_eq!(rec.field(b"note").map(|f| f.shape), Some(Shape::Block));
 }
@@ -370,7 +370,7 @@ fn store_undeclared_container_warns_and_keeps_fields() {
         key: b"memo/m1".to_vec(),
         bytes: b"text: \"hello\"\n".to_vec(),
     }];
-    let c = convert_store(&[], &records, NOW).expect("store convert");
+    let c = convert_store(&[], &records, NOW, &RenameMap::default()).expect("store convert");
     assert_eq!(c.counts.store_records, 1);
     assert!(c.warnings.iter().any(|w| w.key == b"memo/m1"
         && w.kind == ctx_core::unit_records::convert::WarningKind::UndeclaredContainer));
@@ -386,7 +386,7 @@ fn ideas_declaration_pins_table_example_and_records_gain_migrated_mechanics() {
         bytes: b"what ::\n  an idea\nstatus: \"PICKED\"\ndumped: \"2026-12-20\"\npicked_by: \"u1\"\n_born: \"2026-12-20T11:02:09.314159Z\"\n_changed: \"2026-12-25T10:05:44.006117Z\"\n_change: \"not_said\"\n_version: \"2\"\n".to_vec(),
     }];
     let now = b"2026-12-20T08:00:00.000000Z";
-    let c = convert_ideas(&records, now).expect("ideas convert");
+    let c = convert_ideas(&records, now, &RenameMap::default()).expect("ideas convert");
     assert_eq!(c.namespace, IDEAS_NS);
     assert_eq!(c.counts.ideas, 1);
     assert_eq!(c.counts.idea_declarations, 1);
@@ -415,7 +415,7 @@ fn ideas_declaration_pins_table_example_and_records_gain_migrated_mechanics() {
         key: b"2026-12-20-open".to_vec(),
         bytes: b"what ::\n  x\n".to_vec(),
     }];
-    let c2 = convert_ideas(&open_record, now).expect("ideas convert");
+    let c2 = convert_ideas(&open_record, now, &RenameMap::default()).expect("ideas convert");
     assert_eq!(c2.counts.ideas_by_status.get(b"OPEN".as_slice()), Some(&1));
 }
 
@@ -718,6 +718,7 @@ fn workspace_conversion_counts_and_order_are_deterministic() {
             key: b"i1".to_vec(),
             bytes: b"what ::\n  x\n".to_vec(),
         }],
+        ideas_present: true,
         rhythms: vec![OldRhythmFile {
             path: b"rhythms/work.md".to_vec(),
             text: b"@rhythm work\n  use when: x\n  activation: propose\n  1. A: done\n".to_vec(),
@@ -777,4 +778,309 @@ fn workspace_conversion_counts_and_order_are_deterministic() {
     let mut sorted = u1_keys.clone();
     sorted.sort();
     assert_eq!(u1_keys, sorted);
+}
+
+#[test]
+fn legacy_recipe_shapes_map_goal_refs_writes_facts_tasks_and_report() {
+    let context_recipe = "@context: \"docs for unit active-recency, lane last-event-docs: sync\"\n\nMISSION\n  GOAL: \"Land every guide statement and the CHANGELOG section.\"\n  TASKS:\n    1. guides: update README and docs\n       exit: \"every statement matches\"\n    2. corpus: verify the claimant\n\nGROUND_AND_REFS\n  SOURCE_OF_TRUTH: unit#active-recency/task/last-event-docs\n  BRANCH: main\n  UNIT: active-recency\n  LANE: last-event-docs\n  REFS: [unit#active-recency/task/last-event-docs, file#./README.md]\n  FACTS ::\n    the implementation is complete\n    the counts are 74 posix and 68 other\n  WRITE_SCOPE: [./README.md, docs/the-record.md]\n  drift: stop + report\n\nOUTPUTS\n  JOURNAL: ctx lane record active-recency last-event-docs\n  REPORT: ctx lane report active-recency last-event-docs\n  RETURN: summary only\n";
+    let grammar_recipe = "# recipe grammar: plan-ground\n\n@context: \"ground lane\"\n\nMISSION\n  GOAL: \"A per-task correction list\"\n  TASKS:\n    1. convention-check: verify compliance\n    2. corrections: consolidate the list\n\nGROUND_AND_REFS\n  REFS: [\n    AGENTS.md#@rhythms,\n    unit#automated-test-learning/entry/2026-09-12-shape-settled\n  ]\n  FACTS ::\n    the target workspace is read-only\n  WRITE_SCOPE: [.contexture/sessions/automated-test-learning/lanes/plan-ground/]\n\nOUTPUTS\n  REPORT: report.md\n";
+    let brief_recipe = "# recipe: docs-ground-rhythms\n\nBRIEF ::\n  Ground the docs page before it is written.\n\nSCOPE ::\n  The process layer: the rhythm grammar.\n\nTASKS ::\n  1. Sweep each source for material in scope\n  2. Assemble the candidate page outline\n\nSOURCES ::\n  README.md\n\nOUTPUTS ::\n  journal.md: load receipt first\n";
+    let lane_recipe = "# lane recipe: verify-restructure\n\nbranch/worktree: main; READ-ONLY\n\n## FACTS\n\n- FACTS: the spec under test: unit#hook-system/task/restructure-modules\n- FACTS: the model: engine assembles; modules declare\n\n## QUESTIONS\n\n- G1 coverage: enumerate every file\n";
+    let old = OldUnit {
+        state: OLD_STATE_FOR_TEST.as_bytes().to_vec(),
+        lanes: vec![
+            OldLane {
+                name: b"l1".to_vec(),
+                recipe: Some(context_recipe.as_bytes().to_vec()),
+                report: None,
+                journal: None,
+            },
+            OldLane {
+                name: b"l2".to_vec(),
+                recipe: Some(grammar_recipe.as_bytes().to_vec()),
+                report: None,
+                journal: None,
+            },
+            OldLane {
+                name: b"l3".to_vec(),
+                recipe: Some(brief_recipe.as_bytes().to_vec()),
+                report: None,
+                journal: None,
+            },
+            OldLane {
+                name: b"l4".to_vec(),
+                recipe: Some(lane_recipe.as_bytes().to_vec()),
+                report: None,
+                journal: None,
+            },
+            OldLane {
+                name: b"l5".to_vec(),
+                recipe: Some(
+                    b"# lane recipe: unknown shape\narbitrary prose line\nanother line\n".to_vec(),
+                ),
+                report: None,
+                journal: None,
+            },
+        ],
+        ..OldUnit::default()
+    };
+    let c = convert_unit(b"u1", &old, &TakenNames::default(), &BTreeMap::new()).expect("convert");
+    let brief_of = |lane: &[u8]| -> String {
+        let key = format!("u1/lane/{}", String::from_utf8_lossy(lane));
+        let rec = parse(record(&c.records, key.as_bytes()));
+        String::from_utf8_lossy(&rec.field(b"brief").expect("brief").body).to_string()
+    };
+    let l1 = brief_of(b"l1");
+    assert!(
+        l1.contains("goal: Land every guide statement and the CHANGELOG section."),
+        "{l1}"
+    );
+    assert!(l1.contains("branch: main"), "{l1}");
+    assert!(
+        l1.contains("task: guides: update README and docs exit: \"every statement matches\""),
+        "{l1}"
+    );
+    assert!(l1.contains("task: corpus: verify the claimant"), "{l1}");
+    assert!(
+        l1.contains("ref: unit#active-recency/scope/last-event-docs"),
+        "{l1}"
+    );
+    assert!(l1.contains("ref: file#./README.md"), "{l1}");
+    assert!(l1.contains("fact: the implementation is complete"), "{l1}");
+    assert!(
+        l1.contains("writes: ./README.md, docs/the-record.md"),
+        "{l1}"
+    );
+    assert!(
+        l1.contains("report: ctx lane report active-recency last-event-docs"),
+        "{l1}"
+    );
+    let l2 = brief_of(b"l2");
+    assert!(l2.contains("goal: A per-task correction list"), "{l2}");
+    assert!(
+        l2.contains("task: convention-check: verify compliance"),
+        "{l2}"
+    );
+    assert!(l2.contains("ref: AGENTS.md#@rhythms"), "{l2}");
+    assert!(
+        l2.contains("ref: unit#automated-test-learning/entry/2026-09-12-shape-settled"),
+        "{l2}"
+    );
+    assert!(
+        l2.contains("fact: the target workspace is read-only"),
+        "{l2}"
+    );
+    assert!(
+        l2.contains("writes: .contexture/sessions/automated-test-learning/lanes/plan-ground/"),
+        "{l2}"
+    );
+    let l3 = brief_of(b"l3");
+    assert!(
+        l3.contains("goal: Ground the docs page before it is written."),
+        "{l3}"
+    );
+    assert!(
+        l3.contains("scope: The process layer: the rhythm grammar."),
+        "{l3}"
+    );
+    assert!(
+        l3.contains("task: Sweep each source for material in scope"),
+        "{l3}"
+    );
+    let l4 = brief_of(b"l4");
+    assert!(
+        l4.contains("fact: the spec under test: unit#hook-system/task/restructure-modules"),
+        "{l4}"
+    );
+    assert!(
+        l4.contains("goal: # lane recipe: verify-restructure"),
+        "{l4}"
+    );
+    let l5 = brief_of(b"l5");
+    assert!(
+        l5.contains("goal: # lane recipe: unknown shape arbitrary prose line another line"),
+        "{l5}"
+    );
+    for lane in [&l1, &l2, &l3, &l4, &l5] {
+        assert!(
+            !lane.contains("goal: \\n") && !lane.starts_with("goal: \\n"),
+            "empty goal: {lane}"
+        );
+    }
+}
+
+const OLD_STATE_FOR_TEST: &str =
+    "status: ACTIVE\ncurrent_anchor: A1\nobjective: \"o\"\nrepos: []\n";
+
+#[test]
+fn old_reports_outside_sections_keep_whole_text() {
+    let orientation = "@orientation\n  STATUS: COMPLETE\n  VERDICT: EXECUTE-READY\n\n@claim coverage\n  VERDICT: \"every surface maps\"\n  DETAILS ::\n    1 PASS first line\n";
+    let markdown = "# review-arc report: independent review\n\n## VERDICT\nAll good\n\n- item one\n- item two\n";
+    let preamble =
+        "  UNIT: drawer-layout. LANE: exec-units-root.\n\nVERDICT :: done\n  the verdict body\n";
+    let section = "@report lane-one\nVERDICT :: done, aim met\nFINDINGS ::\n  one finding\n";
+    let old = OldUnit {
+        state: OLD_STATE_FOR_TEST.as_bytes().to_vec(),
+        lanes: vec![
+            OldLane {
+                name: b"a".to_vec(),
+                recipe: Some(b"@recipe a\n  BRANCH: main\n\nGOAL ::\n  g\n".to_vec()),
+                report: Some(orientation.as_bytes().to_vec()),
+                journal: None,
+            },
+            OldLane {
+                name: b"b".to_vec(),
+                recipe: Some(b"@recipe b\n  BRANCH: main\n\nGOAL ::\n  g\n".to_vec()),
+                report: Some(markdown.as_bytes().to_vec()),
+                journal: None,
+            },
+            OldLane {
+                name: b"c".to_vec(),
+                recipe: Some(b"@recipe c\n  BRANCH: main\n\nGOAL ::\n  g\n".to_vec()),
+                report: Some(preamble.as_bytes().to_vec()),
+                journal: None,
+            },
+            OldLane {
+                name: b"d".to_vec(),
+                recipe: Some(b"@recipe d\n  BRANCH: main\n\nGOAL ::\n  g\n".to_vec()),
+                report: Some(section.as_bytes().to_vec()),
+                journal: None,
+            },
+        ],
+        ..OldUnit::default()
+    };
+    let c = convert_unit(b"u1", &old, &TakenNames::default(), &BTreeMap::new()).expect("convert");
+    let report_of = |lane: &[u8]| -> String {
+        let key = format!("u1/lane/{}", String::from_utf8_lossy(lane));
+        let rec = parse(record(&c.records, key.as_bytes()));
+        String::from_utf8_lossy(&rec.field(b"report").expect("report").body).to_string()
+    };
+    let a = report_of(b"a");
+    assert!(a.contains("REPORT ::"), "{a}");
+    assert!(a.contains("@orientation"), "{a}");
+    assert!(a.contains("STATUS: COMPLETE"), "{a}");
+    assert!(a.contains("every surface maps"), "{a}");
+    let b = report_of(b"b");
+    assert!(b.contains("# review-arc report: independent review"), "{b}");
+    assert!(b.contains("## VERDICT"), "{b}");
+    assert!(b.contains("- item two"), "{b}");
+    let cp = report_of(b"c");
+    assert!(cp.contains("REPORT ::"), "{cp}");
+    assert!(
+        cp.contains("UNIT: drawer-layout. LANE: exec-units-root."),
+        "{cp}"
+    );
+    assert!(cp.contains("VERDICT ::"), "{cp}");
+    assert!(cp.contains("the verdict body"), "{cp}");
+    let d = report_of(b"d");
+    assert_eq!(d, "VERDICT ::\n  done, aim met\nFINDINGS ::\n  one finding");
+}
+
+#[test]
+fn old_addresses_normalize_in_lane_recipe_store_details_and_ideas() {
+    let old = OldUnit {
+        state: OLD_STATE_FOR_TEST.as_bytes().to_vec(),
+        backlog: b"@task open:task\n  STATUS: TODO\n  OBJECTIVE: \"a\"\n  REFS: [unit#u1/lane/old-lane/recipe]\n".to_vec(),
+        lanes: vec![OldLane {
+            name: b"old-lane".to_vec(),
+            recipe: Some(b"@recipe old-lane\n  BRANCH: main\n  REFS: [unit#u1/task/open:task, unit#u1/lane/old-lane/recipe]\n\nGOAL ::\n  g\n".to_vec()),
+            report: None,
+            journal: None,
+        }],
+        ..OldUnit::default()
+    };
+    let decls = vec![OldArtifact {
+        key: b"containers/detail".to_vec(),
+        bytes: b"description: \"a detail record\"\nminting: \"given\"\nfields: \"of: required line\"\nfields: \"ref: optional line\"\n".to_vec(),
+    }];
+    let records = vec![OldArtifact {
+        key: b"detail/d1".to_vec(),
+        bytes: b"of: \"unit#u1/task/open:task\"\nref: \"unit#u1/lane/old-lane/recipe\"\nref: \"file#./README.md\"\n".to_vec(),
+    }];
+    let input = WorkspaceInput {
+        now: NOW.to_vec(),
+        units: vec![(b"u1".to_vec(), old)],
+        store_declarations: decls,
+        store_records: records,
+        ideas: vec![OldArtifact {
+            key: b"i1".to_vec(),
+            bytes: b"what ::\n  idea\nref: \"unit#u1/task/open:task\"\nref: \"unit#u1/lane/old-lane/recipe\"\n".to_vec(),
+        }],
+        ideas_present: true,
+        rhythms: Vec::new(),
+        taken: TakenNames::default(),
+    };
+    let migrated = convert_workspace(&input).expect("workspace convert");
+    let find = |ns: &[u8], key: &[u8]| -> &[u8] {
+        migrated
+            .records
+            .iter()
+            .find(|r| r.namespace == ns && r.key == key)
+            .map(|r| r.bytes.as_slice())
+            .expect("migrated record")
+    };
+    let detail = parse(find(STORE_NS, b"detail/d1"));
+    assert_eq!(detail.value(b"of"), b"unit#u1/scope/open-task");
+    assert_eq!(
+        detail.values(b"ref"),
+        vec![
+            b"unit#u1/lane/old-lane/brief".to_vec(),
+            b"file#./README.md".to_vec()
+        ]
+    );
+    let idea = parse(find(IDEAS_NS, b"i1"));
+    assert_eq!(
+        idea.values(b"ref"),
+        vec![
+            b"unit#u1/scope/open-task".to_vec(),
+            b"unit#u1/lane/old-lane/brief".to_vec()
+        ]
+    );
+    let scope = parse(find(UNIT_NS, b"u1/scope/open-task"));
+    assert_eq!(
+        scope.values(b"ref"),
+        vec![b"unit#u1/lane/old-lane/brief".to_vec()]
+    );
+    let lane = parse(find(UNIT_NS, b"u1/lane/old-lane"));
+    let brief = String::from_utf8_lossy(&lane.field(b"brief").expect("brief").body).to_string();
+    assert!(brief.contains("ref: unit#u1/scope/open-task"), "{brief}");
+    assert!(
+        brief.contains("ref: unit#u1/lane/old-lane/brief"),
+        "{brief}"
+    );
+    let mut empty_map = RenameMap::default();
+    assert_eq!(
+        normalize_old_address(b"unit#u1/lane/old-lane/recipe", &empty_map),
+        b"unit#u1/lane/old-lane/brief"
+    );
+    empty_map
+        .unit_names
+        .insert(b"u1".to_vec(), b"u-one".to_vec());
+    assert_eq!(
+        normalize_old_address(b"unit#u1/lane/old-lane/recipe", &empty_map),
+        b"unit#u-one/lane/old-lane/brief"
+    );
+}
+
+#[test]
+fn absent_ideas_module_emits_no_idea_declaration_and_next_action_counts_dropped() {
+    let old = OldUnit {
+        state: b"status: ACTIVE\ncurrent_anchor: A1\nobjective: \"o\"\nrepos: []\nnext_action: \"plan the work\"\n".to_vec(),
+        ..OldUnit::default()
+    };
+    let input = WorkspaceInput {
+        now: NOW.to_vec(),
+        units: vec![(b"u1".to_vec(), old)],
+        store_declarations: Vec::new(),
+        store_records: Vec::new(),
+        ideas: Vec::new(),
+        ideas_present: false,
+        rhythms: Vec::new(),
+        taken: TakenNames::default(),
+    };
+    let migrated = convert_workspace(&input).expect("workspace convert");
+    assert_eq!(migrated.counts.idea_declarations, 0);
+    assert_eq!(migrated.counts.ideas, 0);
+    assert!(migrated.records.iter().all(|r| r.namespace != IDEAS_NS));
+    assert_eq!(migrated.dropped.old_unit_fields, 1);
 }

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileKey } from './keys';
 import { ROOT } from './root';
@@ -26,6 +26,18 @@ export function parseRecordRoot(dataFile: string = UNIT_DATA): string {
   const root = field(dataFile, 'root');
   if (root === '') throw new Error(`the unit data file declares no record root: ${dataFile}`);
   return root;
+}
+
+// The format-1 fixtures that prove the old document sweep and leftovers nudge need the old
+// document unsearched lines; the shipped declaration dropped them with the record shape.
+export function plantLegacyUnitData(sb: string): void {
+  const path = join(sb, '.contexture/modules/unit/data');
+  const text = readFileSync(path, 'utf8');
+  if (text.includes('unsearched:')) return;
+  writeFileSync(
+    path,
+    `${text}unsearched: <unit>/state\nunsearched: <unit>/backlog\nunsearched: <unit>/knowledge\nunsearched: <unit>/journal\nunsearched: <unit>/lanes/<lane>/recipe\nunsearched: <unit>/lanes/<lane>/journal\nunsearched: <unit>/lanes/<lane>/report\n`,
+  );
 }
 
 export const RECORD_ROOT = parseRecordRoot();
