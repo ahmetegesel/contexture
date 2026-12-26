@@ -194,6 +194,41 @@ pub fn run(inputs: &crate::inputs::Inputs, job: &Job) -> Run {
 /// answer, the storage's deprecated-root warning last; a refusal through the refused form and
 /// its exit class; the loop's own failure as it stands.
 pub fn finish(run: Run, inputs: &crate::inputs::Inputs, sink: &mut Output) -> i32 {
+    finish_with(run, inputs, sink, None, false)
+}
+
+/// The joined command's refusal line: `refused, nothing landed: <why>; <next>`, the act's own
+/// label dropped, rc 1, nothing landed. A non-record refusal keeps its rendered body under the
+/// joined prefix.
+fn joined_refusal_line(r: &Refusal) -> Vec<u8> {
+    if let ctx_core::contract::RefusalKind::RecordCommand { why, next, .. } = &r.kind {
+        let mut out = b"refused, nothing landed: ".to_vec();
+        out.extend_from_slice(why);
+        if !next.is_empty() {
+            out.extend_from_slice(b"; ");
+            out.extend_from_slice(next);
+        }
+        out.push(b'\n');
+        return out;
+    }
+    let rendered = refusal::line(r, Form::Refused);
+    let body = rendered.strip_suffix(b"\n").unwrap_or(&rendered);
+    let body = body.strip_prefix(b"refused: ").unwrap_or(body);
+    let mut out = b"refused, nothing landed: ".to_vec();
+    out.extend_from_slice(body);
+    out.push(b'\n');
+    out
+}
+
+/// Print one record job's run with an optional replacement answer body (the alias's today JSON
+/// shape) and the joined refusal form when `joined`.
+pub fn finish_with(
+    run: Run,
+    inputs: &crate::inputs::Inputs,
+    sink: &mut Output,
+    body: Option<Vec<u8>>,
+    joined: bool,
+) -> i32 {
     match run {
         Run::Answered {
             out,
@@ -201,6 +236,7 @@ pub fn finish(run: Run, inputs: &crate::inputs::Inputs, sink: &mut Output) -> i3
             notice,
             tells,
         } => {
+            let out = body.unwrap_or(out);
             sink.out(&out);
             if !err.is_empty() {
                 sink.err(&err);
@@ -230,7 +266,11 @@ pub fn finish(run: Run, inputs: &crate::inputs::Inputs, sink: &mut Output) -> i3
             }
         }
         Run::Refused(r) => {
-            sink.err(&refusal::line(&r, Form::Refused));
+            if joined {
+                sink.err(&joined_refusal_line(&r));
+            } else {
+                sink.err(&refusal::line(&r, Form::Refused));
+            }
             refusal::exit_class(&r)
         }
         Run::Failed { rc, err } => {

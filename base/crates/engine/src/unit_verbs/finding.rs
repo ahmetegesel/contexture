@@ -190,14 +190,20 @@ fn record_update(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Ou
         super::records_wire::value(b"summary"),
         super::records_wire::value(b"ref"),
         super::records_wire::value(b"rhythm"),
+        super::records_wire::word(b"json"),
     ];
     let mut operands: Vec<Vec<u8>> = Vec::new();
     let mut flags_in: Vec<ctx_core::job::RecordFlag> = Vec::new();
+    let mut json = false;
     let mut rd = flags::Reader::new(FLAGS, args);
     while let Some(item) = rd.next_item() {
         match item {
             Ok(flags::Item::Word(w)) => operands.push(w.to_vec()),
             Ok(flags::Item::Flag { name, value, .. }) => {
+                if name == b"json" && value.is_none() {
+                    json = true;
+                    continue;
+                }
                 flags_in.push(ctx_core::job::RecordFlag {
                     name: name.to_vec(),
                     value: value.map(<[u8]>::to_vec),
@@ -254,7 +260,6 @@ fn record_update(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Ou
         );
         return 1;
     }
-    let mut jobs: Vec<Job> = Vec::new();
     let mut old_parts: Vec<(&[u8], Vec<u8>)> = Vec::new();
     if let Some(s) = summary.as_ref().filter(|s| !s.is_empty()) {
         old_parts.push((b"statement", s.clone()));
@@ -269,21 +274,19 @@ fn record_update(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Ou
         );
         return 1;
     }
+    let mut acts: Vec<ctx_core::job::JoinedAct> = Vec::new();
     for (part, value) in &old_parts {
-        let flags = vec![
-            alias::value_flag(b"part", part),
-            alias::value_flag(b"set", value),
-            alias::not_said_flag(),
-        ];
-        jobs.push(Job::RecordFindingUpdate(alias::job(
-            inputs,
-            vec![unit.clone(), name.clone()],
-            flags,
-            false,
-        )));
+        acts.push(ctx_core::job::JoinedAct {
+            kind: ctx_core::job::JoinedKind::FindingUpdate,
+            flags: vec![
+                alias::value_flag(b"part", part),
+                alias::value_flag(b"set", value),
+                alias::not_said_flag(),
+            ],
+        });
     }
     if new_present {
-        let mut new_flags: Vec<ctx_core::job::RecordFlag> = flags_in
+        let new_flags: Vec<ctx_core::job::RecordFlag> = flags_in
             .iter()
             .filter(|f| {
                 f.name.as_slice() != b"summary"
@@ -292,25 +295,51 @@ fn record_update(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Ou
             })
             .cloned()
             .collect();
-        if let Some(r) = &rhythm {
-            new_flags.push(alias::value_flag(b"rhythm", r));
-        }
-        jobs.push(Job::RecordFindingUpdate(alias::job(
-            inputs,
-            vec![unit.clone(), name.clone()],
-            new_flags,
-            false,
-        )));
-    } else if let Some(r) = &rhythm {
-        if let Some(last) = jobs.pop() {
-            let Job::RecordFindingUpdate(mut j) = last else {
-                return 2;
-            };
-            j.flags.push(alias::value_flag(b"rhythm", r));
-            jobs.push(Job::RecordFindingUpdate(j));
-        }
+        acts.push(ctx_core::job::JoinedAct {
+            kind: ctx_core::job::JoinedKind::FindingUpdate,
+            flags: new_flags,
+        });
     }
-    alias::run_jobs(inputs, &jobs, sink)
+    let key = cat(&[&unit, b"/finding/", &name]);
+    let render = || {
+        let rec = alias::read_record(inputs, &key).unwrap_or_default();
+        alias::finding_answer_json(&unit, &name, &rec)
+    };
+    if acts.len() >= 2 {
+        let mut base_flags: Vec<ctx_core::job::RecordFlag> = Vec::new();
+        if let Some(r) = &rhythm {
+            base_flags.push(alias::value_flag(b"rhythm", r));
+        }
+        let base = alias::job(inputs, vec![unit.clone(), name.clone()], base_flags, false);
+        let job = Job::RecordFindingUpdateJoin(ctx_core::job::JoinedRecordJob { job: base, acts });
+        return if json {
+            alias::run_joined_json(inputs, &job, render, sink)
+        } else {
+            alias::run_joined(inputs, &job, sink)
+        };
+    }
+    let Some(act) = acts.into_iter().next() else {
+        line(
+            b"finding update: error: no field to update (give --summary or --ref) (ERR_INVALID_ARGUMENT)",
+            sink,
+        );
+        return 1;
+    };
+    let mut flags = act.flags;
+    if let Some(r) = &rhythm {
+        flags.push(alias::value_flag(b"rhythm", r));
+    }
+    let job = Job::RecordFindingUpdate(alias::job(
+        inputs,
+        vec![unit.clone(), name.clone()],
+        flags,
+        false,
+    ));
+    if json {
+        alias::run_json(inputs, &job, render, sink)
+    } else {
+        alias::run(inputs, &job, sink)
+    }
 }
 
 fn records_wire_unknown(act: &[u8], raw: &[u8], sink: &mut Output) -> i32 {
@@ -448,13 +477,32 @@ fn alias_add(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output
     }
     let job = if f.supersedes.is_empty() {
         flags.push(alias::not_said_flag());
-        Job::RecordFindingSettle(alias::job(inputs, vec![unit.clone(), name], flags, false))
+        Job::RecordFindingSettle(alias::job(
+            inputs,
+            vec![unit.clone(), name.clone()],
+            flags,
+            false,
+        ))
     } else {
         flags.push(alias::value_flag(b"replaces", &f.supersedes));
         flags.push(alias::not_said_flag());
-        Job::RecordFindingReplace(alias::job(inputs, vec![unit.clone(), name], flags, false))
+        Job::RecordFindingReplace(alias::job(
+            inputs,
+            vec![unit.clone(), name.clone()],
+            flags,
+            false,
+        ))
     };
-    alias::run(inputs, &job, sink)
+    if f.json {
+        let key = cat(&[unit, b"/finding/", &name]);
+        let render = || {
+            let rec = alias::read_record(inputs, &key).unwrap_or_default();
+            alias::finding_answer_json(unit, &name, &rec)
+        };
+        alias::run_json(inputs, &job, render, sink)
+    } else {
+        alias::run(inputs, &job, sink)
+    }
 }
 
 fn alias_supersede(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
@@ -501,7 +549,16 @@ fn alias_supersede(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut 
         flags,
         false,
     ));
-    alias::run(inputs, &job, sink)
+    if f.json {
+        let key = cat(&[unit, b"/finding/", new_name]);
+        let render = || {
+            let rec = alias::read_record(inputs, &key).unwrap_or_default();
+            alias::finding_supersede_json(unit, old_name, new_name, &rec)
+        };
+        alias::run_json(inputs, &job, render, sink)
+    } else {
+        alias::run(inputs, &job, sink)
+    }
 }
 
 fn alias_drop(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
@@ -530,7 +587,12 @@ fn alias_drop(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Outpu
         flags,
         false,
     ));
-    alias::run(inputs, &job, sink)
+    if f.json {
+        let json_body = alias::finding_drop_json(unit, name);
+        alias::run_json(inputs, &job, || json_body, sink)
+    } else {
+        alias::run(inputs, &job, sink)
+    }
 }
 
 fn alias_show(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {

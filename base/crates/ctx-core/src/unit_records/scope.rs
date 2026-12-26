@@ -5,7 +5,7 @@ use crate::contract::{
     Answer, Data, Decision, Function, HookTell, Landing, Plan, Unit, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
-use crate::job::RecordJob;
+use crate::job::{JoinedKind, JoinedRecordJob, RecordJob};
 use crate::record_write::mechanical::Change;
 use crate::record_write::plan::RecordPlan;
 use crate::store_text::{Action, Decl, Record};
@@ -1951,6 +1951,670 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
     }
     let _ = &mut plans;
     done(plans, hooks)
+}
+
+// ---------------------------------------------------------------- joined scope command
+
+fn joined_act_job(base: &RecordJob, flags: Vec<crate::job::RecordFlag>) -> RecordJob {
+    let mut job = base.clone();
+    job.flags = flags;
+    job.stdin = Vec::new();
+    job
+}
+
+fn join_text_part(part: &[u8]) -> bool {
+    matches!(
+        part,
+        b"objective"
+            | b"criteria"
+            | b"description"
+            | b"details"
+            | b"title"
+            | b"outcome"
+            | b"dropped_why"
+    )
+}
+
+pub(crate) fn join_choice(changes: &[(Change, Vec<u8>, Vec<u8>)]) -> (Change, Vec<u8>, Vec<u8>) {
+    if let Some((_, why, part)) = changes.iter().find(|(c, _, _)| *c == Change::Wrong) {
+        return (Change::Wrong, why.clone(), part.clone());
+    }
+    if let Some((_, why, part)) = changes.iter().find(|(c, _, _)| *c == Change::Changed) {
+        return (Change::Changed, why.clone(), part.clone());
+    }
+    (Change::NotSaid, Vec::new(), Vec::new())
+}
+
+pub(crate) fn join_part_label(changes: &[(Change, Vec<u8>, Vec<u8>)]) -> Vec<u8> {
+    let mut parts: Vec<Vec<u8>> = Vec::new();
+    for (_, _, part) in changes {
+        if !parts.iter().any(|p| p == part) {
+            parts.push(part.clone());
+        }
+    }
+    parts.join(&b","[..])
+}
+
+fn logical_value(rec: Option<&Record>, current: &[(Vec<u8>, Vec<u8>)], name: &[u8]) -> Vec<u8> {
+    if let Some((_, v)) = current.iter().find(|(k, _)| k == name) {
+        return v.clone();
+    }
+    rec.map(|r| r.value(name)).unwrap_or_default()
+}
+
+fn set_logical(current: &mut Vec<(Vec<u8>, Vec<u8>)>, name: &[u8], value: Vec<u8>) {
+    if let Some((_, v)) = current.iter_mut().find(|(k, _)| k == name) {
+        *v = value;
+    } else {
+        current.push((name.to_vec(), value));
+    }
+}
+
+fn logical_refs(rec: Option<&Record>, current: &[(Vec<u8>, Vec<u8>)]) -> Vec<Vec<u8>> {
+    if let Some((_, joined)) = current.iter().find(|(k, _)| k == b"__refs") {
+        if joined.is_empty() {
+            return Vec::new();
+        }
+        return joined.split(|&c| c == b',').map(|s| s.to_vec()).collect();
+    }
+    rec.and_then(|r| r.field(b"ref").map(|f| f.values.clone()))
+        .unwrap_or_default()
+}
+
+fn set_logical_refs(current: &mut Vec<(Vec<u8>, Vec<u8>)>, refs: &[Vec<u8>]) {
+    let joined = refs.join(&b","[..]);
+    if let Some((_, v)) = current.iter_mut().find(|(k, _)| k == b"__refs") {
+        *v = joined;
+    } else {
+        current.push((b"__refs".to_vec(), joined));
+    }
+}
+
+fn display_refs(refs: &[Vec<u8>]) -> Vec<u8> {
+    if refs.is_empty() {
+        b"none".to_vec()
+    } else {
+        refs.join(&b", "[..])
+    }
+}
+
+fn display_one(v: &[u8]) -> Vec<u8> {
+    if v.is_empty() {
+        b"none".to_vec()
+    } else {
+        v.to_vec()
+    }
+}
+
+fn parse_csv_refs(v: &[u8]) -> Vec<Vec<u8>> {
+    if v == b"none" {
+        return Vec::new();
+    }
+    v.split(|&c| c == b',')
+        .map(|s| s.trim_ascii().to_vec())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Decide a joined scope command: `task add` joining scope begin with description/details
+/// updates, or `task update` joining several scope update parts. Every act is validated first
+/// and all land as one record write, one version and one trace.
+///
+/// # Errors
+///
+/// Returns the first act's refusal, landing nothing.
+pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
+    let base = &j.job;
+    let Some(unit_op) = base.operand(0) else {
+        return refuse_text(
+            Function::RecordScopeUpdate,
+            ERR_INVALID_ARGUMENT,
+            unit_text::bad_name(unit_text::ACT_SCOPE_UPDATE, b"", b"unit"),
+        );
+    };
+    let Some(unit) = unit_slug(unit_op) else {
+        return refuse_text(
+            Function::RecordScopeUpdate,
+            ERR_INVALID_ARGUMENT,
+            unit_text::bad_name(unit_text::ACT_SCOPE_UPDATE, unit_op, b"unit"),
+        );
+    };
+    let Some(scope_op) = base.operand(1) else {
+        return refuse_text(
+            Function::RecordScopeUpdate,
+            ERR_INVALID_ARGUMENT,
+            unit_text::scope_begin_no_name(&unit),
+        );
+    };
+    let scope = scope_op.to_vec();
+    if !scope_ok(&scope) {
+        return refuse_text(
+            Function::RecordScopeUpdate,
+            ERR_INVALID_ARGUMENT,
+            unit_text::bad_name(unit_text::ACT_SCOPE_UPDATE, &scope, b"scope"),
+        );
+    }
+    let Some(first) = j.acts.first() else {
+        return refuse_text(
+            Function::RecordScopeUpdate,
+            ERR_INVALID_ARGUMENT,
+            unit_text::update_no_part(unit_text::ACT_SCOPE_UPDATE),
+        );
+    };
+    let begin_first = first.kind == JoinedKind::ScopeBegin;
+    let (function, act) = if begin_first {
+        (Function::RecordScopeBegin, unit_text::ACT_SCOPE_BEGIN)
+    } else {
+        (Function::RecordScopeUpdate, unit_text::ACT_SCOPE_UPDATE)
+    };
+    let ctx = match load_ctx(data, &unit, function, act) {
+        Ok(c) => c,
+        Err(d) => return d,
+    };
+    let now = base.now.as_slice();
+    let today = base.today.as_slice();
+    let address = scope_address(&unit, &scope);
+    let mut plans: Vec<RecordPlan> = Vec::new();
+    let mut hooks: Vec<HookTell> = Vec::new();
+
+    if begin_first {
+        let begin_job = joined_act_job(base, first.flags.clone());
+        let begin_act: &[u8] = unit_text::ACT_SCOPE_BEGIN;
+        let Some(objective) = begin_job.flag(b"objective").filter(|v| !v.is_empty()) else {
+            return refuse_text(
+                Function::RecordScopeBegin,
+                ERR_INVALID_ARGUMENT,
+                unit_text::scope_begin_no_objective(),
+            );
+        };
+        if ctx.unit_rec.is_none() {
+            return refuse_text(
+                Function::RecordScopeBegin,
+                ERR_ENTITY_NOT_FOUND,
+                unit_text::unit_missing(begin_act, &unit),
+            );
+        }
+        if find_scope(&ctx.scopes, &scope).is_some() {
+            return refuse_text(
+                Function::RecordScopeBegin,
+                ERR_ENTITY_EXISTS,
+                unit_text::scope_exists(&scope, &unit),
+            );
+        }
+        if let Some(d) = closed_refusal(&ctx, Function::RecordScopeBegin, &unit) {
+            return d;
+        }
+        let later = begin_job.has_flag(b"later");
+        let part_of_flag = begin_job.flag(b"part-of");
+        let mut parent_name: Option<Vec<u8>> = None;
+        let part_of_val: Vec<u8>;
+        if let Some(v) = part_of_flag {
+            if v == b"this" {
+                match in_hand(&ctx.scopes) {
+                    InHand::One(p) => {
+                        parent_name = Some(p.clone());
+                        part_of_val = scope_address(&unit, &p);
+                    }
+                    InHand::Several(names) => {
+                        return refuse_text(
+                            Function::RecordScopeBegin,
+                            ERR_INVALID_TRANSITION,
+                            unit_text::side_by_side(
+                                begin_act,
+                                &names,
+                                unit_text::SCOPE_PART_OF_NEXT.to_vec(),
+                            ),
+                        );
+                    }
+                    InHand::None => {
+                        return refuse_text(
+                            Function::RecordScopeBegin,
+                            ERR_INVALID_TRANSITION,
+                            unit_text::scope_begin_this_none(),
+                        );
+                    }
+                }
+            } else if v == b"none" {
+                part_of_val = b"none".to_vec();
+            } else {
+                let head = scope_address(&unit, b"");
+                let Some(name) = v.strip_prefix(&head[..]) else {
+                    return refuse_text(
+                        Function::RecordScopeBegin,
+                        ERR_ENTITY_NOT_FOUND,
+                        unit_text::scope_begin_part_of_missing(v),
+                    );
+                };
+                if !scope_ok(name) || find_scope(&ctx.scopes, name).is_none() {
+                    return refuse_text(
+                        Function::RecordScopeBegin,
+                        ERR_ENTITY_NOT_FOUND,
+                        unit_text::scope_begin_part_of_missing(v),
+                    );
+                }
+                parent_name = Some(name.to_vec());
+                part_of_val = scope_address(&unit, name);
+            }
+        } else if later {
+            return refuse_text(
+                Function::RecordScopeBegin,
+                ERR_INVALID_ARGUMENT,
+                unit_text::scope_begin_later_part_of(),
+            );
+        } else {
+            match in_hand(&ctx.scopes) {
+                InHand::One(p) => {
+                    parent_name = Some(p.clone());
+                    part_of_val = scope_address(&unit, &p);
+                }
+                InHand::Several(names) => {
+                    return refuse_text(
+                        Function::RecordScopeBegin,
+                        ERR_INVALID_TRANSITION,
+                        unit_text::side_by_side(
+                            begin_act,
+                            &names,
+                            unit_text::SCOPE_PART_OF_NEXT.to_vec(),
+                        ),
+                    );
+                }
+                InHand::None => {
+                    part_of_val = unit_address(&unit);
+                }
+            }
+        }
+        let criteria = begin_job
+            .flag(b"criteria")
+            .filter(|v| !v.is_empty())
+            .map(<[u8]>::to_vec);
+        let mut refs: Vec<Vec<u8>> = Vec::new();
+        for r in begin_job.flag_values(b"ref") {
+            if let Err(d) = check_address_ref(
+                data,
+                r,
+                Function::RecordScopeBegin,
+                begin_act,
+                b"--ref",
+                unit_text::NEXT_REF,
+            ) {
+                return d;
+            }
+            refs.push(r.to_vec());
+        }
+        let mut actions = vec![
+            Action::Set(b"title".to_vec(), scope.clone()),
+            Action::Set(b"objective".to_vec(), objective.to_vec()),
+            Action::Set(
+                b"status".to_vec(),
+                if later {
+                    b"waiting".to_vec()
+                } else {
+                    b"in_hand".to_vec()
+                },
+            ),
+            Action::Set(b"part_of".to_vec(), part_of_val.clone()),
+        ];
+        if let Some(c) = &criteria {
+            actions.push(Action::Set(b"criteria".to_vec(), c.clone()));
+        }
+        // Joined update acts after the begin: validate and fold into the same create.
+        for a in &j.acts[1..] {
+            let aj = joined_act_job(base, a.flags.clone());
+            let spec = match parse_update(
+                &aj,
+                Function::RecordScopeUpdate,
+                unit_text::ACT_SCOPE_UPDATE,
+                &SCOPE_PARTS,
+            ) {
+                Ok(s) => s,
+                Err(d) => return d,
+            };
+            if join_text_part(spec.part) {
+                let old = match spec.part {
+                    b"objective" => objective.to_vec(),
+                    b"criteria" => criteria.clone().unwrap_or_default(),
+                    _ => Vec::new(),
+                };
+                let new_val = match apply_text_form(
+                    &old,
+                    &spec,
+                    Function::RecordScopeUpdate,
+                    unit_text::ACT_SCOPE_UPDATE,
+                    &address,
+                    &address,
+                ) {
+                    Ok(v) => v,
+                    Err(d) => return d,
+                };
+                actions.push(Action::Set(spec.part.to_vec(), new_val));
+            } else if spec.part == b"refs" {
+                let UpdateForm::Set(v) = spec.form else {
+                    return refuse_text(
+                        Function::RecordScopeUpdate,
+                        ERR_INVALID_ARGUMENT,
+                        unit_text::update_one_form(unit_text::ACT_SCOPE_UPDATE),
+                    );
+                };
+                let new_refs = parse_csv_refs(v);
+                for r in &new_refs {
+                    if let Err(d) = check_address_ref(
+                        data,
+                        r,
+                        Function::RecordScopeUpdate,
+                        unit_text::ACT_SCOPE_UPDATE,
+                        b"--set",
+                        unit_text::NEXT_SET_ADDRESS,
+                    ) {
+                        return d;
+                    }
+                }
+                refs = new_refs;
+            } else {
+                return refuse_text(
+                    Function::RecordScopeUpdate,
+                    ERR_INVALID_ARGUMENT,
+                    unit_text::update_unknown_part(unit_text::ACT_SCOPE_UPDATE, spec.part),
+                );
+            }
+        }
+        let stamp = match resolve_stamp(base, data, Function::RecordScopeBegin, begin_act) {
+            Ok(s) => s,
+            Err(d) => return d,
+        };
+        let scope_key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
+        let sb = PlanBase {
+            function: Function::RecordScopeBegin,
+            module: b"unit",
+            decl: &ctx.scope_decl,
+            record_name: &scope_key,
+            old: None,
+            unit: &unit,
+            scope: Some(&scope_key),
+            now,
+            today,
+        };
+        match plan_fields(data, &sb, &actions, refs, None, None, None) {
+            Ok(p) => plans.push(p),
+            Err(d) => return d,
+        }
+        let turned_parent = parent_name
+            .as_ref()
+            .filter(|p| find_scope(&ctx.scopes, p).is_some_and(|s| status_of(&s.rec) == b"waiting"))
+            .cloned();
+        if let Some(parent) = &turned_parent {
+            let Some(prec) = find_scope(&ctx.scopes, parent) else {
+                return refuse_text(
+                    Function::RecordScopeBegin,
+                    ERR_ENTITY_NOT_FOUND,
+                    unit_text::scope_missing(begin_act, parent, &unit, true),
+                );
+            };
+            let prefs = builtin_refs(&prec.rec, &ctx.scope_decl);
+            let pb = PlanBase {
+                function: Function::RecordScopeBegin,
+                module: b"unit",
+                decl: &ctx.scope_decl,
+                record_name: &prec.key,
+                old: Some(&prec.bytes),
+                unit: &unit,
+                scope: Some(&prec.key),
+                now,
+                today,
+            };
+            let pactions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
+            match plan_fields(data, &pb, &pactions, prefs, None, None, None) {
+                Ok(p) => plans.push(p),
+                Err(d) => return d,
+            }
+        }
+        match stamp_plan(data, &ctx, &stamp, Function::RecordScopeBegin, now, today) {
+            Ok(Some(p)) => plans.push(p),
+            Ok(None) => {}
+            Err(d) => return d,
+        }
+        if !later {
+            hooks.push(hook_scope_in_hand(&unit, &scope));
+        }
+        if let Some(parent) = &turned_parent {
+            hooks.push(hook_scope_in_hand(&unit, parent));
+        }
+        return done(plans, hooks);
+    }
+
+    // The update-only joined command: one existing scope, one record write for all parts.
+    let Some(rec) = find_scope(&ctx.scopes, &scope) else {
+        return refuse_text(
+            Function::RecordScopeUpdate,
+            ERR_ENTITY_NOT_FOUND,
+            unit_text::scope_missing(act, &scope, &unit, true),
+        );
+    };
+    let status = status_of(&rec.rec);
+    if matches!(status.as_slice(), b"concluded" | b"dropped") {
+        return refuse_text(
+            Function::RecordScopeUpdate,
+            ERR_INVALID_TRANSITION,
+            unit_text::scope_status(
+                act,
+                &scope,
+                &status_display(&status),
+                unit_text::REOPEN_FIRST.to_vec(),
+            ),
+        );
+    }
+    if let Err(d) = referrers_ensure(data, Function::RecordScopeUpdate, act) {
+        return d;
+    }
+    let mut actions: Vec<Action> = Vec::new();
+    let mut current: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    let mut final_refs: Option<Vec<Vec<u8>>> = None;
+    let mut changes: Vec<(Change, Vec<u8>, Vec<u8>)> = Vec::new();
+    for a in &j.acts {
+        let aj = joined_act_job(base, a.flags.clone());
+        let spec = match parse_update(
+            &aj,
+            Function::RecordScopeUpdate,
+            unit_text::ACT_SCOPE_UPDATE,
+            &SCOPE_PARTS,
+        ) {
+            Ok(s) => s,
+            Err(d) => return d,
+        };
+        if is_closed(&ctx) && !spec.reason.wrong() {
+            return refuse_text(
+                Function::RecordScopeUpdate,
+                ERR_INVALID_TRANSITION,
+                unit_text::update_closed(act, &unit),
+            );
+        }
+        if join_text_part(spec.part) {
+            let old = logical_value(Some(&rec.rec), &current, spec.part);
+            let new_val = match apply_text_form(
+                &old,
+                &spec,
+                Function::RecordScopeUpdate,
+                unit_text::ACT_SCOPE_UPDATE,
+                &address,
+                &address,
+            ) {
+                Ok(v) => v,
+                Err(d) => return d,
+            };
+            actions.push(Action::Set(spec.part.to_vec(), new_val.clone()));
+            set_logical(&mut current, spec.part, new_val);
+        } else if spec.part == b"refs" {
+            let UpdateForm::Set(v) = spec.form else {
+                return refuse_text(
+                    Function::RecordScopeUpdate,
+                    ERR_INVALID_ARGUMENT,
+                    unit_text::update_one_form(unit_text::ACT_SCOPE_UPDATE),
+                );
+            };
+            let new_refs = parse_csv_refs(v);
+            for r in &new_refs {
+                if let Err(d) = check_address_ref(
+                    data,
+                    r,
+                    Function::RecordScopeUpdate,
+                    unit_text::ACT_SCOPE_UPDATE,
+                    b"--set",
+                    unit_text::NEXT_SET_ADDRESS,
+                ) {
+                    return d;
+                }
+            }
+            final_refs = Some(new_refs);
+        } else {
+            return refuse_text(
+                Function::RecordScopeUpdate,
+                ERR_INVALID_ARGUMENT,
+                unit_text::update_unknown_part(unit_text::ACT_SCOPE_UPDATE, spec.part),
+            );
+        }
+        changes.push((
+            spec.reason.change(),
+            spec.reason.why().to_vec(),
+            spec.part.to_vec(),
+        ));
+    }
+    let stamp = match resolve_stamp(base, data, Function::RecordScopeUpdate, act) {
+        Ok(s) => s,
+        Err(d) => return d,
+    };
+    let (how, why, _) = join_choice(&changes);
+    let part_label = join_part_label(&changes);
+    let refs = final_refs.unwrap_or_else(|| builtin_refs(&rec.rec, &ctx.scope_decl));
+    let sb = PlanBase {
+        function: Function::RecordScopeUpdate,
+        module: b"unit",
+        decl: &ctx.scope_decl,
+        record_name: &rec.key,
+        old: Some(&rec.bytes),
+        unit: &unit,
+        scope: Some(&rec.key),
+        now,
+        today,
+    };
+    match plan_fields(
+        data,
+        &sb,
+        &actions,
+        refs,
+        Some(how),
+        Some(why.as_slice()),
+        Some(part_label.as_slice()),
+    ) {
+        Ok(p) => plans.push(p),
+        Err(d) => return d,
+    }
+    match stamp_plan(data, &ctx, &stamp, Function::RecordScopeUpdate, now, today) {
+        Ok(Some(p)) => plans.push(p),
+        Ok(None) => {}
+        Err(d) => return d,
+    }
+    done(plans, hooks)
+}
+
+/// Answer a joined scope command after its landing: each act's answer from the logical state
+/// between acts, the joined tail line, and the next gate once when stamped.
+pub fn answer_scope_join(
+    j: &JoinedRecordJob,
+    data: &Data,
+    plan: &Plan,
+    landing: &Landing,
+) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let base = &j.job;
+    let unit = unit_slug(base.operand(0)?)?;
+    let scope = base.operand(1)?.to_vec();
+    let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
+    let old_bytes = data_bytes(data, &key);
+    let new_bytes = plan
+        .put(&crate::contract::Key::new(key.clone()))
+        .map(<[u8]>::to_vec)
+        .or_else(|| old_bytes.clone())?;
+    let old_rec = old_bytes
+        .as_deref()
+        .and_then(|b| crate::store_text::parse(b).ok());
+    let new_rec = crate::store_text::parse(&new_bytes).ok()?;
+    let _ = &new_rec;
+    let address = scope_address(&unit, &scope);
+    let refs = referrers(data, &address);
+    let mut out = Vec::new();
+    let mut current: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    let _ = &mut current;
+    for a in &j.acts {
+        let aj = joined_act_job(base, a.flags.clone());
+        if a.kind == JoinedKind::ScopeBegin {
+            let answer = answer_scope_begin(&aj, data, plan, landing)?;
+            let Answer::RecordVerb { out: o, .. } = answer else {
+                return None;
+            };
+            out.extend_from_slice(&o);
+            continue;
+        }
+        let spec = parse_update(
+            &aj,
+            Function::RecordScopeUpdate,
+            unit_text::ACT_SCOPE_UPDATE,
+            &SCOPE_PARTS,
+        )
+        .ok()?;
+        let (before, now) = if spec.part == b"refs" {
+            let UpdateForm::Set(v) = spec.form else {
+                return None;
+            };
+            let old_refs = logical_refs(old_rec.as_ref(), &current);
+            let new_refs = parse_csv_refs(v);
+            set_logical_refs(&mut current, &new_refs);
+            (display_refs(&old_refs), display_refs(&new_refs))
+        } else {
+            let old = logical_value(old_rec.as_ref(), &current, spec.part);
+            let new_val = apply_text_form(
+                &old,
+                &spec,
+                Function::RecordScopeUpdate,
+                unit_text::ACT_SCOPE_UPDATE,
+                &address,
+                &address,
+            )
+            .ok()?;
+            set_logical(&mut current, spec.part, new_val.clone());
+            (display_one(&old), display_one(&new_val))
+        };
+        let answer = if before == now {
+            unit_text::update_answer_unchanged(
+                &address, spec.part, &before, &now, &refs, false, None,
+            )
+        } else if spec.reason.not_said() {
+            unit_text::scope_update_answer_not_said(
+                &address, spec.part, &before, &now, &refs, false, None,
+            )
+        } else {
+            unit_text::scope_update_answer(
+                &address,
+                spec.part,
+                spec.reason.wrong(),
+                spec.reason.why(),
+                &before,
+                &now,
+                &refs,
+                None,
+                false,
+                None,
+            )
+        };
+        out.extend_from_slice(&answer);
+    }
+    if j.acts.len() >= 2 {
+        out.extend_from_slice(&unit_text::acts_landed(j.acts.len()));
+    }
+    if let Some(g) = stamp_gate(base, data, unit_text::ACT_SCOPE_UPDATE) {
+        out.extend_from_slice(&g);
+    }
+    Some(record_answer(Function::RecordScopeUpdate, out, Vec::new()))
 }
 
 /// Answer `ctx unit scope update` after its landing.

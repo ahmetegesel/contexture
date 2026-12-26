@@ -903,6 +903,30 @@ impl RecordJob {
     }
 }
 
+/// One act of a joined command: the core act it runs and the flags it carries. A command path
+/// with `+` joins several acts into one write that lands whole or not at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JoinedKind {
+    ScopeBegin,
+    ScopeUpdate,
+    FindingUpdate,
+}
+
+/// One act of a joined command with the flags that act carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JoinedAct {
+    pub kind: JoinedKind,
+    pub flags: Vec<RecordFlag>,
+}
+
+/// A joined command's job: the shared template record job (operands, clock, stamp flag) and the
+/// acts joined into one write in command order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JoinedRecordJob {
+    pub job: RecordJob,
+    pub acts: Vec<JoinedAct>,
+}
+
 /// The unit verbs' jobs: the record's writes and the eight task verbs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Job {
@@ -982,6 +1006,9 @@ pub enum Job {
     RecordScopeDrop(RecordJob),
     RecordScopeReopen(RecordJob),
     RecordScopeUpdate(RecordJob),
+    /// A joined scope command (task add with description/details, task update with several
+    /// parts) landing one record write all or nothing.
+    RecordScopeJoin(JoinedRecordJob),
     RecordPlanAdd(RecordJob),
     RecordPlanTick(RecordJob),
     RecordNoteAdd(RecordJob),
@@ -995,6 +1022,9 @@ pub enum Job {
     RecordFindingReplace(RecordJob),
     RecordFindingWithdraw(RecordJob),
     RecordFindingUpdate(RecordJob),
+    /// A joined finding update (old parts together, or old and new flags together) landing one
+    /// record write all or nothing.
+    RecordFindingUpdateJoin(JoinedRecordJob),
     RecordLaneDelegate(RecordJob),
     RecordLaneRecord(RecordJob),
     RecordLaneReport(RecordJob),
@@ -1096,6 +1126,7 @@ impl Job {
             | Job::RecordScopeDrop(_)
             | Job::RecordScopeReopen(_)
             | Job::RecordScopeUpdate(_)
+            | Job::RecordScopeJoin(_)
             | Job::RecordPlanAdd(_)
             | Job::RecordPlanTick(_)
             | Job::RecordNoteAdd(_)
@@ -1109,6 +1140,7 @@ impl Job {
             | Job::RecordFindingReplace(_)
             | Job::RecordFindingWithdraw(_)
             | Job::RecordFindingUpdate(_)
+            | Job::RecordFindingUpdateJoin(_)
             | Job::RecordLaneDelegate(_)
             | Job::RecordLaneRecord(_)
             | Job::RecordLaneReport(_)
@@ -1194,7 +1226,7 @@ impl Job {
             Job::RecordScopeConclude(_) => Function::RecordScopeConclude,
             Job::RecordScopeDrop(_) => Function::RecordScopeDrop,
             Job::RecordScopeReopen(_) => Function::RecordScopeReopen,
-            Job::RecordScopeUpdate(_) => Function::RecordScopeUpdate,
+            Job::RecordScopeUpdate(_) | Job::RecordScopeJoin(_) => Function::RecordScopeUpdate,
             Job::RecordPlanAdd(_) => Function::RecordPlanAdd,
             Job::RecordPlanTick(_) => Function::RecordPlanTick,
             Job::RecordNoteAdd(_) => Function::RecordNoteAdd,
@@ -1207,7 +1239,9 @@ impl Job {
             Job::RecordFindingSettle(_) => Function::RecordFindingSettle,
             Job::RecordFindingReplace(_) => Function::RecordFindingReplace,
             Job::RecordFindingWithdraw(_) => Function::RecordFindingWithdraw,
-            Job::RecordFindingUpdate(_) => Function::RecordFindingUpdate,
+            Job::RecordFindingUpdate(_) | Job::RecordFindingUpdateJoin(_) => {
+                Function::RecordFindingUpdate
+            }
             Job::RecordLaneDelegate(_) => Function::RecordLaneDelegate,
             Job::RecordLaneRecord(_) => Function::RecordLaneRecord,
             Job::RecordLaneReport(_) => Function::RecordLaneReport,
@@ -1380,6 +1414,9 @@ impl Job {
             | Job::RecordCheck(j)
             | Job::RecordRhythmWrite(j)
             | Job::RecordRhythmRemove(j) => record_operand_bytes(j),
+            Job::RecordScopeJoin(j) | Job::RecordFindingUpdateJoin(j) => {
+                record_operand_bytes(&j.job)
+            }
             Job::Bootstrap(j) => &j.unit,
             Job::Stamp(j) => &j.unit,
             Job::Objective(j) => &j.unit,
@@ -1514,6 +1551,7 @@ impl Job {
             Job::RecordScopeDrop(j) => crate::unit_records::scope::decide_scope_drop(j, data),
             Job::RecordScopeReopen(j) => crate::unit_records::scope::decide_scope_reopen(j, data),
             Job::RecordScopeUpdate(j) => crate::unit_records::scope::decide_scope_update(j, data),
+            Job::RecordScopeJoin(j) => crate::unit_records::scope::decide_scope_join(j, data),
             Job::RecordPlanAdd(j) => crate::unit_records::plan::decide_plan_add(j, data),
             Job::RecordPlanTick(j) => crate::unit_records::plan::decide_plan_tick(j, data),
             Job::RecordNoteAdd(j) => crate::unit_records::note::decide_note_add(j, data),
@@ -1534,6 +1572,9 @@ impl Job {
             }
             Job::RecordFindingUpdate(j) => {
                 crate::unit_records::finding::decide_finding_update(j, data)
+            }
+            Job::RecordFindingUpdateJoin(j) => {
+                crate::unit_records::finding::decide_finding_update_join(j, data)
             }
             Job::RecordLaneDelegate(j) => crate::unit_records::lane::decide_lane_delegate(j, data),
             Job::RecordLaneRecord(j) => crate::unit_records::lane::decide_lane_record(j, data),
@@ -1652,6 +1693,9 @@ impl Job {
             Job::RecordScopeUpdate(j) => {
                 crate::unit_records::scope::answer_scope_update(j, data, plan, landing)
             }
+            Job::RecordScopeJoin(j) => {
+                crate::unit_records::scope::answer_scope_join(j, data, plan, landing)
+            }
             Job::RecordPlanAdd(j) => {
                 crate::unit_records::plan::answer_plan_add(j, data, plan, landing)
             }
@@ -1690,6 +1734,9 @@ impl Job {
             }
             Job::RecordFindingUpdate(j) => {
                 crate::unit_records::finding::answer_finding_update(j, data, plan, landing)
+            }
+            Job::RecordFindingUpdateJoin(j) => {
+                crate::unit_records::finding::answer_finding_update_join(j, data, plan, landing)
             }
             Job::RecordLaneDelegate(j) => {
                 crate::unit_records::lane::answer_lane_delegate(j, data, plan, landing)

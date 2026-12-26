@@ -27,6 +27,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         return fail(&lbl, &cat(&[b"malformed lane '", &lane, b"'"]), sink);
     }
     if crate::unit_verbs::records_wire::unit_takes_records(inputs, &unit) {
+        let mut what: Vec<u8> = Vec::new();
+        let mut slug: Vec<u8> = Vec::new();
+        let mut thread: Vec<u8> = Vec::new();
+        let mut json = false;
+        let mut refs: Vec<Vec<u8>> = Vec::new();
+        let mut positional = 0;
         const FLAGS: &[flags::Flag] = &[
             flags::value(b"what"),
             flags::value(b"slug"),
@@ -34,33 +40,116 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             flags::value(b"ref"),
             flags::word(b"json"),
         ];
-        let parsed = match crate::unit_verbs::records_wire::parse(
-            &args[2..],
-            FLAGS,
-            b"lane record",
-            b"lane",
-            sink,
-        ) {
-            Ok(p) => p,
-            Err(rc) => return rc,
-        };
-        let mut operands = vec![unit, lane];
-        operands.extend(parsed.operands);
-        let mut flags: Vec<ctx_core::job::RecordFlag> = Vec::new();
-        for f in parsed.flags {
-            if f.name.as_slice() == b"json" {
-                continue;
+        let mut rd = flags::Reader::new(FLAGS, &args[2..]);
+        while let Some(item) = rd.next_item() {
+            match item {
+                Ok(flags::Item::Short(b"-w")) => {
+                    if let Some(v) = rd.raw() {
+                        what = v.to_vec();
+                    }
+                }
+                Ok(flags::Item::Short(b"-s")) => {
+                    if let Some(v) = rd.raw() {
+                        slug = v.to_vec();
+                    }
+                }
+                Ok(flags::Item::Short(b"-t")) => {
+                    if let Some(v) = rd.raw() {
+                        thread = v.to_vec();
+                    }
+                }
+                Ok(flags::Item::Short(b"-r")) => {
+                    if let Some(v) = rd.raw() {
+                        refs.push(v.to_vec());
+                    }
+                }
+                Ok(flags::Item::Flag {
+                    name: b"json",
+                    value: None,
+                    ..
+                }) => json = true,
+                Ok(flags::Item::Flag {
+                    name: b"what",
+                    value: Some(v),
+                    ..
+                }) => what = v.to_vec(),
+                Ok(flags::Item::Flag {
+                    name: b"slug",
+                    value: Some(v),
+                    ..
+                }) => slug = v.to_vec(),
+                Ok(flags::Item::Flag {
+                    name: b"thread",
+                    value: Some(v),
+                    ..
+                }) => thread = v.to_vec(),
+                Ok(flags::Item::Flag {
+                    name: b"ref",
+                    value: Some(v),
+                    ..
+                }) => refs.push(v.to_vec()),
+                Ok(flags::Item::Word(w)) => {
+                    positional += 1;
+                    if positional > 1 {
+                        return record_unknown(&lbl, w, sink);
+                    }
+                    if what.is_empty() {
+                        what = w.to_vec();
+                    }
+                }
+                Ok(flags::Item::Short(s)) => return record_unknown(&lbl, s, sink),
+                Ok(flags::Item::Flag { raw, .. }) => return record_unknown(&lbl, raw, sink),
+                Err(raw) => return record_unknown(&lbl, raw, sink),
             }
-            if f.name.as_slice() == b"thread"
-                && matches!(f.value.as_deref(), None | Some(b"") | Some(b"none"))
-            {
-                continue;
-            }
-            flags.push(f);
+        }
+        let mut rflags: Vec<ctx_core::job::RecordFlag> = Vec::new();
+        if !what.is_empty() {
+            rflags.push(crate::unit_verbs::alias::value_flag(b"what", &what));
+        }
+        if !slug.is_empty() {
+            rflags.push(crate::unit_verbs::alias::value_flag(b"slug", &slug));
+        }
+        if !thread.is_empty() && thread != b"none" {
+            rflags.push(crate::unit_verbs::alias::value_flag(b"thread", &thread));
+        }
+        for r in &refs {
+            rflags.push(crate::unit_verbs::alias::value_flag(b"ref", r));
         }
         let job = Job::RecordLaneRecord(crate::unit_verbs::alias::job(
-            inputs, operands, flags, false,
+            inputs,
+            vec![unit.clone(), lane.clone()],
+            rflags,
+            false,
         ));
+        if json {
+            let store = ctx_loop::store::Store::open(&inputs.root, b"unit");
+            let prefix = cat(&[&unit, b"/lane/", &lane, b"/journal/"]);
+            let before: Vec<Vec<u8>> = store.record_list(&prefix).unwrap_or_default();
+            let hit = crate::unit_verbs::records_wire::run(inputs, &job);
+            let body = match &hit {
+                crate::unit_verbs::records_wire::Run::Answered { .. } => {
+                    let after = store.record_list(&prefix).unwrap_or_default();
+                    let resolved = if !slug.is_empty() {
+                        slug.clone()
+                    } else {
+                        after
+                            .iter()
+                            .find(|k| !before.contains(k))
+                            .and_then(|k| k.rsplit(|&c| c == b'/').next())
+                            .map(<[u8]>::to_vec)
+                            .unwrap_or_default()
+                    };
+                    let key = cat(&[&prefix, &resolved]);
+                    let rec =
+                        crate::unit_verbs::alias::read_record(inputs, &key).unwrap_or_default();
+                    Some(crate::unit_verbs::alias::lane_record_json(
+                        &unit, &lane, &resolved, &rec,
+                    ))
+                }
+                _ => None,
+            };
+            return crate::unit_verbs::records_wire::finish_with(hit, inputs, sink, body, false);
+        }
         return crate::unit_verbs::alias::run(inputs, &job, sink);
     }
     let mut what: Vec<u8> = Vec::new();
@@ -275,6 +364,17 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             rc
         }
     }
+}
+
+fn record_unknown(lbl: &[u8], raw: &[u8], sink: &mut Output) -> i32 {
+    sink.err(&cat(&[
+        b"refused: ",
+        lbl,
+        b": unknown option '",
+        raw,
+        b"'; check the flags (ctx unit help lane)\n",
+    ]));
+    1
 }
 
 fn fail(lbl: &[u8], m: &[u8], sink: &mut Output) -> i32 {

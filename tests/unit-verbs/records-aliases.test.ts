@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { RECORD_ROOT } from '../support/drawer';
 import { stage } from '../support/stage';
 import { lane, plantRhythms, run, unit } from '../support/unit';
 import { plantUnitDeclarations, plantUnitRecord, readUnitRecord } from './records-inputs';
@@ -272,5 +275,265 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     expect(view).toContain('CHANGED');
     const viewJson = JSON.parse(await okLane(sb, 'report', 'welcome-city', 'write-mail', '--json'));
     expect(viewJson.report ?? viewJson.sections ?? viewJson).toBeTruthy();
+  });
+
+  it('joined task add and task update land one write all or nothing with joined refusal and one version and trace', async () => {
+    const sb = await base('join-task');
+    const added = await ok(
+      sb,
+      'task',
+      'add',
+      'welcome-city',
+      'joined-scope',
+      '--objective=Joined objective',
+      '--desc=the joined description',
+      '--details=the joined details',
+    );
+    expect(added).toContain('3 acts landed as one write\n');
+    const born = readUnitRecord(sb, 'welcome-city/scope/joined-scope');
+    expect(born).toContain('description: "the joined description"\n');
+    expect(born).toContain('details: "the joined details"\n');
+    expect(born).toContain('_version: "1"\n');
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/welcome-city/scope/joined-scope/1.md'))).toBe(false);
+
+    const addFail = await unit(
+      sb,
+      'task',
+      'add',
+      'welcome-city',
+      'failed-scope',
+      '--objective=Should not land',
+      '--desc=no description lands',
+      '--refs=file#missing',
+    );
+    expect([addFail.code, addFail.stdout]).toEqual([1, '']);
+    expect(addFail.stderr.startsWith('refused, nothing landed: ')).toBe(true);
+    expect(existsSync(join(sb, RECORD_ROOT, 'welcome-city/scope/failed-scope.md'))).toBe(false);
+
+    const before = readUnitRecord(sb, 'welcome-city/scope/joined-scope');
+    const updateFail = await unit(
+      sb,
+      'task',
+      'update',
+      'welcome-city',
+      'joined-scope',
+      '--objective=Should not change',
+      '--refs=file#missing',
+    );
+    expect([updateFail.code, updateFail.stdout]).toEqual([1, '']);
+    expect(updateFail.stderr.startsWith('refused, nothing landed: ')).toBe(true);
+    expect(readUnitRecord(sb, 'welcome-city/scope/joined-scope')).toBe(before);
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/welcome-city/scope/joined-scope/1.md'))).toBe(false);
+
+    const updated = await ok(
+      sb,
+      'task',
+      'update',
+      'welcome-city',
+      'joined-scope',
+      '--objective=Changed objective',
+      '--desc=changed description',
+      '--details=changed details',
+    );
+    expect(updated).toContain('3 acts landed as one write\n');
+    const after = readUnitRecord(sb, 'welcome-city/scope/joined-scope');
+    expect(after).toContain('objective: "Changed objective"\n');
+    expect(after).toContain('description: "changed description"\n');
+    expect(after).toContain('details: "changed details"\n');
+    expect(after).toContain('_version: "2"\n');
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/welcome-city/scope/joined-scope/1.md'))).toBe(true);
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/welcome-city/scope/joined-scope/2.md'))).toBe(false);
+  });
+
+  it('joined finding update lands one write all or nothing, stamps once, and keeps one version and trace', async () => {
+    const sb = await base('join-finding');
+    plantRhythms(sb);
+    await ok(sb, 'scope', 'begin', 'welcome-city', 'greeting', '--objective=The greeting');
+    await ok(sb, 'finding', 'add', 'welcome-city', 'F1', '--summary=First statement');
+    const first = readUnitRecord(sb, 'welcome-city/finding/F1');
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/welcome-city/finding/F1/1.md'))).toBe(false);
+
+    const oldBadRef = await unit(
+      sb,
+      'finding',
+      'update',
+      'welcome-city',
+      'F1',
+      '--summary=Second statement',
+      '--ref=file#missing',
+    );
+    expect([oldBadRef.code, oldBadRef.stdout]).toEqual([1, '']);
+    expect(oldBadRef.stderr.startsWith('refused, nothing landed: ')).toBe(true);
+    expect(readUnitRecord(sb, 'welcome-city/finding/F1')).toBe(first);
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/welcome-city/finding/F1/1.md'))).toBe(false);
+
+    const oldJoined = await ok(
+      sb,
+      'finding',
+      'update',
+      'welcome-city',
+      'F1',
+      '--summary=Second statement',
+      '--ref=unit#welcome-city/scope/find-the-drop',
+      '--rhythm=probe 1 OPEN',
+    );
+    expect(oldJoined).toContain('2 acts landed as one write\n');
+    expect(oldJoined.split('next gate:').length - 1).toBe(1);
+    const second = readUnitRecord(sb, 'welcome-city/finding/F1');
+    expect(second).toContain('statement: "Second statement"\n');
+    expect(second).toContain('_version: "2"\n');
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/welcome-city/finding/F1/1.md'))).toBe(true);
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/welcome-city/finding/F1/2.md'))).toBe(false);
+    expect(readUnitRecord(sb, 'welcome-city')).toContain('rhythm_stamp ::\n  name: "probe"\n  step: "1"\n  gate: "OPEN"\n');
+
+    const mixedBad = await unit(
+      sb,
+      'finding',
+      'update',
+      'welcome-city',
+      'F1',
+      '--summary=Third statement',
+      '--part=reason',
+      '--set=a reason without changed',
+    );
+    expect([mixedBad.code, mixedBad.stdout]).toEqual([1, '']);
+    expect(mixedBad.stderr.startsWith('refused, nothing landed: ')).toBe(true);
+    expect(readUnitRecord(sb, 'welcome-city/finding/F1')).toBe(second);
+
+    const mixed = await ok(
+      sb,
+      'finding',
+      'update',
+      'welcome-city',
+      'F1',
+      '--summary=Fourth statement',
+      '--part=reason',
+      '--set=the reason set with changed',
+      '--changed=the reason is now known',
+    );
+    expect(mixed).toContain('updated unit#welcome-city/finding/F1, part statement: not said\n');
+    expect(mixed).toContain('updated unit#welcome-city/finding/F1, part reason: changed: the reason is now known\n');
+    expect(mixed).toContain('2 acts landed as one write\n');
+    const third = readUnitRecord(sb, 'welcome-city/finding/F1');
+    expect(third).toContain('statement: "Fourth statement"\n');
+    expect(third).toContain('reason: "the reason set with changed"\n');
+    expect(third).toContain('_version: "3"\n');
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/welcome-city/finding/F1/2.md'))).toBe(true);
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace/welcome-city/finding/F1/3.md'))).toBe(false);
+  });
+
+  it('task write aliases keep today --json shapes on record drawers', async () => {
+    const sb = await base('json-task');
+    const added = JSON.parse(
+      await ok(sb, 'task', 'add', 'welcome-city', 'json-scope', '--objective=JSON objective', '--json'),
+    );
+    expect(Object.keys(added).sort()).toEqual(['task', 'unit']);
+    expect(added.unit).toBe('welcome-city');
+    expect(added.task.slug).toBe('json-scope');
+    expect(added.task.status).toBe('IN_PROGRESS');
+    const updated = JSON.parse(
+      await ok(sb, 'task', 'update', 'welcome-city', 'json-scope', '--objective=JSON objective two', '--desc=JSON desc', '--json'),
+    );
+    expect(Object.keys(updated).sort()).toEqual(['task', 'unit']);
+    expect(updated.task.objective).toBe('JSON objective two');
+    expect(updated.task.description).toBe('JSON desc');
+    await ok(sb, 'scope', 'begin', 'welcome-city', 'json-late', '--objective=JSON late', '--later', '--part-of=none');
+    const started = JSON.parse(await ok(sb, 'task', 'start', 'welcome-city', 'json-late', '--json'));
+    expect(Object.keys(started).sort()).toEqual(['task', 'unit']);
+    expect(started.task.slug).toBe('json-late');
+    expect(started.task.status).toBe('IN_PROGRESS');
+    const completed = JSON.parse(
+      await ok(sb, 'task', 'complete', 'welcome-city', 'json-scope', '--evidence=the evidence', '--json'),
+    );
+    expect(Object.keys(completed).sort()).toEqual(['receipt', 'task', 'unit']);
+    expect(completed.task.status).toBe('DONE');
+    expect(completed.receipt.kind).toBe('entry');
+    const reopened = JSON.parse(await ok(sb, 'task', 'reopen', 'welcome-city', 'json-scope', '--json'));
+    expect(Object.keys(reopened).sort()).toEqual(['task', 'unit']);
+    expect(reopened.task.slug).toBe('json-scope');
+    const dropped = JSON.parse(await ok(sb, 'task', 'drop', 'welcome-city', 'json-late', '--json'));
+    expect(Object.keys(dropped).sort()).toEqual(['receipt', 'slug', 'unit']);
+    expect(dropped.slug).toBe('json-late');
+    expect(dropped.receipt.kind).toBe('entry');
+  });
+
+  it('finding write aliases keep today --json shapes including finding update old and new calls', async () => {
+    const sb = await base('json-finding');
+    const added = JSON.parse(
+      await ok(sb, 'finding', 'add', 'welcome-city', 'J1', '--summary=JSON statement', '--json'),
+    );
+    expect(Object.keys(added).sort()).toEqual(['finding', 'unit']);
+    expect(added.finding.name).toBe('J1');
+    expect(added.finding.summary).toBe('JSON statement');
+    const oldUpdated = JSON.parse(
+      await ok(sb, 'finding', 'update', 'welcome-city', 'J1', '--summary=JSON statement two', '--json'),
+    );
+    expect(Object.keys(oldUpdated).sort()).toEqual(['finding', 'unit']);
+    expect(oldUpdated.finding.summary).toBe('JSON statement two');
+    const newUpdated = JSON.parse(
+      await ok(sb, 'finding', 'update', 'welcome-city', 'J1', '--part=reason', '--set=JSON reason', '--changed=reason known', '--json'),
+    );
+    expect(Object.keys(newUpdated).sort()).toEqual(['finding', 'unit']);
+    expect(newUpdated.finding.name).toBe('J1');
+    const superseded = JSON.parse(
+      await ok(sb, 'finding', 'supersede', 'welcome-city', 'J1', 'J2', '--summary=JSON replacement', '--json'),
+    );
+    expect(Object.keys(superseded).sort()).toEqual(['finding', 'superseded', 'unit']);
+    expect(superseded.superseded).toBe('J1');
+    expect(superseded.finding.name).toBe('J2');
+    const dropped = JSON.parse(await ok(sb, 'finding', 'drop', 'welcome-city', 'J2', '--json'));
+    expect(Object.keys(dropped).sort()).toEqual(['name', 'unit']);
+    expect(dropped.name).toBe('J2');
+  });
+
+  it('lane record short flags and lane report write keep today --json shapes', async () => {
+    const sb = await base('json-lane');
+    const laneFlags = [
+      '--goal=Write the welcome mail',
+      '--branch=the workspace checkout on the current branch',
+      '--writes=mail/welcome.txt',
+      '--scope=write the welcome mail; done when it greets by name',
+      '--report=CHANGED :: what changed',
+      '--report=TESTS :: what passed',
+    ];
+    await okLane(sb, 'create', 'welcome-city', 'write-mail', ...laneFlags);
+    const recorded = JSON.parse(
+      await okLane(
+        sb,
+        'record',
+        'welcome-city',
+        'write-mail',
+        '-w',
+        'short entry',
+        '-s',
+        'short-1',
+        '-t',
+        'none',
+        '-r',
+        'file#.contexture/config',
+        '--json',
+      ),
+    );
+    expect(Object.keys(recorded).sort()).toEqual(['entry', 'lane', 'unit']);
+    expect(recorded.entry.slug).toBe('short-1');
+    expect(recorded.entry.what).toBe('short entry');
+    const longJson = JSON.parse(
+      await okLane(sb, 'record', 'welcome-city', 'write-mail', '--what=long json entry', '--slug=long-1', '--json'),
+    );
+    expect(Object.keys(longJson).sort()).toEqual(['entry', 'lane', 'unit']);
+    expect(longJson.entry.slug).toBe('long-1');
+    const reportJson = JSON.parse(
+      await okLane(
+        sb,
+        'report',
+        'welcome-city',
+        'write-mail',
+        '--body=CHANGED :: what changed\nTESTS :: what passed',
+        '--json',
+      ),
+    );
+    expect(Object.keys(reportJson).sort()).toEqual(['bytes', 'lane', 'unit']);
+    expect(reportJson.lane).toBe('write-mail');
+    expect(typeof reportJson.bytes).toBe('number');
   });
 });

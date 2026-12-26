@@ -247,6 +247,25 @@ fn alias_report(
         body = raw;
     }
     if given {
+        if json {
+            let mut job = crate::unit_verbs::alias::job(
+                inputs,
+                vec![unit.to_vec(), lane.to_vec()],
+                Vec::new(),
+                false,
+            );
+            job.stdin = body.clone();
+            let hit = crate::unit_verbs::records_wire::run(inputs, &Job::RecordLaneReport(job));
+            let body_json = match &hit {
+                crate::unit_verbs::records_wire::Run::Answered { .. } => Some(
+                    crate::unit_verbs::alias::lane_report_json(unit, lane, body.len()),
+                ),
+                _ => None,
+            };
+            return crate::unit_verbs::records_wire::finish_with(
+                hit, inputs, sink, body_json, false,
+            );
+        }
         return crate::unit_verbs::lane::run_with_stdin(
             inputs,
             &[b"report".to_vec(), unit.to_vec(), lane.to_vec()],

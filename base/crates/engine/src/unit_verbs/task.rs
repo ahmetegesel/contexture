@@ -814,6 +814,7 @@ struct AliasFields {
     details: Vec<u8>,
     refs: Vec<u8>,
     has_refs: bool,
+    json: bool,
 }
 
 fn alias_parse_fields(sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> Result<AliasFields, i32> {
@@ -841,6 +842,7 @@ fn alias_parse_fields(sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> Result
         details: Vec::new(),
         refs: Vec::new(),
         has_refs: false,
+        json: false,
     };
     const FLAGS: &[flags::Flag] = &[
         flags::value(b"objective"),
@@ -911,7 +913,7 @@ fn alias_parse_fields(sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> Result
                 name: b"json",
                 value: None,
                 ..
-            }) => {}
+            }) => f.json = true,
             Ok(flags::Item::Short(s)) => return Err(unknown(&label, s, sink)),
             Ok(flags::Item::Word(w)) => return Err(unknown(&label, w, sink)),
             Ok(flags::Item::Flag { raw, .. }) => return Err(unknown(&label, raw, sink)),
@@ -943,6 +945,7 @@ fn alias_field(
         Ok(f) => f,
         Err(rc) => return rc,
     };
+    let key = cat(&[&f.unit, b"/scope/", &f.slug]);
     if sub == b"add" {
         if f.objective.is_empty() {
             line(
@@ -958,27 +961,45 @@ fn alias_field(
         for r in refs_split(&f.refs) {
             begin_flags.push(alias::value_flag(b"ref", &r));
         }
-        let mut jobs = vec![Job::RecordScopeBegin(alias::job(
-            inputs,
-            vec![f.unit.clone(), f.slug.clone()],
-            begin_flags,
-            false,
-        ))];
+        let mut acts: Vec<ctx_core::job::JoinedAct> = vec![ctx_core::job::JoinedAct {
+            kind: ctx_core::job::JoinedKind::ScopeBegin,
+            flags: begin_flags.clone(),
+        }];
         if !f.desc.is_empty() {
-            jobs.push(scope_update_job(
-                inputs,
-                &f.unit,
-                &f.slug,
-                b"description",
-                &f.desc,
-            ));
+            acts.push(joined_update_act(b"description", &f.desc));
         }
         if !f.details.is_empty() {
-            jobs.push(scope_update_job(
-                inputs, &f.unit, &f.slug, b"details", &f.details,
-            ));
+            acts.push(joined_update_act(b"details", &f.details));
         }
-        return alias::run_jobs(inputs, &jobs, sink);
+        let render = || {
+            let rec = alias::read_record(inputs, &key).unwrap_or_default();
+            alias::task_answer_json(&f.unit, &f.slug, &rec, false)
+        };
+        if acts.len() == 1 {
+            let job = Job::RecordScopeBegin(alias::job(
+                inputs,
+                vec![f.unit.clone(), f.slug.clone()],
+                begin_flags,
+                false,
+            ));
+            return if f.json {
+                alias::run_json(inputs, &job, render, sink)
+            } else {
+                alias::run(inputs, &job, sink)
+            };
+        }
+        let base = alias::job(
+            inputs,
+            vec![f.unit.clone(), f.slug.clone()],
+            Vec::new(),
+            false,
+        );
+        let job = Job::RecordScopeJoin(ctx_core::job::JoinedRecordJob { job: base, acts });
+        return if f.json {
+            alias::run_joined_json(inputs, &job, render, sink)
+        } else {
+            alias::run_joined(inputs, &job, sink)
+        };
     }
     let mut parts: Vec<(&[u8], Vec<u8>)> = Vec::new();
     if f.has_objective && !f.objective.is_empty() {
@@ -1006,11 +1027,46 @@ fn alias_field(
         line(b"task update: error: no field to update (give --objective, --desc, --criteria, --details, or --refs) (ERR_INVALID_ARGUMENT)", sink);
         return 1;
     }
-    let jobs: Vec<Job> = parts
+    let render = || {
+        let rec = alias::read_record(inputs, &key).unwrap_or_default();
+        alias::task_answer_json(&f.unit, &f.slug, &rec, false)
+    };
+    if parts.len() == 1 {
+        let (part, value) = &parts[0];
+        let job = scope_update_job(inputs, &f.unit, &f.slug, part, value);
+        return if f.json {
+            alias::run_json(inputs, &job, render, sink)
+        } else {
+            alias::run(inputs, &job, sink)
+        };
+    }
+    let acts: Vec<ctx_core::job::JoinedAct> = parts
         .iter()
-        .map(|(part, value)| scope_update_job(inputs, &f.unit, &f.slug, part, value))
+        .map(|(part, value)| joined_update_act(part, value))
         .collect();
-    alias::run_jobs(inputs, &jobs, sink)
+    let base = alias::job(
+        inputs,
+        vec![f.unit.clone(), f.slug.clone()],
+        Vec::new(),
+        false,
+    );
+    let job = Job::RecordScopeJoin(ctx_core::job::JoinedRecordJob { job: base, acts });
+    if f.json {
+        alias::run_joined_json(inputs, &job, render, sink)
+    } else {
+        alias::run_joined(inputs, &job, sink)
+    }
+}
+
+fn joined_update_act(part: &[u8], value: &[u8]) -> ctx_core::job::JoinedAct {
+    ctx_core::job::JoinedAct {
+        kind: ctx_core::job::JoinedKind::ScopeUpdate,
+        flags: vec![
+            alias::value_flag(b"part", part),
+            alias::value_flag(b"set", value),
+            alias::not_said_flag(),
+        ],
+    }
 }
 
 fn scope_update_job(
@@ -1121,6 +1177,11 @@ fn alias_status(
         ]), sink);
         return 1;
     }
+    let key = cat(&[unit, b"/scope/", slug]);
+    let task_item_json = || {
+        let rec = alias::read_record(inputs, &key).unwrap_or_default();
+        alias::task_answer_json(unit, slug, &rec, true)
+    };
     match sub {
         b"start" => {
             let job = Job::RecordScopeTurnTo(alias::job(
@@ -1129,7 +1190,11 @@ fn alias_status(
                 Vec::new(),
                 false,
             ));
-            alias::run(inputs, &job, sink)
+            if json {
+                alias::run_json(inputs, &job, task_item_json, sink)
+            } else {
+                alias::run(inputs, &job, sink)
+            }
         }
         b"show" => {
             // The old path form `<unit>/task/<slug>` is accepted as an alias of the scope address.
@@ -1160,7 +1225,15 @@ fn alias_status(
                 flags,
                 false,
             ));
-            alias::run(inputs, &job, sink)
+            let render = || {
+                let rec = alias::read_record(inputs, &key).unwrap_or_default();
+                alias::task_complete_json(unit, slug, &rec, &inputs.date)
+            };
+            if json {
+                alias::run_json(inputs, &job, render, sink)
+            } else {
+                alias::run(inputs, &job, sink)
+            }
         }
         b"reopen" => {
             let status = alias::scope_status(inputs, unit, slug);
@@ -1171,7 +1244,11 @@ fn alias_status(
                     Vec::new(),
                     false,
                 ));
-                alias::run(inputs, &job, sink)
+                if json {
+                    alias::run_json(inputs, &job, task_item_json, sink)
+                } else {
+                    alias::run(inputs, &job, sink)
+                }
             } else {
                 let job = Job::RecordScopeReopen(alias::job(
                     inputs,
@@ -1179,7 +1256,11 @@ fn alias_status(
                     vec![alias::not_said_flag()],
                     false,
                 ));
-                alias::run(inputs, &job, sink)
+                if json {
+                    alias::run_json(inputs, &job, task_item_json, sink)
+                } else {
+                    alias::run(inputs, &job, sink)
+                }
             }
         }
         _ => {
@@ -1195,7 +1276,15 @@ fn alias_status(
                 flags,
                 false,
             ));
-            alias::run(inputs, &job, sink)
+            let render = || {
+                let rec = alias::read_record(inputs, &key).unwrap_or_default();
+                alias::task_drop_json(unit, slug, &rec, &inputs.date)
+            };
+            if json {
+                alias::run_json(inputs, &job, render, sink)
+            } else {
+                alias::run(inputs, &job, sink)
+            }
         }
     }
 }

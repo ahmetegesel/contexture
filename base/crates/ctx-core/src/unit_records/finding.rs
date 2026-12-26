@@ -5,7 +5,8 @@ use crate::contract::{
     Answer, Data, Decision, Function, HookTell, Landing, Plan, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
-use crate::job::RecordJob;
+use crate::job::{JoinedRecordJob, RecordJob};
+use crate::record_write::mechanical::Change;
 use crate::record_write::plan::RecordPlan;
 use crate::store_text::{Action, Record};
 use crate::unit_records::stamp::resolve_stamp;
@@ -1598,6 +1599,414 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
         Err(d) => return d,
     }
     done(plans, Vec::new())
+}
+
+// ---------------------------------------------------------------- joined finding update
+
+fn joined_act_job(base: &RecordJob, flags: Vec<crate::job::RecordFlag>) -> RecordJob {
+    let mut job = base.clone();
+    job.flags = flags;
+    job.stdin = Vec::new();
+    job
+}
+
+/// Decide a joined finding update: the old summary and refs together, or old flags and new
+/// flags together. Every act is validated first and all land as one record write, one version
+/// and one trace.
+///
+/// # Errors
+///
+/// Returns the first act's refusal, landing nothing.
+pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision {
+    let base = &j.job;
+    let function = Function::RecordFindingUpdate;
+    let act: &[u8] = unit_text::ACT_FINDING_UPDATE;
+    let unit = match record_unit_op(base, function, act) {
+        Ok(u) => u,
+        Err(d) => return d,
+    };
+    let name = base.operand(1).unwrap_or(b"").to_vec();
+    if !finding_name_ok(&name) {
+        return refuse_text(
+            function,
+            ERR_INVALID_ARGUMENT,
+            unit_text::finding_bad_name(act, &name),
+        );
+    }
+    let ctx = match need_unit_ctx(data, &unit, function, act) {
+        Ok(c) => c,
+        Err(d) => return d,
+    };
+    let key = record_name(&[&unit, b"finding", &name]);
+    let Some(bytes) = (match need_value(data, &key) {
+        Ok(v) => v,
+        Err(d) => return d,
+    }) else {
+        return refuse_text(
+            function,
+            ERR_ENTITY_NOT_FOUND,
+            unit_text::finding_names_nothing(
+                act,
+                &name,
+                &unit,
+                unit_text::finding_check_name(&unit),
+            ),
+        );
+    };
+    let rec = match parsed(&bytes, function, act) {
+        Ok(r) => r,
+        Err(d) => return d,
+    };
+    let address = finding_address(&unit, &name);
+    let closed = crate::unit_records::scope::is_closed(&ctx);
+    let finding_decl = match need_decl(data, b"unit", &[b"unit", b"finding"], function, act) {
+        Ok(d) => d,
+        Err(d) => return d,
+    };
+    if let Err(d) = referrers_ensure(data, function, act) {
+        return d;
+    }
+    let now = base.now.as_slice();
+    let today = base.today.as_slice();
+    let mut actions: Vec<Action> = Vec::new();
+    let mut final_refs: Option<Vec<Vec<u8>>> = None;
+    let mut digest_targets: Option<Vec<DigestTarget>> = None;
+    let mut changes: Vec<(Change, Vec<u8>, Vec<u8>)> = Vec::new();
+    for a in &j.acts {
+        let aj = joined_act_job(base, a.flags.clone());
+        let part_flag = aj.flag(b"part").unwrap_or(b"");
+        if NEVER_PARTS.contains(&part_flag) {
+            return refuse_text(
+                function,
+                ERR_INVALID_TRANSITION,
+                unit_text::finding_never_changes(part_flag, &address, &never_act(part_flag)),
+            );
+        }
+        let parts: Vec<&[u8]> = FINDING_PARTS.to_vec();
+        let spec = match parse_update(&aj, function, act, &parts) {
+            Ok(s) => s,
+            Err(d) => return d,
+        };
+        if closed && !spec.reason.wrong() {
+            return refuse_text(
+                function,
+                ERR_INVALID_TRANSITION,
+                unit_text::update_closed(act, &unit),
+            );
+        }
+        match spec.part {
+            b"statement" | b"title" | b"reason" | b"ruled_out" | b"withdrawn_why" => {
+                let old = rec.value(spec.part);
+                let new_val = match apply_text_form(&old, &spec, function, act, &address, &address)
+                {
+                    Ok(v) => v,
+                    Err(d) => return d,
+                };
+                actions.push(Action::Set(spec.part.to_vec(), new_val));
+            }
+            b"settled_in" => {
+                let UpdateForm::Set(v) = spec.form else {
+                    return refuse_text(
+                        function,
+                        ERR_INVALID_ARGUMENT,
+                        unit_text::update_one_form(act),
+                    );
+                };
+                let action = if v == b"none" {
+                    Action::Unset(b"settled_in".to_vec())
+                } else {
+                    let Some((_, addr)) = resolve_one_scope(&ctx, &unit, v) else {
+                        return refuse_text(
+                            function,
+                            ERR_ENTITY_NOT_FOUND,
+                            scope_part_of_missing(act, v, &unit),
+                        );
+                    };
+                    Action::Set(b"settled_in".to_vec(), addr)
+                };
+                actions.push(action);
+            }
+            b"digests" => {
+                let UpdateForm::Set(v) = spec.form else {
+                    return refuse_text(
+                        function,
+                        ERR_INVALID_ARGUMENT,
+                        unit_text::update_one_form(act),
+                    );
+                };
+                let items: Vec<Vec<u8>> = if v == b"none" {
+                    Vec::new()
+                } else {
+                    split_csv(v)
+                };
+                let mut targets: Vec<DigestTarget> = Vec::new();
+                let mut addrs: Vec<Vec<u8>> = Vec::new();
+                for item in &items {
+                    let Some(target) = (match resolve_digest(data, &unit, item, function, act) {
+                        Ok(t) => t,
+                        Err(d) => return d,
+                    }) else {
+                        return refuse_text(
+                            function,
+                            ERR_ENTITY_NOT_FOUND,
+                            unit_text::refs_missing(act, item),
+                        );
+                    };
+                    addrs.push(target.address.clone());
+                    targets.push(target);
+                }
+                actions.push(Action::Unset(b"digests".to_vec()));
+                for a in &addrs {
+                    actions.push(Action::Add(b"digests".to_vec(), a.clone()));
+                }
+                digest_targets = Some(targets);
+            }
+            b"refs" => {
+                let UpdateForm::Set(v) = spec.form else {
+                    return refuse_text(
+                        function,
+                        ERR_INVALID_ARGUMENT,
+                        unit_text::update_one_form(act),
+                    );
+                };
+                let new_refs: Vec<Vec<u8>> = if v == b"none" {
+                    Vec::new()
+                } else {
+                    split_csv(v)
+                };
+                for r in &new_refs {
+                    if let Err(d) = check_address_ref(
+                        data,
+                        r,
+                        function,
+                        act,
+                        b"--set",
+                        unit_text::NEXT_SET_DROP_IT,
+                    ) {
+                        return d;
+                    }
+                }
+                final_refs = Some(new_refs);
+            }
+            _ => {
+                return refuse_text(
+                    function,
+                    ERR_INVALID_ARGUMENT,
+                    unit_text::update_unknown_part(act, spec.part),
+                );
+            }
+        }
+        changes.push((
+            spec.reason.change(),
+            spec.reason.why().to_vec(),
+            spec.part.to_vec(),
+        ));
+    }
+    let stamp = match resolve_stamp(base, data, function, act) {
+        Ok(s) => s,
+        Err(d) => return d,
+    };
+    let (how, why, _) = crate::unit_records::scope::join_choice(&changes);
+    let part_label = crate::unit_records::scope::join_part_label(&changes);
+    let refs = final_refs.unwrap_or_else(|| builtin_refs(&rec, &finding_decl));
+    let b = PlanBase {
+        function,
+        module: b"unit",
+        decl: &finding_decl,
+        record_name: &key,
+        old: Some(&bytes),
+        unit: &unit,
+        scope: Some(&key),
+        now,
+        today,
+    };
+    let mut plans = match plan_fields(
+        data,
+        &b,
+        &actions,
+        refs,
+        Some(how),
+        Some(why.as_slice()),
+        Some(part_label.as_slice()),
+    ) {
+        Ok(p) => vec![p],
+        Err(d) => return d,
+    };
+    if let Some(new_targets) = digest_targets {
+        let old_addrs = rec.values(b"digests");
+        let old_targets: Vec<DigestTarget> = old_addrs
+            .iter()
+            .filter_map(|a| resolve_digest_quiet(data, &unit, a))
+            .collect();
+        let old_keys: Vec<Vec<u8>> = old_targets.iter().map(|t| t.key.clone()).collect();
+        let new_keys: Vec<Vec<u8>> = new_targets.iter().map(|t| t.key.clone()).collect();
+        for target in &new_targets {
+            if old_keys.contains(&target.key) {
+                continue;
+            }
+            if target.rec.value(b"standing") != b"in_front" {
+                continue;
+            }
+            let decl = match need_decl(
+                data,
+                b"unit",
+                if target.is_entry {
+                    &[b"unit", b"entry"]
+                } else {
+                    &[b"unit", b"note"]
+                },
+                function,
+                act,
+            ) {
+                Ok(d) => d,
+                Err(d) => return d,
+            };
+            let trefs = builtin_refs(&target.rec, &decl);
+            let left = unit_text::digested_by_finding(&name);
+            let ractions = vec![
+                Action::Set(b"standing".to_vec(), b"digested".to_vec()),
+                Action::Set(b"left".to_vec(), left),
+            ];
+            let tb = PlanBase {
+                function,
+                module: b"unit",
+                decl: &decl,
+                record_name: &target.key,
+                old: Some(&target.bytes),
+                unit: &unit,
+                scope: Some(&target.key),
+                now,
+                today,
+            };
+            match plan_fields(data, &tb, &ractions, trefs, None, None, None) {
+                Ok(p) => plans.push(p),
+                Err(d) => return d,
+            }
+        }
+        for target in &old_targets {
+            if new_keys.contains(&target.key) {
+                continue;
+            }
+            let expected_left = unit_text::digested_by_finding(&name);
+            if target.rec.value(b"standing") != b"digested"
+                || target.rec.value(b"left") != expected_left
+            {
+                continue;
+            }
+            let decl = match need_decl(
+                data,
+                b"unit",
+                if target.is_entry {
+                    &[b"unit", b"entry"]
+                } else {
+                    &[b"unit", b"note"]
+                },
+                function,
+                act,
+            ) {
+                Ok(d) => d,
+                Err(d) => return d,
+            };
+            let trefs = builtin_refs(&target.rec, &decl);
+            let ractions = vec![
+                Action::Set(b"standing".to_vec(), b"in_front".to_vec()),
+                Action::Unset(b"left".to_vec()),
+            ];
+            let tb = PlanBase {
+                function,
+                module: b"unit",
+                decl: &decl,
+                record_name: &target.key,
+                old: Some(&target.bytes),
+                unit: &unit,
+                scope: Some(&target.key),
+                now,
+                today,
+            };
+            match plan_fields(data, &tb, &ractions, trefs, None, None, None) {
+                Ok(p) => plans.push(p),
+                Err(d) => return d,
+            }
+        }
+    }
+    match crate::unit_records::scope::stamp_plan(data, &ctx, &stamp, function, now, today) {
+        Ok(Some(p)) => plans.push(p),
+        Ok(None) => {}
+        Err(d) => return d,
+    }
+    done(plans, Vec::new())
+}
+
+/// Answer a joined finding update after its landing: each act's answer from the record before
+/// and after the joined write, the joined tail line, and the next gate once when stamped.
+pub fn answer_finding_update_join(
+    j: &JoinedRecordJob,
+    data: &Data,
+    plan: &Plan,
+    landing: &Landing,
+) -> Option<Answer> {
+    if !landing.landed() {
+        return None;
+    }
+    let base = &j.job;
+    let function = Function::RecordFindingUpdate;
+    let act: &[u8] = unit_text::ACT_FINDING_UPDATE;
+    let unit = record_unit_op(base, function, act).ok()?;
+    let name = base.operand(1)?.to_vec();
+    let key = record_name(&[&unit, b"finding", &name]);
+    let old_bytes = value_of(data, &key)?;
+    let old_rec = crate::store_text::parse(&old_bytes).ok()?;
+    let new_bytes = plan
+        .put(&crate::contract::Key::new(key.clone()))
+        .map(<[u8]>::to_vec)
+        .unwrap_or_else(|| old_bytes.clone());
+    let new_rec = crate::store_text::parse(&new_bytes).ok()?;
+    let declared = need_decl(data, b"unit", &[b"unit", b"finding"], function, act).ok()?;
+    let address = finding_address(&unit, &name);
+    let refs = referrers(data, &address);
+    let mut out = Vec::new();
+    for a in &j.acts {
+        let aj = joined_act_job(base, a.flags.clone());
+        let parts: Vec<&[u8]> = FINDING_PARTS.to_vec();
+        let spec = parse_update(&aj, function, act, &parts).ok()?;
+        let (before, after) = match spec.part {
+            b"refs" => (
+                display_list(&builtin_refs(&old_rec, &declared)),
+                display_list(&builtin_refs(&new_rec, &declared)),
+            ),
+            b"digests" => (
+                display_list(&old_rec.values(b"digests")),
+                display_list(&new_rec.values(b"digests")),
+            ),
+            _ => (
+                line_or_none(&old_rec, spec.part),
+                line_or_none(&new_rec, spec.part),
+            ),
+        };
+        let answer = if spec.reason.not_said() {
+            unit_text::update_answer_not_said(&address, spec.part, &before, &after, &refs, None)
+        } else {
+            unit_text::update_answer(
+                &address,
+                spec.part,
+                spec.reason.wrong(),
+                spec.reason.why(),
+                &before,
+                &after,
+                &refs,
+                None,
+                None,
+            )
+        };
+        out.extend_from_slice(&answer);
+    }
+    if j.acts.len() >= 2 {
+        out.extend_from_slice(&unit_text::acts_landed(j.acts.len()));
+    }
+    if let Some(g) = crate::unit_records::scope::stamp_gate(base, data, act) {
+        out.extend_from_slice(&g);
+    }
+    Some(record_answer(function, out, Vec::new()))
 }
 
 /// Answer `ctx unit finding update` after its landing.

@@ -38,7 +38,7 @@ describe('the loop-job census: the shared loop names no case of the job', () => 
     expect(scan(sandbox('loop-job-empty'), CASES).scanned).toEqual([]);
   });
 
-  it('the cases are the core\'s own: the ninety-eight the job carries today', () => {
+  it('the cases are the core\'s own: the one hundred the job carries today', () => {
     expect(CASES).toEqual([
       'Bootstrap',
       'Stamp',
@@ -114,6 +114,7 @@ describe('the loop-job census: the shared loop names no case of the job', () => 
       'RecordScopeDrop',
       'RecordScopeReopen',
       'RecordScopeUpdate',
+      'RecordScopeJoin',
       'RecordPlanAdd',
       'RecordPlanTick',
       'RecordNoteAdd',
@@ -127,6 +128,7 @@ describe('the loop-job census: the shared loop names no case of the job', () => 
       'RecordFindingReplace',
       'RecordFindingWithdraw',
       'RecordFindingUpdate',
+      'RecordFindingUpdateJoin',
       'RecordLaneDelegate',
       'RecordLaneRecord',
       'RecordLaneReport',

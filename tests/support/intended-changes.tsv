@@ -867,3 +867,19 @@ tests/base/init.test.ts :: init-settle :: <binary> init --extensions=none	tree	.
 *	*	<binary> unit refs-to	stdout	*	ctx unit refs-to maps to ctx unit refers with the unit address form	alias-todays-verbs-and-tell-the-hook-points
 *	*	<binary> unit close	stdout	*	the old ctx unit close call records the outcome not said	alias-todays-verbs-and-tell-the-hook-points
 *	*	<binary> unit reopen	stdout	*	the old ctx unit reopen call records changed or wrong not said	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit task add *	stdout	*	joined task add with description or details lands one write and prints the joined tail line and today JSON under --json	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit task add *	stderr	refused, nothing landed:	a refused joined task add prints the joined refusal form and lands nothing	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit task update *	stdout	*	joined task update with several parts lands one write and prints the joined tail line and today JSON under --json	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit task update *	stderr	refused, nothing landed:	a refused joined task update prints the joined refusal form and lands nothing	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit task start *	stdout	*	task start keeps today JSON under --json on a record drawer	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit task complete *	stdout	*	task complete keeps today JSON under --json on a record drawer	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit task reopen *	stdout	*	task reopen keeps today JSON under --json on a record drawer	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit task drop *	stdout	*	task drop keeps today JSON under --json on a record drawer	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit finding add *	stdout	*	finding add keeps today JSON under --json on a record drawer	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit finding update *	stdout	*	joined finding update prints the joined tail line and today JSON under --json	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit finding update *	stderr	refused, nothing landed:	a refused joined finding update prints the joined refusal form and lands nothing	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit finding supersede *	stdout	*	finding supersede keeps today JSON under --json on a record drawer	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> unit finding drop *	stdout	*	finding drop keeps today JSON under --json on a record drawer	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> lane record *	stdout	*	lane record accepts the old short flags and keeps today JSON under --json on a record drawer	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> lane record *	stderr	*	lane record short flags answer on a record drawer instead of refusing the short option	alias-todays-verbs-and-tell-the-hook-points
+* :: * :: <binary> lane report *	stdout	*	lane report write keeps today JSON under --json on a record drawer	alias-todays-verbs-and-tell-the-hook-points

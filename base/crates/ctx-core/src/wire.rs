@@ -3134,7 +3134,14 @@ pub mod unit_text {
 
     /// The joined-command tail line of two acts that landed as one write.
     pub fn two_acts_landed() -> Vec<u8> {
-        b"2 acts landed as one write\n".to_vec()
+        acts_landed(2)
+    }
+
+    /// The joined-command tail line of `n` acts that landed as one write.
+    pub fn acts_landed(n: usize) -> Vec<u8> {
+        let mut out = n.to_string().into_bytes();
+        out.extend_from_slice(b" acts landed as one write\n");
+        out
     }
 
     // ---------------------------------------------------------------- family four: the lane

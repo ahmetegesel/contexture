@@ -67,6 +67,314 @@ pub fn run_jobs(inputs: &crate::inputs::Inputs, jobs: &[Job], sink: &mut Output)
     rc
 }
 
+/// Run one job and, when the core answers it, print the alias's today JSON body instead of the
+/// command's text answer.
+pub fn run_json<F: FnOnce() -> Vec<u8>>(
+    inputs: &crate::inputs::Inputs,
+    job: &Job,
+    render: F,
+    sink: &mut Output,
+) -> i32 {
+    let hit = records_wire::run(inputs, job);
+    let body = match &hit {
+        Run::Answered { .. } => Some(render()),
+        _ => None,
+    };
+    records_wire::finish_with(hit, inputs, sink, body, false)
+}
+
+/// Run one joined job, printing the joined refusal form on a refusal.
+pub fn run_joined(inputs: &crate::inputs::Inputs, job: &Job, sink: &mut Output) -> i32 {
+    let hit = records_wire::run(inputs, job);
+    records_wire::finish_with(hit, inputs, sink, None, true)
+}
+
+/// Run one joined job with the alias's today JSON body replacing the text answer.
+pub fn run_joined_json<F: FnOnce() -> Vec<u8>>(
+    inputs: &crate::inputs::Inputs,
+    job: &Job,
+    render: F,
+    sink: &mut Output,
+) -> i32 {
+    let hit = records_wire::run(inputs, job);
+    let body = match &hit {
+        Run::Answered { .. } => Some(render()),
+        _ => None,
+    };
+    records_wire::finish_with(hit, inputs, sink, body, true)
+}
+
+/// Read one unit record's parsed stored bytes after a landing.
+pub fn read_record(
+    inputs: &crate::inputs::Inputs,
+    key: &[u8],
+) -> Option<ctx_core::store_text::Record> {
+    let store = Store::open(&inputs.root, b"unit");
+    let bytes = store.record_get(key).ok().flatten()?;
+    ctx_core::store_text::parse(&bytes).ok()
+}
+
+fn jstr_or_null(v: &[u8]) -> Vec<u8> {
+    if v.is_empty() {
+        b"null".to_vec()
+    } else {
+        ctx_core::text::jstr(v)
+    }
+}
+
+fn jstr_list(items: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = vec![b'['];
+    for (i, item) in items.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(&ctx_core::text::jstr(item));
+    }
+    out.push(b']');
+    out
+}
+
+fn rec_refs(rec: &ctx_core::store_text::Record) -> Vec<Vec<u8>> {
+    rec.field(b"ref")
+        .map(|f| f.values.clone())
+        .unwrap_or_default()
+}
+
+fn scope_status_legacy(status: &[u8]) -> Vec<u8> {
+    match status {
+        b"waiting" => b"TODO".to_vec(),
+        b"in_hand" => b"IN_PROGRESS".to_vec(),
+        b"concluded" => b"DONE".to_vec(),
+        b"dropped" => b"DROPPED".to_vec(),
+        other => other.to_vec(),
+    }
+}
+
+/// Today's task object JSON built from a scope record: the item shape (slug, status, objective)
+/// or the full shape with every field today's task answer carried.
+pub fn task_object(rec: &ctx_core::store_text::Record, slug: &[u8], item: bool) -> Vec<u8> {
+    let status = scope_status_legacy(&rec.value(b"status"));
+    let mut out = b"{\"slug\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(slug));
+    if !item {
+        out.extend_from_slice(b",\"ordinal\":1");
+    }
+    out.extend_from_slice(b",\"status\":");
+    out.extend_from_slice(&ctx_core::text::jstr(&status));
+    out.extend_from_slice(b",\"objective\":");
+    out.extend_from_slice(&ctx_core::text::jstr(&rec.value(b"objective")));
+    if !item {
+        out.extend_from_slice(b",\"refs\":");
+        out.extend_from_slice(&jstr_list(&rec_refs(rec)));
+        out.extend_from_slice(b",\"description\":");
+        out.extend_from_slice(&jstr_or_null(&rec.value(b"description")));
+        out.extend_from_slice(b",\"criteria\":");
+        out.extend_from_slice(&jstr_or_null(&rec.value(b"criteria")));
+        out.extend_from_slice(b",\"details\":");
+        out.extend_from_slice(&jstr_or_null(&rec.value(b"details")));
+        out.extend_from_slice(
+            b",\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null",
+        );
+    }
+    out.push(b'}');
+    out
+}
+
+/// Today's task write answer JSON: `{"unit":...,"task":{...}}`.
+pub fn task_answer_json(
+    unit: &[u8],
+    slug: &[u8],
+    rec: &ctx_core::store_text::Record,
+    item: bool,
+) -> Vec<u8> {
+    let mut out = b"{\"unit\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(unit));
+    out.extend_from_slice(b",\"task\":");
+    out.extend_from_slice(&task_object(rec, slug, item));
+    out.push(b'}');
+    out.push(b'\n');
+    out
+}
+
+fn receipt_entry_json(slug: &[u8], what: &[u8], today: &[u8], word: &[u8]) -> Vec<u8> {
+    let entry_slug = cat(&[today, b"-", slug, b"-", word]);
+    let mut out = b"{\"kind\":\"entry\",\"slug\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(&entry_slug));
+    out.extend_from_slice(b",\"occurrence\":1,\"seq\":1,\"anchor\":null,\"what\":");
+    out.extend_from_slice(&jstr_or_null(what));
+    out.extend_from_slice(
+        b",\"group\":null,\"rhythm\":null,\"knowledge\":false,\"thread\":\"none\",\"legacy_status\":null,\"refs\":[],\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}",
+    );
+    out
+}
+
+/// Today's task complete answer JSON: unit, the task item, and the receipt entry.
+pub fn task_complete_json(
+    unit: &[u8],
+    slug: &[u8],
+    rec: &ctx_core::store_text::Record,
+    today: &[u8],
+) -> Vec<u8> {
+    let evidence = rec.value(b"outcome");
+    let what = cat(&[b"backlog/", slug, b": DONE (", &evidence, b")"]);
+    let mut out = b"{\"unit\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(unit));
+    out.extend_from_slice(b",\"task\":");
+    out.extend_from_slice(&task_object(rec, slug, true));
+    out.extend_from_slice(b",\"receipt\":");
+    out.extend_from_slice(&receipt_entry_json(slug, &what, today, b"completed"));
+    out.push(b'}');
+    out.push(b'\n');
+    out
+}
+
+/// Today's task drop answer JSON: unit, the slug, and the receipt entry.
+pub fn task_drop_json(
+    unit: &[u8],
+    slug: &[u8],
+    rec: &ctx_core::store_text::Record,
+    today: &[u8],
+) -> Vec<u8> {
+    let reason = rec.value(b"dropped_why");
+    let what = cat(&[b"backlog/", slug, b": DROPPED (", &reason, b")"]);
+    let mut out = b"{\"unit\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(unit));
+    out.extend_from_slice(b",\"slug\":");
+    out.extend_from_slice(&ctx_core::text::jstr(slug));
+    out.extend_from_slice(b",\"receipt\":");
+    out.extend_from_slice(&receipt_entry_json(slug, &what, today, b"dropped"));
+    out.push(b'}');
+    out.push(b'\n');
+    out
+}
+
+/// Today's finding object JSON built from a finding record.
+pub fn finding_object(rec: &ctx_core::store_text::Record, name: &[u8]) -> Vec<u8> {
+    let successor = rec.value(b"successor");
+    let stands = rec.value(b"status") == b"stands";
+    let mut out = b"{\"name\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(name));
+    out.extend_from_slice(b",\"ordinal\":1,\"supersedes\":null,\"refs\":");
+    out.extend_from_slice(&jstr_list(&rec_refs(rec)));
+    out.extend_from_slice(b",\"summary\":");
+    out.extend_from_slice(&ctx_core::text::jstr(&rec.value(b"statement")));
+    out.extend_from_slice(
+        b",\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"superseded_by\":",
+    );
+    out.extend_from_slice(&jstr_or_null(&successor));
+    out.extend_from_slice(b",\"active\":");
+    out.extend_from_slice(ctx_core::text::jbool(stands));
+    out.extend_from_slice(b",\"next\":null}");
+    out
+}
+
+/// Today's finding add/update answer JSON: `{"unit":...,"finding":{...}}`.
+pub fn finding_answer_json(
+    unit: &[u8],
+    name: &[u8],
+    rec: &ctx_core::store_text::Record,
+) -> Vec<u8> {
+    let mut out = b"{\"unit\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(unit));
+    out.extend_from_slice(b",\"finding\":");
+    out.extend_from_slice(&finding_object(rec, name));
+    out.push(b'}');
+    out.push(b'\n');
+    out
+}
+
+/// Today's finding supersede answer JSON: unit, the superseded name, and the new finding.
+pub fn finding_supersede_json(
+    unit: &[u8],
+    old_name: &[u8],
+    new_name: &[u8],
+    rec: &ctx_core::store_text::Record,
+) -> Vec<u8> {
+    let mut out = b"{\"unit\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(unit));
+    out.extend_from_slice(b",\"superseded\":");
+    out.extend_from_slice(&ctx_core::text::jstr(old_name));
+    out.extend_from_slice(b",\"finding\":");
+    out.extend_from_slice(&finding_object(rec, new_name));
+    out.push(b'}');
+    out.push(b'\n');
+    out
+}
+
+/// Today's finding drop answer JSON: unit and the dropped finding's name.
+pub fn finding_drop_json(unit: &[u8], name: &[u8]) -> Vec<u8> {
+    let mut out = b"{\"unit\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(unit));
+    out.extend_from_slice(b",\"name\":");
+    out.extend_from_slice(&ctx_core::text::jstr(name));
+    out.push(b'}');
+    out.push(b'\n');
+    out
+}
+
+/// Today's entry object JSON built from a lane journal entry record.
+pub fn entry_object(slug: &[u8], rec: &ctx_core::store_text::Record) -> Vec<u8> {
+    let thread = rec.value(b"thread");
+    let thread = if thread.is_empty() {
+        b"none".to_vec()
+    } else {
+        thread
+    };
+    let anchor = rec.value(b"period");
+    let knowledge = rec.value(b"knowledge") == b"true";
+    let mut out = b"{\"kind\":\"entry\",\"slug\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(slug));
+    out.extend_from_slice(b",\"occurrence\":1,\"seq\":1,\"anchor\":");
+    out.extend_from_slice(&jstr_or_null(&anchor));
+    out.extend_from_slice(b",\"what\":");
+    out.extend_from_slice(&jstr_or_null(&rec.value(b"what")));
+    out.extend_from_slice(b",\"group\":");
+    out.extend_from_slice(&jstr_or_null(&rec.value(b"group")));
+    out.extend_from_slice(b",\"rhythm\":");
+    out.extend_from_slice(&jstr_or_null(&rec.value(b"rhythm")));
+    out.extend_from_slice(b",\"knowledge\":");
+    out.extend_from_slice(ctx_core::text::jbool(knowledge));
+    out.extend_from_slice(b",\"thread\":");
+    out.extend_from_slice(&ctx_core::text::jstr(&thread));
+    out.extend_from_slice(b",\"legacy_status\":null,\"refs\":");
+    out.extend_from_slice(&jstr_list(&rec_refs(rec)));
+    out.extend_from_slice(
+        b",\"closers\":[],\"extra_fields\":[],\"head_text\":null,\"extra_lines\":[],\"next\":null}",
+    );
+    out
+}
+
+/// Today's lane record answer JSON: unit, lane, and the entry object.
+pub fn lane_record_json(
+    unit: &[u8],
+    lane: &[u8],
+    slug: &[u8],
+    rec: &ctx_core::store_text::Record,
+) -> Vec<u8> {
+    let mut out = b"{\"unit\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(unit));
+    out.extend_from_slice(b",\"lane\":");
+    out.extend_from_slice(&ctx_core::text::jstr(lane));
+    out.extend_from_slice(b",\"entry\":");
+    out.extend_from_slice(&entry_object(slug, rec));
+    out.push(b'}');
+    out.push(b'\n');
+    out
+}
+
+/// Today's lane report write answer JSON: unit, lane, and the byte count.
+pub fn lane_report_json(unit: &[u8], lane: &[u8], bytes: usize) -> Vec<u8> {
+    let mut out = b"{\"unit\":".to_vec();
+    out.extend_from_slice(&ctx_core::text::jstr(unit));
+    out.extend_from_slice(b",\"lane\":");
+    out.extend_from_slice(&ctx_core::text::jstr(lane));
+    out.extend_from_slice(b",\"bytes\":");
+    out.extend_from_slice(bytes.to_string().as_bytes());
+    out.push(b'}');
+    out.push(b'\n');
+    out
+}
+
 /// The status of one scope record in the unit namespace, when the record exists and parses.
 pub fn scope_status(inputs: &crate::inputs::Inputs, unit: &[u8], scope: &[u8]) -> Option<Vec<u8>> {
     let store = Store::open(&inputs.root, b"unit");
