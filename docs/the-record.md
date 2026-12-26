@@ -1,283 +1,225 @@
 # The record
 
-The conversation is a scratchpad; the record is the memory. When a context window fills, the harness compacts the session into a summary, and everything behind the next step (what was decided and why, what was ruled out, what was corrected, what was verified, what is still open) dies with it. The record is the layer that does not die: structured domain entities, maintained by the agent as the work happens, next to the code.
+The conversation is a scratchpad; the record is the memory. When a context window fills, the harness compacts the session into a summary, and everything behind the next step (what was decided and why, what was ruled out, what was corrected, what was verified, what is still open) dies with it. The record is the layer that does not die: structured records in declared containers, maintained by the agent as the work happens, beside the code.
 
-## Storage abstraction and entity domains
+## The record as records in containers
 
-Under @laws#source-of-truth the record is the work's durable memory, what a fresh context resumes from, and the configured storage backend holds it: one authoritative store. The engine completely decouples the record machinery from physical disk layouts and file formats. The document model and its canonical text are the pure core's (`base/crates/ctx-core`), which the record engine re-uses; the model and the unit's writing verbs' decisions and answers read no storage, file, clock, or stream, and the only bytes the core makes are the record's data protocol. The shared loop (`base/crates/ctx-loop`) answers the core's lacks from the configured store, in the store contract's words over the core's own keys (a group of keys in the asked order, answered whole or as failed with the storage's exit code and line; a prefix's list; and, as families ask them, a scan, a search, the capability probe, and the search modes), beside the text of a workspace file outside the store, standard input, and a question to an owner; it takes the turn before a write's first read, lands a plan's writes one batch per module, and reports; its storage client is the placed resolver's one doorway, and the record engine re-uses it for the families the loop has not taken yet. Every verb reaches the record through the configured driver and nothing else, so the record is one store whichever driver holds it. Base maps every command to one storage function and renders the typed data it returns, and each backend stores the record its own way and enforces the record rules itself. The data model is one for every backend: every item answers typed fields and reads in one canonical layout (field order, spacing, and quoting are layout, never data), and an item stored in an older shape keeps every value in named fields (a legacy status, extra fields, head text, extra lines), so every backend returns the same data and prints the same text for the same record, and an older record reads back with nothing lost. In the default POSIX driver each artifact is a markdown file in its unit folder under the record root, written in the record grammar below (a unit an older release wrote under the deprecated root still reads from there, each such read warning once, and moves whole at its next write; the native `ctx unit migrate` serves no root move, so a unit nobody writes moves when `ctx migrate` runs; the move that empties the deprecated root removes it, and the sweep removes an empty one even when it moves nothing, while the storage layer keeps its empty root when it holds no unit); a store backend (a driver package's driver) keeps the record in its own store, described in its package README. A record moves between backends only through the driver package lifecycle: installing a driver package moves it from posix into its driver and uninstalling the configured one moves it back into posix, every value byte for byte, older shapes included, under the storage moving freeze, with the old copy backed up or deleted as the human answers (docs/the-engine.md, Moving a record between backends).
+Under @laws#source-of-truth the record is the work's durable memory, what a fresh context resumes from, and the configured storage driver holds it. You reach the record strictly through its ctx verbs (`ctx unit`, `ctx rhythm`), never by reading or editing storage files. The engine keeps the record machinery decoupled from physical storage: the pure core decides every field rule, the shared loop carries each decision over the configured driver through the storage contract, and the driver keeps bytes.
 
-For agents, under @laws#cli-doorway, the record is an abstract structured domain surface, never raw files on disk: agents reach it strictly through its ctx verbs (`ctx unit`, `ctx lane`, `ctx rhythm current`), never reading, editing, or grepping storage files or database tables directly.
+Every piece of the record is a record in a declared container:
 
-The record comprises five distinct entity domains:
+| container | module | address form | minting |
+|---|---|---|---|
+| `unit` | unit | `<unit>` | given |
+| `scope` | unit | `<unit>/scope/<name>` | given |
+| `note` | unit | `<unit>/note/<id>` | generated (`n1`, `n2`) |
+| `wait` | unit | `<unit>/wait/<id>` | generated (`w1`, `w2`) |
+| `finding` | unit | `<unit>/finding/<NAME>` | given |
+| `entry` | unit | `<unit>/entry/<slug>` | given (a carried old slug) |
+| `lane` | unit | `<unit>/lane/<name>` | given |
+| `journal` | unit | `<unit>/lane/<name>/journal/<slug>` | given (a carried old slug; a new entry takes today's lane record slug) |
+| `rhythm` | rhythm | `<name>` or `<extension>/<name>` | given |
 
-| domain | role | how it changes |
-|---|---|---|
-| unit state | where the unit stands: its status, anchor, objective, repos, and mounts | overwritten freely; updated via stamp, objective, refs, close, reopen; the next move is derived from the backlog at presentation |
-| backlog tasks | the declaration: the work declared ahead | mutated atomically via typed task commands; living queue |
-| journal events | the memory: what happened, as it happened | immutable append-only event stream; closed by later reference |
-| durable findings | the mind: settled architectural truths and decisions | full lifecycle CRUD; updated or superseded forward |
-| subagent lanes | delegation sandboxes: isolated recipe, trace, and report | managed directly via top-level lane commands |
+The unit module declares its eight containers (`unit`, `scope`, `note`, `wait`, `finding`, `entry`, `lane`, `journal`); the rhythm module declares its own `rhythm` container in its own namespace, tied to no unit. A record's name is its address without the module. Containers stay flat and nesting is carried by the address: a lane's journal entries sit at `<unit>/lane/<lane>/journal/<slug>` and nothing else sits inside a lane.
 
-In the POSIX baseline driver, these domains map to four files and the lanes folder:
+Every container is a declaration record in the reserved `_decl` area of its module's namespace (`_decl/<name>` at the top, `_decl/<parent>/<name>` under a parent). A declaration carries `module`, `parent`, `name`, `description`, `minting`, its `fields` lines, its `moves` lines, and its `remove` rule, then the mechanical fields. It states three rules the shared logic checks on every write:
 
-| file | physical role in POSIX driver |
-|---|---|
-| `state.md` | state card: status, current anchor, objective, repos, ref_sessions |
-| `backlog.md` | task queue: multiline containers for description, criteria, details |
-| `journal.md` | event log: chronological entries stamped with anchor and thread |
-| `knowledge.md` | findings store: settled findings with references and summaries |
-| `lanes/<lane>/` | subagent directories holding recipe.md, journal.md, and report.md |
+- a field whose line ends in `never` never changes after birth;
+- a field named in the moves changes only along a listed move, with the fields and update facts that move needs;
+- the removal rule: `remove: "never"` refuses every removal, `remove: "free"` lets a removed name be written again at the version after its last one while older traces stay, and an absent line allows removal but retires the name.
 
-## Unit state
+Every unit module container declares `remove: "never"`, and so does the rhythm module's `rhythm` container. Nothing in a unit is removed: a note or a wait is let go, a finding is withdrawn, a scope is dropped, and a unit is closed. The removal record and its trace stay in the foundation for the modules that remove (the store's records and the docs extension's entries). The docs extension declares `remove: "free"` on 24 of its 25 containers; `pitfalls` stays retired.
 
-The unit state is the map, not the content: detail lives behind references, never inside the state itself.
+### The mechanical fields and the trace
 
-```text
-status: ACTIVE
-current_anchor: A12
-objective: "what the unit is for"
-repos: [app, docs]
-ref_sessions: [design-notes]
-```
+Every record of every container carries four mechanical fields after its declared fields and its built-in `ref` lines, in this order: `_born`, `_changed`, `_change`, and `_version`. The shared logic fills them; no write supplies them. Times are one universal clock reading in UTC, finer than a second (`2026-12-25T09:00:00.000001Z`). `_version` is 1 at birth and rises by one at each change in place. `_change` is how the last change came: `changed`, `wrong`, or `not_said`, the last at birth and on any write that is no update or reopening.
 
-- `status:` is `ACTIVE` or `CLOSED`.
-- `current_anchor:` is the current value of the anchor counter, `A<N>`. A fresh unit starts at `A1`, the bootstrap's folded first anchor, and each stamp adds one.
-- `objective:` is what the unit is for: one quoted line, an embedded double or single quote is text, an embedded newline refuses; bootstrap sets it and `ctx unit objective` rewords it, a journal receipt keeping the old and new wording; a later rewording closes every earlier live rewording receipt in one `CLOSES` line with the verdict `superseded: reworded again`, so only the latest stays live and the chain reads back through the closed receipts.
-- the next move is not a state field: it is derived at presentation from the backlog, the first `IN_PROGRESS` task, else the first open task, open being the board's rule of every status but `DONE` (`ctx unit list` prints it); a unit with no open task has none.
-- `repos:` lists affected repositories.
-- `ref_sessions:` lists optional read-only reference units mounted at boot; boot loads their knowledge and active journal.
+Every change in place whose content differs from the old record leaves exactly one trace at `_trace/<record-name>/<version>`, where `<version>` is the version it replaced. A birth leaves none, and a write whose content equals the old record's writes nothing, keeps the version, and leaves no trace. A trace holds the record's full address and version, the time, the change and its why, the part, the caller when one is known, the writing unit and scope when known, the sha256 fingerprint of the old stored bytes, and a `whole` block with the whole record as it stood. `ctx unit history <address>` reads the traces of one thing. A record a module removes leaves its version trace and a fixed removal record at `_trace/<record-name>/removed` holding `removed`, `why`, and `at`.
 
-The state is refreshed as the work moves, via `ctx unit stamp`, `ctx unit objective`, `ctx unit refs`, `ctx unit close`, and `ctx unit reopen`. A legacy `next_action` line already stored is ignored by the record reads (the load, `list`, and the exact search) and erased by the next state write; a new state never carries one.
+### The stored form
 
-The state carries no date. Recency is journal-derived: a unit's `last_event` is the date its last main-journal item carries, so the field stays current without a state write and `session.list` answers it. A unit whose last item carries no date answers null, and lane journals never enter the derivation. `ctx unit list` reads no journal, so it prints no date and orders its units bytewise by name.
+A record is stored in one record grammar: a line field is `name: "value"` with backslash escapes, a list field repeats its line, and a block field opens with `name ::` and an indented body. Stored order is the declaration's fields, then the built-in `ref` lines, then the four mechanical fields. A migrated record whose old data held no time omits `_born` and `_changed` from its stored bytes (the JSON view shows null), carries `_change: "not_said"`, and lands at version 1. Migration preserves whatever fits no declared field in an optional `original` block field marked `never` on `unit`, `scope`, `finding`, `entry`, `lane`, `journal`, and all docs containers.
 
-## Backlog tasks, the declaration
+The reserved `_decl` and `_trace` areas sit outside every container. Loads, listings, scans, and health hide them, and the leftovers probe and sweep never count them as leftovers. Only the shared record path admits a key under them.
 
-The backlog holds actionable tasks as a living queue: the current declaration of work, written to be executed from no matter when the agent looks. Tasks advance, update, and drop as the work teaches; the journal holds the history; the unit objective lives in the unit state.
+The schema holds the shape, the writer holds the volume. Every write is checked against the declaration, the move rules, the references, and the version conditions; a refusal lands nothing, and a batch lands whole or not at all.
 
-```text
-@task auth-cookie-sessions
-  STATUS: IN_PROGRESS
-  OBJECTIVE: "Replace the token cache with cookie sessions"
-  REFS: [entry#2026-09-12-auth-cookie-decision, finding#SESSION_TOKEN_SHAPE, file#src/auth/middleware.ts]
-  DESCRIPTION ::
-    context, the problem statement, and the scope
-  ACCEPTANCE CRITERIA ::
-    checkable conditions that say when the task is done
-  IMPLEMENTATION DETAILS ::
-    the specification and the execution blueprint:
-    requirements to honor, decisions made, how it lands
-```
+## The unit and its scopes
 
-Three fields carry the task's identity: `STATUS` (`TODO`, `IN_PROGRESS`, `DONE`), `OBJECTIVE`, and, when present, `REFS`. The typed verbs write only those three; a legacy record may carry another status, and it stays open: the board lists every task whose status is not `DONE`, the derived next reads it after any `IN_PROGRESS`, and `ctx unit list` prints it as stored. Three block containers carry technical substance:
+### `unit`
 
-- `DESCRIPTION` carries context, problem statement, and scope.
-- `ACCEPTANCE CRITERIA` carries checkable done conditions.
-- `IMPLEMENTATION DETAILS` carries specifications, architectural constraints, and execution blueprints.
-
-### Semantic task operations
-
-Agents mutate the backlog through typed CLI verbs, the only write inputs (no markdown block crosses the command interface):
-
-- `ctx unit task add <unit> <slug> --objective="..." [--desc="..."] [--criteria="..."] [--details="..."] [--refs="a,b"]`: creates a task in `TODO` status.
-- `ctx unit task update <unit> <slug> [--objective="..."] [--desc="..."] [--criteria="..."] [--details="..."] [--refs="a,b"]`: updates the given fields in place; `--refs` replaces the list and `--refs=""` clears it; an update carrying no field refuses rc 1.
-- `ctx unit task start <unit> <slug>`: moves a `TODO` task to `IN_PROGRESS`; the state is not written.
-- `ctx unit list [--active|--all] [--repo=<repo>]`: the pre-boot field: with no flag or `--active` each ACTIVE unit bytewise by name, with its anchor, the derived next line (`next: <slug> (<status>)`, or an explicit none form), and its objective, then the closed count; `--all` one line per unit with its status as stored and its anchor; `--repo` the units touching the repo, a repo no unit touches refusing rc 1 naming the known repos. The first listing of the day also measures what the record's storage holds beyond its documents and, when it holds any, prints the leftovers nudge after its answer: one line naming the items and bytes, the sweep's dry run as the next step, and the human's word before any sweep, never repeated that day. It replaces the retired `active` and `units` verbs.
-- `ctx unit task complete <unit> <slug> --evidence="..."`: atomically moves a `TODO` or `IN_PROGRESS` task to `DONE` and records its completion receipt (`<date>-<slug>-completed`, `WHAT: "backlog/<slug>: DONE (<evidence>)"`) in the journal. The load keeps the latest receipt of the three most recently finished tasks whole and renders every other live completion receipt as one line, two spaces then `[<ANCHOR>] <entry-slug>: backlog/<task-slug>: DONE`, cut at the first colon, space, and DONE after the task slug and never by a length, with the evidence not in the line (an empty legacy anchor reads `[]`), with one `ctx unit entry show` footer; the direct board keeps every live entry whole.
-- `ctx unit task reopen <unit> <slug>`: moves an `IN_PROGRESS` or `DONE` task back to `TODO`.
-- `ctx unit task drop <unit> <slug> [--reason="..."]`: removes the task and records its drop receipt (`backlog/<slug>: DROPPED (<reason>)`) in the journal; an `IN_PROGRESS` task refuses (reopen it first).
-- `ctx unit task list <unit> [--status=todo|progress|done|all]`: lists tasks matching the filter.
-- `ctx unit task show <unit> <slug>`: prints the task's canonical block, its `REFS` included (a legacy task too, every value kept).
-
-The storage driver enforces the status moves: any other move refuses with the task unchanged. The eight run through the shared loop: the binary hands the job in, the pure core decides, the loop takes the turn, lands one batch, and gives it back, and the binary prints and then tells the task-landing hooks through the loop's telling; a block hook after its landing keeps the write and the answer and ends rc 1 with its ERROR line. The raw block verbs of earlier releases (`append`, `amend`, `flip`, `drop`) retired in v0.55.0; each name prints its replacement.
-
-A task marked `IN_PROGRESS` is executable as written: every needed decision lives in the task or behind an abstract reference. Placeholders (`TBD`, "similar to <task>", "as appropriate") mean the task is not ready.
-
-## Journal events, the memory
-
-The journal is the unit's chronological event trace and recording surface: events land as they happen, and the record only gains entries. It exists to rebuild the working context from scratch. A fresh session loads the live entries and nothing else.
-
-```text
-@anchor A12 2026-09-29
-
-@entry 2026-09-12-auth-cookie-sessions
-  ANCHOR: A12
-  WHAT: "backlog/auth-cookie-sessions: DONE. Token cache retired; suite green (42/42)"
-  GROUP: auth
-  RHYTHM: work 6 EXECUTE
-  THREAD: none
-  REF: "unit#auth-sessions/lane/auth-refresh/report/claim"
-  CLOSES: 2026-09-05-token-cache-introduced (done: replaced by cookie sessions)
-  KNOWLEDGE: true
-```
-
-Fields on journal entries, in the canonical order every read prints and the record verbs write (an older entry stored in another order reads in this order, every value kept):
-
-- `@entry <date>-<slug>` opens an entry block. Slugs end alphanumeric.
-- `ANCHOR:` identifies the working period.
-- `WHAT:` carries the event substance: what happened, the result, why the next step follows. It is one quoted line; an embedded double quote is part of the text (`record` writes it), while an embedded newline is refused on every write.
-- `GROUP:` topic thread identifier, stable within the unit.
-- `RHYTHM: <name> <N> <GATE>` records process milestones: the stamp of a step and gate of the named rhythm, checked through the rhythm module (`ctx rhythm show <name>` prints the rhythm; `ctx rhythm current <unit>` reads the unit's last stamp back as the rhythm in force).
-- `THREAD: <what it awaits>` names external acts awaiting completion, or `none` for receipts.
-- `REF: "<owner>#<path>"` grounds the event in an artifact; an entry may carry several. A reference is a full address, the owner the text before the first hash: `unit#<unit>/entry/<slug>`, `unit#<unit>/task/<slug>`, `unit#<unit>/finding/<NAME>`, a lane artifact as `unit#<unit>/lane/<lane>/<recipe|journal|report>`, a report or recipe section as `unit#<unit>/lane/<lane>/<recipe|report>/<SECTION>`, a lane journal entry as `unit#<unit>/lane/<lane>/journal/<slug>`, a store record `store#<container>/<id>`, a corpus entity `docs#<repo>/<slug>/<id>`, a workspace file `file#<path>[#<symbol>]` (`file#./README.md`, `file#base/x.sh#fn`); one token without blanks, control characters, or double quotes (an ASCII control byte such as a form feed or a vertical tab counts as a blank, and so does a Unicode blank such as a no-break space or U+2028), held by the storage library's one shape check. The verbs refuse a retired short or legacy form (`journal#`, `knowledge#`, `backlog#`, `lane#`, `lanes/`, a bare path) naming the full address `ctx migrate` would write for it, and they check each target through its owner's `get` before the write lands (the shared loop's walk after its turn for the task verbs, the verb's own check before its call and so before any lock for the others), refusing with `ERR_ENTITY_NOT_FOUND`, nothing written, in one of three lines naming the ref: a missing target (`target not found`), no module of that name installed (`owner '<owner>' is not installed`), or an installed module that answers no `get` (`owner '<owner>' has no get verb`). The data program behind a module's own door lands a full address as its caller wrote it, with no target check, as it always did. A value already stored reads as it stands until `ctx migrate` rewrites it, and `ctx unit load` warns once after its answer while a unit still holds such a form.
-- `CLOSES:` or `SUPERSEDES:` closes an earlier entry by reference with a verdict word (`done`, `superseded`, `dropped`, `folded`, `harvested`, or `discarded`) and reason; a target whose live occurrence carries `KNOWLEDGE: true` takes only `harvested` or `discarded`. One line may name several targets (`CLOSES: <slug> <slug> (folded: reason)`) and an entry may carry several closer lines; every date-slug before the first spaced paren or spaced hyphen is a target.
-- `KNOWLEDGE: true` flags entries for durable knowledge harvesting. A flagged entry stays live until a closer settles its harvest: `harvested`, the closing entry carrying a `REF` to the finding it landed, or `discarded`.
-
-### Semantic event recording
-
-Agents record events via `ctx unit record`:
+The unit record is the map, not the content. Its fields are `title`, `objective`, `status` (`active` or `closed`, stored and shown alike), `outcome`, `part_of` (a scope address of another unit when the unit belongs to that scope), `repos`, `ref_units` (read-only reference units mounted by the load), an optional `original` block, and `rhythm_stamp` (a block of `name`, `step`, and `gate`). Its references are built-in `ref` lines.
 
 ```bash
-ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes="<slug> (<verdict>: <reason>)"]... [--supersedes="<slug> (<verdict>: <reason>)"]... [--knowledge] [--slug=...]
+ctx unit begin <unit> --objective="..." [--note="..."] [--part-of=<scope address>] [--rhythm="<name> <N> <GATE>"]
+ctx unit close <unit> --outcome="..." [--rhythm="<name> <N> <GATE>"]
+ctx unit reopen <unit> [--changed="<why>" | --wrong="<why>"] [--rhythm="<name> <N> <GATE>"]
+ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
 ```
 
-The command sends the current local date and time; the pure core decides the append (the active anchor from the state, the slug `<date>-event-<epoch>` with a held one taking `-1`, and `THREAD` defaulting to `none` when omitted), the shared loop lands the journal, and the command prints the entry line, the gate line, and the warning. The core asks the rhythm's owner for the named rhythm's steps and checks the step and its gate; the loop reads the effective copy, so the core never opens a rhythm file. `--rhythm` takes `<name> <N> <GATE>`, a step and gate of the named rhythm as the rhythm module resolves it (the workspace copy first, then the installed one), and the rhythm's `@rhythm` line must name its file: a mismatch refuses rc 1 (`ERROR: RHYTHM <name> declares @rhythm <declared>; a rhythm's file name and its @rhythm line must agree`), as do a missing rhythm (`ERROR: no such rhythm: <name> (ctx rhythm list names them)`), a missing step (`ERROR: RHYTHM step <N> not in <name>`), and a gate the step does not read, nothing written. A stamped write prints the next gate after its receipt, `rhythm: <name> at <N> <GATE>; next gate: <N+1> <GATE>: <outcome>`, or `rhythm: <name> at <N> <GATE>, its last gate` at the rhythm's last step; a write without `--rhythm` prints `recorded entry: <slug>` alone. `--ref`, `--closes`, and `--supersedes` repeat, one line each. `--closes` and `--supersedes` take only the explicit form `<slug> (<verdict>: <reason>)` (one or more target slugs before the parenthesis, each naming an entry the journal already holds, as in `--closes="<slug> <slug> (dropped: reason)"`), the verdict one of `done`, `superseded`, `dropped`, `folded`, `harvested`, `discarded` and the reason non-empty; a bare target list refuses rc 1 naming the form, since the closer carries the resolution itself, and a reason holding a parenthesis refuses naming the rule. A closer naming a target whose live occurrence carries `KNOWLEDGE: true` takes only `harvested` or `discarded`, any other verdict refusing rc 1 `ERR_INVALID_ARGUMENT` naming the target (`closer target <slug> carries KNOWLEDGE: true; close it harvested (with a --ref to the finding it landed) or discarded, not <verdict>`), and a `harvested` closer needs a `--ref` naming the finding it landed, `unit#<unit>/finding/<NAME>`, else rc 1 `ERR_INVALID_ARGUMENT` (`a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME>`); both are checked at the write, nothing written on a refusal, so they bind only new closers. Every flag value lands as one line of the entry block, so a value carrying a newline (or a carriage return) is refused rc 1 before any write; the same holds for every one-line field of the typed verbs (`task` objective, refs, evidence, reason; `finding` ref and supersedes; `lane record` what, thread, slug), while the block scalars (`--desc`, `--criteria`, `--details`, `--summary`) keep their newlines as body lines. An entry already in the journal reads in the canonical layout, every value kept, and its file bytes stay as they are. One quote rule holds for every one-line quoted field (`WHAT`, a task `OBJECTIVE`, the state `objective`) on every write path: an embedded double quote is text (the typed verbs and `bootstrap` store it), and every reader returns it verbatim.
+- `begin` creates the unit `active` with its objective and title born from its name. No first note is written by default; one may ride with `--note`. `--part-of` writes both sides in one write: the new unit names the scope, and that scope's unit gets a wait on the new unit about the scope. `begin` takes no `--repos`: set repos with `ctx unit update --part=repos`.
+- `close` requires its `--outcome`. It refuses while any scope is open or any wait about no scope is open. When the unit is part of a scope elsewhere, its outcome arrives on that scope's wait and closes it. A closed unit refuses writes except an update saying `--wrong`.
+- `reopen` takes at most one of `--changed` or `--wrong` with its why; with neither it records `not_said`. The old outcome stays stored but unshown while the unit is active.
+- `update` takes one labelled part (`objective`, `title`, `outcome`, `part_of`, `repos`, `ref_units`), one granular form, and one of `--changed` or `--wrong` with its why. `refs` is not a part; `ref_units` sets reference units. Into a closed unit only `--wrong` is accepted.
 
-To inspect entries:
-- `ctx unit entry show <unit> <slug> [--json]`: prints the entry's canonical block (every field it carries); `--json` prints the typed entry: its fields, `refs` as a list, its closers, and the closure derived by position (`closed`, `closed_by`, `close_reason`).
-- `ctx unit entry list <unit> [--anchor=A<N>] [--group=...] [--json]`: one line per entry occurrence, open or closed; `--json` carries each entry's slug, occurrence, anchor, what, group, and rhythm (its stamp, null when unstamped), which `ctx rhythm current` reads.
-- `ctx unit entry closure <unit> <slug> [--json]`: whether the entry is closed, and every later closer naming it with its line.
+### `scope`
 
-## Durable findings, the mind
-
-Findings hold what the unit settled: validated truths, architectural decisions, and rejected hypotheses. Developing ideas stay in the journal; actionable intents take task form in the backlog.
-
-Unlike immutable journal events, findings support full lifecycle CRUD:
-
-- `ctx unit finding add <unit> <NAME> --summary="..." [--ref=...]... [--supersedes=...]`: adds a new finding, active until a later finding supersedes it.
-- `ctx unit finding show <unit> <NAME>`: prints the finding's canonical block, with `SUPERSEDED_BY: <successor>` after its head when a later finding supersedes it.
-- `ctx unit finding update <unit> <NAME> [--summary="..."] [--ref=...]...`: updates the summary, the references, or both in place when concepts are refined (either flag alone works); `--ref` repeats and replaces the whole list; an update carrying no field refuses rc 1.
-- `ctx unit finding supersede <unit> <old-name> <new-name> --summary="..." [--ref=...]...`: adds the successor finding carrying `SUPERSEDES: <old-name>`, maintaining audit lineage; a missing predecessor refuses rc 1.
-- `ctx unit finding drop <unit> <NAME>`: removes an invalidated finding.
-- `ctx unit finding list <unit> [--active-only]`: lists all findings, optionally leaving out the superseded ones.
-
-```text
-@finding SESSION_TOKEN_SHAPE
-  SUPERSEDES: TOKEN_REFRESH_REUSE (cookie sessions replaced token refresh, 2026-09-12)
-  REF: "entry#2026-09-12-auth-cookie-decision"
-  SUMMARY ::
-    Sessions are carried in cookies; refresh-token reuse is rejected and
-    must not return.
-```
-
-- `@finding NAME` opens the block with uppercase alphanumeric naming.
-- `SUPERSEDES: <NAME> (reason)` records forward-only supersession.
-
-The fields stand in the canonical order every read prints and the finding verbs write (`SUPERSEDES`, `REF`, `SUMMARY`); an older finding stored with `SUMMARY` first reads in this order.
-- `REF: "<owner>#<path>"` grounds the finding in append-only artifacts (`unit#<unit>/entry/<slug>` or `unit#<unit>/lane/<lane>/report/<SECTION>`).
-- `SUMMARY ::` carries the settled claim.
-
-Findings land through the harvest of `KNOWLEDGE: true` entries: the agent forms a compact candidate, lands it when it meets the bar (`ctx unit finding add`), and the entry closes `harvested` with a `REF` to the finding; a candidate that does not is not landed, and its entry closes `discarded` with the reason.
-
-## Full addresses and the shared get
-
-A REF names its target exactly by its full address (@record references; the REF line above), `<owner>#<path>`, and the owner's `get` reads it, the path everything after the first hash:
-
-- Tasks: `unit#<unit>/task/<slug>`
-- Journal entries: `unit#<unit>/entry/<slug>`
-- Findings: `unit#<unit>/finding/<NAME>`
-- Subagent lane artifacts: `unit#<unit>/lane/<lane>/<recipe|journal|report>`, a recipe or report section `unit#<unit>/lane/<lane>/<recipe|report>/<SECTION>` (an `@<SECTION>` or `@claim <SECTION>` head runs to the line before the next column-0 `@` line, a column-0 `<SECTION> ::` head, its two colons ending the line or followed by a blank, to the line before the next non-blank column-0 line, the last head naming the section winning; the report write holds a report's sections to the same head rule), and a lane journal entry `unit#<unit>/lane/<lane>/journal/<slug>`
-- Another owner's entities: `store#<container>/<id>` (`ctx store get`), `docs#<repo>/<slug>/<id>` (`ctx docs get`, the key percent encoded so an entry keyed by several words is one token too, `docs#workspace/system-map/components/store%20module`), and a workspace file `file#<path>[#<symbol>]`
+A scope is today's task under its ruled name. Its fields are `title`, `objective`, `criteria`, `plan` (numbered unticked and ticked lines), `status` (`waiting`, `in_hand`, `concluded`, `dropped`), `part_of` (the scope or unit it is part of), `outcome`, `dropped_why`, `description`, `details`, an optional `original` block, and built-in `ref` lines. `title`, `objective`, `criteria`, `description`, `details`, `outcome`, and `dropped_why` change in place with a trace; `status` moves only by its own acts; `plan` lines are added by `plan add` and ticked by `plan tick`.
 
 ```bash
-ctx unit get <unit>/<kind>/<id>
+ctx unit scope begin <unit> <scope> --objective="..." [--criteria="..."] [--plan="..."]... [--later] [--part-of=this|none|<scope address>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+ctx unit scope turn-to <unit> <scope> [--rhythm="<name> <N> <GATE>"]
+ctx unit scope park <unit> [<scope>] [--rhythm="<name> <N> <GATE>"]
+ctx unit scope conclude <unit> [<scope>] --outcome="..." [--met="..."] [--digests=<address>...] [--rhythm="<name> <N> <GATE>"]
+ctx unit scope drop <unit> [<scope>] --why="..." [--rhythm="<name> <N> <GATE>"]
+ctx unit scope reopen <unit> [<scope>] (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
+ctx unit plan add <unit> [<scope>] --line="..."... [--rhythm="<name> <N> <GATE>"]
+ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm="<name> <N> <GATE>"]
 ```
 
-`ctx unit get` takes `<unit>/task/<slug>`, `<unit>/entry/<slug>`, `<unit>/finding/<NAME>`, `<unit>/lane/<lane>/<recipe|report>` (whole, or one section with `/<SECTION>`), `<unit>/lane/<lane>/journal` (the whole lane journal), and `<unit>/lane/<lane>/journal/<slug>`; it prints exactly one entity whole in its canonical layout (a task with its `REFS`), never a container listing or the unit state, takes no lock, and refuses a missing entity rc 1 with a named not found, so a dangling reference reads gone.
+- `begin` lands the scope `in_hand` by default or `waiting` with `--later`. Its `part_of` fills in as the scope in hand when exactly one chain is in hand, or the unit when none is in hand; state `--part-of=this` or `--part-of=none` to say it outright. A part begun in a waiting parent turns that parent in hand.
+- `turn-to` moves a waiting scope to `in_hand`. `park` returns a scope in hand to `waiting`. `reopen` moves a concluded or dropped scope to `waiting` and keeps its old outcome or dropped reason stored and unshown.
+- `conclude` needs its `--outcome`. It accepts criteria shown met with `--met` (shown in the answer, not stored) and old entries its outcome digests with `--digests`. It refuses over an open wait about the scope or over an open part. Notes about the scope leave the front with it, and the answer lists those notes, the findings settled in it, and any unticked plan lines. A waiting scope concluded directly tells `scope-concluded` alone and does not turn in hand.
+- `drop` needs its `--why`; the address still answers with the dropped status and why. It refuses over an open wait about the scope or an open part.
+- `plan add` appends unticked lines numbered from 1, and `plan tick` ticks existing lines. Ticking a line already ticked answers rc 0 saying it is ticked already. Take a mistaken tick back with `ctx unit scope update --part=plan --line=<N> --set=unticked`.
+- `scope update` takes the parts `objective`, `criteria`, `description`, `details`, plan line text or tick, `outcome`, `dropped_why`, `part_of`, `refs`, and `title`. It works on a concluded or dropped scope without reopening it. A waiting scope is not turned in hand by an update except the unticked plan-line update.
+- ctx turns a waiting scope in hand by itself, and says so in its answer, when a plan line is added or ticked, a part is begun in it, a finding is settled in it, a lane is delegated from it, or a mistaken plan tick is taken back. A note or a wait about a scope does not turn it. A conclusion of a waiting scope does not turn it.
 
-`ctx unit resolve`, the earlier resolution verb over the short and legacy forms, is retired into `get`: a call refuses rc 1 naming its replacement. A record written before the full addresses keeps its old forms (`journal#slug`, `knowledge#NAME`, `lane#<lane>/report#<claim>`, `lanes/<lane>/...`, `journal.md#slug`) until `ctx migrate` rewrites them; the load warns while a unit still holds one.
+Every act that writes into the unit may carry `--rhythm="<name> <N> <GATE>"`. The stamp is checked against the rhythm copy in effect (name, step, gate), stored on the unit's `rhythm_stamp` field in the same write, and the answer prints the next gate. The unit's trace keeps the earlier stamp.
 
-## Moving work between units
+## Notes, waits, and findings
 
-A topic that outgrows its unit moves out in one write, never by replaying entries by hand:
+### `note`
+
+A note is one thing worth keeping in front. Its text never changes; a wrong note is put right by a new note naming it. Its fields are `text`, `said_by` (`human` for the person in the conversation, a name only for someone outside it), `about` (a list of scopes, empty for no scope), `puts_right` (the note this one puts right), `status` (`in_front`, `let_go`, `put_right`, `digested`), and `left_why`. Its references are built-in `ref` lines set at birth.
 
 ```bash
-ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]
+ctx unit note add <unit> --what="..." [--said-by=human|<name>] [--about=<scope>[,<scope>...]|none] [--puts-right=<note address>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+ctx unit note let-go <unit> <note|address> --why="..." [--rhythm="<name> <N> <GATE>"]
+ctx unit note update <unit> <note|address> --part=about --set=<scope>[,<scope>...]|none (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
 ```
 
-A split is `ctx unit bootstrap <new unit> "<objective>"`, then `ctx unit transfer <unit> <new unit>` with the selection. Both units are ACTIVE. `--task` names an open task (any status but DONE, a legacy status as stored), `--finding` a finding outside every supersession chain, `--entry` an open journal entry, and `--group` every open entry of that GROUP; a value given twice, or an entry named by `--entry` and by a `--group`, is selected once, at least one selector is required, and every `--group` must select an open entry.
+A new note is born `in_front`. When it names `puts_right`, the old note becomes `put_right` in the same write, and the new note takes the old note's `about` unless its own is named. A note can be let go whatever it is about. A finding settled with `--digests` moves the named notes to `digested`. Natural leave is derived at load: a note about a scope stops showing in front when the last scope it is about concludes or drops, and the unit's close leaves its front notes behind. Only `note update` changes `about`; a note's text and references never change.
 
-The transfer moves only what the target works from, and the source journal stays append only:
+### `wait`
 
-- Each selected entry is copied to the end of the target journal in source order, rendered canonical from its typed fields (slug, head text, extra lines, extra fields with `NOTE`, a legacy `STATUS`, `WHAT`, `GROUP`, `RHYTHM`, `THREAD`, `REF` lines, `KNOWLEDGE`), its `ANCHOR` set to the target's current anchor, one `REF: "unit#<source>/entry/<slug>"` to its original added after its own, its `CLOSES` and `SUPERSEDES` lines left off. The original stays where it is.
-- Each selected task, its status kept, and each selected finding lands in the target whole and leaves the source.
-- The source gains one pointer entry, appended last (`<date>-event-<epoch>`, the source's anchor, `THREAD: none`): its `WHAT` names what moved to which unit, its `REF` lines name every copy and every moved task and finding at the target address, and when entries moved one `CLOSES` line closes every moved original as `superseded` with the reason `moved to unit <target>`, so an open thread stays open only on the copy. The data function writes these closers itself, never through the record write, so the harvest verdict rule (a live `KNOWLEDGE: true` entry closes only `harvested` or `discarded`) exempts them: a flagged original closes `superseded` while its copy keeps `KNOWLEDGE: true` live, and the harvest duty moves with the copy. The pointer is the one receipt; closed history stays in the source behind it.
-- Every pointer naming a moved task or finding exactly is rewritten in place in both units, as the transfer's own forward reaches (the address forward of `ctx unit migrate --forward` is not ported) (REF and REFS values, lane recipe items, the state objective, task text, entry `WHAT`, finding `SUMMARY`, lane journals, recipes, and reports), a longer slug never matched; `CLOSES`, `SUPERSEDES`, and `NOTE` lines, column 0 head and heading lines, and the state's `ref_sessions`, `repos`, `status`, and `current_anchor` lines keep their bytes, and a ref to a moved entry keeps the source address, which still resolves.
-- The referrers in the other active units (REF and REFS values, lane recipe REFS, TASKS, and DECISIONS, never free text) are listed, never rewritten.
-
-The write takes both unit locks in bytewise name order, so two crossing transfers never deadlock, and lands both units in one store batch, all or none. It prints the plan (each task, finding, and entry with its new address, the pointer, the refs forwarded in place), then `transferred: <t> tasks, <f> findings, <e> entries from <source> to <target>`, then the outside referrers one row each (`<unit> <kind> <id> <ref>`) or `outside referrers: none`. `--dry-run` takes no lock, writes nothing, and prints the same plan and rows, closing with `dry run: would transfer ...; nothing written`. A closed entry, an entry whose slug the source journal holds more than once (a legacy duplicate, reached by `--entry` or by `--group`; the line names the slug and the source unit), a DONE task, a finding in a supersession chain, a selection the source does not hold, a slug or NAME the target already holds, and a CLOSED or missing unit each refuse with one line, nothing written. Closed entries, DONE tasks, and lanes stay in the source.
-
-## Search and snippet consumption
-
-The record's search speaks the shared search syntax: the query first (a query cannot begin with a dash, which reads as a flag, a stated limit), the active units by default, `--all` every unit, `--unit=<unit>` any one (closed ones included, their rows labelled `closed`), and `--mode` defaulting to `exact`:
+A wait says what the unit awaits. Its fields are `on` (whom it awaits: `human` or a name), `for` (what it awaits), `about` (one or more scopes, or `none` said outright; never a lane), `status` (`open`, `arrived`, `let_go`), `what` (what arrived), `read_at` (where what arrived is read), `finding` (the finding an arrival rides), `child` (the unit or lane it was opened for, set at birth and never a part), and `why` (the let-go reason). A wait has no `ref` lines.
 
 ```bash
-ctx unit search "<query>" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]
+ctx unit wait on <unit> --on=human|<name> --for="..." --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm="<name> <N> <GATE>"]
+ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]
+ctx unit wait let-go <unit> <wait> --why="..." [--rhythm="<name> <N> <GATE>"]
+ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
 ```
 
-Every row carries the same keys on every driver (`module`, `container`, `type`, `id`, `address`, `snippet`, `read`, and `label` on a closed unit's rows), so a caller never branches on the backend; `--type` keeps one entity type, `--limit` caps the rows merged across the units once (default 20), `--json` answers `{query, mode, total, rows}` with `total` counting every merged row, and zero hits is an answer, rc 0. A row's `read` is always `ctx unit get <path>`, the path being the address after `unit#`. `exact`, the one mode every driver implements, means one thing on every driver: a line matches when it carries the query as a substring, ASCII letters compared without case and a column-0 comment never matching; the answer is one row per matching entity and section, in record order, its snippet the first matching line. Any other mode refuses rc 1 naming `exact` as the answerable one, on every driver: the storage contract registers `exact` alone. The unit state is never searched.
+`wait arrived` closes an open wait as `arrived` and takes what came with `--what`, or settles a finding in the same command which carries the words. It may name `--read-at` where what came is read. It does not turn a scope about the scope in hand. `wait let-go` closes an open wait as `let_go` with its why. A closed wait never reopens; a new need is a new wait. `wait update` takes the parts `on`, `for`, `about`, `what`, `read_at`, `finding`, and `why`; `status` and `child` are never parts. An open wait about a scope blocks that scope's conclusion or drop, and an open wait about no scope blocks the unit's close. A resend wait names its lane through `ctx unit wait on ... --child=<lane>`; the `child` field lands at birth as `unit#<unit>/lane/<lane>`.
 
-Each row's `container` is the row's artifact, which the unit module derives itself: `<unit>/backlog`, `<unit>/knowledge`, or `<unit>/journal`, and a lane row's address form `<unit>/lane/<lane>/<recipe|journal|report>`.
+### `finding`
 
-Agents follow a snippet-first consumption protocol:
-1. Run `ctx unit search "<query>"` (with `--unit=<unit>`, `--all`, or `--mode=<mode>` as the question needs) to locate candidates.
-2. Review the compact snippets and their addresses.
-3. Fetch an entity whole with its row's read, `ctx unit get <path>` (or `task show`, `entry show`, or `finding show`).
-
-When human users prompt in non-English languages (such as Turkish), agents translate conceptual terms into English search keywords before querying the record, synthesize findings from the English record, and respond to the user in their language.
-
-## Subagent lanes
-
-Subagents execute in isolated sandboxes. Operations are governed through the dedicated top-level `ctx lane` module:
-
-- `ctx lane create <unit> <lane-slug> --goal=... --branch=... --writes=... --scope=... --report=...` (with the optional `--ref`, `--task`, `--decision`, `--rhythm`, `--fact`, `--substrate`, and `--replace`): the dispatcher's act: composes the recipe from the brief flags, its boundary, boot, journal, and report blocks written by the verb, creates the lane with it and an empty lane journal, and prints the dispatch prompt; stdin is never read, and a missing required flag refuses naming each with its purpose; a `--report` value is written `NAME :: what it carries`, and a value that is a name alone with no ` ::`, or whose name its address cannot carry, refuses rc 1 (`ERR_INVALID_ARGUMENT`) naming the fix, nothing written; an existing lane refuses rc 1 (`ERR_ENTITY_EXISTS`). With `--replace` the same command and flag set rewrites the recipe of an existing lane that is not started yet (its lane journal holds no item and an empty or absent preamble), every create check rerun, its journal and report kept, and prints `lane replaced: <lane> in <unit>` before the same dispatch prompt; a started lane refuses rc 1 (`ERR_INVALID_TRANSITION`) and takes a new lane, a lane that does not exist refuses rc 1 (`ERR_ENTITY_NOT_FOUND`), and `--replace` given twice refuses.
-- `ctx lane show <unit> <lane-slug> [recipe|journal|report] [--json]`: prints one lane artifact (the report by default); the text view is the stored artifact, its trailing newlines collapsed to one, and `--json` carries a document in the `content` field.
-- `ctx lane record <unit> <lane-slug> --what="..." [--slug=...] [--thread=...] [--ref=...]...`: appends action traces to the lane journal; a slug the lane journal carries refuses rc 1 (`ERR_ENTITY_EXISTS`), and an absent lane refuses rc 1.
-- `ctx lane report <unit> <lane-slug> [--body="..." | stdin] [--json]`: writes the lane report from `--body` or stdin, printing one line with the stored size, or reads it back when neither names a body, printing the report as stored. The report reaches the driver on stdin, so a report of any size lands. A report is never empty and carries the sections its lane's recipe names in its `REPORT` block. A body that normalizes to nothing, zero bytes or only whitespace and newlines, refuses rc 1 (`ERR_INVALID_ARGUMENT`), never written and never read in its place, with `lane report: error: the report of lane X is empty; a report is never empty, and it carries the sections its recipe names (ERR_INVALID_ARGUMENT)`. A section line in the recipe's `REPORT` block is two spaces, a name, one blank, and two colons, the name being any `ctx lane create` admits for a `--report` section, the one shape the record's addresses take (a letter or digit, then letters, digits, underscores, and dashes, in either case), so a lowercase or dashed section is held as a capital one is (a name ending `_N` is a family, met by one or more sections named by the stem and digits; a `--report` value that is a name alone, with no ` ::`, is refused at `ctx lane create`, so every section a composed recipe names is one its REPORT block holds); each named section opens at column 0 of the body as `NAME ::` and holds content, text after the colons on its line or a line indented two spaces below before the next column-0 line, the two colons ending the line (trailing blanks and tabs aside) or followed by a blank, as the section's address reads a head, and a name given twice is judged by its last head, the one `ctx unit get` reads; unnamed sections are allowed, and a recipe naming no section gets the empty check alone. A body missing or leaving empty a named section refuses rc 1 (`ERR_INVALID_ARGUMENT`), nothing written, in one line naming every such section in the recipe's order: `lane report: error: the report of lane X lacks the sections A, B and leaves C empty, as its recipe names them; each opens at column 0 as NAME :: with its content (ERR_INVALID_ARGUMENT)` where both lists stand, `lacks the sections A, B, as its recipe names them` where only sections are missing, and `leaves the sections C empty, as its recipe names them` where only sections are empty; the data door labels the same refusals `lane.write_report`. A compliant write stores the same bytes and prints the same size line. With no `--body`, `report` reads stdin whenever stdin is not a terminal, so under an open pipe it waits for the writer to close; a stdin that yields one or more bytes is a body, while a stdin of no bytes at all keeps the read. A stopped lane still lands a compliant report: a section saying what was not reached and why is content. A script reads a report with `ctx lane show <unit> <lane-slug> report`, which never reads stdin.
-
-A lane holds three artifacts: the recipe, the lane journal, and the report (under the posix driver the files `recipe.md`, `journal.md`, `report.md` in the lane folder). There are no fictitious lane-level status or close mechanics: lifecycle is tracked by the parent dispatch thread.
-
-## Liveness and closure
-
-What loads is decided by one subtraction: live = not closed. The load list comprises every journal entry whose slug no later `CLOSES` or `SUPERSEDES` names. The load then applies three weight rules without changing liveness: a finished task renders as its one line in the backlog, an older live completion receipt renders as one line in the journal, and a finding that a `SUPERSEDES` line of another finding in the same knowledge names is left out of knowledge, the same rule as `ctx unit finding list --active-only`, with one `ctx unit finding show` footer when any was left out. Each keeps the whole one fetch away and none edits the record; the successor stays with its `SUPERSEDES` line, a chain of two leaves only the last, and `finding show`, `finding list` without the flag, and `get` read every finding whole. A closer closes the entries standing before it: a legacy journal that repeats a slug (the storage driver refuses a new repeat at the write) resolves by position, so a closer closes every earlier occurrence and never one written after it; `ctx unit audit` reports such a repeat as a `LEGACY DUPLICATE SLUG` warning without failing, and `ctx unit entry show` reads the last occurrence.
-
-Closure is a later entry naming its target. The target is never touched. The closer carries a verdict word (`done`, `superseded`, `dropped`, `folded`, `harvested`, or `discarded`), then the reason; the closer `WHAT` carries the resolution. A live `KNOWLEDGE: true` entry closes only `harvested` (the closing entry `REF`s the finding it landed) or `discarded`, whatever else resolves it: a thread that resolves or a supersession settles its harvest in the same closer, and an occurrence already closed takes any later verdict. The one exemption is the `ctx unit transfer` pointer, whose `superseded` closers the transfer writes directly: each moved copy keeps its flag live, so the harvest moves with the copy ([Moving work between units](#moving-work-between-units)).
-
-Two kinds of open entries:
-- An entry whose `THREAD` names an outside act awaits completion and closes the moment it arrives.
-- A `THREAD: none` entry is a receipt: the final word on a completed fact. It stays open as the boot trail; no period end closes it.
-
-Closers must resolve: every `CLOSES` or `SUPERSEDES` slug must name a real entry standing before the closing entry, since a closer closes only the occurrences before it. A dangling closer is flagged as an error by `ctx unit audit`, and the audit counts a target only when an entry before the closer carries it: a target only a later entry carries (an entry minted afterwards to quiet the audit, which would load forever) and a closer naming its own entry both read as dangling.
-
-## Old fold receipts
-
-A record written before the consolidation fold retired may hold its traces: a fold start receipt (`FOLD START v4 <unit> scope=<n> ...`, group `fold`, its plan JSON in the `WHAT`), the consolidated entries the fold lanes wrote (ordinary entries whose `REF` lines name their constituents and whose `CLOSES` lines carry the `folded` verdict), and the finish receipt (`FOLD FINISH v4 <fold-start> ...`) that closed the fold start `done`. They stay ordinary entries: the board and the load leave out every entry a closer names, `ctx unit entry list` names every one of them, `ctx unit entry show` reads each as written (its `--json` view carrying a folded receipt's closer and its `folded` reason), `ctx unit entry closure` names each closer with its verdict, and the audit reads them as any entry. A consolidated entry is an entry point, never the whole story: its refs and closers name the originals, each still read through `ctx unit entry show <unit> <slug>`. The verdict `folded` stays in the closer grammar, so a new closer may still take it. A fold left unfinished leaves its fold start live, a receipt nothing finishes now; it closes like any entry:
+A finding is a settled truth or decision. Its fields are `statement`, `said_by`, `reason` (why it stands), `ruled_out` (what was ruled out), `settled_in` (the scope it was settled in, or the unit), `digests` (the notes and old entries it moves out of the front), `status` (`stands`, `replaced`, `withdrawn`), `successor` (the finding that replaced it), `withdrawn_why`, and an optional `original` block. Its references are built-in `ref` lines.
 
 ```bash
-ctx unit record <unit> --what="the unfinished fold start closes" --closes="<fold-start slug> (dropped: the fold verb retired)"
+ctx unit finding settle <unit> <NAME> --statement="..." [--reason="<why>"] [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement="..." [--reason="<why>"] [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+ctx unit finding withdraw <unit> <NAME> --why="..." [--rhythm="<name> <N> <GATE>"]
+ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
 ```
 
-## Anchors
+`settle` needs its statement and a reason or the notes that carry it. It fills `settled_in` from the scope in hand when exactly one chain is in hand, or the unit when none is in hand; name `--in` otherwise. It moves every note and old entry named in `--digests` out of the front. `replace` settles a new finding and marks each named standing finding `replaced` with `successor` in one write. `withdraw` sets `withdrawn` with its why and returns what it digested to the front, keeping the digests set stored. All findings stay whole and in front unless replaced or withdrawn. `finding update` takes the parts `statement`, `reason`, `ruled_out`, `settled_in`, `digests`, `refs`, and `withdrawn_why`; `said_by`, `status`, and `successor` are never parts, and there is no `title`.
 
-Time is recorded by anchors. An `@anchor` line stamps one working period, a fresh context load, with its number and date alone (`ctx unit stamp <unit>`, no receipt text):
+## Old entries, lanes, and rhythms
 
-```text
-@anchor A12 2026-09-29
+### `entry`, a unit's old entries
+
+The `entry` container holds a unit's old entries carried by migration: today's journal entries under the same real address `<unit>/entry/<slug>`. Its fields are `what`, `date`, `period`, `group`, `thread`, `knowledge`, `rhythm` (a historical carried mark), `closes`, `supersedes`, `status` (`in_front`, `digested`, `left`), `left_why`, and an optional `original` block. Their text, references, and carried fields never change; only `status` and `left_why` change with a trace. An old entry stays in front until `ctx unit note let-go <unit> <entry address> --why="..."` sets it to `left`, or a finding's `--digests` or a scope conclusion's `--digests` sets it to `digested`, or it is digested by the outcome of a scope. Old entries show apart in the load and leave the front when digested or let go. Old `@anchor` lines are dropped at migration and counted; each old entry keeps its own `period` field.
+
+### `lane`, one record inside the unit
+
+A lane is one record inside its unit at `<unit>/lane/<lane>`. Its fields are `brief` (the composed brief with its goal, branch, write scope, scope steps, report sections, boundary, and references), `report` (the labelled report parts), `handed_from` (the scope the lane was handed from, or the unit), and an optional `original` block. Its journal entries are records in the `journal` container at `<unit>/lane/<lane>/journal/<slug>`. A lane has no status, no conclude, and no reopen; its three acts are:
+
+```bash
+ctx unit lane delegate <unit> <lane> --goal="..." --branch="..." --writes="..." --scope="..."... --report="..."... [--part-of=<scope>] [--ref=<address>]... [--task=<task address>]... [--decision=<address>]... [--rhythm="<name> <N> <GATE>"] [--fact="..."]... [--substrate="..."] [--replace]
+ctx unit lane record <unit> <lane> --what="..." [--slug=<slug>] [--thread="<what it awaits>"] [--ref=<address>]...
+ctx unit lane report <unit> <lane> < report.txt
 ```
 
-A fresh unit starts at `A1`, the bootstrap's folded first anchor; each later stamp is the previous plus one. Anchors provide period ordering: `ctx unit entry list <unit> --anchor=A<N>` lists one period, and an entry's `ANCHOR` names the period it was written in. A legacy anchor that carries receipt text (`("continues A11", attention: ...)`) keeps it as content and reads back as stored. No entry loads or skips by its anchor, and age never closes anything: an entry stays live until a closure names it.
+`delegate` composes the brief and its fixed blocks (the boundary among them), creates the lane record, opens a wait on the child about the scope handed from (`child` naming the lane) in the same write, prints the dispatch prompt, and stamps the unit when `--rhythm` is given. It also records the rhythm line in the brief. `--replace` rewrites the brief of an unstarted lane (one with no journal entries and no report) with a trace; a started lane takes a new lane. `record` writes one journal entry record inside the lane's journal container: `what`, `date`, built-in `ref` lines, and its `thread` when it says what it awaits; a new entry carries no `group` or `period`. `report` reads the whole report from standard input in the section grammar (a section opens at column 0 as `NAME ::` and holds its text after the colons or indented two spaces below). The report must be nonempty and hold every section the brief names, each nonempty; sections beyond the brief are kept, text before the first head is kept under `REPORT` (`BODY` on a collision), and a repeated section's last head wins. Its landing is the lane's return: it closes the parent's wait on the lane as arrived, naming `read at unit#<unit>/lane/<lane>/report`, and the parent's load shows it as new until the parent acts there. A later report replaces the previous one with a trace and does not reopen the wait; a report equal to the stored one writes nothing. A lane sent out again gets a new wait by `ctx unit wait on ... --child=<lane>`. A child runs no scope, plan, note, wait, or finding command inside its lane; a finding it would propose goes in its report for the parent to settle. Reading a lane takes no lane command: `ctx unit get` reads the lane record, its brief, its journal entries, its report, and a report section at the lane's address. An old lane address ending in `recipe` answers with the lane's brief.
 
-The stamped date is also a recency source: when an anchor is the last main-journal item, its date is the unit's `last_event`, the date `session.list` answers. A dated entry slug supplies the date otherwise; an anchor holding no date stamp, or a dateless last item, answers null.
+### `rhythm`, the rhythm module's container
+
+A rhythm copy is a record of the rhythm module's one container `rhythm`, kept in the module's own namespace beside the units and tied to no unit. A workspace copy is keyed `<name>` (address `rhythm#<name>`); an extension copy is keyed `<extension>/<name>` (address `rhythm#<extension>/<name>`). The builtin `authoring` rhythm stays in the binary and is no record. The fields are `name` (the last segment of the address, equal to the text's `@rhythm <name>` line), `use_when`, `activation` (`propose` or `auto`), `steps` (an ordered list of `gate` and `outcome`; no holder is stored), `lines` (standing lines, each a name and text), and `status` (`in_use` or `out_of_use`). Origin and extension are not stored: a key `<name>` is the workspace copy and a key `<extension>/<name>` is an extension's copy.
+
+Shadow order is the workspace copy above an extension copy above the builtin, and among extension copies the extension name in byte order first wins. A rhythm named in a stamp or a command resolves to the highest copy whose status is `in_use`, so an out-of-use workspace copy is skipped and a shipped copy under it shows again. The five rhythm commands are:
+
+```bash
+ctx rhythm list
+ctx rhythm show <name>
+ctx rhythm current <unit>
+ctx rhythm write <name> < rhythm.txt
+ctx rhythm remove <name>
+```
+
+- `list` prints one line per effective rhythm in shadow order, with its origin and trigger, then the select line.
+- `show` prints the copy in effect from its fields in the rhythm text layout, ending with the generated stamp hint line `stamp: pass --rhythm="<name> <N> <GATE>" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)`.
+- `current` reads the unit's `rhythm_stamp` field and prints the one line: `rhythm in force: <name> at <N> <GATE>; next gate: ...`, the completed line at the last gate, the stale line when the stamp matches no step of the effective rhythm, or the none line when the unit carries no stamp. The load prints this same line labeled `rhythm:`.
+- `write` reads the workspace's own copy whole on standard input in the layout `show` prints, with the generated hint line accepted and ignored, and makes or replaces the workspace record. The header name must equal the operand. A write onto an out-of-use record brings it back to `in_use`.
+- `remove` marks the workspace's copy `out_of_use` in place with one trace, keeps the record, and burns no name; a later `write` brings it back. No command writes an extension's or the builtin's copy; the installer writes an extension's rhythm files as records on install and update, untraced, and removes them on uninstall. Migration turns rhythm files into records and carries each unit's last stamp into `rhythm_stamp`.
+
+## Corrections and updates
+
+Each kind has its own update under the unit, the scope, the note, the wait, and the finding: `ctx unit update`, `ctx unit scope update`, `ctx unit note update`, `ctx unit wait update`, and `ctx unit finding update`. Every update names one labelled part, takes exactly one granular form (`--replace=<old> --with=<new>`, `--add=<text>`, or `--set=<value>`), and says `--changed="<why>"` or `--wrong="<why>"` with its why. The why goes on the trace and not on the record; `_change` records `changed` or `wrong`. The answer states the part, the before and now lines, that the trace keeps the whole piece as it stood, and `what refers to it: <addresses>`, omitted when nothing refers to it. An update whose content equals what stands writes nothing, keeps the bytes and version, writes no trace, and answers unchanged. Into a closed unit only `--wrong` is accepted.
+
+Nothing in a unit is removed: no load prints a corrected-since line, and updates list referrers only in their answer. There is no generic correcting act. Every reference-writing act refuses a reference to nothing in the core's own decision. A reference stored in a record stays exactly as written; reads resolve old task, recipe, and recipe-section addresses, so pointers keep answering. Old addresses answer beside new ones: `ctx unit get <unit>/task/<slug>` reads the scope, an old lane address ending in `recipe` reads the brief, and `entry` and `journal` keep today's real addresses.
+
+## Reading the record
+
+### The load
+
+`ctx unit load <unit> [<page>] [--lane=<lane>] [--json]` returns the map plus one page: the unit's objective and status, its next move (the innermost scope in hand's chain), `NEW FROM OUTSIDE` for arrivals shown until you act there, referenced units, the scopes in hand with their plan lines, ticks, and notes, waiting scopes one line each, open waits, notes about no scope, findings whole, concluded or dropped scopes one line each, old entries apart with a footer naming how many and the read of one whole, and the one line `rhythm: ...`. There is no corrected-since section. Pages cut at block boundaries at about 500 lines or 40KB, whichever binds first; read every page the map reports. The refs form `ctx unit load refs <ref_1> ... <ref_N> [<page>]` reads the named units alone, read-only, and fires no load hooks. `--lane=<lane>` is the child's boot: its brief, the scope it was handed from, and the unit's findings; its journal entries are not loaded. `--json` answers the load's sections as data. The load fires `load-pre` and `load-post` on every page and `load-end` after the last page.
+
+The load and board views compress the viewed unit's own addresses to `~/` under one legend line; item reads print full addresses, and stored data is always full.
+
+### Get, history, refers, events, search, check
+
+- `ctx unit get <address>... [--json]` reads one or more addresses whole in the given order across owners (`unit#`, `store#`, `docs#`), accepts the old path form `<unit>/<kind>/<id>` (`task` reads the scope), and prints a removed store record or docs entry as removed with its why and at, rc 0. A lane address reads the lane record, its brief, its journal entries, its report, and a report section. A rhythm record is read with `ctx rhythm show <name>`, not with `get`.
+- `ctx unit history <address>` prints the traces of the thing in place: time, part or change, changed or wrong with why, and the text before.
+- `ctx unit refers <address> [--all] [--json]` lists every referrer of the address, the active units by default and `--all` every unit closed included. Nothing referring refuses rc 1 naming the address.
+- `ctx unit events <unit>` prints every event of the unit in order of time: unit begun, closed, reopened, updated; scope begun, turned to, parked, concluded, dropped, reopened, updated; plan added and ticked; notes, waits, findings; lane delegated, journal entry, report written.
+- `ctx unit search "<query>" [--unit=<unit>] [--all] [--type=<type>] [--mode=<mode>] [--limit=N] [--json]` searches the record entities in the shared search syntax, the query first, `exact` the one mode and the default. Labels name what no longer stands: `[in front]`, `[stands]`, `[no longer stands: <reason>]`, `[old entry, in front]`, `[old entry, digested by finding <NAME>]`, `[concluded]`, `[dropped]`. Nothing stored in a unit is ever removed, so no removed label prints; a removed store or docs record is never found. Every row's `read` is `ctx unit get <path>`.
+- `ctx unit check <unit> [<container>]` checks every record of the unit against its declaration (fields, moves, and the rules the declaration states). A break prints a header and every break line, rc 1; a clean unit prints one line and exits 0. The check covers the unit module's containers, not the rhythm module's.
+
+### Absolute queries and tools
+
+- `ctx unit list [--active|--all] [--repo=<repo>]` prints each active unit with its next move, `--all` one line per unit closed included, and `--repo` the units touching a repo. Its first listing of the day probes the record's storage beyond its records and prints the leftovers nudge when it finds any.
+- `ctx unit diagnose [--leftovers] [--json]` prints the workspace root, configuration, resolved driver with its descriptor and health, and the active unit count; `--leftovers` reads what the record's storage holds beyond its records, knowing the reserved `_decl` and `_trace` areas.
+- `ctx unit migrate --sweep [--dry-run] [--delete] (<unit>...|--all)` sweeps leftovers into a stamped backup or deletes them. A writing sweep needs the human's word in the session; the dry run writes nothing. `ctx migrate` is the whole-workspace migration, the update path that converts old records to format 2.
+
+### Liveness
+
+Liveness is each container's own status, never a later entry's closer:
+
+- a note is in front until it is let go, put right by a newer note, digested by a finding or a scope's outcome, or naturally left with its last scope or the unit's close;
+- a wait is open until it arrives or is let go, and an open wait about a scope blocks that scope's conclusion or drop;
+- a finding stands until a successor replaces it or it is withdrawn;
+- a scope is waiting or in hand while open, then concluded or dropped;
+- an old entry stays in front until it is left or digested;
+- a unit is active until closed and stays closed until reopened.
+
+A fresh session therefore loads the open work: what is in front, open, waiting, in hand, and standing, whole and without judgment calls.
+
+## Old shapes and the migration
+
+`ctx migrate` converts a workspace written in the earlier shape once, into format 2. The migration turns the old unit state, tasks, journal entries, findings, lanes, and rhythm files into records of the containers above; every old task becomes a scope, every old finding a finding, every old journal entry an `entry`, and every lane one lane record with its journal entries in its `journal` container. Every old piece that fits no declared field lands in the record's `original` block unchanged (for an odd lane journal item, a record of its own), so no old text is lost. Stored pointers stay as written: `ctx unit get` and the other reads resolve old task, recipe, and recipe-section addresses. Old content the migration cannot keep is counted and named by the dry run. Anchors are dropped and counted; each old entry keeps its period. A stored record read after migration keeps every value it held, including legacy status words and extra fields.
+
+A workspace still at record format 1 refuses every command except `ctx migrate`, the extension verbs install, update, and list, the version, every help form, and the private hook reads; every other command answers rc 1 naming `ctx migrate`.
+
+## Splitting a unit
+
+A topic that outgrows its unit moves out by writing its standing content in the new unit and saying what left in the old one, joined in one command with `+`: begin the new unit and its scopes, settle its findings, and let go, withdraw, or drop what left the old one. The two acts land as one write, all or nothing. The retired `ctx unit transfer` refuses naming these acts; old records stay where they are and keep answering at their addresses.
 
 ## The schema as the memory boundary
 
-Structure is what makes information survive. The agent fills information into schemas, so the schema is the boundary of what the record can remember.
-
-The grammars share strict dialect rules:
-- Typed blocks start at column 0; bodies indent two spaces.
-- `::` opens a block scalar; `|` means alternation only; `[ ]` wraps optional parts; `->` means flow; `#` starts a comment.
-- Whitespace is syntax: queries anchor on block starts, so misplaced indents break parsing.
-- Lines end in LF: a carriage return in any field value is refused at the write (rc 1) before any storage call; a legacy line already stored with one reads without it, and the file keeps that byte until a write touches its item, which is then stored canonical.
-- Spellings are contractual across tools and queries.
+Structure is what makes information survive. The agent fills information into declared fields, so the schema is the boundary of what the record can remember. A record holds its declaration's fields, built-in `ref` lines, and the mechanical fields. Lines end in LF; a carriage return in a field value is refused at the write before storage. Spellings are contractual across tools and queries: a reference is a full address, a section and step (`@refresh`) or a path and symbol (`file#src/auth.ts#verify`), and a vague mention is a defect.
 
 The schema holds the shape, the writer holds the volume. Token efficiency is the dialect, never a cap on content. Omit ornament, never substance.
