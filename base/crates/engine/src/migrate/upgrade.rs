@@ -9,20 +9,11 @@ use ctx_core::store_rule::key::seg_ok;
 use ctx_record::store::Store;
 use ctx_storage::sys::{is_file, path_of, q};
 
+use crate::hooks::{
+    drop_upgrade_pending, hold_upgrade_capture, is_migrated_record, restore_upgrade_pending,
+};
 use crate::listing::Drawer;
 use crate::stream::{Output, To};
-
-/// Whether stored bytes already carry the migrated record's mechanical lines (a record landed by
-/// an earlier attempt): a migrated record keeps `_change: "not_said"` and `_version: "1"` at the
-/// end, while an old format-1 document has neither. A standing migrated record is left for the
-/// door to compare (identical answers unchanged, different refuses); an old document at the same
-/// key collides with the incoming record and is moved out of the way (the backup holds it).
-fn is_migrated_record(bytes: &[u8]) -> bool {
-    bytes.split(|&c| c == b'\n').any(|raw| {
-        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
-        line.starts_with(b"_version:") || line.starts_with(b"_change:")
-    })
-}
 
 /// One address's safe segments: every slash-separated piece passes the shared key segment rule,
 /// so a wire address can never name a path outside the module's root.
@@ -33,7 +24,10 @@ fn address_segments_ok(address: &[u8]) -> bool {
 /// Remove the old format-1 documents sitting at the incoming record keys of one upgrade hook
 /// list, before the migrated landing: the module's primary root and fallback root (when it
 /// declares one) map a key to `<workspace>/<root>/<address><suffix>`. Only a regular file that
-/// is not already a migrated record is removed; the caller already backed the namespace up.
+/// is structurally not already a migrated record is removed. Each removed old document's path
+/// and bytes are held first under the module's pending captures, so a refused landing or a
+/// failed removal restores every one of them byte for byte; the caller already backed the
+/// namespace up.
 fn clear_colliding_documents(
     d: &Drawer,
     module: &[u8],
@@ -45,6 +39,7 @@ fn clear_colliding_documents(
     if !decl.fallback.is_empty() && decl.fallback.as_slice() != decl.root.as_slice() {
         roots.push(decl.fallback.as_slice());
     }
+    let mut capture = 0usize;
     for item in &request.items {
         if item.kind != ItemKind::Record || !address_segments_ok(&item.address) {
             continue;
@@ -60,12 +55,28 @@ fn clear_colliding_documents(
             if is_migrated_record(&bytes) {
                 continue;
             }
+            if hold_upgrade_capture(d, module, capture, &at, &bytes).is_err() {
+                let restore = restore_upgrade_pending(d, module);
+                return Err(match restore {
+                    Ok(()) => q(&[
+                        b"cannot hold the old document '",
+                        &item.address,
+                        b"' for restoration before landing it",
+                    ]),
+                    Err(line) => line,
+                });
+            }
+            capture += 1;
             if std::fs::remove_file(path_of(&at)).is_err() {
-                return Err(q(&[
-                    b"cannot remove the old document '",
-                    &item.address,
-                    b"' before landing it",
-                ]));
+                let restore = restore_upgrade_pending(d, module);
+                return Err(match restore {
+                    Ok(()) => q(&[
+                        b"cannot remove the old document '",
+                        &item.address,
+                        b"' before landing it",
+                    ]),
+                    Err(line) => line,
+                });
             }
         }
     }
@@ -124,10 +135,22 @@ fn landing_refusal(module: &[u8], line: &[u8], sink: &mut Output) -> i32 {
     )
 }
 
+/// Restore every captured old document of this module, then answer the pinned landing refusal. A
+/// restoration failure is itself named so a lost old document is never silent.
+fn landing_failed(d: &Drawer, module: &[u8], line: &[u8], sink: &mut Output) -> i32 {
+    match restore_upgrade_pending(d, module) {
+        Ok(()) => landing_refusal(module, line, sink),
+        Err(restore_line) => landing_refusal(module, &restore_line, sink),
+    }
+}
+
 /// Land every record list a module's upgrade hook returned, in order, through the shared record
 /// door as migrated records in the module's own namespace, with the freeze token a value of the
-/// store. The door's answer lines print to standard output; a refusal stops the landing with the
-/// pinned migration line and returns its exit code. Answers the number of lists landed.
+/// store. The door's answer lines print to standard output; a refusal restores every captured
+/// old document byte for byte before stopping with the pinned migration line and returns its
+/// exit code. A successful landing drops the captures; a crash between removal and landing is
+/// restored from the persisted captures before the next rerun's hook runs. Answers the number of
+/// lists landed.
 pub(crate) fn land_lists(
     d: &Drawer,
     module: &[u8],
@@ -135,6 +158,9 @@ pub(crate) fn land_lists(
     stdout: &[u8],
     sink: &mut Output,
 ) -> Result<usize, i32> {
+    if let Err(line) = restore_upgrade_pending(d, module) {
+        return Err(landing_refusal(module, &line, sink));
+    }
     let lists = split_lists(stdout);
     let bin = ctx_storage::drawer::engine_bin(&d.dir);
     let who = std::process::id();
@@ -151,13 +177,15 @@ pub(crate) fn land_lists(
                 Answer::RecordVerb { out, err, .. } => {
                     if !err.is_empty() {
                         let line = err.split(|&c| c == b'\n').next().unwrap_or_default();
-                        return Err(landing_refusal(module, line, sink));
+                        return Err(landing_failed(d, module, line, sink));
                     }
+                    drop_upgrade_pending(d, module);
                     sink.put(To::Out, &out);
                     landed += 1;
                 }
                 _ => {
-                    return Err(landing_refusal(
+                    return Err(landing_failed(
+                        d,
                         module,
                         b"the shared loop left no record answer",
                         sink,
@@ -166,7 +194,7 @@ pub(crate) fn land_lists(
             },
             Err(f) => {
                 let line = f.stderr.split(|&c| c == b'\n').next().unwrap_or_default();
-                return Err(landing_refusal(module, line, sink));
+                return Err(landing_failed(d, module, line, sink));
             }
         }
     }

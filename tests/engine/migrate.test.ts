@@ -603,6 +603,74 @@ printf 'item=record\\ncontainer=upgraded\\naddress=upgraded\\ntext ::\\n  new\\n
     expect(landed).not.toContain('_changed');
   });
 
+  it('restores a colliding old document when the landing refuses, keeps format 1 and the step unstamped, and reruns to land it', async () => {
+    const sb = stageFormatOne('posix', 'migrate-format-collision-refusal');
+    plantOldUnit(sb);
+    writeUpgrader(sb, 1);
+    await installUpgrader(sb);
+    put(join(sb, '.contexture/upgrader/upgraded'), 'old document bytes\n');
+    putExec(
+      join(upgraderModule(sb), 'scripts/upgrade'),
+      `#!/bin/sh
+if [ -f "$CTX_ROOT/.contexture/tmp/upgrader-refuse" ]; then
+  printf 'item=record\\ncontainer=upgraded\\naddress=upgraded\\ntext ::\\n  new\\nitem=remove\\ncontainer=upgraded\\naddress=gone\\nreason=gone\\n'
+  exit 0
+fi
+printf 'item=record\\ncontainer=upgraded\\naddress=upgraded\\ntext ::\\n  new\\n'
+`,
+    );
+    put(join(sb, '.contexture/tmp/upgrader-refuse'), 'refuse\n');
+    await currentWriter(sb);
+    raiseUpgrader(sb, 2);
+    const first = await run(sb, ['migrate']);
+    expect(first.code).toBe(1);
+    expect(first.stderr).toContain("landing the converted records of module 'upgrader' refused:");
+    expect(first.stderr).toContain('a migrated record list carries no removals');
+    expect(first.stderr).toContain('the step is not stamped, so a rerun resumes');
+    expect(readFileSync(join(sb, '.contexture/upgrader/upgraded'), 'utf8')).toBe('old document bytes\n');
+    expect(config(sb)).toContain('record.format: 1');
+    expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 1');
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state/steps/extension-data-format'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/tmp/upgrade-pending/upgrader'))).toBe(false);
+    rmSync(join(sb, '.contexture/tmp/upgrader-refuse'));
+    const second = await run(sb, ['migrate']);
+    expect([second.code, second.stderr]).toEqual([0, '']);
+    expect(config(sb)).toContain('record.format: 2');
+    expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 2');
+    const landed = readFileSync(join(sb, '.contexture/upgrader/upgraded'), 'utf8');
+    expect(landed).toContain('text ::\n  new\n');
+    expect(landed).toContain('_change: "not_said"');
+    expect(landed).toContain('_version: "1"');
+    expect(existsSync(join(sb, '.contexture/upgrader/gone'))).toBe(false);
+  });
+
+  it('separates two upgrade hook lines outputs with a blank line so both lists land', async () => {
+    const sb = stageFormatOne('posix', 'migrate-format-two-hooks');
+    plantOldUnit(sb);
+    writeUpgrader(sb, 1);
+    await installUpgrader(sb);
+    putExec(
+      join(upgraderModule(sb), 'scripts/upgrade-one'),
+      "#!/bin/sh\nprintf 'item=record\\ncontainer=upgraded\\naddress=first\\ntext ::\\n  one\\n'\n",
+    );
+    putExec(
+      join(upgraderModule(sb), 'scripts/upgrade-two'),
+      "#!/bin/sh\nprintf 'item=record\\ncontainer=upgraded\\naddress=second\\ntext ::\\n  two\\n'\n",
+    );
+    writeFileSync(
+      join(upgraderModule(sb), 'module'),
+      '# summary: the migrate upgrader module\n# command: upgrader-ping scripts/ping\n# data-format: 2\n# hook: upgrade sh {module}/scripts/upgrade-one\n# hook: upgrade sh {module}/scripts/upgrade-two\n',
+    );
+    await currentWriter(sb);
+    const r = await run(sb, ['migrate']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain(
+      'extension-data-format: upgrader upgraded to 2; the record reads 2; 2 record lists landed',
+    );
+    expect(readFileSync(join(sb, '.contexture/upgrader/first'), 'utf8')).toContain('text ::\n  one\n');
+    expect(readFileSync(join(sb, '.contexture/upgrader/second'), 'utf8')).toContain('text ::\n  two\n');
+  });
+
   it('keeps indented block blank lines inside a list and separates lists only at truly empty lines', async () => {
     const sb = stageFormatOne('posix', 'migrate-format-block-blank');
     plantOldUnit(sb);
