@@ -6,7 +6,7 @@
 
 use std::io::{Read, Write};
 
-use ctx_core::store_rule::key::{reserved_area, reserved_key_ok};
+use ctx_core::store_rule::key::{key_admits_for, reserved_area};
 use ctx_core::store_rule::{
     check_search_limit, check_search_mode, key_admits, key_ok, list_prefix_ok_for, whole_prefix_ok,
     KeyFacts, KeyPatternRefusal, SearchRefusal,
@@ -184,7 +184,7 @@ impl Res {
     /// ahead of the strict key rule while keeping its 512-byte cap and non-empty segments.
     fn kv_key_rule(&self, key: &[u8], admission: Admission) {
         if reserved_key(key, admission) {
-            if !reserved_key_ok(key) {
+            if key_admits_for(&self.decl.facts(), key, true).is_err() {
                 self.kv_malformed(key);
             }
             return;
@@ -198,7 +198,7 @@ impl Res {
     /// reserved key on the record path passes ahead of the module pattern.
     fn kv_pattern(&self, key: &[u8], admission: Admission) {
         if reserved_key(key, admission) {
-            if !reserved_key_ok(key) {
+            if key_admits_for(&self.decl.facts(), key, true).is_err() {
                 self.kv_malformed(key);
             }
             return;
@@ -651,7 +651,7 @@ fn batch_check(
             _ => return Err(()),
         };
         if reserved_key(&key, admission) {
-            if !reserved_key_ok(&key) {
+            if key_admits_for(facts, &key, true).is_err() {
                 return Ok(Some((*n, act.op, kr_esc(&key), Why::Malformed)));
             }
         } else if !key_ok(

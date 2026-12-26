@@ -701,6 +701,55 @@ fn the_record_path_admits_reserved_areas_while_plain_store_paths_stay_strict() {
     let _ = std::fs::remove_dir_all(&sb);
 }
 
+// RD-13b the record path's reserved keys keep the namespace suffix rule on every non-last segment
+#[test]
+fn reserved_keys_refuse_the_namespace_suffix_on_non_last_segments_on_the_record_path() {
+    let sb = scratch("record-suffix");
+    data_file(&sb, "probe", "root: probe\nsuffix: .md\nkey: <p...>\n");
+    fake_posix(
+        &sb,
+        &[
+            ("store.put.rc", b"0\n"),
+            ("store.list.out", b"{\"namespace\":\"probe\",\"keys\":[]}\n"),
+        ],
+    );
+    let conflict = "_decl/a/b.md/c";
+    let (rc, out, err) = resolver(&sb, &["record.put", "probe", conflict], b"v\n");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        format!("store.put: error: malformed key '{conflict}' (ERR_INVALID_ARGUMENT)\n")
+    );
+    let (rc, out, err) = resolver(&sb, &["record.get", "probe", conflict], b"");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        format!("store.get: error: malformed key '{conflict}' (ERR_INVALID_ARGUMENT)\n")
+    );
+    let wire = b"action=put\nkey=_decl/a/b.md/c\nvalue_b64=QQ==\nif-match=absent\n";
+    let (rc, out, err) = resolver(&sb, &["record.batch", "probe"], wire);
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        format!("store.batch: error: action 1 (put '{conflict}'): malformed key '{conflict}' (ERR_INVALID_ARGUMENT)\n")
+    );
+    let (rc, out, err) = resolver(&sb, &["record.list", "probe", "_decl/a/b.md/"], b"");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.list: error: malformed key prefix '_decl/a/b.md/' (ERR_INVALID_ARGUMENT)\n"
+    );
+    // a last segment carrying the suffix before the storage suffix still holds
+    let (rc, _out, err) = resolver(&sb, &["record.put", "probe", "_decl/a/b.md"], b"v\n");
+    assert_eq!(rc, 0);
+    assert_eq!(err, b"");
+    let _ = std::fs::remove_dir_all(&sb);
+}
+
 // RD-14 [table 3 5, 1.6] the record path lists reserved prefixes while the plain store path
 // keeps the strict prefix refusal and the door filter admits reserved keys only on that path
 #[test]
