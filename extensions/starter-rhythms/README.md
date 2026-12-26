@@ -23,15 +23,19 @@ go at the act:
 ctx extension install starter-rhythms
 ```
 
-The install lands `work.md` and `debug.md` under
-`.contexture/extensions/rhythms/`, where `ctx rhythm list` reads them. To own
-and edit a rhythm, copy it into the workspace's own `.contexture/rhythms/`:
-those copies are your team's, and the list labels such a copy as shadowing
-the installed one. Onboarding offers this extension when a team brings
-no rhythm of its own, and keeps `.contexture/catalog/` as the workspace
-catalog copy while `.contexture/ONBOARDING.md` is removed at adoption close.
-The upstream copy stays the distributable one: workspace edits never travel
-back.
+The install writes the two rhythms as the extension's rhythm records (keyed
+`starter-rhythms/work` and `starter-rhythms/debug`), where `ctx rhythm list`
+reads them. To own and edit a rhythm, write the workspace's own copy with
+`ctx rhythm write <name> < rhythm.txt`, where `rhythm.txt` is the text
+`ctx rhythm show <name>` prints: the workspace copy stands above the
+extension's copy, and the list labels such a copy as shadowing the installed
+one. `ctx rhythm remove <name>` marks the workspace's copy out of use without
+burning its name: a shipped copy under it shows again, and a later
+`ctx rhythm write` brings the same record back. Onboarding offers this
+extension when a team brings no rhythm of its own, and keeps
+`.contexture/catalog/` as the workspace catalog copy while
+`.contexture/ONBOARDING.md` is removed at adoption close. The upstream copy
+stays the distributable one: workspace edits never travel back.
 
 ## The work rhythm
 
@@ -55,35 +59,50 @@ necessity.
 ### The gates, in plain words
 
 1. GATHER: collect the request: what the human wants, the constraints, and
-   where the answers live. Facts come from the record first, the repository
-   for what the record lacked; a recon subagent can do this at scale. The gate
-   closes when the facts and the open questions are on the table.
-2. DISCUSS: talk it through with the human. Facts, constraints, and decisions
-   are journaled as they surface, so the conversation leaves a trace.
-3. DECIDE: the human's verdict on the specification. The work lands in the
-   backlog as tasks: what to do, how it will be judged, and how it will be
-   executed.
+   where the answers live. Facts come from the record first (`ctx unit load`),
+   the repository for what the record lacked; a recon subagent can do this at
+   scale. The gate closes when the facts and the open questions are on the
+   table.
+2. DISCUSS: talk it through with the human. Facts, constraints, decisions, and
+   reversals are recorded as notes as they surface (`ctx unit note add`), and a
+   wait opens where the work awaits someone (`ctx unit wait on`), so the
+   conversation leaves a trace the next agent can read.
+3. DECIDE: the human's verdict on the specification. The plan lands in the
+   record as scopes begun (`ctx unit scope begin`): each scope carries its
+   objective, its criteria, and its plan lines, the specification and the
+   execution blueprint among them.
 4. GROUND: independent subagents check the plan against the record and the
-   repository before anything is built. Mistakes surface here, not mid-build.
-5. AMEND: the corrections land in place; anything material goes back to the
-   human.
-6. EXECUTE: one subagent per task (small same-shape tasks batch), parallel
-   where independent. Each change lands with its own checks.
-7. GUARDS: the mechanical checks run green before any review: the audits, the
-   framing leak check, and whatever the change carries.
+   repository before anything is built. Mistakes surface here, not mid-build,
+   and a correction returns through the scope's own update with changed or
+   wrong (`ctx unit scope update`).
+5. AMEND: the corrections land in place through each kind's own update, saying
+   changed or wrong with its why; anything material goes back to the human.
+6. EXECUTE: one subagent per scope (small same-shape scopes batch), each
+   delegated as a lane (`ctx unit lane delegate`), parallel where independent.
+   Plan lines tick as steps finish (`ctx unit plan tick`). Each change lands
+   with its own checks.
+7. GUARDS: the mechanical checks run green before any review: `ctx unit check`
+   over the unit's records, `ctx docs audit` over the corpus and `ctx docs
+   check` over the delta where the workspace keeps a corpus, the framing leak
+   check, and whatever the change carries.
 8. REVIEW+HARDEN+VERIFY: one fresh subagent reviews independently, findings
-   are fixed, and the guards are proven again.
+   are settled (`ctx unit finding settle`) and fixed, and the guards are proven
+   again.
 9. LAND: one act once the gates are green, after the human's sign-off. Where
    a project lands through a code review flow, its own rhythm takes over here.
-10. REFRESH: the housekeeping sweep: journal, backlog, knowledge, the audit.
+10. REFRESH: run @refresh, the housekeeping sweep: the notes and findings
+    settled, the check (`ctx unit check`), and the close of any unit that is
+    done, with its outcome (`ctx unit close --outcome="..."`).
 
 ### What it looks like in practice
 
 Someone asks for a change. The agent gathers the facts, asks the questions
-that only the human can answer, and writes the verdict into the backlog. A
-ground subagent proves the plan, execution subagents do the work, and a fresh
-subagent reviews it, and the change lands as one act, each step leaving its
-artifact behind.
+that only the human can answer, and records the verdict as scopes begun with
+their criteria and plan lines. Notes and waits hold what the conversation
+revealed; a ground subagent proves the plan, execution subagents work each
+scope in a lane and tick the plan, and a fresh subagent reviews it. Each scope
+concludes with its outcome once its criteria are met, the unit closes with its
+own outcome, and the change lands as one act.
 
 ## The debug rhythm
 
@@ -96,34 +115,40 @@ several subagents: one focused agent, one gate at a time, is the shape.
 
 ### The gates, in plain words
 
-1. REPRODUCE: make the failure happen on demand and write it down (the record
-   gets a reference to it). Read the error whole. Check what the record
-   already knows before touching anything; the reproduction comes first,
-   a fix without one is a guess.
+1. REPRODUCE: make the failure happen on demand and write it down as a note
+   with its ref (`ctx unit note add`). Read the error whole. Check what the
+   record already knows (`ctx unit load`) before touching anything; the
+   reproduction comes first, a fix without one is a guess.
 2. TRACE: follow the failure back to its original trigger. Check what changed
    recently and instrument the boundaries the data passes through.
 3. HYPOTHESIS: one minimal idea at a time, and state what it predicts before
    testing it. Three failed fixes in a row is a signal: stop and question the
    architecture with the human.
 4. FIX: fix the root, never the symptom. Add defense at other layers where
-   the failure warrants it, and land the fix with its record.
+   the failure warrants it, and land the fix with its note and the finding it
+   settles (`ctx unit finding settle`).
 5. VERIFY: the reproduction now passes, regressions are checked, and the
-   evidence is fresh; the mechanical checks where the change carries them.
-6. REFRESH: the housekeeping sweep: journal, backlog, knowledge, the audit.
+   evidence is fresh; the mechanical checks where the change carries them
+   (`ctx unit check`, and `ctx docs audit` and `ctx docs check` where the
+   workspace keeps a corpus).
+6. REFRESH: run @refresh, the housekeeping sweep: the notes and findings
+   settled and the check (`ctx unit check`).
 
 ### What it looks like in practice
 
-A test fails intermittently. The agent reproduces it, records the
-reproduction, traces it to a shared helper that never resets its guard,
+A test fails intermittently. The agent reproduces it, records the note with
+its reproduction, traces it to a shared helper that never resets its guard,
 proposes the one-line fix, and proves it by re-running the reproduction and
 the suite.
 
 ## Needs
 
 None beyond the base: the extension is plain markdown, with no scripts and no
-dependencies. The base's rhythm module (`ctx rhythm list`, `show`, and
-`current`) reads whatever rhythm files land in `.contexture/rhythms/` and
-`.contexture/extensions/rhythms/`, and checks their grammar as it reads them.
+dependencies. The base's rhythm module (`ctx rhythm list`, `show`, `current`,
+`write`, and `remove`) reads the rhythms as records: the installer writes an
+extension's rhythm files as its extension records, and `ctx rhythm write`
+writes the workspace's own copy; the grammar is checked when a rhythm is
+written.
 
 ## Contributing
 
@@ -133,10 +158,12 @@ naming, and the test convention are in `docs/extensions.md`.
 
 ## Notes
 
-- Gates close by their artifacts, never by memory. A task done without its
-  journal event is a defect the audit prints.
+- Gates close by their artifacts, never by memory. A scope concludes with its
+  outcome, a finding is settled with its statement and why, and a plan line
+  ticks when its step is done; `ctx unit check` holds the unit's records to
+  their declarations.
 - The record is the work's durable memory, what a fresh context resumes from;
   it holds the reasons, the open threads, and the evidence.
-- This README is the extension's explanation; the package lands its rhythms under
-  `.contexture/extensions/rhythms/`, and your team's own live rhythms belong in
-  `.contexture/rhythms/`.
+- This README is the extension's explanation; the package writes its rhythms
+  as the extension's records at install, and your team's own copy is the
+  workspace's rhythm record written with `ctx rhythm write`.
