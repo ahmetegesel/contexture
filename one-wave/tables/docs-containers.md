@@ -1700,7 +1700,7 @@ are removed: R-ORDER (the human's ruling of 2026-12-25) answered them.
    table 1 section 4 JSON-like view over the same values, not stored bytes (MASTER). Why:
    M20 part EIGHT leaves the declarations of the docs extension's containers undesigned;
    table 3 and step three pin the shared stored form and declaration grammar, and this
-   table's names must match them at STOP ONE.
+   table's names follow them, synced on 2026-12-26.
 10. Q: Does the docs data file's key line change, and to what (NC13)? Provisional: yes, it
     changes from `<repo>/<slug>` to admit the doc key `<repo>/<slug>`, the piece keys
     `<repo>/<slug>/<container>/<id>` for the `member_source`, `rule`, and entry containers,

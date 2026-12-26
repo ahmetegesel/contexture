@@ -643,16 +643,19 @@ declared `ref` split from built-in ref lines, list `ref` refused), step five's f
 edit to `unit-containers.md` (declaration examples brought to the landed grammar), step five's
 final touch-up edits to `commands.md` and `door-and-record-form.md` (hardened printed lines,
 reserved-key suffix rule at the gate), and again on 2026-12-26 after the master check, the four
-2026-12-26 rulings, and step six sync edited all five tables through branch head `2186bb8a`.
+2026-12-26 rulings, and step six sync edited all five tables through branch head `2186bb8a`,
+and once more on 2026-12-26 for the seven wording and source defects of
+`review-step-six-behavior-tables` applied at branch head `539b1014` to `unit-containers.md`,
+`door-and-record-form.md`, and `docs-containers.md`.
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
-| `unit-containers.md` | 866 | 142,981 | `79f17d81e2d18e2047c9322fb0775fc83da092ab329b1cd8a83b822255921ff9` |
+| `unit-containers.md` | 865 | 143,079 | `d14607ab795e7faf0f8330304b495eb0022f769914991e03b567f707c5b4278b` |
 | `commands.md` | 1,827 | 301,429 | `40b703156ed997e645f32408bb8f5c33a8e38463101d44093dafcb2fd2dfd9e5` |
-| `door-and-record-form.md` | 551 | 117,667 | `aaab7f4de73e8b15fddb2a8f6631d4d3d26f6bef5a948f1527c8e543d7e3077b` |
+| `door-and-record-form.md` | 551 | 117,977 | `6d6d8e6123967854cacbb050dfdcc22cd547a6d501b66e51ea4770ce96edb26e` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
-| `docs-containers.md` | 1,839 | 146,457 | `e83349435e7f2632842be075a7275affea4192d16551c6ca2233cf05c88d4d9f` |
-| **Total (five tables)** | **5,710** | **783,401** | |
+| `docs-containers.md` | 1,839 | 146,463 | `e40445bf1de3bc1724b7f8aac65b5ac4b34ad7e26dbc2ff5382ad44975fba020` |
+| **Total (five tables)** | **5,709** | **783,815** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.
