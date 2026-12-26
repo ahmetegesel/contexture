@@ -519,6 +519,103 @@ fn a_migrated_drop_traces_every_record_and_the_declaration_with_conditions() {
     );
 }
 
+const DROPPED_ITEMS: &[u8] = b"module: \"store\"\nparent: \"\"\nname: \"items\"\ndescription: \"old\"\nminting: \"given\"\nfields: \"what: required line\"\nstate: \"dropped\"\n_born: \"2026-12-25T09:40:03.120544Z\"\n_changed: \"2026-12-25T09:40:03.120544Z\"\n_change: \"not_said\"\n_version: \"2\"\n";
+
+#[test]
+fn a_dropped_migrated_declaration_declared_again_continues_after_its_last_trace_and_a_later_drop_succeeds(
+) {
+    let job = Job::StoreDeclare(StoreDeclare {
+        caller: Caller::default(),
+        namespace: b"store".to_vec(),
+        container: b"items".to_vec(),
+        actions: vec![
+            Action::Set(b"description".to_vec(), b"again".to_vec()),
+            Action::Set(b"minting".to_vec(), b"given".to_vec()),
+            Action::Add(b"fields".to_vec(), b"what: required line".to_vec()),
+        ],
+        date: b"2026-12-26".to_vec(),
+        now: NOW.to_vec(),
+        migrated: Some(DROPPED_ITEMS.to_vec()),
+    });
+    let mut d = Data::default();
+    match lacked(job.decide(&d)) {
+        Lacked::Prefix { prefix } => assert_eq!(prefix.as_bytes(), b"_trace/_decl/items/"),
+        other => panic!("expected the trace prefix listing, got {other:?}"),
+    }
+    d.add(Ask::Prefix {
+        prefix: Key::new(b"_trace/_decl/items/".to_vec()),
+        answer: ListAnswer::Keys(vec![
+            b"_trace/_decl/items/1".to_vec(),
+            b"_trace/_decl/items/4".to_vec(),
+            b"_trace/_decl/items/removed".to_vec(),
+            b"_trace/_decl/items/odd".to_vec(),
+        ]),
+    });
+    let plan = planned(job.decide(&d));
+    assert_eq!(plan.writes.len(), 1);
+    let new_bytes = match &plan.writes[0] {
+        Write::PutIf { key, value, expect } => {
+            assert_eq!(key.as_bytes(), b"_decl/items");
+            assert_eq!(
+                expect.as_bytes(),
+                ctx_core::sha256::hex(DROPPED_ITEMS).as_slice()
+            );
+            let dr = DeclarationRecord::parse_at(b"store", b"_decl/items", value)
+                .expect("re-declared declaration parses at its identity");
+            assert_eq!(dr.state, None);
+            assert_eq!(dr.description, b"again");
+            assert_eq!(dr.mechanical[0].values[0], NOW);
+            assert_eq!(dr.mechanical[1].values[0], NOW);
+            assert_eq!(dr.mechanical[2].values[0], b"not_said");
+            assert_eq!(dr.mechanical[3].values[0], b"5");
+            value.clone()
+        }
+        other => panic!("expected the re-declared declaration put, got {other:?}"),
+    };
+    // the old traces stay: the plan touches no trace key, it only replaces the dropped record
+    let drop_job = Job::StoreDelete(StoreDelete {
+        caller: Caller::default(),
+        namespace: b"store".to_vec(),
+        container: b"containers".to_vec(),
+        id: b"items".to_vec(),
+        now: NOW.to_vec(),
+        migrated: Some(new_bytes.clone()),
+    });
+    let mut d2 = Data::default();
+    match lacked(drop_job.decide(&d2)) {
+        Lacked::PrefixChecked { prefix } => assert_eq!(prefix.as_bytes(), b"items/"),
+        other => panic!("expected the items listing, got {other:?}"),
+    }
+    d2.add(listed(prefix(b"items"), Vec::new()));
+    let drop_plan = planned(drop_job.decide(&d2));
+    assert!(
+        drop_plan.writes.iter().any(
+            |w| matches!(w, Write::PutIf { key, .. } if key.as_bytes() == b"_trace/_decl/items/5")
+        ),
+        "the later drop traces at the continued version"
+    );
+    assert!(
+        !drop_plan.writes.iter().any(
+            |w| matches!(w, Write::PutIf { key, .. } if key.as_bytes() == b"_trace/_decl/items/1")
+        ),
+        "the earlier trace stays untouched"
+    );
+    match drop_plan.writes.last().expect("declaration put") {
+        Write::PutIf { key, value, expect } => {
+            assert_eq!(key.as_bytes(), b"_decl/items");
+            assert_eq!(
+                expect.as_bytes(),
+                ctx_core::sha256::hex(&new_bytes).as_slice()
+            );
+            let dr = DeclarationRecord::parse_at(b"store", b"_decl/items", value)
+                .expect("dropped again declaration parses");
+            assert_eq!(dr.state.as_deref(), Some(&b"dropped"[..]));
+            assert_eq!(dr.mechanical[3].values[0], b"6");
+        }
+        other => panic!("expected the dropped declaration put, got {other:?}"),
+    }
+}
+
 #[test]
 fn a_new_declaration_on_a_migrated_drawer_is_born_at_decl_with_mechanical_fields() {
     let job = Job::StoreDeclare(StoreDeclare {

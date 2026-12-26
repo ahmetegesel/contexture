@@ -104,14 +104,71 @@ pub(crate) fn migrated_decl_bumped(dr: &DeclarationRecord, now: &[u8]) -> Vec<Fi
     out
 }
 
-/// The mechanical fields of a migrated declaration record born at the clock's one reading.
-pub(crate) fn migrated_decl_birth(now: &[u8]) -> Vec<Field> {
+/// The mechanical fields of a migrated declaration record born at the clock's one reading at the
+/// version a name's history continues at: one for a fresh declaration, and the version after the
+/// last trace for a freed name written again.
+pub(crate) fn migrated_decl_birth_at(now: &[u8], version: u64) -> Vec<Field> {
     vec![
         Field::line(b"_born", vec![now.to_vec()]),
         Field::line(b"_changed", vec![now.to_vec()]),
         Field::line(b"_change", vec![Change::NotSaid.as_bytes().to_vec()]),
-        Field::line(b"_version", vec![b"1".to_vec()]),
+        Field::line(b"_version", vec![version.to_string().into_bytes()]),
     ]
+}
+
+/// The mechanical fields of a migrated declaration record born at the clock's one reading.
+pub(crate) fn migrated_decl_birth(now: &[u8]) -> Vec<Field> {
+    migrated_decl_birth_at(now, 1)
+}
+
+/// The trace key prefix under which a migrated declaration record's history stands:
+/// `_trace/_decl/<name>/`. The fixed `removed` key, when present, shares the prefix and is
+/// ignored by the version scan.
+fn declaration_trace_prefix(container: &[u8]) -> Vec<u8> {
+    let mut out = b"_trace/".to_vec();
+    let Ok(key) = declaration_area_key(b"", container) else {
+        return out;
+    };
+    out.extend_from_slice(&key);
+    out.push(b'/');
+    out
+}
+
+/// The last version in a migrated declaration record's history, the largest positive decimal
+/// segment under `_trace/_decl/<name>/`; zero when the history holds none.
+fn declaration_last_version(
+    function: Function,
+    data: &Data,
+    container: &[u8],
+) -> Result<u64, Decision> {
+    let prefix = declaration_trace_prefix(container);
+    let key = Key::new(prefix.clone());
+    let Some(answer) = data.prefix(&key) else {
+        return Err(Decision::Lacked(Lacked::Prefix { prefix: key }));
+    };
+    match answer {
+        ListAnswer::Failed(f) => Err(unreadable(function, ReadCall::List, f.clone())),
+        ListAnswer::Keys(keys) => {
+            let mut last = 0u64;
+            for k in keys {
+                let Some(rest) = k.strip_prefix(prefix.as_slice()) else {
+                    continue;
+                };
+                let Ok(text) = std::str::from_utf8(rest) else {
+                    continue;
+                };
+                if text.is_empty() || !text.bytes().all(|c| c.is_ascii_digit()) {
+                    continue;
+                }
+                if let Ok(n) = text.parse::<u64>() {
+                    if n >= 1 && n > last {
+                        last = n;
+                    }
+                }
+            }
+            Ok(last)
+        }
+    }
 }
 
 fn declaration_key(container: &[u8]) -> Key {
@@ -594,7 +651,7 @@ pub fn decide_store_declare(job: &StoreDeclare, data: &Data) -> Decision {
         if raw.is_empty() {
             return decide_new_migrated_declare(job);
         }
-        return decide_migrated_declare(job, raw);
+        return decide_migrated_declare(job, raw, data);
     }
     let function = Function::StorePut;
     let declaration = declaration_key(&job.container);
@@ -690,8 +747,10 @@ fn decide_new_migrated_declare(job: &StoreDeclare) -> Decision {
 }
 
 /// A migrated `containers/<name>` declaration: a live declaration refuses as already declared;
-/// a dropped one is declared anew at its `_decl` key through the record path.
-fn decide_migrated_declare(job: &StoreDeclare, raw: &[u8]) -> Decision {
+/// a dropped one is declared anew at its `_decl` key through the record path under the free-name
+/// rule: the new record is born at the version after the last trace, the old traces stay, and the
+/// dropped declaration record gives way to the new one in the same conditional write.
+fn decide_migrated_declare(job: &StoreDeclare, raw: &[u8], data: &Data) -> Decision {
     let function = Function::StorePut;
     let dr = match migrated_parse(function, &job.container, raw) {
         Ok(d) => d,
@@ -727,12 +786,17 @@ fn decide_migrated_declare(job: &StoreDeclare, raw: &[u8]) -> Decision {
             RefusalKind::StoreDeclarationUnreadable,
         );
     };
+    let last = match declaration_last_version(function, data, &job.container) {
+        Ok(v) => v,
+        Err(d) => return d,
+    };
+    let version = last.saturating_add(1);
     let description = core.value(b"description");
     let minting = core.value(b"minting");
     let fields = core.values(b"fields");
     let new_dr = DeclarationRecord::new(b"store", b"", &job.container, &description, &minting)
         .with_fields(fields)
-        .with_mechanical(migrated_decl_birth(&job.now));
+        .with_mechanical(migrated_decl_birth_at(&job.now, version));
     let new_bytes = new_dr.emit();
     let dkey = match declaration_area_key(b"", &job.container) {
         Ok(k) => k,

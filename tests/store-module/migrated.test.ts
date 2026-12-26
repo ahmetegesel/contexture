@@ -111,4 +111,35 @@ describe.concurrent('the store over migrated store declarations', () => {
     const droppedList = await store(sb, ['list', 'containers', '--dropped']);
     expect([droppedList.code, droppedList.stdout, droppedList.stderr]).toEqual([0, 'detail | description: details | minting: given\n', '']);
   });
+
+  it('a dropped migrated declaration declared again continues its version and keeps old traces, and a later drop succeeds', async () => {
+    const sb = sandbox();
+    const firstDrop = await store(sb, ['delete', 'containers/detail']);
+    expect([firstDrop.code, firstDrop.stdout, firstDrop.stderr]).toEqual([0, 'detail\n', '']);
+    const traceOne = join(sb, '.contexture/store/_trace/_decl/detail/1');
+    expect(existsSync(traceOne)).toBe(true);
+    const firstTrace = readFileSync(traceOne, 'utf8');
+    const again = await store(sb, ['put', 'containers/detail', '--description=again', '--minting=given', '--add-fields=what: required line']);
+    expect([again.code, again.stdout, again.stderr]).toEqual([0, 'detail\n', '']);
+    const redeclared = readFileSync(join(sb, '.contexture/store/_decl/detail'), 'utf8');
+    expect(redeclared).toContain('description: "again"\n');
+    expect(redeclared).not.toContain('state: "dropped"\n');
+    expect(redeclared).toMatch(/_born: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_changed: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_change: "not_said"\n_version: "2"\n/);
+    expect(readFileSync(traceOne, 'utf8')).toBe(firstTrace);
+    expect(existsSync(join(sb, '.contexture/store/_trace/_decl/detail/2'))).toBe(false);
+    const secondDrop = await store(sb, ['delete', 'containers/detail']);
+    expect([secondDrop.code, secondDrop.stdout, secondDrop.stderr]).toEqual([0, 'detail\n', '']);
+    const droppedAgain = readFileSync(join(sb, '.contexture/store/_decl/detail'), 'utf8');
+    expect(droppedAgain).toContain('state: "dropped"\n');
+    expect(droppedAgain).toContain('_version: "3"\n');
+    expect(readFileSync(traceOne, 'utf8')).toBe(firstTrace);
+    expect(existsSync(join(sb, '.contexture/store/_trace/_decl/detail/2'))).toBe(true);
+    const listed = await store(sb, ['list', 'containers', '--dropped']);
+    expect([listed.code, listed.stderr]).toEqual([0, '']);
+    expect(listed.stdout).toContain('detail | description: again | minting: given\n');
+    const got = await store(sb, ['get', 'containers/detail']);
+    expect(got.code).toBe(0);
+    expect(got.stdout).toContain('state: "dropped"\n');
+    expect(got.stdout).toContain('_version: "3"\n');
+  });
 });
