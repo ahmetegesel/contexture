@@ -88,7 +88,9 @@ pub fn run(argv: &[OsString]) -> i32 {
         Answer::Span(start, end) => (start..=end).collect(),
         Answer::None => {
             let old_address = format!("docs#{repo}/{slug}/{key}");
-            if let Ok(record_name) = docs_core::address::normalize_old_address(&old_address) {
+            if let Ok(Some(record_name)) =
+                corpus::resolve_old_record(&state.doorway, &grammar, &old_address)
+            {
                 if let Ok(corpus::GetDoc::Removed(removed)) =
                     corpus::record_get(&state.doorway, &record_name)
                 {

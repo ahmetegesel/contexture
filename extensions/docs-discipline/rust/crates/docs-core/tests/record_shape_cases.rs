@@ -105,5 +105,5 @@ fn conversion_counts_every_piece_and_emits_one_wire_per_doc() {
 }
 
 fn rules_record() -> String {
-    "id: \"rust/tests\"\ndirective: \"must\"\nstatement: \"Test it\"\nstatus: \"followed\"\nprevalence: \"universal\"\nlayer: \"repo\"\nprovenance: \"ratified\"\nevidence: \"sym\"\n_born: \"2026-12-25T00:00:00.000000Z\"\n_changed: \"2026-12-25T00:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n".to_string()
+    "id: \"rust/tests\"\ndirective: \"must\"\nstatement: \"Test it\"\nstatus: \"followed\"\nprevalence: \"universal\"\nlayer: \"repo\"\nprovenance: \"ratified\"\nevidence: \"sym\"\n_change: \"not_said\"\n_version: \"1\"\n".to_string()
 }

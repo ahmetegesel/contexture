@@ -225,7 +225,7 @@ fn repo_version_item(repo: &str) -> Vec<u8> {
             ("version".to_string(), FieldValue::Line("1".to_string())),
         ],
         refs: Vec::new(),
-        mechanical: Mechanical::at_birth("2026-12-25T00:00:00.000000Z"),
+        mechanical: Mechanical::unknown(),
     };
     let mut out = Vec::new();
     write::emit_record_item(
@@ -400,7 +400,7 @@ fn decls(container: &str) -> crate::records::Decl {
         fields: Vec::new(),
         moves: Vec::new(),
         remove: None,
-        mechanical: Mechanical::at_birth("2026-12-25T00:00:00.000000Z"),
+        mechanical: Mechanical::unknown(),
     })
 }
 

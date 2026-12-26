@@ -100,7 +100,7 @@ fn fill_unit_fields(decl: &Decl, unit: &Unit) -> Result<Validated, String> {
     Ok(Validated {
         fields,
         refs: Vec::new(),
-        mechanical: Mechanical::at_birth("2026-12-25T00:00:00.000000Z"),
+        mechanical: Mechanical::unknown(),
     })
 }
 
@@ -296,7 +296,7 @@ pub fn parse_doc_with_renamer(
         &Validated {
             fields: ordered,
             refs: Vec::new(),
-            mechanical: Mechanical::at_birth("2026-12-25T00:00:00.000000Z"),
+            mechanical: Mechanical::unknown(),
         },
     )?;
 

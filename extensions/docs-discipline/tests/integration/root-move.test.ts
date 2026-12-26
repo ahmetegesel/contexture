@@ -146,8 +146,11 @@ describe('the install hook old-place guard and data-format acceptance gate', { c
     expect(hook.stdout).toContain('container=doc');
     expect(hook.stdout).toContain('address=workspace/demo');
     expect(hook.stdout).toContain('container=repo_version');
-    expect(hook.stdout).not.toContain('_born');
-    expect(hook.stdout).not.toContain('_changed');
+    expect(hook.stdout).not.toContain('\n_born:');
+    expect(hook.stdout).not.toContain('\n_changed:');
+    expect(hook.stdout).not.toContain('\n_change:');
+    expect(hook.stdout).not.toContain('\n_version:');
+    expect(hook.stdout).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z/);
     expect(readFileSync(join(sb, '.contexture/docs/workspace/demo.md'), 'utf8')).toBe(OLD_DOC);
     expect(existsSync(join(sb, '.contexture/docs/workspace/demo'))).toBe(false);
     rmSync(join(sb, '.contexture/docs/workspace/demo.md'));

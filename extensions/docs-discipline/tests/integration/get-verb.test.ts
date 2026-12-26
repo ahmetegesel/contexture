@@ -5,7 +5,7 @@ import { CTX } from '@support/ctx';
 import { exec } from '@support/exec';
 import { fresh } from '@support/snapshot';
 import { must, unit } from '@support/unit';
-import { docs, SAMPLE, stageSeed } from '../support/corpus';
+import { docs, putDocs, SAMPLE, stageSeed } from '../support/corpus';
 
 const OPERATIONAL = readFileSync(join(SAMPLE, 'docs/demo-orders/operational.md'), 'utf8').split('\n');
 
@@ -51,6 +51,28 @@ describe('ctx docs get', { concurrent: true }, () => {
   it('[docs-module-r-98mvk] an entry keyed by more than one token answers only its encoded key: its natural spelling, never an address, refuses', async () => {
     const r = await docs(fresh(staged), ['get', 'demo-orders/operational/run/Install dependencies']);
     expect([r.code, r.stdout, r.stderr]).toEqual([1, '', "ctx docs get: no entity 'run/Install dependencies' in demo-orders/operational (ERR_ENTITY_NOT_FOUND)\n"]);
+  });
+
+  it('[docs-module-r-98mvk] colliding renamed entry keys each answer their own record by shown key and never another record', async () => {
+    const sb = fresh(staged);
+    await putDocs(sb, 'posix', {
+      'demo-orders/collide': '@doc capability collide\n  repo: demo-orders\n  description: "Colliding keys"\n  sources: [src/**]\n  keywords: [collide]\n\n@dependencies\n  - target: a b\n    nature: internal\n    why: "one"\n  - target: a-b\n    nature: internal\n    why: "two"\n',
+    });
+    const first = await docs(sb, ['get', 'demo-orders/collide/dependencies/a%20b']);
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    expect(first.stdout).toBe('  - target: "a b"\n    nature: internal\n    why: "one"\n');
+    const second = await docs(sb, ['get', 'demo-orders/collide/dependencies/a-b']);
+    expect([second.code, second.stderr]).toEqual([0, '']);
+    expect(second.stdout).toBe('  - target: a-b\n    nature: internal\n    why: "two"\n');
+    const missing = await docs(sb, ['get', 'demo-orders/collide/dependencies/missing']);
+    expect([missing.code, missing.stdout, missing.stderr]).toEqual([1, '', "ctx docs get: no entity 'dependencies/missing' in demo-orders/collide (ERR_ENTITY_NOT_FOUND)\n"]);
+    const removed = await docs(sb, ['entry', 'demo-orders', 'collide', 'dependencies', 'a-b', '--remove', '--reason=gone']);
+    expect([removed.code, removed.stderr]).toEqual([0, '']);
+    const old = await docs(sb, ['get', 'demo-orders/collide/dependencies/a-b']);
+    expect([old.code, old.stdout, old.stderr]).toEqual([1, '', "ctx docs get: no entity 'dependencies/a-b' in demo-orders/collide (ERR_ENTITY_NOT_FOUND)\n"]);
+    const kept = await docs(sb, ['get', 'demo-orders/collide/dependencies/a%20b']);
+    expect([kept.code, kept.stderr]).toEqual([0, '']);
+    expect(kept.stdout).toBe('  - target: "a b"\n    nature: internal\n    why: "one"\n');
   });
 
   it.each([

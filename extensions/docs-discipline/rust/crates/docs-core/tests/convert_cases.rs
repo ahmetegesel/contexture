@@ -121,9 +121,37 @@ fn conversion_renames_colliding_docs_across_one_repo_in_store_order() {
     assert!(out
         .renames
         .contains(&("r/xbad".to_string(), "r/xbad-2".to_string())));
-    assert!(!first.contains("_born"));
-    assert!(!first.contains("_changed"));
-    assert!(!second.contains("_born"));
+    assert!(!first.contains("\n_born:"));
+    assert!(!first.contains("\n_changed:"));
+    assert!(!first.contains("\n_change:"));
+    assert!(!first.contains("\n_version:"));
+    assert!(!second.contains("\n_born:"));
+    assert!(!second.contains("\n_change:"));
+    assert!(!second.contains("\n_version:"));
+}
+
+#[test]
+fn converted_wires_carry_no_mechanical_fields() {
+    let g = grammar();
+    let md = b"@doc capability demo\n  repo: r\n  description: \"A demo\"\n  sources: [src/**]\n  keywords: [demo]\n\n@dependencies\n  - target: a b\n    nature: internal\n    why: \"one\"\n  - target: a-b\n    nature: internal\n    why: \"two\"\n";
+    let items = vec![("r/demo".to_string(), md.to_vec())];
+    let out = convert::convert(&g, &items);
+    assert!(out.failures.is_empty(), "{:?}", out.failures);
+    assert_eq!(out.wires.len(), 1);
+    let wire = String::from_utf8_lossy(&out.wires[0].wire);
+    for field in ["\n_born:", "\n_changed:", "\n_change:", "\n_version:"] {
+        assert!(!wire.contains(field), "wire carries {field}:\n{wire}");
+    }
+    assert!(
+        !wire.contains(".000000Z"),
+        "wire carries a timestamp:\n{wire}"
+    );
+    assert!(wire.contains("address=r/demo\n"));
+    assert!(wire.contains("address=r/demo/dependencies/a-b\n"));
+    assert!(wire.contains("address=r/demo/dependencies/a-b-2\n"));
+    assert!(wire.contains("address=repo_version/r/version\n"));
+    assert!(wire.contains("target: \"a b\"\n"));
+    assert!(wire.contains("target: \"a-b\"\n"));
 }
 
 #[test]

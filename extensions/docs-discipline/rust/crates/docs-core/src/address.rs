@@ -426,15 +426,44 @@ pub fn id_block(id: &str) -> Option<&'static str> {
     None
 }
 
-/// Resolve an old logical docs address to its record name through the same normalizer. Accepts
-/// the bare path after `docs#`, the CLI `docs/<repo>/<slug>.md` spelling, and the encoded surface
-/// spelling (percent escapes decoded once before the rule applies); an id-keyed entry given by
-/// its older three-segment surface address resolves its block from the generated id's letter.
+/// An old logical docs address parsed into its shown parts: a doc by shown repo and slug, a repo
+/// version, or a piece by its shown container and key (rule id, entry key, or generated id).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OldAddress {
+    /// A doc read by its shown repo and slug.
+    Doc {
+        /// The shown repo field.
+        repo: String,
+        /// The shown slug field.
+        slug: String,
+    },
+    /// A repo version record.
+    RepoVersion {
+        /// The shown repo field.
+        repo: String,
+    },
+    /// A piece inside a doc: a rule, member_source, or list entry, by its shown container and key.
+    Entry {
+        /// The shown repo field.
+        repo: String,
+        /// The shown slug field.
+        slug: String,
+        /// The container/block name.
+        container: String,
+        /// The old key as shown in the entry's key field (or generated id).
+        key: String,
+    },
+}
+
+/// Parse an old logical docs address into its shown parts. Accepts the bare path after `docs#`,
+/// the CLI `docs/<repo>/<slug>.md` spelling, and the encoded surface spelling (percent escapes
+/// decoded once before the rule applies); an id-keyed entry given by its older three-segment
+/// surface address resolves its block from the generated id's letter.
 ///
 /// # Errors
 ///
 /// A path shape that names no doc, rule, entry, member_source, or repo_version record.
-pub fn normalize_old_address(address: &str) -> Result<String, String> {
+pub fn parse_old_address(address: &str) -> Result<OldAddress, String> {
     let mut text = address.trim();
     if let Some(rest) = text.strip_prefix("docs#") {
         text = rest;
@@ -453,39 +482,57 @@ pub fn normalize_old_address(address: &str) -> Result<String, String> {
             let Some((repo, slug)) = only.split_once(' ') else {
                 return Err(format!("old address '{address}' is not a docs address"));
             };
-            Ok(doc_record_name(repo, slug))
+            Ok(OldAddress::Doc {
+                repo: repo.to_string(),
+                slug: slug.to_string(),
+            })
         }
-        2 => Ok(doc_record_name(
-            segments.first().map(String::as_str).unwrap_or_default(),
-            segments.get(1).map(String::as_str).unwrap_or_default(),
-        )),
+        2 => Ok(OldAddress::Doc {
+            repo: segments.first().cloned().unwrap_or_default(),
+            slug: segments.get(1).cloned().unwrap_or_default(),
+        }),
         _ => {
-            let repo = segments.first().map(String::as_str).unwrap_or_default();
-            let slug = segments.get(1).map(String::as_str).unwrap_or_default();
-            let container = segments.get(2).map(String::as_str).unwrap_or_default();
+            let repo = segments.first().cloned().unwrap_or_default();
+            let slug = segments.get(1).cloned().unwrap_or_default();
+            let container = segments.get(2).cloned().unwrap_or_default();
             if repo == "repo_version" && segments.len() == 3 && container == "version" {
-                return Ok(repo_version_record_name(slug));
+                return Ok(OldAddress::RepoVersion { repo: slug });
             }
             if container == "member_source" {
-                return Ok(member_source_record_name(repo, slug));
+                return Ok(OldAddress::Entry {
+                    repo,
+                    slug,
+                    container,
+                    key: "member_source".to_string(),
+                });
             }
             if container == "rule" {
                 let id = segments.get(3..).unwrap_or_default().join("/");
                 if id.is_empty() {
                     return Err(format!("old address '{address}' names no rule id"));
                 }
-                return Ok(rule_record_name(repo, slug, &id));
+                return Ok(OldAddress::Entry {
+                    repo,
+                    slug,
+                    container,
+                    key: id,
+                });
             }
             if segments.len() == 3 {
                 let id = container;
-                let Some(block) = id_block(id) else {
+                let Some(block) = id_block(&id) else {
                     return Err(format!(
                         "old address '{address}' names no known id-keyed block"
                     ));
                 };
-                return Ok(entry_record_name(repo, slug, block, id));
+                return Ok(OldAddress::Entry {
+                    repo,
+                    slug,
+                    container: block.to_string(),
+                    key: id,
+                });
             }
-            if !LIST_BLOCKS.contains(&container) {
+            if !LIST_BLOCKS.contains(&container.as_str()) {
                 return Err(format!(
                     "old address '{address}' names unknown block '{container}'"
                 ));
@@ -494,7 +541,39 @@ pub fn normalize_old_address(address: &str) -> Result<String, String> {
             if key.is_empty() {
                 return Err(format!("old address '{address}' names no entry key"));
             }
-            Ok(entry_record_name(repo, slug, container, &key))
+            Ok(OldAddress::Entry {
+                repo,
+                slug,
+                container,
+                key,
+            })
+        }
+    }
+}
+
+/// Normalize an old logical docs address to the record name the same rule gives without collision
+/// counters. Callers that read stored records resolve through their shown key fields instead.
+///
+/// # Errors
+///
+/// A path shape that names no doc, rule, entry, member_source, or repo_version record.
+pub fn normalize_old_address(address: &str) -> Result<String, String> {
+    match parse_old_address(address)? {
+        OldAddress::Doc { repo, slug } => Ok(doc_record_name(&repo, &slug)),
+        OldAddress::RepoVersion { repo } => Ok(repo_version_record_name(&repo)),
+        OldAddress::Entry {
+            repo,
+            slug,
+            container,
+            key,
+        } => {
+            if container == "rule" {
+                Ok(rule_record_name(&repo, &slug, &key))
+            } else if container == "member_source" {
+                Ok(member_source_record_name(&repo, &slug))
+            } else {
+                Ok(entry_record_name(&repo, &slug, &container, &key))
+            }
         }
     }
 }

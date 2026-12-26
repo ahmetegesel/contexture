@@ -109,6 +109,24 @@ fn migrated_records_omit_unknown_times_and_keep_both_when_known() {
 }
 
 #[test]
+fn the_unknown_mechanical_omits_times_and_emits_not_said_version_one() {
+    let decl = declarations::by_name("repo_version").expect("repo_version");
+    let mut record = sample_record(&decl);
+    record.mechanical = Mechanical::unknown();
+    assert_eq!(record.mechanical.born, None);
+    assert_eq!(record.mechanical.changed, None);
+    let text = String::from_utf8(record.emit(&decl)).expect("utf8");
+    assert!(!text.contains("_born:"));
+    assert!(!text.contains("_changed:"));
+    assert!(text.contains("_change: \"not_said\"\n"));
+    assert!(text.contains("_version: \"1\"\n"));
+    let content = String::from_utf8(record.emit_content(&decl)).expect("utf8");
+    for field in ["_born", "_changed", "_change", "_version"] {
+        assert!(!content.contains(&format!("\n{field}:")), "{content}");
+    }
+}
+
+#[test]
 fn a_list_field_repeats_its_line_and_a_block_field_keeps_its_body() {
     let decl = declarations::by_name("doc").expect("doc decl");
     let record = sample_record(&decl);

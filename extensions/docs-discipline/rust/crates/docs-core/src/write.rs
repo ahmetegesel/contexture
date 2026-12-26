@@ -202,7 +202,7 @@ pub(crate) fn repo_version_item(
                     ("version".to_string(), FieldValue::Line("1".to_string())),
                 ],
                 refs: Vec::new(),
-                mechanical: Mechanical::at_birth("2026-12-25T00:00:00.000000Z"),
+                mechanical: Mechanical::unknown(),
             };
             let content = record.emit_content(&decl);
             emit_record_item(&mut out, "repo_version", &key, Some("absent"), &content);
@@ -224,7 +224,7 @@ pub(crate) fn repo_version_item(
                     ("version".to_string(), FieldValue::Line(next.to_string())),
                 ],
                 refs: Vec::new(),
-                mechanical: Mechanical::at_birth("2026-12-25T00:00:00.000000Z"),
+                mechanical: Mechanical::unknown(),
             };
             let content = record.emit_content(&decl);
             emit_record_item(
@@ -761,5 +761,22 @@ mod tests {
         let paths = audit_paths(Path::new("/tree"), &keys, b"r");
         let labels: Vec<&str> = paths.iter().map(|(_, label)| label.as_str()).collect();
         assert_eq!(labels, vec!["docs/r/foo-bar.md", "docs/r/foo.md"]);
+    }
+
+    #[test]
+    fn the_write_wire_carries_no_mechanical_fields() {
+        let text =
+            include_str!("../../../../.contexture/extensions/modules/docs/scripts/doc.grammar");
+        let grammar = Grammar::parse(text).expect("grammar");
+        let md = b"@doc capability demo\n  repo: r\n  description: \"A demo\"\n  sources: [src/**]\n  keywords: [demo]\n\n@dependencies\n  - target: core\n    nature: internal\n    why: \"needed\"\n";
+        let new_doc = split::parse_doc("r", "demo", md, &grammar, &[], None, false).expect("split");
+        let (wire, changed) = build_diff_wire(None, &[], &new_doc, "r/demo", "gone").expect("wire");
+        assert!(changed);
+        let text = String::from_utf8(wire).expect("utf8");
+        for field in ["\n_born:", "\n_changed:", "\n_change:", "\n_version:"] {
+            assert!(!text.contains(field), "wire carries {field}:\n{text}");
+        }
+        assert!(text.contains("container=doc\naddress=r/demo\n"));
+        assert!(text.contains("container=doc/dependencies\naddress=r/demo/dependencies/core\n"));
     }
 }

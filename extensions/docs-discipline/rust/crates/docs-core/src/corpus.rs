@@ -13,7 +13,7 @@ use crate::assembly::{self, PieceRecord};
 use crate::declarations;
 use crate::grammar::Grammar;
 use crate::json;
-use crate::model::key_valid;
+use crate::model::{key_valid, KeySpec};
 use crate::records::{self, FieldValue, Validated};
 use crate::scratch::Scratch;
 use crate::sha256;
@@ -571,6 +571,110 @@ pub fn list(doorway: &Doorway) -> Result<Vec<Vec<u8>>, LoadError> {
         .filter(|k| split_doc_key(k).is_some())
         .map(|k| k.into_bytes())
         .collect())
+}
+
+/// The shown key field of a piece record under its container's grammar key spec: the record's
+/// id for a rule, the declared field value for a natural key, the pair joined for a composite
+/// key, or the generated id (the record name's last segment) for a keyless entry.
+fn shown_key(
+    grammar: &Grammar,
+    container: &str,
+    record: &Validated,
+    record_name: &str,
+) -> Option<String> {
+    if container == "rule" {
+        return record.line_opt("id").map(str::to_string);
+    }
+    let schema = grammar.block(container.as_bytes())?;
+    match KeySpec::parse(&schema.key) {
+        KeySpec::None => record_name.rsplit('/').next().map(str::to_string),
+        KeySpec::Id => record.line_opt("id").map(str::to_string),
+        KeySpec::Field(name) => {
+            let name = String::from_utf8_lossy(&name);
+            record.line_opt(&name).map(str::to_string)
+        }
+        KeySpec::Pair(first, second) => {
+            let a = record.line(&String::from_utf8_lossy(&first));
+            let b = record.line(&String::from_utf8_lossy(&second));
+            if a.is_empty() || b.is_empty() {
+                return None;
+            }
+            let sep = if first == b"from" { '>' } else { ':' };
+            Some(format!("{a}{sep}{b}"))
+        }
+    }
+}
+
+/// Resolve an old address against loaded repo docs by the doc's shown repo and slug and the
+/// entry's shown key field, never by its counter-suffixed record name. Returns the record name
+/// of the matching doc or piece, or `None` when nothing holds that shown key.
+#[must_use]
+pub fn resolve_old_in_docs(
+    docs: &[StoredDoc],
+    grammar: &Grammar,
+    address_text: &str,
+) -> Option<String> {
+    let old = address::parse_old_address(address_text).ok()?;
+    match old {
+        address::OldAddress::RepoVersion { .. } => None,
+        address::OldAddress::Doc { repo, slug } => docs
+            .iter()
+            .find(|doc| doc.record.line("repo") == repo && doc.record.line("slug") == slug)
+            .map(|doc| doc.key.clone()),
+        address::OldAddress::Entry {
+            repo,
+            slug,
+            container,
+            key,
+        } => {
+            for doc in docs {
+                if doc.record.line("repo") != repo || doc.record.line("slug") != slug {
+                    continue;
+                }
+                for piece in &doc.pieces {
+                    if piece.container != container {
+                        continue;
+                    }
+                    if shown_key(grammar, &piece.container, &piece.record, &piece.key).as_deref()
+                        == Some(key.as_str())
+                    {
+                        return Some(piece.key.clone());
+                    }
+                }
+            }
+            None
+        }
+    }
+}
+
+/// Resolve an old logical docs address to its stored record name by scanning the repo's records
+/// and matching the doc's shown repo and slug and the entry's shown key field. Never answers with
+/// another record sharing the normalized name when a collision took a counter, and returns `None`
+/// for an old key no record holds.
+///
+/// # Errors
+///
+/// A doorway or driver refusal or an unreadable answer.
+pub fn resolve_old_record(
+    doorway: &Doorway,
+    grammar: &Grammar,
+    address_text: &str,
+) -> Result<Option<String>, LoadError> {
+    let Ok(old) = address::parse_old_address(address_text) else {
+        return Ok(None);
+    };
+    let repo = match &old {
+        address::OldAddress::RepoVersion { repo } => {
+            return Ok(Some(address::repo_version_record_name(repo)));
+        }
+        address::OldAddress::Doc { repo, .. } | address::OldAddress::Entry { repo, .. } => {
+            repo.clone()
+        }
+    };
+    let keys = list_prefix(doorway, Some(&format!("{repo}/")))?;
+    let values = get_many(doorway, &keys)?;
+    let docs = load_docs_from(&keys, &values, grammar)?;
+    Ok(resolve_old_in_docs(&docs, grammar, address_text))
 }
 
 /// One doc's assembled bytes, or its removed answer.

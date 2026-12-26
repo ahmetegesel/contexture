@@ -720,6 +720,18 @@ impl Mechanical {
             version: 1,
         }
     }
+
+    /// A migrated record's mechanical fields: unknown times omitted, `_change` not said, and
+    /// version one. The shared migrated landing path fills these stored bytes.
+    #[must_use]
+    pub fn unknown() -> Self {
+        Mechanical {
+            born: None,
+            changed: None,
+            change: "not_said".to_string(),
+            version: 1,
+        }
+    }
 }
 
 /// One validated field value.
