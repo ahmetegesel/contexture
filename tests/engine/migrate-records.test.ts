@@ -493,6 +493,40 @@ describe('ctx migrate: format 2 records step', () => {
     const oldScope = await run(sb, ['unit', 'get', 'unit#u1/task/open-task']);
     expect([oldScope.code, oldScope.stderr]).toEqual([0, '']);
     expect(oldScope.stdout).toContain('Open task');
+    for (const [oldHead, needle] of [
+      ['orientation', 'STATUS: COMPLETE'],
+      ['coverage', 'every line mapped'],
+    ] as const) {
+      const got = await run(sb, ['unit', 'get', `unit#u1/lane/lane-one/report/${oldHead}`]);
+      expect([got.code, got.stderr]).toEqual([0, '']);
+      expect(got.stdout).toContain(needle);
+    }
+    const absent = await run(sb, ['unit', 'get', 'unit#u1/lane/lane-one/report/ABSENT']);
+    expect([absent.code, absent.stderr]).toEqual([0, '']);
+    expect(absent.stdout).toBe('unit#u1/lane/lane-one/report/ABSENT: \n');
+  });
+
+  it('resolves old @head report sections before and after strict sections and leaves an absent head empty', async () => {
+    const sb = stageFormatOne('posix', 'records-head-sections');
+    plantUnit(sb, 'u1');
+    put(
+      join(sb, RECORD_ROOT, 'u1/lanes/lane-one/report.md'),
+      '@before\n  before body\n\nVERDICT :: done\n  verdict body\n\n@claim after\n  after body\n',
+    );
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    for (const [section, needle] of [
+      ['before', 'before body'],
+      ['after', 'after body'],
+      ['VERDICT', 'verdict body'],
+    ] as const) {
+      const got = await run(sb, ['unit', 'get', `unit#u1/lane/lane-one/report/${section}`]);
+      expect([got.code, got.stderr]).toEqual([0, '']);
+      expect(got.stdout).toContain(needle);
+    }
+    const absent = await run(sb, ['unit', 'get', 'unit#u1/lane/lane-one/report/ABSENT']);
+    expect([absent.code, absent.stderr]).toEqual([0, '']);
+    expect(absent.stdout).toBe('unit#u1/lane/lane-one/report/ABSENT: \n');
   });
 
   it('migrates a real docs-discipline 1.16.0 format 1 corpus over colliding old markdown docs and lands null-time records', async () => {

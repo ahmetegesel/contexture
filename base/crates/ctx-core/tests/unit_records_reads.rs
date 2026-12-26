@@ -433,6 +433,87 @@ fn get_reads_a_lane_its_brief_report_section_and_journal_entry() {
 }
 
 #[test]
+fn old_report_head_sections_resolve_before_and_after_strict_sections_and_absent_stays_empty() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/lane/l1",
+        &record(
+            vec![
+                block_field(
+                    "report",
+                    "REPORT ::\n  @orientation\n    STATUS: COMPLETE\n  \n  @claim coverage extra\n    EVIDENCE: \"mapped\"",
+                ),
+                line_field("handed_from", &["unit#u"]),
+            ],
+            Some("2026-12-25T09:40:00.000020Z"),
+            2,
+        ),
+    );
+    f.record(
+        "u/lane/l2",
+        &record(
+            vec![
+                block_field(
+                    "report",
+                    "REPORT ::\n  @before\n    before body\nVERDICT ::\n  done\n  verdict body\n  @after\n  after body",
+                ),
+                line_field("handed_from", &["unit#u"]),
+            ],
+            Some("2026-12-25T09:41:00.000021Z"),
+            2,
+        ),
+    );
+    let body = |path: &str| {
+        let (job, _) = job_of(Job::RecordGet, &[path], &[]);
+        text_answer(&f, &job)
+    };
+    let orientation = body("unit#u/lane/l1/report/orientation");
+    assert_eq!(
+        orientation,
+        "unit#u/lane/l1/report/orientation: @orientation\n  orientation:\n    @orientation\n      STATUS: COMPLETE\n    \n"
+    );
+    let coverage = body("unit#u/lane/l1/report/coverage");
+    assert_eq!(
+        coverage,
+        "unit#u/lane/l1/report/coverage: @claim coverage extra\n  coverage:\n    @claim coverage extra\n      EVIDENCE: \"mapped\"\n"
+    );
+    let before = body("unit#u/lane/l2/report/before");
+    assert_eq!(
+        before,
+        "unit#u/lane/l2/report/before: @before\n  before:\n    @before\n      before body\n"
+    );
+    let after = body("unit#u/lane/l2/report/after");
+    assert_eq!(
+        after,
+        "unit#u/lane/l2/report/after: @after\n  after:\n    @after\n    after body\n"
+    );
+    let strict = body("unit#u/lane/l2/report/VERDICT");
+    assert_eq!(
+        strict,
+        "unit#u/lane/l2/report/VERDICT: done\n  VERDICT:\n    done\n    verdict body\n    @after\n    after body\n"
+    );
+    assert_eq!(
+        body("unit#u/lane/l1/report/ABSENT"),
+        "unit#u/lane/l1/report/ABSENT: \n"
+    );
+    assert_eq!(
+        body("unit#u/lane/l2/report/ABSENT"),
+        "unit#u/lane/l2/report/ABSENT: \n"
+    );
+}
+
+#[test]
 fn old_unit_prefixed_task_and_lane_recipe_addresses_answer_canonical() {
     let mut f = Fake::new();
     f.record(

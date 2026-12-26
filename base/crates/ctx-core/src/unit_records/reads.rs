@@ -567,21 +567,119 @@ fn render_record_body(out: &mut Vec<u8>, kind: TargetKind, rec: &Record) {
     }
 }
 
+/// Whether one line of migrated report text is an old column-0 `@<NAME>` or `@claim <NAME>` head
+/// for `want`, returning `Some(true)` for a strict `NAME ::` head and `Some(false)` for an old
+/// `@` head, the rule `ctx unit get` read sections by before migration.
+fn old_head_rule(line: &[u8], want: &[u8]) -> Option<bool> {
+    let mut t = line;
+    while let Some((&c, rest)) = t.split_last() {
+        if c != b' ' && c != b'\t' && c != b'\r' {
+            break;
+        }
+        t = rest;
+    }
+    if t.len() == want.len().saturating_add(1)
+        && t.first() == Some(&b'@')
+        && t.get(1..) == Some(want)
+    {
+        return Some(false);
+    }
+    if crate::lanes::section_head(t) == Some(want) {
+        return Some(true);
+    }
+    if line.starts_with(b"@claim") && line.get(6).is_some_and(|&c| c == b' ' || c == b'\t') {
+        let mut words = line
+            .split(|&c| c == b' ' || c == b'\t')
+            .filter(|w| !w.is_empty());
+        let _ = words.next();
+        if words.next() == Some(want) {
+            return Some(false);
+        }
+    }
+    None
+}
+
+/// The old span of one `@<NAME>` or `@claim <NAME>` head inside one migrated report text: from
+/// its last matching head line to the line before the next column-0 `@`-alphabetic line, or for a
+/// strict `NAME ::` head to the next non-blank column-0 line. The head line is part of the span.
+fn old_head_span_in(text: &[u8], want: &[u8]) -> Option<Vec<u8>> {
+    let lines: Vec<&[u8]> = text.split(|&c| c == b'\n').collect();
+    let n = lines.len();
+    let mut found: Option<(usize, bool)> = None;
+    for (i, line) in lines.iter().enumerate() {
+        if let Some(keyed) = old_head_rule(line, want) {
+            found = Some((i, keyed));
+        }
+    }
+    let (start, keyed) = found?;
+    let mut end = start.saturating_add(1);
+    if keyed {
+        while end < n {
+            let line = lines[end];
+            let column_zero = matches!(
+                line.first(),
+                Some(&c) if c != b' ' && c != b'\t' && c != b'\r'
+            );
+            if column_zero {
+                break;
+            }
+            end += 1;
+        }
+    } else {
+        while end < n {
+            let line = lines[end];
+            if line.first() == Some(&b'@') && line.get(1).is_some_and(u8::is_ascii_alphabetic) {
+                break;
+            }
+            end += 1;
+        }
+    }
+    Some(lines.get(start..end).unwrap_or(&[]).join(&b'\n'))
+}
+
+/// Resolve an old `@<NAME>` or `@claim <NAME>` report section from the migrated report text when
+/// no stored strict `NAME ::` section carries that name.
+fn old_head_span(rec: &Record, want: &[u8]) -> Option<Vec<u8>> {
+    let sections = rec
+        .field(b"report")
+        .filter(|f| f.shape == Shape::Block)
+        .and_then(|f| parse_report(&f.body).ok())?;
+    let mut found = None;
+    for s in &sections {
+        if let Some(span) = old_head_span_in(&s.text, want) {
+            found = Some(span);
+        }
+    }
+    found
+}
+
 fn push_report_sections(out: &mut Vec<u8>, rec: &Record, section: Option<&[u8]>) {
     let sections = rec
         .field(b"report")
         .filter(|f| f.shape == Shape::Block)
         .and_then(|f| parse_report(&f.body).ok())
         .unwrap_or_default();
+    let mut strict_found = false;
     for s in &sections {
         if let Some(want) = section {
             if s.name != want {
                 continue;
             }
+            strict_found = true;
         }
         rt::push_block_head(out, &s.name);
         for line in s.text.split(|&c| c == b'\n') {
             rt::push_block_line(out, line);
+        }
+    }
+    if let Some(want) = section {
+        if !strict_found {
+            if let Some(span) = old_head_span(rec, want) {
+                rt::push_block_head(out, want);
+                for line in span.split(|&c| c == b'\n') {
+                    rt::push_block_line(out, line);
+                }
+            }
         }
     }
 }
@@ -595,6 +693,11 @@ fn report_summary(rec: &Record, section: Option<&[u8]>) -> Vec<u8> {
     for s in &sections {
         if section.is_none_or(|w| s.name == w) {
             return first_line(&s.text);
+        }
+    }
+    if let Some(want) = section {
+        if let Some(span) = old_head_span(rec, want) {
+            return first_line(&span);
         }
     }
     Vec::new()
