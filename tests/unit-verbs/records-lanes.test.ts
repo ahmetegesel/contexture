@@ -37,7 +37,7 @@ const laneFlags = [
 
 const PROMPT =
   'You are a dispatched subagent working lane write-export of unit signup-city. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show signup-city write-export recipe\n' +
-  'Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/write-export/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe\'s write scope adds.\n' +
+  'Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/write-export/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe\'s write scope adds.\n' +
   'Return a short summary only; the report carries the substance.\n';
 
 async function seeded(label: string): Promise<string> {

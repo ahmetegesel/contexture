@@ -193,9 +193,11 @@ fn record_and_reopen_help_flags_print_the_help_tables() {
         "record",
         r#"ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes="<slug> (<verdict>: <reason>)"]... [--supersedes="<slug> (<verdict>: <reason>)"]... [--knowledge] [--slug=...]"#,
         &[
-            "options:",
-            "a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME> (any unit): without one it refuses rc 1 (ERR_INVALID_ARGUMENT), nothing written",
-            "every flag value is one line: an embedded newline or carriage return refuses before any write",
+            "records a note about no scope: answers as ctx unit note add <unit> --what=\"...\" --about=none, printing the note add answer; --ref passes through as note add's --ref, and --rhythm passes through as the unit's stamp on the note add act, checked against the rhythm copy in effect, the answer printing the next gate",
+            "the old flags that are another act refuse in one shape naming the new act: --thread with a value other than none names ctx unit wait on; --closes names ctx unit note let-go or ctx unit finding settle --digests; --knowledge names ctx unit finding settle; --supersedes names ctx unit finding replace",
+            "--thread=none, --group, and --slug are accepted and not carried, the answer saying so in one line accepted and not carried: <flags>",
+            "every flag value is one line: an embedded newline or carriage return refuses before any write; a closed unit refuses rc 1",
+            "example: ctx unit record signup-city --what='The form posts city'",
         ],
     );
     help_flags_print_the_table(
@@ -217,8 +219,7 @@ fn refresh_help_flags_print_the_help_table() {
         "refresh",
         "ctx unit refresh <slug>",
         &[
-            "runs the live board, then the audit (its rc is the verb's rc), then the refresh hooks; a failing block hook fails the verb when the audit was clean",
-            "exit codes: 0 board and audit clean; 1 audit failure or failing block hook",
+            "no new verb replaces it: no refresh sweep exists; a conclusion's answer is the last look and the plan is tidied before a context ends; the call answers rc 0 with one line naming ctx unit load <unit>, and writes nothing",
             "example: ctx unit refresh my-unit",
         ],
     );
@@ -232,9 +233,10 @@ fn transfer_help_flags_print_the_help_table() {
         "transfer",
         "ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]",
         &[
-            "a split is ctx unit bootstrap <new unit> \"<objective>\" then ctx unit transfer <unit> <new unit> with the selection",
-            "exit codes: 0 transferred, or the dry run printed; 1 a refusal; 2 a storage failure, a target anchor that is not A<N>, or a unit lock held past its 60 s wait",
-            "example: ctx unit transfer my-unit my-split --group=topic --task=topic-task --dry-run",
+            "transfer is retired: nothing in a unit is removed, so a thing in the wrong unit is let go, withdrawn, or dropped there and written in the right one, in one command of acts joined by +, or left where it is",
+            "the refusal names the acts: let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop) and write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle) in one command (+)",
+            "exit codes: 1 the retired refusal (ERR_INVALID_ARGUMENT); nothing written",
+            "example: ctx unit transfer signup-city onboarding-week --task=find-the-drop",
         ],
     );
 }
@@ -323,9 +325,11 @@ fn record_help_lists_the_six_verdicts_and_both_closer_rules() {
         "record",
         r#"ctx unit record <unit> --what="..." [--group=...] [--thread=...] [--rhythm="<name> <N> <GATE>"] [--ref=...]... [--closes="<slug> (<verdict>: <reason>)"]... [--supersedes="<slug> (<verdict>: <reason>)"]... [--knowledge] [--slug=...]"#,
         &[
-            r#"--closes="<slug> (<verdict>: <reason>)"   closes journal entry targets (one or more slugs before the parenthesis); the verdict done, superseded, dropped, folded, harvested, or discarded; repeatable, one CLOSES line each"#,
-            "a closer naming a target whose live (unclosed) occurrence carries KNOWLEDGE: true takes only the verdict harvested or discarded: any other verdict refuses rc 1 (ERR_INVALID_ARGUMENT) naming the target, nothing written; an occurrence already closed takes any verdict",
-            "a harvested closer needs a --ref naming the finding it landed, unit#<unit>/finding/<NAME> (any unit): without one it refuses rc 1 (ERR_INVALID_ARGUMENT), nothing written",
+            "records a note about no scope: answers as ctx unit note add <unit> --what=\"...\" --about=none, printing the note add answer; --ref passes through as note add's --ref, and --rhythm passes through as the unit's stamp on the note add act, checked against the rhythm copy in effect, the answer printing the next gate",
+            "the old flags that are another act refuse in one shape naming the new act: --thread with a value other than none names ctx unit wait on; --closes names ctx unit note let-go or ctx unit finding settle --digests; --knowledge names ctx unit finding settle; --supersedes names ctx unit finding replace",
+            "--thread=none, --group, and --slug are accepted and not carried, the answer saying so in one line accepted and not carried: <flags>",
+            "every flag value is one line: an embedded newline or carriage return refuses before any write; a closed unit refuses rc 1",
+            "example: ctx unit record signup-city --what='The form posts city'",
         ],
     );
 }
@@ -364,7 +368,7 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     assert_eq!(String::from_utf8_lossy(&task.1), "", "usage task stderr");
     assert_eq!(
         String::from_utf8_lossy(&task.0),
-        "usage:\n  ctx unit task <subcommand> <unit> [args...]\n  ctx unit task add <unit> <slug> --objective=\"...\" [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"]\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"]\n  ctx unit task start <unit> <slug>\n  ctx unit task complete <unit> <slug> --evidence=\"...\"\n  ctx unit task reopen <unit> <slug>\n  ctx unit task drop <unit> <slug> [--reason=\"...\"]\n  ctx unit task list <unit> [--status=todo|progress|done|all] [--json]\n  ctx unit task show <unit> <slug> [--json]\n",
+        "usage:\n  ctx unit task <subcommand> <unit> [args...]\n  ctx unit task add <unit> <slug> --objective=\"...\" [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"] [--json]\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"] [--json]\n  ctx unit task start <unit> <slug> [--json]\n  ctx unit task complete <unit> <slug> --evidence=\"...\" [--json]\n  ctx unit task reopen <unit> <slug> [--json]\n  ctx unit task drop <unit> <slug> [--reason=\"...\"] [--json]\n  ctx unit task list <unit> [--status=todo|progress|done|all] [--json]\n  ctx unit task show <unit> <slug> [--json]\n",
         "usage task stdout"
     );
     let all = case.cli(&["unit", "help", "--usage"]);
@@ -1856,36 +1860,40 @@ fn reading_help_tables_carry_their_rules_and_flags() {
     let audit = case.cli(&["unit", "help", "audit"]);
     assert_eq!(audit.2, 0, "audit help rc");
     let audit_text = text(&audit.0);
-    let human: Vec<&str> = audit_text
-        .split('\n')
-        .filter(|l| l.contains("goes to the human"))
-        .collect();
-    assert_eq!(human.len(), 1, "audit human line count: {audit_text}");
-    assert!(
-        human[0].contains("a finding no verb can repair (a bracketed field line, an inline marker, a dateless slug, a missing THREAD, a slugless or dangling closer)"),
-        "audit human finding list: {}",
-        human[0]
-    );
-    assert!(
-        human[0]
-            .contains("never to a hand edit of the record or to an entry minted only to quiet it"),
-        "audit human hand-edit clause: {}",
-        human[0]
-    );
-    for verb in ["board", "load"] {
-        let help = case.cli(&["unit", "help", verb]);
-        assert_eq!(help.2, 0, "{verb} help rc");
-        let help_text = text(&help.0);
-        for line in [
-            "legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address)",
-            "the item reads (task show, entry show, finding show, get, lane show) and stored data stay full",
-            "a literal ~/ in stored prose (a home path) prints the same, never escaped",
-        ] {
-            assert!(
-                help_text.contains(line),
-                "{verb} help missing {line:?}: {help_text}"
-            );
-        }
+    for line in [
+        "ctx unit audit: gone: the old unit audit; prints one line naming ctx unit check",
+        "  no new verb replaces it: checks live at the command that can put a thing right, and the unit audit is no more; the call answers rc 0 with one line naming ctx unit check <unit>, and writes nothing",
+        "  example: ctx unit audit my-unit",
+    ] {
+        assert!(
+            audit_text.contains(line),
+            "audit help missing {line:?}: {audit_text}"
+        );
+    }
+    let board_help = case.cli(&["unit", "help", "board"]);
+    assert_eq!(board_help.2, 0, "board help rc");
+    let board_text = text(&board_help.0);
+    for line in [
+        "ctx unit board: the live view: answers as ctx unit load page 1",
+        "  answers as the load (same content as ctx unit load <unit> page 1, continuing in its pages): the unit's objective and status, next, what arrived from outside, scopes in hand and waiting, open waits, notes about no scope, findings, concluded or dropped scopes, old entries apart, and the rhythm line",
+        "  the compressed view prints every unit#<unit>/ of the unit as ~/, named once by the legend line, exactly as ctx unit load does; the item reads and stored data stay full, and a ~/ token copied into a write refuses naming its full address",
+    ] {
+        assert!(
+            board_text.contains(line),
+            "board help missing {line:?}: {board_text}"
+        );
+    }
+    let load_help = case.cli(&["unit", "help", "load"]);
+    assert_eq!(load_help.2, 0, "load help rc");
+    let load_text = text(&load_help.0);
+    for line in [
+        "  sections in order: the unit's objective and status (active or closed); next: the innermost scope in hand's chain (or no open scope); NEW FROM OUTSIDE (shown until you act there) for what arrived on a wait; PART OF for a referenced unit; IN HAND each scope in full with objective, criteria, plan lines with ticks, the notes about it, waits about it; WAITING (one line each); OPEN WAITS each open wait once; ABOUT NO SCOPE notes; FINDINGS all and whole; CONCLUDED OR DROPPED (one line each); FROM BEFORE THE CHANGE old entries shown apart with a footer naming how many and the read of one whole; and the rhythm line labeled rhythm:, the one line ctx rhythm current prints",
+        "  the view compresses: every unit#<unit>/ of the loaded unit prints as ~/, named once per page by the legend line that ends the map block, legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address); the ref units keep their addresses full; the item reads (ctx unit get, lane show) and stored data stay full, and a ~/ token copied into a write refuses naming its full address; a literal ~/ in stored prose (a home path) prints the same, never escaped",
+    ] {
+        assert!(
+            load_text.contains(line),
+            "load help missing {line:?}: {load_text}"
+        );
     }
     let diag = case.cli(&["unit", "help", "diagnose"]);
     assert_eq!(diag.2, 0, "diagnose help rc");
@@ -1906,9 +1914,9 @@ fn reading_help_tables_carry_their_rules_and_flags() {
     assert_eq!(refs_help.2, 0, "refs-to help rc");
     let refs_text = text(&refs_help.0);
     for line in [
-        "reads the active units by default; --all widens to every unit",
-        "about 0.2 s per unit",
-        "file#<path> its symbols file#<path>#<symbol>",
+        "ctx unit refs-to: quiet old alias of ctx unit refers: the referrers of a unit or a full address",
+        "  answers as ctx unit refers <address>: a unit slug target becomes its unit#<unit> address, a full address is read as given; --all reads every unit, closed ones included, and --json prints the rows as JSON",
+        "  exit codes: 0 referrers listed; 1 no referrer, or a bad argument; 2 a storage failure",
     ] {
         assert!(
             refs_text.contains(line),
@@ -3462,19 +3470,19 @@ fn migrate_help_flags_print_the_help_table() {
     let _serial = support::serial();
     let case = support::case("migrate-help");
     let expected = concat!(
-        "ctx unit migrate: the record's sweep: move what the record's storage holds beyond its documents into a backup, or delete it; the root move and the pointer rewrite are ctx migrate's steps\n",
+        "ctx unit migrate: the record's sweep: move what the record's storage holds beyond its records into a backup, or delete it; the whole workspace migration is ctx migrate's steps\n",
         "\n",
         "usage:\n",
         "  ctx unit migrate --sweep [--dry-run] [--delete] <unit> [<unit>...]\n",
         "  ctx unit migrate --sweep [--dry-run] [--delete] --all\n",
         "\n",
         "help:\n",
-        "  --sweep runs the sweep alone: what the record's storage holds beyond its documents (the keys the unit verbs read: each unit's state, backlog, knowledge, journal, and its lanes' recipes, journals, and reports) is moved into a backup stamped for the run, or with --delete removed outright with no backup kept; it takes every kind the storage diagnostic names (ctx unit diagnose --leftovers): stray files, folders outside the key shape, empty folders, symbolic links (moved as links, never followed), special files, lock or write remnants, keys the root shadows, keys outside the document rules, such as old lane scratch under a unit, and keys the key rule refuses, a key folder holding no document below it moved or removed whole as one item and counted as emptied; a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it: the sweep leaves it untouched and names it, its lines ending leaving <n> unreadable folders untouched (their rights need fixing); a name holding a newline, which the diagnostic counts, refuses the run rc 2, the dry run too, since the sweep never parses such a name\n",
-        "  --sweep sweeps each named unit (one the storage layer holds), or with --all every first key segment of the storage layer's root and deprecated root, each under its unit lock, CLOSED units included, then with --all what lies at the top of the roots outside every unit folder; it prints one line per unit, unit <unit>: ..., a first key segment holding no unit state labelled outside the units, key segment <segment>: ..., and one line for the top of the roots, outside the units: ..., each with every kind swept, its count and bytes, and the folders emptied, then one closing line: the items and bytes moved and the backup's stamp, or deleted with no backup kept; a second run moves nothing\n",
+        "  --sweep runs the sweep alone: what the record's storage holds beyond its records (the keys the unit verbs read: each unit's state, its scopes, notes, waits, findings, entries, lanes, and lane journal entries) is moved into a backup stamped for the run, or with --delete removed outright with no backup kept; it takes every kind the storage diagnostic names (ctx unit diagnose --leftovers): stray files, folders outside the key shape, empty folders, symbolic links (moved as links, never followed), special files, lock or write remnants, keys the root shadows, keys outside the record rules, such as old lane scratch under a unit, and keys the key rule refuses, a key folder holding no record below it moved or removed whole as one item and counted as emptied; the reserved declaration and trace areas are never leftovers; a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it: the sweep leaves it untouched and names it, its lines ending leaving <n> unreadable folders untouched (their rights need fixing); a name holding a newline, which the diagnostic counts, refuses the run rc 2, the dry run too, since the sweep never parses such a name\n",
+        "  --sweep sweeps each named unit (one the storage layer holds), or with --all every first key segment of the storage layer's root and deprecated root, each under its unit lock, closed units included, then with --all what lies at the top of the roots outside every unit folder; it prints one line per unit, unit <unit>: ..., a first key segment holding no unit state labelled outside the units, key segment <segment>: ..., and one line for the top of the roots, outside the units: ..., each with every kind swept, its count and bytes, and the folders emptied, then one closing line: the items and bytes moved and the backup's stamp, or deleted with no backup kept; a second run moves nothing\n",
         "  --sweep --dry-run computes the same sweep, takes no lock, writes nothing, and prints the same lines, its closing line saying what the run would do; the human's word comes before a sweep, the dry run first\n",
         "  the sweep refuses rc 1 before any walk when the installed unit declaration does not declare the state unsearched, and rc 1 before anything of it is swept, the dry run alike, for a unit or key prefix whose keys the storage layer holds in both roots\n",
         "  a refusal midway first prints the line of every unit swept before it and one line with the run total swept before the stop and the backup's stamp when one was made (stopped: swept <n> items before the stop, moved into the backup stamped <stamp>, stopped: swept <n> items before the stop, deleted with no backup kept, or stopped: nothing swept before the stop, the dry run's close saying would stop after n items; nothing written), then the refusal, the units swept before it staying swept; a hangup, an interrupt, or a termination stops the sweep: the verb sends its children a termination, waits for them, names the stop on one line, and exits 129, 130, or 143\n",
-        "  the root move (a unit still in the storage layer's deprecated root moves whole to its current root) and the pointer rewrite (every REF and REFS value in an old form becomes its full address) are ctx migrate's steps now; this verb keeps the sweep\n",
+        "  the whole workspace migration (converting records and old files to format 2) is ctx migrate; this verb keeps the sweep\n",
         "  a sweep run (never a dry run) holds back the leftovers nudge of ctx unit list while it sweeps, so no listing measures during the sweep, its mark carrying the verb's pid so a mark whose verb is gone holds nothing back, and lets the next listing measure again once it ends or is stopped by a signal\n",
         "  exit codes: 0 swept or nothing to do; 1 a bare call, a bad argument, an unknown unit, or a unit or key prefix whose keys the storage layer holds in both roots or a unit declaration that does not declare the state unsearched; 2 a storage failure (a name holding a newline in the sweep's reach, or an item the sweep cannot move or remove, which stops it, its line naming the kind and the items swept before it, which stay swept; a storage layer without the sweep refuses); 129, 130, or 143 a sweep stopped by a signal\n",
         "  example: ctx unit migrate --sweep --dry-run --all\n",
@@ -3488,7 +3496,7 @@ fn migrate_help_flags_print_the_help_table() {
         assert_eq!(text(&got.0), expected, "migrate {form} exact bytes");
     }
     for part in [
-        "a key folder holding no document below it moved or removed whole as one item and counted as emptied",
+        "a key folder holding no record below it moved or removed whole as one item and counted as emptied",
         "a folder it cannot read or enter is never moved or removed, in either form, nor any folder above it: the sweep leaves it untouched and names it",
         "a name holding a newline, which the diagnostic counts, refuses the run rc 2, the dry run too",
         "a first key segment holding no unit state labelled outside the units, key segment <segment>: ...",
@@ -3496,7 +3504,7 @@ fn migrate_help_flags_print_the_help_table() {
         "a unit or key prefix whose keys the storage layer holds in both roots",
         "stopped: swept <n> items before the stop, moved into the backup stamped <stamp>",
         "a hangup, an interrupt, or a termination stops the sweep",
-        "the root move (a unit still in the storage layer's deprecated root moves whole to its current root) and the pointer rewrite (every REF and REFS value in an old form becomes its full address) are ctx migrate's steps now",
+        "the whole workspace migration (converting records and old files to format 2) is ctx migrate; this verb keeps the sweep",
     ] {
         assert!(
             expected.contains(part),
@@ -4506,7 +4514,7 @@ fn lr_lane_run(case: &support::Case, verb: &str, args: &[String]) -> (Vec<u8>, V
 
 fn lr_prompt(unit: &str, lane: &str) -> String {
     format!(
-        "You are a dispatched subagent working lane {lane} of unit {unit}. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show {unit} {lane} recipe\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/{lane}/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n"
+        "You are a dispatched subagent working lane {lane} of unit {unit}. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show {unit} {lane} recipe\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/{lane}/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n"
     )
 }
 
@@ -5409,24 +5417,29 @@ fn lane_create_help_forms_print_the_table_and_refuse_misplaced_flags() {
     assert_eq!(text(&table.1), "", "lane create help stderr");
     let table_text = text(&table.0);
     assert!(
-        table_text.starts_with("ctx lane create: create a subagent lane from its brief parameters\n\nusage:\n  ctx lane create <unit> <lane-slug> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--ref=...]... [--task=unit#<unit>/task/<slug>]... [--decision=unit#<unit>/entry/<slug>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n\nhelp:\n"),
+        table_text.starts_with("ctx lane create: quiet old alias of ctx unit lane delegate: create a subagent lane from its brief parameters\n\nusage:\n  ctx lane create <unit> <lane-slug> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--ref=...]... [--task=unit#<unit>/scope/<slug>]... [--decision=unit#<unit>/entry/<slug>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n\nhelp:\n"),
         "lane create help header and usage: {table_text}"
     );
     for line in [
-        "  the dispatcher's act: the verb composes the lane's recipe from the brief parameters, stores it with an empty lane journal (lane.create), and prints the dispatch prompt; each flag takes --name=value or --name value",
+        "  the dispatcher's act: answers as ctx unit lane delegate <unit> <lane>: composes the lane's brief from the brief parameters, stores the lane record inside its unit with an empty journal, and prints the dispatch prompt; each flag takes --name=value or --name value",
+        "  options:",
         "  --goal=\"...\"         required: the deliverable or decision the lane feeds, and where it stops; the one aim every step serves",
         "  --branch=\"...\"       required: the checkout or worktree and its branch, at a commit; where the subagent reads, edits, and commits",
         "  --writes=\"...\"       required: read only, or the roots it edits and how it commits; the write scope, so an edit outside it is drift",
         "  --scope=\"...\"        required, repeatable: a step or question with its exit condition, in order; the verb numbers the steps, so a value carries no number",
         "  --report=\"...\"       required, repeatable: a section the report owes, its name and what it carries, written NAME :: what it carries; the dispatcher reads only the report; a value that is a name alone with no \" ::\", or whose name is not a letter or digit then letters, digits, underscore, dash, refuses rc 1 (ERR_INVALID_ARGUMENT) naming the fix, nothing written",
         "  --ref=...            repeatable: a pointer the subagent reads at boot, a full address <owner>#<path> its owner's get answers (a short or legacy form refuses naming its full address); the brief slices context, never dumps it",
-        "  --rhythm=\"<name> <N> <GATE>\"   the process in force, checked by the rule ctx unit record checks a rhythm by",
+        "  --task=unit#<unit>/scope/<slug>   repeatable: a scope the lane works, checked to exist; its objective stands in the scope",
+        "  --decision=unit#<unit>/entry/<slug>   repeatable: an old entry holding a decision the lane honors, checked to exist",
+        "  --rhythm=\"<name> <N> <GATE>\"   the process in force, checked against the rhythm copy in effect; delegate stores it in the unit's rhythm_stamp field and the brief's rhythm line, and the answer prints the next gate",
         "  --fact=\"...\"         repeatable: one isolated constraint from the dispatcher's context, kept one per line",
         "  --substrate=\"...\"    where code, tests, and commits land, and what stays untouched (a worktree lane)",
-        "  --replace            rewrite an unstarted lane's recipe whole from the flags, every check rerun, its journal and report kept; it takes no value; a started lane (its journal holding an item or a non empty preamble) refuses rc 1 (ERR_INVALID_TRANSITION), a started lane taking a new lane; a lane that does not exist refuses rc 1 (ERR_ENTITY_NOT_FOUND); given twice refuses",
+        "  --replace            rewrite an unstarted lane's brief whole from the flags, every check rerun, its journal and report kept; it takes no value; a started lane (its journal holding an entry or a report) refuses rc 1 (ERR_INVALID_TRANSITION), a started lane taking a new lane; a lane that does not exist refuses rc 1 (ERR_ENTITY_NOT_FOUND); given twice refuses",
         "  stdin is never read: the brief comes only as flags, and the verb writes the fixed blocks itself (the boundary, the boot, the journal, and the report), so no dispatcher forgets them",
-        "  an existing lane refuses rc 1 (ERR_ENTITY_EXISTS) with its recipe unchanged unless --replace is given for an unstarted lane; a CLOSED unit refuses rc 1; every ref, task, and decision is looked up through its owner's get before the write, a missing one refusing rc 1 (ERR_ENTITY_NOT_FOUND)",
-        "  the dispatch prompt it prints, its three lines quoted (a re-dispatch fills <unit> and <lane>): \"You are a dispatched subagent working lane <lane> of unit <unit>. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show <unit> <lane> recipe\" \"Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/<lane>/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\" \"Return a short summary only; the report carries the substance.\"",
+        "  every value is one line of valid UTF-8 (a newline, a carriage return, or another byte refuses naming the flag); an empty value counts as missing, while an empty --ref, --task, or --decision refuses as malformed, as every REF write does; a flag that is not repeatable given twice refuses; a missing required flag refuses naming each with its purpose; a refusal writes nothing",
+        "  an existing lane refuses rc 1 (ERR_ENTITY_EXISTS) with its brief unchanged unless --replace is given for an unstarted lane; a CLOSED unit refuses rc 1; every ref, task, and decision is looked up through its owner's get before the write, a missing one refusing rc 1 (ERR_ENTITY_NOT_FOUND)",
+        "  example: ctx lane create my-unit gather-cache --goal=\"map the cache callers for the cache task; stop at the report\" --branch=\"the workspace checkout on main at abc1234\" --writes=\"read only\" --scope=\"list every caller of the cache; done when each names its file and symbol\" --report=\"CALLERS :: each caller with its file and symbol\"",
+        "  the dispatch prompt it prints, its three lines quoted (a re-dispatch fills <unit> and <lane>): \"You are a dispatched subagent working lane <lane> of unit <unit>. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show <unit> <lane> recipe\" \"Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/<lane>/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\" \"Return a short summary only; the report carries the substance.\"",
     ] {
         assert!(table_text.contains(line), "lane create help missing {line:?}: {table_text}");
     }
@@ -6039,16 +6052,18 @@ fn lane_help_report_states_family_and_head_rule() {
     assert_eq!(text(&table.1), "", "lane help report stderr");
     let help = text(&table.0);
     assert!(
-        help.starts_with("ctx lane report: view or update subagent lane report artifact\n\nusage:\n  ctx lane report <unit> <lane-slug> [--body=\"...\" | stdin] [--json]\n\nhelp:\n"),
+        help.starts_with("ctx lane report: view or write the lane's report: quiet old alias of ctx unit get and ctx unit lane report\n\nusage:\n  ctx lane report <unit> <lane-slug> [--body=\"...\" | stdin] [--json]\n\nhelp:\n"),
         "lane help report header and usage: {help}"
     );
     for line in [
-        "  reads or writes the subagent lane report (lane.get report, lane.write_report)",
+        "  view (no --body, terminal stdin, or --json): answers as ctx unit get <unit#<unit>/lane/<lane>/report> [--json], its sections as labelled parts; write (--body or stdin): answers as the whole report act ctx unit lane report <unit> <lane>, --body mapping its value as the whole body text written through that act",
+        "  options:",
         "  --body=\"...\"         report content to write; a body that is empty or holds only whitespace and newlines refuses rc 1 (ERR_INVALID_ARGUMENT), never written and never read in its place",
         "  --json               output JSON format",
         "  a write prints one line with the stored size; a write into a CLOSED unit refuses rc 1; a body holding a NUL byte or bytes that are not valid UTF-8 refuses rc 1 (ERR_INVALID_ARGUMENT) before any write",
-        "  the report must hold the sections its lane's recipe names in its REPORT block, every name ctx lane create admits (a letter or digit, then letters, digits, underscore, dash, in either case), a name ending in _N naming a family met by one or more sections named by the stem and digits (SCENARIO_1 for SCENARIO_N; a name ending in _n or -N is a plain name): each opens at column 0 as NAME :: with the two colons ending the line or followed by a blank, as the section's address reads it, and with text after them or indented two spaces below; a name given twice is judged by its last head, the one its address reads; a named section missing or left empty refuses rc 1 (ERR_INVALID_ARGUMENT), one line naming every one in the recipe's order, nothing written",
+        "  the report must hold the sections its lane's brief names in its REPORT block, every name ctx unit lane delegate admits (a letter or digit, then letters, digits, underscore, dash, in either case), a name ending in _N naming a family met by one or more sections named by the stem and digits (SCENARIO_1 for SCENARIO_N; a name ending in _n or -N is a plain name): each opens at column 0 as NAME :: with the two colons ending the line or followed by a blank, as the section's address reads it, and with text after them or indented two spaces below; a name given twice is judged by its last head, the one its address reads; a named section missing or left empty refuses rc 1 (ERR_INVALID_ARGUMENT), one line naming every one in the brief's order, nothing written",
         "  a stopped lane still lands a compliant report: a section saying what was not reached and why is content",
+        "  sections beyond the brief's REPORT block are kept as written; text before the first section head is kept under REPORT (BODY when a section is named REPORT), and a body with no section head at all is kept whole under REPORT; the report's landing closes the parent's wait on the lane as arrived; a later report written replaces the previous one with a trace",
         "  scripted reads: ctx lane show <unit> <lane-slug> report never reads stdin; with no --body, report reads stdin whenever stdin is not a terminal, so under an open pipe it waits for the writer to close, and a stdin of no bytes at all with no --body keeps the read",
     ] {
         assert!(help.contains(line), "lane help report missing {line:?}: {help}");
@@ -11043,7 +11058,7 @@ fn task_update_no_field_refuses_with_the_fixed_line_and_help_names_it() {
             .contains("OBJECTIVE: \"First objective\""),
         "task update no field changed the task"
     );
-    let table = "ctx unit task update: rewrite a task's fields\n\nusage:\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"]\n\nhelp:\n  update takes its fields from the flags alone (stdin is not read); an update with no field refuses rc 1 (ERR_INVALID_ARGUMENT), an empty --objective, --desc, --criteria, or --details carrying no field\n";
+    let table = "ctx unit task update: rewrite a scope's parts (quiet alias of ctx unit scope update)\n\nusage:\n  ctx unit task update <unit> <slug> [--objective=\"...\"] [--desc=\"...\"] [--criteria=\"...\"] [--details=\"...\"] [--refs=\"a,b\"] [--json]\n";
     let flag = case.cli(&["unit", "task", "update", "--help"]);
     let short = case.cli(&["unit", "task", "update", "-h"]);
     let held = case.cli(&["unit", "help", "task", "update"]);
@@ -11170,11 +11185,9 @@ fn objective_help_flags_print_the_help_table() {
         "objective",
         "ctx unit objective <slug> \"<objective>\"",
         &[
-            "the unit module rewrites the objective and appends its receipt, objective reworded from \"<old>\" to \"<new>\", in one atomic write (session.objective); prints objective: \"<new>\"",
-            "a rewording also closes every earlier live objective receipt, oldest first, in one CLOSES line, so only the latest stays live",
-            "the stored line is two leading spaces then CLOSES: <slug> ... (superseded: reworded again); entry closure walks the chain back from the latest",
-            "the objective is one line (an embedded double or single quote is text), checked as bootstrap checks it; an objective equal to the stored one refuses",
-            "exit codes: 0 objective reworded and printed; 1 a missing or CLOSED unit, an unchanged objective, missing arguments, or malformed input; 2 a malformed stored anchor",
+            "answers as ctx unit update <unit> --part=objective --set=\"<objective>\": rewrites the objective in place with one trace and prints the update answer; the old verb took no changed or wrong reason, so it is recorded as not said",
+            "the objective is one line; an objective equal to the stored one answers unchanged with nothing written; a missing or closed unit refuses, and a closed unit accepts only wrong, never changed",
+            "exit codes: 0 objective updated and printed, or unchanged; 1 a missing or closed unit, missing arguments, or malformed input; 2 a storage failure",
             "example: ctx unit objective my-unit \"Ship feature X behind a flag\"",
         ],
     );

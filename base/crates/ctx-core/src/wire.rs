@@ -3178,7 +3178,7 @@ pub mod unit_text {
         cat(&[
             b"never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
             lane,
-            b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record ",
+            b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record ",
             unit,
             b" ",
             lane,
@@ -3202,7 +3202,7 @@ pub mod unit_text {
             lane,
             b" recipe\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
             lane,
-            b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n",
+            b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n",
         ])
     }
 

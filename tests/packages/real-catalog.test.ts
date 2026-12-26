@@ -210,7 +210,7 @@ describe.concurrent('the real package manifests', () => {
     expect([catLive.code, catLive.stderr]).toEqual([0, '']);
     const parsedLive = JSON.parse(catLive.stdout);
     const starter = parsedLive.extensions.find((p: any) => p.name === 'starter-rhythms');
-    expect(starter.version).toBe('1.1.2');
+    expect(starter.version).toBe('1.1.3');
     expect(starter.probe).toEqual({ status: 'ready', code: 0, detail: '' });
     expect(starter.needs).toEqual([]);
     const ast = parsedLive.extensions.find((p: any) => p.name === 'ast-doc-graph');
