@@ -51,6 +51,15 @@ write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scra
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&parent);
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
 write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&parent);
+write	scratch	base/crates/engine/src/hooks.rs	the upgrade collision capture's pending folder under the drawer tmp, made before one removed old document's path and bytes are held	if !ctx_storage::sys::mkdir_p(&dir) {
+write	scratch	base/crates/engine/src/hooks.rs	one removed old document's path held in the upgrade collision capture under the drawer tmp, for restoration on a refused landing	std::fs::write(path_of(&path_file), at).map_err(|_| ())?;
+write	scratch	base/crates/engine/src/hooks.rs	one removed old document's bytes held in the upgrade collision capture under the drawer tmp, for restoration on a refused landing	std::fs::write(path_of(&bytes_file), bytes).map_err(|_| ())?;
+write	scratch	base/crates/engine/src/hooks.rs	the upgrade collision capture's pending folder removed once the landing landed whole	let _ = ctx_storage::sys::remove_tree(&pending_dir(d, module));
+write	overlay	base/crates/engine/src/hooks.rs	the parent folder of a restored old format-1 document put back after a refused landing	if !parent.is_empty() && !ctx_storage::sys::mkdir_p(&parent) {
+write	overlay	base/crates/engine/src/hooks.rs	a captured old format-1 document restored byte for byte after a refused landing	if std::fs::write(path_of(&at), &bytes).is_err() {
+write	scratch	base/crates/engine/src/hooks.rs	one pending capture's path file removed after restoring its old document	let _ = std::fs::remove_file(path_of(&path_file));
+write	scratch	base/crates/engine/src/hooks.rs	one pending capture's bytes file removed after restoring its old document	let _ = std::fs::remove_file(path_of(&bytes_file));
+write	scratch	base/crates/engine/src/hooks.rs	the upgrade collision capture's pending folder removed after restoring every old document	let _ = ctx_storage::sys::remove_tree(&dir);
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	if std::fs::copy(path_of(from), path_of(to)).is_err() {
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	std::fs::File::options().write(true).open(path_of(to)),
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	let _ = f.set_times(std::fs::FileTimes::new().set_accessed(a).set_modified(md));
