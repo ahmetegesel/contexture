@@ -651,11 +651,11 @@ and once more on 2026-12-26 for the seven wording and source defects of
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
 | `unit-containers.md` | 865 | 143,079 | `d14607ab795e7faf0f8330304b495eb0022f769914991e03b567f707c5b4278b` |
-| `commands.md` | 1,827 | 301,429 | `40b703156ed997e645f32408bb8f5c33a8e38463101d44093dafcb2fd2dfd9e5` |
+| `commands.md` | 1,827 | 301,488 | `d057185bf97e3a81440c8d467b3bf2f23a0f7003ef0e8a0ece99a8633bfbed5e` |
 | `door-and-record-form.md` | 551 | 117,977 | `6d6d8e6123967854cacbb050dfdcc22cd547a6d501b66e51ea4770ce96edb26e` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
 | `docs-containers.md` | 1,839 | 146,463 | `e40445bf1de3bc1724b7f8aac65b5ac4b34ad7e26dbc2ff5382ad44975fba020` |
-| **Total (five tables)** | **5,709** | **783,815** | |
+| **Total (five tables)** | **5,709** | **783,874** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

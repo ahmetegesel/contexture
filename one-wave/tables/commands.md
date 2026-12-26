@@ -1001,7 +1001,7 @@ Common conventions:
   With `--rhythm` the answer adds the stamp's next-gate line. The answer is followed by the dispatch prompt, today's three lines printed with `<unit>` and `<lane>` filled (pinned from `ctx lane help create`):
   ```
   You are a dispatched subagent working lane <lane> of unit <unit>. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show <unit> <lane> recipe
-  Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/<lane>/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.
+  Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/<lane>/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.
   Return a short summary only; the report carries the substance.
   ```
   A re-dispatch with `--replace` fills `<unit>` and `<lane>` the same way and prints the prompt again.
