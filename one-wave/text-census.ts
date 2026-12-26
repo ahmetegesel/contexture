@@ -3,11 +3,12 @@
 // Usage (from the repository branch root): bun one-wave/text-census.ts
 //
 // The script reads files only. It derives the canonical ctx unit and ctx rhythm
-// command sets and the quiet alias verbs from one-wave/tables/commands.md,
+// command pairs and the quiet alias verbs from one-wave/tables/commands.md,
 // scans the tracked shipped text areas on the branch, and fails on any
-// ctx unit or ctx rhythm verb outside the table, any removed name, any
-// removed flag (--gate, --yes, --piece), and any --lane on an act other than
-// ctx unit load.
+// ctx unit or ctx rhythm command outside the table (including unknown
+// subcommands and wrong-case spellings), any removed name, any removed flag
+// (--gate, --yes, --piece), and any --lane not on a ctx unit load command
+// segment.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
 
@@ -15,6 +16,7 @@ const ROOT = resolve(import.meta.dir, '..');
 const TABLE = join(ROOT, 'one-wave', 'tables', 'commands.md');
 
 const REMOVED_UNIT_VERBS = new Set(['rhythm', 'gate', 'word', 'correct', 'looked', 'remove', 'end']);
+const GROUP_VERBS = new Set(['scope', 'plan', 'note', 'wait', 'finding', 'lane', 'task', 'entry']);
 const REMOVED_FLAGS = ['--gate', '--yes', '--piece'];
 // English words that can follow "ctx unit" or "ctx rhythm" in prose without naming a verb.
 const PROSE_WORDS = new Set([
@@ -49,14 +51,28 @@ function splitLines(text: string): string[] {
   return text.split('\n').map((line) => line.replace(/\r$/, ''));
 }
 
-function readTableSets(): { unitHeadings: string[]; rhythmHeadings: string[]; unitAliases: Set<string> } {
+type TableSets = {
+  unitHeadings: string[];
+  rhythmHeadings: string[];
+  unitTop: Set<string>;
+  unitPairs: Set<string>;
+};
+
+function readTableSets(): TableSets {
   const text = readFileSync(TABLE, 'utf8');
   const lines = splitLines(text);
   const unitHeadings: string[] = [];
   const rhythmHeadings: string[] = [];
+  const unitTop = new Set<string>();
+  const unitPairs = new Set<string>();
   let inAliases = false;
-  const unitAliases = new Set<string>();
   let section = '';
+  const addHeading = (heading: string, top: Set<string>, pairs?: Set<string>) => {
+    const tokens = heading.split(/\s+/).filter((t) => t.length > 0);
+    if (tokens.length === 0) return;
+    top.add(tokens[0]);
+    if (pairs && tokens.length >= 2) pairs.add(`${tokens[0]} ${tokens[1]}`);
+  };
   for (const line of lines) {
     const sec = /^#{2,3} (.*)$/.exec(line);
     if (sec) {
@@ -66,7 +82,9 @@ function readTableSets(): { unitHeadings: string[]; rhythmHeadings: string[]; un
     }
     const hu = /^#### ctx unit (.+)$/.exec(line);
     if (hu) {
-      unitHeadings.push(hu[1].trim());
+      const heading = hu[1].trim();
+      unitHeadings.push(heading);
+      addHeading(heading, unitTop, unitPairs);
       continue;
     }
     const hr = /^#### ctx rhythm (.+)$/.exec(line);
@@ -75,11 +93,14 @@ function readTableSets(): { unitHeadings: string[]; rhythmHeadings: string[]; un
       continue;
     }
     if (inAliases && /^\| `ctx unit /.test(line)) {
-      const m = /^\| `ctx unit ([a-z][a-z-]*)/.exec(line);
-      if (m) unitAliases.add(m[1]);
+      const m = /^\| `ctx unit ([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?/.exec(line);
+      if (m) {
+        unitTop.add(m[1]);
+        if (m[2]) unitPairs.add(`${m[1]} ${m[2]}`);
+      }
     }
   }
-  return { unitHeadings, rhythmHeadings, unitAliases };
+  return { unitHeadings, rhythmHeadings, unitTop, unitPairs };
 }
 
 function listFilesUnder(dir: string): string[] {
@@ -129,9 +150,12 @@ function collectAreas(): Map<string, string[]> {
   };
   const rels = (files: string[]) => files.map((f) => relative(ROOT, f).replace(/\\/g, '/'));
 
-  // 1. Laws and loader.
+  // 1. Laws, loader, and the root shared overlay.
   const laws: string[] = [];
   laws.push(join(ROOT, 'base', 'AGENTS.md'));
+  laws.push(join(ROOT, 'AGENTS.workspace.md'));
+  laws.push(join(ROOT, 'base', 'crates', 'engine', 'src', 'extension_templates', 'none', 'laws'));
+  laws.push(join(ROOT, 'base', 'crates', 'engine', 'src', 'extension_templates', 'shared', 'laws'));
   laws.push(...listFilesUnder(join(ROOT, 'base', '.contexture', 'laws')));
   for (const name of readdirSync(join(ROOT, 'base', '.contexture', 'modules'))) {
     const f = join(ROOT, 'base', '.contexture', 'modules', name, 'laws');
@@ -148,24 +172,26 @@ function collectAreas(): Map<string, string[]> {
   laws.push(join(ROOT, '.contexture', 'modules', 'ideas', 'laws'));
   add('laws-loader', laws.filter(existsSync));
 
-  // 2. Help, module READMEs, manifests, package guide.
+  // 2. Help, module READMEs, manifests, extension docs, declarations, scripts, package guide.
   const help: string[] = [];
   help.push(...listFilesUnder(join(ROOT, 'base', 'crates', 'engine', 'src', 'builtin_data')));
+  help.push(...listFilesUnder(join(ROOT, 'base', 'crates', 'engine', 'src', 'extension_templates')));
   help.push(...listFilesUnder(join(ROOT, 'base', '.contexture', 'modules')));
   help.push(join(ROOT, 'base', '.contexture', 'storage', 'README.md'));
+  help.push(join(ROOT, 'extensions', 'catalog'));
   for (const ext of readdirSync(join(ROOT, 'extensions'))) {
     const extRoot = join(ROOT, 'extensions', ext);
-    const readme = join(extRoot, 'README.md');
-    if (existsSync(readme)) help.push(readme);
+    for (const name of ['README.md', 'manifest']) {
+      const f = join(extRoot, name);
+      if (existsSync(f)) help.push(f);
+    }
+    const rustReadme = join(extRoot, 'rust', 'README.md');
+    if (existsSync(rustReadme)) help.push(rustReadme);
+    if (existsSync(join(extRoot, 'docs'))) help.push(...listFilesUnder(join(extRoot, 'docs')));
     const mods = join(extRoot, '.contexture', 'extensions', 'modules');
     if (!existsSync(mods)) continue;
     for (const mod of readdirSync(mods)) {
-      const modRoot = join(mods, mod);
-      for (const name of ['README.md', 'module', 'data']) {
-        const f = join(modRoot, name);
-        if (existsSync(f)) help.push(f);
-      }
-      help.push(...listFilesUnder(join(modRoot, 'help')));
+      help.push(...listFilesUnder(join(mods, mod)));
     }
   }
   help.push(...listFilesUnder(join(ROOT, '.contexture', 'modules', 'ideas', 'help')));
@@ -177,7 +203,9 @@ function collectAreas(): Map<string, string[]> {
   const helpUnique = Array.from(new Set(help.filter(existsSync))).filter((f) => {
     const rel = relative(ROOT, f).replace(/\\/g, '/');
     // laws and loader belong to their own area; avoid double counting
-    if (rel.endsWith('/laws') || rel === 'base/AGENTS.md') return false;
+    if (rel.endsWith('/laws') || rel === 'base/AGENTS.md' || rel === 'AGENTS.workspace.md') return false;
+    // docs work rhythm belongs to rhythms-draft; avoid double counting
+    if (rel === 'extensions/docs-discipline/docs/work.md') return false;
     return !isTestOrFixture(rel);
   });
   add('help-modules', helpUnique);
@@ -227,7 +255,7 @@ function collectAreas(): Map<string, string[]> {
   const crates = join(ROOT, 'base', 'crates');
   if (existsSync(crates)) {
     for (const crate of readdirSync(crates)) {
-      rust.push(...listFilesUnder(join(crates, crate, 'src')).filter((f) => extname(f) === '.rs'));
+      rust.push(...listFilesUnder(join(crates, crate, 'src')).filter((f) => ['.rs', '.schema'].includes(extname(f))));
     }
   }
   for (const ext of readdirSync(join(ROOT, 'extensions'))) {
@@ -269,21 +297,39 @@ function stripHistoricalSections(rel: string, lines: string[]): string[] {
   return out;
 }
 
-function isLaneAllowed(line: string): boolean {
-  if (/ctx unit load\b/.test(line)) return true;
-  // Statements that the flag is absent from every act but load are the rule itself.
-  if (/no flag on any other act|leaves every act but load|on load only|operand of ctx unit load only|--lane is no flag|no other act takes|only on load|--lane=.*only as/i.test(line)) {
-    return true;
+function laneSegmentAllowed(segment: string): boolean {
+  // ctx lane is never allowed to carry --lane.
+  if (/\bctx\s+lane\b/.test(segment)) return false;
+  const unitCmds = Array.from(segment.matchAll(/\bctx\s+unit\s+([A-Za-z][A-Za-z-]*)/g));
+  for (const lm of segment.matchAll(/(?<![A-Za-z0-9_-])--lane\b/g)) {
+    const idx = lm.index ?? 0;
+    const before = unitCmds.filter((m) => (m.index ?? 0) < idx);
+    const after = unitCmds.filter((m) => (m.index ?? 0) > idx);
+    const own = before.length > 0 ? before[before.length - 1] : after.length > 0 ? after[0] : null;
+    if (own) {
+      if (own[1].toLowerCase() !== 'load' || own[1] !== 'load') return false;
+      continue;
+    }
+    // No ctx unit command in this segment: allow only an explicit rule or help
+    // sentence that names load and carries no act token, or a source code
+    // literal of load's own lane option.
+    if (/\bload\b/i.test(segment)) continue;
+    if (/\bb?"[^"]*--lane[^"]*"/.test(segment)) continue;
+    return false;
   }
-  // Implementation lines that only name the flag while serving load.
-  if (/ctx unit/.test(line)) return false;
-  if (/--lane/.test(line) && /\bload\b/.test(line)) return true;
-  // A bare flag mention without any ctx unit command on the line is not an act.
-  return !/ctx unit [a-z]/.test(line);
+  return true;
+}
+
+function laneAllowedOnLine(line: string): boolean {
+  for (const segment of line.split(/[;|]/)) {
+    if (!/(?<![A-Za-z0-9_-])--lane\b/.test(segment)) continue;
+    if (!laneSegmentAllowed(segment)) return false;
+  }
+  return true;
 }
 
 function main(): number {
-  const { unitHeadings, rhythmHeadings, unitAliases } = readTableSets();
+  const { unitHeadings, rhythmHeadings, unitTop, unitPairs } = readTableSets();
   if (unitHeadings.length !== 37) {
     console.error(`text-census: expected 37 ctx unit canonical headings in commands.md, found ${unitHeadings.length}`);
     return 1;
@@ -292,9 +338,8 @@ function main(): number {
     console.error(`text-census: expected 5 ctx rhythm canonical headings in commands.md, found ${rhythmHeadings.length}`);
     return 1;
   }
-  const allowedUnit = new Set<string>(['help']);
-  for (const h of unitHeadings) allowedUnit.add(h.split(/\s+/)[0]);
-  for (const verb of unitAliases) allowedUnit.add(verb);
+  const allowedUnit = new Set<string>(['help', ...unitTop]);
+  const allowedPairs = new Set<string>(unitPairs);
   const allowedRhythm = new Set<string>(['help']);
   for (const h of rhythmHeadings) allowedRhythm.add(h.split(/\s+/)[0]);
 
@@ -316,28 +361,47 @@ function main(): number {
         const lineNo = i + 1;
         const excerpt = line.trim().slice(0, 180);
 
-        // ctx unit verbs
-        for (const m of line.matchAll(/\bctx\s+unit\s+([a-z][a-z-]*)/g)) {
+        // ctx unit verbs and group subcommands
+        for (const m of line.matchAll(/\bctx\s+unit\s+([A-Za-z][A-Za-z-]*)/g)) {
           const verb = m[1];
-          if (PROSE_WORDS.has(verb) && !REMOVED_UNIT_VERBS.has(verb)) continue;
+          const lower = verb.toLowerCase();
+          if (PROSE_WORDS.has(lower) && !REMOVED_UNIT_VERBS.has(lower)) continue;
           st.commands++;
           st.unit++;
-          if (REMOVED_UNIT_VERBS.has(verb)) {
+          if (REMOVED_UNIT_VERBS.has(lower)) {
             st.removedNames++;
             st.violations++;
             violations.push({ area, file: rel, line: lineNo, category: 'removed-name', text: `ctx unit ${verb}`, excerpt });
-          } else if (!allowedUnit.has(verb)) {
+            continue;
+          }
+          if (!allowedUnit.has(lower) || verb !== lower) {
             st.violations++;
             violations.push({ area, file: rel, line: lineNo, category: 'unknown-command', text: `ctx unit ${verb}`, excerpt });
+            continue;
+          }
+          if (GROUP_VERBS.has(lower)) {
+            const rest = line.slice((m.index ?? 0) + m[0].length);
+            const next = /^[ \t]+([A-Za-z][A-Za-z-]*)/.exec(rest);
+            if (next) {
+              const sub = next[1];
+              const subLower = sub.toLowerCase();
+              if (PROSE_WORDS.has(subLower)) continue;
+              const pair = `${lower} ${subLower}`;
+              if (!allowedPairs.has(pair) || sub !== subLower) {
+                st.violations++;
+                violations.push({ area, file: rel, line: lineNo, category: 'unknown-command', text: `ctx unit ${verb} ${sub}`, excerpt });
+              }
+            }
           }
         }
         // ctx rhythm verbs
-        for (const m of line.matchAll(/\bctx\s+rhythm\s+([a-z][a-z-]*)/g)) {
+        for (const m of line.matchAll(/\bctx\s+rhythm\s+([A-Za-z][A-Za-z-]*)/g)) {
           const verb = m[1];
-          if (PROSE_WORDS.has(verb)) continue;
+          const lower = verb.toLowerCase();
+          if (PROSE_WORDS.has(lower)) continue;
           st.commands++;
           st.rhythm++;
-          if (!allowedRhythm.has(verb)) {
+          if (!allowedRhythm.has(lower) || verb !== lower) {
             st.violations++;
             violations.push({ area, file: rel, line: lineNo, category: 'unknown-command', text: `ctx rhythm ${verb}`, excerpt });
           }
@@ -351,9 +415,9 @@ function main(): number {
             violations.push({ area, file: rel, line: lineNo, category: 'removed-flag', text: flag, excerpt });
           }
         }
-        // --lane only on ctx unit load
+        // --lane only on a ctx unit load command segment
         for (const _ of line.matchAll(/(?<![A-Za-z0-9_-])--lane\b/g)) {
-          if (isLaneAllowed(line)) continue;
+          if (laneAllowedOnLine(line)) continue;
           st.laneFlags++;
           st.violations++;
           violations.push({ area, file: rel, line: lineNo, category: 'lane-flag', text: '--lane', excerpt });
