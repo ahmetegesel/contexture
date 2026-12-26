@@ -17,6 +17,11 @@ const addNote = async (sb: string, title: string): Promise<string> => {
   if (r.code !== 0) throw new Error(`add note: rc ${r.code}: ${r.stderr}`);
   return r.stdout.trim();
 };
+const addIn = async (sb: string, container: string, title: string): Promise<string> => {
+  const r = await store(sb, ['put', container, `--title=${title}`]);
+  if (r.code !== 0) throw new Error(`add in ${container}: rc ${r.code}: ${r.stderr}`);
+  return r.stdout.trim();
+};
 
 const NOTES = 'description: "the notes container"\nminting: "generated"\nfields: "title: required line"\nfields: "body: optional block"\n';
 const OWNER = (name: string): string => `owner: "${name}"`;
@@ -32,6 +37,21 @@ function notesPkg(sb: string, name: string, container = 'notes', file = 'contain
 }
 
 const getText = async (sb: string, container: string): Promise<string> => (await store(sb, ['get', `containers/${container}`])).stdout;
+
+// migratedPkg: install a package over a dropped migrated declaration of the same container name,
+// so the installer takes it over as a live `_decl/<container>` record owned by the extension, the
+// declaration form a migrated format 2 workspace gives installed extension containers.
+async function migratedPkg(sb: string, name: string, container: string): Promise<string> {
+  expect((await store(sb, ['put', `containers/${container}`, '--description=old', '--minting=given'])).code).toBe(0);
+  expect((await store(sb, ['delete', `containers/${container}`])).code).toBe(0);
+  const p = notesPkg(sb, name, container);
+  const r = await install(sb, p);
+  expect(r.code, r.stderr).toBe(0);
+  const decl = await getText(sb, container);
+  expect(decl).toContain(`owner: "${name}"\n`);
+  expect(decl).toMatch(/_version: "3"\n$/);
+  return p;
+}
 
 describe.concurrent('extension containers: the manifest line, the declaration, and the owner', () => {
   it('[CONTAINER_PART] install declares the container with the extension as owner, get prints the owner line only when set, and the install record carries the pair', async () => {
@@ -388,5 +408,104 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect(r.stdout).not.toContain('removed container notes-two');
     expect(recordText(sb, 'pkg-second')).toMatch(/^container notes-two notes$/m);
     expect(await getText(sb, 'notes-two')).toContain('fields: "tags: optional line list"');
+  });
+
+  it('[CONTAINER_PART] uninstall --keep-data keeps a migrated _decl owned container live and owned', async () => {
+    const sb = sandbox();
+    await migratedPkg(sb, 'pkg-free', 'free');
+    const a = await addIn(sb, 'free', 'one');
+    const b = await addIn(sb, 'free', 'two');
+    const keep = await uninstallPkg(sb, 'pkg-free', '--keep-data');
+    expect(keep.code).toBe(0);
+    expect(keep.stderr).not.toMatch(/error|refus/);
+    expect(keep.stdout).toContain("extension-uninstall: kept the container 'free' (2 records); it stays owned by 'pkg-free'");
+    expect(keep.stdout).not.toContain('reads absent');
+    const decl = await getText(sb, 'free');
+    expect(decl).toContain(NOTES);
+    expect(decl).toContain('owner: "pkg-free"\n');
+    expect(decl).not.toContain('state: "dropped"');
+    expect(decl).toMatch(/_version: "3"\n$/);
+    expect((await store(sb, ['get', `free/${a}`])).code).toBe(0);
+    expect((await store(sb, ['get', `free/${b}`])).code).toBe(0);
+    expect(existsSync(join(sb, '.contexture/store/_decl/free'))).toBe(true);
+  });
+
+  it('[CONTAINER_PART] uninstall --delete-data drops a migrated _decl owned container, retiring its ids untraced and leaving a workspace declaration untouched', async () => {
+    const sb = sandbox();
+    await migratedPkg(sb, 'pkg-free', 'free');
+    expect((await store(sb, ['put', 'containers/keep', '--description=a workspace container', '--minting=given'])).code).toBe(0);
+    const a = await addIn(sb, 'free', 'one');
+    const b = await addIn(sb, 'free', 'two');
+    const del = await uninstallPkg(sb, 'pkg-free', '--delete-data');
+    expect(del.code).toBe(0);
+    expect(del.stderr).not.toMatch(/error|refus/);
+    expect(del.stdout).toContain("extension-uninstall: deleted the container 'free' (2 records)");
+    expect(del.stdout).not.toContain('reads absent');
+    const decl = await getText(sb, 'free');
+    expect(decl).toContain('owner: "pkg-free"\n');
+    expect(decl).toContain('state: "dropped"\n');
+    expect(decl).not.toContain('retired:');
+    expect(decl).toMatch(/_version: "4"\n$/);
+    expect((await store(sb, ['get', `free/${a}`])).code).toBe(1);
+    expect((await store(sb, ['get', `free/${b}`])).code).toBe(1);
+    expect(existsSync(join(sb, `.contexture/store/_trace/free/${a}/removed`))).toBe(true);
+    expect(existsSync(join(sb, `.contexture/store/_trace/free/${b}/removed`))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/store/_trace/_decl/free/3'))).toBe(false);
+    expect(existsSync(join(sb, `.contexture/store/_trace/free/${a}/1`))).toBe(false);
+    const kept = await getText(sb, 'keep');
+    expect(kept).toContain('description: "a workspace container"');
+    expect(kept).not.toContain('owner:');
+    expect(kept).not.toContain('state: "dropped"');
+  });
+
+  it('[CONTAINER_PART] update dropping a container line with --delete-data drops a migrated _decl owned declaration and retires its ids untraced', async () => {
+    const sb = sandbox();
+    const p = await migratedPkg(sb, 'pkg-free', 'free');
+    expect((await store(sb, ['put', 'containers/keep', '--description=a workspace container', '--minting=given'])).code).toBe(0);
+    const a = await addIn(sb, 'free', 'one');
+    const b = await addIn(sb, 'free', 'two');
+    writeManifest(p, '1.0.0', [], [], []);
+    const r = await installAs(sb, p, '--delete-data');
+    expect(r.code).toBe(0);
+    expect(r.stderr).not.toMatch(/error|refus/);
+    expect(r.stdout).toContain("extension-install: deleted the container 'free' (2 records)");
+    expect(recordText(sb, 'pkg-free')).not.toMatch(/^container /m);
+    const decl = await getText(sb, 'free');
+    expect(decl).toContain('owner: "pkg-free"\n');
+    expect(decl).toContain('state: "dropped"\n');
+    expect(decl).toMatch(/_version: "4"\n$/);
+    expect((await store(sb, ['get', `free/${a}`])).code).toBe(1);
+    expect((await store(sb, ['get', `free/${b}`])).code).toBe(1);
+    expect(existsSync(join(sb, `.contexture/store/_trace/free/${a}/removed`))).toBe(true);
+    expect(existsSync(join(sb, `.contexture/store/_trace/free/${b}/removed`))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/store/_trace/_decl/free/3'))).toBe(false);
+    const kept = await getText(sb, 'keep');
+    expect(kept).toContain('description: "a workspace container"');
+    expect(kept).not.toContain('owner:');
+    expect(kept).not.toContain('state: "dropped"');
+  });
+
+  it('[CONTAINER_PART] update dropping a container line with --keep-data keeps a migrated _decl owned declaration live and owned, and uninstall --delete-data drops it', async () => {
+    const sb = sandbox();
+    const p = await migratedPkg(sb, 'pkg-free', 'free');
+    const a = await addIn(sb, 'free', 'one');
+    writeManifest(p, '1.0.0', [], [], []);
+    const r = await installAs(sb, p, '--keep-data');
+    expect(r.code).toBe(0);
+    expect(r.stderr).not.toMatch(/error|refus/);
+    expect(r.stdout).toContain("extension-install: kept the container 'free' (1 record); it stays owned by 'pkg-free'");
+    expect(recordText(sb, 'pkg-free')).not.toMatch(/^container /m);
+    const live = await getText(sb, 'free');
+    expect(live).toContain('owner: "pkg-free"\n');
+    expect(live).not.toContain('state: "dropped"');
+    expect(live).toMatch(/_version: "3"\n$/);
+    expect((await store(sb, ['get', `free/${a}`])).code).toBe(0);
+    const del = await uninstallPkg(sb, 'pkg-free', '--delete-data');
+    expect(del.code).toBe(0);
+    expect(del.stdout).toContain("extension-uninstall: deleted the container 'free' (1 record)");
+    const dropped = await getText(sb, 'free');
+    expect(dropped).toContain('state: "dropped"\n');
+    expect(dropped).toMatch(/_version: "4"\n$/);
+    expect((await store(sb, ['get', `free/${a}`])).code).toBe(1);
   });
 });
