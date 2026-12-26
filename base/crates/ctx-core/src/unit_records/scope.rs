@@ -1096,11 +1096,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
         Ok(None) => {}
         Err(d) => return d,
     }
-    let mut hooks = Vec::new();
-    if status == b"waiting" {
-        hooks.push(hook_scope_in_hand(&unit, &scope));
-    }
-    hooks.push(hook_scope_concluded(&unit, &scope));
+    let hooks = vec![hook_scope_concluded(&unit, &scope)];
     done(plans, hooks)
 }
 
@@ -1136,7 +1132,6 @@ pub fn answer_scope_conclude(
     let key = crate::unit_records::record_name(&[&unit, b"scope", &scope]);
     let bytes = data_bytes(data, &key)?;
     let rec = crate::store_text::parse(&bytes).ok()?;
-    let was_waiting = rec.value(b"status") == b"waiting";
     let scope_addr = scope_address(&unit, &scope);
     let scopes_now = crate::unit_records::scopes_from_data(data, &unit);
     let about_closed = |a: &Vec<u8>| -> bool {
@@ -1202,7 +1197,6 @@ pub fn answer_scope_conclude(
         &scope,
         filled,
         outcome,
-        was_waiting,
         met_display,
         &notes,
         &findings,
@@ -1479,7 +1473,7 @@ pub fn decide_scope_reopen(job: &RecordJob, data: &Data) -> Decision {
         now,
         today,
     };
-    let actions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
+    let actions = vec![Action::Set(b"status".to_vec(), b"waiting".to_vec())];
     let mut plans = Vec::new();
     match plan_fields(data, &sb, &actions, refs, Some(how), Some(&why), None) {
         Ok(p) => plans.push(p),
@@ -1722,18 +1716,6 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
         );
     };
     let status = status_of(&rec.rec);
-    if matches!(status.as_slice(), b"concluded" | b"dropped") {
-        return refuse_text(
-            function,
-            ERR_INVALID_TRANSITION,
-            unit_text::scope_status(
-                act,
-                &scope,
-                &status_display(&status),
-                unit_text::REOPEN_FIRST.to_vec(),
-            ),
-        );
-    }
     if is_closed(&ctx) && !spec.reason.wrong() {
         return refuse_text(
             function,
@@ -2389,19 +2371,6 @@ pub fn decide_scope_join(j: &JoinedRecordJob, data: &Data) -> Decision {
             unit_text::scope_missing(act, &scope, &unit, true),
         );
     };
-    let status = status_of(&rec.rec);
-    if matches!(status.as_slice(), b"concluded" | b"dropped") {
-        return refuse_text(
-            Function::RecordScopeUpdate,
-            ERR_INVALID_TRANSITION,
-            unit_text::scope_status(
-                act,
-                &scope,
-                &status_display(&status),
-                unit_text::REOPEN_FIRST.to_vec(),
-            ),
-        );
-    }
     if let Err(d) = referrers_ensure(data, Function::RecordScopeUpdate, act) {
         return d;
     }

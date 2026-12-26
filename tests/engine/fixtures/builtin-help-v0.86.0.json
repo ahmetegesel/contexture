@@ -158,7 +158,7 @@
       "update"
     ],
     "rc": 0,
-    "out": "ctx unit finding update: update one labelled part of a finding with a granular form and a changed or wrong reason\n\nusage:\n  ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are statement, title, reason, ruled_out, settled_in, digests, refs, withdrawn_why; said_by, status, and successor never change; an invocation carrying only today's --summary and/or --ref runs the quiet old alias recording changed or wrong as not said\n",
+    "out": "ctx unit finding update: update one labelled part of a finding with a granular form and a changed or wrong reason\n\nusage:\n  ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are statement, reason, ruled_out, settled_in, digests, refs, withdrawn_why; said_by, status, and successor never change; an invocation carrying only today's --summary and/or --ref runs the quiet old alias recording changed or wrong as not said\n",
     "err": ""
   },
   {
@@ -291,7 +291,7 @@
       "reopen"
     ],
     "rc": 0,
-    "out": "ctx unit reopen: reopen a closed unit with its changed or wrong reason; status active, its outcome kept in history\n\nusage:\n  ctx unit reopen <unit> (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  requires a closed unit and exactly one of --changed or --wrong with why; the old outcome stays stored; --rhythm stamps the unit's rhythm_stamp field checked against the rhythm copy in effect and the answer prints the next gate\n  exit codes: 0 unit reopened; 1 missing or both reasons, a unit naming nothing, a unit not closed, or a bad stamp\n  example: ctx unit reopen garden-sensors --changed='the human: spring, the solar panel now'\n",
+    "out": "ctx unit reopen: reopen a closed unit with its changed or wrong reason; status active, its outcome kept in history\n\nusage:\n  ctx unit reopen <unit> [--changed=\"<why>\" | --wrong=\"<why>\"] [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  requires a closed unit; at most one of --changed or --wrong with why, optional and recorded as not said when absent; the old outcome stays stored; --rhythm stamps the unit's rhythm_stamp field checked against the rhythm copy in effect and the answer prints the next gate\n  exit codes: 0 unit reopened; 1 both reasons, an empty reason, a unit naming nothing, a unit not closed, or a bad stamp\n  example: ctx unit reopen garden-sensors --changed='the human: spring, the solar panel now'\n",
     "err": ""
   },
   {
@@ -800,7 +800,7 @@
       "update"
     ],
     "rc": 0,
-    "out": "ctx unit scope update: update one labelled part of a scope\n\nusage:\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are objective, criteria, description, details, plan (the line's text by replace, add, or set, its tick by --set=ticked|unticked), outcome, dropped_why, part_of, refs, and title; refusals name the act and the pinned wording\n",
+    "out": "ctx unit scope update: update one labelled part of a scope\n\nusage:\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are objective, criteria, description, details, plan (the line's text by replace, add, or set, its tick by --set=ticked|unticked), outcome, dropped_why, part_of, refs, and title; a concluded or dropped scope takes the same parts without reopening, its status moving only by its own acts; refusals name the act and the pinned wording\n",
     "err": ""
   },
   {
@@ -810,7 +810,7 @@
       "update"
     ],
     "rc": 0,
-    "out": "ctx unit update: update one labelled part of a unit with one granular form and a changed or wrong reason\n\nusage:\n  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are objective, refs, title, outcome, part_of, repos, and ref_units; status and the rhythm stamp are never parts; one part, one granular form, one changed or wrong reason with why; into a closed unit only wrong is accepted; the answer lists what refers to it, omitted when none; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 part updated with one trace; 1 missing or unknown part, conflicting form or reasons, a reference naming nothing, a stretch not found, a closed unit with changed, or a bad stamp\n  example: ctx unit update unit#team-handbook --part=objective --add=', freelancers included' --changed='the human: freelancers get the handbook too'\n",
+    "out": "ctx unit update: update one labelled part of a unit with one granular form and a changed or wrong reason\n\nusage:\n  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are objective, title, outcome, part_of, repos, and ref_units; status and the rhythm stamp are never parts; one part, one granular form, one changed or wrong reason with why; into a closed unit only wrong is accepted; the answer lists what refers to it, omitted when none; --rhythm stamps the unit checked against the rhythm copy in effect\n  exit codes: 0 part updated with one trace; 1 missing or unknown part, conflicting form or reasons, a reference naming nothing, a stretch not found, a closed unit with changed, or a bad stamp\n  example: ctx unit update unit#team-handbook --part=objective --add=', freelancers included' --changed='the human: freelancers get the handbook too'\n",
     "err": ""
   },
   {

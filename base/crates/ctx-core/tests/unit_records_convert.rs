@@ -164,6 +164,26 @@ fn unit_closed_status_and_outcome_extra_and_stamp_parse_failure() {
 }
 
 #[test]
+fn finding_title_is_gone_and_old_title_text_lands_in_original() {
+    let old = OldUnit {
+        state: OLD_STATE_FOR_TEST.as_bytes().to_vec(),
+        knowledge:
+            b"@finding TITLED A heading line\n  TITLE: \"The old title\"\n  SUMMARY ::\n    s\n"
+                .to_vec(),
+        ..OldUnit::default()
+    };
+    let c = convert_unit(b"u1", &old, &TakenNames::default(), &BTreeMap::new()).expect("convert");
+    let f = parse(record(&c.records, b"u1/finding/TITLED"));
+    assert!(
+        f.field(b"title").is_none(),
+        "no title field on a converted finding"
+    );
+    let original = text(&f, b"original");
+    assert!(original.contains("head: A heading line"), "{original}");
+    assert!(original.contains("TITLE: \"The old title\""), "{original}");
+}
+
+#[test]
 fn findings_map_status_successor_reason_and_settled_in() {
     let old = sample_unit();
     let c = convert_unit(b"u1", &old, &TakenNames::default(), &BTreeMap::new()).expect("convert");
@@ -1080,7 +1100,7 @@ fn stored_pointers_stay_as_written_in_briefs_store_details_and_ideas() {
     };
     let decls = vec![OldArtifact {
         key: b"containers/detail".to_vec(),
-        bytes: b"description: \"a detail record\"\nminting: \"given\"\nfields: \"of: required line\"\nfields: \"ref: optional line\"\n".to_vec(),
+        bytes: b"description: \"a detail record\"\nminting: \"given\"\nfields: \"of: required line\"\nfields: \"ref: required line\"\n".to_vec(),
     }];
     let records = vec![OldArtifact {
         key: b"detail/d1".to_vec(),

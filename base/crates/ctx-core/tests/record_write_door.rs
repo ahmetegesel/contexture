@@ -95,7 +95,7 @@ fn scope_decl() -> Vec<u8> {
             "park from in_hand to waiting",
             "conclude from in_hand|waiting to concluded needs outcome",
             "drop from waiting|in_hand to dropped needs why",
-            "reopen from concluded|dropped to in_hand needs how, why",
+            "reopen from concluded|dropped to waiting needs how, why",
         ],
         true,
     )
@@ -1047,7 +1047,7 @@ fn door_replaces_whole_lists_unsets_omitted_fields_and_keeps_a_block_replace() {
             "park from in_hand to waiting",
             "conclude from in_hand|waiting to concluded needs outcome",
             "drop from waiting|in_hand to dropped needs why",
-            "reopen from concluded|dropped to in_hand needs how, why",
+            "reopen from concluded|dropped to waiting needs how, why",
         ],
         true,
     );

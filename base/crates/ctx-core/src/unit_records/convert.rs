@@ -1421,19 +1421,17 @@ fn convert_finding(
         counts.supersedes_links = counts.supersedes_links.saturating_add(1);
     }
     let mut fields: Vec<Field> = Vec::new();
-    let mut title = item
-        .head_text
-        .as_deref()
-        .filter(|t| !t.is_empty())
-        .map(<[u8]>::to_vec);
     let mut reason: Option<Vec<u8>> = None;
     let mut ruled_out: Option<Vec<u8>> = None;
     let mut settled_in: Option<Vec<u8>> = None;
     let mut original: Vec<Vec<u8>> = Vec::new();
+    if let Some(t) = item.head_text.as_deref().filter(|t| !t.is_empty()) {
+        push_original_field(&mut original, b"head", t);
+    }
     for (k, v) in &item.extra_fields {
         let upper: Vec<u8> = k.iter().map(u8::to_ascii_uppercase).collect();
         match upper.as_slice() {
-            b"TITLE" => title = Some(unquote(v)),
+            b"TITLE" => push_original_field(&mut original, k, v),
             b"REASON" => reason = Some(unquote(v)),
             upper if upper == words(&[b"RULED", b"OUT"]).as_slice() || upper == b"RULED_OUT" => {
                 ruled_out = Some(unquote(v));
@@ -1453,8 +1451,6 @@ fn convert_finding(
             original.push(line.clone());
         }
     }
-    let title = title.unwrap_or_else(|| item.name().to_vec());
-    fields.push(Field::line(b"title", vec![title]));
     fields.push(Field::line(
         b"statement",
         vec![item.summary.clone().unwrap_or_default()],

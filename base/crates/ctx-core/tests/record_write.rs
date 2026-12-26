@@ -214,7 +214,7 @@ fn scope_decl() -> Decl {
             "park from in_hand to waiting",
             "conclude from in_hand|waiting to concluded needs outcome",
             "drop from waiting|in_hand to dropped needs why",
-            "reopen from concluded|dropped to in_hand needs how, why",
+            "reopen from concluded|dropped to waiting needs how, why",
         ],
         None,
     )
@@ -1529,7 +1529,7 @@ fn granular_forms_carry_the_writes_how_and_why_into_the_move_check() {
         &decl,
         Form::Set {
             part: b"status",
-            value: b"in_hand",
+            value: b"waiting",
         },
         ChangeFacts::default(),
     ) {
@@ -1554,14 +1554,14 @@ fn granular_forms_carry_the_writes_how_and_why_into_the_move_check() {
         &decl,
         Form::Set {
             part: b"status",
-            value: b"in_hand",
+            value: b"waiting",
         },
         facts,
     )
     .expect("with the facts the move passes");
     assert_eq!(
         parse(&g.content).expect("record").value(b"status"),
-        b"in_hand".to_vec()
+        b"waiting".to_vec()
     );
 
     let data = data_for(&[]);
@@ -1574,7 +1574,7 @@ fn granular_forms_carry_the_writes_how_and_why_into_the_move_check() {
         removal: None,
         proposal: Proposal::Granular(GranularForm::Set {
             part: b"status",
-            value: b"in_hand",
+            value: b"waiting",
         }),
         how: None,
         why: None,

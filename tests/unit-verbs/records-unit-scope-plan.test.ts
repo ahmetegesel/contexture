@@ -101,9 +101,14 @@ describe.concurrent('ctx unit begin, close, reopen, and update on a record drawe
     expect(
       await ok(sb, 'update', 'closed-one', '--part=objective', '--set=Corrected', '--wrong=it was misread'),
     ).toContain('updated unit#closed-one, part objective: it was wrong: it was misread\n');
+    await refused(
+      sb,
+      ['update', 'closed-one', '--part=refs', '--set=file#./README.md', '--wrong=grounding'],
+      'refused: update: unknown part refs; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong\n',
+    );
   });
 
-  it('close refuses open scopes, closes with its outcome, the old close and reopen calls record not said, and a new reopen keeps changed', async () => {
+  it('close requires its outcome, a closed unit reopens with optional reason not said, both reasons refuse, and a new reopen keeps changed', async () => {
     const sb = fresh('unit-close');
     await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
     await ok(sb, 'scope', 'begin', 'signup-city', 'unsubscribe-name', '--objective=Unsubscribe page');
@@ -117,6 +122,11 @@ describe.concurrent('ctx unit begin, close, reopen, and update on a record drawe
       'closed unit signup-city: The welcome mail greets readers; city stays optional\n  findings that stand: none\nnext: nothing; a later turn on this unit starts with ctx unit reopen signup-city\n',
     );
     expect(readUnitRecord(sb, 'signup-city')).toContain('status: "closed"\noutcome: "The welcome mail greets readers; city stays optional"\n');
+    await refused(
+      sb,
+      ['reopen', 'signup-city', '--changed=a', '--wrong=b'],
+      'refused: reopen: say whether it changed or was wrong, with why (--changed="..." or --wrong="...")\n',
+    );
     expect(await ok(sb, 'reopen', 'signup-city')).toBe(
       'reopened unit signup-city: not said\n  its close stays in its history\nnext: turn to a waiting scope or begin one; a dropped scope comes back with ctx unit scope reopen\n',
     );
@@ -130,10 +140,12 @@ describe.concurrent('ctx unit begin, close, reopen, and update on a record drawe
     );
     expect(readUnitRecord(sb, 'signup-city')).toContain('_change: "changed"\n_version: "5"\n');
     await ok(sb, 'begin', 'old-close', '--objective=Old close');
-    expect(await ok(sb, 'close', 'old-close')).toBe(
-      'closed unit old-close: not said\n  findings that stand: none\nnext: nothing; a later turn on this unit starts with ctx unit reopen old-close\n',
+    await refused(
+      sb,
+      ['close', 'old-close'],
+      'refused: close: unit old-close has no outcome; say what the unit ended with (--outcome="...")\n',
     );
-    expect(readUnitRecord(sb, 'old-close')).toContain('status: "closed"\noutcome: "not_said"\n');
+    expect(readUnitRecord(sb, 'old-close')).toContain('status: "active"\n');
   });
 });
 
@@ -201,13 +213,13 @@ describe.concurrent('ctx unit scope and plan on a record drawer', () => {
       'dropped scope wire-sensors: the human files it later\n  its address still answers, dropped and why\nnext: carry on in what is in hand\n',
     );
     expect(await ok(sb, 'scope', 'reopen', 'garden-sensors', 'wire-sensors', '--changed=the human picks it up now')).toBe(
-      'reopened wire-sensors, changed: the human picks it up now\n  it is in hand; its drop stays in its history\nnext: work in it\n',
+      'reopened wire-sensors, changed: the human picks it up now\n  it is waiting; its drop stays in its history\nnext: it comes in hand when work lands in it, or by ctx unit scope turn-to\n',
     );
     expect(await ok(sb, 'scope', 'conclude', 'garden-sensors', 'solar-power', '--outcome=Run the board on a small solar panel')).toBe(
       'concluded solar-power: Run the board on a small solar panel\nnext: if the outcome holds a rule that binds later work, settle it (ctx unit finding settle)\n',
     );
     const stored = readUnitRecord(sb, 'garden-sensors/scope/wire-sensors');
-    expect(stored).toContain('status: "in_hand"\n');
+    expect(stored).toContain('status: "waiting"\n');
     expect(stored).toContain('dropped_why: "the human files it later"\n');
     expect(stored).toContain('_change: "changed"\n');
 
@@ -222,7 +234,7 @@ describe.concurrent('ctx unit scope and plan on a record drawer', () => {
     );
   });
 
-  it('scope update answers before and now, lists what refers to it when a finding names it, and refuses a concluded scope', async () => {
+  it('scope update answers before and now, lists what refers to it when a finding names it, and accepts a concluded scope', async () => {
     const sb = fresh('scope-update');
     await ok(sb, 'begin', 'team-handbook', '--objective=Handbook');
     await ok(sb, 'scope', 'begin', 'team-handbook', 'leave-policy', '--objective=Write the leave section');
@@ -260,11 +272,19 @@ describe.concurrent('ctx unit scope and plan on a record drawer', () => {
       'unchanged unit#team-handbook/scope/leave-policy, part objective: nothing changes\n  before: Write the leave section for freelancers too\n  now: Write the leave section for freelancers too\n  what refers to it: unit#team-handbook/finding/LEAVE_RULE\nnext: carry on\n',
     );
     await ok(sb, 'scope', 'conclude', 'team-handbook', 'leave-policy', '--outcome=Written');
-    await refused(
-      sb,
-      ['scope', 'update', 'team-handbook', 'leave-policy', '--part=objective', '--set=More', '--changed=now different'],
-      'refused: scope update: leave-policy is concluded; reopen it first (ctx unit scope reopen)\n',
-    );
+    expect(
+      await ok(
+        sb,
+        'scope',
+        'update',
+        'team-handbook',
+        'leave-policy',
+        '--part=objective',
+        '--set=More',
+        '--changed=now different',
+      ),
+    ).toContain('updated unit#team-handbook/scope/leave-policy, part objective: changed: now different\n');
+    expect(readUnitRecord(sb, 'team-handbook/scope/leave-policy')).toContain('status: "concluded"\n');
   });
 });
 

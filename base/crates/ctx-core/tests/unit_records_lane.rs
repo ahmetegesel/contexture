@@ -570,6 +570,10 @@ fn lane_record_pins_stored_bytes_slug_minting_and_answer() {
         "what: \"Order totals are stored in cents as integers\"\ndate: \"{TODAY}\"\nref: \"unit#u/scope/s\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n"
     );
     assert_eq!(put_value(&plan, &key).expect("journal stored"), expected);
+    assert!(
+        !expected.contains("group:"),
+        "a new journal entry carries no group"
+    );
     let out = answer_out(&job, &data, &plan);
     assert_eq!(
         out,

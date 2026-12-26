@@ -96,7 +96,7 @@ describe.concurrent('the hook points around the record commands', () => {
     expect(marker(sb)).toEqual([...inHand('zz-unit', 'c'), ...inHand('zz-unit', 'p')]);
   });
 
-  it('HK-R3: scope-concluded, scope-dropped, and scope-reopened fire on their acts, and a waiting scope concluded fires scope-in-hand then scope-concluded', async () => {
+  it('HK-R3: scope-concluded, scope-dropped, and scope-reopened fire on their acts; a waiting scope concluded fires scope-concluded alone and a reopened scope lands waiting until work lands in it', async () => {
     const sb = fresh('conclude-drop-reopen');
     await beginUnit(sb);
     await ok(sb, 'scope', 'begin', 'zz-unit', 's', '--objective=One');
@@ -118,12 +118,16 @@ describe.concurrent('the hook points around the record commands', () => {
     clearMarker(sb);
     await ok(sb, 'scope', 'reopen', 'zz-unit', 's', '--changed=one more pass');
     expect(marker(sb)).toEqual([ctxLine('zc-reopen', 'scope-reopened', { scope: 's' })]);
+    const got = await unit(sb, 'get', 'unit#zz-unit/scope/s', '--json');
+    expect([got.code, got.stdout]).toEqual([0, expect.stringContaining('"status":"waiting"')]);
+    clearMarker(sb);
+    await ok(sb, 'plan', 'add', 'zz-unit', 's', '--line=one more step');
+    expect(marker(sb)).toEqual(inHand('zz-unit', 's'));
 
     await ok(sb, 'scope', 'begin', 'zz-unit', 'w', '--objective=Waiting', '--later', '--part-of=none');
     clearMarker(sb);
     await ok(sb, 'scope', 'conclude', 'zz-unit', 'w', '--outcome=Done');
     expect(marker(sb)).toEqual([
-      ...inHand('zz-unit', 'w'),
       ctxLine('az-scope-concluded', 'scope-concluded', { scope: 'w' }),
       ctxLine('zz-scope-concluded', 'scope-concluded', { scope: 'w' }),
     ]);

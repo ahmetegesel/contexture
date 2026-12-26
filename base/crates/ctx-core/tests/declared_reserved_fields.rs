@@ -282,7 +282,6 @@ fn declaration_grammar_allows_the_relaxed_names_and_refuses_mechanical_names_and
         "limit",
         "mode",
         "container",
-        "ref",
         "unset",
         "stdin",
     ] {
@@ -293,6 +292,13 @@ fn declaration_grammar_allows_the_relaxed_names_and_refuses_mechanical_names_and
             "{name} should be an allowed field name"
         );
     }
+    assert!(decl_check(&[b"ref: required line"]).is_ok());
+    assert_eq!(
+        decl_check(&[b"ref: optional line"]).unwrap_err().kind,
+        StoreTextKind::FieldGrammar {
+            field: b"ref".to_vec()
+        }
+    );
     for name in ["_born", "_changed", "_change", "_version"] {
         let line = format!("{name}: optional line");
         let lines: Vec<&[u8]> = vec![line.as_bytes()];
@@ -471,7 +477,7 @@ fn declaring_reserved_words_parse_and_round_trip_through_a_declaration_record() 
         .with_fields(vec![
             b"id: required line never".to_vec(),
             b"type: required line".to_vec(),
-            b"ref: optional line".to_vec(),
+            b"ref: required line".to_vec(),
         ])
         .with_mechanical(mech())
         .emit();
@@ -503,8 +509,24 @@ fn declaring_ref_as_a_list_is_refused_while_a_single_declared_ref_stands() {
             field: b"ref".to_vec()
         }
     );
-    let d = Decl::parse_declaration::<&[u8]>(&[b"ref: optional line"], &[], None)
-        .expect("a single declared ref parses");
+    let e = Decl::parse_declaration::<&[u8]>(&[b"ref: optional line"], &[], None)
+        .expect_err("an optional declared ref is refused");
+    assert_eq!(
+        e.kind,
+        StoreTextKind::FieldGrammar {
+            field: b"ref".to_vec()
+        }
+    );
+    let e = Decl::parse_declaration::<&[u8]>(&[b"ref: required line list"], &[], None)
+        .expect_err("a list ref declaration refuses");
+    assert_eq!(
+        e.kind,
+        StoreTextKind::FieldGrammar {
+            field: b"ref".to_vec()
+        }
+    );
+    let d = Decl::parse_declaration::<&[u8]>(&[b"ref: required line"], &[], None)
+        .expect("a single required declared ref parses");
     assert!(d.declares_ref());
     assert_eq!(d.declared_ref_count(), 1);
 }
@@ -517,7 +539,7 @@ fn reference_fields_returns_declared_q8_names_only_in_declaration_order() {
             b"finding: optional line",
             b"description: optional line",
             b"about: optional line list",
-            b"ref: optional line",
+            b"ref: required line",
             b"child: optional line",
         ],
         &[],

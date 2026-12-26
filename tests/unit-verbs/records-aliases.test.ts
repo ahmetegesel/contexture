@@ -116,7 +116,7 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
       'refused: scope reopen: later-one is waiting; only a concluded or dropped scope reopens\n',
     );
     expect(await ok(sb, 'task', 'reopen', 'welcome-city', 'choose-greeting')).toBe(
-      'reopened choose-greeting: not said\n  it is in hand; its outcome stays in its history\nnext: work in it\n',
+      'reopened choose-greeting: not said\n  it is waiting; its outcome stays in its history\nnext: it comes in hand when work lands in it, or by ctx unit scope turn-to\n',
     );
 
     await ok(sb, 'scope', 'begin', 'welcome-city', 'unsubscribe-name', '--objective=The unsubscribe page', '--later', '--part-of=none');
@@ -125,12 +125,14 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     );
     expect(readUnitRecord(sb, 'welcome-city/scope/unsubscribe-name')).toContain('dropped_why: "not_said"\n');
 
+    expect(readUnitRecord(sb, 'welcome-city/scope/choose-greeting')).toContain('status: "waiting"\n');
     const json = JSON.parse(await ok(sb, 'task', 'list', 'welcome-city', '--status=progress', '--json'));
     expect(json.unit).toBe('welcome-city');
-    expect(json.scopes.map((s: { slug: string }) => s.slug)).toContain('choose-greeting');
+    expect(json.scopes.map((s: { slug: string }) => s.slug)).toContain('find-the-drop');
+    expect(json.scopes.map((s: { slug: string }) => s.slug)).not.toContain('choose-greeting');
     const plain = await ok(sb, 'task', 'list', 'welcome-city', '--status=progress');
     expect(plain).toContain('IN HAND\n');
-    expect(plain).toContain('choose-greeting');
+    expect(plain).toContain('find-the-drop');
 
     const shown = await ok(sb, 'task', 'show', 'welcome-city', 'choose-greeting');
     expect(shown).toContain('unit#welcome-city/scope/choose-greeting: Choose the greeting twice');

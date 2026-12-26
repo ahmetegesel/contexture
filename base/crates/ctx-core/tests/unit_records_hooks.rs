@@ -469,10 +469,7 @@ fn scope_conclude_drop_and_reopen_emit_their_points() {
     );
     assert_eq!(
         tells(&concluded_waiting),
-        vec![
-            scope_tell("scope-in-hand", "u", "c"),
-            scope_tell("scope-concluded", "u", "c"),
-        ]
+        vec![scope_tell("scope-concluded", "u", "c")]
     );
 
     let concluded_running = planned(

@@ -17,8 +17,9 @@ pub const ERR_SCHEMA_VIOLATION: Code = Code::new(b"ERR_SCHEMA_VIOLATION");
 /// names stay refused by `name_ok`, and the `add-`/`remove-` prefixes stay reserved by
 /// [`RESERVED_PREFIXES`]. A declaration declaring `ref` treats the first `ref` value as its
 /// declared field and later `ref` lines as built-in references in canonical declared-then-built-in
-/// order; declaring `ref` as a list is refused because one line cannot split a list field from
-/// the built-in lines.
+/// order; `ref` must be declared required and not a list, so an optional or list `ref` is refused
+/// because an absent optional one would let the write plan put the first built-in reference in
+/// its place and a list one cannot split a list field from the built-in lines.
 pub const RESERVED: [&str; 0] = [];
 pub const RESERVED_PREFIXES: [&str; 2] = ["add-", "remove-"];
 
@@ -191,7 +192,7 @@ pub fn decl_check(lines: &[&[u8]]) -> Result<(), StoreTextError> {
             list = true;
             rest = ltrim(substr(rest, 5, None));
         }
-        if name == b"ref" && list {
+        if name == b"ref" && (list || !required) {
             return field(StoreTextKind::FieldGrammar {
                 field: name.to_vec(),
             });
@@ -1329,13 +1330,25 @@ mod tests {
             "mode: optional line",
             "container: optional line",
             "id: optional line",
-            "ref: optional line",
             "unset: optional line",
             "stdin: optional line",
         ] {
             let b: Vec<&[u8]> = vec![allowed.as_bytes()];
             assert!(decl_check(&b).is_ok(), "{allowed} should be allowed");
         }
+        assert_eq!(
+            kind("ref: optional line"),
+            StoreTextKind::FieldGrammar {
+                field: b"ref".to_vec()
+            }
+        );
+        assert!(decl_check(&[b"ref: required line"]).is_ok());
+        assert_eq!(
+            kind("ref: required line list"),
+            StoreTextKind::FieldGrammar {
+                field: b"ref".to_vec()
+            }
+        );
         assert_eq!(
             kind("add-x: optional line"),
             StoreTextKind::FieldReserved {

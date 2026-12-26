@@ -89,7 +89,6 @@ fn arrived(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     ];
     const SETTLE_FLAGS: &[Flag] = &[
         records_wire::value(b"statement"),
-        records_wire::value(b"title"),
         records_wire::value(b"reason"),
         records_wire::value(b"ruled-out"),
         records_wire::value(b"said-by"),
@@ -118,7 +117,7 @@ fn arrived(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     };
     if right_parsed.operands.len() != 2 {
         return usage(
-            b"Usage: ctx unit wait arrived <unit> <wait> + finding settle <unit> <NAME> --statement=\"...\" [--title=\"...\"] [--reason=\"<why>\"] [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
+            b"Usage: ctx unit wait arrived <unit> <wait> + finding settle <unit> <NAME> --statement=\"...\" [--reason=\"<why>\"] [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
             sink,
         );
     }

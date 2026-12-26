@@ -363,10 +363,6 @@ fn finding_draft_from_job(
             .flag(b"said-by")
             .filter(|v| !v.is_empty())
             .map(<[u8]>::to_vec),
-        title: job
-            .flag(b"title")
-            .filter(|v| !v.is_empty())
-            .map(<[u8]>::to_vec),
         digests_raw,
         refs,
         settled_addr,

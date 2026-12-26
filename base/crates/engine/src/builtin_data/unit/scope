@@ -16,4 +16,4 @@
 # usage: ctx unit scope reopen <unit> [<scope>] (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
 # subcommand: update update one labelled part of a scope
 # usage: ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
-# help: parts are objective, criteria, description, details, plan (the line's text by replace, add, or set, its tick by --set=ticked|unticked), outcome, dropped_why, part_of, refs, and title; refusals name the act and the pinned wording
+# help: parts are objective, criteria, description, details, plan (the line's text by replace, add, or set, its tick by --set=ticked|unticked), outcome, dropped_why, part_of, refs, and title; a concluded or dropped scope takes the same parts without reopening, its status moving only by its own acts; refusals name the act and the pinned wording

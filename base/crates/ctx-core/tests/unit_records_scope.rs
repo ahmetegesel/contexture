@@ -709,7 +709,7 @@ fn scope_conclude_pinned_answer_findings_and_parent() {
 }
 
 #[test]
-fn scope_conclude_criteria_met_notes_not_ticked_digests_and_waiting_turn() {
+fn scope_conclude_criteria_met_notes_not_ticked_and_digests_without_a_turn_line() {
     let mut fake = Fake::new();
     fake.put("u", &unit_record("u", "Objective", "active", ""));
     fake.put(
@@ -743,7 +743,7 @@ fn scope_conclude_criteria_met_notes_not_ticked_digests_and_waiting_turn() {
         Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
         other => panic!("{other:?}"),
     };
-    let expected = "concluded s: Done\n  s is in hand now (ctx turned to it: work landed in it)\n  criteria shown met: each case is tested by a test\n  notes that leave the front with it, lost to later agents unless carried in the outcome or a finding:\n    n1: a live note\n  plan lines not ticked: 2. second line\n  digested by the outcome: unit#u/entry/2026-12-19-event-1\nnext: if the outcome holds a rule that binds later work, settle it (ctx unit finding settle)\n";
+    let expected = "concluded s: Done\n  criteria shown met: each case is tested by a test\n  notes that leave the front with it, lost to later agents unless carried in the outcome or a finding:\n    n1: a live note\n  plan lines not ticked: 2. second line\n  digested by the outcome: unit#u/entry/2026-12-19-event-1\nnext: if the outcome holds a rule that binds later work, settle it (ctx unit finding settle)\n";
     assert_eq!(out, expected);
     let stored = put_value(&plan, "u/scope/s").unwrap();
     assert!(stored.contains("status: \"concluded\"\n"), "{stored}");
@@ -972,7 +972,7 @@ fn scope_reopen_pinned_answers_notes_back_and_refusals() {
         )],
     );
     let (plan, data, job) = planned(&fake, job);
-    let expected = "reopened solar-power, changed: dropped in December to pause for the winter; the human picks it up now\n  it is in hand; its drop stays in its history\nnext: work in it\n";
+    let expected = "reopened solar-power, changed: dropped in December to pause for the winter; the human picks it up now\n  it is waiting; its drop stays in its history\nnext: it comes in hand when work lands in it, or by ctx unit scope turn-to\n";
     match job.answer(&data, &plan, &Landing::all()) {
         Some(Answer::RecordVerb { out, .. }) => {
             assert_eq!(String::from_utf8(out).unwrap(), expected)
@@ -980,7 +980,7 @@ fn scope_reopen_pinned_answers_notes_back_and_refusals() {
         other => panic!("{other:?}"),
     }
     let stored = put_value(&plan, "garden-sensors/scope/solar-power").unwrap();
-    assert!(stored.contains("status: \"in_hand\"\n"), "{stored}");
+    assert!(stored.contains("status: \"waiting\"\n"), "{stored}");
     assert!(
         stored.contains("dropped_why: \"the human: waits for spring\"\n"),
         "{stored}"
@@ -1023,7 +1023,7 @@ fn scope_reopen_pinned_answers_notes_back_and_refusals() {
     );
     assert_eq!(
         out,
-        "reopened leave-policy, it was wrong: concluded too early: parental leave is missing\n  it is in hand; its outcome stays in its history\n  notes back in front with it: n6, n8\nnext: work in it\n"
+        "reopened leave-policy, it was wrong: concluded too early: parental leave is missing\n  it is waiting; its outcome stays in its history\n  notes back in front with it: n6, n8\nnext: it comes in hand when work lands in it, or by ctx unit scope turn-to\n"
     );
 
     let (line, code) = refused(
@@ -1329,28 +1329,84 @@ fn scope_update_pinned_untick_turns_waiting_and_set_ticked_leaves_it_waiting() {
 }
 
 #[test]
-fn scope_update_refuses_concluded_scope_and_closed_unit_with_changed() {
+fn scope_update_takes_parts_on_concluded_scope_and_closed_unit_keeps_only_wrong() {
     let mut fake = Fake::new();
     fake.put("u", &unit_record("u", "Objective", "active", ""));
     fake.put(
         "u/scope/s",
         &scope_record("Obj", "concluded", "unit#u", "outcome: \"Done\""),
     );
-    let (line, _) = refused(
+    let out = out_of(
         &fake,
         unit_job(
             Job::RecordScopeUpdate,
             &["u", "s"],
             &[
-                ("part", Some("objective")),
-                ("set", Some("New")),
-                ("changed", Some("why")),
+                ("part", Some("outcome")),
+                ("set", Some("Corrected outcome")),
+                ("wrong", Some("the outcome was misread")),
             ],
         ),
     );
-    assert_eq!(
-        line,
-        "refused: scope update: s is concluded; reopen it first (ctx unit scope reopen)"
+    assert!(
+        out.starts_with(
+            "updated unit#u/scope/s, part outcome: it was wrong: the outcome was misread\n"
+        ),
+        "{out}"
+    );
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u", "s"],
+        &[
+            ("part", Some("objective")),
+            ("set", Some("New")),
+            ("changed", Some("why")),
+        ],
+    );
+    let (plan, _, _) = planned(&fake, job);
+    let stored = put_value(&plan, "u/scope/s").expect("scope put");
+    assert!(stored.contains("status: \"concluded\"\n"), "{stored}");
+    assert!(stored.contains("objective: \"New\"\n"), "{stored}");
+
+    let mut dropped = Fake::new();
+    dropped.put("u", &unit_record("u", "Objective", "active", ""));
+    dropped.put(
+        "u/scope/d",
+        &scope_record("Obj", "dropped", "unit#u", "dropped_why: \"old why\""),
+    );
+    let out = out_of(
+        &dropped,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "d"],
+            &[
+                ("part", Some("dropped_why")),
+                ("set", Some("the why was wrong")),
+                ("wrong", Some("the reason was misread")),
+            ],
+        ),
+    );
+    assert!(
+        out.starts_with(
+            "updated unit#u/scope/d, part dropped_why: it was wrong: the reason was misread\n"
+        ),
+        "{out}"
+    );
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u", "d"],
+        &[
+            ("part", Some("dropped_why")),
+            ("set", Some("the why was wrong")),
+            ("wrong", Some("the reason was misread")),
+        ],
+    );
+    let (plan, _, _) = planned(&dropped, job);
+    let stored = put_value(&plan, "u/scope/d").expect("scope put");
+    assert!(stored.contains("status: \"dropped\"\n"), "{stored}");
+    assert!(
+        stored.contains("dropped_why: \"the why was wrong\"\n"),
+        "{stored}"
     );
 
     let mut closed = Fake::new();

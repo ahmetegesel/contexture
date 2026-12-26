@@ -78,7 +78,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'park from in_hand to waiting',
       'conclude from in_hand|waiting to concluded needs outcome',
       'drop from waiting|in_hand to dropped needs why',
-      'reopen from concluded|dropped to in_hand needs how, why',
+      'reopen from concluded|dropped to waiting needs how, why',
     ],
   },
   '_decl/unit/note': {
@@ -130,7 +130,6 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
     description: 'a finding that stands, is replaced, or is withdrawn',
     minting: 'given',
     fields: [
-      'title: optional line',
       'statement: required line',
       'said_by: optional line never',
       'reason: optional line',

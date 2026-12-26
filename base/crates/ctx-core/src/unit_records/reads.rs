@@ -496,10 +496,6 @@ fn render_finding(out: &mut Vec<u8>, rec: &Record) {
             &join_display(&crate::unit_records::display_scopes(&digests)),
         );
     }
-    let title = rec.value(b"title");
-    if !title.is_empty() {
-        rt::push_field(out, b"title", &title);
-    }
     let refs = rec.values(b"ref");
     if !refs.is_empty() {
         rt::push_field(out, b"refs", &join_bytes(&refs, b", "));

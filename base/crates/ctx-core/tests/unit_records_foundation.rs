@@ -201,7 +201,7 @@ fn lane_brief_and_report_blocks_are_stored_as_pinned_sub_lines_and_parts() {
 #[test]
 fn every_unit_declaration_and_the_rhythm_declaration_round_trips_its_exact_bytes() {
     let scope = scope_declaration(NOW);
-    let expected_scope = b"module: \"unit\"\nparent: \"unit\"\nname: \"scope\"\ndescription: \"a scope of work inside a unit\"\nminting: \"given\"\nfields: \"objective: required line\"\nfields: \"criteria: optional line\"\nfields: \"plan: optional block\"\nfields: \"status: required line one-of waiting|in_hand|concluded|dropped\"\nfields: \"part_of: required line\"\nfields: \"outcome: optional line\"\nfields: \"dropped_why: optional line\"\nfields: \"title: optional line\"\nfields: \"description: optional line\"\nfields: \"details: optional line\"\nfields: \"original: optional block never\"\nmoves: \"begin from none to in_hand|waiting needs objective\"\nmoves: \"turn to from waiting to in_hand\"\nmoves: \"park from in_hand to waiting\"\nmoves: \"conclude from in_hand|waiting to concluded needs outcome\"\nmoves: \"drop from waiting|in_hand to dropped needs why\"\nmoves: \"reopen from concluded|dropped to in_hand needs how, why\"\nremove: \"never\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    let expected_scope = b"module: \"unit\"\nparent: \"unit\"\nname: \"scope\"\ndescription: \"a scope of work inside a unit\"\nminting: \"given\"\nfields: \"objective: required line\"\nfields: \"criteria: optional line\"\nfields: \"plan: optional block\"\nfields: \"status: required line one-of waiting|in_hand|concluded|dropped\"\nfields: \"part_of: required line\"\nfields: \"outcome: optional line\"\nfields: \"dropped_why: optional line\"\nfields: \"title: optional line\"\nfields: \"description: optional line\"\nfields: \"details: optional line\"\nfields: \"original: optional block never\"\nmoves: \"begin from none to in_hand|waiting needs objective\"\nmoves: \"turn to from waiting to in_hand\"\nmoves: \"park from in_hand to waiting\"\nmoves: \"conclude from in_hand|waiting to concluded needs outcome\"\nmoves: \"drop from waiting|in_hand to dropped needs why\"\nmoves: \"reopen from concluded|dropped to waiting needs how, why\"\nremove: \"never\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
     assert_eq!(scope.emit(), expected_scope);
     assert_eq!(
         ctx_core::record_write::declaration::DeclarationRecord::parse_at(
@@ -262,6 +262,10 @@ fn every_unit_declaration_and_the_rhythm_declaration_round_trips_its_exact_bytes
         journal_declaration(NOW),
     ];
     declared.push(rhythm_declaration(NOW));
+    assert!(
+        !String::from_utf8_lossy(&finding_declaration(NOW).emit()).contains("title"),
+        "finding declaration has no title field"
+    );
     for d in declared {
         let key = d.key().expect("key");
         let module = d.module.clone();

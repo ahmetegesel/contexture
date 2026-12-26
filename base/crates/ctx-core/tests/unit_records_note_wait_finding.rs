@@ -1148,12 +1148,14 @@ fn finding_settle_fills_scope_pins_answer_and_digests_notes() {
             ("statement", Some("The app maps 3.1 V to 0 percent")),
             ("reason", Some("the datasheet")),
             ("said-by", Some("human")),
+            ("title", Some("Sensor voltage scale")),
         ],
     );
     let (plan, data, job) = planned(&f2, job);
     let stored = put_value(&plan, "u/finding/MOISTURE_SCALE").unwrap();
     assert!(stored.contains("said_by: \"human\"\n"), "{stored}");
     assert!(!stored.contains("settled_in:"), "{stored}");
+    assert!(!stored.contains("title:"), "{stored}");
     let out = match job.answer(&data, &plan, &Landing::all()) {
         Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
         other => panic!("{other:?}"),
@@ -1618,10 +1620,14 @@ fn finding_update_old_flags_alias_and_rhythm_pass_through_and_said_by_never() {
     let job = job_of(
         Job::RecordFindingUpdate,
         &["team-handbook", "HOLIDAY_DAYS"],
-        &[("part", Some("title")), ("set", Some("Holiday days"))],
+        &[
+            ("part", Some("title")),
+            ("set", Some("Holiday days")),
+            ("changed", Some("a title now")),
+        ],
     );
     let (line, _) = refused(&f, job);
-    assert_eq!(line, "refused: finding update: say whether it changed or was wrong, with why; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong");
+    assert_eq!(line, "refused: finding update: unknown part title; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong");
 
     for (part, by_act) in [
         ("said_by", "ctx unit finding settle"),

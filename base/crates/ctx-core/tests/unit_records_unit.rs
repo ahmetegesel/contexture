@@ -597,13 +597,34 @@ fn unit_reopen_pinned_answer_retains_outcome_and_traces_why() {
 }
 
 #[test]
-fn unit_reopen_refuses_missing_reason_and_unit_not_closed() {
+fn unit_reopen_records_not_said_without_reason_refuses_both_and_unit_not_closed() {
     let mut fake = Fake::new();
     fake.put(
         "u",
         &unit_record("u", "Objective", "closed", "outcome: \"Done\""),
     );
-    let (line, code) = refused(&fake, unit_job(Job::RecordUnitReopen, &["u"], &[]));
+    let out = out_of(&fake, unit_job(Job::RecordUnitReopen, &["u"], &[]));
+    assert_eq!(
+        out,
+        "reopened unit u: not said\n  its close stays in its history\nnext: turn to a waiting scope or begin one; a dropped scope comes back with ctx unit scope reopen\n"
+    );
+    let job = unit_job(Job::RecordUnitReopen, &["u"], &[]);
+    let (plan, _, _) = planned(&fake, job);
+    let stored = put_value(&plan, "u").expect("unit put");
+    assert!(stored.contains("status: \"active\"\n"), "{stored}");
+    assert!(
+        stored.contains("_change: \"not_said\"\n_version: \"2\"\n"),
+        "{stored}"
+    );
+
+    let (line, code) = refused(
+        &fake,
+        unit_job(
+            Job::RecordUnitReopen,
+            &["u"],
+            &[("changed", Some("a")), ("wrong", Some("b"))],
+        ),
+    );
     assert_eq!(
         line,
         "refused: reopen: say whether it changed or was wrong, with why (--changed=\"...\" or --wrong=\"...\")"
@@ -779,7 +800,7 @@ fn unit_update_closed_only_wrong_and_part_refusals() {
     );
     assert_eq!(
         line,
-        "refused: update: file#gone.ts names nothing; check the address or drop it (--set)"
+        "refused: update: unknown part refs; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong"
     );
 
     let (line, _) = refused(
@@ -860,23 +881,6 @@ fn unit_update_sets_connection_lists_and_lists_referrers() {
         "{out}"
     );
     assert!(out.contains("  what refers to it: "), "{out}");
-
-    let out = out_of(
-        &fake,
-        unit_job(
-            Job::RecordUnitUpdate,
-            &["team-handbook"],
-            &[
-                ("part", Some("refs")),
-                ("set", Some("file#web/src/a.ts")),
-                ("changed", Some("grounding added")),
-            ],
-        ),
-    );
-    assert!(
-        out.contains("  before: none\n  now: file#web/src/a.ts\n"),
-        "{out}"
-    );
 
     let mut lonely = Fake::new();
     lonely.put(

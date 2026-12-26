@@ -951,8 +951,6 @@ fn json_scope(
 fn json_finding(name: &[u8], rec: &Record) -> Vec<u8> {
     let mut out = b"{\"name\":".to_vec();
     out.extend_from_slice(&jstr(name));
-    out.extend_from_slice(b",\"title\":");
-    out.extend_from_slice(&json_bytes_value(rec, b"title"));
     out.extend_from_slice(b",\"statement\":");
     out.extend_from_slice(&json_bytes_value(rec, b"statement"));
     out.extend_from_slice(b",\"said_by\":");

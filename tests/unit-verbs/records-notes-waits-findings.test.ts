@@ -309,6 +309,16 @@ describe.concurrent('ctx unit finding on a record drawer', () => {
       ['finding', 'update', 'signup-city', 'INVOICE_NUMBER', '--part=said_by', '--set=human', '--wrong=x'],
       'refused: finding update: said_by of unit#signup-city/finding/INVOICE_NUMBER changes only by its own acts (ctx unit finding settle); use that act\n',
     );
+    await refused(
+      sb,
+      ['finding', 'settle', 'signup-city', 'TITLED', '--statement=x', '--reason=y', '--title=A title'],
+      "refused: finding settle: unknown option '--title=A title'; check the flags (ctx unit help finding)\n",
+    );
+    await refused(
+      sb,
+      ['finding', 'update', 'signup-city', 'INVOICE_NUMBER', '--part=title', '--set=A title', '--wrong=x'],
+      'refused: finding update: unknown part title; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong\n',
+    );
     await ok(sb, 'finding', 'settle', 'signup-city', 'TEMP_RULE', '--statement=a temporary rule', '--reason=just in case', '--in=numbering-scheme');
     expect(
       await ok(sb, 'finding', 'withdraw', 'signup-city', 'TEMP_RULE', '--why=settled too early'),

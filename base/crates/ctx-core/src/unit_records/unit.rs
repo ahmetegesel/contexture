@@ -404,9 +404,6 @@ pub fn decide_unit_close(job: &RecordJob, data: &Data) -> Decision {
     }
     let outcome = match job.flag(b"outcome").filter(|v| !v.is_empty()) {
         Some(v) => v.to_vec(),
-        None if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG) => {
-            crate::unit_records::NOT_SAID.to_vec()
-        }
         None => {
             return refuse_text(
                 function,
@@ -541,13 +538,7 @@ pub fn answer_unit_close(
     }
     let act: &[u8] = unit_text::ACT_CLOSE;
     let unit = unit_slug(job.operand(0)?)?;
-    let outcome: &[u8] = match job.flag(b"outcome").filter(|v| !v.is_empty()) {
-        Some(v) => v,
-        None if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG) => {
-            crate::unit_records::NOT_SAID
-        }
-        None => return None,
-    };
+    let outcome: &[u8] = job.flag(b"outcome").filter(|v| !v.is_empty())?;
     let gate = stamp_gate(job, data, act);
     let prefix = {
         let mut p = unit.clone();
@@ -654,11 +645,10 @@ pub fn decide_unit_reopen(job: &RecordJob, data: &Data) -> Decision {
     };
     let changed = job.flag(b"changed");
     let wrong = job.flag(b"wrong");
-    let alias = job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG);
     let (how, why) = match (changed, wrong) {
         (Some(c), None) if !c.is_empty() => (Change::Changed, c.to_vec()),
         (None, Some(w)) if !w.is_empty() => (Change::Wrong, w.to_vec()),
-        (None, None) if alias => (Change::NotSaid, Vec::new()),
+        (None, None) => (Change::NotSaid, Vec::new()),
         _ => return refuse_text(function, ERR_INVALID_ARGUMENT, unit_text::reopen_reason()),
     };
     if status_of(&unit_rec.rec) != b"closed" {
@@ -714,10 +704,7 @@ pub fn answer_unit_reopen(
     let gate = stamp_gate(job, data, b"reopen");
     let changed = job.flag(b"changed").filter(|v| !v.is_empty());
     let wrong = job.flag(b"wrong").filter(|v| !v.is_empty());
-    let out = if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG)
-        && changed.is_none()
-        && wrong.is_none()
-    {
+    let out = if changed.is_none() && wrong.is_none() {
         unit_text::unit_reopen_not_said_answer(&unit, gate.as_deref())
     } else {
         let (is_wrong, why) = match (changed, wrong) {
@@ -732,9 +719,8 @@ pub fn answer_unit_reopen(
 
 // ---------------------------------------------------------------- update
 
-const UNIT_PARTS: [&[u8]; 7] = [
+const UNIT_PARTS: [&[u8]; 6] = [
     b"objective",
-    b"refs",
     b"title",
     b"outcome",
     b"part_of",
@@ -858,31 +844,6 @@ fn unit_part_actions(
                 vec![Action::Set(b"part_of".to_vec(), resolved)],
                 refs_unchanged,
             ))
-        }
-        b"refs" => {
-            let UpdateForm::Set(v) = spec.form else {
-                return Err(refuse_text(
-                    function,
-                    ERR_INVALID_ARGUMENT,
-                    unit_text::update_one_form(act),
-                ));
-            };
-            let new_refs = if v == b"none" {
-                Vec::new()
-            } else {
-                split_list(v)
-            };
-            for r in &new_refs {
-                check_address_ref(
-                    data,
-                    r,
-                    function,
-                    act,
-                    b"--set",
-                    unit_text::NEXT_SET_ADDRESS,
-                )?;
-            }
-            Ok((Vec::new(), new_refs))
         }
         b"ref_units" => {
             let UpdateForm::Set(v) = spec.form else {
@@ -1012,7 +973,7 @@ pub fn decide_unit_update(job: &RecordJob, data: &Data) -> Decision {
         now,
         today,
     };
-    let plans = if matches!(spec.part, b"repos" | b"part_of" | b"refs" | b"ref_units") {
+    let plans = if matches!(spec.part, b"repos" | b"part_of" | b"ref_units") {
         match plan_fields(
             data,
             &ub,
@@ -1067,12 +1028,7 @@ pub fn answer_unit_update(
         .unwrap_or_else(|| old_bytes.clone());
     let new_rec = crate::store_text::parse(&new_bytes).ok()?;
     let unchanged = plan.put(&unit_key).is_none();
-    let (before, now) = if spec.part == b"refs" {
-        (
-            list_display(&builtin_ref_values(&old_rec)),
-            list_display(&builtin_ref_values(&new_rec)),
-        )
-    } else if spec.part == b"repos" || spec.part == b"ref_units" {
+    let (before, now) = if spec.part == b"repos" || spec.part == b"ref_units" {
         (
             list_display(&old_rec.values(spec.part)),
             list_display(&new_rec.values(spec.part)),

@@ -897,7 +897,7 @@ pub mod unit_decl {
             "park from in_hand to waiting",
             "conclude from in_hand|waiting to concluded needs outcome",
             "drop from waiting|in_hand to dropped needs why",
-            "reopen from concluded|dropped to in_hand needs how, why",
+            "reopen from concluded|dropped to waiting needs how, why",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())
@@ -966,7 +966,6 @@ pub mod unit_decl {
     /// The finding container's field lines.
     pub fn finding_fields() -> Vec<Vec<u8>> {
         [
-            "title: optional line",
             "statement: required line",
             "said_by: optional line never",
             "reason: optional line",
@@ -2129,7 +2128,6 @@ pub mod unit_text {
         scope: &[u8],
         filled: bool,
         outcome: &[u8],
-        turned: bool,
         met: Option<&[u8]>,
         notes: &[(Vec<u8>, Vec<u8>)],
         findings: &[Vec<u8>],
@@ -2144,14 +2142,6 @@ pub mod unit_text {
         }
         out.extend_from_slice(&cat(&[b": ", outcome]));
         out.push(b'\n');
-        if turned {
-            out.extend_from_slice(&cat(&[
-                b"  ",
-                scope,
-                b" is in hand now (ctx turned to it: work landed in it)",
-            ]));
-            out.push(b'\n');
-        }
         if let Some(m) = met {
             let shown: &[u8] = if m == crate::unit_records::NOT_SAID {
                 b"not said"
@@ -2229,7 +2219,7 @@ pub mod unit_text {
         out.extend_from_slice(&cat(&[b", ", word, b": ", why]));
         out.push(b'\n');
         out.extend_from_slice(&cat(&[
-            b"  it is in hand; its ",
+            b"  it is waiting; its ",
             if kept_outcome { b"outcome" } else { b"drop" },
             b" stays in its history",
         ]));
@@ -2238,7 +2228,9 @@ pub mod unit_text {
             out.extend_from_slice(&cat(&[b"  notes back in front with it: ", &join(notes)]));
             out.push(b'\n');
         }
-        out.extend_from_slice(b"next: work in it\n");
+        out.extend_from_slice(
+            b"next: it comes in hand when work lands in it, or by ctx unit scope turn-to\n",
+        );
         gate_lines(&mut out, gate);
         out
     }
@@ -2258,7 +2250,7 @@ pub mod unit_text {
         }
         out.extend_from_slice(b": not said\n");
         out.extend_from_slice(&cat(&[
-            b"  it is in hand; its ",
+            b"  it is waiting; its ",
             if kept_outcome { b"outcome" } else { b"drop" },
             b" stays in its history",
         ]));
@@ -2267,7 +2259,9 @@ pub mod unit_text {
             out.extend_from_slice(&cat(&[b"  notes back in front with it: ", &join(notes)]));
             out.push(b'\n');
         }
-        out.extend_from_slice(b"next: work in it\n");
+        out.extend_from_slice(
+            b"next: it comes in hand when work lands in it, or by ctx unit scope turn-to\n",
+        );
         gate_lines(&mut out, gate);
         out
     }
