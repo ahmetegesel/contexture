@@ -99,7 +99,7 @@ Contexture's own overlays are live examples of the grammar in use. The clauses b
   ship breath: commit + push + annotated tag vX.Y.Z + the CHANGELOG.md section, one act; every commit in the tag range appears in the section
 ```
 
-`AGENTS.local.md` adds two personal rules:
+`AGENTS.local.md` adds personal rules (the excerpt shows two):
 
 ```
 # local amendments. the user's, never the convention's.

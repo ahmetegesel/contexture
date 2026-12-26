@@ -78,7 +78,7 @@ ctx unit plan add <unit> [<scope>] --line="..."... [--rhythm="<name> <N> <GATE>"
 ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm="<name> <N> <GATE>"]
 ```
 
-- `begin` lands the scope `in_hand` by default or `waiting` with `--later`. Its `part_of` fills in as the scope in hand when exactly one chain is in hand, or the unit when none is in hand; state `--part-of=this` or `--part-of=none` to say it outright. A part begun in a waiting parent turns that parent in hand.
+- `begin` lands the scope `in_hand` by default or `waiting` with `--later`. Its `part_of` fills in as the scope in hand when exactly one chain is in hand, or the unit when none is in hand; state `--part-of=this` or `--part-of=none` to say it outright. When `--later` is given, `--part-of` must be said outright (`this`, `none`, or a scope address). A part begun in a waiting parent turns that parent in hand.
 - `turn-to` moves a waiting scope to `in_hand`. `park` returns a scope in hand to `waiting`. `reopen` moves a concluded or dropped scope to `waiting` and keeps its old outcome or dropped reason stored and unshown.
 - `conclude` needs its `--outcome`. It accepts criteria shown met with `--met` (shown in the answer, not stored) and old entries its outcome digests with `--digests`. It refuses over an open wait about the scope or over an open part. Notes about the scope leave the front with it, and the answer lists those notes, the findings settled in it, and any unticked plan lines. A waiting scope concluded directly tells `scope-concluded` alone and does not turn in hand.
 - `drop` needs its `--why`; the address still answers with the dropped status and why. It refuses over an open wait about the scope or an open part.
@@ -113,7 +113,7 @@ ctx unit wait let-go <unit> <wait> --why="..." [--rhythm="<name> <N> <GATE>"]
 ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
 ```
 
-`wait arrived` closes an open wait as `arrived` and takes what came with `--what`, or settles a finding in the same command which carries the words. It may name `--read-at` where what came is read. It does not turn a scope about the scope in hand. `wait let-go` closes an open wait as `let_go` with its why. A closed wait never reopens; a new need is a new wait. `wait update` takes the parts `on`, `for`, `about`, `what`, `read_at`, `finding`, and `why`; `status` and `child` are never parts. An open wait about a scope blocks that scope's conclusion or drop, and an open wait about no scope blocks the unit's close. A resend wait names its lane through `ctx unit wait on ... --child=<lane>`; the `child` field lands at birth as `unit#<unit>/lane/<lane>`.
+`wait arrived` closes an open wait as `arrived` and takes what came with `--what`, or settles a finding in the same command which carries the words. It may name `--read-at` where what came is read. A wait about a scope does not turn it in hand. `wait let-go` closes an open wait as `let_go` with its why. A closed wait never reopens; a new need is a new wait. `wait update` takes the parts `on`, `for`, `about`, `what`, `read_at`, `finding`, and `why`; `status` and `child` are never parts. An open wait about a scope blocks that scope's conclusion or drop, and an open wait about no scope blocks the unit's close. A resend wait names its lane through `ctx unit wait on ... --child=<lane>`; the `child` field lands at birth as `unit#<unit>/lane/<lane>`.
 
 ### `finding`
 

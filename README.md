@@ -126,7 +126,7 @@ For the full `.contexture/` drawer layout and file ownership classes, see [The e
 
 ### Shipped builtins
 
-Five modules ship inside `base/.contexture/modules/` and work out of the box with no installation:
+Five builtin modules work out of the box with no installation (four ship as module folders under `base/.contexture/modules/`; the `run` filter pack is carried in the binary):
 
 - **`unit`**: Owns the unit's record containers (`unit`, `scope`, `note`, `wait`, `finding`, `entry`, `lane`, `journal`) and the 37 `ctx unit` commands over them, from `begin` and `scope begin` through `check` and `migrate --sweep`.
 - **`lane`**: Keeps the quiet lane aliases (`ctx lane create`, `record`, `report`, `show`) over the lane acts `ctx unit lane delegate`, `record`, `report`, and `ctx unit get`.

@@ -33,7 +33,7 @@ The standard module folder is a directory under `.contexture/modules/` (the work
 - A declared program is a path relative to the module folder or a bare word on the PATH, and it must be executable (or be the interpreter it names). The engine execs a declared program directly; a file without the executable bit refuses, so the bit is part of the declaration.
 - An extension ships this folder as its module part; the extension overlay installs it whole, and the folder is the single source for the engine, the compose, the storage, and the installer.
 
-The builtin `unit`, `lane`, `rhythm`, and `store` modules ship with the base under `.contexture/modules/`; the `run` builtin's filter pack is a filter-only directory there, silent and unlisted; the storage core at `.contexture/storage/` (including its core `config` schema) is not a module but rides the same payload (the configuration owner, the extension installer and uninstaller, and the driver extension run are part of the engine, the ctx binary); the law sources at `.contexture/laws/` ride it too; a module you add is workspace-owned. See Payload in [The engine](the-engine.md).
+The builtin `unit`, `lane`, `rhythm`, and `store` modules ship with the base under `.contexture/modules/`; the `run` builtin's filter pack is carried in the binary, silent and unlisted; the storage core at `.contexture/storage/` (including its core `config` schema) is not a module but rides the same payload (the configuration owner, the extension installer and uninstaller, and the driver extension run are part of the engine, the ctx binary); the law sources at `.contexture/laws/` ride it too; a module you add is workspace-owned. See Payload in [The engine](the-engine.md).
 
 ### The interface rule
 
