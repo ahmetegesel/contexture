@@ -105,8 +105,10 @@ async function planted(label: string): Promise<string> {
   return sb;
 }
 
-// the dangling link and the fifo are planted on POSIX alone, so the expected kinds follow the host
-const ROOT_KINDS = kinds({ stray_files: [2, 9], nonkey_folders: [2, 6], empty_folders: [2, 0], links: WINDOWS ? [0, 0] : [1, 0], special_files: WINDOWS ? [0, 0] : [1, 0], remnants: [2, 6], outside_keys: [2, 13], refused_keys: [1, 2] });
+// the dangling link and the fifo are planted on POSIX alone, so the expected kinds follow the host;
+// key: <unit...> admits one-segment keys, so top.md is a key outside the declared documents
+// rather than a stray file, while notes.txt remains the one stray file
+const ROOT_KINDS = kinds({ stray_files: [1, 5], nonkey_folders: [2, 6], empty_folders: [2, 0], links: WINDOWS ? [0, 0] : [1, 0], special_files: WINDOWS ? [0, 0] : [1, 0], remnants: [2, 6], outside_keys: [3, 17], refused_keys: [1, 2] });
 const FALLBACK_KINDS = kinds({ nonkey_folders: [1, 4], remnants: [1, 0], shadowed_keys: [1, 7] });
 const MOVED_ROOT = [
   'gone/', 'gone/a/', 'gone/a/b/', 'top.md=top\n', 'u1/', 'u1/.lock/', 'u1/.lock/pid=123', 'u1/bad name.md=bl',
@@ -162,7 +164,8 @@ describe('the sweep on posix', { concurrent: true }, () => {
   it('[the-engine-r-swp01] --loose sweeps the entries at the top of each root that hold no key, never a key folder', async () => {
     const sb = await planted('sweep-loose');
     const run = await sweep(sb, 'unit', '--loose');
-    expect(counts(run)).toEqual({ root: { state: 'walked', kinds: kinds({ stray_files: [1, 4], empty_folders: [1, 0] }), emptied: 0, left: 0 }, fallback: { state: 'walked', kinds: kinds({ nonkey_folders: [1, 4], remnants: [1, 0] }), emptied: 0, left: 0 } });
+    // top.md is a one-segment key outside the documents under key: <unit...>, so --loose sweeps it as an outside key
+    expect(counts(run)).toEqual({ root: { state: 'walked', kinds: kinds({ outside_keys: [1, 4], empty_folders: [1, 0] }), emptied: 0, left: 0 }, fallback: { state: 'walked', kinds: kinds({ nonkey_folders: [1, 4], remnants: [1, 0] }), emptied: 0, left: 0 } });
     const left = tree(join(sb, RECORD_ROOT));
     expect(left.filter((p) => !/^u[12]\//.test(p))).toEqual([]);
     expect(left.filter((p) => /^u[12]\/$/.test(p))).toEqual(['u1/', 'u2/']);

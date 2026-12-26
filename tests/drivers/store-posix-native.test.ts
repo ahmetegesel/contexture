@@ -62,7 +62,9 @@ describe('the posix store on disk', { concurrent: true }, () => {
     answer(await s.put('unit', 'storage/lanes/foo/report', 'unit-lane\n'), 'store.put');
     expect(existsSync(join(sb, RECORD_ROOT, 'storage/state.md'))).toBe(true);
     expect(existsSync(join(sb, RECORD_ROOT, 'storage/lanes/foo/report.md'))).toBe(true);
-    plant(sb, join(RECORD_ROOT, 'stray.md'), 'stray\n');
+    // key: <unit...> admits a one-segment key, so a stray is a wrong suffix or an invalid name
+    plant(sb, join(RECORD_ROOT, 'stray.txt'), 'stray\n');
+    plant(sb, join(RECORD_ROOT, 'bad name.md'), 'bad\n');
     expect((await rsv(sb, ['store.list', 'unit'])).stdout).toBe(listAnswer('unit', ['storage/lanes/foo/report', 'storage/state']));
   });
 
@@ -92,7 +94,8 @@ describe('the posix store on disk', { concurrent: true }, () => {
     mkdirSync(join(sb, RECORD_ROOT));
     const empty = { driver: 'posix', health: 'ok', detail: 'the storage layer is writable and holds no key of the namespace yet', store: 'absent' };
     expect(await health()).toEqual(empty);
-    plant(sb, join(RECORD_ROOT, 'stray.md'), 'one segment, never a key\n');
+    // key: <unit...> admits a one-segment key, so the stray here is a wrong suffix
+    plant(sb, join(RECORD_ROOT, 'stray.txt'), 'wrong suffix, never a key\n');
     plant(sb, join(RECORD_ROOT, 'u/.tmp.plant'), 'a killed writer residue\n');
     expect(await health()).toEqual(empty);
     const release = holdLock(sb, namespaceLock('unit'), 'live');

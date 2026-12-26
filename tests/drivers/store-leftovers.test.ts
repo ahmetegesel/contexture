@@ -65,12 +65,14 @@ describe('the leftovers probe on posix', { concurrent: true }, () => {
     plant(sb, r('u1/.lock/pid'), '123');
     plant(sb, r('u1/journal.md.Ab12Cd'), 'abc');
     const a = await leftovers(sb, 'unit');
+    // the unit data key line key: <unit...> admits one-segment keys, so top.md is a key outside
+    // the declared documents rather than a stray file; notes.txt stays the one stray file
     expect(a.root).toEqual({
       state: 'walked',
       entries: 22,
-      keys: 4,
+      keys: 5,
       documents: 3,
-      kinds: kinds({ stray_files: [2, 9], nonkey_folders: [1, 2], empty_folders: [2, 0], links: [1, 0], special_files: [1, 0], remnants: [2, 6], outside_keys: [1, 55], refused_keys: [1, 2] }),
+      kinds: kinds({ stray_files: [1, 5], nonkey_folders: [1, 2], empty_folders: [2, 0], links: [1, 0], special_files: [1, 0], remnants: [2, 6], outside_keys: [2, 59], refused_keys: [1, 2] }),
     });
     expect(a.fallback).toEqual({ state: 'absent' });
   });
