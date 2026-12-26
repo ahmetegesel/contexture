@@ -5,7 +5,8 @@ promised to others. It puts the workspace's law layer, existing overlays, the
 configuration, the help, and the workspace's boot commands in the system prompt
 as one block; holds the three texts it intercepts and acts only on an identical
 match; takes over at the agent's own first load in a new session; replays the
-unit's load pages, the rhythm in force, the tree's status, and the stamp as
+unit's load pages, the rhythm in force, the tree's status, and the stamp step
+(the old alias line when the stamp config is on; no period is stamped) as
 calls the agent did not make; orders the handoff from the workspace's own law,
 the word followed by the @handoff, @close, and @refresh sections and the overlay
 blocks addressed to them; offers /handoff as the same handoff by hand; hands off
@@ -85,7 +86,7 @@ held session returns before the block is placed, so nothing follows.
 the boot's order, each output whole under its label: `ctx compose`, the composed
 law layer `AGENTS.generated.md`, the overlays `AGENTS.workspace.md` and
 `AGENTS.local.md` when they exist, each omitted when absent, `ctx config load`,
-`ctx help --all`, the unit usage card `ctx unit help --usage bootstrap stamp board audit load list record task finding close`,
+`ctx help --all`, the unit usage card `ctx unit help --usage begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate`,
 and each `bootCommands` entry in its order. The three boot
 steps the plugin runs are replaced in place by `core/src/lines.ts#bootSetupLine`,
 `#bootLoadLine`, and `#bootStampLine`, and the handoff's one load step by
@@ -120,11 +121,11 @@ block's bytes are part of the non-replay prefix: `metering.ts` computes the room
 as `recordRoom(g, config.prefixBytes + blockBytes())`. The rework's proof
 workspace measured 53,046 bytes in the no-unit form and 52,969 in the unit form;
 the sandbox, which carries neither a local overlay nor a boot command, measured
-49,007 and 48,930. The added `[ctx unit help --usage bootstrap stamp board audit load list record task finding close]` section
-measured 1,634 bytes on both forms in a staged workspace build against the
-prior block: 1,544 bytes of usage output, an 87-byte label, one newline, and
-the two-byte section separator. This head's order carries the handoff law whole;
-the meter still reads the placed block's bytes at run time.
+49,007 and 48,930. The usage card section carries the declared usage lines of
+the twenty top-level new unit verbs, `begin close reopen update scope plan note wait finding lane load get history refers events search check list diagnose migrate`,
+under its label; its bytes change with ctx's help output, and the meter still
+reads the placed block's bytes at run time. This head's order carries the
+handoff law whole.
 
 ## The held texts
 
@@ -133,16 +134,18 @@ byte from this tree's sources:
 
 | file | bytes | source |
 | --- | --- | --- |
-| `hold/loader.txt` | 1,603 | `base/AGENTS.md` lines 2-6, the loader after its version line |
+| `hold/loader.txt` | 1,740 | `base/AGENTS.md` lines 2-6, the loader after its version line |
 | `hold/boot-setup.txt` | 393 | `base/.contexture/laws/core.md` line 30, the setup step |
-| `hold/boot-load.txt` | 197 | `base/.contexture/laws/core.md` line 34, the load step |
-| `hold/boot-stamp.txt` | 239 | `base/.contexture/laws/core.md` line 37, the stamp step |
-| `hold/handoff.txt` | 686 | `base/.contexture/modules/unit/laws` line 88, the handoff's load step |
+| `hold/boot-load.txt` | 256 | `base/.contexture/laws/core.md` line 34, the load step |
+| `hold/boot-stamp.txt` | 281 | `base/.contexture/laws/core.md` line 37, the no-period-stamp step |
+| `hold/handoff.txt` | 499 | `base/.contexture/modules/unit/laws` line 76, the handoff's load step |
 
 The held boot is the three steps the plugin runs: the setup the block carries,
-the load the takeover and the replay answer, and the stamp the replay writes.
-The agent's other seven steps are not held: they ride the composed layer, and a
-change to them needs no plugin move. The held handoff is one step, the load step
+the load the takeover and the replay answer, and the no-period-stamp step the
+plugin's own line states (the first confirmed act writing into the unit sets
+the rhythm stamp). The agent's other seven steps are not held: they ride the
+composed layer, and a change to them needs no plugin move. The held handoff is
+one step, the load step
 that reads the record again, from the unit module's law fragment because the
 core law source's `@handoff` is empty. The plugin swaps that one step for its
 own and leaves every other line of the @handoff, @close, and @refresh sections
@@ -176,8 +179,9 @@ the composed layer.
 A period's replay is built once, from the steps the agent itself would run, and
 stored as one exact JSON string with one sha256 in OpenCode's plugin storage
 under `replay:<sessionID>`. The steps are the unit's load page by page until ctx
-refuses the next page, `ctx rhythm current <unit>`, `git status -sb`, and
-`ctx unit stamp <unit>` last; a lane leaves out the stamp. Compose, the law
+refuses the next page, `ctx rhythm current <unit>`, `git status -sb`, and the
+stamp config's step `ctx unit stamp <unit>` last (today a quiet alias line that
+writes nothing: no period is stamped); a lane leaves out the stamp step. Compose, the law
 layer, the overlays, the configuration, the help, `ctx unit list`, `ctx rhythm
 list`, and the boot commands are not replayed: the block carries them from ctx's
 current output.
@@ -247,8 +251,8 @@ of those three, unmerged. The sections are cut from the layer when the period's
 block is built and kept for the period (`core/src/sections.ts`). The plugin
 holds exactly one step of the @handoff section, the load step, and swaps it for
 its own: call the handoff tool once when the handoff's writes are done; do not
-load the record again to check it; the harness stamps the period, compacts, and
-reloads the record. Every other line of the three sections stays word for word. The body ends with
+load the record again to check it; the harness compacts and reloads the record
+as it stands, with no period stamp. Every other line of the three sections stays word for word. The body ends with
 one plugin line naming its origin: served by the plugin because a handoff
 started, not written by the human, and it stands on its own.
 A workspace's `handoffOrder` replaces the body whole; the committed
@@ -481,8 +485,8 @@ The no-model tests run from the worktree root:
 bun test harness-plugins
 ```
 
-At this head the suite reads 228 pass, 0 fail, 1328 expect calls, 28 files. It
-includes `test/held-texts.test.ts` (3 tests, 7 expect calls) and the no-parse
+At this head the suite reads 245 pass, 0 fail, 1452 expect calls, 28 files. It
+includes `test/held-texts.test.ts` (5 tests, 11 expect calls) and the no-parse
 rule test, which allows exactly the literal `heldSwap` replace and the heading
 cut in `core/src/sections.ts`, and keeps every other parse red. The kill/restart
 and no-act drills and the watch checks need no model. The landing wiring is

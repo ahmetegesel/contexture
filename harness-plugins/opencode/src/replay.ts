@@ -28,10 +28,11 @@ import type { Session } from "./state"
  * The replayed boot's OpenCode side: build a period's fabricated record load by
  * really running its commands, store the bytes and hash in plugin storage, and
  * place them around the stored messages. The replay is the unit's load pages,
- * the rhythm in force, the tree's status, and the stamp last; the law block in
- * the system prompt carries everything that is not a call the agent would make.
- * It never reads ctx's output beyond measuring, hashing, and placing it whole;
- * the only value it takes out of a command is its exit code.
+ * the rhythm in force, the tree's status, and the stamp step last when the
+ * stamp config is on (today the quiet alias line; no period is stamped); the
+ * law block in the system prompt carries everything that is not a call the
+ * agent would make. It never reads ctx's output beyond measuring, hashing, and
+ * placing it whole; the only value it takes out of a command is its exit code.
  */
 
 export interface ContextLike {

@@ -17,8 +17,18 @@ describe("the plugin's lines", () => {
     expect(bootSetupLine()).toContain("the workspace wins")
     expect(bootLoadLine(false)).toContain("ctx unit load <unit> once")
     expect(bootLoadLine(false)).toContain("pages 2 to the last")
+    expect(bootLoadLine(false)).toContain("the rhythm in force, and the tree's status")
+    expect(bootLoadLine(false)).not.toContain("stamp")
     expect(bootLoadLine(true)).toContain("the record below is the agent's own load")
-    expect(bootStampLine()).toContain("do not stamp it again")
+    for (const line of [bootLoadLine(false), bootLoadLine(true)]) {
+      expect(line).toContain("its scopes in hand and waiting, its notes, waits, findings, old entries")
+      expect(line).toContain("the reference units (ref_sessions) read-only, and the rhythm line")
+    }
+    expect(bootStampLine()).toContain("no period is stamped")
+    expect(bootStampLine()).toContain('--rhythm="<name> <N> <GATE>"')
+    expect(bootStampLine()).toContain("rhythm_stamp")
+    expect(bootStampLine()).toContain("print the next gate")
+    expect(bootStampLine()).not.toContain("ctx unit stamp")
     for (const line of [bootSetupLine(), bootLoadLine(false), bootLoadLine(true), bootStampLine()]) {
       expect(line).not.toContain("ctx rhythm list")
       expect(line).not.toContain("design loop")

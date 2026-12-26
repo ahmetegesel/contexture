@@ -86,19 +86,19 @@ export function bootSetupLine(): string {
 /** The boot step the plugin runs: the agent's own load once, or the record itself after a compaction. */
 export function bootLoadLine(loaded: boolean): string {
   if (loaded) {
-    return "5. the record below is the agent's own load for this period; it is not loaded again; the harness compacts and reloads it; read every page the record carries (state, backlog, knowledge, the live journal, the reference units read-only)"
+    return "5. the record below is the agent's own load for this period; it is not loaded again; the harness compacts and reloads it; read every page the record carries (the unit, its scopes in hand and waiting, its notes, waits, findings, old entries, the reference units (ref_sessions) read-only, and the rhythm line)"
   }
-  return "5. run ctx unit load <unit> once; the plugin answers that load with pages 2 to the last, the rhythm, the tree's status, and the stamp; read every page the map reports (state, backlog, knowledge, the live journal, the reference units (ref_sessions) read-only)"
+  return "5. run ctx unit load <unit> once; the plugin answers that load with pages 2 to the last, the rhythm in force, and the tree's status; read every page the map reports (the unit, its scopes in hand and waiting, its notes, waits, findings, old entries, the reference units (ref_sessions) read-only, and the rhythm line)"
 }
 
-/** The boot step the replay runs: the period's stamp is the load's last step. */
+/** The boot step the replay runs: no period is stamped; the first confirmed act writing into the unit sets the rhythm stamp. */
 export function bootStampLine(): string {
-  return "8. the harness stamps the new period with the load's last step; the anchor carries the period's number and date, no receipt text; a boot is a fresh context load, never a turn boundary; turns inside one working context journal under the standing anchor; do not stamp it again"
+  return '8. no period is stamped: a boot is a fresh context load, never a turn boundary, and turns inside one working context take no new stamp; the record below is this period\'s load; on the first confirmed act that writes into the unit, pass --rhythm="<name> <N> <GATE>" to set the unit\'s rhythm_stamp and print the next gate'
 }
 
 /** The plugin's own load step: it replaces the one step that loads the record again. */
 export function handoffLine(): string {
-  return "2. call the handoff tool once when the handoff's writes are done; do not load the record again to check it; the harness stamps the period, compacts, and reloads the record."
+  return "2. call the handoff tool once when the handoff's writes are done; do not load the record again to check it; the harness compacts and reloads the record as it stands, with no period stamp."
 }
 
 /** The line a session gets when the law block cannot be built from ctx's output. */

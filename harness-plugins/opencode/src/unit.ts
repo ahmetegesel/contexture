@@ -131,7 +131,7 @@ export function registerUnitTools(deps: UnitToolsDeps): void {
   add({
     name: "unit_bootstrap",
     description:
-      "Create the session's new unit and load its record in one call: pass the slug, the objective, and the optional repos; do not run ctx unit bootstrap or ctx unit load yourself. Use it when the human's message starts a new unit in a session that has none. When the session already has a unit and the message clearly starts a new one (the old one is closed and handed off), pass switch true: the mapping moves to the new unit, the loop starts over, and the old unit stays closed; otherwise a new unit means a new session.",
+      "Create the session's new unit and load its record in one call: pass the slug, the objective, and the optional repos; do not run ctx unit begin or ctx unit load yourself. Use it when the human's message starts a new unit in a session that has none. When the session already has a unit and the message clearly starts a new one (the old one is closed and handed off), pass switch true: the mapping moves to the new unit, the loop starts over, and the old unit stays closed; otherwise a new unit means a new session.",
     input: {
       type: "object",
       properties: {
