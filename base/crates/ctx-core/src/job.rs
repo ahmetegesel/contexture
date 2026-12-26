@@ -817,6 +817,9 @@ pub enum DataOp {
         now: Bytes,
         date: Bytes,
     },
+    /// record-migrate: an upgrade hook's wire list landed as migrated records with unknown times
+    /// omitted, version one, and no trace. No clock reading: the migrated plan invents no time.
+    RecordMigrate { wire: Bytes },
 }
 
 impl DataOp {
@@ -830,6 +833,7 @@ impl DataOp {
                 | DataOp::RecordPut { .. }
                 | DataOp::RecordSet { .. }
                 | DataOp::RecordWrite { .. }
+                | DataOp::RecordMigrate { .. }
         )
     }
 }
@@ -1275,6 +1279,7 @@ impl Job {
                 DataOp::RecordSet { .. } => Function::RecordSet,
                 DataOp::RecordCheck { .. } => Function::RecordCheck,
                 DataOp::RecordWrite { .. } => Function::RecordWrite,
+                DataOp::RecordMigrate { .. } => Function::RecordMigrate,
             },
         }
     }

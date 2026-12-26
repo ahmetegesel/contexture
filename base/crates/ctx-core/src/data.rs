@@ -178,6 +178,13 @@ pub fn decide_data(job: &DataJob, data: &Data) -> Decision {
             };
             crate::record_write::door::decide_door(&door, data)
         }
+        DataOp::RecordMigrate { wire } => {
+            let door = crate::record_write::door::MigrateDoor {
+                module: &job.namespace,
+                wire,
+            };
+            crate::record_write::door::decide_migrated_door(&door, data)
+        }
     }
 }
 
@@ -481,6 +488,19 @@ pub fn answer_data(job: &DataJob, data: &Data, plan: &Plan, landing: &Landing) -
             };
             let lines = crate::record_write::door::answer_door(&door, data, plan, landing)?;
             DataAnswer::RecordWrote { lines }
+        }
+        DataOp::RecordMigrate { wire } => {
+            let door = crate::record_write::door::MigrateDoor {
+                module: &job.namespace,
+                wire,
+            };
+            let lines =
+                crate::record_write::door::answer_migrated_door(&door, data, plan, landing)?;
+            return Some(Answer::RecordVerb {
+                function: Function::RecordMigrate,
+                out: lines,
+                err: Vec::new(),
+            });
         }
     };
     Some(Answer::Data(answer))

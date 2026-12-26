@@ -7,14 +7,15 @@
 
 use crate::contract::{
     Bytes, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, Plan, ReadCall, Refusal,
-    RefusalKind, Write, ERR_STORAGE_READ,
+    RefusalKind, Write, ERR_ENTITY_EXISTS, ERR_INVALID_ARGUMENT, ERR_STORAGE_READ,
 };
 use crate::record_write::declaration::{declaration_key, DeclarationRecord};
 use crate::record_write::mechanical::{is_mechanical, REF};
 use crate::record_write::plan::{
-    plan_record, plan_remove, removed_answer, Proposal, RecordAnswer, RecordPlan, RecordRemove,
-    RecordWrite, RemovedAnswer,
+    plan_migrated, plan_record, plan_remove, removed_answer, Proposal, RecordAnswer, RecordPlan,
+    RecordRemove, RecordState, RecordWrite, RemovedAnswer,
 };
+use crate::record_write::refs::{check_refs, RefStop};
 use crate::record_write::wire::{parse_request, ItemKind, RecordItem, RecordRequest};
 use crate::store_text::{
     parse, Action, Decl, Record, Shape, StoreTextError, StoreTextKind, ERR_SCHEMA_VIOLATION,
@@ -31,6 +32,14 @@ pub struct RecordDoor<'a> {
     pub date: &'a [u8],
 }
 
+/// One migrated landing request: the caller's module namespace and the upgrade hook's whole wire
+/// list. No clock and no date: a migrated record invents no birth or change time.
+#[derive(Clone, Copy, Debug)]
+pub struct MigrateDoor<'a> {
+    pub module: &'a [u8],
+    pub wire: &'a [u8],
+}
+
 /// What one planned request carries: the aggregated conditional actions in landing order and each
 /// item's answer in request order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,15 +53,22 @@ enum Stop {
     Lacked(Lacked),
 }
 
-fn store_refusal(e: StoreTextError) -> Refusal {
+fn store_refusal(function: Function, e: StoreTextError) -> Refusal {
     Refusal::new(
-        Function::RecordWrite,
+        function,
         e.code,
         RefusalKind::StoreGrammar {
             kind: e.kind,
             line: e.line,
         },
     )
+}
+
+fn ref_stop(stop: RefStop) -> Stop {
+    match stop {
+        RefStop::Refused(r) => Stop::Refused(r),
+        RefStop::Lacked(l) => Stop::Lacked(l),
+    }
 }
 
 fn container_decl_key(container: &[u8]) -> Result<Vec<u8>, StoreTextError> {
@@ -79,18 +95,18 @@ impl Reads {
     }
 }
 
-fn answer_reads(data: &Data, keys: Vec<Key>) -> Result<Reads, Stop> {
+fn answer_reads(function: Function, data: &Data, keys: Vec<Key>) -> Result<Reads, Stop> {
     match data.group(&keys) {
         None => Err(Stop::Lacked(Lacked::Group { keys })),
         Some(GroupAnswer::Failed(f)) => Err(Stop::Refused(Box::new(Refusal::unreadable(
-            Function::RecordWrite,
+            function,
             ReadCall::Get,
             f.clone(),
         )))),
         Some(GroupAnswer::Keys(values)) => {
             if values.len() != keys.len() {
                 return Err(Stop::Refused(Box::new(Refusal::new(
-                    Function::RecordWrite,
+                    function,
                     ERR_STORAGE_READ,
                     RefusalKind::ReadFailed {
                         call: ReadCall::Get,
@@ -242,9 +258,9 @@ fn plan_for_item(
     match item.kind {
         ItemKind::Record => {
             let old_rec = match old {
-                Some(bytes) => {
-                    Some(parse(bytes).map_err(|e| Stop::Refused(Box::new(store_refusal(e))))?)
-                }
+                Some(bytes) => Some(parse(bytes).map_err(|e| {
+                    Stop::Refused(Box::new(store_refusal(Function::RecordWrite, e)))
+                })?),
                 None => None,
             };
             let actions = whole_record_actions(&item.fields, old_rec.as_ref(), decl);
@@ -302,7 +318,7 @@ fn plan_door(door: &RecordDoor<'_>, data: &Data) -> Result<DoorPlan, Stop> {
     let mut reads_keys: Vec<Key> = Vec::new();
     for item in &request.items {
         let dk = container_decl_key(&item.container)
-            .map_err(|e| Stop::Refused(Box::new(store_refusal(e))))?;
+            .map_err(|e| Stop::Refused(Box::new(store_refusal(Function::RecordWrite, e))))?;
         decl_keys.push(dk.clone());
         push_key(&mut reads_keys, dk);
         push_key(&mut reads_keys, item.address.clone());
@@ -313,23 +329,26 @@ fn plan_door(door: &RecordDoor<'_>, data: &Data) -> Result<DoorPlan, Stop> {
             );
         }
     }
-    let reads = answer_reads(data, reads_keys)?;
+    let reads = answer_reads(Function::RecordWrite, data, reads_keys)?;
     let mut actions: Vec<Write> = Vec::new();
     let mut answers: Vec<RecordAnswer> = Vec::new();
     for (item, dk) in request.items.iter().zip(&decl_keys) {
         let Some(decl_bytes) = reads.get(dk) else {
-            return Err(Stop::Refused(Box::new(store_refusal(StoreTextError::new(
-                ERR_SCHEMA_VIOLATION,
-                StoreTextKind::ContainerNotDeclared {
-                    container: item.container.clone(),
-                },
-            )))));
+            return Err(Stop::Refused(Box::new(store_refusal(
+                Function::RecordWrite,
+                StoreTextError::new(
+                    ERR_SCHEMA_VIOLATION,
+                    StoreTextKind::ContainerNotDeclared {
+                        container: item.container.clone(),
+                    },
+                ),
+            ))));
         };
         let record = DeclarationRecord::parse_at(door.module, dk, decl_bytes)
-            .map_err(|e| Stop::Refused(Box::new(store_refusal(e))))?;
+            .map_err(|e| Stop::Refused(Box::new(store_refusal(Function::RecordWrite, e))))?;
         let decl = record
             .decl()
-            .map_err(|e| Stop::Refused(Box::new(store_refusal(e))))?;
+            .map_err(|e| Stop::Refused(Box::new(store_refusal(Function::RecordWrite, e))))?;
         let old = reads.get(&item.address);
         let removal = if item.kind == ItemKind::Record {
             reads.get(&crate::record_write::plan::removal_read_key(&item.address))
@@ -347,6 +366,143 @@ fn plan_door(door: &RecordDoor<'_>, data: &Data) -> Result<DoorPlan, Stop> {
 /// address, or the first refusal (one refusal lands none of the list).
 pub fn decide_door(door: &RecordDoor<'_>, data: &Data) -> Decision {
     match plan_door(door, data) {
+        Ok(plan) => Decision::Planned(Plan::write(plan.actions)),
+        Err(Stop::Refused(r)) => Decision::Refused(r),
+        Err(Stop::Lacked(l)) => Decision::Lacked(l),
+    }
+}
+
+/// The built-in `ref` lines of one item's whole content: every `ref` value when the declaration
+/// does not declare `ref`, and the values after the declared field's first when it does.
+fn content_ref_lines(rec: &Record, decl: &Decl) -> Vec<Vec<u8>> {
+    rec.field(REF)
+        .map(|f| {
+            f.values
+                .iter()
+                .skip(decl.declared_ref_count())
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The refusal of a removal item in a migrated list: a migration carries no removals, so the
+/// whole list lands none.
+fn migrate_removal_refusal() -> Box<Refusal> {
+    Box::new(Refusal::new(
+        Function::RecordMigrate,
+        ERR_INVALID_ARGUMENT,
+        RefusalKind::RecordCommand {
+            act: Vec::new(),
+            why: b"a migrated record list carries no removals".to_vec(),
+            next: Vec::new(),
+        },
+    ))
+}
+
+/// Plan one migrated landing request over the data answered so far. The whole wire is parsed as
+/// the private door's request; each item's declaration and old bytes travel in one record-path
+/// group read; every `item=record` is built through the migrated plan (declared fields in order,
+/// unknown birth and change times omitted, `_change` not_said, `_version` one, no trace) and
+/// aggregated into one conditional batch: an absent record puts its migrated bytes if absent, a
+/// standing record at the same bytes answers unchanged with no action, a standing record at other
+/// bytes refuses `ERR_ENTITY_EXISTS` and lands none of the list, and an `item=remove` refuses.
+/// A create's references are checked through the shared reference walk. Pure: no clock.
+fn plan_migrated_door(door: &MigrateDoor<'_>, data: &Data) -> Result<DoorPlan, Stop> {
+    let request: RecordRequest = parse_request(door.wire).map_err(Stop::Refused)?;
+    let mut decl_keys: Vec<Vec<u8>> = Vec::with_capacity(request.items.len());
+    let mut reads_keys: Vec<Key> = Vec::new();
+    for item in &request.items {
+        let dk = container_decl_key(&item.container)
+            .map_err(|e| Stop::Refused(Box::new(store_refusal(Function::RecordMigrate, e))))?;
+        decl_keys.push(dk.clone());
+        push_key(&mut reads_keys, dk);
+        push_key(&mut reads_keys, item.address.clone());
+    }
+    let reads = answer_reads(Function::RecordMigrate, data, reads_keys)?;
+    let mut actions: Vec<Write> = Vec::new();
+    let mut answers: Vec<RecordAnswer> = Vec::new();
+    for (item, dk) in request.items.iter().zip(&decl_keys) {
+        if item.kind == ItemKind::Remove {
+            return Err(Stop::Refused(migrate_removal_refusal()));
+        }
+        let Some(decl_bytes) = reads.get(dk) else {
+            return Err(Stop::Refused(Box::new(store_refusal(
+                Function::RecordMigrate,
+                StoreTextError::new(
+                    ERR_SCHEMA_VIOLATION,
+                    StoreTextKind::ContainerNotDeclared {
+                        container: item.container.clone(),
+                    },
+                ),
+            ))));
+        };
+        let record = DeclarationRecord::parse_at(door.module, dk, decl_bytes)
+            .map_err(|e| Stop::Refused(Box::new(store_refusal(Function::RecordMigrate, e))))?;
+        let decl = record
+            .decl()
+            .map_err(|e| Stop::Refused(Box::new(store_refusal(Function::RecordMigrate, e))))?;
+        let outcome = plan_migrated(&item.address, &decl, &item.fields);
+        let plan = match outcome {
+            crate::record_write::plan::Outcome::Planned(p) => p,
+            crate::record_write::plan::Outcome::Refused(r) => return Err(Stop::Refused(r)),
+            crate::record_write::plan::Outcome::Lacked(l) => return Err(Stop::Lacked(l)),
+        };
+        let Some(Write::PutIf { value: bytes, .. }) = plan.actions.first() else {
+            return Err(Stop::Refused(Box::new(Refusal::new(
+                Function::RecordMigrate,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::RecordCommand {
+                    act: Vec::new(),
+                    why: b"the migrated record plan carried no put".to_vec(),
+                    next: Vec::new(),
+                },
+            ))));
+        };
+        match reads.get(&item.address) {
+            Some(old_bytes) if old_bytes == bytes.as_slice() => {
+                answers.push(RecordAnswer {
+                    key: item.address.clone(),
+                    state: RecordState::Unchanged,
+                    version: 1,
+                    fingerprint: crate::record_write::trace::fingerprint(old_bytes),
+                    trace: Vec::new(),
+                });
+            }
+            Some(old_bytes) => {
+                let version = parse(old_bytes)
+                    .ok()
+                    .map(|r| crate::record_write::mechanical::version_of(&r))
+                    .unwrap_or(1);
+                return Err(Stop::Refused(Box::new(Refusal::new(
+                    Function::RecordMigrate,
+                    ERR_ENTITY_EXISTS,
+                    RefusalKind::RecordAlreadyExists {
+                        record: item.address.clone(),
+                        version,
+                    },
+                ))));
+            }
+            None => {
+                let refs = content_ref_lines(&item.fields, &decl);
+                check_refs(data, Function::RecordMigrate, &[], &refs).map_err(ref_stop)?;
+                let ref_fields = decl.reference_fields();
+                let field_refs =
+                    crate::record_write::plan::field_ref_values(&item.fields, &ref_fields);
+                check_refs(data, Function::RecordMigrate, &[], &field_refs).map_err(ref_stop)?;
+                actions.extend(plan.actions);
+                answers.push(plan.answer);
+            }
+        }
+    }
+    Ok(DoorPlan { actions, answers })
+}
+
+/// Decide one migrated landing request over the data answered so far: the one conditional batch
+/// of every item's absent put, the item answers, a lack of a group read or a reference address,
+/// or the first refusal (one refusal lands none of the list).
+pub fn decide_migrated_door(door: &MigrateDoor<'_>, data: &Data) -> Decision {
+    match plan_migrated_door(door, data) {
         Ok(plan) => Decision::Planned(Plan::write(plan.actions)),
         Err(Stop::Refused(r)) => Decision::Refused(r),
         Err(Stop::Lacked(l)) => Decision::Lacked(l),
@@ -393,6 +549,25 @@ pub fn answer_lines(answers: &[RecordAnswer]) -> Bytes {
         out.extend_from_slice(b"}\n");
     }
     out
+}
+
+/// The answer of one migrated landing after the landing when it landed whole and matches the
+/// request's own plan, else none: the item answer lines in request order, each an object with
+/// `key`, `state` (`created` or `unchanged`), `version` one, `fingerprint`, and an empty `trace`.
+pub fn answer_migrated_door(
+    door: &MigrateDoor<'_>,
+    data: &Data,
+    plan: &Plan,
+    landing: &Landing,
+) -> Option<Bytes> {
+    if !landing.landed() {
+        return None;
+    }
+    let planned = plan_migrated_door(door, data).ok()?;
+    if planned.actions != plan.writes {
+        return None;
+    }
+    Some(answer_lines(&planned.answers))
 }
 
 /// The answer after the landing when it landed whole and matches the request's own plan, else

@@ -283,7 +283,7 @@ fn ref_lines(rec: &Record, decl: &Decl) -> Vec<Vec<u8>> {
 
 /// The values a record holds for the reference-valued declared fields the write names: every
 /// line value in order, or a block field's body as one value.
-fn field_ref_values(rec: &Record, fields: &[Vec<u8>]) -> Vec<Vec<u8>> {
+pub(crate) fn field_ref_values(rec: &Record, fields: &[Vec<u8>]) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     for name in fields {
         if is_mechanical(name) {

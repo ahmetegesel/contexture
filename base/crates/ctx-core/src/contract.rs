@@ -1143,6 +1143,10 @@ pub enum Function {
     RecordCheck,
     /// The shared logic's record write plan: the door's record path refusing a record write.
     RecordWrite,
+    /// The migrated record landing mode: an upgrade hook's wire list landed as migrated records
+    /// (unknown times omitted, version one, no trace). Its refusals keep the door's `record.write`
+    /// label so every refusal of the migrated path renders under the private door's own words.
+    RecordMigrate,
     ConfigLoad,
     ConfigGet,
     ConfigSchema,
@@ -1254,6 +1258,9 @@ impl Function {
             Function::RecordSet => b"record.set",
             Function::RecordCheck => b"record.check",
             Function::RecordWrite => b"record.write",
+            // The migrated landing mode keeps the door's own label: a caller may discern it by
+            // the Function variant, while every refusal line the door renders reads record.write.
+            Function::RecordMigrate => b"record.write",
             Function::ConfigLoad => b"config.load",
             Function::ConfigGet => b"config.get",
             Function::ConfigSchema => b"config.schema",
