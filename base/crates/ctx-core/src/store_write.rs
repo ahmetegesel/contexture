@@ -7,14 +7,17 @@
 //! today's sentence.
 
 use crate::contract::{
-    Answer, Bytes, Code, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, ListAnswer,
-    Plan, ReadCall, ReadFailed, Refusal, RefusalKind, Write, ERR_ENTITY_EXISTS,
-    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_WRITE,
+    Answer, Bytes, Code, Data, Decision, Expect, Fingerprint, Function, GroupAnswer, Key, Lacked,
+    Landing, ListAnswer, Plan, ReadCall, ReadFailed, Refusal, RefusalKind, Write,
+    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_STORAGE_WRITE,
 };
 use crate::job::{StorePut, StoreSet};
+use crate::record_write::mechanical::{self, Change};
+use crate::record_write::trace::{build_trace, fingerprint, trace_key, TraceSpec};
+use crate::store_decl::{migrated_parse, migrated_removed_key, migrated_type};
 use crate::store_text::{
-    apply as apply_fields, parse, utf8_ok, Action, Decl, Record, StoreTextError, StoreTextKind,
-    ERR_SCHEMA_VIOLATION,
+    apply as apply_fields, parse, utf8_ok, Action, Decl, Field, Record, StoreTextError,
+    StoreTextKind, ERR_SCHEMA_VIOLATION,
 };
 use crate::text::{escape, q_join};
 
@@ -305,6 +308,9 @@ pub(crate) fn decl_of(function: Function, field_lines: &[Bytes]) -> Result<Decl,
 /// field forms, the ref lines, and the one record put. A generated id is drawn from the handed
 /// day, seed, who, and counter, never from the caller.
 pub fn decide_store_put(job: &StorePut, data: &Data) -> Decision {
+    if let Some(raw) = &job.migrated {
+        return decide_migrated_put(job, raw, data);
+    }
     let function = Function::StorePut;
     let declaration = declaration_key(&job.container);
     let rec = match data.group(std::slice::from_ref(&declaration)) {
@@ -384,6 +390,122 @@ pub fn decide_store_put(job: &StorePut, data: &Data) -> Decision {
     }
 }
 
+/// The retired ids a migrated container's fixed removal records name, read from the reserved
+/// `_trace/<container>/` listing.
+fn migrated_retired_ids(
+    function: Function,
+    container: &[u8],
+    data: &Data,
+) -> Result<Vec<Bytes>, Decision> {
+    let prefix = Key::new(join(&[b"_trace/", container, b"/"]));
+    match data.prefix_checked(&prefix) {
+        None => Err(Decision::Lacked(Lacked::PrefixChecked { prefix })),
+        Some(ListAnswer::Failed(f)) => Err(unreadable(function, ReadCall::StoreList, f.clone())),
+        Some(ListAnswer::Keys(keys)) => {
+            let head = q_join(&[b"_trace/", container, b"/"]);
+            let mut out = Vec::new();
+            for k in keys {
+                if let Some(rest) = k.strip_prefix(&head[..]) {
+                    if let Some(id) = rest.strip_suffix(b"/removed") {
+                        if !id.is_empty() && !id.contains(&b'/') {
+                            out.push(id.to_vec());
+                        }
+                    }
+                }
+            }
+            Ok(out)
+        }
+    }
+}
+
+/// A migrated `_decl/<container>` declaration's record put: the old field and ref rules, the id
+/// checks against the migrated keys and fixed removal records, and a record born with the
+/// mechanical fields at the handed clock reading.
+fn decide_migrated_put(job: &StorePut, raw: &[u8], data: &Data) -> Decision {
+    let function = Function::StorePut;
+    let dr = match migrated_parse(function, &job.container, raw) {
+        Ok(d) => d,
+        Err(r) => return Decision::refused(*r),
+    };
+    if dr.state.as_deref() == Some(b"dropped") {
+        return refused(
+            function,
+            ERR_SCHEMA_VIOLATION,
+            RefusalKind::StoreWriteContainerDropped {
+                container: job.container.clone(),
+            },
+        );
+    }
+    let decl = match migrated_type(function, &dr) {
+        Ok(d) => d,
+        Err(r) => return Decision::refused(*r),
+    };
+    let generated = dr.minting == b"generated";
+    if generated {
+        if !job.id.is_empty() {
+            return refused(
+                function,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreGeneratedTakesNoId {
+                    container: job.container.clone(),
+                },
+            );
+        }
+    } else {
+        if job.id.is_empty() {
+            return refused(
+                function,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreGivenTakesId {
+                    container: job.container.clone(),
+                },
+            );
+        }
+        if !crate::contract::ident_valid(&job.id) {
+            return refused(
+                function,
+                ERR_INVALID_ARGUMENT,
+                RefusalKind::StoreMalformedId { id: job.id.clone() },
+            );
+        }
+    }
+    let prefix = container_prefix(&job.container);
+    let keys = match data.prefix_checked(&prefix) {
+        None => return Decision::Lacked(Lacked::PrefixChecked { prefix }),
+        Some(ListAnswer::Failed(f)) => return unreadable(function, ReadCall::StoreList, f.clone()),
+        Some(ListAnswer::Keys(keys)) => keys.clone(),
+    };
+    let retired_ids = match migrated_retired_ids(function, &job.container, data) {
+        Ok(v) => v,
+        Err(d) => return d,
+    };
+    let id = if generated {
+        match mint(job, &keys, &retired_ids) {
+            Ok(id) => id,
+            Err(r) => return Decision::refused(*r),
+        }
+    } else {
+        if let Some(r) = id_free(function, &job.container, &keys, &retired_ids, &job.id) {
+            return Decision::refused(r);
+        }
+        job.id.clone()
+    };
+    let base = match put_record(function, &decl, job.actions.as_slice(), &job.date) {
+        Ok(v) => v,
+        Err(r) => return Decision::refused(*r),
+    };
+    let mut parsed = match parse(&base) {
+        Ok(v) => v,
+        Err(e) => return Decision::refused(*grammar(function, e)),
+    };
+    mechanical::fill_birth(&mut parsed, &job.now);
+    let bytes = mechanical::emit(&parsed, &decl.names());
+    Decision::Planned(Plan::write(vec![Write::Put {
+        key: record_key(&job.container, &id),
+        value: bytes,
+    }]))
+}
+
 /// The field forms and the ref lines applied to a new record, its stored text composed.
 pub fn put_record(
     function: Function,
@@ -400,6 +522,9 @@ pub fn put_record(
 /// store set: the declaration's state, the id's shape, the record's presence and retirement, the
 /// field forms against the old core, the ref lines against the old items, and the one record put.
 pub fn decide_store_set(job: &StoreSet, data: &Data) -> Decision {
+    if let Some(raw) = &job.migrated {
+        return decide_migrated_set(job, raw, data);
+    }
     let function = Function::StoreSet;
     let declaration = declaration_key(&job.container);
     let rec = match data.group(std::slice::from_ref(&declaration)) {
@@ -471,6 +596,133 @@ pub fn decide_store_set(job: &StoreSet, data: &Data) -> Decision {
     }
 }
 
+/// A migrated `_decl/<container>` declaration's record set: the old field and ref rules over the
+/// stored record's declared fields, a changed record with its mechanical fields and one trace in
+/// one conditional batch, and an equal write leaving the stored bytes untouched.
+fn decide_migrated_set(job: &StoreSet, raw: &[u8], data: &Data) -> Decision {
+    let function = Function::StoreSet;
+    let dr = match migrated_parse(function, &job.container, raw) {
+        Ok(d) => d,
+        Err(r) => return Decision::refused(*r),
+    };
+    if dr.state.as_deref() == Some(b"dropped") {
+        return refused(
+            function,
+            ERR_SCHEMA_VIOLATION,
+            RefusalKind::StoreWriteContainerDropped {
+                container: job.container.clone(),
+            },
+        );
+    }
+    let decl = match migrated_type(function, &dr) {
+        Ok(d) => d,
+        Err(r) => return Decision::refused(*r),
+    };
+    if !crate::contract::ident_valid(&job.id) {
+        return refused(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::StoreMalformedId { id: job.id.clone() },
+        );
+    }
+    let key = record_key(&job.container, &job.id);
+    let old_bytes = match data.group(std::slice::from_ref(&key)) {
+        None => return Decision::Lacked(Lacked::Group { keys: vec![key] }),
+        Some(GroupAnswer::Failed(f)) => return unreadable(function, ReadCall::StoreGet, f.clone()),
+        Some(GroupAnswer::Keys(values)) => match values.first().and_then(|v| v.clone()) {
+            Some(v) => v,
+            None => {
+                let rk = migrated_removed_key(&job.container, &job.id);
+                match data.group(std::slice::from_ref(&rk)) {
+                    None => return Decision::Lacked(Lacked::Group { keys: vec![rk] }),
+                    Some(GroupAnswer::Failed(f)) => {
+                        return unreadable(function, ReadCall::StoreGet, f.clone());
+                    }
+                    Some(GroupAnswer::Keys(values)) => {
+                        if values.first().and_then(|v| v.as_ref()).is_some() {
+                            return refused(
+                                function,
+                                ERR_ENTITY_NOT_FOUND,
+                                RefusalKind::StoreRecordRetired {
+                                    container: job.container.clone(),
+                                    id: job.id.clone(),
+                                },
+                            );
+                        }
+                        return refused(
+                            function,
+                            ERR_ENTITY_NOT_FOUND,
+                            RefusalKind::StoreRecordMissing {
+                                container: job.container.clone(),
+                                id: job.id.clone(),
+                            },
+                        );
+                    }
+                }
+            }
+        },
+    };
+    let old_rec = parse(&old_bytes).unwrap_or_default();
+    let old_refs = old_rec.values(b"ref");
+    let old_core = Record {
+        fields: old_rec
+            .fields
+            .iter()
+            .filter(|f| f.name != b"ref" && !mechanical::is_mechanical(&f.name))
+            .cloned()
+            .collect::<Vec<Field>>(),
+    }
+    .emit(&[]);
+    let (field_actions, ref_actions) = split(&job.actions);
+    let new = match apply_fields(&decl, &old_core, &field_actions, &job.date) {
+        Ok(v) => v,
+        Err(e) => return Decision::refused(*grammar(function, e)),
+    };
+    let ref_lines = match apply_refs(function, &ref_actions, &old_refs) {
+        Ok(v) => v,
+        Err(r) => return Decision::refused(*r),
+    };
+    let composed = compose(&new, &ref_lines, &decl);
+    let new_rec = parse(&composed).unwrap_or_default();
+    match mechanical::changed(&old_rec, &new_rec, None, &job.now) {
+        None => Decision::Planned(Plan::write(vec![Write::Put {
+            key,
+            value: old_bytes,
+        }])),
+        Some(filled) => {
+            let value = mechanical::emit(&filled, &decl.names());
+            let old_ver = mechanical::version_of(&old_rec);
+            let record_name = join(&[&job.container, b"/", &job.id]);
+            let tkey = trace_key(&record_name, old_ver);
+            let trace_bytes = build_trace(&TraceSpec {
+                module: b"store",
+                record_name: &record_name,
+                version: old_ver,
+                at: &job.now,
+                change: Change::NotSaid,
+                why: None,
+                part: None,
+                caller: None,
+                unit: None,
+                scope: None,
+                old_bytes: &old_bytes,
+            });
+            Decision::Planned(Plan::write(vec![
+                Write::PutIf {
+                    key,
+                    value,
+                    expect: Expect::Fingerprint(Fingerprint::new(fingerprint(&old_bytes))),
+                },
+                Write::PutIf {
+                    key: Key::new(tkey),
+                    value: trace_bytes,
+                    expect: Expect::Absent,
+                },
+            ]))
+        }
+    }
+}
+
 /// The old record's core, its ref items held apart, the field forms applied, the ref lines
 /// composed. A stored record the grammar cannot read takes the caller's policy: refused with the
 /// record's own line, or read as empty, as the two apps each did.
@@ -495,8 +747,7 @@ pub fn set_record(
         .unwrap_or_default();
     let old_core = parsed
         .map(|r| {
-            let core: Vec<crate::store_text::Field> =
-                r.fields.into_iter().filter(|f| f.name != b"ref").collect();
+            let core: Vec<Field> = r.fields.into_iter().filter(|f| f.name != b"ref").collect();
             Record { fields: core }.emit(&[])
         })
         .unwrap_or_default();
@@ -510,11 +761,13 @@ pub fn set_record(
 /// The id the landed plan's one record write carries, read from the plan's own key.
 fn written_id(container: &[u8], plan: &Plan) -> Option<Bytes> {
     for w in &plan.writes {
-        if let Write::Put { key, .. } = w {
-            let prefix = q_join(&[container, b"/"]);
-            if let Some(id) = key.as_bytes().strip_prefix(&prefix[..]) {
-                return Some(id.to_vec());
-            }
+        let key = match w {
+            Write::Put { key, .. } | Write::PutIf { key, .. } => key,
+            _ => continue,
+        };
+        let prefix = q_join(&[container, b"/"]);
+        if let Some(id) = key.as_bytes().strip_prefix(&prefix[..]) {
+            return Some(id.to_vec());
         }
     }
     None

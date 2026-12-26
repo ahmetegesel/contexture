@@ -9,7 +9,7 @@ use ctx_storage::flags;
 use crate::stream::Output;
 use crate::views;
 
-use super::wire::{self, Ran, State};
+use super::wire::{self, Ran};
 
 const USAGE: &[u8] =
     b"usage: ctx store check <container> [--declaration=<file>] | --leftovers [--sweep [--dry-run] [--delete]]";
@@ -166,10 +166,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let declaration = match l.state {
-        State::Absent => None,
-        State::Live | State::Dropped => Some(l.record.emit(&[])),
-    };
+    let declaration = l.declaration_bytes();
     let declaration_file = if decl_file.is_empty() {
         None
     } else {

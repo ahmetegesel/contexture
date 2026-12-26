@@ -403,6 +403,8 @@ pub struct StoreSearch {
     pub etype: Bytes,
     pub mode: Bytes,
     pub fanout: bool,
+    /// The live container names the app read from the store namespace's migrated declarations.
+    pub migrated_live: Vec<Bytes>,
 }
 
 /// store put: the namespace the job answers for, the container (or an id under it), the write
@@ -422,6 +424,9 @@ pub struct StorePut {
     pub seed: u64,
     pub who: u32,
     pub counter: u64,
+    /// The migrated `_decl/<container>` record's bytes when the declaration came from the
+    /// reserved declaration area, None for an old `containers/<container>` declaration.
+    pub migrated: Option<Bytes>,
 }
 
 /// store set: the namespace, the container and id, the write forms, and the day a default fills.
@@ -435,6 +440,9 @@ pub struct StoreSet {
     /// The one universal clock reading the mechanical fields take.
     pub now: Bytes,
     pub date: Bytes,
+    /// The migrated `_decl/<container>` record's bytes when the declaration came from the
+    /// reserved declaration area, None for an old `containers/<container>` declaration.
+    pub migrated: Option<Bytes>,
 }
 
 /// store delete: the namespace, the container path the app parsed, and the one id (or, for the
@@ -447,6 +455,11 @@ pub struct StoreDelete {
     pub namespace: Bytes,
     pub container: Bytes,
     pub id: Bytes,
+    /// The one universal clock reading the trace and removal record take.
+    pub now: Bytes,
+    /// The migrated `_decl/<container>` record's bytes when the declaration came from the
+    /// reserved declaration area, None for an old `containers/<container>` declaration.
+    pub migrated: Option<Bytes>,
 }
 
 /// store put `containers/<name>`: the declaration to declare, its write forms, and the day a
@@ -458,6 +471,11 @@ pub struct StoreDeclare {
     pub container: Bytes,
     pub actions: Vec<Action>,
     pub date: Bytes,
+    /// The one universal clock reading the migrated declaration record's mechanical fields take.
+    pub now: Bytes,
+    /// The migrated `_decl/<container>` record's bytes when one stands, None for an old
+    /// `containers/<container>` declaration or an absent container.
+    pub migrated: Option<Bytes>,
 }
 
 /// store set `containers/<name>`: the declaration to change forward only, its write forms, and the
@@ -469,6 +487,12 @@ pub struct StoreChange {
     pub container: Bytes,
     pub actions: Vec<Action>,
     pub date: Bytes,
+    /// The one universal clock reading the migrated declaration record's mechanical fields and
+    /// trace take.
+    pub now: Bytes,
+    /// The migrated `_decl/<container>` record's bytes when the declaration came from the
+    /// reserved declaration area, None for an old `containers/<container>` declaration.
+    pub migrated: Option<Bytes>,
 }
 
 /// The private store reader's own: the container, its owning extension, and the declaration the

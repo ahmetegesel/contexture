@@ -1,6 +1,7 @@
 //! The wire the store verbs share: the one namespace, the container declaration read into its
 //! typed fields, the record grammar's writes checked against it, and the refusal lines.
 
+use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_record::store::{Fail, Store};
 use ctx_storage::fields::{self, Decl};
 use ctx_storage::records::{self, Record};
@@ -101,6 +102,93 @@ pub struct Loaded {
     pub state: State,
     pub record: Record,
     pub field_lines: Vec<Vec<u8>>,
+    /// The migrated `_decl/<name>` record's stored bytes when the declaration came from the
+    /// reserved declaration area, None for an old `containers/<name>` declaration.
+    pub migrated: Option<Vec<u8>>,
+}
+
+impl Loaded {
+    /// The declaration bytes a core job reads: the migrated record as stored, the old record
+    /// emitted canonically, or None when the container is absent.
+    pub fn declaration_bytes(&self) -> Option<Vec<u8>> {
+        match self.state {
+            State::Absent => None,
+            State::Live | State::Dropped => Some(match &self.migrated {
+                Some(raw) => raw.clone(),
+                None => self.record.emit(&[]),
+            }),
+        }
+    }
+}
+
+/// One key's value on the shared record path, where the reserved `_decl` and `_trace` areas are
+/// admitted; None when the key is absent.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: the store cannot be read.
+pub fn fetch_record(
+    store: &Store,
+    key: &[u8],
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<Option<Vec<u8>>, i32> {
+    match store.record_get(key) {
+        Ok(v) => Ok(v),
+        Err(f) => Err(frame(label, &f, sink)),
+    }
+}
+
+/// One migrated declaration's name and stored bytes.
+pub type MigratedDeclaration = (Vec<u8>, Vec<u8>);
+
+/// The migrated declarations of the store namespace: every top-level `_decl/<name>` record read
+/// whole on the record path and validated at its identity, as its name and stored bytes in key
+/// order.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line framed with the caller's label: the declaration listing or
+/// read failed, or a stored declaration record is malformed or names another identity.
+pub fn migrated_declarations(
+    store: &Store,
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<Vec<MigratedDeclaration>, i32> {
+    let keys = match store.record_list(b"_decl/") {
+        Ok(v) => v,
+        Err(f) => return Err(frame(label, &f, sink)),
+    };
+    let mut kept: Vec<Vec<u8>> = Vec::new();
+    for k in keys {
+        let Some(rest) = k.strip_prefix(b"_decl/") else {
+            continue;
+        };
+        if rest.is_empty() || rest.contains(&b'/') || !word_ok(rest) {
+            continue;
+        }
+        kept.push(k);
+    }
+    if kept.is_empty() {
+        return Ok(Vec::new());
+    }
+    let refs: Vec<&[u8]> = kept.iter().map(Vec::as_slice).collect();
+    let values = match store.record_get_many(&refs) {
+        Ok(v) => v,
+        Err(f) => return Err(frame(label, &f, sink)),
+    };
+    let mut out = Vec::new();
+    for (i, k) in kept.iter().enumerate() {
+        let Some(raw) = values.get(i).cloned().flatten() else {
+            continue;
+        };
+        match DeclarationRecord::parse_at(b"store", k, &raw) {
+            Ok(dr) => out.push((dr.name, raw)),
+            Err(e) => return Err(grammar(label, &e, sink)),
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(out)
 }
 
 /// One key's value, or None when it is absent.
@@ -149,11 +237,35 @@ pub fn decl_load(
     label: &[u8],
     sink: &mut Output,
 ) -> Result<Loaded, i32> {
+    let migrated_key = cat(&[b"_decl/", name]);
+    if let Some(raw) = fetch_record(store, &migrated_key, label, sink)? {
+        let dr = match DeclarationRecord::parse_at(b"store", &migrated_key, &raw) {
+            Ok(d) => d,
+            Err(e) => return Err(grammar(label, &e, sink)),
+        };
+        let rec = match records::parse(&raw) {
+            Ok(r) => r,
+            Err(e) => return Err(grammar(label, &e, sink)),
+        };
+        let field_lines = dr.fields.clone();
+        let state = if dr.state.as_deref().is_some_and(|v| v == b"dropped") {
+            State::Dropped
+        } else {
+            State::Live
+        };
+        return Ok(Loaded {
+            state,
+            record: rec,
+            field_lines,
+            migrated: Some(raw),
+        });
+    }
     let Some(raw) = fetch(store, &cat(&[CONTAINERS, b"/", name]), label, sink)? else {
         return Ok(Loaded {
             state: State::Absent,
             record: Record::default(),
             field_lines: Vec::new(),
+            migrated: None,
         });
     };
     let rec = match records::parse(&raw) {
@@ -172,6 +284,7 @@ pub fn decl_load(
         state,
         record: rec,
         field_lines,
+        migrated: None,
     })
 }
 

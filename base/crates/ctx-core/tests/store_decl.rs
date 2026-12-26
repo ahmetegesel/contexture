@@ -22,6 +22,8 @@ fn delete(container: &[u8], id: &[u8]) -> StoreDelete {
         namespace: b"store".to_vec(),
         container: container.to_vec(),
         id: id.to_vec(),
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
+        migrated: None,
     }
 }
 
@@ -32,6 +34,8 @@ fn declare(container: &[u8], actions: Vec<Action>) -> StoreDeclare {
         container: container.to_vec(),
         actions,
         date: b"1999-12-31".to_vec(),
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
+        migrated: None,
     }
 }
 
@@ -42,6 +46,8 @@ fn change(container: &[u8], actions: Vec<Action>) -> StoreChange {
         container: container.to_vec(),
         actions,
         date: b"1999-12-31".to_vec(),
+        now: b"2026-12-25T09:40:03.120544Z".to_vec(),
+        migrated: None,
     }
 }
 

@@ -50,6 +50,18 @@ fn retired(record: &[u8], id: &[u8]) -> bool {
         .any(|v| v.to_ascii_lowercase() == want)
 }
 
+/// Whether a declaration the app handed is a migrated `_decl/<name>` declaration record: its
+/// shape carries the module line an old `containers/<name>` declaration never has.
+fn migrated_decl(declaration: &[u8]) -> bool {
+    crate::store_text::parse(declaration)
+        .map(|rec: Record| rec.field(b"module").is_some())
+        .unwrap_or(false)
+}
+
+fn removal_key(container: &[u8], id: &[u8]) -> Key {
+    Key::new(join(&[b"_trace/", container, b"/", id, b"/removed"]))
+}
+
 /// A container's live state, as the read verbs read it: the app's declaration, absent when the
 /// container has none, dropped when its state says so.
 fn live(function: Function, container: &[u8], declaration: &Option<Bytes>) -> Result<(), Decision> {
@@ -128,24 +140,45 @@ pub fn decide_store_get(job: &StoreGet, data: &Data) -> Decision {
             }
             let decl = job.declaration.as_deref().unwrap_or_default();
             if retired(decl, &job.id) {
-                refused(
+                return refused(
                     function,
                     ERR_ENTITY_NOT_FOUND,
                     RefusalKind::StoreRecordRetired {
                         container: job.container.clone(),
                         id: job.id.clone(),
                     },
-                )
-            } else {
-                refused(
-                    function,
-                    ERR_ENTITY_NOT_FOUND,
-                    RefusalKind::StoreRecordMissing {
-                        container: job.container.clone(),
-                        id: job.id.clone(),
-                    },
-                )
+                );
             }
+            if migrated_decl(decl) {
+                let rk = removal_key(&job.container, &job.id);
+                let keys = vec![rk.clone()];
+                match data.group(&keys) {
+                    None => return Decision::Lacked(Lacked::Group { keys }),
+                    Some(GroupAnswer::Failed(f)) => {
+                        return unreadable(function, ReadCall::StoreGet, f.clone());
+                    }
+                    Some(GroupAnswer::Keys(values)) => {
+                        if values.first().and_then(|v| v.as_ref()).is_some() {
+                            return refused(
+                                function,
+                                ERR_ENTITY_NOT_FOUND,
+                                RefusalKind::StoreRecordRetired {
+                                    container: job.container.clone(),
+                                    id: job.id.clone(),
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+            refused(
+                function,
+                ERR_ENTITY_NOT_FOUND,
+                RefusalKind::StoreRecordMissing {
+                    container: job.container.clone(),
+                    id: job.id.clone(),
+                },
+            )
         }
     }
 }
@@ -412,7 +445,12 @@ pub fn decide_store_search(job: &StoreSearch, data: &Data) -> Decision {
         Some(GroupAnswer::Failed(f)) => return unreadable(function, ReadCall::StoreGet, f.clone()),
         Some(GroupAnswer::Keys(values)) => values.clone(),
     };
-    let live = live_names(&listed, &values);
+    let mut live = live_names(&listed, &values);
+    for name in &job.migrated_live {
+        if !live.iter().any(|n| n == name) {
+            live.push(name.clone());
+        }
+    }
     let allow = match allow_for(job, &live) {
         Ok(allow) => allow,
         Err(d) => return d,
@@ -536,7 +574,12 @@ pub fn answer_store_search(
         GroupAnswer::Keys(values) => values.clone(),
         GroupAnswer::Failed(_) => return None,
     };
-    let live = live_names(&listed, &values);
+    let mut live = live_names(&listed, &values);
+    for name in &job.migrated_live {
+        if !live.iter().any(|n| n == name) {
+            live.push(name.clone());
+        }
+    }
     let allow = allow_for(job, &live).ok()?;
     if allow.is_empty() {
         return Some(Answer::StoreSearched { rows: Vec::new() });

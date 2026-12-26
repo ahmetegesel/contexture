@@ -35,6 +35,7 @@ fn put(container: &[u8], id: &[u8], actions: Vec<Action>) -> StorePut {
         seed: 7,
         who: 4242,
         counter: 0,
+        migrated: None,
     }
 }
 
@@ -47,6 +48,7 @@ fn set(container: &[u8], id: &[u8], actions: Vec<Action>) -> StoreSet {
         actions,
         now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         date: b"1999-12-31".to_vec(),
+        migrated: None,
     }
 }
 

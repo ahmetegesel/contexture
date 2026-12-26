@@ -3,6 +3,7 @@
 
 use ctx_core::contract::Answer as CoreAnswer;
 use ctx_core::job::{Caller, Job, StoreSearch};
+use ctx_record::store::Store;
 use ctx_storage::{flags, records};
 
 use super::wire;
@@ -102,6 +103,19 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         );
     }
     let fanout = !ctx_storage::sys::env_bytes("CTX_SEARCH_FANOUT").is_empty();
+    let store = Store::open(&inputs.root, wire::NS);
+    let migrated_live: Vec<Vec<u8>> = match wire::migrated_declarations(&store, &lbl, sink) {
+        Ok(v) => v
+            .into_iter()
+            .filter(|(_, raw)| {
+                records::parse(raw)
+                    .map(|rec| rec.value(b"state") != b"dropped")
+                    .unwrap_or(true)
+            })
+            .map(|(name, _)| name)
+            .collect(),
+        Err(rc) => return rc,
+    };
     let job = Job::StoreSearch(StoreSearch {
         caller: Caller::default(),
         query: query.to_vec(),
@@ -109,6 +123,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         etype: typ.clone(),
         mode: mode.clone(),
         fanout,
+        migrated_live,
     });
     let found = match wire::job(inputs, &job) {
         wire::Ran::Answered { answer, .. } => match *answer {

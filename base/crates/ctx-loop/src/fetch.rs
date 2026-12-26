@@ -41,9 +41,13 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
                 store.list(p)
             }
         })),
-        Lacked::PrefixChecked { prefix } => {
-            Ok(answer_prefix_checked(prefix, |p| store.list_checked(p)))
-        }
+        Lacked::PrefixChecked { prefix } => Ok(answer_prefix_checked(prefix, |p| {
+            if reserved_key(p) {
+                store.record_list(p)
+            } else {
+                store.list_checked(p)
+            }
+        })),
         Lacked::Address { address } => Ok(crate::address::answer(store, bin, address)),
         Lacked::RefFull { value } => Ok(crate::reference::answer(store, bin, value)),
         Lacked::VersionControl => Ok(Ask::VersionControl {

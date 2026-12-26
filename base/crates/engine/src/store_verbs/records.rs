@@ -12,7 +12,7 @@ use ctx_storage::fields::Action;
 use ctx_storage::flags;
 use ctx_storage::records::{self, Record};
 
-use super::wire::{self, Loaded, State};
+use super::wire::{self, Loaded};
 use crate::stream::Output;
 
 fn label(verb: &str) -> Vec<u8> {
@@ -85,7 +85,11 @@ fn print_record(container: &[u8], id: &[u8], rec: &[u8], json: bool, l: &Loaded)
     }
     let parsed = records::parse(rec).unwrap_or_default();
     let lists = if container == wire::CONTAINERS {
-        vec![b"fields".to_vec(), b"retired".to_vec()]
+        if l.migrated.is_some() {
+            vec![b"fields".to_vec(), b"moves".to_vec()]
+        } else {
+            vec![b"fields".to_vec(), b"retired".to_vec()]
+        }
     } else {
         wire::list_names(l)
     };
@@ -189,10 +193,7 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             Ok(v) => v,
             Err(rc) => return rc,
         };
-        let declaration = match l.state {
-            State::Absent => None,
-            State::Live | State::Dropped => Some(l.record.emit(&[])),
-        };
+        let declaration = l.declaration_bytes();
         let job = Job::StoreGet(StoreGet {
             caller: Caller::default(),
             container: pc.clone(),
@@ -210,10 +211,7 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         Ok(v) => v,
         Err(rc) => return rc,
     };
-    let declaration = match l.state {
-        State::Absent => None,
-        State::Live | State::Dropped => Some(l.record.emit(&[])),
-    };
+    let declaration = l.declaration_bytes();
     let job = Job::StoreGet(StoreGet {
         caller: Caller::default(),
         container: pc.clone(),
@@ -332,10 +330,7 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output)
             Ok(v) => v,
             Err(rc) => return rc,
         };
-        let declaration = match l.state {
-            State::Absent => None,
-            State::Live | State::Dropped => Some(l.record.emit(&[])),
-        };
+        let declaration = l.declaration_bytes();
         let job = Job::StoreList(StoreList {
             caller: Caller::default(),
             container: pc.clone(),
@@ -418,19 +413,37 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output)
         Ok(_) => return 2,
         Err(rc) => return rc,
     };
+    let mut entries: Vec<(Vec<u8>, Vec<u8>, bool)> = Vec::new();
+    for (i, k) in keys.iter().enumerate() {
+        let raw = values.get(i).cloned().flatten().unwrap_or_default();
+        let name = k.strip_prefix(b"containers/").unwrap_or(k).to_vec();
+        if entries.iter().any(|(n, _, _)| n == &name) {
+            continue;
+        }
+        entries.push((name, raw, false));
+    }
+    let migrated = match wire::migrated_declarations(&store, &lbl, sink) {
+        Ok(v) => v,
+        Err(rc) => return rc,
+    };
+    for (name, raw) in migrated {
+        if entries.iter().any(|(n, _, _)| n == &name) {
+            continue;
+        }
+        entries.push((name, raw, true));
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
     let mut shown = 0usize;
     let mut body = Vec::new();
     if json {
         body.extend_from_slice(b"{\"container\":\"containers\",\"records\":[");
     }
-    for (i, k) in keys.iter().enumerate() {
-        let raw = values.get(i).cloned().flatten().unwrap_or_default();
-        let parsed = records::parse(&raw).unwrap_or_default();
+    for (name, raw, migrated) in &entries {
+        let parsed = records::parse(raw).unwrap_or_default();
         let is_dropped = parsed.value(b"state") == b"dropped";
         if is_dropped != dropped {
             continue;
         }
-        let name = k.strip_prefix(b"containers/").unwrap_or(k);
         if json {
             if shown > 0 {
                 body.push(b',');
@@ -442,7 +455,12 @@ pub fn list(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output)
                 &records::jesc(&wire::cat(&[b"store#containers/", name])),
                 b",\"record\":",
             ]));
-            body.extend_from_slice(&parsed.json(&[b"fields".to_vec(), b"retired".to_vec()]));
+            let lists = if *migrated {
+                vec![b"fields".to_vec(), b"moves".to_vec()]
+            } else {
+                vec![b"fields".to_vec(), b"retired".to_vec()]
+            };
+            body.extend_from_slice(&parsed.json(&lists));
             body.push(b'}');
         } else {
             let keep: Vec<records::Field> = parsed
@@ -619,15 +637,27 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 sink,
             );
         }
+        let store = Store::open(&inputs.root, wire::NS);
+        let migrated = match wire::decl_load(&store, &pi, &lbl, sink) {
+            Ok(l) => l.migrated,
+            Err(rc) => return rc,
+        };
         let job = Job::StoreDeclare(StoreDeclare {
             caller: Caller::default(),
             namespace: wire::NS.to_vec(),
             container: pi,
             actions,
             date: inputs.date.clone(),
+            now: inputs.now.clone(),
+            migrated,
         });
         return run_wrote(inputs, &job, sink);
     }
+    let store = Store::open(&inputs.root, wire::NS);
+    let migrated = match wire::decl_load(&store, &pc, &lbl, sink) {
+        Ok(l) => l.migrated,
+        Err(rc) => return rc,
+    };
     let job = Job::StorePut(StorePut {
         caller: Caller::default(),
         namespace: wire::NS.to_vec(),
@@ -639,6 +669,7 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         seed: inputs.seed,
         who: inputs.who,
         counter: wire::next_counter(),
+        migrated,
     });
     run_wrote(inputs, &job, sink)
 }
@@ -688,15 +719,27 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         );
     }
     if pc == wire::CONTAINERS {
+        let store = Store::open(&inputs.root, wire::NS);
+        let migrated = match wire::decl_load(&store, &pi, &lbl, sink) {
+            Ok(l) => l.migrated,
+            Err(rc) => return rc,
+        };
         let job = Job::StoreChange(StoreChange {
             caller: Caller::default(),
             namespace: wire::NS.to_vec(),
             container: pi,
             actions,
             date: inputs.date.clone(),
+            now: inputs.now.clone(),
+            migrated,
         });
         return run_wrote(inputs, &job, sink);
     }
+    let store = Store::open(&inputs.root, wire::NS);
+    let migrated = match wire::decl_load(&store, &pc, &lbl, sink) {
+        Ok(l) => l.migrated,
+        Err(rc) => return rc,
+    };
     let job = Job::StoreSet(StoreSet {
         caller: Caller::default(),
         namespace: wire::NS.to_vec(),
@@ -705,6 +748,7 @@ pub fn set(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         actions,
         now: inputs.now.clone(),
         date: inputs.date.clone(),
+        migrated,
     });
     run_wrote(inputs, &job, sink)
 }
@@ -752,11 +796,19 @@ pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
             sink,
         );
     }
+    let store = Store::open(&inputs.root, wire::NS);
+    let target: &[u8] = if pc == wire::CONTAINERS { &pi } else { &pc };
+    let migrated = match wire::decl_load(&store, target, &lbl, sink) {
+        Ok(l) => l.migrated,
+        Err(rc) => return rc,
+    };
     let job = Job::StoreDelete(StoreDelete {
         caller: Caller::default(),
         namespace: wire::NS.to_vec(),
         container: pc,
         id: pi,
+        now: inputs.now.clone(),
+        migrated,
     });
     run_deleted(inputs, &job, sink)
 }
