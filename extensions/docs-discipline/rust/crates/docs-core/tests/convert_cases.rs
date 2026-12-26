@@ -109,7 +109,7 @@ fn conversion_renames_colliding_docs_across_one_repo_in_store_order() {
         ),
     ];
     let out = convert::convert(&g, &items);
-    assert!(out.failures.is_empty(), "{:?}", out.failures);
+    assert!(out.issues.is_empty(), "{:?}", out.issues);
     assert_eq!(out.wires.len(), 2);
     let first = String::from_utf8_lossy(&out.wires[0].wire);
     let second = String::from_utf8_lossy(&out.wires[1].wire);
@@ -136,7 +136,7 @@ fn converted_wires_carry_no_mechanical_fields() {
     let md = b"@doc capability demo\n  repo: r\n  description: \"A demo\"\n  sources: [src/**]\n  keywords: [demo]\n\n@dependencies\n  - target: a b\n    nature: internal\n    why: \"one\"\n  - target: a-b\n    nature: internal\n    why: \"two\"\n";
     let items = vec![("r/demo".to_string(), md.to_vec())];
     let out = convert::convert(&g, &items);
-    assert!(out.failures.is_empty(), "{:?}", out.failures);
+    assert!(out.issues.is_empty(), "{:?}", out.issues);
     assert_eq!(out.wires.len(), 1);
     let wire = String::from_utf8_lossy(&out.wires[0].wire);
     for field in ["\n_born:", "\n_changed:", "\n_change:", "\n_version:"] {
@@ -160,7 +160,7 @@ fn conversion_counts_each_drop_kind_exactly() {
     let md = b"@doc capability demo\n  repo: r\n  description: \"A demo\"\n  sources: [src/**,docs/**]\n  keywords: [demo]\n\n# a comment\n@see_also\n  - ref: zeta\n    why: \"z\"\n  - ref: alpha\n    why: \"a\"\n\n@responsibilities\n  - \"Zeta owns\"\n    id: demo-o-z\n  - \"Alpha owns\"\n    id: demo-o-a\n\n@contract\n\n@dependencies\n  - target: core\n    nature: \"internal\"\n    why: \"needed\"\n";
     let items = vec![("r/demo".to_string(), md.to_vec())];
     let out = convert::convert(&g, &items);
-    assert!(out.failures.is_empty(), "{:?}", out.failures);
+    assert!(out.issues.is_empty(), "{:?}", out.issues);
     assert_eq!(out.counts.comments, 1);
     assert_eq!(out.counts.blank_lines, 4);
     assert_eq!(out.counts.bare_markers, 1);
@@ -169,35 +169,59 @@ fn conversion_counts_each_drop_kind_exactly() {
 }
 
 #[test]
-fn conversion_failures_point_at_the_old_doc_and_the_migration() {
+fn conversion_passes_over_failing_docs_and_names_issues_with_docs_commands() {
     let g = grammar();
     let items = vec![
         ("r/one".to_string(), rule_doc("one", "rust/tests")),
         ("r/two".to_string(), rule_doc("two", "rust/tests")),
     ];
     let out = convert::convert(&g, &items);
-    assert_eq!(out.failures.len(), 1);
-    let fix = &out.failures[0].fix;
-    assert!(fix.contains("ctx migrate again"), "{fix}");
-    assert!(
-        fix.contains("ctx docs rule r two rust/tests --remove --reason=\"duplicate rule\""),
-        "{fix}"
-    );
-    assert!(fix.starts_with("edit the old doc r/two"), "{fix}");
+    assert!(out
+        .issues
+        .iter()
+        .any(|issue| issue.what == "duplicate rule id 'rust/tests' appears twice in repo 'r'"));
+    assert!(out.issues.iter().any(|issue| issue
+        .fix
+        .contains("ctx docs write r two --replace --reason=\"fix duplicate rule id rust/tests\"")));
+    for issue in &out.issues {
+        assert!(!issue.fix.contains("edit the old doc"), "{}", issue.fix);
+        assert!(!issue.fix.contains("ctx migrate again"), "{}", issue.fix);
+    }
+    assert_eq!(out.wires.len(), 2);
 
     let dup_block = b"@doc capability demo\n  repo: r\n  description: \"A demo\"\n  sources: [src/**]\n  keywords: [demo]\n\n@see_also\n  - ref: one\n    why: \"one\"\n\n@see_also\n  - ref: two\n    why: \"two\"\n";
     let out = convert::convert(&g, &[("r/demo".to_string(), dup_block.to_vec())]);
-    assert_eq!(out.failures.len(), 1);
-    let fix = &out.failures[0].fix;
-    assert!(fix.contains("ctx migrate again"), "{fix}");
-    assert!(
-        fix.contains("ctx docs section r demo see_also --remove --reason=\"duplicate block\""),
-        "{fix}"
-    );
+    assert!(out.issues.iter().any(|issue| issue
+        .what
+        .contains("duplicate block name '@see_also' merged")));
+    assert_eq!(out.wires.len(), 1);
+    let wire = String::from_utf8_lossy(&out.wires[0].wire);
+    assert!(wire.contains("original ::\n  @see_also\n"), "{wire}");
 
     let audit_bad = b"@doc capability demo\n  repo: r\n  description: \"A demo\"\n  sources: [src/**]\n  keywords: [demo]\n\n@pitfalls\n  - id: demo-p1\n    summary: \"s\"\n    class: bug\n    severity: urgent\n    trigger: \"t\"\n    consequence: \"c\"\n    evidence: \"sym\"\n";
     let out = convert::convert(&g, &[("r/demo".to_string(), audit_bad.to_vec())]);
-    assert_eq!(out.failures.len(), 1);
-    assert!(out.failures[0].fix.contains("ctx migrate again"));
-    assert!(out.failures[0].fix.starts_with("edit the old doc r/demo"));
+    assert!(out.issues.iter().any(|issue| issue
+        .what
+        .contains("field 'severity' value 'urgent' is outside one-of")));
+    assert!(out.issues.iter().any(|issue| issue
+        .fix
+        .contains("ctx docs pitfall r demo demo-p1 --severity=low")));
+    assert_eq!(out.wires.len(), 1);
+}
+
+#[test]
+fn malformed_and_non_doc_old_files_no_longer_stop_conversion() {
+    let g = grammar();
+    let non_doc = vec![("r/notes".to_string(), b"not a doc\n".to_vec())];
+    let out = convert::convert(&g, &non_doc);
+    assert!(out.wires.is_empty());
+    assert_eq!(out.untouched, vec!["r/notes".to_string()]);
+    assert!(out
+        .issues
+        .iter()
+        .any(|issue| issue.piece == "docs#r/notes"
+            && issue.what.contains("not a doc; left in place")));
+    for issue in &out.issues {
+        assert!(!issue.fix.contains("edit the old doc"));
+    }
 }

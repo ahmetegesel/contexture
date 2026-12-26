@@ -373,7 +373,10 @@ fn parse_piece_key(key: &str) -> Option<(String, String, String)> {
 
 fn parse_doc_record(bytes: &[u8], decl: &records::Decl) -> Result<Validated, LoadError> {
     let parsed = records::parse(bytes).map_err(|_| LoadError::Stage)?;
-    parsed.validate(decl).map_err(|_| LoadError::Stage)
+    parsed
+        .validate_lenient(decl)
+        .map(|checked| checked.validated)
+        .map_err(|_| LoadError::Stage)
 }
 
 fn assemble_doc(
@@ -389,8 +392,7 @@ fn assemble_doc(
             record: p.record.clone(),
         })
         .collect();
-    let printed =
-        assembly::print_doc(&doc_record, &print_pieces, grammar).map_err(|_| LoadError::Stage)?;
+    let printed = assembly::print_doc_or_lenient(&doc_record, &print_pieces, grammar);
     Ok(printed.into_bytes())
 }
 
@@ -442,7 +444,10 @@ fn load_docs_from(
                 continue;
             };
             let parsed = records::parse(bytes).map_err(|_| LoadError::Stage)?;
-            let validated = parsed.validate(&decl).map_err(|_| LoadError::Stage)?;
+            let validated = parsed
+                .validate_lenient(&decl)
+                .map(|checked| checked.validated)
+                .map_err(|_| LoadError::Stage)?;
             pieces.push(StoredPiece {
                 container,
                 key: key.clone(),

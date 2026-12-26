@@ -164,18 +164,18 @@ describe('the install hook old-place guard and data-format acceptance gate', { c
     expect(read.stdout).toBe(OLD_DOC);
   });
 
-  it('[plugins-r2] the upgrade hook refuses a malformed old doc nonzero, naming it and the fix command', async () => {
+  it('[plugins-r2] the upgrade hook passes over a malformed old doc, naming the piece, what is off, and the fix command', async () => {
     const sb = fresh(legacy);
     writeFileSync(
       join(sb, '.contexture/docs/workspace/demo.md'),
       `${OLD_DOC}\n@see_also\n  - ref: one\n\n@see_also\n  - ref: two\n`,
     );
     const hook = await exec(join(sb, '.contexture/extensions/modules/docs/bin/docs'), ['lifecycle', 'upgrade'], { cwd: sb, env: hookEnv(sb) });
-    expect(hook.code).not.toBe(0);
-    expect(hook.stderr).toContain('workspace/demo');
-    expect(hook.stderr).toMatch(/fix: edit the old doc workspace\/demo .*ctx migrate again/);
-    expect(hook.stderr).toContain('ctx docs section workspace demo see_also --remove --reason="duplicate block"');
-    expect(hook.stdout).toBe('');
+    expect(hook.code).toBe(0);
+    expect(hook.stderr).toContain("docs upgrade: docs#workspace/demo: duplicate block name '@see_also' merged");
+    expect(hook.stderr).toContain('fix: ctx docs remove workspace demo --reason="fix duplicate block @see_also" && ctx docs write workspace demo < <doc>');
+    expect(hook.stderr).not.toContain('edit the old doc');
+    expect(hook.stdout).toContain('item=record');
   });
 
   it('[plugins-r2, modules-r13] a fresh install beside adopter pages that are no corpus docs passes the guard and seeds nothing', async () => {

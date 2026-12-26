@@ -359,6 +359,244 @@ pub fn print_doc(
     Ok(out)
 }
 
+fn value_text_lenient(value: &FieldValue) -> String {
+    match value {
+        FieldValue::List(items) => format!("[{}]", items.join(", ")),
+        FieldValue::Block(body) => body.clone(),
+        FieldValue::Line(text_value) => text_value.clone(),
+    }
+}
+
+fn render_field_lenient(
+    out: &mut String,
+    indent: usize,
+    prefix: &str,
+    name: &str,
+    ty: &str,
+    value: &FieldValue,
+    body_indent: usize,
+) {
+    let raw = value_text_lenient(value);
+    match value {
+        FieldValue::Block(body) => {
+            out.push_str(&spaces(indent));
+            out.push_str(prefix);
+            out.push_str(name);
+            out.push_str(" ::\n");
+            if !body.is_empty() {
+                for line in body.split('\n') {
+                    if !line.is_empty() {
+                        out.push_str(&spaces(body_indent));
+                        out.push_str(line);
+                    }
+                    out.push('\n');
+                }
+            }
+        }
+        FieldValue::List(items) => {
+            out.push_str(&spaces(indent));
+            out.push_str(prefix);
+            out.push_str(name);
+            out.push_str(": [");
+            out.push_str(&items.join(", "));
+            out.push_str("]\n");
+        }
+        FieldValue::Line(_) => {
+            if ty == "bare" {
+                out.push_str(&spaces(indent));
+                out.push_str(prefix);
+                out.push('"');
+                out.push_str(&raw);
+                out.push('"');
+                out.push('\n');
+            } else if ty == "text" || (ty == "word" && !word_bare(&raw)) {
+                out.push_str(&spaces(indent));
+                out.push_str(prefix);
+                out.push_str(name);
+                out.push_str(": \"");
+                out.push_str(&raw);
+                out.push_str("\"\n");
+            } else {
+                out.push_str(&spaces(indent));
+                out.push_str(prefix);
+                out.push_str(name);
+                out.push_str(": ");
+                out.push_str(&raw);
+                out.push('\n');
+            }
+        }
+    }
+}
+
+fn render_declared_fields_lenient(
+    out: &mut String,
+    indent: usize,
+    schema_fields: &[&FieldSchema],
+    record: &Validated,
+    skip: &[&str],
+) {
+    let body_indent = indent + 2;
+    for schema in schema_fields {
+        let name = text(&schema.name);
+        if skip.contains(&name.as_str()) {
+            continue;
+        }
+        let Some(value) = record.field(&name) else {
+            continue;
+        };
+        render_field_lenient(
+            out,
+            indent,
+            "",
+            &name,
+            &text(&schema.ty),
+            value,
+            body_indent,
+        );
+    }
+}
+
+fn render_doc_header_lenient(out: &mut String, doc: &Validated, grammar: &Grammar) {
+    let kind = doc.line("kind");
+    let kind = if kind.is_empty() { "capability" } else { kind };
+    let slug = doc.line("slug");
+    out.push_str("@doc ");
+    out.push_str(kind);
+    out.push(' ');
+    out.push_str(slug);
+    out.push('\n');
+    for header in &grammar.header {
+        let name = text(&header.name);
+        let Some(value) = doc.field(&name) else {
+            continue;
+        };
+        render_field_lenient(out, 2, "", &name, &text(&header.ty), value, 4);
+    }
+}
+
+fn render_map_block_lenient(
+    out: &mut String,
+    block: &str,
+    schema_fields: &[&FieldSchema],
+    piece: &PieceRecord,
+) {
+    if block == "rule" {
+        let id = piece.record.line("id");
+        let printed = if id.is_empty() {
+            piece.record_name.rsplit('/').next().unwrap_or("unnamed")
+        } else {
+            id
+        };
+        out.push_str("@rule ");
+        out.push_str(printed);
+        out.push('\n');
+        render_declared_fields_lenient(out, 2, schema_fields, &piece.record, &["id"]);
+    } else {
+        out.push('@');
+        out.push_str(block);
+        out.push('\n');
+        render_declared_fields_lenient(out, 2, schema_fields, &piece.record, &[]);
+    }
+}
+
+fn render_list_block_lenient(
+    out: &mut String,
+    block: &str,
+    schema_fields: &[&FieldSchema],
+    pieces: &[&PieceRecord],
+) {
+    out.push('@');
+    out.push_str(block);
+    out.push('\n');
+    let first = schema_fields
+        .first()
+        .map(|f| text(&f.name))
+        .unwrap_or_default();
+    for piece in pieces {
+        let head_schema = schema_fields
+            .iter()
+            .find(|f| text(&f.name) == first)
+            .copied();
+        let head_present = piece.record.field(&first).is_some();
+        if head_present {
+            if let Some(schema) = head_schema {
+                if let Some(value) = piece.record.field(&first) {
+                    render_field_lenient(out, 2, "- ", &first, &text(&schema.ty), value, 6);
+                }
+            }
+        }
+        for schema in schema_fields {
+            let name = text(&schema.name);
+            if name == first {
+                continue;
+            }
+            let Some(value) = piece.record.field(&name) else {
+                continue;
+            };
+            render_field_lenient(out, 4, "", &name, &text(&schema.ty), value, 6);
+        }
+    }
+}
+
+/// Print one doc strictly when it fits, falling back to the lenient print for a migrated record
+/// that does not fit so every piece still answers at its address.
+#[must_use]
+pub fn print_doc_or_lenient(doc: &Validated, pieces: &[PieceRecord], grammar: &Grammar) -> String {
+    match print_doc(doc, pieces, grammar) {
+        Ok(printed) => printed,
+        Err(_) => print_doc_lenient(doc, pieces, grammar),
+    }
+}
+
+/// Print one doc leniently: a migrated record that misses a required field, holds a value outside
+/// its set, has a wrong shape, or names an unknown kind still prints so every piece answers.
+#[must_use]
+pub fn print_doc_lenient(doc: &Validated, pieces: &[PieceRecord], grammar: &Grammar) -> String {
+    let mut out = String::new();
+    render_doc_header_lenient(&mut out, doc, grammar);
+    let mut block_order: Vec<usize> = (0..grammar.blocks.len()).collect();
+    block_order.sort_by_key(|&i| {
+        grammar
+            .blocks
+            .get(i)
+            .and_then(|b| b.order)
+            .unwrap_or(u32::MAX)
+    });
+    for index in block_order {
+        let Some(schema) = grammar.blocks.get(index) else {
+            continue;
+        };
+        let block = text(&schema.name);
+        let matching: Vec<&PieceRecord> = pieces
+            .iter()
+            .filter(|piece| piece.container == block)
+            .collect();
+        if matching.is_empty() {
+            continue;
+        }
+        let schema_fields = fields_of(grammar, &block);
+        let mut rendered = String::new();
+        if schema.shape == b"map" {
+            let mut ordered = matching;
+            ordered.sort_by(|a, b| a.record_name.cmp(&b.record_name));
+            let mut first = true;
+            for piece in ordered {
+                if !first {
+                    rendered.push('\n');
+                }
+                first = false;
+                render_map_block_lenient(&mut rendered, &block, &schema_fields, piece);
+            }
+        } else {
+            let ordered = sort_entries(&matching, &block);
+            render_list_block_lenient(&mut rendered, &block, &schema_fields, &ordered);
+        }
+        out.push('\n');
+        out.push_str(&rendered);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

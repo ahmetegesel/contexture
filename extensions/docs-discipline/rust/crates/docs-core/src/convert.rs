@@ -2,15 +2,15 @@
 //! parsed, audited, split into its doc record, member_source, rule, and list-entry records, its
 //! repo_version record created once per repo, and one record-write request list emitted per doc.
 //! The result carries the counts of every piece kind, the renames, the drops by design, the
-//! non-doc files left untouched, and every failure naming its doc and the command that fixes it.
+//! non-doc files left untouched, and every issue a doc lands with: what is off and the docs
+//! command that puts it right once the migration has run.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::address::Renamer;
-use crate::audit;
 use crate::declarations;
 use crate::grammar::Grammar;
-use crate::records::{FieldValue, Mechanical, Validated};
+use crate::records::{FieldValue, Issue, Mechanical, Validated};
 use crate::split;
 use crate::write;
 
@@ -21,17 +21,6 @@ pub struct DocWire {
     pub doc_key: String,
     /// The record-write request bytes for this doc.
     pub wire: Vec<u8>,
-}
-
-/// One doc that failed conversion and the docs command that puts it right.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConvertFailure {
-    /// The old doc key.
-    pub doc_key: String,
-    /// What failed.
-    pub message: String,
-    /// The docs command that fixes it.
-    pub fix: String,
 }
 
 /// Counts of every piece kind, renames, and drops by design.
@@ -70,8 +59,8 @@ pub struct Conversion {
     pub renames: Vec<(String, String)>,
     /// Non-doc files under the corpus root, left untouched.
     pub untouched: Vec<String>,
-    /// Docs that failed conversion.
-    pub failures: Vec<ConvertFailure>,
+    /// Pieces that do not fit, landed as they stand and named with what is off and the fix.
+    pub issues: Vec<Issue>,
 }
 
 fn doc_parts(key: &str) -> Option<(String, String)> {
@@ -91,50 +80,6 @@ fn looks_like_doc(bytes: &[u8]) -> bool {
         .filter(|w| !w.is_empty())
         .collect();
     words.len() >= 3 && words[0] == b"@doc"
-}
-
-fn old_doc_edit_fix(action: &str, repo: &str, slug: &str) -> String {
-    format!("edit the old doc {repo}/{slug} to remove the duplicate {action}, then run ctx migrate again")
-}
-
-fn fix_for(message: &str, repo: &str, slug: &str) -> String {
-    if let Some(rest) = message.strip_prefix("duplicate block name '@") {
-        if let Some(block) = rest.strip_suffix("' (ERR_SCHEMA_VIOLATION)") {
-            return format!(
-                "{}; after migration, ctx docs section {repo} {slug} {block} --remove --reason=\"duplicate block\" removes one block",
-                old_doc_edit_fix(&format!("block '@{block}'"), repo, slug)
-            );
-        }
-    }
-    if let Some(rest) = message.strip_prefix("rule '") {
-        if let Some(id) = rest.strip_suffix("' appears twice (ERR_ENTITY_EXISTS)") {
-            return format!(
-                "{}; after migration, ctx docs rule {repo} {slug} {id} --remove --reason=\"duplicate rule\" removes one rule",
-                old_doc_edit_fix(&format!("rule '{id}'"), repo, slug)
-            );
-        }
-    }
-    if message.contains("appears twice") {
-        return format!(
-            "{}; after migration, ctx docs write {repo} {slug} --replace --reason=\"fix duplicate entry\" < <doc> rewrites the doc",
-            old_doc_edit_fix("duplicate entry", repo, slug)
-        );
-    }
-    format!("edit the old doc {repo}/{slug} to fix the defect above, then run ctx migrate again")
-}
-
-fn duplicate_fix(repo: &str, slug: &str, container: &str, id: &str) -> String {
-    if container == "rule" {
-        format!(
-            "{}; after migration, ctx docs rule {repo} {slug} {id} --remove --reason=\"duplicate rule\" removes one rule",
-            old_doc_edit_fix(&format!("rule '{id}'"), repo, slug)
-        )
-    } else {
-        format!(
-            "{}; after migration, ctx docs entry {repo} {slug} {container} {id} --remove --reason=\"duplicate id\" removes one entry",
-            old_doc_edit_fix(&format!("{container} id '{id}'"), repo, slug)
-        )
-    }
 }
 
 fn is_content_line(line: &[u8]) -> bool {
@@ -250,92 +195,30 @@ pub fn convert(grammar: &Grammar, items: &[(String, Vec<u8>)]) -> Conversion {
     for (key, bytes) in items {
         let Some((repo, slug)) = doc_parts(key) else {
             out.untouched.push(key.clone());
+            out.issues.push(Issue {
+                piece: format!("docs#{key}"),
+                what: "file under the corpus root is not a doc; left in place".to_string(),
+                fix: String::new(),
+            });
             continue;
         };
         if !looks_like_doc(bytes) {
             out.untouched.push(key.clone());
+            out.issues.push(Issue {
+                piece: format!("docs#{key}"),
+                what: "file under the corpus root is not a doc; left in place".to_string(),
+                fix: String::new(),
+            });
             continue;
         }
-        let report = audit::audit_bytes(&format!("docs/{key}.md"), bytes, grammar);
         let mut renamer = renamers.get(&repo).cloned().unwrap_or_default();
-        let split_doc = match split::parse_doc_with_renamer(
-            &repo,
-            &slug,
-            bytes,
-            grammar,
-            &[],
-            None,
-            true,
-            &mut renamer,
-        ) {
-            Ok(doc) => doc,
-            Err(message) => {
-                out.failures.push(ConvertFailure {
-                    doc_key: key.clone(),
-                    fix: fix_for(&message, &repo, &slug),
-                    message,
-                });
-                continue;
-            }
-        };
-        if !report.clean() {
-            let message = String::from_utf8_lossy(&report.stderr).trim().to_string();
-            out.failures.push(ConvertFailure {
-                doc_key: key.clone(),
-                message,
-                fix: fix_for("audit", &repo, &slug),
-            });
-            continue;
-        }
-        // duplicate rule ids and id-keyed entry ids across the repo are failures
-        let mut duplicate: Option<(String, String)> = None;
-        let mut new_rules: Vec<String> = Vec::new();
-        let mut new_ids: Vec<String> = Vec::new();
-        for piece in &split_doc.pieces {
-            if piece.container == "rule" {
-                let id = piece.record.line("id").to_string();
-                if repo_rules.get(&repo).is_some_and(|set| set.contains(&id))
-                    || new_rules.contains(&id)
-                {
-                    duplicate = Some((piece.container.clone(), id));
-                    break;
-                }
-                new_rules.push(id);
-            } else if matches!(
-                piece.container.as_str(),
-                "contract" | "responsibilities" | "pitfalls" | "caveats"
-            ) {
-                if let Some(id) = piece.record.line_opt("id") {
-                    let tagged = format!("{}:{id}", piece.container);
-                    if repo_ids.get(&repo).is_some_and(|set| set.contains(&tagged))
-                        || new_ids.contains(&tagged)
-                    {
-                        duplicate = Some((piece.container.clone(), id.to_string()));
-                        break;
-                    }
-                    new_ids.push(tagged);
-                }
-            }
-        }
-        if let Some((container, id)) = duplicate {
-            let message = format!("id '{id}' appears twice in repo '{repo}' (ERR_ENTITY_EXISTS)");
-            out.failures.push(ConvertFailure {
-                doc_key: key.clone(),
-                fix: duplicate_fix(&repo, &slug, &container, &id),
-                message,
-            });
-            continue;
-        }
-        for id in new_rules {
-            repo_rules.entry(repo.clone()).or_default().insert(id);
-        }
-        for id in new_ids {
-            repo_ids.entry(repo.clone()).or_default().insert(id);
-        }
+        let rules = repo_rules.entry(repo.clone()).or_default();
+        let ids = repo_ids.entry(repo.clone()).or_default();
+        let split_doc =
+            split::parse_doc_conversion(&repo, &slug, bytes, grammar, &mut renamer, rules, ids);
         renamers.insert(repo.clone(), renamer);
         let doc_stored = split_doc.doc_key.clone();
-        // canonical printed markdown for the drop counts
-        let canonical = crate::assembly::print_doc(
+        let canonical = crate::assembly::print_doc_or_lenient(
             &split_doc.record,
             &split_doc
                 .pieces
@@ -348,10 +231,10 @@ pub fn convert(grammar: &Grammar, items: &[(String, Vec<u8>)]) -> Conversion {
                 .collect::<Vec<_>>(),
             grammar,
         )
-        .unwrap_or_default()
         .into_bytes();
         count_drops(bytes, grammar, &canonical, &split_doc, &mut out.counts);
         out.renames.extend(split_doc.renames.clone());
+        out.issues.extend(split_doc.issues.clone());
         let mut wire = Vec::new();
         write::emit_record_item(
             &mut wire,

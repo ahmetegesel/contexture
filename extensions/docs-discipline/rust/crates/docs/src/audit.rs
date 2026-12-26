@@ -40,29 +40,15 @@ pub fn run(argv: &[OsString]) -> i32 {
         Ok(grammar) => grammar,
         Err(rc) => return rc,
     };
-    let items = match corpus::scan(&env.doorway, &grammar) {
+    let raw = match corpus::scan_raw(&env.doorway) {
         Ok(items) => items,
         Err(e) => return load_refusal(&verb_name, &e),
     };
-    let root = match corpus::stage(&env.scratch, &items, &selected) {
-        Ok(root) => root,
-        Err(_) => {
-            return env::refuse_line(&verb_name, 2, "cannot stage the corpus (ERR_STORAGE_WRITE)")
-        }
-    };
-    let here = std::env::current_dir().ok();
-    if std::env::set_current_dir(&root).is_err() {
-        return env::refuse_line(&verb_name, 2, "cannot stage the corpus (ERR_STORAGE_WRITE)");
-    }
-    let paths: Vec<PathBuf> = selected
+    let selected_keys: Vec<String> = selected
         .iter()
-        .map(|key| PathBuf::from(format!("docs/{}.md", String::from_utf8_lossy(key))))
+        .map(|key| String::from_utf8_lossy(key).into_owned())
         .collect();
-    let refs: Vec<&std::path::Path> = paths.iter().map(PathBuf::as_path).collect();
-    let report = audit::audit_files(&refs, &grammar);
-    if let Some(here) = here {
-        let _ = std::env::set_current_dir(here);
-    }
+    let report = audit::audit_records(&grammar, &selected_keys, &raw);
     let _ = std::io::stderr().write_all(&report.stderr);
     report.rc
 }

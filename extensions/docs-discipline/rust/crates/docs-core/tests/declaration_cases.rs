@@ -88,6 +88,7 @@ fn the_doc_declaration_matches_table_5_26_field_for_field() {
             "upstream: optional line".to_string(),
             "parent: optional line".to_string(),
             "children: optional line list".to_string(),
+            "original: optional block never".to_string(),
         ]
     );
     assert_eq!(
@@ -196,8 +197,17 @@ fn the_field_sets_cover_every_container_shape() {
     ];
     for (name, fields) in expected {
         let decl = declarations::by_name(name).expect("declaration");
-        let actual: Vec<&str> = decl.fields.iter().map(|f| f.name.as_str()).collect();
+        let actual: Vec<&str> = decl
+            .fields
+            .iter()
+            .filter(|f| f.name != "original")
+            .map(|f| f.name.as_str())
+            .collect();
         assert_eq!(actual, *fields, "{name}");
+        let original = decl.field("original").expect("original");
+        assert!(!original.required, "{name}");
+        assert_eq!(original.shape, FieldShape::Block, "{name}");
+        assert!(original.never, "{name}");
     }
 }
 
@@ -232,9 +242,10 @@ fn the_never_markers_follow_the_table_and_no_docs_container_is_never_removed() {
         let actual: Vec<&str> = decl
             .fields
             .iter()
-            .filter(|f| f.never)
+            .filter(|f| f.never && f.name != "original")
             .map(|f| f.name.as_str())
             .collect();
+        assert!(decl.field("original").is_some_and(|f| f.never));
         let expected = expected_never
             .iter()
             .find(|(name, _)| *name == decl.name)

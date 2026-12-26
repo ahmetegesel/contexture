@@ -151,17 +151,13 @@ fn upgrade() -> i32 {
         }
     };
     let conversion = convert::convert(&grammar, &items);
-    if !conversion.failures.is_empty() {
-        for failure in &conversion.failures {
-            write_err(
-                format!(
-                    "docs upgrade: {}: {}; fix: {}\n",
-                    failure.doc_key, failure.message, failure.fix
-                )
-                .as_bytes(),
-            );
-        }
-        return 1;
+    let preview = std::env::var("CTX_MIGRATE_DRY_RUN").is_ok_and(|value| !value.is_empty());
+    for issue in &conversion.issues {
+        write_err(format!("docs upgrade: {}\n", issue.line()).as_bytes());
+    }
+    if preview {
+        let _ = std::io::stdout().flush();
+        return 0;
     }
     let mut summary = String::new();
     for (container, count) in &conversion.counts.containers {

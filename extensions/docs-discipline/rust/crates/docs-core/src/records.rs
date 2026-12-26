@@ -30,6 +30,262 @@ fn fail<T>(message: impl Into<String>) -> Result<T, RecordError> {
     })
 }
 
+/// One piece a converted or migrated doc leaves off, with the docs command that puts it right.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Issue {
+    /// The logical address of the doc or piece, `docs#<repo>/<slug>[/<container>/<key>]`.
+    pub piece: String,
+    /// What is off.
+    pub what: String,
+    /// The docs command that puts it right once the migration has run; empty when none applies.
+    pub fix: String,
+}
+
+impl Issue {
+    /// The one-line answer the upgrade hook and the audit print.
+    #[must_use]
+    pub fn line(&self) -> String {
+        if self.fix.is_empty() {
+            format!("{}: {}", self.piece, self.what)
+        } else {
+            format!("{}: {}; fix: {}", self.piece, self.what, self.fix)
+        }
+    }
+}
+
+/// One declaration defect of a stored record, kept by the lenient check a migrated record reads
+/// under (required fields, one-of sets, and stored shapes are not enforced there).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Defect {
+    /// A required declared field is absent.
+    Missing {
+        /// The container name.
+        container: String,
+        /// The field name.
+        field: String,
+    },
+    /// A required list field holds no items.
+    EmptyRequiredList {
+        /// The container name.
+        container: String,
+        /// The field name.
+        field: String,
+    },
+    /// A field value falls outside its one-of set.
+    OutsideSet {
+        /// The container name.
+        container: String,
+        /// The field name.
+        field: String,
+        /// The stored value.
+        value: String,
+        /// The allowed values.
+        allowed: Vec<String>,
+    },
+    /// A field is stored in a shape other than its declared one.
+    WrongShape {
+        /// The container name.
+        container: String,
+        /// The field name.
+        field: String,
+        /// The stored shape.
+        stored: String,
+        /// The declared shape.
+        declared: String,
+    },
+    /// A one-value line field carries several values.
+    LineCarriesValues {
+        /// The container name.
+        container: String,
+        /// The field name.
+        field: String,
+        /// How many values it carries.
+        count: usize,
+    },
+    /// A field is not declared by the container.
+    UndeclaredField {
+        /// The container name.
+        container: String,
+        /// The field name.
+        field: String,
+    },
+}
+
+/// A record read leniently: its validated view plus every declaration defect found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checked {
+    /// The record with every present declared field kept in its stored shape.
+    pub validated: Validated,
+    /// What is off against the declaration.
+    pub defects: Vec<Defect>,
+}
+
+fn dash(name: &str) -> String {
+    name.replace('_', "-")
+}
+
+/// A concrete value a fix command sets for a field: the first allowed value for a one-of field, a
+/// whole number where the grammar names one, and a plain word otherwise.
+#[must_use]
+pub fn fix_value(field: &DeclField) -> String {
+    if let Some(first) = field.one_of.first() {
+        return first.clone();
+    }
+    if matches!(field.name.as_str(), "order" | "version" | "count") {
+        return "1".to_string();
+    }
+    if field.name == "evidence" {
+        return "symbol".to_string();
+    }
+    "restored".to_string()
+}
+
+fn key_field(name: &str) -> bool {
+    matches!(
+        name,
+        "id" | "target"
+            | "name"
+            | "ref"
+            | "stage"
+            | "step"
+            | "area"
+            | "from"
+            | "to"
+            | "direction"
+            | "key"
+            | "repo"
+            | "slug"
+            | "kind"
+    )
+}
+
+fn write_replace_fix(repo: &str, slug: &str, why: &str) -> String {
+    format!("ctx docs write {repo} {slug} --replace --reason=\"{why}\" < <doc>")
+}
+
+/// The docs command that puts one defect right, as the audit and dry run name it.
+#[must_use]
+pub fn fix_for_defect(
+    decl: &Decl,
+    defect: &Defect,
+    repo: &str,
+    slug: &str,
+    container: &str,
+    key: &str,
+) -> String {
+    let Some((field, value)) = defect_field_and_value(decl, defect) else {
+        return write_replace_fix(repo, slug, &format!("fix {container}"));
+    };
+    let flag = dash(&field);
+    if key_field(&field) || key.is_empty() && container != "doc" {
+        return write_replace_fix(repo, slug, &format!("fix field {field}"));
+    }
+    match container {
+        "doc" => {
+            if field == "description" || field == "role" || field == "upstream" || field == "parent"
+            {
+                format!("ctx docs header {repo} {slug} --{flag}={value}")
+            } else if field == "sources" {
+                format!("ctx docs header {repo} {slug} --add-source={value}")
+            } else if field == "keywords" {
+                format!("ctx docs header {repo} {slug} --add-keyword={value}")
+            } else if field == "children" {
+                format!("ctx docs header {repo} {slug} --add-child={value}")
+            } else {
+                write_replace_fix(repo, slug, &format!("fix field {field}"))
+            }
+        }
+        "rule" => format!("ctx docs rule {repo} {slug} {key} --{flag}={value}"),
+        "member_source" => write_replace_fix(repo, slug, &format!("fix field {field}")),
+        "pitfalls" => format!("ctx docs pitfall {repo} {slug} {key} --{flag}={value}"),
+        _ => format!("ctx docs entry {repo} {slug} {container} {key} --{flag}={value}"),
+    }
+}
+
+fn defect_field_and_value(decl: &Decl, defect: &Defect) -> Option<(String, String)> {
+    match defect {
+        Defect::Missing { field, .. } => decl.field(field).map(|f| (field.clone(), fix_value(f))),
+        Defect::EmptyRequiredList { field, .. } => {
+            decl.field(field).map(|f| (field.clone(), fix_value(f)))
+        }
+        Defect::OutsideSet { field, allowed, .. } => {
+            allowed.first().map(|first| (field.clone(), first.clone()))
+        }
+        Defect::WrongShape { field, .. } => {
+            decl.field(field).map(|f| (field.clone(), fix_value(f)))
+        }
+        Defect::LineCarriesValues { field, .. } => {
+            decl.field(field).map(|f| (field.clone(), fix_value(f)))
+        }
+        Defect::UndeclaredField { .. } => None,
+    }
+}
+
+/// The what-is-off text of one defect, shared by the conversion and the audit.
+#[must_use]
+pub fn defect_what(defect: &Defect) -> String {
+    match defect {
+        Defect::Missing { container, field } => {
+            format!("required field '{field}' is missing in container '{container}'")
+        }
+        Defect::EmptyRequiredList { container, field } => {
+            format!("required list field '{field}' is empty in container '{container}'")
+        }
+        Defect::OutsideSet {
+            field,
+            value,
+            allowed,
+            ..
+        } => format!(
+            "field '{field}' value '{value}' is outside one-of {}",
+            allowed.join("|")
+        ),
+        Defect::WrongShape {
+            field,
+            stored,
+            declared,
+            ..
+        } => format!("field '{field}' is stored as a {stored}, declared {declared}"),
+        Defect::LineCarriesValues { field, count, .. } => {
+            format!("line field '{field}' carries {count} values")
+        }
+        Defect::UndeclaredField { container, field } => {
+            format!("field '{field}' is not declared by container '{container}'")
+        }
+    }
+}
+
+/// The logical address of a doc or piece in the docs corpus.
+#[must_use]
+pub fn piece_address(repo: &str, slug: &str, container: &str, key: &str) -> String {
+    match container {
+        "doc" => format!("docs#{repo}/{slug}"),
+        "member_source" => format!("docs#{repo}/{slug}/member_source/member_source"),
+        _ if key.is_empty() => format!("docs#{repo}/{slug}/{container}"),
+        _ => format!("docs#{repo}/{slug}/{container}/{key}"),
+    }
+}
+
+/// The issues one record's declaration defects raise.
+#[must_use]
+pub fn issues_for_defects(
+    decl: &Decl,
+    defects: &[Defect],
+    repo: &str,
+    slug: &str,
+    container: &str,
+    key: &str,
+) -> Vec<Issue> {
+    defects
+        .iter()
+        .map(|defect| Issue {
+            piece: piece_address(repo, slug, container, key),
+            what: defect_what(defect),
+            fix: fix_for_defect(decl, defect, repo, slug, container, key),
+        })
+        .collect()
+}
+
 /// The payload escape: backslash, newline, tab, carriage return written as two bytes.
 #[must_use]
 pub fn escape(value: &str) -> String {
@@ -387,6 +643,140 @@ impl Record {
             fields,
             refs,
             mechanical,
+        })
+    }
+
+    /// Read the record against a declaration without enforcing its required fields, one-of
+    /// sets, or stored shapes: every declared field present is kept as stored, and each defect
+    /// is reported in the returned list. The four mechanical fields must still be valid.
+    ///
+    /// # Errors
+    ///
+    /// A malformed mechanical field.
+    pub fn validate_lenient(&self, decl: &Decl) -> Result<Checked, RecordError> {
+        let mut defects: Vec<Defect> = Vec::new();
+        for field in &self.fields {
+            let name = field.name();
+            if name == "ref" || mechanical_name(name) || decl.field(name).is_some() {
+                continue;
+            }
+            defects.push(Defect::UndeclaredField {
+                container: decl.name.clone(),
+                field: name.to_string(),
+            });
+        }
+        let mut fields: Vec<(String, FieldValue)> = Vec::new();
+        for declared in &decl.fields {
+            let Some(raw) = self.field(&declared.name) else {
+                if declared.required {
+                    defects.push(Defect::Missing {
+                        container: decl.name.clone(),
+                        field: declared.name.clone(),
+                    });
+                }
+                continue;
+            };
+            let value = match (&declared.shape, raw) {
+                (FieldShape::Line, RawField::Line { values, .. }) => {
+                    let declared_ref = declared.name == "ref";
+                    if values.len() != 1 && (values.is_empty() || !declared_ref) {
+                        defects.push(Defect::LineCarriesValues {
+                            container: decl.name.clone(),
+                            field: declared.name.clone(),
+                            count: values.len(),
+                        });
+                    }
+                    let value = values.first().cloned().unwrap_or_default();
+                    if !declared.one_of.is_empty()
+                        && !declared.one_of.iter().any(|allowed| allowed == &value)
+                    {
+                        defects.push(Defect::OutsideSet {
+                            container: decl.name.clone(),
+                            field: declared.name.clone(),
+                            value: value.clone(),
+                            allowed: declared.one_of.clone(),
+                        });
+                    }
+                    FieldValue::Line(value)
+                }
+                (FieldShape::Block, RawField::Block { body, .. }) => {
+                    FieldValue::Block(body.clone())
+                }
+                (FieldShape::List, RawField::Line { values, .. }) => {
+                    if values.is_empty() {
+                        if declared.required {
+                            defects.push(Defect::EmptyRequiredList {
+                                container: decl.name.clone(),
+                                field: declared.name.clone(),
+                            });
+                        }
+                        FieldValue::List(Vec::new())
+                    } else {
+                        if !declared.one_of.is_empty() {
+                            for value in values {
+                                if !declared.one_of.iter().any(|allowed| allowed == value) {
+                                    defects.push(Defect::OutsideSet {
+                                        container: decl.name.clone(),
+                                        field: declared.name.clone(),
+                                        value: value.clone(),
+                                        allowed: declared.one_of.clone(),
+                                    });
+                                }
+                            }
+                        }
+                        FieldValue::List(values.clone())
+                    }
+                }
+                (FieldShape::Line, RawField::Block { body, .. }) => {
+                    defects.push(Defect::WrongShape {
+                        container: decl.name.clone(),
+                        field: declared.name.clone(),
+                        stored: "block".to_string(),
+                        declared: "line".to_string(),
+                    });
+                    FieldValue::Block(body.clone())
+                }
+                (FieldShape::Block, RawField::Line { values, .. }) => {
+                    defects.push(Defect::WrongShape {
+                        container: decl.name.clone(),
+                        field: declared.name.clone(),
+                        stored: "line".to_string(),
+                        declared: "block".to_string(),
+                    });
+                    FieldValue::Line(values.first().cloned().unwrap_or_default())
+                }
+                (FieldShape::List, RawField::Block { body, .. }) => {
+                    defects.push(Defect::WrongShape {
+                        container: decl.name.clone(),
+                        field: declared.name.clone(),
+                        stored: "block".to_string(),
+                        declared: "list".to_string(),
+                    });
+                    FieldValue::Block(body.clone())
+                }
+            };
+            fields.push((declared.name.clone(), value));
+        }
+        let refs = match self.field("ref") {
+            None => Vec::new(),
+            Some(RawField::Line { values, .. }) => {
+                let start = usize::from(decl.field("ref").is_some());
+                let rest = values.get(start..).unwrap_or_default();
+                rest.iter()
+                    .filter(|value| !value.is_empty())
+                    .cloned()
+                    .collect()
+            }
+            Some(RawField::Block { .. }) => Vec::new(),
+        };
+        let mechanical = self.parse_mechanical()?;
+        Ok(Checked {
+            validated: Validated {
+                fields,
+                refs,
+                mechanical,
+            },
+            defects,
         })
     }
 

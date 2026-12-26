@@ -228,6 +228,16 @@ impl Renamer {
         name
     }
 
+    /// Assign one asked name forcing the lowest free counter even when the plain name is free:
+    /// the one renaming rule applied to a duplicate key or id, the first keeping the plain name.
+    pub fn assign_distinct(&mut self, asked: &str) -> String {
+        let mut with_asked = self.taken.clone();
+        with_asked.push(normalize_name(asked));
+        let name = rename_name(asked, &with_asked);
+        self.taken.push(name.clone());
+        name
+    }
+
     /// The names assigned or already taken.
     #[must_use]
     pub fn taken(&self) -> &[String] {

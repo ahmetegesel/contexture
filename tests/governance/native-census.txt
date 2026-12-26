@@ -40,6 +40,17 @@ write	scratch	base/crates/engine/src/helphook.rs	the computed help's stdout and 
 write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders verb.<pid>.help.io and verb.<pid>.help, removed before the hook runs and after it	remove_scratch(&io);
 write	scratch	base/crates/engine/src/helphook.rs	the computed help's folders verb.<pid>.help.io and verb.<pid>.help, removed before the hook runs and after it	remove_scratch(&scratch);
 write	scratch	base/crates/engine/src/hooks.rs	a direct hook run's own per verb scratch root, removed after its hooks ran	remove_scratch(&o);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	if !ctx_storage::sys::mkdir_p(&preview) {
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	if !ctx_storage::sys::mkdir_p(&preview_dir) {
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&parent);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	ctx_storage::sys::copy_tree(
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	if !copy_ok || !ctx_storage::sys::mkdir_p(&q(&[&preview_dir, b"/tmp"])) {
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&parent);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&preview);
+write	scratch	base/crates/engine/src/hooks.rs	the dry-run upgrade preview's scratch copy of .contexture under the drawer tmp, removed after the preview	let _ = ctx_storage::sys::remove_tree(&parent);
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	if std::fs::copy(path_of(from), path_of(to)).is_err() {
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	std::fs::File::options().write(true).open(path_of(to)),
 write	helper	base/crates/engine/src/package/driver.rs	the body of cp_p, a helper whose every call is listed as its caller's write	let _ = f.set_times(std::fs::FileTimes::new().set_accessed(a).set_modified(md));

@@ -10,8 +10,10 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::declarations;
 use crate::grammar::Grammar;
 use crate::model::{self, Doc};
+use crate::records::{self, Issue, Validated};
 
 /// The doc kinds every corpus doc opens with.
 pub const VALID_KINDS: &[&str] = &[
@@ -630,7 +632,7 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 /// The line-number shapes the shell engine refused: `:123`, `:123"`, `:123 `, `line 12`,
 /// `lines 12`, and `:L12` or `#L12` (the :L form with no terminator, as the shell's regex
 /// read it); a line-number after `evidence:` is a defect outside its symbol form.
-fn line_number_evidence(line: &[u8]) -> bool {
+pub fn line_number_evidence(line: &[u8]) -> bool {
     // :<digits> then a quote, a space, or the end
     let mut i = 0;
     while i < line.len() {
@@ -680,6 +682,419 @@ fn line_number_evidence(line: &[u8]) -> bool {
         i += 1;
     }
     false
+}
+
+/// One storage key's role in the docs namespace.
+enum KeyRole {
+    Doc { repo: String, slug: String },
+    Piece { container: String },
+    RepoVersion,
+    Other,
+}
+
+fn key_role(key: &str) -> KeyRole {
+    let parts: Vec<&str> = key.split('/').collect();
+    if parts.len() == 2
+        && parts[0] != "repo_version"
+        && !parts[0].is_empty()
+        && !parts[1].is_empty()
+    {
+        return KeyRole::Doc {
+            repo: parts[0].to_string(),
+            slug: parts[1].to_string(),
+        };
+    }
+    if parts.len() == 3 && parts[0] == "repo_version" && parts[2] == "version" {
+        return KeyRole::RepoVersion;
+    }
+    if parts.len() == 4
+        && declarations::by_name(parts[2]).is_some()
+        && parts[2] != "doc"
+        && parts[2] != "repo_version"
+    {
+        return KeyRole::Piece {
+            container: parts[2].to_string(),
+        };
+    }
+    KeyRole::Other
+}
+
+fn shown_key(grammar: &Grammar, container: &str, record: &Validated, record_name: &str) -> String {
+    if container == "rule" {
+        return record.line("id").to_string();
+    }
+    if container == "member_source" {
+        return "member_source".to_string();
+    }
+    let Some(schema) = grammar.block(container.as_bytes()) else {
+        return record_name
+            .rsplit('/')
+            .next()
+            .unwrap_or(record_name)
+            .to_string();
+    };
+    match model::KeySpec::parse(&schema.key) {
+        model::KeySpec::None => record_name
+            .rsplit('/')
+            .next()
+            .unwrap_or(record_name)
+            .to_string(),
+        model::KeySpec::Id => record.line("id").to_string(),
+        model::KeySpec::Field(name) => record.line(&String::from_utf8_lossy(&name)).to_string(),
+        model::KeySpec::Pair(first, second) => {
+            let a = record.line(&String::from_utf8_lossy(&first));
+            let b = record.line(&String::from_utf8_lossy(&second));
+            if a.is_empty() || b.is_empty() {
+                String::new()
+            } else {
+                let sep = if first == b"from" { '>' } else { ':' };
+                format!("{a}{sep}{b}")
+            }
+        }
+    }
+}
+
+fn write_replace(repo: &str, slug: &str, why: &str) -> String {
+    format!("ctx docs write {repo} {slug} --replace --reason=\"{why}\" < <doc>")
+}
+
+fn rewrite_original(repo: &str, slug: &str, why: &str) -> String {
+    format!(
+        "ctx docs remove {repo} {slug} --reason=\"{why}\" && ctx docs write {repo} {slug} < <doc>"
+    )
+}
+
+fn fix_for_evidence(container: &str, repo: &str, slug: &str, key: &str) -> String {
+    match container {
+        "doc" => write_replace(repo, slug, "fix evidence"),
+        "rule" => format!("ctx docs rule {repo} {slug} {key} --evidence=symbol"),
+        "member_source" => write_replace(repo, slug, "fix evidence"),
+        "pitfalls" => format!("ctx docs pitfall {repo} {slug} {key} --evidence=symbol"),
+        _ => format!("ctx docs entry {repo} {slug} {container} {key} --evidence=symbol"),
+    }
+}
+
+fn unquote_original_value(rest: &str) -> String {
+    let trimmed = rest.trim();
+    let unquoted = trimmed
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .unwrap_or(trimmed);
+    records::unescape(unquoted)
+}
+
+fn audit_original_lines(
+    grammar: &Grammar,
+    repo: &str,
+    slug: &str,
+    container: &str,
+    key: &str,
+    lines: &[String],
+    issues: &mut Vec<Issue>,
+) {
+    let piece = records::piece_address(repo, slug, container, key);
+    let is_doc = container == "doc";
+    for raw in lines {
+        let line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix('@') {
+            let name = rest
+                .split(|c: char| c.is_whitespace())
+                .next()
+                .unwrap_or_default();
+            if grammar.block(name.as_bytes()).is_some() {
+                issues.push(Issue {
+                    piece: piece.clone(),
+                    what: format!(
+                        "duplicate block name '@{name}' merged: one block holds both blocks' entries"
+                    ),
+                    fix: rewrite_original(repo, slug, &format!("fix duplicate block @{name}")),
+                });
+            } else {
+                issues.push(Issue {
+                    piece: piece.clone(),
+                    what: format!("block '@{name}' is not in the grammar; kept as original text"),
+                    fix: rewrite_original(repo, slug, "drop the unknown block"),
+                });
+            }
+            continue;
+        }
+        if is_doc && line.starts_with("repo:") {
+            let old = unquote_original_value(&line["repo:".len()..]);
+            issues.push(Issue {
+                piece: piece.clone(),
+                what: format!(
+                    "the header names repo '{old}', the address names '{repo}'; kept the address"
+                ),
+                fix: rewrite_original(repo, slug, "fix header repo"),
+            });
+            continue;
+        }
+        if is_doc && line.starts_with("slug:") {
+            let old = unquote_original_value(&line["slug:".len()..]);
+            issues.push(Issue {
+                piece: piece.clone(),
+                what: format!(
+                    "the @doc line names slug '{old}', the address names '{slug}'; kept the address"
+                ),
+                fix: rewrite_original(repo, slug, "fix header slug"),
+            });
+            continue;
+        }
+        let field = line
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        issues.push(Issue {
+            piece: piece.clone(),
+            what: format!("field '{field}' is not in the grammar; kept as original text"),
+            fix: rewrite_original(repo, slug, &format!("drop the unknown field {field}")),
+        });
+    }
+}
+
+fn original_lines(record: &Validated) -> Vec<String> {
+    record
+        .block("original")
+        .map(|body| {
+            body.split('\n')
+                .map(str::to_string)
+                .filter(|line| !line.trim().is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn check_evidence(
+    record: &Validated,
+    repo: &str,
+    slug: &str,
+    container: &str,
+    key: &str,
+    issues: &mut Vec<Issue>,
+) {
+    let value = match record.field("evidence") {
+        Some(records::FieldValue::Line(value)) => value.clone(),
+        Some(records::FieldValue::Block(value)) => value.clone(),
+        Some(records::FieldValue::List(items)) => items.join(", "),
+        None => return,
+    };
+    if line_number_evidence(value.as_bytes()) {
+        issues.push(Issue {
+            piece: records::piece_address(repo, slug, container, key),
+            what: format!("evidence must be greppable code symbols, never line numbers: '{value}'"),
+            fix: fix_for_evidence(container, repo, slug, key),
+        });
+    }
+}
+
+/// Audit the corpus as declared records: every declaration defect (a missing required field, a
+/// value outside its set, a wrong shape, an empty required list), every duplicate key or id,
+/// every line kept as original text (a merged duplicate block, an unknown block, a header repo or
+/// slug unlike the address, an unknown field), a non-doc file left in place, and line-number
+/// evidence, each naming its piece, what is off, and the docs command that puts it right.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the record audit walks docs, pieces, duplicates, and original text in one place"
+)]
+#[must_use]
+pub fn audit_records(
+    grammar: &Grammar,
+    selected: &[String],
+    items: &[(String, Vec<u8>)],
+) -> Report {
+    let values: HashMap<&str, &[u8]> = items
+        .iter()
+        .map(|(key, bytes)| (key.as_str(), bytes.as_slice()))
+        .collect();
+    let Some(doc_decl) = declarations::by_name("doc") else {
+        return Report {
+            stderr: b"docs-audit: the doc declaration is missing\n".to_vec(),
+            rc: 2,
+        };
+    };
+    let mut issues: Vec<Issue> = Vec::new();
+    let mut doc_records: Vec<(String, String, String, Validated)> = Vec::new();
+    for key in selected {
+        match key_role(key) {
+            KeyRole::Doc { repo, slug } => {
+                let Some(bytes) = values.get(key.as_str()) else {
+                    continue;
+                };
+                let Ok(parsed) = records::parse(bytes) else {
+                    issues.push(Issue {
+                        piece: format!("docs#{key}"),
+                        what: "file under the corpus root is not a doc; left in place".to_string(),
+                        fix: String::new(),
+                    });
+                    continue;
+                };
+                let checked = match parsed.validate_lenient(&doc_decl) {
+                    Ok(checked) => checked,
+                    Err(_) => {
+                        issues.push(Issue {
+                            piece: format!("docs#{key}"),
+                            what: "file under the corpus root is not a doc; left in place"
+                                .to_string(),
+                            fix: String::new(),
+                        });
+                        continue;
+                    }
+                };
+                issues.extend(records::issues_for_defects(
+                    &doc_decl,
+                    &checked.defects,
+                    &repo,
+                    &slug,
+                    "doc",
+                    "",
+                ));
+                audit_original_lines(
+                    grammar,
+                    &repo,
+                    &slug,
+                    "doc",
+                    "",
+                    &original_lines(&checked.validated),
+                    &mut issues,
+                );
+                check_evidence(&checked.validated, &repo, &slug, "doc", "", &mut issues);
+                doc_records.push((key.clone(), repo, slug, checked.validated));
+            }
+            KeyRole::RepoVersion | KeyRole::Piece { .. } | KeyRole::Other => {}
+        }
+    }
+    let mut repo_rules: HashMap<(String, String), ()> = HashMap::new();
+    let mut repo_ids: HashMap<(String, String), ()> = HashMap::new();
+    let mut natural_keys: HashMap<(String, String, String), ()> = HashMap::new();
+    for (doc_key, repo, slug, _doc_record) in &doc_records {
+        let prefix = format!("{doc_key}/");
+        let mut piece_keys: Vec<&str> = values
+            .keys()
+            .filter(|key| key.starts_with(&prefix))
+            .copied()
+            .collect();
+        piece_keys.sort_unstable();
+        for piece_key in piece_keys {
+            let KeyRole::Piece { container } = key_role(piece_key) else {
+                continue;
+            };
+            let Some(decl) = declarations::by_name(&container) else {
+                continue;
+            };
+            let Some(bytes) = values.get(piece_key) else {
+                continue;
+            };
+            let Ok(parsed) = records::parse(bytes) else {
+                issues.push(Issue {
+                    piece: format!("docs#{doc_key}/{container}"),
+                    what: "stored record cannot be read".to_string(),
+                    fix: String::new(),
+                });
+                continue;
+            };
+            let checked = match parsed.validate_lenient(&decl) {
+                Ok(checked) => checked,
+                Err(_) => continue,
+            };
+            let shown = shown_key(grammar, &container, &checked.validated, piece_key);
+            let is_id_keyed = matches!(
+                container.as_str(),
+                "contract" | "responsibilities" | "pitfalls" | "caveats"
+            );
+            let natural = container != "rule"
+                && !is_id_keyed
+                && container != "member_source"
+                && !shown.is_empty();
+            let cmd_key = if shown.is_empty() {
+                piece_key
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(piece_key)
+                    .to_string()
+            } else {
+                shown.clone()
+            };
+            if container == "rule"
+                && !shown.is_empty()
+                && repo_rules
+                    .insert((repo.clone(), shown.clone()), ())
+                    .is_some()
+            {
+                issues.push(Issue {
+                    piece: records::piece_address(repo, slug, "rule", &shown),
+                    what: format!("duplicate rule id '{shown}' appears twice in repo '{repo}'"),
+                    fix: write_replace(repo, slug, &format!("fix duplicate rule id {shown}")),
+                });
+            }
+            if is_id_keyed
+                && !shown.is_empty()
+                && repo_ids.insert((repo.clone(), shown.clone()), ()).is_some()
+            {
+                issues.push(Issue {
+                    piece: records::piece_address(repo, slug, &container, &shown),
+                    what: format!("duplicate id '{shown}' appears twice in repo '{repo}'"),
+                    fix: write_replace(repo, slug, &format!("fix duplicate id {shown}")),
+                });
+            }
+            if natural
+                && natural_keys
+                    .insert((doc_key.clone(), container.clone(), shown.clone()), ())
+                    .is_some()
+            {
+                issues.push(Issue {
+                    piece: records::piece_address(repo, slug, &container, &shown),
+                    what: format!(
+                        "duplicate key '{shown}' in container '{container}' appears twice"
+                    ),
+                    fix: write_replace(repo, slug, &format!("fix duplicate key {shown}")),
+                });
+            }
+            issues.extend(records::issues_for_defects(
+                &decl,
+                &checked.defects,
+                repo,
+                slug,
+                &container,
+                &cmd_key,
+            ));
+            audit_original_lines(
+                grammar,
+                repo,
+                slug,
+                &container,
+                &cmd_key,
+                &original_lines(&checked.validated),
+                &mut issues,
+            );
+            check_evidence(
+                &checked.validated,
+                repo,
+                slug,
+                &container,
+                &cmd_key,
+                &mut issues,
+            );
+        }
+    }
+    if issues.is_empty() {
+        return Report {
+            stderr: Vec::new(),
+            rc: 0,
+        };
+    }
+    let mut stderr = Vec::new();
+    for issue in &issues {
+        stderr.extend_from_slice(format!("{}\n", issue.line()).as_bytes());
+    }
+    stderr.extend_from_slice(
+        format!("docs-audit: FAILED with {} error(s)\n", issues.len()).as_bytes(),
+    );
+    Report { stderr, rc: 1 }
 }
 
 #[cfg(test)]

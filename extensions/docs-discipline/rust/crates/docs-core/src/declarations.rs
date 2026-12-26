@@ -106,7 +106,19 @@ fn block(name: &str, is_required: bool) -> DeclField {
     }
 }
 
-fn decl(parent: &str, name: &str, description: &str, fields: Vec<DeclField>) -> Decl {
+fn original_block() -> DeclField {
+    DeclField {
+        name: "original".to_string(),
+        required: false,
+        shape: FieldShape::Block,
+        one_of: Vec::new(),
+        default: None,
+        never: true,
+    }
+}
+
+fn decl(parent: &str, name: &str, description: &str, mut fields: Vec<DeclField>) -> Decl {
+    fields.push(original_block());
     Decl {
         module: "docs".to_string(),
         parent: parent.to_string(),

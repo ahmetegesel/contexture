@@ -1142,6 +1142,25 @@ fn current(d: &Drawer, dry: bool, state: &State, sink: &mut Output) -> i32 {
     };
     print_plan(&p, sink);
     if dry {
+        for f in &p.formats {
+            if !f.upgrade {
+                continue;
+            }
+            let nd = q(&[&d.dir, b"/extensions/modules/", &f.module]);
+            let rc = crate::hooks::run_upgrade_preview(d, &f.module, &nd, sink);
+            if rc != 0 {
+                warn(
+                    &q(&[
+                        b"the upgrade hook of module '",
+                        &f.module,
+                        b"' failed in the dry-run preview (rc ",
+                        rc.to_string().as_bytes(),
+                        b"); the run stops there",
+                    ]),
+                    sink,
+                );
+            }
+        }
         if p.steps.is_empty() {
             sink.put(To::Out, b"dry run: nothing to migrate, nothing written\n");
         } else {

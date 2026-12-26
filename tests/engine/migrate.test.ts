@@ -533,6 +533,36 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
     expect(again.stdout).toContain('nothing to migrate, nothing written');
   });
 
+  it('dry-runs an upgrade hook preview, relaying its issues and command names, and writes nothing', async () => {
+    const sb = stageFormatOne('posix', 'migrate-format-preview');
+    plantOldUnit(sb);
+    writeUpgrader(sb, 1);
+    await installUpgrader(sb);
+    await currentWriter(sb);
+    raiseUpgrader(sb, 2);
+    putExec(
+      join(upgraderModule(sb), 'scripts/upgrade'),
+      `#!/bin/sh
+if [ "$CTX_MIGRATE_DRY_RUN" = "1" ]; then
+  printf 'docs upgrade: docs#r/demo: duplicate block name %s merged; fix: ctx docs write r demo --replace --reason="fix duplicate block" < <doc>\\n' '@see_also' >&2
+  exit 0
+fi
+printf 'upgrader-ran\\n' >> "$CTX_ROOT/.contexture/tmp/upgrader-ran"
+printf 'item=record\\ncontainer=upgraded\\naddress=upgraded\\ntext ::\\n  new\\n'
+`,
+    );
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect(dry.code).toBe(0);
+    expect(dry.stdout).toContain('step extension-data-format: 1 module (1 upgrade)');
+    expect(dry.stderr).toContain(
+      'docs upgrade: docs#r/demo: duplicate block name @see_also merged; fix: ctx docs write r demo --replace --reason="fix duplicate block" < <doc>',
+    );
+    expect(dry.stdout).toContain('dry run: 4 steps, nothing written');
+    expect(existsSync(upgraderMarker(sb))).toBe(false);
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+  });
+
   it('refuses a landed record list before the switch, leaves the step unstamped and format 1', async () => {
     const sb = stageFormatOne('posix', 'migrate-format-landing-refusal');
     plantOldUnit(sb);

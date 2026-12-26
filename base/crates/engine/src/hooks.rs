@@ -156,6 +156,82 @@ fn failed(
     None
 }
 
+/// One module's own upgrade hooks run for a dry-run preview in a scratch copy of the drawer's
+/// `.contexture`: each hook gets `CTX_MIGRATE_DRY_RUN=1`, its standard output is discarded
+/// (nothing lands), and its standard error is relayed to the sink, so a hook that names what it
+/// would convert or fix shows those names in the dry run. The copy is removed before return, so
+/// the live drawer writes nothing even when a hook ignores the dry-run setting.
+pub(crate) fn run_upgrade_preview(d: &Drawer, n: &[u8], nd: &[u8], sink: &mut Output) -> i32 {
+    let _ = nd;
+    let parent = q(&[&d.root, b"/.contexture/tmp"]);
+    let parent_existed = ctx_storage::sys::lstat(&parent).is_some();
+    let preview = q(&[
+        &parent,
+        b"/migrate-preview-",
+        std::process::id().to_string().as_bytes(),
+        b"-",
+        n,
+    ]);
+    let _ = ctx_storage::sys::remove_tree(&preview);
+    if !ctx_storage::sys::mkdir_p(&preview) {
+        return 0;
+    }
+    let preview_dir = q(&[&preview, b"/.contexture"]);
+    if !ctx_storage::sys::mkdir_p(&preview_dir) {
+        let _ = ctx_storage::sys::remove_tree(&preview);
+        if !parent_existed {
+            let _ = ctx_storage::sys::remove_tree(&parent);
+        }
+        return 0;
+    }
+    let copy_ok = ctx_storage::sys::names(&d.dir).is_some_and(|list| {
+        list.into_iter()
+            .filter(|name| name.as_slice() != b"tmp" && name.as_slice() != b"backups")
+            .all(|name| {
+                ctx_storage::sys::copy_tree(
+                    &q(&[&d.dir, b"/", &name]),
+                    &q(&[&preview_dir, b"/", &name]),
+                )
+            })
+    });
+    if !copy_ok || !ctx_storage::sys::mkdir_p(&q(&[&preview_dir, b"/tmp"])) {
+        let _ = ctx_storage::sys::remove_tree(&preview);
+        if !parent_existed {
+            let _ = ctx_storage::sys::remove_tree(&parent);
+        }
+        return 0;
+    }
+    let preview_nd = q(&[&preview_dir, b"/extensions/modules/", n]);
+    let mut failed_rc = 0;
+    for h in crate::program::lifecycle(nd, b"upgrade") {
+        let setup = |c: &mut Command| {
+            for v in NOT_A_POINT_HOOKS {
+                c.env_remove(v);
+            }
+            c.env("CTX_HOOK_POINT", path_of(b"upgrade"))
+                .current_dir(path_of(&preview))
+                .env("PWD", path_of(&preview))
+                .env("CTX_ROOT", path_of(&preview))
+                .env("CTX_BIN", path_of(&d.ctx_bin()))
+                .env("LC_ALL", "C")
+                .env("CTX_MODULE", path_of(n))
+                .env("CTX_MODULE_DIR", path_of(&preview_nd))
+                .env("CTX_MIGRATE_DRY_RUN", "1");
+            c.env_remove("CTX_SCRATCH_ROOT");
+        };
+        let (rc, _stdout) =
+            crate::program::run_capture(nd, &h.program, &h.args, true, &setup, sink);
+        if rc != 0 && failed_rc == 0 {
+            failed_rc = rc;
+        }
+    }
+    let _ = ctx_storage::sys::remove_tree(&preview);
+    if !parent_existed {
+        let _ = ctx_storage::sys::remove_tree(&parent);
+    }
+    failed_rc
+}
+
 /// One module's own upgrade hook lines, run in manifest line order for ctx migrate: the module's
 /// installed name and folder in the environment as every module part hook carries them, standard
 /// input closed, standard error relayed unchanged, and each hook's standard output collected as

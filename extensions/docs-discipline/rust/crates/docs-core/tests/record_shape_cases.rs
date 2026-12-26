@@ -80,7 +80,13 @@ fn conversion_counts_every_piece_and_emits_one_wire_per_doc() {
         ),
     ];
     let out = convert::convert(&g, &items);
-    assert!(out.failures.is_empty(), "{:?}", out.failures);
+    assert!(
+        out.issues
+            .iter()
+            .all(|issue| issue.what.contains("not a doc")),
+        "{:?}",
+        out.issues
+    );
     assert_eq!(out.wires.len(), 1);
     assert_eq!(out.counts.of("doc"), 1);
     assert_eq!(out.counts.of("rule"), 1);
