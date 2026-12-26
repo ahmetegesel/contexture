@@ -22,7 +22,7 @@ describe("the plugin's lines", () => {
     expect(bootLoadLine(true)).toContain("the record below is the agent's own load")
     for (const line of [bootLoadLine(false), bootLoadLine(true)]) {
       expect(line).toContain("its scopes in hand and waiting, its notes, waits, findings, old entries")
-      expect(line).toContain("the reference units (ref_sessions) read-only, and the rhythm line")
+      expect(line).toContain("the reference units (ref_units) read-only, and the rhythm line")
     }
     expect(bootStampLine()).toContain("no period is stamped")
     expect(bootStampLine()).toContain('--rhythm="<name> <N> <GATE>"')

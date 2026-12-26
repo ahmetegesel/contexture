@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { leaks } from '../support/drawer';
 import { ROOT } from '../support/root';
-import { count, DOCS_MOD } from '../support/laws';
+import { CORE_SRC, count, DOCS_MOD } from '../support/laws';
 
 const DOCS_LAWS = join(DOCS_MOD, 'laws');
 const LANE_LAWS = join(ROOT, 'base/.contexture/modules/lane/laws');
@@ -79,6 +79,68 @@ describe.concurrent('the module law fragments', () => {
     expect(queries[0]).toContain('ctx unit check');
     expect(queries[0]).not.toMatch(/ctx unit list --repo(?!=<repo>)/);
     expect(queries[0]).not.toMatch(/ctx unit (entry|refs-to|stamp|refresh|audit|bootstrap|task)\b/);
+  });
+
+  it('[the-record-r-lst33] carries clarifications one and two in the core laws: read-whole keeps raw logs and dumps searched and read around hits, compact-streams wraps raw shell and runs ctx verbs unwrapped', () => {
+    const core = readFileSync(CORE_SRC, 'utf8');
+    const readWhole = core.split('\n').filter((l) => l.startsWith('  read-whole: '));
+    expect(readWhole).toHaveLength(1);
+    expect(readWhole[0]).toContain('an artifact is read whole unless you already know its content and need a specific part for a reason you are sure of');
+    expect(readWhole[0]).toContain('raw large logs and dumps are not read whole: search or grep locates, bounded reads around hits answer');
+    expect(readWhole[0]).not.toMatch(/ - |—|–/);
+    const streams = core.split('\n').filter((l) => l.startsWith('  compact-streams: '));
+    expect(streams).toHaveLength(1);
+    expect(streams[0]).toContain('raw shell commands execute through the ctx runner (runner mode prefix: ctx run <cmd>)');
+    expect(streams[0]).toContain('ctx verbs need no ctx run wrapping');
+    expect(streams[0]).toContain('never run raw shell commands without compaction when the runner is present');
+    expect(streams[0]).not.toMatch(/ - |—|–/);
+  });
+
+  it('[modules-r12] names the lane brief, not the recipe, where the lane brief is meant in the subagent clauses and the lane module', () => {
+    const core = readFileSync(CORE_SRC, 'utf8');
+    const journal = core.split('\n').filter((l) => l.startsWith('    4. journal: '));
+    expect(journal).toHaveLength(1);
+    expect(journal[0]).toContain('only scope receipts batch, at scope conclusion');
+    expect(journal[0]).not.toContain('only task receipts batch');
+    const report = core.split('\n').filter((l) => l.startsWith('    5. report: '));
+    expect(report).toHaveLength(1);
+    expect(report[0]).toContain('its sections the brief names, every claim grounded');
+    expect(report[0]).not.toContain('its sections the recipe names');
+    const delegation = core.split('\n').filter((l) => l.startsWith('  - search delegation: '));
+    expect(delegation).toHaveLength(1);
+    expect(delegation[0]).toContain('an earlier brief read to learn a lane) runs in a lane');
+    expect(delegation[0]).not.toContain('an earlier recipe read to learn a brief');
+    const lane = readFileSync(LANE_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  branch/worktree: '));
+    expect(lane).toHaveLength(1);
+    expect(lane[0]).toContain('the brief names the branch/worktree the subagent works on');
+    expect(lane[0]).not.toContain('the recipe names the branch/worktree');
+    const drift = readFileSync(LANE_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  drift: '));
+    expect(drift).toHaveLength(1);
+    expect(drift[0]).toContain('a raw shell command run without ctx run, or a ctx verb wrapped in ctx run, is drift');
+  });
+
+  it('[the-record-r-9rk9q] pins the unit close act and the note natural leave that names the unit close, derived at load and never stored', () => {
+    const unit = readFileSync(UNIT_LAWS, 'utf8');
+    const notes = unit.split('\n').filter((l) => l.startsWith('  notes: '));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain('a note leaves the front naturally when the last scope it is about concludes or is dropped, or the unit closes; derived at load and never stored');
+    expect(notes[0]).not.toContain('concludes or is dropped, derived at load');
+    const closeStart = unit.indexOf('@append @close\n');
+    expect(closeStart).toBeGreaterThanOrEqual(0);
+    const close = unit.slice(closeStart);
+    expect(close).toContain('unit close (the whole unit objective and backlog complete, or the human ends the unit)');
+    expect(close).toContain('every scope is concluded or dropped and every wait about no scope has arrived or been let go');
+    expect(close).toContain('close with its outcome: ctx unit close <unit> --outcome="...", which sets status closed');
+    expect(close).toContain('a unit is never removed; a closed unit stays readable and answers its addresses');
+  });
+
+  it('[modules-r12, the-record-r-9rk9q] requires --remove and --reason on the docs fixed-pitfalls removal command', () => {
+    const text = readFileSync(DOCS_LAWS, 'utf8');
+    const fixed = text.split('\n').filter((l) => l.startsWith('  fixed-pitfalls: '));
+    expect(fixed).toHaveLength(1);
+    expect(fixed[0]).toContain('a fixed pitfall is removed through ctx docs pitfall <repo> <slug> <id> --remove --reason=<text>, since a doc describes current truth');
+    expect(fixed[0]).not.toMatch(/ctx docs pitfall <repo> <slug> <id> --reason=<text>/);
+    expect(fixed[0]).toContain('its id retires and is never recycled');
   });
 
   it('[the-record-r-9rk9q, the-record-r-xfer1] states the record liveness rule of the new model: no record is edited in place, nothing in a unit is removed, and each leaving act names its why', () => {

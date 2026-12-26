@@ -86,9 +86,9 @@ export function bootSetupLine(): string {
 /** The boot step the plugin runs: the agent's own load once, or the record itself after a compaction. */
 export function bootLoadLine(loaded: boolean): string {
   if (loaded) {
-    return "5. the record below is the agent's own load for this period; it is not loaded again; the harness compacts and reloads it; read every page the record carries (the unit, its scopes in hand and waiting, its notes, waits, findings, old entries, the reference units (ref_sessions) read-only, and the rhythm line)"
+    return "5. the record below is the agent's own load for this period; it is not loaded again; the harness compacts and reloads it; read every page the record carries (the unit, its scopes in hand and waiting, its notes, waits, findings, old entries, the reference units (ref_units) read-only, and the rhythm line)"
   }
-  return "5. run ctx unit load <unit> once; the plugin answers that load with pages 2 to the last, the rhythm in force, and the tree's status; read every page the map reports (the unit, its scopes in hand and waiting, its notes, waits, findings, old entries, the reference units (ref_sessions) read-only, and the rhythm line)"
+  return "5. run ctx unit load <unit> once; the plugin answers that load with pages 2 to the last, the rhythm in force, and the tree's status; read every page the map reports (the unit, its scopes in hand and waiting, its notes, waits, findings, old entries, the reference units (ref_units) read-only, and the rhythm line)"
 }
 
 /** The boot step the replay runs: no period is stamped; the first confirmed act writing into the unit sets the rhythm stamp. */

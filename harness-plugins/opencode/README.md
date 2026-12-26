@@ -136,7 +136,7 @@ byte from this tree's sources:
 | --- | --- | --- |
 | `hold/loader.txt` | 1,740 | `base/AGENTS.md` lines 2-6, the loader after its version line |
 | `hold/boot-setup.txt` | 393 | `base/.contexture/laws/core.md` line 30, the setup step |
-| `hold/boot-load.txt` | 256 | `base/.contexture/laws/core.md` line 34, the load step |
+| `hold/boot-load.txt` | 253 | `base/.contexture/laws/core.md` line 34, the load step |
 | `hold/boot-stamp.txt` | 281 | `base/.contexture/laws/core.md` line 37, the no-period-stamp step |
 | `hold/handoff.txt` | 499 | `base/.contexture/modules/unit/laws` line 76, the handoff's load step |
 
