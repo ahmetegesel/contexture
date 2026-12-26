@@ -2,7 +2,7 @@
 //! composition of a declaration from the lines the store keeps (retired ids, owner, state). The
 //! grammar lives in `fields` and `record`; this module writes only the bytes a declaration keeps.
 
-use super::fields::{Decl, FieldDecl};
+use super::fields::{Decl, FieldDecl, RemovalRule};
 use super::record::{Field, Record};
 use crate::text::q_join;
 
@@ -49,7 +49,7 @@ pub fn containers_decl() -> Decl {
             },
         ],
         moves: Vec::new(),
-        remove_never: false,
+        removal: RemovalRule::Retired,
     }
 }
 

@@ -1,8 +1,10 @@
 //! The docs extension's 25 container declarations, exactly as table 5 sections 3 and 5.26
 //! state them, and their shipped declaration record files under the module's `declarations/`
 //! folder. Every docs container has minting `given`, no moves lines, and no `remove: "never"`
-//! line, because every docs record may be removed with a reason and a trace; the four mechanical
-//! fields follow the declared fields and are not listed among them.
+//! line, because every docs record may be removed with a reason and a trace. The containers whose
+//! names today's docs verbs give back declare `remove: "free"` (every container but pitfalls,
+//! which holds a removed pitfall's id retired); the four mechanical fields follow the declared
+//! fields and are not listed among them.
 
 use crate::records::{Decl, DeclField, FieldShape, Mechanical};
 
@@ -113,9 +115,17 @@ fn decl(parent: &str, name: &str, description: &str, fields: Vec<DeclField>) -> 
         minting: "given".to_string(),
         fields,
         moves: Vec::new(),
-        remove: None,
+        remove: Some("free".to_string()),
         mechanical: Mechanical::at_birth(DECL_TIME),
     }
+}
+
+/// The pitfalls container is the one docs container whose removed name stays retired: its id
+/// retires, never recycled, so its declaration carries no remove line.
+fn decl_retired(parent: &str, name: &str, description: &str, fields: Vec<DeclField>) -> Decl {
+    let mut d = decl(parent, name, description, fields);
+    d.remove = None;
+    d
 }
 
 fn doc() -> Decl {
@@ -242,7 +252,7 @@ fn edges() -> Decl {
 }
 
 fn pitfalls() -> Decl {
-    decl(
+    decl_retired(
         "doc",
         "pitfalls",
         "an entry of a doc's @pitfalls block",
@@ -521,6 +531,11 @@ mod tests {
             assert_eq!(decl.module, "docs");
             assert_eq!(decl.minting, "given");
             assert!(!decl.remove_never());
+            if decl.name == "pitfalls" {
+                assert_eq!(decl.remove, None);
+            } else {
+                assert!(decl.remove_free(), "{}", decl.name);
+            }
             assert!(decl.moves.is_empty());
             assert!(!decl.fields.iter().any(|f| f.name.starts_with('_')));
         }

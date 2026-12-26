@@ -2721,7 +2721,7 @@ pub fn convert_store(
         let fields = rec.values(b"fields");
         let moves = rec.values(b"moves");
         let remove = rec.value(b"remove");
-        if !remove.is_empty() && remove != b"never" {
+        if !remove.is_empty() && remove != b"never" && remove != b"free" {
             return Err(ConvertError::MalformedDeclaration {
                 key: art.key.clone(),
             });
@@ -2825,6 +2825,8 @@ pub fn convert_store(
             .with_moves(moves.clone());
         if remove == b"never" {
             d = d.with_remove_never();
+        } else if remove == b"free" {
+            d = d.with_remove_free();
         }
         if let Some(o) = &owner {
             d = d.with_owner(o.clone());

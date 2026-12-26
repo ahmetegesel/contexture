@@ -11,8 +11,8 @@ use crate::record_write::mechanical::{Change, MECHANICAL};
 use crate::record_write::trace::{build_trace, TraceSpec};
 use crate::store_rule::key::{namespace_ok, seg_ok};
 use crate::store_text::{
-    decl_check, moves_check, parse as parse_record, Decl, Field, FieldDecl, Record, Shape,
-    StoreTextError, StoreTextKind, ERR_SCHEMA_VIOLATION,
+    decl_check, moves_check, parse as parse_record, Decl, Field, FieldDecl, Record, RemovalRule,
+    Shape, StoreTextError, StoreTextKind, ERR_SCHEMA_VIOLATION,
 };
 
 /// Storage's reserved declaration area at the top of every module namespace.
@@ -162,6 +162,11 @@ impl DeclarationRecord {
         self
     }
 
+    pub fn with_remove_free(mut self) -> DeclarationRecord {
+        self.remove = Some(b"free".to_vec());
+        self
+    }
+
     pub fn with_mechanical(mut self, mechanical: Vec<Field>) -> DeclarationRecord {
         self.mechanical = mechanical;
         self
@@ -249,7 +254,7 @@ impl DeclarationRecord {
             None => None,
             Some(f) if f.shape == Shape::Line && f.values.len() == 1 => {
                 let value = &f.values[0];
-                if value != b"never" {
+                if !matches!(value.as_slice(), b"never" | b"free") {
                     return Err(StoreTextError::new(
                         ERR_SCHEMA_VIOLATION,
                         StoreTextKind::DeclarationRemove {
@@ -534,7 +539,7 @@ pub fn declaration_kind(container: &[u8]) -> Decl {
             line(b"remove", false, false),
         ],
         moves: Vec::new(),
-        remove_never: false,
+        removal: RemovalRule::Retired,
     }
 }
 

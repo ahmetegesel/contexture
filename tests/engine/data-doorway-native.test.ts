@@ -34,7 +34,7 @@ const sha = (v: string | Buffer): string => createHash('sha256').update(v).diges
 
 // The declaration record the doorway checks against: one container in the caller's namespace,
 // seeded on the shared logic's record path because the doorway has no declaration write of its own.
-function declaration(ns: string, name: string, fields: readonly string[], removeNever = false): string {
+function declaration(ns: string, name: string, fields: readonly string[], remove: 'never' | 'free' | null = null): string {
   const lines = [
     `module: "${ns}"`,
     'parent: ""',
@@ -42,7 +42,7 @@ function declaration(ns: string, name: string, fields: readonly string[], remove
     `description: "a ${name} in ${ns}"`,
     'minting: "given"',
     ...fields.map((f) => `fields: ${JSON.stringify(f)}`),
-    ...(removeNever ? ['remove: "never"'] : []),
+    ...(remove ? [`remove: "${remove}"`] : []),
     '_born: "2026-12-25T09:00:00.000000Z"',
     '_changed: "2026-12-25T09:00:00.000000Z"',
     '_change: "not_said"',
@@ -61,13 +61,13 @@ async function recordPut(sb: string, ns: string, key: string, value: string | Bu
   return r;
 }
 
-async function seedNoteDecl(sb: string, ns = 'notes', removeNever = false) {
+async function seedNoteDecl(sb: string, ns = 'notes', remove: 'never' | 'free' | null = null) {
   await recordPut(sb, ns, '_decl/note', declaration(ns, 'note', [
     'what: required block',
     'why: optional block',
     'status: optional line one-of OPEN|DONE default OPEN',
     'tags: optional line',
-  ], removeNever));
+  ], remove));
 }
 
 function write(sb: string, wire: string, env: Record<string, string> = {}) {
@@ -243,11 +243,39 @@ describe.concurrent('ctx _data: the typed records', () => {
     expect(reuse.code).toBe(1);
     expect(reuse.stderr).toContain("'r1' was removed: the note was let go; a removed name is never reused");
     expect(reuse.stderr).toContain('(ERR_ENTITY_EXISTS)');
-    await recordPut(sb, 'notes', '_decl/locked', declaration('notes', 'locked', ['what: required block'], true));
+    await recordPut(sb, 'notes', '_decl/locked', declaration('notes', 'locked', ['what: required block'], 'never'));
     const locked = await write(sb, 'item=record\ncontainer=locked\naddress=l1\nif-version=absent\nwhat ::\n  the body\n');
     expect(locked.code, locked.stderr).toBe(0);
     const refusedRemove = await write(sb, 'item=remove\ncontainer=locked\naddress=l1\nreason=the note was let go\n');
     expect([refusedRemove.code, refusedRemove.stderr]).toEqual([1, "record.write: error: container 'locked' is never removed (ERR_INVALID_TRANSITION)\n"]);
+  });
+
+  it('writes a free name again at the version after its last one, gives the removal record way in the same write, and keeps the first life traces', async () => {
+    const sb = stage('posix', 'data-free-name');
+    notes(sb);
+    await recordPut(sb, 'notes', '_decl/paper', declaration('notes', 'paper', ['what: required block'], 'free'));
+    const body = (condition: string, why: string) =>
+      `item=record\ncontainer=paper\naddress=p1\n${condition}what ::\n  ${why}\n`;
+    const created = await write(sb, body('if-version=absent\n', 'first life'));
+    expect([created.code, created.stderr]).toEqual([0, '']);
+    expect(JSON.parse(created.stdout)).toMatchObject({ key: 'p1', state: 'created', version: 1, trace: '' });
+    const updated = await write(sb, body('if-version=1\n', 'second life'));
+    expect([updated.code, updated.stderr]).toEqual([0, '']);
+    expect(JSON.parse(updated.stdout)).toMatchObject({ key: 'p1', state: 'updated', version: 2, trace: '_trace/p1/1' });
+    const removed = await write(sb, 'item=remove\ncontainer=paper\naddress=p1\nreason=the first life ended\n');
+    expect([removed.code, removed.stderr]).toEqual([0, '']);
+    expect(JSON.parse(removed.stdout)).toMatchObject({ key: 'p1', state: 'removed', version: 2, trace: '_trace/p1/2' });
+    expect(existsSync(join(sb, '.contexture/notes/_trace/p1/removed'))).toBe(true);
+    const again = await write(sb, body('if-version=absent\n', 'third life'));
+    expect([again.code, again.stderr]).toEqual([0, '']);
+    expect(JSON.parse(again.stdout)).toMatchObject({ key: 'p1', state: 'created', version: 3, trace: '' });
+    const stored = await data(sb, ['record-get', 'p1']);
+    expect([stored.code, stored.stderr]).toEqual([0, '']);
+    expect(stored.stdout).toContain('what ::\n  third life\n');
+    expect(stored.stdout).toContain('_version: "3"\n');
+    expect(existsSync(join(sb, '.contexture/notes/_trace/p1/removed'))).toBe(false);
+    expect(readFileSync(join(sb, '.contexture/notes/_trace/p1/1'), 'utf8')).toContain('whole ::\n  what ::\n    first life\n');
+    expect(readFileSync(join(sb, '.contexture/notes/_trace/p1/2'), 'utf8')).toContain('whole ::\n  what ::\n    second life\n');
   });
 });
 describe.concurrent('ctx _data: the coverage the drawer inherits', () => {

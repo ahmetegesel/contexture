@@ -114,11 +114,19 @@ pub fn current_change(record: &Record) -> Option<Change> {
 /// same instant, `_change` not said, version one. Any mechanical field already present is
 /// replaced.
 pub fn fill_birth(record: &mut Record, now: &[u8]) {
+    fill_birth_at(record, now, 1);
+}
+
+/// Fill a new record's mechanical fields with the version the name's history continues at: a
+/// freed name written again is born at the version after its last one, so its earlier traces
+/// stay and none is overwritten. The birth and change times are the clock's one reading and
+/// `_change` is `not_said`.
+pub fn fill_birth_at(record: &mut Record, now: &[u8], version: u64) {
     strip_mechanical(record);
     set_line(record, BORN, now);
     set_line(record, CHANGED, now);
     set_line(record, CHANGE, Change::NotSaid.as_bytes());
-    set_line(record, VERSION, b"1");
+    set_line(record, VERSION, version.to_string().as_bytes());
 }
 
 /// Fill a migrated record's mechanical fields: an unknown birth and change time are omitted,

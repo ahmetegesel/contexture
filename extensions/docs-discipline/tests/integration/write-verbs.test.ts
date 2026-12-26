@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { launch, type Run } from '@support/exec';
@@ -106,6 +106,71 @@ describe('the write verbs through ctx on posix: one success per verb, the stored
   it('W27 [docs-module-r22] ids keys the legacy entries and names the count', async () => {
     const r = await succeeds(fresh(wtest), ['ids', 'wtest'], 'unit', 'exp-ids.md', '', { DOCS_ID_SEED: ID_SEED });
     expect(r.stdout).toContain('4 entries keyed');
+  });
+});
+
+describe('the free-name declaration rule through the docs verbs', { concurrent: true }, () => {
+  it('a removed doc name is free again: ctx docs new re-creates it at the version after its last one with the first life traces kept', async () => {
+    const sb = fresh(wtest);
+    await putDocs(sb, 'posix', { 'wtest/fresh': golden('exp-new.md') });
+    const removed = await docs(sb, ['remove', 'wtest', 'fresh', '--reason=fixture removal']);
+    expect([removed.code, removed.stdout]).toEqual([0, 'docs remove: wtest/fresh removed\n']);
+    const created = await docs(sb, ['new', 'wtest', 'fresh', '--kind=structural', '--description=A fresh doc again', '--sources=src/fresh/**', '--keywords=fresh']);
+    expect([created.code, created.stderr]).toEqual([0, '']);
+    const record = readFileSync(join(sb, '.contexture/docs/wtest/fresh.md'), 'utf8');
+    expect(record).toContain('_version: "2"\n');
+    expect(existsSync(join(traceRoot(sb), 'wtest/fresh/1.md'))).toBe(true);
+    expect(existsSync(join(traceRoot(sb), 'wtest/fresh/removed.md'))).toBe(false);
+    const read = await stored(sb, 'fresh');
+    expect(read.code).toBe(0);
+    expect(read.stdout).toContain('@doc structural fresh');
+    const changed = await docs(sb, ['header', 'wtest', 'fresh', '--upstream=An upstream note']);
+    expect([changed.code, changed.stderr]).toEqual([0, '']);
+    expect(readFileSync(join(sb, '.contexture/docs/wtest/fresh.md'), 'utf8')).toContain('_version: "3"\n');
+    expect(existsSync(join(traceRoot(sb), 'wtest/fresh/2.md'))).toBe(true);
+    expect(existsSync(join(traceRoot(sb), 'wtest/fresh/1.md'))).toBe(true);
+  });
+
+  it('a removed entry keyed by its own text is free again: re-adding it continues its version and keeps the first trace', async () => {
+    const sb = fresh(wtest);
+    const record = join(sb, '.contexture/docs/wtest/unit/see_also/other.md');
+    const removed = await docs(sb, ['entry', 'wtest', 'unit', 'see_also', 'other', '--remove', '--reason=fixture removal']);
+    expect([removed.code, removed.stderr]).toEqual([0, '']);
+    expect(existsSync(record)).toBe(false);
+    const added = await docs(sb, ['entry', 'wtest', 'unit', 'see_also', '--ref=other', '--why=A neighbor again']);
+    expect([added.code, added.stderr]).toEqual([0, '']);
+    const bytes = readFileSync(record, 'utf8');
+    expect(bytes).toContain('_version: "2"\n');
+    expect(bytes).toContain('why: "A neighbor again"\n');
+    expect(existsSync(join(traceRoot(sb), 'wtest/unit/see_also/other/1.md'))).toBe(true);
+    expect(existsSync(join(traceRoot(sb), 'wtest/unit/see_also/other/removed.md'))).toBe(false);
+  });
+
+  it('correcting an entry keyed by its own text does not hold the old text: the old name may be written again', async () => {
+    const sb = fresh(wtest);
+    const before = (await stored(sb, 'map')).stdout;
+    const renamed = before.replace('name: "alpha"', 'name: "gamma"');
+    const first = await docs(sb, ['write', 'wtest', 'map', '--replace', '--reason=correct the component name'], { input: renamed });
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    expect(existsSync(join(sb, '.contexture/docs/wtest/map/components/alpha.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/docs/wtest/map/components/gamma.md'))).toBe(true);
+    const back = await docs(sb, ['write', 'wtest', 'map', '--replace', '--reason=correct the component name back'], { input: before });
+    expect([back.code, back.stderr]).toEqual([0, '']);
+    const record = readFileSync(join(sb, '.contexture/docs/wtest/map/components/alpha.md'), 'utf8');
+    expect(record).toContain('_version: "2"\n');
+    expect(existsSync(join(traceRoot(sb), 'wtest/map/components/alpha/1.md'))).toBe(true);
+    expect(existsSync(join(traceRoot(sb), 'wtest/map/components/alpha/removed.md'))).toBe(false);
+  });
+
+  it('a removed pitfall id stays retired: adding it again refuses naming the removal', async () => {
+    const sb = fresh(wtest);
+    const removed = await docs(sb, ['pitfall', 'wtest', 'unit', 'unit-p1', '--remove', '--reason=fixture removal']);
+    expect([removed.code, removed.stderr]).toEqual([0, '']);
+    const again = await docs(sb, ['pitfall', 'wtest', 'unit', '--id=unit-p1', '--summary=s', '--class=bug', '--severity=low', '--trigger=t', '--consequence=c', '--evidence=e']);
+    expect(again.code).toBe(1);
+    expect(again.stderr).toContain('was removed: fixture removal');
+    expect(again.stderr).toContain('a removed name is never reused');
+    expect(again.stderr).toContain('(ERR_ENTITY_EXISTS)');
   });
 });
 

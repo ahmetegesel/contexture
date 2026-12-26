@@ -934,7 +934,8 @@ pub struct Decl {
     pub fields: Vec<DeclField>,
     /// The status move lines, in declaration order.
     pub moves: Vec<String>,
-    /// `Some("never")` where a record of this container is never removed.
+    /// The declaration's one line about removal: `None` removed with the name retired,
+    /// `Some("never")` never removed, `Some("free")` removed with the name free again.
     pub remove: Option<String>,
     /// The declaration record's mechanical fields.
     pub mechanical: Mechanical,
@@ -953,12 +954,18 @@ impl Decl {
         self.remove.as_deref() == Some("never")
     }
 
+    /// Whether the declaration states that a removed record's name is free again.
+    #[must_use]
+    pub fn remove_free(&self) -> bool {
+        self.remove.as_deref() == Some("free")
+    }
+
     /// Parse a declaration record's stored bytes.
     ///
     /// # Errors
     ///
     /// An unknown field, a malformed required/identity field, a malformed field or move line, a
-    /// remove line other than `never`, or malformed mechanical fields.
+    /// remove line other than `never` or `free`, or malformed mechanical fields.
     pub fn parse(text: &[u8]) -> Result<Self, RecordError> {
         let record = parse(text)?;
         Self::from_record(&record)
@@ -1039,9 +1046,9 @@ impl Decl {
             None => None,
             Some(RawField::Line { values, .. }) if values.len() == 1 => {
                 let value = values.first().cloned().unwrap_or_default();
-                if value != "never" {
+                if value != "never" && value != "free" {
                     return fail(format!(
-                        "declaration remove line takes only 'never' (got '{value}')"
+                        "declaration remove line takes 'never' or 'free' (got '{value}')"
                     ));
                 }
                 Some(value)
@@ -1154,6 +1161,14 @@ mod tests {
         let decl = Decl::parse(text).expect("decl");
         assert_eq!(decl.emit(), text);
         assert!(decl.remove_never());
+        assert!(!decl.remove_free());
+        let free = String::from_utf8_lossy(text)
+            .replacen("remove: \"never\"", "remove: \"free\"", 1)
+            .into_bytes();
+        let free_decl = Decl::parse(&free).expect("free decl");
+        assert_eq!(free_decl.emit(), free);
+        assert!(free_decl.remove_free());
+        assert!(!free_decl.remove_never());
         assert_eq!(decl.fields[0].shape, FieldShape::Block);
         assert_eq!(decl.fields[1].one_of.len(), 3);
         assert!(decl.fields[2].never);

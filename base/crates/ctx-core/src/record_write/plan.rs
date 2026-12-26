@@ -9,12 +9,14 @@
 //! Pure: no file, clock, environment, or process.
 
 use crate::contract::{
-    Code, Data, Expect, Fingerprint, Function, Key, Lacked, Refusal, RefusalKind, Write,
-    ERR_CONFLICT, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+    Code, Data, Expect, Fingerprint, Function, Key, Lacked, ListAnswer, ReadCall, Refusal,
+    RefusalKind, Write, ERR_CONFLICT, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND,
+    ERR_INVALID_ARGUMENT,
 };
 use crate::record_write::granular::{apply_form, Form, GranularError};
 use crate::record_write::mechanical::{
-    changed, content_equal, emit, fill_birth, fill_migrated, is_mechanical, version_of, Change, REF,
+    changed, content_equal, emit, fill_birth, fill_birth_at, fill_migrated, is_mechanical,
+    version_of, Change, REF,
 };
 use crate::record_write::refs::{check_refs, RefStop};
 use crate::record_write::trace::{
@@ -22,7 +24,7 @@ use crate::record_write::trace::{
     trace_key, TraceSpec,
 };
 use crate::store_text::{
-    apply_with, parse, removal_check, Action, ChangeFacts, Decl, Field, Record, Shape,
+    apply_with, parse, removal_check, Action, ChangeFacts, Decl, Field, Record, RemovalRule, Shape,
     StoreTextError, StoreTextKind,
 };
 
@@ -425,6 +427,54 @@ pub fn plan_record_with(function: Function, data: &Data, w: &RecordWrite<'_>) ->
     }
 }
 
+/// The key prefix under which a record name's traces and fixed removal record stand:
+/// `_trace/<record-name>/`.
+fn trace_prefix(record_name: &[u8]) -> Vec<u8> {
+    let mut out = crate::record_write::trace::TRACE_AREA.to_vec();
+    out.push(b'/');
+    out.extend_from_slice(record_name);
+    out.push(b'/');
+    out
+}
+
+/// The last version in a record name's history, read from the version-named keys under
+/// `_trace/<record-name>/`: the largest positive decimal segment, ignoring the fixed `removed`
+/// record and any other key. Zero when the history holds none.
+fn last_trace_version(function: Function, data: &Data, record_name: &[u8]) -> Result<u64, Outcome> {
+    let prefix = trace_prefix(record_name);
+    let key = Key::new(prefix.clone());
+    let Some(answer) = data.prefix(&key) else {
+        return Err(Outcome::Lacked(Lacked::Prefix { prefix: key }));
+    };
+    match answer {
+        ListAnswer::Failed(f) => Err(Outcome::Refused(Box::new(Refusal::unreadable(
+            function,
+            ReadCall::List,
+            f.clone(),
+        )))),
+        ListAnswer::Keys(keys) => {
+            let mut last = 0u64;
+            for k in keys {
+                let Some(rest) = k.strip_prefix(prefix.as_slice()) else {
+                    continue;
+                };
+                let Ok(text) = std::str::from_utf8(rest) else {
+                    continue;
+                };
+                if text.is_empty() || !text.bytes().all(|c| c.is_ascii_digit()) {
+                    continue;
+                }
+                if let Ok(n) = text.parse::<u64>() {
+                    if n >= 1 && n > last {
+                        last = n;
+                    }
+                }
+            }
+            Ok(last)
+        }
+    }
+}
+
 fn plan_create(function: Function, data: &Data, w: &RecordWrite<'_>) -> Outcome {
     if matches!(w.condition, VersionCondition::Version(_)) {
         return refused(
@@ -435,12 +485,33 @@ fn plan_create(function: Function, data: &Data, w: &RecordWrite<'_>) -> Outcome 
             },
         );
     }
+    let mut free_version: Option<u64> = None;
+    let mut give_way: Option<&[u8]> = None;
     if let Some(removal_bytes) = w.removal {
-        return Outcome::Refused(Box::new(standing_removal_refusal(
-            function,
-            w.record_name,
-            removal_bytes,
-        )));
+        match w.decl.removal {
+            RemovalRule::Free => {
+                if parse_removal_record(removal_bytes).is_none() {
+                    return Outcome::Refused(Box::new(standing_removal_refusal(
+                        function,
+                        w.record_name,
+                        removal_bytes,
+                    )));
+                }
+                let last = match last_trace_version(function, data, w.record_name) {
+                    Ok(last) => last,
+                    Err(outcome) => return outcome,
+                };
+                free_version = Some(last.saturating_add(1));
+                give_way = Some(removal_bytes);
+            }
+            RemovalRule::Retired | RemovalRule::Never => {
+                return Outcome::Refused(Box::new(standing_removal_refusal(
+                    function,
+                    w.record_name,
+                    removal_bytes,
+                )));
+            }
+        }
     }
     let Proposal::Fields { actions, refs } = &w.proposal else {
         return refused(
@@ -477,19 +548,36 @@ fn plan_create(function: Function, data: &Data, w: &RecordWrite<'_>) -> Outcome 
     if let Err(stop) = check_refs(data, function, &[], &field_refs) {
         return ref_stopped(stop);
     }
-    fill_birth(&mut proposed, w.now);
+    let new_version = match free_version {
+        Some(version) => {
+            fill_birth_at(&mut proposed, w.now, version);
+            version
+        }
+        None => {
+            fill_birth(&mut proposed, w.now);
+            1
+        }
+    };
     let new_bytes = emit(&proposed, &w.decl.names());
-    let actions = vec![Write::PutIf {
+    let mut actions = vec![Write::PutIf {
         key: record_key(w.record_name),
         value: new_bytes.clone(),
         expect: Expect::Absent,
     }];
+    if let Some(removal_bytes) = give_way {
+        actions.push(Write::DeleteIf {
+            key: Key::new(removal_key(w.record_name)),
+            expect: Expect::Fingerprint(Fingerprint::new(crate::record_write::trace::fingerprint(
+                removal_bytes,
+            ))),
+        });
+    }
     Outcome::Planned(RecordPlan {
         actions,
         answer: RecordAnswer {
             key: w.record_name.to_vec(),
             state: RecordState::Created,
-            version: 1,
+            version: new_version,
             fingerprint: crate::record_write::trace::fingerprint(&new_bytes),
             trace: Vec::new(),
         },

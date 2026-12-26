@@ -42,6 +42,29 @@ fn parse(bytes: &[u8]) -> DeclarationRecord {
 }
 
 #[test]
+fn a_declaration_remove_line_says_never_or_free_and_absence_is_retired() {
+    let text = String::from_utf8(IDEA_DECL.to_vec()).expect("utf8");
+    let free = text.replace("remove: \"never\"", "remove: \"free\"");
+    let rec = parse(free.as_bytes());
+    assert_eq!(rec.remove.as_deref(), Some(&b"free"[..]));
+    assert_eq!(rec.emit(), free.as_bytes());
+    let decl = rec.decl().expect("declaration");
+    assert!(decl.names_free());
+    assert!(!decl.remove_never());
+    let absent = text.replace("remove: \"never\"\n", "");
+    let rec = parse(absent.as_bytes());
+    assert_eq!(rec.remove, None);
+    assert_eq!(rec.emit(), absent.as_bytes());
+    let decl = rec.decl().expect("declaration");
+    assert!(!decl.names_free());
+    assert!(!decl.remove_never());
+    let built = DeclarationRecord::new(b"store", b"", b"memo", b"one memo", b"given")
+        .with_remove_free()
+        .emit();
+    assert!(String::from_utf8_lossy(&built).contains("remove: \"free\"\n"));
+}
+
+#[test]
 fn declaration_record_round_trips_its_pinned_bytes_and_grammar() {
     let rec = parse(IDEA_DECL);
     assert_eq!(rec.module, b"ideas");
@@ -55,7 +78,7 @@ fn declaration_record_round_trips_its_pinned_bytes_and_grammar() {
     let decl = rec.decl().expect("declaration");
     assert!(decl.field(b"dumped").expect("dumped").never);
     assert!(!decl.field(b"status").expect("status").never);
-    assert!(decl.remove_never);
+    assert!(decl.remove_never());
     assert_eq!(decl.moves.len(), 4);
     assert_eq!(decl.moves[0].name, b"add");
     assert!(decl.moves[0].create);

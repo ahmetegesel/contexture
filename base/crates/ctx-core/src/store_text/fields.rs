@@ -347,16 +347,49 @@ pub struct Move {
     pub needs: Vec<Vec<u8>>,
 }
 
-/// A container's declaration: its field lines, its status moves, and whether its records are
-/// never removed.
+/// What a declaration says about removing a record of its container: never removed, removed with
+/// the name retired (the default when the declaration says nothing more), or removed with the
+/// name free again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RemovalRule {
+    #[default]
+    Retired,
+    Never,
+    Free,
+}
+
+impl RemovalRule {
+    /// The rule a declaration's optional remove line names: absent is retired, `never` is never
+    /// removed, and `free` is removed with the name free again; any other word is `None`.
+    pub fn from_word(word: Option<&[u8]>) -> Option<RemovalRule> {
+        match word {
+            None => Some(RemovalRule::Retired),
+            Some(b"never") => Some(RemovalRule::Never),
+            Some(b"free") => Some(RemovalRule::Free),
+            Some(_) => None,
+        }
+    }
+
+    /// The word the declaration line carries, `None` when the line is absent (retired).
+    pub fn word(self) -> Option<&'static [u8]> {
+        match self {
+            RemovalRule::Retired => None,
+            RemovalRule::Never => Some(b"never"),
+            RemovalRule::Free => Some(b"free"),
+        }
+    }
+}
+
+/// A container's declaration: its field lines, its status moves, and what it says about removing
+/// a record of the container.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Decl {
     /// The container's name when known, so a rule refusal can name it.
     pub container: Vec<u8>,
     pub fields: Vec<FieldDecl>,
     pub moves: Vec<Move>,
-    /// The declaration line `remove: "never"`.
-    pub remove_never: bool,
+    /// The declaration's one line about removal: absent means retired.
+    pub removal: RemovalRule,
 }
 
 impl Decl {
@@ -375,7 +408,7 @@ impl Decl {
             container: Vec::new(),
             fields,
             moves: Vec::new(),
-            remove_never: false,
+            removal: RemovalRule::Retired,
         })
     }
 
@@ -383,8 +416,8 @@ impl Decl {
     ///
     /// # Errors
     ///
-    /// Returns the first malformed field or move line, or a remove line other than `never`, as the
-    /// shared grammar's carrier with code `ERR_INVALID_ARGUMENT`.
+    /// Returns the first malformed field or move line, or a remove line other than `never` or
+    /// `free`, as the shared grammar's carrier with code `ERR_INVALID_ARGUMENT`.
     pub fn parse_declaration<S: AsRef<[u8]>>(
         field_lines: &[S],
         move_lines: &[S],
@@ -394,15 +427,13 @@ impl Decl {
         decl_check(&frefs)?;
         let mrefs: Vec<&[u8]> = move_lines.iter().map(|l| l.as_ref()).collect();
         moves_check(&mrefs)?;
-        let remove_never = match remove {
-            None => false,
-            Some(v) if v == b"never" => true,
-            Some(v) => {
-                return Err(StoreTextError::new(
-                    ERR_INVALID_ARGUMENT,
-                    StoreTextKind::DeclarationRemove { value: v.to_vec() },
-                ));
-            }
+        let Some(removal) = RemovalRule::from_word(remove) else {
+            return Err(StoreTextError::new(
+                ERR_INVALID_ARGUMENT,
+                StoreTextKind::DeclarationRemove {
+                    value: remove.unwrap_or(b"").to_vec(),
+                },
+            ));
         };
         let fields = frefs.iter().map(|l| read_line(l)).collect();
         let mut moves = Vec::with_capacity(mrefs.len());
@@ -413,8 +444,18 @@ impl Decl {
             container: Vec::new(),
             fields,
             moves,
-            remove_never,
+            removal,
         })
+    }
+
+    /// Whether the declaration states that a record of this container is never removed.
+    pub fn remove_never(&self) -> bool {
+        self.removal == RemovalRule::Never
+    }
+
+    /// Whether the declaration states that a removed record's name is free again.
+    pub fn names_free(&self) -> bool {
+        self.removal == RemovalRule::Free
     }
 
     /// The same declaration naming its container, so a rule refusal carries its name.
@@ -1171,13 +1212,14 @@ fn check_rules(
 }
 
 /// Check a removal against the third declaration rule: a container whose declaration says
-/// `remove: "never"` refuses removal with `ERR_INVALID_TRANSITION`; absent, removal is allowed.
+/// `remove: "never"` refuses removal with `ERR_INVALID_TRANSITION`; absent (retired) and `free`
+/// both admit removal, the declaration deciding only what becomes of the removed name.
 ///
 /// # Errors
 ///
 /// Returns `ERR_INVALID_TRANSITION` with `KindNeverRemoved` naming the container.
 pub fn removal_check(decl: &Decl, container: &[u8]) -> Result<(), FieldFail> {
-    if !decl.remove_never {
+    if !decl.remove_never() {
         return Ok(());
     }
     let name = if container.is_empty() {

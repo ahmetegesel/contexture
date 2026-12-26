@@ -52,6 +52,12 @@ fn every_shipped_file_parses_to_its_declaration_and_round_trips() {
         assert_eq!(decl.minting, "given", "{name}");
         assert!(decl.moves.is_empty(), "{name}");
         assert!(!decl.remove_never(), "{name}");
+        if name == "pitfalls" {
+            assert_eq!(decl.remove, None, "{name}");
+        } else {
+            assert!(decl.remove_free(), "{name}");
+            assert_eq!(decl.remove.as_deref(), Some("free"), "{name}");
+        }
         assert!(decl.mechanical.born.is_some(), "{name}");
         assert_eq!(decl.mechanical.version, 1, "{name}");
         assert_eq!(decl.emit(), bytes, "{name}");

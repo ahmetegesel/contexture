@@ -5,8 +5,9 @@
 #![cfg(test)]
 
 use ctx_core::contract::{
-    AddressOutcome, Ask, Data, Expect, Fingerprint, Function, Lacked, Ref, RefusalKind, Write,
-    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
+    AddressOutcome, Ask, Data, Expect, Fingerprint, Function, Key, Lacked, ListAnswer, Ref,
+    RefusalKind, Write, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+    ERR_INVALID_TRANSITION,
 };
 use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_core::record_write::granular::{
@@ -253,6 +254,16 @@ fn memo_decl() -> Decl {
     .with_container(b"memo")
 }
 
+fn free_memo_decl() -> Decl {
+    Decl::parse_declaration(
+        &["text: required block", "said_by: optional line"],
+        &[],
+        Some(b"free"),
+    )
+    .expect("free memo declaration")
+    .with_container(b"memo")
+}
+
 fn note_decl() -> Decl {
     Decl::parse_declaration(&["text: required block"], &[], Some(b"never"))
         .expect("note declaration")
@@ -397,7 +408,7 @@ fn an_update_plan_lands_its_put_if_and_one_trace_with_the_old_bytes() {
     assert_eq!(
         plan.actions[0],
         Write::PutIf {
-            key: ctx_core::contract::Key::new(b"alpha/scope/begin-the-work".to_vec()),
+            key: Key::new(b"alpha/scope/begin-the-work".to_vec()),
             value: NEW_ALPHA.to_vec(),
             expect: Expect::Fingerprint(Fingerprint::new(OLD_ALPHA_FP.to_vec())),
         }
@@ -405,7 +416,7 @@ fn an_update_plan_lands_its_put_if_and_one_trace_with_the_old_bytes() {
     assert_eq!(
         plan.actions[1],
         Write::PutIf {
-            key: ctx_core::contract::Key::new(b"_trace/alpha/scope/begin-the-work/1".to_vec()),
+            key: Key::new(b"_trace/alpha/scope/begin-the-work/1".to_vec()),
             value: TRACE_ALPHA.to_vec(),
             expect: Expect::Absent,
         }
@@ -458,7 +469,7 @@ fn a_create_plan_lands_one_put_if_absent_and_leaves_no_trace() {
     assert_eq!(
         plan.actions,
         vec![Write::PutIf {
-            key: ctx_core::contract::Key::new(b"alpha/scope/ship-the-door".to_vec()),
+            key: Key::new(b"alpha/scope/ship-the-door".to_vec()),
             value: created.to_vec(),
             expect: Expect::Absent,
         }]
@@ -535,16 +546,16 @@ fn a_removal_plan_deletes_and_writes_the_version_trace_and_fixed_removal_record(
         plan.actions,
         vec![
             Write::DeleteIf {
-                key: ctx_core::contract::Key::new(b"memo/m1".to_vec()),
+                key: Key::new(b"memo/m1".to_vec()),
                 expect: Expect::Fingerprint(Fingerprint::new(OLD_MEMO_FP.to_vec())),
             },
             Write::PutIf {
-                key: ctx_core::contract::Key::new(b"_trace/memo/m1/1".to_vec()),
+                key: Key::new(b"_trace/memo/m1/1".to_vec()),
                 value: TRACE_MEMO.to_vec(),
                 expect: Expect::Absent,
             },
             Write::PutIf {
-                key: ctx_core::contract::Key::new(b"_trace/memo/m1/removed".to_vec()),
+                key: Key::new(b"_trace/memo/m1/removed".to_vec()),
                 value: REMOVED_MEMO.to_vec(),
                 expect: Expect::Absent,
             },
@@ -1173,7 +1184,7 @@ fn a_granular_plan_carries_the_forms_part_label_and_one_trace() {
     assert_eq!(
         plan.actions[0],
         Write::PutIf {
-            key: ctx_core::contract::Key::new(b"alpha/scope/begin-the-work".to_vec()),
+            key: Key::new(b"alpha/scope/begin-the-work".to_vec()),
             value: expected_record.to_vec(),
             expect: Expect::Fingerprint(Fingerprint::new(OLD_ALPHA_FP.to_vec())),
         }
@@ -1474,6 +1485,139 @@ fn a_malformed_standing_removal_record_refuses_create_and_removed_answer() {
         removed_answer(Function::RecordGet, b"memo/m1", None),
         Ok(None)
     );
+}
+
+#[test]
+fn a_free_name_is_written_again_born_after_its_last_version_with_the_removal_record_given_way() {
+    let decl = free_memo_decl();
+    let actions = vec![Action::Block(b"text".to_vec(), b"the memo again".to_vec())];
+    let w = RecordWrite {
+        module: b"store",
+        record_name: b"memo/m1",
+        decl: &decl,
+        ref_fields: &[],
+        old: None,
+        removal: Some(REMOVED_MEMO),
+        proposal: Proposal::Fields {
+            actions: &actions,
+            refs: Vec::new(),
+        },
+        how: None,
+        why: None,
+        part: None,
+        caller: None,
+        unit: None,
+        scope: None,
+        now: AT_CHANGE,
+        today: b"2026-12-25",
+        condition: VersionCondition::Absent,
+    };
+    // the declaration says names are free, so the plan asks the trace listing for the last version
+    let need = plan_record(&data_for(&[]), &w);
+    match need {
+        Outcome::Lacked(Lacked::Prefix { prefix }) => {
+            assert_eq!(prefix.as_bytes(), b"_trace/memo/m1/");
+        }
+        other => panic!("expected the trace prefix listing, got {other:?}"),
+    }
+    let mut data = Data::new();
+    data.add(Ask::Prefix {
+        prefix: Key::new(b"_trace/memo/m1/".to_vec()),
+        answer: ListAnswer::Keys(vec![
+            b"_trace/memo/m1/1".to_vec(),
+            b"_trace/memo/m1/2".to_vec(),
+            b"_trace/memo/m1/removed".to_vec(),
+        ]),
+    });
+    let plan = planned(plan_record(&data, &w));
+    assert_eq!(plan.answer.state, RecordState::Created);
+    assert_eq!(plan.answer.version, 3);
+    assert!(plan.answer.trace.is_empty());
+    assert_eq!(plan.actions.len(), 2);
+    let Write::PutIf { key, value, expect } = &plan.actions[0] else {
+        panic!("expected the new record's put");
+    };
+    assert_eq!(key.as_bytes(), b"memo/m1");
+    assert_eq!(expect, &Expect::Absent);
+    let new_text = String::from_utf8(value.clone()).expect("utf8");
+    assert!(new_text.contains("_version: \"3\"\n"), "{new_text}");
+    assert!(new_text.contains("_born: \"2026-12-25T09:40:03.120544Z\"\n"));
+    let Write::DeleteIf { key, expect } = &plan.actions[1] else {
+        panic!("expected the fixed removal record's delete");
+    };
+    assert_eq!(key.as_bytes(), b"_trace/memo/m1/removed");
+    assert_eq!(
+        expect,
+        &Expect::Fingerprint(Fingerprint::new(
+            ctx_core::record_write::trace::fingerprint(REMOVED_MEMO)
+        ))
+    );
+    // no action touches an older trace: the first life's traces stay
+    for action in &plan.actions {
+        match action {
+            Write::PutIf { key, .. } | Write::DeleteIf { key, .. } => {
+                assert_ne!(key.as_bytes(), b"_trace/memo/m1/1");
+                assert_ne!(key.as_bytes(), b"_trace/memo/m1/2");
+            }
+            other => panic!("unexpected action {other:?}"),
+        }
+    }
+    // a retired or never declaration still refuses the removed name's reuse
+    let retired = memo_decl();
+    let r = refused(plan_record(
+        &data_for(&[]),
+        &RecordWrite {
+            decl: &retired,
+            ..w.clone()
+        },
+    ));
+    assert_eq!(r.code, ERR_ENTITY_EXISTS);
+    assert!(matches!(
+        r.kind,
+        RefusalKind::RecordRemovedNameReused { .. }
+    ));
+    let never = Decl::parse_declaration(
+        &["text: required block", "said_by: optional line"],
+        &[],
+        Some(b"never"),
+    )
+    .expect("never memo declaration")
+    .with_container(b"memo");
+    let r = refused(plan_record(
+        &data,
+        &RecordWrite {
+            decl: &never,
+            ..w.clone()
+        },
+    ));
+    assert_eq!(r.code, ERR_ENTITY_EXISTS);
+    // a free declaration still refuses malformed standing removal bytes
+    let r = refused(plan_record(
+        &data,
+        &RecordWrite {
+            removal: Some(b"this is not a record\n"),
+            ..w.clone()
+        },
+    ));
+    assert_eq!(r.code, ERR_ENTITY_EXISTS);
+    assert!(matches!(
+        r.kind,
+        RefusalKind::RecordRemovedNameReused { .. }
+    ));
+    // a free declaration admits removal as retired does
+    let remove = RecordRemove {
+        module: b"store",
+        record_name: b"memo/m1",
+        decl: &decl,
+        old: Some(OLD_MEMO),
+        reason: b"the memo was let go",
+        unit: None,
+        scope: None,
+        now: AT_CHANGE,
+        condition: VersionCondition::Omitted,
+    };
+    let plan = planned(plan_remove(&remove));
+    assert_eq!(plan.answer.state, RecordState::Removed);
 }
 
 #[test]

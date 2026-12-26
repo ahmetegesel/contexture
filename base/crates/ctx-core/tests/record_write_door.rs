@@ -8,9 +8,9 @@
 use ctx_core::contract::RecordWireProblem as P;
 use ctx_core::contract::{
     AddressOutcome, Ask, Data, Decision, Expect, Fingerprint, Function, GroupAnswer, Key, Lacked,
-    Landing, ReadFailed, Refusal, RefusalKind, RefusalKind::RecordWire, Write, ERR_CONFLICT,
-    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
-    ERR_STORAGE_READ,
+    Landing, ListAnswer, ReadFailed, Refusal, RefusalKind, RefusalKind::RecordWire, Write,
+    ERR_CONFLICT, ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT,
+    ERR_INVALID_TRANSITION, ERR_STORAGE_READ,
 };
 use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_core::record_write::door::{
@@ -63,6 +63,24 @@ fn decl_bytes(
     moves: &[&str],
     remove_never: bool,
 ) -> Vec<u8> {
+    decl_bytes_with_remove(
+        module,
+        parent,
+        name,
+        fields,
+        moves,
+        if remove_never { Some("never") } else { None },
+    )
+}
+
+fn decl_bytes_with_remove(
+    module: &str,
+    parent: &str,
+    name: &str,
+    fields: &[&str],
+    moves: &[&str],
+    remove: Option<&str>,
+) -> Vec<u8> {
     let mut rec = DeclarationRecord::new(
         module.as_bytes(),
         parent.as_bytes(),
@@ -73,8 +91,10 @@ fn decl_bytes(
     .with_fields(fields.iter().map(|s| s.as_bytes().to_vec()).collect())
     .with_moves(moves.iter().map(|s| s.as_bytes().to_vec()).collect())
     .with_mechanical(mech("1"));
-    if remove_never {
-        rec = rec.with_remove_never();
+    match remove {
+        Some("never") => rec = rec.with_remove_never(),
+        Some("free") => rec = rec.with_remove_free(),
+        _ => {}
     }
     rec.emit()
 }
@@ -151,6 +171,7 @@ fn idea_decl() -> Vec<u8> {
 struct Fixture {
     values: Vec<(Vec<u8>, Option<Vec<u8>>)>,
     addresses: Vec<(Vec<u8>, AddressOutcome)>,
+    listings: Vec<(Vec<u8>, Vec<Vec<u8>>)>,
     fail_read: bool,
 }
 
@@ -159,6 +180,7 @@ impl Fixture {
         Fixture {
             values: Vec::new(),
             addresses: Vec::new(),
+            listings: Vec::new(),
             fail_read: false,
         }
     }
@@ -166,6 +188,20 @@ impl Fixture {
     fn put(mut self, key: &[u8], value: Option<&[u8]>) -> Fixture {
         self.values.push((key.to_vec(), value.map(<[u8]>::to_vec)));
         self
+    }
+
+    fn listing(mut self, prefix: &[u8], keys: &[&[u8]]) -> Fixture {
+        self.listings
+            .push((prefix.to_vec(), keys.iter().map(|k| k.to_vec()).collect()));
+        self
+    }
+
+    fn listed(&self, prefix: &[u8]) -> Vec<Vec<u8>> {
+        self.listings
+            .iter()
+            .find(|(p, _)| p.as_slice() == prefix)
+            .map(|(_, keys)| keys.clone())
+            .unwrap_or_default()
     }
 
     fn address(mut self, r: &str, outcome: AddressOutcome) -> Fixture {
@@ -217,6 +253,13 @@ fn drive(door: &RecordDoor<'_>, fx: &Fixture) -> (Data, Decision) {
                 data.add(Ask::Address {
                     address,
                     outcome: out,
+                });
+            }
+            Decision::Lacked(Lacked::Prefix { prefix }) => {
+                let keys = fx.listed(prefix.as_bytes());
+                data.add(Ask::Prefix {
+                    prefix,
+                    answer: ListAnswer::Keys(keys),
                 });
             }
             other => return (data, other),
@@ -460,6 +503,65 @@ fn door_pins_the_unit_request_batch_answers_and_trace_bytes() {
         String::from_utf8(answer).expect("utf8"),
         "{\"key\":\"alpha/scope/ship-the-door\",\"state\":\"created\",\"version\":1,\"fingerprint\":\"ac709fdf44208470db371c12487057a71e32b0db3d4e3bbde425759a20f4c02a\",\"trace\":\"\"}\n{\"key\":\"alpha/scope/begin-the-work\",\"state\":\"updated\",\"version\":2,\"fingerprint\":\"1c8b61f03a410257ebb8747ba964f3083b03bb26fdd890a0c3d609fa6dfebe9b\",\"trace\":\"_trace/alpha/scope/begin-the-work/1\"}\n"
     );
+}
+
+#[test]
+fn door_writes_a_free_name_again_over_its_removal_record_with_the_next_version() {
+    let free_decl = decl_bytes_with_remove(
+        "store",
+        "",
+        "free",
+        &["text: required block"],
+        &[],
+        Some("free"),
+    );
+    let wire = b"item=record\ncontainer=free\naddress=free/f1\nif-version=absent\ntext ::\n  the body again\n";
+    let fx = Fixture::new()
+        .put(b"_decl/free", Some(&free_decl))
+        .put(b"free/f1", None)
+        .put(b"_trace/free/f1/removed", Some(REMOVED_MEMO))
+        .listing(
+            b"_trace/free/f1/",
+            &[
+                b"_trace/free/f1/1",
+                b"_trace/free/f1/2",
+                b"_trace/free/f1/removed",
+            ],
+        );
+    let door = RecordDoor {
+        module: b"store",
+        wire,
+        now: NOW,
+        date: DAY,
+    };
+    let (data, decision) = drive(&door, &fx);
+    let plan = planned(decision);
+    assert_eq!(plan.writes.len(), 2);
+    let Write::PutIf { key, value, expect } = &plan.writes[0] else {
+        panic!("expected the new record's put");
+    };
+    assert_eq!(key.as_bytes(), b"free/f1");
+    assert_eq!(expect, &Expect::Absent);
+    let text = String::from_utf8(value.clone()).expect("utf8");
+    assert!(text.contains("_version: \"3\"\n"), "{text}");
+    assert!(text.contains("text ::\n  the body again\n"), "{text}");
+    let Write::DeleteIf { key, expect } = &plan.writes[1] else {
+        panic!("expected the fixed removal record's delete");
+    };
+    assert_eq!(key.as_bytes(), b"_trace/free/f1/removed");
+    assert_eq!(
+        expect,
+        &Expect::Fingerprint(Fingerprint::new(
+            ctx_core::record_write::trace::fingerprint(REMOVED_MEMO)
+        ))
+    );
+    let answer = answer_door(&door, &data, &plan, &Landing::all()).expect("the answer line");
+    let line = String::from_utf8(answer).expect("utf8");
+    assert!(
+        line.contains("\"key\":\"free/f1\",\"state\":\"created\",\"version\":3"),
+        "{line}"
+    );
+    assert!(line.contains("\"trace\":\"\"}"), "{line}");
 }
 
 #[test]
@@ -1183,7 +1285,7 @@ fn door_unit_scope_decl_parses_through_the_shared_declaration_reader() {
         .expect("the fixture declaration parses at its key");
     let decl: Decl = rec.decl().expect("the typed declaration");
     assert_eq!(decl.container, b"unit/scope".to_vec());
-    assert!(decl.remove_never);
+    assert!(decl.remove_never());
 }
 
 #[test]
