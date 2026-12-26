@@ -204,6 +204,12 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
     if let Some(ResolvedStamp { stamp: st, .. }) = &stamp {
         unit_actions.push(stamp_action(st));
     }
+    // The bootstrap alias carries the old repos argument as a compatibility fill at birth.
+    for repo in job.flag_values(b"repos") {
+        if !repo.is_empty() {
+            unit_actions.push(Action::Add(b"repos".to_vec(), repo.to_vec()));
+        }
+    }
     let base = PlanBase {
         function,
         module: b"unit",
@@ -416,6 +422,9 @@ pub fn decide_unit_close(job: &RecordJob, data: &Data) -> Decision {
     }
     let outcome = match job.flag(b"outcome").filter(|v| !v.is_empty()) {
         Some(v) => v.to_vec(),
+        None if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG) => {
+            crate::unit_records::NOT_SAID.to_vec()
+        }
         None => {
             return refuse_text(
                 function,
@@ -550,7 +559,13 @@ pub fn answer_unit_close(
     }
     let act: &[u8] = unit_text::ACT_CLOSE;
     let unit = unit_slug(job.operand(0)?)?;
-    let outcome = job.flag(b"outcome")?;
+    let outcome: &[u8] = match job.flag(b"outcome").filter(|v| !v.is_empty()) {
+        Some(v) => v,
+        None if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG) => {
+            crate::unit_records::NOT_SAID
+        }
+        None => return None,
+    };
     let gate = stamp_gate(job, data, act);
     let prefix = {
         let mut p = unit.clone();
@@ -657,9 +672,11 @@ pub fn decide_unit_reopen(job: &RecordJob, data: &Data) -> Decision {
     };
     let changed = job.flag(b"changed").filter(|v| !v.is_empty());
     let wrong = job.flag(b"wrong").filter(|v| !v.is_empty());
-    let (is_wrong, why) = match (changed, wrong) {
-        (Some(c), None) => (false, c.to_vec()),
-        (None, Some(w)) => (true, w.to_vec()),
+    let alias = job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG);
+    let (how, why) = match (changed, wrong) {
+        (Some(c), None) => (Change::Changed, c.to_vec()),
+        (None, Some(w)) => (Change::Wrong, w.to_vec()),
+        (None, None) if alias => (Change::NotSaid, Vec::new()),
         _ => return refuse_text(function, ERR_INVALID_ARGUMENT, unit_text::reopen_reason()),
     };
     if status_of(&unit_rec.rec) != b"closed" {
@@ -695,11 +712,6 @@ pub fn decide_unit_reopen(job: &RecordJob, data: &Data) -> Decision {
         now,
         today,
     };
-    let how = if is_wrong {
-        Change::Wrong
-    } else {
-        Change::Changed
-    };
     match plan_fields(data, &ub, &actions, old_refs, Some(how), Some(&why), None) {
         Ok(p) => done(vec![p], Vec::new()),
         Err(d) => d,
@@ -717,10 +729,17 @@ pub fn answer_unit_reopen(
         return None;
     }
     let unit = unit_slug(job.operand(0)?)?;
-    let wrong = job.flag(b"wrong").is_some();
-    let why = job.flag(b"wrong").or_else(|| job.flag(b"changed"))?;
     let gate = stamp_gate(job, data, b"reopen");
-    let out = unit_text::unit_reopen_answer(&unit, wrong, why, gate.as_deref());
+    let out = if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG)
+        && job.flag(b"changed").filter(|v| !v.is_empty()).is_none()
+        && job.flag(b"wrong").filter(|v| !v.is_empty()).is_none()
+    {
+        unit_text::unit_reopen_not_said_answer(&unit, gate.as_deref())
+    } else {
+        let wrong = job.flag(b"wrong").is_some();
+        let why = job.flag(b"wrong").or_else(|| job.flag(b"changed"))?;
+        unit_text::unit_reopen_answer(&unit, wrong, why, gate.as_deref())
+    };
     Some(record_answer(Function::RecordUnitReopen, out, Vec::new()))
 }
 
@@ -1057,16 +1076,27 @@ pub fn answer_unit_update(
     };
     let refs = referrers(data, &unit_address(&unit));
     let gate = stamp_gate(job, data, act);
-    let out = unit_text::update_answer(
-        &unit_address(&unit),
-        spec.part,
-        spec.reason.wrong(),
-        spec.reason.why(),
-        &before,
-        &now,
-        &refs,
-        None,
-        gate.as_deref(),
-    );
+    let out = if spec.reason.not_said() {
+        unit_text::update_answer_not_said(
+            &unit_address(&unit),
+            spec.part,
+            &before,
+            &now,
+            &refs,
+            gate.as_deref(),
+        )
+    } else {
+        unit_text::update_answer(
+            &unit_address(&unit),
+            spec.part,
+            spec.reason.wrong(),
+            spec.reason.why(),
+            &before,
+            &now,
+            &refs,
+            None,
+            gate.as_deref(),
+        )
+    };
     Some(record_answer(function, out, Vec::new()))
 }

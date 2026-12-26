@@ -13,10 +13,15 @@ use ctx_loop::{Loop, Outcome};
 use ctx_record::refusal::{self, Form};
 use ctx_record::text::trimb as trim;
 
+use super::records_wire;
 use super::wire::{self, cat, line, out};
 use super::write_wire;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let word = args.first().map(Vec::as_slice).unwrap_or(b"");
+    if records_wire::unit_takes_records(inputs, word) {
+        return record_run(inputs, args, sink);
+    }
     let root = &inputs.root[..];
     if args.len() < 2 || args.len() > 3 {
         return usage(sink);
@@ -109,6 +114,39 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             2
         }
     }
+}
+
+/// The quiet alias on a record-shaped drawer: `ctx unit begin <slug> --objective="..."` with the
+/// old repos argument carried at birth into the unit's repos field (a compatibility fill).
+fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    if args.len() < 2 || args.len() > 3 {
+        return usage(sink);
+    }
+    let (slug, objective) = (&args[0], &args[1]);
+    if !wire::slug_ok(slug) {
+        return usage(sink);
+    }
+    if let Some(rc) = write_wire::want_objective(objective, sink) {
+        return rc;
+    }
+    let repos = match repos_arg(args.get(2), sink) {
+        Ok(v) => v,
+        Err(rc) => return rc,
+    };
+    if !wire::utf8_ok(objective) {
+        return field_utf8(b"objective", sink);
+    }
+    for (i, name) in repos.iter().enumerate() {
+        if !wire::utf8_ok(name) {
+            return field_utf8(&cat(&[b"repos.", (i + 1).to_string().as_bytes()]), sink);
+        }
+    }
+    let mut flags = vec![super::alias::value_flag(b"objective", objective)];
+    for repo in &repos {
+        flags.push(super::alias::value_flag(b"repos", repo));
+    }
+    let job = Job::RecordUnitBegin(super::alias::job(inputs, vec![slug.clone()], flags, false));
+    super::alias::run(inputs, &job, sink)
 }
 
 fn usage(sink: &mut Output) -> i32 {

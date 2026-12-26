@@ -212,6 +212,13 @@ pub fn finish(run: Run, inputs: &crate::inputs::Inputs, sink: &mut Output) -> i3
 /// record (a key with no slash), as every drawer the new commands write does.
 pub fn record_world(inputs: &crate::inputs::Inputs) -> bool {
     let store = Store::open(&inputs.root, b"unit");
+    if store
+        .record_list(b"_decl/unit/")
+        .map(|keys| keys.iter().any(|k| k.starts_with(b"_decl/unit/")))
+        .unwrap_or(false)
+    {
+        return true;
+    }
     match store.list(b"") {
         Ok(keys) => keys.iter().any(|k| !k.contains(&b'/')),
         Err(_) => false,

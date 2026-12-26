@@ -22,6 +22,8 @@ pub enum UpdateForm<'a> {
 pub enum UpdateReason<'a> {
     Changed(&'a [u8]),
     Wrong(&'a [u8]),
+    /// An old verb's quiet alias never took a changed or wrong fact: recorded as not_said.
+    NotSaid,
 }
 
 impl UpdateReason<'_> {
@@ -29,10 +31,15 @@ impl UpdateReason<'_> {
     pub fn wrong(&self) -> bool {
         matches!(self, UpdateReason::Wrong(_))
     }
-    /// The why sentence.
+    /// Whether the update records the reason as not_said.
+    pub fn not_said(&self) -> bool {
+        matches!(self, UpdateReason::NotSaid)
+    }
+    /// The why sentence; empty for not_said.
     pub fn why(&self) -> &[u8] {
         match self {
             UpdateReason::Changed(w) | UpdateReason::Wrong(w) => w,
+            UpdateReason::NotSaid => b"",
         }
     }
     /// The change word the record and trace carry.
@@ -40,6 +47,7 @@ impl UpdateReason<'_> {
         match self {
             UpdateReason::Changed(_) => Change::Changed,
             UpdateReason::Wrong(_) => Change::Wrong,
+            UpdateReason::NotSaid => Change::NotSaid,
         }
     }
 }
@@ -138,9 +146,11 @@ pub fn parse_update<'a>(
     };
     let changed = job.flag(b"changed");
     let wrong = job.flag(b"wrong");
+    let alias = job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG);
     let reason = match (changed, wrong) {
         (Some(c), None) if !c.is_empty() => UpdateReason::Changed(c),
         (None, Some(w)) if !w.is_empty() => UpdateReason::Wrong(w),
+        (None, None) if alias => UpdateReason::NotSaid,
         _ => {
             return Err(refuse_text(
                 function,

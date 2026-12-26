@@ -103,14 +103,9 @@ describe.concurrent('ctx unit begin, close, reopen, and update on a record drawe
     ).toContain('updated unit#closed-one, part objective: it was wrong: it was misread\n');
   });
 
-  it('close refuses open scopes and missing outcome, closes with its outcome, and reopen requires changed or wrong', async () => {
+  it('close refuses open scopes, closes with its outcome, the old close and reopen calls record not said, and a new reopen keeps changed', async () => {
     const sb = fresh('unit-close');
     await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
-    await refused(
-      sb,
-      ['close', 'signup-city'],
-      'refused: close: unit signup-city has no outcome; say what the unit ended with (--outcome="...")\n',
-    );
     await ok(sb, 'scope', 'begin', 'signup-city', 'unsubscribe-name', '--objective=Unsubscribe page');
     await refused(
       sb,
@@ -122,18 +117,23 @@ describe.concurrent('ctx unit begin, close, reopen, and update on a record drawe
       'closed unit signup-city: The welcome mail greets readers; city stays optional\n  findings that stand: none\nnext: nothing; a later turn on this unit starts with ctx unit reopen signup-city\n',
     );
     expect(readUnitRecord(sb, 'signup-city')).toContain('status: "closed"\noutcome: "The welcome mail greets readers; city stays optional"\n');
-    await refused(
-      sb,
-      ['reopen', 'signup-city'],
-      'refused: reopen: say whether it changed or was wrong, with why (--changed="..." or --wrong="...")\n',
-    );
-    expect(await ok(sb, 'reopen', 'signup-city', '--changed=the human: one more reader')).toBe(
-      'reopened unit signup-city, changed: the human: one more reader\n  its close stays in its history\nnext: turn to a waiting scope or begin one; a dropped scope comes back with ctx unit scope reopen\n',
+    expect(await ok(sb, 'reopen', 'signup-city')).toBe(
+      'reopened unit signup-city: not said\n  its close stays in its history\nnext: turn to a waiting scope or begin one; a dropped scope comes back with ctx unit scope reopen\n',
     );
     const stored = readUnitRecord(sb, 'signup-city');
     expect(stored).toContain('status: "active"\n');
     expect(stored).toContain('outcome: "The welcome mail greets readers; city stays optional"\n');
-    expect(stored).toContain('_change: "changed"\n_version: "3"\n');
+    expect(stored).toContain('_change: "not_said"\n_version: "3"\n');
+    await ok(sb, 'close', 'signup-city', '--outcome=Done again');
+    expect(await ok(sb, 'reopen', 'signup-city', '--changed=the human: one more reader')).toBe(
+      'reopened unit signup-city, changed: the human: one more reader\n  its close stays in its history\nnext: turn to a waiting scope or begin one; a dropped scope comes back with ctx unit scope reopen\n',
+    );
+    expect(readUnitRecord(sb, 'signup-city')).toContain('_change: "changed"\n_version: "5"\n');
+    await ok(sb, 'begin', 'old-close', '--objective=Old close');
+    expect(await ok(sb, 'close', 'old-close')).toBe(
+      'closed unit old-close: not said\n  findings that stand: none\nnext: nothing; a later turn on this unit starts with ctx unit reopen old-close\n',
+    );
+    expect(readUnitRecord(sb, 'old-close')).toContain('status: "closed"\noutcome: "not_said"\n');
   });
 });
 

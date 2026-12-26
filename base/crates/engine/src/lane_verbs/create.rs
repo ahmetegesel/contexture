@@ -74,6 +74,42 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     if !wire::slug_ok(&lane) {
         return fail(&lbl, &cat(&[b"malformed lane '", &lane, b"'"]), sink);
     }
+    if crate::unit_verbs::records_wire::unit_takes_records(inputs, &unit) {
+        const FLAGS: &[flags::Flag] = &[
+            flags::value(b"goal"),
+            flags::value(b"branch"),
+            flags::value(b"writes"),
+            flags::value(b"scope"),
+            flags::value(b"report"),
+            flags::value(b"part-of"),
+            flags::value(b"ref"),
+            flags::value(b"task"),
+            flags::value(b"decision"),
+            flags::value(b"rhythm"),
+            flags::value(b"fact"),
+            flags::value(b"substrate"),
+            flags::word(b"replace"),
+        ];
+        let parsed = match crate::unit_verbs::records_wire::parse(
+            &args[2..],
+            FLAGS,
+            b"lane delegate",
+            b"lane",
+            sink,
+        ) {
+            Ok(p) => p,
+            Err(rc) => return rc,
+        };
+        let mut operands = vec![unit, lane];
+        operands.extend(parsed.operands);
+        let job = Job::RecordLaneDelegate(crate::unit_verbs::alias::job(
+            inputs,
+            operands,
+            parsed.flags,
+            false,
+        ));
+        return crate::unit_verbs::alias::run(inputs, &job, sink);
+    }
     let mut b = Brief::new();
     let mut i = 2;
     while i < args.len() {

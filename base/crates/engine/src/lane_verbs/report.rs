@@ -46,6 +46,9 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         );
         return 1;
     }
+    if crate::unit_verbs::records_wire::unit_takes_records(inputs, &unit) {
+        return alias_report(inputs, &unit, &lane, &args[2..], sink);
+    }
     let mut body: Vec<u8> = Vec::new();
     // whether a body source named the report: a given --body (even empty) hands the body in to
     // the core's rule, and so does a stdin that yields at least one byte; only a stdin of no
@@ -189,6 +192,81 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             }
         }
     }
+}
+
+/// The quiet alias on a record-shaped drawer: a write (`--body` or stdin) is the whole report act
+/// `ctx unit lane report`; a view (no body or terminal stdin) is `ctx unit get` of the lane's
+/// report, its `--json` passed through.
+fn alias_report(
+    inputs: &crate::inputs::Inputs,
+    unit: &[u8],
+    lane: &[u8],
+    rest: &[Vec<u8>],
+    sink: &mut Output,
+) -> i32 {
+    let lbl = b"lane report".to_vec();
+    let mut body: Vec<u8> = Vec::new();
+    let mut given = false;
+    let mut json = false;
+    const FLAGS: &[flags::Flag] = &[flags::word(b"json"), flags::value(b"body")];
+    let mut rd = flags::Reader::new(FLAGS, rest);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(b"-b")) => {
+                if let Some(v) = rd.raw() {
+                    body = v.to_vec();
+                    given = true;
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"body",
+                value: Some(v),
+                ..
+            }) => {
+                body = v.to_vec();
+                given = true;
+            }
+            Ok(flags::Item::Short(s)) => return wire::unknown(&lbl, s, sink),
+            Ok(flags::Item::Word(w)) => return wire::unknown(&lbl, w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return wire::unknown(&lbl, raw, sink),
+            Err(raw) => return wire::unknown(&lbl, raw, sink),
+        }
+    }
+    if !given && !std::io::stdin().is_terminal() {
+        let mut raw = Vec::new();
+        if std::io::stdin().read_to_end(&mut raw).is_err() {
+            line(b"lane report: error: cannot read the report on stdin", sink);
+            return 2;
+        }
+        given = !raw.is_empty();
+        body = raw;
+    }
+    if given {
+        return crate::unit_verbs::lane::run_with_stdin(
+            inputs,
+            &[b"report".to_vec(), unit.to_vec(), lane.to_vec()],
+            sink,
+            &body,
+        );
+    }
+    let address = cat(&[b"unit#", unit, b"/lane/", lane, b"/report"]);
+    let flags = if json {
+        vec![crate::unit_verbs::alias::word_flag(b"json")]
+    } else {
+        Vec::new()
+    };
+    let job = Job::RecordGet(crate::unit_verbs::alias::job(
+        inputs,
+        vec![address],
+        flags,
+        json,
+    ));
+    crate::unit_verbs::alias::run(inputs, &job, sink)
 }
 
 fn breach(sink: &mut Output) -> i32 {

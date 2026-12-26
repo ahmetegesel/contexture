@@ -19,6 +19,9 @@ pub struct Board {
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let [unit] = args else { return usage(sink) };
+    if super::records_wire::unit_takes_records(inputs, unit) {
+        return super::load::run(inputs, std::slice::from_ref(unit), sink);
+    }
     match body(inputs, unit, sink) {
         Ok(b) => {
             wire::out(&b.out, sink);

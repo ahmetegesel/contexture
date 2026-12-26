@@ -40,6 +40,13 @@ fn name_ok(v: &[u8]) -> bool {
 }
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    if super::records_wire::record_world(inputs) {
+        line(
+            b"refused: transfer is retired; let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop) and write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle) in one command (+), or leave it where it is",
+            sink,
+        );
+        return 1;
+    }
     let root = &inputs.root[..];
     type Selectors = (Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>, Vec<Vec<u8>>);
     let (mut src, mut tgt) = (Vec::new(), Vec::new());

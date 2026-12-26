@@ -3,6 +3,7 @@
 //! The engine's builtin table runs these when the binary carries them, so a drawer with no
 //! scripts answers every verb.
 
+pub mod alias;
 pub mod audit;
 pub mod begin;
 pub mod board;

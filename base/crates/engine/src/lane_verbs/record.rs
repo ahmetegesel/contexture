@@ -26,6 +26,43 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     if !wire::slug_ok(&lane) {
         return fail(&lbl, &cat(&[b"malformed lane '", &lane, b"'"]), sink);
     }
+    if crate::unit_verbs::records_wire::unit_takes_records(inputs, &unit) {
+        const FLAGS: &[flags::Flag] = &[
+            flags::value(b"what"),
+            flags::value(b"slug"),
+            flags::value(b"thread"),
+            flags::value(b"ref"),
+            flags::word(b"json"),
+        ];
+        let parsed = match crate::unit_verbs::records_wire::parse(
+            &args[2..],
+            FLAGS,
+            b"lane record",
+            b"lane",
+            sink,
+        ) {
+            Ok(p) => p,
+            Err(rc) => return rc,
+        };
+        let mut operands = vec![unit, lane];
+        operands.extend(parsed.operands);
+        let mut flags: Vec<ctx_core::job::RecordFlag> = Vec::new();
+        for f in parsed.flags {
+            if f.name.as_slice() == b"json" {
+                continue;
+            }
+            if f.name.as_slice() == b"thread"
+                && matches!(f.value.as_deref(), None | Some(b"") | Some(b"none"))
+            {
+                continue;
+            }
+            flags.push(f);
+        }
+        let job = Job::RecordLaneRecord(crate::unit_verbs::alias::job(
+            inputs, operands, flags, false,
+        ));
+        return crate::unit_verbs::alias::run(inputs, &job, sink);
+    }
     let mut what: Vec<u8> = Vec::new();
     let mut slug: Vec<u8> = Vec::new();
     let mut thread: Vec<u8> = b"none".to_vec();

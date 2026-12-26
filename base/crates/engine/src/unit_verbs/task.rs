@@ -15,6 +15,7 @@ use ctx_record::refusal::{self, Form};
 use ctx_storage::flags;
 use std::time::Duration;
 
+use super::alias;
 use super::refs_wire;
 use super::wire::{self, cat, line, out, unknown};
 use super::write_wire;
@@ -41,6 +42,11 @@ pub fn run_waiting(
         );
     };
     let rest = &args[1..];
+    if let Some(unit) = rest.first().filter(|u| u.first() != Some(&b'-')) {
+        if super::records_wire::unit_takes_records(inputs, unit) {
+            return alias_dispatch(inputs, sub, rest, sink);
+        }
+    }
     // the moved path owns the signal cleanup: the loop registers the turn it holds and this
     // handler removes it before the process ends by the signal, as the record engine's Work did
     crate::signals::arm();
@@ -778,6 +784,509 @@ fn refs_split(value: &[u8]) -> Vec<Vec<u8>> {
         .filter(|e| !e.is_empty())
         .map(|e| e.to_vec())
         .collect()
+}
+
+// ---------------------------------------------------------------- record-drawer quiet aliases
+
+fn alias_dispatch(
+    inputs: &crate::inputs::Inputs,
+    sub: &[u8],
+    rest: &[Vec<u8>],
+    sink: &mut Output,
+) -> i32 {
+    match sub {
+        b"add" | b"update" => alias_field(inputs, sub, rest, sink),
+        b"start" | b"complete" | b"reopen" | b"drop" | b"show" => {
+            alias_status(inputs, sub, rest, sink)
+        }
+        b"list" => alias_list(inputs, rest, sink),
+        _ => 1,
+    }
+}
+
+struct AliasFields {
+    unit: Vec<u8>,
+    slug: Vec<u8>,
+    objective: Vec<u8>,
+    has_objective: bool,
+    desc: Vec<u8>,
+    criteria: Vec<u8>,
+    details: Vec<u8>,
+    refs: Vec<u8>,
+    has_refs: bool,
+}
+
+fn alias_parse_fields(sub: &[u8], rest: &[Vec<u8>], sink: &mut Output) -> Result<AliasFields, i32> {
+    let label = cat(&[b"task ", sub]);
+    let Some(unit) = rest.first() else {
+        line(&cat(&[&label, b": error: missing unit argument"]), sink);
+        return Err(1);
+    };
+    if wire::unit_ok(&label, unit, sink) != 0 {
+        return Err(1);
+    }
+    let mut i = 1;
+    let mut slug: Vec<u8> = Vec::new();
+    if let Some(s) = rest.get(i).filter(|s| s.first() != Some(&b'-')) {
+        slug = s.clone();
+        i += 1;
+    }
+    let mut f = AliasFields {
+        unit: unit.clone(),
+        slug,
+        objective: Vec::new(),
+        has_objective: false,
+        desc: Vec::new(),
+        criteria: Vec::new(),
+        details: Vec::new(),
+        refs: Vec::new(),
+        has_refs: false,
+    };
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"objective"),
+        flags::value(b"desc"),
+        flags::value(b"description"),
+        flags::value(b"criteria"),
+        flags::value(b"details"),
+        flags::value(b"refs"),
+        flags::word(b"json"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, &rest[i..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"objective",
+                value: Some(v),
+                ..
+            }) => {
+                f.objective = v.to_vec();
+                f.has_objective = true;
+            }
+            Ok(flags::Item::Short(b"-o")) => {
+                if let Some(v) = rd.raw() {
+                    f.objective = v.to_vec();
+                    f.has_objective = true;
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"desc" | b"description",
+                value: Some(v),
+                ..
+            }) => f.desc = v.to_vec(),
+            Ok(flags::Item::Short(b"-d")) => {
+                if let Some(v) = rd.raw() {
+                    f.desc = v.to_vec();
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"criteria",
+                value: Some(v),
+                ..
+            }) => f.criteria = v.to_vec(),
+            Ok(flags::Item::Short(b"-c")) => {
+                if let Some(v) = rd.raw() {
+                    f.criteria = v.to_vec();
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"details",
+                value: Some(v),
+                ..
+            }) => f.details = v.to_vec(),
+            Ok(flags::Item::Flag {
+                name: b"refs",
+                value: Some(v),
+                ..
+            }) => {
+                f.refs = v.to_vec();
+                f.has_refs = true;
+            }
+            Ok(flags::Item::Short(b"-r")) => {
+                if let Some(v) = rd.raw() {
+                    f.refs = v.to_vec();
+                    f.has_refs = true;
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => {}
+            Ok(flags::Item::Short(s)) => return Err(unknown(&label, s, sink)),
+            Ok(flags::Item::Word(w)) => return Err(unknown(&label, w, sink)),
+            Ok(flags::Item::Flag { raw, .. }) => return Err(unknown(&label, raw, sink)),
+            Err(raw) => return Err(unknown(&label, raw, sink)),
+        }
+    }
+    if f.slug.is_empty() {
+        line(&cat(&[&label, b": error: missing task slug"]), sink);
+        return Err(1);
+    }
+    if !wire::slug_ok(&f.slug) {
+        line(&cat(&[
+            b"task: error: malformed task slug '",
+            &f.slug,
+            b"' (letters, digits, underscore, dash; starts alphanumeric) (ERR_INVALID_ARGUMENT)",
+        ]), sink);
+        return Err(1);
+    }
+    Ok(f)
+}
+
+fn alias_field(
+    inputs: &crate::inputs::Inputs,
+    sub: &[u8],
+    rest: &[Vec<u8>],
+    sink: &mut Output,
+) -> i32 {
+    let f = match alias_parse_fields(sub, rest, sink) {
+        Ok(f) => f,
+        Err(rc) => return rc,
+    };
+    if sub == b"add" {
+        if f.objective.is_empty() {
+            line(
+                b"task add: error: missing required --objective parameter",
+                sink,
+            );
+            return 1;
+        }
+        let mut begin_flags = vec![alias::value_flag(b"objective", &f.objective)];
+        if !f.criteria.is_empty() {
+            begin_flags.push(alias::value_flag(b"criteria", &f.criteria));
+        }
+        for r in refs_split(&f.refs) {
+            begin_flags.push(alias::value_flag(b"ref", &r));
+        }
+        let mut jobs = vec![Job::RecordScopeBegin(alias::job(
+            inputs,
+            vec![f.unit.clone(), f.slug.clone()],
+            begin_flags,
+            false,
+        ))];
+        if !f.desc.is_empty() {
+            jobs.push(scope_update_job(
+                inputs,
+                &f.unit,
+                &f.slug,
+                b"description",
+                &f.desc,
+            ));
+        }
+        if !f.details.is_empty() {
+            jobs.push(scope_update_job(
+                inputs, &f.unit, &f.slug, b"details", &f.details,
+            ));
+        }
+        return alias::run_jobs(inputs, &jobs, sink);
+    }
+    let mut parts: Vec<(&[u8], Vec<u8>)> = Vec::new();
+    if f.has_objective && !f.objective.is_empty() {
+        parts.push((b"objective", f.objective.clone()));
+    }
+    if !f.desc.is_empty() {
+        parts.push((b"description", f.desc.clone()));
+    }
+    if !f.criteria.is_empty() {
+        parts.push((b"criteria", f.criteria.clone()));
+    }
+    if !f.details.is_empty() {
+        parts.push((b"details", f.details.clone()));
+    }
+    if f.has_refs {
+        let split = refs_split(&f.refs);
+        let value: Vec<u8> = if split.is_empty() {
+            b"none".to_vec()
+        } else {
+            split.join(&b","[..])
+        };
+        parts.push((b"refs", value));
+    }
+    if parts.is_empty() {
+        line(b"task update: error: no field to update (give --objective, --desc, --criteria, --details, or --refs) (ERR_INVALID_ARGUMENT)", sink);
+        return 1;
+    }
+    let jobs: Vec<Job> = parts
+        .iter()
+        .map(|(part, value)| scope_update_job(inputs, &f.unit, &f.slug, part, value))
+        .collect();
+    alias::run_jobs(inputs, &jobs, sink)
+}
+
+fn scope_update_job(
+    inputs: &crate::inputs::Inputs,
+    unit: &[u8],
+    slug: &[u8],
+    part: &[u8],
+    value: &[u8],
+) -> Job {
+    let flags = vec![
+        alias::value_flag(b"part", part),
+        alias::value_flag(b"set", value),
+        alias::not_said_flag(),
+    ];
+    Job::RecordScopeUpdate(alias::job(
+        inputs,
+        vec![unit.to_vec(), slug.to_vec()],
+        flags,
+        false,
+    ))
+}
+
+fn alias_status(
+    inputs: &crate::inputs::Inputs,
+    sub: &[u8],
+    rest: &[Vec<u8>],
+    sink: &mut Output,
+) -> i32 {
+    let label = cat(&[b"task ", sub]);
+    let Some(unit) = rest.first() else {
+        line(&cat(&[&label, b": error: missing unit argument"]), sink);
+        return 1;
+    };
+    if wire::unit_ok(&label, unit, sink) != 0 {
+        return 1;
+    }
+    let Some(slug) = rest.get(1) else {
+        line(&cat(&[&label, b": error: missing task slug"]), sink);
+        return 1;
+    };
+    let mut evidence: Vec<u8> = Vec::new();
+    let mut reason: Vec<u8> = Vec::new();
+    let mut has_reason = false;
+    let mut json = false;
+    let mut npos = 0;
+    const FLAGS: &[flags::Flag] = &[
+        flags::value(b"evidence"),
+        flags::value(b"reason"),
+        flags::word(b"json"),
+    ];
+    let mut rd = flags::Reader::new(FLAGS, &rest[2..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"evidence",
+                value: Some(v),
+                ..
+            }) if sub == b"complete" => evidence = v.to_vec(),
+            Ok(flags::Item::Short(b"-e")) if sub == b"complete" => {
+                if let Some(v) = rd.raw() {
+                    evidence = v.to_vec();
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"reason",
+                value: Some(v),
+                ..
+            }) if sub == b"drop" => {
+                reason = v.to_vec();
+                has_reason = true;
+            }
+            Ok(flags::Item::Short(b"-r")) if sub == b"drop" => {
+                if let Some(v) = rd.raw() {
+                    reason = v.to_vec();
+                    has_reason = true;
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => return unknown(&label, s, sink),
+            Ok(flags::Item::Word(w)) if sub == b"complete" || sub == b"drop" => {
+                npos += 1;
+                if npos != 1 {
+                    return unknown(&label, w, sink);
+                }
+                if sub == b"complete" {
+                    if evidence.is_empty() {
+                        evidence = w.to_vec();
+                    }
+                } else if !w.is_empty() {
+                    reason = w.to_vec();
+                    has_reason = true;
+                }
+            }
+            Ok(flags::Item::Word(w)) => return unknown(&label, w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(&label, raw, sink),
+            Err(raw) => return unknown(&label, raw, sink),
+        }
+    }
+    if !wire::slug_ok(slug) {
+        line(&cat(&[
+            b"task: error: malformed task slug '",
+            slug,
+            b"' (letters, digits, underscore, dash; starts alphanumeric) (ERR_INVALID_ARGUMENT)",
+        ]), sink);
+        return 1;
+    }
+    match sub {
+        b"start" => {
+            let job = Job::RecordScopeTurnTo(alias::job(
+                inputs,
+                vec![unit.clone(), slug.clone()],
+                Vec::new(),
+                false,
+            ));
+            alias::run(inputs, &job, sink)
+        }
+        b"show" => {
+            // The old path form `<unit>/task/<slug>` is accepted as an alias of the scope address.
+            let address = cat(&[unit, b"/task/", slug]);
+            let flags = if json {
+                vec![alias::word_flag(b"json")]
+            } else {
+                Vec::new()
+            };
+            let job = Job::RecordGet(alias::job(inputs, vec![address], flags, json));
+            alias::run(inputs, &job, sink)
+        }
+        b"complete" => {
+            if evidence.is_empty() {
+                line(
+                    b"task complete: error: missing required --evidence parameter",
+                    sink,
+                );
+                return 1;
+            }
+            let flags = vec![
+                alias::value_flag(b"outcome", &evidence),
+                alias::not_said_flag(),
+            ];
+            let job = Job::RecordScopeConclude(alias::job(
+                inputs,
+                vec![unit.clone(), slug.clone()],
+                flags,
+                false,
+            ));
+            alias::run(inputs, &job, sink)
+        }
+        b"reopen" => {
+            let status = alias::scope_status(inputs, unit, slug);
+            if status.as_deref() == Some(b"in_hand") {
+                let job = Job::RecordScopePark(alias::job(
+                    inputs,
+                    vec![unit.clone(), slug.clone()],
+                    Vec::new(),
+                    false,
+                ));
+                alias::run(inputs, &job, sink)
+            } else {
+                let job = Job::RecordScopeReopen(alias::job(
+                    inputs,
+                    vec![unit.clone(), slug.clone()],
+                    vec![alias::not_said_flag()],
+                    false,
+                ));
+                alias::run(inputs, &job, sink)
+            }
+        }
+        _ => {
+            let mut flags = Vec::new();
+            if has_reason && !reason.is_empty() {
+                flags.push(alias::value_flag(b"why", &reason));
+            } else {
+                flags.push(alias::not_said_flag());
+            }
+            let job = Job::RecordScopeDrop(alias::job(
+                inputs,
+                vec![unit.clone(), slug.clone()],
+                flags,
+                false,
+            ));
+            alias::run(inputs, &job, sink)
+        }
+    }
+}
+
+fn alias_list(inputs: &crate::inputs::Inputs, rest: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let Some(unit) = rest.first() else {
+        line(b"task list: error: missing unit argument", sink);
+        return 1;
+    };
+    if wire::unit_ok(b"task list", unit, sink) != 0 {
+        return 1;
+    }
+    let mut filter: Vec<u8> = Vec::new();
+    let mut json = false;
+    const FLAGS: &[flags::Flag] = &[flags::value(b"status"), flags::word(b"json")];
+    let mut rd = flags::Reader::new(FLAGS, &rest[1..]);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"status",
+                value: Some(v),
+                ..
+            }) => filter = v.to_vec(),
+            Ok(flags::Item::Short(b"-s")) => {
+                if let Some(v) = rd.raw() {
+                    filter = v.to_vec();
+                }
+            }
+            Ok(flags::Item::Flag {
+                name: b"json",
+                value: None,
+                ..
+            }) => json = true,
+            Ok(flags::Item::Short(s)) => return unknown(b"task list", s, sink),
+            Ok(flags::Item::Word(w)) => return unknown(b"task list", w, sink),
+            Ok(flags::Item::Flag { raw, .. }) => return unknown(b"task list", raw, sink),
+            Err(raw) => return unknown(b"task list", raw, sink),
+        }
+    }
+    let canon: &[u8] = match filter.as_slice() {
+        b"" | b"all" | b"ALL" => b"all",
+        b"todo" | b"TODO" => b"todo",
+        b"progress" | b"in_progress" | b"IN_PROGRESS" => b"progress",
+        b"done" | b"DONE" => b"done",
+        _ => {
+            line(
+                &cat(&[
+                    b"task list: error: unknown status '",
+                    &filter,
+                    b"' (todo, progress, done, all) (ERR_INVALID_ARGUMENT)",
+                ]),
+                sink,
+            );
+            return 1;
+        }
+    };
+    if json {
+        let (body, _) = match alias::load_or_print(inputs, unit, true, sink) {
+            Ok(v) => v,
+            Err(rc) => return rc,
+        };
+        let items = alias::scopes_json(&body, canon);
+        let mut payload = b"{\"unit\":\"".to_vec();
+        payload.extend_from_slice(unit);
+        payload.extend_from_slice(b"\",\"scopes\":[");
+        for (i, item) in items.iter().enumerate() {
+            if i > 0 {
+                payload.push(b',');
+            }
+            payload.extend_from_slice(item);
+        }
+        payload.extend_from_slice(b"]}\n");
+        out(&payload, sink);
+        return 0;
+    }
+    let (body, _) = match alias::load_or_print(inputs, unit, false, sink) {
+        Ok(v) => v,
+        Err(rc) => return rc,
+    };
+    let sections: &[&[u8]] = match canon {
+        b"todo" => &[b"waiting"],
+        b"progress" => &[b"in_hand"],
+        b"done" => &[b"concluded"],
+        _ => &[b"in_hand", b"waiting", b"concluded"],
+    };
+    let mut lines = alias::tagged_section_lines(&body, sections);
+    if canon == b"done" {
+        lines.retain(|l| l.starts_with(b"  [concluded] "));
+    }
+    out(&alias::join_lines(&lines), sink);
+    0
 }
 
 #[cfg(test)]

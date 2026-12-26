@@ -1786,7 +1786,12 @@ pub mod unit_text {
         handback: Option<(&[u8], &[u8], &[u8])>,
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
-        let mut out = cat(&[b"closed unit ", unit, b": ", outcome]);
+        let outcome_text: &[u8] = if outcome == crate::unit_records::NOT_SAID {
+            b"not said"
+        } else {
+            outcome
+        };
+        let mut out = cat(&[b"closed unit ", unit, b": ", outcome_text]);
         out.push(b'\n');
         let names = if findings.is_empty() {
             b"none".to_vec()
@@ -1826,6 +1831,16 @@ pub mod unit_text {
     ) -> Vec<u8> {
         let word: &[u8] = if wrong { b"it was wrong" } else { b"changed" };
         let mut out = cat(&[b"reopened unit ", unit, b", ", word, b": ", why]);
+        out.push(b'\n');
+        out.extend_from_slice(b"  its close stays in its history\n");
+        out.extend_from_slice(b"next: turn to a waiting scope or begin one; a dropped scope comes back with ctx unit scope reopen\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of the old no-reason `ctx unit reopen` alias: changed or wrong not said.
+    pub fn unit_reopen_not_said_answer(unit: &[u8], gate: Option<&[u8]>) -> Vec<u8> {
+        let mut out = cat(&[b"reopened unit ", unit, b": not said"]);
         out.push(b'\n');
         out.extend_from_slice(b"  its close stays in its history\n");
         out.extend_from_slice(b"next: turn to a waiting scope or begin one; a dropped scope comes back with ctx unit scope reopen\n");
@@ -2013,7 +2028,12 @@ pub mod unit_text {
             out.push(b'\n');
         }
         if let Some(m) = met {
-            out.extend_from_slice(&cat(&[b"  criteria shown met: ", m]));
+            let shown: &[u8] = if m == crate::unit_records::NOT_SAID {
+                b"not said"
+            } else {
+                m
+            };
+            out.extend_from_slice(&cat(&[b"  criteria shown met: ", shown]));
             out.push(b'\n');
         }
         if !notes.is_empty() {
@@ -2050,11 +2070,16 @@ pub mod unit_text {
         why: &[u8],
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
+        let why_text: &[u8] = if why == crate::unit_records::NOT_SAID {
+            b"not said"
+        } else {
+            why
+        };
         let mut out = cat(&[b"dropped scope ", scope]);
         if filled {
             out.extend_from_slice(b" (filled in: the scope in hand)");
         }
-        out.extend_from_slice(&cat(&[b": ", why]));
+        out.extend_from_slice(&cat(&[b": ", why_text]));
         out.push(b'\n');
         out.extend_from_slice(b"  its address still answers, dropped and why\n");
         out.extend_from_slice(b"next: carry on in what is in hand\n");
@@ -2078,6 +2103,35 @@ pub mod unit_text {
         }
         out.extend_from_slice(&cat(&[b", ", word, b": ", why]));
         out.push(b'\n');
+        out.extend_from_slice(&cat(&[
+            b"  it is in hand; its ",
+            if kept_outcome { b"outcome" } else { b"drop" },
+            b" stays in its history",
+        ]));
+        out.push(b'\n');
+        if !notes.is_empty() {
+            out.extend_from_slice(&cat(&[b"  notes back in front with it: ", &join(notes)]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b"next: work in it\n");
+        gate_lines(&mut out, gate);
+        out
+    }
+
+    /// The answer of the old no-reason `ctx unit task reopen` alias on a done scope: changed or
+    /// wrong not said.
+    pub fn scope_reopen_not_said_answer(
+        scope: &[u8],
+        filled: bool,
+        kept_outcome: bool,
+        notes: &[Vec<u8>],
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"reopened ", scope]);
+        if filled {
+            out.extend_from_slice(b" (filled in: the scope in hand)");
+        }
+        out.extend_from_slice(b": not said\n");
         out.extend_from_slice(&cat(&[
             b"  it is in hand; its ",
             if kept_outcome { b"outcome" } else { b"drop" },
@@ -2808,7 +2862,12 @@ pub mod unit_text {
         come_back: &[Vec<u8>],
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
-        let mut out = cat(&[b"withdrew ", name, b": ", why]);
+        let why_text: &[u8] = if why == crate::unit_records::NOT_SAID {
+            b"not said"
+        } else {
+            why
+        };
+        let mut out = cat(&[b"withdrew ", name, b": ", why_text]);
         out.push(b'\n');
         out.extend_from_slice(b"  its address still answers, withdrawn and why\n");
         if !come_back.is_empty() {

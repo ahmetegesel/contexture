@@ -41,6 +41,15 @@ fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
     if parsed.operands.len() != 1 {
         return wire::usage(&[RECORD_USAGE, b"help: ctx unit help"], sink);
     }
+    let mut parsed = parsed;
+    if !parsed
+        .flags
+        .iter()
+        .any(|f| f.name.as_slice() == b"changed" || f.name.as_slice() == b"wrong")
+    {
+        // The old call `ctx unit reopen <slug>` never took a reason: recorded as not_said.
+        parsed.flags.push(super::alias::not_said_flag());
+    }
     let job = Job::RecordUnitReopen(records_wire::job(inputs, parsed, None, false));
     let run = records_wire::run(inputs, &job);
     records_wire::finish(run, inputs, sink)

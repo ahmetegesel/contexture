@@ -997,9 +997,12 @@ fn find_move<'a>(
     }
     let need_met = |need: &[u8]| -> bool {
         if need == b"how" {
-            matches!(facts.how, Some(Change::Changed | Change::Wrong))
+            matches!(
+                facts.how,
+                Some(Change::Changed | Change::Wrong | Change::NotSaid)
+            )
         } else if need == b"why" {
-            facts.why.is_some_and(|w| !w.is_empty())
+            facts.why.is_some_and(|w| !w.is_empty()) || facts.how == Some(Change::NotSaid)
         } else {
             field_present(work, need)
         }

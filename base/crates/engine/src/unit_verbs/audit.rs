@@ -20,6 +20,17 @@ pub struct Audit {
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let [unit] = args else { return usage(sink) };
+    if super::records_wire::unit_takes_records(inputs, unit) {
+        wire::out(
+            &wire::cat(&[
+                b"ctx unit audit is gone: checks live at the command that can put a thing right, and the unit audit is no more; carry on (ctx unit check ",
+                unit,
+                b")\n",
+            ]),
+            sink,
+        );
+        return 0;
+    }
     match body(inputs, unit, sink) {
         Ok(a) => {
             wire::out(&a.out, sink);

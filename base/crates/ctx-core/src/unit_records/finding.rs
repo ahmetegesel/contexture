@@ -567,16 +567,20 @@ fn settle_decide_impl(
         }
     };
     let digests_raw = raw_digests(job);
-    let reason = job
+    let mut reason = job
         .flag(b"reason")
         .filter(|v| !v.is_empty())
         .map(<[u8]>::to_vec);
     if reason.is_none() && digests_raw.is_empty() {
-        return refuse_text(
-            function,
-            ERR_INVALID_ARGUMENT,
-            unit_text::finding_needs_reason(act),
-        );
+        if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG) {
+            reason = Some(crate::unit_records::NOT_SAID.to_vec());
+        } else {
+            return refuse_text(
+                function,
+                ERR_INVALID_ARGUMENT,
+                unit_text::finding_needs_reason(act),
+            );
+        }
     }
     let side_act: &[u8] = if replace {
         unit_text::ACT_FINDING_REPLACE
@@ -867,12 +871,18 @@ pub fn decide_finding_withdraw(job: &RecordJob, data: &Data) -> Decision {
         Ok(u) => u,
         Err(d) => return d,
     };
-    let Some(why) = job.flag(b"why").filter(|v| !v.is_empty()) else {
-        return refuse_text(
-            function,
-            ERR_INVALID_ARGUMENT,
-            unit_text::finding_withdraw_reason(),
-        );
+    let why: Vec<u8> = match job.flag(b"why").filter(|v| !v.is_empty()) {
+        Some(v) => v.to_vec(),
+        None if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG) => {
+            crate::unit_records::NOT_SAID.to_vec()
+        }
+        None => {
+            return refuse_text(
+                function,
+                ERR_INVALID_ARGUMENT,
+                unit_text::finding_withdraw_reason(),
+            );
+        }
     };
     let name = job.operand(1).unwrap_or(b"").to_vec();
     if !finding_name_ok(&name) {
@@ -942,7 +952,7 @@ pub fn decide_finding_withdraw(job: &RecordJob, data: &Data) -> Decision {
     let refs = builtin_refs(&rec, &finding_decl);
     let actions = vec![
         Action::Set(b"status".to_vec(), b"withdrawn".to_vec()),
-        Action::Set(b"withdrawn_why".to_vec(), why.to_vec()),
+        Action::Set(b"withdrawn_why".to_vec(), why.clone()),
     ];
     let b = PlanBase {
         function,
@@ -955,7 +965,7 @@ pub fn decide_finding_withdraw(job: &RecordJob, data: &Data) -> Decision {
         now,
         today,
     };
-    match plan_fields(data, &b, &actions, refs, None, Some(why), None) {
+    match plan_fields(data, &b, &actions, refs, None, Some(&why), None) {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
@@ -1029,7 +1039,16 @@ pub fn answer_finding_withdraw(
     )
     .ok()?;
     let name = job.operand(1)?.to_vec();
-    let why = job.flag(b"why")?;
+    let why: &[u8] = job
+        .flag(b"why")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| {
+            if job.has_flag(crate::unit_records::ALIAS_NOT_SAID_FLAG) {
+                crate::unit_records::NOT_SAID
+            } else {
+                b""
+            }
+        });
     let key = record_name(&[&unit, b"finding", &name]);
     let bytes = value_of(data, &key)?;
     let rec = crate::store_text::parse(&bytes).ok()?;
@@ -1645,17 +1664,28 @@ pub fn answer_finding_update(
             line_or_none(&new_rec, spec.part),
         ),
     };
-    let out = unit_text::update_answer(
-        &address,
-        spec.part,
-        spec.reason.wrong(),
-        spec.reason.why(),
-        &before,
-        &after,
-        &refs,
-        None,
-        gate.as_deref(),
-    );
+    let out = if spec.reason.not_said() {
+        unit_text::update_answer_not_said(
+            &address,
+            spec.part,
+            &before,
+            &after,
+            &refs,
+            gate.as_deref(),
+        )
+    } else {
+        unit_text::update_answer(
+            &address,
+            spec.part,
+            spec.reason.wrong(),
+            spec.reason.why(),
+            &before,
+            &after,
+            &refs,
+            None,
+            gate.as_deref(),
+        )
+    };
     Some(record_answer(function, out, Vec::new()))
 }
 

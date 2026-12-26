@@ -852,3 +852,18 @@ tests/base/init.test.ts :: init-settle :: <binary> init --extensions=none	tree	.
 * :: * :: <binary> unit help	stdout	*	the unit module's help table lists the new lane verb with its delegate, record, and report subcommands	build-lanes-a-units-own-rhythm-and-gates
 * :: * :: <binary> unit help --usage	stdout	*	the unit help usage table gains the lane delegate, record, and report usage lines	build-lanes-a-units-own-rhythm-and-gates
 * :: * :: <binary> unit help lane	stdout	*	the new ctx unit lane verb's help head is added	build-lanes-a-units-own-rhythm-and-gates
+*	*	<binary> unit stamp	stdout	*	ctx unit stamp on a record drawer answers rc 0 with its one-line gone message naming the --rhythm flag and ctx rhythm current	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit audit	stdout	*	ctx unit audit on a record drawer answers rc 0 with its one-line gone message naming ctx unit check	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit refresh	stdout	*	ctx unit refresh on a record drawer answers rc 0 with its one-line gone message naming ctx unit load	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit board	stdout	*	ctx unit board on a record drawer answers as ctx unit load page 1	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit transfer	stdout	*	ctx unit transfer on a record drawer refuses naming let go, withdraw, or drop and note add, scope begin, finding settle in one command	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit objective	stdout	*	ctx unit objective on a record drawer maps to unit update part objective with changed or wrong not said	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit refs	stdout	*	ctx unit refs on a record drawer maps to unit update part ref_units with changed or wrong not said	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit record	stdout	*	ctx unit record on a record drawer maps to note add about no scope and refuses the retired flags naming their new acts	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit task	stdout	*	ctx unit task aliases map to the scope acts with changed or wrong not said and the list reads the load scopes as JSON	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit finding	stdout	*	ctx unit finding aliases map old flags with changed or wrong not said and tell old from new update flags	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit entry	stdout	*	ctx unit entry aliases read entries through get and the load old entries	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> lane	stdout	*	ctx lane create, record, report, and show answer the new lane delegate, record, report, and get acts	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit refs-to	stdout	*	ctx unit refs-to maps to ctx unit refers with the unit address form	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit close	stdout	*	the old ctx unit close call records the outcome not said	alias-todays-verbs-and-tell-the-hook-points
+*	*	<binary> unit reopen	stdout	*	the old ctx unit reopen call records changed or wrong not said	alias-todays-verbs-and-tell-the-hook-points

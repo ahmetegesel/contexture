@@ -11,10 +11,15 @@ use ctx_record::refusal::{self, Form};
 
 use crate::stream::Output;
 
+use super::records_wire;
 use super::wire::{self, cat, out};
 use super::write_wire;
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let word = args.first().map(Vec::as_slice).unwrap_or(b"");
+    if records_wire::unit_takes_records(inputs, word) {
+        return record_run(inputs, args, sink);
+    }
     let root = &inputs.root[..];
     let [unit, objective] = args else {
         return usage(sink);
@@ -80,6 +85,27 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         }
         Outcome::Unsupported(_) | Outcome::Unanswered(_) => breach(sink),
     }
+}
+
+/// The quiet alias on a record-shaped drawer: `ctx unit update <unit> --part=objective
+/// --set="<objective>"` with changed or wrong recorded as not_said.
+fn record_run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let [unit, objective] = args else {
+        return usage(sink);
+    };
+    if !wire::slug_ok(unit) {
+        return usage(sink);
+    }
+    if let Some(rc) = write_wire::want_objective(objective, sink) {
+        return rc;
+    }
+    let flags = vec![
+        super::alias::value_flag(b"part", b"objective"),
+        super::alias::value_flag(b"set", objective),
+        super::alias::not_said_flag(),
+    ];
+    let job = Job::RecordUnitUpdate(super::alias::job(inputs, vec![unit.clone()], flags, false));
+    super::alias::run(inputs, &job, sink)
 }
 
 fn usage(sink: &mut Output) -> i32 {

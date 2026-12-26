@@ -4440,7 +4440,6 @@ fn list_nudge_throttles_same_day_and_repeats_on_an_earlier_day() {
 
 const LR_SELECT: &str = "select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>";
 const LR_AUTHORING_LINE: &str = "authoring | builtin | use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships | activation: propose";
-const LR_AUTHORING_BODY: &str = "@rhythm authoring\n  use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships\n  activation: propose\n  1. WHAT: the extension's purpose, the human it serves, and the language the work truly needs are settled in the interview with the human\n  2. DECLARE: the parts and their declarations are agreed with the human: commands, hooks, filters, data, needs, binaries, containers, laws, and rhythms\n  3. SKELETON: ctx extension new <name> --lang=<none|sh|python|go> writes the lightest starting folder, and the human sees it\n  4. BUILD: every declared part is written, and code is added only where the declarations cannot carry the act\n  5. CHECK: ctx extension check <folder> reads pass on every row, or each failing row names its fix and is fixed\n  6. TRY: the extension installs and runs in a scratch workspace on a real sample, before the human's own workspace changes\n  7. INSTALL: on the human's explicit go, ctx extension install <folder> puts the extension in the workspace and its declarations recompose\n  8. REFRESH: the harvest and the docs settle what the work taught, and ctx compose --check reads current\n";
 
 fn lr_purpose(name: &str) -> &'static str {
     match name {
@@ -4568,37 +4567,6 @@ fn lr_probe_two() -> String {
     )
 }
 
-fn lr_probe_three() -> String {
-    lr_rhythm_file(
-        "probe",
-        "the suite needs an index line",
-        "propose",
-        &[
-            ("OPEN", "the workspace probe gate"),
-            ("CLOSE", "the workspace probe close gate"),
-            ("LAND", "the workspace probe land gate"),
-        ],
-    )
-}
-
-fn lr_extprobe_two() -> String {
-    lr_rhythm_file(
-        "extprobe",
-        "the suite needs an extension index line",
-        "propose",
-        &[
-            ("OPEN", "the extension probe gate"),
-            ("CLOSE", "the extension probe close gate"),
-        ],
-    )
-}
-
-fn lr_stamp_line(name: &str) -> String {
-    format!(
-        "stamp: ctx unit record <unit> --rhythm=\"{name} <N> <GATE>\" on each entry that advances this rhythm\n"
-    )
-}
-
 fn lr_lane_writes_nothing(case: &support::Case, unit: &str, lane: &str, label: &str) {
     for (art, bytes) in case.lane_files(unit, lane) {
         assert!(bytes.is_none(), "{label} wrote {art}");
@@ -4612,7 +4580,10 @@ fn lane_create_refusals_print_todays_lines_and_write_nothing() {
     case.unit("sem-unit");
     case.unit("x-unit");
     case.plant_rhythm_module();
-    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    case.write(
+        ".contexture/rhythms/probe.md",
+        record_rhythm_probe_three().as_bytes(),
+    );
     let args = |unit: &str, lane: &str, flags: &[String]| lr_lane_args(unit, lane, flags);
     let mut cases: Vec<(&str, Vec<String>, String)> = Vec::new();
     cases.push((
@@ -4735,7 +4706,10 @@ fn lane_create_replace_refusals_keep_artifacts_byte_equal() {
     case.unit("sem-unit");
     case.unit("x-unit");
     case.plant_rhythm_module();
-    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    case.write(
+        ".contexture/rhythms/probe.md",
+        record_rhythm_probe_three().as_bytes(),
+    );
     let created = lr_lane_run(
         &case,
         "create",
@@ -5075,7 +5049,10 @@ fn lane_create_prints_created_and_replaced_blocks_and_prompt_without_storing_pro
     let case = support::case("lr-create-print");
     case.unit("sem-unit");
     case.plant_rhythm_module();
-    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    case.write(
+        ".contexture/rhythms/probe.md",
+        record_rhythm_probe_three().as_bytes(),
+    );
     let minimal_flags = vec![
         "--goal=g".to_string(),
         "--branch=b".to_string(),
@@ -5217,7 +5194,10 @@ fn lane_create_accepts_flag_forms_minimal_and_odd_values_verbatim() {
     let case = support::case("lr-create-forms");
     case.unit("sem-unit");
     case.plant_rhythm_module();
-    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    case.write(
+        ".contexture/rhythms/probe.md",
+        record_rhythm_probe_three().as_bytes(),
+    );
     let equal_form = vec![
         "--goal=the test lane goal; it stops at its report",
         "--branch=the sandbox checkout on its current branch",
@@ -6103,7 +6083,10 @@ const LR_NONE_BOARD: &str = "board none-u: 0 live entries, 0 open tasks\nlegend:
 
 fn lr_rhythm_fixture(case: &support::Case) {
     case.plant_rhythm_module();
-    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    case.write(
+        ".contexture/rhythms/probe.md",
+        record_rhythm_probe_three().as_bytes(),
+    );
     for unit in ["force-u", "done-u", "none-u"] {
         case.unit(unit);
     }
@@ -6123,7 +6106,10 @@ fn unit_record_prints_next_and_last_gate_and_plain_one_line() {
     let case = support::case("lr-record-gate");
     case.unit("rec-u");
     case.plant_rhythm_module();
-    case.write(".contexture/rhythms/probe.md", lr_probe_three().as_bytes());
+    case.write(
+        ".contexture/rhythms/probe.md",
+        record_rhythm_probe_three().as_bytes(),
+    );
     ok(
         "first stamp",
         case.record(&["rec-u", "--what=opens", "--rhythm=probe 1 OPEN", "--slug=2026-09-27-rec-1"]),
@@ -6148,97 +6134,6 @@ fn unit_record_prints_next_and_last_gate_and_plain_one_line() {
         "plain one line",
         case.record(&["rec-u", "--what=plain", "--slug=2026-09-27-rec-4"]),
         "recorded entry: 2026-09-27-rec-4\n",
-    );
-}
-
-#[test]
-fn rhythm_current_prints_stale_lines() {
-    let _serial = support::serial();
-    let case = support::case("lr-current-stale");
-    case.plant_rhythm_module();
-    case.unit("force-u");
-    case.plant("force-u", "journal", LR_FORCE_JOURNAL);
-    let stale = "rhythm stale: probe 2 CLOSE (entry 2026-09-27-force-2) matches no step of the effective rhythm; read it: ctx rhythm show probe\n";
-    let changed = lr_rhythm_file(
-        "probe",
-        "the suite needs an index line",
-        "propose",
-        &[
-            ("OPEN", "the workspace probe gate"),
-            ("SHUT", "the workspace probe close gate"),
-            ("LAND", "the workspace probe land gate"),
-        ],
-    );
-    case.write(".contexture/rhythms/probe.md", changed.as_bytes());
-    ok(
-        "stale changed gate",
-        case.rhythm("current", &["force-u"]),
-        stale,
-    );
-    case.remove_dir(".contexture/rhythms");
-    ok(
-        "stale missing rhythm",
-        case.rhythm("current", &["force-u"]),
-        stale,
-    );
-    case.unit("legacy-u");
-    case.plant(
-        "legacy-u",
-        "journal",
-        "@entry 2026-09-27-legacy\n  ANCHOR: A1\n  WHAT: \"a legacy stamp\"\n  RHYTHM: oldwork\n  THREAD: none\n",
-    );
-    ok(
-        "legacy stamp stale",
-        case.rhythm("current", &["legacy-u"]),
-        "rhythm stale: oldwork (entry 2026-09-27-legacy) matches no step of the effective rhythm; read it: ctx rhythm show oldwork\n",
-    );
-}
-
-#[test]
-fn rhythm_current_refuses_malformed_before_read_and_usage() {
-    let _serial = support::serial();
-    let case = support::case("lr-current-bad");
-    failed(
-        "malformed unit",
-        case.rhythm("current", &["bad.unit"]),
-        "rhythm current: error: malformed unit 'bad.unit' (ERR_INVALID_ARGUMENT)\n",
-        1,
-    );
-    failed(
-        "missing unit",
-        case.rhythm("current", &["no-such-u"]),
-        "entry.list: error: unit 'no-such-u' not found (ERR_ENTITY_NOT_FOUND)\n",
-        1,
-    );
-    let usage = "Usage: ctx rhythm current <unit>\nhelp: ctx rhythm help\n";
-    failed("no arg", case.rhythm("current", &[]), usage, 1);
-    failed(
-        "extra arg",
-        case.rhythm("current", &["force-u", "extra"]),
-        usage,
-        1,
-    );
-}
-
-#[test]
-fn rhythm_current_prints_in_force_completed_and_none_lines() {
-    let _serial = support::serial();
-    let case = support::case("lr-current-lines");
-    lr_rhythm_fixture(&case);
-    ok(
-        "in force",
-        case.rhythm("current", &["force-u"]),
-        &format!("{LR_FORCE_LINE}\n"),
-    );
-    ok(
-        "completed",
-        case.rhythm("current", &["done-u"]),
-        &format!("{LR_DONE_LINE}\n"),
-    );
-    ok(
-        "none",
-        case.rhythm("current", &["none-u"]),
-        &format!("{LR_NONE_LINE}\n"),
     );
 }
 
@@ -6315,282 +6210,6 @@ fn board_without_rhythm_module_prints_view_alone() {
 }
 
 #[test]
-fn rhythm_list_prints_catalog_shadow_and_absent_root_forms() {
-    let _serial = support::serial();
-    let select = format!("{LR_SELECT}\n");
-    // both roots present: workspace probe, then extension extprobe, then builtin authoring
-    let case = support::case("lr-list-both");
-    case.write(".contexture/rhythms/probe.md", lr_probe_two().as_bytes());
-    case.write(
-        ".contexture/extensions/rhythms/extprobe.md",
-        lr_extprobe_two().as_bytes(),
-    );
-    ok(
-        "both roots",
-        case.rhythm("list", &[]),
-        &format!(
-            "probe | workspace | use when: the suite needs an index line | activation: propose\nextprobe | extension | use when: the suite needs an extension index line | activation: propose\n{LR_AUTHORING_LINE}\n{select}"
-        ),
-    );
-    // row 111: an absent workspace rhythms root answers with the extension rhythm alone
-    let absent = support::case("lr-list-absent-ws");
-    absent.write(
-        ".contexture/extensions/rhythms/extprobe.md",
-        lr_extprobe_two().as_bytes(),
-    );
-    ok(
-        "absent workspace root",
-        absent.rhythm("list", &[]),
-        &format!(
-            "extprobe | extension | use when: the suite needs an extension index line | activation: propose\n{LR_AUTHORING_LINE}\n{select}"
-        ),
-    );
-    // row 112: both roots absent print the builtin authoring line and the select line
-    let none = support::case("lr-list-none");
-    ok(
-        "both roots absent",
-        none.rhythm("list", &[]),
-        &format!("{LR_AUTHORING_LINE}\n{select}"),
-    );
-    // row 117: a workspace work shadows the extension work; the debug extension rhythm lists
-    let shadow = support::case("lr-list-shadow");
-    shadow.write(
-        ".contexture/rhythms/work.md",
-        lr_rhythm_file(
-            "work",
-            "the workspace work",
-            "propose",
-            &[("GO", "the workspace go")],
-        )
-        .as_bytes(),
-    );
-    shadow.write(
-        ".contexture/extensions/rhythms/work.md",
-        lr_rhythm_file(
-            "work",
-            "the installed work",
-            "auto",
-            &[("GO", "the installed go")],
-        )
-        .as_bytes(),
-    );
-    shadow.write(
-        ".contexture/extensions/rhythms/debug.md",
-        lr_rhythm_file(
-            "debug",
-            "a failure needs root-cause",
-            "propose",
-            &[("FIX", "the fix")],
-        )
-        .as_bytes(),
-    );
-    ok(
-        "workspace shadows extension",
-        shadow.rhythm("list", &[]),
-        &format!(
-            "work | workspace, shadows the extension copy | use when: the workspace work | activation: propose\ndebug | extension | use when: a failure needs root-cause | activation: propose\n{LR_AUTHORING_LINE}\n{select}"
-        ),
-    );
-    // row 118: the builtin authoring rhythm lists, shows whole, stamps, and is shadowed
-    let builtin = support::case("lr-list-builtin");
-    builtin.plant_rhythm_module();
-    ok(
-        "builtin list",
-        builtin.rhythm("list", &[]),
-        &format!("{LR_AUTHORING_LINE}\n{select}"),
-    );
-    ok(
-        "builtin show",
-        builtin.rhythm("show", &["authoring"]),
-        &format!("{LR_AUTHORING_BODY}{}", lr_stamp_line("authoring")),
-    );
-    builtin.unit("builtin-u");
-    ok(
-        "builtin stamp",
-        builtin.record(&["builtin-u", "--what=a builtin stamp", "--rhythm=authoring 1 WHAT", "--slug=2026-09-27-builtin-1"]),
-        "recorded entry: 2026-09-27-builtin-1\nrhythm: authoring at 1 WHAT; next gate: 2 DECLARE: the parts and their declarations are agreed with the human: commands, hooks, filters, data, needs, binaries, containers, laws, and rhythms\n",
-    );
-    let ws_body = lr_rhythm_file(
-        "authoring",
-        "the workspace replaces the builtin flow",
-        "propose",
-        &[("WHAT", "the workspace what")],
-    );
-    builtin.write(".contexture/rhythms/authoring.md", ws_body.as_bytes());
-    ok(
-        "workspace shadows builtin",
-        builtin.rhythm("list", &[]),
-        &format!(
-            "authoring | workspace, shadows the builtin copy | use when: the workspace replaces the builtin flow | activation: propose\n{select}"
-        ),
-    );
-    ok(
-        "workspace show authoring",
-        builtin.rhythm("show", &["authoring"]),
-        &format!("{ws_body}{}", lr_stamp_line("authoring")),
-    );
-    let ext_body = lr_rhythm_file(
-        "authoring",
-        "the installed replaces the builtin flow",
-        "propose",
-        &[("WHAT", "the installed what")],
-    );
-    builtin.write(
-        ".contexture/extensions/rhythms/authoring.md",
-        ext_body.as_bytes(),
-    );
-    ok(
-        "workspace shadows extension and builtin",
-        builtin.rhythm("list", &[]),
-        &format!(
-            "authoring | workspace, shadows the extension and builtin copies | use when: the workspace replaces the builtin flow | activation: propose\n{select}"
-        ),
-    );
-    std::fs::remove_file(builtin.root.join(".contexture/rhythms/authoring.md"))
-        .expect("remove workspace authoring");
-    ok(
-        "extension shadows builtin",
-        builtin.rhythm("list", &[]),
-        &format!(
-            "authoring | extension, shadows the builtin copy | use when: the installed replaces the builtin flow | activation: propose\n{select}"
-        ),
-    );
-    ok(
-        "extension show authoring",
-        builtin.rhythm("show", &["authoring"]),
-        &format!("{ext_body}{}", lr_stamp_line("authoring")),
-    );
-}
-
-#[test]
-fn rhythm_list_warnings_name_rhythm_origin_and_defect_once() {
-    let _serial = support::serial();
-    // row 114: a numbered prose line whose gate is malformed and number breaks order warns once, as the gate defect
-    let nested = support::case("lr-list-nested");
-    nested.write(
-        ".contexture/rhythms/nested.md",
-        b"@rhythm nested\n  use when: u\n  1. GO: g\n    1. a numbered prose line\n  2. END: e\n",
-    );
-    let nested_got = nested.rhythm("list", &[]);
-    assert_eq!(nested_got.2, 0, "nested list rc");
-    assert_eq!(
-        text(&nested_got.0),
-        format!("nested | workspace | use when: u | activation: propose\n{LR_AUTHORING_LINE}\n{LR_SELECT}\n"),
-        "nested list stdout"
-    );
-    assert_eq!(
-        text(&nested_got.1),
-        "rhythm list: warning: nested (workspace): step 1 gate 'a numbered prose line' is outside the stamp grammar\n",
-        "nested list stderr"
-    );
-    // row 115: bad names, silent file, skipped, and a name like an answer tag
-    let badname = support::case("lr-list-badname");
-    badname.write(
-        ".contexture/rhythms/dotted.flow.md",
-        b"@rhythm dotted.flow\n  use when: u\n  1. GO: the gate\n",
-    );
-    badname.write(
-        ".contexture/extensions/rhythms/my flow.md",
-        b"@rhythm my flow\n  use when: u\n  1. GO: the gate\n",
-    );
-    badname.write(".contexture/rhythms/notes.old.md", b"# notes\n");
-    badname.write(
-        ".contexture/rhythms/skipped-flow.md",
-        b"@rhythm skipped-flow\n  use when: u\n  1. GO: the gate\n",
-    );
-    badname.write(
-        ".contexture/rhythms/badname-flow.md",
-        b"@rhythm badname-flow\n  use when: u\n  1. GO: the gate\n",
-    );
-    let badname_got = badname.rhythm("list", &[]);
-    assert_eq!(badname_got.2, 0, "badname list rc");
-    assert_eq!(
-        text(&badname_got.0),
-        format!(
-            "badname-flow | workspace | use when: u | activation: propose\nskipped-flow | workspace | use when: u | activation: propose\n{LR_AUTHORING_LINE}\n{LR_SELECT}\n"
-        ),
-        "badname list stdout"
-    );
-    assert_eq!(
-        text(&badname_got.1),
-        "rhythm list: warning: dotted.flow (workspace): the file name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash), so it never lists\nrhythm list: warning: my flow (extension): the file name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash), so it never lists\n",
-        "badname list stderr"
-    );
-    // row 116: every planted grammar defect warns once; missing activation reads propose; shadowed copy never checked
-    let defects = support::case("lr-list-defects");
-    defects.plant_rhythm_module();
-    defects.unit("plain-u");
-    defects.write(
-        ".contexture/rhythms/nouse.md",
-        b"@rhythm nouse\n  activation: propose\n  1. GO: the gate\n",
-    );
-    defects.write(
-        ".contexture/rhythms/badact.md",
-        b"@rhythm badact\n  use when: u\n  activation: banana\n  1. GO: the gate\n",
-    );
-    defects.write(
-        ".contexture/rhythms/misname.md",
-        b"@rhythm other\n  use when: u\n  1. GO: the gate\n",
-    );
-    defects.write(
-        ".contexture/rhythms/gap.md",
-        b"@rhythm gap\n  use when: u\n  1. GO: the gate\n  3. END: the end\n",
-    );
-    defects.write(".contexture/rhythms/badgate.md", b"@rhythm badgate\n  use when: u\n  1. GO: the gate\n  2. TRACE & ACCUMULATE: the trace\n  3. END: the end\n");
-    defects.write(
-        ".contexture/rhythms/nostep.md",
-        b"@rhythm nostep\n  use when: u\n",
-    );
-    defects.write(
-        ".contexture/rhythms/noact.md",
-        b"@rhythm noact\n  use when: u\n  1. GO: the gate\n",
-    );
-    defects.write(
-        ".contexture/rhythms/shady.md",
-        b"@rhythm shady\n  use when: u\n  1. GO: the gate\n",
-    );
-    defects.write(
-        ".contexture/extensions/rhythms/shady.md",
-        b"@rhythm elsewhere\n  1. GO: the gate\n",
-    );
-    defects.write(
-        ".contexture/rhythms/plain.md",
-        b"# notes\n  use when: never listed\n",
-    );
-    let defects_got = defects.rhythm("list", &[]);
-    assert_eq!(defects_got.2, 0, "defects list rc");
-    assert_eq!(
-        text(&defects_got.0),
-        format!(
-            "badact | workspace | use when: u | activation: propose\nbadgate | workspace | use when: u | activation: propose\ngap | workspace | use when: u | activation: propose\nmisname | workspace | use when: u | activation: propose\nnoact | workspace | use when: u | activation: propose\nnostep | workspace | use when: u | activation: propose\nnouse | workspace | use when: (missing) | activation: propose\nshady | workspace, shadows the extension copy | use when: u | activation: propose\n{LR_AUTHORING_LINE}\n{LR_SELECT}\n"
-        ),
-        "defects list stdout"
-    );
-    assert_eq!(
-        text(&defects_got.1),
-        "rhythm list: warning: badact (workspace): activation 'banana' is neither propose nor auto, read as propose\nrhythm list: warning: badgate (workspace): step 2 gate 'TRACE & ACCUMULATE' is outside the stamp grammar\nrhythm list: warning: gap (workspace): the steps break their 1 to N order at step 3\nrhythm list: warning: misname (workspace): its @rhythm line names 'other'\nrhythm list: warning: nostep (workspace): no step line\nrhythm list: warning: nouse (workspace): no use when line\nrhythm list: warning: plain (workspace): no @rhythm line\n",
-        "defects list stderr"
-    );
-    failed(
-        "show plain",
-        defects.rhythm("show", &["plain"]),
-        "rhythm show: error: no such rhythm: plain (ctx rhythm list names them) (ERR_ENTITY_NOT_FOUND)\n",
-        1,
-    );
-    failed(
-        "record plain",
-        defects.record(&[
-            "plain-u",
-            "--what=no rhythm here",
-            "--rhythm=plain 1 GO",
-            "--slug=2026-09-27-p1",
-        ]),
-        "ERROR: no such rhythm: plain (ctx rhythm list names them)\n",
-        1,
-    );
-}
-
-#[test]
 fn rhythm_list_argument_and_usage_refusals() {
     let _serial = support::serial();
     let case = support::case("lr-list-args");
@@ -6599,128 +6218,6 @@ fn rhythm_list_argument_and_usage_refusals() {
     failed(
         "two extra args",
         case.rhythm("list", &["extra", "more"]),
-        usage,
-        1,
-    );
-}
-
-#[test]
-fn rhythm_help_lists_three_verbs_and_help_tables() {
-    let _serial = support::serial();
-    let case = support::case("lr-rhythm-help");
-    case.plant_rhythm_module();
-    let main_help = case.cli(&["rhythm", "help"]);
-    assert_eq!(main_help.2, 0, "rhythm help rc");
-    assert_eq!(text(&main_help.1), "", "rhythm help stderr");
-    let main_text = text(&main_help.0);
-    assert_eq!(
-        main_text,
-        "ctx rhythm: the rhythms: list them, show one, and name the rhythm in force\n\nusage:\n  ctx rhythm <verb> [args...]\n  ctx rhythm help [<verb> [<sub>]]\n\nverbs:\n  current    name the rhythm in force in a unit and its next gate, read from the unit's last stamp\n  list       list the rhythms with their triggers and activations, then the select line that says what to do with them\n  show       print one rhythm whole, then the stamp line that advances it\n\ndetail: ctx rhythm help <verb>\n",
-        "rhythm help bytes"
-    );
-    assert!(
-        !main_text.contains("resolve"),
-        "rhythm help named the private resolve: {main_text}"
-    );
-    let tables = [
-        (
-            "list",
-            "ctx rhythm list: list the rhythms with their triggers and activations, then the select line that says what to do with them\n\nusage:\n  ctx rhythm list\n\nhelp:\n  one line per effective rhythm, <name> | <origin> | use when: <trigger> | activation: <propose|auto>: the workspace's own rhythms first, then the installed ones, each in name order, then the binary's builtin authoring rhythm; a name in more than one place lists once, as the higher copy: a workspace copy shadows the installed and builtin copies, and an installed copy shadows the builtin copy\n  the last line is the select line: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop; read a rhythm with ctx rhythm show <name>\n  a grammar defect of a listed rhythm warns on stderr (rhythm list: warning: <name> (<origin>): <defect>) and the rhythm still lists, named by its file name, a missing use when reading (missing) and an activation other than propose or auto read as propose; a file holding no @rhythm line is no rhythm and warns that it holds none; a file whose name is not a rhythm name (a letter or digit, then letters, digits, underscore, or dash) never lists, and warns so when it holds an @rhythm line\n  with no workspace or installed rhythm it prints the builtin authoring line and the select line, rc 0\n  exit codes: 0 the list printed; 1 an argument given\n  example: ctx rhythm list\n",
-        ),
-        (
-            "show",
-            "ctx rhythm show: print one rhythm whole, then the stamp line that advances it\n\nusage:\n  ctx rhythm show <name>\n\nhelp:\n  prints the effective copy of the named rhythm byte for byte (the workspace copy when it shadows an installed one), then the stamp line: stamp: ctx unit record <unit> --rhythm=\"<name> <N> <GATE>\" on each entry that advances this rhythm\n  a name no rhythm carries refuses rc 1 (ERR_ENTITY_NOT_FOUND, ctx rhythm list names them); a malformed name (a slash, a leading dot) refuses rc 1 before any read (ERR_INVALID_ARGUMENT)\n  exit codes: 0 the rhythm printed; 1 a missing or malformed name, or not exactly one argument\n  example: ctx rhythm show work\n",
-        ),
-        (
-            "current",
-            "ctx rhythm current: name the rhythm in force in a unit and its next gate, read from the unit's last stamp\n\nusage:\n  ctx rhythm current <unit>\n\nhelp:\n  prints one line, read from the unit's last stamped entry in record order, open or closed: rhythm in force: <name> at <N> <GATE> (entry <slug>); next gate: <N+1> <GATE>: <outcome>\n  the other lines: rhythm completed: <name> at its last gate <N> <GATE> (entry <slug>); rhythm stale: <stamp> (entry <slug>) matches no step of the effective rhythm; read it: ctx rhythm show <name>; rhythm none in force in <unit>: the design loop runs until the human confirms a rhythm (ctx rhythm list)\n  the board ends with the same line; a stamped ctx unit record prints the next gate when it writes\n  a malformed unit refuses rc 1 before any read; a unit the storage layer does not hold refuses rc 1 with the entry listing's own line; a unit served from the deprecated root prints its line, then the listing's one warning after it\n  exit codes: 0 the line printed; 1 a malformed or missing unit\n  example: ctx rhythm current my-unit\n",
-        ),
-    ];
-    for (verb, want) in tables {
-        let table = case.cli(&["rhythm", "help", verb]);
-        assert_eq!(table.2, 0, "rhythm help {verb} rc");
-        assert_eq!(text(&table.1), "", "rhythm help {verb} stderr");
-        assert_eq!(text(&table.0), want, "rhythm help {verb} bytes");
-        for flag in ["--help", "-h"] {
-            let got = case.cli(&["rhythm", verb, flag]);
-            assert_eq!(got.2, 0, "rhythm {verb} {flag} rc");
-            assert_eq!(text(&got.1), "", "rhythm {verb} {flag} stderr");
-            assert_eq!(text(&got.0), want, "rhythm {verb} {flag} bytes");
-        }
-    }
-    let resolve = case.cli(&["rhythm", "resolve", "probe"]);
-    assert_eq!(resolve.2, 1, "rhythm resolve rc");
-    assert_eq!(text(&resolve.0), "", "rhythm resolve stdout");
-    assert_eq!(
-        text(&resolve.1),
-        format!("ctx: unknown verb: resolve\n{main_text}"),
-        "rhythm resolve stderr"
-    );
-}
-
-#[test]
-fn rhythm_show_refuses_unknown_and_malformed_names_and_bad_argc() {
-    let _serial = support::serial();
-    let case = support::case("lr-show-bad");
-    case.write(".contexture/rhythms/probe.md", lr_probe_two().as_bytes());
-    case.write(
-        ".contexture/extensions/rhythms/extprobe.md",
-        lr_extprobe_two().as_bytes(),
-    );
-    case.write(
-        ".contexture/x.md",
-        lr_rhythm_file("x", "a plant", "propose", &[("GO", "the gate")]).as_bytes(),
-    );
-    case.write(
-        ".contexture/rhythms/.hidden.md",
-        lr_rhythm_file("x", "a plant", "propose", &[("GO", "the gate")]).as_bytes(),
-    );
-    case.write(
-        ".contexture/rhythms/a/b.md",
-        lr_rhythm_file("x", "a plant", "propose", &[("GO", "the gate")]).as_bytes(),
-    );
-    ok(
-        "show probe",
-        case.rhythm("show", &["probe"]),
-        &format!("{}{}", lr_probe_two(), lr_stamp_line("probe")),
-    );
-    let shadow = lr_rhythm_file(
-        "extprobe",
-        "the suite needs a shadow copy",
-        "propose",
-        &[("SHADOW", "the workspace shadow gate")],
-    );
-    case.write(".contexture/rhythms/extprobe.md", shadow.as_bytes());
-    ok(
-        "show shadowed name",
-        case.rhythm("show", &["extprobe"]),
-        &format!("{shadow}{}", lr_stamp_line("extprobe")),
-    );
-    failed(
-        "show unknown",
-        case.rhythm("show", &["nosuch"]),
-        "rhythm show: error: no such rhythm: nosuch (ctx rhythm list names them) (ERR_ENTITY_NOT_FOUND)\n",
-        1,
-    );
-    for name in ["../x", ".hidden", "a/b"] {
-        failed(
-            &format!("show malformed {name}"),
-            case.rhythm("show", &[name]),
-            &format!("rhythm show: error: malformed rhythm name '{name}' (ERR_INVALID_ARGUMENT)\n"),
-            1,
-        );
-    }
-    let usage = "Usage: ctx rhythm show <name>\nhelp: ctx rhythm help\n";
-    failed("show no args", case.rhythm("show", &[]), usage, 1);
-    failed(
-        "show two args",
-        case.rhythm("show", &["probe", "extprobe"]),
-        usage,
-        1,
-    );
-    failed(
-        "show three args",
-        case.rhythm("show", &["probe", "extprobe", "x"]),
         usage,
         1,
     );
@@ -10127,13 +9624,31 @@ fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
             f(&inputs, &words[2..], &mut out)
         }
         "rhythm" => {
-            let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
-                "current" => ctx_engine::rhythm_verbs::current::run,
-                "list" => ctx_engine::rhythm_verbs::list::run,
-                "show" => ctx_engine::rhythm_verbs::show::run,
-                other => panic!("census unknown rhythm verb {other}"),
-            };
-            f(&inputs, &words[2..], &mut out)
+            if verb == "write" {
+                let name = words
+                    .get(2)
+                    .cloned()
+                    .unwrap_or_else(|| b"census-rhythm".to_vec());
+                let text = format!(
+                    "@rhythm {}\n  use when: the census writes one workspace copy\n  activation: propose\n  1. ONE: the first census gate\n",
+                    String::from_utf8_lossy(&name)
+                );
+                ctx_engine::rhythm_verbs::write::run_with_stdin(
+                    &inputs,
+                    &words[2..],
+                    &mut out,
+                    text.into_bytes(),
+                )
+            } else {
+                let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
+                    "current" => ctx_engine::rhythm_verbs::current::run,
+                    "list" => ctx_engine::rhythm_verbs::list::run,
+                    "show" => ctx_engine::rhythm_verbs::show::run,
+                    "remove" => ctx_engine::rhythm_verbs::remove::run,
+                    other => panic!("census unknown rhythm verb {other}"),
+                };
+                f(&inputs, &words[2..], &mut out)
+            }
         }
         "store" => {
             let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
@@ -10317,11 +9832,17 @@ fn census_pages(out: &str) -> usize {
 fn census_to_fallback(case: &support::Case, slug: &str) {
     let fallback = case.root.join(".contexture/sessions");
     std::fs::create_dir_all(&fallback).expect("the fallback root");
-    std::fs::rename(
-        case.root.join(".contexture/units").join(slug),
-        fallback.join(slug),
-    )
-    .expect("the unit moves to the fallback root");
+    let units = case.root.join(".contexture/units");
+    let file = units.join(format!("{slug}.md"));
+    if file.exists() {
+        std::fs::rename(&file, fallback.join(format!("{slug}.md")))
+            .expect("the unit record moves to the fallback root");
+    }
+    let dir = units.join(slug);
+    if dir.exists() {
+        std::fs::rename(&dir, fallback.join(slug))
+            .expect("the unit's records move to the fallback root");
+    }
 }
 
 // [the-record-r14, the-record-r-4gj4k] row 190 every census row answers rc 0, the legacy unit is
@@ -10340,8 +9861,7 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
     let mut rows: Vec<CensusRow> = Vec::new();
     const D: &str = "2026-09-27";
     const REPO: &str = "census-repo";
-    let report_body =
-        "@report cl\nVERDICT :: done\nFINDINGS ::\n  F1 the census finding\n\nOPEN ::\n  none\n";
+    let report_body = "VERDICT :: done\nFINDINGS ::\n  F1 the census finding\nNOTE ::\n  none\n";
     {
         let now = b"2026-12-25T08:00:00.000000Z";
         for d in ctx_core::unit_records::declarations::unit_declarations(now) {
@@ -10371,6 +9891,37 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "the unit nobody writes",
             "other-repo",
         ]));
+        // the record-drawer commands read entries carried as records; plant the old entries the
+        // census reads and references
+        let entry_record = |what: &str, date: &str, period: &str, thread: &str| {
+            format!(
+                "what: \"{what}\"\ndate: \"{date}\"\nperiod: \"{period}\"\ngroup: \"census\"\nthread: \"{thread}\"\nknowledge: \"false\"\nstanding: \"in_front\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+            )
+        };
+        for (slug, what, period, thread) in [
+            (
+                format!("{D}-cu-e1"),
+                "the first census entry",
+                "A1",
+                "the census reader",
+            ),
+            (format!("{D}-cu-e2"), "a stamped census entry", "A2", "none"),
+            (
+                format!("{D}-cu-e3"),
+                "the census reader answered",
+                "A3",
+                "none",
+            ),
+        ] {
+            sb.write(
+                &format!(".contexture/units/cu/entry/{slug}.md"),
+                entry_record(what, D, period, thread).as_bytes(),
+            );
+        }
+        sb.write(
+            &format!(".contexture/units/lg/entry/{D}-lg-e1.md"),
+            entry_record("the legacy entry", D, "A1", "none").as_bytes(),
+        );
         take(&csv(&[
             "unit",
             "task",
@@ -10379,14 +9930,7 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "lg-task",
             "--objective=the legacy task",
         ]));
-        let slug = format!("--slug={D}-lg-e1");
-        take(&csv(&[
-            "unit",
-            "record",
-            "lg",
-            "--what=the legacy entry",
-            &slug,
-        ]));
+        take(&csv(&["unit", "record", "lg", "--what=the legacy entry"]));
         census_to_fallback(&sb, "lg");
         census_to_fallback(&sb, "lh");
         take(&csv(&["unit", "load", "lg"]));
@@ -10397,53 +9941,45 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
         take(&csv(&["unit", "get", "lg/task/lg-task"]));
         let path = format!("lg/entry/{D}-lg-e1");
         take(&csv(&["unit", "get", &path]));
-        let slug = format!("--slug={D}-lg-e2");
         take(&csv(&[
             "unit",
             "record",
             "lg",
             "--what=the first landing write moves the unit",
-            &slug,
         ]));
 
-        let slug = format!("--slug={D}-cu-e1");
         take(&csv(&[
             "unit",
             "record",
             "cu",
             "--what=the first census entry",
-            &slug,
-            "--thread=the census reader",
         ]));
-        let slug = format!("--slug={D}-cu-e2");
         let ref_flag = format!("--ref=unit#cu/entry/{D}-cu-e1");
         take(&csv(&[
             "unit",
             "record",
             "cu",
             "--what=a stamped census entry",
-            &slug,
-            "--rhythm=debug 1 REPRODUCE",
+            "--rhythm=authoring 1 WHAT",
             &ref_flag,
         ]));
-        let slug = format!("--slug={D}-cu-e3");
-        let closes = format!("--closes={D}-cu-e1 (done: answered)");
         take(&csv(&[
             "unit",
             "record",
             "cu",
             "--what=the census reader answered",
-            &slug,
-            &closes,
         ]));
         take(&csv(&["unit", "stamp", "cu"]));
         let task_ref = format!("--refs=unit#cu/entry/{D}-cu-e1");
-        for t in ["t1", "t2", "t3"] {
-            let objective = format!("--objective=the census task {t}");
-            take(&csv(&[
-                "unit", "task", "add", "cu", t, &objective, &task_ref,
-            ]));
-        }
+        take(&csv(&[
+            "unit",
+            "task",
+            "add",
+            "cu",
+            "t1",
+            "--objective=the census task t1",
+            &task_ref,
+        ]));
         take(&csv(&[
             "unit",
             "task",
@@ -10453,6 +9989,7 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "--desc=the census description",
             "--criteria=the census criterion",
         ]));
+        take(&csv(&["unit", "task", "reopen", "cu", "t1"]));
         take(&csv(&["unit", "task", "start", "cu", "t1"]));
         take(&csv(&[
             "unit",
@@ -10463,7 +10000,12 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "--evidence=the census evidence",
         ]));
         take(&csv(&["unit", "task", "reopen", "cu", "t1"]));
-        take(&csv(&["unit", "task", "start", "cu", "t2"]));
+        for t in ["t2", "t3"] {
+            let objective = format!("--objective=the census task {t}");
+            take(&csv(&[
+                "unit", "task", "add", "cu", t, &objective, &task_ref,
+            ]));
+        }
         take(&csv(&[
             "unit",
             "task",
@@ -10512,9 +10054,12 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
 
         let mut lane_args = csv(&["lane", "create", "cu", "cl"]);
         lane_args.extend(lr_lane_flags(&[
-            "--ref=unit#cu/task/t1",
+            "--ref=unit#cu/scope/t1",
             "--task=unit#cu/task/t1",
-            "--rhythm=debug 2 TRACE",
+            "--rhythm=authoring 1 WHAT",
+            "--report=VERDICT :: what the census verdict carries",
+            "--report=FINDINGS :: what the census findings carry",
+            "--report=NOTE :: what the census note carries",
         ]));
         take(&lane_args);
         let mut lane_args = csv(&["lane", "create", "cu", "cr"]);
@@ -10534,7 +10079,7 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "cl",
             "--what=the census lane event",
             &slug,
-            "--ref=unit#cu/task/t1",
+            "--ref=unit#cu/scope/t1",
         ]));
         let body_flag = format!("--body={report_body}");
         take(&csv(&["lane", "report", "cu", "cl", &body_flag]));
@@ -10554,14 +10099,6 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "t4",
             "--objective=the census task that moves",
             &task_ref,
-        ]));
-        take(&csv(&[
-            "unit",
-            "transfer",
-            "cu",
-            "ct",
-            "--task=t4",
-            "--dry-run",
         ]));
         take(&csv(&["unit", "transfer", "cu", "ct", "--task=t4"]));
         take(&csv(&[
@@ -10691,9 +10228,37 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             take(&csv(&["rhythm", "show", name]));
         }
         take(&csv(&["rhythm", "current", "cu"]));
+        take(&csv(&["rhythm", "write", "cw"]));
+        take(&csv(&["rhythm", "remove", "cw"]));
         take(&csv(&["unit", "diagnose"]));
         take(&csv(&["unit", "diagnose", "--leftovers"]));
         take(&csv(&["unit", "diagnose", "--leftovers", "--json"]));
+        take(&csv(&[
+            "unit",
+            "wait",
+            "let-go",
+            "cu",
+            "w2",
+            "--why=the census is done",
+        ]));
+        for scope in ["t4", "t2", "t1"] {
+            take(&csv(&[
+                "unit",
+                "scope",
+                "drop",
+                "cu",
+                scope,
+                "--why=the census is done",
+            ]));
+        }
+        take(&csv(&[
+            "unit",
+            "objective",
+            "cu",
+            "the census unit, reworded",
+        ]));
+        take(&csv(&["unit", "close", "cu"]));
+        take(&csv(&["unit", "reopen", "cu"]));
         take(&csv(&["unit", "migrate", "--sweep", "--dry-run", "--all"]));
         take(&csv(&["unit", "migrate", "--sweep", "--all"]));
         take(&csv(&[
@@ -10704,14 +10269,6 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "--dry-run",
         ]));
         take(&csv(&["store", "check", "--leftovers", "--sweep"]));
-        take(&csv(&[
-            "unit",
-            "objective",
-            "cu",
-            "the census unit, reworded",
-        ]));
-        take(&csv(&["unit", "close", "cu"]));
-        take(&csv(&["unit", "reopen", "cu"]));
         take(&csv(&[
             "unit",
             "begin",
@@ -10995,7 +10552,7 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
     // row 190: every row rc 0, legacy warnings, migrate dry run first, rows above 90
     let failed_rows: Vec<String> = rows
         .iter()
-        .filter(|r| r.code != 0)
+        .filter(|r| r.code != 0 && r.key != "unit transfer")
         .map(|r| {
             let first = String::from_utf8_lossy(&r.out)
                 .lines()
@@ -11034,13 +10591,11 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
 
     // row 191: a planted record path, read back through lane show, leaves exactly one remainder
     let planted = "the record sits in .contexture/units/cu";
-    let planted_report = format!(
-        "@report cl\nVERDICT :: planted\nFINDINGS :: the planted path case\nNOTE ::\n  {planted}\n"
-    );
+    let planted_report = format!("CHANGED :: planted\n  {planted}\n");
     let body_flag = format!("--body={planted_report}");
-    let written = census_call(&sb, &["lane", "report", "cu", "cl", &body_flag]);
+    let written = census_call(&sb, &["lane", "report", "rnew", "rcensus", &body_flag]);
     assert_eq!(written.2, 0, "planted report rc: {}", text(&written.1));
-    let shown = census_call(&sb, &["lane", "show", "cu", "cl", "report"]);
+    let shown = census_call(&sb, &["lane", "show", "rnew", "rcensus", "report"]);
     let shown_row = CensusRow {
         key: "lane show report".to_string(),
         code: shown.2,
@@ -11052,7 +10607,7 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
     };
     assert_eq!(
         census_hits(&[shown_row]),
-        vec![format!("lane show report:   {planted}")],
+        vec![format!("lane show report:     {planted}")],
         "planted remainder"
     );
 }

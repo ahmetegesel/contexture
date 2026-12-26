@@ -32,6 +32,12 @@ pub mod wait;
 pub const DECL_AREA: &[u8] = b"_decl";
 /// The reserved trace area at the top of a module namespace.
 pub const TRACE_AREA: &[u8] = b"_trace";
+/// The internal record-job flag the engine's quiet aliases carry to record a fact the new act
+/// requires and the old verb never took as `not_said` (never a user flag: no verb declares it).
+pub const ALIAS_NOT_SAID_FLAG: &[u8] = b"alias-not-said";
+/// The stored value an alias records where the new act requires a fact the old verb never took.
+/// Answers render it as the words `not said`.
+pub const NOT_SAID: &[u8] = b"not_said";
 
 /// One error of a pinned stored-form encoding; the family demand maps it to its own refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]

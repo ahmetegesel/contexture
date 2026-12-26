@@ -10,6 +10,24 @@ use crate::stream::Output;
 use crate::unit_verbs::wire::{line, usage};
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+    let mut stdin = Vec::new();
+    if std::io::stdin().read_to_end(&mut stdin).is_err() {
+        line(
+            b"rhythm write: error: cannot read the rhythm on stdin",
+            sink,
+        );
+        return 2;
+    }
+    run_with_stdin(inputs, args, sink, stdin)
+}
+
+/// The same write with its standard-input text handed in directly, for the in-process census.
+pub fn run_with_stdin(
+    inputs: &crate::inputs::Inputs,
+    args: &[Vec<u8>],
+    sink: &mut Output,
+    stdin: Vec<u8>,
+) -> i32 {
     let [name] = args else {
         return usage(
             &[
@@ -19,14 +37,6 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             sink,
         );
     };
-    let mut stdin = Vec::new();
-    if std::io::stdin().read_to_end(&mut stdin).is_err() {
-        line(
-            b"rhythm write: error: cannot read the rhythm on stdin",
-            sink,
-        );
-        return 2;
-    }
     let job = Job::RecordRhythmWrite(RecordJob {
         caller: Caller::default(),
         operands: vec![name.clone()],
