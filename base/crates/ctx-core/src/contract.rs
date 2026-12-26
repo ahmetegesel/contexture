@@ -2027,17 +2027,27 @@ pub struct HookTell {
 /// A hook point of the record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HookPoint {
-    TaskLanding,
-    Stamp,
+    ScopeInHand,
+    ScopeConcluded,
+    ScopeDropped,
+    ScopeReopened,
     Close,
+    LoadPre,
+    LoadPost,
+    LoadEnd,
 }
 
 impl HookPoint {
     pub fn name(&self) -> &'static [u8] {
         match self {
-            HookPoint::TaskLanding => b"task-landing",
-            HookPoint::Stamp => b"stamp",
+            HookPoint::ScopeInHand => b"scope-in-hand",
+            HookPoint::ScopeConcluded => b"scope-concluded",
+            HookPoint::ScopeDropped => b"scope-dropped",
+            HookPoint::ScopeReopened => b"scope-reopened",
             HookPoint::Close => b"close",
+            HookPoint::LoadPre => b"load-pre",
+            HookPoint::LoadPost => b"load-post",
+            HookPoint::LoadEnd => b"load-end",
         }
     }
 }

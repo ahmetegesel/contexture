@@ -15,9 +15,10 @@ use crate::unit_records::update::{
     apply_text_form, granular_of, parse_update, UpdateForm, UpdateSpec,
 };
 use crate::unit_records::{
-    builtin_refs, check_address_ref, load_prefix, load_scopes, load_unit, need_decl, need_prefix,
-    need_value, plan_fields, plan_granular, record_answer, referrers, referrers_ensure,
-    refuse_text, scope_address, scope_part_of_missing, status_of, unit_address, PlanBase,
+    builtin_refs, check_address_ref, hook_unit_close, load_prefix, load_scopes, load_unit,
+    need_decl, need_prefix, need_value, plan_fields, plan_granular, record_answer, referrers,
+    referrers_ensure, refuse_text, scope_address, scope_part_of_missing, status_of, unit_address,
+    PlanBase,
 };
 use crate::wire::unit_text;
 
@@ -534,7 +535,7 @@ pub fn decide_unit_close(job: &RecordJob, data: &Data) -> Decision {
             }
         }
     }
-    done(plans, Vec::new())
+    done(plans, vec![hook_unit_close(&unit)])
 }
 
 /// Answer `ctx unit close` after its landing.

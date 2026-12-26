@@ -5,10 +5,10 @@
 
 use crate::contract::Key;
 use crate::contract::{
-    Answer, Data, Decision, Entry, Fetched, Field, Function, GroupAnswer, HookPoint, HookTell,
-    Lacked, Landing, Part, Plan, ReadCall, Refusal, RefusalKind, Task, TaskShape, Unit, Write,
-    ERR_ENTITY_EXISTS, ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
-    ERR_STORAGE_CORRUPT, ERR_UNIT_CLOSED,
+    Answer, Data, Decision, Entry, Fetched, Field, Function, GroupAnswer, Lacked, Landing, Part,
+    Plan, ReadCall, Refusal, RefusalKind, Task, TaskShape, Unit, Write, ERR_ENTITY_EXISTS,
+    ERR_ENTITY_NOT_FOUND, ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION, ERR_STORAGE_CORRUPT,
+    ERR_UNIT_CLOSED,
 };
 use crate::entry_text;
 use crate::job::{Add, Complete, Drop, List, Move, Refs, Show, Update};
@@ -424,19 +424,7 @@ fn put_journal(unit: &Unit, journal: &Art) -> Write {
     }
 }
 
-fn landing_hook(unit: &Unit, act: &'static [u8], slug: &[u8]) -> HookTell {
-    HookTell {
-        point: HookPoint::TaskLanding,
-        pairs: vec![
-            (b"CTX_UNIT", unit.as_bytes().to_vec()),
-            (b"CTX_ACT", act.to_vec()),
-            (b"CTX_SLUGS", slug.to_vec()),
-        ],
-    }
-}
-
-fn plan_write(mut plan: Plan, hook: HookTell) -> Decision {
-    plan.hooks.push(hook);
+fn plan_write(plan: Plan) -> Decision {
     Decision::Planned(plan)
 }
 
@@ -555,7 +543,7 @@ pub fn decide_add(job: &Add, data: &Data) -> Decision {
         false,
     );
     let plan = Plan::write(vec![put_backlog(&unit, &backlog)]);
-    plan_write(plan, landing_hook(&unit, b"add", &job.slug))
+    plan_write(plan)
 }
 
 pub fn answer_add(job: &Add, _data: &Data, plan: &Plan, landing: &Landing) -> Option<Answer> {
@@ -721,7 +709,8 @@ fn decide_move(
     }
     rewrite_item(&mut backlog, BlockKind::Backlog, i);
     let plan = Plan::write(vec![put_backlog(&unit, &backlog)]);
-    plan_write(plan, landing_hook(&unit, act, &job.slug))
+    let _ = act;
+    plan_write(plan)
 }
 
 pub fn decide_start(job: &Move, data: &Data) -> Decision {
@@ -846,7 +835,7 @@ pub fn decide_complete(job: &Complete, data: &Data) -> Decision {
         put_backlog(&unit, &backlog),
         put_journal(&unit, &journal),
     ]);
-    plan_write(plan, landing_hook(&unit, b"complete", &job.slug))
+    plan_write(plan)
 }
 
 pub fn answer_complete(
@@ -939,7 +928,7 @@ pub fn decide_drop(job: &Drop, data: &Data) -> Decision {
         put_backlog(&unit, &backlog),
         put_journal(&unit, &journal),
     ]);
-    plan_write(plan, landing_hook(&unit, b"drop", &job.slug))
+    plan_write(plan)
 }
 
 pub fn answer_drop(job: &Drop, _data: &Data, plan: &Plan, landing: &Landing) -> Option<Answer> {

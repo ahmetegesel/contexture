@@ -18,7 +18,7 @@
 # command: search scripts/search
 # command: section scripts/section
 # command: write scripts/write
-# hook: task-landing hooks/task-landing
+# hook: scope-in-hand hooks/task-landing
 # hook: load-end hooks/load-end
 # hook: install sh {module}/install
 # hook: uninstall sh {module}/uninstall

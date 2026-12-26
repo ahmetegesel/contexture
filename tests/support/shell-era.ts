@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -159,6 +160,16 @@ export async function shellEra(label = 'shell-era'): Promise<string> {
   cpSync(join(sb, 'base/.contexture'), join(sb, '.contexture'), { recursive: true });
   cpSync(join(sb, 'base/AGENTS.md'), join(sb, 'AGENTS.md'));
   cpSync(join(sb, 'extensions'), join(sb, '.contexture/catalog'), { recursive: true });
+  // the current manifest parser refuses the removed task-landing point; the v0.89.1 catalog's
+  // docs module line is fixture data here, so it takes the accepted point name before its install
+  for (const rel of readdirSync(join(sb, '.contexture/catalog'), { recursive: true })) {
+    if (basename(String(rel)) !== 'module') continue;
+    const file = join(sb, '.contexture/catalog', String(rel));
+    const text = readFileSync(file, 'utf8');
+    if (text.includes('# hook: task-landing ')) {
+      writeFileSync(file, text.replaceAll('# hook: task-landing ', '# hook: scope-in-hand '));
+    }
+  }
   rmSync(join(sb, 'base'), { recursive: true, force: true });
   rmSync(join(sb, 'extensions'), { recursive: true, force: true });
   writeFileSync(join(sb, '.contexture/config'), '');

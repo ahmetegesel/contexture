@@ -171,13 +171,7 @@ pub fn decide_stamp(job: &Stamp, data: &Data) -> Decision {
     let plan = Plan {
         writes: vec![put_state(&unit, &state), put_journal(&unit, &journal)],
         upkeep: None,
-        hooks: vec![HookTell {
-            point: HookPoint::Stamp,
-            pairs: vec![
-                (b"CTX_UNIT", unit.as_bytes().to_vec()),
-                (b"CTX_ANCHOR", current),
-            ],
-        }],
+        hooks: Vec::new(),
     };
     Decision::Planned(plan)
 }

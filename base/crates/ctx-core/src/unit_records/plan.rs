@@ -3,7 +3,7 @@
 //! hand when it changes the plan.
 
 use crate::contract::{
-    Answer, Data, Decision, Function, Landing, Plan, Unit, ERR_ENTITY_NOT_FOUND,
+    Answer, Data, Decision, Function, HookTell, Landing, Plan, Unit, ERR_ENTITY_NOT_FOUND,
     ERR_INVALID_ARGUMENT, ERR_INVALID_TRANSITION,
 };
 use crate::job::RecordJob;
@@ -12,12 +12,12 @@ use crate::store_text::Action;
 use crate::unit_records::scope::{is_closed, load_ctx, stamp_gate, stamp_plan};
 use crate::unit_records::stamp::resolve_stamp;
 use crate::unit_records::{
-    builtin_refs, emit_plan, parse_plan, plan_fields, record_answer, refuse_text, scope_missing,
-    scope_status, status_of, PlanBase, PlanLine, ScopeRec,
+    builtin_refs, emit_plan, hook_scope_in_hand, parse_plan, plan_fields, record_answer,
+    refuse_text, scope_missing, scope_status, status_of, PlanBase, PlanLine, ScopeRec,
 };
 use crate::wire::unit_text;
 
-fn done(plans: Vec<RecordPlan>) -> Decision {
+fn done(plans: Vec<RecordPlan>, hooks: Vec<HookTell>) -> Decision {
     let mut writes = Vec::new();
     for p in plans {
         writes.extend(p.actions);
@@ -25,7 +25,7 @@ fn done(plans: Vec<RecordPlan>) -> Decision {
     Decision::Planned(Plan {
         writes,
         upkeep: None,
-        hooks: Vec::new(),
+        hooks,
     })
 }
 
@@ -256,7 +256,12 @@ pub fn decide_plan_add(job: &RecordJob, data: &Data) -> Decision {
         Ok(None) => {}
         Err(d) => return d,
     }
-    done(plans)
+    let hooks = if turned {
+        vec![hook_scope_in_hand(&unit, &scope)]
+    } else {
+        Vec::new()
+    };
+    done(plans, hooks)
 }
 
 fn status_display_of(status: &[u8]) -> Vec<u8> {
@@ -467,7 +472,12 @@ pub fn decide_plan_tick(job: &RecordJob, data: &Data) -> Decision {
         Ok(None) => {}
         Err(d) => return d,
     }
-    done(plans)
+    let hooks = if turned {
+        vec![hook_scope_in_hand(&unit, &scope)]
+    } else {
+        Vec::new()
+    };
+    done(plans, hooks)
 }
 
 /// Answer `ctx unit plan tick` after its landing.

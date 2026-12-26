@@ -300,7 +300,7 @@ test and P-L09). Its positive door wiring test for `unit.transfer`
   started program, its wire and exit, and a caller's full address landing unchecked; the
   no-hook-told rule is named there and in those rows' `plants` as held in process on every
   platform by the portable `base/crates/record/tests/door_policy.rs::a_door_run_tells_no_hook`
-  and `base/crates/record/tests/door_policy.rs::an_installed_task_landing_hook_writes_no_marker_on_a_door_write`,
+  and `base/crates/record/tests/door_policy.rs::an_installed_scope_in_hand_hook_writes_no_marker_on_a_door_write`,
   not by an outside case (the unix-only `base/crates/ctx-loop/tests/run.rs::a_refused_landing_tells_no_hook`
   remains the refused-landing holder). No family adds its own door-wide case, and no fallback is
   claimed.

@@ -14,7 +14,8 @@ use crate::unit_records::update::{
     apply_text_form, granular_of, parse_update, UpdateForm, UpdateSpec,
 };
 use crate::unit_records::{
-    builtin_refs, chain_display, check_address_ref, in_hand, load_prefix, load_scopes, load_unit,
+    builtin_refs, chain_display, check_address_ref, hook_scope_concluded, hook_scope_dropped,
+    hook_scope_in_hand, hook_scope_reopened, in_hand, load_prefix, load_scopes, load_unit,
     need_decl, parse_plan, plan_fields, plan_granular, record_answer, referrers, referrers_ensure,
     refuse_text, scope_address, scope_part_of_missing, status_display, status_of, unit_address,
     InHand, PlanBase, ScopeRec, UnitRec,
@@ -467,7 +468,14 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
         Ok(None) => {}
         Err(d) => return d,
     }
-    done(plans, Vec::new())
+    let mut hooks = Vec::new();
+    if !later {
+        hooks.push(hook_scope_in_hand(&unit, &scope));
+    }
+    if let Some(parent) = &turned_parent {
+        hooks.push(hook_scope_in_hand(&unit, parent));
+    }
+    done(plans, hooks)
 }
 
 /// Answer `ctx unit scope begin` after its landing.
@@ -678,7 +686,7 @@ pub fn decide_scope_turn_to(job: &RecordJob, data: &Data) -> Decision {
         Ok(None) => {}
         Err(d) => return d,
     }
-    done(plans, Vec::new())
+    done(plans, vec![hook_scope_in_hand(&unit, &scope)])
 }
 
 /// Answer `ctx unit scope turn-to` after its landing.
@@ -1049,7 +1057,12 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
         Ok(None) => {}
         Err(d) => return d,
     }
-    done(plans, Vec::new())
+    let mut hooks = Vec::new();
+    if status == b"waiting" {
+        hooks.push(hook_scope_in_hand(&unit, &scope));
+    }
+    hooks.push(hook_scope_concluded(&unit, &scope));
+    done(plans, hooks)
 }
 
 /// Answer `ctx unit scope conclude` after its landing.
@@ -1281,7 +1294,7 @@ pub fn decide_scope_drop(job: &RecordJob, data: &Data) -> Decision {
         Ok(None) => {}
         Err(d) => return d,
     }
-    done(plans, Vec::new())
+    done(plans, vec![hook_scope_dropped(&unit, &scope)])
 }
 
 /// Answer `ctx unit scope drop` after its landing.
@@ -1413,7 +1426,7 @@ pub fn decide_scope_reopen(job: &RecordJob, data: &Data) -> Decision {
         Ok(None) => {}
         Err(d) => return d,
     }
-    done(plans, Vec::new())
+    done(plans, vec![hook_scope_reopened(&unit, &scope)])
 }
 
 /// Answer `ctx unit scope reopen` after its landing.
@@ -1660,6 +1673,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
         }
     };
     let mut plans = Vec::new();
+    let mut hooks = Vec::new();
     match spec.part {
         b"plan" => {
             let edit = match plan_edit(&old_lines, &spec, function, act, &scope, &unit, &address) {
@@ -1673,6 +1687,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
             )];
             if turned {
                 actions.push(Action::Set(b"status".to_vec(), b"in_hand".to_vec()));
+                hooks.push(hook_scope_in_hand(&unit, &scope));
             }
             let refs = builtin_refs(&rec.rec, &ctx.scope_decl);
             let sb = PlanBase {
@@ -1845,7 +1860,7 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
         Err(d) => return d,
     }
     let _ = &mut plans;
-    done(plans, Vec::new())
+    done(plans, hooks)
 }
 
 /// Answer `ctx unit scope update` after its landing.

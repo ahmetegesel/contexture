@@ -16,9 +16,9 @@ describe('a machine drawer: the runtime it starts is the running binary', () => 
     writeModule(sb, 'modules', 'probe', {
       manifest: '# summary: the machine point probe\n',
       hooks: [
-        hookFile('task-landing', 'hooks/10-task.sh', 'echo task-landing >> "$CTX_ROOT/marker.log"'),
+        hookFile('load-pre', 'hooks/10-pre.sh', 'echo load-pre >> "$CTX_ROOT/marker.log"'),
+        hookFile('load-post', 'hooks/10-post.sh', 'echo load-post >> "$CTX_ROOT/marker.log"'),
         hookFile('load-end', 'hooks/10-load.sh', 'echo load-end >> "$CTX_ROOT/marker.log"'),
-        hookFile('refresh', 'hooks/10-refresh.sh', 'echo refresh >> "$CTX_ROOT/marker.log"'),
       ],
     });
     writeModule(sb, 'modules', 'memos', {
@@ -37,7 +37,7 @@ describe('a machine drawer: the runtime it starts is the running binary', () => 
     expect(load).toContain('LOAD COMPLETE');
     expect((await run(sb, ['unit', 'refresh', 'probe'])).code).toBe(0);
     const marker = readFileSync(join(sb, 'marker.log'), 'utf8').split('\n').filter(Boolean);
-    expect(marker.sort()).toEqual(['load-end', 'refresh', 'task-landing']);
+    expect([...new Set(marker)].sort()).toEqual(['load-end', 'load-post', 'load-pre']);
     expect((await run(sb, ['unit', 'record', 'probe', '--what=ref owner', '--ref=memos#x'])).code).toBe(0);
     const missing = await run(sb, ['unit', 'record', 'probe', '--what=ref owner missing', '--ref=memos#y']);
     expect(missing.code).toBe(1);

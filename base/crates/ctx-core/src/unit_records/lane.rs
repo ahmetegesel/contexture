@@ -10,14 +10,14 @@ use crate::record_write::plan::RecordPlan;
 use crate::store_text::{Action, Record};
 use crate::unit_records::stamp::resolve_stamp;
 use crate::unit_records::{
-    builtin_refs, check_address_ref, emit_brief, emit_report, in_hand, max_generated,
-    mint_generated, need_decl, need_prefix, need_unit_ctx, need_value, parse_brief, parsed,
-    plan_fields, plan_fields_unwalked, record_answer, record_name, record_unit_op, refuse_text,
-    scope_address, unit_address, BriefLine, InHand, PlanBase, ReportSection, ScopeRec,
+    builtin_refs, check_address_ref, emit_brief, emit_report, hook_scope_in_hand, in_hand,
+    max_generated, mint_generated, need_decl, need_prefix, need_unit_ctx, need_value, parse_brief,
+    parsed, plan_fields, plan_fields_unwalked, record_answer, record_name, record_unit_op,
+    refuse_text, scope_address, unit_address, BriefLine, InHand, PlanBase, ReportSection, ScopeRec,
 };
 use crate::wire::unit_text;
 
-fn done(plans: Vec<RecordPlan>) -> Decision {
+fn done(plans: Vec<RecordPlan>, hooks: Vec<HookTell>) -> Decision {
     let mut writes = Vec::new();
     for p in plans {
         writes.extend(p.actions);
@@ -25,7 +25,7 @@ fn done(plans: Vec<RecordPlan>) -> Decision {
     Decision::Planned(Plan {
         writes,
         upkeep: None,
-        hooks: Vec::<HookTell>::new(),
+        hooks,
     })
 }
 
@@ -887,6 +887,44 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
         Err(d) => return d,
     }
 
+    // A lane delegated from a waiting scope turns that scope in hand in the same write.
+    let turned_scope: Option<Vec<u8>> = if replace {
+        None
+    } else {
+        ctx.scopes
+            .iter()
+            .find(|s| {
+                scope_address(&unit, &s.name) == handed_from && s.rec.value(b"status") == b"waiting"
+            })
+            .map(|s| s.name.clone())
+    };
+    if let Some(parent) = &turned_scope {
+        let Some(prec) = find_scope(&ctx.scopes, parent) else {
+            return refuse_text(
+                function,
+                ERR_ENTITY_NOT_FOUND,
+                unit_text::scope_missing(act, parent, &unit, true),
+            );
+        };
+        let refs = builtin_refs(&prec.rec, &ctx.scope_decl);
+        let sb = PlanBase {
+            function,
+            module: b"unit",
+            decl: &ctx.scope_decl,
+            record_name: &prec.key,
+            old: Some(&prec.bytes),
+            unit: &unit,
+            scope: Some(&prec.key),
+            now,
+            today,
+        };
+        let pactions = vec![Action::Set(b"status".to_vec(), b"in_hand".to_vec())];
+        match plan_fields(data, &sb, &pactions, refs, None, None, None) {
+            Ok(p) => plans.push(p),
+            Err(d) => return d,
+        }
+    }
+
     if !replace {
         let Some(wait_decl) = wait_decl.as_ref() else {
             return refuse_text(
@@ -930,7 +968,11 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
         Ok(None) => {}
         Err(d) => return d,
     }
-    done(plans)
+    let hooks = match &turned_scope {
+        Some(name) => vec![hook_scope_in_hand(&unit, name)],
+        None => Vec::new(),
+    };
+    done(plans, hooks)
 }
 
 /// Answer `ctx unit lane delegate` after its landing.
@@ -1125,7 +1167,7 @@ pub fn decide_lane_record(job: &RecordJob, data: &Data) -> Decision {
         Ok(p) => plans.push(p),
         Err(d) => return d,
     }
-    done(plans)
+    done(plans, Vec::new())
 }
 
 /// Answer `ctx unit lane record` after its landing.
@@ -1301,7 +1343,7 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
             Err(d) => return d,
         }
     }
-    done(plans)
+    done(plans, Vec::new())
 }
 
 /// Answer `ctx unit lane report` after its landing.

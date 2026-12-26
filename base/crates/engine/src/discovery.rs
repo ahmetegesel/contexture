@@ -136,6 +136,17 @@ fn command(m: &Manifest, v: &[u8], line: usize) -> Result<Command, Vec<u8>> {
     })
 }
 
+const HOOK_POINTS: &[&[u8]] = &[
+    b"scope-in-hand",
+    b"scope-concluded",
+    b"scope-dropped",
+    b"scope-reopened",
+    b"close",
+    b"load-pre",
+    b"load-post",
+    b"load-end",
+];
+
 fn hook(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
     let t = parts(v);
     let at = |what: &[u8]| q(&[b"line ", line.to_string().as_bytes(), b": ", what]);
@@ -146,26 +157,11 @@ fn hook(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
     }
     let point = t[0];
     let lifecycle = matches!(point, b"install" | b"uninstall" | b"upgrade");
-    if !lifecycle
-        && !matches!(
-            point,
-            b"stamp"
-                | b"task-landing"
-                | b"scope-in-hand"
-                | b"scope-concluded"
-                | b"scope-dropped"
-                | b"scope-reopened"
-                | b"close"
-                | b"load-pre"
-                | b"load-post"
-                | b"load-end"
-                | b"refresh"
-        )
-    {
+    if !lifecycle && !HOOK_POINTS.contains(&point) {
         return Err(at(&q(&[
             b"'",
             point,
-            b"' is not a hook point (the points: stamp, task-landing, scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end, refresh; the lifecycle names: install, uninstall, upgrade)",
+            b"' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade)",
         ])));
     }
     let mut i = 1;
@@ -173,6 +169,11 @@ fn hook(m: &mut Manifest, v: &[u8], line: usize) -> Result<(), Vec<u8>> {
     if block {
         if lifecycle {
             return Err(at(b"block belongs to a point hook, not a lifecycle name"));
+        }
+        if point == b"scope-in-hand" {
+            return Err(at(
+                b"block is refused on scope-in-hand: it is a voice and no veto (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade)",
+            ));
         }
         i += 1;
     }
@@ -668,7 +669,18 @@ mod tests {
         );
         assert_eq!(
             refusal(b"# summary: a\n# hook: nowhere ./h\n"),
-            "line 2: 'nowhere' is not a hook point (the points: stamp, task-landing, scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end, refresh; the lifecycle names: install, uninstall, upgrade)"
+            "line 2: 'nowhere' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade)"
+        );
+        for removed in ["task-landing", "stamp", "refresh", "unit-end"] {
+            let line = format!("# summary: a\n# hook: {removed} ./h\n");
+            assert_eq!(
+                refusal(line.as_bytes()),
+                format!("line 2: '{removed}' is not a hook point (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade)")
+            );
+        }
+        assert_eq!(
+            refusal(b"# summary: a\n# hook: scope-in-hand block ./h\n"),
+            "line 2: block is refused on scope-in-hand: it is a voice and no veto (the points: scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end; the lifecycle names: install, uninstall, upgrade)"
         );
         assert_eq!(
             refusal(b"# summary: a\n# hook: install block ./h\n"),
@@ -722,6 +734,44 @@ mod tests {
             refusal(b"# summary: a\n# config: owner\n# command: config true\n"),
             "line 2: a module declaring # config: owner cannot declare a config command"
         );
+    }
+
+    #[test]
+    fn accepts_the_eight_hook_points_and_the_lifecycle_names() {
+        for point in [
+            "scope-in-hand",
+            "scope-concluded",
+            "scope-dropped",
+            "scope-reopened",
+            "close",
+            "load-pre",
+            "load-post",
+            "load-end",
+        ] {
+            let manifest = format!("# hook: {point} ./h\n");
+            let m = parse_manifest(manifest.as_bytes()).unwrap();
+            assert_eq!(m.hooks.len(), 1);
+            assert_eq!(m.hooks[0].point, point.as_bytes());
+            assert!(!m.hooks[0].block);
+        }
+        for point in [
+            "scope-concluded",
+            "scope-dropped",
+            "scope-reopened",
+            "close",
+            "load-pre",
+            "load-post",
+            "load-end",
+        ] {
+            let manifest = format!("# hook: {point} block ./h\n");
+            let m = parse_manifest(manifest.as_bytes()).unwrap();
+            assert!(m.hooks[0].block);
+        }
+        for lifecycle in ["install", "uninstall", "upgrade"] {
+            let manifest = format!("# hook: {lifecycle} ./h\n");
+            let m = parse_manifest(manifest.as_bytes()).unwrap();
+            assert_eq!(m.hooks[0].point, lifecycle.as_bytes());
+        }
     }
 
     #[test]

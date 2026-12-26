@@ -182,8 +182,13 @@ pub fn finish(run: Run, inputs: &crate::inputs::Inputs, sink: &mut Output) -> i3
             if !tells.is_empty() {
                 let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
                 let told = hooks::tell(&bin, &inputs.root, &tells);
-                if told.iter().any(|h| !h.told) {
-                    line(b"ERROR: hook point failed (block hook)", sink);
+                if let Some(failed) = told.iter().find(|h| !h.told) {
+                    let msg = cat(&[
+                        b"ERROR: ",
+                        failed.point.name(),
+                        b" point failed (block hook)",
+                    ]);
+                    line(&msg, sink);
                     return 1;
                 }
             }

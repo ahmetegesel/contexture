@@ -1,2 +1,2 @@
-# summary: fixture module ZZZ: refresh block mode
-# hook: refresh block hooks/10-fail.sh
+# summary: fixture module ZZZ: scope-concluded block mode
+# hook: scope-concluded block hooks/10-fail.sh

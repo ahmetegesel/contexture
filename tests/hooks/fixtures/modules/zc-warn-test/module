@@ -1,4 +1,5 @@
-# summary: fixture module C: warn-continue at stamp
-# hook: stamp hooks/10-stamp-fail.sh
-# hook: stamp hooks/20-stamp-after.sh
+# summary: fixture module C: warn-continue at scope-in-hand and the scope-reopened point
+# hook: scope-in-hand hooks/10-stamp-fail.sh
+# hook: scope-in-hand hooks/20-stamp-after.sh
 # hook: load-pre hooks/30-load-pre.sh
+# hook: scope-reopened hooks/40-scope-reopen.sh

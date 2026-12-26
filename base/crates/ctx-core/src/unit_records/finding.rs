@@ -12,10 +12,10 @@ use crate::unit_records::stamp::resolve_stamp;
 use crate::unit_records::update::{apply_text_form, granular_of, parse_update, UpdateForm};
 use crate::unit_records::{
     builtin_refs, check_address_ref, display_list, display_scopes, entry_address, finding_address,
-    in_hand, load_prefix, need_decl, need_unit_ctx, need_value, note_address, parsed, plan_fields,
-    plan_granular, record_answer, record_name, record_unit_op, referrers, referrers_ensure,
-    refuse_text, resolve_one_scope, scope_address, scope_label, scope_part_of_missing,
-    scopes_from_data, split_csv, InHand, PlanBase, ScopeRec,
+    hook_scope_in_hand, in_hand, load_prefix, need_decl, need_unit_ctx, need_value, note_address,
+    parsed, plan_fields, plan_granular, record_answer, record_name, record_unit_op, referrers,
+    referrers_ensure, refuse_text, resolve_one_scope, scope_address, scope_label,
+    scope_part_of_missing, scopes_from_data, split_csv, InHand, PlanBase, ScopeRec,
 };
 use crate::wire::unit_text;
 
@@ -481,6 +481,20 @@ pub(crate) fn plan_settle(
     Ok(plans)
 }
 
+/// The `scope-in-hand` tell when a finding settled in a waiting scope turns that scope in hand.
+pub(crate) fn settle_turn_hook(
+    ctx: &crate::unit_records::scope::Ctx,
+    unit: &[u8],
+    settled_addr: Option<&[u8]>,
+) -> Option<HookTell> {
+    let addr = settled_addr?;
+    let scope = ctx
+        .scopes
+        .iter()
+        .find(|s| scope_address(unit, &s.name) == addr)?;
+    (scope.rec.value(b"status") == b"waiting").then(|| hook_scope_in_hand(unit, &scope.name))
+}
+
 // ---------------------------------------------------------------- settle
 
 fn settle_decide_impl(
@@ -636,7 +650,10 @@ fn settle_decide_impl(
         Ok(None) => {}
         Err(d) => return d,
     }
-    done(plans, Vec::new())
+    let hooks: Vec<HookTell> = settle_turn_hook(&ctx, &unit, draft.settled_addr.as_deref())
+        .into_iter()
+        .collect();
+    done(plans, hooks)
 }
 
 /// Decide `ctx unit finding settle`.

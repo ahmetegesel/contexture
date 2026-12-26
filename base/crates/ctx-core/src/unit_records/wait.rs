@@ -8,7 +8,9 @@ use crate::contract::{
 use crate::job::RecordJob;
 use crate::record_write::plan::RecordPlan;
 use crate::store_text::{Action, Record};
-use crate::unit_records::finding::{build_settle_answer, plan_settle, SettleDraft};
+use crate::unit_records::finding::{
+    build_settle_answer, plan_settle, settle_turn_hook, SettleDraft,
+};
 use crate::unit_records::stamp::resolve_stamp;
 use crate::unit_records::update::{apply_text_form, granular_of, parse_update, UpdateForm};
 use crate::unit_records::{
@@ -433,6 +435,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
     }
     let mut finding_plans = Vec::new();
     let mut finding_addr: Option<Vec<u8>> = None;
+    let mut turn_hook: Option<HookTell> = None;
     if let Some(name) = &ride {
         if !name
             .iter()
@@ -488,6 +491,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
             Ok(p) => p,
             Err(d) => return d,
         };
+        turn_hook = settle_turn_hook(&ctx, &unit, draft.settled_addr.as_deref());
         finding_addr = Some(finding_address(&unit, name));
     }
     let stamp = match resolve_stamp(job, data, function, act) {
@@ -550,7 +554,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
         Ok(None) => {}
         Err(d) => return d,
     }
-    done(plans, Vec::new())
+    done(plans, turn_hook.into_iter().collect())
 }
 
 /// Answer `ctx unit wait arrived` after its landing.

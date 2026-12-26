@@ -5,7 +5,7 @@
 //! or process.
 
 use crate::contract::{
-    Answer, Bytes, Code, Data, Decision, Function, HookTell, Key, Lacked, Plan, Refusal,
+    Answer, Bytes, Code, Data, Decision, Function, HookPoint, HookTell, Key, Lacked, Plan, Refusal,
     RefusalKind, ERR_CAPABILITY_UNSUPPORTED,
 };
 use crate::record_write::plan::{plan_record_with, Outcome, RecordPlan, RecordWrite};
@@ -413,6 +413,46 @@ pub fn planned_decision(plan: RecordPlan, hooks: Vec<HookTell>) -> Decision {
 /// bytes the engine writes.
 pub fn record_answer(function: Function, out: Bytes, err: Bytes) -> Answer {
     Answer::RecordVerb { function, out, err }
+}
+
+/// The `scope-in-hand` tell for one scope of one unit.
+pub fn hook_scope_in_hand(unit: &[u8], scope: &[u8]) -> HookTell {
+    HookTell {
+        point: HookPoint::ScopeInHand,
+        pairs: vec![(b"CTX_UNIT", unit.to_vec()), (b"CTX_SCOPE", scope.to_vec())],
+    }
+}
+
+/// The `scope-concluded` tell for one scope of one unit.
+pub fn hook_scope_concluded(unit: &[u8], scope: &[u8]) -> HookTell {
+    HookTell {
+        point: HookPoint::ScopeConcluded,
+        pairs: vec![(b"CTX_UNIT", unit.to_vec()), (b"CTX_SCOPE", scope.to_vec())],
+    }
+}
+
+/// The `scope-dropped` tell for one scope of one unit.
+pub fn hook_scope_dropped(unit: &[u8], scope: &[u8]) -> HookTell {
+    HookTell {
+        point: HookPoint::ScopeDropped,
+        pairs: vec![(b"CTX_UNIT", unit.to_vec()), (b"CTX_SCOPE", scope.to_vec())],
+    }
+}
+
+/// The `scope-reopened` tell for one scope of one unit.
+pub fn hook_scope_reopened(unit: &[u8], scope: &[u8]) -> HookTell {
+    HookTell {
+        point: HookPoint::ScopeReopened,
+        pairs: vec![(b"CTX_UNIT", unit.to_vec()), (b"CTX_SCOPE", scope.to_vec())],
+    }
+}
+
+/// The `close` tell for one unit.
+pub fn hook_unit_close(unit: &[u8]) -> HookTell {
+    HookTell {
+        point: HookPoint::Close,
+        pairs: vec![(b"CTX_UNIT", unit.to_vec())],
+    }
 }
 
 /// The refusal constructor of the record commands: the act label, the why sentence, and the next

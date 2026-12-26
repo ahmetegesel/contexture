@@ -62,7 +62,7 @@ function derivedPoints(): string[] {
   for (const f of walk(UNIT_VERBS_SRC)) {
     // a formatted call may put its arguments on their own lines: the point name is what counts
     for (const m of text(f).matchAll(/point\(\s*root,\s*b"([a-z-]+)"/g)) points.add(m[1]!);
-    for (const m of text(f).matchAll(/"((?:load-pre|load-post|load-end|refresh))(?:[^"]*)"/g)) points.add(m[1]!);
+    for (const m of text(f).matchAll(/"((?:load-pre|load-post|load-end))(?:[^"]*)"/g)) points.add(m[1]!);
   }
   // a moved verb's point is the core's plan: HookPoint::name is the one home the loop's telling
   // and the app's rule read
@@ -91,8 +91,8 @@ describe.concurrent('presence: every shipped surface has its tests', () => {
     expect(shippedVerbs().filter((v) => !bodies.some((b) => b.includes(`'${v}'`)))).toEqual([]);
   });
 
-  it('[modules-r5] the derived hook points are the shipped seven', () => {
-    expect(derivedPoints()).toEqual(['close', 'load-end', 'load-post', 'load-pre', 'refresh', 'stamp', 'task-landing']);
+  it('[modules-r5] the derived hook points are the eight ruled points', () => {
+    expect(derivedPoints()).toEqual(['close', 'load-end', 'load-post', 'load-pre', 'scope-concluded', 'scope-dropped', 'scope-in-hand', 'scope-reopened']);
   });
 
   it('every hook point has a case in the hooks project and a fixture manifest line', () => {
