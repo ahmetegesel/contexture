@@ -170,11 +170,11 @@ struct Rhythms {
 
 /// Every old rhythm file the drawer holds: the workspace's flat `.contexture/rhythms` files and
 /// the installed `.contexture/extensions/rhythms` files with their resolved owner. A workspace
-/// file already holding a migrated record (`name:`) is skipped on a resumed run. A workspace file
-/// without a `@rhythm` header is no rhythm: it is named for the dry run and left in place, never
-/// counted for the cleanup. A converted workspace rhythm file is rewritten in place by the record
-/// landing and needs no removal, so only the extension rhythm files and those left out are
-/// counted here.
+/// file already holding a migrated record (`name:`) is skipped on a resumed run. A workspace or
+/// extension file without a `@rhythm` header is no rhythm: it is named for the dry run and left in
+/// place, never counted for the cleanup. A converted workspace rhythm file is rewritten in place
+/// by the record landing and needs no removal, so only the extension rhythm files with a header
+/// are counted for the cleanup here.
 fn gather_rhythms(d: &Drawer) -> Rhythms {
     let mut files: Vec<OldRhythmFile> = Vec::new();
     let mut paths: Vec<Vec<u8>> = Vec::new();
@@ -197,11 +197,17 @@ fn gather_rhythms(d: &Drawer) -> Rhythms {
             owner: RhythmOwner::Workspace,
         });
     }
+    let mut ext_cleanup = 0usize;
     let ext_dir = q(&[&d.dir, b"/extensions/rhythms"]);
     for (at, bytes) in flat_files(&ext_dir) {
         let name = at.rsplit(|&c| c == b'/').next().unwrap_or(&at).to_vec();
         let rel = q(&[b".contexture/extensions/rhythms/", &name]);
         paths.push(rel.clone());
+        if !has_rhythm_header(&bytes) {
+            left.push(rel);
+            continue;
+        }
+        ext_cleanup = ext_cleanup.saturating_add(1);
         let owner = match extension_owner(d, &name) {
             Some(ext) => RhythmOwner::Extension(ext),
             None => RhythmOwner::Unowned,
@@ -212,12 +218,12 @@ fn gather_rhythms(d: &Drawer) -> Rhythms {
             owner,
         });
     }
-    let ext_count = flat_files(&ext_dir).len();
+    left.sort();
     Rhythms {
         files,
         paths,
         left,
-        cleanup: ext_count,
+        cleanup: ext_cleanup,
     }
 }
 
@@ -789,6 +795,8 @@ pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
             d.rhythm_files_unowned.to_string().as_bytes(),
             b", duplicate ",
             d.duplicate_rhythms.to_string().as_bytes(),
+            b"; left in place without @rhythm header ",
+            p.left_rhythms.len().to_string().as_bytes(),
         ]),
         sink,
     );
@@ -1299,14 +1307,21 @@ pub(crate) fn cleanup_old(d: &Drawer, token: Option<&[u8]>, sink: &mut Output) -
 
     let mut old_rhythms = 0usize;
     let ext_dir = q(&[&d.dir, b"/extensions/rhythms"]);
+    let mut kept_ext = false;
     if is_dir(&ext_dir) {
-        for (at, _) in flat_files(&ext_dir) {
+        for (at, bytes) in flat_files(&ext_dir) {
+            if !has_rhythm_header(&bytes) {
+                kept_ext = true;
+                continue;
+            }
             if std::fs::remove_file(path_of(&at)).is_err() {
                 return super::refuse_now(2, WRITE, &q(&[b"cannot remove '", &at, b"'"]), sink);
             }
             old_rhythms += 1;
         }
-        let _ = remove_tree(&ext_dir);
+        if !kept_ext {
+            let _ = remove_tree(&ext_dir);
+        }
     }
     let ws_dir = q(&[&d.dir, b"/rhythms"]);
     for (at, bytes) in flat_files(&ws_dir) {

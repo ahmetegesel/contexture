@@ -765,22 +765,40 @@ fn state_original_lines(state: &State, state_art: &Art) -> Vec<Vec<u8>> {
     out
 }
 
-/// The old preamble and opaque items of one block artifact as original text lines.
-fn artifact_original_lines(art: &Art) -> Vec<Vec<u8>> {
+/// The old preamble of one block artifact as original text lines.
+fn artifact_preamble_lines(art: &Art) -> Vec<Vec<u8>> {
     let mut out: Vec<Vec<u8>> = Vec::new();
     if let Some(p) = &art.preamble {
         push_original_text(&mut out, p);
     }
+    out
+}
+
+/// One opaque item's full old text: its head line and every line after it.
+fn opaque_item_text(it: &Item) -> Vec<u8> {
+    let mut text: Vec<u8> = it.head.clone();
+    for l in &it.extra_lines {
+        text.push(b'\n');
+        text.extend_from_slice(l);
+    }
+    text
+}
+
+/// One opaque item's full old text as original text lines.
+fn opaque_item_lines(it: &Item) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    push_original_text(&mut out, &opaque_item_text(it));
+    out
+}
+
+/// The old preamble and opaque items of one block artifact as original text lines.
+fn artifact_original_lines(art: &Art) -> Vec<Vec<u8>> {
+    let mut out = artifact_preamble_lines(art);
     for it in &art.items {
         if it.kind() != Kind::Opaque {
             continue;
         }
-        let mut text: Vec<u8> = it.head.clone();
-        for l in &it.extra_lines {
-            text.push(b'\n');
-            text.extend_from_slice(l);
-        }
-        push_original_text(&mut out, &text);
+        out.extend(opaque_item_lines(it));
     }
     out
 }
@@ -2307,6 +2325,49 @@ fn parse_old_report(report: &[u8]) -> (Vec<ReportSection>, Vec<Vec<u8>>) {
     (out, lost)
 }
 
+/// The deterministic date a generated opaque lane-journal record's name and date field carry.
+const OPAQUE_JOURNAL_DATE: &[u8] = b"1970-01-01";
+
+/// One opaque item of a lane's journal as its own journal record: the generated deterministic
+/// name under `unit/lane/<lane>/journal/`, `what` from the item's head, its date from the
+/// generated slug, its full old text in `original`, and the migrated mechanical fields. The
+/// generated name is listed as a rename and taken for later items of the same lane.
+fn opaque_lane_journal_record(
+    new_unit: &[u8],
+    new_lane: &[u8],
+    it: &Item,
+    decl: &Decl,
+    taken_journal: &mut Vec<Vec<u8>>,
+    renames: &mut Vec<Rename>,
+    counts: &mut Counts,
+) -> Result<(Vec<u8>, Vec<u8>), ConvertError> {
+    let full = opaque_item_text(it);
+    let hex = crate::sha256::hex(&full);
+    let short = hex.get(..12).unwrap_or(&hex);
+    let mut base = OPAQUE_JOURNAL_DATE.to_vec();
+    base.extend_from_slice(b"-opaque-");
+    base.extend_from_slice(short);
+    let new_slug = rename_name(&base, taken_journal);
+    taken_journal.push(new_slug.clone());
+    renames.push(Rename {
+        namespace: UNIT_NS.to_vec(),
+        unit: new_unit.to_vec(),
+        kind: b"journal".to_vec(),
+        old: it.head.clone(),
+        new: new_slug.clone(),
+    });
+    let mut jf: Vec<Field> = Vec::new();
+    jf.push(Field::line(b"what", vec![it.head.clone()]));
+    jf.push(Field::line(b"date", vec![date_from_slug(&new_slug)]));
+    if let Some(f) = original_field(opaque_item_lines(it), counts, new_unit, b"journal") {
+        jf.push(f);
+    }
+    let key =
+        crate::unit_records::record_name(&[new_unit, b"lane", new_lane, b"journal", &new_slug]);
+    let bytes = migrated_bytes(&key, decl, jf)?;
+    Ok((key, bytes))
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "the conversion helpers thread the unit context and output counters directly"
@@ -2316,14 +2377,12 @@ fn convert_lane(
     lane: &OldLane,
     new_lane: &[u8],
     journal_entries: &[Vec<u8>],
-    _map: &RenameMap,
+    renames: &mut Vec<Rename>,
     dropped: &mut DroppedCounts,
     counts: &mut Counts,
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<KeyBytes>, ConvertError> {
-    let mut out = Vec::new();
     counts.lanes = counts.lanes.saturating_add(1);
-    let lane_key = crate::unit_records::record_name(&[new_unit, b"lane", new_lane]);
     if lane.recipe.is_some() {
         counts.lane_recipes = counts.lane_recipes.saturating_add(1);
     }
@@ -2333,13 +2392,48 @@ fn convert_lane(
     if lane.report.is_some() {
         counts.lane_reports = counts.lane_reports.saturating_add(1);
     }
-    let recipe = lane.recipe.as_deref().unwrap_or(&[]);
+    let journal_art = lane
+        .journal
+        .as_deref()
+        .map(|b| Art::value(true, b, Some(BlockKind::LaneJournal)));
+    convert_lane_parts(
+        new_unit,
+        lane.recipe.as_deref().unwrap_or(&[]),
+        lane.report.as_deref(),
+        journal_art.as_ref(),
+        new_lane,
+        journal_entries,
+        renames,
+        dropped,
+        counts,
+        warnings,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the conversion helpers thread the unit context and output counters directly"
+)]
+fn convert_lane_parts(
+    new_unit: &[u8],
+    recipe: &[u8],
+    report: Option<&[u8]>,
+    journal_art: Option<&Art>,
+    new_lane: &[u8],
+    journal_entries: &[Vec<u8>],
+    renames: &mut Vec<Rename>,
+    dropped: &mut DroppedCounts,
+    counts: &mut Counts,
+    warnings: &mut Vec<Warning>,
+) -> Result<Vec<KeyBytes>, ConvertError> {
+    let mut out = Vec::new();
+    let lane_key = crate::unit_records::record_name(&[new_unit, b"lane", new_lane]);
     let (brief_lines, mut lane_original): (Vec<BriefLine>, Vec<Vec<u8>>) =
         brief_from_recipe(recipe, warnings, &lane_key);
     let brief_body = emit_brief(&brief_lines);
     let mut fields: Vec<Field> = Vec::new();
     fields.push(Field::block(b"brief", brief_body));
-    if let Some(report_bytes) = lane.report.as_deref() {
+    if let Some(report_bytes) = report {
         let (mut sections, lost) = parse_old_report(report_bytes);
         lane_original.extend(lost);
         if sections.is_empty() && !report_bytes.is_empty() {
@@ -2352,12 +2446,8 @@ fn convert_lane(
             fields.push(Field::block(b"report", emit_report(&sections)));
         }
     }
-    let journal_art = lane
-        .journal
-        .as_deref()
-        .map(|b| Art::value(true, b, Some(BlockKind::LaneJournal)));
-    if let Some(art) = &journal_art {
-        lane_original.extend(artifact_original_lines(art));
+    if let Some(art) = journal_art {
+        lane_original.extend(artifact_preamble_lines(art));
     }
     if let Some(f) = original_field(lane_original, counts, new_unit, b"lane") {
         fields.push(f);
@@ -2369,9 +2459,9 @@ fn convert_lane(
     let lane_bytes = migrated_bytes(&lane_key, &lane_decl, fields)?;
     out.push((lane_key, lane_bytes));
 
-    if let Some(journal_bytes) = lane.journal.as_deref() {
-        let art = journal_art.unwrap_or_else(|| Art::value(true, journal_bytes, None));
+    if let Some(art) = journal_art {
         let decl = journal_decl()?;
+        let mut taken_journal: Vec<Vec<u8>> = journal_entries.to_vec();
         let mut j_idx = 0usize;
         for it in &art.items {
             match it.kind() {
@@ -2382,7 +2472,17 @@ fn convert_lane(
                     dropped.period_markers_lane_journal =
                         dropped.period_markers_lane_journal.saturating_add(1);
                 }
-                Kind::Opaque => {}
+                Kind::Opaque => {
+                    out.push(opaque_lane_journal_record(
+                        new_unit,
+                        new_lane,
+                        it,
+                        &decl,
+                        &mut taken_journal,
+                        renames,
+                        counts,
+                    )?);
+                }
                 Kind::Entry => {
                     let Some(new_slug) = journal_entries.get(j_idx) else {
                         j_idx = j_idx.saturating_add(1);
@@ -2413,7 +2513,7 @@ fn convert_lane(
                         original.push(b"KNOWLEDGE: true".to_vec());
                     }
                     for label in [b"CLOSES".as_slice(), b"SUPERSEDES".as_slice()] {
-                        for v in closer_values(&art, it, label) {
+                        for v in closer_values(art, it, label) {
                             original.push(field_line(label, &[&v]));
                         }
                     }
@@ -2602,7 +2702,7 @@ fn convert_unit_mapped(
             lane,
             new_lane,
             journal_entries,
-            &map,
+            &mut out.renames,
             &mut out.dropped,
             &mut out.counts,
             &mut out.warnings,
@@ -3114,8 +3214,8 @@ fn rhythm_file_name(path: &[u8]) -> Vec<u8> {
 /// Convert old rhythm files into rhythm namespace records: the workspace's copies keyed `<name>`
 /// and an extension's copies keyed `<extension>/<name>`, with the `_decl/rhythm` declaration
 /// written first born at now. A file without `@rhythm` counts as no rhythm and writes no record
-/// (a workspace copy is left in place by the cleanup and named by the dry run); a malformed file
-/// fails naming the file; builtin authoring is not migrated.
+/// (the cleanup leaves it in place and the dry run names it, workspace and extension copies
+/// alike); a malformed file fails naming the file; builtin authoring is not migrated.
 ///
 /// # Errors
 ///
@@ -3233,4 +3333,94 @@ pub fn convert_workspace(input: &WorkspaceInput) -> Result<Migrated, ConvertErro
     }
     migrated.merge(convert_rhythms(&input.rhythms, &input.now)?);
     Ok(migrated)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn opaque_lane_journal_item_gets_its_own_record_and_preamble_stays_on_lane() {
+        let item = Item {
+            kind: Some(Kind::Opaque),
+            head: b"@odd note".to_vec(),
+            extra_lines: vec![b"  detail line".to_vec(), b"  second detail".to_vec()],
+            ..Item::default()
+        };
+        let art = Art {
+            present: true,
+            lines: Vec::new(),
+            eofnl: true,
+            block: Some(BlockKind::LaneJournal),
+            preamble: Some(b"# lane journal notes\nkept before entries\n".to_vec()),
+            items: vec![item.clone(), item],
+            superseded_by: HashMap::new(),
+        };
+        let preamble = artifact_preamble_lines(&art);
+        assert_eq!(
+            preamble,
+            vec![
+                b"# lane journal notes".to_vec(),
+                b"kept before entries".to_vec()
+            ]
+        );
+        let recipe = b"@recipe l1\n  BRANCH: main\n\nGOAL ::\n  g\n";
+        let mut renames: Vec<Rename> = Vec::new();
+        let mut dropped = DroppedCounts::default();
+        let mut counts = Counts::default();
+        let mut warnings: Vec<Warning> = Vec::new();
+        let records = convert_lane_parts(
+            b"u1",
+            recipe,
+            None,
+            Some(&art),
+            b"l1",
+            &[],
+            &mut renames,
+            &mut dropped,
+            &mut counts,
+            &mut warnings,
+        )
+        .expect("lane parts");
+        assert_eq!(records.len(), 3);
+        let lane = String::from_utf8_lossy(&records[0].1).into_owned();
+        assert!(lane.contains("# lane journal notes"), "{lane}");
+        assert!(lane.contains("kept before entries"), "{lane}");
+        for needle in ["@odd note", "detail line", "second detail"] {
+            assert!(
+                !lane.contains(needle),
+                "lane original took {needle}: {lane}"
+            );
+        }
+        let hex = crate::sha256::hex(b"@odd note\n  detail line\n  second detail");
+        let mut expected_slug = b"1970-01-01-opaque-".to_vec();
+        expected_slug.extend_from_slice(&hex[..12]);
+        let mut expected_key = b"u1/lane/l1/journal/".to_vec();
+        expected_key.extend_from_slice(&expected_slug);
+        assert_eq!(records[1].0, expected_key);
+        let s = String::from_utf8_lossy(&records[1].1).into_owned();
+        assert!(s.contains("what: \"@odd note\""), "{s}");
+        assert!(s.contains("date: \"1970-01-01\""), "{s}");
+        let orig = s
+            .find("original ::")
+            .map(|at| &s[at..])
+            .expect("original block");
+        for needle in ["@odd note", "detail line", "second detail"] {
+            assert!(orig.contains(needle), "original missing {needle}: {s}");
+        }
+        assert!(s.contains("_change: \"not_said\""), "{s}");
+        assert!(s.contains("_version: \"1\""), "{s}");
+        assert!(!s.contains("_born"), "{s}");
+        let mut second_key = expected_key;
+        second_key.extend_from_slice(b"-2");
+        assert_eq!(records[2].0, second_key);
+        assert_eq!(counts.original.by_kind.get(b"journal".as_slice()), Some(&6));
+        assert!(counts.original.pieces >= 6);
+        assert!(counts.original.records >= 3);
+        assert_eq!(renames.len(), 2);
+        assert_eq!(renames[0].old, b"@odd note");
+        assert_eq!(renames[0].new, expected_slug);
+        assert!(renames[1].new.ends_with(b"-2"));
+    }
 }

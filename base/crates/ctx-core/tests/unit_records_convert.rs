@@ -1319,6 +1319,11 @@ fn old_journal_preambles_duplicate_report_sections_and_odd_items_keep_original_t
     }
     let report = text(&lane, b"report");
     assert!(report.contains("new body"), "{report}");
+    // the lane journal preamble is non-item text on the lane record, never a journal record
+    assert!(c
+        .records
+        .iter()
+        .all(|(k, _)| !k.starts_with(b"u1/lane/l1/journal/")));
     let le1 = parse(record(&c.records, b"u1/entry/2026-12-19-a"));
     assert_eq!(text(&le1, b"what"), "x");
 }

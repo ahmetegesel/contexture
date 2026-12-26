@@ -77,6 +77,10 @@ function plantKnownFixture(sb: string): void {
 function plantNoRhythmAndMalformed(sb: string): void {
   plantKnownFixture(sb);
   put(join(sb, '.contexture/rhythms/plain.md'), 'just notes, no rhythm header\n');
+  put(
+    join(sb, '.contexture/extensions/rhythms/plain-ext.md'),
+    'extension notes, no rhythm header\n',
+  );
 }
 
 const backupDir = (sb: string): string =>
@@ -113,8 +117,8 @@ describe('ctx migrate: format 2 records step', () => {
     expect(dry.stdout).toContain('lanes: 1 (recipes 1, journals 1, reports 1); lane entries: 1 (live 1, closed 0); lane anchors dropped 0');
     expect(dry.stdout).toContain('store: declarations 1 (detail 1); records 1, details 1 (detail 1)');
     expect(dry.stdout).toContain('ideas: 1 (OPEN 1); idea declarations 1');
-    expect(dry.stdout).toContain('rhythms: files 2, converted 2; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0');
-    expect(dry.stdout).toContain('rhythm files left in place (no @rhythm header): 1 (.contexture/rhythms/plain.md)');
+    expect(dry.stdout).toContain('rhythms: files 2, converted 2; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 2');
+    expect(dry.stdout).toContain('rhythm files left in place (no @rhythm header): 2 (.contexture/extensions/rhythms/plain-ext.md, .contexture/rhythms/plain.md)');
     expect(dry.stdout).toContain('stamps: carried 1, failed 0');
     expect(dry.stdout).toContain('original kept: 1 lines in 1 records (unit 0, scope 1, finding 0, entry 0, lane 0, lane journal 0; store declaration lines 0, retired ids 1)');
     expect(dry.stdout).toContain('dropped: current anchors 1, period markers unit 1, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 2)');
@@ -138,6 +142,10 @@ describe('ctx migrate: format 2 records step', () => {
     expect(existsSync(join(sb, RECORD_ROOT, 'u1/backlog.md'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/store/containers/detail'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/extensions/rhythms/ext.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/rhythms/plain-ext.md'))).toBe(true);
+    expect(readFileSync(join(sb, '.contexture/extensions/rhythms/plain-ext.md'), 'utf8')).toBe(
+      'extension notes, no rhythm header\n',
+    );
     expect(existsSync(join(sb, '.contexture/rhythms/plain.md'))).toBe(true);
     expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).toContain('objective: "u1 objective"');
     expect(readFileSync(join(sb, RECORD_ROOT, 'u1/scope/open-task.md'), 'utf8')).toContain('status: "waiting"');
@@ -179,9 +187,12 @@ describe('ctx migrate: format 2 records step', () => {
     expect(readFileSync(join(kept, 'old-rhythms/rhythms/work.md'), 'utf8')).toBe(WORK_RHYTHM);
     expect(readFileSync(join(kept, 'old-rhythms/rhythms/plain.md'), 'utf8')).toBe('just notes, no rhythm header\n');
     expect(readFileSync(join(kept, 'old-rhythms/extensions/rhythms/ext.md'), 'utf8')).toBe(EXT_RHYTHM);
+    expect(readFileSync(join(kept, 'old-rhythms/extensions/rhythms/plain-ext.md'), 'utf8')).toBe(
+      'extension notes, no rhythm header\n',
+    );
     expect(readFileSync(join(kept, 'records/store/containers/detail'), 'utf8')).toContain('minting: "given"');
     expect(readFileSync(join(kept, 'MANIFEST'), 'utf8')).toContain('records: 10');
-    expect(readFileSync(join(kept, 'MANIFEST'), 'utf8')).toContain('rhythms: 3');
+    expect(readFileSync(join(kept, 'MANIFEST'), 'utf8')).toContain('rhythms: 4');
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
 
     const list = await run(sb, ['rhythm', 'list']);
