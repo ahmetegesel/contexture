@@ -30,7 +30,7 @@ rule and pitfall views; `ctx docs check` compares a git change delta against
 the corpus (coverage, freshness, and dead sources: a deleted file a doc still
 lists exactly, or a glob source a deletion left matching no file in the
 working tree); `ctx docs gate` runs the audit
-and the check as one close check; `ctx docs nudge` extracts a task's
+and the check as one close check; `ctx docs nudge` extracts a scope's
 intent and injects the matched docs, the top pitfalls, and (on setup verbs) the
 owning repo's run, build, and test targets; in the unit form, when the corpus
 holds `workspace/conventions`, one line leads the output naming the workspace
@@ -67,8 +67,8 @@ What lands where:
 |---|---|---|
 | `.contexture/extensions/modules/docs/` | the standard module folder: the module file version 1.16.0 declaring data format 2, the eighteen `# command:` lines, and the five `# hook:` lines (scope-in-hand, load-end, install, uninstall, upgrade) all naming `bin/docs`; the 25 declaration files under `declarations/`; the laws; the data declaration; one `help/<command>` file per verb; the corpus grammar as the private asset `scripts/doc.grammar`; and `bin/docs`, the installed Rust binary (the installer copies it from the extension's `rust/dist/<triple>/docs`; never tracked) | install (module part) |
 | `AGENTS.workspace.md` | retired: no root overlay fragment ships; the laws, layout, boot, and close live in the module's laws file | retired |
-| `.contexture/extensions/rhythms/docs-authoring.md`, `.contexture/extensions/rhythms/docs-drift.md` | the two procedure rhythms | install (rhythms part) |
-| `docs/work.md` | the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW | reference (copy it into the workspace's own `.contexture/rhythms/` to own it; the starter-rhythms extension owns the installed generic `work`) |
+| `.contexture/extensions/rhythms/docs-authoring.md`, `.contexture/extensions/rhythms/docs-drift.md` | the two procedure rhythms | install (rhythms part, written as rhythm records keyed `docs-discipline/<name>`) |
+| `docs/work.md` | the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW | reference (write it through `ctx rhythm write work` to own it; the starter-rhythms extension ships its own `work` record) |
 | `tests/sample/` | the fictional two-repo demo corpus (a workspace conventions doc among it) plus a demo backlog | reference (never copied) |
 | `tests/` | the extension's vitest project `docs-discipline`: the verbs end to end on posix (`integration/`), the read refusal on a driver without a store (`fault/`), the corpus round trip and parity cases on posix (`store/`), and the package shape (`static/`); the eight fixture-driven git path and guard cases retired, their behavior proven by docs module unit tests handing a folder, an alias, and no folder; the engines' behavior cases and byte goldens live in the crate's Rust tests | reference (never copied) |
 | `tests/write/` | the edit engine's seeds, payloads, and goldens: every write verb's result byte for byte | reference (never copied) |
@@ -168,9 +168,10 @@ into an existing file; `seed` means it is starting content to adapt; and
    ```
 
    The installer overlays `.contexture/extensions/modules/docs` (the grammar
-   rides inside the module as `scripts/doc.grammar`) and the two procedure
-   rhythms under `.contexture/extensions/rhythms/`; it records every installed
-   path and writes no corpus doc: the docs discipline's own rules ride the
+   rides inside the module as `scripts/doc.grammar`) and writes the two
+   procedure rhythms as records of the rhythm module's container keyed
+   `docs-discipline/<name>`; it records every installed path and writes no
+   corpus doc: the docs discipline's own rules ride the
    module's laws (the output rules) and the two rhythms (the authoring and
    drift procedures). Updating from a release that kept the corpus at
    `docs/<repo>/`: move each corpus repo folder into `.contexture/docs/` before
@@ -191,12 +192,13 @@ into an existing file; `seed` means it is starting content to adapt; and
    (override with `DOCS_WORKSPACE_ROOT`), so an adopted copy always reads the
    workspace it is invoked in.
 
-2. The docs-shaped work rhythm is optional: copy `docs/work.md` into the
-   workspace's own `.contexture/rhythms/` to own and edit it, and make it the
-   standing default by adding one overlay block, `@append @rhythms` with
-   `default: work`. The install lands only the two procedure rhythms under
-   `.contexture/extensions/rhythms/`; the starter-rhythms extension owns the
-   installed generic `work`, so the two packages never collide.
+2. The docs-shaped work rhythm is optional: write `docs/work.md` into the
+   workspace's own rhythm copy through `ctx rhythm write work < work.md` to own
+   and edit it, and make it the standing default by adding one overlay block,
+   `@append @rhythms` with `default: work`. The install writes only the two
+   procedure rhythm records keyed `docs-discipline/<name>`; the starter-rhythms
+   extension ships the generic `work` record under its own key, so the two
+   packages never collide.
 
 3. Nothing merges into the workspace overlay: the docs laws and the layout,
    boot, and close clauses ride the module's `laws` file, and the compose
@@ -302,13 +304,13 @@ it walk below runs every one of these.
   prints the changed lines without storing, on every write verb `ctx docs
   remove` included (it prints the doc it would delete, whole).
 - Authoring: the `docs-authoring` rhythm: the 11-step progression (sync,
-  map, backlog, draft, interrogate, audit, coverage, reconcile, project,
-  trace and accumulate, refresh); the method detail lives in the grammar's
-  comments, and each draft lands through `ctx docs write` (a whole first
-  extraction) or `ctx docs new` and the block verbs.
+  map, declare the work in the unit, draft, interrogate, audit, coverage,
+  reconcile, project, trace and accumulate, harvest); the method detail lives
+  in the grammar's comments, and each draft lands through `ctx docs write` (a
+  whole first extraction) or `ctx docs new` and the block verbs.
 - Drift: the `docs-drift` rhythm: sync the checkout to the current base first
-  (fetch; a branch comes up to date with main), declare the affected units as
-  `@task` entries in `backlog.md`, pipe the status-prefixed code delta from git
+  (fetch; a branch comes up to date with main), declare the affected scopes in
+  the unit (ctx unit scope begin), pipe the status-prefixed code delta from git
   with the corpus half (the corpus paths of the same git delta under posix
   with a tracked corpus, else the flow's own list of updated docs, every
   store driver included) through the check, update each
@@ -329,8 +331,8 @@ it walk below runs every one of these.
   read command that serves their summary, and a corpus without that doc prints
   none. To nudge named scopes by hand, run `ctx docs nudge <unit> --task=<slug>`
   (it reads the scope as JSON data through `ctx unit task list <unit>
-  --status=progress --json` and `ctx unit get ... --json`, never the backlog as a
-  file). The module's five hook lines are `scope-in-hand`, `load-end`, `install`,
+  --status=progress --json` and `ctx unit get ... --json`, never a file outside
+  the record). The module's five hook lines are `scope-in-hand`, `load-end`, `install`,
   `uninstall`, and `upgrade`, all naming `bin/docs lifecycle <kind>`.
 
 ## Limits and status
@@ -609,11 +611,9 @@ it walk below runs every one of these.
   paths under `.contexture/` are excluded too, so installed runtime and
   catalog scripts pass clean while explicitly claimed `.contexture/` modules
   stay governed.
-- The authoring and drift rhythms declare their work as `@task` entries in
-  `backlog.md` (the base convention's task grammar) before drafting or
-  reconciling; `tests/sample/backlog.md` shows the shape the demo uses. A
-  workspace without the base's backlog treats the declaration step as its own
-  convention's.
+- The authoring and drift rhythms declare their work as scopes in the unit
+  (ctx unit scope begin) before drafting or reconciling; `tests/sample/backlog.md`
+  remains reference data for the nudge's file form.
 - The extension is young. The walk below exercises every verb against the
   sample; adoption itself is the real test.
 
@@ -650,8 +650,8 @@ goldens under `tests/write/` (a changed rendering updates its golden on
 purpose); the module boundaries make the single-door rule structural (`wire`
 is the only module that spawns the doorway, `delta` the only one that spawns
 git), and the governance censuses hold the payload. The lifecycle commands on
-the unit's points have their integration cases (a started task's nudge, the
-load's in-progress nudge, the conventions line that leads both moments, its
+the unit's points have their integration cases (a scope-in-hand nudge, the
+load-end nudge, the conventions line that leads both moments, its
 absence in a corpus without the doc, and the warn-don't-block runner). Keep the
 module's grammar (`scripts/doc.grammar`), its machine-readable schema (section
 6), and the audit in step; the `tests/sample/` corpus is reference data.
@@ -1208,7 +1208,7 @@ and `upgrade`).
 | `.contexture/extensions/modules/docs/scripts/query` | reworked from the source CLI: the workspace root and the corpus from the IO helper (`CTX_ROOT`, the `DOCS_WORKSPACE_ROOT` override), the usage strings are ctx forms, valueless-flag validation (a missing value refuses loudly), an unknown-option refusal, a no-such-repo refusal, an empty-corpus refusal, a no-match note on an empty projection, its help in `help/query`, the free-text options exported to the engine's environment, and `--entry` through the edit engine |
 | `.contexture/extensions/modules/docs/scripts/check` | authored fresh from the docs-query precedent: its help in `help/check`, the zero-argument refusal, and delegation to `docs-check.awk` over the corpus the IO helper resolved, on git's delta under every driver with the corpus's declared folder passed (`-v corpus_root=`) and the caller's list riding at the logical address too (`-v logical_rides=1`); the delta staged in the scratch and read by name, the shebang list and the dead glob universe drawn from it first |
 | `.contexture/extensions/modules/docs/scripts/nudge` | authored fresh from the docs-query precedent: its help in `help/nudge`, the zero-argument refusal, the unit form (the named tasks, or with none every in-progress task, through `ctx unit task list` and `ctx unit get <unit>/task/<slug>`, leading with one line when the corpus holds `workspace/conventions`), the backlog-file form keeping its own shape and refusing `--task`, with a record artifact read through its unit rather than as a file, and delegation to `docs-nudge.awk` over the corpus the IO helper resolved |
-| `.contexture/extensions/modules/docs/hooks/task-landing` | retired 1.14.0 with the Rust port: the binary's `lifecycle scope-in-hand` hook replaces it and calls the module's own nudge verb with the scope that came in hand; no task-landing hook line exists |
+| `.contexture/extensions/modules/docs/hooks/` (the retired landing hook) | retired 1.14.0 with the Rust port: the binary's `lifecycle scope-in-hand` hook replaces it and calls the module's own nudge verb with the scope that came in hand; no old landing hook line exists |
 | `.contexture/extensions/modules/docs/hooks/load-end` | retired 1.14.0 with the Rust port: the binary's `lifecycle load-end` hook calls `ctx docs nudge <CTX_UNIT>` for the unit's scopes in hand |
 | `.contexture/extensions/modules/docs/scripts/gate` | neutralized from the source gate: comment header, one workspace root variable (from the IO helper: `DOCS_WORKSPACE_ROOT`, `CTX_ROOT` fallback), the corpus read once through the IO helper into its scratch, the product-repos directory parameterized (`DOCS_PRODUCT_REPOS_DIR`, default `projects/`), the test matrix re-authored over self-planted fixtures, an unknown-argument refusal, its help in `help/gate`, git's delta under every driver with the corpus's declared folder (split by source: its git halves count a doc at its path under that folder, `--stdin` at the logical address too), and the `--since=<rev>` range with every form's delta staged in the IO helper's scratch and the delta notices on stderr; the child repository discovery moved into the IO helper (`docs_children`) so the check lists the same children, and the dead glob universe drawn in every form but `--drift`, which skips it with a notice |
 | `.contexture/extensions/modules/docs/scripts/docs-io.sh` | authored fresh: the one door to the corpus (sourced by every verb, never run): the root and the ctx runtime the private data doorway runs through, the one `ctx _data scan` per verb decoded by `docs-codec.awk` into the module's scratch, the list and `get --raw` reads of a repo's docs with their fingerprints, the logical address rule, the declared folder through `ctx _data root` with its translation pair, the staged delta the check reads by name with the `--since` base it shares with the gate, the governed set's shebang list read from the staged delta's extensionless paths, the child repository discovery the gate and the check share, the dead glob universe list (each repository's non-ignored working tree, decoded, with the delta applied), and the write side (the argument parser, the field actions in the environment, the grammar check over the repo's read tree, one conditioned batch per write with its bounded retry, the multi-doc pipeline of replace and ids) |
@@ -1223,7 +1223,7 @@ and `upgrade`).
 | `.contexture/extensions/modules/docs/scripts/docs-glob.awk` | authored fresh: the header-source glob rule the check and the owner query share, `split_sources` and `glob_to_regex` moved out of the two engines (byte-identical copies before), plus the claim predicate, the specificity helpers, and the literal head the dead glob test prefilters by (`source_prefix`); loaded ahead of either engine by a second `awk -f` |
 | `.contexture/extensions/modules/docs/README.md` | authored fresh: the off-path module map (layout, workspace root, tests) |
 | `.contexture/extensions/modules/docs/scripts/doc.grammar` | corrected from the source grammar: the operational sub-shapes use the corpus's `- step:` form, the architecture detail fields use scalar blocks, the keywords optionality is stated, and the section separators are plain ASCII; the contract and responsibilities shapes show their id lines, and the machine-readable schema (section 6, the `#%` lines) restates every shape for the write verbs; it is private to the module, never a shared template |
-| `docs/work.md` | authored as the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW; reference material, copied into the workspace's own `.contexture/rhythms/` to own it |
+| `docs/work.md` | authored as the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW; reference material, written through `ctx rhythm write work` to own it |
 | `.contexture/extensions/rhythms/docs-authoring.md` | authored from the source authoring procedure; the steps name outcomes (the map-first units, the draft through the write verbs, the audit, check, and query before a draft counts as landed), the method detail lives in the grammar's comments |
 | `.contexture/extensions/rhythms/docs-drift.md` | authored from the source drift procedure; the procedure and its two failure modes live in its steps |
 | `tests/sample/docs/...` | authored fresh: a fictional two-repo demo (a map, two unit docs, one operational doc) |

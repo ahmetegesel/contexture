@@ -1,7 +1,5 @@
 #!/bin/sh
-# summary: the refresh core: the live board, then the audit (its rc is the verb's rc), then the refresh hooks
+# summary: gone: the old refresh sweep; prints one line naming the load and the plan
 # usage: ctx unit refresh <slug>
-# help: runs the live board, then the audit (its rc is the verb's rc), then the refresh hooks; a failing block hook fails the verb when the audit was clean
-# help: exit codes: 0 board and audit clean; 1 audit failure or failing block hook
+# help: no new verb replaces it: no refresh sweep exists; a conclusion's answer is the last look and the plan is tidied before a context ends; the call answers rc 0 with one line naming ctx unit load <unit>, and writes nothing
 # help: example: ctx unit refresh my-unit
-

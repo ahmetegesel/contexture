@@ -1,7 +1,7 @@
 #!/bin/sh
 # summary: finding operations (settle, replace, withdraw, update, add, show, supersede, drop, list)
 # usage: ctx unit finding <subcommand> <unit> [args...]
-# help: a finding is the knowledge's settled truth; NAME is upper case letters, digits, and underscores; --ref repeats (one REF line each), its target checked through its owner's get before any write; --rhythm stamps the unit checked against the rhythm copy in effect; the unit module holds the record rules: a CLOSED unit refuses every write
+# help: a finding is a settled truth the unit stands on; NAME is upper case letters, digits, and underscores; --ref repeats (one REF line each), its target checked through its owner's get before any write; --rhythm stamps the unit checked against the rhythm copy in effect; the unit module holds the record rules: a CLOSED unit refuses every write
 # subcommand: settle settle a finding with its statement and its reason or its digests
 # usage: ctx unit finding settle <unit> <NAME> --statement="..." [--reason="<why>"] [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
 # subcommand: replace replace one or more findings with a new settled finding
@@ -10,14 +10,16 @@
 # usage: ctx unit finding withdraw <unit> <NAME> --why="..." [--rhythm="<name> <N> <GATE>"]
 # subcommand: update update one labelled part of a finding with a granular form and a changed or wrong reason
 # usage: ctx unit finding update <unit> <NAME> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed="<why>" | --wrong="<why>") [--rhythm="<name> <N> <GATE>"]
-# help: parts are statement, reason, ruled_out, settled_in, digests, refs, withdrawn_why; said_by, status, and successor never change; an invocation carrying only today's --summary and/or --ref runs the quiet old alias recording changed or wrong as not said
-# subcommand: add add a finding to the knowledge (old alias of settle)
-# usage: ctx unit finding add <unit> <NAME> --summary="..." [--ref=...]... [--supersedes=...]
-# subcommand: show print one finding (old alias of ctx unit get)
+# help: parts are statement, reason, ruled_out, settled_in, digests, refs, withdrawn_why; said_by, status, and successor never change; the old shape (today's --summary and/or --ref flags, --rhythm passing through and stamping the unit) runs the quiet alias recording changed or wrong as not said, and its --json prints today's object shape
+# subcommand: add add a finding (quiet old alias of settle)
+# usage: ctx unit finding add <unit> <NAME> --summary="..." [--ref=...]... [--supersedes=...] [--json]
+# help: the old alias records the reason the old verb never took as not said; --supersedes names the replace act instead
+# subcommand: show print one finding (quiet old alias of ctx unit get)
 # usage: ctx unit finding show <unit> <NAME> [--json]
-# subcommand: supersede replace a finding with its successor (old alias of replace)
-# usage: ctx unit finding supersede <unit> <old-name> <new-name> --summary="..." [--ref=...]...
-# subcommand: drop remove a finding (old alias of withdraw)
-# usage: ctx unit finding drop <unit> <NAME>
-# subcommand: list list the knowledge's findings
+# subcommand: supersede replace a finding with its successor (quiet old alias of replace)
+# usage: ctx unit finding supersede <unit> <old-name> <new-name> --summary="..." [--ref=...]... [--json]
+# subcommand: drop withdraw a finding (quiet old alias of withdraw)
+# usage: ctx unit finding drop <unit> <NAME> [--json]
+# help: the old alias records the why the old verb never took as not said; the address still answers withdrawn and why
+# subcommand: list list the findings
 # usage: ctx unit finding list <unit> [--active-only] [--json]

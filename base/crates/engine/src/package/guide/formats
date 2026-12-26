@@ -26,7 +26,7 @@ The module manifest
   # config: owner
   # description:
   # The module's preamble, running to the end of the file.
-  A command names the verb and its program. A slash path is relative to the module folder; a bare word is on the PATH and must be a declared need. Use {module} in an argument when a program needs the module folder's path. A filter's rules live in filter-rules/<name>, and a # config: owner line needs its config schema file beside the manifest.
+  A command names the verb and its program. A slash path is relative to the module folder; a bare word is on the PATH and must be a declared need. Use {module} in an argument when a program needs the module folder's path. A filter's rules live in filter-rules/<name>, and a # config: owner line needs its config schema file beside the manifest. A hook line names a hook point the engine runs (scope-in-hand, scope-concluded, scope-dropped, scope-reopened, close, load-pre, load-post, load-end) or the lifecycle names install, uninstall, and upgrade.
   The data-format is the shape of the module's stored data. Raise it when a release changes that shape, and declare the upgrade hook that carries the old records to the new one: ctx migrate compares the manifest's number with the one the install record holds, runs the hook after the migration's backup with the module's own tag, and records the new number. A lower number refuses naming both, and a rise with no upgrade hook refuses. The number a module first declares is the shape its existing data is already in; only a raise past the number the record holds runs the hook. A failed or interrupted upgrade leaves the old number and the next ctx migrate runs the hook again, so write it to finish what it started. Update in place across a raise: an uninstall that keeps data and a later install start a new record, so no hook runs there.
 
 The help file
@@ -39,19 +39,26 @@ The help file
   Every command needs a help file; ctx extension check fails a command without one.
 
 The data file
-  key: <id>
-  field: url: required line
-  field: title: optional line
-  field: tags: optional line list
-  The data file declares the extension's own records and its key pattern. The namespace is the module's installed name; never declare it. The doorway's typed record verbs check these fields.
+  key: <topic>
+  The data file declares the module's own key pattern (and its root where it overrides the default). The namespace is the module's installed name; never declare it.
 
-The container declaration
+The declaration file
+  module: bookmarks
+  parent: ""
+  name: greeting
+  description: "bookmarks greetings, one record for each topic"
+  minting: "given"
+  fields: "text: required block"
+  remove: "never"
+  A module's declarations sit directly under its declarations/ folder; the installer writes each one into the module's reserved declaration area on install and update, and an uninstall keeps or deletes them with the module's data. A record written through the private record door is checked against its declaration: declared fields only, required present, line or block shape, list rules, one-of values, a field marked never may not change, a status changes only along its listed moves with the fields and update facts the move needs, and the removal rule (remove: "never", remove: "free", or absent retired) decides whether and how the record may leave. No declaration file, no record write.
+
+The store container declaration
   description: "saved links"
   minting: "generated"
   fields: "url: required line"
   fields: "title: optional line"
   fields: "tags: optional line list"
-  A container line in the manifest points at this file. The install declares it with the extension as owner; agents write records through ctx store.
+  A container line in the manifest points at this file. The install declares it with the extension as owner through the store's declaration record; agents write records through ctx store.
 
 The law fragment
   # the bookmarks extension's law fragment
@@ -66,11 +73,11 @@ The rhythm file
     1. SAVE: the link and its title are agreed
     2. READ: the link is read and a note is written
     3. KEEP: the record lands in the bookmarks container
-    4. REFRESH: the harvest runs
-  The file name and the @rhythm name agree; use when and activation sit two spaces in from @rhythm and the steps may indent with them; the steps run 1 to N; a gate is uppercase letters, underscores, and plus.
+    4. HARVEST: what the work taught is settled as a finding
+  The file name and the @rhythm name agree; use when and activation sit two spaces in from @rhythm and the steps may indent with them; the steps run 1 to N; a gate is uppercase letters, underscores, and plus. The installer writes each shipped rhythm file as a record of the rhythm module's container, keyed <extension>/<name>, and removes it on uninstall; ctx rhythm list shows it beside the workspace's and builtin rhythms.
 
 The install record
   An install writes what it put in place, one record line per file and its mode, one line per installed module and original name, the extension's name, version, and kind, and each module's data format. The uninstall reads that record; a file it never recorded is not removed. Keep the extension tree limited to what the manifest declares.
 
 The check rows
-  ctx extension check reads the manifest, the declared files, the data file, the command help, the needs and binaries, and then a live run in a scratch workspace. The live run installs the candidate, reads each command's help, fires the hooks at their points, runs the filters on a sample, watches for writes outside the declared roots, and runs the uninstall with the keep and delete answers. A driver kind candidate instead runs the shipped differential behavior test. A failure names its row; the live run writes only inside its scratch.
+  ctx extension check reads the manifest, the declared files, the data file, the declaration files, the command help, the needs and binaries, and then a live run in a scratch workspace. The live run installs the candidate, reads each command's help, fires the hooks at their points, runs the filters on a sample, watches for writes outside the declared roots, and runs the uninstall with the keep and delete answers. A driver kind candidate instead runs the shipped differential behavior test. A failure names its row; the live run writes only inside its scratch.

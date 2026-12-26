@@ -112,9 +112,11 @@ The five hook lines name `bin/docs lifecycle <kind>`:
 - `uninstall`: requires `CTX_ROOT` and claims nothing about the corpus, which
   the core uninstaller keeps or deletes on the human's answer.
 - `upgrade`: `ctx migrate`'s extension-data-format step; reads the old
-  format-1 corpus through `_data scan`, converts it, and prints one
-  record-write request list per doc on stdout for migrate to land; a failed
-  conversion exits nonzero naming each bad doc and its fixing command.
+  format-1 corpus through `_data scan`, converts it, names each piece that did
+  not fit with what is off and the docs command that puts it right after
+  migration on stderr, and prints one record-write request list per doc on
+  stdout for migrate to land; the conversion passes over every doc and never
+  stops the migration.
 
 The readiness check is the binary's own `lifecycle probe` mode, never a
 manifest `# probe:` line: a probe line takes one program with no arguments and

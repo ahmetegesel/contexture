@@ -1,7 +1,7 @@
-# summary: the unit module: the record's operations over the storage layer, one value per artifact
+# summary: the unit module: a unit's records (scopes, plans, notes, waits, findings, entries, lanes) and the commands over them
 # version: 0.3.0
 # description:
-# The unit module owns the record: the state, the backlog, the journal, the knowledge,
-# and the lane artifacts, one record value per artifact. It answers the record's
-# operations over the storage layer, and its verbs are the record's public surface, dispatched
-# as ctx unit.
+# The unit module owns a unit's record: its unit record, its scopes and plans, its notes and
+# waits, its findings, its old entries, its lanes and their journals. Every record lives in a
+# declared container over the storage layer, carries mechanical fields, and changes in place
+# with a trace; the module answers the record's commands, dispatched as ctx unit.

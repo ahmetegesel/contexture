@@ -1,9 +1,7 @@
 #!/bin/sh
-# summary: the live board: unclosed journal entries with complete bodies, then the open tasks and the open threads
+# summary: the live view: answers as ctx unit load page 1
 # usage: ctx unit board <slug>
-# help: one form: the slug names the unit whose board the unit module returns (session.board); each tail is silent when empty; missing journal is fatal rc=1 with zero stdout; missing backlog warns on stderr and prints no tail
-# help: the board ends with the rhythm in force line, as ctx rhythm current prints it: the unit's last stamp, open or closed, which the same call answers, its gate resolved through the rhythm module; no line when the rhythm module is absent
-# help: the view compresses: every unit#<unit>/ of the unit prints as ~/, named by the legend line one line after the head, legend: ~/ stands for unit#<unit>/ (ctx unit get prints the full address); the item reads (task show, entry show, finding show, get, lane show) and stored data stay full, and a ~/ token copied into a write refuses naming its full address; a literal ~/ in stored prose (a home path) prints the same, never escaped
-# help: exit codes: 0 live board printed; 1 missing journal or invalid unit slug
+# help: answers as the load (same content as ctx unit load <unit> page 1, continuing in its pages): the unit's objective and status, next, what arrived from outside, scopes in hand and waiting, open waits, notes about no scope, findings, concluded or dropped scopes, old entries apart, and the rhythm line
+# help: the compressed view prints every unit#<unit>/ of the unit as ~/, named once by the legend line, exactly as ctx unit load does; the item reads and stored data stay full, and a ~/ token copied into a write refuses naming its full address
+# help: exit codes: 0 the view printed; 1 a missing unit or invalid argument
 # help: example: ctx unit board my-unit
-
