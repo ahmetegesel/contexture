@@ -1,21 +1,21 @@
 {
-  "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/harden-step-five-migration/master-copy",
+  "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-lane7-trial-timings-graph/master-copy",
   "build": {
     "binary": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx",
     "version": "ctx 0.96.0",
-    "sha256": "9e1e895ac3810ea9562d9528ab5a4ffbeb623d35000d43dca1fc33f3c93ba202"
+    "sha256": "aa526e81eb5bcea866af303e1ac207fec53042d046076a2b83e2e023af6644bc"
   },
   "runs": 3,
   "probes": {
     "unit_load": {
       "runs_ms": [
-        190.933,
-        170.533,
-        169.391
+        182.167,
+        167.941,
+        164.94
       ],
-      "median_ms": 170.533,
-      "min_ms": 169.391,
-      "max_ms": 190.933,
+      "median_ms": 167.941,
+      "min_ms": 164.94,
+      "max_ms": 182.167,
       "exit_codes": [
         0,
         0,
@@ -24,13 +24,13 @@
     },
     "get_one_task": {
       "runs_ms": [
-        11.991,
-        11.263,
-        11.902
+        11.027,
+        10.647,
+        10.722
       ],
-      "median_ms": 11.902,
-      "min_ms": 11.263,
-      "max_ms": 11.991,
+      "median_ms": 10.722,
+      "min_ms": 10.647,
+      "max_ms": 11.027,
       "exit_codes": [
         0,
         0,
@@ -39,13 +39,13 @@
     },
     "unit_list": {
       "runs_ms": [
-        837.431,
-        156.578,
-        136.133
+        161.117,
+        139.361,
+        137.326
       ],
-      "median_ms": 156.578,
-      "min_ms": 136.133,
-      "max_ms": 837.431,
+      "median_ms": 139.361,
+      "min_ms": 137.326,
+      "max_ms": 161.117,
       "exit_codes": [
         0,
         0,
@@ -54,13 +54,13 @@
     },
     "search": {
       "runs_ms": [
-        2840.507,
-        2848.227,
-        2935.024
+        2822.439,
+        2821.947,
+        2864.213
       ],
-      "median_ms": 2848.227,
-      "min_ms": 2840.507,
-      "max_ms": 2935.024,
+      "median_ms": 2822.439,
+      "min_ms": 2821.947,
+      "max_ms": 2864.213,
       "exit_codes": [
         0,
         0,
@@ -69,27 +69,48 @@
     },
     "refs_to": {
       "runs_ms": [
-        2924.338,
-        2922.126,
-        2791.057
+        2719.518,
+        2729.474,
+        2738.924
       ],
-      "median_ms": 2922.126,
-      "min_ms": 2791.057,
-      "max_ms": 2924.338,
+      "median_ms": 2729.474,
+      "min_ms": 2719.518,
+      "max_ms": 2738.924,
       "exit_codes": [
         0,
         0,
         0
-      ],
-      "probe": "ctx unit refers unit#unified-ecosystem/scope/build-the-record-as-pieces"
+      ]
     },
     "docs_query": {
-      "not_measured": true,
-      "reason": "the docs extension installed in the copied workspace is 1.15.1 and carries the retired task-landing hook, so this ctx skips the docs module and ctx docs is unavailable until step six updates the docs extension and migrates the corpus"
+      "runs_ms": [
+        48.947,
+        48.146,
+        49.166
+      ],
+      "median_ms": 48.947,
+      "min_ms": 48.146,
+      "max_ms": 49.166,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
     },
     "docs_write": {
-      "not_measured": true,
-      "reason": "the docs extension write path is retired and the installed docs module 1.15.1 is skipped until step six migrates the docs corpus and updates the docs extension"
+      "runs_ms": [
+        412.513,
+        157.861,
+        169.216
+      ],
+      "median_ms": 169.216,
+      "min_ms": 157.861,
+      "max_ms": 412.513,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
     }
   }
 }
