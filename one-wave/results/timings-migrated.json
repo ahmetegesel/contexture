@@ -1,21 +1,21 @@
 {
-  "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-lane7-trial-timings-graph/master-copy",
+  "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-raw-logs-and-old-address-census/master-copy",
   "build": {
     "binary": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx",
     "version": "ctx 0.96.0",
-    "sha256": "aa526e81eb5bcea866af303e1ac207fec53042d046076a2b83e2e023af6644bc"
+    "sha256": "5c058361b7540a037da8672f323b6caf11c23abb3c3c8ed7cc4c642644ed6aca"
   },
   "runs": 3,
   "probes": {
     "unit_load": {
       "runs_ms": [
-        182.167,
-        167.941,
-        164.94
+        188.32,
+        168.621,
+        180.589
       ],
-      "median_ms": 167.941,
-      "min_ms": 164.94,
-      "max_ms": 182.167,
+      "median_ms": 180.589,
+      "min_ms": 168.621,
+      "max_ms": 188.32,
       "exit_codes": [
         0,
         0,
@@ -24,13 +24,13 @@
     },
     "get_one_task": {
       "runs_ms": [
-        11.027,
-        10.647,
-        10.722
+        11.822,
+        11.506,
+        12.132
       ],
-      "median_ms": 10.722,
-      "min_ms": 10.647,
-      "max_ms": 11.027,
+      "median_ms": 11.822,
+      "min_ms": 11.506,
+      "max_ms": 12.132,
       "exit_codes": [
         0,
         0,
@@ -39,13 +39,13 @@
     },
     "unit_list": {
       "runs_ms": [
-        161.117,
-        139.361,
-        137.326
+        828.314,
+        153.588,
+        142.788
       ],
-      "median_ms": 139.361,
-      "min_ms": 137.326,
-      "max_ms": 161.117,
+      "median_ms": 153.588,
+      "min_ms": 142.788,
+      "max_ms": 828.314,
       "exit_codes": [
         0,
         0,
@@ -54,13 +54,13 @@
     },
     "search": {
       "runs_ms": [
-        2822.439,
-        2821.947,
-        2864.213
+        3003.365,
+        3096.545,
+        3007.014
       ],
-      "median_ms": 2822.439,
-      "min_ms": 2821.947,
-      "max_ms": 2864.213,
+      "median_ms": 3007.014,
+      "min_ms": 3003.365,
+      "max_ms": 3096.545,
       "exit_codes": [
         0,
         0,
@@ -69,13 +69,13 @@
     },
     "refs_to": {
       "runs_ms": [
-        2719.518,
-        2729.474,
-        2738.924
+        2916.24,
+        2938.385,
+        2937.233
       ],
-      "median_ms": 2729.474,
-      "min_ms": 2719.518,
-      "max_ms": 2738.924,
+      "median_ms": 2937.233,
+      "min_ms": 2916.24,
+      "max_ms": 2938.385,
       "exit_codes": [
         0,
         0,
@@ -84,13 +84,13 @@
     },
     "docs_query": {
       "runs_ms": [
-        48.947,
-        48.146,
-        49.166
+        53.528,
+        53.09,
+        58.005
       ],
-      "median_ms": 48.947,
-      "min_ms": 48.146,
-      "max_ms": 49.166,
+      "median_ms": 53.528,
+      "min_ms": 53.09,
+      "max_ms": 58.005,
       "exit_codes": [
         0,
         0,
@@ -99,13 +99,13 @@
     },
     "docs_write": {
       "runs_ms": [
-        412.513,
-        157.861,
-        169.216
+        371.104,
+        155.884,
+        144.243
       ],
-      "median_ms": 169.216,
-      "min_ms": 157.861,
-      "max_ms": 412.513,
+      "median_ms": 155.884,
+      "min_ms": 144.243,
+      "max_ms": 371.104,
       "exit_codes": [
         0,
         0,

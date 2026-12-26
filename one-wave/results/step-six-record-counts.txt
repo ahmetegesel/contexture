@@ -1,0 +1,44 @@
+config_after:
+extension.docs-discipline: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/extensions/docs-discipline
+extension.ast-doc-graph: https://github.com/ahmetegesel/contexture/releases/download/v0.95.1/ast-doc-graph.tar.gz pin=afde0e43e883917a1f33979814d392dc78ed3d1cbd6d5175c0de35a93b7b88d2
+extension.git: ahmetegesel/contexture/extensions/git@v0.95.1 pin=45b7a73f3824e70c32dc26dff4831c95f78b47f2
+extension.starter-rhythms: ahmetegesel/contexture/extensions/starter-rhythms@v0.95.1 pin=45b7a73f3824e70c32dc26dff4831c95f78b47f2
+extension.toolchain-filters: https://github.com/ahmetegesel/contexture/releases/download/v0.95.1/toolchain-filters.tar.gz pin=ce44861c971d4d1fdbae78af6400518dc6e7431a5ce576f95b2bbee7e2c0fa47
+record.written-by: 0.96.0
+record.format: 2
+catalog.official: ahmetegesel/contexture/extensions@v0.95.1 pin=45b7a73f3824e70c32dc26dff4831c95f78b47f2
+--- namespace file counts
+units total: 32406
+units _decl: 8
+units _trace: 0
+store total: 507
+store _decl: 3
+store _trace: 102
+ideas total: 81
+ideas _decl: 1
+ideas _trace: 0
+rhythms total: 7
+rhythms _decl: 1
+rhythms _trace: 0
+docs total: 453
+docs _decl: 25
+docs _trace: 0
+units data: 32398
+store data: 402
+ideas data: 80
+rhythms data: 6
+docs data: 428
+store _trace named removed: 102
+store _trace other traces: 0
+--- docs data mechanical
+docs data files: 428
+docs data with _born: 0
+docs data with _changed: 0
+docs data with _change not_said: 428
+docs data with _version 1: 428
+--- docs subdir file counts
+_decl: 25
+repo_version: 1
+workspace: 427
+--- doc record files (workspace/*.md top level)
+12

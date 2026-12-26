@@ -1,0 +1,190 @@
+{
+  "ctx_binary": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx",
+  "runs": 5,
+  "variants": {
+    "page1_active": {
+      "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-raw-logs-and-old-address-census/master-copy",
+      "args": [
+        "unit",
+        "load",
+        "portable-runtime",
+        "1"
+      ],
+      "runs_ms": [
+        184.233,
+        176.911,
+        177.076,
+        170.393,
+        169.79
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stdout_lines": [
+        126,
+        126,
+        126,
+        126,
+        126
+      ],
+      "stderr_lines": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "nudge_blocks": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "saved_output": "step-six-load-page1-active.txt",
+      "saved_output_sha256": "e3c9be0c0c9e5ec992a7b8fa147aa1d1709571d1431a2b8fadba5572f195cef7"
+    },
+    "page1_off": {
+      "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-raw-logs-and-old-address-census/hook-off-copy",
+      "args": [
+        "unit",
+        "load",
+        "portable-runtime",
+        "1"
+      ],
+      "runs_ms": [
+        304.419,
+        170.43,
+        170.134,
+        170.566,
+        175.284
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stdout_lines": [
+        126,
+        126,
+        126,
+        126,
+        126
+      ],
+      "stderr_lines": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "nudge_blocks": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "saved_output": "step-six-load-page1-off.txt",
+      "saved_output_sha256": "e3c9be0c0c9e5ec992a7b8fa147aa1d1709571d1431a2b8fadba5572f195cef7"
+    },
+    "last_active": {
+      "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-raw-logs-and-old-address-census/master-copy",
+      "args": [
+        "unit",
+        "load",
+        "portable-runtime",
+        "11"
+      ],
+      "runs_ms": [
+        744.759,
+        594.86,
+        587.777,
+        585.336,
+        616.733
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stdout_lines": [
+        41,
+        41,
+        41,
+        41,
+        41
+      ],
+      "stderr_lines": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "nudge_blocks": [
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "saved_output": "step-six-load-last-active.txt",
+      "saved_output_sha256": "fd76cfa4d311dcf322402ac6fcc4850311dc67c297bde1608dd1c95d42b5fd73"
+    },
+    "last_off": {
+      "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step6-raw-logs-and-old-address-census/hook-off-copy",
+      "args": [
+        "unit",
+        "load",
+        "portable-runtime",
+        "11"
+      ],
+      "runs_ms": [
+        430.384,
+        322.867,
+        319.345,
+        319.315,
+        321.04
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stdout_lines": [
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "stderr_lines": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "nudge_blocks": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "saved_output": "step-six-load-last-off.txt",
+      "saved_output_sha256": "23880a9ceca20bdd5a6b1dd1606e3cf2af86b5e02e01479920e5017b117357dc"
+    }
+  }
+}

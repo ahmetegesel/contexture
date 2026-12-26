@@ -1,0 +1,17 @@
+# migrated copy with branch ctx at trial head 539b1014
+renamed rc=0 piri-workspace-integration/lane/poc-review/journal/2026-09-10T00-23-10-03-00
+renamed rc=0 piri-workspace-integration/lane/poc-review/journal/2026-09-10T00-24-30-03-00
+renamed rc=0 piri-workspace-integration/lane/poc-review/journal/2026-09-10T00-27-00-03-00
+renamed rc=0 piri-workspace-integration/lane/poc-review/journal/2026-09-10T00-27-45-03-00
+renamed rc=0 piri-workspace-integration/lane/poc-review/journal/2026-09-10T00-27-55-03-00
+renamed rc=0 piri-workspace-integration/lane/machinery-code/journal/2026-09-10T00-31-30-03-00
+renamed rc=0 piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04-09-00-03-00
+renamed rc=0 piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04-09-30-03-00
+renamed rc=0 piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04-10-30-03-00
+renamed rc=0 piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04-11-00-03-00
+renamed rc=0 piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04-12-30-03-00
+renamed rc=0 piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04-15-00-03-00
+renamed rc=0 piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04-15-40-03-00
+renamed rc=0 piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04-16-00-03-00
+# root live workspace with root ctx 0.96.0
+root_colon_path rc=1 stderr=get: error: malformed path 'piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:23:10+03:00': <unit>/task/<slug>, <unit>/entry/<slug>, <unit>/finding/<NAME>, <unit>/lane/<lane>/<recipe|report>[/<SECTION>], or <unit>/lane/<lane>/journal[/<slug>] (ERR_INVALID_ARGUMENT)

@@ -1,0 +1,33 @@
+backup_dir: migrate-20261226-211946-35745
+backup_total_files: 8913
+backup_records_files: 8892
+backup_records_unit_files: 8407
+backup_records_ideas_files: 80
+backup_records_store_files: 405
+backup_old_docs_files: 12
+backup_old_rhythms_files: 6
+backup_modules_files: 1
+--- old docs list
+extensions/docs/workspace/ast-doc-graph
+extensions/docs/workspace/conventions
+extensions/docs/workspace/docs-module
+extensions/docs/workspace/extensions
+extensions/docs/workspace/harness-plugins
+extensions/docs/workspace/modules
+extensions/docs/workspace/operations
+extensions/docs/workspace/store
+extensions/docs/workspace/system-map
+extensions/docs/workspace/testing
+extensions/docs/workspace/the-engine
+extensions/docs/workspace/the-record
+--- old rhythms list
+old-rhythms/extensions/rhythms/debug.md
+old-rhythms/extensions/rhythms/docs-authoring.md
+old-rhythms/extensions/rhythms/docs-drift.md
+old-rhythms/extensions/rhythms/work.md
+old-rhythms/rhythms/release-train.md
+old-rhythms/rhythms/work.md
+--- byte-equal sample the-record
+backup_the-record_sha256: 601c6f6b1f959018f62bab94486a0cb26b0cbda5a7bee7ae23573b903117c759
+source_the-record_sha256: 601c6f6b1f959018f62bab94486a0cb26b0cbda5a7bee7ae23573b903117c759
+cmp_rc: 0
