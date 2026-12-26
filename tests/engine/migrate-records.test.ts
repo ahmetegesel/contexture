@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
+import { ROOT } from '../support/root';
 import { stageFormatOne } from '../support/stage';
 import { put, putExec, treeState } from '../support/tree';
 
@@ -80,6 +81,20 @@ function plantNoRhythmAndMalformed(sb: string): void {
 
 const backupDir = (sb: string): string =>
   join(sb, '.contexture/backups', backups(sb)[0]!);
+const recordField = (sb: string, name: string, field: string): string | undefined =>
+  new RegExp(`^${field} (.+)$`, 'm').exec(
+    readFileSync(join(sb, '.contexture/extensions/.state', `${name}.files`), 'utf8'),
+  )?.[1];
+
+async function installUpgraderFixture(sb: string): Promise<void> {
+  cpSync(join(ROOT, 'tests/fixtures/migrate-upgrader'), join(sb, 'sources/upgrader'), {
+    recursive: true,
+  });
+  const install = await run(sb, ['extension', 'install', './sources/upgrader']);
+  expect(install.code, install.stderr).toBe(0);
+  const moduleFile = join(sb, '.contexture/extensions/modules/upgrader/module');
+  writeFileSync(moduleFile, readFileSync(moduleFile, 'utf8').replace('# data-format: 1', '# data-format: 2'));
+}
 
 describe('ctx migrate: format 2 records step', () => {
   it('dry-runs the conversion counts with drops named and writes nothing, then migrates a copied fixture workspace', async () => {
@@ -104,6 +119,8 @@ describe('ctx migrate: format 2 records step', () => {
     expect(dry.stdout).toContain('modules declaring nothing: none');
     expect(dry.stdout).toContain('step record-format: write record.format 2 and record.written-by ctx');
     expect(dry.stdout).toContain('step records-cleanup: remove 8 old documents and 2 old rhythm files after the format switch; the backup holds them');
+    expect(dry.stdout.indexOf('step records-2')).toBeLessThan(dry.stdout.indexOf('step record-format'));
+    expect(dry.stdout.indexOf('step record-format')).toBeLessThan(dry.stdout.indexOf('step records-cleanup'));
     expect(dry.stdout).toContain('dry run: 3 steps, nothing written');
     expect(treeState(join(sb, '.contexture'))).toBe(before);
     expect(backups(sb)).toEqual([]);
@@ -176,6 +193,76 @@ describe('ctx migrate: format 2 records step', () => {
     expect(again.stdout).toContain('nothing to migrate, nothing written');
   });
 
+  it('stops after extension-data-format before the switch, lands the hook lists, leaves format 1 and old documents, then resumes through the switch and cleanup', async () => {
+    const sb = stageFormatOne('posix', 'records-resume-extension');
+    plantKnownFixture(sb);
+    await installUpgraderFixture(sb);
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    const order = [
+      dry.stdout.indexOf('step records-2'),
+      dry.stdout.indexOf('step extension-data-format'),
+      dry.stdout.indexOf('step record-format'),
+      dry.stdout.indexOf('step records-cleanup'),
+    ];
+    for (const at of order) expect(at).toBeGreaterThanOrEqual(0);
+    for (let i = 1; i < order.length; i += 1) expect(order[i - 1]).toBeLessThan(order[i]!);
+    expect(dry.stdout).toContain('upgrader: data format 1 -> 2');
+    expect(dry.stdout).toContain('dry run: 4 steps, nothing written');
+    expect(cfg(sb)).toContain('record.format: 1');
+
+    const first = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'extension-data-format' });
+    expect(first.code).toBe(1);
+    expect(first.stderr).toBe(
+      'ctx migrate: error: stopped by CTX_MIGRATE_TEST_STOP after the step stamp (ERR_INVALID_ARGUMENT)\n',
+    );
+    expect(first.stdout).toContain('"key":"converted-one","state":"created","version":1');
+    expect(first.stdout).toContain('"key":"converted-two","state":"created","version":1');
+    expect(first.stdout).toContain(
+      'extension-data-format: upgrader upgraded to 2; the record reads 2; 2 record lists landed',
+    );
+    expect(first.stdout).not.toContain('records-cleanup: removed');
+    expect(cfg(sb)).toContain('record.format: 1');
+    expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 2');
+    for (const [address, body] of [
+      ['converted-one', 'first'],
+      ['converted-two', 'second'],
+    ] as const) {
+      const stored = readFileSync(join(sb, '.contexture/upgrader', address), 'utf8');
+      expect(stored).toContain(`text ::\n  ${body}\n`);
+      expect(stored).toContain('_change: "not_said"');
+      expect(stored).toContain('_version: "1"');
+      expect(stored).not.toContain('_born');
+      expect(stored).not.toContain('_changed');
+      expect(hasTrace(sb, 'upgrader')).toBe(false);
+    }
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/extensions/rhythms/ext.md'))).toBe(true);
+    expect(readFileSync(join(sb, '.contexture/rhythms/work.md'), 'utf8')).toContain('name: "work"');
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state/steps/records-2'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state/steps/extension-data-format'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state/steps/record-format'))).toBe(false);
+    const made = backups(sb);
+    expect(made.length).toBe(1);
+
+    const second = await run(sb, ['migrate']);
+    expect([second.code, second.stderr]).toEqual([0, '']);
+    expect(second.stdout).toContain('resuming from the last stamped step');
+    expect(second.stdout).toContain('resume: records-2 already stamped at ctx ');
+    expect(second.stdout).toContain('resume: extension-data-format already stamped at ctx ');
+    expect(second.stdout).not.toContain('step records-2: done; stamped');
+    expect(second.stdout).not.toContain(' records landed through the record path');
+    expect(second.stdout).not.toContain('extension-data-format: upgrader');
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions/rhythms/ext.md'))).toBe(false);
+    expect(readFileSync(join(sb, '.contexture/rhythms/work.md'), 'utf8')).toContain('name: "work"');
+    expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 2');
+    expect(readFileSync(join(sb, '.contexture/upgrader/converted-one'), 'utf8')).toContain('text ::\n  first\n');
+    expect(backups(sb)).toEqual(made);
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
+  });
+
   it('fails a malformed rhythm file naming the file and writes nothing', async () => {
     const sb = stageFormatOne('posix', 'records-malformed');
     plantKnownFixture(sb);
@@ -184,8 +271,9 @@ describe('ctx migrate: format 2 records step', () => {
     const r = await run(sb, ['migrate', '--dry-run']);
     expect(r.code).toBe(1);
     expect(r.stdout).toBe('');
-    expect(r.stderr).toContain("the rhythm file '.contexture/rhythms/bad.md' is malformed");
-    expect(r.stderr).toContain('ERR_INVALID_ARGUMENT');
+    expect(r.stderr).toBe(
+      "ctx migrate: error: the rhythm file '.contexture/rhythms/bad.md' is malformed; fix its @rhythm text, then retry (ERR_INVALID_ARGUMENT)\n",
+    );
     expect(treeState(join(sb, '.contexture'))).toBe(before);
     expect(backups(sb)).toEqual([]);
   });
@@ -195,7 +283,10 @@ describe('ctx migrate: format 2 records step', () => {
     plantUnit(sb, 'u1', 'work nope OPEN');
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect([dry.code, dry.stderr]).toEqual([0, '']);
-    expect(dry.stdout).toContain('stamps: carried 0, failed 1');
+    expect(dry.stdout).toContain('      u1: unit 1, scope 2, finding 1, entry 2, lane 1, lane journal 1');
+    expect(dry.stdout).toContain('    rhythms: files 0, converted 0; rhythm declarations 1; dropped rhythm files: no rhythm 0, unowned 0, duplicate 0');
+    expect(dry.stdout).toContain('    stamps: carried 0, failed 1');
+    expect(dry.stdout).toContain('    dropped: current anchors ');
     const r = await run(sb, ['migrate']);
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(readFileSync(join(sb, RECORD_ROOT, 'u1.md'), 'utf8')).not.toContain('rhythm_stamp');
@@ -209,7 +300,7 @@ describe('ctx migrate: format 2 records step', () => {
     const before = treeState(join(sb, '.contexture'));
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect([dry.code, dry.stderr]).toEqual([0, '']);
-    expect(dry.stdout).toContain('modules declaring nothing: 1 (notes)');
+    expect(dry.stdout).toContain('    modules declaring nothing: 1 (notes)');
     expect(treeState(join(sb, '.contexture'))).toBe(before);
     const r = await run(sb, ['migrate']);
     expect(r.code).toBe(1);
@@ -227,7 +318,9 @@ describe('ctx migrate: format 2 records step', () => {
     const first = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'records-2-unit:a-one' });
     expect(first.code).toBe(1);
     expect(first.stdout).toContain('step records-2');
-    expect(first.stderr).toContain("stopped between units by CTX_MIGRATE_TEST_STOP after the records-2 checkpoint of 'a-one'");
+    expect(first.stderr).toBe(
+      "ctx migrate: error: stopped between units by CTX_MIGRATE_TEST_STOP after the records-2 checkpoint of 'a-one' (ERR_INVALID_ARGUMENT)\n",
+    );
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state/unit-steps/records-2/a-one'))).toBe(true);
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state/unit-steps/records-2/b-two'))).toBe(false);
     expect(existsSync(join(sb, RECORD_ROOT, 'a-one.md'))).toBe(true);
@@ -256,6 +349,12 @@ describe('ctx migrate: format 2 records step', () => {
     plantUnit(sb, 'u1');
     const first = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'record-format' });
     expect(first.code).toBe(1);
+    expect(first.stderr).toBe(
+      'ctx migrate: error: stopped by CTX_MIGRATE_TEST_STOP after the step stamp (ERR_INVALID_ARGUMENT)\n',
+    );
+    expect(first.stdout.indexOf('step records-2: done; stamped')).toBeLessThan(
+      first.stdout.indexOf('step record-format: done; stamped'),
+    );
     expect(cfg(sb)).toContain('record.format: 2');
     expect(existsSync(join(sb, RECORD_ROOT, 'u1/state.md'))).toBe(true);
     expect(existsSync(join(sb, RECORD_ROOT, 'u1.md'))).toBe(true);

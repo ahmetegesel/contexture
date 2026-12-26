@@ -20,7 +20,9 @@ use crate::record_write::wire::{parse_request, ItemKind, RecordItem, RecordReque
 use crate::store_text::{
     parse, Action, Decl, Record, Shape, StoreTextError, StoreTextKind, ERR_SCHEMA_VIOLATION,
 };
-use crate::wire::STORE_GET_MALFORMED_READ_ANSWER;
+use crate::wire::{
+    MIGRATED_LIST_NO_REMOVALS, MIGRATED_PLAN_NO_PUT, STORE_GET_MALFORMED_READ_ANSWER,
+};
 
 /// One record-write doorway request: the caller's module namespace, the whole wire on standard
 /// input, the clock's one reading for the request, and the day the date default fills from.
@@ -394,7 +396,7 @@ fn migrate_removal_refusal() -> Box<Refusal> {
         ERR_INVALID_ARGUMENT,
         RefusalKind::RecordCommand {
             act: Vec::new(),
-            why: b"a migrated record list carries no removals".to_vec(),
+            why: MIGRATED_LIST_NO_REMOVALS.to_vec(),
             next: Vec::new(),
         },
     ))
@@ -454,7 +456,7 @@ fn plan_migrated_door(door: &MigrateDoor<'_>, data: &Data) -> Result<DoorPlan, S
                 ERR_INVALID_ARGUMENT,
                 RefusalKind::RecordCommand {
                     act: Vec::new(),
-                    why: b"the migrated record plan carried no put".to_vec(),
+                    why: MIGRATED_PLAN_NO_PUT.to_vec(),
                     next: Vec::new(),
                 },
             ))));

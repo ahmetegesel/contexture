@@ -1,11 +1,15 @@
 //! ctx migrate: the workspace format migration. It reads the drawer's record format and the
 //! ctx version that stamped it, plans the steps (a shell-era drawer's format 0 step, the
-//! record's root move, the pointer rewrite, and the format stamp), prints every step's changes,
+//! record's root move, the pointer rewrite, the records conversion, the extension data formats,
+//! the format stamp, and the old-document cleanup, in that order), prints every step's changes,
 //! and on a run holds the storage layer's moving freeze with its token, backs the changed data
 //! up, runs the steps, and stamps each one so an interrupted run resumes from the last
-//! stamped step. A drawer newer than this ctx is refused by the drawer lookup, naming the ctx
-//! that wrote it; a shell-era drawer on the last in-drawer release (the v0.89 line) is accepted
-//! by the format 0 step, and an older one is refused naming its release's Updating guide.
+//! stamped step. An upgrade hook runs under the held freeze and hands its record writes back on
+//! standard output; the migration lands each list through the shared record door before it
+//! stamps the module's number. A drawer newer than this ctx is refused by the drawer lookup,
+//! naming the ctx that wrote it; a shell-era drawer on the last in-drawer release (the v0.89
+//! line) is accepted by the format 0 step, and an older one is refused naming its release's
+//! Updating guide.
 
 use std::ffi::OsString;
 use std::process::{Command, Stdio};
@@ -25,6 +29,7 @@ use crate::refuse;
 use crate::stream::{Output, To};
 
 mod records;
+mod upgrade;
 
 /// The ctx version every format stamp records.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -106,12 +111,19 @@ refused, naming its release's Updating guide. A current drawer's installed modul
 too: a module whose manifest's '# data-format: <n>' is higher than its install record's line runs
 its '# hook: upgrade <program>' after the backup, under the module's own tag and folder, and the
 record takes the new number; a lower number refuses naming both, and a rise with no upgrade hook
-refuses. A workspace module outside the four builtins is kept untouched; one whose config script
+refuses. The record's steps run in this order: records-2 (convert the unit module's records and
+the old rhythm files), extension-data-format (run each module's upgrade hook under the held
+freeze, land the record lists the hook returns on standard output in the private door's wire
+form through the shared record door with the freeze token as a value, then stamp the module's
+number), record-format (write record.format 2 and the writing ctx version), and records-cleanup
+(remove the old documents, old rhythm files, and old extension data after the switch; the backup
+holds them). A refused landing leaves the step unstamped and record.format 1, so a rerun
+resumes. A workspace module outside the four builtins is kept untouched; one whose config script
 sources config-lib for config_owner_verb refuses the plan, naming the '# config: owner' port,
-until it is ported or disabled by name. On a run it holds the storage layer's moving freeze,
-backs the changed data up, runs the steps, and stamps each completed step, so an interrupted run
-resumes from its last stamped step. A drawer newer than this ctx refuses, naming the ctx that
-wrote it. A format 0 run closes with the scoped renormalize command that stages the covered paths
+until it is ported or disabled by name. On a run it holds the storage layer's moving freeze (an
+upgrade hook format holds it too), backs the changed data up, runs the steps, and stamps each
+completed step, so an interrupted run resumes from its last stamped step. A drawer newer than
+this ctx refuses, naming the ctx that wrote it. A format 0 run closes with the scoped renormalize command that stages the covered paths
 for the team commit; the migration never touches the git index.
 
 options:
@@ -132,9 +144,9 @@ enum Step {
     PointerRewrite,
     FormatZero,
     Records,
+    ExtensionFormats,
     RecordFormat,
     Cleanup,
-    ExtensionFormats,
 }
 
 impl Step {
@@ -250,11 +262,7 @@ impl Plan {
         self.steps.iter().any(|s| {
             matches!(
                 s,
-                Step::RootMove
-                    | Step::PointerRewrite
-                    | Step::FormatZero
-                    | Step::Records
-                    | Step::Cleanup
+                Step::RootMove | Step::PointerRewrite | Step::Records | Step::Cleanup
             )
         })
     }
@@ -725,6 +733,11 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
     } else {
         None
     };
+    let formats = if shell.is_none() {
+        plan_formats(d, sink)?
+    } else {
+        Vec::new()
+    };
     if shell.is_none() {
         let format_ok = config_value(&d.dir, FORMAT_KEY).as_deref() == Some(b"2");
         if format < 2
@@ -732,6 +745,9 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
                 && records_plan.as_ref().is_some_and(|r| r.has_old_data()))
         {
             steps.push(Step::Records);
+        }
+        if !formats.is_empty() {
+            steps.push(Step::ExtensionFormats);
         }
         if !format_ok || written.as_deref() != Some(VERSION.as_bytes()) {
             steps.push(Step::RecordFormat);
@@ -742,14 +758,6 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
         {
             steps.push(Step::Cleanup);
         }
-    }
-    let formats = if shell.is_none() {
-        plan_formats(d, sink)?
-    } else {
-        Vec::new()
-    };
-    if !formats.is_empty() {
-        steps.push(Step::ExtensionFormats);
     }
     Ok(Plan {
         units: keys.units,
@@ -1072,7 +1080,7 @@ fn print_plan(p: &Plan, sink: &mut Output) {
                                 old,
                                 b" -> ",
                                 &f.declared,
-                                b", its '# hook: upgrade' runs after a backup\n",
+                                b", its '# hook: upgrade' runs under the held freeze and its returned record lists land\n",
                             ]),
                         ),
                         Some(_) => {}
@@ -2425,9 +2433,9 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
             Step::PointerRewrite,
             Step::FormatZero,
             Step::Records,
+            Step::ExtensionFormats,
             Step::RecordFormat,
             Step::Cleanup,
-            Step::ExtensionFormats,
         ] {
             if let Some(stamp) = state.stamped(step) {
                 sink.put(
@@ -2475,6 +2483,7 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
     let mut freeze = if late_freeze {
         None
     } else if p.has_record_steps()
+        || p.formats.iter().any(|f| f.upgrade)
         || freeze_line
             .as_deref()
             .is_some_and(|l| l.starts_with(b"stale"))
@@ -2540,11 +2549,31 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
         let outcome = match step {
             Step::RuntimeAnchor => match crate::anchor::write_running(&d.dir) {
                 Ok(()) => 0,
-                Err(rc) => rc,
+                Err(rc) => {
+                    sink.put(
+                        To::Err,
+                        b"ctx migrate: error: stopped at runtime-anchor; the steps stamped before it stay stamped, so a rerun resumes from it\n",
+                    );
+                    rc
+                }
             },
             Step::RootMove => root_move(&frozen_store, &p, sink),
             Step::PointerRewrite => pointer_rewrite(d, &frozen_store, &p, sink),
-            Step::FormatZero => format_zero(d, &p, &backup_dir, &state, late_freeze, sink),
+            Step::FormatZero => {
+                // The format 0 step's extension reinstalls write their own records through the
+                // shared store, which carries no migration freeze token; release the freeze
+                // before the step so those writes land, and nothing after this step writes under
+                // the freeze in a shell-era plan.
+                if let Some(f) = freeze.as_mut() {
+                    if !f.release(sink) {
+                        warn(
+                            b"the storage freeze could not be released; the next run clears the dead marker",
+                            sink,
+                        );
+                    }
+                }
+                format_zero(d, &p, &backup_dir, &state, sink)
+            }
             Step::Records => {
                 let token = freeze.as_ref().map(|f| f.token().to_vec());
                 match &p.records {
@@ -2558,30 +2587,11 @@ fn run(d: &Drawer, store: &Store, p: Plan, sink: &mut Output) -> i32 {
                 records::cleanup_old(d, token.as_deref(), sink)
             }
             Step::ExtensionFormats => {
-                // The hook writes its module's data through the store, so the moving freeze is
-                // released first; the core steps it guarded are done.
-                if let Some(mut f) = freeze.take() {
-                    if f.release(sink) {
-                        sink.put(
-                            To::Out,
-                            b"ctx migrate: storage freeze released before the extension upgrade hooks\n",
-                        );
-                    } else {
-                        warn(b"the storage freeze could not be released; the next run clears the dead marker", sink);
-                    }
-                }
-                extension_formats(d, &p, &backup_dir, sink)
+                let token = freeze.as_ref().map(|f| f.token().to_vec());
+                extension_formats(d, &p, &backup_dir, token.as_deref(), sink)
             }
         };
         if outcome != 0 {
-            sink.put(
-                To::Err,
-                &q(&[
-                    b"ctx migrate: error: stopped at ",
-                    step.id(),
-                    b"; the steps stamped before it stay stamped, so a rerun resumes from it\n",
-                ]),
-            );
             if let Some(mut f) = freeze {
                 f.release(sink);
             }
@@ -2885,7 +2895,13 @@ fn backup_namespace(root: &[u8], module: &[u8], dir: &[u8], sink: &mut Output) -
 /// up, under its own installed name and folder, and a failure stops the run before the record
 /// takes the number, so the next run repeats it. A record with no line for a declaring module
 /// only writes the number, no hook.
-fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8], sink: &mut Output) -> i32 {
+fn extension_formats(
+    d: &Drawer,
+    p: &Plan,
+    backup_dir: &[u8],
+    token: Option<&[u8]>,
+    sink: &mut Output,
+) -> i32 {
     for f in &p.formats {
         if !f.upgrade {
             if let Err(rc) = stamp_record(&f.file, &f.module, &f.declared, sink) {
@@ -2921,7 +2937,7 @@ fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8], sink: &mut Output)
             ]),
         );
         let nd = q(&[&d.dir, b"/extensions/modules/", &f.module]);
-        let rc = crate::hooks::run_upgrade(d, &f.module, &nd, sink);
+        let (rc, stdout) = crate::hooks::run_upgrade_capture(d, &f.module, &nd, sink);
         if rc != 0 {
             return refuse_now(
                 1,
@@ -2940,6 +2956,10 @@ fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8], sink: &mut Output)
                 sink,
             );
         }
+        let lists = match upgrade::land_lists(d, &f.module, token, &stdout, sink) {
+            Ok(n) => n,
+            Err(rc) => return rc,
+        };
         if let Err(rc) = stamp_record(&f.file, &f.module, &f.declared, sink) {
             return rc;
         }
@@ -2952,7 +2972,11 @@ fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8], sink: &mut Output)
                 &f.declared,
                 b"; the record reads ",
                 &f.declared,
-                b"\n",
+                b"; ",
+                lists.to_string().as_bytes(),
+                b" record list",
+                if lists == 1 { &b""[..] } else { &b"s"[..] },
+                b" landed\n",
             ]),
         );
     }
@@ -2963,14 +2987,7 @@ fn extension_formats(d: &Drawer, p: &Plan, backup_dir: &[u8], sink: &mut Output)
 /// them in favor of the machine payload's texts and links, refresh the extension lines, reinstall
 /// the installed extensions without their old hooks, seed the LF block, stamp the format, rewrite
 /// the loaders to ctx compose, and recompose.
-fn format_zero(
-    d: &Drawer,
-    p: &Plan,
-    backup_dir: &[u8],
-    state: &State,
-    late_freeze: bool,
-    sink: &mut Output,
-) -> i32 {
+fn format_zero(d: &Drawer, p: &Plan, backup_dir: &[u8], state: &State, sink: &mut Output) -> i32 {
     let Some(shell) = &p.shell else {
         return refuse_now(2, UNSUPPORTED, b"the format 0 step has no plan", sink);
     };
@@ -3006,27 +3023,8 @@ fn format_zero(
             WRITE,
             b"cannot seed the machine payload's law source, modules, storage schema, onboarding text and links", sink);
     }
-    // The transplanted drawer reaches a runnable storage core only here: the freeze is taken
-    // after the reseed, before the extension lines and the reinstalls write.
-    let late = if late_freeze {
-        let configured = conf::driver(&d.dir).unwrap_or_else(|| b"posix".to_vec());
-        match Freeze::take(d, &configured, sink) {
-            Ok(f) => {
-                sink.put(
-                    To::Out,
-                    &q(&[
-                        b"ctx migrate: storage freeze taken with driver '",
-                        &configured,
-                        b"' after the reseed\n",
-                    ]),
-                );
-                Some(f)
-            }
-            Err(rc) => return rc,
-        }
-    } else {
-        None
-    };
+    // The extension reinstalls write their own records through the shared store, which carries
+    // no migration freeze token, so no freeze is held inside the format 0 step.
     let rc = (|| -> i32 {
         sink.put(
             To::Out,
@@ -3159,14 +3157,6 @@ fn format_zero(
         sink.put(To::Out, b"  format-0 recompose: the law layer is current\n");
         0
     })();
-    if let Some(mut f) = late {
-        if !f.release(sink) {
-            warn(
-                b"the storage freeze could not be released; the next run clears the dead marker",
-                sink,
-            );
-        }
-    }
     rc
 }
 
@@ -3802,7 +3792,7 @@ mod tests {
         )
         .expect("freeze state");
         assert_eq!(String::from_utf8_lossy(&state).trim(), "held posix");
-        let rc = hooks::run_upgrade(
+        let (rc, _stdout) = hooks::run_upgrade_capture(
             &drawer,
             b"upgrader",
             ctx_storage::sys::os_bytes(module_dir.as_os_str()).as_slice(),

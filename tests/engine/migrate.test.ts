@@ -123,6 +123,16 @@ async function unit(sb: string, name = 'u1'): Promise<void> {
   expect(r.code, r.stderr).toBe(0);
 }
 
+// A format 1 workspace before any record write: the old-document unit the format 1 gate refuses
+// to create through ctx, planted directly so the migration reads it.
+function plantOldUnit(sb: string, name = 'u1'): void {
+  const dir = join(sb, RECORD_ROOT, name);
+  put(join(dir, 'state.md'), `status: ACTIVE\ncurrent_anchor: A1\nobjective: "${name} objective"\nrepos: [contexture]\n`);
+  put(join(dir, 'backlog.md'), '@task open-task\n  STATUS: TODO\n  OBJECTIVE: "Open task"\n');
+  put(join(dir, 'knowledge.md'), '@finding OPEN_ONE\n  SUMMARY ::\n    an open finding\n');
+  put(join(dir, 'journal.md'), '@anchor A1\n\n@entry 2026-12-25-entry-1\n  ANCHOR: A1\n  WHAT: "an old entry"\n  THREAD: none\n');
+}
+
 async function version(sb: string): Promise<string> {
   const r = await run(sb, ['--version']);
   expect(r.code).toBe(0);
@@ -132,7 +142,7 @@ async function version(sb: string): Promise<string> {
 describe('ctx migrate: the plan and the dry run', () => {
   it('prints the plan and each step changes and writes nothing', async () => {
     const sb = stageFormatOne('posix', 'migrate-dry');
-    await unit(sb);
+    plantOldUnit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     const before = treeState(join(sb, '.contexture'));
     const r = await run(sb, ['migrate', '--dry-run']);
@@ -149,7 +159,7 @@ describe('ctx migrate: the plan and the dry run', () => {
 
   it("leaves a dead writer's batch untouched, so the dry run writes nothing", async () => {
     const sb = stageFormatOne('posix', 'migrate-dry-dead');
-    await unit(sb);
+    plantOldUnit(sb);
     const planted = join(sb, RECORD_ROOT, 'u1/planted.txt');
     put(planted, 'planted\n');
     const stageDir = join(sb, '.contexture/tmp/store-batch.dry-read');
@@ -173,7 +183,7 @@ describe('ctx migrate: the plan and the dry run', () => {
 describe('ctx migrate: the run, the backup and the stamp', () => {
   it('rewrites the pointer, backs the old bytes up, and stamps the format with the writing ctx', async () => {
     const sb = stageFormatOne('posix', 'migrate-run');
-    await unit(sb);
+    plantOldUnit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     const ctxVersion = await version(sb);
     const r = await run(sb, ['migrate']);
@@ -194,7 +204,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
 
   it('moves a unit still in the deprecated root whole and removes the emptied root', async () => {
     const sb = stageFormatOne('posix', 'migrate-root');
-    await unit(sb);
+    plantOldUnit(sb);
     put(join(sb, FALLBACK_ROOT, 'u2/state.md'), 'status: ACTIVE\ncurrent_anchor: A1\nobjective: "fallback"\nrepos: []\n');
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect(dry.stdout).toContain('step root-move: check 2 units; 1 in the deprecated root (u2)');
@@ -208,7 +218,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
 
   it('refuses a unit held in both roots and moves nothing of it', async () => {
     const sb = stageFormatOne('posix', 'migrate-root-conflict');
-    await unit(sb);
+    plantOldUnit(sb);
     put(join(sb, FALLBACK_ROOT, 'u1/state.md'), 'status: ACTIVE\ncurrent_anchor: A1\nobjective: "both"\nrepos: []\n');
     put(join(sb, FALLBACK_ROOT, 'u2/state.md'), 'status: ACTIVE\ncurrent_anchor: A1\nobjective: "fallback"\nrepos: []\n');
     const r = await run(sb, ['migrate']);
@@ -220,7 +230,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
 
   it('refuses a unit held in both roots alone, with no fallback unit to trigger the step', async () => {
     const sb = stageFormatOne('posix', 'migrate-root-both-alone');
-    await unit(sb);
+    plantOldUnit(sb);
     mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });
     cpSync(join(sb, RECORD_ROOT, 'u1'), join(sb, FALLBACK_ROOT, 'u1'), { recursive: true });
     const dry = await run(sb, ['migrate', '--dry-run']);
@@ -236,7 +246,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
 
   it('refuses before moving an earlier fallback unit when a later unit is held in both roots', async () => {
     const sb = stageFormatOne('posix', 'migrate-root-both-later');
-    await unit(sb);
+    plantOldUnit(sb);
     mkdirSync(join(sb, FALLBACK_ROOT), { recursive: true });
     cpSync(join(sb, RECORD_ROOT, 'u1'), join(sb, FALLBACK_ROOT, 'u0'), { recursive: true });
     cpSync(join(sb, RECORD_ROOT, 'u1'), join(sb, RECORD_ROOT, 'u2'), { recursive: true });
@@ -252,7 +262,7 @@ describe('ctx migrate: the run, the backup and the stamp', () => {
 describe('ctx migrate: the freeze', () => {
   it('reports and clears a dead holder before the run', async () => {
     const sb = stageFormatOne('posix', 'migrate-dead-holder');
-    await unit(sb);
+    plantOldUnit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     const mark = lockPath(sb, moveMarker());
     put(join(mark, 'pid'), '99999999\n');
@@ -268,7 +278,7 @@ describe('ctx migrate: the freeze', () => {
 
   it('refuses while a live holder holds the freeze and leaves its marker', async () => {
     const sb = stageFormatOne('posix', 'migrate-live-holder');
-    await unit(sb);
+    plantOldUnit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     const mark = lockPath(sb, moveMarker());
     put(join(mark, 'pid'), `${process.pid}\n`);
@@ -285,7 +295,7 @@ describe('ctx migrate: the freeze', () => {
 describe('ctx migrate: the resume', () => {
   it('resumes from the last stamped step, skips it, and reuses the backup', async () => {
     const sb = stageFormatOne('posix', 'migrate-resume');
-    await unit(sb);
+    plantOldUnit(sb);
     appendFileSync(journal(sb), entry('2026-01-01-old', 'journal#old'));
     const first = await run(sb, ['migrate'], { CTX_MIGRATE_TEST_STOP: 'pointer-rewrite' });
     expect(first.code).toBe(1);
@@ -404,27 +414,56 @@ function writeUpgraderModule(format: number, hook: boolean): string {
   return `# summary: the migrate upgrader module\n# command: upgrader-ping scripts/ping\n# data-format: ${format}\n${hook ? '# hook: upgrade sh {module}/scripts/upgrade\n' : ''}`;
 }
 
-function writeUpgrader(sb: string, format: number, hook = true): void {
+const UPGRADED_DECLARATION = [
+  'module: "upgrader"',
+  'parent: ""',
+  'name: "upgraded"',
+  'description: "an upgraded item"',
+  'minting: "given"',
+  'fields: "text: required block"',
+  '_born: "2026-12-25T08:00:00.000000Z"',
+  '_changed: "2026-12-25T08:00:00.000000Z"',
+  '_change: "not_said"',
+  '_version: "1"',
+  '',
+].join('\n');
+
+function writeUpgrader(sb: string, format: number, hook = true, wire = ''): void {
   const src = upgraderSource(sb);
   const mod = join(src, '.contexture/extensions/modules/upgrader');
   mkdirSync(join(mod, 'scripts'), { recursive: true });
+  mkdirSync(join(mod, 'declarations'), { recursive: true });
   writeFileSync(
     join(src, 'manifest'),
     '# summary: the migrate upgrader\n# kind: feature\n# version: 0.1.0\n# part: module modules/upgrader\n# needs: sh\n',
   );
   writeFileSync(join(mod, 'module'), writeUpgraderModule(format, hook));
   writeFileSync(join(mod, 'data'), 'root: .contexture/upgrader\nkey: <id>\n');
+  writeFileSync(join(mod, 'declarations/upgraded'), UPGRADED_DECLARATION);
   const ping = join(mod, 'scripts/ping');
   putExec(ping, "#!/bin/sh\nprintf 'pong\\n'\n");
   const upgrade = join(mod, 'scripts/upgrade');
+  const body =
+    wire === ''
+      ? "item=record\ncontainer=upgraded\naddress=upgraded\ntext ::\n  new\n"
+      : wire;
   putExec(
     upgrade,
     `#!/bin/sh
 printf '%s|%s|%s\\n' "$CTX_MODULE" "$CTX_HOOK_POINT" "$CTX_MODULE_DIR" > "$CTX_ROOT/.contexture/tmp/upgrader-ran"
 [ -f "$CTX_ROOT/.contexture/tmp/upgrader-fail" ] && exit 3
-RES="$CTX_ROOT/.contexture/storage/scripts/driver-resolver"; [ -x "$RES.exe" ] && RES="$RES.exe"; printf 'new\\n' | "$RES" record.put upgrader upgraded
+printf '${body}'
 `,
   );
+}
+
+function expectUpgradedRecord(sb: string): void {
+  const upgraded = readFileSync(join(sb, '.contexture/upgrader/upgraded'), 'utf8');
+  expect(upgraded).toContain('text ::\n  new\n');
+  expect(upgraded).toContain('_change: "not_said"');
+  expect(upgraded).toContain('_version: "1"');
+  expect(upgraded).not.toContain('_born');
+  expect(upgraded).not.toContain('_changed');
 }
 
 async function installUpgrader(sb: string): Promise<void> {
@@ -452,7 +491,7 @@ async function currentWriter(sb: string): Promise<void> {
 describe('ctx migrate: the extension data formats and upgrade hooks', () => {
   it('records the install data format, backs the module data up, runs the upgrade hook after it, and stamps the new number', async () => {
     const sb = stageFormatOne('posix', 'migrate-format-upgrade');
-    await unit(sb);
+    plantOldUnit(sb);
     writeUpgrader(sb, 1);
     await installUpgrader(sb);
     await putUpgraderData(sb);
@@ -477,7 +516,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
     expect(readFileSync(upgraderMarker(sb), 'utf8')).toBe(
       `upgrader|upgrade|${upgraderModule(sb).replace(/\\/g, '/')}\n`,
     );
-    expect(readFileSync(join(sb, '.contexture/upgrader/upgraded'), 'utf8')).toBe('new\n');
+    expectUpgradedRecord(sb);
     expect(readFileSync(join(sb, '.contexture/upgrader/probe1'), 'utf8')).toBe('kept\n');
 
     const made = backups(sb);
@@ -494,9 +533,27 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
     expect(again.stdout).toContain('nothing to migrate, nothing written');
   });
 
+  it('refuses a landed record list before the switch, leaves the step unstamped and format 1', async () => {
+    const sb = stageFormatOne('posix', 'migrate-format-landing-refusal');
+    plantOldUnit(sb);
+    writeUpgrader(sb, 1, true, 'item=remove\ncontainer=upgraded\naddress=upgraded\nreason=gone\n');
+    await installUpgrader(sb);
+    await currentWriter(sb);
+    raiseUpgrader(sb, 2);
+    const r = await run(sb, ['migrate']);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toBe(
+      "ctx migrate: error: landing the converted records of module 'upgrader' refused: record.write: error: a migrated record list carries no removals (ERR_INVALID_ARGUMENT); the step is not stamped, so a rerun resumes (ERR_INVALID_TRANSITION)\n",
+    );
+    expect(config(sb)).toContain('record.format: 1');
+    expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 1');
+    expect(existsSync(join(sb, '.contexture/tmp/migrate/state/steps/extension-data-format'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/upgrader/upgraded'))).toBe(false);
+  });
+
   it('refuses a lower manifest number naming both, and writes nothing', async () => {
     const sb = stageFormatOne('posix', 'migrate-format-lower');
-    await unit(sb);
+    plantOldUnit(sb);
     writeUpgrader(sb, 2);
     await installUpgrader(sb);
     expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 2');
@@ -517,7 +574,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
 
   it('refuses a rise with no upgrade hook, naming the missing line', async () => {
     const sb = stageFormatOne('posix', 'migrate-format-no-hook');
-    await unit(sb);
+    plantOldUnit(sb);
     writeUpgrader(sb, 1, false);
     await installUpgrader(sb);
     await currentWriter(sb);
@@ -532,7 +589,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
 
   it('stops on a failing upgrade hook, keeps the old record, and resumes after the hook is fixed', async () => {
     const sb = stageFormatOne('posix', 'migrate-format-fail');
-    await unit(sb);
+    plantOldUnit(sb);
     writeUpgrader(sb, 1);
     await installUpgrader(sb);
     await putUpgraderData(sb);
@@ -561,13 +618,13 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
     expect(second.code, second.stderr).toBe(0);
     expect(second.stdout).toContain('resuming from the last stamped step');
     expect(recordField(sb, 'upgrader', 'data-format')).toBe('upgrader 3');
-    expect(readFileSync(join(sb, '.contexture/upgrader/upgraded'), 'utf8')).toBe('new\n');
+    expectUpgradedRecord(sb);
     expect(existsSync(join(sb, '.contexture/tmp/migrate/state'))).toBe(false);
   });
 
   it('leaves a module with no data-format line out of the record and the compare', async () => {
     const sb = stageFormatOne('posix', 'migrate-format-absent');
-    await unit(sb);
+    plantOldUnit(sb);
     writeProbe(sb);
     await installProbe(sb);
     expect(recordField(sb, 'probe', 'data-format')).toBeUndefined();
@@ -580,7 +637,7 @@ describe('ctx migrate: the extension data formats and upgrade hooks', () => {
 
   it('refuses a broken install record, a malformed installed module file, and a number it cannot compare, writing nothing', async () => {
     const sb = stageFormatOne('posix', 'migrate-format-broken');
-    await unit(sb);
+    plantOldUnit(sb);
     writeUpgrader(sb, 1);
     await installUpgrader(sb);
     await currentWriter(sb);

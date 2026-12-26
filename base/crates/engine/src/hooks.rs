@@ -34,6 +34,7 @@ const NOT_A_POINT_HOOKS: &[&str] = &[
     "CTX_DRIVER_DIRECTION",
     "CTX_DRIVER_OLD_COPY",
     "CTX_DRIVER_BACKUP",
+    "CTX_STORAGE_MOVE",
 ];
 
 fn say(line: &[u8], sink: &mut Output) {
@@ -156,17 +157,26 @@ fn failed(
 }
 
 /// One module's own upgrade hook lines, run in manifest line order for ctx migrate: the module's
-/// installed name and folder in the environment as every module part hook carries them, the first
-/// nonzero answer returned so the migration stops before it stamps the new data format.
-pub(crate) fn run_upgrade(d: &Drawer, n: &[u8], nd: &[u8], sink: &mut Output) -> i32 {
+/// installed name and folder in the environment as every module part hook carries them, standard
+/// input closed, standard error relayed unchanged, and each hook's standard output collected as
+/// the record-write wire lists the migration lands. The first nonzero answer returns its code
+/// and the output so far, so the migration stops before it stamps the new data format.
+pub(crate) fn run_upgrade_capture(
+    d: &Drawer,
+    n: &[u8],
+    nd: &[u8],
+    sink: &mut Output,
+) -> (i32, Vec<u8>) {
+    let mut out = Vec::new();
     for h in crate::program::lifecycle(nd, b"upgrade") {
         let setup = |c: &mut Command| hook_env(c, d, n, nd, b"upgrade", &[], b"");
-        let rc = crate::program::run_sink(nd, &h.program, &h.args, true, &setup, sink);
+        let (rc, stdout) = crate::program::run_capture(nd, &h.program, &h.args, true, &setup, sink);
+        out.extend_from_slice(&stdout);
         if rc != 0 {
-            return rc;
+            return (rc, out);
         }
     }
-    0
+    (0, out)
 }
 
 fn run(

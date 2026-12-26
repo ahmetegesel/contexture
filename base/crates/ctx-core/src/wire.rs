@@ -17,6 +17,11 @@ use crate::text::{jbool, jesc_body, jstr, jstr_opt, q_join, RECORD_AWK};
 pub const STORE_GET_MALFORMED_READ_ANSWER: &[u8] =
     b"store.get: error: malformed read answer (ERR_STORAGE_READ)\n";
 
+/// The migrated record landing refusal texts: a migrated list carries no removals, and the
+/// migrated plan a record carries always puts one record.
+pub const MIGRATED_LIST_NO_REMOVALS: &[u8] = b"a migrated record list carries no removals";
+pub const MIGRATED_PLAN_NO_PUT: &[u8] = b"the migrated record plan carried no put";
+
 /// The condition-shape refusal texts, worded as the built-in driver's batch line.
 pub const BATCH_LINE_OUTSIDE_ACTION: &[u8] = b"a payload line outside an action";
 /// A second `if-match=` line in one batch action.
