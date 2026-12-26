@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
@@ -82,6 +82,22 @@ describe.concurrent('the store over migrated store declarations', () => {
     expect(decl.code).toBe(0);
     expect(decl.stdout).toContain('description: "details2"\n');
     expect(decl.stdout).toContain('_version: "2"\n');
+  });
+
+  it('a new container declared on a migrated drawer lands as a declaration record at _decl/<name> and list containers shows it', async () => {
+    const sb = sandbox();
+    const put = await store(sb, ['put', 'containers/fresh', '--description=the fresh container', '--minting=given', '--add-fields=what: required line']);
+    expect([put.code, put.stdout, put.stderr]).toEqual([0, 'fresh\n', '']);
+    const decl = readFileSync(join(sb, '.contexture/store/_decl/fresh'), 'utf8');
+    expect(decl).toContain('module: "store"\nparent: ""\nname: "fresh"\n');
+    expect(decl).toContain('description: "the fresh container"\nminting: "given"\nfields: "what: required line"\n');
+    expect(decl).toMatch(/_born: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_changed: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_change: "not_said"\n_version: "1"\n/);
+    expect(existsSync(join(sb, '.contexture/store/containers/fresh'))).toBe(false);
+    const listed = await store(sb, ['list', 'containers']);
+    expect([listed.code, listed.stderr]).toEqual([0, '']);
+    expect(listed.stdout).toContain('fresh | description: the fresh container | minting: given\n');
+    const got = await store(sb, ['get', 'containers/fresh']);
+    expect([got.code, got.stdout, got.stderr]).toEqual([0, decl, '']);
   });
 
   it('dropping a migrated declaration removes its records, marks the declaration dropped, and refuses its records', async () => {

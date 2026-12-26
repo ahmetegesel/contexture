@@ -583,12 +583,16 @@ fn declaration_content_equal(a: &DeclarationRecord, b: &DeclarationRecord) -> bo
         && a.fields == b.fields
         && a.moves == b.moves
         && a.remove == b.remove
+        && a.owner == b.owner
+        && a.state == b.state
+        && a.original == b.original
 }
 
 /// Check one change in place of a declaration record against the declaration kind's own rules:
 /// a changed `module`, `parent`, `name`, or `minting` refuses `NeverFieldChanged`; a change of
-/// `description`, `fields`, `moves`, or `remove` answers the declaration's one trace keyed
-/// [`declaration_trace_key`] at the version replaced; equal declared content answers `None`.
+/// `description`, `fields`, `moves`, `remove`, or a carried line (`owner`, `state`, `original`)
+/// answers the declaration's one trace keyed [`declaration_trace_key`] at the version replaced;
+/// equal content answers `None`.
 ///
 /// # Errors
 ///

@@ -500,9 +500,10 @@ fn decide_migrated_put(job: &StorePut, raw: &[u8], data: &Data) -> Decision {
     };
     mechanical::fill_birth(&mut parsed, &job.now);
     let bytes = mechanical::emit(&parsed, &decl.names());
-    Decision::Planned(Plan::write(vec![Write::Put {
+    Decision::Planned(Plan::write(vec![Write::PutIf {
         key: record_key(&job.container, &id),
         value: bytes,
+        expect: Expect::Absent,
     }]))
 }
 
@@ -685,9 +686,10 @@ fn decide_migrated_set(job: &StoreSet, raw: &[u8], data: &Data) -> Decision {
     let composed = compose(&new, &ref_lines, &decl);
     let new_rec = parse(&composed).unwrap_or_default();
     match mechanical::changed(&old_rec, &new_rec, None, &job.now) {
-        None => Decision::Planned(Plan::write(vec![Write::Put {
+        None => Decision::Planned(Plan::write(vec![Write::PutIf {
             key,
-            value: old_bytes,
+            value: old_bytes.clone(),
+            expect: Expect::Fingerprint(Fingerprint::new(fingerprint(&old_bytes))),
         }])),
         Some(filled) => {
             let value = mechanical::emit(&filled, &decl.names());

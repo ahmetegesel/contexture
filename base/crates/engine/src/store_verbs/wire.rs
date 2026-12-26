@@ -225,6 +225,21 @@ pub fn keys(
     }
 }
 
+/// Whether the drawer's configuration reads record format 2 or above: an absent `record.format`
+/// reads the current format 2, a stored number reads itself, and an unreadable value falls to the
+/// current format. A migrated format 2 drawer declares a new container as a declaration record
+/// at `_decl/<name>`; a format 1 drawer keeps the legacy `containers/<name>` line.
+pub fn format_two_drawer(inputs: &crate::inputs::Inputs) -> bool {
+    match crate::config::assembly::config_get(&inputs.config.text, b"record.format") {
+        Ok(None) => true,
+        Ok(Some(v)) => std::str::from_utf8(&v)
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .is_some_and(|n| n >= 2),
+        Err(_) => true,
+    }
+}
+
 /// The declaration of `name`, its state, and its field lines.
 ///
 /// # Errors

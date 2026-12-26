@@ -10,7 +10,8 @@ use ctx_core::contract::{
     Plan, Refusal, RefusalKind, StoreCheckRow, TurnSet, Write, ERR_ENTITY_NOT_FOUND,
 };
 use ctx_core::job::{
-    Caller, Job, StoreChange, StoreCheckContainer, StoreDelete, StoreGet, StorePut, StoreSet,
+    Caller, Job, StoreChange, StoreCheckContainer, StoreDeclare, StoreDelete, StoreGet, StorePut,
+    StoreSet,
 };
 use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_core::store_text::{parse, Action};
@@ -135,7 +136,11 @@ fn a_migrated_put_reads_the_keys_and_fixed_removal_records_then_births_the_recor
     let plan = planned(decide_store_put(&job, &d));
     assert_eq!(plan.writes.len(), 1);
     match &plan.writes[0] {
-        Write::Put { key: k, value } => {
+        Write::PutIf {
+            key: k,
+            value,
+            expect,
+        } => {
             assert_eq!(k.as_bytes(), b"items/new");
             assert_eq!(
                 value.as_slice(),
@@ -149,8 +154,9 @@ fn a_migrated_put_reads_the_keys_and_fixed_removal_records_then_births_the_recor
                 .concat()
                 .as_bytes()
             );
+            assert_eq!(expect.as_bytes(), b"absent");
         }
-        other => panic!("expected the record put, got {other:?}"),
+        other => panic!("expected the conditional record put, got {other:?}"),
     }
 }
 
@@ -286,8 +292,36 @@ fn a_migrated_declaration_changes_forward_with_its_mechanical_fields() {
         migrated: Some(DECL.to_vec()),
     });
     let plan = planned(job.decide(&Data::default()));
-    assert_eq!(plan.writes.len(), 1);
+    assert_eq!(plan.writes.len(), 2);
     match &plan.writes[0] {
+        Write::PutIf {
+            key: k,
+            value,
+            expect,
+        } => {
+            assert_eq!(k.as_bytes(), b"_trace/_decl/items/1");
+            assert_eq!(expect.as_bytes(), b"absent");
+            let text = std::str::from_utf8(value).expect("trace utf8");
+            assert!(text.contains("record: \"store#_decl/items\"\n"), "{text}");
+            assert!(text.contains("version: \"1\"\n"), "{text}");
+            assert!(
+                text.contains(&format!("at: \"{}\"\n", String::from_utf8_lossy(NOW))),
+                "{text}"
+            );
+            assert!(text.contains("fingerprint: \""), "{text}");
+            assert!(
+                text.contains(&format!(
+                    "fingerprint: \"{}\"\n",
+                    String::from_utf8_lossy(&ctx_core::sha256::hex(DECL))
+                )),
+                "{text}"
+            );
+            assert!(text.contains("whole ::\n  module: \"store\"\n"), "{text}");
+            assert!(text.contains("  description: \"items\"\n"), "{text}");
+        }
+        other => panic!("expected the declaration trace put, got {other:?}"),
+    }
+    match &plan.writes[1] {
         Write::PutIf { key: k, value, .. } => {
             assert_eq!(k.as_bytes(), b"_decl/items");
             let dr = DeclarationRecord::parse_at(b"store", b"_decl/items", value)
@@ -323,5 +357,202 @@ fn a_migrated_check_strips_the_mechanical_fields_before_conformance() {
             assert_eq!(rows, Vec::<StoreCheckRow>::new());
         }
         other => panic!("expected the checked answer, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_migrated_create_and_equal_set_carry_conditions_against_a_concurrent_change() {
+    let job = put(b"new", vec![Action::Set(b"what".to_vec(), b"w".to_vec())]);
+    let mut d = Data::default();
+    d.add(listed(prefix(b"items"), Vec::new()));
+    d.add(listed(Key::new(b"_trace/items/".to_vec()), Vec::new()));
+    let plan = planned(decide_store_put(&job, &d));
+    assert_eq!(plan.writes.len(), 1);
+    match &plan.writes[0] {
+        Write::PutIf { key: k, expect, .. } => {
+            assert_eq!(k.as_bytes(), b"items/new");
+            assert_eq!(expect.as_bytes(), b"absent");
+        }
+        other => panic!("expected the conditional create, got {other:?}"),
+    }
+
+    let old = b"what: \"x\"\n_change: \"not_said\"\n_version: \"1\"\n".to_vec();
+    let job = set(b"one", vec![Action::Set(b"what".to_vec(), b"x".to_vec())]);
+    let mut d = Data::default();
+    d.add(group(vec![key(b"items", b"one")], vec![Some(old.clone())]));
+    let plan = planned(Job::StoreSet(job).decide(&d));
+    assert_eq!(plan.writes.len(), 1);
+    match &plan.writes[0] {
+        Write::PutIf {
+            key: k,
+            value,
+            expect,
+        } => {
+            assert_eq!(k.as_bytes(), b"items/one");
+            assert_eq!(value.as_slice(), old.as_slice());
+            assert_eq!(expect.as_bytes(), ctx_core::sha256::hex(&old).as_slice());
+            let changed = b"what: \"y\"\n_changed: \"2026-12-26T10:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"2\"\n";
+            assert_ne!(
+                expect.as_bytes(),
+                ctx_core::sha256::hex(changed).as_slice(),
+                "a concurrent change's bytes do not match the equal set's fingerprint"
+            );
+        }
+        other => panic!("expected the conditional equal set, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_migrated_drop_traces_every_record_and_the_declaration_with_conditions() {
+    let old_one = b"what: \"one\"\n_change: \"not_said\"\n_version: \"1\"\n".to_vec();
+    let old_two = b"what: \"two\"\n_change: \"not_said\"\n_version: \"2\"\n".to_vec();
+    let job = Job::StoreDelete(StoreDelete {
+        caller: Caller::default(),
+        namespace: b"store".to_vec(),
+        container: b"containers".to_vec(),
+        id: b"items".to_vec(),
+        now: NOW.to_vec(),
+        migrated: Some(DECL.to_vec()),
+    });
+    let mut d = Data::default();
+    match lacked(job.decide(&d)) {
+        Lacked::PrefixChecked { prefix: p } => assert_eq!(p, prefix(b"items")),
+        other => panic!("expected the items listing, got {other:?}"),
+    }
+    d.add(listed(
+        prefix(b"items"),
+        vec![b"items/one".to_vec(), b"items/two".to_vec()],
+    ));
+    let one_key = key(b"items", b"one");
+    let two_key = key(b"items", b"two");
+    match lacked(job.decide(&d)) {
+        Lacked::Group { keys } => assert_eq!(keys, vec![one_key.clone(), two_key.clone()]),
+        other => panic!("expected the record group, got {other:?}"),
+    }
+    d.add(group(
+        vec![one_key.clone(), two_key.clone()],
+        vec![Some(old_one.clone()), Some(old_two.clone())],
+    ));
+    let plan = planned(job.decide(&d));
+    assert_eq!(plan.writes.len(), 8);
+    let expect_delete = |i: usize, k: &[u8], old: &[u8]| match &plan.writes[i] {
+        Write::DeleteIf { key, expect } => {
+            assert_eq!(key.as_bytes(), k);
+            assert_eq!(expect.as_bytes(), ctx_core::sha256::hex(old).as_slice());
+        }
+        other => panic!("expected the record delete, got {other:?}"),
+    };
+    expect_delete(0, b"items/one", &old_one);
+    match &plan.writes[1] {
+        Write::PutIf { key, value, expect } => {
+            assert_eq!(key.as_bytes(), b"_trace/items/one/1");
+            assert_eq!(expect.as_bytes(), b"absent");
+            let text = std::str::from_utf8(value).expect("trace utf8");
+            assert!(text.contains("record: \"store#items/one\"\n"), "{text}");
+            assert!(text.contains("why: \"removed\"\n"), "{text}");
+            assert!(text.contains("whole ::\n  what: \"one\"\n"), "{text}");
+            assert!(
+                text.contains(&format!(
+                    "fingerprint: \"{}\"\n",
+                    String::from_utf8_lossy(&ctx_core::sha256::hex(&old_one))
+                )),
+                "{text}"
+            );
+        }
+        other => panic!("expected the one trace, got {other:?}"),
+    }
+    match &plan.writes[2] {
+        Write::PutIf { key, value, expect } => {
+            assert_eq!(key.as_bytes(), b"_trace/items/one/removed");
+            assert_eq!(expect.as_bytes(), b"absent");
+            let rec = parse(value).expect("removal record parses");
+            assert_eq!(rec.value(b"removed"), b"true");
+            assert_eq!(rec.value(b"why"), b"removed");
+            assert_eq!(rec.value(b"at"), NOW);
+        }
+        other => panic!("expected the one removal record, got {other:?}"),
+    }
+    expect_delete(3, b"items/two", &old_two);
+    match &plan.writes[4] {
+        Write::PutIf { key, value, .. } => {
+            assert_eq!(key.as_bytes(), b"_trace/items/two/2");
+            let text = std::str::from_utf8(value).expect("trace utf8");
+            assert!(text.contains("record: \"store#items/two\"\n"), "{text}");
+            assert!(text.contains("version: \"2\"\n"), "{text}");
+            assert!(text.contains("whole ::\n  what: \"two\"\n"), "{text}");
+        }
+        other => panic!("expected the two trace, got {other:?}"),
+    }
+    match &plan.writes[6] {
+        Write::PutIf { key, value, expect } => {
+            assert_eq!(key.as_bytes(), b"_trace/_decl/items/1");
+            assert_eq!(expect.as_bytes(), b"absent");
+            let text = std::str::from_utf8(value).expect("trace utf8");
+            assert!(text.contains("record: \"store#_decl/items\"\n"), "{text}");
+            assert!(text.contains("whole ::\n  module: \"store\"\n"), "{text}");
+            assert!(
+                text.contains(&format!(
+                    "fingerprint: \"{}\"\n",
+                    String::from_utf8_lossy(&ctx_core::sha256::hex(DECL))
+                )),
+                "{text}"
+            );
+        }
+        other => panic!("expected the declaration trace, got {other:?}"),
+    }
+    match &plan.writes[7] {
+        Write::PutIf { key, value, expect } => {
+            assert_eq!(key.as_bytes(), b"_decl/items");
+            assert_eq!(expect.as_bytes(), ctx_core::sha256::hex(DECL).as_slice());
+            let dr = DeclarationRecord::parse_at(b"store", b"_decl/items", value)
+                .expect("dropped declaration parses");
+            assert_eq!(dr.state.as_deref(), Some(&b"dropped"[..]));
+            assert_eq!(dr.mechanical[3].values[0], b"2");
+        }
+        other => panic!("expected the dropped declaration, got {other:?}"),
+    }
+    let stale = b"what: \"changed\"\n_change: \"not_said\"\n_version: \"2\"\n";
+    assert_ne!(
+        ctx_core::sha256::hex(&old_one),
+        ctx_core::sha256::hex(stale),
+        "a record changed between the listing and the batch no longer matches the condition"
+    );
+}
+
+#[test]
+fn a_new_declaration_on_a_migrated_drawer_is_born_at_decl_with_mechanical_fields() {
+    let job = Job::StoreDeclare(StoreDeclare {
+        caller: Caller::default(),
+        namespace: b"store".to_vec(),
+        container: b"fresh".to_vec(),
+        actions: vec![
+            Action::Set(b"description".to_vec(), b"the fresh container".to_vec()),
+            Action::Set(b"minting".to_vec(), b"given".to_vec()),
+            Action::Add(b"fields".to_vec(), b"what: required line".to_vec()),
+        ],
+        date: b"2026-12-26".to_vec(),
+        now: NOW.to_vec(),
+        migrated: Some(Vec::new()),
+    });
+    let plan = planned(job.decide(&Data::default()));
+    assert_eq!(plan.writes.len(), 1);
+    match &plan.writes[0] {
+        Write::PutIf { key, value, expect } => {
+            assert_eq!(key.as_bytes(), b"_decl/fresh");
+            assert_eq!(expect.as_bytes(), b"absent");
+            let dr = DeclarationRecord::parse_at(b"store", b"_decl/fresh", value)
+                .expect("new declaration parses at its identity");
+            assert_eq!(dr.module, b"store");
+            assert_eq!(dr.parent, b"");
+            assert_eq!(dr.name, b"fresh");
+            assert_eq!(dr.description, b"the fresh container");
+            assert_eq!(dr.minting, b"given");
+            assert_eq!(dr.fields, vec![b"what: required line".to_vec()]);
+            assert_eq!(dr.mechanical[0].values[0], NOW);
+            assert_eq!(dr.mechanical[1].values[0], NOW);
+            assert_eq!(dr.mechanical[2].values[0], b"not_said");
+            assert_eq!(dr.mechanical[3].values[0], b"1");
+        }
+        other => panic!("expected the new declaration record, got {other:?}"),
     }
 }

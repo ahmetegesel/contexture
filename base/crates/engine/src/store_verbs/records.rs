@@ -639,7 +639,13 @@ pub fn put(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         }
         let store = Store::open(&inputs.root, wire::NS);
         let migrated = match wire::decl_load(&store, &pi, &lbl, sink) {
-            Ok(l) => l.migrated,
+            Ok(l) => match &l.migrated {
+                Some(raw) => Some(raw.clone()),
+                None if l.state == wire::State::Absent && wire::format_two_drawer(inputs) => {
+                    Some(Vec::new())
+                }
+                None => None,
+            },
             Err(rc) => return rc,
         };
         let job = Job::StoreDeclare(StoreDeclare {

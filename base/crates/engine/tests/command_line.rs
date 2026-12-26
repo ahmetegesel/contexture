@@ -7621,7 +7621,7 @@ fn store_verb_help_forms_and_list_containers_print_todays_bytes() {
     assert_eq!(text(&json.1), "", "list containers json stderr");
     assert_eq!(
         text(&json.0),
-        "{\"container\":\"containers\",\"records\":[{\"id\":\"ideas\",\"address\":\"store#containers/ideas\",\"record\":{\"description\":\"the ideas container\",\"minting\":\"given\",\"fields\":[\"what: required block\",\"why: optional block\",\"status: optional line one-of OPEN|PICKED|DROPPED default OPEN\",\"dumped: optional line default today\",\"picked_by: optional line\"]}},{\"id\":\"memos\",\"address\":\"store#containers/memos\",\"record\":{\"description\":\"the memos container\",\"minting\":\"generated\",\"fields\":[\"body: required block\"]}}],\"total\":2}\n"
+        "{\"container\":\"containers\",\"records\":[{\"id\":\"ideas\",\"address\":\"store#containers/ideas\",\"record\":{\"module\":\"store\",\"parent\":\"\",\"name\":\"ideas\",\"description\":\"the ideas container\",\"minting\":\"given\",\"fields\":[\"what: required block\",\"why: optional block\",\"status: optional line one-of OPEN|PICKED|DROPPED default OPEN\",\"dumped: optional line default today\",\"picked_by: optional line\"],\"_born\":\"2026-09-27T00:00:00.000000Z\",\"_changed\":\"2026-09-27T00:00:00.000000Z\",\"_change\":\"not_said\",\"_version\":\"1\"}},{\"id\":\"memos\",\"address\":\"store#containers/memos\",\"record\":{\"module\":\"store\",\"parent\":\"\",\"name\":\"memos\",\"description\":\"the memos container\",\"minting\":\"generated\",\"fields\":[\"body: required block\"],\"_born\":\"2026-09-27T00:00:00.000000Z\",\"_changed\":\"2026-09-27T00:00:00.000000Z\",\"_change\":\"not_said\",\"_version\":\"1\"}}],\"total\":2}\n"
     );
 }
 
@@ -7652,12 +7652,12 @@ fn store_records_views_and_refusals_print_todays_bytes() {
     ok(
         "store get item",
         case.store("get", &["items/one"]),
-        "what: \"hello\"\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\"\n",
+        "what: \"hello\"\nstatus: \"OPEN\"\ntags: \"a\"\ntags: \"b\"\n_born: \"2026-09-27T00:00:00.000000Z\"\n_changed: \"2026-09-27T00:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
     ok(
         "store get item json",
         case.store("get", &["items/one", "--json"]),
-        "{\"container\":\"items\",\"id\":\"one\",\"address\":\"store#items/one\",\"record\":{\"what\":\"hello\",\"status\":\"OPEN\",\"tags\":[\"a\",\"b\"]}}\n",
+        "{\"container\":\"items\",\"id\":\"one\",\"address\":\"store#items/one\",\"record\":{\"what\":\"hello\",\"status\":\"OPEN\",\"tags\":[\"a\",\"b\"],\"_born\":\"2026-09-27T00:00:00.000000Z\",\"_changed\":\"2026-09-27T00:00:00.000000Z\",\"_change\":\"not_said\",\"_version\":\"1\"}}\n",
     );
     ok(
         "store set item",
@@ -7667,7 +7667,7 @@ fn store_records_views_and_refusals_print_todays_bytes() {
     ok(
         "store get item after set",
         case.store("get", &["items/one"]),
-        "what: \"hello\"\nstatus: \"DONE\"\ntags: \"a\"\ntags: \"b\"\n",
+        "what: \"hello\"\nstatus: \"DONE\"\ntags: \"a\"\ntags: \"b\"\n_born: \"2026-09-27T00:00:00.000000Z\"\n_changed: \"2026-09-27T00:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"2\"\n",
     );
     failed(
         "set without flags",

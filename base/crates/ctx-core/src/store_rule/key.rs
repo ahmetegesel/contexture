@@ -208,8 +208,31 @@ pub fn reserved_area(key: &[u8]) -> Option<ReservedArea> {
     None
 }
 
+/// A decimal version segment: digits only, at least one, and at least 1.
+fn version_segment(s: &[u8]) -> bool {
+    !s.is_empty()
+        && s.iter().all(u8::is_ascii_digit)
+        && std::str::from_utf8(s)
+            .ok()
+            .and_then(|t| t.parse::<u64>().ok())
+            .is_some_and(|n| n >= 1)
+}
+
+/// The shape of a declaration trace key `_trace/_decl/<declaration path segments>/<version or
+/// removed>`: the trace area, then `_decl`, one or more declaration path segments that pass
+/// [`seg_ok`], and a closing version or fixed `removed` segment.
+fn declaration_trace_shape(p: &[&[u8]]) -> bool {
+    p.len() >= 4
+        && p[0] == RESERVED_TRACE
+        && p[1] == RESERVED_DECL
+        && p[2..p.len() - 1].iter().all(|s| seg_ok(s))
+        && (p[p.len() - 1] == b"removed" || version_segment(p[p.len() - 1]))
+}
+
 /// The segments of a reserved key when its first segment is `_decl` or `_trace`, it has at least
-/// two segments, the key fits the 512-byte cap, and every later segment passes [`seg_ok`].
+/// two segments, the key fits the 512-byte cap, and every later segment passes [`seg_ok`]; a
+/// declaration trace under `_trace/_decl/` must match [`declaration_trace_shape`], so `_decl`
+/// appears only as the reserved trace's own second segment and never as an arbitrary segment.
 fn reserved_segments(key: &[u8]) -> Option<Vec<&[u8]>> {
     if key.is_empty() || key.len() > 512 {
         return None;
@@ -217,6 +240,9 @@ fn reserved_segments(key: &[u8]) -> Option<Vec<&[u8]>> {
     let p: Vec<&[u8]> = key.split(|&c| c == b'/').collect();
     if p.len() < 2 || (p[0] != RESERVED_DECL && p[0] != RESERVED_TRACE) {
         return None;
+    }
+    if p[0] == RESERVED_TRACE && p[1] == RESERVED_DECL {
+        return declaration_trace_shape(&p).then_some(p);
     }
     p[1..].iter().all(|s| seg_ok(s)).then_some(p)
 }
@@ -291,7 +317,8 @@ pub fn list_prefix_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
 /// reserved areas: the shared logic's record path passes `reserved = true` and may list a valid
 /// prefix under `_decl/` or `_trace/` while keeping the 512-byte cap and segment shape; every
 /// other caller passes `reserved = false` and keeps the strict prefix rule unchanged, so no
-/// module can list a leading underscore area.
+/// module can list a leading underscore area. A declaration trace prefix under `_trace/_decl/`
+/// is admitted with `_decl` only as that reserved second segment.
 pub fn list_prefix_ok_for(s: &[u8], sfx: &[u8], multi: bool, reserved: bool) -> bool {
     if !reserved || reserved_area(s).is_none() {
         return list_prefix_ok(s, sfx, multi);
@@ -304,10 +331,14 @@ pub fn list_prefix_ok_for(s: &[u8], sfx: &[u8], multi: bool, reserved: bool) -> 
     if n < 2 || (p[0] != RESERVED_DECL && p[0] != RESERVED_TRACE) {
         return false;
     }
-    p[1..n - 1]
-        .iter()
-        .all(|seg| seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx)))
-        && (p[n - 1].is_empty() || seg_ok(p[n - 1]))
+    p[1..n - 1].iter().enumerate().all(|(i, seg)| {
+        let index = i + 1;
+        if index == 1 && p[0] == RESERVED_TRACE && *seg == RESERVED_DECL {
+            n >= 3
+        } else {
+            seg_ok(seg) && !(multi && ends_with_suffix(seg, sfx))
+        }
+    }) && (p[n - 1].is_empty() || seg_ok(p[n - 1]))
 }
 
 /// A whole segment prefix ending in a slash.

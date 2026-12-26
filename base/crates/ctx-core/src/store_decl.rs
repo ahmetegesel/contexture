@@ -13,7 +13,7 @@ use crate::contract::{
 };
 use crate::job::{StoreChange, StoreCount, StoreDeclare, StoreDelete, StoreDrop, StoreOwn};
 use crate::record_write::declaration::{
-    declaration_key as declaration_area_key, DeclarationRecord,
+    check_declaration_change, declaration_key as declaration_area_key, DeclarationRecord,
 };
 use crate::record_write::mechanical::{self, Change};
 use crate::record_write::trace::{
@@ -466,8 +466,9 @@ fn decide_drop(job: &StoreDelete, data: &Data) -> Decision {
     Decision::Planned(Plan::write(writes))
 }
 
-/// A migrated container's drop: every record deleted with its fixed removal record, and the
-/// declaration record marked dropped through the record path with its trace.
+/// A migrated container's drop: the listed records group-read and each removed with its
+/// version-named trace and fixed removal record, and the declaration record marked dropped with
+/// its own change trace, all in one conditional batch.
 fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision {
     let function = Function::StoreDelete;
     let name = job.id.as_slice();
@@ -502,14 +503,51 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
         Some(ListAnswer::Failed(f)) => return unreadable(function, ReadCall::StoreList, f.clone()),
         Some(ListAnswer::Keys(keys)) => keys.clone(),
     };
+    let record_keys: Vec<Key> = keys.iter().cloned().map(Key::new).collect();
+    let values: Vec<Option<Bytes>> = if record_keys.is_empty() {
+        Vec::new()
+    } else {
+        match data.group(&record_keys) {
+            None => return Decision::Lacked(Lacked::Group { keys: record_keys }),
+            Some(GroupAnswer::Failed(f)) => {
+                return unreadable(function, ReadCall::StoreGet, f.clone())
+            }
+            Some(GroupAnswer::Keys(values)) => values.clone(),
+        }
+    };
     let head = join(&[name, b"/"]);
     let mut writes: Vec<Write> = Vec::new();
-    for k in &keys {
-        writes.push(Write::Delete {
-            key: Key::new(k.clone()),
-        });
+    for (i, k) in keys.iter().enumerate() {
+        let Some(old_bytes) = values.get(i).and_then(|v| v.clone()) else {
+            continue;
+        };
         let id = k.strip_prefix(&head[..]).unwrap_or(k);
         let record_name = join(&[name, b"/", id]);
+        let old_rec = parse(&old_bytes).unwrap_or_default();
+        let old_ver = mechanical::version_of(&old_rec);
+        let tkey = trace_key(&record_name, old_ver);
+        let trace_bytes = build_trace(&TraceSpec {
+            module: b"store",
+            record_name: &record_name,
+            version: old_ver,
+            at: &job.now,
+            change: Change::NotSaid,
+            why: Some(b"removed"),
+            part: None,
+            caller: None,
+            unit: None,
+            scope: None,
+            old_bytes: &old_bytes,
+        });
+        writes.push(Write::DeleteIf {
+            key: Key::new(k.clone()),
+            expect: Expect::Fingerprint(Fingerprint::new(fingerprint(&old_bytes))),
+        });
+        writes.push(Write::PutIf {
+            key: Key::new(tkey),
+            value: trace_bytes,
+            expect: Expect::Absent,
+        });
         writes.push(Write::PutIf {
             key: Key::new(removal_key(&record_name)),
             value: build_removal_record(b"removed", &job.now),
@@ -519,6 +557,18 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
     let mut new_dr = dr.clone();
     new_dr.state = Some(b"dropped".to_vec());
     new_dr.mechanical = migrated_decl_bumped(&dr, &job.now);
+    let decl_change = match check_declaration_change(&dr, &new_dr, &job.now, Change::NotSaid, None)
+    {
+        Ok(v) => v,
+        Err(e) => return Decision::refused(*grammar(function, e)),
+    };
+    if let Some(c) = decl_change {
+        writes.push(Write::PutIf {
+            key: Key::new(c.trace_key),
+            value: c.trace,
+            expect: Expect::Absent,
+        });
+    }
     let new_bytes = new_dr.emit();
     let dkey = match declaration_area_key(b"", name) {
         Ok(k) => k,
@@ -536,8 +586,14 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
 }
 
 /// store put `containers/<name>`: declare a container, inheriting a dropped name's retired ids.
+/// On a migrated format 2 drawer an absent declaration carries the empty migrated marker and
+/// lands as a declaration record at `_decl/<name>`; a declaration record's bytes stand or the
+/// legacy `containers/<name>` line answers on a format 1 drawer.
 pub fn decide_store_declare(job: &StoreDeclare, data: &Data) -> Decision {
     if let Some(raw) = &job.migrated {
+        if raw.is_empty() {
+            return decide_new_migrated_declare(job);
+        }
         return decide_migrated_declare(job, raw);
     }
     let function = Function::StorePut;
@@ -580,6 +636,56 @@ pub fn decide_store_declare(job: &StoreDeclare, data: &Data) -> Decision {
     Decision::Planned(Plan::write(vec![Write::Put {
         key: declaration,
         value: compose(&new, &kept),
+    }]))
+}
+
+/// A new `containers/<name>` declaration on a migrated format 2 drawer: a declaration record born
+/// at `_decl/<name>` with its module, parent, and name identity and the mechanical fields from
+/// the handed clock reading, written only when absent.
+fn decide_new_migrated_declare(job: &StoreDeclare) -> Decision {
+    let function = Function::StorePut;
+    if let Some(field) = kept_field(&job.actions) {
+        return refused(
+            function,
+            ERR_SCHEMA_VIOLATION,
+            RefusalKind::StoreFieldKept { field },
+        );
+    }
+    let new = match apply_fields(&containers_decl(), b"", &job.actions, &job.date) {
+        Ok(v) => v,
+        Err(e) => return Decision::refused(*grammar(function, e)),
+    };
+    if let Err(d) = check_fields(function, &new) {
+        return d;
+    }
+    let Ok(core) = parse(&new) else {
+        return refused(
+            function,
+            ERR_SCHEMA_VIOLATION,
+            RefusalKind::StoreDeclarationUnreadable,
+        );
+    };
+    let description = core.value(b"description");
+    let minting = core.value(b"minting");
+    let fields = core.values(b"fields");
+    let new_dr = DeclarationRecord::new(b"store", b"", &job.container, &description, &minting)
+        .with_fields(fields)
+        .with_mechanical(migrated_decl_birth(&job.now));
+    let new_bytes = new_dr.emit();
+    let dkey = match declaration_area_key(b"", &job.container) {
+        Ok(k) => k,
+        Err(e) => return Decision::refused(*grammar(function, e)),
+    };
+    if let Err(e) = DeclarationRecord::parse_at(b"store", &dkey, &new_bytes) {
+        return Decision::refused(*grammar(function, e));
+    }
+    if let Err(e) = migrated_type(function, &new_dr) {
+        return Decision::refused(*e);
+    }
+    Decision::Planned(Plan::write(vec![Write::PutIf {
+        key: Key::new(dkey),
+        value: new_bytes,
+        expect: Expect::Absent,
     }]))
 }
 
@@ -835,6 +941,11 @@ fn decide_migrated_change(job: &StoreChange, raw: &[u8]) -> Decision {
     new_dr.minting = minting;
     new_dr.fields = field_lines;
     new_dr.mechanical = migrated_decl_bumped(&dr, &job.now);
+    let decl_change = match check_declaration_change(&dr, &new_dr, &job.now, Change::NotSaid, None)
+    {
+        Ok(c) => c,
+        Err(e) => return Decision::refused(*grammar(function, e)),
+    };
     let new_bytes = new_dr.emit();
     if let Err(e) = DeclarationRecord::parse_at(b"store", &dkey, &new_bytes) {
         return Decision::refused(*grammar(function, e));
@@ -842,11 +953,20 @@ fn decide_migrated_change(job: &StoreChange, raw: &[u8]) -> Decision {
     if let Err(e) = migrated_type(function, &new_dr) {
         return Decision::refused(*e);
     }
-    Decision::Planned(Plan::write(vec![Write::PutIf {
+    let mut writes = Vec::new();
+    if let Some(c) = decl_change {
+        writes.push(Write::PutIf {
+            key: Key::new(c.trace_key),
+            value: c.trace,
+            expect: Expect::Absent,
+        });
+    }
+    writes.push(Write::PutIf {
         key: Key::new(dkey),
         value: new_bytes,
         expect: Expect::Fingerprint(Fingerprint::new(fingerprint(raw))),
-    }]))
+    });
+    Decision::Planned(Plan::write(writes))
 }
 
 /// The private store reader's own: declare a container under its owning extension, or change a

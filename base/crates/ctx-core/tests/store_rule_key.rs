@@ -52,6 +52,12 @@ fn reserved_area_finds_decl_and_trace_and_nothing_else() {
     assert!(!reserved_key_ok(b"_decl/"));
     assert!(reserved_key_ok(b"_decl/idea"));
     assert!(reserved_key_ok(b"_trace/alpha/scope/x/1"));
+    assert!(reserved_key_ok(b"_trace/_decl/idea/1"));
+    assert!(reserved_key_ok(b"_trace/_decl/unit/scope/2"));
+    assert!(reserved_key_ok(b"_trace/_decl/unit/lane/journal/removed"));
+    assert!(!reserved_key_ok(b"_trace/_decl/idea"));
+    assert!(!reserved_key_ok(b"_trace/_decl/idea/0"));
+    assert!(!reserved_key_ok(b"_trace/_decl/idea/not-a-version"));
 }
 
 #[test]
@@ -63,6 +69,9 @@ fn key_admits_for_admits_reserved_only_when_reserved_is_true() {
         b"_decl/unit/lane/journal",
         b"_decl/rhythm",
         b"_trace/alpha/scope/begin-the-work/1",
+        b"_trace/_decl/idea/1",
+        b"_trace/_decl/unit/scope/2",
+        b"_trace/_decl/unit/lane/journal/removed",
     ] {
         assert_eq!(
             key_admits_for(&f, key, true),
@@ -230,7 +239,12 @@ fn reserved_keys_refuse_traversal_invalid_segments_suffix_conflicts_and_oversize
         b"_decl/",
         b"_decl",
         b"_trace",
-        b"_trace/_decl/idea/1",
+        b"_trace/_decl/../1",
+        b"_trace/_decl//1",
+        b"_trace/_decl/_decl/idea/1",
+        b"_trace/alpha/_decl/1",
+        b"_decl/_trace/1",
+        b"_decl/_decl/x",
     ] {
         assert!(
             !reserved_key_ok(bad),
@@ -259,4 +273,58 @@ fn reserved_keys_refuse_traversal_invalid_segments_suffix_conflicts_and_oversize
     assert!(list_prefix_ok_for(b"_decl/", b".md", true, true));
     assert!(list_prefix_ok_for(b"_trace/", b".md", true, true));
     assert_eq!(key_admits_for(&facts, b"_decl/unit/scope", true), Ok(()));
+    // declaration traces and their listing prefixes are admitted under the trace area
+    for key in [
+        &b"_trace/_decl/idea/1"[..],
+        b"_trace/_decl/unit/scope/2",
+        b"_trace/_decl/unit/lane/journal/removed",
+    ] {
+        assert_eq!(
+            key_admits_for(&facts, key, true),
+            Ok(()),
+            "{:?}",
+            String::from_utf8_lossy(key)
+        );
+        assert_eq!(
+            key_admits_for(&facts, key, false),
+            Err(KeyPatternRefusal::Malformed)
+        );
+    }
+    for prefix in [
+        &b"_trace/_decl/"[..],
+        b"_trace/_decl/idea/",
+        b"_trace/_decl/unit/scope/",
+    ] {
+        assert!(
+            list_prefix_ok_for(prefix, b".md", true, true),
+            "record path admits prefix {:?}",
+            String::from_utf8_lossy(prefix)
+        );
+        assert!(!list_prefix_ok_for(prefix, b".md", true, false));
+    }
+    for bad in [
+        &b"_trace/_decl/idea"[..],
+        b"_trace/_decl/idea/0",
+        b"_trace/_decl/idea/not-a-version",
+        b"_trace/_decl/idea/1/extra",
+        b"_trace/_decl/idea.md/1",
+        b"_trace/_decl",
+    ] {
+        assert_eq!(
+            key_admits_for(&facts, bad, true),
+            Err(KeyPatternRefusal::Malformed),
+            "declaration trace key refuses {:?}",
+            String::from_utf8_lossy(bad)
+        );
+    }
+    assert!(!list_prefix_ok_for(b"_trace/_decl", b".md", true, true));
+    assert!(!list_prefix_ok_for(b"_trace/_decl//", b".md", true, true));
+    assert!(!list_prefix_ok_for(
+        b"_trace/_decl/_decl/",
+        b".md",
+        true,
+        true
+    ));
+    assert!(!list_prefix_ok_for(b"_trace/x/_decl/", b".md", true, true));
+    assert!(!list_prefix_ok_for(b"_trace/_decl/../", b".md", true, true));
 }
