@@ -60,6 +60,7 @@ pub(crate) struct RecordsPlan {
     pub(crate) old_store_keys: Vec<Vec<u8>>,
     pub(crate) old_idea_keys: Vec<Vec<u8>>,
     pub(crate) old_rhythm_paths: Vec<Vec<u8>>,
+    pub(crate) left_rhythms: Vec<Vec<u8>>,
     pub(crate) undeclared_modules: Vec<Vec<u8>>,
     pub(crate) cleanup_old_docs: usize,
     pub(crate) cleanup_old_rhythms: usize,
@@ -74,7 +75,7 @@ impl RecordsPlan {
         !self.old_unit_keys.is_empty()
             || !self.old_store_keys.is_empty()
             || !self.old_idea_keys.is_empty()
-            || !self.old_rhythm_paths.is_empty()
+            || self.old_rhythm_paths.len() > self.left_rhythms.len()
             || !self.undeclared_modules.is_empty()
     }
 }
@@ -163,16 +164,21 @@ fn extension_owner(d: &Drawer, file_name: &[u8]) -> Option<Vec<u8>> {
 struct Rhythms {
     files: Vec<OldRhythmFile>,
     paths: Vec<Vec<u8>>,
+    left: Vec<Vec<u8>>,
     cleanup: usize,
 }
 
 /// Every old rhythm file the drawer holds: the workspace's flat `.contexture/rhythms` files and
 /// the installed `.contexture/extensions/rhythms` files with their resolved owner. A workspace
-/// file already holding a migrated record (`name:`) is skipped on a resumed run.
+/// file already holding a migrated record (`name:`) is skipped on a resumed run. A workspace file
+/// without a `@rhythm` header is no rhythm: it is named for the dry run and left in place, never
+/// counted for the cleanup. A converted workspace rhythm file is rewritten in place by the record
+/// landing and needs no removal, so only the extension rhythm files and those left out are
+/// counted here.
 fn gather_rhythms(d: &Drawer) -> Rhythms {
     let mut files: Vec<OldRhythmFile> = Vec::new();
     let mut paths: Vec<Vec<u8>> = Vec::new();
-    let mut no_rhythm_workspace = 0usize;
+    let mut left: Vec<Vec<u8>> = Vec::new();
     let ws_dir = q(&[&d.dir, b"/rhythms"]);
     for (at, bytes) in flat_files(&ws_dir) {
         if bytes.starts_with(b"name:") {
@@ -182,7 +188,8 @@ fn gather_rhythms(d: &Drawer) -> Rhythms {
         let rel = q(&[b".contexture/rhythms/", &name]);
         paths.push(rel.clone());
         if !has_rhythm_header(&bytes) {
-            no_rhythm_workspace += 1;
+            left.push(rel);
+            continue;
         }
         files.push(OldRhythmFile {
             path: rel,
@@ -209,7 +216,8 @@ fn gather_rhythms(d: &Drawer) -> Rhythms {
     Rhythms {
         files,
         paths,
-        cleanup: ext_count + no_rhythm_workspace,
+        left,
+        cleanup: ext_count,
     }
 }
 
@@ -442,6 +450,7 @@ pub(crate) fn plan_records(
 ) -> Result<RecordsPlan, i32> {
     let rhythms = gather_rhythms(d);
     let old_rhythm_paths = rhythms.paths;
+    let left_rhythms = rhythms.left;
     let cleanup_old_rhythms = rhythms.cleanup;
     let undeclared = undeclared_modules(d);
     let pre_unit = if format >= 2 {
@@ -536,6 +545,7 @@ pub(crate) fn plan_records(
         old_store_keys,
         old_idea_keys,
         old_rhythm_paths,
+        left_rhythms,
         undeclared_modules: undeclared,
         cleanup_old_docs,
         cleanup_old_rhythms,
@@ -656,6 +666,7 @@ pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
         sink,
     );
     for (unit, n) in &p.unit_counts {
+        let tally = c.original.by_unit.get(unit).cloned().unwrap_or_default();
         line(
             &q(&[
                 b"      ",
@@ -672,6 +683,11 @@ pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
                 n.lanes.to_string().as_bytes(),
                 b", lane journal ",
                 n.lane_journals.to_string().as_bytes(),
+                b", original ",
+                tally.pieces.to_string().as_bytes(),
+                b" lines in ",
+                tally.records.to_string().as_bytes(),
+                b" records",
             ]),
             sink,
         );
@@ -748,9 +764,7 @@ pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
         b" (",
     ]);
     store_line.extend_from_slice(&map_phrase(b"", &c.store_declarations_by_name));
-    store_line.extend_from_slice(b"), builtin declarations ");
-    store_line.extend_from_slice(c.store_builtin_declarations.to_string().as_bytes());
-    store_line.extend_from_slice(b"; records ");
+    store_line.extend_from_slice(b"); records ");
     store_line.extend_from_slice(c.store_records.to_string().as_bytes());
     store_line.extend_from_slice(b", details ");
     store_line.extend_from_slice(c.details.to_string().as_bytes());
@@ -771,15 +785,25 @@ pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
             c.rhythm_files_converted.to_string().as_bytes(),
             b"; rhythm declarations ",
             c.rhythm_declarations.to_string().as_bytes(),
-            b"; dropped rhythm files: no rhythm ",
-            d.rhythm_files_no_rhythm.to_string().as_bytes(),
-            b", unowned ",
+            b"; dropped rhythm files: unowned ",
             d.rhythm_files_unowned.to_string().as_bytes(),
             b", duplicate ",
             d.duplicate_rhythms.to_string().as_bytes(),
         ]),
         sink,
     );
+    let mut left_line = q(&[
+        b"    rhythm files left in place (no @rhythm header): ",
+        p.left_rhythms.len().to_string().as_bytes(),
+        b" (",
+    ]);
+    if p.left_rhythms.is_empty() {
+        left_line.extend_from_slice(b"none");
+    } else {
+        left_line.extend_from_slice(&listing_names(&p.left_rhythms));
+    }
+    left_line.extend_from_slice(b")");
+    line(&left_line, sink);
     line(
         &q(&[
             b"    stamps: carried ",
@@ -822,30 +846,47 @@ pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
             d.period_markers_unit_journal.to_string().as_bytes(),
             b", period markers lane ",
             d.period_markers_lane_journal.to_string().as_bytes(),
-            b", scope rhythm ",
-            d.scope_rhythm.to_string().as_bytes(),
-            b", lane rhythm ",
-            d.lane_rhythm.to_string().as_bytes(),
-            b", looked ",
-            d.looked.to_string().as_bytes(),
-            b", gate facts ",
-            d.gate_facts.to_string().as_bytes(),
-            b", words ",
-            d.words.to_string().as_bytes(),
-            b", old lane fields ",
-            d.old_lane_fields.to_string().as_bytes(),
-            b", old unit fields ",
-            d.old_unit_fields.to_string().as_bytes(),
-            b", store kept lines ",
-            d.store_kept_lines.to_string().as_bytes(),
-            b", rhythm files no rhythm ",
-            d.rhythm_files_no_rhythm.to_string().as_bytes(),
             b", rhythm files unowned ",
             d.rhythm_files_unowned.to_string().as_bytes(),
             b", duplicate rhythms ",
             d.duplicate_rhythms.to_string().as_bytes(),
             b" (total ",
             d.total().to_string().as_bytes(),
+            b")",
+        ]),
+        sink,
+    );
+    let count_kind = |kind: &[u8]| -> String {
+        c.original
+            .by_kind
+            .get(kind)
+            .copied()
+            .unwrap_or(0)
+            .to_string()
+    };
+    let o = &c.original;
+    line(
+        &q(&[
+            b"    original kept: ",
+            o.pieces.to_string().as_bytes(),
+            b" lines in ",
+            o.records.to_string().as_bytes(),
+            b" records (unit ",
+            count_kind(b"unit").as_bytes(),
+            b", scope ",
+            count_kind(b"scope").as_bytes(),
+            b", finding ",
+            count_kind(b"finding").as_bytes(),
+            b", entry ",
+            count_kind(b"entry").as_bytes(),
+            b", lane ",
+            count_kind(b"lane").as_bytes(),
+            b", lane journal ",
+            count_kind(b"journal").as_bytes(),
+            b"; store declaration lines ",
+            o.store_declaration_lines.to_string().as_bytes(),
+            b", retired ids ",
+            o.store_retired_ids.to_string().as_bytes(),
             b")",
         ]),
         sink,
@@ -1269,7 +1310,7 @@ pub(crate) fn cleanup_old(d: &Drawer, token: Option<&[u8]>, sink: &mut Output) -
     }
     let ws_dir = q(&[&d.dir, b"/rhythms"]);
     for (at, bytes) in flat_files(&ws_dir) {
-        if bytes.starts_with(b"name:") {
+        if bytes.starts_with(b"name:") || !has_rhythm_header(&bytes) {
             continue;
         }
         if std::fs::remove_file(path_of(&at)).is_err() {

@@ -34,6 +34,12 @@ pub struct DeclarationRecord {
     pub fields: Vec<Vec<u8>>,
     pub moves: Vec<Vec<u8>>,
     pub remove: Option<Vec<u8>>,
+    /// The store declaration's carried owner line, when one stood before the migration.
+    pub owner: Option<Vec<u8>>,
+    /// The store declaration's carried state line (for example `dropped`), when one stood.
+    pub state: Option<Vec<u8>>,
+    /// Old declaration lines that fit no carry field, kept as one block of original text.
+    pub original: Option<Vec<u8>>,
     /// The four mechanical fields as stored; a parsed declaration carries all four.
     pub mechanical: Vec<Field>,
 }
@@ -134,6 +140,9 @@ impl DeclarationRecord {
             fields: Vec::new(),
             moves: Vec::new(),
             remove: None,
+            owner: None,
+            state: None,
+            original: None,
             mechanical: Vec::new(),
         }
     }
@@ -158,6 +167,24 @@ impl DeclarationRecord {
         self
     }
 
+    /// Carry a store declaration's old owner line on the migrated declaration record.
+    pub fn with_owner(mut self, owner: Vec<u8>) -> DeclarationRecord {
+        self.owner = Some(owner);
+        self
+    }
+
+    /// Carry a store declaration's old state line on the migrated declaration record.
+    pub fn with_state(mut self, state: Vec<u8>) -> DeclarationRecord {
+        self.state = Some(state);
+        self
+    }
+
+    /// Carry old declaration lines that fit no carry field as one block of original text.
+    pub fn with_original(mut self, original: Vec<u8>) -> DeclarationRecord {
+        self.original = Some(original);
+        self
+    }
+
     /// Parse and validate a declaration record's stored bytes.
     ///
     /// # Errors
@@ -166,6 +193,34 @@ impl DeclarationRecord {
     /// `ERR_SCHEMA_VIOLATION` for a missing or malformed declaration field.
     pub fn parse(bytes: &[u8]) -> Result<DeclarationRecord, StoreTextError> {
         let rec = parse_record(bytes)?;
+        let optional_line = |name: &[u8]| -> Result<Option<Vec<u8>>, StoreTextError> {
+            match rec.field(name) {
+                None => Ok(None),
+                Some(f) if f.shape == Shape::Line && f.values.len() == 1 => {
+                    Ok(Some(f.values[0].clone()))
+                }
+                Some(_) => Err(StoreTextError::new(
+                    ERR_SCHEMA_VIOLATION,
+                    StoreTextKind::DeclarationShape {
+                        field: name.to_vec(),
+                    },
+                )),
+            }
+        };
+        let owner = optional_line(b"owner")?;
+        let state = optional_line(b"state")?;
+        let original = match rec.field(b"original") {
+            None => None,
+            Some(f) if f.shape == Shape::Block => Some(f.body.clone()),
+            Some(_) => {
+                return Err(StoreTextError::new(
+                    ERR_SCHEMA_VIOLATION,
+                    StoreTextKind::DeclarationShape {
+                        field: b"original".to_vec(),
+                    },
+                ));
+            }
+        };
         let module = one_line(&rec, b"module")?;
         if !namespace_ok(&module) {
             return Err(StoreTextError::new(
@@ -273,7 +328,7 @@ impl DeclarationRecord {
             }
             mechanical.push(f.clone());
         }
-        let declared: [&[u8]; 8] = [
+        let declared: [&[u8]; 11] = [
             b"module",
             b"parent",
             b"name",
@@ -282,6 +337,9 @@ impl DeclarationRecord {
             b"fields",
             b"moves",
             b"remove",
+            b"owner",
+            b"state",
+            b"original",
         ];
         for f in &rec.fields {
             if !declared.contains(&f.name.as_slice()) && !MECHANICAL.contains(&f.name.as_slice()) {
@@ -302,6 +360,9 @@ impl DeclarationRecord {
             fields,
             moves,
             remove,
+            owner,
+            state,
+            original,
             mechanical,
         })
     }
@@ -394,6 +455,15 @@ impl DeclarationRecord {
         }
         if let Some(r) = &self.remove {
             out.fields.push(Field::line(b"remove", vec![r.clone()]));
+        }
+        if let Some(o) = &self.owner {
+            out.fields.push(Field::line(b"owner", vec![o.clone()]));
+        }
+        if let Some(s) = &self.state {
+            out.fields.push(Field::line(b"state", vec![s.clone()]));
+        }
+        if let Some(body) = &self.original {
+            out.fields.push(Field::block(b"original", body.clone()));
         }
         for name in MECHANICAL {
             if let Some(f) = self.mechanical.iter().find(|f| f.name == name) {

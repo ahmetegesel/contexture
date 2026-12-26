@@ -7,7 +7,11 @@
 
 use std::collections::BTreeMap;
 
+use ctx_core::contract::{Data, ERR_ENTITY_EXISTS};
 use ctx_core::record_write::declaration::DeclarationRecord;
+use ctx_core::record_write::plan::{
+    plan_record, removal_read_key, Outcome, Proposal, RecordWrite, VersionCondition,
+};
 use ctx_core::rhythm_records::{key_matches, parse_rhythm_record};
 use ctx_core::store_text::{self, Record, Shape};
 use ctx_core::unit_records::convert::{
@@ -122,7 +126,7 @@ fn unit_state_and_tasks_map_to_unit_and_scope_records() {
         s1.values(b"ref"),
         vec![
             b"unit#u1/finding/OLD".to_vec(),
-            b"unit#other/scope/x1".to_vec()
+            b"unit#other/task/x1".to_vec()
         ]
     );
 
@@ -171,7 +175,7 @@ fn findings_map_status_successor_reason_and_settled_in() {
     assert_eq!(text(&alpha, b"statement"), "alpha stands");
     assert_eq!(text(&alpha, b"status"), "replaced");
     assert_eq!(text(&alpha, b"successor"), "unit#u1/finding/BETA");
-    assert_eq!(alpha.values(b"ref"), vec![b"unit#u1/scope/t1".to_vec()]);
+    assert_eq!(alpha.values(b"ref"), vec![b"unit#u1/task/t1".to_vec()]);
     assert!(alpha.field(b"reason").is_none());
     assert!(alpha.field(b"said_by").is_none());
 
@@ -182,7 +186,7 @@ fn findings_map_status_successor_reason_and_settled_in() {
 
     let gamma = parse(record(&c.records, b"u1/finding/GAMMA"));
     assert_eq!(text(&gamma, b"status"), "stands");
-    assert_eq!(text(&gamma, b"settled_in"), "unit#u1/scope/t2");
+    assert_eq!(text(&gamma, b"settled_in"), "t2");
     assert!(gamma.field(b"digests").is_none());
     assert!(gamma.field(b"withdrawn_why").is_none());
 }
@@ -208,7 +212,7 @@ fn journal_entries_carry_marks_closers_and_standing_and_anchors_drop() {
     assert_eq!(text(&a, b"standing"), "digested");
     assert_eq!(text(&a, b"left"), "closed by 2026-12-19-b");
     assert!(a.field(b"thread").is_none());
-    assert_eq!(a.values(b"ref"), vec![b"unit#u1/scope/t1".to_vec()]);
+    assert_eq!(a.values(b"ref"), vec![b"unit#u1/task/t1".to_vec()]);
     assert!(a.field(b"closes").is_none());
 
     let b = parse(record(&c.records, b"u1/entry/2026-12-19-b"));
@@ -238,18 +242,32 @@ fn lanes_convert_brief_report_and_journal_entries() {
     assert_eq!(c.counts.lane_anchors, 1);
     assert_eq!(c.counts.period_markers_lane_journal, 1);
     assert_eq!(c.dropped.period_markers_lane_journal, 1);
-    assert_eq!(c.dropped.lane_rhythm, 2);
-    assert_eq!(c.dropped.old_lane_fields, 2);
 
     let lane_bytes = record(&c.records, b"u1/lane/lane-one");
     assert_no_times(lane_bytes);
     let lane = parse(lane_bytes);
     assert_eq!(text(&lane, b"handed_from"), "unit#u1");
+    let lane_original = String::from_utf8_lossy(
+        &lane
+            .field(b"original")
+            .map(|f| f.body.clone())
+            .unwrap_or_default(),
+    )
+    .to_string();
+    assert!(
+        lane_original.contains("RHYTHM: work 1 GATHER"),
+        "{lane_original}"
+    );
+    assert!(
+        lane_original.contains("BOOT (read only) ::"),
+        "{lane_original}"
+    );
+    assert!(lane_original.contains("fixed boot"), "{lane_original}");
     let brief = lane.field(b"brief").expect("brief").body.clone();
     let brief_text = String::from_utf8_lossy(&brief).to_string();
     assert!(brief_text.contains("goal: the goal line"));
     assert!(brief_text.contains("branch: main"));
-    assert!(brief_text.contains("task: unit#u1/scope/t1"));
+    assert!(brief_text.contains("task: unit#u1/task/t1"));
     assert!(brief_text.contains("decision: store#detail/x"));
     assert!(brief_text.contains("ref: file#a.ts"));
     assert!(brief_text.contains("scope: do a thing"));
@@ -276,16 +294,27 @@ fn lanes_convert_brief_report_and_journal_entries() {
     assert_eq!(text(&le1, b"date"), "2026-12-19");
     assert_eq!(text(&le1, b"period"), "A2");
     assert_eq!(text(&le1, b"group"), "build");
-    assert_eq!(le1.values(b"ref"), vec![b"unit#u1/scope/t1".to_vec()]);
+    assert_eq!(le1.values(b"ref"), vec![b"unit#u1/task/t1".to_vec()]);
     assert!(le1.field(b"standing").is_none());
     assert!(le1.field(b"knowledge").is_none());
     assert!(le1.field(b"rhythm").is_none());
+    let le1_original = text(&le1, b"original");
+    assert!(
+        le1_original.contains("RHYTHM: work 2 GATHER"),
+        "{le1_original}"
+    );
+    assert!(le1_original.contains("KNOWLEDGE: true"), "{le1_original}");
     let le2 = parse(record(
         &c.records,
         b"u1/lane/lane-one/journal/2026-12-19-le2",
     ));
     assert_eq!(text(&le2, b"what"), "lane did two");
     assert!(le2.field(b"period").is_none());
+    let le2_original = text(&le2, b"original");
+    assert!(
+        le2_original.contains("CLOSES: 2026-12-19-le1 (done: ok)"),
+        "{le2_original}"
+    );
     // journal entries sit inside the lane journal container, never in the unit entry container
     assert!(c
         .records
@@ -306,29 +335,30 @@ fn store_declarations_and_records_and_details_convert() {
     let c = convert_store(&decls, &records, NOW, &RenameMap::default()).expect("store convert");
     assert_eq!(c.namespace, STORE_NS);
     assert_eq!(c.counts.store_declarations, 1);
-    assert_eq!(c.counts.store_builtin_declarations, 1);
     assert_eq!(c.counts.store_records, 1);
     assert_eq!(c.counts.details, 1);
-    assert_eq!(c.dropped.store_kept_lines, 2);
+    assert_eq!(c.counts.original.store_declaration_lines, 1);
+    assert_eq!(c.counts.original.store_retired_ids, 1);
     assert_eq!(
         c.counts
             .store_records_by_container
             .get(b"detail".as_slice()),
         Some(&1)
     );
+    assert!(c.records.iter().all(|(k, _)| k != b"_decl/containers"));
     assert_eq!(
         c.records.first().map(|(k, _)| k.as_slice()),
-        Some(b"_decl/containers".as_slice())
+        Some(b"_decl/detail".as_slice())
     );
     assert_eq!(
         c.records.get(1).map(|(k, _)| k.as_slice()),
-        Some(b"_decl/detail".as_slice())
+        Some(b"detail/d1".as_slice())
     );
-
-    let containers = record(&c.records, b"_decl/containers");
-    let containers_decl = DeclarationRecord::parse_at(b"store", b"_decl/containers", containers)
-        .expect("containers decl");
-    assert_eq!(containers_decl.remove, None);
+    let removal = record(&c.records, b"_trace/detail/old/removed");
+    let parsed_removal =
+        ctx_core::record_write::trace::parse_removal_record(removal).expect("removal record");
+    assert_eq!(parsed_removal.why, b"retired before the migration");
+    assert_eq!(parsed_removal.at, NOW);
 
     let decl_bytes = record(&c.records, b"_decl/detail");
     let decl = DeclarationRecord::parse_at(b"store", b"_decl/detail", decl_bytes).expect("decl");
@@ -352,14 +382,14 @@ fn store_declarations_and_records_and_details_convert() {
     assert!(ds.contains("_change: \"not_said\""));
     assert!(ds.contains("_version: \"1\""));
     assert!(!ds.contains("retired"));
-    assert!(!ds.contains("owner"));
+    assert!(ds.contains("owner: \"pkg\""));
 
     let rec_bytes = record(&c.records, b"detail/d1");
     assert_no_times(rec_bytes);
     let rec = parse(rec_bytes);
     assert_eq!(
         String::from_utf8_lossy(rec_bytes),
-        "objective: \"one\"\nnote ::\n  body\nref: \"unit#u1/scope/t1\"\n_change: \"not_said\"\n_version: \"1\"\n"
+        "objective: \"one\"\nnote ::\n  body\nref: \"unit#u1/task/t1\"\n_change: \"not_said\"\n_version: \"1\"\n"
     );
     assert_eq!(rec.field(b"note").map(|f| f.shape), Some(Shape::Block));
 }
@@ -448,7 +478,7 @@ fn rhythm_files_key_by_owner_and_malformed_fails_naming_file() {
     assert_eq!(c.counts.rhythm_declarations, 1);
     assert_eq!(c.counts.rhythm_files_total, 4);
     assert_eq!(c.counts.rhythm_files_converted, 2);
-    assert_eq!(c.dropped.rhythm_files_no_rhythm, 1);
+    assert_eq!(c.counts.rhythm_files_no_rhythm, 1);
     assert_eq!(c.dropped.rhythm_files_unowned, 1);
     assert_eq!(
         c.records.first().map(|(k, _)| k.as_slice()),
@@ -582,10 +612,10 @@ fn renamed_names_are_listed_and_old_addresses_resolve() {
     assert_eq!(
         s.values(b"ref"),
         vec![
-            b"unit#bad-unit/scope/task-one".to_vec(),
-            b"unit#bad-unit/finding/GOOD-1".to_vec(),
-            b"unit#bad-unit/entry/e-1".to_vec(),
-            b"unit#bad-unit/lane/lane-bad/journal/s-1".to_vec(),
+            b"unit#bad:unit/task/task:one".to_vec(),
+            b"unit#bad:unit/finding/GOOD:1".to_vec(),
+            b"unit#bad:unit/entry/e:1".to_vec(),
+            b"unit#bad:unit/lane/lane:bad/journal/s:1".to_vec(),
         ]
     );
     assert!(c
@@ -666,7 +696,7 @@ fn renamed_names_are_listed_and_old_addresses_resolve() {
 }
 
 #[test]
-fn dropped_fields_are_counted_by_name() {
+fn old_fields_land_as_original_text_and_only_period_markers_drop() {
     let old = OldUnit {
         state: b"status: ACTIVE\ncurrent_anchor: A1\nobjective: \"o\"\nrepos: []\nlooked: \"x\"\ngate: \"g1\"\nword: \"w\"\nrhythm: \"r\"\nfoo: \"bar\"\nstray line\n".to_vec(),
         backlog: b"@task t1\n  STATUS: TODO\n  OBJECTIVE: \"a\"\n  RHYTHM: work 1 GATHER\n".to_vec(),
@@ -683,17 +713,77 @@ fn dropped_fields_are_counted_by_name() {
     assert_eq!(c.dropped.unit_current_anchors, 1);
     assert_eq!(c.dropped.period_markers_unit_journal, 1);
     assert_eq!(c.dropped.period_markers_lane_journal, 1);
-    // state: looked, gate, word, rhythm, foo -> each categorized; stray line -> old_unit_fields
-    assert_eq!(c.dropped.looked, 2); // state looked + entry LOOKED
-    assert_eq!(c.dropped.gate_facts, 2); // state gate + entry GATE
-    assert_eq!(c.dropped.words, 2); // state word + entry WORD
-    assert_eq!(c.dropped.scope_rhythm, 2); // state rhythm + task RHYTHM
-    assert_eq!(c.dropped.lane_rhythm, 2); // recipe RHYTHM + lane entry RHYTHM
-                                          // old_unit_fields: state foo, state stray line, task RHYTHM counted scope_rhythm not here
-    assert_eq!(c.dropped.old_unit_fields, 2);
-    // old_lane_fields: UNKNOWN THING section (1) + lane entry knowledge (1) + closes (1)
-    assert_eq!(c.dropped.old_lane_fields, 3);
-    assert!(c.dropped.total() >= 11);
+    assert_eq!(c.dropped.total(), 3);
+
+    let unit = parse(record(&c.records, b"u1"));
+    let unit_original = text(&unit, b"original");
+    for line in [
+        "looked: \"x\"",
+        "gate: \"g1\"",
+        "word: \"w\"",
+        "rhythm: \"r\"",
+        "foo: \"bar\"",
+        "stray line",
+    ] {
+        assert!(
+            unit_original.contains(line),
+            "unit original missing {line}: {unit_original}"
+        );
+    }
+    assert!(!unit_original.contains("current_anchor"));
+
+    let scope = parse(record(&c.records, b"u1/scope/t1"));
+    assert_eq!(text(&scope, b"original"), "RHYTHM: work 1 GATHER");
+
+    let entry = parse(record(&c.records, b"u1/entry/2026-12-19-a"));
+    let entry_original = text(&entry, b"original");
+    assert!(entry_original.contains("LOOKED: \"y\""), "{entry_original}");
+    assert!(entry_original.contains("GATE: \"g1\""), "{entry_original}");
+    assert!(entry_original.contains("WORD: \"w\""), "{entry_original}");
+
+    let lane = parse(record(&c.records, b"u1/lane/l1"));
+    let lane_original = text(&lane, b"original");
+    assert!(
+        lane_original.contains("RHYTHM: work 1 GATHER"),
+        "{lane_original}"
+    );
+    assert!(
+        lane_original.contains("UNKNOWN THING ::"),
+        "{lane_original}"
+    );
+    assert!(lane_original.contains("x"), "{lane_original}");
+
+    let le1 = parse(record(&c.records, b"u1/lane/l1/journal/2026-12-19-e1"));
+    let le1_original = text(&le1, b"original");
+    assert!(
+        le1_original.contains("RHYTHM: work 2 GATHER"),
+        "{le1_original}"
+    );
+    assert!(le1_original.contains("KNOWLEDGE: true"), "{le1_original}");
+    assert!(
+        le1_original.contains("CLOSES: 2026-12-19-e2 (done: ok)"),
+        "{le1_original}"
+    );
+
+    // unit 6 + scope 1 + entry 3 + lane 3 + lane journal 3 = 16 lines in 5 records
+    assert_eq!(c.counts.original.pieces, 16);
+    assert_eq!(c.counts.original.records, 5);
+    assert_eq!(c.counts.original.by_kind.get(b"unit".as_slice()), Some(&6));
+    assert_eq!(c.counts.original.by_kind.get(b"scope".as_slice()), Some(&1));
+    assert_eq!(c.counts.original.by_kind.get(b"entry".as_slice()), Some(&3));
+    assert_eq!(c.counts.original.by_kind.get(b"lane".as_slice()), Some(&3));
+    assert_eq!(
+        c.counts.original.by_kind.get(b"journal".as_slice()),
+        Some(&3)
+    );
+    let tally = c
+        .counts
+        .original
+        .by_unit
+        .get(b"u1".as_slice())
+        .expect("unit tally");
+    assert_eq!(tally.pieces, 16);
+    assert_eq!(tally.records, 5);
 }
 
 #[test]
@@ -733,7 +823,6 @@ fn workspace_conversion_counts_and_order_are_deterministic() {
     assert_eq!(a.counts.units, 2);
     assert_eq!(a.counts.unit_declarations, 8);
     assert_eq!(a.counts.store_declarations, 1);
-    assert_eq!(a.counts.store_builtin_declarations, 1);
     assert_eq!(a.counts.details, 1);
     assert_eq!(a.counts.ideas, 1);
     assert_eq!(a.counts.rhythm_files_total, 1);
@@ -755,7 +844,7 @@ fn workspace_conversion_counts_and_order_are_deterministic() {
         .iter()
         .find(|r| r.namespace == STORE_NS)
         .map(|r| r.key.as_slice());
-    assert_eq!(store_first, Some(b"_decl/containers".as_slice()));
+    assert_eq!(store_first, Some(b"_decl/detail".as_slice()));
     let ideas_first = a
         .records
         .iter()
@@ -842,7 +931,7 @@ fn legacy_recipe_shapes_map_goal_refs_writes_facts_tasks_and_report() {
     );
     assert!(l1.contains("task: corpus: verify the claimant"), "{l1}");
     assert!(
-        l1.contains("ref: unit#active-recency/scope/last-event-docs"),
+        l1.contains("ref: unit#active-recency/task/last-event-docs"),
         "{l1}"
     );
     assert!(l1.contains("ref: file#./README.md"), "{l1}");
@@ -977,7 +1066,7 @@ fn old_reports_outside_sections_keep_whole_text() {
 }
 
 #[test]
-fn old_addresses_normalize_in_lane_recipe_store_details_and_ideas() {
+fn stored_pointers_stay_as_written_in_briefs_store_details_and_ideas() {
     let old = OldUnit {
         state: OLD_STATE_FOR_TEST.as_bytes().to_vec(),
         backlog: b"@task open:task\n  STATUS: TODO\n  OBJECTIVE: \"a\"\n  REFS: [unit#u1/lane/old-lane/recipe, unit#u1/lane/old-lane/recipe/GOAL]\n".to_vec(),
@@ -1020,11 +1109,11 @@ fn old_addresses_normalize_in_lane_recipe_store_details_and_ideas() {
             .expect("migrated record")
     };
     let detail = parse(find(STORE_NS, b"detail/d1"));
-    assert_eq!(detail.value(b"of"), b"unit#u1/scope/open-task");
+    assert_eq!(detail.value(b"of"), b"unit#u1/task/open:task");
     assert_eq!(
         detail.values(b"ref"),
         vec![
-            b"unit#u1/lane/old-lane/brief".to_vec(),
+            b"unit#u1/lane/old-lane/recipe".to_vec(),
             b"file#./README.md".to_vec()
         ]
     );
@@ -1032,32 +1121,33 @@ fn old_addresses_normalize_in_lane_recipe_store_details_and_ideas() {
     assert_eq!(
         idea.values(b"ref"),
         vec![
-            b"unit#u1/scope/open-task".to_vec(),
-            b"unit#u1/lane/old-lane/brief".to_vec()
+            b"unit#u1/task/open:task".to_vec(),
+            b"unit#u1/lane/old-lane/recipe".to_vec()
         ]
     );
     let scope = parse(find(UNIT_NS, b"u1/scope/open-task"));
     assert_eq!(
         scope.values(b"ref"),
         vec![
-            b"unit#u1/lane/old-lane/brief".to_vec(),
-            b"unit#u1/lane/old-lane/brief".to_vec()
+            b"unit#u1/lane/old-lane/recipe".to_vec(),
+            b"unit#u1/lane/old-lane/recipe/GOAL".to_vec()
         ]
     );
     let lane = parse(find(UNIT_NS, b"u1/lane/old-lane"));
     let brief = String::from_utf8_lossy(&lane.field(b"brief").expect("brief").body).to_string();
-    assert!(brief.contains("ref: unit#u1/scope/open-task"), "{brief}");
     assert!(
-        brief.contains("ref: unit#u1/lane/old-lane/brief"),
+        brief.contains("ref: unit#u1/lane/old-lane/recipe"),
         "{brief}"
     );
     assert!(
-        brief.contains("task: unit#u1/scope/open-task (this lane maps it)"),
+        brief.contains("task: unit#u1/task/open:task (this lane maps it)"),
         "{brief}"
     );
-    assert!(brief.contains("task: unit#u1/scope/open-task\n"), "{brief}");
-    assert!(!brief.contains("/task/"), "{brief}");
-    assert!(!brief.contains("/recipe"), "{brief}");
+    assert!(brief.contains("task: unit#u1/task/open:task\n"), "{brief}");
+    // The conversion-made scope part_of is the one new-form address.
+    let part_of = String::from_utf8_lossy(&scope.value(b"part_of")).to_string();
+    assert_eq!(part_of, "unit#u1");
+    // The rename map still resolves old addresses at the read, unchanged.
     let mut empty_map = RenameMap::default();
     assert_eq!(
         normalize_old_address(b"unit#u1/lane/old-lane/recipe", &empty_map),
@@ -1104,5 +1194,106 @@ fn absent_ideas_module_emits_no_idea_declaration_and_next_action_counts_dropped(
     assert_eq!(migrated.counts.idea_declarations, 0);
     assert_eq!(migrated.counts.ideas, 0);
     assert!(migrated.records.iter().all(|r| r.namespace != IDEAS_NS));
-    assert_eq!(migrated.dropped.old_unit_fields, 1);
+    let unit = parse(
+        migrated
+            .records
+            .iter()
+            .find(|r| r.namespace == UNIT_NS && r.key == b"u1")
+            .map(|r| r.bytes.as_slice())
+            .expect("unit record"),
+    );
+    assert_eq!(text(&unit, b"original"), "next_action: \"plan the work\"");
+    assert_eq!(migrated.dropped.total(), 1);
+}
+
+#[test]
+fn retired_id_lands_as_fixed_removal_record_and_refuses_create() {
+    let decls = vec![OldArtifact {
+        key: b"containers/detail".to_vec(),
+        bytes: b"description: \"d\"\nminting: \"given\"\nfields: \"note: optional line\"\nretired: \"old\"\nstate: \"dropped\"\n".to_vec(),
+    }];
+    let c = convert_store(&decls, &[], NOW, &RenameMap::default()).expect("store convert");
+    assert_eq!(c.counts.original.store_declaration_lines, 1);
+    assert_eq!(c.counts.original.store_retired_ids, 1);
+    let decl_bytes = record(&c.records, b"_decl/detail");
+    let parsed = DeclarationRecord::parse_at(b"store", b"_decl/detail", decl_bytes).expect("decl");
+    assert_eq!(parsed.state.as_deref(), Some(&b"dropped"[..]));
+    let typed = parsed.decl().expect("typed declaration");
+    let removal = record(&c.records, b"_trace/detail/old/removed");
+    assert_eq!(
+        removal_read_key(b"detail/old"),
+        b"_trace/detail/old/removed"
+    );
+    let actions: Vec<store_text::Action> = Vec::new();
+    let write = RecordWrite {
+        module: b"store",
+        record_name: b"detail/old",
+        decl: &typed,
+        ref_fields: &[],
+        old: None,
+        removal: Some(removal),
+        proposal: Proposal::Fields {
+            actions: &actions,
+            refs: Vec::new(),
+        },
+        how: None,
+        why: None,
+        part: None,
+        caller: None,
+        unit: None,
+        scope: None,
+        now: NOW,
+        today: b"2026-12-25",
+        condition: VersionCondition::Absent,
+    };
+    match plan_record(&Data::new(), &write) {
+        Outcome::Refused(r) => assert_eq!(r.code, ERR_ENTITY_EXISTS),
+        other => panic!("expected a retired-id refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn old_journal_preambles_duplicate_report_sections_and_odd_items_keep_original_text() {
+    let old = OldUnit {
+        state: OLD_STATE_FOR_TEST.as_bytes().to_vec(),
+        backlog:
+            b"# backlog notes\nnot a task line\n\n@task t1\n  STATUS: TODO\n  OBJECTIVE: \"a\"\n"
+                .to_vec(),
+        knowledge: b"@finding F\n  SUMMARY ::\n    s\n\n@stray item\n  kept line\n".to_vec(),
+        journal: b"# journal header\nnote before entries\n\n@entry 2026-12-19-a\n  WHAT: \"x\"\n"
+            .to_vec(),
+        lanes: vec![OldLane {
+            name: b"l1".to_vec(),
+            recipe: Some(b"@recipe l1\n  BRANCH: main\n\nGOAL ::\n  g\n".to_vec()),
+            report: Some(b"VERDICT :: first\n  old body\nVERDICT :: second\n  new body\n".to_vec()),
+            journal: Some(b"# lane journal markdown\n- receipt line\n".to_vec()),
+        }],
+    };
+    let c = convert_unit(b"u1", &old, &TakenNames::default(), &BTreeMap::new()).expect("convert");
+    let unit = parse(record(&c.records, b"u1"));
+    let uo = text(&unit, b"original");
+    for needle in [
+        "# journal header",
+        "note before entries",
+        "not a task line",
+        "@stray item",
+        "kept line",
+    ] {
+        assert!(uo.contains(needle), "unit original missing {needle}: {uo}");
+    }
+    let lane = parse(record(&c.records, b"u1/lane/l1"));
+    let lo = text(&lane, b"original");
+    for needle in [
+        "VERDICT ::",
+        "first",
+        "old body",
+        "# lane journal markdown",
+        "- receipt line",
+    ] {
+        assert!(lo.contains(needle), "lane original missing {needle}: {lo}");
+    }
+    let report = text(&lane, b"report");
+    assert!(report.contains("new body"), "{report}");
+    let le1 = parse(record(&c.records, b"u1/entry/2026-12-19-a"));
+    assert_eq!(text(&le1, b"what"), "x");
 }

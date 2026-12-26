@@ -46,6 +46,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'repos: optional line list',
       'ref_units: optional line list',
       'rhythm_stamp: optional block',
+      'original: optional block never',
     ],
     moves: [
       'begin from none to active needs objective',
@@ -69,6 +70,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'title: optional line',
       'description: optional line',
       'details: optional line',
+      'original: optional block never',
     ],
     moves: [
       'begin from none to in_hand|waiting needs objective',
@@ -138,6 +140,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'status: required line one-of stands|replaced|withdrawn',
       'successor: optional line never',
       'withdrawn_why: optional line',
+      'original: optional block never',
     ],
     moves: [
       'settle from none to stands needs statement',
@@ -162,6 +165,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'supersedes: optional line list never',
       'standing: required line one-of in_front|digested|left',
       'left: optional line',
+      'original: optional block never',
     ],
     moves: [
       'record from none to in_front|digested|left',
@@ -175,7 +179,12 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
     name: 'lane',
     description: 'one lane sent out from a unit, its brief, its report, and the scope it was handed from',
     minting: 'given',
-    fields: ['brief: required block', 'report: optional block', 'handed_from: required line never'],
+    fields: [
+      'brief: required block',
+      'report: optional block',
+      'handed_from: required line never',
+      'original: optional block never',
+    ],
     moves: [],
   },
   '_decl/unit/lane/journal': {
@@ -189,6 +198,7 @@ const DECLS: Readonly<Record<string, DeclSpec>> = {
       'period: optional line never',
       'group: optional line never',
       'thread: optional line never',
+      'original: optional block never',
     ],
     moves: [],
   },

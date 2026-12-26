@@ -812,6 +812,9 @@ fn pdec(v: &[u8]) -> Bytes {
 
 /// The declaration records' own text and the step-five record commands' words, kept in this named
 /// text home so the core composes no sentence outside it.
+/// The reason a fixed removal record carries for an old store declaration's retired id.
+pub const RETIRED_BEFORE_MIGRATION: &[u8] = b"retired before the migration";
+
 pub mod unit_decl {
     /// The unit container's description.
     pub const UNIT_DESCRIPTION: &[u8] =
@@ -847,6 +850,7 @@ pub mod unit_decl {
             "repos: optional line list",
             "ref_units: optional line list",
             "rhythm_stamp: optional block",
+            "original: optional block never",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())
@@ -878,6 +882,7 @@ pub mod unit_decl {
             "title: optional line",
             "description: optional line",
             "details: optional line",
+            "original: optional block never",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())
@@ -971,6 +976,7 @@ pub mod unit_decl {
             "status: required line one-of stands|replaced|withdrawn",
             "successor: optional line never",
             "withdrawn_why: optional line",
+            "original: optional block never",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())
@@ -1003,6 +1009,7 @@ pub mod unit_decl {
             "supersedes: optional line list never",
             "standing: required line one-of in_front|digested|left",
             "left: optional line",
+            "original: optional block never",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())
@@ -1028,6 +1035,7 @@ pub mod unit_decl {
             "brief: required block",
             "report: optional block",
             "handed_from: required line never",
+            "original: optional block never",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())
@@ -1042,6 +1050,7 @@ pub mod unit_decl {
             "period: optional line never",
             "group: optional line never",
             "thread: optional line never",
+            "original: optional block never",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())

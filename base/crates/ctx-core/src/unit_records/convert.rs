@@ -13,11 +13,13 @@ use crate::model::{Art, BlockKind, Item, Kind, State};
 use crate::record_write::declaration::DeclarationRecord;
 use crate::record_write::mechanical::{self, fill_migrated, Change};
 use crate::record_write::plan::{plan_migrated, Outcome};
-use crate::record_write::rename::{name_ok, normalize_name, rename_name};
+use crate::record_write::rename::{name_ok, rename_name};
+use crate::record_write::trace::{build_removal_record, removal_key};
 use crate::rhythm_records::{
     self, emit_rhythm_record, parse_rhythm_text, RhythmDefect, RhythmOrigin, RhythmRecord,
     RhythmTextError,
 };
+use crate::store_rule::key::seg_ok;
 use crate::store_text::{self, Decl, Field, Record};
 use crate::unit_records::declarations;
 use crate::unit_records::{
@@ -36,6 +38,44 @@ pub const RHYTHM_NS: &[u8] = rhythm_records::RHYTHM_NS;
 // A valid clock reading used only to obtain the typed declarations of ctx's own unit containers,
 // whose field and move lines alone the migrated records are emitted against.
 const DECL_REF_CLOCK: &[u8] = b"2000-01-01T00:00:00.000000Z";
+
+/// One unit's kept original text tally: the non-empty original lines and the records carrying them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OriginalTally {
+    pub pieces: u64,
+    pub records: u64,
+}
+
+/// Counts of old content kept as original text on migrated records and declarations.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OriginalCounts {
+    pub pieces: u64,
+    pub records: u64,
+    pub by_unit: BTreeMap<Vec<u8>, OriginalTally>,
+    pub by_kind: BTreeMap<Vec<u8>, u64>,
+    pub store_declaration_lines: u64,
+    pub store_retired_ids: u64,
+}
+
+impl OriginalCounts {
+    /// Add another conversion's kept original text counts into this one.
+    pub fn add(&mut self, other: &OriginalCounts) {
+        self.pieces = self.pieces.saturating_add(other.pieces);
+        self.records = self.records.saturating_add(other.records);
+        for (unit, tally) in &other.by_unit {
+            let t = self.by_unit.entry(unit.clone()).or_default();
+            t.pieces = t.pieces.saturating_add(tally.pieces);
+            t.records = t.records.saturating_add(tally.records);
+        }
+        add_map(&mut self.by_kind, &other.by_kind);
+        self.store_declaration_lines = self
+            .store_declaration_lines
+            .saturating_add(other.store_declaration_lines);
+        self.store_retired_ids = self
+            .store_retired_ids
+            .saturating_add(other.store_retired_ids);
+    }
+}
 
 /// Counts of converted old shapes, in the shapes of the step-one census.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -66,7 +106,6 @@ pub struct Counts {
     pub lane_entries_closed: u64,
     pub lane_anchors: u64,
     pub store_declarations: u64,
-    pub store_builtin_declarations: u64,
     pub store_declarations_by_name: BTreeMap<Vec<u8>, u64>,
     pub store_records: u64,
     pub store_records_by_container: BTreeMap<Vec<u8>, u64>,
@@ -75,6 +114,8 @@ pub struct Counts {
     pub ideas_by_status: BTreeMap<Vec<u8>, u64>,
     pub rhythm_files_total: u64,
     pub rhythm_files_converted: u64,
+    pub rhythm_files_no_rhythm: u64,
+    pub original: OriginalCounts,
     pub unit_declarations: u64,
     pub rhythm_declarations: u64,
     pub idea_declarations: u64,
@@ -123,9 +164,6 @@ impl Counts {
         self.store_declarations = self
             .store_declarations
             .saturating_add(other.store_declarations);
-        self.store_builtin_declarations = self
-            .store_builtin_declarations
-            .saturating_add(other.store_builtin_declarations);
         add_map(
             &mut self.store_declarations_by_name,
             &other.store_declarations_by_name,
@@ -144,6 +182,10 @@ impl Counts {
         self.rhythm_files_converted = self
             .rhythm_files_converted
             .saturating_add(other.rhythm_files_converted);
+        self.rhythm_files_no_rhythm = self
+            .rhythm_files_no_rhythm
+            .saturating_add(other.rhythm_files_no_rhythm);
+        self.original.add(&other.original);
         self.unit_declarations = self
             .unit_declarations
             .saturating_add(other.unit_declarations);
@@ -179,21 +221,13 @@ fn add_map(into: &mut BTreeMap<Vec<u8>, u64>, from: &BTreeMap<Vec<u8>, u64>) {
     }
 }
 
-/// Counts of dropped old fields, anchors, and files, each named.
+/// Counts of dropped old pieces: only the unit's period number and journal period markers, plus
+/// rhythm files no record can keep (an unowned extension copy or a duplicate key).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DroppedCounts {
     pub unit_current_anchors: u64,
     pub period_markers_unit_journal: u64,
     pub period_markers_lane_journal: u64,
-    pub scope_rhythm: u64,
-    pub lane_rhythm: u64,
-    pub looked: u64,
-    pub gate_facts: u64,
-    pub words: u64,
-    pub old_lane_fields: u64,
-    pub old_unit_fields: u64,
-    pub store_kept_lines: u64,
-    pub rhythm_files_no_rhythm: u64,
     pub rhythm_files_unowned: u64,
     pub duplicate_rhythms: u64,
 }
@@ -210,17 +244,6 @@ impl DroppedCounts {
         self.period_markers_lane_journal = self
             .period_markers_lane_journal
             .saturating_add(other.period_markers_lane_journal);
-        self.scope_rhythm = self.scope_rhythm.saturating_add(other.scope_rhythm);
-        self.lane_rhythm = self.lane_rhythm.saturating_add(other.lane_rhythm);
-        self.looked = self.looked.saturating_add(other.looked);
-        self.gate_facts = self.gate_facts.saturating_add(other.gate_facts);
-        self.words = self.words.saturating_add(other.words);
-        self.old_lane_fields = self.old_lane_fields.saturating_add(other.old_lane_fields);
-        self.old_unit_fields = self.old_unit_fields.saturating_add(other.old_unit_fields);
-        self.store_kept_lines = self.store_kept_lines.saturating_add(other.store_kept_lines);
-        self.rhythm_files_no_rhythm = self
-            .rhythm_files_no_rhythm
-            .saturating_add(other.rhythm_files_no_rhythm);
         self.rhythm_files_unowned = self
             .rhythm_files_unowned
             .saturating_add(other.rhythm_files_unowned);
@@ -236,15 +259,6 @@ impl DroppedCounts {
             self.unit_current_anchors,
             self.period_markers_unit_journal,
             self.period_markers_lane_journal,
-            self.scope_rhythm,
-            self.lane_rhythm,
-            self.looked,
-            self.gate_facts,
-            self.words,
-            self.old_lane_fields,
-            self.old_unit_fields,
-            self.store_kept_lines,
-            self.rhythm_files_no_rhythm,
             self.rhythm_files_unowned,
             self.duplicate_rhythms,
         ] {
@@ -637,17 +651,138 @@ fn push_list(fields: &mut Vec<Field>, name: &[u8], values: &[Vec<u8>]) {
     }
 }
 
-fn count_old_extra(label: &[u8], dropped: &mut DroppedCounts) {
-    let upper: Vec<u8> = label.iter().map(u8::to_ascii_uppercase).collect();
-    match upper.as_slice() {
-        b"LOOKED" => dropped.looked = dropped.looked.saturating_add(1),
-        b"RHYTHM" => dropped.scope_rhythm = dropped.scope_rhythm.saturating_add(1),
-        b"GATE" | b"GATES" | b"GATE_FACT" | b"GATE_FACTS" => {
-            dropped.gate_facts = dropped.gate_facts.saturating_add(1);
+/// Render one old field as original text lines: `LABEL: value` for a one-line field, or the
+/// block head `LABEL ::` followed by its body lines indented two spaces.
+fn push_original_field(out: &mut Vec<Vec<u8>>, label: &[u8], value: &[u8]) {
+    if value.contains(&b'\n') {
+        let mut head = label.to_vec();
+        head.extend_from_slice(b" ::");
+        out.push(head);
+        for line in value.split(|&c| c == b'\n') {
+            let mut body = b"  ".to_vec();
+            body.extend_from_slice(line);
+            out.push(body);
         }
-        b"WORD" | b"WORDS" => dropped.words = dropped.words.saturating_add(1),
-        _ => dropped.old_unit_fields = dropped.old_unit_fields.saturating_add(1),
+    } else {
+        let mut line = label.to_vec();
+        line.extend_from_slice(b": ");
+        line.extend_from_slice(value);
+        out.push(line);
     }
+}
+
+/// Append an old multi-line text (a preamble or a whole odd item) as original text lines, keeping
+/// internal blank lines and dropping leading and trailing blank lines.
+fn push_original_text(out: &mut Vec<Vec<u8>>, text: &[u8]) {
+    let lines: Vec<Vec<u8>> = text
+        .split(|&c| c == b'\n')
+        .map(|l| {
+            let l = l.strip_suffix(b"\r").unwrap_or(l);
+            let end = l
+                .iter()
+                .rposition(|c| !c.is_ascii_whitespace())
+                .map(|i| i.saturating_add(1))
+                .unwrap_or(0);
+            l.get(..end).unwrap_or(&[]).to_vec()
+        })
+        .collect();
+    let first = lines
+        .iter()
+        .position(|l| !l.is_empty())
+        .unwrap_or(lines.len());
+    let last = lines
+        .iter()
+        .rposition(|l| !l.is_empty())
+        .map(|i| i.saturating_add(1))
+        .unwrap_or(first);
+    out.extend_from_slice(lines.get(first..last).unwrap_or(&[]));
+}
+
+/// Emit one record's `original` block field from its kept old lines and tally the non-empty lines
+/// kept for the record's unit and kind. Returns `None` when no lines were kept.
+fn original_field(
+    mut lines: Vec<Vec<u8>>,
+    counts: &mut Counts,
+    unit: &[u8],
+    kind: &[u8],
+) -> Option<Field> {
+    let first = lines
+        .iter()
+        .position(|l| !trim_ascii(l).is_empty())
+        .unwrap_or(lines.len());
+    let last = lines
+        .iter()
+        .rposition(|l| !trim_ascii(l).is_empty())
+        .map(|i| i.saturating_add(1))
+        .unwrap_or(first);
+    lines = lines.get(first..last).unwrap_or(&[]).to_vec();
+    if lines.is_empty() {
+        return None;
+    }
+    let pieces = lines.iter().filter(|l| !trim_ascii(l).is_empty()).count() as u64;
+    if !unit.is_empty() {
+        let tally = counts.original.by_unit.entry(unit.to_vec()).or_default();
+        tally.pieces = tally.pieces.saturating_add(pieces);
+        tally.records = tally.records.saturating_add(1);
+    }
+    counts.original.pieces = counts.original.pieces.saturating_add(pieces);
+    counts.original.records = counts.original.records.saturating_add(1);
+    let by_kind = counts.original.by_kind.entry(kind.to_vec()).or_insert(0);
+    *by_kind = by_kind.saturating_add(pieces);
+    let body = lines.join(&b'\n');
+    Some(Field::block(b"original", body))
+}
+
+/// The old state lines that fit no declared field: its unknown fields and lines plus every
+/// `next_action` line as written.
+fn state_original_lines(state: &State, state_art: &Art) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for (k, v) in &state.extra_fields {
+        if matches!(k.as_slice(), b"title" | b"outcome" | b"part_of") {
+            continue;
+        }
+        push_original_field(&mut out, k, v);
+    }
+    for line in &state.extra_lines {
+        if !trim_ascii(line).is_empty() {
+            out.push(line.clone());
+        }
+    }
+    let mut at_next = false;
+    for l in &state_art.lines {
+        let body = l.body.as_slice();
+        if body.starts_with(b"next_action:") {
+            out.push(body.to_vec());
+            at_next = true;
+            continue;
+        }
+        if at_next && body.first().is_some_and(|&c| c == b' ' || c == b'\t') {
+            out.push(body.to_vec());
+            continue;
+        }
+        at_next = false;
+    }
+    out
+}
+
+/// The old preamble and opaque items of one block artifact as original text lines.
+fn artifact_original_lines(art: &Art) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    if let Some(p) = &art.preamble {
+        push_original_text(&mut out, p);
+    }
+    for it in &art.items {
+        if it.kind() != Kind::Opaque {
+            continue;
+        }
+        let mut text: Vec<u8> = it.head.clone();
+        for l in &it.extra_lines {
+            text.push(b'\n');
+            text.extend_from_slice(l);
+        }
+        push_original_text(&mut out, &text);
+    }
+    out
 }
 
 /// The rename map's old address normalization: task addresses become scope addresses, renamed
@@ -737,22 +872,6 @@ pub fn normalize_old_address(addr: &[u8], map: &RenameMap) -> Vec<u8> {
             }
         }
     }
-    out
-}
-
-/// Normalize a leading old address inside a brief line's value, keeping any trailing prose (for
-/// example a legacy recipe task line's parenthetical note).
-fn normalize_brief_value(value: &[u8], map: &RenameMap) -> Vec<u8> {
-    if !value.starts_with(b"unit#") && !value.starts_with(b"store#containers/") {
-        return value.to_vec();
-    }
-    let end = value
-        .iter()
-        .position(|&c| c.is_ascii_whitespace() || matches!(c, b',' | b';' | b')'))
-        .unwrap_or(value.len());
-    let (addr, rest) = value.split_at(end);
-    let mut out = normalize_old_address(addr, map);
-    out.extend_from_slice(rest);
     out
 }
 
@@ -1041,64 +1160,8 @@ fn receipts(journal: &Art) -> BTreeMap<Vec<u8>, Receipt> {
     out
 }
 
-fn normalize_refs(refs: &[Vec<u8>], map: &RenameMap) -> Vec<Vec<u8>> {
-    refs.iter().map(|r| normalize_old_address(r, map)).collect()
-}
-
-fn normalize_closer(value: &[u8], names: &BTreeMap<Vec<u8>, Vec<u8>>) -> Vec<u8> {
-    let cut = [b" (".as_slice(), b" - ".as_slice()]
-        .iter()
-        .filter_map(|pat| value.windows(pat.len()).position(|w| w == *pat))
-        .min()
-        .unwrap_or(value.len());
-    let prefix = value.get(..cut).unwrap_or(&[]);
-    let rest = value.get(cut..).unwrap_or(&[]);
-    let mut changed = false;
-    let mut tokens: Vec<Vec<u8>> = Vec::new();
-    let mut cur = Vec::new();
-    for &c in prefix {
-        if c == b' ' || c == b'\t' {
-            if !cur.is_empty() {
-                if let Some(new) = names.get(&cur) {
-                    changed = true;
-                    tokens.push(new.clone());
-                } else {
-                    tokens.push(std::mem::take(&mut cur));
-                }
-            }
-            cur.clear();
-        } else {
-            cur.push(c);
-        }
-    }
-    if !cur.is_empty() {
-        if let Some(new) = names.get(&cur) {
-            changed = true;
-            tokens.push(new.clone());
-        } else {
-            tokens.push(cur);
-        }
-    }
-    if !changed {
-        return value.to_vec();
-    }
-    let mut out = Vec::new();
-    for (i, t) in tokens.iter().enumerate() {
-        if i > 0 {
-            out.push(b' ');
-        }
-        out.extend_from_slice(t);
-    }
-    out.extend_from_slice(rest);
-    out
-}
-
-fn closer_values(
-    art: &Art,
-    item: &Item,
-    label: &[u8],
-    names: &BTreeMap<Vec<u8>, Vec<u8>>,
-) -> Vec<Vec<u8>> {
+/// One old entry's stored closer values, exactly as written (no pointed name rewritten).
+fn closer_values(art: &Art, item: &Item, label: &[u8]) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     let mut found = false;
     let start = item.head_line.saturating_add(1);
@@ -1113,7 +1176,7 @@ fn closer_values(
             prefix.extend_from_slice(b": ");
             if let Some(rest) = line.strip_prefix(prefix.as_slice()) {
                 found = true;
-                out.push(normalize_closer(rest, names));
+                out.push(rest.to_vec());
             }
         }
     }
@@ -1138,18 +1201,23 @@ fn closer_values(
                     raw.extend_from_slice(r);
                     raw.push(b')');
                 }
-                out.push(normalize_closer(&raw, names));
+                out.push(raw);
             }
         }
     }
     out
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the conversion helpers thread the unit context and output counters directly"
+)]
 fn convert_unit_record(
     unit: &[u8],
     new_unit: &[u8],
     state: &State,
     journal: &Art,
+    unit_original: Vec<Vec<u8>>,
     dropped: &mut DroppedCounts,
     counts: &mut Counts,
     map: &RenameMap,
@@ -1162,11 +1230,6 @@ fn convert_unit_record(
     }
     if state.has_anchor_line || !state.anchor.is_empty() {
         dropped.unit_current_anchors = dropped.unit_current_anchors.saturating_add(1);
-    }
-    for line in &state.extra_lines {
-        if !trim_ascii(line).is_empty() {
-            dropped.old_unit_fields = dropped.old_unit_fields.saturating_add(1);
-        }
     }
     let mut fields: Vec<Field> = Vec::new();
     let mut title: Option<Vec<u8>> = None;
@@ -1184,7 +1247,7 @@ fn convert_unit_record(
                     raw
                 });
             }
-            other => count_old_extra(other, dropped),
+            _ => {}
         }
     }
     let title = title
@@ -1229,6 +1292,9 @@ fn convert_unit_record(
             }
         }
     }
+    if let Some(f) = original_field(unit_original, counts, new_unit, b"unit") {
+        fields.push(f);
+    }
     let decl = unit_decl(DECL_REF_CLOCK)?;
     let bytes = migrated_bytes(new_unit, &decl, fields)?;
     Ok((new_unit.to_vec(), bytes))
@@ -1243,8 +1309,8 @@ fn convert_task(
     item: &Item,
     new_name: &[u8],
     receipts_map: &BTreeMap<Vec<u8>, Receipt>,
-    map: &RenameMap,
-    dropped: &mut DroppedCounts,
+    _map: &RenameMap,
+    _dropped: &mut DroppedCounts,
     counts: &mut Counts,
     warnings: &mut Vec<Warning>,
 ) -> Result<(Vec<u8>, Vec<u8>), ConvertError> {
@@ -1261,11 +1327,17 @@ fn convert_task(
         .as_deref()
         .filter(|t| !t.is_empty())
         .map(<[u8]>::to_vec);
+    let mut original: Vec<Vec<u8>> = Vec::new();
     for (k, v) in &item.extra_fields {
         if k.eq_ignore_ascii_case(b"TITLE") {
             title = Some(unquote(v));
         } else {
-            count_old_extra(k, dropped);
+            push_original_field(&mut original, k, v);
+        }
+    }
+    for line in &item.extra_lines {
+        if !trim_ascii(line).is_empty() {
+            original.push(line.clone());
         }
     }
     let title = title.unwrap_or_else(|| item.slug().to_vec());
@@ -1320,12 +1392,9 @@ fn convert_task(
     push_opt(&mut fields, opt_line(b"dropped_why", dropped_why));
     push_opt(&mut fields, opt_line(b"description", item.desc.clone()));
     push_opt(&mut fields, opt_line(b"details", item.det.clone()));
-    let refs = normalize_refs(&item.refs, map);
-    push_list(&mut fields, b"ref", &refs);
-    for line in &item.extra_lines {
-        if !trim_ascii(line).is_empty() {
-            dropped.old_unit_fields = dropped.old_unit_fields.saturating_add(1);
-        }
+    push_list(&mut fields, b"ref", &item.refs);
+    if let Some(f) = original_field(original, counts, new_unit, b"scope") {
+        fields.push(f);
     }
     let decl = scope_decl()?;
     let key = crate::unit_records::record_name(&[new_unit, b"scope", new_name]);
@@ -1344,7 +1413,7 @@ fn convert_finding(
     item: &Item,
     new_name: &[u8],
     map: &RenameMap,
-    dropped: &mut DroppedCounts,
+    _dropped: &mut DroppedCounts,
     counts: &mut Counts,
 ) -> Result<(Vec<u8>, Vec<u8>), ConvertError> {
     counts.findings = counts.findings.saturating_add(1);
@@ -1360,6 +1429,7 @@ fn convert_finding(
     let mut reason: Option<Vec<u8>> = None;
     let mut ruled_out: Option<Vec<u8>> = None;
     let mut settled_in: Option<Vec<u8>> = None;
+    let mut original: Vec<Vec<u8>> = Vec::new();
     for (k, v) in &item.extra_fields {
         let upper: Vec<u8> = k.iter().map(u8::to_ascii_uppercase).collect();
         match upper.as_slice() {
@@ -1372,25 +1442,15 @@ fn convert_finding(
                 let raw = unquote(v);
                 let t = trim_ascii(&raw);
                 if !t.is_empty() && t != b"none" && t != b"unit" {
-                    let addr = if t.starts_with(b"unit#") {
-                        normalize_old_address(t, map)
-                    } else {
-                        let scope_new = map
-                            .unit_children
-                            .get(unit)
-                            .and_then(|c| c.scopes.get(t))
-                            .cloned()
-                            .unwrap_or_else(|| normalize_name(t));
-                        let mut addr = b"unit#".to_vec();
-                        addr.extend_from_slice(new_unit);
-                        addr.extend_from_slice(b"/scope/");
-                        addr.extend_from_slice(&scope_new);
-                        addr
-                    };
-                    settled_in = Some(addr);
+                    settled_in = Some(t.to_vec());
                 }
             }
-            _ => count_old_extra(k, dropped),
+            _ => push_original_field(&mut original, k, v),
+        }
+    }
+    for line in &item.extra_lines {
+        if !trim_ascii(line).is_empty() {
+            original.push(line.clone());
         }
     }
     let title = title.unwrap_or_else(|| item.name().to_vec());
@@ -1426,12 +1486,9 @@ fn convert_finding(
     };
     fields.push(Field::line(b"status", vec![status]));
     push_opt(&mut fields, opt_line(b"successor", successor));
-    let refs = normalize_refs(&item.refs, map);
-    push_list(&mut fields, b"ref", &refs);
-    for line in &item.extra_lines {
-        if !trim_ascii(line).is_empty() {
-            dropped.old_unit_fields = dropped.old_unit_fields.saturating_add(1);
-        }
+    push_list(&mut fields, b"ref", &item.refs);
+    if let Some(f) = original_field(original, counts, new_unit, b"finding") {
+        fields.push(f);
     }
     let decl = finding_decl()?;
     let key = crate::unit_records::record_name(&[new_unit, b"finding", new_name]);
@@ -1449,8 +1506,8 @@ fn convert_entry(
     item: &Item,
     new_name: &[u8],
     names: &BTreeMap<Vec<u8>, Vec<u8>>,
-    map: &RenameMap,
-    dropped: &mut DroppedCounts,
+    _map: &RenameMap,
+    _dropped: &mut DroppedCounts,
     counts: &mut Counts,
 ) -> Result<(Vec<u8>, Vec<u8>), ConvertError> {
     counts.entries = counts.entries.saturating_add(1);
@@ -1473,8 +1530,8 @@ fn convert_entry(
         }],
     ));
     push_opt(&mut fields, opt_line(b"rhythm", item.rhythm.clone()));
-    let closes = closer_values(journal, item, b"CLOSES", names);
-    let supersedes = closer_values(journal, item, b"SUPERSEDES", names);
+    let closes = closer_values(journal, item, b"CLOSES");
+    let supersedes = closer_values(journal, item, b"SUPERSEDES");
     push_list(&mut fields, b"closes", &closes);
     push_list(&mut fields, b"supersedes", &supersedes);
     let closed = item.closed_by != 0;
@@ -1493,18 +1550,21 @@ fn convert_entry(
         counts.entries_live = counts.entries_live.saturating_add(1);
         fields.push(Field::line(b"standing", vec![b"in_front".to_vec()]));
     }
-    let refs = normalize_refs(&item.refs, map);
-    push_list(&mut fields, b"ref", &refs);
-    if item.legacy_status.is_some() {
-        dropped.old_unit_fields = dropped.old_unit_fields.saturating_add(1);
+    push_list(&mut fields, b"ref", &item.refs);
+    let mut original: Vec<Vec<u8>> = Vec::new();
+    if let Some(s) = &item.legacy_status {
+        push_original_field(&mut original, b"STATUS", s);
     }
-    for (k, _) in &item.extra_fields {
-        count_old_extra(k, dropped);
+    for (k, v) in &item.extra_fields {
+        push_original_field(&mut original, k, v);
     }
     for line in &item.extra_lines {
         if !trim_ascii(line).is_empty() {
-            dropped.old_unit_fields = dropped.old_unit_fields.saturating_add(1);
+            original.push(line.clone());
         }
+    }
+    if let Some(f) = original_field(original, counts, new_unit, b"entry") {
+        fields.push(f);
     }
     let decl = entry_decl()?;
     let key = crate::unit_records::record_name(&[new_unit, b"entry", new_name]);
@@ -1647,10 +1707,9 @@ fn flatten_recipe(recipe: &[u8]) -> Vec<u8> {
 )]
 fn brief_from_recipe(
     recipe: &[u8],
-    dropped: &mut DroppedCounts,
     warnings: &mut Vec<Warning>,
     key: &[u8],
-) -> Vec<BriefLine> {
+) -> (Vec<BriefLine>, Vec<Vec<u8>>) {
     let lines: Vec<&[u8]> = recipe
         .split(|&c| c == b'\n')
         .map(|l| l.strip_suffix(b"\r").unwrap_or(l))
@@ -1670,7 +1729,7 @@ fn brief_from_recipe(
     let mut section: Option<RecipeSection> = None;
     let mut block: Option<(RecipeSection, usize)> = None;
     let mut pending: Option<(RecipeSection, Vec<u8>)> = None;
-    let mut local_dropped: u64 = 0;
+    let mut original: Vec<Vec<u8>> = Vec::new();
     let mut mapped = false;
 
     let push_block_line = |kind: RecipeSection,
@@ -1747,6 +1806,29 @@ fn brief_from_recipe(
         // A body line of an active indented block continues while deeper than its header.
         if let Some((kind, block_indent)) = block {
             if indent > block_indent {
+                if matches!(
+                    kind,
+                    RecipeSection::Boot
+                        | RecipeSection::Journal
+                        | RecipeSection::Report
+                        | RecipeSection::Unknown
+                ) {
+                    let body = line.strip_prefix(b"  ").unwrap_or(line);
+                    let body_trim = trim_ascii(body);
+                    if !body_trim.is_empty() {
+                        if kind == RecipeSection::Report {
+                            if let Some(name) = crate::lanes::section_head(body_trim) {
+                                if !report_seen.iter().any(|n| n == name) {
+                                    report_seen.push(name.to_vec());
+                                    report.push(body_trim.to_vec());
+                                    continue;
+                                }
+                            }
+                        }
+                        original.push(body_trim.to_vec());
+                    }
+                    continue;
+                }
                 push_block_line(
                     kind,
                     line,
@@ -1759,24 +1841,18 @@ fn brief_from_recipe(
                     &mut goal,
                     &mut substrate,
                 );
-                if !matches!(
-                    kind,
-                    RecipeSection::Boot
-                        | RecipeSection::Journal
-                        | RecipeSection::Report
-                        | RecipeSection::Unknown
-                ) {
-                    mapped = true;
-                }
+                mapped = true;
                 continue;
             }
             block = None;
         }
         // Column-0 lines open sections or structural containers.
         if indent == 0 {
+            if trimmed.starts_with(b"@context:") || trimmed.starts_with(b"@context ") {
+                original.push(trimmed.to_vec());
+                continue;
+            }
             if trimmed.starts_with(b"@recipe ")
-                || trimmed.starts_with(b"@context:")
-                || trimmed.starts_with(b"@context ")
                 || trimmed.starts_with(b"@lane ")
                 || trimmed.starts_with(b"# recipe")
             {
@@ -1787,6 +1863,7 @@ fn brief_from_recipe(
                 if upper.starts_with(b"FACTS") {
                     section = Some(RecipeSection::Headers);
                 } else {
+                    original.push(trimmed.to_vec());
                     section = Some(RecipeSection::Unknown);
                 }
                 continue;
@@ -1795,6 +1872,12 @@ fn brief_from_recipe(
                 continue;
             }
             if let Some(sec) = recipe_section_of(line) {
+                if matches!(
+                    sec,
+                    RecipeSection::Boot | RecipeSection::Journal | RecipeSection::Unknown
+                ) {
+                    original.push(trimmed.to_vec());
+                }
                 section = Some(sec);
                 continue;
             }
@@ -1803,7 +1886,7 @@ fn brief_from_recipe(
                 continue;
             }
             if trimmed.ends_with(b"::") && trimmed.contains(&b':') {
-                local_dropped = local_dropped.saturating_add(1);
+                original.push(trimmed.to_vec());
                 section = Some(RecipeSection::Unknown);
                 continue;
             }
@@ -1843,7 +1926,7 @@ fn brief_from_recipe(
                     continue;
                 }
                 if upper == b"RHYTHM" {
-                    dropped.lane_rhythm = dropped.lane_rhythm.saturating_add(1);
+                    original.push(trimmed.to_vec());
                     continue;
                 }
                 if upper.starts_with(b"BRANCH") || upper.starts_with(b"WORKTREE") {
@@ -1855,6 +1938,7 @@ fn brief_from_recipe(
                 }
                 if upper.starts_with(b"DECISION") {
                     if value.is_empty() {
+                        original.push(trimmed.to_vec());
                         block = Some((RecipeSection::Unknown, indent));
                     } else if upper == b"DECISIONS" {
                         let items = split_list_brackets(value);
@@ -1869,7 +1953,7 @@ fn brief_from_recipe(
                     continue;
                 }
                 if upper.starts_with(b"RHYTHM") {
-                    dropped.lane_rhythm = dropped.lane_rhythm.saturating_add(1);
+                    original.push(trimmed.to_vec());
                     continue;
                 }
                 match header_key(label) {
@@ -1963,9 +2047,11 @@ fn brief_from_recipe(
                             mapped = true;
                         }
                     }
-                    Some(RecipeSection::Boot) | Some(RecipeSection::Journal) => {}
+                    Some(RecipeSection::Boot) | Some(RecipeSection::Journal) => {
+                        original.push(trimmed.to_vec());
+                    }
                     Some(RecipeSection::Headers) | Some(RecipeSection::Unknown) | None => {
-                        local_dropped = local_dropped.saturating_add(1);
+                        original.push(trimmed.to_vec());
                     }
                 }
                 continue;
@@ -1988,12 +2074,13 @@ fn brief_from_recipe(
                         continue;
                     }
                     _ => {
-                        local_dropped = local_dropped.saturating_add(1);
+                        original.push(trimmed.to_vec());
                         block = Some((RecipeSection::Unknown, indent));
                         continue;
                     }
                 }
             }
+            original.push(trimmed.to_vec());
             continue;
         }
         // A body line of a named section.
@@ -2044,15 +2131,21 @@ fn brief_from_recipe(
                 boundaries.push(body_trim.to_vec());
                 mapped = true;
             }
-            RecipeSection::Boot | RecipeSection::Journal => {}
-            RecipeSection::Unknown => {}
+            RecipeSection::Boot | RecipeSection::Journal => {
+                original.push(body_trim.to_vec());
+            }
+            RecipeSection::Unknown => {
+                original.push(body_trim.to_vec());
+            }
             RecipeSection::Report => {
                 if let Some(name) = crate::lanes::section_head(body_trim) {
                     if !report_seen.iter().any(|n| n == name) {
                         report_seen.push(name.to_vec());
                         report.push(body_trim.to_vec());
+                        continue;
                     }
                 }
+                original.push(body_trim.to_vec());
             }
             RecipeSection::Headers => {}
         }
@@ -2060,10 +2153,9 @@ fn brief_from_recipe(
     if goal.is_empty() && !trim_ascii(recipe).is_empty() {
         goal.push(flatten_recipe(recipe));
         if !mapped {
-            local_dropped = 0;
+            original.clear();
         }
     }
-    dropped.old_lane_fields = dropped.old_lane_fields.saturating_add(local_dropped);
     let mut out: Vec<BriefLine> = Vec::new();
     if goal.is_empty() {
         out.push(BriefLine {
@@ -2114,7 +2206,7 @@ fn brief_from_recipe(
             kind: WarningKind::MissingRecipe,
         });
     }
-    out
+    (out, original)
 }
 
 fn trim_trailing_newlines(mut v: Vec<u8>) -> Vec<u8> {
@@ -2124,10 +2216,13 @@ fn trim_trailing_newlines(mut v: Vec<u8>) -> Vec<u8> {
     v
 }
 
-fn parse_old_report(report: &[u8]) -> Vec<ReportSection> {
+/// Parse an old lane report into its stored sections, returning also the lines of any earlier
+/// duplicate section that the last-head-wins rule discards, kept as original text.
+fn parse_old_report(report: &[u8]) -> (Vec<ReportSection>, Vec<Vec<u8>>) {
     let mut names: Vec<Vec<u8>> = Vec::new();
     let mut bodies: Vec<Vec<Vec<u8>>> = Vec::new();
     let mut preamble: Vec<Vec<u8>> = Vec::new();
+    let mut lost: Vec<Vec<u8>> = Vec::new();
     let mut current: Option<usize> = None;
     for raw in report.split(|&c| c == b'\n') {
         let line = raw.strip_suffix(b"\r").unwrap_or(raw);
@@ -2142,6 +2237,20 @@ fn parse_old_report(report: &[u8]) -> Vec<ReportSection> {
                 let tail = line.get(head.len().saturating_add(3)..).unwrap_or(&[]);
                 let inline = trim_ascii(tail);
                 let idx = if let Some(pos) = names.iter().position(|n| n == head) {
+                    if !bodies[pos].is_empty() {
+                        let mut h = names[pos].clone();
+                        h.extend_from_slice(b" ::");
+                        lost.push(h);
+                        for l in &bodies[pos] {
+                            if l.is_empty() {
+                                lost.push(Vec::new());
+                            } else {
+                                let mut body = b"  ".to_vec();
+                                body.extend_from_slice(l);
+                                lost.push(body);
+                            }
+                        }
+                    }
                     bodies[pos].clear();
                     pos
                 } else {
@@ -2170,12 +2279,15 @@ fn parse_old_report(report: &[u8]) -> Vec<ReportSection> {
     }
     if names.is_empty() {
         if trim_ascii(report).is_empty() {
-            return Vec::new();
+            return (Vec::new(), lost);
         }
-        return vec![ReportSection {
-            name: b"REPORT".to_vec(),
-            text: trim_trailing_newlines(report.to_vec()),
-        }];
+        return (
+            vec![ReportSection {
+                name: b"REPORT".to_vec(),
+                text: trim_trailing_newlines(report.to_vec()),
+            }],
+            lost,
+        );
     }
     let mut out = Vec::new();
     if !preamble.is_empty() {
@@ -2196,7 +2308,7 @@ fn parse_old_report(report: &[u8]) -> Vec<ReportSection> {
         let text = lines.join(&b'\n');
         out.push(ReportSection { name, text });
     }
-    out
+    (out, lost)
 }
 
 #[expect(
@@ -2208,7 +2320,7 @@ fn convert_lane(
     lane: &OldLane,
     new_lane: &[u8],
     journal_entries: &[Vec<u8>],
-    map: &RenameMap,
+    _map: &RenameMap,
     dropped: &mut DroppedCounts,
     counts: &mut Counts,
     warnings: &mut Vec<Warning>,
@@ -2226,18 +2338,14 @@ fn convert_lane(
         counts.lane_reports = counts.lane_reports.saturating_add(1);
     }
     let recipe = lane.recipe.as_deref().unwrap_or(&[]);
-    let brief_lines: Vec<BriefLine> = brief_from_recipe(recipe, dropped, warnings, &lane_key)
-        .into_iter()
-        .map(|mut l| {
-            l.value = normalize_brief_value(&l.value, map);
-            l
-        })
-        .collect();
+    let (brief_lines, mut lane_original): (Vec<BriefLine>, Vec<Vec<u8>>) =
+        brief_from_recipe(recipe, warnings, &lane_key);
     let brief_body = emit_brief(&brief_lines);
     let mut fields: Vec<Field> = Vec::new();
     fields.push(Field::block(b"brief", brief_body));
     if let Some(report_bytes) = lane.report.as_deref() {
-        let mut sections = parse_old_report(report_bytes);
+        let (mut sections, lost) = parse_old_report(report_bytes);
+        lane_original.extend(lost);
         if sections.is_empty() && !report_bytes.is_empty() {
             sections.push(ReportSection {
                 name: b"REPORT".to_vec(),
@@ -2248,6 +2356,16 @@ fn convert_lane(
             fields.push(Field::block(b"report", emit_report(&sections)));
         }
     }
+    let journal_art = lane
+        .journal
+        .as_deref()
+        .map(|b| Art::value(true, b, Some(BlockKind::LaneJournal)));
+    if let Some(art) = &journal_art {
+        lane_original.extend(artifact_original_lines(art));
+    }
+    if let Some(f) = original_field(lane_original, counts, new_unit, b"lane") {
+        fields.push(f);
+    }
     let mut handed = b"unit#".to_vec();
     handed.extend_from_slice(new_unit);
     fields.push(Field::line(b"handed_from", vec![handed]));
@@ -2256,7 +2374,7 @@ fn convert_lane(
     out.push((lane_key, lane_bytes));
 
     if let Some(journal_bytes) = lane.journal.as_deref() {
-        let art = Art::value(true, journal_bytes, Some(BlockKind::LaneJournal));
+        let art = journal_art.unwrap_or_else(|| Art::value(true, journal_bytes, None));
         let decl = journal_decl()?;
         let mut j_idx = 0usize;
         for it in &art.items {
@@ -2268,9 +2386,7 @@ fn convert_lane(
                     dropped.period_markers_lane_journal =
                         dropped.period_markers_lane_journal.saturating_add(1);
                 }
-                Kind::Opaque => {
-                    dropped.old_lane_fields = dropped.old_lane_fields.saturating_add(1);
-                }
+                Kind::Opaque => {}
                 Kind::Entry => {
                     let Some(new_slug) = journal_entries.get(j_idx) else {
                         j_idx = j_idx.saturating_add(1);
@@ -2292,28 +2408,32 @@ fn convert_lane(
                     push_opt(&mut jf, opt_line(b"period", it.anchor.clone()));
                     push_opt(&mut jf, opt_line(b"group", it.group.clone()));
                     push_opt(&mut jf, opt_line(b"thread", old_thread(it)));
-                    let refs = normalize_refs(&it.refs, map);
-                    push_list(&mut jf, b"ref", &refs);
-                    if it.rhythm.is_some() {
-                        dropped.lane_rhythm = dropped.lane_rhythm.saturating_add(1);
+                    push_list(&mut jf, b"ref", &it.refs);
+                    let mut original: Vec<Vec<u8>> = Vec::new();
+                    if let Some(mark) = &it.rhythm {
+                        original.push(field_line(b"RHYTHM", &[mark]));
                     }
                     if it.know {
-                        dropped.old_lane_fields = dropped.old_lane_fields.saturating_add(1);
+                        original.push(b"KNOWLEDGE: true".to_vec());
                     }
-                    if it.legacy_status.is_some() {
-                        dropped.old_lane_fields = dropped.old_lane_fields.saturating_add(1);
+                    for label in [b"CLOSES".as_slice(), b"SUPERSEDES".as_slice()] {
+                        for v in closer_values(&art, it, label) {
+                            original.push(field_line(label, &[&v]));
+                        }
                     }
-                    let closer_count = closer_values(&art, it, b"CLOSES", &BTreeMap::new()).len()
-                        + closer_values(&art, it, b"SUPERSEDES", &BTreeMap::new()).len();
-                    dropped.old_lane_fields =
-                        dropped.old_lane_fields.saturating_add(closer_count as u64);
-                    for (k, _) in &it.extra_fields {
-                        count_old_extra(k, dropped);
+                    if let Some(s) = &it.legacy_status {
+                        push_original_field(&mut original, b"STATUS", s);
+                    }
+                    for (k, v) in &it.extra_fields {
+                        push_original_field(&mut original, k, v);
                     }
                     for line in &it.extra_lines {
                         if !trim_ascii(line).is_empty() {
-                            dropped.old_lane_fields = dropped.old_lane_fields.saturating_add(1);
+                            original.push(line.clone());
                         }
+                    }
+                    if let Some(f) = original_field(original, counts, new_unit, b"journal") {
+                        jf.push(f);
                     }
                     let key = crate::unit_records::record_name(&[
                         new_unit, b"lane", new_lane, b"journal", new_slug,
@@ -2373,19 +2493,17 @@ fn convert_unit_mapped(
     let mut out = Converted::new(UNIT_NS);
     out.renames = renames;
     let mut records: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-    // The old state's `next_action` field is skipped by the model and counted here as dropped.
-    let next_actions = state_art
-        .lines
-        .iter()
-        .filter(|l| l.body.starts_with(b"next_action:"))
-        .count() as u64;
-    out.dropped.old_unit_fields = out.dropped.old_unit_fields.saturating_add(next_actions);
+    let mut unit_original = state_original_lines(&state, &state_art);
+    unit_original.extend(artifact_original_lines(&backlog));
+    unit_original.extend(artifact_original_lines(&knowledge));
+    unit_original.extend(artifact_original_lines(&journal));
 
     let unit_rec = convert_unit_record(
         unit,
         &a.new_unit,
         &state,
         &journal,
+        unit_original,
         &mut out.dropped,
         &mut out.counts,
         &map,
@@ -2413,9 +2531,7 @@ fn convert_unit_mapped(
                     &mut out.warnings,
                 )?);
             }
-            Kind::Opaque => {
-                out.dropped.old_unit_fields = out.dropped.old_unit_fields.saturating_add(1);
-            }
+            Kind::Opaque => {}
             _ => {}
         }
     }
@@ -2440,9 +2556,7 @@ fn convert_unit_mapped(
                     &mut out.counts,
                 )?);
             }
-            Kind::Opaque => {
-                out.dropped.old_unit_fields = out.dropped.old_unit_fields.saturating_add(1);
-            }
+            Kind::Opaque => {}
             _ => {}
         }
     }
@@ -2473,9 +2587,7 @@ fn convert_unit_mapped(
                     &mut out.counts,
                 )?);
             }
-            Kind::Opaque => {
-                out.dropped.old_unit_fields = out.dropped.old_unit_fields.saturating_add(1);
-            }
+            Kind::Opaque => {}
             _ => {}
         }
     }
@@ -2555,66 +2667,19 @@ fn build_rename_map(
 
 // ---------------------------------------------------------------- store conversion
 
-/// The declared fields and built-in lines whose values are full record addresses.
-fn address_field(name: &[u8]) -> bool {
-    matches!(
-        name,
-        b"ref"
-            | b"of"
-            | b"part_of"
-            | b"about"
-            | b"settled_in"
-            | b"digests"
-            | b"successor"
-            | b"finding"
-            | b"child"
-            | b"read_at"
-            | b"ref_units"
-            | b"replaces"
-    )
-}
-
-/// A store or ideas record with every address-valued field and built-in ref line normalized
-/// through the workspace rename map.
-fn normalize_record_addresses(rec: &Record, map: &RenameMap) -> Record {
-    let mut out = rec.clone();
-    for f in &mut out.fields {
-        if !address_field(&f.name) || f.shape != store_text::Shape::Line {
-            continue;
-        }
-        for v in &mut f.values {
-            *v = normalize_old_address(v, map);
-        }
-    }
-    out
-}
-
 fn mechanical_at(now: &[u8]) -> Vec<Field> {
     timestamp_now_fields(now)
 }
 
-fn containers_container_declaration(now: &[u8]) -> (Vec<u8>, Vec<u8>) {
-    let description = words(&[b"the", b"store's", b"declarations", b"container"]);
-    let fields = vec![
-        field_line(b"description", &[b"required", b"line"]),
-        field_line(
-            b"minting",
-            &[b"required", b"line", b"one-of", b"given|generated"],
-        ),
-        field_line(b"fields", &[b"optional", b"line", b"list"]),
-    ];
-    let decl = DeclarationRecord::new(b"store", b"", b"containers", &description, b"given")
-        .with_fields(fields)
-        .with_moves(Vec::new())
-        .with_mechanical(mechanical_at(now));
-    (b"_decl/containers".to_vec(), decl.emit())
-}
+/// The reason carried on a fixed removal record for an old declaration's retired id.
+const RETIRED_WHY: &[u8] = crate::wire::RETIRED_BEFORE_MIGRATION;
 
 /// Convert the store module's old declarations (`containers/<name>`) into `_decl/<name>` store
 /// declaration records, and its old records (`<container>/<id>`, details included) into records
-/// in declaration order with migrated mechanical fields. The store's own built-in `containers`
-/// declaration is emitted first as `_decl/containers` (provisional, counted apart from the old
-/// declarations).
+/// in declaration order with migrated mechanical fields. Retired ids are carried as fixed removal
+/// records under `_trace` so a retired id stays refused; a declaration's owner and state lines are
+/// carried on its declaration record, and any other old declaration line lands in its `original`
+/// block. No built-in `_decl/containers` declaration is emitted.
 ///
 /// # Errors
 ///
@@ -2624,15 +2689,12 @@ pub fn convert_store(
     declarations_in: &[OldArtifact],
     records_in: &[OldArtifact],
     now: &[u8],
-    map: &RenameMap,
+    _map: &RenameMap,
 ) -> Result<Converted, ConvertError> {
     let mut out = Converted::new(STORE_NS);
     let mut decl_records: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    let mut removal_records: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     let mut decls: BTreeMap<Vec<u8>, Decl> = BTreeMap::new();
-
-    let builtin = containers_container_declaration(now);
-    decl_records.push(builtin);
-    out.counts.store_builtin_declarations = out.counts.store_builtin_declarations.saturating_add(1);
 
     for art in declarations_in {
         let name = art
@@ -2668,24 +2730,114 @@ pub fn convert_store(
                 key: art.key.clone(),
             });
         }
-        let mut kept: u64 = 0;
+        let mut retired_ids: Vec<Vec<u8>> = Vec::new();
+        let mut owner: Option<Vec<u8>> = None;
+        let mut state: Option<Vec<u8>> = None;
+        let mut original: Vec<Vec<u8>> = Vec::new();
         for f in &rec.fields {
             match f.name.as_slice() {
                 b"description" | b"minting" | b"fields" | b"moves" | b"remove" => {}
-                b"retired" | b"owner" | b"state" => {
-                    kept = kept.saturating_add(f.values.len().max(1) as u64);
+                b"retired" => {
+                    for v in &f.values {
+                        retired_ids.push(v.clone());
+                    }
+                }
+                b"owner" => {
+                    for (i, v) in f.values.iter().enumerate() {
+                        if i == 0 && owner.is_none() {
+                            owner = Some(v.clone());
+                        } else {
+                            let mut line = b"owner: ".to_vec();
+                            line.extend_from_slice(v);
+                            original.push(line);
+                        }
+                    }
+                }
+                b"state" => {
+                    for (i, v) in f.values.iter().enumerate() {
+                        if i == 0 && state.is_none() {
+                            state = Some(v.clone());
+                        } else {
+                            let mut line = b"state: ".to_vec();
+                            line.extend_from_slice(v);
+                            original.push(line);
+                        }
+                    }
                 }
                 _ => {
-                    kept = kept.saturating_add(1);
+                    if f.shape == store_text::Shape::Block {
+                        let mut head = f.name.clone();
+                        head.extend_from_slice(b" ::");
+                        original.push(head);
+                        for line in f.body.split(|&c| c == b'\n') {
+                            let mut body = b"  ".to_vec();
+                            body.extend_from_slice(line);
+                            original.push(body);
+                        }
+                    } else {
+                        for v in &f.values {
+                            let mut line = f.name.clone();
+                            line.extend_from_slice(b": ");
+                            line.extend_from_slice(v);
+                            original.push(line);
+                        }
+                    }
                 }
             }
         }
-        out.dropped.store_kept_lines = out.dropped.store_kept_lines.saturating_add(kept);
+        for id in &retired_ids {
+            if !seg_ok(id) {
+                let mut line = b"retired: ".to_vec();
+                line.extend_from_slice(id);
+                original.push(line);
+                continue;
+            }
+            let mut record_name = name.clone();
+            record_name.push(b'/');
+            record_name.extend_from_slice(id);
+            removal_records.push((
+                removal_key(&record_name),
+                build_removal_record(RETIRED_WHY, now),
+            ));
+        }
+        let carried = out
+            .counts
+            .original
+            .store_retired_ids
+            .saturating_add(retired_ids.len() as u64);
+        out.counts.original.store_retired_ids = carried;
+        let mut declaration_lines = 0u64;
+        if owner.is_some() {
+            declaration_lines = declaration_lines.saturating_add(1);
+        }
+        if state.is_some() {
+            declaration_lines = declaration_lines.saturating_add(1);
+        }
+        declaration_lines = declaration_lines.saturating_add(
+            original
+                .iter()
+                .filter(|l| !trim_ascii(l).is_empty())
+                .count() as u64,
+        );
+        out.counts.original.store_declaration_lines = out
+            .counts
+            .original
+            .store_declaration_lines
+            .saturating_add(declaration_lines);
         let mut d = DeclarationRecord::new(b"store", b"", &name, &description, &minting)
             .with_fields(fields.clone())
             .with_moves(moves.clone());
         if remove == b"never" {
             d = d.with_remove_never();
+        }
+        if let Some(o) = &owner {
+            d = d.with_owner(o.clone());
+        }
+        if let Some(s) = &state {
+            d = d.with_state(s.clone());
+        }
+        if !original.is_empty() {
+            d = d.with_original(original.join(&b'\n'));
         }
         let d = d.with_mechanical(mechanical_at(now));
         let key = d.key().map_err(|_| ConvertError::MalformedDeclaration {
@@ -2712,6 +2864,7 @@ pub fn convert_store(
         *n = n.saturating_add(1);
     }
     decl_records.sort_by(|x, y| x.0.cmp(&y.0));
+    removal_records.sort_by(|x, y| x.0.cmp(&y.0));
 
     let mut data_records: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     for art in records_in {
@@ -2721,7 +2874,6 @@ pub fn convert_store(
         let rec = store_text::parse(&art.bytes).map_err(|_| ConvertError::MalformedRecord {
             key: art.key.clone(),
         })?;
-        let rec = normalize_record_addresses(&rec, map);
         let container = art.key.split(|&c| c == b'/').next().unwrap_or(&[]).to_vec();
         let bytes = match decls.get(&container) {
             Some(decl) => match plan_migrated(&art.key, decl, &rec) {
@@ -2785,6 +2937,7 @@ pub fn convert_store(
     }
     data_records.sort_by(|x, y| x.0.cmp(&y.0));
     decl_records.extend(data_records);
+    decl_records.extend(removal_records);
     Ok(out.finish(decl_records))
 }
 
@@ -2871,7 +3024,7 @@ fn idea_declaration_record(now: &[u8]) -> Result<DeclarationRecord, ConvertError
 pub fn convert_ideas(
     records_in: &[OldArtifact],
     now: &[u8],
-    map: &RenameMap,
+    _map: &RenameMap,
 ) -> Result<Converted, ConvertError> {
     let mut out = Converted::new(IDEAS_NS);
     let decl = idea_declaration_record(now)?;
@@ -2906,7 +3059,6 @@ pub fn convert_ideas(
         let rec = store_text::parse(&art.bytes).map_err(|_| ConvertError::MalformedRecord {
             key: art.key.clone(),
         })?;
-        let rec = normalize_record_addresses(&rec, map);
         let status = {
             let raw = rec.value(b"status");
             if raw.is_empty() {
@@ -2963,8 +3115,9 @@ fn rhythm_file_name(path: &[u8]) -> Vec<u8> {
 
 /// Convert old rhythm files into rhythm namespace records: the workspace's copies keyed `<name>`
 /// and an extension's copies keyed `<extension>/<name>`, with the `_decl/rhythm` declaration
-/// written first born at now. A file without `@rhythm` counts as no rhythm and is dropped; a
-/// malformed file fails naming the file; builtin authoring is not migrated.
+/// written first born at now. A file without `@rhythm` counts as no rhythm and writes no record
+/// (a workspace copy is left in place by the cleanup and named by the dry run); a malformed file
+/// fails naming the file; builtin authoring is not migrated.
 ///
 /// # Errors
 ///
@@ -3002,8 +3155,8 @@ pub fn convert_rhythms(files: &[OldRhythmFile], now: &[u8]) -> Result<Converted,
             Ok(d) => d,
             Err(RhythmTextError::NoRhythm(RhythmDefect::Empty))
             | Err(RhythmTextError::NoRhythm(RhythmDefect::NoHeader)) => {
-                out.dropped.rhythm_files_no_rhythm =
-                    out.dropped.rhythm_files_no_rhythm.saturating_add(1);
+                out.counts.rhythm_files_no_rhythm =
+                    out.counts.rhythm_files_no_rhythm.saturating_add(1);
                 continue;
             }
             Err(_) => {
