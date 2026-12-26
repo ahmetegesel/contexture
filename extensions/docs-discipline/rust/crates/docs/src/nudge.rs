@@ -301,7 +301,13 @@ fn get_str(obj: &[(String, Json)], keys: &[&str]) -> Option<String> {
 }
 
 fn get_refs(obj: &[(String, Json)]) -> String {
-    let Some(value) = obj.iter().find(|(k, _)| k == "refs").map(|(_, v)| v) else {
+    // the load scope object names the refs field "refs"; the core get record object keeps the
+    // stored built-in field name "ref"
+    let Some(value) = obj
+        .iter()
+        .find(|(k, _)| k == "refs" || k == "ref")
+        .map(|(_, v)| v)
+    else {
         return String::new();
     };
     match value {
@@ -379,10 +385,27 @@ mod tests {
         assert_eq!(scopes[0].slug, b"t1");
         assert_eq!(scopes[0].status, b"IN_PROGRESS");
         assert_eq!(scopes[0].refs, b"r1");
-        let modern = br#"{"unit":"u","scopes":[{"slug":"s1","status":"in_hand","objective":"Run it","refs":["a","b"],"details":"more"}]}"#;
+        let modern = br#"{"unit":"u","scopes":[{"slug":"s1","status":"in_hand","objective":"Run it","refs":["a","b"],"description":"desc","criteria":"crit","details":"more"}]}"#;
         let scopes = parse_scopes(modern).expect("modern");
         assert_eq!(scopes[0].slug, b"s1");
         assert_eq!(scopes[0].refs, b"a b");
-        assert_eq!(scopes[0].body, b"more");
+        assert_eq!(scopes[0].body, b"desc crit more");
+    }
+
+    #[test]
+    fn enrich_reads_the_core_get_record_json_with_the_stored_ref_field() {
+        let mut scope = Scope {
+            slug: b"s1".to_vec(),
+            objective: b"old".to_vec(),
+            refs: Vec::new(),
+            body: Vec::new(),
+            status: b"in_hand".to_vec(),
+        };
+        let get = br#"{"address":"unit#u/scope/s1","container":"scope","name":"s1","objective":"Run it","criteria":"crit","description":"desc","details":"more","status":"in_hand","ref":["r1","r2"]}"#;
+        enrich(&mut scope, get);
+        assert_eq!(scope.objective, b"Run it");
+        assert_eq!(scope.refs, b"r1 r2");
+        assert_eq!(scope.body, b"desc crit more");
+        assert_eq!(scope.status, b"in_hand");
     }
 }
