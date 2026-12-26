@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 
 use ctx_core::store_rule::key::{reserved_area, reserved_key_ok};
 use ctx_core::store_rule::{
-    check_search_limit, check_search_mode, key_admits, key_ok, list_prefix_ok, whole_prefix_ok,
+    check_search_limit, check_search_mode, key_admits, key_ok, list_prefix_ok_for, whole_prefix_ok,
     KeyFacts, KeyPatternRefusal, SearchRefusal,
 };
 
@@ -217,8 +217,15 @@ impl Res {
         }
     }
 
-    fn kv_list_prefix(&self, prefix: &[u8]) {
-        if !list_prefix_ok(prefix, &self.decl.suffix, self.decl.multi) {
+    /// The listing prefix check: the record path admits a valid prefix under a reserved area
+    /// while plain store paths keep the strict prefix rule and refuse a leading underscore area.
+    fn kv_list_prefix(&self, prefix: &[u8], admission: Admission) {
+        if !list_prefix_ok_for(
+            prefix,
+            &self.decl.suffix,
+            self.decl.multi,
+            admission == Admission::RecordPath,
+        ) {
             self.kv_fail(
                 1,
                 INVALID,
@@ -458,7 +465,7 @@ impl Res {
             b"store.list" if !a.is_empty() => {
                 self.read_best(&ns);
                 if a.len() >= 2 && !a[1].is_empty() {
-                    self.kv_list_prefix(&a[1]);
+                    self.kv_list_prefix(&a[1], admission);
                 }
                 if a.len() <= 2 {
                     self.ensure_decl(&ns);

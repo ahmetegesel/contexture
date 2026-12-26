@@ -105,11 +105,11 @@ impl Drv {
     /// with a prefix, those that start with it; a prefix ending on a slash starts the walk at
     /// that folder in its stored spelling (or answers nothing when the root holds no such
     /// folder, a case twin of it included). With first, the walk stops at its first admitted key.
+    /// A normal listing skips the reserved `_decl` and `_trace` top folders whole, while a prefix
+    /// inside one of those reserved areas serves its keys for the shared logic's record path.
     pub fn list_root(&self, dir: &[u8], prefix: &[u8], first: bool) -> Vec<Vec<u8>> {
         let mut keys = Vec::new();
-        if !is_dir(dir) || reserved_area(prefix).is_some() {
-            return keys;
-        }
+        let keep_reserved = reserved_area(prefix).is_some();
         let mut scan = dir.to_vec();
         if let Some(sub) = prefix.strip_suffix(b"/") {
             let sp = q(&[dir, b"/", sub]);
@@ -120,7 +120,7 @@ impl Drv {
         }
         let lead = q(&[dir, b"/"]);
         let sfx = &self.sd.suffix;
-        files_skipping(&scan, scan == dir, &mut |line| {
+        files_skipping(&scan, scan == dir && !keep_reserved, &mut |line| {
             let Some(rel) = line.strip_prefix(lead.as_slice()) else {
                 return true;
             };

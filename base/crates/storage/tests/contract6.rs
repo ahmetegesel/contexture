@@ -558,3 +558,41 @@ fn move_entry_refuses_record_format_2_before_scratch() {
     }
     let _ = std::fs::remove_dir_all(&sb);
 }
+
+// C6-11 [table 3 5, 1.6] the posix driver serves a reserved prefix listing asked through the
+// record path while a normal list keeps hiding the reserved areas whole
+#[test]
+fn posix_list_serves_a_reserved_prefix_and_hides_reserved_areas_from_normal_listing() {
+    let sb = scratch("reserved-prefix-list");
+    data_file(&sb, "notes", "key: <id>\n");
+    stored(&sb, "notes/keep", b"v\n");
+    stored(&sb, "notes/_decl/notes", b"d\n");
+    stored(&sb, "notes/_trace/notes/1", b"t\n");
+    stored(&sb, "notes/_trace/notes/2", b"u\n");
+    stored(&sb, "notes/_trace/other/1", b"o\n");
+
+    let (rc, out, err) = child(&sb, "posix", &["store.list", "notes"], b"");
+    assert_eq!((rc, err), (0, Vec::new()));
+    assert_eq!(s(&out), "{\"namespace\":\"notes\",\"keys\":[\"keep\"]}\n");
+    let (rc, out, err) = child(&sb, "posix", &["store.list", "notes", "_trace/notes/"], b"");
+    assert_eq!((rc, err), (0, Vec::new()));
+    assert_eq!(
+        s(&out),
+        "{\"namespace\":\"notes\",\"keys\":[\"_trace/notes/1\",\"_trace/notes/2\"]}\n"
+    );
+    let (rc, out, err) = child(&sb, "posix", &["store.list", "notes", "_decl/"], b"");
+    assert_eq!((rc, err), (0, Vec::new()));
+    assert_eq!(
+        s(&out),
+        "{\"namespace\":\"notes\",\"keys\":[\"_decl/notes\"]}\n"
+    );
+    let (rc, out, err) = child(
+        &sb,
+        "posix",
+        &["store.list", "notes", "_trace/missing/"],
+        b"",
+    );
+    assert_eq!((rc, err), (0, Vec::new()));
+    assert_eq!(s(&out), "{\"namespace\":\"notes\",\"keys\":[]}\n");
+    let _ = std::fs::remove_dir_all(&sb);
+}

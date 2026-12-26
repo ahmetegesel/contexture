@@ -269,6 +269,26 @@ pub fn list_prefix_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
         && (p[n - 1].is_empty() || seg_ok(p[n - 1]))
 }
 
+/// One listing prefix against the key rule for a caller that says whether its path admits the
+/// reserved areas: the shared logic's record path passes `reserved = true` and may list a valid
+/// prefix under `_decl/` or `_trace/` while keeping the 512-byte cap and segment shape; every
+/// other caller passes `reserved = false` and keeps the strict prefix rule unchanged, so no
+/// module can list a leading underscore area.
+pub fn list_prefix_ok_for(s: &[u8], sfx: &[u8], multi: bool, reserved: bool) -> bool {
+    if !reserved || reserved_area(s).is_none() {
+        return list_prefix_ok(s, sfx, multi);
+    }
+    if s.is_empty() || s.len() > 512 {
+        return false;
+    }
+    let p = segments(s);
+    let n = p.len();
+    p[1..].iter().enumerate().all(|(i, seg)| {
+        let last = i + 2 == n;
+        (last && seg.is_empty()) || seg_ok(seg)
+    })
+}
+
 /// A whole segment prefix ending in a slash.
 pub fn whole_prefix_ok(s: &[u8], sfx: &[u8], multi: bool) -> bool {
     if s.len() < 2 || s.len() > 512 || s.last() != Some(&b'/') {

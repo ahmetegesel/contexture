@@ -700,3 +700,50 @@ fn the_record_path_admits_reserved_areas_while_plain_store_paths_stay_strict() {
     );
     let _ = std::fs::remove_dir_all(&sb);
 }
+
+// RD-14 [table 3 5, 1.6] the record path lists reserved prefixes while the plain store path
+// keeps the strict prefix refusal and the door filter admits reserved keys only on that path
+#[test]
+fn the_record_path_lists_reserved_prefixes_while_plain_store_paths_refuse_them() {
+    let sb = scratch("record-list");
+    data_file(&sb, "probe", "key: <a>/<b>\n");
+    fake_posix(
+        &sb,
+        &[(
+            "store.list.out",
+            b"{\"namespace\":\"probe\",\"keys\":[\"_trace/u/finding/F/1\",\"a/b\",\"_trace/u//x\"]}\n",
+        )],
+    );
+    let (rc, out, err) = resolver(&sb, &["store.list", "probe", "_trace/u/finding/F/"], b"");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.list: error: malformed key prefix '_trace/u/finding/F/' (ERR_INVALID_ARGUMENT)\n"
+    );
+    let (rc, out, err) = resolver(&sb, &["store.list", "probe", "_decl/"], b"");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.list: error: malformed key prefix '_decl/' (ERR_INVALID_ARGUMENT)\n"
+    );
+    for prefix in ["_trace/u/finding/F/", "_decl/"] {
+        let (rc, out, err) = resolver(&sb, &["record.list", "probe", prefix], b"");
+        assert_eq!(rc, 0, "{prefix}");
+        assert_eq!(err, b"", "{prefix}");
+        assert_eq!(
+            s(&out),
+            "{\"namespace\":\"probe\",\"keys\":[\"_trace/u/finding/F/1\",\"a/b\"]}\n",
+            "{prefix}"
+        );
+    }
+    let (rc, out, err) = resolver(&sb, &["record.list", "probe", "_trace/u//x/"], b"");
+    assert_eq!(rc, 1);
+    assert!(out.is_empty());
+    assert_eq!(
+        s(&err),
+        "store.list: error: malformed key prefix '_trace/u//x/' (ERR_INVALID_ARGUMENT)\n"
+    );
+    let _ = std::fs::remove_dir_all(&sb);
+}

@@ -10786,6 +10786,8 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "--ref=unit#rnew/finding/CENSUS_SETTLE",
         ]));
         take(&csv(&["unit", "refers", "unit#rnew/finding/CENSUS_SETTLE"]));
+        take(&csv(&["unit", "history", "unit#rnew/note/n1"]));
+        take(&csv(&["unit", "events", "rnew"]));
     }
 
     // row 193: every help-table verb and sub-verb has a row keyed from the argv it ran

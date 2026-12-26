@@ -6,8 +6,8 @@
 #![cfg(test)]
 
 use ctx_core::store_rule::key::{
-    key_admits_for, reserved_area, reserved_key_ok, seg_ok, KeyFacts, KeyPatternRefusal,
-    ReservedArea, RESERVED_DECL, RESERVED_TRACE,
+    key_admits_for, list_prefix_ok_for, reserved_area, reserved_key_ok, seg_ok, KeyFacts,
+    KeyPatternRefusal, ReservedArea, RESERVED_DECL, RESERVED_TRACE,
 };
 use ctx_core::store_rule::{key_admits, pattern_admits};
 
@@ -142,4 +142,52 @@ fn key_admits_for_keeps_caps_and_non_empty_segments_for_reserved_and_keeps_modul
     );
     assert!(pattern_admits(b"<name...>", b"_decl/idea"));
     assert!(pattern_admits(b"<name...>", b"alpha/scope/x"));
+}
+
+#[test]
+fn list_prefix_ok_for_admits_reserved_only_when_reserved_is_true() {
+    let sfx: &[u8] = b".md";
+    for prefix in [
+        &b"_trace/"[..],
+        b"_trace/u/",
+        b"_trace/u/finding/F/",
+        b"_trace/u/scope/begin-the-work/",
+        b"_decl/",
+        b"_decl/unit/",
+        b"_decl/unit/finding",
+        b"_trace",
+        b"_decl",
+    ] {
+        assert!(
+            list_prefix_ok_for(prefix, sfx, true, true),
+            "record path admits {:?}",
+            String::from_utf8_lossy(prefix)
+        );
+        assert!(
+            !list_prefix_ok_for(prefix, sfx, true, false),
+            "module path must refuse {:?}",
+            String::from_utf8_lossy(prefix)
+        );
+    }
+    for prefix in [&b"_trace/u//"[..], b"_trace/../x/", b"_trace/bad name/"] {
+        assert!(
+            !list_prefix_ok_for(prefix, sfx, true, true),
+            "record path refuses malformed {:?}",
+            String::from_utf8_lossy(prefix)
+        );
+    }
+    let over = {
+        let mut p = b"_trace/".to_vec();
+        p.extend_from_slice(&[b'a'; 512]);
+        p
+    };
+    assert!(over.len() > 512);
+    assert!(!list_prefix_ok_for(&over, sfx, true, true));
+    // module prefixes behave alike on both paths
+    for prefix in [&b"u/"[..], b"u/scope/", b"u/finding/F"] {
+        assert!(list_prefix_ok_for(prefix, sfx, true, true));
+        assert!(list_prefix_ok_for(prefix, sfx, true, false));
+    }
+    assert!(!list_prefix_ok_for(b"u//", sfx, true, true));
+    assert!(!list_prefix_ok_for(b"u//", sfx, true, false));
 }

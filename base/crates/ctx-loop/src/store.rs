@@ -334,6 +334,18 @@ impl Store {
         Ok(parse_keys(&ans))
     }
 
+    /// The keys under a prefix on the shared logic's record path, where storage's reserved areas
+    /// are admitted, read from the driver's answer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Fail`] when the listing call fails; an answer the flattener refuses reads as
+    /// no keys here, where [`Store::list_checked`] refuses it.
+    pub fn record_list(&self, prefix: &[u8]) -> Result<Vec<Vec<u8>>, Fail> {
+        let ans = self.call(b"record.list", &[prefix], b"")?;
+        Ok(parse_keys(&ans))
+    }
+
     /// One all or nothing batch, the driver's own input grammar.
     ///
     /// # Errors

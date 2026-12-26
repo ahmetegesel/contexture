@@ -356,6 +356,45 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
     ]);
   });
 
+  it('history and events read traces through the record path and answer pinned lines', async () => {
+    const sb = fresh('trace');
+    await ok(sb, 'begin', 'signup-city', '--objective=Ship the form');
+    await ok(
+      sb,
+      'finding',
+      'settle',
+      'signup-city',
+      'NUMBER_RULE',
+      '--statement=Numbers restart each January',
+      '--reason=the contract says so',
+    );
+    await ok(
+      sb,
+      'finding',
+      'update',
+      'signup-city',
+      'NUMBER_RULE',
+      '--part=statement',
+      '--set=Numbers restart each month',
+      '--wrong=the contract says month',
+    );
+    const noTime = (s: string) => s.replace(/^  \d{4}-\d{2}-\d{2} \d{2}:\d{2} /gm, '  ');
+    const history = await ok(sb, 'history', 'unit#signup-city/finding/NUMBER_RULE');
+    expect(history).toMatch(/^history of unit#signup-city\/finding\/NUMBER_RULE\n {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} /);
+    expect(noTime(history)).toBe(
+      'history of unit#signup-city/finding/NUMBER_RULE\n' +
+        '  part statement, it was wrong: the contract says month; before: Numbers restart each January\n',
+    );
+    const events = await ok(sb, 'events', 'signup-city');
+    expect(events).toMatch(/^events of signup-city in order of time:\n {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} /);
+    expect(noTime(events)).toBe(
+      'events of signup-city in order of time:\n' +
+        '  unit begun: Ship the form\n' +
+        '  finding NUMBER_RULE settled: Numbers restart each January\n' +
+        '  updated unit#signup-city/finding/NUMBER_RULE, part statement, it was wrong: the contract says month\n',
+    );
+  });
+
   it('refers, search, and check answer pinned and refuse as their rows say', async () => {
     const sb = fresh('reads');
     await ok(sb, 'begin', 'team-handbook', '--objective=Handbook');

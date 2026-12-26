@@ -34,7 +34,13 @@ pub fn answer(store: &Store, bin: &[u8], lack: &Lacked) -> Result<Ask, Unsupport
             }
         })),
         Lacked::Groups { .. } => Err(Unsupported::Lack),
-        Lacked::Prefix { prefix } => Ok(answer_prefix(prefix, |p| store.list(p))),
+        Lacked::Prefix { prefix } => Ok(answer_prefix(prefix, |p| {
+            if reserved_key(p) {
+                store.record_list(p)
+            } else {
+                store.list(p)
+            }
+        })),
         Lacked::PrefixChecked { prefix } => {
             Ok(answer_prefix_checked(prefix, |p| store.list_checked(p)))
         }
