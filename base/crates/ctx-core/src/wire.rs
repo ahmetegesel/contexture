@@ -2912,6 +2912,391 @@ pub mod unit_text {
     pub fn two_acts_landed() -> Vec<u8> {
         b"2 acts landed as one write\n".to_vec()
     }
+
+    // ---------------------------------------------------------------- family four: the lane
+
+    /// The family-four act labels.
+    pub const ACT_LANE_DELEGATE: &[u8] = b"lane delegate";
+    pub const ACT_LANE_RECORD: &[u8] = b"lane record";
+    pub const ACT_LANE_REPORT: &[u8] = b"lane report";
+
+    /// The display word for a lane handed from the unit.
+    pub fn lane_unit_display() -> &'static [u8] {
+        b"the unit"
+    }
+    /// The filled-in note when the scope in hand was taken.
+    pub const LANE_FILLED_SCOPE: &[u8] = b"the scope in hand";
+    /// The next hint after two side-by-side scopes on delegate.
+    pub const LANE_PART_OF_NEXT: &[u8] = b"name the scope it is part of (--part-of=<scope>)";
+    /// The next hint for a missing --task reference.
+    pub const NEXT_TASK: &[u8] = b"check the address or drop the flag (--task)";
+    /// The next hint for a missing --decision reference.
+    pub const NEXT_DECISION: &[u8] = b"check the address or drop the flag (--decision)";
+    /// The report text's fixed word for the wait arrival on a lane report landing.
+    pub fn lane_report_what(lane: &[u8], sections: &[Vec<u8>]) -> Vec<u8> {
+        cat(&[b"the report of lane ", lane, b" (", &join(sections), b")"])
+    }
+    /// The lane brief's fixed boundary line, composed for this lane.
+    pub fn lane_boundary(unit: &[u8], lane: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
+            lane,
+            b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record ",
+            unit,
+            b" ",
+            lane,
+            b") and your report (ctx unit lane report ",
+            unit,
+            b" ",
+            lane,
+            b"), plus only what the write scope adds; a decision within this recipe is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it",
+        ])
+    }
+    /// The three-line dispatch prompt delegate prints after its answer.
+    pub fn lane_prompt(unit: &[u8], lane: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"You are a dispatched subagent working lane ",
+            lane,
+            b" of unit ",
+            unit,
+            b". Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show ",
+            unit,
+            b" ",
+            lane,
+            b" recipe\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
+            lane,
+            b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every shell command runs through ctx run; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n",
+        ])
+    }
+
+    /// The refusal of a delegate missing a required brief flag, naming its purpose.
+    pub fn lane_delegate_missing(flag: &[u8], purpose: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_DELEGATE,
+            cat(&[b"--", flag, b" is required"]),
+            cat(&[b"give ", purpose]),
+        )
+    }
+    /// The purpose today's lane create help gives each required flag.
+    pub fn lane_flag_purpose(flag: &[u8]) -> &'static [u8] {
+        match flag {
+            b"goal" => b"the deliverable or decision the lane feeds, and where it stops",
+            b"branch" => b"the checkout or worktree and its branch, at a commit",
+            b"writes" => b"read only, or the roots it edits and how it commits",
+            b"scope" => b"a step or question with its exit condition",
+            _ => b"a section the report owes: its name and what it carries",
+        }
+    }
+    /// `refused: lane delegate: --<flag> given twice; <next>`.
+    pub fn lane_flag_twice(flag: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_DELEGATE,
+            cat(&[b"--", flag, b" given twice"]),
+            b"give each flag once".to_vec(),
+        )
+    }
+    /// `refused: lane delegate: --<flag> holds more than one line; <next>`.
+    pub fn lane_flag_one_line(flag: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_DELEGATE,
+            cat(&[b"--", flag, b" holds more than one line"]),
+            b"give one line of valid UTF-8".to_vec(),
+        )
+    }
+    /// `refused: <act>: --<flag> holds more than one line; <next>`.
+    pub fn lane_value_one_line(act: &[u8], flag: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"--", flag, b" holds more than one line"]),
+            b"give one line of valid UTF-8".to_vec(),
+        )
+    }
+    /// `refused: <act>: --<flag> is not valid UTF-8; <next>`.
+    pub fn lane_value_not_utf8(act: &[u8], flag: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"--", flag, b" is not valid UTF-8"]),
+            b"give one line of valid UTF-8".to_vec(),
+        )
+    }
+    /// A delegate report section given as a name alone.
+    pub fn lane_delegate_name_alone(name: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_DELEGATE,
+            cat(&[
+                b"report section '",
+                name,
+                b"' is a name alone: a --report value is the section's name, ' :: ', and what it carries",
+            ]),
+            cat(&[b"write '", name, b" :: what it carries' (--report)"]),
+        )
+    }
+    /// A delegate report section whose name is not addressable.
+    pub fn lane_delegate_bad_name(name: &[u8], fix: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_DELEGATE,
+            cat(&[
+                b"report section '",
+                name,
+                b"' is not an addressable name: a letter or digit, then letters, digits, underscore, dash",
+            ]),
+            cat(&[b"write '", fix, b" :: what it carries' (--report)"]),
+        )
+    }
+    /// A lane that already exists without --replace.
+    pub fn lane_delegate_exists(lane: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_DELEGATE,
+            cat(&[b"lane ", lane, b" already exists in unit ", unit]),
+            b"pick another name or replace an unstarted lane (--replace)".to_vec(),
+        )
+    }
+    /// `--replace` on a started lane.
+    pub fn lane_delegate_started(lane: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_DELEGATE,
+            cat(&[b"lane ", lane, b" is started"]),
+            b"--replace moves only an unstarted lane, a started lane takes a new lane".to_vec(),
+        )
+    }
+    /// `--replace` on a lane that names nothing.
+    pub fn lane_delegate_replace_missing(lane: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_DELEGATE,
+            cat(&[b"lane ", lane, b" names nothing in unit ", unit]),
+            cat(&[b"check the lane (ctx unit load ", unit, b")"]),
+        )
+    }
+    /// A named scope the delegate's `--part-of` no longer finds.
+    pub fn lane_delegate_part_of_missing(value: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_DELEGATE,
+            cat(&[value, b" names nothing"]),
+            b"check the scope or drop the flag (--part-of)".to_vec(),
+        )
+    }
+    /// `--replace` naming a different handed-from scope than the lane's birth one.
+    pub fn lane_delegate_handed_never() -> RefusalText {
+        rt(
+            ACT_LANE_DELEGATE,
+            b"handed from never changes after birth".to_vec(),
+            b"--replace rewrites the brief only".to_vec(),
+        )
+    }
+
+    /// A lane that names nothing in its unit, for record or report.
+    pub fn lane_missing(act: &[u8], lane: &[u8], unit: &[u8]) -> RefusalText {
+        rt(
+            act,
+            cat(&[b"lane ", lane, b" names nothing in unit ", unit]),
+            cat(&[b"check the lane (ctx unit load ", unit, b")"]),
+        )
+    }
+    /// `refused: lane record: what was done or seen is required (--what="...")`.
+    pub fn lane_record_no_what() -> RefusalText {
+        rt(
+            ACT_LANE_RECORD,
+            b"what was done or seen is required (--what=\"...\")".to_vec(),
+            Vec::new(),
+        )
+    }
+    /// A malformed journal entry slug.
+    pub fn lane_record_bad_slug(slug: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_RECORD,
+            cat(&[b"malformed journal entry slug '", slug, b"'"]),
+            b"a slug is a letter or digit, then letters, digits, underscore, dash".to_vec(),
+        )
+    }
+    /// A journal entry slug already held in the lane's journal.
+    pub fn lane_record_slug_exists(slug: &[u8], lane: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_RECORD,
+            cat(&[b"journal entry ", slug, b" already exists in lane ", lane]),
+            b"pick another slug".to_vec(),
+        )
+    }
+    /// `refused: lane report: the report is empty; a report is never empty`.
+    pub fn lane_report_empty() -> RefusalText {
+        rt(
+            ACT_LANE_REPORT,
+            b"the report is empty".to_vec(),
+            b"a report is never empty".to_vec(),
+        )
+    }
+    /// A report lacking brief-named sections, listing each in the brief's order.
+    pub fn lane_report_lacks(
+        missing: &[Vec<u8>],
+        brief_sections: &[Vec<u8>],
+        unit: &[u8],
+        lane: &[u8],
+    ) -> RefusalText {
+        rt(
+            ACT_LANE_REPORT,
+            cat(&[b"the report lacks sections ", &join(missing)]),
+            cat(&[
+                b"a lane's report carries the sections its brief names (",
+                &join(brief_sections),
+                b"); write it (ctx unit lane report ",
+                unit,
+                b" ",
+                lane,
+                b")",
+            ]),
+        )
+    }
+    /// A report section the brief does not name.
+    pub fn lane_report_unknown(
+        name: &[u8],
+        lane: &[u8],
+        brief_sections: &[Vec<u8>],
+    ) -> RefusalText {
+        rt(
+            ACT_LANE_REPORT,
+            cat(&[name, b" is not a section of the brief of lane ", lane]),
+            cat(&[b"its sections are ", &join(brief_sections)]),
+        )
+    }
+    /// A report line at column zero that is no section head.
+    pub fn lane_report_bad_head(line: usize) -> RefusalText {
+        rt(
+            ACT_LANE_REPORT,
+            cat(&[b"line ", &num(line as u64), b" is not a section head"]),
+            b"write NAME :: at column 0, its text after it or indented two spaces below".to_vec(),
+        )
+    }
+    /// A report section named twice.
+    pub fn lane_report_duplicate(name: &[u8]) -> RefusalText {
+        rt(
+            ACT_LANE_REPORT,
+            cat(&[b"section ", name, b" appears twice"]),
+            b"write each section once".to_vec(),
+        )
+    }
+
+    /// The answer of `ctx unit lane delegate`, followed by the dispatch prompt.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pinned answer words and options"
+    )]
+    pub fn lane_delegate_answer(
+        unit: &[u8],
+        lane: &[u8],
+        handed: &[u8],
+        filled: Option<&[u8]>,
+        goal: &[u8],
+        sections: &[Vec<u8>],
+        wait: Option<&[u8]>,
+        gate: Option<&[u8]>,
+    ) -> Vec<u8> {
+        let mut out = cat(&[b"delegated lane ", lane, b", part of ", handed]);
+        if let Some(f) = filled {
+            out.extend_from_slice(&cat(&[b" (filled in: ", f, b")"]));
+        }
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  brief: ", goal]));
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[b"  its report has the sections: ", &join(sections)]));
+        out.push(b'\n');
+        if let Some(w) = wait {
+            out.extend_from_slice(&cat(&[
+                b"  a wait now stands: ",
+                w,
+                b" on lane ",
+                lane,
+                b", about ",
+                handed,
+            ]));
+            out.push(b'\n');
+        }
+        out.extend_from_slice(&cat(&[
+            b"next: the child loads its lane (ctx unit load ",
+            unit,
+            b" --lane=",
+            lane,
+            b")",
+        ]));
+        out.push(b'\n');
+        gate_lines(&mut out, gate);
+        out.push(b'\n');
+        out.extend_from_slice(&lane_prompt(unit, lane));
+        out
+    }
+
+    /// The answer of `ctx unit lane record`.
+    pub fn lane_record_answer(unit: &[u8], lane: &[u8], slug: &[u8]) -> Vec<u8> {
+        let mut out = cat(&[b"recorded lane ", lane, b" journal entry ", slug]);
+        out.push(b'\n');
+        out.extend_from_slice(&cat(&[
+            b"  journal address: unit#",
+            unit,
+            b"/lane/",
+            lane,
+            b"/journal/",
+            slug,
+        ]));
+        out.push(b'\n');
+        out.extend_from_slice(b"next: carry on\n");
+        out
+    }
+
+    /// The answer of `ctx unit lane report`.
+    pub fn lane_report_answer(
+        unit: &[u8],
+        lane: &[u8],
+        sections: &[Vec<u8>],
+        bytes: usize,
+        arrived: Option<&[u8]>,
+        replaced: bool,
+        about: &[u8],
+    ) -> Vec<u8> {
+        let mut out = cat(&[
+            b"wrote the report of lane ",
+            lane,
+            b": ",
+            &join(sections),
+            b" (",
+            bytes.to_string().as_bytes(),
+            b" bytes)",
+        ]);
+        out.push(b'\n');
+        if let Some(w) = arrived {
+            out.extend_from_slice(&cat(&[
+                b"  arrived on the parent's wait ",
+                w,
+                b" on lane ",
+                lane,
+                b": read at unit#",
+                unit,
+                b"/lane/",
+                lane,
+                b"/report",
+            ]));
+            out.push(b'\n');
+            out.extend_from_slice(
+                b"  shown as new at the parent's load until the parent acts there\n",
+            );
+        } else if replaced {
+            out.extend_from_slice(
+                b"  replaced the earlier report, with a trace; the wait is not reopened\n",
+            );
+        }
+        out.extend_from_slice(&cat(&[
+            b"next: the parent reads the report (ctx unit get unit#",
+            unit,
+            b"/lane/",
+            lane,
+            b"/report); to send the lane out again, open a new wait (ctx unit wait on ",
+            unit,
+            b" --on=human --for=\"...\" --about=",
+            about,
+            b" --child=",
+            lane,
+            b")",
+        ]));
+        out.push(b'\n');
+        out
+    }
 }
 
 /// The record load's words: its refusals, the section headers and lines, the lane load's lines,

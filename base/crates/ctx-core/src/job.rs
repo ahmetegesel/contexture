@@ -1516,9 +1516,9 @@ impl Job {
             Job::RecordFindingUpdate(j) => {
                 crate::unit_records::finding::decide_finding_update(j, data)
             }
-            Job::RecordLaneDelegate(_) => crate::unit_records::lane::decide_lane_delegate(),
-            Job::RecordLaneRecord(_) => crate::unit_records::lane::decide_lane_record(),
-            Job::RecordLaneReport(_) => crate::unit_records::lane::decide_lane_report(),
+            Job::RecordLaneDelegate(j) => crate::unit_records::lane::decide_lane_delegate(j, data),
+            Job::RecordLaneRecord(j) => crate::unit_records::lane::decide_lane_record(j, data),
+            Job::RecordLaneReport(j) => crate::unit_records::lane::decide_lane_report(j, data),
             Job::RecordLoad(j) => crate::unit_records::load::decide_load(j, data),
             Job::RecordGet(j) => crate::unit_records::reads::decide_get(j, data),
             Job::RecordHistory(j) => crate::unit_records::reads::decide_history(j, data),
@@ -1672,9 +1672,15 @@ impl Job {
             Job::RecordFindingUpdate(j) => {
                 crate::unit_records::finding::answer_finding_update(j, data, plan, landing)
             }
-            Job::RecordLaneDelegate(_) => crate::unit_records::lane::answer_lane_delegate(),
-            Job::RecordLaneRecord(_) => crate::unit_records::lane::answer_lane_record(),
-            Job::RecordLaneReport(_) => crate::unit_records::lane::answer_lane_report(),
+            Job::RecordLaneDelegate(j) => {
+                crate::unit_records::lane::answer_lane_delegate(j, data, plan, landing)
+            }
+            Job::RecordLaneRecord(j) => {
+                crate::unit_records::lane::answer_lane_record(j, data, plan, landing)
+            }
+            Job::RecordLaneReport(j) => {
+                crate::unit_records::lane::answer_lane_report(j, data, plan, landing)
+            }
             Job::RecordLoad(j) => crate::unit_records::load::answer_load(j, data, plan, landing),
             Job::RecordGet(j) => crate::unit_records::reads::answer_get(j, data, plan, landing),
             Job::RecordHistory(j) => {
