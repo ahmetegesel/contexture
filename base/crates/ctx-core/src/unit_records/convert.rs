@@ -722,7 +722,7 @@ pub fn normalize_old_address(addr: &[u8], map: &RenameMap) -> Vec<u8> {
                     .unwrap_or_else(|| j.to_vec());
                 out.extend_from_slice(b"/journal/");
                 out.extend_from_slice(&jnew);
-            } else if lane_rest == b"/recipe" {
+            } else if lane_rest == b"/recipe" || lane_rest.starts_with(b"/recipe/") {
                 out.extend_from_slice(b"/brief");
             } else {
                 out.extend_from_slice(lane_rest);
@@ -737,6 +737,22 @@ pub fn normalize_old_address(addr: &[u8], map: &RenameMap) -> Vec<u8> {
             }
         }
     }
+    out
+}
+
+/// Normalize a leading old address inside a brief line's value, keeping any trailing prose (for
+/// example a legacy recipe task line's parenthetical note).
+fn normalize_brief_value(value: &[u8], map: &RenameMap) -> Vec<u8> {
+    if !value.starts_with(b"unit#") && !value.starts_with(b"store#containers/") {
+        return value.to_vec();
+    }
+    let end = value
+        .iter()
+        .position(|&c| c.is_ascii_whitespace() || matches!(c, b',' | b';' | b')'))
+        .unwrap_or(value.len());
+    let (addr, rest) = value.split_at(end);
+    let mut out = normalize_old_address(addr, map);
+    out.extend_from_slice(rest);
     out
 }
 
@@ -2213,9 +2229,7 @@ fn convert_lane(
     let brief_lines: Vec<BriefLine> = brief_from_recipe(recipe, dropped, warnings, &lane_key)
         .into_iter()
         .map(|mut l| {
-            if l.key == b"ref" {
-                l.value = normalize_old_address(&l.value, map);
-            }
+            l.value = normalize_brief_value(&l.value, map);
             l
         })
         .collect();

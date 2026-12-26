@@ -14,7 +14,7 @@ pub const ERR_SCHEMA_VIOLATION: Code = Code::new(b"ERR_SCHEMA_VIOLATION");
 /// No declared field name is reserved for the record grammar: the former command-line words
 /// (`json`, `limit`, `type`, `mode`, `container`, `id`, `ref`, `unset`, `stdin`) may be declared
 /// field names, as the docs declarations declare `id`, `type`, and `ref`. Mechanical underscore
-/// names stay refused by [`name_ok`], and the `add-`/`remove-` prefixes stay reserved by
+/// names stay refused by `name_ok`, and the `add-`/`remove-` prefixes stay reserved by
 /// [`RESERVED_PREFIXES`]. A declaration declaring `ref` treats the first `ref` value as its
 /// declared field and later `ref` lines as built-in references in canonical declared-then-built-in
 /// order; declaring `ref` as a list is refused because one line cannot split a list field from

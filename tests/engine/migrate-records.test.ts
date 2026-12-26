@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
-import { RECORD_ROOT } from '../support/drawer';
+import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
 import { stage } from '../support/stage';
 import { put, putExec, treeState } from '../support/tree';
 
@@ -143,7 +143,7 @@ describe('ctx migrate: format 2 records step', () => {
     expect(readFileSync(join(sb, '.contexture/rhythms/_decl/rhythm.md'), 'utf8')).toContain('name: "rhythm"');
     const migratedData = readFileSync(join(sb, '.contexture/modules/unit/data'), 'utf8');
     expect(migratedData).toContain('key: <unit...>');
-    expect(migratedData).toContain('fallback_root: .contexture/sessions');
+    expect(migratedData).toContain(`fallback_root: ${FALLBACK_ROOT}`);
     expect(migratedData).not.toContain('unsearched:');
     expect(hasTrace(sb, 'units')).toBe(false);
     expect(hasTrace(sb, 'store')).toBe(false);
@@ -320,7 +320,7 @@ describe('ctx migrate: format 2 records step', () => {
     plantUnit(sb, 'u1');
     put(
       join(sb, RECORD_ROOT, 'u1/lanes/lane-one/recipe.md'),
-      '@context: "legacy lane work"\n\nMISSION\n  GOAL: "Keep every legacy brief line"\n  TASKS:\n    1. one: do the first thing\n  BRANCH: main\n\nGROUND_AND_REFS\n  REFS: [unit#u1/task/open-task, unit#u1/lane/lane-one/recipe]\n  FACTS ::\n    a legacy fact is kept\n  WRITE_SCOPE: [./README.md, docs/the-record.md]\n\nOUTPUTS\n  REPORT: ctx lane report u1 lane-one\n',
+      '@context: "legacy lane work"\n\nMISSION\n  GOAL: "Keep every legacy brief line"\n  TASKS:\n    1. one: do the first thing\n    2. unit#u1/task/open-task (with a note)\n  BRANCH: main\n\nGROUND_AND_REFS\n  REFS: [unit#u1/task/open-task, unit#u1/lane/lane-one/recipe, unit#u1/lane/lane-one/recipe/GOAL]\n  FACTS ::\n    a legacy fact is kept\n  WRITE_SCOPE: [./README.md, docs/the-record.md]\n\nOUTPUTS\n  REPORT: ctx lane report u1 lane-one\n',
     );
     put(
       join(sb, RECORD_ROOT, 'u1/lanes/lane-one/report.md'),
@@ -333,7 +333,7 @@ describe('ctx migrate: format 2 records step', () => {
     put(join(sb, '.contexture/modules/ideas/data'), 'root: .contexture/ideas\nkey: <id>\n');
     put(
       join(sb, '.contexture/ideas/i1'),
-      'what ::\n  an old idea\nstatus: "OPEN"\nref: "unit#u1/task/open-task"\nref: "unit#u1/lane/lane-one/recipe"\n',
+      'what ::\n  an old idea\nstatus: "OPEN"\nref: "unit#u1/task/open-task"\nref: "unit#u1/lane/lane-one/recipe"\nref: "unit#u1/lane/lane-one/recipe/FACTS"\n',
     );
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect([dry.code, dry.stderr]).toEqual([0, '']);
@@ -345,6 +345,9 @@ describe('ctx migrate: format 2 records step', () => {
     expect(laneText).toContain('fact: a legacy fact is kept');
     expect(laneText).toContain('writes: ./README.md, docs/the-record.md');
     expect(laneText).toContain('task: one: do the first thing');
+    expect(laneText).toContain('task: unit#u1/scope/open-task (with a note)');
+    expect(laneText).not.toContain('/task/');
+    expect(laneText).not.toContain('/recipe');
     expect(laneText).toContain('ref: unit#u1/scope/open-task');
     expect(laneText).toContain('ref: unit#u1/lane/lane-one/brief');
     expect(laneText).not.toContain('goal: \n');
@@ -354,9 +357,18 @@ describe('ctx migrate: format 2 records step', () => {
     const ideaText = readFileSync(join(sb, '.contexture/ideas/i1'), 'utf8');
     expect(ideaText).toContain('ref: "unit#u1/scope/open-task"');
     expect(ideaText).toContain('ref: "unit#u1/lane/lane-one/brief"');
+    expect(ideaText).not.toContain('/recipe');
     const oldBrief = await run(sb, ['unit', 'get', 'unit#u1/lane/lane-one/recipe']);
     expect([oldBrief.code, oldBrief.stderr]).toEqual([0, '']);
     expect(oldBrief.stdout).toContain('Keep every legacy brief line');
+    for (const oldAddress of [
+      'unit#u1/lane/lane-one/recipe/GOAL',
+      'unit#u1/lane/lane-one/recipe/FACTS',
+    ]) {
+      const oldSection = await run(sb, ['unit', 'get', oldAddress]);
+      expect([oldSection.code, oldSection.stderr]).toEqual([0, '']);
+      expect(oldSection.stdout).toContain('Keep every legacy brief line');
+    }
     const oldScope = await run(sb, ['unit', 'get', 'unit#u1/task/open-task']);
     expect([oldScope.code, oldScope.stderr]).toEqual([0, '']);
     expect(oldScope.stdout).toContain('Open task');

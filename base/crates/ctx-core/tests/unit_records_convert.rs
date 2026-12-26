@@ -249,7 +249,7 @@ fn lanes_convert_brief_report_and_journal_entries() {
     let brief_text = String::from_utf8_lossy(&brief).to_string();
     assert!(brief_text.contains("goal: the goal line"));
     assert!(brief_text.contains("branch: main"));
-    assert!(brief_text.contains("task: unit#u1/task/t1"));
+    assert!(brief_text.contains("task: unit#u1/scope/t1"));
     assert!(brief_text.contains("decision: store#detail/x"));
     assert!(brief_text.contains("ref: file#a.ts"));
     assert!(brief_text.contains("scope: do a thing"));
@@ -980,10 +980,10 @@ fn old_reports_outside_sections_keep_whole_text() {
 fn old_addresses_normalize_in_lane_recipe_store_details_and_ideas() {
     let old = OldUnit {
         state: OLD_STATE_FOR_TEST.as_bytes().to_vec(),
-        backlog: b"@task open:task\n  STATUS: TODO\n  OBJECTIVE: \"a\"\n  REFS: [unit#u1/lane/old-lane/recipe]\n".to_vec(),
+        backlog: b"@task open:task\n  STATUS: TODO\n  OBJECTIVE: \"a\"\n  REFS: [unit#u1/lane/old-lane/recipe, unit#u1/lane/old-lane/recipe/GOAL]\n".to_vec(),
         lanes: vec![OldLane {
             name: b"old-lane".to_vec(),
-            recipe: Some(b"@recipe old-lane\n  BRANCH: main\n  REFS: [unit#u1/task/open:task, unit#u1/lane/old-lane/recipe]\n\nGOAL ::\n  g\n".to_vec()),
+            recipe: Some(b"@recipe old-lane\n  BRANCH: main\n  TASKS: unit#u1/task/open:task (this lane maps it), unit#u1/task/open:task\n  REFS: [unit#u1/task/open:task, unit#u1/lane/old-lane/recipe, unit#u1/lane/old-lane/recipe/FACTS]\n\nGOAL ::\n  g\n".to_vec()),
             report: None,
             journal: None,
         }],
@@ -1039,7 +1039,10 @@ fn old_addresses_normalize_in_lane_recipe_store_details_and_ideas() {
     let scope = parse(find(UNIT_NS, b"u1/scope/open-task"));
     assert_eq!(
         scope.values(b"ref"),
-        vec![b"unit#u1/lane/old-lane/brief".to_vec()]
+        vec![
+            b"unit#u1/lane/old-lane/brief".to_vec(),
+            b"unit#u1/lane/old-lane/brief".to_vec()
+        ]
     );
     let lane = parse(find(UNIT_NS, b"u1/lane/old-lane"));
     let brief = String::from_utf8_lossy(&lane.field(b"brief").expect("brief").body).to_string();
@@ -1048,16 +1051,35 @@ fn old_addresses_normalize_in_lane_recipe_store_details_and_ideas() {
         brief.contains("ref: unit#u1/lane/old-lane/brief"),
         "{brief}"
     );
+    assert!(
+        brief.contains("task: unit#u1/scope/open-task (this lane maps it)"),
+        "{brief}"
+    );
+    assert!(brief.contains("task: unit#u1/scope/open-task\n"), "{brief}");
+    assert!(!brief.contains("/task/"), "{brief}");
+    assert!(!brief.contains("/recipe"), "{brief}");
     let mut empty_map = RenameMap::default();
     assert_eq!(
         normalize_old_address(b"unit#u1/lane/old-lane/recipe", &empty_map),
         b"unit#u1/lane/old-lane/brief"
+    );
+    assert_eq!(
+        normalize_old_address(b"unit#u1/lane/old-lane/recipe/GOAL", &empty_map),
+        b"unit#u1/lane/old-lane/brief"
+    );
+    assert_eq!(
+        normalize_old_address(b"unit#u1/task/t1", &empty_map),
+        b"unit#u1/scope/t1"
     );
     empty_map
         .unit_names
         .insert(b"u1".to_vec(), b"u-one".to_vec());
     assert_eq!(
         normalize_old_address(b"unit#u1/lane/old-lane/recipe", &empty_map),
+        b"unit#u-one/lane/old-lane/brief"
+    );
+    assert_eq!(
+        normalize_old_address(b"unit#u1/lane/old-lane/recipe/FACTS", &empty_map),
         b"unit#u-one/lane/old-lane/brief"
     );
 }

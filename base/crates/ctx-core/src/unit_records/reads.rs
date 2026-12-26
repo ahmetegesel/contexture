@@ -153,11 +153,11 @@ fn parse_target(raw: &[u8]) -> Option<Target> {
     if segs.get(1).map(Vec::as_slice) == Some(b"task") {
         segs[1] = b"scope".to_vec();
     }
-    // An old lane recipe path reads the lane's brief.
-    if segs.get(1).map(Vec::as_slice) == Some(b"lane")
-        && matches!(segs.len(), 4 | 5)
-        && segs[3] == b"recipe"
-    {
+    // An old lane recipe path, with or without a section suffix, reads the lane's brief.
+    if segs.get(1).map(Vec::as_slice) == Some(b"lane") && segs.len() >= 4 && segs[3] == b"recipe" {
+        if segs.len() > 4 {
+            segs.truncate(4);
+        }
         segs[3] = b"brief".to_vec();
     }
     let path = record_name(&segs.iter().map(Vec::as_slice).collect::<Vec<_>>());

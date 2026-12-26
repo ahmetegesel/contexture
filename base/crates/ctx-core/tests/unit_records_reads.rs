@@ -511,6 +511,50 @@ fn old_unit_prefixed_task_and_lane_recipe_addresses_answer_canonical() {
 }
 
 #[test]
+fn old_lane_recipe_section_addresses_answer_the_lane_brief() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/lane/l1",
+        &record(
+            vec![
+                block_field(
+                    "brief",
+                    "goal: Check invoice numbering\nbranch: main\nreport: VERDICT :: what it carries",
+                ),
+                line_field("handed_from", &["unit#u"]),
+            ],
+            Some("2026-12-25T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    for path in [
+        "unit#u/lane/l1/recipe/GOAL",
+        "unit#u/lane/l1/recipe/VERDICT",
+        "u/lane/l1/recipe/GOAL",
+    ] {
+        let (job, _) = job_of(Job::RecordGet, &[path], &[]);
+        let out = text_answer(&f, &job);
+        assert!(
+            out.starts_with("unit#u/lane/l1/brief: Check invoice numbering\n"),
+            "{path}: {out}"
+        );
+        let (job, _) = job_of(Job::RecordHistory, &[path], &[]);
+        assert_eq!(text_answer(&f, &job), "history of unit#u/lane/l1/brief\n");
+    }
+}
+
+#[test]
 fn get_answers_removed_and_why_and_unit_things_standing() {
     let mut f = Fake::new();
     f.record(
