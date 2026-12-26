@@ -15,6 +15,7 @@ pub mod events;
 pub mod finding;
 pub mod get;
 pub mod history;
+pub mod lane;
 pub mod list;
 pub mod load;
 pub mod migrate;

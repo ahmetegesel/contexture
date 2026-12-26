@@ -12,7 +12,8 @@ import { stage, stageCopy } from '../support/stage';
 // its body rule (a report is never empty and holds its recipe's sections, refreshed here from
 // the binary at that change, and again when the sections held came to every name lane create
 // admits), the lane create help moved with its refusal of a --report value that is a name
-// alone (refreshed here from the binary at that change),
+// alone (refreshed here from the binary at that change), the unit help table gained the lane
+// verb and its three subcommand rows (refreshed here from the binary at that change),
 // while every other builtin row stays
 // the v0.86.0 baseline; the top
 // table's extension rows change with the installable-unit rename, pinned by
@@ -39,9 +40,9 @@ describe('the builtin table the binary carries', () => {
   // empty bad list and read green. 66 rows are recorded, the two top-level help rows are left
   // out of the byte comparison, and 60 rows name a required verb after "help".
   it('the recorded table holds its count and required-args floor', () => {
-    expect(ALL.length).toBe(92);
-    expect(CASES.length).toBe(90);
-    expect(CASES.filter((c) => c.args.length >= 3).length).toBe(86);
+    expect(ALL.length).toBe(96);
+    expect(CASES.length).toBe(94);
+    expect(CASES.filter((c) => c.args.length >= 3).length).toBe(90);
     for (const m of BUILTINS) expect(CASES.filter((c) => c.args[0] === m).length, m).toBeGreaterThan(0);
   });
 

@@ -22,7 +22,7 @@
       "help"
     ],
     "rc": 0,
-    "out": "ctx unit: the unit module: the record's operations over the storage layer, one value per artifact\n\nusage:\n  ctx unit <verb> [args...]\n  ctx unit help [<verb> [<sub>]]\n\nverbs:\n  audit      the unit audit: closures, entry grammar, the backlog cross-checks; prints the open thread tail\n  begin      create the unit: status active, its objective, an optional first note, part of another unit's scope, and the rhythm stamp\n  board      the live board: unclosed journal entries with complete bodies, then the open tasks and the open threads\n  bootstrap  create the unit: state at A1 with its first anchor, an empty backlog and knowledge; prints the state and \"next: declare the first task\"\n  check      check a unit's records against their declarations\n  close      close a unit with its outcome; status closed, the handback wait arrived, and the rhythm stamp\n  diagnose   storage diagnostics: configuration, storage driver, and storage health\n  entry      journal entry operations (show, list, closure)\n  events     the events of one unit in order of time\n  finding    finding operations (settle, replace, withdraw, update, add, show, supersede, drop, list)\n  get        print one record entity or several, whole, by their addresses\n  history    the traces of one thing in place, in order of time\n  list       the units at a glance: every ACTIVE unit with its next move, or every unit, by repo\n  load       the load map plus one page; keep calling until a page reads complete\n  migrate    the record's sweep: move what the record's storage holds beyond its documents into a backup, or delete it; the root move and the pointer rewrite are ctx migrate's steps\n  note       note operations (add, let-go, update)\n  objective  reword an ACTIVE unit's objective; a receipt keeps the old and new wording\n  plan       plan operations (add, tick)\n  record     record an append-only journal event with auto-injected date and anchor\n  refers     what refers to one address, across the active units or every unit\n  refresh    the refresh core: the live board, then the audit (its rc is the verb's rc), then the refresh hooks\n  refs       set the read-only reference units; zero units clears\n  refs-to    the referrers of a unit or a full address: the ref_sessions that name a unit and every REF and REFS value that names it\n  reopen     reopen a closed unit with its changed or wrong reason; status active, its outcome kept in history\n  scope      scope operations (begin, turn-to, park, conclude, drop, reopen, update)\n  search     search the record entities of the active units, one unit, or every unit, in the shared search syntax\n  stamp      stamp the new period: bump the unit's anchor and append its anchor line\n  task       task operations (add, update, start, complete, reopen, drop, list, show)\n  transfer   move open tasks, findings, and open journal entries from one unit to another in one write\n  update     update one labelled part of a unit with one granular form and a changed or wrong reason\n  wait       wait operations (on, arrived, let-go, update)\n\ndetail: ctx unit help <verb>\n",
+    "out": "ctx unit: the unit module: the record's operations over the storage layer, one value per artifact\n\nusage:\n  ctx unit <verb> [args...]\n  ctx unit help [<verb> [<sub>]]\n\nverbs:\n  audit      the unit audit: closures, entry grammar, the backlog cross-checks; prints the open thread tail\n  begin      create the unit: status active, its objective, an optional first note, part of another unit's scope, and the rhythm stamp\n  board      the live board: unclosed journal entries with complete bodies, then the open tasks and the open threads\n  bootstrap  create the unit: state at A1 with its first anchor, an empty backlog and knowledge; prints the state and \"next: declare the first task\"\n  check      check a unit's records against their declarations\n  close      close a unit with its outcome; status closed, the handback wait arrived, and the rhythm stamp\n  diagnose   storage diagnostics: configuration, storage driver, and storage health\n  entry      journal entry operations (show, list, closure)\n  events     the events of one unit in order of time\n  finding    finding operations (settle, replace, withdraw, update, add, show, supersede, drop, list)\n  get        print one record entity or several, whole, by their addresses\n  history    the traces of one thing in place, in order of time\n  lane       lane operations (delegate, record, report)\n  list       the units at a glance: every ACTIVE unit with its next move, or every unit, by repo\n  load       the load map plus one page; keep calling until a page reads complete\n  migrate    the record's sweep: move what the record's storage holds beyond its documents into a backup, or delete it; the root move and the pointer rewrite are ctx migrate's steps\n  note       note operations (add, let-go, update)\n  objective  reword an ACTIVE unit's objective; a receipt keeps the old and new wording\n  plan       plan operations (add, tick)\n  record     record an append-only journal event with auto-injected date and anchor\n  refers     what refers to one address, across the active units or every unit\n  refresh    the refresh core: the live board, then the audit (its rc is the verb's rc), then the refresh hooks\n  refs       set the read-only reference units; zero units clears\n  refs-to    the referrers of a unit or a full address: the ref_sessions that name a unit and every REF and REFS value that names it\n  reopen     reopen a closed unit with its changed or wrong reason; status active, its outcome kept in history\n  scope      scope operations (begin, turn-to, park, conclude, drop, reopen, update)\n  search     search the record entities of the active units, one unit, or every unit, in the shared search syntax\n  stamp      stamp the new period: bump the unit's anchor and append its anchor line\n  task       task operations (add, update, start, complete, reopen, drop, list, show)\n  transfer   move open tasks, findings, and open journal entries from one unit to another in one write\n  update     update one labelled part of a unit with one granular form and a changed or wrong reason\n  wait       wait operations (on, arrived, let-go, update)\n\ndetail: ctx unit help <verb>\n",
     "err": ""
   },
   {
@@ -948,6 +948,49 @@
     ],
     "rc": 0,
     "out": "ctx unit wait update: update one labelled part of a wait\n\nusage:\n  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are on, for, about, what, read_at, finding, and why; state and child are never parts; a closed wait stays closed while its fields remain correctable with a trace\n",
+    "err": ""
+  },
+  {
+    "args": [
+      "unit",
+      "help",
+      "lane"
+    ],
+    "rc": 0,
+    "out": "ctx unit lane: lane operations (delegate, record, report)\n\nusage:\n  ctx unit lane <subcommand> <unit> <lane> [args...]\n\nhelp:\n  a lane is one record inside its unit: its brief, its report, and the scope handed from; delegate creates the lane, its brief, a wait on the child about the scope handed from, and prints the dispatch prompt; record writes one journal entry inside the lane; report reads the whole report on standard input, names the brief's sections, lands it, and closes the parent's wait as arrived; --rhythm on delegate stamps the unit\n\nsubcommands:\n  delegate   send a lane out with its brief, its wait, and the dispatch prompt\n  record     write one journal entry inside the lane\n  report     write the lane's whole report on standard input\n\ndetail: ctx unit help lane <subcommand>\n",
+    "err": ""
+  },
+  {
+    "args": [
+      "unit",
+      "help",
+      "lane",
+      "delegate"
+    ],
+    "rc": 0,
+    "out": "ctx unit lane delegate: send a lane out with its brief, its wait, and the dispatch prompt\n\nusage:\n  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/task/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n",
+    "err": ""
+  },
+  {
+    "args": [
+      "unit",
+      "help",
+      "lane",
+      "record"
+    ],
+    "rc": 0,
+    "out": "ctx unit lane record: write one journal entry inside the lane\n\nusage:\n  ctx unit lane record <unit> <lane> --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]...\n",
+    "err": ""
+  },
+  {
+    "args": [
+      "unit",
+      "help",
+      "lane",
+      "report"
+    ],
+    "rc": 0,
+    "out": "ctx unit lane report: write the lane's whole report on standard input\n\nusage:\n  ctx unit lane report <unit> <lane> < report.txt\n",
     "err": ""
   }
 ]

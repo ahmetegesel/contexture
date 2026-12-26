@@ -433,7 +433,7 @@ mod tests {
         assert_eq!(ref_owner(&d, &r, &listed, b"task"), b"none");
         assert_eq!(ref_owner(&d, &r, &listed, b"unit"), b"has");
         assert_eq!(ref_owner(&d, &r, &listed, b"run"), b"noget");
-        assert_eq!(ref_owner(&d, &r, &listed, b"lane"), b"none");
+        assert_eq!(ref_owner(&d, &r, &listed, b"lane"), b"noget");
         remove_tree(&root);
     }
 }

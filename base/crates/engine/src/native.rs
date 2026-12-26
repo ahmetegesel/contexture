@@ -19,6 +19,7 @@ pub fn verb(module: &[u8], verb: &[u8]) -> Option<Run> {
         (b"unit", b"finding") => crate::unit_verbs::finding::run,
         (b"unit", b"get") => crate::unit_verbs::get::run,
         (b"unit", b"history") => crate::unit_verbs::history::run,
+        (b"unit", b"lane") => crate::unit_verbs::lane::run,
         (b"unit", b"list") => crate::unit_verbs::list::run,
         (b"unit", b"load") => crate::unit_verbs::load::run,
         (b"unit", b"migrate") => crate::unit_verbs::migrate::run,

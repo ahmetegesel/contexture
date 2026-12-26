@@ -381,7 +381,7 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     );
     let all_text = String::from_utf8_lossy(&all.0);
     let lines: Vec<&str> = all_text.lines().collect();
-    assert_eq!(lines.len(), 70, "usage table order line count: {all_text}");
+    assert_eq!(lines.len(), 74, "usage table order line count: {all_text}");
     assert_eq!(lines[0], "usage:");
     assert_eq!(lines[1], "  ctx unit audit <slug>");
     assert_eq!(lines[2], "  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]");
@@ -389,11 +389,21 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
     assert_eq!(lines[12], "  ctx unit events <unit>");
     assert_eq!(lines[23], "  ctx unit get <address>... [--json]");
     assert_eq!(lines[24], "  ctx unit history <address>");
-    assert_eq!(lines[30], "  ctx unit note <subcommand> <unit> [args...]");
-    assert_eq!(lines[39], "  ctx unit refers <address> [--all] [--json]");
-    assert_eq!(lines[63], "  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]");
-    assert_eq!(lines[64], "  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
-    assert_eq!(lines[69], "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(
+        lines[25],
+        "  ctx unit lane <subcommand> <unit> <lane> [args...]"
+    );
+    assert_eq!(lines[26], "  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/task/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]");
+    assert_eq!(lines[27], "  ctx unit lane record <unit> <lane> --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]...");
+    assert_eq!(
+        lines[28],
+        "  ctx unit lane report <unit> <lane> < report.txt"
+    );
+    assert_eq!(lines[34], "  ctx unit note <subcommand> <unit> [args...]");
+    assert_eq!(lines[43], "  ctx unit refers <address> [--all] [--json]");
+    assert_eq!(lines[67], "  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]");
+    assert_eq!(lines[68], "  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
+    assert_eq!(lines[73], "  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]");
     for line in &lines[1..] {
         assert!(line.starts_with("  ctx unit "), "usage line shape: {line}");
     }
@@ -416,6 +426,105 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
             .starts_with("ctx unit append retired: use record, task add, finding add\n"),
         "usage retired verb stderr"
     );
+}
+
+// [the-engine-r4, the-engine-r7] the family four lane commands' help usage lines and their
+// no-argument, missing-required-flag, and undeclared-option refusals answer in process with the
+// exact lines the builtin heads declare
+#[test]
+fn family_four_lane_commands_help_usage_and_direct_refusals() {
+    let _serial = support::serial();
+    let case = support::case("record-family-four-usage");
+    let usage = case.cli(&["unit", "help", "--usage", "lane"]);
+    assert_eq!(usage.2, 0, "usage rc stderr: {}", text(&usage.1));
+    assert_eq!(text(&usage.1), "", "usage stderr");
+    assert_eq!(
+        text(&usage.0),
+        "usage:\n  ctx unit lane <subcommand> <unit> <lane> [args...]\n  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/task/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n  ctx unit lane record <unit> <lane> --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]...\n  ctx unit lane report <unit> <lane> < report.txt\n",
+        "usage lane stdout"
+    );
+    let lane = case.cli(&["unit", "lane"]);
+    assert_eq!(
+        (lane.2, text(&lane.0), text(&lane.1)),
+        (
+            1,
+            String::new(),
+            "usage: ctx unit lane <subcommand> <unit> <lane> [args...]\nsubcommands: delegate, record, report\n".to_string()
+        ),
+        "lane no-subcommand usage"
+    );
+    let report = case.cli(&["unit", "lane", "report"]);
+    assert_eq!(
+        (report.2, text(&report.0), text(&report.1)),
+        (
+            1,
+            String::new(),
+            "Usage: ctx unit lane report <unit> <lane> < report.txt\nhelp: ctx unit help\n"
+                .to_string()
+        ),
+        "lane report no-operand usage"
+    );
+    let delegate = case.cli(&[
+        "unit",
+        "lane",
+        "delegate",
+        "u",
+        "l",
+        "--branch=b",
+        "--writes=w",
+        "--scope=s",
+        "--report=R :: r",
+    ]);
+    assert_eq!(
+        (delegate.2, text(&delegate.0), text(&delegate.1)),
+        (
+            1,
+            String::new(),
+            "refused: lane delegate: --goal is required; give the deliverable or decision the lane feeds, and where it stops\n".to_string()
+        ),
+        "lane delegate missing goal"
+    );
+    let record = case.cli(&["unit", "lane", "record", "u", "l"]);
+    assert_eq!(
+        (record.2, text(&record.0), text(&record.1)),
+        (
+            1,
+            String::new(),
+            "refused: lane record: what was done or seen is required (--what=\"...\")\n"
+                .to_string()
+        ),
+        "lane record missing what"
+    );
+    for (args, act) in [
+        (
+            vec!["unit", "lane", "delegate", "u", "l", "--gate=now"],
+            "lane delegate",
+        ),
+        (
+            vec!["unit", "lane", "record", "u", "l", "--what=x", "--piece=x"],
+            "lane record",
+        ),
+        (
+            vec!["unit", "lane", "report", "u", "l", "--lane=x"],
+            "lane report",
+        ),
+    ] {
+        let got = case.cli(&args);
+        let want = format!(
+            "refused: {act}: unknown option '{}'; check the flags (ctx unit help lane)\n",
+            args.iter()
+                .rev()
+                .find(|a| a.starts_with("--gate")
+                    || a.starts_with("--piece")
+                    || a.starts_with("--lane"))
+                .unwrap_or(&"")
+        );
+        assert_eq!(
+            (got.2, text(&got.0), text(&got.1)),
+            (1, String::new(), want),
+            "undeclared flag on {act}"
+        );
+    }
 }
 
 // C-E3-5-NO-VERDICT [the-record-r5]
@@ -9953,6 +10062,21 @@ fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
     if drawer_hook {
         case.use_noop_drawer_hook();
     }
+    if module == "unit" && verb == "lane" {
+        let args = &words[2..];
+        let report = args.first().map(Vec::as_slice) == Some(b"report");
+        let rc = if report {
+            ctx_engine::unit_verbs::lane::run_with_stdin(
+                &inputs,
+                args,
+                &mut out,
+                b"CHANGED :: the census report\n",
+            )
+        } else {
+            ctx_engine::unit_verbs::lane::run(&inputs, args, &mut out)
+        };
+        return (out.out_text().to_vec(), out.err_text().to_vec(), rc);
+    }
     let rc = match module {
         "unit" => {
             let f: fn(&Inputs, &[Vec<u8>], &mut Output) -> i32 = match verb {
@@ -9962,6 +10086,7 @@ fn census_call(case: &support::Case, argv: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
                 "close" => ctx_engine::unit_verbs::close::run,
                 "events" => ctx_engine::unit_verbs::events::run,
                 "history" => ctx_engine::unit_verbs::history::run,
+                "lane" => ctx_engine::unit_verbs::lane::run,
                 "note" => ctx_engine::unit_verbs::note::run,
                 "objective" => ctx_engine::unit_verbs::objective::run,
                 "plan" => ctx_engine::unit_verbs::plan::run,
@@ -10785,6 +10910,29 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "--what=grounded in the census finding",
             "--ref=unit#rnew/finding/CENSUS_SETTLE",
         ]));
+        take(&csv(&[
+            "unit",
+            "lane",
+            "delegate",
+            "rnew",
+            "rcensus",
+            "--goal=the census lane goal",
+            "--branch=the census branch",
+            "--writes=read only",
+            "--scope=the census lane scope",
+            "--report=CHANGED :: what changed",
+            "--part-of=rscope",
+        ]));
+        take(&csv(&[
+            "unit",
+            "lane",
+            "record",
+            "rnew",
+            "rcensus",
+            "--what=the census lane event",
+            "--slug=census-lane-entry",
+        ]));
+        take(&csv(&["unit", "lane", "report", "rnew", "rcensus"]));
         take(&csv(&["unit", "refers", "unit#rnew/finding/CENSUS_SETTLE"]));
         take(&csv(&["unit", "history", "unit#rnew/note/n1"]));
         take(&csv(&["unit", "events", "rnew"]));
@@ -10835,6 +10983,7 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
         vec![
             "entry 3",
             "finding 9",
+            "lane 3",
             "note 3",
             "plan 2",
             "scope 7",

@@ -79,6 +79,7 @@ const UNIT: Module = Module {
         v!("unit", "finding"),
         v!("unit", "get"),
         v!("unit", "history"),
+        v!("unit", "lane"),
         v!("unit", "list"),
         v!("unit", "load"),
         v!("unit", "migrate"),

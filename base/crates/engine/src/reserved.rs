@@ -17,6 +17,7 @@ pub const UNIT_VERBS: &[&[u8]] = &[
     b"finding",
     b"get",
     b"history",
+    b"lane",
     b"list",
     b"load",
     b"migrate",

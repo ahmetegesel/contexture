@@ -849,3 +849,6 @@ tests/base/init.test.ts :: init-settle :: <binary> init --extensions=none	tree	.
 * :: * :: <binary> unit help refers	stdout	*	the new ctx unit refers verb's help head is added	build-notes-waits-findings-and-the-correcting-acts
 * :: * :: <binary> unit help wait	stdout	*	the new ctx unit wait verb's help head is added	build-notes-waits-findings-and-the-correcting-acts
 * :: * :: <binary> unit help --usage	stdout	*	the unit help usage table gains the note, wait, finding, get, history, refers, events, search, and check usage lines	build-notes-waits-findings-and-the-correcting-acts
+* :: * :: <binary> unit help	stdout	*	the unit module's help table lists the new lane verb with its delegate, record, and report subcommands	build-lanes-a-units-own-rhythm-and-gates
+* :: * :: <binary> unit help --usage	stdout	*	the unit help usage table gains the lane delegate, record, and report usage lines	build-lanes-a-units-own-rhythm-and-gates
+* :: * :: <binary> unit help lane	stdout	*	the new ctx unit lane verb's help head is added	build-lanes-a-units-own-rhythm-and-gates
