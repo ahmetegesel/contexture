@@ -911,8 +911,8 @@ pub mod unit_decl {
             "said_by: optional line never",
             "about: optional line list",
             "puts_right: optional line never",
-            "standing: required line one-of in_front|put_right|digested|let_go",
-            "left: optional line",
+            "status: required line one-of in_front|put_right|digested|let_go",
+            "left_why: optional line",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())
@@ -939,7 +939,7 @@ pub mod unit_decl {
             "on: required line",
             "for: required line",
             "about: optional line list",
-            "state: required line one-of open|arrived|let_go",
+            "status: required line one-of open|arrived|let_go",
             "what: optional line",
             "read_at: optional line",
             "finding: optional line",
@@ -1006,8 +1006,8 @@ pub mod unit_decl {
             "rhythm: optional line never",
             "closes: optional line list never",
             "supersedes: optional line list never",
-            "standing: required line one-of in_front|digested|left",
-            "left: optional line",
+            "status: required line one-of in_front|digested|left",
+            "left_why: optional line",
             "original: optional block never",
         ]
         .iter()
@@ -1064,9 +1064,7 @@ pub mod unit_decl {
             "activation: required line one-of propose|auto",
             "steps: required block",
             "lines: optional block",
-            "origin: required line one-of workspace|extension never",
-            "extension: optional line never",
-            "standing: optional line one-of in_use|out_of_use default in_use",
+            "status: optional line one-of in_use|out_of_use default in_use",
         ]
         .iter()
         .map(|s| s.as_bytes().to_vec())
@@ -3869,20 +3867,6 @@ pub mod load_text {
         cat(&[b"rhythm: ", current])
     }
 
-    /// The stamped current line prefix with the next-gate line after it.
-    pub fn rhythm_stamped(name: &[u8], step: u64, gate: &[u8], next: &[u8]) -> Vec<u8> {
-        cat(&[
-            b"rhythm in force: ",
-            name,
-            b" at ",
-            &num(step),
-            b" ",
-            gate,
-            b"; ",
-            next,
-        ])
-    }
-
     /// The first line of a lane load.
     pub fn lane_head(lane: &[u8], unit: &[u8], goal: &[u8]) -> Vec<u8> {
         cat(&[b"lane ", lane, b" of unit ", unit, b": ", goal])
@@ -4231,6 +4215,7 @@ pub mod reads_text {
             b"settled_in" => b"settled in",
             b"dropped_why" => b"dropped why",
             b"withdrawn_why" => b"withdrawn why",
+            b"left_why" => b"left why",
             b"part_of" => b"part of",
             b"read_at" => b"read at",
             b"puts_right" => b"puts right",
@@ -4251,6 +4236,7 @@ pub mod reads_text {
             b"settled_in" => b"settled in".to_vec(),
             b"dropped_why" => b"dropped why".to_vec(),
             b"withdrawn_why" => b"withdrawn why".to_vec(),
+            b"left_why" => b"left why".to_vec(),
             b"part_of" => b"part of".to_vec(),
             b"read_at" => b"read at".to_vec(),
             b"puts_right" => b"puts right".to_vec(),

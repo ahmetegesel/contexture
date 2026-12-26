@@ -410,9 +410,9 @@ describe.concurrent('ctx extension new: the four skeletons and the existing fold
     const rec = join(sb, '.contexture/rhythms/notes/notes-flow.md');
     const logsRec = join(sb, '.contexture/rhythms/logs/logs-flow.md');
     expect(readFileSync(rec, 'utf8')).toContain('name: "notes-flow"');
-    expect(readFileSync(rec, 'utf8')).toContain('origin: "extension"');
-    expect(readFileSync(rec, 'utf8')).toContain('extension: "notes"');
-    expect(readFileSync(rec, 'utf8')).toContain('standing: "in_use"');
+    expect(readFileSync(rec, 'utf8')).not.toContain('origin:');
+    expect(readFileSync(rec, 'utf8')).not.toContain('extension:');
+    expect(readFileSync(rec, 'utf8')).toContain('status: "in_use"');
     expect(existsSync(logsRec)).toBe(true);
     expect(existsSync(join(sb, '.contexture/rhythms/_trace'))).toBe(false);
     const first = readFileSync(rec, 'utf8');

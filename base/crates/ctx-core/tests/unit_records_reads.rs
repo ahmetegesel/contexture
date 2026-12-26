@@ -335,7 +335,7 @@ fn get_accepts_the_old_path_form_translates_task_and_answers_json() {
         &record(
             vec![
                 block_field("text", "A note said"),
-                line_field("standing", &["in_front"]),
+                line_field("status", &["in_front"]),
                 line_field("about", &["unit#u/scope/s"]),
             ],
             Some("2026-12-25T09:02:00.000003Z"),
@@ -478,7 +478,7 @@ fn old_unit_prefixed_task_and_lane_recipe_addresses_answer_canonical() {
         &record(
             vec![
                 block_field("text", "Grounded in the scope"),
-                line_field("standing", &["in_front"]),
+                line_field("status", &["in_front"]),
                 line_field("ref", &["unit#u/scope/t1", "unit#u/lane/l1/brief"]),
             ],
             Some("2026-12-25T09:03:00.000004Z"),
@@ -584,8 +584,8 @@ fn get_answers_removed_and_why_and_unit_things_standing() {
         &record(
             vec![
                 block_field("text", "A note"),
-                line_field("standing", &["let_go"]),
-                line_field("left", &["let go: asked and answered"]),
+                line_field("status", &["let_go"]),
+                line_field("left_why", &["let go: asked and answered"]),
             ],
             Some("2026-12-25T09:02:00.000002Z"),
             2,
@@ -607,7 +607,7 @@ fn get_answers_removed_and_why_and_unit_things_standing() {
     let (job, _) = job_of(Job::RecordGet, &["unit#u/note/n1", "unit#u/scope/s"], &[]);
     let out = text_answer(&f, &job);
     assert!(out.contains(
-        "unit#u/note/n1: A note\n  standing: let_go\n  left: let go: asked and answered\n"
+        "unit#u/note/n1: A note\n  status: let_go\n  left why: let go: asked and answered\n"
     ));
     assert!(out.contains("unit#u/scope/s: A scope\n  status: dropped\n  dropped why: not needed\n  part of: unit#u\n"));
 }
@@ -906,7 +906,7 @@ fn events_lists_kinds_in_order_of_time() {
         &record(
             vec![
                 block_field("text", "A note"),
-                line_field("standing", &["in_front"]),
+                line_field("status", &["in_front"]),
             ],
             Some("2026-12-15T10:07:00.000000Z"),
             1,
@@ -918,7 +918,7 @@ fn events_lists_kinds_in_order_of_time() {
             vec![
                 line_field("on", &["Selin"]),
                 line_field("for", &["whether numbers change"]),
-                line_field("state", &["arrived"]),
+                line_field("status", &["arrived"]),
                 line_field("what", &["issued numbers never change"]),
             ],
             Some("2026-12-15T10:08:00.000000Z"),
@@ -943,7 +943,7 @@ fn events_lists_kinds_in_order_of_time() {
             vec![
                 line_field("on", &["human"]),
                 line_field("for", &["the ruling"]),
-                line_field("state", &["arrived"]),
+                line_field("status", &["arrived"]),
                 line_field("finding", &["unit#u/finding/F"]),
                 line_field("read_at", &["unit#u/finding/F"]),
             ],
@@ -1047,7 +1047,7 @@ fn events_lists_kinds_in_order_of_time() {
         vec![
             line_field("on", &["Selin"]),
             line_field("for", &["whether numbers change"]),
-            line_field("state", &["open"]),
+            line_field("status", &["open"]),
         ],
         Some("2026-12-15T10:08:00.000000Z"),
         1,
@@ -1070,7 +1070,7 @@ fn events_lists_kinds_in_order_of_time() {
         vec![
             line_field("on", &["human"]),
             line_field("for", &["the ruling"]),
-            line_field("state", &["open"]),
+            line_field("status", &["open"]),
         ],
         Some("2026-12-15T10:34:00.000000Z"),
         1,
@@ -1183,7 +1183,7 @@ fn garden_sensors() -> Fake {
                     "text",
                     "Sensor A: dry soil reads 3.1 V, soaked soil 1.4 V, shade lid on",
                 ),
-                line_field("standing", &["in_front"]),
+                line_field("status", &["in_front"]),
                 line_field("about", &["unit#garden-sensors/scope/calibrate"]),
             ],
             Some("2026-10-02T09:02:00.000003Z"),
@@ -1226,7 +1226,7 @@ fn garden_sensors() -> Fake {
                 line_field("date", &["2026-10-02"]),
                 line_field("period", &["A1"]),
                 line_field("group", &["boot"]),
-                line_field("standing", &["in_front"]),
+                line_field("status", &["in_front"]),
             ],
             None,
             1,
@@ -1240,7 +1240,7 @@ fn garden_sensors() -> Fake {
                 line_field("date", &["2026-10-02"]),
                 line_field("period", &["A1"]),
                 line_field("group", &["receipt"]),
-                line_field("standing", &["in_front"]),
+                line_field("status", &["in_front"]),
             ],
             None,
             1,
@@ -1256,8 +1256,8 @@ fn garden_sensors() -> Fake {
                 ),
                 line_field("date", &["2026-10-05"]),
                 line_field("period", &["A1"]),
-                line_field("standing", &["digested"]),
-                line_field("left", &["digested by finding SECOND_SENSOR_BED"]),
+                line_field("status", &["digested"]),
+                line_field("left_why", &["digested by finding SECOND_SENSOR_BED"]),
             ],
             None,
             2,
@@ -1370,8 +1370,8 @@ fn search_lists_other_labels_and_never_finds_a_removed_thing() {
         &record(
             vec![
                 block_field("text", "Calendar note let go"),
-                line_field("standing", &["let_go"]),
-                line_field("left", &["let go: asked and answered"]),
+                line_field("status", &["let_go"]),
+                line_field("left_why", &["let go: asked and answered"]),
             ],
             Some("2026-10-02T09:10:00.000000Z"),
             2,

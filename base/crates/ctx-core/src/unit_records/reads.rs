@@ -1681,10 +1681,10 @@ fn collect_events(
                     }
                 }
                 b"note" => {
-                    let os = old.value(b"standing");
-                    let ns = new.value(b"standing");
+                    let os = old.value(b"status");
+                    let ns = new.value(b"status");
                     if os != ns && ns == b"let_go" {
-                        let why_go = why_from_left(&new.value(b"left"), rt::LEFT_LET_GO_PREFIX);
+                        let why_go = why_from_left(&new.value(b"left_why"), rt::LEFT_LET_GO_PREFIX);
                         push(time.clone(), k, rt::ev_note_let_go(&name, &why_go));
                     }
                     if !part.is_empty() {
@@ -1692,8 +1692,8 @@ fn collect_events(
                     }
                 }
                 b"wait" => {
-                    let os = old.value(b"state");
-                    let ns = new.value(b"state");
+                    let os = old.value(b"status");
+                    let ns = new.value(b"status");
                     if os != ns && ns == b"arrived" {
                         let what = crate::wire::wait_arrived_display(
                             &new.value(b"what"),
@@ -2032,8 +2032,8 @@ fn note_search_label(
     scopes: &[ScopeRec],
     unit_status: &[u8],
 ) -> Vec<u8> {
-    let standing = rec.value(b"standing");
-    let left = rec.value(b"left");
+    let standing = rec.value(b"status");
+    let left = rec.value(b"left_why");
     if standing == b"let_go" || standing == b"put_right" || standing == b"digested" {
         let reason = if left.is_empty() {
             standing.clone()
@@ -2102,8 +2102,8 @@ fn search_label(
             }
         }
         b"entry" | b"journal" => {
-            let standing = rec.value(b"standing");
-            let left = rec.value(b"left");
+            let standing = rec.value(b"status");
+            let left = rec.value(b"left_why");
             if standing == b"digested" {
                 if let Some(name) = left.strip_prefix(rt::DIGESTED_BY_FINDING_PREFIX) {
                     rt::label_old_entry_digested(name)
@@ -2131,7 +2131,7 @@ fn search_label(
             _ => rt::label_stands().to_vec(),
         },
         b"wait" => {
-            if rec.value(b"state") == b"let_go" {
+            if rec.value(b"status") == b"let_go" {
                 let why = rec.value(b"why");
                 let reason = if why.is_empty() {
                     rt::LET_GO.to_vec()

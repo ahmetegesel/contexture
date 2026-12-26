@@ -953,7 +953,7 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
     let open_waits: Vec<Vec<u8>> = waits
         .iter()
         .filter(|(_, _, r)| {
-            r.value(b"state") == b"open" && r.values(b"about").iter().any(|a| a == &scope_addr)
+            r.value(b"status") == b"open" && r.values(b"about").iter().any(|a| a == &scope_addr)
         })
         .map(|(k, _, _)| k.rsplit(|&c| c == b'/').next().unwrap_or(k).to_vec())
         .collect();
@@ -1082,8 +1082,8 @@ pub fn decide_scope_conclude(job: &RecordJob, data: &Data) -> Decision {
                 today,
             };
             let eactions = vec![
-                Action::Set(b"standing".to_vec(), b"digested".to_vec()),
-                Action::Set(b"left".to_vec(), left.clone()),
+                Action::Set(b"status".to_vec(), b"digested".to_vec()),
+                Action::Set(b"left_why".to_vec(), left.clone()),
             ];
             match plan_fields(data, &eb, &eactions, refs, None, None, None) {
                 Ok(p) => plans.push(p),
@@ -1153,7 +1153,7 @@ pub fn answer_scope_conclude(
             continue;
         };
         let about = r.values(b"about");
-        if r.value(b"standing") == b"in_front"
+        if r.value(b"status") == b"in_front"
             && about.iter().any(|a| a == &scope_addr)
             && about.iter().all(about_closed)
         {
@@ -1275,7 +1275,7 @@ pub fn decide_scope_drop(job: &RecordJob, data: &Data) -> Decision {
     let open_waits: Vec<Vec<u8>> = waits
         .iter()
         .filter(|(_, _, r)| {
-            r.value(b"state") == b"open" && r.values(b"about").iter().any(|a| a == &scope_addr)
+            r.value(b"status") == b"open" && r.values(b"about").iter().any(|a| a == &scope_addr)
         })
         .map(|(k, _, _)| k.rsplit(|&c| c == b'/').next().unwrap_or(k).to_vec())
         .collect();
@@ -1533,8 +1533,7 @@ pub fn answer_scope_reopen(
         let Ok(r) = crate::store_text::parse(&nb) else {
             continue;
         };
-        if r.value(b"standing") == b"in_front"
-            && r.values(b"about").iter().any(|a| a == &scope_addr)
+        if r.value(b"status") == b"in_front" && r.values(b"about").iter().any(|a| a == &scope_addr)
         {
             notes.push(k.rsplit(|&c| c == b'/').next().unwrap_or(&k).to_vec());
         }

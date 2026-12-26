@@ -277,7 +277,7 @@ fn main_fake() -> Fake {
                 &["The form posts city, but the subscribe handler copies only name and email into the contact record"],
             ),
             line("about", &["unit#signup-city/scope/find-the-drop"]),
-            line("standing", &["in_front"]),
+            line("status", &["in_front"]),
             line("_born", &["2026-12-25T09:02:00.000000Z"]),
         ]),
     );
@@ -393,7 +393,7 @@ fn load_pins_old_entries_footer_and_concluded_dropped_lines() {
             line("what", &["Boot at A1: unit begun, wire-sensors first"]),
             line("date", &["2026-10-02"]),
             line("group", &["boot"]),
-            line("standing", &["in_front"]),
+            line("status", &["in_front"]),
         ]),
     );
     f.put(
@@ -405,7 +405,7 @@ fn load_pins_old_entries_footer_and_concluded_dropped_lines() {
             ),
             line("date", &["2026-10-02"]),
             line("group", &["receipt"]),
-            line("standing", &["in_front"]),
+            line("status", &["in_front"]),
         ]),
     );
     f.put(
@@ -414,7 +414,7 @@ fn load_pins_old_entries_footer_and_concluded_dropped_lines() {
             line("what", &["A digested old entry never shown"]),
             line("date", &["2026-10-05"]),
             line("group", &["receipt"]),
-            line("standing", &["digested"]),
+            line("status", &["digested"]),
         ]),
     );
     let out = out_of(&f, load_job(&["garden-sensors"], None, false));
@@ -472,7 +472,7 @@ fn load_rhythm_line_reads_stamped_last_and_no_copy_forms() {
         format!("rhythm: rhythm in force: work at 6 EXECUTE; next gate: 7 GUARDS: {outcome}");
     assert!(visible_lines(&out).last().expect("last") == &expected);
 
-    // Last step: next gate none.
+    // Last step: the completed line that ctx rhythm current prints.
     f.put(
         "signup-city",
         unit_rec(
@@ -488,7 +488,26 @@ fn load_rhythm_line_reads_stamped_last_and_no_copy_forms() {
     let out = out_of(&f, load_job(&["signup-city"], None, false));
     assert_eq!(
         visible_lines(&out).last().expect("last"),
-        "rhythm: rhythm in force: work at 7 GUARDS; next gate: none; work ends at 7 GUARDS"
+        "rhythm: rhythm completed: work at its last gate 7 GUARDS"
+    );
+
+    // A stamp whose gate matches no step of the effective rhythm reads the stale line.
+    f.put(
+        "signup-city",
+        unit_rec(
+            "The welcome mail greets a reader with the city typed on the signup form",
+            "active",
+            vec![block(
+                "rhythm_stamp",
+                "name: \"work\"\nstep: \"6\"\ngate: \"SHUT\"",
+            )],
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    let out = out_of(&f, load_job(&["signup-city"], None, false));
+    assert_eq!(
+        visible_lines(&out).last().expect("last"),
+        "rhythm: rhythm stale: work 6 SHUT matches no step of the effective rhythm; read it: ctx rhythm show work"
     );
 
     // A stamp naming no copy in effect now reads the stale line through current_line.
@@ -724,7 +743,7 @@ fn load_json_answers_the_sections_as_data() {
     let out = out_of(&fake, load_job(&["signup-city"], None, true));
     assert!(out.ends_with('\n'));
     let body = out.trim_end_matches('\n');
-    let expected = r#"{"unit":"signup-city","objective":"The welcome mail greets a reader with the city typed on the signup form","status":"active","part_of":null,"next":"the unit > find-the-drop","new_from_outside":[],"part_of_units":null,"in_hand":[{"slug":"find-the-drop","title":"find-the-drop","objective":"Find where the city is lost between the form and the welcome mail","criteria":"","description":"","details":"","status":"in_hand","part_of":"unit#signup-city","outcome":null,"dropped_why":null,"refs":[],"plan":[{"text":"find where the city is dropped","ticked":false},{"text":"copy city into the contact","ticked":false},{"text":"test the welcome mail with a city and with none","ticked":false}],"notes":[{"id":"n1","text":"The form posts city, but the subscribe handler copies only name and email into the contact record","said_by":"","about":["unit#signup-city/scope/find-the-drop"],"puts_right":null,"standing":"in_front","left":null,"refs":[]}],"waits":[]}],"waiting":[{"slug":"unsubscribe-name","title":"unsubscribe-name","objective":"The unsubscribe page greets the reader by name","criteria":"","description":"","details":"","status":"waiting","part_of":"none","outcome":null,"dropped_why":null,"refs":[],"plan":[],"notes":[],"waits":[]}],"open_waits":[],"about_no_scope":[],"findings":[],"concluded_or_dropped":[],"old_entries":[],"rhythm":"rhythm none in force in signup-city: the design loop runs until the human confirms a rhythm (ctx rhythm list)"}"#;
+    let expected = r#"{"unit":"signup-city","objective":"The welcome mail greets a reader with the city typed on the signup form","status":"active","part_of":null,"next":"the unit > find-the-drop","new_from_outside":[],"part_of_units":null,"in_hand":[{"slug":"find-the-drop","title":"find-the-drop","objective":"Find where the city is lost between the form and the welcome mail","criteria":"","description":"","details":"","status":"in_hand","part_of":"unit#signup-city","outcome":null,"dropped_why":null,"refs":[],"plan":[{"text":"find where the city is dropped","ticked":false},{"text":"copy city into the contact","ticked":false},{"text":"test the welcome mail with a city and with none","ticked":false}],"notes":[{"id":"n1","text":"The form posts city, but the subscribe handler copies only name and email into the contact record","said_by":"","about":["unit#signup-city/scope/find-the-drop"],"puts_right":null,"status":"in_front","left_why":null,"refs":[]}],"waits":[]}],"waiting":[{"slug":"unsubscribe-name","title":"unsubscribe-name","objective":"The unsubscribe page greets the reader by name","criteria":"","description":"","details":"","status":"waiting","part_of":"none","outcome":null,"dropped_why":null,"refs":[],"plan":[],"notes":[],"waits":[]}],"open_waits":[],"about_no_scope":[],"findings":[],"concluded_or_dropped":[],"old_entries":[],"rhythm":"rhythm none in force in signup-city: the design loop runs until the human confirms a rhythm (ctx rhythm list)"}"#;
     assert_eq!(body, expected);
 
     let lane_fake = {
@@ -800,7 +819,7 @@ fn arrivals_show_until_the_owner_acts_and_name_child_and_read_at() {
             line("on", &["unit"]),
             line("for", &["the export orders command"]),
             line("about", &["unit#corner-shop/scope/orders-export"]),
-            line("state", &["arrived"]),
+            line("status", &["arrived"]),
             line(
                 "what",
                 &["export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a"],
@@ -852,7 +871,7 @@ fn arrivals_show_until_the_owner_acts_and_name_child_and_read_at() {
             line("on", &["unit"]),
             line("for", &["the export orders command"]),
             line("about", &["unit#corner-shop/scope/orders-export"]),
-            line("state", &["arrived"]),
+            line("status", &["arrived"]),
             line(
                 "what",
                 &["export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a"],
@@ -914,7 +933,7 @@ fn a_finding_riding_arrival_shows_its_ruling_in_the_load() {
         vec![
             line("on", &["human"]),
             line("for", &["the ruling"]),
-            line("state", &["arrived"]),
+            line("status", &["arrived"]),
             line("finding", &["unit#corner-shop/finding/CITY"]),
             line("read_at", &["unit#corner-shop/finding/CITY"]),
             line("_changed", &["2026-12-16T09:10:00.000000Z"]),
@@ -947,7 +966,7 @@ fn a_finding_riding_arrival_shows_its_ruling_in_the_load() {
         rec(vec![
             line("on", &["human"]),
             line("for", &["the ruling"]),
-            line("state", &["arrived"]),
+            line("status", &["arrived"]),
             line("finding", &["unit#corner-shop/finding/CITY"]),
             line("read_at", &["unit#corner-shop/finding/CITY"]),
             line("_changed", &["2026-12-16T09:10:00.000000Z"]),
@@ -1037,7 +1056,7 @@ fn arrivals_rule_covers_unit_wait_several_scopes_and_wait_does_not_turn_scope() 
         vec![
             line("on", &["human"]),
             line("for", &["a ruling"]),
-            line("state", &["arrived"]),
+            line("status", &["arrived"]),
             line("what", &["the ruling"]),
             line("_changed", &["2026-12-16T09:00:00.000000Z"]),
         ],
@@ -1064,7 +1083,7 @@ fn arrivals_rule_covers_unit_wait_several_scopes_and_wait_does_not_turn_scope() 
                 "about",
                 &["unit#signup-city/scope/s1", "unit#signup-city/scope/s2"],
             ),
-            line("state", &["arrived"]),
+            line("status", &["arrived"]),
             line("what", &["both came"]),
             line("_changed", &["2026-12-16T09:00:00.000000Z"]),
         ],
@@ -1104,7 +1123,7 @@ fn arrivals_rule_covers_unit_wait_several_scopes_and_wait_does_not_turn_scope() 
             line("on", &["lane"]),
             line("for", &["the lane report"]),
             line("about", &["unit#signup-city/scope/s1"]),
-            line("state", &["arrived"]),
+            line("status", &["arrived"]),
             line("what", &["done"]),
             line("read_at", &["unit#signup-city/lane/write-export/report"]),
             line("child", &["unit#signup-city/lane/write-export"]),
@@ -1155,7 +1174,7 @@ fn arrivals_rule_covers_unit_wait_several_scopes_and_wait_does_not_turn_scope() 
             line("on", &["human"]),
             line("for", &["a word"]),
             line("about", &["unit#signup-city/scope/unsubscribe-name"]),
-            line("state", &["arrived"]),
+            line("status", &["arrived"]),
             line("what", &["here it is"]),
             line("_changed", &["2026-12-16T09:00:00.000000Z"]),
         ]),

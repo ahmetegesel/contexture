@@ -67,16 +67,14 @@ export function rhythm(name: string, use: string, gates: readonly [string, strin
 export interface RhythmRecordOptions {
   activation?: string;
   lines?: readonly [string, string][];
-  origin?: 'workspace' | 'extension';
-  extension?: string;
-  standing?: 'in_use' | 'out_of_use';
+  status?: 'in_use' | 'out_of_use';
   version?: number;
 }
 
 // one rhythm module record as stored in the rhythm namespace: workspace key <name>, extension
-// key <extension>/<name>; no lines field when the rhythm has no standing lines
+// key <extension>/<name> (the key says origin and extension, never the record); no lines field
+// when the rhythm has no standing lines
 export function rhythmRecord(name: string, use: string, gates: readonly [string, string][], opts: RhythmRecordOptions = {}): string {
-  const origin = opts.origin ?? 'workspace';
   const rows = [
     `name: "${name}"`,
     `use_when: "${use}"`,
@@ -85,9 +83,7 @@ export function rhythmRecord(name: string, use: string, gates: readonly [string,
     ...gates.map(([g, t], i) => `  ${i + 1}. ${g}: ${t}`),
   ];
   if (opts.lines && opts.lines.length > 0) rows.push('lines ::', ...opts.lines.map(([n, t]) => `  ${n}: ${t}`));
-  rows.push(`origin: "${origin}"`);
-  if (origin === 'extension') rows.push(`extension: "${opts.extension ?? 'suite'}"`);
-  rows.push(`standing: "${opts.standing ?? 'in_use'}"`);
+  rows.push(`status: "${opts.status ?? 'in_use'}"`);
   rows.push('_born: "2026-12-25T08:00:00.000000Z"');
   rows.push('_changed: "2026-12-25T08:00:00.000000Z"');
   rows.push('_change: "not_said"');
@@ -104,7 +100,7 @@ export function plantRhythms(sb: string): void {
   writeFileSync(join(root, 'probe.md'), rhythmRecord('probe', 'the suite needs an index line', RHYTHM_PROBE));
   writeFileSync(
     join(root, 'suite/extprobe.md'),
-    rhythmRecord('extprobe', 'the suite needs an extension index line', RHYTHM_EXTPROBE, { origin: 'extension', extension: 'suite' }),
+    rhythmRecord('extprobe', 'the suite needs an extension index line', RHYTHM_EXTPROBE),
   );
 }
 

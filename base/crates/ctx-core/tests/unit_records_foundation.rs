@@ -229,7 +229,7 @@ fn every_unit_declaration_and_the_rhythm_declaration_round_trips_its_exact_bytes
     );
 
     let rhythm = rhythm_declaration(NOW);
-    let expected_rhythm = b"module: \"rhythm\"\nparent: \"\"\nname: \"rhythm\"\ndescription: \"one rhythm kept by the rhythm module, one record for each copy, the workspace's above an extension's above the builtin\"\nminting: \"given\"\nfields: \"name: required line never\"\nfields: \"use_when: required line\"\nfields: \"activation: required line one-of propose|auto\"\nfields: \"steps: required block\"\nfields: \"lines: optional block\"\nfields: \"origin: required line one-of workspace|extension never\"\nfields: \"extension: optional line never\"\nfields: \"standing: optional line one-of in_use|out_of_use default in_use\"\nmoves: \"write from none to in_use needs name, use_when, activation, steps\"\nmoves: \"remove from in_use to out_of_use\"\nmoves: \"write from out_of_use to in_use needs name, use_when, activation, steps\"\nremove: \"never\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    let expected_rhythm = b"module: \"rhythm\"\nparent: \"\"\nname: \"rhythm\"\ndescription: \"one rhythm kept by the rhythm module, one record for each copy, the workspace's above an extension's above the builtin\"\nminting: \"given\"\nfields: \"name: required line never\"\nfields: \"use_when: required line\"\nfields: \"activation: required line one-of propose|auto\"\nfields: \"steps: required block\"\nfields: \"lines: optional block\"\nfields: \"status: optional line one-of in_use|out_of_use default in_use\"\nmoves: \"write from none to in_use needs name, use_when, activation, steps\"\nmoves: \"remove from in_use to out_of_use\"\nmoves: \"write from out_of_use to in_use needs name, use_when, activation, steps\"\nremove: \"never\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
     assert_eq!(rhythm.emit(), expected_rhythm);
 
     let all = unit_declarations(NOW);
@@ -362,7 +362,7 @@ fn the_migrated_plan_omits_unknown_times_and_leaves_no_trace() {
             Field::line(b"what", vec![b"The human's word".to_vec()]),
             Field::line(b"date", vec![b"2026-12-19".to_vec()]),
             Field::line(b"period", vec![b"A35".to_vec()]),
-            Field::line(b"standing", vec![b"in_front".to_vec()]),
+            Field::line(b"status", vec![b"in_front".to_vec()]),
         ],
     };
     let outcome = plan_migrated(b"signup-form/entry/2026-12-19-event-1", &decl, &content);
@@ -379,7 +379,7 @@ fn the_migrated_plan_omits_unknown_times_and_leaves_no_trace() {
             assert_eq!(expect, &ctx_core::contract::Expect::Absent);
             assert_eq!(
                 value,
-                &b"what: \"The human's word\"\ndate: \"2026-12-19\"\nperiod: \"A35\"\nstanding: \"in_front\"\n_change: \"not_said\"\n_version: \"1\"\n".to_vec()
+                &b"what: \"The human's word\"\ndate: \"2026-12-19\"\nperiod: \"A35\"\nstatus: \"in_front\"\n_change: \"not_said\"\n_version: \"1\"\n".to_vec()
             );
         }
         other => panic!("expected one put-if, got {other:?}"),
@@ -446,7 +446,7 @@ fn the_shared_plan_helper_produces_one_plan_with_its_actions() {
     let data = Data::new();
     let actions = vec![
         ctx_core::store_text::Action::Set(b"text".to_vec(), b"hello".to_vec()),
-        ctx_core::store_text::Action::Set(b"standing".to_vec(), b"in_front".to_vec()),
+        ctx_core::store_text::Action::Set(b"status".to_vec(), b"in_front".to_vec()),
     ];
     let w = RecordWrite {
         module: b"unit",

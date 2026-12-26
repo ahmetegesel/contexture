@@ -237,8 +237,8 @@ fn digest_display_item(target: &DigestTarget, scopes: &[ScopeRec]) -> Vec<u8> {
             .unwrap_or(&target.key)
             .to_vec()
     };
-    if target.rec.value(b"standing") != b"in_front" {
-        let left = target.rec.value(b"left");
+    if target.rec.value(b"status") != b"in_front" {
+        let left = target.rec.value(b"left_why");
         let reason = if !left.is_empty() {
             left
         } else {
@@ -420,7 +420,7 @@ pub(crate) fn plan_settle(
 
     // Digested notes and old entries leave the front in the same write.
     for t in &digest_targets {
-        if t.rec.value(b"standing") != b"in_front" {
+        if t.rec.value(b"status") != b"in_front" {
             continue;
         }
         let decl = if t.is_entry {
@@ -431,8 +431,8 @@ pub(crate) fn plan_settle(
         let old_refs = builtin_refs(&t.rec, &decl);
         let left = unit_text::digested_by_finding(&draft.name);
         let actions = vec![
-            Action::Set(b"standing".to_vec(), b"digested".to_vec()),
-            Action::Set(b"left".to_vec(), left),
+            Action::Set(b"status".to_vec(), b"digested".to_vec()),
+            Action::Set(b"left_why".to_vec(), left),
         ];
         let db = PlanBase {
             function,
@@ -753,7 +753,7 @@ pub(crate) fn build_settle_answer(
             let Ok(rec) = crate::store_text::parse(&bytes) else {
                 continue;
             };
-            if rec.value(b"standing") != b"in_front" {
+            if rec.value(b"status") != b"in_front" {
                 continue;
             }
             if !rec.values(b"about").iter().any(|a| a == addr) {
@@ -977,7 +977,7 @@ pub fn decide_finding_withdraw(job: &RecordJob, data: &Data) -> Decision {
             Ok(None) => continue,
             Err(d) => return d,
         };
-        if target.rec.value(b"standing") != b"digested" {
+        if target.rec.value(b"status") != b"digested" {
             continue;
         }
         let decl = match need_decl(
@@ -996,8 +996,8 @@ pub fn decide_finding_withdraw(job: &RecordJob, data: &Data) -> Decision {
         };
         let trefs = builtin_refs(&target.rec, &decl);
         let ractions = vec![
-            Action::Set(b"standing".to_vec(), b"in_front".to_vec()),
-            Action::Unset(b"left".to_vec()),
+            Action::Set(b"status".to_vec(), b"in_front".to_vec()),
+            Action::Unset(b"left_why".to_vec()),
         ];
         let tb = PlanBase {
             function,
@@ -1441,7 +1441,7 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                 if old_keys.contains(&target.key) {
                     continue;
                 }
-                if target.rec.value(b"standing") != b"in_front" {
+                if target.rec.value(b"status") != b"in_front" {
                     continue;
                 }
                 let decl = match need_decl(
@@ -1461,8 +1461,8 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                 let trefs = builtin_refs(&target.rec, &decl);
                 let left = unit_text::digested_by_finding(&name);
                 let ractions = vec![
-                    Action::Set(b"standing".to_vec(), b"digested".to_vec()),
-                    Action::Set(b"left".to_vec(), left),
+                    Action::Set(b"status".to_vec(), b"digested".to_vec()),
+                    Action::Set(b"left_why".to_vec(), left),
                 ];
                 let tb = PlanBase {
                     function,
@@ -1486,8 +1486,8 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                     continue;
                 }
                 let expected_left = unit_text::digested_by_finding(&name);
-                if target.rec.value(b"standing") != b"digested"
-                    || target.rec.value(b"left") != expected_left
+                if target.rec.value(b"status") != b"digested"
+                    || target.rec.value(b"left_why") != expected_left
                 {
                     continue;
                 }
@@ -1507,8 +1507,8 @@ pub fn decide_finding_update(job: &RecordJob, data: &Data) -> Decision {
                 };
                 let trefs = builtin_refs(&target.rec, &decl);
                 let ractions = vec![
-                    Action::Set(b"standing".to_vec(), b"in_front".to_vec()),
-                    Action::Unset(b"left".to_vec()),
+                    Action::Set(b"status".to_vec(), b"in_front".to_vec()),
+                    Action::Unset(b"left_why".to_vec()),
                 ];
                 let tb = PlanBase {
                     function,
@@ -1835,7 +1835,7 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
             if old_keys.contains(&target.key) {
                 continue;
             }
-            if target.rec.value(b"standing") != b"in_front" {
+            if target.rec.value(b"status") != b"in_front" {
                 continue;
             }
             let decl = match need_decl(
@@ -1855,8 +1855,8 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
             let trefs = builtin_refs(&target.rec, &decl);
             let left = unit_text::digested_by_finding(&name);
             let ractions = vec![
-                Action::Set(b"standing".to_vec(), b"digested".to_vec()),
-                Action::Set(b"left".to_vec(), left),
+                Action::Set(b"status".to_vec(), b"digested".to_vec()),
+                Action::Set(b"left_why".to_vec(), left),
             ];
             let tb = PlanBase {
                 function,
@@ -1879,8 +1879,8 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
                 continue;
             }
             let expected_left = unit_text::digested_by_finding(&name);
-            if target.rec.value(b"standing") != b"digested"
-                || target.rec.value(b"left") != expected_left
+            if target.rec.value(b"status") != b"digested"
+                || target.rec.value(b"left_why") != expected_left
             {
                 continue;
             }
@@ -1900,8 +1900,8 @@ pub fn decide_finding_update_join(j: &JoinedRecordJob, data: &Data) -> Decision 
             };
             let trefs = builtin_refs(&target.rec, &decl);
             let ractions = vec![
-                Action::Set(b"standing".to_vec(), b"in_front".to_vec()),
-                Action::Unset(b"left".to_vec()),
+                Action::Set(b"status".to_vec(), b"in_front".to_vec()),
+                Action::Unset(b"left_why".to_vec()),
             ];
             let tb = PlanBase {
                 function,

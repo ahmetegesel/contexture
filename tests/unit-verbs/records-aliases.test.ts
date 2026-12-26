@@ -201,7 +201,7 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     plantUnitRecord(
       sb,
       'welcome-city/entry/2026-10-02-boot-a1',
-      'what: "Boot at A1: unit begun"\ndate: "2026-10-02"\nperiod: "A1"\ngroup: "boot"\nknowledge: "false"\nstanding: "in_front"\n_born: "2026-12-25T08:00:00.000000Z"\n_changed: "2026-12-25T08:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n',
+      'what: "Boot at A1: unit begun"\ndate: "2026-10-02"\nperiod: "A1"\ngroup: "boot"\nknowledge: "false"\nstatus: "in_front"\n_born: "2026-12-25T08:00:00.000000Z"\n_changed: "2026-12-25T08:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n',
     );
     expect(await ok(sb, 'entry', 'show', 'welcome-city', '2026-10-02-boot-a1')).toContain(
       'unit#welcome-city/entry/2026-10-02-boot-a1: Boot at A1: unit begun',
@@ -257,7 +257,7 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     ).toBe(
       'noted n5, about no scope\n  about no scope it stays in front until a finding digests it or you let it go\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\naccepted and not carried: --thread=none, --group, --slug\n',
     );
-    expect(readUnitRecord(sb, 'welcome-city/note/n1')).toContain('standing: "in_front"\n');
+    expect(readUnitRecord(sb, 'welcome-city/note/n1')).toContain('status: "in_front"\n');
     for (const n of ['n2', 'n3', 'n4', 'n5']) {
       const note = readUnitRecord(sb, `welcome-city/note/${n}`);
       expect(note).not.toContain('group:');

@@ -229,15 +229,15 @@ fn journal_entries_carry_marks_closers_and_standing_and_anchors_drop() {
     assert_eq!(text(&a, b"group"), "build");
     assert_eq!(text(&a, b"knowledge"), "true");
     assert_eq!(text(&a, b"rhythm"), "work 6 EXECUTE");
-    assert_eq!(text(&a, b"standing"), "digested");
-    assert_eq!(text(&a, b"left"), "closed by 2026-12-19-b");
+    assert_eq!(text(&a, b"status"), "digested");
+    assert_eq!(text(&a, b"left_why"), "closed by 2026-12-19-b");
     assert!(a.field(b"thread").is_none());
     assert_eq!(a.values(b"ref"), vec![b"unit#u1/task/t1".to_vec()]);
     assert!(a.field(b"closes").is_none());
 
     let b = parse(record(&c.records, b"u1/entry/2026-12-19-b"));
-    assert_eq!(text(&b, b"standing"), "in_front");
-    assert!(b.field(b"left").is_none());
+    assert_eq!(text(&b, b"status"), "in_front");
+    assert!(b.field(b"left_why").is_none());
     assert_eq!(text(&b, b"knowledge"), "false");
     assert_eq!(
         b.values(b"closes"),
@@ -315,7 +315,7 @@ fn lanes_convert_brief_report_and_journal_entries() {
     assert_eq!(text(&le1, b"period"), "A2");
     assert_eq!(text(&le1, b"group"), "build");
     assert_eq!(le1.values(b"ref"), vec![b"unit#u1/task/t1".to_vec()]);
-    assert!(le1.field(b"standing").is_none());
+    assert!(le1.field(b"status").is_none());
     assert!(le1.field(b"knowledge").is_none());
     assert!(le1.field(b"rhythm").is_none());
     let le1_original = text(&le1, b"original");
@@ -521,11 +521,12 @@ fn rhythm_files_key_by_owner_and_malformed_fails_naming_file() {
     );
 
     let ws_bytes = record(&c.records, b"work");
-    let ws = parse_rhythm_record(ws_bytes).expect("workspace rhythm record");
+    let ws = parse_rhythm_record(b"work", ws_bytes).expect("workspace rhythm record");
     assert!(key_matches(b"work", &ws));
     assert_eq!(ws.name, b"work");
     assert_eq!(ws.origin, ctx_core::rhythm_records::RhythmOrigin::Workspace);
     assert!(ws.extension.is_none());
+    assert_eq!(ws.status, ctx_core::rhythm_records::RhythmStatus::InUse);
     assert_eq!(ws.steps.len(), 2);
     assert_eq!(ws.lines.len(), 1);
     assert!(ws.born.is_none() && ws.changed.is_none());
@@ -533,9 +534,13 @@ fn rhythm_files_key_by_owner_and_malformed_fails_naming_file() {
     let ws_text = String::from_utf8_lossy(ws_bytes);
     assert!(!ws_text.contains("_born"));
     assert!(!ws_text.contains("_changed"));
+    assert!(ws_text.contains("status: \"in_use\"\n"), "{ws_text}");
+    assert!(!ws_text.contains("origin:"), "{ws_text}");
+    assert!(!ws_text.contains("extension:"), "{ws_text}");
 
     let ext_bytes = record(&c.records, b"docs-discipline/work");
-    let ext = parse_rhythm_record(ext_bytes).expect("extension rhythm record");
+    let ext =
+        parse_rhythm_record(b"docs-discipline/work", ext_bytes).expect("extension rhythm record");
     assert!(key_matches(b"docs-discipline/work", &ext));
     assert_eq!(
         ext.origin,

@@ -1539,12 +1539,12 @@ fn convert_entry(
             .map(|it| it.slug().to_vec())
             .unwrap_or_default();
         let closer_new = names.get(&closer_old).cloned().unwrap_or(closer_old);
-        fields.push(Field::line(b"standing", vec![b"digested".to_vec()]));
+        fields.push(Field::line(b"status", vec![b"digested".to_vec()]));
         let left = text(&[b"closed ", b"by ", &closer_new]);
-        fields.push(Field::line(b"left", vec![left]));
+        fields.push(Field::line(b"left_why", vec![left]));
     } else {
         counts.entries_live = counts.entries_live.saturating_add(1);
-        fields.push(Field::line(b"standing", vec![b"in_front".to_vec()]));
+        fields.push(Field::line(b"status", vec![b"in_front".to_vec()]));
     }
     push_list(&mut fields, b"ref", &item.refs);
     let mut original: Vec<Vec<u8>> = Vec::new();

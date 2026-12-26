@@ -250,7 +250,7 @@ fn note_record(text: &str, about: &[&str], standing: &str, extra: &str) -> Strin
     for a in about {
         s.push_str(&format!("about: \"{a}\"\n"));
     }
-    s.push_str(&format!("standing: \"{standing}\"\n"));
+    s.push_str(&format!("status: \"{standing}\"\n"));
     if !extra.is_empty() {
         s.push_str(extra);
         if !extra.ends_with('\n') {
@@ -266,7 +266,7 @@ fn wait_record(on: &str, for_what: &str, about: &[&str], state: &str, extra: &st
     for a in about {
         s.push_str(&format!("about: \"{a}\"\n"));
     }
-    s.push_str(&format!("state: \"{state}\"\n"));
+    s.push_str(&format!("status: \"{state}\"\n"));
     if !extra.is_empty() {
         s.push_str(extra);
         if !extra.ends_with('\n') {
@@ -316,7 +316,7 @@ fn note_add_pins_stored_bytes_answer_and_about_no_scope() {
     let stored = put_value(&plan, "u/note/n1").expect("note stored");
     assert_eq!(
         stored,
-        "text: \"The form posts city\"\nabout: \"unit#u/scope/find-the-drop\"\nstanding: \"in_front\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+        "text: \"The form posts city\"\nabout: \"unit#u/scope/find-the-drop\"\nstatus: \"in_front\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
     );
     let out = match job.answer(&data, &plan, &Landing::all()) {
         Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
@@ -330,7 +330,7 @@ fn note_add_pins_stored_bytes_answer_and_about_no_scope() {
     let job = job_of(Job::RecordNoteAdd, &["u"], &[("what", Some("A bad day"))]);
     let (plan, _, _) = planned(&f, job);
     let stored = put_value(&plan, "u/note/n1").unwrap();
-    assert!(stored.contains("standing: \"in_front\"\n"));
+    assert!(stored.contains("status: \"in_front\"\n"));
     assert!(!stored.contains("about:"));
 
     let mut f2 = base_fake();
@@ -381,11 +381,11 @@ fn note_add_puts_right_marks_old_note_and_takes_its_about_same_write() {
     );
     let old_stored = put_value(&plan, "u/note/n1").unwrap();
     assert!(
-        old_stored.contains("standing: \"put_right\"\n"),
+        old_stored.contains("status: \"put_right\"\n"),
         "{old_stored}"
     );
     assert!(
-        old_stored.contains("left: \"put right by n2\"\n"),
+        old_stored.contains("left_why: \"put right by n2\"\n"),
         "{old_stored}"
     );
     let out = match job.answer(&data, &plan, &Landing::all()) {
@@ -481,9 +481,9 @@ fn note_let_go_takes_note_about_open_scope_and_old_entry() {
     );
     let (plan, data, job) = planned(&f, job);
     let stored = put_value(&plan, "u/note/n1").unwrap();
-    assert!(stored.contains("standing: \"let_go\"\n"), "{stored}");
+    assert!(stored.contains("status: \"let_go\"\n"), "{stored}");
     assert!(
-        stored.contains("left: \"let go: asked and answered\"\n"),
+        stored.contains("left_why: \"let go: asked and answered\"\n"),
         "{stored}"
     );
     let out = match job.answer(&data, &plan, &Landing::all()) {
@@ -497,7 +497,7 @@ fn note_let_go_takes_note_about_open_scope_and_old_entry() {
 
     f.put(
         "u/entry/2026-10-09-handoff-a2",
-        "what: \"old\"\ndate: \"2026-10-09\"\nstanding: \"in_front\"\n_born: \"2026-10-09T10:00:00.000000Z\"\n_changed: \"2026-10-09T10:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+        "what: \"old\"\ndate: \"2026-10-09\"\nstatus: \"in_front\"\n_born: \"2026-10-09T10:00:00.000000Z\"\n_changed: \"2026-10-09T10:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
     let job = job_of(
         Job::RecordNoteLetGo,
@@ -506,9 +506,9 @@ fn note_let_go_takes_note_about_open_scope_and_old_entry() {
     );
     let (plan, data, job) = planned(&f, job);
     let stored = put_value(&plan, "u/entry/2026-10-09-handoff-a2").unwrap();
-    assert!(stored.contains("standing: \"left\"\n"), "{stored}");
+    assert!(stored.contains("status: \"left\"\n"), "{stored}");
     assert!(
-        stored.contains("left: \"let go: a handoff of the old kind\"\n"),
+        stored.contains("left_why: \"let go: a handoff of the old kind\"\n"),
         "{stored}"
     );
     let out = match job.answer(&data, &plan, &Landing::all()) {
@@ -660,7 +660,7 @@ fn wait_on_pins_bytes_answer_and_does_not_turn_scope() {
     let stored = put_value(&plan, "u/wait/w1").expect("wait");
     assert_eq!(
         stored,
-        "on: \"human\"\nfor: \"whether city becomes required\"\nabout: \"unit#u/scope/s\"\nstate: \"open\"\nchild: \"unit#u/lane/l1\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+        "on: \"human\"\nfor: \"whether city becomes required\"\nabout: \"unit#u/scope/s\"\nstatus: \"open\"\nchild: \"unit#u/lane/l1\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
     );
     assert!(
         put_value(&plan, "u/scope/s").is_none(),
@@ -764,7 +764,7 @@ fn wait_arrived_plain_read_at_and_closed_line() {
     );
     let (plan, data, job) = planned(&f, job);
     let stored = put_value(&plan, "u/wait/w1").unwrap();
-    assert!(stored.contains("state: \"arrived\"\n"), "{stored}");
+    assert!(stored.contains("status: \"arrived\"\n"), "{stored}");
     assert!(stored.contains("what: \"Selin: issued numbers never change\"\n"));
     assert!(stored.contains("read_at: \"unit#u/wait/w1\"\n"), "{stored}");
     let out = match job.answer(&data, &plan, &Landing::all()) {
@@ -830,7 +830,7 @@ fn wait_arrived_joined_finding_settle_is_one_write_and_turns_nothing_but_settles
     );
     let (plan, data, job) = planned(&f, job);
     let wait_stored = put_value(&plan, "u/wait/w1").unwrap();
-    assert!(wait_stored.contains("state: \"arrived\"\n"));
+    assert!(wait_stored.contains("status: \"arrived\"\n"));
     assert!(wait_stored.contains("finding: \"unit#u/finding/CITY_OPTIONAL\"\n"));
     assert!(wait_stored.contains("read_at: \"unit#u/finding/CITY_OPTIONAL\"\n"));
     let finding_stored = put_value(&plan, "u/finding/CITY_OPTIONAL").unwrap();
@@ -968,7 +968,7 @@ fn wait_let_go_and_wait_update_parts_and_closed_wait() {
     let (plan, data, job) = planned(&f, job);
     apply_plan(&mut f, &plan);
     let stored = put_value(&plan, "u/wait/w2").unwrap();
-    assert!(stored.contains("state: \"let_go\"\n"));
+    assert!(stored.contains("status: \"let_go\"\n"));
     assert!(stored.contains("why: \"away all January\"\n"));
     let out = match job.answer(&data, &plan, &Landing::all()) {
         Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
@@ -1038,7 +1038,7 @@ fn wait_let_go_and_wait_update_parts_and_closed_wait() {
     );
     let (plan, _, _) = planned(&f, job);
     let stored = put_value(&plan, "u/wait/w3").unwrap();
-    assert!(stored.contains("state: \"arrived\"\n"), "{stored}");
+    assert!(stored.contains("status: \"arrived\"\n"), "{stored}");
     assert!(stored.contains("what: \"new\"\n"));
 
     let job = job_of(
@@ -1124,9 +1124,9 @@ fn finding_settle_fills_scope_pins_answer_and_digests_notes() {
         "statement: \"The number is YEAR-NNNN and the counter restarts at 1 each January\"\nsettled_in: \"unit#u/scope/numbering-scheme\"\ndigests: \"unit#u/note/n1\"\nstatus: \"stands\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
     );
     let n1 = put_value(&plan, "u/note/n1").unwrap();
-    assert!(n1.contains("standing: \"digested\"\n"), "{n1}");
+    assert!(n1.contains("status: \"digested\"\n"), "{n1}");
     assert!(
-        n1.contains("left: \"digested by finding YEAR_PREFIX\"\n"),
+        n1.contains("left_why: \"digested by finding YEAR_PREFIX\"\n"),
         "{n1}"
     );
     assert!(put_value(&plan, "u/note/n2").is_none(), "n2 stays live");
@@ -1413,7 +1413,7 @@ fn finding_withdraw_sets_why_and_returns_digests_in_front() {
             "Friday note",
             &[],
             "digested",
-            "left: \"digested by finding REMOTE_FRIDAYS\"",
+            "left_why: \"digested by finding REMOTE_FRIDAYS\"",
         ),
     );
     let job = job_of(
@@ -1430,7 +1430,7 @@ fn finding_withdraw_sets_why_and_returns_digests_in_front() {
     );
     assert!(stored.contains("digests: \"unit#u/note/n4\"\n"), "{stored}");
     let note = put_value(&plan, "u/note/n4").unwrap();
-    assert!(note.contains("standing: \"in_front\"\n"), "{note}");
+    assert!(note.contains("status: \"in_front\"\n"), "{note}");
     assert!(!note.contains("left:"), "{note}");
     let out = match job.answer(&data, &plan, &Landing::all()) {
         Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
@@ -1671,7 +1671,7 @@ fn finding_update_old_flags_alias_and_rhythm_pass_through_and_said_by_never() {
         "{stored}"
     );
     let note = put_value(&plan, "team-handbook/note/n1").unwrap();
-    assert!(note.contains("standing: \"digested\"\n"), "{note}");
+    assert!(note.contains("status: \"digested\"\n"), "{note}");
 
     let job = job_of(
         Job::RecordFindingUpdate,

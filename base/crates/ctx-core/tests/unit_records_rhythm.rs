@@ -13,7 +13,7 @@ use ctx_core::job::{Caller, Job, RecordJob};
 use ctx_core::record_write::mechanical::Change;
 use ctx_core::rhythm_records::{
     emit_rhythm_record, parse_rhythm_record, parse_rhythm_text, RhythmOrigin, RhythmRecord,
-    RhythmStanding,
+    RhythmStatus,
 };
 
 const NOW: &str = "2026-12-25T10:00:00.000001Z";
@@ -141,7 +141,7 @@ fn answer_text(job: &Job, data: &Data, plan: &Plan) -> String {
     }
 }
 
-fn record_bytes(version: u64, standing: RhythmStanding, lines: bool) -> Vec<u8> {
+fn record_bytes(version: u64, standing: RhythmStatus, lines: bool) -> Vec<u8> {
     let mut draft = parse_rhythm_text(WORK_TEXT.as_bytes(), b"work").expect("draft");
     if !lines {
         draft.lines.clear();
@@ -153,7 +153,7 @@ fn record_bytes(version: u64, standing: RhythmStanding, lines: bool) -> Vec<u8> 
             Change::NotSaid,
             version,
         )
-        .with_standing(standing);
+        .with_status(standing);
     emit_rhythm_record(&rec).expect("bytes")
 }
 
@@ -166,7 +166,7 @@ fn write_creates_the_workspace_record_version_one_with_the_pinned_bytes() {
     assert_eq!(
         stored,
         format!(
-            "name: \"work\"\nuse_when: \"a work request arrives\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: open it\n  2. CLOSE: close it\nlines ::\n  ground: the rules\norigin: \"workspace\"\nstanding: \"in_use\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n"
+            "name: \"work\"\nuse_when: \"a work request arrives\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: open it\n  2. CLOSE: close it\nlines ::\n  ground: the rules\nstatus: \"in_use\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n"
         )
     );
     assert_eq!(plan.writes.len(), 1, "a create has one write and no trace");
@@ -179,7 +179,7 @@ fn write_creates_the_workspace_record_version_one_with_the_pinned_bytes() {
 #[test]
 fn write_replaces_with_version_plus_one_and_one_trace_holding_the_old_bytes() {
     let mut fake = Fake::new();
-    let old = record_bytes(1, RhythmStanding::InUse, true);
+    let old = record_bytes(1, RhythmStatus::InUse, true);
     fake.put("work", &old);
     let job = Job::RecordRhythmWrite(rj(&["work"], WORK_CHANGED));
     let (plan, data, job) = planned(&fake, job);
@@ -212,15 +212,15 @@ fn write_replaces_with_version_plus_one_and_one_trace_holding_the_old_bytes() {
 #[test]
 fn write_onto_an_out_of_use_record_brings_the_same_record_back_in_use() {
     let mut fake = Fake::new();
-    let old = record_bytes(3, RhythmStanding::OutOfUse, true);
+    let old = record_bytes(3, RhythmStatus::OutOfUse, true);
     fake.put("work", &old);
     let job = Job::RecordRhythmWrite(rj(&["work"], WORK_TEXT));
     let (plan, data, job) = planned(&fake, job);
     let stored = put_value(&plan, "work").expect("record brought back");
-    assert!(stored.contains("standing: \"in_use\"\n"), "{stored}");
+    assert!(stored.contains("status: \"in_use\"\n"), "{stored}");
     assert!(stored.contains("_version: \"4\"\n"), "{stored}");
     let trace = trace_value(&plan, "_trace/work/3").expect("trace of version 3");
-    assert!(trace.contains("standing: \"out_of_use\"\n"), "{trace}");
+    assert!(trace.contains("status: \"out_of_use\"\n"), "{trace}");
     assert_eq!(
         answer_text(&job, &data, &plan),
         "wrote rhythm work (workspace), version 4: 2 steps\nit is back in use\nnext: ctx rhythm show work reads it; stamp it on an act that writes into the unit (--rhythm=\"work <N> <GATE>\")\n"
@@ -235,16 +235,16 @@ fn write_without_standing_lines_omits_the_optional_lines_block_and_clears_an_old
     let (plan, _data, _job) = planned(&fake, job);
     let stored = put_value(&plan, "work").unwrap();
     assert!(!stored.contains("lines ::"), "{stored}");
-    let parsed = parse_rhythm_record(stored.as_bytes()).expect("parses without lines");
+    let parsed = parse_rhythm_record(b"work", stored.as_bytes()).expect("parses without lines");
     assert!(parsed.lines.is_empty());
 
     let mut fake = Fake::new();
-    fake.put("work", &record_bytes(1, RhythmStanding::InUse, true));
+    fake.put("work", &record_bytes(1, RhythmStatus::InUse, true));
     let job = Job::RecordRhythmWrite(rj(&["work"], text));
     let (plan, _data, _job) = planned(&fake, job);
     let stored = put_value(&plan, "work").unwrap();
     assert!(!stored.contains("lines ::"), "{stored}");
-    assert!(parse_rhythm_record(stored.as_bytes())
+    assert!(parse_rhythm_record(b"work", stored.as_bytes())
         .unwrap()
         .lines
         .is_empty());
@@ -253,16 +253,18 @@ fn write_without_standing_lines_omits_the_optional_lines_block_and_clears_an_old
 #[test]
 fn remove_marks_out_of_use_with_one_trace_keeps_the_record_and_writes_no_removal_record() {
     let mut fake = Fake::new();
-    let old = record_bytes(1, RhythmStanding::InUse, true);
+    let old = record_bytes(1, RhythmStatus::InUse, true);
     fake.put("work", &old);
     let job = Job::RecordRhythmRemove(rj(&["work"], ""));
     let (plan, data, job) = planned(&fake, job);
     let stored = put_value(&plan, "work").expect("the record is kept and changed");
-    assert!(stored.contains("standing: \"out_of_use\"\n"), "{stored}");
+    assert!(stored.contains("status: \"out_of_use\"\n"), "{stored}");
     assert!(stored.contains("_version: \"2\"\n"), "{stored}");
     assert_eq!(
-        parse_rhythm_record(stored.as_bytes()).unwrap().standing,
-        RhythmStanding::OutOfUse
+        parse_rhythm_record(b"work", stored.as_bytes())
+            .unwrap()
+            .status,
+        RhythmStatus::OutOfUse
     );
     let trace = trace_value(&plan, "_trace/work/1").expect("one trace holding version 1");
     assert!(trace.contains("record: \"rhythm#work\"\n"), "{trace}");
@@ -282,7 +284,7 @@ fn remove_marks_out_of_use_with_one_trace_keeps_the_record_and_writes_no_removal
 #[test]
 fn remove_of_an_already_out_of_use_copy_answers_rc0_with_nothing_changing() {
     let mut fake = Fake::new();
-    fake.put("work", &record_bytes(2, RhythmStanding::OutOfUse, true));
+    fake.put("work", &record_bytes(2, RhythmStatus::OutOfUse, true));
     let job = Job::RecordRhythmRemove(rj(&["work"], ""));
     let (plan, data, job) = planned(&fake, job);
     assert!(plan.writes.is_empty(), "already out of use writes nothing");
@@ -367,7 +369,7 @@ fn write_repairs_a_malformed_workspace_record_with_one_trace_keeping_the_old_byt
     assert_eq!(
         stored,
         format!(
-            "name: \"work\"\nuse_when: \"a work request arrives\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: open it\n  2. CLOSE: close it\nlines ::\n  ground: the rules\norigin: \"workspace\"\nstanding: \"in_use\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n"
+            "name: \"work\"\nuse_when: \"a work request arrives\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: open it\n  2. CLOSE: close it\nlines ::\n  ground: the rules\nstatus: \"in_use\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n"
         )
     );
     let trace = trace_value(&plan, "_trace/work/1").expect("one trace holding the raw old bytes");

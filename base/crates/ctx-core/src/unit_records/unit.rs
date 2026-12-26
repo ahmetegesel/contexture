@@ -235,7 +235,7 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
             Action::Set(b"on".to_vec(), b"unit".to_vec()),
             Action::Set(b"for".to_vec(), objective.clone()),
             Action::Add(b"about".to_vec(), scope_addr),
-            Action::Set(b"state".to_vec(), b"open".to_vec()),
+            Action::Set(b"status".to_vec(), b"open".to_vec()),
             Action::Set(b"child".to_vec(), unit_address(&unit)),
         ];
         let wb = PlanBase {
@@ -280,7 +280,7 @@ pub fn decide_unit_begin(job: &RecordJob, data: &Data) -> Decision {
         let note_actions = vec![
             Action::Set(b"text".to_vec(), text.clone()),
             Action::Set(b"said_by".to_vec(), b"human".to_vec()),
-            Action::Set(b"standing".to_vec(), b"in_front".to_vec()),
+            Action::Set(b"status".to_vec(), b"in_front".to_vec()),
         ];
         let nb = PlanBase {
             function,
@@ -433,7 +433,7 @@ pub fn decide_unit_close(job: &RecordJob, data: &Data) -> Decision {
     }
     let open_waits: Vec<Vec<u8>> = waits
         .iter()
-        .filter(|(_, _, r)| r.value(b"state") == b"open" && r.values(b"about").is_empty())
+        .filter(|(_, _, r)| r.value(b"status") == b"open" && r.values(b"about").is_empty())
         .map(|(k, _, _)| k.rsplit(|&c| c == b'/').next().unwrap_or(k).to_vec())
         .collect();
     if !open_waits.is_empty() {
@@ -492,7 +492,7 @@ pub fn decide_unit_close(job: &RecordJob, data: &Data) -> Decision {
         let child = unit_address(&unit);
         let scope_addr = scope_address(&master, &scope);
         let found = master_waits.iter().find(|(_, _, r)| {
-            r.value(b"state") == b"open"
+            r.value(b"status") == b"open"
                 && r.value(b"child") == child
                 && r.values(b"about").iter().any(|a| a == &scope_addr)
         });
@@ -502,7 +502,7 @@ pub fn decide_unit_close(job: &RecordJob, data: &Data) -> Decision {
                 Err(d) => return d,
             };
             let wait_actions = vec![
-                Action::Set(b"state".to_vec(), b"arrived".to_vec()),
+                Action::Set(b"status".to_vec(), b"arrived".to_vec()),
                 Action::Set(b"what".to_vec(), outcome.clone()),
                 Action::Set(b"read_at".to_vec(), unit_address(&unit)),
             ];
@@ -584,7 +584,7 @@ pub fn answer_unit_close(
                     let Ok(wr) = crate::store_text::parse(wv) else {
                         continue;
                     };
-                    if wr.value(b"state") == b"open"
+                    if wr.value(b"status") == b"open"
                         && wr.value(b"child") == child
                         && wr.values(b"about").iter().any(|a| a == &scope_addr)
                     {

@@ -53,7 +53,9 @@ fn module_present(root: &[u8]) -> bool {
 }
 
 /// Every decoded rhythm record the rhythm namespace holds, sorted by key: a key the store lacks,
-/// a malformed record, and a key the record's origin and extension do not match are passed over.
+/// a malformed record, and a key that does not match its stored name are passed over; the key
+/// itself says whether the copy is the workspace's (`<name>`) or an extension's
+/// (`<extension>/<name>`).
 pub fn records(root: &[u8]) -> Vec<RhythmRecord> {
     let store = Store::open(root, ctx_core::rhythm_records::RHYTHM_NS);
     let Ok(keys) = store.list_checked(b"") else {
@@ -64,7 +66,7 @@ pub fn records(root: &[u8]) -> Vec<RhythmRecord> {
         let Ok(Some(bytes)) = store.record_get(&key) else {
             continue;
         };
-        let Ok(rec) = parse_rhythm_record(&bytes) else {
+        let Ok(rec) = parse_rhythm_record(&key, &bytes) else {
             continue;
         };
         if key_matches(&key, &rec) {

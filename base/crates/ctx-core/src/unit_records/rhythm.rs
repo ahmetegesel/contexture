@@ -14,7 +14,7 @@ use crate::record_write::plan::{Proposal, RecordWrite, VersionCondition};
 use crate::record_write::trace::{build_trace, fingerprint, trace_key, TraceSpec};
 use crate::rhythm_records::{
     emit_rhythm_record, key_matches, name_ok, parse_rhythm_record, parse_rhythm_text, RhythmDraft,
-    RhythmOrigin, RhythmRecord, RhythmStanding, RhythmStandingLine, RhythmStepDef, RhythmTextError,
+    RhythmOrigin, RhythmRecord, RhythmStandingLine, RhythmStatus, RhythmStepDef, RhythmTextError,
 };
 use crate::store_text::Action;
 use crate::unit_records::declarations::rhythm_declaration;
@@ -55,8 +55,7 @@ fn write_actions(draft: &RhythmDraft, old_exists: bool) -> Vec<Action> {
         Action::Set(b"use_when".to_vec(), draft.use_when.clone()),
         Action::Set(b"activation".to_vec(), draft.activation.as_bytes().to_vec()),
         Action::Block(b"steps".to_vec(), steps_block(&draft.steps)),
-        Action::Set(b"origin".to_vec(), b"workspace".to_vec()),
-        Action::Set(b"standing".to_vec(), b"in_use".to_vec()),
+        Action::Set(b"status".to_vec(), b"in_use".to_vec()),
     ];
     if !draft.lines.is_empty() {
         actions.push(Action::Block(b"lines".to_vec(), lines_block(&draft.lines)));
@@ -72,7 +71,7 @@ fn rhythm_decl(job: &RecordJob) -> Option<crate::store_text::Decl> {
 
 fn old_record(data: &Data, name: &[u8]) -> Option<RhythmRecord> {
     match data.value(&Key::new(name.to_vec())) {
-        Some(Fetched::Value(bytes)) => parse_rhythm_record(bytes).ok(),
+        Some(Fetched::Value(bytes)) => parse_rhythm_record(name, bytes).ok(),
         _ => None,
     }
 }
@@ -189,7 +188,7 @@ pub fn decide_rhythm_write(job: &RecordJob, data: &Data) -> Decision {
         Err(d) => return d,
     };
     let old_rec = match &old {
-        Some(bytes) => match parse_rhythm_record(bytes) {
+        Some(bytes) => match parse_rhythm_record(name, bytes) {
             Ok(r) if key_matches(name, &r) && r.origin == RhythmOrigin::Workspace => Some(r),
             _ => return plan_repair(job, name, draft, bytes),
         },
@@ -255,7 +254,7 @@ pub fn answer_rhythm_write(
     let (version, back_in_use) = match &old {
         Some(r) => (
             if wrote { r.version + 1 } else { r.version },
-            wrote && r.standing == RhythmStanding::OutOfUse,
+            wrote && r.status == RhythmStatus::OutOfUse,
         ),
         None => (1, false),
     };
@@ -298,7 +297,7 @@ pub fn decide_rhythm_remove(job: &RecordJob, data: &Data) -> Decision {
             unit_text::rhythm_remove_no_copy(name),
         );
     };
-    let old_rec = match parse_rhythm_record(bytes) {
+    let old_rec = match parse_rhythm_record(name, bytes) {
         Ok(r) if key_matches(name, &r) && r.origin == RhythmOrigin::Workspace => r,
         _ => {
             return refuse_text(
@@ -315,7 +314,7 @@ pub fn decide_rhythm_remove(job: &RecordJob, data: &Data) -> Decision {
             unit_text::declaration_unreadable(act),
         );
     };
-    let actions = vec![Action::Set(b"standing".to_vec(), b"out_of_use".to_vec())];
+    let actions = vec![Action::Set(b"status".to_vec(), b"out_of_use".to_vec())];
     let w = RecordWrite {
         module: b"rhythm",
         record_name: name,

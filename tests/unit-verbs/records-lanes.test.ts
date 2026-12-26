@@ -64,7 +64,7 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
     expect(lane).toContain('handed_from: "unit#signup-city/scope/find-the-drop"\n');
     expect(lane).toMatch(/_version: "1"\n$/);
     const wait = readUnitRecord(sb, 'signup-city/wait/w1');
-    expect(wait).toContain('on: "lane"\nfor: "Write the export CSV"\nabout: "unit#signup-city/scope/find-the-drop"\nstate: "open"\nchild: "unit#signup-city/lane/write-export"\n');
+    expect(wait).toContain('on: "lane"\nfor: "Write the export CSV"\nabout: "unit#signup-city/scope/find-the-drop"\nstatus: "open"\nchild: "unit#signup-city/lane/write-export"\n');
 
     await refused(
       sb,
@@ -108,7 +108,7 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
     expect(lane).toContain('handed_from: "unit#signup-city/scope/find-the-drop"\n');
     expect(lane).toContain('_version: "2"\n');
     expect(existsSync(join(sb, RECORD_ROOT, '_trace/signup-city/lane/write-export/1.md'))).toBe(true);
-    expect(readUnitRecord(sb, 'signup-city/wait/w1')).toContain('state: "open"\n');
+    expect(readUnitRecord(sb, 'signup-city/wait/w1')).toContain('status: "open"\n');
 
     await ok(sb, 'lane', 'record', 'signup-city', 'write-export', '--what=read the order schema', '--slug=first');
     await refused(
@@ -178,7 +178,7 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
         'next: the parent reads the report (ctx unit get unit#signup-city/lane/write-export/report); to send the lane out again, open a new wait (ctx unit wait on signup-city --on=human --for="..." --about=find-the-drop --child=write-export)\n',
     );
     const wait = readUnitRecord(sb, 'signup-city/wait/w1');
-    expect(wait).toContain('state: "arrived"\n');
+    expect(wait).toContain('status: "arrived"\n');
     expect(wait).toContain('what: "the report of lane write-export (CHANGED, TESTS)"\n');
     expect(wait).toContain('read_at: "unit#signup-city/lane/write-export/report"\n');
     expect(wait).toContain('_version: "2"\n');
@@ -205,7 +205,7 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
     expect(readUnitRecord(sb, 'signup-city/lane/write-export')).toContain('_version: "3"\n');
     expect(existsSync(join(sb, RECORD_ROOT, '_trace/signup-city/lane/write-export/2.md'))).toBe(true);
     const waitAfter = readUnitRecord(sb, 'signup-city/wait/w1');
-    expect(waitAfter).toContain('state: "arrived"\n');
+    expect(waitAfter).toContain('status: "arrived"\n');
     expect(waitAfter).toContain('_version: "2"\n');
   });
 

@@ -336,7 +336,7 @@ fn delegate_pins_lane_record_wait_answer_and_prompt() {
     );
 
     let expected_wait = format!(
-        "on: \"lane\"\nfor: \"Check invoice numbering against the ledger\"\nabout: \"unit#u/scope/s\"\nstate: \"open\"\nchild: \"unit#u/lane/w\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n"
+        "on: \"lane\"\nfor: \"Check invoice numbering against the ledger\"\nabout: \"unit#u/scope/s\"\nstatus: \"open\"\nchild: \"unit#u/lane/w\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n"
     );
     assert_eq!(
         put_value(&plan, "u/wait/w1").expect("wait stored"),
@@ -363,7 +363,7 @@ fn delegate_fills_handed_from_the_unit_when_no_scope_is_in_hand() {
     let wait = put_value(&plan, "u/wait/w1").expect("wait");
     assert_eq!(
         wait,
-        format!("on: \"lane\"\nfor: \"Check invoice numbering against the ledger\"\nstate: \"open\"\nchild: \"unit#u/lane/w\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n")
+        format!("on: \"lane\"\nfor: \"Check invoice numbering against the ledger\"\nstatus: \"open\"\nchild: \"unit#u/lane/w\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n")
     );
     assert!(!wait.contains("about:"));
     let out = answer_out(&job, &data, &plan);
@@ -708,11 +708,11 @@ fn lane_report_stores_parts_lands_parent_wait_and_answers() {
     let traces = trace_values(&plan);
     assert_eq!(traces.len(), 2);
     assert!(traces.iter().any(|t| t.contains("brief ::\n")));
-    assert!(traces.iter().any(|t| t.contains("state: \"open\"")));
+    assert!(traces.iter().any(|t| t.contains("status: \"open\"")));
 
     let wait = put_value(&plan, "u/wait/w1").expect("wait arrived");
     let expected_wait = format!(
-        "on: \"lane\"\nfor: \"Check invoice numbering against the ledger\"\nabout: \"unit#u/scope/s\"\nstate: \"arrived\"\nwhat: \"the report of lane w (CHANGED, TESTS)\"\nread_at: \"unit#u/lane/w/report\"\nchild: \"unit#u/lane/w\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"2\"\n"
+        "on: \"lane\"\nfor: \"Check invoice numbering against the ledger\"\nabout: \"unit#u/scope/s\"\nstatus: \"arrived\"\nwhat: \"the report of lane w (CHANGED, TESTS)\"\nread_at: \"unit#u/lane/w/report\"\nchild: \"unit#u/lane/w\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"2\"\n"
     );
     assert_eq!(wait, expected_wait);
 
@@ -791,7 +791,10 @@ fn lane_report_second_replaces_with_trace_without_reopening_wait() {
         )
     );
     // The parent wait stays arrived, untouched by the replacement.
-    assert!(f.get("u/wait/w1").unwrap().contains("state: \"arrived\"\n"));
+    assert!(f
+        .get("u/wait/w1")
+        .unwrap()
+        .contains("status: \"arrived\"\n"));
 }
 
 #[test]

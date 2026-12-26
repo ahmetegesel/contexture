@@ -66,7 +66,7 @@ describe.concurrent('ctx unit begin, close, reopen, and update on a record drawe
     expect(stored).toContain('rhythm_stamp ::\n  name: "probe"\n  step: "1"\n  gate: "OPEN"\n');
     expect(stored).toContain('_version: "1"\n');
     expect(readUnitRecord(sb, 'corner-shop/wait/w1')).toContain('child: "unit#orders-csv"\n');
-    expect(readUnitRecord(sb, 'orders-csv/note/n1')).toContain('standing: "in_front"\n');
+    expect(readUnitRecord(sb, 'orders-csv/note/n1')).toContain('status: "in_front"\n');
     await refused(
       sb,
       ['begin', 'bad-stamp', '--objective=O', '--rhythm=probe 9 NOPE'],

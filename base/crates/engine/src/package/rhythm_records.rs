@@ -152,8 +152,9 @@ fn join_lines(parts: &[Vec<u8>]) -> Vec<u8> {
 }
 
 /// The record content of one extension rhythm copy, in the rhythm declaration's field order and
-/// without its mechanical fields (the store write fills them from the clock).
-pub(crate) fn rhythm_record(r: &Rhythm, pkg: &[u8]) -> Record {
+/// without its mechanical fields (the store write fills them from the clock). Its key
+/// `<pkg>/<name>` says the origin and extension; no origin or extension field is stored.
+pub(crate) fn rhythm_record(r: &Rhythm) -> Record {
     let mut out = Record::default();
     out.fields.push(Field::line(b"name", vec![r.name.clone()]));
     out.fields
@@ -182,11 +183,7 @@ pub(crate) fn rhythm_record(r: &Rhythm, pkg: &[u8]) -> Record {
     out.fields
         .push(Field::block(b"lines", join_lines(&standing)));
     out.fields
-        .push(Field::line(b"origin", vec![b"extension".to_vec()]));
-    out.fields
-        .push(Field::line(b"extension", vec![pkg.to_vec()]));
-    out.fields
-        .push(Field::line(b"standing", vec![b"in_use".to_vec()]));
+        .push(Field::line(b"status", vec![b"in_use".to_vec()]));
     out
 }
 
@@ -348,7 +345,7 @@ pub(crate) fn write_extension_rhythms(
     let mut wanted: Vec<Vec<u8>> = Vec::with_capacity(rhythms.len());
     for (name, r) in rhythms {
         let key = rhythm_key(pkg, name);
-        let content = rhythm_record(r, pkg);
+        let content = rhythm_record(r);
         put_content(&store, &key, &content, now)?;
         wanted.push(key);
     }
@@ -428,17 +425,17 @@ mod tests {
         assert_eq!(r.steps[0].0, b"OPEN");
         assert_eq!(r.steps[0].1, b"open it");
         assert_eq!(r.lines, vec![(b"ground".to_vec(), b"the rules".to_vec())]);
-        let rec = rhythm_record(&r, b"pkg");
+        let rec = rhythm_record(&r);
         let text = String::from_utf8(rec.emit(&[])).expect("utf8");
-        assert!(text.starts_with("name: \"probe\"\nuse_when: \"the suite needs a rhythm\"\nactivation: \"auto\"\nsteps ::\n  1. OPEN: open it\n  2. CLOSE: close it\nlines ::\n  ground: the rules\norigin: \"extension\"\nextension: \"pkg\"\nstanding: \"in_use\"\n"), "stored shape: {text}");
+        assert!(text.starts_with("name: \"probe\"\nuse_when: \"the suite needs a rhythm\"\nactivation: \"auto\"\nsteps ::\n  1. OPEN: open it\n  2. CLOSE: close it\nlines ::\n  ground: the rules\nstatus: \"in_use\"\n"), "stored shape: {text}");
     }
 
     #[test]
-    fn the_installer_rhythm_record_key_origin_and_standing_parse_by_the_core_rule() {
+    fn the_installer_rhythm_record_key_origin_and_status_parse_by_the_core_rule() {
         let r = parse(GOOD, b"probe")
             .expect("valid rhythm")
             .expect("a rhythm");
-        let content = rhythm_record(&r, b"pkg");
+        let content = rhythm_record(&r);
         let mut full = content;
         let born = b"2026-12-25T08:00:00.000000Z";
         fill_birth(&mut full, born);
@@ -446,7 +443,7 @@ mod tests {
             .decl()
             .expect("rhythm declaration");
         let bytes = ctx_core::record_write::mechanical::emit(&full, &decl.names());
-        let parsed = ctx_core::rhythm_records::parse_rhythm_record(&bytes)
+        let parsed = ctx_core::rhythm_records::parse_rhythm_record(b"pkg/probe", &bytes)
             .expect("the core rhythm parser accepts the installer record");
         assert_eq!(parsed.name, b"probe".to_vec());
         assert_eq!(
@@ -454,10 +451,7 @@ mod tests {
             ctx_core::rhythm_records::RhythmOrigin::Extension
         );
         assert_eq!(parsed.extension, Some(b"pkg".to_vec()));
-        assert_eq!(
-            parsed.standing,
-            ctx_core::rhythm_records::RhythmStanding::InUse
-        );
+        assert_eq!(parsed.status, ctx_core::rhythm_records::RhythmStatus::InUse);
         assert_eq!(parsed.key(), b"pkg/probe".to_vec());
         assert!(ctx_core::rhythm_records::key_matches(b"pkg/probe", &parsed));
         assert!(!ctx_core::rhythm_records::key_matches(b"probe", &parsed));

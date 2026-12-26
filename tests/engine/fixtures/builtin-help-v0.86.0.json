@@ -201,7 +201,7 @@
       "get"
     ],
     "rc": 0,
-    "out": "ctx unit get: print one record entity or several, whole, by their addresses\n\nusage:\n  ctx unit get <address>... [--json]\n\nhelp:\n  one or more addresses read in one command: unit#<unit> for the unit and unit#<unit>/<kind>/<id> for a scope, note, wait, finding, entry, lane, or a lane's brief, report, report section, journal entry, and journal; the old path form <unit>/<kind>/<id> is accepted as an alias, with task translated to scope and entry kept\n  a lane address reads the lane record, its brief, its journal entries, its report, and a report section; a removed thing answers removed and why; what is stored in a unit and no longer stands (a note let go, a wait let go, a finding withdrawn, a scope dropped) answers at its address with its standing and why; an address naming nothing refuses rc 1 with refused: get: <address> names nothing; check the address\n  --json prints the entity or entities as JSON, one object for one address and an array for several; the old path form accepts --json alike\n",
+    "out": "ctx unit get: print one record entity or several, whole, by their addresses\n\nusage:\n  ctx unit get <address>... [--json]\n\nhelp:\n  one or more addresses read in one command: unit#<unit> for the unit and unit#<unit>/<kind>/<id> for a scope, note, wait, finding, entry, lane, or a lane's brief, report, report section, journal entry, and journal; the old path form <unit>/<kind>/<id> is accepted as an alias, with task translated to scope and entry kept\n  a lane address reads the lane record, its brief, its journal entries, its report, and a report section; a removed thing answers removed and why; what is stored in a unit and no longer stands (a note let go, a wait let go, a finding withdrawn, a scope dropped) answers at its address with its status and why; an address naming nothing refuses rc 1 with refused: get: <address> names nothing; check the address\n  --json prints the entity or entities as JSON, one object for one address and an array for several; the old path form accepts --json alike\n",
     "err": ""
   },
   {
@@ -507,7 +507,7 @@
       "remove"
     ],
     "rc": 0,
-    "out": "ctx rhythm remove: take the workspace's rhythm copy out of use\n\nusage:\n  ctx rhythm remove <name>\n\nhelp:\n  sets the workspace copy's standing to out_of_use in place with one trace holding the version as it stood; the record is kept, no name is burnt, no removal record is written, and a shipped copy under it shows again; a later ctx rhythm write brings the same record back to in_use\n  no --why and no --yes; no workspace copy of <name> refuses rc 1: refused: rhythm remove: <name> names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list) (ERR_ENTITY_NOT_FOUND)\n  a workspace copy already out of use answers rc 0 with one line, rhythm <name> is out of use already; nothing changes\n  answers: took rhythm <name> out of use: a shipped copy under it shows again, then next: carry on; ctx rhythm write <name> brings it back\n  exit codes: 0 the copy marked out of use or already out of use; 1 a refusal or bad argument; 2 a storage failure\n  example: ctx rhythm remove work\n",
+    "out": "ctx rhythm remove: take the workspace's rhythm copy out of use\n\nusage:\n  ctx rhythm remove <name>\n\nhelp:\n  sets the workspace copy's status to out_of_use in place with one trace holding the version as it stood; the record is kept, no name is burnt, no removal record is written, and a shipped copy under it shows again; a later ctx rhythm write brings the same record back to in_use\n  no --why and no --yes; no workspace copy of <name> refuses rc 1: refused: rhythm remove: <name> names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list) (ERR_ENTITY_NOT_FOUND)\n  a workspace copy already out of use answers rc 0 with one line, rhythm <name> is out of use already; nothing changes\n  answers: took rhythm <name> out of use: a shipped copy under it shows again, then next: carry on; ctx rhythm write <name> brings it back\n  exit codes: 0 the copy marked out of use or already out of use; 1 a refusal or bad argument; 2 a storage failure\n  example: ctx rhythm remove work\n",
     "err": ""
   },
   {
@@ -947,7 +947,7 @@
       "update"
     ],
     "rc": 0,
-    "out": "ctx unit wait update: update one labelled part of a wait\n\nusage:\n  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are on, for, about, what, read_at, finding, and why; state and child are never parts; a closed wait stays closed while its fields remain correctable with a trace\n",
+    "out": "ctx unit wait update: update one labelled part of a wait\n\nusage:\n  ctx unit wait update <unit> <wait> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  parts are on, for, about, what, read_at, finding, and why; status and child are never parts; a closed wait stays closed while its fields remain correctable with a trace\n",
     "err": ""
   },
   {

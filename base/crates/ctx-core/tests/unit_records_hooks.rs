@@ -229,7 +229,7 @@ fn wait_record(about: &[&str]) -> String {
     for a in about {
         s.push_str(&format!("about: \"{a}\"\n"));
     }
-    s.push_str("state: \"open\"\n_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n");
+    s.push_str("status: \"open\"\n_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n");
     s
 }
 

@@ -6,11 +6,11 @@
 
 use ctx_core::record_write::mechanical::Change;
 use ctx_core::rhythm_records::{
-    current_line, effective_copies, effective_copy, emit_rhythm_record, key_matches, name_ok,
-    next_gate, next_gate_line, next_gate_line_of, next_gate_of, parse_rhythm_record,
-    parse_rhythm_text, RhythmActivation, RhythmDefect, RhythmDraft, RhythmOrigin, RhythmRecord,
-    RhythmRecordError, RhythmStanding, RhythmStandingLine, RhythmStepDef, RhythmTextError,
-    StampMismatch, ACTIVATION, EXTENSION, NAME, USE_WHEN,
+    current_line, current_line_from_steps, effective_copies, effective_copy, emit_rhythm_record,
+    key_matches, name_ok, next_gate, next_gate_line, next_gate_line_of, next_gate_of,
+    parse_rhythm_record, parse_rhythm_text, RhythmActivation, RhythmDefect, RhythmDraft,
+    RhythmOrigin, RhythmRecord, RhythmRecordError, RhythmStandingLine, RhythmStatus, RhythmStepDef,
+    RhythmTextError, StampMismatch, ACTIVATION, NAME, STATUS, USE_WHEN,
 };
 use ctx_core::unit_records::RhythmStamp;
 
@@ -83,9 +83,9 @@ fn a_workspace_record_emits_its_exact_stored_bytes_and_round_trips() {
     let bytes = emit_rhythm_record(&rec).expect("storable");
     assert_eq!(
         bytes,
-        b"name: \"probe\"\nuse_when: \"the suite needs it\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: open it\n  2. CLOSE: close it\nlines ::\n  ground: the rules\norigin: \"workspace\"\nstanding: \"in_use\"\n_born: \"2026-12-25T09:50:00.000022Z\"\n_changed: \"2026-12-25T09:50:00.000022Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+        b"name: \"probe\"\nuse_when: \"the suite needs it\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: open it\n  2. CLOSE: close it\nlines ::\n  ground: the rules\nstatus: \"in_use\"\n_born: \"2026-12-25T09:50:00.000022Z\"\n_changed: \"2026-12-25T09:50:00.000022Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
     );
-    assert_eq!(parse_rhythm_record(&bytes), Ok(rec));
+    assert_eq!(parse_rhythm_record(b"probe", &bytes), Ok(rec));
     assert!(key_matches(b"probe", &ws_record()));
     assert!(!key_matches(b"docs-discipline/probe", &ws_record()));
 }
@@ -95,13 +95,13 @@ fn an_extension_record_carries_its_extension_name_and_key() {
     let rec = ext_record(b"docs-discipline", b"work", b"installed open");
     let bytes = emit_rhythm_record(&rec).expect("storable");
     let text = String::from_utf8(bytes.clone()).expect("utf8");
-    assert!(
-        text.contains(
-            "origin: \"extension\"\nextension: \"docs-discipline\"\nstanding: \"in_use\"\n"
-        ),
-        "{text}"
+    assert!(text.contains("status: \"in_use\"\n"), "{text}");
+    assert!(!text.contains("origin:"), "{text}");
+    assert!(!text.contains("extension:"), "{text}");
+    assert_eq!(
+        parse_rhythm_record(b"docs-discipline/work", &bytes),
+        Ok(rec.clone())
     );
-    assert_eq!(parse_rhythm_record(&bytes), Ok(rec.clone()));
     assert_eq!(rec.key(), b"docs-discipline/work".to_vec());
     assert!(key_matches(b"docs-discipline/work", &rec));
     assert!(!key_matches(b"work", &rec));
@@ -116,7 +116,7 @@ fn a_migrated_record_omits_unknown_times_and_round_trips() {
     assert!(!text.contains("_born"));
     assert!(!text.contains("_changed"));
     assert!(text.contains("_change: \"not_said\"\n_version: \"1\"\n"));
-    assert_eq!(parse_rhythm_record(&bytes), Ok(rec));
+    assert_eq!(parse_rhythm_record(b"probe", &bytes), Ok(rec));
 }
 
 #[test]
@@ -130,17 +130,18 @@ fn a_builtin_copy_is_no_record_and_refuses_to_emit() {
 #[test]
 fn record_decode_refuses_each_malformed_shape_with_its_named_field() {
     assert_eq!(
-        parse_rhythm_record(b"not a record\n"),
+        parse_rhythm_record(b"probe", b"not a record\n"),
         Err(RhythmRecordError::MalformedRecord)
     );
     let base = String::from_utf8(emit_rhythm_record(&ws_record()).expect("bytes")).expect("utf8");
     let without = |needle: &str| base.replace(needle, "");
     assert_eq!(
-        parse_rhythm_record(without("name: \"probe\"\n").as_bytes()),
+        parse_rhythm_record(b"probe", without("name: \"probe\"\n").as_bytes()),
         Err(RhythmRecordError::MissingField(NAME))
     );
     assert_eq!(
         parse_rhythm_record(
+            b"probe",
             base.replace("use_when: \"the suite needs it\"\n", "use_when ::\n  x\n")
                 .as_bytes()
         ),
@@ -148,30 +149,29 @@ fn record_decode_refuses_each_malformed_shape_with_its_named_field() {
     );
     assert_eq!(
         parse_rhythm_record(
+            b"probe",
             base.replace("activation: \"propose\"", "activation: \"banana\"")
                 .as_bytes()
         ),
         Err(RhythmRecordError::FieldValue(ACTIVATION))
     );
+    // The key says the origin and extension: a slashless key must equal the stored name and an
+    // extension key's extension segment and trailing name must be valid and match.
     assert_eq!(
-        parse_rhythm_record(
-            base.replace(
-                "origin: \"workspace\"\n",
-                "origin: \"workspace\"\nextension: \"x\"\n"
-            )
-            .as_bytes()
-        ),
-        Err(RhythmRecordError::FieldValue(EXTENSION))
+        parse_rhythm_record(b"other", base.as_bytes()),
+        Err(RhythmRecordError::FieldValue(NAME))
+    );
+    assert_eq!(
+        parse_rhythm_record(b"Bad Name/probe", base.as_bytes()),
+        Err(RhythmRecordError::FieldValue(NAME))
+    );
+    assert_eq!(
+        parse_rhythm_record(b"docs-discipline/other", base.as_bytes()),
+        Err(RhythmRecordError::FieldValue(NAME))
     );
     assert_eq!(
         parse_rhythm_record(
-            base.replace("origin: \"workspace\"", "origin: \"extension\"")
-                .as_bytes()
-        ),
-        Err(RhythmRecordError::FieldValue(EXTENSION))
-    );
-    assert_eq!(
-        parse_rhythm_record(
+            b"probe",
             base.replace(
                 "activation: \"propose\"\n",
                 "activation: \"propose\"\nactivation: \"auto\"\n"
@@ -182,6 +182,7 @@ fn record_decode_refuses_each_malformed_shape_with_its_named_field() {
     );
     assert_eq!(
         parse_rhythm_record(
+            b"probe",
             base.replace("_version: \"1\"", "_version: \"zero\"")
                 .as_bytes()
         ),
@@ -189,16 +190,34 @@ fn record_decode_refuses_each_malformed_shape_with_its_named_field() {
     );
     assert_eq!(
         parse_rhythm_record(
-            base.replace(
-                "standing: \"in_use\"\n",
-                "standing: \"in_use\"\nextra: \"x\"\n"
-            )
-            .as_bytes()
+            b"probe",
+            base.replace("status: \"in_use\"\n", "status: \"gone\"\n")
+                .as_bytes()
+        ),
+        Err(RhythmRecordError::FieldValue(STATUS))
+    );
+    assert_eq!(
+        parse_rhythm_record(
+            b"probe",
+            base.replace("status: \"in_use\"\n", "status: \"in_use\"\nextra: \"x\"\n")
+                .as_bytes()
         ),
         Err(RhythmRecordError::UnknownField(b"extra".to_vec()))
     );
+    assert_eq!(
+        parse_rhythm_record(
+            b"probe",
+            base.replace(
+                "status: \"in_use\"\n",
+                "origin: \"workspace\"\nstatus: \"in_use\"\n"
+            )
+            .as_bytes()
+        ),
+        Err(RhythmRecordError::UnknownField(b"origin".to_vec()))
+    );
     assert!(matches!(
         parse_rhythm_record(
+            b"probe",
             base.replace("  2. CLOSE: close it", "  2. close: close it")
                 .as_bytes()
         ),
@@ -382,7 +401,7 @@ fn effective_copies_resolve_workspace_then_extension_byte_order_then_builtin() {
     let ext_solo_a = ext_record(b"alpha", b"solo", b"alpha solo open");
     let mut gone_ws = ws_record();
     gone_ws.name = b"gone".to_vec();
-    gone_ws.standing = RhythmStanding::OutOfUse;
+    gone_ws.status = RhythmStatus::OutOfUse;
     let routes = vec![
         gone_ws,
         ws_work.clone(),
@@ -434,13 +453,13 @@ fn effective_copies_resolve_workspace_then_extension_byte_order_then_builtin() {
     // an out-of-use workspace copy of the builtin's name lets the builtin show again
     let mut ws_author = builtin();
     ws_author.origin = RhythmOrigin::Workspace;
-    ws_author.standing = RhythmStanding::OutOfUse;
+    ws_author.status = RhythmStatus::OutOfUse;
     let only_author = effective_copies(&[ws_author.clone()], Some(&b));
     assert_eq!(only_author.len(), 1);
     assert_eq!(only_author[0].record.origin, RhythmOrigin::Builtin);
     assert!(only_author[0].builtin_copy);
     // an in-use workspace copy shadows the builtin and is listed once
-    ws_author.standing = RhythmStanding::InUse;
+    ws_author.status = RhythmStatus::InUse;
     let shadow = effective_copies(&[ws_author], Some(&b));
     assert_eq!(shadow.len(), 1);
     assert_eq!(shadow[0].record.origin, RhythmOrigin::Workspace);
@@ -551,5 +570,57 @@ fn the_current_line_prints_the_four_pinned_forms() {
     assert_eq!(
         current_line(b"u", Some(&stale), Some(&rec)),
         b"rhythm stale: work 2 SHUT matches no step of the effective rhythm; read it: ctx rhythm show work".to_vec()
+    );
+}
+
+#[test]
+fn current_line_from_steps_prints_the_same_four_forms_for_the_load() {
+    let steps: Vec<ctx_core::contract::RhythmStep> = [
+        (b"OPEN".as_slice(), b"open it".as_slice()),
+        (b"CLOSE".as_slice(), b"close it".as_slice()),
+        (b"LAND".as_slice(), b"land it".as_slice()),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (gate, outcome))| ctx_core::contract::RhythmStep {
+        step: (i + 1) as u64,
+        gate: gate.to_vec(),
+        outcome: outcome.to_vec(),
+    })
+    .collect();
+    assert_eq!(
+        current_line_from_steps(b"none-u", None, None),
+        b"rhythm none in force in none-u: the design loop runs until the human confirms a rhythm (ctx rhythm list)".to_vec()
+    );
+    let mid = RhythmStamp {
+        name: b"work".to_vec(),
+        step: 2,
+        gate: b"CLOSE".to_vec(),
+    };
+    assert_eq!(
+        current_line_from_steps(b"u", Some(&mid), Some(&steps)),
+        b"rhythm in force: work at 2 CLOSE; next gate: 3 LAND: land it".to_vec()
+    );
+    let last = RhythmStamp {
+        name: b"work".to_vec(),
+        step: 3,
+        gate: b"LAND".to_vec(),
+    };
+    assert_eq!(
+        current_line_from_steps(b"u", Some(&last), Some(&steps)),
+        b"rhythm completed: work at its last gate 3 LAND".to_vec()
+    );
+    let stale = RhythmStamp {
+        name: b"work".to_vec(),
+        step: 2,
+        gate: b"SHUT".to_vec(),
+    };
+    assert_eq!(
+        current_line_from_steps(b"u", Some(&stale), Some(&steps)),
+        b"rhythm stale: work 2 SHUT matches no step of the effective rhythm; read it: ctx rhythm show work".to_vec()
+    );
+    assert_eq!(
+        current_line_from_steps(b"u", Some(&last), None),
+        b"rhythm stale: work 3 LAND matches no step of the effective rhythm; read it: ctx rhythm show work".to_vec()
     );
 }

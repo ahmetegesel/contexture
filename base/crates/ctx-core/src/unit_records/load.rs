@@ -12,7 +12,7 @@ use crate::contract::{
 };
 use crate::job::RecordJob;
 use crate::load::paginate;
-use crate::rhythm_records::{current_line, next_gate_line_of};
+use crate::rhythm_records::{current_line, current_line_from_steps};
 use crate::store_text::{Record, Shape};
 use crate::text::{jbool, jstr};
 use crate::unit_records::{
@@ -225,7 +225,7 @@ pub fn arrivals(
 ) -> Vec<Arrival> {
     let mut out = Vec::new();
     for (key, _bytes, rec) in waits {
-        if rec.value(b"state") != b"arrived" {
+        if rec.value(b"status") != b"arrived" {
             continue;
         }
         let changed = rec.value(b"_changed");
@@ -294,8 +294,8 @@ pub fn arrivals(
 
 /// The rhythm line of the load: the one line `ctx rhythm current` prints from the unit's
 /// `rhythm_stamp` field and the copy in effect. No stamp reads the none line; a stamp asks the
-/// loop for the named rhythm's steps and composes the next-gate line; a stamp naming no copy in
-/// effect reads the no-copy line.
+/// loop for the named rhythm's steps and reads the same in-force, completed, or stale line
+/// `current_line` prints over the stamp and those steps.
 fn rhythm_line_for(data: &Data, unit: &[u8], unit_rec: &Record) -> Result<Vec<u8>, Decision> {
     let stamp = unit_rec
         .field(b"rhythm_stamp")
@@ -308,12 +308,11 @@ fn rhythm_line_for(data: &Data, unit: &[u8], unit_rec: &Record) -> Result<Vec<u8
         None => Err(Decision::Lacked(Lacked::RhythmInForce {
             name: Some(st.name.clone()),
         })),
-        Some(RhythmInForce::Steps { steps, .. }) => {
-            match next_gate_line_of(&st.name, steps, st.step, &st.gate) {
-                Ok(next) => Ok(lt::rhythm_stamped(&st.name, st.step, &st.gate, &next)),
-                Err(_) => Ok(current_line(unit, Some(&st), None)),
-            }
-        }
+        Some(RhythmInForce::Steps { steps, .. }) => Ok(current_line_from_steps(
+            unit,
+            Some(&st),
+            Some(steps.as_slice()),
+        )),
         Some(_) => Ok(current_line(unit, Some(&st), None)),
     }
 }
@@ -393,12 +392,12 @@ fn scope_block_lines(
     }
     let address = scope_address(unit, &scope.name);
     for (nkey, _nbytes, nrec) in notes {
-        if nrec.value(b"standing") == b"in_front" && about_has_scope(nrec, &address, &scope.name) {
+        if nrec.value(b"status") == b"in_front" && about_has_scope(nrec, &address, &scope.name) {
             lines.push(lt::note_line(&last_segment(nkey), &nrec.value(b"text")));
         }
     }
     for (wkey, _wbytes, wrec) in waits {
-        if wrec.value(b"state") == b"open" && about_has_scope(wrec, &address, &scope.name) {
+        if wrec.value(b"status") == b"open" && about_has_scope(wrec, &address, &scope.name) {
             lines.push(lt::wait_about_line(
                 &last_segment(wkey),
                 &wrec.value(b"on"),
@@ -619,7 +618,7 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
 
     let open_waits: Vec<&KeyedRecord> = waits
         .iter()
-        .filter(|(_, _, rec)| rec.value(b"state") == b"open")
+        .filter(|(_, _, rec)| rec.value(b"status") == b"open")
         .collect();
     if !open_waits.is_empty() {
         let mut sections: Vec<(Vec<u8>, Vec<Vec<u8>>)> = Vec::new();
@@ -648,7 +647,7 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
         let no_scope_notes: Vec<&KeyedRecord> = notes
             .iter()
             .filter(|(_, _, rec)| {
-                rec.value(b"standing") == b"in_front" && about_values(rec).is_empty()
+                rec.value(b"status") == b"in_front" && about_values(rec).is_empty()
             })
             .collect();
         for (i, (nkey, _, nrec)) in no_scope_notes.iter().enumerate() {
@@ -691,7 +690,7 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
 
     let old: Vec<&KeyedRecord> = entries
         .iter()
-        .filter(|(_, _, rec)| rec.value(b"standing") == b"in_front")
+        .filter(|(_, _, rec)| rec.value(b"status") == b"in_front")
         .collect();
     if !old.is_empty() {
         let count = old.len() as u64;
@@ -838,10 +837,10 @@ fn json_note(id: &[u8], rec: &Record) -> Vec<u8> {
     out.extend_from_slice(&lt::json_string_list(&rec.values(b"about")));
     out.extend_from_slice(b",\"puts_right\":");
     out.extend_from_slice(&json_opt_value(rec, b"puts_right"));
-    out.extend_from_slice(b",\"standing\":");
-    out.extend_from_slice(&json_bytes_value(rec, b"standing"));
-    out.extend_from_slice(b",\"left\":");
-    out.extend_from_slice(&json_opt_value(rec, b"left"));
+    out.extend_from_slice(b",\"status\":");
+    out.extend_from_slice(&json_bytes_value(rec, b"status"));
+    out.extend_from_slice(b",\"left_why\":");
+    out.extend_from_slice(&json_opt_value(rec, b"left_why"));
     out.extend_from_slice(b",\"refs\":");
     out.extend_from_slice(&lt::json_string_list(&rec_refs(rec)));
     out.push(b'}');
@@ -857,8 +856,8 @@ fn json_wait(id: &[u8], rec: &Record) -> Vec<u8> {
     out.extend_from_slice(&json_bytes_value(rec, b"for"));
     out.extend_from_slice(b",\"about\":");
     out.extend_from_slice(&lt::json_string_list(&rec.values(b"about")));
-    out.extend_from_slice(b",\"state\":");
-    out.extend_from_slice(&json_bytes_value(rec, b"state"));
+    out.extend_from_slice(b",\"status\":");
+    out.extend_from_slice(&json_bytes_value(rec, b"status"));
     out.extend_from_slice(b",\"what\":");
     out.extend_from_slice(&json_opt_value(rec, b"what"));
     out.extend_from_slice(b",\"read_at\":");
@@ -925,7 +924,7 @@ fn json_scope(
     let address = scope_address(unit, &scope.name);
     let mut first = true;
     for (nkey, _, nrec) in notes {
-        if nrec.value(b"standing") == b"in_front" && about_has_scope(nrec, &address, &scope.name) {
+        if nrec.value(b"status") == b"in_front" && about_has_scope(nrec, &address, &scope.name) {
             if !first {
                 out.push(b',');
             }
@@ -936,7 +935,7 @@ fn json_scope(
     out.extend_from_slice(b"],\"waits\":[");
     first = true;
     for (wkey, _, wrec) in waits {
-        if wrec.value(b"state") == b"open" && about_has_scope(wrec, &address, &scope.name) {
+        if wrec.value(b"status") == b"open" && about_has_scope(wrec, &address, &scope.name) {
             if !first {
                 out.push(b',');
             }
@@ -996,10 +995,10 @@ fn json_entry(slug: &[u8], rec: &Record) -> Vec<u8> {
     out.extend_from_slice(&lt::json_string_list(&rec.values(b"closes")));
     out.extend_from_slice(b",\"supersedes\":");
     out.extend_from_slice(&lt::json_string_list(&rec.values(b"supersedes")));
-    out.extend_from_slice(b",\"standing\":");
-    out.extend_from_slice(&json_bytes_value(rec, b"standing"));
-    out.extend_from_slice(b",\"left\":");
-    out.extend_from_slice(&json_opt_value(rec, b"left"));
+    out.extend_from_slice(b",\"status\":");
+    out.extend_from_slice(&json_bytes_value(rec, b"status"));
+    out.extend_from_slice(b",\"left_why\":");
+    out.extend_from_slice(&json_opt_value(rec, b"left_why"));
     out.extend_from_slice(b",\"refs\":");
     out.extend_from_slice(&lt::json_string_list(&rec_refs(rec)));
     out.push(b'}');
@@ -1136,7 +1135,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
     out.extend_from_slice(&json_array(waiting));
     let open_waits: Vec<Vec<u8>> = waits
         .iter()
-        .filter(|(_, _, rec)| rec.value(b"state") == b"open")
+        .filter(|(_, _, rec)| rec.value(b"status") == b"open")
         .map(|(key, _, rec)| json_wait(&last_segment(key), rec))
         .collect();
     out.extend_from_slice(b",\"open_waits\":");
@@ -1147,7 +1146,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
         notes
             .iter()
             .filter(|(_, _, rec)| {
-                rec.value(b"standing") == b"in_front" && about_values(rec).is_empty()
+                rec.value(b"status") == b"in_front" && about_values(rec).is_empty()
             })
             .map(|(key, _, rec)| json_note(&last_segment(key), rec))
             .collect()
@@ -1169,7 +1168,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
     out.extend_from_slice(&json_array(concluded));
     let old: Vec<Vec<u8>> = entries
         .iter()
-        .filter(|(_, _, rec)| rec.value(b"standing") == b"in_front")
+        .filter(|(_, _, rec)| rec.value(b"status") == b"in_front")
         .map(|(key, _, rec)| json_entry(&last_segment(key), rec))
         .collect();
     out.extend_from_slice(b",\"old_entries\":");

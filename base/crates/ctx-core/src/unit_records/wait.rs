@@ -215,7 +215,7 @@ pub fn decide_wait_on(job: &RecordJob, data: &Data) -> Decision {
     let mut actions = vec![
         Action::Set(b"on".to_vec(), on.to_vec()),
         Action::Set(b"for".to_vec(), for_what.to_vec()),
-        Action::Set(b"state".to_vec(), b"open".to_vec()),
+        Action::Set(b"status".to_vec(), b"open".to_vec()),
     ];
     for a in &about {
         actions.push(Action::Add(b"about".to_vec(), a.clone()));
@@ -405,7 +405,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
             unit_text::closed_unit(&unit),
         );
     }
-    if wait.rec.value(b"state") != b"open" {
+    if wait.rec.value(b"status") != b"open" {
         return refuse_text(
             function,
             ERR_INVALID_TRANSITION,
@@ -519,7 +519,7 @@ pub fn decide_wait_arrived(job: &RecordJob, data: &Data) -> Decision {
     let now = job.now.as_slice();
     let today = job.today.as_slice();
     let mut actions = vec![
-        Action::Set(b"state".to_vec(), b"arrived".to_vec()),
+        Action::Set(b"status".to_vec(), b"arrived".to_vec()),
         Action::Set(b"read_at".to_vec(), read_at),
     ];
     if let Some(w) = what.filter(|v| !v.is_empty()) {
@@ -658,7 +658,7 @@ pub fn decide_wait_let_go(job: &RecordJob, data: &Data) -> Decision {
         }
         Err(d) => return d,
     };
-    if wait.rec.value(b"state") != b"open" {
+    if wait.rec.value(b"status") != b"open" {
         return refuse_text(
             function,
             ERR_INVALID_TRANSITION,
@@ -676,7 +676,7 @@ pub fn decide_wait_let_go(job: &RecordJob, data: &Data) -> Decision {
     let now = job.now.as_slice();
     let today = job.today.as_slice();
     let actions = vec![
-        Action::Set(b"state".to_vec(), b"let_go".to_vec()),
+        Action::Set(b"status".to_vec(), b"let_go".to_vec()),
         Action::Set(b"why".to_vec(), why.to_vec()),
     ];
     let wb = PlanBase {

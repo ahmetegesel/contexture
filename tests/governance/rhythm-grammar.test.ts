@@ -99,7 +99,7 @@ describe.concurrent('the rhythm grammar census over every shipped rhythm, by the
     const sb = stage('posix', 'rhythm-grammar-shadow');
     const dir = join(sb, '.contexture/rhythms/suite');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'probe.md'), rhythmRecord('probe', 'the extension probe rhythm', [['EXT', 'the extension gate']], { origin: 'extension', extension: 'suite' }));
+    writeFileSync(join(dir, 'probe.md'), rhythmRecord('probe', 'the extension probe rhythm', [['EXT', 'the extension gate']]));
     const ext = await ctx(sb, 'rhythm', 'list');
     expect([ext.code, ext.stderr]).toEqual([0, '']);
     expect(lines(ext.stdout)).toContain('probe | extension | use when: the extension probe rhythm | activation: propose');

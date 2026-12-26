@@ -11,7 +11,7 @@ use ctx_core::contract::{RhythmAnswer, RhythmInForce, RhythmOrigin, RhythmText};
 use ctx_core::record_write::mechanical::Change;
 use ctx_core::rhythm_records::{
     emit_rhythm_record, RhythmActivation, RhythmDraft, RhythmOrigin as RecOrigin, RhythmRecord,
-    RhythmStanding, RhythmStandingLine, RhythmStepDef,
+    RhythmStandingLine, RhythmStatus, RhythmStepDef,
 };
 use ctx_loop::rhythm::{catalog, in_force, present, show_text, steps, text};
 use ctx_storage::sys::{mkdir_p, path_of, q, remove_tree};
@@ -317,7 +317,7 @@ fn catalog_answers_effective_copies_shadows_byte_order_and_out_of_use() {
         None,
         &[(b"GO", b"workspace parked")],
     )
-    .with_standing(RhythmStanding::OutOfUse);
+    .with_status(RhythmStatus::OutOfUse);
     plant(&root, b"parked", &parked);
     // extension copies: docs-discipline/work is shadowed by the workspace work;
     // alpha and zeta both carry same and solo, alpha wins by extension byte order;
@@ -473,7 +473,7 @@ fn an_out_of_use_workspace_copy_is_skipped_and_a_shipped_copy_shows_again() {
         None,
         &[(b"GO", b"workspace go")],
     )
-    .with_standing(RhythmStanding::OutOfUse);
+    .with_status(RhythmStatus::OutOfUse);
     plant(&root, b"work", &parked);
     plant(
         &root,
@@ -527,7 +527,7 @@ fn an_out_of_use_workspace_copy_is_skipped_and_a_shipped_copy_shows_again() {
         None,
         &[(b"GO", b"workspace authoring")],
     )
-    .with_standing(RhythmStanding::OutOfUse);
+    .with_status(RhythmStatus::OutOfUse);
     plant(&root, b"authoring", &parked_authoring);
     let c = catalog(&root);
     assert_eq!(c.rhythms.len(), 1);

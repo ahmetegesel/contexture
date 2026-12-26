@@ -345,7 +345,7 @@ fn unit_begin_part_of_writes_the_master_wait_and_pinned_answer() {
     }
     assert_eq!(
         put_value(&plan, "corner-shop/wait/w1").expect("wait put"),
-        "on: \"unit\"\nfor: \"A command that writes the month s orders as a CSV for the bookkeeper\"\nabout: \"unit#corner-shop/scope/orders-export\"\nstate: \"open\"\nchild: \"unit#orders-csv\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+        "on: \"unit\"\nfor: \"A command that writes the month s orders as a CSV for the bookkeeper\"\nabout: \"unit#corner-shop/scope/orders-export\"\nstatus: \"open\"\nchild: \"unit#orders-csv\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
     );
     assert_eq!(
         put_value(&plan, "orders-csv").expect("unit put"),
@@ -372,7 +372,7 @@ fn unit_begin_note_rides_about_no_scope() {
     assert!(out.contains("  noted n1, about no scope\n"), "{out}");
     assert_eq!(
         put_value(&plan, "signup-form/note/n1").expect("note put"),
-        "text: \"the human: start here\"\nsaid_by: \"human\"\nstanding: \"in_front\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+        "text: \"the human: start here\"\nsaid_by: \"human\"\nstatus: \"in_front\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
     );
 }
 
@@ -456,7 +456,7 @@ fn unit_close_refuses_missing_outcome_open_scopes_open_waits_and_double_close() 
     fake.put("u", &unit_record("u", "Objective", "active", ""));
     fake.put(
         "u/wait/w2",
-        "on: \"Okan\"\nfor: \"a date\"\ndate: \"2026-12-19\"\nstate: \"open\"\n_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+        "on: \"Okan\"\nfor: \"a date\"\ndate: \"2026-12-19\"\nstatus: \"open\"\n_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
     let (line, code) = refused(
         &fake,
@@ -519,7 +519,7 @@ fn unit_close_handback_writes_the_master_wait_and_pinned_answer() {
     );
     fake.put(
         "corner-shop/wait/w1",
-        "on: \"unit\"\nfor: \"Export\"\nabout: \"unit#corner-shop/scope/orders-export\"\nstate: \"open\"\nchild: \"unit#orders-csv\"\n_born: \"2026-12-25T09:02:00.000003Z\"\n_changed: \"2026-12-25T09:02:00.000003Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+        "on: \"unit\"\nfor: \"Export\"\nabout: \"unit#corner-shop/scope/orders-export\"\nstatus: \"open\"\nchild: \"unit#orders-csv\"\n_born: \"2026-12-25T09:02:00.000003Z\"\n_changed: \"2026-12-25T09:02:00.000003Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
     fake.put(
         "orders-csv/finding/AMOUNTS_IN_EUROS",
@@ -542,7 +542,7 @@ fn unit_close_handback_writes_the_master_wait_and_pinned_answer() {
         other => panic!("{other:?}"),
     }
     let wait = put_value(&plan, "corner-shop/wait/w1").expect("wait put");
-    assert!(wait.contains("state: \"arrived\"\n"), "{wait}");
+    assert!(wait.contains("status: \"arrived\"\n"), "{wait}");
     assert!(wait.contains(
         "what: \"export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a\"\n"
     ));

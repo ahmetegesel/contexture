@@ -539,7 +539,7 @@ fn find_wait_on_lane(
         if rec.value(b"child") != child {
             continue;
         }
-        let open = rec.value(b"state") == b"open";
+        let open = rec.value(b"status") == b"open";
         if open {
             let _ = open;
             return Ok(Some(LaneWait {
@@ -998,7 +998,7 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
         let mut wait_actions = vec![
             Action::Set(b"on".to_vec(), b"lane".to_vec()),
             Action::Set(b"for".to_vec(), job.flag(b"goal").unwrap_or(b"").to_vec()),
-            Action::Set(b"state".to_vec(), b"open".to_vec()),
+            Action::Set(b"status".to_vec(), b"open".to_vec()),
             Action::Set(b"child".to_vec(), lane_child(&unit, &lane)),
         ];
         if handed_from != unit_address(&unit) {
@@ -1356,7 +1356,7 @@ pub fn decide_lane_report(job: &RecordJob, data: &Data) -> Decision {
         };
         let names: Vec<Vec<u8>> = sections.iter().map(|s| s.name.clone()).collect();
         let wait_actions = vec![
-            Action::Set(b"state".to_vec(), b"arrived".to_vec()),
+            Action::Set(b"status".to_vec(), b"arrived".to_vec()),
             Action::Set(b"what".to_vec(), unit_text::lane_report_what(&lane, &names)),
             Action::Set(b"read_at".to_vec(), report_address(&unit, &lane)),
         ];

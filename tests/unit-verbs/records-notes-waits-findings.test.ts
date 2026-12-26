@@ -39,7 +39,7 @@ describe.concurrent('ctx unit note on a record drawer', () => {
     ).toBe(
       'noted n1, about find-the-drop\n  it leaves the front when find-the-drop concludes\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n',
     );
-    expect(readUnitRecord(sb, 'signup-city/note/n1')).toContain('standing: "in_front"\n');
+    expect(readUnitRecord(sb, 'signup-city/note/n1')).toContain('status: "in_front"\n');
     expect(await ok(sb, 'note', 'add', 'signup-city', '--what=a second note')).toBe(
       'noted n2, about no scope\n  about no scope it stays in front until a finding digests it or you let it go\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n',
     );
@@ -54,7 +54,7 @@ describe.concurrent('ctx unit note on a record drawer', () => {
       ),
     ).toContain('noted n3, about find-the-drop\n  it leaves the front when find-the-drop concludes\n  it puts right n1, which leaves the front marked put right\n');
     const old = readUnitRecord(sb, 'signup-city/note/n1');
-    expect(old).toContain('standing: "put_right"\nleft: "put right by n3"\n');
+    expect(old).toContain('status: "put_right"\nleft_why: "put right by n3"\n');
     expect(
       await ok(
         sb,
@@ -65,7 +65,7 @@ describe.concurrent('ctx unit note on a record drawer', () => {
         '--why=the form handler now reads city',
       ),
     ).toBe('let go n3: the form handler now reads city\n  it leaves the front; its address still answers\nnext: carry on\n');
-    expect(readUnitRecord(sb, 'signup-city/note/n3')).toContain('standing: "let_go"\n');
+    expect(readUnitRecord(sb, 'signup-city/note/n3')).toContain('status: "let_go"\n');
     await ok(
       sb,
       'note',
@@ -151,7 +151,7 @@ describe.concurrent('ctx unit wait on a record drawer', () => {
       'arrived on w1 (on human): the ruling, read at the finding CITY_OPTIONAL\n  closed for every scope it was about: find-the-drop\nnext: if what came rules something, settle it; if it changes what is left, edit the plan\nsettled CITY_OPTIONAL: City stays optional on the signup form\n  settled in find-the-drop (filled in: the scope in hand)\n  why: the human: many readers skip it\n  there are also these, live notes about find-the-drop; they stay unless you judge they are carried:\n    n1: The form posts city to the handler\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n2 acts landed as one write\n',
     );
     const wait = readUnitRecord(sb, 'signup-city/wait/w1');
-    expect(wait).toContain('state: "arrived"\n');
+    expect(wait).toContain('status: "arrived"\n');
     expect(wait).toContain('read_at: "unit#signup-city/finding/CITY_OPTIONAL"\n');
     expect(wait).toContain('finding: "unit#signup-city/finding/CITY_OPTIONAL"\n');
     const load = await ok(sb, 'load', 'signup-city');
@@ -226,7 +226,7 @@ describe.concurrent('ctx unit wait on a record drawer', () => {
       'let go w4 (on Okan): Okan is away\n  closed for every scope it was about: no scope\nnext: carry on\n',
     );
     await ok(sb, 'wait', 'update', 'signup-city', 'w4', '--part=for', '--set=a date in March', '--wrong=the month was misread');
-    expect(readUnitRecord(sb, 'signup-city/wait/w4')).toContain('state: "let_go"\n');
+    expect(readUnitRecord(sb, 'signup-city/wait/w4')).toContain('status: "let_go"\n');
     await refused(
       sb,
       ['wait', 'on', 'signup-city', '--on=human', '--for=x'],
@@ -261,7 +261,7 @@ describe.concurrent('ctx unit finding on a record drawer', () => {
     ).toContain(
       'settled YEAR_PREFIX: The number is YEAR-NNNN and the counter restarts at 1 each January\n  settled in numbering-scheme (filled in: the scope in hand)\n  digests, which leave the front: n1\n  there are also these, live notes about numbering-scheme; they stay unless you judge they are carried:\n    n2: Today a draft takes the next number\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n',
     );
-    expect(readUnitRecord(sb, 'signup-city/note/n1')).toContain('standing: "digested"\nleft: "digested by finding YEAR_PREFIX"\n');
+    expect(readUnitRecord(sb, 'signup-city/note/n1')).toContain('status: "digested"\nleft_why: "digested by finding YEAR_PREFIX"\n');
     await ok(
       sb,
       'finding',
@@ -397,7 +397,7 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
       'unit#signup-city/scope/find-the-drop: Find the city\n  status: in_hand\n  part of: unit#signup-city\n  title: find-the-drop\n',
     );
     expect(await ok(sb, 'get', 'unit#signup-city/note/n1')).toContain(
-      'unit#signup-city/note/n1: a note about nothing\n  standing: let_go\n  left: let go: it was a bad day\n',
+      'unit#signup-city/note/n1: a note about nothing\n  status: let_go\n  left why: let go: it was a bad day\n',
     );
     expect(await ok(sb, 'get', 'unit#signup-city/scope/find-the-drop')).toBe(
       'unit#signup-city/scope/find-the-drop: Find the city\n  status: in_hand\n  part of: unit#signup-city\n  title: find-the-drop\n',

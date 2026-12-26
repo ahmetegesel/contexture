@@ -9895,7 +9895,7 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
         // census reads and references
         let entry_record = |what: &str, date: &str, period: &str, thread: &str| {
             format!(
-                "what: \"{what}\"\ndate: \"{date}\"\nperiod: \"{period}\"\ngroup: \"census\"\nthread: \"{thread}\"\nknowledge: \"false\"\nstanding: \"in_front\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+                "what: \"{what}\"\ndate: \"{date}\"\nperiod: \"{period}\"\ngroup: \"census\"\nthread: \"{thread}\"\nknowledge: \"false\"\nstatus: \"in_front\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
             )
         };
         for (slug, what, period, thread) in [
@@ -11378,7 +11378,7 @@ fn record_rhythm_record(name: &str, use_when: &str, gates: &[(&str, &str)], extr
     }
     out.push_str(extra);
     out.push_str(
-        "origin: \"workspace\"\nstanding: \"in_use\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+        "status: \"in_use\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
     out
 }
@@ -11430,7 +11430,7 @@ fn record_rhythm_list_and_show_read_the_records_and_builtin_authoring() {
     );
     case.write(
         ".contexture/rhythms/suite/extprobe.md",
-        b"name: \"extprobe\"\nuse_when: \"the suite needs an extension index line\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: the extension probe gate\n  2. CLOSE: the extension probe close gate\norigin: \"extension\"\nextension: \"suite\"\nstanding: \"in_use\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+        b"name: \"extprobe\"\nuse_when: \"the suite needs an extension index line\"\nactivation: \"propose\"\nsteps ::\n  1. OPEN: the extension probe gate\n  2. CLOSE: the extension probe close gate\nstatus: \"in_use\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
     ok(
         "list records",
@@ -11566,7 +11566,7 @@ fn record_rhythm_remove_marks_out_of_use_and_keeps_the_record_with_one_trace() {
     );
     let kept = std::fs::read_to_string(case.root.join(".contexture/rhythms/work.md"))
         .expect("record kept");
-    assert!(kept.contains("standing: \"out_of_use\"\n"), "{kept}");
+    assert!(kept.contains("status: \"out_of_use\"\n"), "{kept}");
     assert!(kept.contains("_version: \"2\"\n"), "{kept}");
     let trace = std::fs::read_to_string(case.root.join(".contexture/rhythms/_trace/work/1.md"))
         .expect("one trace");

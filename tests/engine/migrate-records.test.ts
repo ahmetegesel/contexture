@@ -160,7 +160,9 @@ describe('ctx migrate: format 2 records step', () => {
     expect(ideaText).toContain('ref: "unit#u1/lane/lane-one/recipe"');
     expect(readFileSync(join(sb, '.contexture/rhythms/work.md'), 'utf8')).toContain('name: "work"');
     expect(readFileSync(join(sb, '.contexture/rhythms/work.md'), 'utf8')).not.toContain('@rhythm');
-    expect(readFileSync(join(sb, '.contexture/rhythms/suite/ext.md'), 'utf8')).toContain('origin: "extension"');
+    expect(readFileSync(join(sb, '.contexture/rhythms/suite/ext.md'), 'utf8')).toContain('status: "in_use"');
+    expect(readFileSync(join(sb, '.contexture/rhythms/suite/ext.md'), 'utf8')).not.toContain('origin:');
+    expect(readFileSync(join(sb, '.contexture/rhythms/suite/ext.md'), 'utf8')).not.toContain('extension:');
     expect(readFileSync(join(sb, '.contexture/rhythms/_decl/rhythm.md'), 'utf8')).toContain('name: "rhythm"');
     const migratedData = readFileSync(join(sb, '.contexture/modules/unit/data'), 'utf8');
     expect(migratedData).toContain('key: <unit...>');

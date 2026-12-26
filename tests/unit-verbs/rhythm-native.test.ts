@@ -178,7 +178,7 @@ describe.concurrent('ctx rhythm remove: the workspace copy out of use and the sh
       sb,
       '.contexture/rhythms',
       'docs-discipline/work',
-      rhythmRecord('work', 'the extension copy trigger', [['EXT', 'the extension gate']], { origin: 'extension', extension: 'docs-discipline' }),
+      rhythmRecord('work', 'the extension copy trigger', [['EXT', 'the extension gate']]),
     );
     const workspace = showText('work', 'the workspace copy trigger', [['WS', 'the workspace gate']]);
     await must(writeRhythm(sb, 'work', workspace));

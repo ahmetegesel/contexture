@@ -184,7 +184,7 @@ pub fn decide_note_add(job: &RecordJob, data: &Data) -> Decision {
         };
     let mut actions = vec![
         Action::Set(b"text".to_vec(), text.to_vec()),
-        Action::Set(b"standing".to_vec(), b"in_front".to_vec()),
+        Action::Set(b"status".to_vec(), b"in_front".to_vec()),
     ];
     if let Some(said) = job.flag(b"said-by").filter(|v| !v.is_empty()) {
         actions.push(Action::Set(b"said_by".to_vec(), said.to_vec()));
@@ -218,8 +218,8 @@ pub fn decide_note_add(job: &RecordJob, data: &Data) -> Decision {
         let old_refs = builtin_refs(&old_rec, &note_decl);
         let left = unit_text::put_right_left(&id);
         let old_actions = vec![
-            Action::Set(b"standing".to_vec(), b"put_right".to_vec()),
-            Action::Set(b"left".to_vec(), left),
+            Action::Set(b"status".to_vec(), b"put_right".to_vec()),
+            Action::Set(b"left_why".to_vec(), left),
         ];
         let ob = PlanBase {
             function,
@@ -487,14 +487,14 @@ pub fn decide_note_let_go(job: &RecordJob, data: &Data) -> Decision {
     let left = unit_text::let_go_left(why);
     let actions = vec![
         Action::Set(
-            b"standing".to_vec(),
+            b"status".to_vec(),
             if target.is_entry {
                 b"left".to_vec()
             } else {
                 b"let_go".to_vec()
             },
         ),
-        Action::Set(b"left".to_vec(), left),
+        Action::Set(b"left_why".to_vec(), left),
     ];
     let stamp = match resolve_stamp(job, data, function, act) {
         Ok(s) => s,

@@ -723,11 +723,11 @@ fn scope_conclude_criteria_met_notes_not_ticked_and_digests_without_a_turn_line(
     );
     fake.put(
         "u/note/n1",
-        "text: \"a live note\"\nsaid_by: \"human\"\nabout: \"unit#u/scope/s\"\nstanding: \"in_front\"\n_born: \"2026-12-25T09:02:00.000003Z\"\n_changed: \"2026-12-25T09:02:00.000003Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+        "text: \"a live note\"\nsaid_by: \"human\"\nabout: \"unit#u/scope/s\"\nstatus: \"in_front\"\n_born: \"2026-12-25T09:02:00.000003Z\"\n_changed: \"2026-12-25T09:02:00.000003Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
     fake.put(
         "u/entry/2026-12-19-event-1",
-        "what: \"old\"\ndate: \"2026-12-19\"\nstanding: \"in_front\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+        "what: \"old\"\ndate: \"2026-12-19\"\nstatus: \"in_front\"\n_born: \"2026-12-25T09:00:00.000001Z\"\n_changed: \"2026-12-25T09:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
     let job = unit_job(
         Job::RecordScopeConclude,
@@ -749,9 +749,9 @@ fn scope_conclude_criteria_met_notes_not_ticked_and_digests_without_a_turn_line(
     assert!(stored.contains("status: \"concluded\"\n"), "{stored}");
     assert!(stored.contains("outcome: \"Done\"\n"), "{stored}");
     let entry = put_value(&plan, "u/entry/2026-12-19-event-1").unwrap();
-    assert!(entry.contains("standing: \"digested\"\n"), "{entry}");
+    assert!(entry.contains("status: \"digested\"\n"), "{entry}");
     assert!(
-        entry.contains("left: \"digested by the outcome of s\"\n"),
+        entry.contains("left_why: \"digested by the outcome of s\"\n"),
         "{entry}"
     );
     assert!(
@@ -781,7 +781,7 @@ fn scope_conclude_refuses_open_wait_open_part_missing_digest_and_closed() {
     fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
     fake.put(
         "u/wait/w1",
-        "on: \"human\"\nfor: \"copy\"\nabout: \"unit#u/scope/s\"\nstate: \"open\"\n_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+        "on: \"human\"\nfor: \"copy\"\nabout: \"unit#u/scope/s\"\nstatus: \"open\"\n_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
     let (line, code) = refused(
         &fake,
@@ -907,7 +907,7 @@ fn scope_drop_pinned_answer_and_refusals() {
     with_wait.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
     with_wait.put(
         "u/wait/w1",
-        "on: \"human\"\nfor: \"copy\"\nabout: \"unit#u/scope/s\"\nstate: \"open\"\n_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+        "on: \"human\"\nfor: \"copy\"\nabout: \"unit#u/scope/s\"\nstatus: \"open\"\n_born: \"2026-12-25T09:04:00.000004Z\"\n_changed: \"2026-12-25T09:04:00.000004Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
     );
     let (line, _) = refused(
         &with_wait,
@@ -1007,7 +1007,7 @@ fn scope_reopen_pinned_answers_notes_back_and_refusals() {
     for id in ["n6", "n8"] {
         with_notes.put(
             &format!("team-handbook/note/{id}"),
-            &format!("text: \"note {id}\"\nsaid_by: \"human\"\nabout: \"unit#team-handbook/scope/leave-policy\"\nstanding: \"in_front\"\n_born: \"2026-12-25T09:02:00.000003Z\"\n_changed: \"2026-12-25T09:02:00.000003Z\"\n_change: \"not_said\"\n_version: \"1\"\n"),
+            &format!("text: \"note {id}\"\nsaid_by: \"human\"\nabout: \"unit#team-handbook/scope/leave-policy\"\nstatus: \"in_front\"\n_born: \"2026-12-25T09:02:00.000003Z\"\n_changed: \"2026-12-25T09:02:00.000003Z\"\n_change: \"not_said\"\n_version: \"1\"\n"),
         );
     }
     let out = out_of(
@@ -1513,11 +1513,11 @@ fn scope_conclude_digests_accept_only_this_units_existing_entry_addresses() {
     fake.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
     fake.put(
         "u/note/n1",
-        "text: \"a note\"\nstanding: \"in_front\"\n_version: \"1\"\n",
+        "text: \"a note\"\nstatus: \"in_front\"\n_version: \"1\"\n",
     );
     fake.put(
         "u/wait/w1",
-        "on: \"human\"\nfor: \"x\"\nstate: \"open\"\n_version: \"1\"\n",
+        "on: \"human\"\nfor: \"x\"\nstatus: \"open\"\n_version: \"1\"\n",
     );
     fake.put(
         "u/finding/F",
@@ -1526,7 +1526,7 @@ fn scope_conclude_digests_accept_only_this_units_existing_entry_addresses() {
     fake.put("other", &unit_record("other", "Other", "active", ""));
     fake.put(
         "other/entry/2026-12-19-event-1",
-        "what: \"old\"\ndate: \"2026-12-19\"\nstanding: \"in_front\"\n_version: \"1\"\n",
+        "what: \"old\"\ndate: \"2026-12-19\"\nstatus: \"in_front\"\n_version: \"1\"\n",
     );
     for addr in [
         "unit#u/note/n1",
@@ -1763,11 +1763,11 @@ fn scope_conclude_lists_only_notes_whose_every_scope_leaves() {
     );
     fake.put(
         "u/note/n1",
-        "text: \"stays with open\"\nabout: \"unit#u/scope/s\"\nabout: \"unit#u/scope/open\"\nstanding: \"in_front\"\n_version: \"1\"\n",
+        "text: \"stays with open\"\nabout: \"unit#u/scope/s\"\nabout: \"unit#u/scope/open\"\nstatus: \"in_front\"\n_version: \"1\"\n",
     );
     fake.put(
         "u/note/n2",
-        "text: \"leaves with s\"\nabout: \"unit#u/scope/s\"\nabout: \"unit#u/scope/closed\"\nstanding: \"in_front\"\n_version: \"1\"\n",
+        "text: \"leaves with s\"\nabout: \"unit#u/scope/s\"\nabout: \"unit#u/scope/closed\"\nstatus: \"in_front\"\n_version: \"1\"\n",
     );
     let out = out_of(
         &fake,

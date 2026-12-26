@@ -17,14 +17,10 @@ pub const USE_WHEN: &[u8] = b"use_when";
 pub const ACTIVATION: &[u8] = b"activation";
 pub const STEPS: &[u8] = b"steps";
 pub const LINES: &[u8] = b"lines";
-pub const ORIGIN: &[u8] = b"origin";
-pub const EXTENSION: &[u8] = b"extension";
-pub const STANDING: &[u8] = b"standing";
+pub const STATUS: &[u8] = b"status";
 
-/// The eight declared field names in stored order.
-pub const DECLARED: [&[u8]; 8] = [
-    NAME, USE_WHEN, ACTIVATION, STEPS, LINES, ORIGIN, EXTENSION, STANDING,
-];
+/// The six declared field names in stored order.
+pub const DECLARED: [&[u8]; 6] = [NAME, USE_WHEN, ACTIVATION, STEPS, LINES, STATUS];
 
 /// Whether a rhythm name is a letter or digit, then letters, digits, underscore, or dash.
 pub fn name_ok(v: &[u8]) -> bool {
@@ -106,31 +102,31 @@ impl RhythmOrigin {
     }
 }
 
-/// A record's standing: in use (effective copies resolve to it) or out of use (skipped).
+/// A record's status: in use (effective copies resolve to it) or out of use (skipped).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RhythmStanding {
+pub enum RhythmStatus {
     InUse,
     OutOfUse,
 }
 
-impl RhythmStanding {
+impl RhythmStatus {
     pub fn as_bytes(self) -> &'static [u8] {
         match self {
-            RhythmStanding::InUse => b"in_use",
-            RhythmStanding::OutOfUse => b"out_of_use",
+            RhythmStatus::InUse => b"in_use",
+            RhythmStatus::OutOfUse => b"out_of_use",
         }
     }
 
-    pub fn parse(v: &[u8]) -> Option<RhythmStanding> {
+    pub fn parse(v: &[u8]) -> Option<RhythmStatus> {
         match v {
-            b"in_use" => Some(RhythmStanding::InUse),
-            b"out_of_use" => Some(RhythmStanding::OutOfUse),
+            b"in_use" => Some(RhythmStatus::InUse),
+            b"out_of_use" => Some(RhythmStatus::OutOfUse),
             _ => None,
         }
     }
 }
 
-/// The declared content of a rhythm before its origin, standing, and mechanical fields.
+/// The declared content of a rhythm before its status and mechanical fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RhythmDraft {
     pub name: Vec<u8>,
@@ -140,8 +136,10 @@ pub struct RhythmDraft {
     pub lines: Vec<RhythmStandingLine>,
 }
 
-/// One stored rhythm record: its declared fields, its origin and standing, and its mechanical
-/// fields. A builtin copy carries origin `Builtin` and is never stored.
+/// One stored rhythm record: its declared fields, its key-derived origin and extension, its
+/// status, and its mechanical fields. Origin and extension are never stored: the record's key
+/// says them, `<name>` for a workspace copy and `<extension>/<name>` for an extension copy. A
+/// builtin copy carries origin `Builtin` and is never stored.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RhythmRecord {
     pub name: Vec<u8>,
@@ -151,7 +149,7 @@ pub struct RhythmRecord {
     pub lines: Vec<RhythmStandingLine>,
     pub origin: RhythmOrigin,
     pub extension: Option<Vec<u8>>,
-    pub standing: RhythmStanding,
+    pub status: RhythmStatus,
     pub born: Option<Vec<u8>>,
     pub changed: Option<Vec<u8>>,
     pub change: Change,
@@ -174,7 +172,7 @@ impl RhythmRecord {
             lines: draft.lines,
             origin,
             extension,
-            standing: RhythmStanding::InUse,
+            status: RhythmStatus::InUse,
             born: None,
             changed: None,
             change: Change::NotSaid,
@@ -197,15 +195,15 @@ impl RhythmRecord {
         self
     }
 
-    /// Replace the standing.
-    pub fn with_standing(mut self, standing: RhythmStanding) -> RhythmRecord {
-        self.standing = standing;
+    /// Replace the status.
+    pub fn with_status(mut self, status: RhythmStatus) -> RhythmRecord {
+        self.status = status;
         self
     }
 
     /// Whether this copy is in use.
     pub fn is_in_use(&self) -> bool {
-        self.standing == RhythmStanding::InUse
+        self.status == RhythmStatus::InUse
     }
 
     /// The record's namespace key: `<name>` for a workspace copy, `<extension>/<name>` for an
@@ -635,15 +633,16 @@ fn parse_lines_block(body: &[u8]) -> Result<Vec<RhythmStandingLine>, RhythmRecor
     Ok(out)
 }
 
-/// Parse one stored rhythm record's bytes: the declaration's fields with their shapes and values,
-/// the extension rule (an extension copy carries its extension name, a workspace copy omits it),
-/// and the mechanical fields (birth and change times may be omitted as migrated records omit
-/// them; `_change` and `_version` are required).
+/// Parse one stored rhythm record's bytes under its namespace key: the declaration's fields with
+/// their shapes and values, the key-derived origin and extension (`<name>` with no slash is the
+/// workspace's copy, `<extension>/<name>` is an extension's, its extension segment a valid
+/// name), and the mechanical fields (birth and change times may be omitted as migrated records
+/// omit them; `_change` and `_version` are required).
 ///
 /// # Errors
 ///
 /// Returns [`RhythmRecordError`] naming the first malformed field or value.
-pub fn parse_rhythm_record(bytes: &[u8]) -> Result<RhythmRecord, RhythmRecordError> {
+pub fn parse_rhythm_record(key: &[u8], bytes: &[u8]) -> Result<RhythmRecord, RhythmRecordError> {
     let rec = store_text::parse(bytes).map_err(|_| RhythmRecordError::MalformedRecord)?;
     for f in &rec.fields {
         let declared = DECLARED.contains(&f.name.as_slice());
@@ -672,30 +671,25 @@ pub fn parse_rhythm_record(bytes: &[u8]) -> Result<RhythmRecord, RhythmRecordErr
         Some(body) => parse_lines_block(&body)?,
         None => Vec::new(),
     };
-    let origin_raw = required_line(&rec, ORIGIN)?;
-    let Some(origin) = RhythmOrigin::parse(&origin_raw) else {
-        return Err(RhythmRecordError::FieldValue(ORIGIN));
+    let (origin, extension) = match key.iter().position(|&c| c == b'/') {
+        None => {
+            if key != name.as_slice() {
+                return Err(RhythmRecordError::FieldValue(NAME));
+            }
+            (RhythmOrigin::Workspace, None)
+        }
+        Some(at) => {
+            let ext = &key[..at];
+            let rest = &key[at + 1..];
+            if !name_ok(ext) || rest != name.as_slice() {
+                return Err(RhythmRecordError::FieldValue(NAME));
+            }
+            (RhythmOrigin::Extension, Some(ext.to_vec()))
+        }
     };
-    let extension = single_line(&rec, EXTENSION)?;
-    match origin {
-        RhythmOrigin::Workspace => {
-            if extension.is_some() {
-                return Err(RhythmRecordError::FieldValue(EXTENSION));
-            }
-        }
-        RhythmOrigin::Extension => {
-            let Some(ext) = &extension else {
-                return Err(RhythmRecordError::FieldValue(EXTENSION));
-            };
-            if !name_ok(ext) {
-                return Err(RhythmRecordError::FieldValue(EXTENSION));
-            }
-        }
-        RhythmOrigin::Builtin => return Err(RhythmRecordError::FieldValue(ORIGIN)),
-    }
-    let standing = match single_line(&rec, STANDING)? {
-        Some(v) => RhythmStanding::parse(&v).ok_or(RhythmRecordError::FieldValue(STANDING))?,
-        None => RhythmStanding::InUse,
+    let status = match single_line(&rec, STATUS)? {
+        Some(v) => RhythmStatus::parse(&v).ok_or(RhythmRecordError::FieldValue(STATUS))?,
+        None => RhythmStatus::InUse,
     };
     let born = single_line(&rec, BORN)?;
     let changed = single_line(&rec, CHANGED)?;
@@ -717,7 +711,7 @@ pub fn parse_rhythm_record(bytes: &[u8]) -> Result<RhythmRecord, RhythmRecordErr
         lines,
         origin,
         extension,
-        standing,
+        status,
         born,
         changed,
         change,
@@ -753,33 +747,26 @@ fn emit_lines_block(lines: &[RhythmStandingLine]) -> Vec<u8> {
     out
 }
 
-/// Emit one stored rhythm record's exact bytes in the declaration's stored order: the eight
-/// declared fields, `extension` only on an extension copy, then the mechanical fields (`_born`
-/// and `_changed` only when known, `_change` and `_version` always). A builtin copy is no record
+/// Emit one stored rhythm record's exact bytes in the declaration's stored order: the six
+/// declared fields, then the mechanical fields (`_born` and `_changed` only when known, `_change`
+/// and `_version` always). Origin and extension are never stored. A builtin copy is no record
 /// and refuses.
 ///
 /// # Errors
 ///
 /// Returns [`RhythmRecordError::NotStorable`] for a builtin copy.
 pub fn emit_rhythm_record(rec: &RhythmRecord) -> Result<Vec<u8>, RhythmRecordError> {
-    let Some(origin) = rec.origin.as_bytes() else {
+    if rec.origin == RhythmOrigin::Builtin {
         return Err(RhythmRecordError::NotStorable);
-    };
+    }
     let mut fields = vec![
         Field::line(NAME, vec![rec.name.clone()]),
         Field::line(USE_WHEN, vec![rec.use_when.clone()]),
         Field::line(ACTIVATION, vec![rec.activation.as_bytes().to_vec()]),
         Field::block(STEPS, emit_steps_block(&rec.steps)),
         Field::block(LINES, emit_lines_block(&rec.lines)),
-        Field::line(ORIGIN, vec![origin.to_vec()]),
+        Field::line(STATUS, vec![rec.status.as_bytes().to_vec()]),
     ];
-    if let Some(ext) = &rec.extension {
-        fields.push(Field::line(EXTENSION, vec![ext.clone()]));
-    }
-    fields.push(Field::line(
-        STANDING,
-        vec![rec.standing.as_bytes().to_vec()],
-    ));
     if let Some(born) = &rec.born {
         fields.push(Field::line(BORN, vec![born.clone()]));
     }
@@ -1027,6 +1014,93 @@ pub fn next_gate_line(
     }
 }
 
+fn current_none_line(unit: &[u8]) -> Vec<u8> {
+    words(&[
+        b"rhythm",
+        b"none",
+        b"in",
+        b"force",
+        b"in",
+        &q(&[unit, b":"]),
+        b"the",
+        b"design",
+        b"loop",
+        b"runs",
+        b"until",
+        b"the",
+        b"human",
+        b"confirms",
+        b"a",
+        b"rhythm",
+        b"(ctx",
+        b"rhythm",
+        b"list)",
+    ])
+}
+
+fn current_stale_line(stamp: &RhythmStamp) -> Vec<u8> {
+    let step_s = stamp.step.to_string();
+    words(&[
+        b"rhythm",
+        b"stale:",
+        &stamp.name,
+        step_s.as_bytes(),
+        &stamp.gate,
+        b"matches",
+        b"no",
+        b"step",
+        b"of",
+        b"the",
+        b"effective",
+        b"rhythm;",
+        b"read",
+        b"it:",
+        b"ctx",
+        b"rhythm",
+        b"show",
+        &stamp.name,
+    ])
+}
+
+fn current_completed_line(stamp: &RhythmStamp) -> Vec<u8> {
+    let step_s = stamp.step.to_string();
+    words(&[
+        b"rhythm",
+        b"completed:",
+        &stamp.name,
+        b"at",
+        b"its",
+        b"last",
+        b"gate",
+        step_s.as_bytes(),
+        &stamp.gate,
+    ])
+}
+
+fn current_in_force_line(
+    stamp: &RhythmStamp,
+    next_step: u64,
+    next_gate: &[u8],
+    next_outcome: &[u8],
+) -> Vec<u8> {
+    let step_s = stamp.step.to_string();
+    let next_s = next_step.to_string();
+    let mut base = words(&[
+        b"rhythm",
+        b"in",
+        b"force:",
+        &stamp.name,
+        b"at",
+        step_s.as_bytes(),
+        &stamp.gate,
+    ]);
+    base.extend_from_slice(b"; ");
+    base.extend_from_slice(&words(&[b"next", b"gate:", next_s.as_bytes(), next_gate]));
+    base.extend_from_slice(b": ");
+    base.extend_from_slice(next_outcome);
+    base
+}
+
 /// The line `ctx rhythm current` prints from a unit's `rhythm_stamp` and the effective copy of
 /// the stamp's rhythm, no trailing newline: the in-force line with its next gate, today's
 /// completed line at the last gate, today's stale line when the stamp matches no step of the
@@ -1037,84 +1111,36 @@ pub fn current_line(
     effective: Option<&RhythmRecord>,
 ) -> Vec<u8> {
     let Some(stamp) = stamp else {
-        return words(&[
-            b"rhythm",
-            b"none",
-            b"in",
-            b"force",
-            b"in",
-            &q(&[unit, b":"]),
-            b"the",
-            b"design",
-            b"loop",
-            b"runs",
-            b"until",
-            b"the",
-            b"human",
-            b"confirms",
-            b"a",
-            b"rhythm",
-            b"(ctx",
-            b"rhythm",
-            b"list)",
-        ]);
-    };
-    let step_s = stamp.step.to_string();
-    let stale = || {
-        words(&[
-            b"rhythm",
-            b"stale:",
-            &stamp.name,
-            step_s.as_bytes(),
-            &stamp.gate,
-            b"matches",
-            b"no",
-            b"step",
-            b"of",
-            b"the",
-            b"effective",
-            b"rhythm;",
-            b"read",
-            b"it:",
-            b"ctx",
-            b"rhythm",
-            b"show",
-            &stamp.name,
-        ])
+        return current_none_line(unit);
     };
     let copy = effective.filter(|r| r.name == stamp.name);
     let Some(rec) = copy else {
-        return stale();
+        return current_stale_line(stamp);
     };
     match next_gate(rec, stamp.step, &stamp.gate) {
-        Ok(Some(n)) => {
-            let mut base = words(&[
-                b"rhythm",
-                b"in",
-                b"force:",
-                &stamp.name,
-                b"at",
-                step_s.as_bytes(),
-                &stamp.gate,
-            ]);
-            base.extend_from_slice(b"; ");
-            let next_s = (stamp.step + 1).to_string();
-            base.extend_from_slice(&words(&[b"next", b"gate:", next_s.as_bytes(), &n.gate]));
-            base.extend_from_slice(b": ");
-            base.extend_from_slice(&n.outcome);
-            base
-        }
-        Ok(None) => words(&[
-            b"rhythm",
-            b"completed:",
-            &stamp.name,
-            b"at",
-            b"its",
-            b"last",
-            b"gate",
-            step_s.as_bytes(),
-            &stamp.gate,
-        ]),
-        Err(_) => stale(),
+        Ok(Some(n)) => current_in_force_line(stamp, stamp.step + 1, &n.gate, &n.outcome),
+        Ok(None) => current_completed_line(stamp),
+        Err(_) => current_stale_line(stamp),
+    }
+}
+
+/// The same four forms over the contract's rhythm steps, the shape the loop answers the core's
+/// rhythm question with, so the load reads the completed and stale forms over that answer with
+/// the same wording `ctx rhythm current` prints.
+pub fn current_line_from_steps(
+    unit: &[u8],
+    stamp: Option<&RhythmStamp>,
+    steps: Option<&[crate::contract::RhythmStep]>,
+) -> Vec<u8> {
+    let Some(stamp) = stamp else {
+        return current_none_line(unit);
+    };
+    let Some(steps) = steps else {
+        return current_stale_line(stamp);
+    };
+    match next_gate_of(steps, stamp.step, &stamp.gate) {
+        Ok(Some(n)) => current_in_force_line(stamp, n.step, &n.gate, &n.outcome),
+        Ok(None) => current_completed_line(stamp),
+        Err(_) => current_stale_line(stamp),
     }
 }

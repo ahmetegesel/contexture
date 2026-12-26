@@ -1,7 +1,7 @@
 #!/bin/sh
 # summary: take the workspace's rhythm copy out of use
 # usage: ctx rhythm remove <name>
-# help: sets the workspace copy's standing to out_of_use in place with one trace holding the version as it stood; the record is kept, no name is burnt, no removal record is written, and a shipped copy under it shows again; a later ctx rhythm write brings the same record back to in_use
+# help: sets the workspace copy's status to out_of_use in place with one trace holding the version as it stood; the record is kept, no name is burnt, no removal record is written, and a shipped copy under it shows again; a later ctx rhythm write brings the same record back to in_use
 # help: no --why and no --yes; no workspace copy of <name> refuses rc 1: refused: rhythm remove: <name> names no workspace rhythm; only the workspace's own copy is taken out of use (ctx rhythm list) (ERR_ENTITY_NOT_FOUND)
 # help: a workspace copy already out of use answers rc 0 with one line, rhythm <name> is out of use already; nothing changes
 # help: answers: took rhythm <name> out of use: a shipped copy under it shows again, then next: carry on; ctx rhythm write <name> brings it back
