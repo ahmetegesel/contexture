@@ -99,7 +99,7 @@
     standalone repo:
       never deny by default (*); do not alter project file tracking
       append personal amendments to existing .gitignore (AGENTS.local.md)
-      per confirmed plan: ignore or track .contexture/units/ (the unit records) and .contexture/rhythms/ (the rhythm records) based on team choice (and the deprecated .contexture/sessions/ while units remain in it)
+      per confirmed plan: ignore or track .contexture/units/ (and the deprecated .contexture/sessions/ while units remain in it) and .contexture/rhythms/ based on team choice
       always ignore the composed law layer with the root-anchored line /AGENTS.generated.md (built at install and boot, never tracked, never edited); a repository that ignored it at its old place replaces its .contexture/laws/AGENTS.generated.md ignore line with /AGENTS.generated.md once the update compose has removed the legacy file (update step 9, before the step 10 review)
       always ignore the scratch drawer with the line .contexture/tmp/, where the engine stages its own scratch at every call (update step 9)
       track .contexture/config (its extension lines declare the installs a clone reproduces) and .contexture/catalog/ (the workspace catalog copy) unless the team explicitly chooses not to vendor the catalog
