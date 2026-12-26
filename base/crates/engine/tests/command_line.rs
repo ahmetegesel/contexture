@@ -6554,7 +6554,7 @@ fn config_builtin_runs_pre_discovery_with_a_broken_extension_module_and_no_warni
     assert_eq!(
         text(&got.0),
         format!(
-            "search.timeout: 10 (default)\nrecord.format: 1\nstorage.driver: posix (default)\ncatalog.official: {official} (default)\nalpha.mode: fast (default)\n"
+            "search.timeout: 10 (default)\nrecord.format: 2\nstorage.driver: posix (default)\ncatalog.official: {official} (default)\nalpha.mode: fast (default)\n"
         )
     );
 }
@@ -7277,7 +7277,7 @@ fn store_config_lands_an_installed_drivers_setting_when_it_holds_nothing() {
     assert_eq!(text(&got.1), "", "holds-nothing set stderr");
     assert_eq!(
         text(&config_bytes(&case)),
-        "record.format: 1\nstorage.location: there\n",
+        "record.format: 2\nstorage.location: there\n",
         "holds-nothing set landed the line"
     );
 }

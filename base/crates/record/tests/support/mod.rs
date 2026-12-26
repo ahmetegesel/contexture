@@ -137,7 +137,7 @@ pub fn wire() {
 /// (`ctx_storage::drawer::format` and `lookup`), so 1 is the only shape this binary serves. A
 /// format bump moves this constant with that gate; `root` reads the drawer back through the same
 /// gate below, so the fixture and the engine cannot drift without a red.
-const RECORD_FORMAT: u64 = 1;
+const RECORD_FORMAT: u64 = 2;
 
 /// A fresh minimal drawer: the unit module's store declaration, the record root, the lock
 /// folder, and the current record format. Every case owns its root and never shares one.

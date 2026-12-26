@@ -50,7 +50,7 @@ fn workspace(case: &str) -> (PathBuf, PathBuf) {
     fs::create_dir_all(&drawer).expect("the workspace drawer");
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.contexture/modules");
     copy_tree(&src, &drawer.join("modules"));
-    fs::write(drawer.join("config"), "record.format: 1\n").expect("the workspace config");
+    fs::write(drawer.join("config"), "record.format: 2\n").expect("the workspace config");
     fs::create_dir_all(drawer.join("tmp")).expect("the workspace scratch");
     for rel in [
         "storage/scripts/driver-resolver",

@@ -8,6 +8,7 @@ import { ROOT } from '../support/root';
 import { sandbox } from '../support/sandbox';
 import { put, treeState } from '../support/tree';
 import { CTX } from '../support/ctx';
+import { RECORD_ROOT } from '../support/drawer';
 import { caseSkip, CASE_SKIP_REASONS } from '../support/posix';
 
 const VERSION = readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8').match(/^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m)?.[1] ?? '';
@@ -67,7 +68,7 @@ suite('ctx init: the fresh workspace', () => {
     expect(loader).not.toContain('.contexture/ctx');
 
     expect(configText(sb).split('\n').slice(0, 3)).toEqual([
-      'record.format: 1',
+      'record.format: 2',
       `record.written-by: ${VERSION}`,
       `catalog.official: ahmetegesel/contexture/extensions@v${VERSION}`,
     ]);
@@ -82,12 +83,34 @@ suite('ctx init: the fresh workspace', () => {
       '.contexture/modules/lane/module',
       '.contexture/modules/lane/laws',
       '.contexture/modules/rhythm/module',
+      '.contexture/modules/rhythm/data',
       '.contexture/storage/config',
       '.contexture/ONBOARDING.md',
       'AGENTS.generated.md',
     ]) {
       expect(existsSync(join(sb, rel)), rel).toBe(true);
     }
+    let born = '';
+    for (const key of ['unit', 'unit/scope', 'unit/note', 'unit/wait', 'unit/finding', 'unit/entry', 'unit/lane', 'unit/lane/journal']) {
+      const decl = join(sb, RECORD_ROOT, `_decl/${key}.md`);
+      expect(existsSync(decl), decl).toBe(true);
+      const text = readFileSync(decl, 'utf8');
+      const stamp = /^_born: "([^"]+)"$/m.exec(text)?.[1] ?? '';
+      expect(stamp, key).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
+      if (born === '') born = stamp;
+      expect(stamp, `${key} uses the init clock`).toBe(born);
+      expect(text).toContain('remove: "never"');
+      expect(text).toContain('_change: "not_said"');
+      expect(text).toContain('_version: "1"');
+    }
+    expect(existsSync(join(sb, RECORD_ROOT, '_trace')), 'fresh declarations are untraced').toBe(false);
+    const rhythmDecl = join(sb, '.contexture/rhythms/_decl/rhythm.md');
+    expect(existsSync(rhythmDecl), rhythmDecl).toBe(true);
+    const rhythmText = readFileSync(rhythmDecl, 'utf8');
+    expect(rhythmText).toContain('name: "rhythm"');
+    expect(rhythmText).toContain(`_born: "${born}"`);
+    expect(rhythmText).toContain('remove: "never"');
+    expect(existsSync(join(sb, '.contexture/rhythms/_trace')), 'fresh declarations are untraced').toBe(false);
     expect(readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8')).toContain('@module unit');
     expect(readFileSync(join(sb, 'AGENTS.generated.md'), 'utf8')).not.toContain('.contexture/ctx');
     expect(readFileSync(join(sb, '.gitattributes'), 'utf8')).toBe(BLOCK_LF);
@@ -96,8 +119,9 @@ suite('ctx init: the fresh workspace', () => {
     expect((await boot(sb, ['compose', '--check'])).code).toBe(0);
     const help = await boot(sb, ['help']);
     expect(help.stdout).toContain('unit');
-    expect((await boot(sb, ['unit', 'bootstrap', 'boot', 'the boot probe unit'])).code).toBe(0);
-    expect((await boot(sb, ['unit', 'record', 'boot', '--what="hello"'])).code).toBe(0);
+    expect((await boot(sb, ['unit', 'begin', 'boot', '--objective=the boot probe unit'])).code).toBe(0);
+    expect((await boot(sb, ['unit', 'scope', 'begin', 'boot', 'first', '--objective=probe scope'])).code).toBe(0);
+    expect((await boot(sb, ['unit', 'note', 'add', 'boot', '--what=hello'])).code).toBe(0);
     let load = '';
     for (let page = 1; page <= 4; page++) {
       const r = await boot(sb, ['unit', 'load', 'boot', ...(page === 1 ? [] : [String(page)])]);
@@ -106,6 +130,8 @@ suite('ctx init: the fresh workspace', () => {
       if (load.includes('LOAD COMPLETE')) break;
     }
     expect(load).toContain('LOAD COMPLETE');
+    expect(load).toContain('boot: the boot probe unit');
+    expect(load).toContain('first (part of the unit): probe scope');
   });
 
   shCase.it('installs a local catalog shell extension and its command runs', async () => {
@@ -312,7 +338,7 @@ suite('ctx init: the guards', () => {
     put(join(sb, '.contexture/ctx'), '#!/bin/sh\n');
     const r = await init(sb, ['--extensions=none']);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('record format 1');
+    expect(r.stderr).toContain('record format 2');
     expect(r.stderr).toContain('shell-era engine entry');
     expect(r.stderr).toContain('ctx migrate');
     expect(r.stderr).not.toContain('nothing for ctx init to set up');
@@ -429,7 +455,7 @@ suite('ctx init: the flags and the pause', () => {
     const r = await init(sb, ['--dry-run', '--extensions=none']);
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toContain('dry-run');
-    expect(r.stdout).toContain('record.format: 1');
+    expect(r.stdout).toContain('record.format: 2');
     expect(r.stdout).toContain(`record.written-by: ${VERSION}`);
     expect(treeState(sb)).toBe(before);
   });

@@ -14,8 +14,9 @@
 use std::ffi::OsString;
 use std::process::Command;
 
+use ctx_record::store::Store;
 use ctx_storage::flags;
-use ctx_storage::sys::{os_bytes, path_of, q};
+use ctx_storage::sys::{env_bytes, os_bytes, path_of, q};
 
 use crate::help::Help;
 use crate::listing::{builtin_at, module_dir, Drawer};
@@ -89,6 +90,94 @@ pub fn main(argv0: &OsString, args: &[OsString], sink: &mut Output) -> i32 {
     run_in(&d, format, argv0, args, sink)
 }
 
+/// The pinned refusal of the format 1 admission gate, without the `ctx: ` label or newline.
+pub const FORMAT_ONE_REFUSAL: &[u8] = b"this workspace is at record format 1; run ctx migrate to move it to format 2 first (ERR_INVALID_TRANSITION)";
+
+fn is_help_flag(word: &[u8]) -> bool {
+    word == b"--help" || word == b"-h"
+}
+
+/// Whether an invocation is a help form: bare, top `--help`/`-h`, `help [--all]`, or a module's
+/// `help ...`, `--help`, `-h`, verb help, or subcommand help. A private `_` target is no module.
+fn is_help_form(words: &[Vec<u8>]) -> bool {
+    let Some((first, rest)) = words.split_first() else {
+        return true;
+    };
+    if is_help_flag(first) {
+        return rest.is_empty();
+    }
+    if first.as_slice() == b"help" {
+        return rest.is_empty() || (rest.len() == 1 && rest[0].as_slice() == b"--all");
+    }
+    if first.is_empty() || first[0] == b'-' || first[0] == b'_' || first.as_slice() == b"init" {
+        return false;
+    }
+    match rest {
+        [second, ..] if second.as_slice() == b"help" || is_help_flag(second) => true,
+        [verb, third] if !verb.starts_with(b"-") && is_help_flag(third) => true,
+        [verb, sub, fourth]
+            if !verb.starts_with(b"-") && !sub.starts_with(b"-") && is_help_flag(fourth) =>
+        {
+            true
+        }
+        _ => false,
+    }
+}
+
+fn format_one_private_read(words: &[Vec<u8>]) -> Option<&[u8]> {
+    if words.first().map(Vec::as_slice) != Some(b"_data") {
+        return None;
+    }
+    let op = words.get(1)?.as_slice();
+    matches!(op, b"root" | b"get" | b"list" | b"scan" | b"search").then_some(op)
+}
+
+/// The pure format 1 admission predicate: migrate, extension install/update/list, the version and
+/// help forms, and only the private `_data` reads a hook point admits with the freeze held. Every
+/// other invocation is refused by the gate. The caller reads `hook_point` from `CTX_HOOK_POINT`
+/// and `freeze_held` from the move state once the candidate is an upgrade read.
+pub fn format_one_admits(words: &[Vec<u8>], hook_point: &[u8], freeze_held: bool) -> bool {
+    let Some(first) = words.first().map(Vec::as_slice) else {
+        return true;
+    };
+    if words.len() == 1 && first == b"--version" {
+        return true;
+    }
+    if is_help_form(words) {
+        return true;
+    }
+    match first {
+        b"migrate" => true,
+        b"extension" => match words.get(1).map(Vec::as_slice) {
+            Some(b"install") => true,
+            Some(b"update") => words.len() >= 3,
+            Some(b"list") => true,
+            _ => false,
+        },
+        b"_data" => {
+            let Some(op) = format_one_private_read(words) else {
+                return false;
+            };
+            if hook_point == b"install" {
+                op == b"root"
+            } else if hook_point == b"upgrade" {
+                freeze_held
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }
+}
+
+fn format_one_freeze_held(d: &Drawer, words: &[Vec<u8>], hook_point: &[u8]) -> bool {
+    if hook_point != b"upgrade" || format_one_private_read(words).is_none() {
+        return false;
+    }
+    let answer = Store::open(&d.root, b"unit").move_state();
+    answer.code == 0 && answer.out.starts_with(b"held")
+}
+
 /// The command over a located drawer and its record format: the format gate and the top level
 /// case in the shell engine's order, the private entries, and a module target's dispatch. The
 /// process edge calls it with the located drawer; an engine test calls it in process.
@@ -103,6 +192,14 @@ pub fn run_in(
     if format == 0 && a.first().map(Vec::as_slice) != Some(b"migrate") {
         emit_err(b"this workspace is a shell-era drawer (record format 0); run ctx migrate to move it to the machine install (ERR_INVALID_TRANSITION)", sink);
         return 1;
+    }
+    if format == 1 {
+        let hook_point = env_bytes("CTX_HOOK_POINT");
+        let held = format_one_freeze_held(d, &a, &hook_point);
+        if !format_one_admits(&a, &hook_point, held) {
+            emit_err(FORMAT_ONE_REFUSAL, sink);
+            return 1;
+        }
     }
     let r = std::cell::OnceCell::new();
     let rest = args.get(1..).unwrap_or_default();
@@ -628,4 +725,92 @@ fn help_sub(
     }
     h.sub(m, v, s, To::Out, sink);
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{format_one_admits, FORMAT_ONE_REFUSAL};
+
+    fn words(parts: &[&str]) -> Vec<Vec<u8>> {
+        parts.iter().map(|p| p.as_bytes().to_vec()).collect()
+    }
+
+    #[test]
+    fn the_format_one_predicate_admits_the_narrow_set_and_refuses_the_rest() {
+        for admitted in [
+            vec!["migrate", "--dry-run"],
+            vec!["extension", "install"],
+            vec!["extension", "update", "docs"],
+            vec!["extension", "list"],
+            vec!["--version"],
+            vec![],
+            vec!["--help"],
+            vec!["-h"],
+            vec!["help"],
+            vec!["help", "--all"],
+            vec!["unit", "help"],
+            vec!["unit", "--help"],
+            vec!["unit", "help", "load"],
+            vec!["unit", "load", "--help"],
+            vec!["unit", "scope", "begin", "--help"],
+        ] {
+            assert!(
+                format_one_admits(&words(&admitted), b"", false),
+                "{admitted:?} must be admitted"
+            );
+        }
+        for refused in [
+            vec!["unit", "list"],
+            vec!["rhythm", "list"],
+            vec!["store", "list"],
+            vec!["docs", "audit"],
+            vec!["ideas", "list"],
+            vec!["config", "get"],
+            vec!["compose"],
+            vec!["run", "true"],
+            vec!["extension", "uninstall", "x"],
+            vec!["extension", "info", "x"],
+            vec!["extension", "search"],
+            vec!["_hooks", "load-pre"],
+            vec!["_data", "root"],
+            vec!["_data", "record-write"],
+            vec!["frobnicate"],
+        ] {
+            assert!(
+                !format_one_admits(&words(&refused), b"", false),
+                "{refused:?} must be refused"
+            );
+        }
+        assert_eq!(
+            FORMAT_ONE_REFUSAL,
+            b"this workspace is at record format 1; run ctx migrate to move it to format 2 first (ERR_INVALID_TRANSITION)"
+        );
+    }
+
+    #[test]
+    fn the_format_one_predicate_admits_private_reads_only_by_hook_and_freeze() {
+        let root = words(&["_data", "root"]);
+        let get = words(&["_data", "get", "k"]);
+        let write = words(&["_data", "record-write"]);
+        assert!(format_one_admits(&root, b"install", false));
+        assert!(!format_one_admits(&get, b"install", false));
+        assert!(!format_one_admits(&root, b"upgrade", false));
+        for read in [
+            root,
+            get,
+            words(&["_data", "list"]),
+            words(&["_data", "scan"]),
+            words(&["_data", "search", "x"]),
+        ] {
+            assert!(format_one_admits(&read, b"upgrade", true), "{read:?}");
+            assert!(!format_one_admits(&read, b"other", true), "{read:?}");
+        }
+        assert!(!format_one_admits(&write, b"upgrade", true));
+        assert!(!format_one_admits(&write, b"install", true));
+        assert!(!format_one_admits(
+            &words(&["_data", "--help"]),
+            b"upgrade",
+            true
+        ));
+    }
 }

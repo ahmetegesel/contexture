@@ -28,7 +28,7 @@ use crate::refuse;
 use crate::stream::{Output, To};
 
 /// The record format a workspace initialized by this binary writes.
-pub const RECORD_FORMAT: &[u8] = b"1";
+pub const RECORD_FORMAT: &[u8] = b"2";
 
 /// The ctx version the configuration's record stamps name as their writer.
 pub const RECORD_WRITTEN_BY: &str = env!("CARGO_PKG_VERSION");
@@ -243,8 +243,8 @@ fn already(target: &[u8], format: &[u8], sink: &mut Output) -> i32 {
 }
 
 /// A drawer with a configuration, no record.format and no shell-era engine entry: the lookup reads
-/// it as format 1, and the AMEND verdict calls it current, so init says so instead of sending it to
-/// ctx migrate.
+/// it as the current format 2, and the AMEND verdict calls it current, so init says so instead of
+/// sending it to ctx migrate.
 fn current(target: &[u8], sink: &mut Output) -> i32 {
     line(
         1,
@@ -292,7 +292,7 @@ fn stray_entry(target: &[u8], format: &[u8], sink: &mut Output) -> i32 {
 /// Whether the drawer carries the shell-era engine entry, the one marker the lookup's format gate
 /// reads as format 0. The machine payload's laws, storage and extensions folders are not markers:
 /// every current drawer carries them, so counting them would call a machine drawer whose
-/// record.format line went missing the shell era while the lookup reads it as format 1.
+/// record.format line went missing the shell era while the lookup reads it as current format 2.
 fn engine_entry(dot: &[u8]) -> bool {
     [&b"ctx"[..], &b"ctx.exe"[..]]
         .iter()
@@ -697,6 +697,26 @@ pub(crate) fn reseed(drawer: &[u8]) -> Result<(), i32> {
     anchor::write_running(drawer)
 }
 
+/// The fresh drawer's untraced declarations: the eight unit module containers born at the init
+/// clock and the rhythm module's one container, at the same clock reading.
+fn seed_declarations(drawer: &[u8]) -> Result<(), i32> {
+    let now = ctx_storage::sys::universal_now();
+    let converted = ctx_core::unit_records::convert::convert_unit_declarations(&now);
+    for (key, bytes) in &converted.records {
+        let rel = q(&[b"units/", key, b".md"]);
+        if !write_at(drawer, &rel, bytes) {
+            return Err(2);
+        }
+    }
+    let rhythm = ctx_core::unit_records::declarations::rhythm_declaration(&now);
+    let key = rhythm.key().map_err(|_| 2)?;
+    let rel = q(&[b"rhythms/", &key, b".md"]);
+    if !write_at(drawer, &rel, &rhythm.emit()) {
+        return Err(2);
+    }
+    Ok(())
+}
+
 fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32> {
     for &(rel, body) in payload::DRAWER {
         if !write_at(&stage.drawer, rel, body) {
@@ -706,6 +726,7 @@ fn build(stage: &Stage, target: &[u8], disp: Disp, bin: &[u8]) -> Result<(), i32
     if !write_at(&stage.drawer, b"ONBOARDING.md", payload::ONBOARDING) {
         return Err(2);
     }
+    seed_declarations(&stage.drawer)?;
     let conf = q(&[
         b"record.format: ",
         RECORD_FORMAT,

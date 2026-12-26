@@ -131,10 +131,8 @@ pub fn wire() {
     });
 }
 
-/// The record format the minimal drawer writes. The storage gate reads an absent or 1
-/// `record.format` as the current format and refuses anything higher, so 1 is the only shape
-/// this binary serves.
-const RECORD_FORMAT: u64 = 1;
+/// The record format the minimal drawer writes: the current format 2.
+const RECORD_FORMAT: u64 = 2;
 
 /// The tests share one process folder and one storage resolver seam, and the engine's module
 /// dispatch enters the workspace root, so a case holds the serial guard from start to finish.

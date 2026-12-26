@@ -17,7 +17,7 @@ fn workspace(name: &str) -> PathBuf {
         .join(name);
     let _ = fs::remove_dir_all(&w);
     fs::create_dir_all(w.join(".contexture/tmp")).unwrap();
-    fs::write(w.join(".contexture/config"), "record.format: 1\n").unwrap();
+    fs::write(w.join(".contexture/config"), "record.format: 2\n").unwrap();
     w
 }
 
@@ -251,7 +251,7 @@ fn the_refusals_are_line_numbered_and_write_nothing() {
     }
     assert_eq!(
         fs::read_to_string(ws.join(".contexture/config")).unwrap(),
-        "record.format: 1\n",
+        "record.format: 2\n",
         "a refused module writes no configuration"
     );
 }

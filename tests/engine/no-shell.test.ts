@@ -1,4 +1,4 @@
-import { cpSync, existsSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { exec, type Run } from '../support/exec';
@@ -57,7 +57,7 @@ function driverPackage(sb: string): string {
 describe('the engine starts no sh or awk for its own work', { concurrent: true }, () => {
   it('every engine path answers under a PATH whose sh, bash, and awk fail, and none of the three runs', { timeout: RUN_MS }, async () => {
     const { env, ran } = failingShells();
-    const sb = stageFormatOne('posix', 'engine-no-shell', 'copy');
+    const sb = stage('posix', 'engine-no-shell', 'copy');
     writeModule(sb, 'modules', 'probe', {
       manifest: '# summary: the no shell probe\n# version: 1.0.0\n',
       verbs: [
@@ -141,13 +141,15 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     expect(removed.code, removed.stderr).toBe(0);
     expect(removed.stdout).toContain('uninstall ran');
 
-    // a driver extension: the behavior test, the move into it and back, each a native tool
-    const driver = driverPackage(sb);
-    const moved = await c(['extension', 'install', driver]);
+    // a driver extension's move into it is admitted at format 1, under the same failing shells
+    const one = stageFormatOne('posix', 'engine-no-shell-driver', 'copy');
+    const driver = driverPackage(one);
+    const moved = await exec(CTX, ['extension', 'install', driver], { cwd: one, env, timeout: RUN_MS });
     expect(moved.code, moved.stderr).toBe(0);
-    await has(['config', 'get', 'storage.driver'], 'natdrv\n');
-    const back = await c(['extension', 'uninstall', driver, '--delete-old']);
-    expect(back.code, back.stderr).toBe(0);
+    expect(readFileSync(join(one, '.contexture/config'), 'utf8')).toContain('storage.driver: natdrv');
+    const listedDriver = await exec(CTX, ['extension', 'list'], { cwd: one, env, timeout: RUN_MS });
+    expect(listedDriver.code, listedDriver.stderr).toBe(0);
+    expect(listedDriver.stdout).toContain('natdrv');
 
     expect(ran()).toEqual([]);
   });

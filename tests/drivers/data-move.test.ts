@@ -34,7 +34,7 @@ describe('the storage move over a module drawer the doorway wrote', { concurrent
       });
     expect((await write('k1', 'first note\n')).code).toBe(0);
     expect((await write('k2', 'second note\n')).code).toBe(0);
-    expect(await run(sb, ['_data', 'root'], { env: tag })).toMatchObject({ code: 0, stdout: '{"namespace":"notes","root":".contexture/fixture/.contexture/notes"}\n' });
+    expect(await run(sb, ['_data', 'root'], { env: { ...tag, CTX_HOOK_POINT: 'install' } })).toMatchObject({ code: 0, stdout: '{"namespace":"notes","root":".contexture/fixture/.contexture/notes"}\n' });
 
     // the copy runs as the installer runs it: under the move's freeze with the holder's token
     const release = holdMove(sb, 'posix', 'live', 'fixture');

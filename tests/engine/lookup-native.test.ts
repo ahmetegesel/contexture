@@ -44,15 +44,15 @@ describe('the shared drawer lookup', () => {
     mkdirSync(join(sb, 'at/deep'), { recursive: true });
     const above = await run(join(sb, 'at/deep'), ['config', 'get', 'record.format'], { CTX_CEILING_DIRECTORIES: join(sb, 'at') });
     expect([above.code, above.stderr]).toEqual([1, noDrawerAt(join(sb, 'at/deep'), join(sb, 'at'))]);
-    put(join(sb, 'at/.contexture/config'), 'record.format: 1\n');
+    put(join(sb, 'at/.contexture/config'), 'record.format: 2\n');
     const at = await run(join(sb, 'at/deep'), ['config', 'get', 'record.format'], { CTX_CEILING_DIRECTORIES: join(sb, 'at') });
-    expect([at.code, at.stdout]).toEqual([0, '1\n']);
+    expect([at.code, at.stdout]).toEqual([0, '2\n']);
   });
 
   it('ignores an inherited CTX_ROOT for the lookup', async () => {
     const walked = stage('posix', 'lookup-walked');
     const other = stage('posix', 'lookup-other');
-    writeFileSync(join(other, '.contexture/config'), 'record.format: 1\nsearch.timeout: 99\n');
+    writeFileSync(join(other, '.contexture/config'), 'record.format: 2\nsearch.timeout: 99\n');
     const r = await run(walked, ['config', 'get', 'search.timeout'], { CTX_ROOT: other });
     expect([r.code, r.stdout]).toEqual([0, '10\n']);
   });
@@ -83,9 +83,7 @@ describe('the format gate', () => {
     writeFileSync(join(sb, '.contexture/config'), 'record.format: 3\nrecord.written-by: 0.99.0\n');
     const r = await run(sb, ['help']);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain("record.format is 3, written by ctx 0.99.0");
-    expect(r.stderr).toContain('update ctx');
-    expect(r.stderr).toContain('ERR_INVALID_TRANSITION');
+    expect(r.stderr).toBe("ctx: this drawer's record.format is 3, written by ctx 0.99.0, newer than this ctx reads (2); update ctx to a version that reads it (ERR_INVALID_TRANSITION)\n");
   });
 });
 describe('the no drawer matrix', () => {
