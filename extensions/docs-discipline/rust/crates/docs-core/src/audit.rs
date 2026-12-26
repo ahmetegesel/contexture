@@ -965,7 +965,16 @@ pub fn audit_records(
                 check_evidence(&checked.validated, &repo, &slug, "doc", "", &mut issues);
                 doc_records.push((key.clone(), repo, slug, checked.validated));
             }
-            KeyRole::RepoVersion | KeyRole::Piece { .. } | KeyRole::Other => {}
+            KeyRole::Other => {
+                if values.contains_key(key.as_str()) {
+                    issues.push(Issue {
+                        piece: format!("docs#{key}"),
+                        what: "file under the corpus root is not a doc; left in place".to_string(),
+                        fix: String::new(),
+                    });
+                }
+            }
+            KeyRole::RepoVersion | KeyRole::Piece { .. } => {}
         }
     }
     let mut repo_rules: HashMap<(String, String), ()> = HashMap::new();

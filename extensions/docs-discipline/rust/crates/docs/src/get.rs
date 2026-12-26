@@ -104,6 +104,16 @@ pub fn run(argv: &[OsString]) -> i32 {
                     );
                 }
             }
+            if let Ok(Some(removed)) = corpus::resolve_old_removed(&state.doorway, &old_address) {
+                return env::refuse_line(
+                    &verb_name,
+                    1,
+                    &format!(
+                        "no entity '{key}' in {repo}/{slug} (removed: {}) (ERR_ENTITY_NOT_FOUND)",
+                        removed.why
+                    ),
+                );
+            }
             return env::refuse_line(
                 &verb_name,
                 1,

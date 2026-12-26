@@ -58,6 +58,8 @@ const WRONG_SHAPE: &str = "@doc capability shape\n  repo: m5\n  description: \"A
 const HEADER_REPO: &str = "@doc capability headerrepo\n  repo: other\n  description: \"A doc\"\n  sources: [src/**]\n  keywords: [demo]\n";
 const UNKNOWN_FIELD: &str = "@doc capability unknownfield\n  repo: m7\n  description: \"A doc\"\n  sources: [src/**]\n  keywords: [demo]\n  bogus: \"kept\"\n\n@dependencies\n  - target: core\n    nature: internal\n    why: \"ok\"\n    flavor: \"extra\"\n";
 const NON_DOC: &str = "not a doc\n";
+const UNKNOWN_BLOCK_BEFORE: &str = "@doc capability ubefore\n  repo: m9\n  description: \"A doc\"\n  sources: [src/**]\n  keywords: [demo]\n\n@bogus\n  field: value\n\n@dependencies\n  - target: core\n    nature: internal\n    why: \"ok\"\n";
+const UNKNOWN_BLOCK_AFTER: &str = "@doc capability uafter\n  repo: m10\n  description: \"A doc\"\n  sources: [src/**]\n  keywords: [demo]\n\n@dependencies\n  - target: core\n    nature: internal\n    why: \"ok\"\n\n@bogus\n  field: value\n";
 
 fn corpus() -> Vec<(String, Vec<u8>)> {
     vec![
@@ -183,6 +185,62 @@ fn record_audit_names_the_same_pieces_with_the_same_off_and_command() {
     ] {
         assert!(text.contains(part), "missing '{part}' in:\n{text}");
     }
+}
+
+fn assert_unknown_block_once(grammar: &Grammar, repo: &str, slug: &str, md: &str) {
+    let old = vec![(format!("{repo}/{slug}"), md.as_bytes().to_vec())];
+    let out = convert::convert(grammar, &old);
+    assert_eq!(out.wires.len(), 1, "{:?}", out.issues);
+    let wire = String::from_utf8_lossy(&out.wires[0].wire);
+    assert_eq!(wire.matches("@bogus").count(), 1, "{wire}");
+    assert_eq!(wire.matches("field: value").count(), 1, "{wire}");
+    assert!(has_issue(
+        &out.issues,
+        "block '@bogus' is not in the grammar; kept as original text",
+        "drop the unknown block"
+    ));
+    assert!(has_issue(
+        &out.issues,
+        "field 'field' is not in the grammar; kept as original text",
+        "drop the unknown field field"
+    ));
+    let records = items(&out, &old);
+    let selected = vec![format!("{repo}/{slug}")];
+    let report = audit::audit_records(grammar, &selected, &records);
+    let text = String::from_utf8_lossy(&report.stderr);
+    let audit_lines: Vec<String> = text
+        .lines()
+        .filter(|line| !line.starts_with("docs-audit: FAILED"))
+        .map(str::to_string)
+        .collect();
+    let conversion_lines: Vec<String> = out.issues.iter().map(|issue| issue.line()).collect();
+    assert_eq!(audit_lines, conversion_lines, "{text}");
+}
+
+#[test]
+fn an_unknown_block_before_or_after_a_known_block_enters_original_once_and_naming_matches_the_audit(
+) {
+    let g = grammar();
+    assert_unknown_block_once(&g, "m9", "ubefore", UNKNOWN_BLOCK_BEFORE);
+    assert_unknown_block_once(&g, "m10", "uafter", UNKNOWN_BLOCK_AFTER);
+}
+
+#[test]
+fn record_audit_names_a_nested_non_doc_file_left_in_place() {
+    let g = grammar();
+    let items = vec![("zz/sub/notes".to_string(), NON_DOC.as_bytes().to_vec())];
+    let selected = vec!["zz/sub/notes".to_string()];
+    let report = audit::audit_records(&g, &selected, &items);
+    let text = String::from_utf8_lossy(&report.stderr);
+    assert_eq!(report.rc, 1, "{text}");
+    assert!(
+        text.contains("docs#zz/sub/notes: file under the corpus root is not a doc; left in place"),
+        "{text}"
+    );
+    assert!(
+        text.contains("docs-audit: FAILED with 1 error(s)"),
+        "{text}"
+    );
 }
 
 #[test]

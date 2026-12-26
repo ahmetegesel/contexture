@@ -133,10 +133,16 @@ fn format_one_private_read(words: &[Vec<u8>]) -> Option<&[u8]> {
 }
 
 /// The pure format 1 admission predicate: migrate, extension install/update/list, the version and
-/// help forms, and only the private `_data` reads a hook point admits with the freeze held. Every
-/// other invocation is refused by the gate. The caller reads `hook_point` from `CTX_HOOK_POINT`
-/// and `freeze_held` from the move state once the candidate is an upgrade read.
-pub fn format_one_admits(words: &[Vec<u8>], hook_point: &[u8], freeze_held: bool) -> bool {
+/// help forms, a sole listed module word printing its module help, and only the private `_data`
+/// reads a hook point admits with the freeze held. Every other invocation is refused by the gate.
+/// The caller reads `hook_point` from `CTX_HOOK_POINT`, `freeze_held` from the move state once the
+/// candidate is an upgrade read, and `modules` from the drawer's listed modules.
+pub fn format_one_admits(
+    words: &[Vec<u8>],
+    hook_point: &[u8],
+    freeze_held: bool,
+    modules: &[Vec<u8>],
+) -> bool {
     let Some(first) = words.first().map(Vec::as_slice) else {
         return true;
     };
@@ -144,6 +150,9 @@ pub fn format_one_admits(words: &[Vec<u8>], hook_point: &[u8], freeze_held: bool
         return true;
     }
     if is_help_form(words) {
+        return true;
+    }
+    if words.len() == 1 && modules.iter().any(|module| module.as_slice() == first) {
         return true;
     }
     match first {
@@ -196,7 +205,12 @@ pub fn run_in(
     if format == 1 {
         let hook_point = env_bytes("CTX_HOOK_POINT");
         let held = format_one_freeze_held(d, &a, &hook_point);
-        if !format_one_admits(&a, &hook_point, held) {
+        let modules = if a.len() == 1 {
+            crate::listing::modules(d, &d.reserved()).0
+        } else {
+            Vec::new()
+        };
+        if !format_one_admits(&a, &hook_point, held, &modules) {
             emit_err(FORMAT_ONE_REFUSAL, sink);
             return 1;
         }
@@ -737,6 +751,13 @@ mod tests {
 
     #[test]
     fn the_format_one_predicate_admits_the_narrow_set_and_refuses_the_rest() {
+        let modules = vec![
+            b"unit".to_vec(),
+            b"lane".to_vec(),
+            b"rhythm".to_vec(),
+            b"store".to_vec(),
+            b"docs".to_vec(),
+        ];
         for admitted in [
             vec!["migrate", "--dry-run"],
             vec!["extension", "install"],
@@ -748,6 +769,8 @@ mod tests {
             vec!["-h"],
             vec!["help"],
             vec!["help", "--all"],
+            vec!["unit"],
+            vec!["docs"],
             vec!["unit", "help"],
             vec!["unit", "--help"],
             vec!["unit", "help", "load"],
@@ -755,7 +778,7 @@ mod tests {
             vec!["unit", "scope", "begin", "--help"],
         ] {
             assert!(
-                format_one_admits(&words(&admitted), b"", false),
+                format_one_admits(&words(&admitted), b"", false, &modules),
                 "{admitted:?} must be admitted"
             );
         }
@@ -777,10 +800,16 @@ mod tests {
             vec!["frobnicate"],
         ] {
             assert!(
-                !format_one_admits(&words(&refused), b"", false),
+                !format_one_admits(&words(&refused), b"", false, &modules),
                 "{refused:?} must be refused"
             );
         }
+        assert!(!format_one_admits(
+            &words(&["docs"]),
+            b"",
+            false,
+            &modules[..4]
+        ));
         assert_eq!(
             FORMAT_ONE_REFUSAL,
             b"this workspace is at record format 1; run ctx migrate to move it to format 2 first (ERR_INVALID_TRANSITION)"
@@ -792,9 +821,9 @@ mod tests {
         let root = words(&["_data", "root"]);
         let get = words(&["_data", "get", "k"]);
         let write = words(&["_data", "record-write"]);
-        assert!(format_one_admits(&root, b"install", false));
-        assert!(!format_one_admits(&get, b"install", false));
-        assert!(!format_one_admits(&root, b"upgrade", false));
+        assert!(format_one_admits(&root, b"install", false, &[]));
+        assert!(!format_one_admits(&get, b"install", false, &[]));
+        assert!(!format_one_admits(&root, b"upgrade", false, &[]));
         for read in [
             root,
             get,
@@ -802,15 +831,16 @@ mod tests {
             words(&["_data", "scan"]),
             words(&["_data", "search", "x"]),
         ] {
-            assert!(format_one_admits(&read, b"upgrade", true), "{read:?}");
-            assert!(!format_one_admits(&read, b"other", true), "{read:?}");
+            assert!(format_one_admits(&read, b"upgrade", true, &[]), "{read:?}");
+            assert!(!format_one_admits(&read, b"other", true, &[]), "{read:?}");
         }
-        assert!(!format_one_admits(&write, b"upgrade", true));
-        assert!(!format_one_admits(&write, b"install", true));
+        assert!(!format_one_admits(&write, b"upgrade", true, &[]));
+        assert!(!format_one_admits(&write, b"install", true, &[]));
         assert!(!format_one_admits(
             &words(&["_data", "--help"]),
             b"upgrade",
-            true
+            true,
+            &[]
         ));
     }
 }

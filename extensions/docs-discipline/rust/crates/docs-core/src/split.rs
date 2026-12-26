@@ -742,6 +742,15 @@ pub fn parse_doc_conversion(
     let kind = header.map_or_else(String::new, |h| text(h.kind));
     let shown_slug = header.map_or_else(String::new, |h| text(h.slug));
     let all_blocks = model::blocks(&doc);
+    // the header ends at the first block of any kind, before unknown blocks are dropped, so a
+    // leading unknown block never enters the header unit and its lines enter original once
+    let header_end = all_blocks
+        .iter()
+        .find(|block| !(block.name == b"doc" && block.start == 0))
+        .map_or_else(
+            || doc.lines.len().saturating_sub(1),
+            |first| first.start.saturating_sub(1),
+        );
     let mut blocks = Vec::new();
     let mut seen_blocks = BTreeSet::new();
     let mut issues: Vec<Issue> = Vec::new();
@@ -765,30 +774,46 @@ pub fn parse_doc_conversion(
             });
         }
         if grammar.block(name.as_bytes()).is_none() {
+            let mut block_lines: Vec<String> = Vec::new();
             for at in block.start..=block.end.min(doc.lines.len().saturating_sub(1)) {
                 if let Some(line) = doc.lines.get(at) {
                     let trimmed = text(line).trim_start().to_string();
                     if !trimmed.is_empty() {
-                        doc_original.push(trimmed);
+                        block_lines.push(trimmed);
                     }
                 }
             }
+            let piece = records::piece_address(repo, slug, "doc", "");
+            if let Some(header_line) = block_lines.first() {
+                doc_original.push(header_line.clone());
+            }
             issues.push(Issue {
-                piece: records::piece_address(repo, slug, "doc", ""),
+                piece: piece.clone(),
                 what: format!("block '@{name}' is not in the grammar; kept as original text"),
                 fix: format!(
                     "ctx docs remove {repo} {slug} --reason=\"drop the unknown block\" && ctx docs write {repo} {slug} < <doc>"
                 ),
             });
+            for inner in block_lines.iter().skip(1) {
+                doc_original.push(inner.clone());
+                let field = inner
+                    .split(':')
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string();
+                issues.push(Issue {
+                    piece: piece.clone(),
+                    what: format!("field '{field}' is not in the grammar; kept as original text"),
+                    fix: format!(
+                        "ctx docs remove {repo} {slug} --reason=\"drop the unknown field {field}\" && ctx docs write {repo} {slug} < <doc>"
+                    ),
+                });
+            }
             continue;
         }
         blocks.push(block);
     }
-    let header_end = if let Some(first) = blocks.first() {
-        first.start.saturating_sub(1)
-    } else {
-        doc.lines.len().saturating_sub(1)
-    };
     let mut header_last = header_end;
     while header_last > 0
         && doc

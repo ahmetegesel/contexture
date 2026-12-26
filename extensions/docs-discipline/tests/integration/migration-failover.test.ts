@@ -176,11 +176,34 @@ describe('ruling one: a doc that does not fit lands as it stands, the audit name
     expect(preview.stderr).toContain("duplicate block name '@see_also' merged");
     expect(preview.stderr).toContain('ctx docs pitfall m4 outside outside-p1 --severity=low');
     expect(preview.stderr).toContain('docs#m8/notes: file under the corpus root is not a doc; left in place');
-    expect(preview.stderr).toContain('docs upgrade: renames:');
+    expect(preview.stderr).toContain('docs upgrade: conversion counts:');
+    expect(preview.stderr).toContain('drops: comments');
+    expect(preview.stderr).toContain('renames:');
     expect(preview.stderr).toContain('docs#m2/dupkey/dependencies/core -> m2/dupkey/dependencies/core-2');
+    expect(preview.stderr).toContain('untouched non-doc files:');
+    expect(preview.stderr).toContain('      m8/notes');
     expect(preview.stderr).not.toContain('edit the old doc');
-    expect(preview.stderr).not.toContain('conversion counts');
     const read = spawnSync(CTX, ['docs', 'read', 'm1', 'dupblock'], { cwd: sb, env: envOf(sb), encoding: 'utf8' });
     expect(read.status).toBe(1);
+  });
+
+  it('names a nested non-doc file under the corpus root in the dry run preview and the audit', async () => {
+    const sb = await seed(async (dir) => {
+      addModule(dir);
+      mkdirSync(join(dir, '.contexture/docs/zz/sub'), { recursive: true });
+      writeFileSync(join(dir, '.contexture/docs/zz/sub/notes.md'), 'not a doc\n');
+    }, 'posix', 'migration-nested-nondoc');
+    const bin = join(sb, '.contexture/extensions/modules/docs/bin', `docs${BIN_SUFFIX}`);
+    const preview = spawnSync(bin, ['lifecycle', 'upgrade'], {
+      cwd: sb,
+      env: { ...envOf(sb), CTX_MIGRATE_DRY_RUN: '1' },
+      encoding: 'utf8',
+    });
+    expect(preview.status).toBe(0);
+    expect(preview.stderr).toContain('docs#zz/sub/notes: file under the corpus root is not a doc; left in place');
+    const audit = await docs(sb, ['audit']);
+    expect(audit.code).toBe(1);
+    expect(audit.stderr).toContain('docs#zz/sub/notes: file under the corpus root is not a doc; left in place');
+    expect(audit.stderr).toContain('docs-audit: FAILED with 1 error(s)');
   });
 });

@@ -69,10 +69,36 @@ describe('ctx docs get', { concurrent: true }, () => {
     const removed = await docs(sb, ['entry', 'demo-orders', 'collide', 'dependencies', 'a-b', '--remove', '--reason=gone']);
     expect([removed.code, removed.stderr]).toEqual([0, '']);
     const old = await docs(sb, ['get', 'demo-orders/collide/dependencies/a-b']);
-    expect([old.code, old.stdout, old.stderr]).toEqual([1, '', "ctx docs get: no entity 'dependencies/a-b' in demo-orders/collide (ERR_ENTITY_NOT_FOUND)\n"]);
+    expect([old.code, old.stdout, old.stderr]).toEqual([1, '', "ctx docs get: no entity 'dependencies/a-b' in demo-orders/collide (removed: gone) (ERR_ENTITY_NOT_FOUND)\n"]);
     const kept = await docs(sb, ['get', 'demo-orders/collide/dependencies/a%20b']);
     expect([kept.code, kept.stderr]).toEqual([0, '']);
     expect(kept.stdout).toBe('  - target: "a b"\n    nature: internal\n    why: "one"\n');
+  });
+
+  it('[docs-module-r-98mvk] a removed non-colliding entry answers removed and why at its old address', async () => {
+    const sb = fresh(staged);
+    await putDocs(sb, 'posix', {
+      'demo-orders/remtest': '@doc capability remtest\n  repo: demo-orders\n  description: "Removed entry answers"\n  sources: [src/**]\n  keywords: [remtest]\n\n@dependencies\n  - target: core\n    nature: internal\n    why: "one"\n\n@see_also\n  - ref: other-doc\n    why: "neighbor"\n',
+    });
+    const removed = await docs(sb, ['entry', 'demo-orders', 'remtest', 'dependencies', 'core', '--remove', '--reason=gone neighbor']);
+    expect([removed.code, removed.stderr]).toEqual([0, '']);
+    const old = await docs(sb, ['get', 'demo-orders/remtest/dependencies/core']);
+    expect([old.code, old.stdout, old.stderr]).toEqual([1, '', "ctx docs get: no entity 'dependencies/core' in demo-orders/remtest (removed: gone neighbor) (ERR_ENTITY_NOT_FOUND)\n"]);
+  });
+
+  it('[docs-module-r-98mvk] collided removed entries answer their own reason and refuse when two removals collide', async () => {
+    const sb = fresh(staged);
+    await putDocs(sb, 'posix', {
+      'demo-orders/collide2': '@doc capability collide2\n  repo: demo-orders\n  description: "Colliding removed keys"\n  sources: [src/**]\n  keywords: [collide]\n\n@dependencies\n  - target: a b\n    nature: internal\n    why: "one"\n  - target: a-b\n    nature: internal\n    why: "two"\n',
+    });
+    const second = await docs(sb, ['entry', 'demo-orders', 'collide2', 'dependencies', 'a-b', '--remove', '--reason=second gone']);
+    expect([second.code, second.stderr]).toEqual([0, '']);
+    const oldSecond = await docs(sb, ['get', 'demo-orders/collide2/dependencies/a-b']);
+    expect([oldSecond.code, oldSecond.stdout, oldSecond.stderr]).toEqual([1, '', "ctx docs get: no entity 'dependencies/a-b' in demo-orders/collide2 (removed: second gone) (ERR_ENTITY_NOT_FOUND)\n"]);
+    const first = await docs(sb, ['entry', 'demo-orders', 'collide2', 'dependencies', 'a%20b', '--remove', '--reason=first gone']);
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    const ambiguous = await docs(sb, ['get', 'demo-orders/collide2/dependencies/a-b']);
+    expect([ambiguous.code, ambiguous.stdout, ambiguous.stderr]).toEqual([1, '', "ctx docs get: no entity 'dependencies/a-b' in demo-orders/collide2 (ERR_ENTITY_NOT_FOUND)\n"]);
   });
 
   it.each([

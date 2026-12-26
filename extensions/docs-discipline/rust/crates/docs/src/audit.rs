@@ -22,7 +22,7 @@ pub fn run(argv: &[OsString]) -> i32 {
         Ok(env) => env,
         Err(rc) => return rc,
     };
-    let keys = match corpus::list(&env.doorway) {
+    let keys = match corpus::audit_list(&env.doorway) {
         Ok(keys) => keys,
         Err(e) => return load_refusal(&verb_name, &e),
     };

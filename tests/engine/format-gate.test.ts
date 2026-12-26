@@ -23,7 +23,7 @@ const unitEnv = (sb: string, extra: Record<string, string> = {}): Record<string,
 const version = (): string => readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8').match(/^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m)?.[1] ?? '';
 
 describe('the format 1 admission gate', () => {
-  it('admits migrate, extension install/update/list, the version, and every help form', async () => {
+  it('admits migrate, extension install/update/list, the version, a bare module word, and every help form', async () => {
     const sb = stageFormatOne('posix', 'format-gate-admit');
     const versionRun = await run(sb, ['--version']);
     expect([versionRun.code, versionRun.stdout, versionRun.stderr]).toEqual([0, `ctx ${version()}\n`, '']);
@@ -45,6 +45,10 @@ describe('the format 1 admission gate', () => {
       ['-h'],
       ['help'],
       ['help', '--all'],
+      ['unit'],
+      ['lane'],
+      ['rhythm'],
+      ['store'],
       ['unit', 'help'],
       ['unit', '--help'],
       ['unit', '-h'],
@@ -66,7 +70,6 @@ describe('the format 1 admission gate', () => {
   it('refuses every command outside the admitted set with the pinned line before dispatch', async () => {
     const sb = stageFormatOne('posix', 'format-gate-refuse');
     for (const args of [
-      ['unit'],
       ['unit', 'list'],
       ['unit', 'begin', 'u', '--objective=x'],
       ['rhythm', 'list'],

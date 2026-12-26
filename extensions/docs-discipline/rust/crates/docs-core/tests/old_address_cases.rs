@@ -3,7 +3,7 @@
 #![cfg(test)]
 
 use docs_core::address::{normalize_old_address, parse_old_address, OldAddress};
-use docs_core::corpus::{resolve_old_in_docs, StoredDoc};
+use docs_core::corpus::{resolve_old_in_docs, select_removed, GetDoc, Removed, StoredDoc};
 use docs_core::grammar::Grammar;
 use docs_core::split;
 
@@ -56,6 +56,42 @@ fn colliding_old_entry_addresses_resolve_by_shown_key_field() {
         normalize_old_address("docs#r/demo/dependencies/a-b").expect("normalized"),
         "r/demo/dependencies/a-b"
     );
+}
+
+#[test]
+fn removed_old_entry_candidates_answer_only_a_sole_removed_record() {
+    let removed = |key: &str, why: &str| {
+        GetDoc::Removed(Removed {
+            key: key.to_string(),
+            why: why.to_string(),
+            at: "2026-12-26T00:00:00.000000Z".to_string(),
+        })
+    };
+    let present = || GetDoc::Doc(b"target: x\n".to_vec());
+    let sole = vec![
+        ("r/demo/dependencies/a-b".to_string(), present()),
+        (
+            "r/demo/dependencies/a-b-2".to_string(),
+            removed("r/demo/dependencies/a-b-2", "gone"),
+        ),
+    ];
+    assert_eq!(
+        select_removed(&sole).map(|r| (r.key, r.why)),
+        Some(("r/demo/dependencies/a-b-2".to_string(), "gone".to_string()))
+    );
+    let none = vec![("r/demo/dependencies/a-b".to_string(), present())];
+    assert!(select_removed(&none).is_none());
+    let ambiguous = vec![
+        (
+            "r/demo/dependencies/a-b".to_string(),
+            removed("r/demo/dependencies/a-b", "first"),
+        ),
+        (
+            "r/demo/dependencies/a-b-2".to_string(),
+            removed("r/demo/dependencies/a-b-2", "second"),
+        ),
+    ];
+    assert!(select_removed(&ambiguous).is_none());
 }
 
 #[test]

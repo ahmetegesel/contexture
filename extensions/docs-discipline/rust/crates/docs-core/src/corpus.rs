@@ -578,6 +578,37 @@ pub fn list(doorway: &Doorway) -> Result<Vec<Vec<u8>>, LoadError> {
         .collect())
 }
 
+/// Whether a stored key belongs in the audit's selection: a doc key or a stray non-doc key
+/// under the corpus root, never a piece record, a repo_version record, or a reserved key.
+fn audit_key(key: &str) -> bool {
+    if split_doc_key(key).is_some() {
+        return true;
+    }
+    if key == "_decl" || key == "_trace" || key.starts_with("_decl/") || key.starts_with("_trace/")
+    {
+        return false;
+    }
+    if key == "repo_version" || key.starts_with("repo_version/") {
+        return false;
+    }
+    parse_piece_key(key).is_none()
+}
+
+/// Every key the audit selects: the docs plus every stray non-doc file left under the corpus
+/// root, in store order.
+///
+/// # Errors
+///
+/// The doorway's or driver's refusal, or an answer with no keys array.
+pub fn audit_list(doorway: &Doorway) -> Result<Vec<Vec<u8>>, LoadError> {
+    let keys = list_prefix(doorway, None)?;
+    Ok(keys
+        .into_iter()
+        .filter(|k| audit_key(k))
+        .map(String::into_bytes)
+        .collect())
+}
+
 /// The shown key field of a piece record under its container's grammar key spec: the record's
 /// id for a rule, the declared field value for a natural key, the pair joined for a composite
 /// key, or the generated id (the record name's last segment) for a keyless entry.
@@ -680,6 +711,60 @@ pub fn resolve_old_record(
     let values = get_many(doorway, &keys)?;
     let docs = load_docs_from(&keys, &values, grammar)?;
     Ok(resolve_old_in_docs(&docs, grammar, address_text))
+}
+
+/// Choose the removed answer among the candidate records probed for one old entry address:
+/// exactly one removed candidate answers its reason, while two removed candidates are
+/// ambiguous and answer none. Present candidates are other records or names still held.
+#[must_use]
+pub fn select_removed(candidates: &[(String, GetDoc)]) -> Option<Removed> {
+    let mut found: Option<Removed> = None;
+    for (_, state) in candidates {
+        match state {
+            GetDoc::Removed(removed) => {
+                if found.is_some() {
+                    return None;
+                }
+                found = Some(removed.clone());
+            }
+            GetDoc::Doc(_) | GetDoc::Missing => {}
+        }
+    }
+    found
+}
+
+/// Resolve an old entry address to its removed record's answer: the normalized record name and
+/// its lowest free counter names are probed through `_data record-get` until one is absent,
+/// then [`select_removed`] answers a sole removed candidate and refuses an ambiguous pair. A
+/// doc or repo_version address answers none here, since the doc read handles its own removal.
+///
+/// # Errors
+///
+/// A doorway or driver refusal, or an answer this client cannot read.
+pub fn resolve_old_removed(
+    doorway: &Doorway,
+    address_text: &str,
+) -> Result<Option<Removed>, LoadError> {
+    let Ok(address::OldAddress::Entry { .. }) = address::parse_old_address(address_text) else {
+        return Ok(None);
+    };
+    let Ok(plain) = address::normalize_old_address(address_text) else {
+        return Ok(None);
+    };
+    let mut candidates: Vec<(String, GetDoc)> = Vec::new();
+    let mut taken = vec![plain.clone()];
+    let mut next = plain.clone();
+    loop {
+        let state = record_get(doorway, &next).map_err(LoadError::Refusal)?;
+        if matches!(state, GetDoc::Missing) {
+            break;
+        }
+        candidates.push((next.clone(), state));
+        let following = address::rename_name(&plain, &taken);
+        taken.push(following.clone());
+        next = following;
+    }
+    Ok(select_removed(&candidates))
 }
 
 /// One doc's assembled bytes, or its removed answer.
