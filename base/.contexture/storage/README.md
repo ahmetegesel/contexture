@@ -114,10 +114,13 @@ names `storage.healths` a contract method beside `storage.health` and `storage.p
 descriptor version is `6.0.0`, and the card's shape is otherwise unchanged: `storage.healths`
 and `storage.place` stay outside the six names and the optional tokens, and a driver without
 one answers its unknown function line. Contract 6 also knows the reserved `_decl` and `_trace`
-areas at the top of every module namespace as storage's own: the walk skips them whole for
-list, scan, and the plain health presence fact, so a namespace holding only reserved keys
-reads made true and present false, and the leftovers probe and sweep never count, move, or
-sweep them. `storage.healths` answers one compact
+areas at the top of every module namespace as storage's own: plain module and store lists,
+scans, and the plain health presence fact hide them whole, so a namespace holding only
+reserved keys reads made true and present false, and the leftovers probe and sweep never
+count, move, or sweep them. Only the shared logic's record path may list a prefix under
+`_decl` or `_trace` (the driver serves a reserved-prefix listing when the call's admission
+and prefix ask for it); module and plain store paths keep hiding the reserved areas, and
+a plain list or scan refuses a reserved prefix. `storage.healths` answers one compact
 JSON plain-facts line per asked namespace in the asked order, each the shape
 `storage.health` answers alone; single `storage.health <namespace>` answers as it did, its
 verdict unchanged. `storage.place` answers one compact JSON line
@@ -214,8 +217,10 @@ process: every entry by type and every regular file it can read sized, a symboli
 never followed. A name holding a newline is never parsed: the walk prunes every such name
 and notes only its parent folder, and when it found one a second walk sums the regular
 files at or below such names. The reserved `_decl` and `_trace` top folders of each root are
-skipped whole by the walk, so they are never leftovers, never moved, and never counted. One
-pass then classifies the listing. A regular file the
+skipped whole by the walk's ordinary listing, so they are never leftovers, never moved, and
+never counted; a listing whose requested prefix is itself under a reserved area is served
+only to the shared logic's record path, while plain module and store lists keep hiding
+them and refuse a reserved prefix. One pass then classifies the listing. A regular file the
 pattern admits is a key (the storage layer's own list rule: the suffix, the key rule, the
 pattern, through the pure core key predicate `key_admits_for` that the probe and the sweep
 call with the reserved areas known), a document when a
@@ -409,8 +414,9 @@ the rule and pattern, lists and scans raw keys, and never decides whether a key 
 module pattern. Contract 6 moves both key checks the file driver kept into the pure core
 predicate (`key_admits_for` and `reserved_area`): the posix leftover probe and sweep call the
 core predicate to classify keys, and the posix plain `present` fact calls it with reserved
-areas refused and the walk skipping `_decl` and `_trace`, so a folder driver reimplements no key
-rule; the only named exceptions left in the driver are its `KeyFacts` inputs, the sweep's
+areas refused and the walk skipping `_decl` and `_trace` for ordinary lists; only the shared
+logic's record path admits listing a reserved prefix, while module and plain store paths hide
+them, so a folder driver reimplements no key rule; the only named exceptions left in the driver are its `KeyFacts` inputs, the sweep's
 document-pattern reads and prefix check, and its refused-key shape check. A put whose leading run of segments, the whole key included, folds under
 ASCII case onto the same length run of a stored key with another spelling refuses rc 1
 `ERR_ENTITY_EXISTS` on every driver and volume (`A/x` beside `a/y`); the driver checks it

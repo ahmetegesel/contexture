@@ -38,7 +38,7 @@ describe('the loop-job census: the shared loop names no case of the job', () => 
     expect(scan(sandbox('loop-job-empty'), CASES).scanned).toEqual([]);
   });
 
-  it('the cases are the core\'s own: the sixty-three the job carries today', () => {
+  it('the cases are the core\'s own: the ninety-eight the job carries today', () => {
     expect(CASES).toEqual([
       'Bootstrap',
       'Stamp',
@@ -103,6 +103,42 @@ describe('the loop-job census: the shared loop names no case of the job', () => 
       'RefCheck',
       'Data',
       'RecordWrite',
+      'RecordUnitBegin',
+      'RecordUnitClose',
+      'RecordUnitReopen',
+      'RecordUnitUpdate',
+      'RecordScopeBegin',
+      'RecordScopeTurnTo',
+      'RecordScopePark',
+      'RecordScopeConclude',
+      'RecordScopeDrop',
+      'RecordScopeReopen',
+      'RecordScopeUpdate',
+      'RecordPlanAdd',
+      'RecordPlanTick',
+      'RecordNoteAdd',
+      'RecordNoteLetGo',
+      'RecordNoteUpdate',
+      'RecordWaitOn',
+      'RecordWaitArrived',
+      'RecordWaitLetGo',
+      'RecordWaitUpdate',
+      'RecordFindingSettle',
+      'RecordFindingReplace',
+      'RecordFindingWithdraw',
+      'RecordFindingUpdate',
+      'RecordLaneDelegate',
+      'RecordLaneRecord',
+      'RecordLaneReport',
+      'RecordLoad',
+      'RecordGet',
+      'RecordHistory',
+      'RecordRefers',
+      'RecordEvents',
+      'RecordSearch',
+      'RecordCheck',
+      'RecordRhythmWrite',
+      'RecordRhythmRemove',
     ]);
   });
 

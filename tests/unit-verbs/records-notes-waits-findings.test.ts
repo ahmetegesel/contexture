@@ -312,6 +312,10 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
     expect(await ok(sb, 'get', 'unit#signup-city/note/n1')).toContain(
       'unit#signup-city/note/n1: a note about nothing\n  standing: let_go\n  left: let go: it was a bad day\n',
     );
+    expect(await ok(sb, 'get', 'unit#signup-city/scope/find-the-drop')).toBe(
+      'unit#signup-city/scope/find-the-drop: Find the city\n  status: in_hand\n  part of: unit#signup-city\n  title: find-the-drop\n',
+    );
+    expect(await ok(sb, 'get', 'unit#signup-city')).toContain('unit#signup-city: Ship the form\n');
     await refused(
       sb,
       ['get', 'unit#signup-city/finding/NO_SUCH'],
@@ -393,6 +397,37 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
         '  finding NUMBER_RULE settled: Numbers restart each January\n' +
         '  updated unit#signup-city/finding/NUMBER_RULE, part statement, it was wrong: the contract says month\n',
     );
+    await ok(sb, 'scope', 'begin', 'signup-city', 'find-the-drop', '--objective=Find the city');
+    await ok(
+      sb,
+      'scope',
+      'update',
+      'signup-city',
+      'find-the-drop',
+      '--part=objective',
+      '--set=Find where the city is lost',
+      '--changed=clearer',
+    );
+    const scopeHistory = await ok(sb, 'history', 'unit#signup-city/scope/find-the-drop');
+    expect(scopeHistory).toMatch(/^history of unit#signup-city\/scope\/find-the-drop\n {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} /);
+    expect(noTime(scopeHistory)).toBe(
+      'history of unit#signup-city/scope/find-the-drop\n' +
+        '  part objective, changed: clearer; before: Find the city\n',
+    );
+    await ok(
+      sb,
+      'update',
+      'unit#signup-city',
+      '--part=objective',
+      '--set=Ship the signup form',
+      '--changed=clearer',
+    );
+    const unitHistory = await ok(sb, 'history', 'unit#signup-city');
+    expect(noTime(unitHistory)).toBe(
+      'history of unit#signup-city\n' +
+        '  part objective, changed: clearer; before: Ship the form\n',
+    );
+    expect(await ok(sb, 'events', 'unit#signup-city')).toMatch(/^events of signup-city in order of time:\n/);
   });
 
   it('refers, search, and check answer pinned and refuse as their rows say', async () => {

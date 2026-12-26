@@ -66,19 +66,11 @@ fn unknown(act: &[u8], help: &[u8], raw: &[u8], sink: &mut Output) -> i32 {
     1
 }
 
-/// Build one record job for the current command: the parsed operands and flags, the unit
-/// module's default caller, the command's one clock reading and local day, and the load's lane
-/// and JSON switches when the act carries them.
-pub fn job(
-    inputs: &crate::inputs::Inputs,
-    p: Parsed,
-    lane: Option<Vec<u8>>,
-    json: bool,
-) -> RecordJob {
-    // The core addresses a unit by its slug and a scope by unit and optional scope operands; the
-    // turn set reads operand 0 as the unit slug, so a full `unit#<unit>` or
-    // `unit#<unit>/scope/<scope>` operand is split into that form before the job runs.
-    let mut operands = p.operands;
+/// Normalize the operands of a unit or scope act: one `unit#<unit>` becomes the bare slug and
+/// one full `unit#<unit>/scope/<scope>` address becomes the unit and scope operands the unit's
+/// turn set reads. Operands of two or more words, and every word without the `unit#` prefix,
+/// pass through unchanged.
+fn normalize_operands(mut operands: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     if operands.len() == 1 {
         if let Some(rest) = operands[0].strip_prefix(b"unit#") {
             if let Some(at) = rest.windows(7).position(|w| w == b"/scope/") {
@@ -92,10 +84,44 @@ pub fn job(
             }
         }
     }
+    operands
+}
+
+/// Build one record job for a unit, scope, or plan act: the parsed operands normalized to the
+/// unit and optional scope pair, the flags, the one clock reading and local day, and the load's
+/// lane and JSON switches when the act carries them.
+pub fn job(
+    inputs: &crate::inputs::Inputs,
+    p: Parsed,
+    lane: Option<Vec<u8>>,
+    json: bool,
+) -> RecordJob {
+    build_job(inputs, normalize_operands(p.operands), p.flags, lane, json)
+}
+
+/// Build one record job for an address read (history, events, check): the single operand is a
+/// whole address, query, or unit and container pair, so it passes through verbatim and is never
+/// split into unit and scope operands.
+pub fn address_job(
+    inputs: &crate::inputs::Inputs,
+    p: Parsed,
+    lane: Option<Vec<u8>>,
+    json: bool,
+) -> RecordJob {
+    build_job(inputs, p.operands, p.flags, lane, json)
+}
+
+fn build_job(
+    inputs: &crate::inputs::Inputs,
+    operands: Vec<Vec<u8>>,
+    flags: Vec<RecordFlag>,
+    lane: Option<Vec<u8>>,
+    json: bool,
+) -> RecordJob {
     RecordJob {
         caller: Caller::default(),
         operands,
-        flags: p.flags,
+        flags,
         stdin: Vec::new(),
         now: inputs.now.clone(),
         today: inputs.date.clone(),
@@ -268,4 +294,45 @@ pub const fn value(name: &'static [u8]) -> Flag {
 /// The long flag a word option declares.
 pub const fn word(name: &'static [u8]) -> Flag {
     flags::word(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_operands;
+
+    fn v(items: &[&[u8]]) -> Vec<Vec<u8>> {
+        items.iter().map(|s| s.to_vec()).collect()
+    }
+
+    #[test]
+    fn a_single_scope_address_splits_into_unit_and_scope_operands() {
+        assert_eq!(
+            normalize_operands(v(&[b"unit#signup-city/scope/find-the-drop"])),
+            v(&[b"signup-city", b"find-the-drop"])
+        );
+        assert_eq!(
+            normalize_operands(v(&[b"unit#signup-city"])),
+            v(&[b"signup-city"])
+        );
+    }
+
+    #[test]
+    fn unit_only_and_multi_operand_forms_pass_through() {
+        assert_eq!(
+            normalize_operands(v(&[b"signup-city"])),
+            v(&[b"signup-city"])
+        );
+        assert_eq!(
+            normalize_operands(v(&[b"signup-city", b"find-the-drop"])),
+            v(&[b"signup-city", b"find-the-drop"])
+        );
+        assert_eq!(
+            normalize_operands(v(&[b"unit#signup-city/scope/a/b"])),
+            v(&[b"unit#signup-city/scope/a/b"])
+        );
+        assert_eq!(
+            normalize_operands(v(&[b"signup-city/note/n1"])),
+            v(&[b"signup-city/note/n1"])
+        );
+    }
 }

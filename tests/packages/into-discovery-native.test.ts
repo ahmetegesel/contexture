@@ -6,6 +6,7 @@ import { exec } from '../support/exec';
 import { addFile, addModule, installPkg, newPkg, recordText, uninstall } from '../support/packages';
 import { stage } from '../support/stage';
 import { put } from '../support/tree';
+import { rhythmRecord } from '../support/unit';
 
 
 const sandbox = () => stage('posix', 'pkg-discovery');
@@ -71,10 +72,13 @@ describe.concurrent('extension-install into discovery: the engine, the resolver,
     const law = rec.split('\n').find((l) => l.startsWith('law '))!.slice(4);
     expect(existsSync(join(sb, law))).toBe(true);
     expect(readFileSync(join(sb, law), 'utf8')).toContain('rifixture-law');
-    put(join(sb, '.contexture/rhythms/workspace-ritual.md'), '@rhythm workspace-ritual\n  use when: the workspace half is proven\n  1. HALF: the workspace gate\n');
+    put(
+      join(sb, '.contexture/rhythms/workspace-ritual.md'),
+      rhythmRecord('workspace-ritual', 'the workspace half is proven', [['HALF', 'the workspace gate']]),
+    );
     const both = await ctx(sb, 'rhythm', 'list');
     expect([lines(both.stdout), both.stderr]).toEqual([[WORKSPACE_RITUAL, RITUAL, AUTHORING, SELECT], '']);
-    rmSync(join(sb, '.contexture/rhythms'), { recursive: true });
+    rmSync(join(sb, '.contexture/rhythms/workspace-ritual.md'));
     expect((await uninstall(sb, ri)).code).toBe(0);
     expect((await ctx(sb, 'rhythm', 'list')).stdout).toBe(`${AUTHORING}\n${SELECT}\n`);
   });
