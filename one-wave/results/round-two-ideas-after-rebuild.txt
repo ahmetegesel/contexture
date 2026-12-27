@@ -1,0 +1,559 @@
+round two task C: ideas pointers after the workspace module rebuild from branch sources
+branch ideas binary sha256 1fbdd75698b903d5594f79b923412f7b07c21aef00551fc527c6f643b25171a8, built by cargo build --release in .contexture/modules/ideas/rust at branch 752ddb07 plus this lane edits, placed at .contexture/modules/ideas/bin/ideas (the manifest binary name)
+
+all-units-sweep-wallclock rc=0 bytes=664
+ast-doc-graph-ts-gating rc=0 bytes=605
+catalog-vs-extension-naming rc=0 bytes=537
+contexture-corpus-runtime-coverage rc=0 bytes=814
+corpus-logical-address rc=0 bytes=922
+crate-heavy-testing rc=0 bytes=1394
+ctx-config-verb rc=0 bytes=571
+ctx-everywhere rc=0 bytes=2062
+ctx-run-archive-corruption rc=0 bytes=645
+dead-source-globs rc=0 bytes=426
+destructive-verbs-and-the-reach-of-the-drawer-lookup rc=0 bytes=1344
+docs-discipline-dogfood rc=0 bytes=728
+docs-discipline-migration rc=0 bytes=478
+docs-gate-empty-corpus rc=0 bytes=665
+docs-read-verb-for-graph rc=0 bytes=649
+extension-authoring-guidance rc=0 bytes=890
+extension-conformance-kit rc=0 bytes=588
+extension-marketplace rc=0 bytes=700
+harvest-explicit-verdict rc=0 bytes=1093
+hook-system-at-scale rc=0 bytes=694
+ideas-ref-and-edit rc=0 bytes=1063
+in-process-extension-runtime rc=0 bytes=1247
+journal-load-weight rc=0 bytes=1261
+knowledge-promotion-extension rc=0 bytes=1243
+knowledge-promotion-to-docs rc=0 bytes=559
+lane-brief-amend rc=0 bytes=958
+lane-commands rc=0 bytes=537
+legacy-sunset rc=0 bytes=936
+personal-memory rc=0 bytes=910
+plugin-frame rc=0 bytes=958
+recording-commands rc=0 bytes=478
+retire-docs-root-move-guard rc=0 bytes=1273
+retire-search-schema-grammar rc=0 bytes=684
+rhythm-enforcement rc=0 bytes=1212
+run-compaction-cost rc=0 bytes=1092
+rust-driver rc=0 bytes=975
+search-fanout-wallclock rc=0 bytes=549
+seed-parity rc=0 bytes=432
+session-crud-ergonomics rc=0 bytes=705
+split-separator-census rc=0 bytes=748
+storage-abstraction rc=0 bytes=604
+storage-driver-migration rc=0 bytes=505
+test-pipeline rc=0 bytes=701
+toolchain-filters-runner rc=0 bytes=529
+unit-objective-verb rc=0 bytes=709
+unit-scoped-rhythms rc=0 bytes=1397
+unit-search-call-cost rc=0 bytes=747
+verb-bare-help-word rc=0 bytes=839
+workspace-tmp rc=0 bytes=604
+after rebuild: ok=49 refused=0
+
+== ctx ideas list after rebuild ==
+all-units-sweep-wallclock | status: OPEN | dumped: 2026-12-07 | ref: unit#record-corrections-grounding/lane/final-report/report/DRIFTS_AND_INCIDENTS, ideas#unit-search-call-cost
+crate-heavy-testing | status: OPEN | dumped: 2026-12-09 | ref: unit#portable-runtime/entry/2026-12-09-event-1796801565, unit#portable-runtime/entry/2026-12-09-event-1796801579, unit#portable-runtime/entry/2026-12-09-event-1796802046, unit#portable-runtime/finding/CRATE_MOVE_CEILING, ideas#in-process-extension-runtime, unit#portable-runtime/finding/DOORWAY_COSTS, unit#portable-runtime/finding/PRE_STABLE_SPEED_FIRST, file#base/crates/engine/src/unit_verbs/record.rs, file#base/crates/ctx/src/main.rs
+ctx-everywhere | status: OPEN | dumped: 2026-12-01 | ref: unit#portable-runtime/finding/GLOBAL_DRAWER_ENABLED, unit#portable-runtime/finding/RUST_CTX_PER_MACHINE, unit#portable-runtime/finding/WORKSPACE_MIGRATE, unit#portable-runtime/task/installers-and-lookup, unit#portable-runtime/task/workspace-migrate, unit#portable-runtime/task/workspace-layout-revisit
+ctx-run-adoption | status: OPEN | dumped: 2026-09-26 | ref: unit#storage/entry/2026-09-26-event-1790452331
+destructive-verbs-and-the-reach-of-the-drawer-lookup | status: OPEN | dumped: 2026-12-26 | ref: unit#portable-runtime/entry/2026-12-05-event-1796454606, unit#portable-runtime/finding/PROBE_CEILING, unit#unified-ecosystem/entry/2026-12-26-word-yes-unit-portable-runtimes-three-own-threads-close-as-the-master-leaned
+docs-gate-empty-corpus | status: OPEN | dumped: 2026-11-27 | ref: unit#release-train/lane/ship-audit-v0-84-0/report, unit#release-train/entry/2026-11-27-event-1795776591
+docs-guide-surface | status: OPEN | dumped: 2026-11-13 | ref: unit#synaptiq-integration/entry/2026-11-13-event-1794598562
+docs-read-verb-for-graph | status: OPEN | dumped: 2026-11-25 | ref: unit#storage-driver-migration/lane/investigate-docs-root/report/HUMAN_QUESTIONS, unit#docs-plugins/finding/AST_DOC_GRAPH_FILES_ONLY_CORPUS
+docs-sources-match-no-file | status: OPEN | dumped: 2026-12-07 | ref: unit#unified-ecosystem/finding/WHAT_A_HANDED_OUT_UNIT_CARRIES, unit#unified-ecosystem/finding/OPENCODE_PLUGIN_REPLAYS_THE_BOOT
+extension-marketplace | status: OPEN | dumped: 2026-11-11 | ref: file#docs/plugins.md
+finding-schema-doc | status: OPEN | dumped: 2026-11-13
+guides-truth-read | status: OPEN | dumped: 2026-09-23 | ref: file#docs/the-engine.md
+in-process-extension-runtime | status: OPEN | dumped: 2026-12-01 | ref: unit#portable-runtime/finding/ANY_PROGRAM_HOOKS_FILTERS, unit#portable-runtime/finding/DOORWAY_COSTS, unit#portable-runtime/finding/PRE_STABLE_SPEED_FIRST, unit#portable-runtime/task/extension-authoring
+journal-load-weight | status: OPEN | dumped: 2026-11-30 | ref: unit#portable-runtime/lane/journal-close-list/recipe, unit#portable-runtime/finding/LANE_JOURNAL_GRANULARITY, unit#portable-runtime/task/native-builtins, file#base/.contexture/modules/unit/laws
+knowledge-promotion-extension | status: OPEN | dumped: 2026-11-13 | ref: unit#knowledge-promotion/entry/2026-11-13-event-1794604940
+kv-cache-handoff-overhead | status: OPEN | dumped: 2026-12-18 | ref: unit#measure-contexture-gain/finding/CONTEXTURE_OVERHEAD_DIAGNOSIS
+lane-part-improvements | status: OPEN | dumped: 2026-12-10 | ref: unit#opencode-plugin-handoff/lane/lane-improvements/report, unit#opencode-plugin-handoff/lane/lane-load-check/report, unit#opencode-plugin-handoff/entry/2026-12-10-event-1796858301, file#.contexture/tmp/opencode-plugin/plugin.log
+legacy-sunset | status: OPEN | dumped: 2026-11-07 | ref: unit#drawer-layout/entry/2026-11-07-event-1794033824
+mechanical-update-installer | status: OPEN | dumped: 2026-11-21 | ref: unit#onboarding-installer-and-readme/task/design-installer-and-onboarding, file#docs/adoption.md
+onboarding-redelivery | status: OPEN | dumped: 2026-09-23 | ref: file#docs/adoption.md#the-manual-path
+personal-memory | status: OPEN | dumped: 2026-11-11
+resolver-enter-drawer-root | status: OPEN | dumped: 2026-11-27 | ref: unit#storage-driver-migration/lane/review-retire-sqlite-path-variable/report/QUESTIONS, unit#storage-driver-migration/entry/2026-11-27-event-1795771697
+retire-docs-root-move-guard | status: OPEN | dumped: 2026-11-25 | ref: unit#storage-driver-migration/lane/investigate-docs-root/report/MIGRATION, unit#storage-driver-migration/lane/build-docs-root-move/report/DRIFT, unit#release-train/entry/2026-11-27-event-1795781912
+retire-search-schema-grammar | status: OPEN | dumped: 2026-11-25 | ref: unit#storage-driver-migration/lane/ground-sqlite-driver/report/HUMAN_QUESTIONS, unit#storage-driver-migration/entry/2026-11-24-event-1795548775
+rhythm-enforcement | status: OPEN | dumped: 2026-09-22 | ref: file#AGENTS.md#rhythms, unit#unified-ecosystem/finding/RHYTHMS_AS_SETTLED
+run-compaction-cost | status: OPEN | dumped: 2026-11-24 | ref: unit#run-binary-passthrough/lane/execute-binary-2/report/PERFORMANCE, unit#run-binary-passthrough/entry/2026-11-24-event-1795556484
+search-fanout-wallclock | status: OPEN | dumped: 2026-11-25 | ref: unit#small-ideas-batch/lane/review-help-verb-level/report/FINDINGS
+single-put-batch-listing | status: OPEN | dumped: 2026-11-27 | ref: unit#storage-driver-migration/lane/review-posix-batch-walk/report/QUESTIONS, unit#storage-driver-migration/entry/2026-11-27-event-1795771697
+unit-scoped-rhythms | status: OPEN | dumped: 2026-11-30 | ref: file#docs/rhythms.md, file#base/.contexture/modules/rhythm/module, file#base/.contexture/modules/rhythm/README.md, unit#unified-ecosystem/finding/RHYTHMS_AS_SETTLED
+unit-search-call-cost | status: OPEN | dumped: 2026-11-15 | ref: unit#knowledge-promotion/finding/UNIT_VERBS_AREA_FLOOR, unit#knowledge-promotion/lane/build-unit-verbs-budget/report/WHY
+ideas list rc=0
+
+== ctx ideas get output for all 49 pointers ==
+=== ideas get all-units-sweep-wallclock (rc=0) ===
+what ::
+  Make a sweep over every unit finish in a bounded time: ctx unit search --all and ctx unit refs-to ran past two minutes on this drawer of 90 units and were killed, four times in one research
+why ::
+  The corrections research could not take a census of verdicts or of referrers through the verbs, and by the doorway law it may not read storage by path, so its only doorway timed out and its sweeps are incomplete by its own account; a harness or a brain reading the whole drawer meets the same wall
+status: "OPEN"
+dumped: "2026-12-07"
+ref: "unit#record-corrections-grounding/lane/final-report/report/DRIFTS_AND_INCIDENTS"
+ref: "ideas#unit-search-call-cost"
+=== ideas get ast-doc-graph-ts-gating (rc=0) ===
+what ::
+  Verify the ast-doc-graph TypeScript extraction and the pilot suite in a TypeScript-capable repository (need-gated here: no compiler, no pilot).
+why ::
+  The plugin's TS side is unproven in this workspace; a capable repo closes the gate.
+status: "DROPPED"
+dumped: "2026-09-23"
+reason: "met: the ast-doc-graph vitest project proves the TypeScript extraction (typescript 6.0.3 pinned, 78 tests at v0.66.0, the TypeScript 7 stub included), and the cited plugins/ast-doc-graph/tests/run.sh is retired; closed at the human's word in unit docs-plugins"
+note ::
+  file#plugins/ast-doc-graph/tests/run.sh
+=== ideas get catalog-vs-extension-naming (rc=0) ===
+what ::
+  One concept rides three nouns: a plugin is the catalog entry at plugins/, a package is the install unit in ctx package, and an extension is the installed tree under .contexture/extensions; the catalog name predates the extension root.
+why ::
+  The docs reconcile it as 'Plugins: packaged extensions', which reads as a seam a newcomer must learn twice; either a glossary or a rename would remove it.
+status: "PICKED"
+dumped: "2026-11-15"
+picked_by: "extension-foundation"
+ref: "file#docs/plugins.md"
+ref: "file#docs/adoption.md"
+=== ideas get contexture-corpus-runtime-coverage (rc=0) ===
+what ::
+  The contexture workspace corpus leaves 11 base runtime files unclaimed (ctx, package-install, package-uninstall, laws/compose, and 7 storage scripts), so a contexture delta touching them fails ctx docs check.
+why ::
+  The review-phase1 guard run surfaced the pre-existing coverage gap while checking the synaptiq install commit; it is out of scope for the synaptiq migration but the corpus guard reads it on any contexture delta.
+status: "DROPPED"
+dumped: "2026-11-13"
+reason: "the gap is closed: ctx docs check workspace over the 195 tracked governed base and plugins paths reads rc 0 with 0 UNCOVERED, a made-up path probe reads UNCOVERED, and every named file has an owner (the-engine, modules); verified 2026-11-24 in unit small-ideas-batch"
+ref: "unit#synaptiq-integration/lane/review-phase1/report"
+=== ideas get corpus-logical-address (rc=0) ===
+what ::
+  The docs verbs print the corpus logical address docs/<repo>/<slug>.md, which under the files driver is the real file path, the corpus twin of the record path leak. Decide whether ctx docs query prints <repo>/<slug> while the check and gate keep the path form their deltas need, a docs-discipline contract change with a plugin bump.
+why ::
+  Lane gather-leak-audit (unit drawer-layout) found it out of scope for internals-leak-audit: the address is load bearing in the check and gate deltas under a tracked files corpus.
+status: "DROPPED"
+dumped: "2026-11-07"
+reason: "Its premise goes with task docs-root-move of unit storage-driver-migration: the docs namespace's posix root moves into the drawer, so the printed logical address docs/<repo>/<slug>.md is no longer the real file path and reveals no storage location; dropped on the human's word 2026-11-25"
+ref: "unit#drawer-layout/lane/gather-leak-audit/report"
+=== ideas get crate-heavy-testing (rc=0) ===
+what ::
+  The potential plan: make the crates process-free and parameterized, returning their answers as data (the return code, the output, the diagnostics) with the workspace root as an explicit input; make the CLI a thin adapter that parses argv, calls the crate, prints the answer and exits; move the command-answer matrix into crate tests and keep one exact door case per verb plus the process, install, payload and extension proofs outside; pilot unit record, whose engine already returns an Answer, before the program.
+why ::
+  The human's concern: the outside-to-crate move did not speed the suite and the gain is slim. The plan is for another unit to research against the preliminary abstraction design discussions (the in-process extension runtime idea, the doorway costs, the pre-stable speed finding) and to show the overlap before any task is declared.
+status: "OPEN"
+dumped: "2026-12-09"
+ref: "unit#portable-runtime/entry/2026-12-09-event-1796801565"
+ref: "unit#portable-runtime/entry/2026-12-09-event-1796801579"
+ref: "unit#portable-runtime/entry/2026-12-09-event-1796802046"
+ref: "unit#portable-runtime/finding/CRATE_MOVE_CEILING"
+ref: "ideas#in-process-extension-runtime"
+ref: "unit#portable-runtime/finding/DOORWAY_COSTS"
+ref: "unit#portable-runtime/finding/PRE_STABLE_SPEED_FIRST"
+ref: "file#base/crates/engine/src/unit_verbs/record.rs"
+ref: "file#base/crates/ctx/src/main.rs"
+=== ideas get ctx-config-verb (rc=0) ===
+what ::
+  Add first-class ctx config verbs (get, set, unset, list, schema) for configuring core and installed modules through ctx instead of hand-editing .contexture/config
+why ::
+  Core and installed modules (such as storage driver selection or module-specific settings) currently rely on hand-editing .contexture/config with no CLI discovery, validation, or module-declared config schema
+status: "PICKED"
+dumped: "2026-11-21"
+picked_by: "ctx-config-surface"
+ref: "unit#onboarding-installer-and-readme/task/design-installer-and-onboarding"
+ref: "file#docs/the-engine.md"
+=== ideas get ctx-everywhere (rc=0) ===
+what ::
+  One ctx on the machine an agent can reach from any folder and any harness: a boot command serving the loader, a global drawer fallback under the workspace drawer, and a version policy for workspaces whose extensions expect an older ctx
+why ::
+  The human's vision: start a session anywhere on the computer, in any harness, have the agent find contexture, boot itself, and use the right drawer. Three gaps and one teaching problem. The entry point is an AGENTS.md a bare folder may lack; a versioned ctx boot can serve the loader text, the workspace loader becomes a one line shim, and a user level instruction in each harness says run it where no shim exists (a write outside the workspace, so the human's word). The drawer fallback is not built: release five walks up to the nearest .contexture and refuses in a bare folder, while GLOBAL_DRAWER_ENABLED already records a global floor with local preferred, which needs its boundary law exception named. One binary against older workspace extensions has no declared range: the record's model is a format number, a writing version, a refusal on a newer drawer and a migration on an older one, while the human's per workspace pinned ctx would reverse the one ctx direction by bringing runtime copies back; the cheaper shape is an extension's declared ctx range plus the format and refusal model, a real pin only by deliberate choice. The teaching problem: the boot text and the guides must say what an agent does when it finds no drawer and when its extensions expect an older ctx. Proposed home: a seventh release after v0.91.0, or the boot and drawer pulled into release five's machine install, the version policy kept for seven
+status: "OPEN"
+dumped: "2026-12-01"
+ref: "unit#portable-runtime/finding/GLOBAL_DRAWER_ENABLED"
+ref: "unit#portable-runtime/finding/RUST_CTX_PER_MACHINE"
+ref: "unit#portable-runtime/finding/WORKSPACE_MIGRATE"
+ref: "unit#portable-runtime/task/installers-and-lookup"
+ref: "unit#portable-runtime/task/workspace-migrate"
+ref: "unit#portable-runtime/task/workspace-layout-revisit"
+=== ideas get ctx-run-archive-corruption (rc=0) ===
+what ::
+  Make ctx run pass a binary stream through untouched: a git archive piped through the runner is corrupted (747520 bytes raw, and an unrecognized archive or a short stream through the runner), so the documented install must dodge it with one sh -c or COMPACT_DISABLE=1.
+why ::
+  The runner classifies by command identity and stream signature; a binary archive matches no filter yet the stream is altered, a false result class the dont-fool-yourself law names, and every adopter's install hits it.
+status: "PICKED"
+dumped: "2026-11-13"
+picked_by: "run-binary-passthrough"
+ref: "unit#synaptiq-integration/entry/2026-11-13-event-1794602713"
+=== ideas get dead-source-globs (rc=0) ===
+what ::
+  The dead-source audit flags explicit source entries only, never globs: a glob that matches nothing (after a rename) stays silent. Evaluate globs in the audit.
+why ::
+  Dead globs go unnoticed until a delta surprises; the corpus's coverage claims rest on globs.
+status: "PICKED"
+dumped: "2026-09-23"
+picked_by: "small-ideas-batch"
+note ::
+  file#plugins/docs-discipline/.contexture/modules/docs/scripts/docs-check.awk
+=== ideas get destructive-verbs-and-the-reach-of-the-drawer-lookup (rc=0) ===
+what ::
+  A design pass on how far the drawer lookup reaches for a command that changes data: a destructive verb such as ctx migrate taking an explicit target or a confirming answer before it acts on a drawer it walked up to, a .contexture folder without its configuration read as a stop or a warning and no longer as invisible to the walk, and a default for the lookup's ceiling
+why ::
+  The incident of 2026-12-05: a review's probe ran ctx migrate from a scratch folder whose .contexture held no configuration, the lookup walked past it up to the live drawer, and the migration ran there without the human's word, the drawer restored the same hour from the migration's own backup. The guard in force is a rule for whoever probes, every probe sets the ceiling first and a scratch without its configuration is never a probe workspace; the product is unchanged, a destructive verb walking like any read verb. The human wanted it discussed at some point; carried here on the human's yes of 2026-12-26, when unit portable-runtime was concluded and its thread on this closed
+status: "OPEN"
+dumped: "2026-12-26"
+ref: "unit#portable-runtime/entry/2026-12-05-event-1796454606"
+ref: "unit#portable-runtime/finding/PROBE_CEILING"
+ref: "unit#unified-ecosystem/entry/2026-12-26-word-yes-unit-portable-runtimes-three-own-threads-close-as-the-master-leaned"
+=== ideas get docs-discipline-dogfood (rc=0) ===
+what ::
+  Adopt the docs-discipline plugin into the contexture workspace itself: install its drawer pieces (the docs module, the grammar template, the corpus under docs/, the overlay blocks, the rhythms) and wire the close gate, so this repo becomes the plugin frame end-to-end proof and its own first consumer.
+why ::
+  The pack is already adoption-tested (extracted from a real workspace) and lane-isolation already reflects this repo own configuration; the docs said it and GATHER missed it. The dogfood is the honest verification of the plugin adoption path and puts the repo own docs under the discipline it ships.
+status: "PICKED"
+dumped: "2026-09-22"
+picked_by: "hook-system"
+ref: "file#plugins/docs-discipline/README.md"
+=== ideas get docs-discipline-migration (rc=0) ===
+what ::
+  Migrate the docs-discipline five instruments (docs-query, docs-audit, docs-check, docs-gate, docs-nudge) into a ctx module under .contexture/modules/docs/ once the binder and ideas slice prove the contract.
+why ::
+  Follow-up after hook-system: deferred by human scope decision so ctx ships without the docs pack; discovery root and header grammar already fit.
+status: "PICKED"
+dumped: "2026-09-22"
+picked_by: "hook-system"
+ref: "unit#hook-system/task/docs-and-verify"
+=== ideas get docs-gate-empty-corpus (rc=0) ===
+what ::
+  ctx docs gate (and audit, query --index) on an empty corpus reads clean with a notice instead of refusing rc 1, so a fresh docs-discipline workspace can run its close gate before its first doc lands
+why ::
+  since v0.84.0 retired the docs install seed, a fresh adoption starts with an empty corpus and the gate's prepare_corpus refuses 'the corpus is empty' before any git call; onboarding and the adoption guide now route around it by gating only once a doc exists, a workaround rather than a contract
+status: "OPEN"
+dumped: "2026-11-27"
+ref: "unit#release-train/lane/ship-audit-v0-84-0/report"
+ref: "unit#release-train/entry/2026-11-27-event-1795776591"
+=== ideas get docs-read-verb-for-graph (rc=0) ===
+what ::
+  A docs read verb (a raw corpus export or get) that ast-doc-graph calls instead of walking the posix docs root as files, so the graph's docs side works under every storage driver
+why ::
+  After the docs root moves into the drawer, the graph reads the declared root under posix only and sees no docs under any store driver; the export the human declined on 2026-11-06 as shaped around one driver would, once the root is generic, serve every driver alike
+status: "OPEN"
+dumped: "2026-11-25"
+ref: "unit#storage-driver-migration/lane/investigate-docs-root/report/HUMAN_QUESTIONS"
+ref: "unit#docs-plugins/finding/AST_DOC_GRAPH_FILES_ONLY_CORPUS"
+=== ideas get extension-authoring-guidance (rc=0) ===
+what ::
+  Guidance that users and their agents can reach and follow while writing an extension, so a module, a package, a driver, or a container lands without breaking contexture. Today the guidance is human-facing only: the module and plugin guides and the notes worked example under the test fixtures, files a human must know to open. The shape (a guide served through ctx, an authoring rhythm, a checklist verb, a scaffold) settles in the picking unit.
+why ::
+  Contexture is a transparent, open workspace convention, never a black box, and it is easy to break without knowing what one does. The container redesign in knowledge-promotion moves logic, freshness, and middle layers into extensions, so authoring them safely becomes the common path rather than the rare one.
+status: "PICKED"
+dumped: "2026-11-12"
+picked_by: "extension-foundation"
+ref: "file#docs/modules.md#worked-examples"
+=== ideas get extension-conformance-kit (rc=0) ===
+what ::
+  Package a standalone Contract 3 and module/filter conformance test kit so adopter teams building custom DB drivers or extensions in their own repos can verify compliance without upstream tests/
+why ::
+  Upstream tests/ is excluded from adopter installs, yet adopter teams plan to write custom DB drivers and input-stream gates under ctx contracts
+status: "PICKED"
+dumped: "2026-11-18"
+picked_by: "extension-foundation"
+ref: "file#tests/drivers/store-contract.test.ts"
+ref: "file#tests/fixtures/worked-package/README.md"
+ref: "unit#team-demo-pitch/finding/TEAM_EXTENSION_HORIZON"
+=== ideas get extension-marketplace (rc=0) ===
+what ::
+  A public extension marketplace modelled on the DeepSeek harness approach: extensions are discovered by a label on their GitHub repos, and distribution runs from the repo itself through the existing package install doorway. Discovery and distribution are the primary jobs; the audience reaches the public. The label name and convention, and whether curation is the label alone or a small verified list or manifest ritual, settle inside the picking unit.
+why ::
+  Extensions beyond this repository's plugins/ cannot be found or installed today; a labeled-repo convention turns GitHub into the registry without a bespoke service.
+status: "OPEN"
+dumped: "2026-11-11"
+ref: "file#docs/plugins.md"
+=== ideas get harvest-explicit-verdict (rc=0) ===
+what ::
+  Make every KNOWLEDGE-flagged journal entry end in an explicit harvest verdict, landed or discarded, so no candidate drops silently. Today the audit's unharvested check reads only flagged entries with no closer, so closing a flagged entry for any other reason (a resolved THREAD, a supersession) removes it from the check without a harvest. Candidate shapes for the picking unit: the audit keeps a flagged entry on its list until a finding's REF names it or a closer carries a harvest verdict (harvested or discarded) naming it; or the record verb refuses to close a flagged entry with any other verdict; the closer grammar and the harvest step of @refresh move together.
+why ::
+  The harvest is the only path from the journal into knowledge, and a silent drop is the false result class the dont-fool-yourself law names: the audit exits 0 while knowledge is lost. knowledge-promotion hit it four times in one period, caught only by a re-read.
+status: "PICKED"
+dumped: "2026-11-12"
+picked_by: "harvest-explicit-verdict"
+ref: "unit#knowledge-promotion/entry/2026-11-12-event-1794514739"
+=== ideas get hook-system-at-scale (rc=0) ===
+what ::
+  Generalize the directive-discovery idea behind the stream filters into a hook system for the core workflow: artifacts declare themselves (a directive header naming the point they attach to), the engine discovers them over known directories, and things run at defined points in time (boot, stamp, task landing, close, refresh, ship) without core edits.
+why ::
+  The filters already prove the shape: self-describing directives, discovery over a folder, first match wins, a shadow warning. The same mechanics would make the core extensible at named points instead of by forking it.
+status: "PICKED"
+dumped: "2026-09-22"
+picked_by: "hook-system"
+ref: "file#docs/the-engine.md#the-scripts"
+=== ideas get ideas-ref-and-edit (rc=0) ===
+what ::
+  Two gaps in the ideas verbs, met while dumping harvest-explicit-verdict. First, an idea cannot be corrected: the verbs are add, pick, drop, list, and show, so a wrong field (a REF, a typo in WHAT) stays as written. Second, an idea's REF has no unit-qualified form for a journal entry: journal#<slug> means nothing outside its unit, so an idea pointing into a unit's journal names the slug alone and the reader must guess the unit. The picking unit decides whether ideas gain an edit verb with a receipt, and which REF shape names an entry inside a unit (the canonical unit#<unit>/... form resolve already takes for lanes is the precedent).
+why ::
+  Ideas outlive the conversation that dumped them, so a pointer that cannot be fixed or resolved decays into prose, which the record rules call a defect. The container redesign in knowledge-promotion would likely cover the edit half, since ideas would become a container written through the core.
+status: "PICKED"
+dumped: "2026-11-12"
+picked_by: "record-correction-verbs"
+note ::
+  unit#knowledge-promotion
+=== ideas get in-process-extension-runtime (rc=0) ===
+what ::
+  An in-process extension runtime as a second extension kind beside processes: a sandboxed WebAssembly module loaded into ctx with host functions for data, help, hooks, filters, settings and refs, so hot extension calls avoid the per-call process start
+why ::
+  Every extension action today pays a process start, the largest recurring cost of the protocol and steeper on Windows, and the three shapes weigh differently: a native shared library drops the start but loses language range and the crash boundary; a long-lived daemon removes the start but adds lifecycle, stale process, socket and Windows problems, though an extension can already run its own; a sandboxed WebAssembly module is the credible successor, with in-process calls and memory isolation, at the price of a second host protocol, a new authoring toolchain and a larger binary. It belongs after the release series and the authoring kit settle, as a new kind beside the process one, never a forced replacement
+status: "OPEN"
+dumped: "2026-12-01"
+ref: "unit#portable-runtime/finding/ANY_PROGRAM_HOOKS_FILTERS"
+ref: "unit#portable-runtime/finding/DOORWAY_COSTS"
+ref: "unit#portable-runtime/finding/PRE_STABLE_SPEED_FIRST"
+ref: "unit#portable-runtime/task/extension-authoring"
+=== ideas get journal-load-weight (rc=0) ===
+what ::
+  Trim the unit boot load as a property of the record, not a periodic sweep: the load grows because a receipt never closes, and the two candidate halves are a living closing law (every closing act closes what it embodies, each closer self sufficient enough that a boot needs no fetch) and a paged journal load (every open thread and every knowledge flag, plus a recent tail, with the map naming the older receipts and how to read them).
+why ::
+  The load is 1,969 lines in 12 pages, dominated by 1,211 lines of live receipts; the fold was the right diagnosis at the wrong price and was deleted, and closing by anchor is wrong since anchors mark context windows, never meaning. The hard part is that self sufficiency is a judgement call: the laws already invite a boot to fetch an entry by slug, and agents rarely do, so a closer must carry its own substance, and no wording of a rule can guarantee that. Worth a proper design pass before it becomes a product change to the load and to the boot law.
+status: "OPEN"
+dumped: "2026-11-30"
+ref: "unit#portable-runtime/lane/journal-close-list/recipe"
+ref: "unit#portable-runtime/finding/LANE_JOURNAL_GRANULARITY"
+ref: "unit#portable-runtime/task/native-builtins"
+ref: "file#base/.contexture/modules/unit/laws"
+=== ideas get knowledge-promotion-extension (rc=0) ===
+what ::
+  An extension that promotes durable, general unit findings into workspace containers on the new foundation: it chooses a target among the declared containers by their descriptions (or the docs corpus for code-anchored facts), maps a finding onto the target container's fields (the NAME collides across units, so generated ids or a name field), decides whether a kind field marks what can go stale (a fact) against what is history (a decision, a ruled-out option), writes the record through the target's own verbs, and closes the loop with a pointer: a finding update carrying the promoted record's full address (resending every REF, and what becomes of the SUMMARY), written before the unit closes. It may also carry the delivery tiers: injecting discoverable knowledge where it is needed.
+why ::
+  Contexture promises modularity and foundations, never big things; promotion was never a core promise. The knowledge-promotion unit turned into the foundation that makes this possible (containers with descriptions, full address refs, the shared get, the write-time ref check) and parked the rest here so it does not die in its record.
+status: "OPEN"
+dumped: "2026-11-13"
+ref: "unit#knowledge-promotion/entry/2026-11-13-event-1794604940"
+=== ideas get knowledge-promotion-to-docs (rc=0) ===
+what ::
+  A promotion path from session knowledge to the docs: durable, general findings (knowledge.md) land in the corpus or the guides as first-class documentation and the session entry closes by reference; a command or a rhythm step carries it.
+why ::
+  Findings settle in the unit's knowledge but stay invisible to the corpus and the guides, and the docs-first law reads the docs, not the sessions; promotion makes the durable layer cumulative.
+status: "PICKED"
+dumped: "2026-09-23"
+picked_by: "knowledge-promotion"
+ref: "docs#workspace/the-record/header"
+=== ideas get lane-brief-amend (rc=0) ===
+what ::
+  A verb to amend an undispatched lane's brief (its goal, scope, writes, facts, refs, report sections) in place, so a dispatcher need not create a superseding lane when the brief changes before dispatch
+why ::
+  ctx lane create writes the recipe once and no verb changes it, so a brief that changes between create and dispatch forces a second lane with a suffixed name (order-far-commits-2, harden-sweep-surfaces-2) and a journal note that the first was never dispatched; the record then carries dead recipes. Open questions: whether amending stays allowed after dispatch (likely refused, or only as an appended amendment the subagent reads), and how the change is journaled.
+status: "PICKED"
+dumped: "2026-11-15"
+picked_by: "record-correction-verbs"
+ref: "unit#knowledge-promotion/lane/harden-sweep-surfaces/recipe"
+ref: "unit#knowledge-promotion/lane/harden-sweep-surfaces-2/recipe"
+ref: "unit#knowledge-promotion/entry/2026-11-15-event-1794738397"
+=== ideas get lane-commands (rc=0) ===
+what ::
+  Give lanes proper session commands: verbs for the lane journal append and the report write (for example ctx session lane-journal <unit> <lane> and lane-report), so subagents record through the engine instead of editing journal.md and report.md directly.
+why ::
+  Lanes edit their files raw today: no grammar validation, no unique-temp save, no audit coverage; the append-only discipline and the report shape rest on convention alone.
+status: "PICKED"
+dumped: "2026-09-22"
+picked_by: "write-path"
+ref: "file#AGENTS.md#subagents"
+=== ideas get legacy-sunset (rc=0) ===
+what ::
+  One global retirement of the temporary legacy branches the drawer-layout moves add, once adopters had time to move: (1) the composer boot cleanup that removes a legacy .contexture/laws/AGENTS.generated.md; (2) the posix fallback read of .contexture/sessions (the unit data file fallback_root, the store-data opt-in answer, the deprecation line); (3) the move on first write promotion and store.promote; (4) ctx unit migrate. The removal release refuses rc 2 while units remain in the old root, naming ctx unit migrate --all, so nothing disappears silently; the changelog names the end.
+why ::
+  The human ruled both deprecation windows open ended (unit drawer-layout, journal 2026-11-07-event-1794033554 and 2026-11-07-event-1794033824): the legacy logic retires by a separate global task after a while, never on a date fixed now.
+status: "OPEN"
+dumped: "2026-11-07"
+ref: "unit#drawer-layout/entry/2026-11-07-event-1794033824"
+=== ideas get personal-memory (rc=0) ===
+what ::
+  A personal memory layer with two faces: the agent's durable memory of the human (preferences, conventions, settled decisions) and the human's own queryable second brain. It rides the knowledge-promotion design as both a second promotion target (personal findings land in the human's own store through the same general interface, apart from repo corpora) and the personal layer beside the corpus. It crosses workspaces by design, an explicit exception to workspace-confinement. Queryable, with automatic relevance injection the intended default rather than a boot load or a manual lookup. Storage, privacy, retrieval, and schema settle in the picking unit.
+why ::
+  The unit record is unit-scoped and the corpus workspace-scoped, so the human's own durable knowledge and preferences have no home and no cross-workspace continuity.
+status: "OPEN"
+dumped: "2026-11-11"
+note ::
+  unit#knowledge-promotion
+=== ideas get plugin-frame (rc=0) ===
+what ::
+  Reframe examples as plugins: each plugin wraps an exact drawer overlay at plugins/<name>/.contexture/ (modules/, rhythms/, templates/, ...) plus plugin-meta at the plugin root (README.md adoption/needs/contribution, tests/ its own suite never copied, AGENTS.workspace.md root-overlay fragments where needed); no sample folder. Adoption copies the .contexture subtree and merges root fragments; core stays zero-dependency and plugins declare their own needs. Guidance: docs/modules.md (build a module) + docs/plugins.md (package, adopt, contribute, test convention). The starter-rhythms plugin folds the example rhythms under the frame (its overlay is rhythms/).
+why ::
+  "examples" undersells distributable extensions; the module mechanism is the engine and plugins are the packaged unit; upstream contribution and workspace extension become the same story.
+status: "PICKED"
+dumped: "2026-09-22"
+picked_by: "hook-system"
+ref: "file#docs/modules.md"
+=== ideas get recording-commands (rc=0) ===
+what ::
+  Close the write-time bypass: the BIOS names only recording commands, never session files; every write act gains its command (append dispatching by the block's first token, a next_action update, a task landing with its event); the REF-syntax verdict.
+why ::
+  The single-doorway doctrine extends from reads to writes; the habitual recording path becomes the validating command.
+status: "PICKED"
+dumped: "2026-09-23"
+picked_by: "write-path"
+ref: "file#AGENTS.md#backlog"
+=== ideas get retire-docs-root-move-guard (rc=0) ===
+what ::
+  Remove the docs install hook, since v0.85.0 the one time corpus root move guard alone (it seeds nothing), once adopters have moved their corpus into the drawer root: the hook file plugins/docs-discipline/.contexture/extensions/modules/docs/install; the guard cases of root-move.test.ts (the update before the move, the refused then moved install, the two repos, the store driver skip, the fresh install beside pages), module-hooks.test.ts and package-shape.test.ts back to no install hook; the clauses in docs-module-r5, modules-r13, plugins-r1, and plugins-r2; the docs module README (the folder line and the guard paragraph), the package README's install note and file table row, docs/plugins.md Adopt step 4, docs/modules.md's part hook sentence, and docs/adoption.md's move paragraph step 4; a docs-discipline version bump
+why ::
+  The guard is a temporary legacy read of the old corpus path by module code, added only to protect the one time root move (piri, bilingo); it should not outlive the transition
+status: "OPEN"
+dumped: "2026-11-25"
+ref: "unit#storage-driver-migration/lane/investigate-docs-root/report/MIGRATION"
+ref: "unit#storage-driver-migration/lane/build-docs-root-move/report/DRIFT"
+ref: "unit#release-train/entry/2026-11-27-event-1795781912"
+=== ideas get retire-search-schema-grammar (rc=0) ===
+what ::
+  Retire the store-data search schema grammar (search, format, fields, title, snippet, document) now that no shipped module declares it, keeping the unsearched line as the document set declaration
+why ::
+  After contract-trim and sqlite-driver its only reader is the core exact engine's entity identity; retiring it shrinks store-data's fixed answer from ten lines to five and moves every positional reader, so it was kept out of storage-driver-migration as a harmless posix behavior
+status: "OPEN"
+dumped: "2026-11-25"
+ref: "unit#storage-driver-migration/lane/ground-sqlite-driver/report/HUMAN_QUESTIONS"
+ref: "unit#storage-driver-migration/entry/2026-11-24-event-1795548775"
+=== ideas get rhythm-enforcement (rc=0) ===
+what ::
+  Find an elegant way to ensure a rhythm is used and followed, not merely available. The invocation half is solved-ish (triggers, activation, skill shims with gate-as-step-0 bodies); the compliance half is not cracked: what makes an agent actually run the steps and land the gates instead of gesturing at them. Tried so far: the shims, RHYTHM stamps on advancing entries, gate receipts, the audit teeth; none closes the loop.
+why ::
+  A rhythm nobody follows is prose; the convention's promise (gates close by artifacts, no done without evidence) depends on it.
+status: "OPEN"
+dumped: "2026-09-22"
+note ::
+  Designed in unit unified-ecosystem on 2026-12-07, not built: the run of a rhythm stores each gate closed or skipped, by name and on whose word; a step says who holds its gate (the human, a check, or the agent); a gate left out shows when the piece of work concludes; the contexture harness holds the gates on that data while plain ctx with another harness stays good will; it rides the unit module's redesign and nothing of it ships before that. The whole design is in finding RHYTHMS_AS_SETTLED of that unit.
+ref: "file#AGENTS.md#rhythms"
+ref: "unit#unified-ecosystem/finding/RHYTHMS_AS_SETTLED"
+=== ideas get run-compaction-cost (rc=0) ===
+what ::
+  Cut ctx run's own compaction cost on small commands: the runner takes about 130 ms a small run with compaction on against about 15 ms with COMPACT_DISABLE=1, so about 115 ms is its own pipeline (filter selection, header reads, the filter, the guards), most likely the many small helper processes it starts per call; batch or cache that work without changing which filter is selected or what it prints, proven by the old against new differential harness from unit run-binary-passthrough (stdout, stderr, and rc compared over every filter fixture and real command)
+why ::
+  The human accepted a fixed per-call overhead for exact binary passthrough (about +8.8 ms wrapped, +16.1 ms piped) on the condition that a follow-up recovers it; every agent command runs through ctx run, so the per-call cost multiplies by session length, and a cheaper compaction path pays back far more than the passthrough costs
+status: "OPEN"
+dumped: "2026-11-24"
+ref: "unit#run-binary-passthrough/lane/execute-binary-2/report/PERFORMANCE"
+ref: "unit#run-binary-passthrough/entry/2026-11-24-event-1795556484"
+=== ideas get rust-driver (rc=0) ===
+what ::
+  An official Rust storage driver, first experimental, to measure the performance improvement across all three workloads: record-store throughput and latency for many small writes, corpus search, and large unit loads. It is a separate selectable driver alongside posix and fts5, contract 3 store-only, never replacing them. Zero-install binds the core, not extensions, so a prebuilt binary per platform or a build at install is acceptable. Whether it implements the store directly or wraps an embedded engine, its distribution shape, and the benchmark method settle in the picking unit; official means it lands in this repo as a storage-driver package once proven.
+why ::
+  The performance hypothesis spans the three daily-cost paths; a Rust driver tests whether the storage layer is the bottleneck without touching the core, and its separation keeps posix and fts5 untouched.
+status: "PICKED"
+dumped: "2026-11-11"
+picked_by: "rust-driver"
+ref: "file#docs/plugins.md"
+=== ideas get search-fanout-wallclock (rc=0) ===
+what ::
+  Bound the search fan-out's per module child (search_child) on the wall clock instead of counting sleep ticks, as the help hook's bound now does
+why ::
+  The tick count forks a sleep per tick, so a search.timeout of N seconds runs well past N on an idle machine and further under load (the help hook's 5 s tick bound measured about 7 s); the help hook moved to a wall clock stop in small-ideas-batch while search kept the old loop
+status: "OPEN"
+dumped: "2026-11-25"
+ref: "unit#small-ideas-batch/lane/review-help-verb-level/report/FINDINGS"
+=== ideas get seed-parity (rc=0) ===
+what ::
+  Bring the plugin's seed conventions to parity with the live corpus: the genre-boundary rule and the untracked-corpus clauses the contexture workspace carries.
+why ::
+  An adopter copying the seed gets a corpus without the boundary rule; the pack's own docs should carry the generic form.
+status: "PICKED"
+dumped: "2026-09-23"
+picked_by: "small-ideas-batch"
+ref: "file#plugins/docs-discipline/docs/workspace/conventions.md"
+=== ideas get session-crud-ergonomics (rc=0) ===
+what ::
+  Make the ctx session CRUD commands first-shot-correct: structured arguments instead of raw block heredocs where possible, validation errors carrying the exact expected shape, and nudges that steer the next attempt (a malformed append teaches its grammar instead of failing tersely); first-attempt success, second at worst, never repeated blind retries.
+why ::
+  Agents routinely mis-enter blocks, fields, slugs, and dates (this session's retries: hyphenated finding names, missing REF symbols, an apostrophe in a bootstrap objective); each failure costs a roundtrip and invites improvisation.
+status: "PICKED"
+dumped: "2026-09-23"
+picked_by: "cli-help-and-governance"
+ref: "file#docs/modules.md"
+=== ideas get split-separator-census (rc=0) ===
+what ::
+  modules-r8 says an awk split separator is a regex, never a one character string, yet over twenty shipped sites use one (the posix driver, store-data, store-search.awk, package-uninstall, the engine's search group awk, the unit verb library's ref check blank list). Add a governance census rule that holds modules-r8 and sweep the existing sites to the regex form.
+why ::
+  Found by the library-foundation review: no census holds the rule, so new code copies the old form; BWK awk reads a one character separator literally, which hides the difference on macOS while other awks may treat it otherwise.
+status: "PICKED"
+dumped: "2026-11-14"
+picked_by: "small-ideas-batch"
+ref: "unit#knowledge-promotion/lane/review-library-foundation/report"
+=== ideas get storage-abstraction (rc=0) ===
+what ::
+  Decouple the contexture artifacts' storage from the machinery: a storage interface behind the session (and corpus) read and write paths, so a workspace can swap the file backend for another store without touching the scripts; dogfood it with a vector or FTS search backend serving the queries.
+why ::
+  The plain-text files are the convention's premise, but retrieval could ride a richer store; an interface keeps the machinery stable while the storage evolves, and a search backend proves it end to end.
+status: "PICKED"
+dumped: "2026-09-23"
+picked_by: "storage"
+ref: "file#docs/the-record.md"
+=== ideas get storage-driver-migration (rc=0) ===
+what ::
+  Migrate workspace data (units, store containers, docs corpus) across storage drivers when changing storage.driver
+why ::
+  Switching storage.driver (for example from posix to fts5) currently leaves existing records and seeded corpus docs in the previous backend with no cross-driver migration path
+status: "PICKED"
+dumped: "2026-11-21"
+picked_by: "storage-driver-migration"
+ref: "docs#workspace/plugins/plugins-p3"
+ref: "unit#onboarding-installer-and-readme/task/design-installer-and-onboarding"
+=== ideas get test-pipeline (rc=0) ===
+what ::
+  Build the upstream test pipeline: tests/run.sh as the single entry over core suites (filters, ctx, session, hooks, record-audit, governance), hermetic sandboxes under .contexture/tmp, byte baselines where output is contractual and rc/key-line assertions where behavioral, presence checks per surface; plugin tests live with their plugin and the runner can invoke them; ship breath gates on the run.
+why ::
+  One committed suite exists (filters); the hook matrix lives in scratch; everything else is ad-hoc lane matrices; no ship gate. The convention's determinism promise needs a real regression net.
+status: "PICKED"
+dumped: "2026-09-22"
+picked_by: "hook-system"
+ref: "file#tests/README.md"
+=== ideas get toolchain-filters-runner (rc=0) ===
+what ::
+  Give the toolchain-filters plugin a tests/run.sh invoking its fixture pairs, so the plugin test convention holds and the upstream runner stops printing INFO for it.
+why ::
+  Every other plugin with mechanical pieces carries a runner; the pairs currently ride the root filters suite.
+status: "DROPPED"
+dumped: "2026-09-23"
+reason: "overtaken by the v0.64.0 vitest migration: the plugin's own project runs its pairs, the INFO is gone, and tests/run.sh is ship-gate retired"
+ref: "file#plugins/toolchain-filters/README.md"
+=== ideas get unit-objective-verb (rc=0) ===
+what ::
+  A ctx unit verb that rewords an ACTIVE unit's objective after bootstrap (for example ctx unit objective <unit> "<text>"), with the same one-line validation bootstrap applies and a journal receipt of the old and new wording, so a unit whose work outgrows its first framing can say so in its state.
+why ::
+  Today only bootstrap sets the objective, so a pivoted unit keeps a stale objective in its state while the cli-doorway law forbids writing the state by path; knowledge-promotion hit it when its design became a foundation redesign and had to carry the new wording in a journal entry instead.
+status: "PICKED"
+dumped: "2026-11-12"
+picked_by: "small-ideas-batch"
+note ::
+  unit#knowledge-promotion
+=== ideas get unit-scoped-rhythms (rc=0) ===
+what ::
+  Let a unit define a rhythm inside its own scope and use it there, for a custom rhythm too small or too one-off to install as a system rhythm: the definition belongs to that unit's record, ctx rhythm list shows it beside the workspace and installed rhythms, ctx rhythm show and current read it like any other, and the definition and its in-force stamps survive period anchors.
+why ::
+  Rhythms are system-defined only today, so a one-time or experimental workflow either becomes an installed rhythm it does not deserve or runs without stamps and gates; a unit-scoped definition keeps the process surface honest and discoverable without system clutter, and making it survive anchors keeps an in-flight rhythm from vanishing at a period boundary.
+status: "OPEN"
+dumped: "2026-11-30"
+note ::
+  Designed in unit unified-ecosystem on 2026-12-07, not built: a rhythm becomes a record of the unit module with an optional unit, made on the fly with a few verbs on the human's yes, the unit's own looked up first and promoted to the workspace by emptying its unit field; it rides the unit module's redesign and nothing of it ships before that. The whole design is in finding RHYTHMS_AS_SETTLED of that unit.
+ref: "file#docs/rhythms.md"
+ref: "file#base/.contexture/modules/rhythm/module"
+ref: "file#base/.contexture/modules/rhythm/README.md"
+ref: "unit#unified-ecosystem/finding/RHYTHMS_AS_SETTLED"
+=== ideas get unit-search-call-cost (rc=0) ===
+what ::
+  Make one ctx unit search call cheaper on the macOS host: today a search over a few small units costs about 0.8 CPU s and 1.1 s wall, a chain of sh and awk processes with sys time about twice user, after the batched store get removed the per read cost.
+why ::
+  The unit-verbs test area sits about 12 s over the human's 120 s inner loop ceiling, throughput bound, and search-identity's 162 pinned searches are 23 percent of its CPU; a cheaper call is the real fix the human chose to defer (accepting about 132 s), and it helps every agent's search, not only the tests.
+status: "OPEN"
+dumped: "2026-11-15"
+ref: "unit#knowledge-promotion/finding/UNIT_VERBS_AREA_FLOOR"
+ref: "unit#knowledge-promotion/lane/build-unit-verbs-budget/report/WHY"
+=== ideas get verb-bare-help-word (rc=0) ===
+what ::
+  Drop the undocumented bare help word from the argument slot of the unit and lane verbs (close, reopen, refs, entry, finding, get, migrate, record, refs-to, search, task, and lane create, record, report, show), keeping --help, -h, and ctx <module> help <verb>, so a unit named help can be closed, reopened, given refs, and written like any other
+why ::
+  The case --help|-h|help answers a first argument help with the usage line rc 0 whatever follows, so a unit named help (bootstrap accepts the slug) silently takes no write while the verb reports success; the-engine-r7 names only the flags, so the bare word is an alias the contract never promised; ctx unit objective ships without it
+status: "PICKED"
+dumped: "2026-11-25"
+picked_by: "small-ideas-batch"
+ref: "unit#small-ideas-batch/lane/review-unit-objective-verb/report/OPEN"
+=== ideas get workspace-tmp (rc=0) ===
+what ::
+  First-class workspace tmp under .contexture/tmp/ (gitignored): a sanctioned scratch root agents and engines use for mktemp, fixtures, and short-lived files so nothing ever leaves the workspace for temp routing.
+why ::
+  Subagents and tools keep reaching for /tmp or harness scratch outside the workspace; @laws#workspace-confinement unsanctions temp-file routing but offers no in-workspace alternative. One gitignored drawer removes the need to roam; ctx run and test harnesses can default TMPDIR there.
+status: "PICKED"
+dumped: "2026-09-22"
+picked_by: "workspace-tmp"
+ref: "file#AGENTS.md#git"

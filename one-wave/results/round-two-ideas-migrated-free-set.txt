@@ -1,0 +1,69 @@
+== ctx ideas add r2-probe ==
+r2-probe
+rc=0
+== ctx ideas pick r2-probe --by=demo ==
+r2-probe
+rc=0
+== ctx ideas get r2-probe (after pick) ==
+what ::
+  a migrated copy probe
+status: "PICKED"
+dumped: "2026-12-20"
+picked_by: "demo"
+rc=0
+== ctx ideas set r2-probe --status=OPEN ==
+r2-probe
+rc=0
+== ctx ideas set r2-probe --dumped=2025-01-02 ==
+r2-probe
+rc=0
+== ctx ideas get r2-probe (reopened, dumped changed) ==
+what ::
+  a migrated copy probe
+status: "OPEN"
+dumped: "2025-01-02"
+picked_by: "demo"
+rc=0
+== stored record r2-probe ==
+what ::
+  a migrated copy probe
+status: "OPEN"
+dumped: "2025-01-02"
+picked_by: "demo"
+_born: "2026-12-27T15:35:05.807804Z"
+_changed: "2026-12-27T15:35:05.989242Z"
+_change: "not_said"
+_version: "4"
+== trace r2-probe ==
+record: "ideas#r2-probe"
+version: "1"
+at: "2026-12-27T15:35:05.846316Z"
+change: "not_said"
+part: "status"
+fingerprint: "f6f32a7964074f51ee0baa48fbb7f4f12f4a10b4bcdd6f4b89f8c1d9e8085a73"
+whole ::
+  what ::
+    a migrated copy probe
+  status: "OPEN"
+  dumped: "2026-12-20"
+  _born: "2026-12-27T15:35:05.807804Z"
+  _changed: "2026-12-27T15:35:05.807804Z"
+  _change: "not_said"
+  _version: "1"
+
+record: "ideas#r2-probe"
+version: "2"
+at: "2026-12-27T15:35:05.890682Z"
+change: "not_said"
+part: "status"
+fingerprint: "31b9ddf2170a4887f7d6ae354607a4c7a1cba158cca66921e1eb1f0d860f7836"
+whole ::
+  what ::
+    a migrated copy probe
+  status: "PICKED"
+  dumped: "2026-12-20"
+  picked_by: "demo"
+  _born: "2026-12-27T15:35:05.807804Z"
+  _changed: "2026-12-27T15:35:05.846316Z"
+  _change: "not_said"
+  _version: "2"

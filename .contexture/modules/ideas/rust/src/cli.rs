@@ -1,8 +1,10 @@
 //! The ideas module's seven verbs over the private record door and the record reads: list, get,
 //! add, pick, drop, set, search. Each refusal is one stderr line under the verb's name, its code
-//! last; a write refusal writes nothing. The module embeds the idea field schema and its pairing
-//! and move pre-checks, writes whole records through `ctx _data record-write`, reads through
-//! `record-get`, `list`, and batched `get`, and keeps no delete verb.
+//! last; a write refusal writes nothing. The module embeds the idea field schema and pick and
+//! drop's OPEN-only and pairing pre-checks (set is the free edit, with no status gate and no
+//! pairing check; the idea declaration lists no moves), writes whole records through
+//! `ctx _data record-write`, reads through `record-get`, `list`, and batched `get`, and keeps no
+//! delete verb.
 
 use crate::data::{self, Door, Reframed};
 use crate::record::{self, Record};

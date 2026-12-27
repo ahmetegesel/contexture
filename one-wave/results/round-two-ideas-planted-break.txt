@@ -1,0 +1,22 @@
+round two task C: planted breaks read red then green
+
+== plant 1: re-add moves and the never clause to IDEA_DECLARATION in tests/engine/ideas.test.ts, ideas test set gates nothing (rc 1, red) ==
+ ❯ |engine| engine/ideas.test.ts (31 tests | 1 failed | 30 skipped) 1455ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected [ 1, '', …(1) ] to deeply equal [ +0, 'o1\n', '' ]
+ Test Files  1 failed (1)
+      Tests  1 failed | 30 skipped (31)
+
+== restored: ideas test set gates nothing (rc 0, green) ==
+ Test Files  1 passed (1)
+      Tests  1 passed | 30 skipped (31)
+
+== plant 2: re-add a reopen move to idea_declaration_record in convert.rs, direct unit_records_convert test (rc 101, red) ==
+test ideas_declaration_pins_table_example_and_records_gain_migrated_mechanics ... FAILED
+---- ideas_declaration_pins_table_example_and_records_gain_migrated_mechanics stdout ----
+thread 'ideas_declaration_pins_table_example_and_records_gain_migrated_mechanics' (994602554) panicked at crates/ctx-core/tests/unit_records_convert.rs:449:5:
+    ideas_declaration_pins_table_example_and_records_gain_migrated_mechanics
+test result: FAILED. 23 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+== restored: direct unit_records_convert test (rc 0, green) ==
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

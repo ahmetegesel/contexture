@@ -445,7 +445,7 @@ fn ideas_declaration_pins_table_example_and_records_gain_migrated_mechanics() {
         c.records.first().map(|(k, _)| k.as_slice()),
         Some(b"_decl/idea".as_slice())
     );
-    let expected_decl = "module: \"ideas\"\nparent: \"\"\nname: \"idea\"\ndescription: \"one idea in the dump, kept until a unit picks it up or the human drops it\"\nminting: \"given\"\nfields: \"what: required block\"\nfields: \"why: optional block\"\nfields: \"status: optional line one-of OPEN|PICKED|DROPPED default OPEN\"\nfields: \"dumped: optional line default today never\"\nfields: \"picked_by: optional line\"\nfields: \"reason: optional line\"\nfields: \"note: optional block\"\nmoves: \"add from none to OPEN needs what\"\nmoves: \"pick from OPEN to PICKED needs picked_by\"\nmoves: \"drop from OPEN to DROPPED needs reason\"\nmoves: \"reopen from PICKED|DROPPED to OPEN needs how, why\"\nremove: \"never\"\n_born: \"2026-12-20T08:00:00.000000Z\"\n_changed: \"2026-12-20T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
+    let expected_decl = "module: \"ideas\"\nparent: \"\"\nname: \"idea\"\ndescription: \"one idea in the dump, kept until a unit picks it up or the human drops it\"\nminting: \"given\"\nfields: \"what: required block\"\nfields: \"why: optional block\"\nfields: \"status: optional line one-of OPEN|PICKED|DROPPED default OPEN\"\nfields: \"dumped: optional line default today\"\nfields: \"picked_by: optional line\"\nfields: \"reason: optional line\"\nfields: \"note: optional block\"\nremove: \"never\"\n_born: \"2026-12-20T08:00:00.000000Z\"\n_changed: \"2026-12-20T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n";
     assert_eq!(
         String::from_utf8_lossy(record(&c.records, b"_decl/idea")),
         expected_decl
@@ -454,6 +454,10 @@ fn ideas_declaration_pins_table_example_and_records_gain_migrated_mechanics() {
         DeclarationRecord::parse_at(b"ideas", b"_decl/idea", record(&c.records, b"_decl/idea"))
             .expect("idea decl");
     assert_eq!(decl.remove, Some(b"never".to_vec()));
+    assert!(decl.moves.is_empty(), "the free set is not bound by moves");
+    let typed = decl.decl().expect("typed idea declaration");
+    assert_eq!(typed.moves.len(), 0);
+    assert!(!typed.field(b"dumped").expect("dumped").never);
     let idea_bytes = record(&c.records, b"2026-12-20-a1b2c");
     assert_no_times(idea_bytes);
     assert_eq!(

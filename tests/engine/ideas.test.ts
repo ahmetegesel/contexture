@@ -27,7 +27,9 @@ function copyModule(sb: string): void {
   mkdirSync(dir, { recursive: true });
   copyFileSync(CRATE_BIN, join(dir, 'ideas'));
 }
-// the idea declaration record planted through the test support: table 3 section 4.4 exact bytes
+// the idea declaration record planted through the test support: the migrated `_decl/idea` bytes,
+// no moves and dumped never dropped so the shared write plan leaves set free and pick and drop
+// keep their own rules
 const IDEA_DECLARATION = [
   'module: "ideas"',
   'parent: ""',
@@ -37,14 +39,10 @@ const IDEA_DECLARATION = [
   'fields: "what: required block"',
   'fields: "why: optional block"',
   'fields: "status: optional line one-of OPEN|PICKED|DROPPED default OPEN"',
-  'fields: "dumped: optional line default today never"',
+  'fields: "dumped: optional line default today"',
   'fields: "picked_by: optional line"',
   'fields: "reason: optional line"',
   'fields: "note: optional block"',
-  'moves: "add from none to OPEN needs what"',
-  'moves: "pick from OPEN to PICKED needs picked_by"',
-  'moves: "drop from OPEN to DROPPED needs reason"',
-  'moves: "reopen from PICKED|DROPPED to OPEN needs how, why"',
   'remove: "never"',
   '_born: "2026-12-20T08:00:00.000000Z"',
   '_changed: "2026-12-20T08:00:00.000000Z"',
@@ -165,6 +163,16 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     }
     expect(source).toContain('record-write');
     expect(source).toContain('record-get');
+    const setHelp = (await ideas(sb, ['set', '--help'])).stdout;
+    expect(setHelp).toContain('change any field of one idea, whatever its status, in checked writes');
+    expect(setHelp).toContain('the free edit, with no status gate and no pairing check');
+    expect(setHelp).toContain('the moves with their pairings stay pick and drop');
+    const laws = readFileSync(join(sb, '.contexture/modules/ideas/laws'), 'utf8');
+    expect(laws).toContain('ctx ideas set <id> (the free edit: any field of any idea at any time, no status gate and no pairing check)');
+    expect(laws).toContain('only an OPEN idea is picked or dropped');
+    const module = readFileSync(join(sb, '.contexture/modules/ideas/module'), 'utf8');
+    expect(module).toContain('set is the free edit, any field of any idea at any');
+    expect(module).toContain('Pick and drop move only an OPEN idea and keep the pairings');
   });
 
   it('never delete: an idea is out of the store verbs\' reach, and every verb leaves the idea in place', async () => {
@@ -499,21 +507,18 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
   it('set sets each declared field by its flag or by one stdin block, and unsets each optional field', async () => {
     const sb = sandbox();
     await must(ideas(sb, ['add', 'full', '--what=w', '--dumped=2026-02-03']));
-    const all = await ideas(sb, ['set', 'full', '--what=new what', '--why=a why', '--status=PICKED', '--picked_by=demo', '--reason=a reason', '--note=a note']);
+    const all = await ideas(sb, ['set', 'full', '--what=new what', '--why=a why', '--status=PICKED', '--dumped=2024-02-29', '--picked_by=demo', '--reason=a reason', '--note=a note']);
     expect([all.code, all.stdout, all.stderr]).toEqual([0, 'full\n', '']);
-    expect(state(sb)).toBe(`full=${['what ::', '  new what', 'why ::', '  a why', 'status: "PICKED"', 'dumped: "2026-02-03"', 'picked_by: "demo"', 'reason: "a reason"', 'note ::', '  a note', ''].join('\n')}`);
+    expect(state(sb)).toBe(`full=${['what ::', '  new what', 'why ::', '  a why', 'status: "PICKED"', 'dumped: "2024-02-29"', 'picked_by: "demo"', 'reason: "a reason"', 'note ::', '  a note', ''].join('\n')}`);
     for (const f of ['what', 'why', 'note']) {
       const r = await ideas(sb, ['set', 'full', `--stdin=${f}`], `a ${f} block\n\nits second line\n`);
       expect([r.code, r.stdout, r.stderr]).toEqual([0, 'full\n', '']);
       expect((await ideas(sb, ['get', 'full'])).stdout).toContain(`${f} ::\n  a ${f} block\n  \n  its second line\n`);
     }
-    await must(ideas(sb, ['set', 'full', '--unset=why', '--unset=note', '--unset=picked_by', '--unset=reason']));
-    expect(stored(sb, 'full')).toBe('what ::\n  a what block\n  \n  its second line\nstatus: "PICKED"\ndumped: "2026-02-03"\n');
-    refused(await ideas(sb, ['set', 'full', '--unset=status']), 'set', MOVE, "status 'PICKED' changes to '' only along a listed move; container 'idea' lists none");
-    refused(await ideas(sb, ['set', 'full', '--unset=dumped']), 'set', SV, "field 'dumped' never changes in container 'idea'");
-    refused(await ideas(sb, ['set', 'full', '--unset=what']), 'set', SV, "field 'what' is required: unset would leave it absent");
-    refused(await ideas(sb, ['set', 'full', '--status=DROPPED', '--reason=gone']), 'set', MOVE, "status 'PICKED' changes to 'DROPPED' only along a listed move; container 'idea' lists none");
-    refused(await ideas(sb, ['set', 'full', '--dumped=2024-02-29']), 'set', SV, "field 'dumped' never changes in container 'idea'");
+    await must(ideas(sb, ['set', 'full', '--unset=why', '--unset=status', '--unset=dumped', '--unset=picked_by', '--unset=reason', '--unset=note']));
+    expect(stored(sb, 'full')).toBe('what ::\n  a what block\n  \n  its second line\n');
+    await must(ideas(sb, ['set', 'full', '--status=DROPPED']));
+    expect((await ideas(sb, ['get', 'full'])).stdout).toBe('what ::\n  a what block\n  \n  its second line\nstatus: "DROPPED"\n');
   });
 
   it('set refuses an empty or blank value of every field exactly as add and drop refuse the empty value, and the write path keeps what required, status one of its set, and dumped a date', async () => {
@@ -585,25 +590,48 @@ describe.skipIf(!existsSync(LIVE))('the ideas workspace module (needs its tracke
     for (const id of ['o1', 'o2', 'd1', 'p1']) await must(ideas(sb, ['add', id, `--what=${id}`, '--dumped=2026-02-03']));
     await must(ideas(sb, ['drop', 'd1', '--reason=gone']));
     const runs: [args: string[], record: string][] = [
-      [['o1', '--status=PICKED', '--picked_by=demo'], 'what ::\n  o1\nstatus: "PICKED"\ndumped: "2026-02-03"\npicked_by: "demo"\n'],
+      [['o1', '--status=PICKED'], 'what ::\n  o1\nstatus: "PICKED"\ndumped: "2026-02-03"\n'],
       [['o2', '--reason=a reason on an OPEN idea'], 'what ::\n  o2\nstatus: "OPEN"\ndumped: "2026-02-03"\nreason: "a reason on an OPEN idea"\n'],
       [['d1', '--picked_by=demo'], 'what ::\n  d1\nstatus: "DROPPED"\ndumped: "2026-02-03"\npicked_by: "demo"\nreason: "gone"\n'],
+      [['p1', '--status=PICKED', '--picked_by=not a unit, (any line)'], 'what ::\n  p1\nstatus: "PICKED"\ndumped: "2026-02-03"\npicked_by: "not a unit, (any line)"\n'],
+      [['p1', '--status=OPEN'], 'what ::\n  p1\nstatus: "OPEN"\ndumped: "2026-02-03"\npicked_by: "not a unit, (any line)"\n'],
+      [['d1', '--status=OPEN'], 'what ::\n  d1\nstatus: "OPEN"\ndumped: "2026-02-03"\npicked_by: "demo"\nreason: "gone"\n'],
+      [['o1', '--dumped=2026-05-05'], 'what ::\n  o1\nstatus: "PICKED"\ndumped: "2026-05-05"\n'],
     ];
     for (const [args, record] of runs) {
       const r = await ideas(sb, ['set', ...args]);
       expect([r.code, r.stdout, r.stderr]).toEqual([0, `${args[0]}\n`, '']);
       expect(stored(sb, args[0])).toBe(record);
     }
-    const before = state(sb);
-    const moves: [args: string[], code: string, message: string][] = [
-      [['p1', '--status=PICKED'], MOVE, "move 'pick' needs 'picked_by'"],
-      [['p1', '--status=DROPPED'], MOVE, "move 'drop' needs 'reason'"],
-      [['o1', '--status=DROPPED', '--reason=x'], MOVE, "status 'PICKED' changes to 'DROPPED' only along a listed move; container 'idea' lists none"],
-      [['o1', '--status=OPEN'], MOVE, "move 'reopen' needs 'how'"],
-      [['o1', '--dumped=2026-05-05'], SV, "field 'dumped' never changes in container 'idea'"],
-    ];
-    for (const [args, code, message] of moves) refused(await ideas(sb, ['set', ...args]), 'set', code, message);
-    expect(state(sb)).toBe(before);
+    // the free edit reopens either closed status, changes dumped, and traces how not_said with no
+    // why and a version bump
+    await must(ideas(sb, ['add', 'revive-pick', '--what=p', '--dumped=2026-02-03']));
+    await must(ideas(sb, ['pick', 'revive-pick', '--by=demo']));
+    await must(ideas(sb, ['add', 'revive-drop', '--what=d', '--dumped=2026-02-03']));
+    await must(ideas(sb, ['drop', 'revive-drop', '--reason=gone']));
+    await must(ideas(sb, ['add', 'moved-date', '--what=x', '--dumped=2026-02-03']));
+    const reopenPick = await ideas(sb, ['set', 'revive-pick', '--status=OPEN']);
+    expect([reopenPick.code, reopenPick.stdout, reopenPick.stderr]).toEqual([0, 'revive-pick\n', '']);
+    expect((await ideas(sb, ['get', 'revive-pick'])).stdout).toBe('what ::\n  p\nstatus: "OPEN"\ndumped: "2026-02-03"\npicked_by: "demo"\n');
+    expect(readFileSync(join(dataRoot(sb), 'revive-pick'), 'utf8')).toContain('_change: "not_said"\n_version: "3"\n');
+    const trace = readFileSync(join(dataRoot(sb), '_trace/revive-pick/2'), 'utf8');
+    expect(trace).toContain('record: "ideas#revive-pick"\nversion: "2"\n');
+    expect(trace).toContain('\nchange: "not_said"\n');
+    expect(trace).not.toContain('\nwhy:');
+    expect(trace).toContain('\npart: "status"\n');
+    const reopenDrop = await ideas(sb, ['set', 'revive-drop', '--status=OPEN']);
+    expect([reopenDrop.code, reopenDrop.stdout, reopenDrop.stderr]).toEqual([0, 'revive-drop\n', '']);
+    expect((await ideas(sb, ['get', 'revive-drop'])).stdout).toBe('what ::\n  d\nstatus: "OPEN"\ndumped: "2026-02-03"\nreason: "gone"\n');
+    expect(readFileSync(join(dataRoot(sb), 'revive-drop'), 'utf8')).toContain('_version: "3"\n');
+    const dateChange = await ideas(sb, ['set', 'moved-date', '--dumped=2025-06-07']);
+    expect([dateChange.code, dateChange.stdout, dateChange.stderr]).toEqual([0, 'moved-date\n', '']);
+    expect((await ideas(sb, ['get', 'moved-date'])).stdout).toBe('what ::\n  x\nstatus: "OPEN"\ndumped: "2025-06-07"\n');
+    expect(readFileSync(join(dataRoot(sb), 'moved-date'), 'utf8')).toContain('_change: "not_said"\n_version: "2"\n');
+    const dateTrace = readFileSync(join(dataRoot(sb), '_trace/moved-date/1'), 'utf8');
+    expect(dateTrace).toContain('\nchange: "not_said"\n');
+    expect(dateTrace).not.toContain('\nwhy:');
+    expect(dateTrace).toContain('\npart: "dumped"\n');
+    refused(await ideas(sb, ['set', 'revive-drop', '--unset=what']), 'set', SV, "field 'what' is required: unset would leave it absent");
   });
 
   it('[the-engine-r-sx11j] set checks an added ref before the lock as add does, removes a held ref with no target check, and applies the ref actions in flag order', async () => {

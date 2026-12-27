@@ -1,7 +1,8 @@
 //! The private record door's wire: one whole record write item for the idea container, with its
 //! condition on the version and the record's declared fields and ref lines in the stored record
-//! grammar. The shared logic fills the mechanical fields, checks the declaration and its moves,
-//! and lands the write and its trace as one batch.
+//! grammar. The shared logic fills the mechanical fields, checks the declaration rules, and lands
+//! the write and its trace as one batch; pick and drop keep their own OPEN-only and pairing
+//! pre-checks in this module, so the declaration lists no moves and set is the free edit.
 
 use crate::record::Record;
 use crate::text::esc;

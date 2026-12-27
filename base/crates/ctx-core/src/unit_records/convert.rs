@@ -523,10 +523,6 @@ fn field_line(name: &[u8], spec: &[&[u8]]) -> Vec<u8> {
     out
 }
 
-fn spec_line(spec: &[&[u8]]) -> Vec<u8> {
-    words(spec)
-}
-
 fn trim_ascii(v: &[u8]) -> &[u8] {
     let a = v
         .iter()
@@ -3162,48 +3158,19 @@ fn idea_field_lines() -> Vec<Vec<u8>> {
                 b"OPEN",
             ],
         ),
-        field_line(
-            b"dumped",
-            &[b"optional", b"line", b"default", b"today", b"never"],
-        ),
+        field_line(b"dumped", &[b"optional", b"line", b"default", b"today"]),
         field_line(b"picked_by", &[b"optional", b"line"]),
         field_line(b"reason", &[b"optional", b"line"]),
         field_line(b"note", &[b"optional", b"block"]),
     ]
 }
 
-fn idea_move_lines() -> Vec<Vec<u8>> {
-    vec![
-        spec_line(&[b"add", b"from", b"none", b"to", b"OPEN", b"needs", b"what"]),
-        spec_line(&[
-            b"pick",
-            b"from",
-            b"OPEN",
-            b"to",
-            b"PICKED",
-            b"needs",
-            b"picked_by",
-        ]),
-        spec_line(&[
-            b"drop", b"from", b"OPEN", b"to", b"DROPPED", b"needs", b"reason",
-        ]),
-        spec_line(&[
-            b"reopen",
-            b"from",
-            b"PICKED|DROPPED",
-            b"to",
-            b"OPEN",
-            b"needs",
-            b"how,",
-            b"why",
-        ]),
-    ]
-}
-
 fn idea_declaration_record(now: &[u8]) -> Result<DeclarationRecord, ConvertError> {
+    // no moves: the shared write plan treats no field as a status, so ctx ideas set stays the free
+    // edit (any field of any idea at any time, no status gate, no pairing check); pick and drop
+    // keep their own OPEN-only and pairing pre-checks in the module.
     let d = DeclarationRecord::new(b"ideas", b"", b"idea", &idea_description(), b"given")
         .with_fields(idea_field_lines())
-        .with_moves(idea_move_lines())
         .with_remove_never()
         .with_mechanical(mechanical_at(now));
     d.key().map_err(|_| ConvertError::MalformedDeclaration {
@@ -3213,7 +3180,8 @@ fn idea_declaration_record(now: &[u8]) -> Result<DeclarationRecord, ConvertError
 }
 
 /// Convert the ideas module's old records (`<id>`) against the embedded idea schema, writing the
-/// `_decl/idea` declaration record first from the pinned table 3 section 4.4 bytes born at now.
+/// `_decl/idea` declaration record first from its field lines alone (no moves, so the shared write
+/// plan leaves `ctx ideas set` free and pick and drop keep their own rules), born at now.
 ///
 /// # Errors
 ///
@@ -3242,9 +3210,8 @@ pub fn convert_ideas(
     out.counts.idea_declarations = out.counts.idea_declarations.saturating_add(1);
 
     let field_lines = idea_field_lines();
-    let move_lines = idea_move_lines();
     let field_refs: Vec<&[u8]> = field_lines.iter().map(Vec::as_slice).collect();
-    let move_refs: Vec<&[u8]> = move_lines.iter().map(Vec::as_slice).collect();
+    let move_refs: Vec<&[u8]> = Vec::new();
     let idea_decl = Decl::parse_declaration(&field_refs, &move_refs, Some(b"never"))
         .map(|d| d.with_container(b"idea"))
         .map_err(|_| ConvertError::MalformedDeclaration {

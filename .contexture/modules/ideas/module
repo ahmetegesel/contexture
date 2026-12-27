@@ -1,5 +1,5 @@
 # summary: the idea dump: ideas kept until a unit picks one up or the human drops one; list, get, add, pick, drop, set, and search, never delete
-# version: 1.3.0
+# version: 1.3.1
 # command: add bin/ideas add
 # command: drop bin/ideas drop
 # command: get bin/ideas get
@@ -15,4 +15,6 @@
 # batched get); the module embeds the idea field schema and its status-move pre-checks and hides
 # the mechanical record fields from every printed view. An idea is added OPEN, then picked by a
 # unit (ctx unit begin) or dropped with a reason, and never deleted: the module has no delete
-# verb; set edits any field of any idea in checked writes obeying the declaration's status moves.
+# verb. Pick and drop move only an OPEN idea and keep the pairings (picked_by only with PICKED,
+# reason only with DROPPED) as their own rules; set is the free edit, any field of any idea at any
+# time, with no status gate and no pairing check.
