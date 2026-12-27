@@ -22,6 +22,7 @@ fn delete(container: &[u8], id: &[u8]) -> StoreDelete {
         namespace: b"store".to_vec(),
         container: container.to_vec(),
         id: id.to_vec(),
+        reason: b"test reason".to_vec(),
         now: b"2026-12-25T09:40:03.120544Z".to_vec(),
         migrated: None,
     }

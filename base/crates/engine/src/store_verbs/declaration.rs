@@ -15,10 +15,19 @@ use ctx_loop::run::{Loop, Outcome};
 use ctx_record::refusal;
 use ctx_record::store::Store;
 use ctx_storage::fields::{self, Action, Decl};
+use ctx_storage::flags;
 use ctx_storage::records::{self, Record};
 
 use super::wire::{self, Loaded, State};
 use crate::stream::Output;
+
+/// The removal reason an extension's uninstall writes on the fixed removal records of the data it
+/// deletes: the uninstall itself, as the master's answer names it.
+pub const UNINSTALL_DROP_REASON: &[u8] = b"the uninstall itself";
+
+/// The fallback reason for a container drop that names none; the uninstall passes the uninstall
+/// itself and the update's drop removes a container the new manifest no longer declares.
+const INSTALLER_DROP_REASON: &[u8] = b"the extension installer";
 
 /// The records and the declaration of a live container dropped together: every id retired,
 /// the declaration kept with state dropped.
@@ -66,6 +75,7 @@ fn drop_migrated(
     store: &Store,
     name: &[u8],
     old: &Loaded,
+    reason: &[u8],
     label: &[u8],
     sink: &mut Output,
 ) -> Result<(), i32> {
@@ -87,7 +97,7 @@ fn drop_migrated(
             .unwrap_or(k.as_slice());
         let record_name = wire::cat(&[name, b"/", id]);
         let removal = removal_key(&record_name);
-        let removed = build_removal_record(b"removed", &now);
+        let removed = build_removal_record(reason, &now);
         batch.extend_from_slice(&wire::cat(&[
             b"action=put\nkey=",
             &removal,
@@ -134,9 +144,10 @@ fn drop_migrated(
         .map_err(|f| wire::frame(label, &f, sink))
 }
 
-/// The internal drop the uninstaller calls: a live declaration the named extension owns is
-/// dropped like the user's delete, every record removed and every id retired. A dropped or
-/// absent name is already done, so a settled or repeated run finishes.
+/// The internal drop the uninstaller and the update call: a live declaration the named extension
+/// owns is dropped like the user's delete, every record removed and every id retired. A dropped
+/// or absent name is already done, so a settled or repeated run finishes. An uninstall's label
+/// carries the uninstall itself as the reason; another caller takes the installer's reason.
 ///
 /// # Errors
 ///
@@ -149,6 +160,38 @@ pub fn drop_owned(
     label: &[u8],
     sink: &mut Output,
 ) -> Result<(), i32> {
+    let reason: &[u8] = if label == b"extension-uninstall" {
+        UNINSTALL_DROP_REASON
+    } else {
+        INSTALLER_DROP_REASON
+    };
+    drop_owned_with_reason(store, name, owner, reason, label, sink)
+}
+
+/// The internal drop with an explicit removal reason, the one the private `_store drop` entry
+/// passes when the uninstaller answered delete.
+///
+/// # Errors
+///
+/// The refusal's exit code, its line printed: an empty reason, a live declaration another owner
+/// holds, its stored declaration cannot be read, or a failed drop batch.
+pub fn drop_owned_with_reason(
+    store: &Store,
+    name: &[u8],
+    owner: &[u8],
+    reason: &[u8],
+    label: &[u8],
+    sink: &mut Output,
+) -> Result<(), i32> {
+    if reason.is_empty() {
+        return Err(wire::fail(
+            label,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"a reason is required",
+            sink,
+        ));
+    }
     let old = wire::decl_load(store, name, label, sink)?;
     match old.state {
         State::Absent | State::Dropped => return Ok(()),
@@ -176,7 +219,7 @@ pub fn drop_owned(
         ));
     }
     if old.migrated.is_some() {
-        return drop_migrated(store, name, &old, label, sink);
+        return drop_migrated(store, name, &old, reason, label, sink);
     }
     drop_live(store, name, &old, label, sink)
 }
@@ -374,6 +417,9 @@ pub fn reader(
     const LABEL: &[u8] = b"ctx _store";
     let inputs = crate::inputs::gather(&drawer.root, &drawer.dir);
     let a: Vec<Vec<u8>> = args.iter().map(|s| ctx_storage::sys::os_bytes(s)).collect();
+    if a.first().map(Vec::as_slice) == Some(b"drop") {
+        return reader_drop(&inputs, &a[1..], LABEL, sink);
+    }
     match a.as_slice() {
         [verb, name, owner, file] if verb == b"own" => {
             let gate = ctx_storage::sys::env_bytes("CTX_EXTENSION_INSTALL");
@@ -459,51 +505,117 @@ pub fn reader(
                 }
             }
         }
-        [verb, name, owner] if verb == b"drop" => {
-            let gate = ctx_storage::sys::env_bytes("CTX_EXTENSION_INSTALL");
-            if gate.is_empty() {
-                return wire::fail(
-                    LABEL,
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    b"drop answers the extension uninstaller alone (CTX_EXTENSION_INSTALL names no extension)", sink);
-            }
-            if gate.as_slice() != owner.as_slice() {
-                return wire::fail(
-                    LABEL,
-                    1,
-                    b"ERR_INVALID_ARGUMENT",
-                    &wire::cat(&[
-                        b"drop answers the extension uninstaller alone (CTX_EXTENSION_INSTALL names '",
-                        &gate,
-                        b"', not the owner '",
-                        owner,
-                        b"')",
-                    ]), sink);
-            }
-            let store = Store::open(&inputs.root, wire::NS);
-            let migrated_key = wire::cat(&[b"_decl/", name]);
-            match store.record_get(&migrated_key) {
-                Ok(Some(_)) => match drop_owned(&store, name, owner, LABEL, sink) {
-                    Ok(()) => 0,
-                    Err(rc) => rc,
-                },
-                Ok(None) => {
-                    let job = Job::StoreDrop(StoreDrop {
-                        caller: Caller::default(),
-                        namespace: wire::NS.to_vec(),
-                        container: name.clone(),
-                        owner: owner.clone(),
-                    });
-                    silent(run(&inputs, &job), sink)
-                }
-                Err(f) => wire::frame(LABEL, &f, sink),
-            }
-        }
         _ => wire::fail(
             LABEL,
             1,
             b"ERR_INVALID_ARGUMENT",
-            b"usage: ctx _store own <name> <owner> <declaration file> | count <name> | drop <name> <owner>", sink),
+            b"usage: ctx _store own <name> <owner> <declaration file> | count <name> | drop <name> <owner> [--why=\"<reason>\"]", sink),
+    }
+}
+
+/// The private `_store drop` entry: `<name> <owner>` with an optional `--why=<reason>`. The
+/// uninstaller passes the uninstall itself; another installer drop takes the installer's reason
+/// when none is given.
+fn reader_drop(
+    inputs: &crate::inputs::Inputs,
+    rest: &[Vec<u8>],
+    label: &[u8],
+    sink: &mut Output,
+) -> i32 {
+    const USAGE: &[u8] = b"usage: ctx _store own <name> <owner> <declaration file> | count <name> | drop <name> <owner> [--why=\"<reason>\"]";
+    let mut why: Option<&[u8]> = None;
+    let mut words: Vec<&[u8]> = Vec::new();
+    for token in rest {
+        match flags::classify(token) {
+            flags::Kind::Flag {
+                name: b"why",
+                value: Some(v),
+            } => {
+                if why.is_some() {
+                    return wire::fail(
+                        label,
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        &wire::cat(&[b"--why is given twice (", USAGE, b")"]),
+                        sink,
+                    );
+                }
+                why = Some(v);
+            }
+            flags::Kind::Word(w) => words.push(w),
+            _ => {
+                return wire::fail(label, 1, b"ERR_INVALID_ARGUMENT", USAGE, sink);
+            }
+        }
+    }
+    if words.len() != 2 {
+        return wire::fail(label, 1, b"ERR_INVALID_ARGUMENT", USAGE, sink);
+    }
+    let name = words[0];
+    let owner = words[1];
+    if let Some(v) = why {
+        if v.is_empty() {
+            return wire::fail(
+                label,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                b"a reason is required (--why=\"<reason>\")",
+                sink,
+            );
+        }
+        if v.contains(&b'\n') || v.contains(&b'\r') {
+            return wire::fail(
+                label,
+                1,
+                b"ERR_INVALID_ARGUMENT",
+                b"a reason is one line (no newline)",
+                sink,
+            );
+        }
+    }
+    let gate = ctx_storage::sys::env_bytes("CTX_EXTENSION_INSTALL");
+    if gate.is_empty() {
+        return wire::fail(
+            label,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"drop answers the extension uninstaller alone (CTX_EXTENSION_INSTALL names no extension)",
+            sink,
+        );
+    }
+    if gate.as_slice() != owner {
+        return wire::fail(
+            label,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            &wire::cat(&[
+                b"drop answers the extension uninstaller alone (CTX_EXTENSION_INSTALL names '",
+                &gate,
+                b"', not the owner '",
+                owner,
+                b"')",
+            ]),
+            sink,
+        );
+    }
+    let reason: &[u8] = why.unwrap_or(INSTALLER_DROP_REASON);
+    let store = Store::open(&inputs.root, wire::NS);
+    let migrated_key = wire::cat(&[b"_decl/", name]);
+    match store.record_get(&migrated_key) {
+        Ok(Some(_)) => match drop_owned_with_reason(&store, name, owner, reason, label, sink) {
+            Ok(()) => 0,
+            Err(rc) => rc,
+        },
+        Ok(None) => {
+            let job = Job::StoreDrop(StoreDrop {
+                caller: Caller::default(),
+                namespace: wire::NS.to_vec(),
+                container: name.to_vec(),
+                owner: owner.to_vec(),
+                reason: reason.to_vec(),
+            });
+            silent(run(inputs, &job), sink)
+        }
+        Err(f) => wire::frame(label, &f, sink),
     }
 }

@@ -43,7 +43,7 @@ const getText = async (sb: string, container: string): Promise<string> => (await
 // declaration form a migrated format 2 workspace gives installed extension containers.
 async function migratedPkg(sb: string, name: string, container: string): Promise<string> {
   expect((await store(sb, ['put', `containers/${container}`, '--description=old', '--minting=given'])).code).toBe(0);
-  expect((await store(sb, ['delete', `containers/${container}`])).code).toBe(0);
+  expect((await store(sb, ['delete', `containers/${container}`, '--why=reset'])).code).toBe(0);
   const p = notesPkg(sb, name, container);
   const r = await install(sb, p);
   expect(r.code, r.stderr).toBe(0);
@@ -80,7 +80,7 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     const list = await store(sb, ['list', 'notes']);
     expect([list.code, list.stdout]).toEqual([0, `${id} | title: first\n`]);
     expect(existsSync(join(sb, '.contexture/store/notes', id))).toBe(true);
-    expect((await store(sb, ['delete', `notes/${id}`])).code).toBe(0);
+    expect((await store(sb, ['delete', `notes/${id}`, '--why=cleanup'])).code).toBe(0);
     const declaration = await getText(sb, 'notes');
     expect(declaration).toContain(`retired: "${id}"\n`);
     expect(declaration).toContain(OWNER('pkg-notes'));
@@ -91,7 +91,7 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect((await install(sb, notesPkg(sb, 'pkg-notes'))).code).toBe(0);
     const set = await store(sb, ['set', 'containers/notes', '--description=changed']);
     expect([set.code, set.stderr]).toEqual([1, "store set: error: container 'notes' is owned by extension 'pkg-notes' (a user write cannot change it; its extension declares it) (ERR_SCHEMA_VIOLATION)\n"]);
-    const del = await store(sb, ['delete', 'containers/notes']);
+    const del = await store(sb, ['delete', 'containers/notes', '--why=cleanup']);
     expect([del.code, del.stderr]).toEqual([1, "store delete: error: container 'notes' is owned by extension 'pkg-notes' (a user write cannot delete it; its extension answers for it) (ERR_SCHEMA_VIOLATION)\n"]);
     expect(await getText(sb, 'notes')).toBe(`${NOTES}${OWNER('pkg-notes')}\n`);
     const kept = await store(sb, ['put', 'containers/mine', '--description=x', '--minting=given', '--owner=me']);
@@ -182,7 +182,7 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
   it('[store-r8, CONTAINER_PART] a dropped declaration name is free: another extension takes it with its owner', async () => {
     const sb = sandbox();
     expect((await store(sb, ['put', 'containers/free', '--description=old', '--minting=given'])).code).toBe(0);
-    expect((await store(sb, ['delete', 'containers/free'])).code).toBe(0);
+    expect((await store(sb, ['delete', 'containers/free', '--why=reset'])).code).toBe(0);
     expect(await getText(sb, 'free')).toMatch(/^module: "store"\nparent: ""\nname: "free"\ndescription: "old"\nminting: "given"\nstate: "dropped"\n_born: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_changed: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_change: "not_said"\n_version: "2"\n$/);
     expect((await install(sb, notesPkg(sb, 'pkg-free', 'free'))).code).toBe(0);
     expect(await getText(sb, 'free')).toMatch(/^module: "store"\nparent: ""\nname: "free"\ndescription: "the notes container"\nminting: "generated"\nfields: "title: required line"\nfields: "body: optional block"\nowner: "pkg-free"\n_born: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_changed: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_change: "not_said"\n_version: "3"\n$/);
@@ -278,8 +278,8 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect(dropped).toContain('state: "dropped"');
     expect(dropped).toContain(`retired: "${a}"`);
     expect(dropped).toContain(`retired: "${b}"`);
-    expect((await store(sb, ['get', `notes/${a}`])).code).toBe(1);
-    expect((await store(sb, ['get', `notes/${b}`])).code).toBe(1);
+    expect((await store(sb, ['get', `notes/${a}`])).stdout).toContain(`store#notes/${a}: removed\n  why: retired before the migration\n  at: \n`);
+    expect((await store(sb, ['get', `notes/${b}`])).stdout).toContain(`store#notes/${b}: removed\n  why: retired before the migration\n  at: \n`);
   });
 
   it('[CONTAINER_PART] the uninstall question names each live container with its record count and both flags, and a run with no terminal refuses', async () => {
@@ -342,7 +342,7 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect(dropped).toContain('state: "dropped"');
     expect(dropped).toContain(`retired: "${a}"`);
     expect(dropped).toContain(`retired: "${b}"`);
-    expect((await store(sb, ['get', `notes/${a}`])).code).toBe(1);
+    expect((await store(sb, ['get', `notes/${a}`])).stdout).toContain(`store#notes/${a}: removed\n  why: retired before the migration\n  at: \n`);
   });
 
   it('[F11] an update dropping a container line refuses without an answer, naming the container and its records', async () => {
@@ -446,10 +446,11 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect(decl).toContain('state: "dropped"\n');
     expect(decl).not.toContain('retired:');
     expect(decl).toMatch(/_version: "4"\n$/);
-    expect((await store(sb, ['get', `free/${a}`])).code).toBe(1);
-    expect((await store(sb, ['get', `free/${b}`])).code).toBe(1);
+    expect((await store(sb, ['get', `free/${a}`])).stdout).toContain(`store#free/${a}: removed\n  why: the uninstall itself\n  at: `);
+    expect((await store(sb, ['get', `free/${b}`])).stdout).toContain(`store#free/${b}: removed\n  why: the uninstall itself\n  at: `);
     expect(existsSync(join(sb, `.contexture/store/_trace/free/${a}/removed`))).toBe(true);
     expect(existsSync(join(sb, `.contexture/store/_trace/free/${b}/removed`))).toBe(true);
+    expect(readFileSync(join(sb, `.contexture/store/_trace/free/${a}/removed`), 'utf8')).toContain('why: "the uninstall itself"\n');
     expect(existsSync(join(sb, '.contexture/store/_trace/_decl/free/3'))).toBe(false);
     expect(existsSync(join(sb, `.contexture/store/_trace/free/${a}/1`))).toBe(false);
     const kept = await getText(sb, 'keep');
@@ -474,8 +475,8 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     expect(decl).toContain('owner: "pkg-free"\n');
     expect(decl).toContain('state: "dropped"\n');
     expect(decl).toMatch(/_version: "4"\n$/);
-    expect((await store(sb, ['get', `free/${a}`])).code).toBe(1);
-    expect((await store(sb, ['get', `free/${b}`])).code).toBe(1);
+    expect((await store(sb, ['get', `free/${a}`])).stdout).toContain(`store#free/${a}: removed\n  why: the extension installer\n  at: `);
+    expect((await store(sb, ['get', `free/${b}`])).stdout).toContain(`store#free/${b}: removed\n  why: the extension installer\n  at: `);
     expect(existsSync(join(sb, `.contexture/store/_trace/free/${a}/removed`))).toBe(true);
     expect(existsSync(join(sb, `.contexture/store/_trace/free/${b}/removed`))).toBe(true);
     expect(existsSync(join(sb, '.contexture/store/_trace/_decl/free/3'))).toBe(false);
@@ -506,6 +507,6 @@ describe.concurrent('extension containers: the manifest line, the declaration, a
     const dropped = await getText(sb, 'free');
     expect(dropped).toContain('state: "dropped"\n');
     expect(dropped).toMatch(/_version: "4"\n$/);
-    expect((await store(sb, ['get', `free/${a}`])).code).toBe(1);
+    expect((await store(sb, ['get', `free/${a}`])).stdout).toContain(`store#free/${a}: removed\n  why: the uninstall itself\n  at: `);
   });
 });

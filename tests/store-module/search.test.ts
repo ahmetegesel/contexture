@@ -12,7 +12,7 @@ beforeAll(async () => {
     await store(sb, ['put', 'ideas/b-plain', '--stdin=what', '--status=needle status'], 'nothing here\n');
     await store(sb, ['put', 'ideas/c-none', '--stdin=what'], 'no match\n');
     await store(sb, ['put', 'gone/x', '--body=needle in a dropped container']);
-    await store(sb, ['delete', 'containers/gone']);
+    await store(sb, ['delete', 'containers/gone', '--why=gone']);
   });
 });
 

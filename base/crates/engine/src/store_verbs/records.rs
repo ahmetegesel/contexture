@@ -3,7 +3,7 @@
 
 use std::io::Read;
 
-use ctx_core::contract::Answer as CoreAnswer;
+use ctx_core::contract::{Answer as CoreAnswer, Refusal as CoreRefusal};
 use ctx_core::job::{
     Caller, Job, StoreChange, StoreDeclare, StoreDelete, StoreGet, StoreList, StorePut, StoreSet,
 };
@@ -200,9 +200,13 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             id: pi.clone(),
             declaration,
         });
-        let rec = match run_get(inputs, &job, sink) {
+        let rec = match run_get(inputs, &job) {
             Ok(v) => v,
-            Err(rc) => return rc,
+            Err(GetStop::Refused(r)) => return crate::unit_verbs::wire::refused(r.as_ref(), sink),
+            Err(GetStop::Failed { rc, err }) => {
+                sink.err(&err);
+                return rc;
+            }
         };
         wire::out(&print_record(&pc, &pi, &rec, json, &l), sink);
         return 0;
@@ -218,9 +222,23 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         id: pi.clone(),
         declaration,
     });
-    let rec = match run_get(inputs, &job, sink) {
+    let rec = match run_get(inputs, &job) {
         Ok(v) => v,
-        Err(rc) => return rc,
+        Err(GetStop::Refused(r)) => {
+            match removed_get(&store, &lbl, &l, &pc, &pi, json, sink) {
+                Ok(Some(out)) => {
+                    wire::out(&out, sink);
+                    return 0;
+                }
+                Ok(None) => {}
+                Err(rc) => return rc,
+            }
+            return crate::unit_verbs::wire::refused(r.as_ref(), sink);
+        }
+        Err(GetStop::Failed { rc, err }) => {
+            sink.err(&err);
+            return rc;
+        }
     };
     let eff = match wire::effective(&l, &rec, &lbl, sink) {
         Ok(v) => v,
@@ -230,20 +248,64 @@ pub fn get(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     0
 }
 
-/// One store get job through the core and the loop: the record it answers, or the refusal's exit
-/// code after the one renderer's line.
-fn run_get(inputs: &crate::inputs::Inputs, job: &Job, sink: &mut Output) -> Result<Vec<u8>, i32> {
+/// The removed answer of a missing or retired store record over its standing removal record, or a
+/// legacy declaration's retired list when no removal record stands. `None` keeps the core's
+/// refusal for a missing id the record does not name.
+fn removed_get(
+    store: &Store,
+    lbl: &[u8],
+    l: &Loaded,
+    container: &[u8],
+    id: &[u8],
+    json: bool,
+    sink: &mut Output,
+) -> Result<Option<Vec<u8>>, i32> {
+    let record_name = wire::cat(&[container, b"/", id]);
+    let rkey = ctx_core::record_write::trace::removal_key(&record_name);
+    let removal = wire::fetch_record(store, &rkey, lbl, sink)?;
+    let decl = l.declaration_bytes();
+    let Some(answer) =
+        ctx_core::store_decl::removed_store_answer(decl.as_deref(), removal.as_deref(), id)
+    else {
+        return Ok(None);
+    };
+    let address = wire::cat(&[b"store#", &record_name]);
+    let out = if json {
+        let mut o = ctx_core::wire::reads_text::get_removed_json(
+            &address,
+            container,
+            id,
+            &answer.why,
+            &answer.at,
+        );
+        o.push(b'\n');
+        o
+    } else {
+        ctx_core::wire::reads_text::get_removed_text(&address, &answer.why, &answer.at)
+    };
+    Ok(Some(out))
+}
+
+/// Why one store get job did not answer a record: the core's refusal, or the loop's own failure.
+enum GetStop {
+    Refused(Box<CoreRefusal>),
+    Failed { rc: i32, err: Vec<u8> },
+}
+
+/// One store get job through the core and the loop: the record it answers, or the refusal or
+/// failure its caller renders.
+fn run_get(inputs: &crate::inputs::Inputs, job: &Job) -> Result<Vec<u8>, GetStop> {
     let answer = match wire::job(inputs, job) {
         wire::Ran::Answered { answer, .. } => *answer,
-        wire::Ran::Refused(r) => return Err(crate::unit_verbs::wire::refused(&r, sink)),
-        wire::Ran::Failed { rc, err } => {
-            sink.err(&err);
-            return Err(rc);
-        }
+        wire::Ran::Refused(r) => return Err(GetStop::Refused(Box::new(r))),
+        wire::Ran::Failed { rc, err } => return Err(GetStop::Failed { rc, err }),
     };
     match answer {
         CoreAnswer::StoreGot { record, .. } => Ok(record),
-        _ => Err(2),
+        _ => Err(GetStop::Failed {
+            rc: 2,
+            err: Vec::new(),
+        }),
     }
 }
 
@@ -780,16 +842,74 @@ fn run_wrote(inputs: &crate::inputs::Inputs, job: &Job, sink: &mut Output) -> i3
 
 pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     let lbl = label("delete");
-    if args.len() != 1 || args[0].first() == Some(&b'-') {
+    const FLAGS: &[flags::Flag] = &[flags::value(b"why")];
+    const USAGE: &[u8] = b"usage: ctx store delete <container>/<id> --why=\"<reason>\"";
+    let mut path: Option<&[u8]> = None;
+    let mut why: Option<&[u8]> = None;
+    let mut rd = flags::Reader::new(FLAGS, args);
+    while let Some(item) = rd.next_item() {
+        match item {
+            Ok(flags::Item::Flag {
+                name: b"why",
+                value: Some(v),
+                ..
+            }) => {
+                if why.is_some() {
+                    return wire::fail(
+                        &lbl,
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        &wire::cat(&[b"--why is given twice (", USAGE, b")"]),
+                        sink,
+                    );
+                }
+                why = Some(v);
+            }
+            Ok(flags::Item::Word(w)) => {
+                if path.is_some() {
+                    return wire::fail(
+                        &lbl,
+                        1,
+                        b"ERR_INVALID_ARGUMENT",
+                        &wire::cat(&[b"delete takes one path (", USAGE, b")"]),
+                        sink,
+                    );
+                }
+                path = Some(w);
+            }
+            Ok(flags::Item::Short(_)) | Ok(flags::Item::Flag { .. }) | Err(_) => {
+                return wire::fail(
+                    &lbl,
+                    1,
+                    b"ERR_INVALID_ARGUMENT",
+                    &wire::cat(&[b"unknown argument (", USAGE, b")"]),
+                    sink,
+                );
+            }
+        }
+    }
+    let Some(path) = path else {
+        return wire::fail(&lbl, 1, b"ERR_INVALID_ARGUMENT", USAGE, sink);
+    };
+    let Some(why) = why.filter(|v| !v.is_empty()) else {
         return wire::fail(
             &lbl,
             1,
             b"ERR_INVALID_ARGUMENT",
-            b"usage: ctx store delete <container>/<id>",
+            b"a reason is required (--why=\"<reason>\")",
+            sink,
+        );
+    };
+    if why.contains(&b'\n') || why.contains(&b'\r') {
+        return wire::fail(
+            &lbl,
+            1,
+            b"ERR_INVALID_ARGUMENT",
+            b"a reason is one line (no newline)",
             sink,
         );
     }
-    let (pc, pi) = match split_path(&lbl, &args[0], sink) {
+    let (pc, pi) = match split_path(&lbl, path, sink) {
         Ok(v) => v,
         Err(rc) => return rc,
     };
@@ -813,6 +933,7 @@ pub fn delete(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outpu
         namespace: wire::NS.to_vec(),
         container: pc,
         id: pi,
+        reason: why.to_vec(),
         now: inputs.now.clone(),
         migrated,
     });

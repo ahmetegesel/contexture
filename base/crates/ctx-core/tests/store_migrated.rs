@@ -8,10 +8,11 @@
 use ctx_core::contract::{
     Answer, Ask, Data, Decision, Function, GroupAnswer, Key, Lacked, Landed, Landing, ListAnswer,
     Plan, Refusal, RefusalKind, StoreCheckRow, TurnSet, Write, ERR_ENTITY_NOT_FOUND,
+    ERR_INVALID_ARGUMENT,
 };
 use ctx_core::job::{
-    Caller, Job, StoreChange, StoreCheckContainer, StoreDeclare, StoreDelete, StoreGet, StorePut,
-    StoreSet,
+    Caller, Job, StoreChange, StoreCheckContainer, StoreDeclare, StoreDelete, StoreDrop, StoreGet,
+    StorePut, StoreSet,
 };
 use ctx_core::record_write::declaration::DeclarationRecord;
 use ctx_core::store_text::{parse, Action};
@@ -106,6 +107,7 @@ fn delete(id: &[u8]) -> StoreDelete {
         namespace: b"store".to_vec(),
         container: b"items".to_vec(),
         id: id.to_vec(),
+        reason: b"test reason".to_vec(),
         now: NOW.to_vec(),
         migrated: Some(DECL.to_vec()),
     }
@@ -219,9 +221,18 @@ fn a_migrated_delete_removes_with_a_version_trace_and_a_fixed_removal_record() {
     assert!(
         matches!(&plan.writes[0], Write::DeleteIf { key, .. } if key.as_bytes() == b"items/one")
     );
-    assert!(
-        matches!(&plan.writes[1], Write::PutIf { key, .. } if key.as_bytes() == b"_trace/items/one/1")
-    );
+    match &plan.writes[1] {
+        Write::PutIf {
+            key, value, expect, ..
+        } => {
+            assert_eq!(key.as_bytes(), b"_trace/items/one/1");
+            assert_eq!(expect.as_bytes(), b"absent");
+            let text = std::str::from_utf8(value).expect("trace utf8");
+            assert!(text.contains("why: \"test reason\"\n"), "{text}");
+            assert!(text.contains("change: \"not_said\"\n"), "{text}");
+        }
+        other => panic!("expected the trace put, got {other:?}"),
+    }
     match &plan.writes[2] {
         Write::PutIf {
             key: k,
@@ -233,7 +244,7 @@ fn a_migrated_delete_removes_with_a_version_trace_and_a_fixed_removal_record() {
             assert_eq!(expect.as_bytes(), b"absent");
             let rec = parse(value).expect("removal record parses");
             assert_eq!(rec.value(b"removed"), b"true");
-            assert_eq!(rec.value(b"why"), b"removed");
+            assert_eq!(rec.value(b"why"), b"test reason");
             assert_eq!(rec.value(b"at"), NOW);
         }
         other => panic!("expected the removal record put, got {other:?}"),
@@ -411,6 +422,7 @@ fn a_migrated_drop_traces_every_record_and_the_declaration_with_conditions() {
         namespace: b"store".to_vec(),
         container: b"containers".to_vec(),
         id: b"items".to_vec(),
+        reason: b"test drop reason".to_vec(),
         now: NOW.to_vec(),
         migrated: Some(DECL.to_vec()),
     });
@@ -449,7 +461,7 @@ fn a_migrated_drop_traces_every_record_and_the_declaration_with_conditions() {
             assert_eq!(expect.as_bytes(), b"absent");
             let text = std::str::from_utf8(value).expect("trace utf8");
             assert!(text.contains("record: \"store#items/one\"\n"), "{text}");
-            assert!(text.contains("why: \"removed\"\n"), "{text}");
+            assert!(text.contains("why: \"test drop reason\"\n"), "{text}");
             assert!(text.contains("whole ::\n  what: \"one\"\n"), "{text}");
             assert!(
                 text.contains(&format!(
@@ -467,7 +479,7 @@ fn a_migrated_drop_traces_every_record_and_the_declaration_with_conditions() {
             assert_eq!(expect.as_bytes(), b"absent");
             let rec = parse(value).expect("removal record parses");
             assert_eq!(rec.value(b"removed"), b"true");
-            assert_eq!(rec.value(b"why"), b"removed");
+            assert_eq!(rec.value(b"why"), b"test drop reason");
             assert_eq!(rec.value(b"at"), NOW);
         }
         other => panic!("expected the one removal record, got {other:?}"),
@@ -489,6 +501,7 @@ fn a_migrated_drop_traces_every_record_and_the_declaration_with_conditions() {
             assert_eq!(expect.as_bytes(), b"absent");
             let text = std::str::from_utf8(value).expect("trace utf8");
             assert!(text.contains("record: \"store#_decl/items\"\n"), "{text}");
+            assert!(text.contains("why: \"test drop reason\"\n"), "{text}");
             assert!(text.contains("whole ::\n  module: \"store\"\n"), "{text}");
             assert!(
                 text.contains(&format!(
@@ -578,6 +591,7 @@ fn a_dropped_migrated_declaration_declared_again_continues_after_its_last_trace_
         namespace: b"store".to_vec(),
         container: b"containers".to_vec(),
         id: b"items".to_vec(),
+        reason: b"test drop reason".to_vec(),
         now: NOW.to_vec(),
         migrated: Some(new_bytes.clone()),
     });
@@ -652,4 +666,55 @@ fn a_new_declaration_on_a_migrated_drawer_is_born_at_decl_with_mechanical_fields
         }
         other => panic!("expected the new declaration record, got {other:?}"),
     }
+}
+
+#[test]
+fn a_store_delete_and_drop_refuse_an_empty_reason_before_reading() {
+    let mut job = delete(b"one");
+    job.reason = Vec::new();
+    let r = refused(Job::StoreDelete(job).decide(&Data::default()));
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(r.kind, RefusalKind::RecordRemovalNoReason);
+    let mut job = delete(b"one");
+    job.container = b"containers".to_vec();
+    job.id = b"items".to_vec();
+    job.reason = Vec::new();
+    let r = refused(Job::StoreDelete(job).decide(&Data::default()));
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(r.kind, RefusalKind::RecordRemovalNoReason);
+    let private = Job::StoreDrop(StoreDrop {
+        caller: Caller::default(),
+        namespace: b"store".to_vec(),
+        container: b"items".to_vec(),
+        owner: b"pkg".to_vec(),
+        reason: Vec::new(),
+    });
+    let r = refused(private.decide(&Data::default()));
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(r.kind, RefusalKind::RecordRemovalNoReason);
+}
+
+#[test]
+fn removed_store_answer_reads_the_removal_record_and_the_legacy_retired_list() {
+    let record =
+        b"removed: \"true\"\nwhy: \"the memo was let go\"\nat: \"2026-12-26T10:00:00.000000Z\"\n";
+    let ans = ctx_core::store_decl::removed_store_answer(Some(DECL), Some(record), b"one")
+        .expect("a removal record answers");
+    assert_eq!(ans.why, b"the memo was let go".to_vec());
+    assert_eq!(ans.at, NOW.to_vec());
+    let migrated = b"removed: \"true\"\nwhy: \"retired before the migration\"\nat: \"2026-12-26T10:00:00.000000Z\"\n";
+    let ans = ctx_core::store_decl::removed_store_answer(Some(DECL), Some(migrated), b"gone")
+        .expect("a migrated retired id answers");
+    assert_eq!(ans.why, ctx_core::wire::RETIRED_BEFORE_MIGRATION.to_vec());
+    assert_eq!(ans.at, NOW.to_vec());
+    let legacy = b"description: \"items\"\nminting: \"given\"\nretired: \"Gone\"\n";
+    let ans = ctx_core::store_decl::removed_store_answer(Some(legacy), None, b"gone")
+        .expect("a legacy retired id answers");
+    assert_eq!(ans.why, ctx_core::wire::RETIRED_BEFORE_MIGRATION.to_vec());
+    assert!(ans.at.is_empty());
+    assert!(ctx_core::store_decl::removed_store_answer(Some(DECL), None, b"gone").is_none());
+    let malformed = b"removed: \"false\"\nwhy: \"x\"\nat: \"t\"\n";
+    assert!(
+        ctx_core::store_decl::removed_store_answer(Some(DECL), Some(malformed), b"gone").is_none()
+    );
 }

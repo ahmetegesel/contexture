@@ -2,5 +2,6 @@
 # summary: print one record or one container declaration whole
 # usage: ctx store get <container>/<id> [--json]
 # help: prints the record in its canonical layout, an absent field that has a static default read as that default; get containers/<name> prints a declaration whole (description, minting, fields, the retired ids, and dropped when dropped), an extension's owner line when the store keeps one, so a declaration an extension owns reads its owner beside its content; --json answers {container, id, address, record}
-# help: read only and lock free; a missing record, a retired id, or an undeclared or dropped container refuses rc 1 (ERR_ENTITY_NOT_FOUND) naming it; a malformed path rc 1 (ERR_INVALID_ARGUMENT)
+# help: a removed record answers rc 0 that it was removed, when, and why, matching ctx unit get store#<container>/<id>: the text reads store#<container>/<id>: removed with why and at lines, and --json answers {address, container, name, status: "removed", why, at}; a retired id carried by the migration answers why retired before the migration and the migration clock's at; a legacy declaration's retired id with no removal record answers why retired before the migration and an empty at
+# help: read only and lock free; a missing record, or an undeclared or dropped container, refuses rc 1 (ERR_ENTITY_NOT_FOUND) naming it; a malformed path rc 1 (ERR_INVALID_ARGUMENT)
 # help: example: ctx store get containers/notes

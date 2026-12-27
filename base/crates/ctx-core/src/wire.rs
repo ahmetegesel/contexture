@@ -4265,11 +4265,39 @@ pub mod reads_text {
 
     /// A get removed answer: header, why, at.
     pub fn get_removed_text(address: &[u8], why: &[u8], at: &[u8]) -> Vec<u8> {
-        let mut out = cat(&[address, b": ", b"removed"]);
+        let mut out = cat(&[address, b": ", removed()]);
         out.push(b'\n');
         push_field(&mut out, b"why", why);
         push_field(&mut out, b"at", at);
         out
+    }
+
+    /// A get removed answer as JSON: `{address, container, name, status, why, at}`.
+    pub fn get_removed_json(
+        address: &[u8],
+        container: &[u8],
+        name: &[u8],
+        why: &[u8],
+        at: &[u8],
+    ) -> Vec<u8> {
+        let address = jstr(address);
+        let container = jstr(container);
+        let name = jstr(name);
+        let why = jstr(why);
+        let at = jstr(at);
+        cat(&[
+            b"{\"address\":",
+            &address,
+            b",\"container\":",
+            &container,
+            b",\"name\":",
+            &name,
+            b",\"status\":\"removed\",\"why\":",
+            &why,
+            b",\"at\":",
+            &at,
+            b"}",
+        ])
     }
 
     /// A get lane journal entry line `  <address>: <what>`.

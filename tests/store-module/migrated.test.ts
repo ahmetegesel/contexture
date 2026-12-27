@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
 import { run } from '../support/unit';
-import { MISSING, refused, snapshot, store } from './support';
+import { snapshot, store } from './support';
 
 const DECL = 'module: "store"\nparent: ""\nname: "detail"\ndescription: "details"\nminting: "given"\nfields: "of: required line"\nfields: "body: optional block"\n_born: "2026-12-26T09:00:00.000000Z"\n_changed: "2026-12-26T09:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n';
 const D1 = 'of: "store#x"\nbody ::\n  hello\n_change: "not_said"\n_version: "1"\n';
@@ -71,9 +71,11 @@ describe.concurrent('the store over migrated store declarations', () => {
     expect(rows.total).toBe(1);
     expect(rows.rows[0]?.container).toBe('detail');
     expect(rows.rows[0]?.id).toBe('d2');
-    const del = await store(sb, ['delete', 'detail/d2']);
+    const del = await store(sb, ['delete', 'detail/d2', '--why=cleanup']);
     expect([del.code, del.stdout, del.stderr]).toEqual([0, 'd2\n', '']);
-    refused(await store(sb, ['get', 'detail/d2']), 'get', MISSING, "record 'detail/d2' is retired (a deleted id is never handed out again)");
+    const gone = await store(sb, ['get', 'detail/d2']);
+    expect([gone.code, gone.stderr]).toEqual([0, '']);
+    expect(gone.stdout).toMatch(/^store#detail\/d2: removed\n  why: cleanup\n  at: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\n$/);
     const again = await store(sb, ['put', 'detail/d2', '--of=store#w', '--stdin=body'], 'x\n');
     expect([again.code, again.stdout, again.stderr]).toEqual([1, '', "store put: error: id 'd2' is retired in container 'detail' (a deleted id is never handed out again) (ERR_ENTITY_EXISTS)\n"]);
     const change = await store(sb, ['set', 'containers/detail', '--description=details2']);
@@ -100,21 +102,41 @@ describe.concurrent('the store over migrated store declarations', () => {
     expect([got.code, got.stdout, got.stderr]).toEqual([0, decl, '']);
   });
 
-  it('dropping a migrated declaration removes its records, marks the declaration dropped, and refuses its records', async () => {
+  it('dropping a migrated declaration removes its records, marks the declaration dropped, and answers its records removed', async () => {
     const sb = sandbox();
-    const dropped = await store(sb, ['delete', 'containers/detail']);
+    const dropped = await store(sb, ['delete', 'containers/detail', '--why=drop cleanup']);
     expect([dropped.code, dropped.stdout, dropped.stderr]).toEqual([0, 'detail\n', '']);
     const decl = await store(sb, ['get', 'containers/detail']);
     expect(decl.code).toBe(0);
     expect(decl.stdout).toContain('state: "dropped"\n');
-    refused(await store(sb, ['get', 'detail/d1']), 'get', MISSING, "container 'detail' is dropped");
+    const gone = await store(sb, ['get', 'detail/d1']);
+    expect([gone.code, gone.stderr]).toEqual([0, '']);
+    expect(gone.stdout).toMatch(/^store#detail\/d1: removed\n  why: drop cleanup\n  at: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\n$/);
     const droppedList = await store(sb, ['list', 'containers', '--dropped']);
     expect([droppedList.code, droppedList.stdout, droppedList.stderr]).toEqual([0, 'detail | description: details | minting: given\n', '']);
   });
 
+  it('a migrated retired id answers retired before the migration and matches ctx unit get store#address', async () => {
+    const sb = sandbox();
+    const why = 'retired before the migration';
+    const at = '2026-12-26T09:00:00.000000Z';
+    plant(sb, '.contexture/store/_trace/detail/gone/removed', `removed: "true"\nwhy: "${why}"\nat: "${at}"\n`);
+    const expected = `store#detail/gone: removed\n  why: ${why}\n  at: ${at}\n`;
+    const got = await store(sb, ['get', 'detail/gone']);
+    expect([got.code, got.stdout, got.stderr]).toEqual([0, expected, '']);
+    const gotJson = await store(sb, ['get', 'detail/gone', '--json']);
+    expect([gotJson.code, gotJson.stderr]).toEqual([0, '']);
+    expect(JSON.parse(gotJson.stdout)).toEqual({ address: 'store#detail/gone', container: 'detail', name: 'gone', status: 'removed', why, at });
+    const forwarded = await run(sb, ['unit', 'get', 'store#detail/gone']);
+    expect([forwarded.code, forwarded.stdout, forwarded.stderr]).toEqual([0, expected, '']);
+    const forwardedJson = await run(sb, ['unit', 'get', 'store#detail/gone', '--json']);
+    expect([forwardedJson.code, forwardedJson.stderr]).toEqual([0, '']);
+    expect(JSON.parse(forwardedJson.stdout)).toEqual({ address: 'store#detail/gone', container: 'detail', name: 'gone', status: 'removed', why, at });
+  });
+
   it('a dropped migrated declaration declared again continues its version and keeps old traces, and a later drop succeeds', async () => {
     const sb = sandbox();
-    const firstDrop = await store(sb, ['delete', 'containers/detail']);
+    const firstDrop = await store(sb, ['delete', 'containers/detail', '--why=drop one']);
     expect([firstDrop.code, firstDrop.stdout, firstDrop.stderr]).toEqual([0, 'detail\n', '']);
     const traceOne = join(sb, '.contexture/store/_trace/_decl/detail/1');
     expect(existsSync(traceOne)).toBe(true);
@@ -127,7 +149,7 @@ describe.concurrent('the store over migrated store declarations', () => {
     expect(redeclared).toMatch(/_born: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_changed: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z"\n_change: "not_said"\n_version: "2"\n/);
     expect(readFileSync(traceOne, 'utf8')).toBe(firstTrace);
     expect(existsSync(join(sb, '.contexture/store/_trace/_decl/detail/2'))).toBe(false);
-    const secondDrop = await store(sb, ['delete', 'containers/detail']);
+    const secondDrop = await store(sb, ['delete', 'containers/detail', '--why=drop two']);
     expect([secondDrop.code, secondDrop.stdout, secondDrop.stderr]).toEqual([0, 'detail\n', '']);
     const droppedAgain = readFileSync(join(sb, '.contexture/store/_decl/detail'), 'utf8');
     expect(droppedAgain).toContain('state: "dropped"\n');

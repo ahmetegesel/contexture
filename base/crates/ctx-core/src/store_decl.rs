@@ -17,7 +17,8 @@ use crate::record_write::declaration::{
 };
 use crate::record_write::mechanical::{self, Change};
 use crate::record_write::trace::{
-    build_removal_record, build_trace, fingerprint, removal_key, trace_key, TraceSpec,
+    build_removal_record, build_trace, fingerprint, parse_removal_record, removal_key, trace_key,
+    TraceSpec,
 };
 use crate::store::join;
 use crate::store_text::{
@@ -70,6 +71,42 @@ pub(crate) fn migrated_type(function: Function, dr: &DeclarationRecord) -> Resul
 /// The fixed removal record key of a migrated store record: `_trace/<container>/<id>/removed`.
 pub(crate) fn migrated_removed_key(container: &[u8], id: &[u8]) -> Key {
     Key::new(removal_key(&join(&[container, b"/", id])))
+}
+
+/// The removed answer of one store record read from its standing removal record, or from a
+/// legacy declaration's retired list when no removal record stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoreRemoved {
+    pub why: Vec<u8>,
+    pub at: Vec<u8>,
+}
+
+/// Read the removed answer of a store record: a standing removal record's `why` and `at`, or a
+/// legacy declaration's retired list answering that the id was retired before the migration with
+/// an empty `at`. A malformed removal record or a missing id answers None, so the caller keeps its
+/// own refusal.
+pub fn removed_store_answer(
+    declaration: Option<&[u8]>,
+    removal: Option<&[u8]>,
+    id: &[u8],
+) -> Option<StoreRemoved> {
+    if let Some(bytes) = removal {
+        let rec = parse_removal_record(bytes)?;
+        return Some(StoreRemoved {
+            why: rec.why,
+            at: rec.at,
+        });
+    }
+    let rec = parse(declaration?).ok()?;
+    let want = id.to_ascii_lowercase();
+    let retired = rec
+        .values(b"retired")
+        .iter()
+        .any(|v| v.to_ascii_lowercase() == want);
+    retired.then(|| StoreRemoved {
+        why: crate::wire::RETIRED_BEFORE_MIGRATION.to_vec(),
+        at: Vec::new(),
+    })
 }
 
 /// The version a migrated declaration record carries in its mechanical fields, one when absent.
@@ -266,6 +303,13 @@ fn check_fields(function: Function, new: &[u8]) -> Result<(), Decision> {
 /// store delete: the container's drop, or the record's deletion with its id retired beside the
 /// declaration's kept text, in one batch.
 pub fn decide_store_delete(job: &StoreDelete, data: &Data) -> Decision {
+    if job.reason.is_empty() {
+        return refused(
+            Function::StoreDelete,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordRemovalNoReason,
+        );
+    }
     if job.container == CONTAINERS {
         return decide_drop(job, data);
     }
@@ -416,7 +460,7 @@ fn decide_migrated_delete(job: &StoreDelete, raw: &[u8], data: &Data) -> Decisio
     let old_rec = parse(&old_bytes).unwrap_or_default();
     let old_ver = mechanical::version_of(&old_rec);
     let record_name = join(&[&job.container, b"/", &job.id]);
-    let reason: &[u8] = b"removed";
+    let reason: &[u8] = job.reason.as_slice();
     let fp = fingerprint(&old_bytes);
     let tkey = trace_key(&record_name, old_ver);
     let trace_bytes = build_trace(&TraceSpec {
@@ -589,7 +633,7 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
             version: old_ver,
             at: &job.now,
             change: Change::NotSaid,
-            why: Some(b"removed"),
+            why: Some(job.reason.as_slice()),
             part: None,
             caller: None,
             unit: None,
@@ -607,15 +651,20 @@ fn decide_migrated_drop(job: &StoreDelete, raw: &[u8], data: &Data) -> Decision 
         });
         writes.push(Write::PutIf {
             key: Key::new(removal_key(&record_name)),
-            value: build_removal_record(b"removed", &job.now),
+            value: build_removal_record(job.reason.as_slice(), &job.now),
             expect: Expect::Absent,
         });
     }
     let mut new_dr = dr.clone();
     new_dr.state = Some(b"dropped".to_vec());
     new_dr.mechanical = migrated_decl_bumped(&dr, &job.now);
-    let decl_change = match check_declaration_change(&dr, &new_dr, &job.now, Change::NotSaid, None)
-    {
+    let decl_change = match check_declaration_change(
+        &dr,
+        &new_dr,
+        &job.now,
+        Change::NotSaid,
+        Some(job.reason.as_slice()),
+    ) {
         Ok(v) => v,
         Err(e) => return Decision::refused(*grammar(function, e)),
     };
@@ -1082,6 +1131,13 @@ pub fn decide_store_own(job: &StoreOwn, data: &Data) -> Decision {
 /// every record removed and every id retired; an absent or dropped name is already done.
 pub fn decide_store_drop(job: &StoreDrop, data: &Data) -> Decision {
     let function = Function::StoreDrop;
+    if job.reason.is_empty() {
+        return refused(
+            function,
+            ERR_INVALID_ARGUMENT,
+            RefusalKind::RecordRemovalNoReason,
+        );
+    }
     let name = job.container.as_slice();
     let declaration = declaration_key(name);
     let rec = match group_first(function, data, &declaration) {

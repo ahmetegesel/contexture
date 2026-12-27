@@ -460,6 +460,8 @@ pub struct StoreDelete {
     pub namespace: Bytes,
     pub container: Bytes,
     pub id: Bytes,
+    /// The removal's reason, required non-empty: stored on each removal record and trace.
+    pub reason: Bytes,
     /// The one universal clock reading the trace and removal record take.
     pub now: Bytes,
     /// The migrated `_decl/<container>` record's bytes when the declaration came from the
@@ -518,6 +520,8 @@ pub struct StoreDrop {
     pub namespace: Bytes,
     pub container: Bytes,
     pub owner: Bytes,
+    /// The removal's reason, required non-empty: the installers pass the uninstall itself.
+    pub reason: Bytes,
 }
 
 /// The private store reader's count: the container whose prefix the number counts.

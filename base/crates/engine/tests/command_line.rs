@@ -7593,7 +7593,7 @@ fn store_verb_help_forms_and_list_containers_print_todays_bytes() {
     let get_help = case.cli(&["store", "get", "--help"]);
     assert_eq!(
         text(&get_help.0),
-        "ctx store get: print one record or one container declaration whole\n\nusage:\n  ctx store get <container>/<id> [--json]\n\nhelp:\n  prints the record in its canonical layout, an absent field that has a static default read as that default; get containers/<name> prints a declaration whole (description, minting, fields, the retired ids, and dropped when dropped), an extension's owner line when the store keeps one, so a declaration an extension owns reads its owner beside its content; --json answers {container, id, address, record}\n  read only and lock free; a missing record, a retired id, or an undeclared or dropped container refuses rc 1 (ERR_ENTITY_NOT_FOUND) naming it; a malformed path rc 1 (ERR_INVALID_ARGUMENT)\n  example: ctx store get containers/notes\n",
+        "ctx store get: print one record or one container declaration whole\n\nusage:\n  ctx store get <container>/<id> [--json]\n\nhelp:\n  prints the record in its canonical layout, an absent field that has a static default read as that default; get containers/<name> prints a declaration whole (description, minting, fields, the retired ids, and dropped when dropped), an extension's owner line when the store keeps one, so a declaration an extension owns reads its owner beside its content; --json answers {container, id, address, record}\n  a removed record answers rc 0 that it was removed, when, and why, matching ctx unit get store#<container>/<id>: the text reads store#<container>/<id>: removed with why and at lines, and --json answers {address, container, name, status: \"removed\", why, at}; a retired id carried by the migration answers why retired before the migration and the migration clock's at; a legacy declaration's retired id with no removal record answers why retired before the migration and an empty at\n  read only and lock free; a missing record, or an undeclared or dropped container, refuses rc 1 (ERR_ENTITY_NOT_FOUND) naming it; a malformed path rc 1 (ERR_INVALID_ARGUMENT)\n  example: ctx store get containers/notes\n",
         "the store get help content bytes"
     );
     let get_head = ctx_engine::builtin::module(b"store")
@@ -7692,14 +7692,18 @@ fn store_records_views_and_refusals_print_todays_bytes() {
     );
     ok(
         "store delete item",
-        case.store("delete", &["items/one"]),
+        case.store("delete", &["items/one", "--why=checked out"]),
         "one\n",
     );
-    failed(
-        "get retired record",
+    ok(
+        "get removed record",
         case.store("get", &["items/one"]),
-        "store get: error: record 'items/one' is retired (a deleted id is never handed out again) (ERR_ENTITY_NOT_FOUND)\n",
-        1,
+        "store#items/one: removed\n  why: checked out\n  at: 2026-09-27T00:00:00.000000Z\n",
+    );
+    ok(
+        "get removed record json",
+        case.store("get", &["items/one", "--json"]),
+        "{\"address\":\"store#items/one\",\"container\":\"items\",\"name\":\"one\",\"status\":\"removed\",\"why\":\"checked out\",\"at\":\"2026-09-27T00:00:00.000000Z\"}\n",
     );
     declare_container(
         &case,

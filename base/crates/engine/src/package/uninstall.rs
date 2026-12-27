@@ -199,6 +199,10 @@ impl Un {
             .arg("drop")
             .arg(path_of(name))
             .arg(path_of(&self.pkg))
+            .arg(path_of(&swire::cat(&[
+                b"--why=",
+                declaration::UNINSTALL_DROP_REASON,
+            ])))
             .current_dir(path_of(&self.ws))
             .env("CTX_ROOT", path_of(&self.ws))
             .env("CTX_EXTENSION_INSTALL", path_of(&self.pkg))

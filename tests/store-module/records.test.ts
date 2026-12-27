@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { holdMove } from '../support/locks';
-import { declare, EXISTS, INV, MISSING, refused, snapshot, store, storeState, SV } from './support';
+import { declare, EXISTS, INV, snapshot, store, storeState, SV } from './support';
 
 const today = (): string => spawnSync('date', ['+%Y-%m-%d'], { encoding: 'utf8' }).stdout.trim();
 const FIELDS = [
@@ -46,13 +46,46 @@ describe.concurrent('the store records: put, set, delete, get', () => {
   it('[store-r2] delete removes the record, writes its removal record and trace, and prints the id', async () => {
     const sb = sandbox();
     await store(sb, ['put', 'ideas/gone', '--stdin=what'], 'x\n');
-    const del = await store(sb, ['delete', 'ideas/gone']);
+    const del = await store(sb, ['delete', 'ideas/gone', '--why=superseded']);
     expect([del.code, del.stdout, del.stderr]).toEqual([0, 'gone\n', '']);
-    refused(await store(sb, ['get', 'ideas/gone']), 'get', MISSING, "record 'ideas/gone' is retired (a deleted id is never handed out again)");
+    const gone = await store(sb, ['get', 'ideas/gone']);
+    expect([gone.code, gone.stderr]).toEqual([0, '']);
+    expect(gone.stdout).toMatch(/^store#ideas\/gone: removed\n  why: superseded\n  at: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\n$/);
+    const goneJson = await store(sb, ['get', 'ideas/gone', '--json']);
+    expect([goneJson.code, goneJson.stderr]).toEqual([0, '']);
+    const parsed = JSON.parse(goneJson.stdout) as { address: string; container: string; name: string; status: string; why: string; at: string };
+    expect(parsed.address).toBe('store#ideas/gone');
+    expect(parsed.container).toBe('ideas');
+    expect(parsed.name).toBe('gone');
+    expect(parsed.status).toBe('removed');
+    expect(parsed.why).toBe('superseded');
+    expect(parsed.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
     expect((await store(sb, ['get', 'containers/ideas'])).stdout).toContain('name: "ideas"\n');
     expect(storeState(sb)).not.toContain('ideas/gone=');
-    expect(storeState(sb)).toContain('_trace/ideas/gone/removed=removed: "true"\nwhy: "removed"\nat: "');
+    expect(storeState(sb)).toContain('_trace/ideas/gone/removed=removed: "true"\nwhy: "superseded"\nat: "');
+    expect(storeState(sb)).not.toContain('why: "removed"');
     expect(storeState(sb)).toMatch(/_trace\/ideas\/gone\/1=record: "store#ideas\/gone"\n/);
+    expect(storeState(sb)).toContain('change: "not_said"\nwhy: "superseded"\n');
+  });
+  it('[store-r2] delete and container drop require a non-empty reason, and a removed id answers removed with when and why', async () => {
+    const sb = sandbox();
+    await store(sb, ['put', 'ideas/held', '--stdin=what'], 'held\n');
+    const before = storeState(sb);
+    for (const args of [['delete', 'ideas/held'], ['delete', 'ideas/held', '--why='], ['delete', 'containers/ideas'], ['delete', 'containers/ideas', '--why=']]) {
+      const r = await store(sb, args);
+      expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([1, '', 'store delete: error: a reason is required (--why="<reason>") (ERR_INVALID_ARGUMENT)\n']);
+    }
+    expect(storeState(sb)).toBe(before);
+    const dropped = await store(sb, ['delete', 'containers/ideas', '--why=retired by hand']);
+    expect([dropped.code, dropped.stdout, dropped.stderr]).toEqual([0, 'ideas\n', '']);
+    const state = storeState(sb);
+    expect(state).toContain('_trace/ideas/held/removed=removed: "true"\nwhy: "retired by hand"\nat: "');
+    expect(state).toMatch(/_trace\/ideas\/held\/1=record: "store#ideas\/held"[\s\S]*change: "not_said"\nwhy: "retired by hand"\n/);
+    expect(state).toMatch(/_trace\/_decl\/ideas\/1=record: "store#_decl\/ideas"[\s\S]*change: "not_said"\nwhy: "retired by hand"\n/);
+    expect(state).not.toContain('why: "removed"');
+    const gone = await store(sb, ['get', 'ideas/held']);
+    expect([gone.code, gone.stderr]).toEqual([0, '']);
+    expect(gone.stdout).toMatch(/^store#ideas\/held: removed\n  why: retired by hand\n  at: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\n$/);
   });
   it('[store-r4, the-engine-r-mvf01] while storage is being moved, put and set refuse rc 2 under their own names with the freeze\'s message and code, and every view reads unchanged', async () => {
     const sb = sandbox();
