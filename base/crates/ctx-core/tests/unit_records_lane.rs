@@ -20,9 +20,12 @@ const NOW: &str = "2026-12-25T10:00:00.000001Z";
 const TODAY: &str = "2026-12-25";
 const NOW2: &str = "2026-12-25T10:01:00.000002Z";
 const EPOCH_NOW: &str = "1798192800";
-const BOUNDARY: &str = "never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record u w) and your report (ctx unit lane report u w), plus only what the write scope adds; a decision within this recipe is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it";
+const BOUNDARY: &str = "never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach; every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned; the record only through ctx: your record writes are your lane journal (ctx unit lane record u w) and your report (ctx unit lane report u w), plus only what the write scope adds; a decision within this brief is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it";
+const BOOT: &str = "read only, before any work: the loader's law layer and both overlays (AGENTS.md, AGENTS.workspace.md, AGENTS.local.md); your lane's load (ctx unit load u --lane=w); your brief (unit#u/lane/w/brief); every REF the brief names, and each scope step whole (ctx unit get <path>, the path everything after unit# in the address); your first lane journal entry is the load receipt: the refs loaded ride as --ref lines on that entry, never one per line inside --what; an unresolved REF is a brief defect: stop and report it";
+const JOURNAL: &str = "ctx unit lane record u w --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]... at action granularity as things happen: every command whose result is not obvious, every claim, decision point, and drift notice; each --what carries the action, its result, and why the next step follows; an entry awaiting an act outside the lane carries --thread";
+const REPORT: &str = "ctx unit lane report u w on standard input, the whole report; a self-sufficient report opens each section at column 0 as <NAME> :: with its text on that line or its body indented two spaces below, and gives every section the brief names; a section answers at unit#u/lane/w/report/<NAME> (ctx unit get unit#u/lane/w/report/<NAME>); the report and the journal land whatever the outcome; return a short summary only";
 
-const PROMPT: &str = "You are a dispatched subagent working lane w of unit u. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show u w recipe\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n";
+const PROMPT: &str = "You are a dispatched subagent working lane w of unit u. Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load u --lane=w (brief: unit#u/lane/w/brief)\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/w/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\nReturn a short summary only; the report carries the substance.\n";
 
 struct Fake {
     keys: HashMap<Vec<u8>, Vec<u8>>,
@@ -95,7 +98,7 @@ impl Fake {
             Lacked::Address { address } => {
                 let a = address.as_bytes();
                 let seen = self.seen.contains(a)
-                    || match a.strip_prefix(b"unit#") {
+                    || match normalized_address(a).strip_prefix(b"unit#") {
                         Some(rest) => self.keys.contains_key(rest),
                         None => self.rhythms.contains_key(a),
                     };
@@ -150,6 +153,27 @@ fn rj_at(now: &str, operands: &[&str], flags: &[(&str, Option<&str>)], stdin: &s
 
 fn rj(operands: &[&str], flags: &[(&str, Option<&str>)]) -> RecordJob {
     rj_at(NOW, operands, flags, "")
+}
+
+/// The address as the loop's owner get resolves it: an old `unit#<unit>/task/<slug>` path answers
+/// the scope record, as `ctx unit get` translates the old task form.
+fn normalized_address(a: &[u8]) -> Vec<u8> {
+    if let Some(rest) = a.strip_prefix(b"unit#") {
+        let mut parts: Vec<&[u8]> = rest.split(|&c| c == b'/').collect();
+        if parts.len() == 3 && parts[1] == b"task" {
+            parts[1] = b"scope";
+        }
+        let mut out = b"unit#".to_vec();
+        for (i, p) in parts.iter().enumerate() {
+            if i > 0 {
+                out.push(b'/');
+            }
+            out.extend_from_slice(p);
+        }
+        out
+    } else {
+        a.to_vec()
+    }
 }
 
 fn job_of(variant: fn(RecordJob) -> Job, operands: &[&str], flags: &[(&str, Option<&str>)]) -> Job {
@@ -313,7 +337,7 @@ fn create_lane(fake: &mut Fake, flags: &[(&str, Option<&str>)]) -> (Plan, Data, 
 
 fn lane_w_brief_body(goal: &str) -> String {
     format!(
-        "  goal: {goal}\n  branch: .worktrees/signup-form on branch unit/signup-form at 8dc45b2c\n  writes: file#web/src/invoice.ts\n  scope: file#web/src/invoice.ts\n  boundary: {BOUNDARY}\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries"
+        "  goal: {goal}\n  branch: .worktrees/signup-form on branch unit/signup-form at 8dc45b2c\n  writes: file#web/src/invoice.ts\n  scope: file#web/src/invoice.ts\n  boundary: {BOUNDARY}\n  boot: {BOOT}\n  journal: {JOURNAL}\n  report: {REPORT}\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries"
     )
 }
 
@@ -325,7 +349,7 @@ fn delegate_pins_lane_record_wait_answer_and_prompt() {
     let (plan, data, job) = planned(&f, job);
 
     let expected_brief = format!(
-        "brief ::\n  goal: Check invoice numbering against the ledger\n  branch: .worktrees/signup-form on branch unit/signup-form at 8dc45b2c\n  writes: file#web/src/invoice.ts\n  scope: file#web/src/invoice.ts\n  boundary: {BOUNDARY}\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries"
+        "brief ::\n  goal: Check invoice numbering against the ledger\n  branch: .worktrees/signup-form on branch unit/signup-form at 8dc45b2c\n  writes: file#web/src/invoice.ts\n  scope: file#web/src/invoice.ts\n  boundary: {BOUNDARY}\n  boot: {BOOT}\n  journal: {JOURNAL}\n  report: {REPORT}\n  report: CHANGED :: what it carries\n  report: TESTS :: what it carries"
     );
     let expected_lane = format!(
         "{expected_brief}\nhanded_from: \"unit#u/scope/s\"\n_born: \"{NOW}\"\n_changed: \"{NOW}\"\n_change: \"not_said\"\n_version: \"1\"\n"
@@ -411,6 +435,59 @@ fn delegate_refuses_two_scopes_side_by_side() {
         "refused: lane delegate: 2 scopes are in hand side by side (s, s2); name the scope it is part of (--part-of=<scope>)"
     );
     assert_eq!(code, ERR_INVALID_TRANSITION);
+}
+
+#[test]
+fn delegate_takes_scope_and_old_task_addresses() {
+    let mut f = base_fake();
+    f.put(
+        "u/scope/t",
+        &scope_record("Task scope", "waiting", "unit#u"),
+    );
+    let mut flags = delegate_flags();
+    flags.push(("task", Some("unit#u/scope/t")));
+    flags.push(("task", Some("unit#u/task/t")));
+    let job = job_of(Job::RecordLaneDelegate, &["u", "w"], &flags);
+    let (plan, _, _) = planned(&f, job);
+    let lane = put_value(&plan, "u/lane/w").unwrap();
+    assert!(
+        lane.contains("  task: unit#u/scope/t\n  task: unit#u/task/t\n"),
+        "{lane}"
+    );
+
+    let mut bad = delegate_flags();
+    bad.push(("task", Some("unit#u/task/gone")));
+    let job = job_of(Job::RecordLaneDelegate, &["u", "w"], &bad);
+    let (line, code) = refused(&f, job);
+    assert_eq!(
+        line,
+        "refused: lane delegate: unit#u/task/gone names nothing; check the address or drop the flag (--task)"
+    );
+    assert_eq!(code, ERR_ENTITY_NOT_FOUND);
+}
+
+#[test]
+fn alias_fill_flag_turns_side_by_side_into_the_unit_and_says_so() {
+    let mut f = base_fake();
+    f.put("u/scope/s2", &scope_record("Second", "in_hand", "unit#u"));
+    let mut flags = delegate_flags();
+    flags.push((
+        std::str::from_utf8(ctx_core::unit_records::ALIAS_FILL_UNIT_FLAG).unwrap(),
+        None,
+    ));
+    let job = job_of(Job::RecordLaneDelegate, &["u", "w"], &flags);
+    let (plan, data, job) = planned(&f, job);
+    let lane = put_value(&plan, "u/lane/w").unwrap();
+    assert!(lane.contains("handed_from: \"unit#u\"\n"), "{lane}");
+    let out = answer_out(&job, &data, &plan);
+    assert!(
+        out.starts_with(
+            "delegated lane w, part of the unit (filled in: the unit, since two scopes were in hand side by side)\n  brief: Check invoice numbering against the ledger\n"
+        ),
+        "{out}"
+    );
+    let wait = put_value(&plan, "u/wait/w1").unwrap();
+    assert!(!wait.contains("about:"), "{wait}");
 }
 
 #[test]
@@ -718,7 +795,7 @@ fn lane_report_stores_parts_lands_parent_wait_and_answers() {
 
     let out = answer_out(&job, &data, &plan);
     let expected_out = format!(
-        "wrote the report of lane w: CHANGED, TESTS ({} bytes)\n  arrived on the parent's wait w1 on lane w: read at unit#u/lane/w/report\n  shown as new at the parent's load until the parent acts there\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=human --for=\"...\" --about=s --child=w)\n",
+        "wrote the report of lane w: CHANGED, TESTS ({} bytes)\n  arrived on the parent's wait w1 on lane w: read at unit#u/lane/w/report\n  shown as new at the parent's load until the parent acts there\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=lane --for=\"...\" --about=s --child=w)\n",
         body.len()
     );
     assert_eq!(out, expected_out);
@@ -786,7 +863,7 @@ fn lane_report_second_replaces_with_trace_without_reopening_wait() {
     assert_eq!(
         out,
         format!(
-            "wrote the report of lane w: CHANGED, TESTS ({} bytes)\n  replaced the earlier report, with a trace; the wait is not reopened\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=human --for=\"...\" --about=s --child=w)\n",
+            "wrote the report of lane w: CHANGED, TESTS ({} bytes)\n  replaced the earlier report, with a trace; the wait is not reopened\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=lane --for=\"...\" --about=s --child=w)\n",
             body2.len()
         )
     );
@@ -817,7 +894,7 @@ fn lane_report_identical_second_report_answers_unchanged_without_a_trace() {
     assert_eq!(
         answer_out(&job2, &data2, &plan2),
         format!(
-            "wrote the report of lane w: CHANGED, TESTS ({} bytes)\n  the report is unchanged; no trace is written\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=human --for=\"...\" --about=s --child=w)\n",
+            "wrote the report of lane w: CHANGED, TESTS ({} bytes)\n  the report is unchanged; no trace is written\nnext: the parent reads the report (ctx unit get unit#u/lane/w/report); to send the lane out again, open a new wait (ctx unit wait on u --on=lane --for=\"...\" --about=s --child=w)\n",
             body.len()
         )
     );
@@ -840,7 +917,7 @@ fn lane_report_judges_a_repeated_section_by_its_last_head() {
             lane_w_brief_body("Check invoice numbering against the ledger")
         )
     );
-    assert!(!lane.contains("first"), "{lane}");
+    assert!(!lane.contains("CHANGED ::\n    first"), "{lane}");
     let out = answer_out(&job, &data, &plan);
     assert!(out.starts_with("wrote the report of lane w: CHANGED, TESTS ("));
 

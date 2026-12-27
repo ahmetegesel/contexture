@@ -102,11 +102,14 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         };
         let mut operands = vec![unit, lane];
         operands.extend(parsed.operands);
+        let mut flags = parsed.flags;
+        if !flags.iter().any(|f| f.name == b"part-of") {
+            flags.push(crate::unit_verbs::alias::word_flag(
+                ctx_core::unit_records::ALIAS_FILL_UNIT_FLAG,
+            ));
+        }
         let job = Job::RecordLaneDelegate(crate::unit_verbs::alias::job(
-            inputs,
-            operands,
-            parsed.flags,
-            false,
+            inputs, operands, flags, false,
         ));
         return crate::unit_verbs::alias::run(inputs, &job, sink);
     }

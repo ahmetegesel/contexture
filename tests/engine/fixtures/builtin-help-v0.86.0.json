@@ -968,7 +968,7 @@
       "delegate"
     ],
     "rc": 0,
-    "out": "ctx unit lane delegate: send a lane out with its brief, its wait, and the dispatch prompt\n\nusage:\n  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/task/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n",
+    "out": "ctx unit lane delegate: send a lane out with its brief, its wait, and the dispatch prompt\n\nusage:\n  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/scope/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n",
     "err": ""
   },
   {

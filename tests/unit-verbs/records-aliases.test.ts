@@ -332,6 +332,30 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     expect(viewJson.report ?? viewJson.sections ?? viewJson).toBeTruthy();
   });
 
+  it('ctx lane create fills the unit over two side-by-side scopes and says so, while ctx unit lane delegate refuses them', async () => {
+    const sb = await base('alias-fill');
+    await ok(sb, 'scope', 'begin', 'welcome-city', 'second-scope', '--objective=Second scope', '--part-of=none');
+    const laneFlags = [
+      '--goal=Write the welcome mail',
+      '--branch=the workspace checkout on the current branch',
+      '--writes=mail/welcome.txt',
+      '--scope=write the welcome mail; done when it greets by name',
+      '--report=CHANGED :: what changed',
+      '--report=TESTS :: what passed',
+    ];
+    const created = await okLane(sb, 'create', 'welcome-city', 'fill-lane', ...laneFlags);
+    expect(created).toContain(
+      'delegated lane fill-lane, part of the unit (filled in: the unit, since two scopes were in hand side by side)\n',
+    );
+    expect(readUnitRecord(sb, 'welcome-city/lane/fill-lane')).toContain('handed_from: "unit#welcome-city"\n');
+
+    const direct = await unit(sb, 'lane', 'delegate', 'welcome-city', 'direct-lane', ...laneFlags);
+    expect([direct.code, direct.stdout]).toEqual([1, '']);
+    expect(direct.stderr).toBe(
+      'refused: lane delegate: 2 scopes are in hand side by side (find-the-drop, second-scope); name the scope it is part of (--part-of=<scope>)\n',
+    );
+  });
+
   it('joined task add and task update land one write all or nothing with joined refusal and one version and trace', async () => {
     const sb = await base('join-task');
     const added = await ok(

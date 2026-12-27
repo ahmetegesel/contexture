@@ -16,8 +16,9 @@ use crate::rhythm_records::{current_line, current_line_from_steps};
 use crate::store_text::{Record, Shape};
 use crate::text::{jbool, jstr};
 use crate::unit_records::{
-    load_prefix, load_scopes, load_unit, need_value, parse_brief, parse_plan, parse_stamp, parsed,
-    record_answer, record_name, refuse_text, scope_address, unit_address, KeyedRecord, ScopeRec,
+    brief_report_sections, load_prefix, load_scopes, load_unit, need_value, parse_brief,
+    parse_plan, parse_stamp, parsed, record_answer, record_name, refuse_text, scope_address,
+    unit_address, KeyedRecord, ScopeRec,
 };
 use crate::wire::load_text as lt;
 
@@ -727,34 +728,6 @@ fn brief_goal(lines: &[crate::unit_records::BriefLine]) -> Vec<u8> {
         .find(|l| l.key == b"goal")
         .map(|l| l.value.clone())
         .unwrap_or_default()
-}
-
-fn brief_report_sections(lines: &[crate::unit_records::BriefLine]) -> Vec<Vec<u8>> {
-    let mut out = Vec::new();
-    for l in lines.iter().filter(|l| l.key == b"report") {
-        let name = match l.value.windows(3).position(|w| w == b" ::") {
-            Some(at) => l.value[..at].to_vec(),
-            None => l.value.clone(),
-        };
-        let trimmed = name
-            .iter()
-            .copied()
-            .skip_while(u8::is_ascii_whitespace)
-            .collect::<Vec<u8>>();
-        let trimmed = trimmed
-            .iter()
-            .rev()
-            .copied()
-            .skip_while(u8::is_ascii_whitespace)
-            .collect::<Vec<u8>>()
-            .into_iter()
-            .rev()
-            .collect::<Vec<u8>>();
-        if !trimmed.is_empty() {
-            out.push(trimmed);
-        }
-    }
-    out
 }
 
 fn build_lane_blocks(

@@ -38,6 +38,10 @@ pub const ALIAS_NOT_SAID_FLAG: &[u8] = b"alias-not-said";
 /// The stored value an alias records where the new act requires a fact the old verb never took.
 /// Answers render it as the words `not said`.
 pub const NOT_SAID: &[u8] = b"not_said";
+/// The internal record-job flag the `ctx lane create` alias carries when no `--part-of` was given:
+/// two scopes in hand side by side fill the unit instead of refusing, as the old verb had no such
+/// rule (never a user flag: no verb declares it).
+pub const ALIAS_FILL_UNIT_FLAG: &[u8] = b"alias-fill-unit";
 
 /// One error of a pinned stored-form encoding; the family demand maps it to its own refusal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -225,6 +229,22 @@ pub fn parse_brief(body: &[u8]) -> Result<Vec<BriefLine>, FormatError> {
         });
     }
     Ok(out)
+}
+
+/// The report sections a lane brief names: its `report: NAME :: what it carries` lines whose
+/// value opens with a valid section head, in first order, a repeated name counted once; the
+/// fixed report block line carries no valid section head and is skipped.
+pub fn brief_report_sections(lines: &[BriefLine]) -> Vec<Vec<u8>> {
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for l in lines.iter().filter(|l| l.key == b"report") {
+        let Some(name) = crate::lanes::section_head(&l.value) else {
+            continue;
+        };
+        if !out.iter().any(|n| n == name) {
+            out.push(name.to_vec());
+        }
+    }
+    out
 }
 
 /// One labelled section of a lane report.

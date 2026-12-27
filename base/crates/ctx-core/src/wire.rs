@@ -3163,6 +3163,8 @@ pub mod unit_text {
     }
     /// The filled-in note when the scope in hand was taken.
     pub const LANE_FILLED_SCOPE: &[u8] = b"the scope in hand";
+    /// The filled-in note when the old alias filled the unit over two side-by-side scopes.
+    pub const FILLED_SIDE_BY_SIDE: &[u8] = b"the unit, since two scopes were in hand side by side";
     /// The next hint after two side-by-side scopes on delegate.
     pub const LANE_PART_OF_NEXT: &[u8] = b"name the scope it is part of (--part-of=<scope>)";
     /// The next hint for a missing --task reference.
@@ -3186,7 +3188,49 @@ pub mod unit_text {
             unit,
             b" ",
             lane,
-            b"), plus only what the write scope adds; a decision within this recipe is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it",
+            b"), plus only what the write scope adds; a decision within this brief is yours: decide it and journal it; a wall or a decision beyond it is drift: stop and report, never improvise past it",
+        ])
+    }
+    /// The lane brief's fixed boot block, composed for this lane.
+    pub fn lane_boot(unit: &[u8], lane: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"read only, before any work: the loader's law layer and both overlays (AGENTS.md, AGENTS.workspace.md, AGENTS.local.md); your lane's load (ctx unit load ",
+            unit,
+            b" --lane=",
+            lane,
+            b"); your brief (unit#",
+            unit,
+            b"/lane/",
+            lane,
+            b"/brief); every REF the brief names, and each scope step whole (ctx unit get <path>, the path everything after unit# in the address); your first lane journal entry is the load receipt: the refs loaded ride as --ref lines on that entry, never one per line inside --what; an unresolved REF is a brief defect: stop and report it",
+        ])
+    }
+    /// The lane brief's fixed journal block, composed for this lane.
+    pub fn lane_journal(unit: &[u8], lane: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"ctx unit lane record ",
+            unit,
+            b" ",
+            lane,
+            b" --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]... at action granularity as things happen: every command whose result is not obvious, every claim, decision point, and drift notice; each --what carries the action, its result, and why the next step follows; an entry awaiting an act outside the lane carries --thread",
+        ])
+    }
+    /// The lane brief's fixed report block, composed for this lane.
+    pub fn lane_report(unit: &[u8], lane: &[u8]) -> Vec<u8> {
+        cat(&[
+            b"ctx unit lane report ",
+            unit,
+            b" ",
+            lane,
+            b" on standard input, the whole report; a self-sufficient report opens each section at column 0 as <NAME> :: with its text on that line or its body indented two spaces below, and gives every section the brief names; a section answers at unit#",
+            unit,
+            b"/lane/",
+            lane,
+            b"/report/<NAME> (ctx unit get unit#",
+            unit,
+            b"/lane/",
+            lane,
+            b"/report/<NAME>); the report and the journal land whatever the outcome; return a short summary only",
         ])
     }
     /// The three-line dispatch prompt delegate prints after its answer.
@@ -3196,13 +3240,17 @@ pub mod unit_text {
             lane,
             b" of unit ",
             unit,
-            b". Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show ",
+            b". Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load ",
             unit,
-            b" ",
+            b" --lane=",
             lane,
-            b" recipe\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
+            b" (brief: unit#",
+            unit,
+            b"/lane/",
             lane,
-            b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\nReturn a short summary only; the report carries the substance.\n",
+            b"/brief)\nHard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/",
+            lane,
+            b"/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\nReturn a short summary only; the report carries the substance.\n",
         ])
     }
 
@@ -3510,7 +3558,7 @@ pub mod unit_text {
             lane,
             b"/report); to send the lane out again, open a new wait (ctx unit wait on ",
             unit,
-            b" --on=human --for=\"...\" --about=",
+            b" --on=lane --for=\"...\" --about=",
             about,
             b" --child=",
             lane,

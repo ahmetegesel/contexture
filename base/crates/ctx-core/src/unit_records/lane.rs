@@ -10,10 +10,11 @@ use crate::record_write::plan::RecordPlan;
 use crate::store_text::{Action, Record};
 use crate::unit_records::stamp::resolve_stamp;
 use crate::unit_records::{
-    builtin_refs, check_address_ref, emit_brief, emit_report, hook_scope_in_hand, in_hand,
-    max_generated, mint_generated, need_decl, need_prefix, need_unit_ctx, need_value, parse_brief,
-    parsed, plan_fields, plan_fields_unwalked, record_answer, record_name, record_unit_op,
-    refuse_text, scope_address, unit_address, BriefLine, InHand, PlanBase, ReportSection, ScopeRec,
+    brief_report_sections, builtin_refs, check_address_ref, emit_brief, emit_report,
+    hook_scope_in_hand, in_hand, max_generated, mint_generated, need_decl, need_prefix,
+    need_unit_ctx, need_value, parse_brief, parsed, plan_fields, plan_fields_unwalked,
+    record_answer, record_name, record_unit_op, refuse_text, scope_address, unit_address,
+    BriefLine, InHand, PlanBase, ReportSection, ScopeRec, ALIAS_FILL_UNIT_FLAG,
 };
 use crate::wire::unit_text;
 
@@ -157,32 +158,6 @@ fn section_fix(name: &[u8]) -> Vec<u8> {
         let mut pref = b"SECTION-".to_vec();
         pref.extend_from_slice(&out);
         out = pref;
-    }
-    out
-}
-
-fn brief_report_sections(lines: &[BriefLine]) -> Vec<Vec<u8>> {
-    let mut out: Vec<Vec<u8>> = Vec::new();
-    for l in lines.iter().filter(|l| l.key == b"report") {
-        let name = match l.value.windows(3).position(|w| w == b" ::") {
-            Some(at) => l.value.get(..at).unwrap_or(&[]).to_vec(),
-            None => l.value.clone(),
-        };
-        let trimmed: Vec<u8> = name
-            .iter()
-            .copied()
-            .skip_while(u8::is_ascii_whitespace)
-            .collect::<Vec<u8>>()
-            .into_iter()
-            .rev()
-            .skip_while(u8::is_ascii_whitespace)
-            .collect::<Vec<u8>>()
-            .into_iter()
-            .rev()
-            .collect();
-        if !trimmed.is_empty() && !out.iter().any(|n| n == &trimmed) {
-            out.push(trimmed);
-        }
     }
     out
 }
@@ -780,11 +755,15 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
                 handed_from = scope_address(&unit, &name);
             }
             InHand::Several(names) => {
-                return refuse_text(
-                    function,
-                    ERR_INVALID_TRANSITION,
-                    unit_text::side_by_side(act, &names, unit_text::LANE_PART_OF_NEXT.to_vec()),
-                );
+                if job.has_flag(ALIAS_FILL_UNIT_FLAG) {
+                    handed_from = unit_address(&unit);
+                } else {
+                    return refuse_text(
+                        function,
+                        ERR_INVALID_TRANSITION,
+                        unit_text::side_by_side(act, &names, unit_text::LANE_PART_OF_NEXT.to_vec()),
+                    );
+                }
             }
         }
     }
@@ -906,6 +885,18 @@ pub fn decide_lane_delegate(job: &RecordJob, data: &Data) -> Decision {
     lines.push(BriefLine {
         key: b"boundary".to_vec(),
         value: unit_text::lane_boundary(&unit, &lane),
+    });
+    lines.push(BriefLine {
+        key: b"boot".to_vec(),
+        value: unit_text::lane_boot(&unit, &lane),
+    });
+    lines.push(BriefLine {
+        key: b"journal".to_vec(),
+        value: unit_text::lane_journal(&unit, &lane),
+    });
+    lines.push(BriefLine {
+        key: b"report".to_vec(),
+        value: unit_text::lane_report(&unit, &lane),
     });
     for r in report_vals {
         lines.push(BriefLine {
@@ -1069,7 +1060,14 @@ pub fn answer_lane_delegate(
     let replace = job.has_flag(b"replace");
     let filled: Option<&[u8]> = if !replace && !job.has_flag(b"part-of") {
         if handed_from == unit_address(&unit) {
-            Some(unit_text::FILLED_NO_SCOPE)
+            let several = need_unit_ctx(data, &unit, function, act)
+                .ok()
+                .is_some_and(|ctx| matches!(in_hand(&ctx.scopes), InHand::Several(_)));
+            if several && job.has_flag(ALIAS_FILL_UNIT_FLAG) {
+                Some(unit_text::FILLED_SIDE_BY_SIDE)
+            } else {
+                Some(unit_text::FILLED_NO_SCOPE)
+            }
         } else {
             Some(unit_text::LANE_FILLED_SCOPE)
         }
