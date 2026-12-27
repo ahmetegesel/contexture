@@ -105,6 +105,9 @@ pub struct Counts {
     pub lane_entries_live: u64,
     pub lane_entries_closed: u64,
     pub lane_anchors: u64,
+    pub anchor_text_unit: u64,
+    pub anchor_text_lane: u64,
+    pub anchor_blocks_lane: u64,
     pub store_declarations: u64,
     pub store_declarations_by_name: BTreeMap<Vec<u8>, u64>,
     pub store_records: u64,
@@ -161,6 +164,11 @@ impl Counts {
             .lane_entries_closed
             .saturating_add(other.lane_entries_closed);
         self.lane_anchors = self.lane_anchors.saturating_add(other.lane_anchors);
+        self.anchor_text_unit = self.anchor_text_unit.saturating_add(other.anchor_text_unit);
+        self.anchor_text_lane = self.anchor_text_lane.saturating_add(other.anchor_text_lane);
+        self.anchor_blocks_lane = self
+            .anchor_blocks_lane
+            .saturating_add(other.anchor_blocks_lane);
         self.store_declarations = self
             .store_declarations
             .saturating_add(other.store_declarations);
@@ -288,6 +296,7 @@ pub enum WarningKind {
     DuplicateRhythm,
     UnownedRhythm,
     UnknownOldField,
+    UnknownStatus { word: Vec<u8> },
 }
 
 /// One conversion warning.
@@ -296,6 +305,18 @@ pub struct Warning {
     pub namespace: Vec<u8>,
     pub key: Vec<u8>,
     pub kind: WarningKind,
+}
+
+impl Warning {
+    /// The printed name of this warning's kind.
+    pub fn kind_name(&self) -> &'static [u8] {
+        crate::wire::convert_text::warning_kind_name(&self.kind)
+    }
+
+    /// This warning's printed line text: kind, namespace, key, and an unknown status word.
+    pub fn text(&self) -> Vec<u8> {
+        crate::wire::convert_text::warning_text(&self.kind, &self.namespace, &self.key)
+    }
 }
 
 /// A conversion that cannot finish: a malformed rhythm file fails naming the file, a malformed
@@ -1127,6 +1148,12 @@ fn last_rhythm_mark(journal: &Art) -> Option<Vec<u8>> {
     last
 }
 
+/// Whether an old `@anchor` line carries more than its period's number and date (legacy boot
+/// prose or trailing text), as opposed to a bare marker line.
+fn anchor_carries_text(it: &Item) -> bool {
+    it.cont.is_some() || it.att.is_some() || it.head_text.is_some()
+}
+
 /// One old task's completion receipt found in the old journal: done evidence or dropped reason.
 enum Receipt {
     Done(Vec<u8>),
@@ -1235,10 +1262,11 @@ fn convert_unit_record(
     new_unit: &[u8],
     state: &State,
     journal: &Art,
-    unit_original: Vec<Vec<u8>>,
+    mut unit_original: Vec<Vec<u8>>,
     dropped: &mut DroppedCounts,
     counts: &mut Counts,
     map: &RenameMap,
+    warnings: &mut Vec<Warning>,
 ) -> Result<(Vec<u8>, Vec<u8>), ConvertError> {
     counts.units = counts.units.saturating_add(1);
     if state.active() {
@@ -1248,6 +1276,15 @@ fn convert_unit_record(
     }
     if state.has_anchor_line || !state.anchor.is_empty() {
         dropped.unit_current_anchors = dropped.unit_current_anchors.saturating_add(1);
+    }
+    let status_word = trim_ascii(&state.status).to_vec();
+    if !status_word.is_empty() && status_word != b"ACTIVE" && status_word != b"CLOSED" {
+        push_original_field(&mut unit_original, b"status", &status_word);
+        warnings.push(Warning {
+            namespace: UNIT_NS.to_vec(),
+            key: unit.to_vec(),
+            kind: WarningKind::UnknownStatus { word: status_word },
+        });
     }
     let mut fields: Vec<Field> = Vec::new();
     let mut title: Option<Vec<u8>> = None;
@@ -1346,6 +1383,16 @@ fn convert_task(
         .filter(|t| !t.is_empty())
         .map(<[u8]>::to_vec);
     let mut original: Vec<Vec<u8>> = Vec::new();
+    if !matches!(status, b"TODO" | b"IN_PROGRESS" | b"DONE" | b"DROPPED") {
+        push_original_field(&mut original, b"STATUS", status);
+        warnings.push(Warning {
+            namespace: UNIT_NS.to_vec(),
+            key: item.slug().to_vec(),
+            kind: WarningKind::UnknownStatus {
+                word: status.to_vec(),
+            },
+        });
+    }
     for (k, v) in &item.extra_fields {
         if k.eq_ignore_ascii_case(b"TITLE") {
             title = Some(unquote(v));
@@ -1866,15 +1913,13 @@ fn brief_from_recipe(
                 original.push(trimmed.to_vec());
                 continue;
             }
-            if trimmed.starts_with(b"@recipe ")
-                || trimmed.starts_with(b"@lane ")
-                || trimmed.starts_with(b"# recipe")
-            {
+            if trimmed.starts_with(b"@recipe ") || trimmed.starts_with(b"@lane ") {
                 continue;
             }
             if trimmed.starts_with(b"## ") {
                 let upper: Vec<u8> = trimmed[3..].iter().map(u8::to_ascii_uppercase).collect();
                 if upper.starts_with(b"FACTS") {
+                    original.push(trimmed.to_vec());
                     section = Some(RecipeSection::Headers);
                 } else {
                     original.push(trimmed.to_vec());
@@ -1883,19 +1928,16 @@ fn brief_from_recipe(
                 continue;
             }
             if trimmed.starts_with(b"#") {
+                original.push(trimmed.to_vec());
                 continue;
             }
             if let Some(sec) = recipe_section_of(line) {
-                if matches!(
-                    sec,
-                    RecipeSection::Boot | RecipeSection::Journal | RecipeSection::Unknown
-                ) {
-                    original.push(trimmed.to_vec());
-                }
+                original.push(trimmed.to_vec());
                 section = Some(sec);
                 continue;
             }
             if legacy_container(line) {
+                original.push(trimmed.to_vec());
                 section = Some(RecipeSection::Headers);
                 continue;
             }
@@ -1937,6 +1979,7 @@ fn brief_from_recipe(
                 };
                 let upper: Vec<u8> = label.iter().map(u8::to_ascii_uppercase).collect();
                 if upper == b"UNIT" || upper == b"LANE" {
+                    original.push(trimmed.to_vec());
                     continue;
                 }
                 if upper == b"RHYTHM" {
@@ -1969,6 +2012,22 @@ fn brief_from_recipe(
                 if upper.starts_with(b"RHYTHM") {
                     original.push(trimmed.to_vec());
                     continue;
+                }
+                if matches!(
+                    header_key(label),
+                    Some(
+                        RecipeSection::Goal
+                            | RecipeSection::Refs
+                            | RecipeSection::Writes
+                            | RecipeSection::Facts
+                            | RecipeSection::Tasks
+                            | RecipeSection::Scope
+                            | RecipeSection::Substrate
+                            | RecipeSection::Boundary
+                            | RecipeSection::Report
+                    )
+                ) {
+                    original.push(trimmed.to_vec());
                 }
                 match header_key(label) {
                     Some(RecipeSection::Goal) => {
@@ -2166,9 +2225,7 @@ fn brief_from_recipe(
     }
     if goal.is_empty() && !trim_ascii(recipe).is_empty() {
         goal.push(flatten_recipe(recipe));
-        if !mapped {
-            original.clear();
-        }
+        let _ = mapped;
     }
     let mut out: Vec<BriefLine> = Vec::new();
     if goal.is_empty() {
@@ -2448,6 +2505,11 @@ fn convert_lane_parts(
     }
     if let Some(art) = journal_art {
         lane_original.extend(artifact_preamble_lines(art));
+        for it in &art.items {
+            if it.kind() == Kind::Anchor && anchor_carries_text(it) {
+                lane_original.push(art.line(it.head_line).to_vec());
+            }
+        }
     }
     if let Some(f) = original_field(lane_original, counts, new_unit, b"lane") {
         fields.push(f);
@@ -2466,11 +2528,33 @@ fn convert_lane_parts(
         for it in &art.items {
             match it.kind() {
                 Kind::Anchor => {
-                    counts.lane_anchors = counts.lane_anchors.saturating_add(1);
-                    counts.period_markers_lane_journal =
-                        counts.period_markers_lane_journal.saturating_add(1);
-                    dropped.period_markers_lane_journal =
-                        dropped.period_markers_lane_journal.saturating_add(1);
+                    if anchor_carries_text(it) {
+                        counts.anchor_text_lane = counts.anchor_text_lane.saturating_add(1);
+                    } else {
+                        counts.lane_anchors = counts.lane_anchors.saturating_add(1);
+                        counts.period_markers_lane_journal =
+                            counts.period_markers_lane_journal.saturating_add(1);
+                        dropped.period_markers_lane_journal =
+                            dropped.period_markers_lane_journal.saturating_add(1);
+                    }
+                    if let Some((head, rest)) = it.extra_lines.split_first() {
+                        counts.anchor_blocks_lane = counts.anchor_blocks_lane.saturating_add(1);
+                        let block = Item {
+                            kind: Some(Kind::Opaque),
+                            head: head.clone(),
+                            extra_lines: rest.to_vec(),
+                            ..Item::default()
+                        };
+                        out.push(opaque_lane_journal_record(
+                            new_unit,
+                            new_lane,
+                            &block,
+                            &decl,
+                            &mut taken_journal,
+                            renames,
+                            counts,
+                        )?);
+                    }
                 }
                 Kind::Opaque => {
                     out.push(opaque_lane_journal_record(
@@ -2592,6 +2676,25 @@ fn convert_unit_mapped(
     let mut unit_original = state_original_lines(&state, &state_art);
     unit_original.extend(artifact_original_lines(&backlog));
     unit_original.extend(artifact_original_lines(&knowledge));
+    for it in &journal.items {
+        if it.kind() != Kind::Anchor {
+            continue;
+        }
+        if anchor_carries_text(it) {
+            out.counts.anchor_text_unit = out.counts.anchor_text_unit.saturating_add(1);
+            unit_original.push(journal.line(it.head_line).to_vec());
+        } else {
+            out.counts.period_markers_unit_journal =
+                out.counts.period_markers_unit_journal.saturating_add(1);
+            out.dropped.period_markers_unit_journal =
+                out.dropped.period_markers_unit_journal.saturating_add(1);
+        }
+        for line in &it.extra_lines {
+            if !trim_ascii(line).is_empty() {
+                unit_original.push(line.clone());
+            }
+        }
+    }
     unit_original.extend(artifact_original_lines(&journal));
 
     let unit_rec = convert_unit_record(
@@ -2603,6 +2706,7 @@ fn convert_unit_mapped(
         &mut out.dropped,
         &mut out.counts,
         &map,
+        &mut out.warnings,
     )?;
     records.push(unit_rec);
 
@@ -2660,12 +2764,7 @@ fn convert_unit_mapped(
     let mut entry_idx = 0usize;
     for item in &journal.items {
         match item.kind() {
-            Kind::Anchor => {
-                out.counts.period_markers_unit_journal =
-                    out.counts.period_markers_unit_journal.saturating_add(1);
-                out.dropped.period_markers_unit_journal =
-                    out.dropped.period_markers_unit_journal.saturating_add(1);
-            }
+            Kind::Anchor => {}
             Kind::Entry => {
                 let Some(new_name) = a.entry_order.get(entry_idx) else {
                     entry_idx = entry_idx.saturating_add(1);

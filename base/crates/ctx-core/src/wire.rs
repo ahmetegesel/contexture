@@ -4585,3 +4585,37 @@ pub mod reads_text {
         out
     }
 }
+
+/// The conversion warnings' text home: each warning kind's printed name and one warning's line.
+pub mod convert_text {
+    use crate::unit_records::convert::WarningKind;
+
+    /// The printed name of one conversion warning kind.
+    pub fn warning_kind_name(kind: &WarningKind) -> &'static [u8] {
+        match kind {
+            WarningKind::MissingReceipt => b"missing receipt",
+            WarningKind::MissingRecipe => b"missing recipe",
+            WarningKind::UndeclaredContainer => b"undeclared container",
+            WarningKind::UndeclaredField => b"undeclared field",
+            WarningKind::DuplicateRhythm => b"duplicate rhythm",
+            WarningKind::UnownedRhythm => b"unowned rhythm",
+            WarningKind::UnknownOldField => b"unknown old field",
+            WarningKind::UnknownStatus { .. } => b"unknown status",
+        }
+    }
+
+    /// One warning line's text after the indent: kind, namespace, key, and for an unknown status
+    /// word the word itself after a colon.
+    pub fn warning_text(kind: &WarningKind, namespace: &[u8], key: &[u8]) -> Vec<u8> {
+        let mut out = warning_kind_name(kind).to_vec();
+        out.push(b' ');
+        out.extend_from_slice(namespace);
+        out.push(b' ');
+        out.extend_from_slice(key);
+        if let WarningKind::UnknownStatus { word } = kind {
+            out.extend_from_slice(b": ");
+            out.extend_from_slice(word);
+        }
+        out
+    }
+}

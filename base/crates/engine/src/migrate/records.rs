@@ -784,6 +784,17 @@ pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
     );
     line(
         &q(&[
+            b"    anchor lines with text kept: unit ",
+            c.anchor_text_unit.to_string().as_bytes(),
+            b", lane ",
+            c.anchor_text_lane.to_string().as_bytes(),
+            b"; anchor-following blocks kept as lane journal records: ",
+            c.anchor_blocks_lane.to_string().as_bytes(),
+        ]),
+        sink,
+    );
+    line(
+        &q(&[
             b"    lanes: ",
             c.lanes.to_string().as_bytes(),
             b" (recipes ",
@@ -938,6 +949,16 @@ pub(crate) fn print_records_plan(p: &RecordsPlan, sink: &mut Output) {
         ]),
         sink,
     );
+    line(
+        &q(&[
+            b"    warnings: ",
+            p.converted.warnings.len().to_string().as_bytes(),
+        ]),
+        sink,
+    );
+    for w in &p.converted.warnings {
+        line(&q(&[b"      ", &w.text()]), sink);
+    }
     let mut modules = q(&[b"    modules declaring nothing: "]);
     if p.undeclared_modules.is_empty() {
         modules.extend_from_slice(b"none");

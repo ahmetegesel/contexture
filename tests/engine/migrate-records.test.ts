@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -110,18 +111,20 @@ describe('ctx migrate: format 2 records step', () => {
     expect(dry.stdout).toContain('step records-2: convert the unit module');
     expect(dry.stdout).toContain('units: 1 (active 1, closed 0); unit declarations 8');
     expect(dry.stdout).toContain('per unit record counts');
-    expect(dry.stdout).toContain('      u1: unit 1, scope 2, finding 1, entry 2, lane 1, lane journal 1, original 1 lines in 1 records');
+    expect(dry.stdout).toContain('      u1: unit 1, scope 2, finding 1, entry 2, lane 1, lane journal 1, original 7 lines in 3 records');
     expect(dry.stdout).toContain('tasks: 2 (todo 1, in progress 0, done 1); scopes concluded 1, dropped 0');
     expect(dry.stdout).toContain('findings: 1 (supersedes links 0)');
-    expect(dry.stdout).toContain('entries: 2 (live 2, closed 0); period markers dropped: 1 unit journal, 0 lane journal (1 total)');
+    expect(dry.stdout).toContain('entries: 2 (live 2, closed 0); period markers dropped: 0 unit journal, 0 lane journal (0 total)');
+    expect(dry.stdout).toContain('anchor lines with text kept: unit 1, lane 0; anchor-following blocks kept as lane journal records: 0');
     expect(dry.stdout).toContain('lanes: 1 (recipes 1, journals 1, reports 1); lane entries: 1 (live 1, closed 0); lane anchors dropped 0');
     expect(dry.stdout).toContain('store: declarations 1 (detail 1); records 1, details 1 (detail 1)');
     expect(dry.stdout).toContain('ideas: 1 (OPEN 1); idea declarations 1');
     expect(dry.stdout).toContain('rhythms: files 2, converted 2; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 2');
     expect(dry.stdout).toContain('rhythm files left in place (no @rhythm header): 2 (.contexture/extensions/rhythms/plain-ext.md, .contexture/rhythms/plain.md)');
     expect(dry.stdout).toContain('stamps: carried 1, failed 0');
-    expect(dry.stdout).toContain('original kept: 1 lines in 1 records (unit 0, scope 1, finding 0, entry 0, lane 0, lane journal 0; store declaration lines 0, retired ids 1)');
-    expect(dry.stdout).toContain('dropped: current anchors 1, period markers unit 1, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 2)');
+    expect(dry.stdout).toContain('original kept: 7 lines in 3 records (unit 1, scope 1, finding 0, entry 0, lane 5, lane journal 0; store declaration lines 0, retired ids 1)');
+    expect(dry.stdout).toContain('warnings: 0');
+    expect(dry.stdout).toContain('dropped: current anchors 1, period markers unit 0, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 1)');
     expect(dry.stdout).toContain('modules declaring nothing: none');
     expect(dry.stdout).toContain('step record-format: write record.format 2 and record.written-by ctx');
     expect(dry.stdout).toContain('step records-cleanup: remove 8 old documents and 1 old rhythm files after the format switch; the backup holds them');
@@ -302,7 +305,7 @@ describe('ctx migrate: format 2 records step', () => {
     plantUnit(sb, 'u1', 'work nope OPEN');
     const dry = await run(sb, ['migrate', '--dry-run']);
     expect([dry.code, dry.stderr]).toEqual([0, '']);
-    expect(dry.stdout).toContain('      u1: unit 1, scope 2, finding 1, entry 2, lane 1, lane journal 1, original 1 lines in 1 records');
+    expect(dry.stdout).toContain('      u1: unit 1, scope 2, finding 1, entry 2, lane 1, lane journal 1, original 7 lines in 3 records');
     expect(dry.stdout).toContain('    rhythms: files 0, converted 0; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0');
     expect(dry.stdout).toContain('    stamps: carried 0, failed 1');
     expect(dry.stdout).toContain('    dropped: current anchors ');
@@ -457,7 +460,7 @@ describe('ctx migrate: format 2 records step', () => {
     expect([dry.code, dry.stderr]).toEqual([0, '']);
     expect(dry.stdout).not.toContain('old unit fields');
     expect(dry.stdout).toContain('original kept: ');
-    expect(dry.stdout).toContain('    dropped: current anchors 1, period markers unit 1, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 2)');
+    expect(dry.stdout).toContain('    dropped: current anchors 1, period markers unit 0, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 1)');
     const r = await run(sb, ['migrate']);
     expect([r.code, r.stderr]).toEqual([0, '']);
     const laneText = readFileSync(join(sb, RECORD_ROOT, 'u1/lane/lane-one.md'), 'utf8');
@@ -598,5 +601,74 @@ describe('ctx migrate: format 2 records step', () => {
     expect([r.code, r.stderr]).toEqual([0, '']);
     expect(existsSync(join(sb, '.contexture/ideas/_decl/idea'))).toBe(false);
     expect(existsSync(join(sb, '.contexture/ideas/_decl'))).toBe(false);
+  });
+
+  it('lands anchor blocks, anchor text, recipe header and hash lines, and header values as original text, and prints warnings by kind and key', async () => {
+    const sb = stageFormatOne('posix', 'records-losses-warnings');
+    plantUnit(sb, 'u1');
+    put(
+      join(sb, RECORD_ROOT, 'u1/state.md'),
+      'status: PAUSED\ncurrent_anchor: A2\nobjective: "u1 objective"\nrepos: [contexture]\n',
+    );
+    put(
+      join(sb, RECORD_ROOT, 'u1/backlog.md'),
+      '@task blocked-task\n  STATUS: BLOCKED\n  OBJECTIVE: "blocked task"\n\n@task done-task\n  STATUS: DONE\n  OBJECTIVE: "done task"\n',
+    );
+    put(
+      join(sb, RECORD_ROOT, 'u1/journal.md'),
+      '@anchor A1 ("continues A0", attention: boot receipt; objective: keep it)\n@anchor A2 2026-12-25\n\n@entry 2026-12-25-event-1\n  ANCHOR: A2\n  WHAT: "a plain old entry"\n  THREAD: none\n',
+    );
+    put(
+      join(sb, RECORD_ROOT, 'u1/lanes/lane-one/recipe.md'),
+      '# recipe grammar: lane-one\n@recipe lane-one\n  UNIT: storage (ACTIVE, A24)\n  LANE: lane-one (carried note)\n  BRANCH: main\n\nGOAL ::\n  the lane goal\n\nREPORT (ctx lane report u l, the body on stdin; self-sufficient: the dispatcher reads only the report) ::\n  VERDICT :: done\n\nBOUNDARY (hard rules) ::\n  1. rule one\n',
+    );
+    put(
+      join(sb, RECORD_ROOT, 'u1/lanes/lane-one/journal.md'),
+      '@anchor A1 2026-12-25\n\n@entry 2026-12-25-lane-event-1\n  WHAT: "the lane took one step"\n  THREAD: none\n\n@anchor A2 2026-12-26\norphan block line one\norphan block line two\n',
+    );
+    put(join(sb, RECORD_ROOT, 'u1/lanes/lane-two/recipe.md'), '');
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain('      u1: unit 1, scope 2, finding 1, entry 1, lane 2, lane journal 2, original 11 lines in 4 records');
+    expect(dry.stdout).toContain('entries: 1 (live 1, closed 0); period markers dropped: 1 unit journal, 2 lane journal (3 total)');
+    expect(dry.stdout).toContain('anchor lines with text kept: unit 1, lane 0; anchor-following blocks kept as lane journal records: 1');
+    expect(dry.stdout).toContain('lanes: 2 (recipes 2, journals 1, reports 1); lane entries: 1 (live 1, closed 0); lane anchors dropped 2');
+    expect(dry.stdout).toContain('original kept: 11 lines in 4 records (unit 2, scope 1, finding 0, entry 0, lane 6, lane journal 2; store declaration lines 0, retired ids 0)');
+    expect(dry.stdout).toContain('warnings: 4');
+    expect(dry.stdout).toContain('      unknown status unit u1: PAUSED');
+    expect(dry.stdout).toContain('      unknown status unit blocked-task: BLOCKED');
+    expect(dry.stdout).toContain('      missing receipt unit done-task');
+    expect(dry.stdout).toContain('      missing recipe unit u1/lane/lane-two');
+    expect(dry.stdout).toContain('dropped: current anchors 1, period markers unit 1, period markers lane 2, rhythm files unowned 0, duplicate rhythms 0 (total 4)');
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(backups(sb)).toEqual([]);
+
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    const block = 'orphan block line one\norphan block line two';
+    const slug = `1970-01-01-opaque-${createHash('sha256').update(block).digest('hex').slice(0, 12)}`;
+    const blockGet = await run(sb, ['unit', 'get', `unit#u1/lane/lane-one/journal/${slug}`]);
+    expect([blockGet.code, blockGet.stderr]).toEqual([0, '']);
+    expect(blockGet.stdout).toContain('orphan block line one');
+    expect(blockGet.stdout).toContain('orphan block line two');
+    const unitGet = await run(sb, ['unit', 'get', 'unit#u1']);
+    expect([unitGet.code, unitGet.stderr]).toEqual([0, '']);
+    expect(unitGet.stdout).toContain('@anchor A1 ("continues A0", attention: boot receipt; objective: keep it)');
+    expect(unitGet.stdout).toContain('status: PAUSED');
+    const scopeGet = await run(sb, ['unit', 'get', 'unit#u1/scope/blocked-task']);
+    expect([scopeGet.code, scopeGet.stderr]).toEqual([0, '']);
+    expect(scopeGet.stdout).toContain('STATUS: BLOCKED');
+    const laneText = readFileSync(join(sb, RECORD_ROOT, 'u1/lane/lane-one.md'), 'utf8');
+    for (const line of [
+      '# recipe grammar: lane-one',
+      'UNIT: storage (ACTIVE, A24)',
+      'LANE: lane-one (carried note)',
+      'GOAL ::',
+      'REPORT (ctx lane report u l, the body on stdin; self-sufficient: the dispatcher reads only the report) ::',
+      'BOUNDARY (hard rules) ::',
+    ]) {
+      expect(laneText).toContain(line);
+    }
   });
 });

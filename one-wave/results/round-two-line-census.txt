@@ -1,0 +1,33 @@
+units 112 old non-blank lines 584782
+  class dropped:anchor_marker 280
+  class dropped:unit_period_number 112
+  class kept_lane_brief_value 142
+  class kept_list_item 1376
+  class kept_value 138801
+  class kept_verbatim 324674
+  class kept_wrapped 18
+  class mapped_ref_sessions 11
+  class mapped_status 1367
+  class mapped_supersedes 139
+  class new:anchor_following_block 201
+  class new:anchor_text 308
+  class new:recipe_hash_line 240
+  class new:recipe_header_text 24968
+  class new:unit_lane_header 5060
+  class structural_absence 23065
+  class structural_empty_list 25556
+  class structural_list_delimiter 37
+  class structure_head 38413
+  class structure_head_renamed 14
+  new landed anchor_following_lines 201
+  new landed anchor_following_lines_lane 201
+  new landed anchor_text_lane 83
+  new landed anchor_text_unit 225
+  new landed recipe_boundary_header 2438
+  new landed recipe_hash_lines 240
+  new landed recipe_header_text 24968
+  new landed recipe_report_header 2734
+  new landed unit_lane_headers 5060
+  new landed unit_lane_headers_with_extra 11
+dropped by design: {'anchor_marker_unit': 278, 'anchor_marker_lane': 2, 'anchor_marker': 280, 'unit_period_number': 112}
+unexplained lines: 0

@@ -790,13 +790,13 @@ fn old_fields_land_as_original_text_and_only_period_markers_drop() {
         "{le1_original}"
     );
 
-    // unit 6 + scope 1 + entry 3 + lane 3 + lane journal 3 = 16 lines in 5 records
-    assert_eq!(c.counts.original.pieces, 16);
+    // unit 6 + scope 1 + entry 3 + lane 4 + lane journal 3 = 17 lines in 5 records
+    assert_eq!(c.counts.original.pieces, 17);
     assert_eq!(c.counts.original.records, 5);
     assert_eq!(c.counts.original.by_kind.get(b"unit".as_slice()), Some(&6));
     assert_eq!(c.counts.original.by_kind.get(b"scope".as_slice()), Some(&1));
     assert_eq!(c.counts.original.by_kind.get(b"entry".as_slice()), Some(&3));
-    assert_eq!(c.counts.original.by_kind.get(b"lane".as_slice()), Some(&3));
+    assert_eq!(c.counts.original.by_kind.get(b"lane".as_slice()), Some(&4));
     assert_eq!(
         c.counts.original.by_kind.get(b"journal".as_slice()),
         Some(&3)
@@ -807,7 +807,7 @@ fn old_fields_land_as_original_text_and_only_period_markers_drop() {
         .by_unit
         .get(b"u1".as_slice())
         .expect("unit tally");
-    assert_eq!(tally.pieces, 16);
+    assert_eq!(tally.pieces, 17);
     assert_eq!(tally.records, 5);
 }
 
@@ -1326,4 +1326,243 @@ fn old_journal_preambles_duplicate_report_sections_and_odd_items_keep_original_t
         .all(|(k, _)| !k.starts_with(b"u1/lane/l1/journal/")));
     let le1 = parse(record(&c.records, b"u1/entry/2026-12-19-a"));
     assert_eq!(text(&le1, b"what"), "x");
+}
+
+#[test]
+fn anchor_following_blocks_land_as_lane_journal_records_and_anchor_text_lands_on_its_record() {
+    let old = OldUnit {
+        state: OLD_STATE_FOR_TEST.as_bytes().to_vec(),
+        journal: "@anchor A1 (\"continues A0\", attention: fresh unit; objective: keep it)\n@anchor A2 2026-12-26\n\ntrailing unit line under the anchor\n\n@entry 2026-12-26-a\n  WHAT: \"entry a\"\n  THREAD: none\n".as_bytes().to_vec(),
+        lanes: vec![
+            OldLane {
+                name: b"l1".to_vec(),
+                recipe: Some(b"@recipe l1\n\nGOAL ::\n  g\n".to_vec()),
+                report: None,
+                journal: Some(b"@anchor A1 2026-12-26\n\n@entry 2026-12-26-le1\n  WHAT: \"lane entry\"\n  THREAD: none\n\n@anchor A2 2026-12-27\norphan block line one\norphan block line two\n  indented block line\n".to_vec()),
+            },
+            OldLane {
+                name: b"l2".to_vec(),
+                recipe: Some(b"@recipe l2\n\nGOAL ::\n  g\n".to_vec()),
+                report: None,
+                journal: Some(b"@anchor A1 (\"continues A0\", attention: lane boot receipt)\n\n@entry 2026-12-26-le2\n  WHAT: \"lane two entry\"\n  THREAD: none\n".to_vec()),
+            },
+        ],
+        ..OldUnit::default()
+    };
+    let c = convert_unit(b"u1", &old, &TakenNames::default(), &BTreeMap::new()).expect("convert");
+
+    // Bare marker lines drop; anchor lines carrying text land as original text on their record.
+    assert_eq!(c.counts.anchor_text_unit, 1);
+    assert_eq!(c.counts.period_markers_unit_journal, 1);
+    assert_eq!(c.dropped.period_markers_unit_journal, 1);
+    assert_eq!(c.counts.anchor_text_lane, 1);
+    assert_eq!(c.counts.lane_anchors, 2);
+    assert_eq!(c.dropped.period_markers_lane_journal, 2);
+    assert_eq!(c.counts.anchor_blocks_lane, 1);
+
+    let unit = parse(record(&c.records, b"u1"));
+    let uo = text(&unit, b"original");
+    assert!(
+        uo.contains("@anchor A1 (\"continues A0\", attention: fresh unit; objective: keep it)"),
+        "{uo}"
+    );
+    assert!(uo.contains("trailing unit line under the anchor"), "{uo}");
+    assert!(!uo.contains("@anchor A2"), "{uo}");
+
+    let lane1 = parse(record(&c.records, b"u1/lane/l1"));
+    let l1o = text(&lane1, b"original");
+    assert!(l1o.contains("GOAL ::"), "{l1o}");
+    assert!(!l1o.contains("@anchor A1"), "{l1o}");
+
+    let lane2 = parse(record(&c.records, b"u1/lane/l2"));
+    let l2o = text(&lane2, b"original");
+    assert!(
+        l2o.contains("@anchor A1 (\"continues A0\", attention: lane boot receipt)"),
+        "{l2o}"
+    );
+
+    let block_text = b"orphan block line one\norphan block line two\n  indented block line";
+    let hex = ctx_core::sha256::hex(block_text);
+    let mut slug = b"1970-01-01-opaque-".to_vec();
+    slug.extend_from_slice(&hex[..12]);
+    let mut key = b"u1/lane/l1/journal/".to_vec();
+    key.extend_from_slice(&slug);
+    let block = parse(record(&c.records, &key));
+    assert_eq!(text(&block, b"what"), "orphan block line one");
+    let bo = text(&block, b"original");
+    assert!(bo.contains("orphan block line one"), "{bo}");
+    assert!(bo.contains("orphan block line two"), "{bo}");
+    assert!(bo.contains("  indented block line"), "{bo}");
+    assert_no_times(record(&c.records, &key));
+    assert!(c
+        .renames
+        .iter()
+        .any(|r| r.new == slug && r.old == b"orphan block line one"));
+}
+
+#[test]
+fn recipe_headers_hash_lines_and_unit_lane_values_land_in_lane_original() {
+    let old = OldUnit {
+        state: OLD_STATE_FOR_TEST.as_bytes().to_vec(),
+        lanes: vec![
+            OldLane {
+                name: b"lane-one".to_vec(),
+                recipe: Some(b"# recipe grammar: lane-one\n# recipe\n@recipe lane-one\n  UNIT: storage (ACTIVE, A24)\n  LANE: lane-one (carried note)\n  BRANCH: main\n\nGOAL ::\n  the goal line\n\nREPORT (ctx lane report u l, the body on stdin; self-sufficient: the dispatcher reads only the report) ::\n  VERDICT :: done\n\nBOUNDARY (hard rules) ::\n  1. rule one\n".to_vec()),
+                report: None,
+                journal: None,
+            },
+            OldLane {
+                name: b"lane-two".to_vec(),
+                recipe: Some(b"MISSION\n  GOAL: \"a legacy goal\"\n  BOUNDARY: hard rules line\n  REPORT: ctx lane report u l\n  UNIT: u1 extra\n  LANE: lane-two extra\n".to_vec()),
+                report: None,
+                journal: None,
+            },
+        ],
+        ..OldUnit::default()
+    };
+    let c = convert_unit(b"u1", &old, &TakenNames::default(), &BTreeMap::new()).expect("convert");
+
+    let lane1 = parse(record(&c.records, b"u1/lane/lane-one"));
+    let lo = text(&lane1, b"original");
+    for line in [
+        "# recipe grammar: lane-one",
+        "# recipe",
+        "UNIT: storage (ACTIVE, A24)",
+        "LANE: lane-one (carried note)",
+        "GOAL ::",
+        "REPORT (ctx lane report u l, the body on stdin; self-sufficient: the dispatcher reads only the report) ::",
+        "BOUNDARY (hard rules) ::",
+    ] {
+        assert!(lo.contains(line), "lane original missing {line}: {lo}");
+    }
+    let brief = text(&lane1, b"brief");
+    assert!(brief.contains("branch: main"), "{brief}");
+    assert!(brief.contains("goal: the goal line"), "{brief}");
+    assert!(brief.contains("boundary: 1. rule one"), "{brief}");
+    assert!(brief.contains("report: VERDICT :: done"), "{brief}");
+
+    let lane2 = parse(record(&c.records, b"u1/lane/lane-two"));
+    let lo2 = text(&lane2, b"original");
+    for line in [
+        "MISSION",
+        "GOAL: \"a legacy goal\"",
+        "BOUNDARY: hard rules line",
+        "REPORT: ctx lane report u l",
+        "UNIT: u1 extra",
+        "LANE: lane-two extra",
+    ] {
+        assert!(
+            lo2.contains(line),
+            "lane two original missing {line}: {lo2}"
+        );
+    }
+    let brief2 = text(&lane2, b"brief");
+    assert!(brief2.contains("goal: a legacy goal"), "{brief2}");
+    assert!(brief2.contains("boundary: hard rules line"), "{brief2}");
+    assert!(brief2.contains("report: ctx lane report u l"), "{brief2}");
+}
+
+#[test]
+fn unknown_status_words_are_kept_as_original_text_and_warned() {
+    let old = OldUnit {
+        state: b"status: PAUSED\ncurrent_anchor: A1\nobjective: \"o\"\nrepos: []\n".to_vec(),
+        backlog: b"@task t-wait\n  STATUS: BLOCKED\n  OBJECTIVE: \"a\"\n\n@task t-ok\n  STATUS: TODO\n  OBJECTIVE: \"b\"\n\n@task t-done\n  STATUS: DONE\n  OBJECTIVE: \"c\"\n".to_vec(),
+        journal: b"@entry 2026-12-26-receipt\n  WHAT: \"backlog/t-done: DONE (ok)\"\n  THREAD: none\n".to_vec(),
+        ..OldUnit::default()
+    };
+    let c = convert_unit(b"u1", &old, &TakenNames::default(), &BTreeMap::new()).expect("convert");
+    let unit = parse(record(&c.records, b"u1"));
+    assert!(text(&unit, b"original").contains("status: PAUSED"));
+    let scope = parse(record(&c.records, b"u1/scope/t-wait"));
+    assert_eq!(text(&scope, b"status"), "waiting");
+    assert_eq!(text(&scope, b"original"), "STATUS: BLOCKED");
+    let ok = parse(record(&c.records, b"u1/scope/t-ok"));
+    assert!(ok.field(b"original").is_none());
+    assert!(c.warnings.iter().any(|w| w.namespace == UNIT_NS
+        && w.key == b"u1"
+        && w.kind
+            == ctx_core::unit_records::convert::WarningKind::UnknownStatus {
+                word: b"PAUSED".to_vec()
+            }));
+    assert!(c.warnings.iter().any(|w| w.namespace == UNIT_NS
+        && w.key == b"t-wait"
+        && w.kind
+            == ctx_core::unit_records::convert::WarningKind::UnknownStatus {
+                word: b"BLOCKED".to_vec()
+            }));
+    assert!(!c
+        .warnings
+        .iter()
+        .any(|w| w.key == b"t-ok" || w.key == b"t-done"));
+    assert_eq!(
+        unit_known_status_warnings(b"CLOSED"),
+        0,
+        "known CLOSED status emits no warning"
+    );
+}
+
+fn unit_known_status_warnings(status: &[u8]) -> usize {
+    let old = OldUnit {
+        state: [
+            b"status: ",
+            status,
+            b"\ncurrent_anchor: A1\nobjective: \"o\"\nrepos: []\n",
+        ]
+        .concat(),
+        ..OldUnit::default()
+    };
+    convert_unit(b"u2", &old, &TakenNames::default(), &BTreeMap::new())
+        .expect("convert")
+        .warnings
+        .len()
+}
+
+#[test]
+fn conversion_warnings_carry_kind_names_keys_and_unknown_status_words() {
+    let old = OldUnit {
+        state: b"status: PAUSED\ncurrent_anchor: A1\nobjective: \"o\"\nrepos: []\n".to_vec(),
+        backlog: b"@task done-task\n  STATUS: DONE\n  OBJECTIVE: \"d\"\n\n@task wait-task\n  STATUS: WAITING\n  OBJECTIVE: \"w\"\n".to_vec(),
+        lanes: vec![OldLane {
+            name: b"l1".to_vec(),
+            recipe: Some(Vec::new()),
+            report: None,
+            journal: None,
+        }],
+        ..OldUnit::default()
+    };
+    let input = WorkspaceInput {
+        now: NOW.to_vec(),
+        units: vec![(b"u1".to_vec(), old)],
+        store_declarations: Vec::new(),
+        store_records: Vec::new(),
+        ideas: Vec::new(),
+        ideas_present: false,
+        rhythms: Vec::new(),
+        taken: TakenNames::default(),
+    };
+    let m = convert_workspace(&input).expect("workspace convert");
+    let texts: Vec<String> = m
+        .warnings
+        .iter()
+        .map(|w| String::from_utf8_lossy(&w.text()).to_string())
+        .collect();
+    for want in [
+        "unknown status unit u1: PAUSED",
+        "missing receipt unit done-task",
+        "unknown status unit wait-task: WAITING",
+        "missing recipe unit u1/lane/l1",
+    ] {
+        assert!(
+            texts.iter().any(|t| t == want),
+            "missing {want} in {texts:?}"
+        );
+    }
+    let kinds: Vec<String> = m
+        .warnings
+        .iter()
+        .map(|w| String::from_utf8_lossy(w.kind_name()).to_string())
+        .collect();
+    assert!(kinds.contains(&"unknown status".to_string()));
+    assert!(kinds.contains(&"missing receipt".to_string()));
+    assert!(kinds.contains(&"missing recipe".to_string()));
 }
