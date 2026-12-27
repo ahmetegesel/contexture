@@ -5,6 +5,7 @@
 
 #![cfg(test)]
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use ctx_core::contract::{
@@ -24,6 +25,7 @@ type Flags = &'static [(&'static str, Option<&'static str>)];
 struct Fake {
     keys: HashMap<Vec<u8>, Vec<u8>>,
     seen: HashSet<Vec<u8>>,
+    asked_groups: RefCell<Vec<Vec<Vec<u8>>>>,
 }
 
 impl Fake {
@@ -31,6 +33,7 @@ impl Fake {
         let mut f = Fake {
             keys: HashMap::new(),
             seen: HashSet::new(),
+            asked_groups: RefCell::new(Vec::new()),
         };
         for d in unit_declarations(NOW.as_bytes()) {
             f.keys.insert(d.key().expect("key"), d.emit());
@@ -46,6 +49,9 @@ impl Fake {
     fn answer(&self, lack: &Lacked) -> Ask {
         match lack {
             Lacked::Group { keys } => {
+                self.asked_groups
+                    .borrow_mut()
+                    .push(keys.iter().map(|k| k.as_bytes().to_vec()).collect());
                 let vals = keys
                     .iter()
                     .map(|k| self.keys.get(k.as_bytes()).cloned())
@@ -121,6 +127,15 @@ fn run(fake: &Fake, job: &Job) -> (Decision, Data) {
             d => return (d, data),
         }
     }
+}
+
+fn fetched_keys(fake: &Fake) -> Vec<String> {
+    fake.asked_groups
+        .borrow()
+        .iter()
+        .flatten()
+        .map(|k| String::from_utf8_lossy(k).into_owned())
+        .collect()
 }
 
 fn refusal_line(r: &ctx_core::contract::Refusal) -> String {
@@ -927,6 +942,149 @@ fn refers_lists_referring_addresses_refuses_nothing_and_answers_json() {
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
 }
 
+fn scope_fake() -> Fake {
+    let mut f = Fake::new();
+    for (unit, status) in [("a-active", "active"), ("c-closed", "closed")] {
+        f.record(
+            unit,
+            &record(
+                vec![
+                    line_field("objective", &[unit]),
+                    line_field("status", &[status]),
+                ],
+                Some("2026-12-20T09:00:00.000001Z"),
+                1,
+            ),
+        );
+    }
+    f.record(
+        "a-active/note/n1",
+        &record(
+            vec![
+                line_field("text", &["zzshared active note"]),
+                line_field("status", &["in_front"]),
+            ],
+            Some("2026-12-20T09:01:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "c-closed/note/n1",
+        &record(
+            vec![
+                line_field("text", &["zzshared closed note"]),
+                line_field("status", &["in_front"]),
+            ],
+            Some("2026-12-20T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f
+}
+
+#[test]
+fn refers_fetches_only_active_units_unless_all() {
+    let mut f = scope_fake();
+    f.record(
+        "a-active/note/n1",
+        &record(
+            vec![
+                line_field("text", &["points at the target"]),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#a-active/finding/T"]),
+            ],
+            Some("2026-12-20T09:02:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "c-closed/note/n1",
+        &record(
+            vec![
+                line_field("text", &["points at the target"]),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#a-active/finding/T"]),
+            ],
+            Some("2026-12-20T09:02:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "a-active/finding/T",
+        &record(
+            vec![
+                line_field("statement", &["The target"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-20T09:03:00.000001Z"),
+            1,
+        ),
+    );
+    f.put("c-closed/note/broken", b"not a record at all\n");
+
+    let (job, _) = job_of(Job::RecordRefers, &["unit#a-active/finding/T"], &[]);
+    assert_eq!(
+        text_answer(&f, &job),
+        "what refers to unit#a-active/finding/T:\n  unit#a-active/note/n1\n"
+    );
+    let keys = fetched_keys(&f);
+    assert!(keys.iter().any(|k| k == "a-active/note/n1"));
+    assert!(keys.iter().any(|k| k == "c-closed"));
+    assert!(
+        !keys.iter().any(|k| k.starts_with("c-closed/")),
+        "no record under the closed unit is fetched: {keys:?}"
+    );
+
+    let mut all = scope_fake();
+    all.record(
+        "a-active/note/n1",
+        &record(
+            vec![
+                line_field("text", &["points at the target"]),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#a-active/finding/T"]),
+            ],
+            Some("2026-12-20T09:02:00.000001Z"),
+            1,
+        ),
+    );
+    all.record(
+        "c-closed/note/n1",
+        &record(
+            vec![
+                line_field("text", &["points at the target"]),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#a-active/finding/T"]),
+            ],
+            Some("2026-12-20T09:02:00.000002Z"),
+            1,
+        ),
+    );
+    all.record(
+        "a-active/finding/T",
+        &record(
+            vec![
+                line_field("statement", &["The target"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-20T09:03:00.000001Z"),
+            1,
+        ),
+    );
+    let (ajob, _) = job_of(
+        Job::RecordRefers,
+        &["unit#a-active/finding/T"],
+        &[("all", None)],
+    );
+    assert_eq!(
+        text_answer(&all, &ajob),
+        "what refers to unit#a-active/finding/T:\n  unit#a-active/note/n1\n  unit#c-closed/note/n1\n"
+    );
+    let keys = fetched_keys(&all);
+    assert!(keys.iter().any(|k| k == "a-active/note/n1"));
+    assert!(keys.iter().any(|k| k == "c-closed/note/n1"));
+}
+
 // ---------------------------------------------------------------- events
 
 #[test]
@@ -1543,6 +1701,53 @@ fn search_refusals_are_pinned() {
         "refused: search: unit nope names nothing; check the name (ctx unit list)"
     );
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+}
+
+#[test]
+fn search_fetches_only_the_units_in_scope() {
+    let mut f = scope_fake();
+    f.put("c-closed/note/broken", b"not a record at all\n");
+    let (job, _) = job_of(Job::RecordSearch, &["zzshared"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(out.contains("unit#a-active/note/n1 [in front]: zzshared active note"));
+    assert!(!out.contains("c-closed"));
+    let keys = fetched_keys(&f);
+    assert!(keys.iter().any(|k| k == "a-active/note/n1"));
+    assert!(keys.iter().any(|k| k == "c-closed"));
+    assert!(
+        !keys.iter().any(|k| k.starts_with("c-closed/")),
+        "the active search fetches no record of the closed unit: {keys:?}"
+    );
+
+    let alone = scope_fake();
+    let (ujob, _) = job_of(
+        Job::RecordSearch,
+        &["zzshared"],
+        &[("unit", Some("c-closed"))],
+    );
+    let out = text_answer(&alone, &ujob);
+    assert!(out.contains("unit#c-closed/note/n1"));
+    assert!(out.contains("zzshared closed note"));
+    assert!(!out.contains("a-active"));
+    let keys = fetched_keys(&alone);
+    assert!(keys.iter().any(|k| k == "c-closed"));
+    assert!(keys.iter().any(|k| k == "c-closed/note/n1"));
+    assert!(
+        !keys
+            .iter()
+            .any(|k| k == "a-active" || k.starts_with("a-active/")),
+        "--unit fetches the named unit's records alone: {keys:?}"
+    );
+
+    let every = scope_fake();
+    let (ajob, _) = job_of(Job::RecordSearch, &["zzshared"], &[("all", None)]);
+    let out = text_answer(&every, &ajob);
+    assert!(out.contains("unit#a-active/note/n1 [in front]: zzshared active note"));
+    assert!(out.contains("unit#c-closed/note/n1"));
+    assert!(out.contains("zzshared closed note"));
+    let keys = fetched_keys(&every);
+    assert!(keys.iter().any(|k| k == "a-active/note/n1"));
+    assert!(keys.iter().any(|k| k == "c-closed/note/n1"));
 }
 
 // ---------------------------------------------------------------- check

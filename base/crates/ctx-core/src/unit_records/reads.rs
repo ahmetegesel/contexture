@@ -1171,20 +1171,98 @@ pub fn answer_history(
 
 // ---------------------------------------------------------------- refers
 
-fn load_all_records(
+/// Which units' records a read fetches: the active units, one named unit, or every unit.
+#[derive(Clone, Copy)]
+enum RecordScope<'a> {
+    Active,
+    One(&'a [u8]),
+    All,
+}
+
+/// The records of the units in scope, in the listing's key order.
+///
+/// The namespace is listed once for its keys. The unit records are read first where the scope
+/// needs their status: the active scope fetches every bare unit record and keeps the active units,
+/// the one-unit scope keeps the named unit alone without reading another unit's record, and the
+/// every-unit scope reads everything but the declarations and traces. Each unit in scope then has
+/// its own keys fetched once, the unit records already read reused, under the loop's size budget.
+fn load_scoped_records(
     data: &Data,
+    scope: RecordScope<'_>,
     function: Function,
     act: &[u8],
 ) -> Result<Vec<(Vec<u8>, Record)>, Decision> {
-    let keys = need_prefix(data, b"", function, act)?;
-    let keys: Vec<Vec<u8>> = keys
+    let listed = need_prefix(data, b"", function, act)?;
+    let keys: Vec<Vec<u8>> = listed
         .into_iter()
         .filter(|k| !k.starts_with(b"_decl") && !k.starts_with(b"_trace"))
         .collect();
-    let rows = crate::unit_records::fetch_listed(data, &keys, function, act)?;
-    let mut out = Vec::new();
+    let mut fetched: std::collections::HashMap<Vec<u8>, Vec<u8>> = std::collections::HashMap::new();
+    let selected: Vec<Vec<u8>> = match scope {
+        RecordScope::All => {
+            let rows = crate::unit_records::fetch_listed(data, &keys, function, act)?;
+            let mut out = Vec::new();
+            for (key, bytes) in rows {
+                let rec = parsed(&bytes, function, act)?;
+                out.push((key, rec));
+            }
+            return Ok(out);
+        }
+        RecordScope::One(unit) => {
+            if keys
+                .iter()
+                .any(|k| !k.contains(&b'/') && k.as_slice() == unit)
+            {
+                vec![unit.to_vec()]
+            } else {
+                Vec::new()
+            }
+        }
+        RecordScope::Active => {
+            let unit_keys: Vec<Vec<u8>> = keys
+                .iter()
+                .filter(|k| !k.contains(&b'/'))
+                .cloned()
+                .collect();
+            let rows = crate::unit_records::fetch_listed(data, &unit_keys, function, act)?;
+            let mut active = Vec::new();
+            for (key, bytes) in rows {
+                let rec = parsed(&bytes, function, act)?;
+                if rec.value(b"status") == b"active" {
+                    active.push(key.clone());
+                }
+                fetched.insert(key, bytes);
+            }
+            active
+        }
+    };
+    if selected.is_empty() {
+        return Ok(Vec::new());
+    }
+    let scoped: Vec<Vec<u8>> = keys
+        .into_iter()
+        .filter(|k| {
+            selected.iter().any(|u| {
+                k.as_slice() == u.as_slice()
+                    || (k.starts_with(u.as_slice()) && k.get(u.len()) == Some(&b'/'))
+            })
+        })
+        .collect();
+    let to_fetch: Vec<Vec<u8>> = scoped
+        .iter()
+        .filter(|k| !fetched.contains_key(k.as_slice()))
+        .cloned()
+        .collect();
+    let rows = crate::unit_records::fetch_listed(data, &to_fetch, function, act)?;
     for (key, bytes) in rows {
-        let rec = parsed(&bytes, function, act)?;
+        fetched.insert(key, bytes);
+    }
+    let mut out = Vec::new();
+    for key in scoped {
+        let Some(bytes) = fetched.get(key.as_slice()) else {
+            continue;
+        };
+        let rec = parsed(bytes, function, act)?;
         out.push((key, rec));
     }
     Ok(out)
@@ -1315,7 +1393,12 @@ fn build_refers(job: &RecordJob, data: &Data) -> Result<RefersBuilt, Decision> {
             }
         }
     }
-    let records = load_all_records(data, REFERS, REFERS_ACT)?;
+    let record_scope = if all {
+        RecordScope::All
+    } else {
+        RecordScope::Active
+    };
+    let records = load_scoped_records(data, record_scope, REFERS, REFERS_ACT)?;
     let scope = active_unit_scope(&records, all);
     let canonical_path = canonical
         .strip_prefix(b"unit#")
@@ -2387,7 +2470,17 @@ fn build_search_rows(
     Ok(rows)
 }
 
-/// Decide `ctx unit search`: parse the flags, load the namespace, and check the unit.
+fn search_record_scope(spec: &SearchSpec) -> RecordScope<'_> {
+    if let Some(unit) = spec.unit.as_deref() {
+        RecordScope::One(unit)
+    } else if spec.all {
+        RecordScope::All
+    } else {
+        RecordScope::Active
+    }
+}
+
+/// Decide `ctx unit search`: parse the flags, load the units in scope, and check the unit.
 ///
 /// # Errors
 ///
@@ -2397,7 +2490,7 @@ pub fn decide_search(job: &RecordJob, data: &Data) -> Decision {
         Ok(s) => s,
         Err(d) => return d,
     };
-    let records = match load_all_records(data, SEARCH, SEARCH_ACT) {
+    let records = match load_scoped_records(data, search_record_scope(&spec), SEARCH, SEARCH_ACT) {
         Ok(r) => r,
         Err(d) => return d,
     };
@@ -2418,7 +2511,7 @@ pub fn answer_search(
         return None;
     }
     let spec = parse_search(job).ok()?;
-    let records = load_all_records(data, SEARCH, SEARCH_ACT).ok()?;
+    let records = load_scoped_records(data, search_record_scope(&spec), SEARCH, SEARCH_ACT).ok()?;
     let rows = build_search_rows(&spec, &records).ok()?;
     let total = rows.len();
     let shown = &rows[..rows.len().min(spec.limit)];
