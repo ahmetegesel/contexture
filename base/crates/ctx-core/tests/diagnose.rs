@@ -41,6 +41,7 @@ fn job(json: bool, leftovers: bool) -> Diagnose {
         env_driver: Some(b"posix".to_vec()),
         leftovers,
         json,
+        record: false,
     }
 }
 
@@ -568,6 +569,43 @@ fn an_empty_environment_driver_falls_through_to_config_then_the_posix_default() 
             assert_eq!(driver_name, b"posix");
             assert_eq!(driver_source, DriverSource::Default);
         }
+        other => panic!("expected the diagnosed answer, got {other:?}"),
+    }
+}
+
+fn record_unit(status: &str) -> Vec<u8> {
+    format!("objective: \"a unit\"\nstatus: \"{status}\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n").into_bytes()
+}
+
+// DIAG-RECORD [the-record-r1]
+#[test]
+fn record_diagnose_counts_the_active_unit_records_and_no_old_state() {
+    let mut j = job(true, false);
+    j.record = true;
+    let mut d = Data::new();
+    d.add(Ask::Descriptor {
+        answer: ok("{\"driver\":\"posix\"}"),
+    });
+    d.add(Ask::Health {
+        namespace: b"unit".to_vec(),
+        answer: ok("{\"health\":\"ok\",\"detail\":\"\",\"store\":\"present\"}"),
+    });
+    prefix(&mut d, &["alpha", "alpha/scope/s1", "beta", "gamma"]);
+    d.add(Ask::Group {
+        keys: vec![
+            Key::new(b"alpha".to_vec()),
+            Key::new(b"beta".to_vec()),
+            Key::new(b"gamma".to_vec()),
+        ],
+        answer: GroupAnswer::Keys(vec![
+            Some(record_unit("active")),
+            Some(record_unit("closed")),
+            Some(record_unit("active")),
+        ]),
+    });
+    planned(decide_diagnose(&j, &d));
+    match answer(&j, &d) {
+        Answer::Diagnosed { active, .. } => assert_eq!(active, ActiveCount::Count(2)),
         other => panic!("expected the diagnosed answer, got {other:?}"),
     }
 }

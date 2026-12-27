@@ -1,0 +1,113 @@
+round one task 1: ctx unit list timing and storage calls on a migrated copy
+
+WORKTREE_AND_BINARY ::
+  worktree: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands
+  branch: unit/one-wave-records-and-commands at 773c4aa3 plus this lane's committed change
+  binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx
+  binary_sha256: e32f8bd1f823c295c742ca951c32d0d8d57ec3d6aa04a5d9203f14cb8577fbf5
+  copy: .contexture/tmp/r1-unit-list-diagnose/migrated (a copy of the live drawer at record format 1, docs-discipline 1.16.0 installed from the worktree extension folder at format 1, then ctx migrate rc 0)
+  copy_state: record.format 2; dry-run/migrate counts 112 units (active 14, closed 98); ctx unit list prints 14 active units, 70 lines, 5,739 bytes; ctx unit list --all prints 112 lines
+  environment: macOS on Apple silicon, CTX_CEILING_DIRECTORIES the copy root, cwd the copy root, warm file cache after run 1
+
+PLAIN_RUNS (ctx unit list, default --active, 6 runs, first set apart; walls from python time.clock_gettime_ns CLOCK_MONOTONIC) ::
+  run 1: wall_ms=219.099 rc=0 out_bytes=5739 out_lines=70 out_sha256=66d4ae3cf6d1a1869708a6f00a185c1976d7e0546324750e2321297c2ed2cf44 err_bytes=0
+  run 2: wall_ms=181.380 rc=0 out_bytes=5739 out_lines=70 out_sha256=66d4ae3cf6d1a1869708a6f00a185c1976d7e0546324750e2321297c2ed2cf44 err_bytes=0
+  run 3: wall_ms=180.818 rc=0 out_bytes=5739 out_lines=70 out_sha256=66d4ae3cf6d1a1869708a6f00a185c1976d7e0546324750e2321297c2ed2cf44 err_bytes=0
+  run 4: wall_ms=188.258 rc=0 out_bytes=5739 out_lines=70 out_sha256=66d4ae3cf6d1a1869708a6f00a185c1976d7e0546324750e2321297c2ed2cf44 err_bytes=0
+  run 5: wall_ms=181.098 rc=0 out_bytes=5739 out_lines=70 out_sha256=66d4ae3cf6d1a1869708a6f00a185c1976d7e0546324750e2321297c2ed2cf44 err_bytes=0
+  run 6: wall_ms=182.784 rc=0 out_bytes=5739 out_lines=70 out_sha256=66d4ae3cf6d1a1869708a6f00a185c1976d7e0546324750e2321297c2ed2cf44 err_bytes=0
+  median of runs 2 to 6: 181.380 ms (min 180.818, max 188.258); runs 1 to 6 median 182.082 ms
+
+STORAGE_CALLS_PER_COMMAND (tap at every runtime entry of the copy, one tapped run each; a storage call is one driver-resolver start and one driver start, two programs) ::
+  ctx unit list (default --active): 5 storage calls, 10 programs
+    1. record.list unit prefix '_decl/unit/' (record_world shape check): 169 B
+    2. store.list unit prefix '' (the whole unit namespace listing): 2,430,502 B
+    3. store.get unit: 112 keys, 112 records returned (112 unit records): 53,021 B
+    4. store.get unit: 283 keys, 283 records returned (scopes of active units): 1,000,500 B
+    5. store.get unit: 31 keys, 31 records returned (scopes of active units): 116,174 B
+  ctx unit list --all: 7 storage calls, 14 programs
+    shape check record.list unit prefix '_decl/unit/': 169 B; store.list unit prefix '': 2,430,502 B
+    store.get unit: 112 keys, 112 records returned (all unit records): 53,021 B
+    store.get unit: 313 keys, 313 records, 1922764 B; 293 keys, 293 records, 867055 B; 371 keys, 371 records, 1289558 B; 276 keys, 276 records, 941604 B (all units' scopes)
+  ctx unit diagnose: 6 storage calls, 12 programs
+    record.list unit prefix '_decl/unit/' 169 B; capability 309 B; storage.health unit 123 B; store.list unit prefix '' 2,430,502 B; store.get unit 112 keys 112 records 53,021 B; modes 110 B
+  ctx unit search 'record' --limit=5: 147 storage calls, 294 programs (this task only proves default search answers from active units; task make-the-search-and-refers-read-only-the-units-they-answer-for owns narrowing its scope)
+    record.list unit prefix '_decl/unit/' 169 B; store.list unit prefix '' 2,430,502 B; 145 store.get unit calls returning 33981 records, 124490959 B
+
+OUTPUT_OF_TIMED_COMMAND (ctx unit list on the migrated copy, kept beside the timing) ::
+  bilingo-workspace-integration
+    status: active
+    next: no open scope
+    objective: Integrate the contexture convention into the bilingo-mvp workspace
+  
+  extension-foundation
+    status: active
+    next: the unit > settle-naming-and-authoring-scope
+    objective: Resolve plugin vs package vs extension naming, build agent-reachable extension authoring guidance over ctx config, and package a standalone Contract 3 and module/filter conformance test kit for adopter repos
+  
+  measure-contexture-gain
+    status: active
+    next: the unit > run-round-one-deepseek-pilot
+    objective: Design how to measure and prove the real gain and results of using contexture so we can credibly promote the product
+  
+  one-wave-records-and-commands
+    status: active
+    next: the unit > make-the-unit-list-and-the-diagnose-see-the-new-records
+    objective: Build the one wave of contexture's core as the human settled it in unit unified-ecosystem: every piece of a unit's record, its lanes, and the docs corpus a record in a declared container with real fields, every change in place traced, the new unit commands over those records, and every existing unit and the docs corpus migrated once from today's shape; on a branch of its own cut from main's head, in eight steps each with what proves it done, two stops for the human's look, nothing merged, pushed, released, or installed, the landing, the release, and the live migration each the human's word
+  
+  opencode-plugin-handoff
+    status: active
+    next: the unit > test-a-new-unit-after-a-closed-handoff
+    objective: Bring the OpenCode plugin to v0.92.0 and rebuild its handoff as the human redesigned it: the order is the word, the workspace's own handoff law is pasted under it step by step with only the load swapped for the handoff tool, a /handoff command starts the same handoff by hand, and the branch is left ready for a release
+  
+  piri-workspace-integration
+    status: active
+    next: the unit > leftovers-review
+    objective: Integrate the contexture convention into the piri workspace
+  
+  release-train
+    status: active
+    next: no open scope
+    objective: Release manager for the queued isolated work: harvest-explicit-verdict, record-correction-verbs, run-binary-passthrough, and small-ideas-batch land on main in a verified order and ship in one or more tagged releases, then storage-driver-migration ships last as its own release; the release-train rhythm is authored for this and later trains
+  
+  storage-inside-the-process
+    status: active
+    next: the unit > count-what-starts-with-a-counter-that-can-see-it
+    objective: Build the third core wave of contexture's core as the human settled it in unit unified-ecosystem: storage called inside the process, storage's front door and the file driver functions of one storage library that ctx and our harness both call, storage opened for a workspace, and the changes of one program taking turns in memory with nothing changed on disk; on a branch of its own cut from main's head once the one wave has landed, in eight steps each with what proves it done, nothing merged, pushed, released, or installed, the landing and the release each the human's word
+  
+  synaptiq-integration
+    status: active
+    next: no open scope
+    objective: Integrate the contexture convention into the synaptiq workspace (opencode-plugins); the fate of the BIOS the central question: what coexists, what hands off, what retires
+  
+  test-cpu-and-fseventsd
+    status: active
+    next: no open scope
+    objective: Ground and verify options to lower host CPU usage (daemon churn such as fseventsd and corespotlightd, and per-call test spawn cost) without sacrificing test execution speed
+  
+  token-reduction-tools
+    status: active
+    next: the unit > analyze-syntax-parsers
+    objective: Carry the two unbuilt halves of token reduction as one unit: the read-side interface filter that elides function bodies to cut read tokens, and the output-side recall cache that keeps elided command streams so truncation never destroys data, each re-spec'd against the current runner and drawer
+  
+  unified-ecosystem
+    status: active
+    next: the unit > decide-open-items-from-the-record-shape, the unit > unify-contexture-workspace-and-recon-stages
+    objective: Design, ground, and plan the org-level merger of Contexture and Synaptiq into one unified 3-product Rust ecosystem (<brand>/<brand>, <brand>/<brand>-harness, and private SaaS <brand>/<brand>-brain on PostgreSQL): ground and specify <brand>-harness exhaustively for non-stop autonomous execution first while carrying full <brand>-brain and Synaptiq context (Synaptiq currently at /Users/ahmetegesel/Projects/opencode-plugins/synaptiq, moving into this workspace later)
+  
+  what-a-unit-leaves-on-disk
+    status: active
+    next: the unit > bring-the-texts-in-step-prove-report-and-hand-back
+    objective: Build what the human ruled in unit unified-ecosystem's disk scope, so that a unit's work stops filling the disk: a test run that clears the folders dead runs left before it starts; the git extension saying at a unit's close whether the unit's worktree still stands, with the laws' lines moved from the landing to the unit's close; a lane's scratch under its unit's name, the close saying that the unit's scratch still stands; and a fixed section of every lane's report saying what the lane left on disk; on a branch of its own cut from main's head once the one wave has landed, nothing merged, pushed, released, or installed, the landing and the release each the human's word
+  
+  windows-suite-speed
+    status: active
+    next: no open scope
+    objective: Bring the Windows full suite's wall time down to sensible and own the Windows releases separately until then, including the suite's speed and the separate Windows releases, so the main releases never wait on the x64 suite
+  closed: 98
+
+DIFFERENCE_FROM_OLD_843.972_TO_197.891 ::
+  The step-eight trial timed ctx unit list on the old build at 773c4aa3: today's old-format workspace 843.972 ms (runs 1058.324, 806.740, 843.972) and the migrated format 2 copy 197.891 ms (runs 1208.324, 197.891, 185.840). The 197.891 ms answer was the empty answer: on the migrated shape the old build's list read no unit record and printed 'no units yet' (10 bytes, rc 0), so its 197.891 ms bought one whole-namespace store.list and zero unit records or scopes; its output was not kept. This lane's migrated copy prints 14 active units in 5,739 bytes and 70 lines for a median 181.380 ms of runs 2 to 6, with 5 storage calls and 10 programs (shape check record.list, whole-namespace store.list, one store.get of 112 unit records, two store.get calls of 314 active scopes). The old 843.972 ms to 197.891 ms drop was not a speedup of a working answer, and the new reading is a true answer; its wall is near the old empty reading because the whole-namespace listing (2,430,502 B, one call) dominates both, and the 4 further calls (the 112 unit records and 314 scopes) fit within the run-to-run spread.
+
+RAW_LOGS_IN_SCRATCH (under .contexture/tmp/r1-unit-list-diagnose) ::
+  timing-list-runs.jsonl, list-output.txt, tap-list.jsonl, tap-all.jsonl, tap-diag.jsonl, tap-search.jsonl, tap-*-output.txt, migrate-stdout.txt, list-migrated-active.txt, list-migrated-all.txt, proof-migrated-parity.txt

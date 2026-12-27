@@ -44,7 +44,7 @@ pub fn decide_diagnose(job: &Diagnose, data: &Data) -> Decision {
             namespace: NAMESPACE.to_vec(),
         });
     }
-    match crate::units::listed_wire(data, Function::Diagnose) {
+    match crate::units::listed_wire(data, Function::Diagnose, job.record) {
         Ok(_) => {}
         Err(d) => return d,
     }
@@ -74,8 +74,9 @@ pub fn answer_diagnose(
     }
     let descriptor = data.descriptor()?.clone();
     let health = data.health(NAMESPACE)?.clone();
-    let active = match crate::units::listed_wire(data, Function::Diagnose).ok()? {
+    let active = match crate::units::listed_wire(data, Function::Diagnose, job.record).ok()? {
         ListingOutcome::Wire(wire) => ActiveCount::Count(active_count(&wire)),
+        ListingOutcome::Count(n) => ActiveCount::Count(n),
         ListingOutcome::Failed(f) => ActiveCount::Unread(f.line),
     };
     let (driver_name, driver_source) = resolved(job);

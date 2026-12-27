@@ -57,9 +57,16 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
     } else {
         b"active"
     };
+    let record = super::records_wire::record_world(inputs);
+    let list_form = if record && form == b"all" {
+        ListForm::List
+    } else {
+        ListForm::Active
+    };
     let job = Job::Units(Units {
         caller: Caller::default(),
-        form: ListForm::Active,
+        form: list_form,
+        record,
     });
     let (answered, notice) = match wire::job(inputs, &job) {
         wire::Ran::Answered { answer, notice } => (answer.wire(), notice),

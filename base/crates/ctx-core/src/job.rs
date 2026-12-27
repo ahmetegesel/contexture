@@ -175,6 +175,9 @@ pub enum ListForm {
 pub struct Units {
     pub caller: Caller,
     pub form: ListForm,
+    /// Whether the drawer is record-shaped: the listing reads the unit namespace's records and
+    /// scopes instead of the old state and backlog documents.
+    pub record: bool,
 }
 
 /// lane.get: one lane artifact the get verb's address names.
@@ -335,6 +338,8 @@ pub struct Diagnose {
     pub env_driver: Option<Bytes>,
     pub leftovers: bool,
     pub json: bool,
+    /// Whether the drawer is record-shaped: the active count reads the unit records' statuses.
+    pub record: bool,
 }
 
 /// unit.transfer: the source and target, the dry run, the four selector lists, the date and second

@@ -16,9 +16,8 @@ use crate::rhythm_records::{current_line, current_line_from_steps};
 use crate::store_text::{Record, Shape};
 use crate::text::{jbool, jstr};
 use crate::unit_records::{
-    chain_display, in_hand, load_prefix, load_scopes, load_unit, need_value, parse_brief,
-    parse_plan, parse_stamp, parsed, record_answer, record_name, refuse_text, scope_address,
-    unit_address, InHand, KeyedRecord, ScopeRec,
+    load_prefix, load_scopes, load_unit, need_value, parse_brief, parse_plan, parse_stamp, parsed,
+    record_answer, record_name, refuse_text, scope_address, unit_address, KeyedRecord, ScopeRec,
 };
 use crate::wire::load_text as lt;
 
@@ -502,17 +501,7 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
     } else {
         part_of_value
     };
-    let next = match in_hand(scopes) {
-        InHand::None => lt::next_none(),
-        InHand::One(name) => lt::next_line(&chain_display(unit, &name, scopes)),
-        InHand::Several(names) => {
-            let chains: Vec<Vec<u8>> = names
-                .iter()
-                .map(|n| chain_display(unit, n, scopes))
-                .collect();
-            lt::next_line(&lt::joined(&chains))
-        }
-    };
+    let next = crate::units::next_line_text(unit, scopes);
     blocks.push(Block::new(
         block_tag(b"state", None),
         vec![
@@ -1064,16 +1053,9 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
         out.extend_from_slice(&jstr(&part_of));
     }
     out.extend_from_slice(b",\"next\":");
-    match in_hand(scopes) {
-        InHand::None => out.extend_from_slice(b"null"),
-        InHand::One(name) => out.extend_from_slice(&jstr(&chain_display(unit, &name, scopes))),
-        InHand::Several(names) => {
-            let chains: Vec<Vec<u8>> = names
-                .iter()
-                .map(|n| chain_display(unit, n, scopes))
-                .collect();
-            out.extend_from_slice(&jstr(&lt::joined(&chains)));
-        }
+    match crate::units::next_move_suffix(unit, scopes) {
+        None => out.extend_from_slice(b"null"),
+        Some(chain) => out.extend_from_slice(&jstr(&chain)),
     }
     out.extend_from_slice(b",\"new_from_outside\":");
     out.extend_from_slice(&json_array(arrived.iter().map(json_arrival).collect()));

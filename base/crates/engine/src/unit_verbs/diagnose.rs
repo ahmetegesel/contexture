@@ -140,6 +140,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         env_driver,
         leftovers,
         json,
+        record: super::records_wire::record_world(inputs),
     });
     let (answer, notice) = match wire::job(inputs, &job) {
         wire::Ran::Answered { answer, notice } => (*answer, notice),
