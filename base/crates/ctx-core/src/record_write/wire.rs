@@ -245,14 +245,36 @@ fn finalize(open: OpenItem, item_no: usize) -> Result<RecordItem, Box<Refusal>> 
     })
 }
 
+/// Finalize one parsed item, refusing an address an earlier item already named whole before the
+/// item is pushed: one request names a record once, whether it writes or removes it.
+fn push_item(
+    items: &mut Vec<RecordItem>,
+    open: OpenItem,
+    item_no: usize,
+) -> Result<(), Box<Refusal>> {
+    if let Some(address) = open.address.as_deref().filter(|a| !a.is_empty()) {
+        if let Some(first) = items.iter().position(|it| it.address.as_slice() == address) {
+            return Err(wire_refusal(
+                item_no,
+                RecordWireProblem::RepeatedAddress {
+                    address: address.to_vec(),
+                    first_item: first + 1,
+                },
+            ));
+        }
+    }
+    items.push(finalize(open, item_no)?);
+    Ok(())
+}
+
 /// Parse a whole record-write request into its items in request order.
 ///
 /// # Errors
 ///
 /// Returns a `record.write` refusal naming the item and the first malformed line: an empty
 /// request, an unknown item word, a missing piece, a malformed field line, a stray or duplicate
-/// header, a header outside its item kind, a malformed condition or `how`, or a removal without
-/// its reason.
+/// header, a header outside its item kind, a malformed condition or `how`, a removal without its
+/// reason, or an address an earlier item already named.
 pub fn parse_request(wire: &[u8]) -> Result<RecordRequest, Box<Refusal>> {
     let mut items: Vec<RecordItem> = Vec::new();
     let mut open: Option<OpenItem> = None;
@@ -264,7 +286,7 @@ pub fn parse_request(wire: &[u8]) -> Result<RecordRequest, Box<Refusal>> {
         if let Some(kind_word) = line.strip_prefix(b"item=") {
             if let Some(prev) = open.take() {
                 let item_no = items.len() + 1;
-                items.push(finalize(prev, item_no)?);
+                push_item(&mut items, prev, item_no)?;
             }
             let item_no = items.len() + 1;
             let kind = match kind_word {
@@ -345,7 +367,7 @@ pub fn parse_request(wire: &[u8]) -> Result<RecordRequest, Box<Refusal>> {
     }
     if let Some(prev) = open.take() {
         let item_no = items.len() + 1;
-        items.push(finalize(prev, item_no)?);
+        push_item(&mut items, prev, item_no)?;
     }
     if items.is_empty() {
         return Err(wire_refusal(0, RecordWireProblem::EmptyRequest));

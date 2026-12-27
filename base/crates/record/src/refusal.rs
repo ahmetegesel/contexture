@@ -935,6 +935,15 @@ pub fn body(r: &Refusal) -> Vec<u8> {
                     b"'",
                 ]),
                 P::RemovalNoReason => b"a removal carries its reason".to_vec(),
+                P::RepeatedAddress {
+                    address,
+                    first_item,
+                } => q_join(&[
+                    b"address '",
+                    &escape(address),
+                    b"' repeats item ",
+                    first_item.to_string().as_bytes(),
+                ]),
             };
             if *item == 0 {
                 message
@@ -1918,6 +1927,14 @@ mod tests {
                 1,
                 P::RemovalNoReason,
                 "item 1: a removal carries its reason",
+            ),
+            (
+                2,
+                P::RepeatedAddress {
+                    address: f("memo/m1"),
+                    first_item: 1,
+                },
+                "item 2: address 'memo/m1' repeats item 1",
             ),
         ];
         for (item, problem, want) in cases {

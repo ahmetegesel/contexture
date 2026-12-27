@@ -1586,3 +1586,101 @@ fn door_actual_finding_declaration_refuses_a_successor_change_and_replace_sets_i
     );
     assert_eq!(plan.writes.len(), 2);
 }
+
+#[test]
+fn wire_parser_refuses_a_repeated_address_across_items() {
+    let two = b"item=record\ncontainer=memo\naddress=memo/m1\nif-version=1\ntext: \"a\"\nitem=record\ncontainer=memo\naddress=memo/m1\nif-version=1\ntext: \"b\"\n";
+    assert_eq!(
+        parse_err(two),
+        (
+            2,
+            P::RepeatedAddress {
+                address: b"memo/m1".to_vec(),
+                first_item: 1
+            }
+        )
+    );
+    let mixed = b"item=record\ncontainer=memo\naddress=memo/m1\nif-version=1\ntext: \"a\"\nitem=remove\ncontainer=memo\naddress=memo/m1\nreason=let go\n";
+    assert_eq!(
+        parse_err(mixed),
+        (
+            2,
+            P::RepeatedAddress {
+                address: b"memo/m1".to_vec(),
+                first_item: 1
+            }
+        )
+    );
+    let later = b"item=record\ncontainer=memo\naddress=memo/a\ntext: \"a\"\nitem=record\ncontainer=memo\naddress=memo/b\ntext: \"b\"\nitem=remove\ncontainer=memo\naddress=memo/a\nreason=let go\n";
+    assert_eq!(
+        parse_err(later),
+        (
+            3,
+            P::RepeatedAddress {
+                address: b"memo/a".to_vec(),
+                first_item: 1
+            }
+        )
+    );
+    // the address alone names the record: a second item under another container header still
+    // targets the same stored key
+    let other_container = b"item=record\ncontainer=memo\naddress=memo/m1\ntext: \"a\"\nitem=record\ncontainer=other\naddress=memo/m1\ntext: \"b\"\n";
+    assert_eq!(
+        parse_err(other_container),
+        (
+            2,
+            P::RepeatedAddress {
+                address: b"memo/m1".to_vec(),
+                first_item: 1
+            }
+        )
+    );
+}
+
+#[test]
+fn door_refuses_a_repeated_address_whole_with_no_plan_so_nothing_lands_or_traces() {
+    let fx = Fixture::new()
+        .put(b"_decl/memo", Some(&memo_decl()))
+        .put(b"memo/m1", Some(OLD_MEMO));
+    let two = b"item=record\ncontainer=memo\naddress=memo/m1\nif-version=1\nwhy=first\ntext ::\n  first value\nitem=record\ncontainer=memo\naddress=memo/m1\nif-version=1\nwhy=second\ntext ::\n  second value\n";
+    let door = RecordDoor {
+        module: b"store",
+        wire: two,
+        now: NOW,
+        date: DAY,
+    };
+    let (_, decision) = drive(&door, &fx);
+    let r = refused(decision);
+    assert_eq!(r.function, Function::RecordWrite);
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RecordWire {
+            item: 2,
+            problem: P::RepeatedAddress {
+                address: b"memo/m1".to_vec(),
+                first_item: 1
+            }
+        }
+    );
+    let mixed = b"item=record\ncontainer=memo\naddress=memo/m1\nif-version=1\ntext ::\n  first value\nitem=remove\ncontainer=memo\naddress=memo/m1\nreason=let go\n";
+    let door = RecordDoor {
+        module: b"store",
+        wire: mixed,
+        now: NOW,
+        date: DAY,
+    };
+    let (_, decision) = drive(&door, &fx);
+    let r = refused(decision);
+    assert_eq!(r.code, ERR_INVALID_ARGUMENT);
+    assert_eq!(
+        r.kind,
+        RecordWire {
+            item: 2,
+            problem: P::RepeatedAddress {
+                address: b"memo/m1".to_vec(),
+                first_item: 1
+            }
+        }
+    );
+}

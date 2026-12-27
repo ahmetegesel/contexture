@@ -1393,8 +1393,9 @@ pub enum StoreOwnedWrite {
 
 /// One record-write wire problem the parser refuses under the `record.write` label: the empty
 /// request, an unknown item kind, a missing item piece, a malformed field line, a stray or
-/// duplicate header, a header outside its item kind, a malformed condition or how word, or a
-/// removal without its reason. The renderer makes the sentence and prefixes the item.
+/// duplicate header, a header outside its item kind, a malformed condition or how word, a
+/// removal without its reason, or an address another item already named. The renderer makes the
+/// sentence and prefixes the item.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecordWireProblem {
     EmptyRequest,
@@ -1410,6 +1411,7 @@ pub enum RecordWireProblem {
     MalformedCondition { value: Bytes },
     MalformedHow { value: Bytes },
     RemovalNoReason,
+    RepeatedAddress { address: Bytes, first_item: usize },
 }
 
 /// The kind of a refusal, with its named values copied from the job, from the data the core was
