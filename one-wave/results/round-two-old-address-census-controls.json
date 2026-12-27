@@ -1,0 +1,137 @@
+{
+  "migrated": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r2-old-colon-addresses-census/new",
+  "backup": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r2-old-colon-addresses-census/new/.contexture/backups/migrate-20261227-172509-37123",
+  "ctx_binary": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx",
+  "ctx_binary_sha256": "db4953e54aab3dd920745d978c542b2c92e622b4740b6c398793efd1c928b9da",
+  "enumerated": {
+    "total": 73239,
+    "by_category": {
+      "unit": 112,
+      "task_to_scope": 1256,
+      "finding": 1176,
+      "entry": 10167,
+      "lane_recipe": 2888,
+      "lane_recipe_section": 13713,
+      "lane_report": 2867,
+      "lane_report_section": 19252,
+      "lane_journal": 2886,
+      "lane_journal_entry": 18485,
+      "docs_doc": 12,
+      "docs_header": 12,
+      "docs_rule": 40,
+      "docs_id_keyed": 290,
+      "docs_other_keyed": 83
+    }
+  },
+  "docs_keyless_not_addressable": {
+    "total": 2,
+    "by_block": {
+      "dependency_rules": 2
+    }
+  },
+  "stored_pointers_extraction": {
+    "extracted": {
+      "unique": 17323,
+      "occurrences": 97247,
+      "probed_owners": [
+        "unit",
+        "store",
+        "ideas",
+        "docs"
+      ],
+      "other_owners": {
+        "file": {
+          "unique": 4295,
+          "occurrences": 20108
+        }
+      }
+    },
+    "not_probed": {
+      "note": "values whose owner is not unit, store, ideas, or docs (file# workspace paths and legacy bare values) have no owner get command; counted here, not probed"
+    }
+  },
+  "controls": {
+    "note": "one address that cannot exist per category, run through the same owner command shape; every control must refuse rc 1",
+    "total": 15,
+    "refused": 15,
+    "ok": true,
+    "answered": [],
+    "controls": [
+      {
+        "category": "unit",
+        "address": "no-such-unit-control-000",
+        "planted": false
+      },
+      {
+        "category": "task_to_scope",
+        "address": "no-such-unit-control-000/task/no-such-slug",
+        "planted": false
+      },
+      {
+        "category": "finding",
+        "address": "no-such-unit-control-000/finding/NO_SUCH_FINDING",
+        "planted": false
+      },
+      {
+        "category": "entry",
+        "address": "no-such-unit-control-000/entry/no-such-entry",
+        "planted": false
+      },
+      {
+        "category": "lane_recipe",
+        "address": "no-such-unit-control-000/lane/no-such-lane/recipe",
+        "planted": false
+      },
+      {
+        "category": "lane_recipe_section",
+        "address": "no-such-unit-control-000/lane/no-such-lane/recipe/GOAL",
+        "planted": false
+      },
+      {
+        "category": "lane_report",
+        "address": "no-such-unit-control-000/lane/no-such-lane/report",
+        "planted": false
+      },
+      {
+        "category": "lane_report_section",
+        "address": "no-such-unit-control-000/lane/no-such-lane/report/NO_SUCH_SECTION",
+        "planted": false
+      },
+      {
+        "category": "lane_journal",
+        "address": "no-such-unit-control-000/lane/no-such-lane/journal",
+        "planted": false
+      },
+      {
+        "category": "lane_journal_entry",
+        "address": "no-such-unit-control-000/lane/no-such-lane/journal/no-such-entry",
+        "planted": false
+      },
+      {
+        "category": "docs_doc",
+        "address": "no-such-repo-control/no-such-doc-control",
+        "planted": false
+      },
+      {
+        "category": "docs_header",
+        "address": "no-such-repo-control/no-such-doc-control/header",
+        "planted": false
+      },
+      {
+        "category": "docs_rule",
+        "address": "no-such-repo-control/no-such-doc-control/rule/no-such-rule",
+        "planted": false
+      },
+      {
+        "category": "docs_id_keyed",
+        "address": "no-such-repo-control/no-such-doc-control/NO_SUCH_ID",
+        "planted": false
+      },
+      {
+        "category": "docs_other_keyed",
+        "address": "no-such-repo-control/no-such-doc-control/pitfalls/no-such-id",
+        "planted": false
+      }
+    ]
+  }
+}

@@ -110,6 +110,7 @@ enum TargetKind {
     Lane,
     Journal,
     LaneBrief,
+    LaneBriefSection,
     LaneReport,
     LaneReportSection,
     LaneJournalList,
@@ -125,6 +126,32 @@ struct Target {
     lane: Option<Vec<u8>>,
     id: Vec<u8>,
     section: Option<Vec<u8>>,
+}
+
+/// The brief key an old recipe section address names, from the recipe parser's section names:
+/// `GOAL` to `goal` and so on, case-insensitive; anything the brief does not hold (BOOT, JOURNAL,
+/// an unknown shape) maps to nothing and the address refuses.
+fn brief_section_key(raw: &[u8]) -> Option<&'static [u8]> {
+    let upper: Vec<u8> = raw.iter().map(u8::to_ascii_uppercase).collect();
+    let flat: Vec<u8> = upper
+        .iter()
+        .map(|&c| if c == b' ' || c == b'(' { b'_' } else { c })
+        .collect();
+    let head = flat.split(|&c| c == b'_').next().unwrap_or(&flat);
+    match head {
+        b"GOAL" | b"BRIEF" | b"OBJECTIVE" => Some(b"goal"),
+        b"BRANCH" | b"WORKTREE" => Some(b"branch"),
+        b"WRITES" | b"WRITE" => Some(b"writes"),
+        b"TASKS" | b"TASK" => Some(b"task"),
+        b"DECISIONS" | b"DECISION" => Some(b"decision"),
+        b"REFS" | b"REF" => Some(b"ref"),
+        b"SCOPE" => Some(b"scope"),
+        b"FACTS" | b"FACT" => Some(b"fact"),
+        b"SUBSTRATE" => Some(b"substrate"),
+        b"BOUNDARY" => Some(b"boundary"),
+        b"REPORT" => Some(b"report"),
+        _ => None,
+    }
 }
 
 fn parse_target(raw: &[u8]) -> Option<Target> {
@@ -153,14 +180,25 @@ fn parse_target(raw: &[u8]) -> Option<Target> {
     if segs.get(1).map(Vec::as_slice) == Some(b"task") {
         segs[1] = b"scope".to_vec();
     }
-    // An old lane recipe path, with or without a section suffix, reads the lane's brief.
+    // An old lane recipe path, with or without a section suffix, reads the lane's brief; a
+    // section suffix keeps only that brief key's lines and refuses when the brief does not hold it.
+    let mut brief_section: Option<Vec<u8>> = None;
     if segs.get(1).map(Vec::as_slice) == Some(b"lane") && segs.len() >= 4 && segs[3] == b"recipe" {
-        if segs.len() > 4 {
+        if segs.len() > 5 {
+            return None;
+        }
+        if segs.len() == 5 {
+            let key = brief_section_key(&segs[4])?;
+            brief_section = Some(key.to_vec());
             segs.truncate(4);
         }
         segs[3] = b"brief".to_vec();
     }
-    let path = record_name(&segs.iter().map(Vec::as_slice).collect::<Vec<_>>());
+    // The one renaming rule applies to every asked name, lane journal slugs among them: an old
+    // time-stamped name finds its renamed record while an admitted name stays byte-identical.
+    let path = crate::record_write::rename::normalize_name(&record_name(
+        &segs.iter().map(Vec::as_slice).collect::<Vec<_>>(),
+    ));
     let segs: Vec<&[u8]> = path.split(|&c| c == b'/').collect();
     if segs.iter().any(|s| s.is_empty()) {
         return None;
@@ -170,7 +208,7 @@ fn parse_target(raw: &[u8]) -> Option<Target> {
     let mut key = path.clone();
     let mut lane = None;
     let mut id = unit.clone();
-    let mut section = None;
+    let mut section = brief_section;
     match segs.as_slice() {
         [_u] => {}
         [_u, k, i] => {
@@ -193,6 +231,7 @@ fn parse_target(raw: &[u8]) -> Option<Target> {
             key = record_name(&[&unit, b"lane", name]);
             id = (*name).to_vec();
             kind = match *sub {
+                b"brief" if section.is_some() => TargetKind::LaneBriefSection,
                 b"brief" => TargetKind::LaneBrief,
                 b"report" => TargetKind::LaneReport,
                 b"journal" => TargetKind::LaneJournalList,
@@ -238,8 +277,8 @@ fn target_container(kind: TargetKind) -> &'static [u8] {
         TargetKind::Wait => b"wait",
         TargetKind::Finding => b"finding",
         TargetKind::Entry => b"entry",
-        TargetKind::Lane | TargetKind::LaneBrief | TargetKind::LaneReport => b"lane",
-        TargetKind::LaneReportSection => b"lane",
+        TargetKind::Lane | TargetKind::LaneBrief | TargetKind::LaneBriefSection => b"lane",
+        TargetKind::LaneReport | TargetKind::LaneReportSection => b"lane",
         TargetKind::LaneJournalList | TargetKind::Journal => b"journal",
     }
 }
@@ -305,11 +344,18 @@ fn fetch_target(
         }
     };
     let rec = parsed(&bytes, function, act)?;
+    if target.kind == TargetKind::LaneBriefSection {
+        let key = target.section.as_deref().unwrap_or(b"");
+        if !record_brief(&rec).iter().any(|l| l.key == key) {
+            return Ok(None);
+        }
+    }
     if matches!(
         target.kind,
         TargetKind::LaneReportSection
             | TargetKind::LaneReport
             | TargetKind::LaneBrief
+            | TargetKind::LaneBriefSection
             | TargetKind::LaneJournalList
             | TargetKind::Lane
     ) && rec.field(b"handed_from").is_none()
@@ -362,6 +408,7 @@ fn record_summary(kind: TargetKind, rec: &Record) -> Vec<u8> {
                 first_line(&goal)
             }
         }
+        TargetKind::LaneBriefSection => brief_goal(&record_brief(rec)),
         TargetKind::LaneReport | TargetKind::LaneReportSection => {
             let sections = rec
                 .field(b"report")
@@ -732,6 +779,22 @@ fn render_present(out: &mut Vec<u8>, item: &FetchedTarget) {
             let goal = brief_goal(&lines);
             out.extend_from_slice(&rt::get_header(&target.address, &goal));
             for l in &lines {
+                let mut line = l.key.clone();
+                line.extend_from_slice(b": ");
+                line.extend_from_slice(&l.value);
+                rt::push_indented(out, &line);
+            }
+        }
+        TargetKind::LaneBriefSection => {
+            let lines = record_brief(rec);
+            let key = target.section.as_deref().unwrap_or(b"");
+            let chosen: Vec<&BriefLine> = lines.iter().filter(|l| l.key == key).collect();
+            let summary = chosen
+                .first()
+                .map(|l| first_line(&l.value))
+                .unwrap_or_default();
+            out.extend_from_slice(&rt::get_header(&target.address, &summary));
+            for l in chosen {
                 let mut line = l.key.clone();
                 line.extend_from_slice(b": ");
                 line.extend_from_slice(&l.value);

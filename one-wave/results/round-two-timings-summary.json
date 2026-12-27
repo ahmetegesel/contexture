@@ -1,0 +1,482 @@
+{
+  "builds": {
+    "new": {
+      "docs-query-the-record": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 73229,
+        "lines": 173,
+        "measured_runs": 5,
+        "median_ms": 52.984,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          55.859,
+          53.973,
+          54.267,
+          52.984,
+          52.957,
+          52.822
+        ],
+        "warmup_ms": 55.859
+      },
+      "fullload-portable-runtime": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 348078,
+        "lines": 612,
+        "measured_runs": 5,
+        "median_ms": 1905.512,
+        "out_sha256": "7cbf8e3f7b0634736c8013fe5fc5e6b7bdb57ff74cff8f4854bbe02d7cb90f5f",
+        "page_ms_first_run": [
+          188.3,
+          180.777,
+          184.969,
+          180.42,
+          180.783,
+          180.908,
+          182.006,
+          181.152,
+          549.618
+        ],
+        "pages": 9,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          2008.934,
+          1886.769,
+          1905.512,
+          1894.249,
+          1916.05,
+          1923.684
+        ],
+        "warmup_ms": 2008.934
+      },
+      "fullload-unified-ecosystem": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 213402,
+        "lines": 363,
+        "measured_runs": 5,
+        "median_ms": 4363.311,
+        "out_sha256": "3627c067a8589f8974fc459e6e4469bd094545b776f9bbaade5bc2e8bef72934",
+        "page_ms_first_run": [
+          189.034,
+          177.348,
+          181.772,
+          178.039,
+          196.436,
+          3505.454
+        ],
+        "pages": 6,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          4428.084,
+          4462.078,
+          4272.731,
+          4263.335,
+          4502.92,
+          4363.311
+        ],
+        "warmup_ms": 4428.084
+      },
+      "page1-portable-runtime": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 39863,
+        "lines": 136,
+        "measured_runs": 5,
+        "median_ms": 172.134,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          233.814,
+          175.636,
+          169.988,
+          168.728,
+          172.134,
+          181.594
+        ],
+        "warmup_ms": 233.814
+      },
+      "page1-unified-ecosystem": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 39874,
+        "lines": 98,
+        "measured_runs": 5,
+        "median_ms": 179.014,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          215.737,
+          178.782,
+          179.423,
+          178.85,
+          179.014,
+          181.299
+        ],
+        "warmup_ms": 215.737
+      },
+      "search-record": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 15382,
+        "lines": 21,
+        "measured_runs": 5,
+        "median_ms": 749.322,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          993.064,
+          780.841,
+          735.743,
+          739.164,
+          765.947,
+          749.322
+        ],
+        "warmup_ms": 993.064
+      },
+      "version": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 11,
+        "lines": 1,
+        "measured_runs": 5,
+        "median_ms": 2.83,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          3.542,
+          2.859,
+          3.062,
+          2.773,
+          2.83,
+          2.717
+        ],
+        "warmup_ms": 3.542
+      }
+    },
+    "old": {
+      "docs-query-the-record": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 73229,
+        "lines": 173,
+        "measured_runs": 5,
+        "median_ms": 19.386,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          21.012,
+          18.83,
+          20.079,
+          19.386,
+          18.89,
+          19.404
+        ],
+        "warmup_ms": 21.012
+      },
+      "fullload-portable-runtime": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 194985,
+        "lines": 1561,
+        "measured_runs": 5,
+        "median_ms": 390.458,
+        "out_sha256": "0b2c16f766484f1cc97c791c3784da461f25908f08c4bf3c11b5e2fe4b82a5b6",
+        "page_ms_first_run": [
+          40.457,
+          40.48,
+          39.748,
+          39.883,
+          3269.382
+        ],
+        "pages": 5,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          3429.95,
+          394.07,
+          390.458,
+          390.354,
+          395.66,
+          386.789
+        ],
+        "warmup_ms": 3429.95
+      },
+      "fullload-unified-ecosystem": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 380312,
+        "lines": 1644,
+        "measured_runs": 5,
+        "median_ms": 2977.566,
+        "out_sha256": "39e47e3b59b463ed577b8c227495a64fe448b46ed4bc26ac0ed32905489f70fa",
+        "page_ms_first_run": [
+          43.002,
+          41.204,
+          42.196,
+          41.067,
+          41.423,
+          41.862,
+          40.767,
+          41.065,
+          41.194,
+          2476.921
+        ],
+        "pages": 10,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          2850.702,
+          3013.249,
+          3016.335,
+          2977.566,
+          2862.446,
+          2892.798
+        ],
+        "warmup_ms": 2850.702
+      },
+      "page1-portable-runtime": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 41267,
+        "lines": 366,
+        "measured_runs": 5,
+        "median_ms": 40.413,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          42.222,
+          40.616,
+          40.266,
+          40.341,
+          40.413,
+          40.657
+        ],
+        "warmup_ms": 42.222
+      },
+      "page1-unified-ecosystem": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 39425,
+        "lines": 171,
+        "measured_runs": 5,
+        "median_ms": 43.521,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          43.393,
+          43.984,
+          43.521,
+          43.02,
+          43.261,
+          43.777
+        ],
+        "warmup_ms": 43.393
+      },
+      "search-record": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 16667,
+        "lines": 22,
+        "measured_runs": 5,
+        "median_ms": 891.079,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          910.564,
+          884.426,
+          891.214,
+          886.667,
+          891.079,
+          891.772
+        ],
+        "warmup_ms": 910.564
+      },
+      "version": {
+        "all_bytes_equal": true,
+        "all_shas_equal": true,
+        "bytes": 11,
+        "lines": 1,
+        "measured_runs": 5,
+        "median_ms": 2.661,
+        "rcs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "runs": 6,
+        "walls_ms": [
+          3.019,
+          2.74,
+          2.589,
+          2.72,
+          2.661,
+          2.622
+        ],
+        "warmup_ms": 3.019
+      }
+    }
+  },
+  "new_bin": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx",
+  "new_root": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r2-old-colon-addresses-census/new",
+  "note": "median over runs 2..runs; run 1 is logged as warmup separately; wall times from untapped runs; bytes and page details read from stdout",
+  "old_bin": "/Users/ahmetegesel/.local/bin/ctx",
+  "old_root": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/r2-old-colon-addresses-census/old",
+  "ratios": {
+    "docs-query-the-record": {
+      "bytes_ratio_new_over_old": 1.0,
+      "median_ms_ratio_new_over_old": 2.733,
+      "new_bytes": 73229,
+      "new_median_ms": 52.984,
+      "old_bytes": 73229,
+      "old_median_ms": 19.386
+    },
+    "fullload-portable-runtime": {
+      "bytes_ratio_new_over_old": 1.785,
+      "median_ms_ratio_new_over_old": 4.88,
+      "new_bytes": 348078,
+      "new_median_ms": 1905.512,
+      "old_bytes": 194985,
+      "old_median_ms": 390.458
+    },
+    "fullload-unified-ecosystem": {
+      "bytes_ratio_new_over_old": 0.561,
+      "median_ms_ratio_new_over_old": 1.465,
+      "new_bytes": 213402,
+      "new_median_ms": 4363.311,
+      "old_bytes": 380312,
+      "old_median_ms": 2977.566
+    },
+    "page1-portable-runtime": {
+      "bytes_ratio_new_over_old": 0.966,
+      "median_ms_ratio_new_over_old": 4.259,
+      "new_bytes": 39863,
+      "new_median_ms": 172.134,
+      "old_bytes": 41267,
+      "old_median_ms": 40.413
+    },
+    "page1-unified-ecosystem": {
+      "bytes_ratio_new_over_old": 1.011,
+      "median_ms_ratio_new_over_old": 4.113,
+      "new_bytes": 39874,
+      "new_median_ms": 179.014,
+      "old_bytes": 39425,
+      "old_median_ms": 43.521
+    },
+    "search-record": {
+      "bytes_ratio_new_over_old": 0.923,
+      "median_ms_ratio_new_over_old": 0.841,
+      "new_bytes": 15382,
+      "new_median_ms": 749.322,
+      "old_bytes": 16667,
+      "old_median_ms": 891.079
+    },
+    "version": {
+      "bytes_ratio_new_over_old": 1.0,
+      "median_ms_ratio_new_over_old": 1.064,
+      "new_bytes": 11,
+      "new_median_ms": 2.83,
+      "old_bytes": 11,
+      "old_median_ms": 2.661
+    }
+  },
+  "runs_per_probe": 6
+}

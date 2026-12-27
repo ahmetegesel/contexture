@@ -607,7 +607,7 @@ fn old_unit_prefixed_task_and_lane_recipe_addresses_answer_canonical() {
 }
 
 #[test]
-fn old_lane_recipe_section_addresses_answer_the_lane_brief() {
+fn old_lane_recipe_section_addresses_render_their_brief_key_or_refuse() {
     let mut f = Fake::new();
     f.record(
         "u",
@@ -626,7 +626,7 @@ fn old_lane_recipe_section_addresses_answer_the_lane_brief() {
             vec![
                 block_field(
                     "brief",
-                    "goal: Check invoice numbering\nbranch: main\nreport: VERDICT :: what it carries",
+                    "goal: Check invoice numbering\nbranch: main\nwrites: base/crates/ctx-core/src/unit_records/reads.rs\ntask: fix colon addresses\ndecision: apply one rule on the read side\nref: unit#u/scope/t1\nscope: Step one\nscope: Step two\nfact: A fact\nsubstrate: worktree on branch\nboundary: stay inside the workspace\nreport: VERDICT :: what it carries\nreport: FINDINGS :: what it carries",
                 ),
                 line_field("handed_from", &["unit#u"]),
             ],
@@ -634,20 +634,184 @@ fn old_lane_recipe_section_addresses_answer_the_lane_brief() {
             1,
         ),
     );
+    let cases = [
+        (
+            "unit#u/lane/l1/recipe/GOAL",
+            "unit#u/lane/l1/brief: Check invoice numbering\n  goal: Check invoice numbering\n",
+        ),
+        (
+            "unit#u/lane/l1/recipe/BRANCH",
+            "unit#u/lane/l1/brief: main\n  branch: main\n",
+        ),
+        (
+            "unit#u/lane/l1/recipe/WRITES",
+            "unit#u/lane/l1/brief: base/crates/ctx-core/src/unit_records/reads.rs\n  writes: base/crates/ctx-core/src/unit_records/reads.rs\n",
+        ),
+        (
+            "unit#u/lane/l1/recipe/TASKS",
+            "unit#u/lane/l1/brief: fix colon addresses\n  task: fix colon addresses\n",
+        ),
+        (
+            "unit#u/lane/l1/recipe/DECISIONS",
+            "unit#u/lane/l1/brief: apply one rule on the read side\n  decision: apply one rule on the read side\n",
+        ),
+        (
+            "unit#u/lane/l1/recipe/REFS",
+            "unit#u/lane/l1/brief: unit#u/scope/t1\n  ref: unit#u/scope/t1\n",
+        ),
+        (
+            "unit#u/lane/l1/recipe/SCOPE",
+            "unit#u/lane/l1/brief: Step one\n  scope: Step one\n  scope: Step two\n",
+        ),
+        (
+            "unit#u/lane/l1/recipe/FACTS",
+            "unit#u/lane/l1/brief: A fact\n  fact: A fact\n",
+        ),
+        (
+            "unit#u/lane/l1/recipe/SUBSTRATE",
+            "unit#u/lane/l1/brief: worktree on branch\n  substrate: worktree on branch\n",
+        ),
+        (
+            "unit#u/lane/l1/recipe/BOUNDARY",
+            "unit#u/lane/l1/brief: stay inside the workspace\n  boundary: stay inside the workspace\n",
+        ),
+        (
+            "unit#u/lane/l1/recipe/REPORT",
+            "unit#u/lane/l1/brief: VERDICT :: what it carries\n  report: VERDICT :: what it carries\n  report: FINDINGS :: what it carries\n",
+        ),
+        (
+            "u/lane/l1/recipe/GOAL",
+            "unit#u/lane/l1/brief: Check invoice numbering\n  goal: Check invoice numbering\n",
+        ),
+    ];
+    for (path, want) in cases {
+        let (job, _) = job_of(Job::RecordGet, &[path], &[]);
+        assert_eq!(text_answer(&f, &job), want, "{path}");
+    }
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/lane/l1/recipe"], &[]);
+    let whole = text_answer(&f, &job);
+    assert!(whole.starts_with("unit#u/lane/l1/brief: Check invoice numbering\n"));
+    assert!(whole.contains("  scope: Step one\n  scope: Step two\n"));
+    assert!(whole.contains("  report: FINDINGS :: what it carries\n"));
+    let (job, _) = job_of(Job::RecordHistory, &["unit#u/lane/l1/recipe/GOAL"], &[]);
+    assert_eq!(text_answer(&f, &job), "history of unit#u/lane/l1/brief\n");
     for path in [
-        "unit#u/lane/l1/recipe/GOAL",
+        "unit#u/lane/l1/recipe/BOOT",
+        "unit#u/lane/l1/recipe/JOURNAL",
         "unit#u/lane/l1/recipe/VERDICT",
-        "u/lane/l1/recipe/GOAL",
+        "unit#u/lane/l1/recipe/NO_SUCH_SECTION",
     ] {
         let (job, _) = job_of(Job::RecordGet, &[path], &[]);
-        let out = text_answer(&f, &job);
-        assert!(
-            out.starts_with("unit#u/lane/l1/brief: Check invoice numbering\n"),
-            "{path}: {out}"
+        let (line, code) = refused(&f, &job);
+        assert_eq!(
+            line,
+            format!("refused: get: {path} names nothing; check the address")
         );
-        let (job, _) = job_of(Job::RecordHistory, &[path], &[]);
-        assert_eq!(text_answer(&f, &job), "history of unit#u/lane/l1/brief\n");
+        assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
     }
+    // A mapped section the brief never carried names nothing too.
+    f.record(
+        "u/lane/l2",
+        &record(
+            vec![
+                block_field("brief", "goal: Only a goal"),
+                line_field("handed_from", &["unit#u"]),
+            ],
+            Some("2026-12-25T09:03:00.000004Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/lane/l2/recipe/BOUNDARY"], &[]);
+    let (line, code) = refused(&f, &job);
+    assert_eq!(
+        line,
+        "refused: get: unit#u/lane/l2/recipe/BOUNDARY names nothing; check the address"
+    );
+    assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
+}
+
+#[test]
+fn colon_timestamp_lane_journal_asks_normalize_to_the_renamed_record() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/lane/l1",
+        &record(
+            vec![
+                block_field("brief", "goal: Check invoice numbering"),
+                line_field("handed_from", &["unit#u"]),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/lane/l1/journal/2026-09-10T00-31-30-03-00",
+        &record(
+            vec![
+                line_field("what", &["the boot line"]),
+                line_field("date", &["2026-09-10"]),
+            ],
+            Some("2026-09-10T00:31:30.000000Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/finding/NAME-ONE",
+        &record(
+            vec![
+                line_field("statement", &["A fact"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-25T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/note/n1",
+        &record(
+            vec![
+                block_field("text", "Refers to the old colon address"),
+                line_field("status", &["in_front"]),
+                line_field("ref", &["unit#u/lane/l1/journal/2026-09-10T00:31:30+03:00"]),
+            ],
+            Some("2026-12-25T09:03:00.000004Z"),
+            1,
+        ),
+    );
+    let old = "unit#u/lane/l1/journal/2026-09-10T00:31:30+03:00";
+    let renamed = "unit#u/lane/l1/journal/2026-09-10T00-31-30-03-00";
+    let (job, _) = job_of(Job::RecordGet, &[old], &[]);
+    let out = text_answer(&f, &job);
+    assert!(
+        out.starts_with(&format!("{renamed}: the boot line\n")),
+        "{out}"
+    );
+    assert!(out.contains("  date: 2026-09-10\n"), "{out}");
+    let (job, _) = job_of(Job::RecordHistory, &[old], &[]);
+    assert_eq!(text_answer(&f, &job), format!("history of {renamed}\n"));
+    let (job, _) = job_of(Job::RecordRefers, &[old], &[]);
+    assert_eq!(
+        text_answer(&f, &job),
+        format!("what refers to {renamed}:\n  unit#u/note/n1\n")
+    );
+    // Every asked name goes through the same one renaming rule, not the lane journal slug alone.
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/finding/NAME:ONE"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(
+        out.starts_with("unit#u/finding/NAME-ONE: A fact\n"),
+        "{out}"
+    );
 }
 
 #[test]

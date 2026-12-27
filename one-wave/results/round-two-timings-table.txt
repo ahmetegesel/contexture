@@ -1,0 +1,45 @@
+ONE-DRAWER TIMINGS: old ctx 0.96.0 format 1 copy versus branch ctx migrated copy
+old root: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r2-old-colon-addresses-census/old
+new root: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/r2-old-colon-addresses-census/new
+old binary: /Users/ahmetegesel/.local/bin/ctx
+new binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx
+runs per probe: 6; medians over runs 2..6; run 1 logged as warmup; raw log round-two-timings-raw.jsonl
+
+WALL TIME (ms)
+probe                          old median   new median    new/old   old warm   new warm
+page1-portable-runtime             40.413      172.134     4.259x     42.222    233.814
+page1-unified-ecosystem            43.521      179.014     4.113x     43.393    215.737
+search-record                     891.079      749.322     0.841x    910.564    993.064
+docs-query-the-record              19.386       52.984     2.733x     21.012     55.859
+version                             2.661        2.830     1.064x      3.019      3.542
+fullload-portable-runtime         390.458     1905.512     4.880x   3429.950   2008.934
+fullload-unified-ecosystem       2977.566     4363.311     1.465x   2850.702   4428.084
+
+LOAD SIZE AND PAGES (bytes and lines from stdout; same for every run when all_bytes_equal is true)
+probe                         old bytes old pages  old lines new bytes  new pages  new lines
+page1-portable-runtime            41267        -        366      39863          -        136
+page1-unified-ecosystem           39425        -        171      39874          -         98
+search-record                     16667        -         22      15382          -         21
+docs-query-the-record             73229        -        173      73229          -        173
+version                              11        -          1         11          -          1
+fullload-portable-runtime        194985        5       1561     348078          9        612
+fullload-unified-ecosystem       380312       10       1644     213402          6        363
+
+RATIOS new/old
+page1-portable-runtime       ms   4.259x  bytes   0.966x  (old 40.413 ms -> new 172.134 ms; old 41267 B -> new 39863 B)
+page1-unified-ecosystem      ms   4.113x  bytes   1.011x  (old 43.521 ms -> new 179.014 ms; old 39425 B -> new 39874 B)
+search-record                ms   0.841x  bytes   0.923x  (old 891.079 ms -> new 749.322 ms; old 16667 B -> new 15382 B)
+docs-query-the-record        ms   2.733x  bytes   1.000x  (old 19.386 ms -> new 52.984 ms; old 73229 B -> new 73229 B)
+version                      ms   1.064x  bytes   1.000x  (old 2.661 ms -> new 2.830 ms; old 11 B -> new 11 B)
+fullload-portable-runtime    ms   4.880x  bytes   1.785x  (old 390.458 ms -> new 1905.512 ms; old 194985 B -> new 348078 B)
+fullload-unified-ecosystem   ms   1.465x  bytes   0.561x  (old 2977.566 ms -> new 4363.311 ms; old 380312 B -> new 213402 B)
+
+FULL LOAD PAGE DETAIL (first run; page bytes and ms)
+old fullload-portable-runtime pages=5 bytes=194985 sha256=0b2c16f766484f1cc97c791c3784da461f25908f08c4bf3c11b5e2fe4b82a5b6
+  p1=41267B/40.5ms p2=40983B/40.5ms p3=40138B/39.7ms p4=41532B/39.9ms p5=31065B/3269.4ms
+new fullload-portable-runtime pages=9 bytes=348078 sha256=7cbf8e3f7b0634736c8013fe5fc5e6b7bdb57ff74cff8f4854bbe02d7cb90f5f
+  p1=39863B/188.3ms p2=35420B/180.8ms p3=39930B/185.0ms p4=41445B/180.4ms p5=39959B/180.8ms p6=41032B/180.9ms p7=41410B/182.0ms p8=40440B/181.2ms p9=28579B/549.6ms
+old fullload-unified-ecosystem pages=10 bytes=380312 sha256=39e47e3b59b463ed577b8c227495a64fe448b46ed4bc26ac0ed32905489f70fa
+  p1=39425B/43.0ms p2=38568B/41.2ms p3=20165B/42.2ms p4=41113B/41.1ms p5=40860B/41.4ms p6=40731B/41.9ms p7=39400B/40.8ms p8=39912B/41.1ms p9=38127B/41.2ms p10=42011B/2476.9ms
+new fullload-unified-ecosystem pages=6 bytes=213402 sha256=3627c067a8589f8974fc459e6e4469bd094545b776f9bbaade5bc2e8bef72934
+  p1=39874B/189.0ms p2=41053B/177.3ms p3=39424B/181.8ms p4=41393B/178.0ms p5=39234B/196.4ms p6=12424B/3505.5ms

@@ -1,17 +1,22 @@
 #!/usr/bin/env bun
 // Field-by-field sample: take one of each old item kind from the format 1 migration backup and
-// assert every carried field against the migrated format 2 record on the migrated copy.
-// Usage: bun one-wave/results/step-eight-sample.ts <migrated-root> <backup-dir>
+// assert every carried field against the migrated format 2 record on the migrated copy. The
+// round-two widening adds drawn-across-units and odd-shape cases (legacy STATUS entry, legacy lane
+// journal block, MISSION-shape recipe, recipe with hash lines, REPORT/BOUNDARY header text, a
+// colon address) and the post-trial ideas get and list reads through the built ctx.
+// Usage: bun one-wave/results/step-eight-sample.ts <migrated-root> <backup-dir> [<ctx-bin>]
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-if (args.length !== 2) {
-  console.error('usage: bun step-eight-sample.ts <migrated-root> <backup-dir>');
+if (args.length < 2 || args.length > 3) {
+  console.error('usage: bun step-eight-sample.ts <migrated-root> <backup-dir> [<ctx-bin>]');
   process.exit(1);
 }
 const root = resolve(args[0]);
 const backup = resolve(args[1]);
+const ctxBin = args.length === 3 ? resolve(args[2]) : null;
 const drawer = join(root, '.contexture');
 
 let passed = 0;
@@ -515,6 +520,237 @@ function walkFiles(dir: string): string[] {
   check(docsCase, 'no _changed', changed === 0, `count=${changed}`);
   check(docsCase, 'all _change not_said', notSaid === docsData.length, `count=${notSaid}`);
   check(docsCase, 'all _version 1', versionOne === docsData.length, `count=${versionOne}`);
+}
+
+// ------------------------------------------------------------ 10. drawn across units and odd shapes
+{
+  // unit state in another unit: fold
+  const caseName = 'unit-state fold';
+  const old = parseRecord(readFileSync(join(backup, 'records/unit/fold/state'), 'utf8'));
+  const cur = parseRecord(readFileSync(join(drawer, 'units/fold.md'), 'utf8'));
+  check(caseName, 'objective equal', one(old, 'objective') === one(cur, 'objective'));
+  check(caseName, 'status CLOSED to closed', one(old, 'status') === 'CLOSED' && one(cur, 'status') === 'closed');
+  check(caseName, 'title from unit name', one(cur, 'title') === 'fold');
+  const curOriginal = block(cur, 'original').join('\n');
+  check(caseName, 'original keeps next_action', curOriginal.includes('next_action: "the land is done'));
+  check(caseName, 'original keeps anchor line', curOriginal.includes('@anchor A1'));
+  check(caseName, 'mechanical _change not_said and _version 1', one(cur, '_change') === 'not_said' && one(cur, '_version') === '1');
+
+  // scope in another unit: fold/task/fold-command
+  const scopeName = 'task-to-scope fold-command';
+  const slug = 'fold-command';
+  const backlogLines = readLines(join(backup, 'records/unit/fold/backlog'));
+  const taskLines = oldBlockRange(backlogLines, new RegExp(`^@task ${slug}$`), /^@task\s/);
+  const oldTask = parseRecord(taskLines.join('\n'));
+  const newTask = parseRecord(readFileSync(join(drawer, `units/fold/scope/${slug}.md`), 'utf8'));
+  check(scopeName, 'objective equal', one(oldTask, 'OBJECTIVE') === one(newTask, 'objective'));
+  check(scopeName, 'status DONE to concluded', one(oldTask, 'STATUS') === 'DONE' && one(newTask, 'status') === 'concluded');
+  check(scopeName, 'title from slug', one(newTask, 'title') === slug);
+  const oldTaskRefs = parseListValue(oldTask.scalars.get('REFS')?.[0] ?? '[]');
+  const newTaskRefs = many(newTask, 'ref');
+  check(scopeName, 'refs carried in order', linesMatch(oldTaskRefs, newTaskRefs), firstDiff(oldTaskRefs, newTaskRefs));
+  check(scopeName, 'description equal', linesMatch(block(oldTask, 'DESCRIPTION'), textField(newTask, 'description')), firstDiff(block(oldTask, 'DESCRIPTION'), textField(newTask, 'description')));
+  const newCriteria = textField(newTask, 'criteria').flatMap((s) => s.split('\n'));
+  check(scopeName, 'acceptance criteria equal', linesMatch(block(oldTask, 'ACCEPTANCE CRITERIA'), newCriteria), firstDiff(block(oldTask, 'ACCEPTANCE CRITERIA'), newCriteria));
+  check(scopeName, 'implementation details equal', linesMatch(block(oldTask, 'IMPLEMENTATION DETAILS'), textField(newTask, 'details')), firstDiff(block(oldTask, 'IMPLEMENTATION DETAILS'), textField(newTask, 'details')));
+  check(scopeName, 'outcome carried', one(newTask, 'outcome').startsWith('dispatcher verification: sh tests/run.sh rc0'));
+
+  // finding in another unit: fold/FOLDING_ONE_VERB_RECORD_STATE
+  const findName = 'finding FOLDING_ONE_VERB_RECORD_STATE';
+  const finding = 'FOLDING_ONE_VERB_RECORD_STATE';
+  const knowledgeLines = readLines(join(backup, 'records/unit/fold/knowledge'));
+  const findingLines = oldBlockRange(knowledgeLines, new RegExp(`^@finding ${finding}$`), /^@finding\s/);
+  const oldFinding = parseRecord(findingLines.join('\n'));
+  const newFinding = parseRecord(readFileSync(join(drawer, `units/fold/finding/${finding}.md`), 'utf8'));
+  check(findName, 'statement equal SUMMARY', linesMatch(block(oldFinding, 'SUMMARY'), textField(newFinding, 'statement')), firstDiff(block(oldFinding, 'SUMMARY'), textField(newFinding, 'statement')));
+  check(findName, 'refs carried in order', linesMatch(many(oldFinding, 'REF'), many(newFinding, 'ref')), firstDiff(many(oldFinding, 'REF'), many(newFinding, 'ref')));
+  check(findName, 'status stands and reason superseded', one(newFinding, 'status') === 'stands' && one(newFinding, 'reason') === 'superseded');
+
+  // legacy STATUS entry: workspace-convention/entry/2026-08-25-unit-born
+  const entryName = 'legacy-status entry 2026-08-25-unit-born';
+  const entrySlug = '2026-08-25-unit-born';
+  const oldJournal = readLines(join(backup, 'records/unit/workspace-convention/journal'));
+  const entryOld = parseRecord(oldBlockRange(oldJournal, new RegExp(`^@entry ${entrySlug}$`), /^@(entry|anchor)\s/).join('\n'));
+  const entryCur = parseRecord(readFileSync(join(drawer, `units/workspace-convention/entry/${entrySlug}.md`), 'utf8'));
+  check(entryName, 'what equal', one(entryOld, 'WHAT') === one(entryCur, 'what'));
+  check(entryName, 'date from slug', one(entryCur, 'date') === '2026-08-25');
+  check(entryName, 'legacy STATUS closed kept in original', one(entryOld, 'STATUS') === 'closed' && block(entryCur, 'original').includes('STATUS: closed'));
+  check(entryName, 'status digested and left_why names its closer', one(entryCur, 'status') === 'digested' && one(entryCur, 'left_why').startsWith('closed by '));
+
+  // legacy lane journal block: piri reference-sweep, opaque record with original text
+  const legacyName = 'legacy-lane-journal-block reference-sweep';
+  const legacyOld = readLines(join(backup, 'records/unit/piri-workspace-integration/lanes/reference-sweep/journal'));
+  const legacyOldText = legacyOld.join('\n');
+  const legacyRec = parseRecord(readFileSync(join(drawer, 'units/piri-workspace-integration/lane/reference-sweep/journal/1970-01-01-opaque-431217b2fe38.md'), 'utf8'));
+  const legacyOriginal = block(legacyRec, 'original').join('\n');
+  check(legacyName, 'opaque record what is first old block line', one(legacyRec, 'what') === '2026-09-10-lane-boot');
+  check(legacyName, 'original keeps the legacy block head and what lines', legacyOldText.includes('2026-09-10-lane-boot') && legacyOriginal.includes('2026-09-10-lane-boot') && legacyOriginal.includes('load receipt, one per line:'));
+  check(legacyName, 'original keeps every old line of the legacy block', legacyOld.filter((l) => l.trim() !== '' && !l.startsWith('@')).every((l) => legacyOriginal.includes(l.trim())));
+  check(legacyName, 'date is the opaque base date', one(legacyRec, 'date') === '1970-01-01');
+
+  // MISSION-shape recipe with REPORT and BOUNDARY header text:
+  // bilingo-workspace-integration/lane/citations-sweep
+  const missionLane = 'citations-sweep';
+  const missionUnit = 'bilingo-workspace-integration';
+  const missionOldDir = join(backup, `records/unit/${missionUnit}/lanes/${missionLane}`);
+  const oldRecipeLines = readLines(join(missionOldDir, 'recipe'));
+  const oldMeta = new Map<string, string>();
+  const oldBlocks = new Map<string, string[]>();
+  let oldKey = '';
+  for (const line of oldRecipeLines) {
+    if (line.startsWith('@recipe ')) continue;
+    const blockHead = line.match(/^(.+?)\s+::\s*$/);
+    if (blockHead && !line.startsWith(' ')) {
+      oldKey = blockHead[1];
+      oldBlocks.set(oldKey, []);
+      continue;
+    }
+    if (oldKey === '') {
+      const m = line.match(/^  ([A-Z]+):\s?(.*)$/);
+      if (m) oldMeta.set(m[1], unquote(m[2]));
+    } else {
+      const arr = oldBlocks.get(oldKey) ?? [];
+      arr.push(line);
+      oldBlocks.set(oldKey, arr);
+    }
+  }
+  const oldB = new Map<string, string[]>();
+  for (const [k, v] of oldBlocks) oldB.set(k, trimTrailingBlanks(dedent(trimTrailingBlanks(v), 2)));
+  const missionRec = parseRecord(readFileSync(join(drawer, `units/${missionUnit}/lane/${missionLane}.md`), 'utf8'));
+  const missionBrief = new Map<string, string[]>();
+  for (const line of block(missionRec, 'brief')) {
+    const m = line.match(/^([a-z_]+):\s?(.*)$/);
+    if (!m) continue;
+    const arr = missionBrief.get(m[1]) ?? [];
+    arr.push(unquote(m[2]));
+    missionBrief.set(m[1], arr);
+  }
+  const mOne = (k: string): string => missionBrief.get(k)?.[0] ?? '';
+  const mMany = (k: string): string[] => missionBrief.get(k) ?? [];
+  const missionCase = `MISSION-shape recipe ${missionUnit}/${missionLane}`;
+  check(missionCase, 'goal equal', (oldB.get('GOAL') ?? []).join('\n') === mOne('goal'), firstDiff(oldB.get('GOAL') ?? [], [mOne('goal')]));
+  check(missionCase, 'branch equal', (oldMeta.get('BRANCH') ?? '') === mOne('branch'));
+  check(missionCase, 'refs carried in order', linesMatch(oldB.get('REFS') ?? [], mMany('ref')), firstDiff(oldB.get('REFS') ?? [], mMany('ref')));
+  const oldMissionScope = (oldB.get('SCOPE') ?? []).map((l) => l.replace(/^\d+\.\s*/, ''));
+  check(missionCase, 'scope steps carried in order', linesMatch(oldMissionScope, mMany('scope')), firstDiff(oldMissionScope, mMany('scope')));
+  check(missionCase, 'facts carried in order', linesMatch(oldB.get('FACTS') ?? [], mMany('fact')), firstDiff(oldB.get('FACTS') ?? [], mMany('fact')));
+  check(missionCase, 'substrate carried', linesMatch(oldB.get('SUBSTRATE') ?? [], mMany('substrate')));
+  const boundaryKey = [...oldB.keys()].find((k) => k.startsWith('BOUNDARY')) ?? '';
+  check(missionCase, 'boundary rules carried in order', linesMatch(oldB.get(boundaryKey) ?? [], mMany('boundary')), firstDiff(oldB.get(boundaryKey) ?? [], mMany('boundary')));
+  const reportKey = [...oldB.keys()].find((k) => k.startsWith('REPORT')) ?? '';
+  const shapeBySection = new Map<string, string>();
+  for (const l of oldB.get(reportKey) ?? []) {
+    const m = l.match(/^([A-Z][A-Z0-9_-]*) ::/);
+    if (m && !shapeBySection.has(m[1])) shapeBySection.set(m[1], l);
+  }
+  check(missionCase, 'report shape carried in order', linesMatch([...shapeBySection.values()], mMany('report')));
+  const missionOriginal = block(missionRec, 'original').join('\n');
+  check(missionCase, 'original keeps REPORT header text', missionOriginal.includes(`REPORT (ctx lane report ${missionUnit} ${missionLane}, the body on stdin; self-sufficient: the dispatcher reads only the report) ::`));
+  check(missionCase, 'original keeps BOUNDARY header text', missionOriginal.includes('BOUNDARY (hard rules) ::'));
+  check(missionCase, 'original keeps BOOT and JOURNAL header text', missionOriginal.includes('BOOT (read only, before any work) ::') && missionOriginal.includes('JOURNAL ::'));
+
+  // recipe with hash lines: context-mode-rtk/lane/research-rtk
+  const hashRec = parseRecord(readFileSync(join(drawer, 'units/context-mode-rtk/lane/research-rtk.md'), 'utf8'));
+  const hashBrief = new Map<string, string[]>();
+  for (const line of block(hashRec, 'brief')) {
+    const m = line.match(/^([a-z_]+):\s?(.*)$/);
+    if (!m) continue;
+    const arr = hashBrief.get(m[1]) ?? [];
+    arr.push(unquote(m[2]));
+    hashBrief.set(m[1], arr);
+  }
+  const hashOriginal = block(hashRec, 'original').join('\n');
+  const hashCase = 'recipe-with-hash-lines context-mode-rtk/research-rtk';
+  check(hashCase, 'goal line carried', (hashBrief.get('goal')?.[0] ?? '') === 'Analyze rtk repository, CLI commands, token compression tactics, and dependency footprint');
+  check(hashCase, 'original keeps the hash line', hashOriginal.includes('# recipe grammar'));
+  check(hashCase, 'original keeps legacy header lines', hashOriginal.includes('@context: "investigate rtk repository architecture, features, and dependencies"') && hashOriginal.includes('REFS: [file#AGENTS.md#subagents, file#AGENTS.workspace.md#L7-L10]'));
+
+  // colon address: piri poc-review 2026-09-10T00:23:10+03:00 answers its renamed record
+  const colonSlugOld = '2026-09-10T00:23:10+03:00';
+  const colonSlugNew = '2026-09-10T00-23-10-03-00';
+  const colonOldLines = readLines(join(backup, 'records/unit/piri-workspace-integration/lanes/poc-review/journal'));
+  const colonOld = parseRecord(oldBlockRange(colonOldLines, new RegExp(`^@entry ${colonSlugOld.replace(/[+]/g, '\\+')}$`), /^@entry\s/).join('\n'));
+  const colonNew = parseRecord(readFileSync(join(drawer, `units/piri-workspace-integration/lane/poc-review/journal/${colonSlugNew}.md`), 'utf8'));
+  const colonCase = 'colon-address piri-workspace-integration/poc-review';
+  check(colonCase, 'what equal old colon entry to renamed record', one(colonOld, 'WHAT') === one(colonNew, 'what'));
+  check(colonCase, 'original keeps RESULT and WHY', block(colonNew, 'original').some((l) => l.startsWith('RESULT:')) && block(colonNew, 'original').some((l) => l.startsWith('WHY:')));
+
+  // store detail in another record
+  const detailId = 'unified-ecosystem--CONTEXTURE_COST_MAP_AND_HARNESS_EXPECTATION--1';
+  const detailOld = parseRecord(readFileSync(join(backup, `records/store/detail/${detailId}`), 'utf8'));
+  const detailCur = parseRecord(readFileSync(join(drawer, `store/detail/${detailId}`), 'utf8'));
+  const detailCase = `store-detail ${detailId}`;
+  for (const field of ['of', 'unit', 'status', 'version', 'change', 'anchor']) {
+    check(detailCase, `${field} equal`, one(detailOld, field) === one(detailCur, field));
+  }
+  check(detailCase, 'body equal', linesMatch(block(detailOld, 'body'), block(detailCur, 'body')), firstDiff(block(detailOld, 'body'), block(detailCur, 'body')));
+  check(detailCase, 'mechanical _change not_said and _version 1', one(detailCur, '_change') === 'not_said' && one(detailCur, '_version') === '1');
+
+  // idea in another shape: apply-not-mirror
+  const ideaId = 'apply-not-mirror';
+  const ideaOld = parseRecord(readFileSync(join(backup, `records/ideas/${ideaId}`), 'utf8'));
+  const ideaCur = parseRecord(readFileSync(join(drawer, `ideas/${ideaId}`), 'utf8'));
+  const ideaCase = `idea ${ideaId}`;
+  check(ideaCase, 'what equal', linesMatch(block(ideaOld, 'what'), block(ideaCur, 'what')), firstDiff(block(ideaOld, 'what'), block(ideaCur, 'what')));
+  check(ideaCase, 'why equal', linesMatch(block(ideaOld, 'why'), block(ideaCur, 'why')), firstDiff(block(ideaOld, 'why'), block(ideaCur, 'why')));
+  for (const field of ['status', 'dumped', 'reason', 'ref']) {
+    check(ideaCase, `${field} equal`, one(ideaOld, field) === one(ideaCur, field));
+  }
+  check(ideaCase, 'mechanical _change not_said and _version 1', one(ideaCur, '_change') === 'not_said' && one(ideaCur, '_version') === '1');
+
+  // doc header in another doc: workspace/the-record
+  const oldDocLines = readLines(join(backup, 'extensions/docs/workspace/the-record'));
+  let docIndex = -1;
+  for (let i = 0; i < oldDocLines.length; i++) {
+    if (oldDocLines[i].startsWith('@doc ')) {
+      docIndex = i;
+      break;
+    }
+  }
+  if (docIndex < 0) throw new Error('missing @doc header in the-record');
+  const docHead = oldDocLines[docIndex].split(/\s+/);
+  const docHeaderFields = new Map<string, string>();
+  for (let i = docIndex + 1; i < oldDocLines.length; i++) {
+    const line = oldDocLines[i];
+    if (line.trim() === '' || !line.startsWith('  ')) break;
+    const m = line.trim().match(/^([a-z_]+):\s?(.*)$/);
+    if (m) docHeaderFields.set(m[1], m[2]);
+  }
+  const curDoc = parseRecord(readFileSync(join(drawer, 'docs/workspace/the-record.md'), 'utf8'));
+  const docCase = 'doc-header workspace/the-record';
+  check(docCase, 'kind equal', docHead[1] === one(curDoc, 'kind'));
+  check(docCase, 'slug equal', docHead[2] === one(curDoc, 'slug'));
+  check(docCase, 'repo equal', unquote(docHeaderFields.get('repo') ?? '') === one(curDoc, 'repo'));
+  check(docCase, 'description equal', unquote(docHeaderFields.get('description') ?? '') === one(curDoc, 'description'));
+  check(docCase, 'sources carried in order', linesMatch(parseListValue(docHeaderFields.get('sources') ?? '[]'), many(curDoc, 'sources')));
+  check(docCase, 'keywords carried in order', linesMatch(parseListValue(docHeaderFields.get('keywords') ?? '[]'), many(curDoc, 'keywords')));
+  check(docCase, 'mechanical _change not_said and _version 1', one(curDoc, '_change') === 'not_said' && one(curDoc, '_version') === '1');
+}
+
+// ------------------------------------------------------------ 11. post-trial ctx reads
+if (ctxBin === null) {
+  console.log('SKIP post-trial ctx reads: give the built ctx binary as the third argument');
+} else {
+  const env = { ...process.env, CTX_CEILING_DIRECTORIES: root };
+  delete env.CTX_ROOT;
+  delete env.CTX_DIR;
+  const runCtx = (argv: string[]) => spawnSync(ctxBin, argv, { cwd: root, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const oldColon = 'unit#piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:23:10+03:00';
+  const colonRead = runCtx(['unit', 'get', oldColon]);
+  const colonCase = 'ctx-reads old colon address';
+  check(colonCase, 'rc 0 and empty stderr', colonRead.status === 0 && (colonRead.stderr ?? '') === '', `rc=${colonRead.status} stderr=${colonRead.stderr}`);
+  check(
+    colonCase,
+    'answers the renamed record address',
+    (colonRead.stdout ?? '').startsWith('unit#piri-workspace-integration/lane/poc-review/journal/2026-09-10T00-23-10-03-00: Read lane recipe and poc-code report'),
+  );
+  const ideasGet = runCtx(['ideas', 'get', 'apply-not-mirror']);
+  const ideasCase = 'ctx-reads ideas get and list';
+  check(ideasCase, 'ideas get rc 0 and empty stderr', ideasGet.status === 0 && (ideasGet.stderr ?? '') === '', `rc=${ideasGet.status} stderr=${ideasGet.stderr}`);
+  check(ideasCase, 'ideas get answers apply-not-mirror', (ideasGet.stdout ?? '').includes("Name or prune the apply's additive-overwrite semantics in the apply flow"));
+  const ideasList = runCtx(['ideas', 'list']);
+  check(ideasCase, 'ideas list rc 0 and empty stderr', ideasList.status === 0 && (ideasList.stderr ?? '') === '', `rc=${ideasList.status} stderr=${ideasList.stderr}`);
+  check(ideasCase, 'ideas list names an open idea', (ideasList.stdout ?? '').includes('all-units-sweep-wallclock | status: OPEN'));
 }
 
 console.log(`sample: ${passed} passed, ${failed} failed`);

@@ -485,13 +485,14 @@ describe('ctx migrate: format 2 records step', () => {
     const oldBrief = await run(sb, ['unit', 'get', 'unit#u1/lane/lane-one/recipe']);
     expect([oldBrief.code, oldBrief.stderr]).toEqual([0, '']);
     expect(oldBrief.stdout).toContain('Keep every legacy brief line');
-    for (const oldAddress of [
-      'unit#u1/lane/lane-one/recipe/GOAL',
-      'unit#u1/lane/lane-one/recipe/FACTS',
+    for (const [oldAddress, needle, absent] of [
+      ['unit#u1/lane/lane-one/recipe/GOAL', 'Keep every legacy brief line', 'a legacy fact is kept'],
+      ['unit#u1/lane/lane-one/recipe/FACTS', 'a legacy fact is kept', 'Keep every legacy brief line'],
     ]) {
       const oldSection = await run(sb, ['unit', 'get', oldAddress]);
       expect([oldSection.code, oldSection.stderr]).toEqual([0, '']);
-      expect(oldSection.stdout).toContain('Keep every legacy brief line');
+      expect(oldSection.stdout).toContain(needle);
+      expect(oldSection.stdout).not.toContain(absent);
     }
     const oldScope = await run(sb, ['unit', 'get', 'unit#u1/task/open-task']);
     expect([oldScope.code, oldScope.stderr]).toEqual([0, '']);
