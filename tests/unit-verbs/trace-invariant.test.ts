@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
 import { stage } from '../support/stage';
@@ -152,7 +153,7 @@ describe.concurrent('ctx unit and the private door: the trace invariant after a 
     // add), then an equal write.
     const u = stage('posix', 'trace-invariant-unit');
     plantUnitDeclarations(u);
-    const uroot = join(u, '.contexture/units');
+    const uroot = join(u, RECORD_ROOT);
     const begun = await unit(u, 'begin', 'trace-u', '--objective=First objective');
     expect([begun.code, begun.stderr]).toEqual([0, '']);
     const uv1 = readFileSync(join(uroot, 'trace-u.md'), 'utf8');
