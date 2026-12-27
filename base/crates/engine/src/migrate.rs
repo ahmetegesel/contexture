@@ -466,13 +466,102 @@ fn module_data_format(mf: &[u8]) -> Option<(Vec<u8>, bool)> {
     Some((format, has_upgrade))
 }
 
+/// The data root of an installed extension module, read from its module data file relative to
+/// the workspace root; None when the module ships no data file or names a root outside it.
+fn installed_module_root(d: &Drawer, module: &[u8]) -> Option<Vec<u8>> {
+    let data = q(&[&d.dir, b"/extensions/modules/", module, b"/data"]);
+    let bytes = std::fs::read(path_of(&data)).ok()?;
+    let facts = ctx_storage::datafile::raw_facts(&bytes, module, false, false);
+    if facts.root.is_empty()
+        || facts.root.first() == Some(&b'/')
+        || facts.root.split(|&c| c == b'/').any(|s| s == b"..")
+    {
+        return None;
+    }
+    Some(facts.root)
+}
+
+/// Whether an installed extension module declares containers: declaration files shipped in its
+/// module folder, or declaration records installed in its namespace's `_decl` reserved area.
+fn installed_module_declares(d: &Drawer, module: &[u8], root: &[u8]) -> bool {
+    let shipped = q(&[&d.dir, b"/extensions/modules/", module, b"/declarations"]);
+    if is_dir(&shipped) && !names(&shipped).unwrap_or_default().is_empty() {
+        return true;
+    }
+    let installed = q(&[&d.root, b"/", root, b"/_decl"]);
+    is_dir(&installed) && !names(&installed).unwrap_or_default().is_empty()
+}
+
+/// Whether an installed extension module's data root holds whole documents beyond the reserved
+/// `_decl` and `_trace` areas: any regular file anywhere else below the root.
+fn installed_module_holds_documents(d: &Drawer, root: &[u8]) -> bool {
+    let base = q(&[&d.root, b"/", root]);
+    if !is_dir(&base) {
+        return false;
+    }
+    let mut stack = vec![base.clone()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(path_of(&dir)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = os_bytes(&entry.file_name());
+            if dir == base && (name == b"_decl" || name == b"_trace") {
+                continue;
+            }
+            let at = q(&[&dir, b"/", &name]);
+            let Ok(meta) = std::fs::symlink_metadata(path_of(&at)) else {
+                continue;
+            };
+            if meta.file_type().is_dir() {
+                stack.push(at);
+            } else if meta.file_type().is_file() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether an installed extension module holds whole documents while its installed version
+/// declares no containers for them: declarations neither shipped in its module folder nor
+/// installed in its namespace's `_decl` area.
+fn installed_module_undeclared_documents(d: &Drawer, module: &[u8]) -> bool {
+    let Some(root) = installed_module_root(d, module) else {
+        return false;
+    };
+    !installed_module_declares(d, module, &root) && installed_module_holds_documents(d, &root)
+}
+
+/// The refusal of an installed extension module holding whole documents with no container
+/// declarations: one line naming the extension and the command that brings its new version.
+fn undeclared_container_refusal(ext: &[u8], sink: &mut Output) -> i32 {
+    refuse_now(
+        1,
+        TRANSITION,
+        &q(&[
+            b"extension '",
+            ext,
+            b"' holds data as whole documents and its installed version declares no containers for them; bring its new version with ctx extension install ",
+            ext,
+            b", then retry",
+        ]),
+        sink,
+    )
+}
+
 /// The installed modules whose manifest's `# data-format:` differs from their install record's
 /// line: a higher number is the upgrade step, a lower one refuses before any write, and a record
 /// with no line takes the number the manifest declares. A shell-era drawer's extensions are
 /// reinstalled by the format 0 step, whose fresh records carry the current numbers, so this reads
-/// a current-format drawer alone.
+/// a current-format drawer alone. At format 1, an installed extension module that holds whole
+/// documents and declares no containers refuses before any write, on the dry run and the run
+/// alike, so a module whose installed version stays at its recorded data format is not passed
+/// over in silence; a format 0 drawer takes its machine step first and a format 2 drawer is
+/// already migrated.
 fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
     let mut out = Vec::new();
+    let record_format = ctx_storage::drawer::format(&d.dir).unwrap_or(1);
     for ext in installed_names(d) {
         let file = q(&[&d.dir, b"/extensions/.state/", &ext, b".files"]);
         let body = match std::fs::read(path_of(&file)) {
@@ -548,6 +637,9 @@ fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
                         ]), sink))
                 }
             };
+            if record_format < 2 && installed_module_undeclared_documents(d, &module) {
+                return Err(undeclared_container_refusal(&ext, sink));
+            }
             if declared.is_empty() {
                 continue;
             }
@@ -3531,9 +3623,61 @@ fn rewrite_refs(
 #[cfg(test)]
 mod tests {
     use super::{
-        extensions_promise, line_value, official_source, parse_header, path_source, record_token,
-        rewrite_text, source_at, source_token, split_source, Official, Step, USAGE,
+        extensions_promise, installed_module_undeclared_documents, line_value, official_source,
+        parse_header, path_source, record_token, rewrite_text, source_at, source_token,
+        split_source, Official, Step, USAGE,
     };
+
+    #[test]
+    fn the_guard_names_an_installed_module_holding_documents_with_no_declarations() {
+        use crate::listing::Drawer;
+        use ctx_storage::sys::{os_bytes, q};
+        use std::path::Path;
+
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-undeclared-guard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |rel: &str, body: &str| {
+            let at = root.join(rel);
+            if let Some(parent) = at.parent() {
+                std::fs::create_dir_all(parent).expect("parent");
+            }
+            std::fs::write(at, body).expect("write");
+        };
+        put(
+            ".contexture/extensions/modules/docs/data",
+            "root: .contexture/docs\nkey: <repo>/<slug>\n",
+        );
+        put(
+            ".contexture/docs/workspace/demo.md",
+            "@doc capability demo\n",
+        );
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        assert!(installed_module_undeclared_documents(&drawer, b"docs"));
+        // a declaration file shipped in the module folder passes the module over
+        put(
+            ".contexture/extensions/modules/docs/declarations/doc",
+            "module: \"docs\"\n",
+        );
+        assert!(!installed_module_undeclared_documents(&drawer, b"docs"));
+        // declarations installed in the namespace's reserved area pass it too
+        std::fs::remove_dir_all(root.join(".contexture/extensions/modules/docs/declarations"))
+            .expect("remove declarations");
+        put(".contexture/docs/_decl/doc", "module: \"docs\"\n");
+        assert!(!installed_module_undeclared_documents(&drawer, b"docs"));
+        // a module holding no whole document passes
+        std::fs::remove_dir_all(root.join(".contexture/docs/_decl")).expect("remove _decl");
+        std::fs::remove_dir_all(root.join(".contexture/docs/workspace")).expect("remove docs");
+        assert!(!installed_module_undeclared_documents(&drawer, b"docs"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn the_format_zero_plan_names_the_windows_five_before_the_run() {

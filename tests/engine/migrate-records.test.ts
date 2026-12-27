@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
 import { FALLBACK_ROOT, RECORD_ROOT } from '../support/drawer';
+import { catalogCopy } from '../support/packages';
 import { ROOT } from '../support/root';
 import { stageFormatOne } from '../support/stage';
 import { put, putExec, treeState } from '../support/tree';
@@ -90,6 +91,78 @@ const recordField = (sb: string, name: string, field: string): string | undefine
   new RegExp(`^${field} (.+)$`, 'm').exec(
     readFileSync(join(sb, '.contexture/extensions/.state', `${name}.files`), 'utf8'),
   )?.[1];
+
+const DEMO_DOC = '@doc capability demo\n  repo: workspace\n  description: "demo"\n  sources: [src/demo.sh]\n  keywords: [demo]\n';
+const GUARD_LINE =
+  "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)\n";
+
+// The format 1 workspace an adopter holds at today's release: docs-discipline 1.15.1 installed
+// with its corpus as whole documents and no container declarations. The fixture starts from the
+// new extension's install tree and records and brings its installed files, module manifest, and
+// install record to the 1.15.1 release shape.
+function downgradeDocsTo1151(sb: string): void {
+  rmSync(join(sb, '.contexture/extensions/modules/docs/declarations'), { recursive: true, force: true });
+  rmSync(join(sb, '.contexture/docs/_decl'), { recursive: true, force: true });
+  rmSync(join(sb, '.contexture/rhythms/docs-discipline'), { recursive: true, force: true });
+  const moduleFile = join(sb, '.contexture/extensions/modules/docs/module');
+  writeFileSync(
+    moduleFile,
+    readFileSync(moduleFile, 'utf8')
+      .replace('# data-format: 2', '# data-format: 1')
+      .replace('# hook: scope-in-hand bin/docs lifecycle scope-in-hand', '# hook: task-landing bin/docs lifecycle task-landing')
+      .replace('# hook: upgrade bin/docs lifecycle upgrade\n', ''),
+  );
+  const recordFile = join(sb, '.contexture/extensions/.state/docs-discipline.files');
+  writeFileSync(
+    recordFile,
+    readFileSync(recordFile, 'utf8')
+      .replace(/^version 1\.16\.0$/m, 'version 1.15.1')
+      .replace(/^data-format docs 2$/m, 'data-format docs 1')
+      .split('\n')
+      .filter((line) => !line.includes('.contexture/extensions/modules/docs/declarations/'))
+      .join('\n'),
+  );
+}
+
+async function installHeldDocs(sb: string): Promise<void> {
+  put(join(sb, '.contexture/docs/workspace/demo.md'), DEMO_DOC);
+  const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
+  expect(install.code, install.stdout + install.stderr).toBe(0);
+  downgradeDocsTo1151(sb);
+}
+
+// The guide's first record step: merge long-lived git lines before the drawer's shape changes.
+async function mergeLongLivedLineFirst(sb: string): Promise<void> {
+  const git = (args: readonly string[]): Promise<Run> =>
+    exec('git', args, {
+      cwd: sb,
+      env: {
+        GIT_AUTHOR_NAME: 't',
+        GIT_AUTHOR_EMAIL: 't@example.test',
+        GIT_COMMITTER_NAME: 't',
+        GIT_COMMITTER_EMAIL: 't@example.test',
+      },
+    });
+  expect((await git(['init', '-q', '-b', 'main'])).code).toBe(0);
+  put(join(sb, 'AGENTS.workspace.md'), '@append @laws\n  rule-one: first\n');
+  expect((await git(['add', 'AGENTS.workspace.md'])).code).toBe(0);
+  expect((await git(['commit', '-q', '-m', 'one'])).code).toBe(0);
+  expect((await git(['checkout', '-q', '-b', 'long-lived'])).code).toBe(0);
+  put(join(sb, 'AGENTS.workspace.md'), '@append @laws\n  rule-one: first\n  rule-two: long-lived line\n');
+  expect((await git(['commit', '-q', '-a', '-m', 'two'])).code).toBe(0);
+  expect((await git(['checkout', '-q', 'main'])).code).toBe(0);
+  put(join(sb, 'main-line.md'), 'a main line\n');
+  expect((await git(['add', 'main-line.md'])).code).toBe(0);
+  expect((await git(['commit', '-q', '-m', 'three'])).code).toBe(0);
+  const status = await git(['status', '-sb']);
+  expect(status.stdout).toContain('## main');
+  const merge = await git(['merge', '--no-edit', 'long-lived']);
+  expect(merge.code, merge.stdout + merge.stderr).toBe(0);
+  const clean = await git(['status', '-sb']);
+  expect(clean.stdout).toContain('## main');
+  expect(clean.stdout).not.toContain(' M ');
+  expect(clean.stdout).not.toContain('UU ');
+}
 
 async function installUpgraderFixture(sb: string): Promise<void> {
   cpSync(join(ROOT, 'tests/fixtures/migrate-upgrader'), join(sb, 'sources/upgrader'), {
@@ -590,6 +663,60 @@ describe('ctx migrate: format 2 records step', () => {
     expect(index.stdout).toMatch(/workspace\s+demo\b/);
     expect(index.stdout).toMatch(/workspace\s+keep\b/);
     expect(index.stdout).toContain('index complete: 2 entries');
+  });
+
+  it('refuses the dry run and the run while an installed module holds whole documents and declares no containers', async () => {
+    const sb = stageFormatOne('posix', 'records-adoption-guard');
+    plantUnit(sb, 'u1');
+    await installHeldDocs(sb);
+    const before = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stdout, dry.stderr]).toEqual([1, '', GUARD_LINE]);
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stdout, r.stderr]).toEqual([1, '', GUARD_LINE]);
+    expect(treeState(join(sb, '.contexture'))).toBe(before);
+    expect(backups(sb)).toEqual([]);
+    // a module holding no whole document passes the guard
+    rmSync(join(sb, '.contexture/docs/workspace'), { recursive: true, force: true });
+    const empty = await run(sb, ['migrate', '--dry-run']);
+    expect(empty.code, empty.stderr).toBe(0);
+    expect(empty.stdout).toContain('dry run: ');
+  });
+
+  it('walks the guide at format 1 from docs-discipline 1.15.1 and its corpus to format 2 records with docs audit rc 0', async () => {
+    const sb = stageFormatOne('posix', 'records-adoption-walk');
+    plantUnit(sb, 'u1');
+    await installHeldDocs(sb);
+    await mergeLongLivedLineFirst(sb);
+    catalogCopy(sb, 'docs-discipline');
+    // the guide's record step: install the new extension source at the new tag from its tree
+    const install = await run(sb, ['extension', 'install', './extensions/docs-discipline']);
+    expect(install.code, install.stdout + install.stderr).toBe(0);
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
+    expect(existsSync(join(sb, '.contexture/extensions/modules/docs/declarations/doc'))).toBe(true);
+    // the guide's plan step
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect(dry.code, dry.stderr).toBe(0);
+    expect(dry.stdout).toContain('docs: data format 1 -> 2');
+    // the guide's migrate step
+    const r = await run(sb, ['migrate']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(r.stdout).toContain('extension-data-format: docs upgraded to 2');
+    // the corpus is declared records and the guide's post reads answer
+    const doc = readFileSync(join(sb, '.contexture/docs/workspace/demo.md'), 'utf8');
+    expect(doc).toContain('_change: "not_said"');
+    expect(doc).toContain('_version: "1"');
+    expect(doc).not.toContain('_born');
+    const audit = await run(sb, ['docs', 'audit']);
+    expect([audit.code, audit.stdout, audit.stderr]).toEqual([0, '', '']);
+    const read = await run(sb, ['docs', 'read', 'workspace', 'demo']);
+    expect([read.code, read.stderr]).toEqual([0, '']);
+    expect(read.stdout).toContain('@doc capability demo');
+    const load = await run(sb, ['unit', 'load', 'u1']);
+    expect([load.code, load.stderr]).toEqual([0, '']);
+    const check = await run(sb, ['unit', 'check', 'u1']);
+    expect([check.code, check.stderr]).toEqual([0, '']);
   });
 
   it('dry-runs zero idea declarations and lands no idea declaration when the ideas module is absent', async () => {

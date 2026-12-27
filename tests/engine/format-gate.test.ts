@@ -23,7 +23,7 @@ const unitEnv = (sb: string, extra: Record<string, string> = {}): Record<string,
 const version = (): string => readFileSync(join(ROOT, 'base/Cargo.toml'), 'utf8').match(/^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"$/m)?.[1] ?? '';
 
 describe('the format 1 admission gate', () => {
-  it('admits migrate, extension install/update/list, the version, a bare module word, and every help form', async () => {
+  it('admits migrate, extension install/update/list, catalog add/update/list, the version, a bare module word, and every help form', async () => {
     const sb = stageFormatOne('posix', 'format-gate-admit');
     const versionRun = await run(sb, ['--version']);
     expect([versionRun.code, versionRun.stdout, versionRun.stderr]).toEqual([0, `ctx ${version()}\n`, '']);
@@ -38,6 +38,15 @@ describe('the format 1 admission gate', () => {
     expect(installed.stderr).not.toContain('record format 1');
     const updated = await run(sb, ['extension', 'update', 'missing-extension']);
     expect(updated.stderr).not.toContain('record format 1');
+    const catalogList = await run(sb, ['extension', 'catalog', 'list']);
+    expect(catalogList.code, catalogList.stderr).toBe(0);
+    expect(catalogList.stdout).toContain('official');
+    const catalogAdd = await run(sb, ['extension', 'catalog', 'add', 'probe', 'owner/repo@v1']);
+    expect(catalogAdd.code, catalogAdd.stderr).toBe(0);
+    const catalogAdded = await run(sb, ['extension', 'catalog', 'list']);
+    expect(catalogAdded.stdout).toContain('probe');
+    const catalogUpdate = await run(sb, ['extension', 'catalog', 'update', 'missing-catalog']);
+    expect(catalogUpdate.stderr).not.toContain('record format 1');
 
     for (const args of [
       [],
@@ -85,7 +94,8 @@ describe('the format 1 admission gate', () => {
       ['extension', 'uninstall', 'x'],
       ['extension', 'info', 'x'],
       ['extension', 'search'],
-      ['extension', 'catalog', 'list'],
+      ['extension', 'catalog'],
+      ['extension', 'catalog', 'remove', 'official'],
       ['extension', 'guide'],
       ['extension', 'new', 'x'],
       ['extension', 'check', '.'],

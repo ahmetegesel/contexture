@@ -1,0 +1,55 @@
+=== planted break 1: format_one_admits widened list (catalog add/update/list) removed
+--- red: cargo test -p ctx-engine --lib the_format_one_predicate (removed catalog arm)
+
+running 2 tests
+. 1/2
+ctx::tests::the_format_one_predicate_admits_the_narrow_set_and_refuses_the_rest --- FAILED
+
+failures:
+
+---- ctx::tests::the_format_one_predicate_admits_the_narrow_set_and_refuses_the_rest stdout ----
+
+thread 'ctx::tests::the_format_one_predicate_admits_the_narrow_set_and_refuses_the_rest' (996550783) panicked at crates/engine/src/ctx.rs:790:13:
+["extension", "catalog", "add", "official", "ahmetegesel/contexture/extensions@v1.0.0"] must be admitted
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    ctx::tests::the_format_one_predicate_admits_the_narrow_set_and_refuses_the_rest
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 157 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`
+--- green: catalog arm restored
+
+running 2 tests
+..
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 157 filtered out; finished in 0.00s
+
+=== planted break 2: migrate guard predicate changed from AND to OR
+--- red: cargo test -p ctx-engine --lib the_guard_names_an_installed_module_holding_documents_with_no_declarations
+
+running 1 test
+migrate::tests::the_guard_names_an_installed_module_holding_documents_with_no_declarations --- FAILED
+
+failures:
+
+---- migrate::tests::the_guard_names_an_installed_module_holding_documents_with_no_declarations stdout ----
+
+thread 'migrate::tests::the_guard_names_an_installed_module_holding_documents_with_no_declarations' (996552086) panicked at crates/engine/src/migrate.rs:3666:9:
+assertion failed: !installed_module_undeclared_documents(&drawer, b"docs")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    migrate::tests::the_guard_names_an_installed_module_holding_documents_with_no_declarations
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 158 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`
+--- green: predicate restored
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 158 filtered out; finished in 0.01s
+

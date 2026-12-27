@@ -1,0 +1,34 @@
+scenario: format 1 workspace, docs-discipline 1.15.1 installed, corpus at .contexture/docs/workspace/demo.md
+--- ctx migrate --dry-run
+ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)
+rc=1
+--- ctx migrate
+ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)
+rc=1
+--- tree hash before: 9cf8cf9c26e9128fc771a5ba67c2670ab70bb9b4550501af676f8096030ed77d  -
+--- tree hash after:  9cf8cf9c26e9128fc771a5ba67c2670ab70bb9b4550501af676f8096030ed77d  -
+--- backups: 0
+--- control: corpus removed, ctx migrate --dry-run
+ctx migrate: plan (record.format 1, written by no ctx yet)
+  step records-2: convert the unit module's records, store declarations and records, ideas, rhythm files, and unit stamps to format 2
+    units: 0 (active 0, closed 0); unit declarations 8 (workspace-wide)
+    per unit record counts (sorted by unit; declarations stand workspace-wide):
+    tasks: 0 (todo 0, in progress 0, done 0); scopes concluded 0, dropped 0
+    findings: 0 (supersedes links 0)
+    entries: 0 (live 0, closed 0); period markers dropped: 0 unit journal, 0 lane journal (0 total)
+    anchor lines with text kept: unit 0, lane 0; anchor-following blocks kept as lane journal records: 0
+    lanes: 0 (recipes 0, journals 0, reports 0); lane entries: 0 (live 0, closed 0); lane anchors dropped 0
+    store: declarations 0 (none); records 0, details 0 (none)
+    ideas: 0 (none); idea declarations 0
+    rhythms: files 2, converted 2; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 0
+    rhythm files left in place (no @rhythm header): 0 (none)
+    stamps: carried 0, failed 0
+    renames: 0
+    dropped: current anchors 0, period markers unit 0, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 0)
+    original kept: 0 lines in 0 records (unit 0, scope 0, finding 0, entry 0, lane 0, lane journal 0; store declaration lines 0, retired ids 0)
+    warnings: 0
+    modules declaring nothing: none
+  step record-format: write record.format 2 and record.written-by ctx 0.96.0 (now written by no ctx yet)
+  step records-cleanup: remove 0 old documents and 2 old rhythm files after the format switch; the backup holds them
+dry run: 3 steps, nothing written
+rc=0

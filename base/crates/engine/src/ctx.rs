@@ -132,9 +132,10 @@ fn format_one_private_read(words: &[Vec<u8>]) -> Option<&[u8]> {
     matches!(op, b"root" | b"get" | b"list" | b"scan" | b"search").then_some(op)
 }
 
-/// The pure format 1 admission predicate: migrate, extension install/update/list, the version and
-/// help forms, a sole listed module word printing its module help, and only the private `_data`
-/// reads a hook point admits with the freeze held. Every other invocation is refused by the gate.
+/// The pure format 1 admission predicate: migrate, extension install/update/list and catalog
+/// add/update/list, the version and help forms, a sole listed module word printing its module
+/// help, and only the private `_data` reads a hook point admits with the freeze held. Every other
+/// invocation is refused by the gate.
 /// The caller reads `hook_point` from `CTX_HOOK_POINT`, `freeze_held` from the move state once the
 /// candidate is an upgrade read, and `modules` from the drawer's listed modules.
 pub fn format_one_admits(
@@ -161,6 +162,10 @@ pub fn format_one_admits(
             Some(b"install") => true,
             Some(b"update") => words.len() >= 3,
             Some(b"list") => true,
+            Some(b"catalog") => matches!(
+                words.get(2).map(Vec::as_slice),
+                Some(b"add") | Some(b"update") | Some(b"list")
+            ),
             _ => false,
         },
         b"_data" => {
@@ -763,6 +768,15 @@ mod tests {
             vec!["extension", "install"],
             vec!["extension", "update", "docs"],
             vec!["extension", "list"],
+            vec![
+                "extension",
+                "catalog",
+                "add",
+                "official",
+                "ahmetegesel/contexture/extensions@v1.0.0",
+            ],
+            vec!["extension", "catalog", "update", "official"],
+            vec!["extension", "catalog", "list"],
             vec!["--version"],
             vec![],
             vec!["--help"],
@@ -794,6 +808,9 @@ mod tests {
             vec!["extension", "uninstall", "x"],
             vec!["extension", "info", "x"],
             vec!["extension", "search"],
+            vec!["extension", "catalog"],
+            vec!["extension", "catalog", "remove", "official"],
+            vec!["extension", "catalog", "info"],
             vec!["_hooks", "load-pre"],
             vec!["_data", "root"],
             vec!["_data", "record-write"],
