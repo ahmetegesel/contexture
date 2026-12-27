@@ -1,0 +1,18 @@
+--- root live state at verification
+root_live_docs_module_hash:
+docs/workspace/docs-module.md	64f270dde87b943e1664f6636197c4c70180a139262f248470d4ba43ae3e1604
+root_git_status:
+## main...origin/main
+root_ctx_version: ctx 0.96.0
+root_ctx_sha256: 6f883d2f1fc4575e786ad53a42da91ccc731841088f1ee6ef1af3b24a66b56a1
+root_record_format: 1
+root_record_written_by: 0.96.0
+root_docs_audit_rc: 0
+root_docs_gate_rc: 0
+root_extensions:
+ast-doc-graph: installed 1.8.0, declared; modules: ast-doc-graph
+docs-discipline: installed 1.15.1, declared; modules: docs
+git: installed 1.1.2, declared; modules: git
+starter-rhythms: installed 1.1.2, declared
+toolchain-filters: installed 1.2.0, declared; modules: toolchain-filters
+extension list: 5 declared, 5 installed, 0 drift

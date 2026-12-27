@@ -1,0 +1,70 @@
+bilingo-workspace-integration
+  status: active
+  next: no open scope
+  objective: Integrate the contexture convention into the bilingo-mvp workspace
+
+extension-foundation
+  status: active
+  next: the unit > settle-naming-and-authoring-scope
+  objective: Resolve plugin vs package vs extension naming, build agent-reachable extension authoring guidance over ctx config, and package a standalone Contract 3 and module/filter conformance test kit for adopter repos
+
+measure-contexture-gain
+  status: active
+  next: the unit > run-round-one-deepseek-pilot
+  objective: Design how to measure and prove the real gain and results of using contexture so we can credibly promote the product
+
+one-wave-records-and-commands
+  status: active
+  next: the unit > report-the-fixes-and-hand-back-again
+  objective: Build the one wave of contexture's core as the human settled it in unit unified-ecosystem: every piece of a unit's record, its lanes, and the docs corpus a record in a declared container with real fields, every change in place traced, the new unit commands over those records, and every existing unit and the docs corpus migrated once from today's shape; on a branch of its own cut from main's head, in eight steps each with what proves it done, two stops for the human's look, nothing merged, pushed, released, or installed, the landing, the release, and the live migration each the human's word
+
+opencode-plugin-handoff
+  status: active
+  next: the unit > test-a-new-unit-after-a-closed-handoff
+  objective: Bring the OpenCode plugin to v0.92.0 and rebuild its handoff as the human redesigned it: the order is the word, the workspace's own handoff law is pasted under it step by step with only the load swapped for the handoff tool, a /handoff command starts the same handoff by hand, and the branch is left ready for a release
+
+piri-workspace-integration
+  status: active
+  next: the unit > leftovers-review
+  objective: Integrate the contexture convention into the piri workspace
+
+release-train
+  status: active
+  next: no open scope
+  objective: Release manager for the queued isolated work: harvest-explicit-verdict, record-correction-verbs, run-binary-passthrough, and small-ideas-batch land on main in a verified order and ship in one or more tagged releases, then storage-driver-migration ships last as its own release; the release-train rhythm is authored for this and later trains
+
+storage-inside-the-process
+  status: active
+  next: the unit > count-what-starts-with-a-counter-that-can-see-it
+  objective: Build the third core wave of contexture's core as the human settled it in unit unified-ecosystem: storage called inside the process, storage's front door and the file driver functions of one storage library that ctx and our harness both call, storage opened for a workspace, and the changes of one program taking turns in memory with nothing changed on disk; on a branch of its own cut from main's head once the one wave has landed, in eight steps each with what proves it done, nothing merged, pushed, released, or installed, the landing and the release each the human's word
+
+synaptiq-integration
+  status: active
+  next: no open scope
+  objective: Integrate the contexture convention into the synaptiq workspace (opencode-plugins); the fate of the BIOS the central question: what coexists, what hands off, what retires
+
+test-cpu-and-fseventsd
+  status: active
+  next: no open scope
+  objective: Ground and verify options to lower host CPU usage (daemon churn such as fseventsd and corespotlightd, and per-call test spawn cost) without sacrificing test execution speed
+
+token-reduction-tools
+  status: active
+  next: the unit > analyze-syntax-parsers
+  objective: Carry the two unbuilt halves of token reduction as one unit: the read-side interface filter that elides function bodies to cut read tokens, and the output-side recall cache that keeps elided command streams so truncation never destroys data, each re-spec'd against the current runner and drawer
+
+unified-ecosystem
+  status: active
+  next: the unit > decide-open-items-from-the-record-shape, the unit > unify-contexture-workspace-and-recon-stages
+  objective: Design, ground, and plan the org-level merger of Contexture and Synaptiq into one unified 3-product Rust ecosystem (<brand>/<brand>, <brand>/<brand>-harness, and private SaaS <brand>/<brand>-brain on PostgreSQL): ground and specify <brand>-harness exhaustively for non-stop autonomous execution first while carrying full <brand>-brain and Synaptiq context (Synaptiq currently at /Users/ahmetegesel/Projects/opencode-plugins/synaptiq, moving into this workspace later)
+
+what-a-unit-leaves-on-disk
+  status: active
+  next: the unit > bring-the-texts-in-step-prove-report-and-hand-back
+  objective: Build what the human ruled in unit unified-ecosystem's disk scope, so that a unit's work stops filling the disk: a test run that clears the folders dead runs left before it starts; the git extension saying at a unit's close whether the unit's worktree still stands, with the laws' lines moved from the landing to the unit's close; a lane's scratch under its unit's name, the close saying that the unit's scratch still stands; and a fixed section of every lane's report saying what the lane left on disk; on a branch of its own cut from main's head once the one wave has landed, nothing merged, pushed, released, or installed, the landing and the release each the human's word
+
+windows-suite-speed
+  status: active
+  next: no open scope
+  objective: Bring the Windows full suite's wall time down to sensible and own the Windows releases separately until then, including the suite's speed and the separate Windows releases, so the main releases never wait on the x64 suite
+closed: 98

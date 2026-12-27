@@ -1,0 +1,56 @@
+$ ctx docs audit
+rc=0 stdout_bytes=0 stdout_lines=0 stderr_lines=0
+$ ctx docs query --index
+rc=0 stdout_bytes=1803 stdout_lines=13 stderr_lines=0
+last_line=index complete: 12 entries
+$ ctx docs read workspace the-record
+rc=0 stdout_bytes=73622 stdout_lines=175 stderr_lines=0
+$ ctx docs read --hash workspace
+rc=0 stdout_bytes=1127 stdout_lines=12 stderr_lines=0
+$ ctx docs read --hash workspace the-record
+rc=0 stdout_bytes=94 stdout_lines=1 stderr_lines=0
+docs/workspace/the-record.md	7a2499b083a7a4bf9d8fbcef0e38671bf6bceddf542c20406334944868fc8efe
+$ ctx store get detail/unified-ecosystem--build-the-record-as-pieces--20
+rc=0 stdout_bytes=163196 stdout_lines=459 stderr_lines=0
+$ ctx unit get store#detail/unified-ecosystem--build-the-record-as-pieces--20
+rc=0 stdout_bytes=163196 stdout_lines=459 stderr_lines=0
+$ ctx unit get one-wave-records-and-commands/finding/MASTER_HUB_ROUND_TRIP_RULE
+rc=0 stdout_bytes=1757 stdout_lines=4 stderr_lines=0
+$ ctx unit load portable-runtime
+rc=0 stdout_bytes=39863 stdout_lines=136 stderr_lines=0
+LOAD INCOMPLETE (page 1 of 9): keep calling until a page reads complete; do not start work from a partial record
+$ ctx unit load unified-ecosystem
+rc=0 stdout_bytes=40872 stdout_lines=71 stderr_lines=0
+LOAD INCOMPLETE (page 1 of 9): keep calling until a page reads complete; do not start work from a partial record
+$ ctx unit list
+rc=0 stdout_bytes=5720 stdout_lines=70 stderr_lines=0
+bilingo-workspace-integration
+  status: active
+  next: no open scope
+  objective: Integrate the contexture convention into the bilingo-mvp workspace
+
+extension-foundation
+  status: active
+  next: the unit > settle-naming-and-authoring-scope
+  objective: Resolve plugin vs package vs extension naming, build agent-reachable extension authoring guidance over ctx config, and package a standalone Contract 3 and module/filter conformance test kit for adopter repos
+
+measure-contexture-gain
+  status: active
+  next: the unit > run-round-one-deepseek-pilot
+  objective: Design how to measure and prove the real gain and results of using contexture so we can credibly promote the product
+$ ctx unit list --all
+rc=0 stdout_bytes=5263 stdout_lines=112 stderr_lines=0
+$ ctx ideas get apply-not-mirror
+rc=0 stdout_bytes=466 stdout_lines=8 stderr_lines=0
+$ ctx ideas list
+rc=0 stdout_bytes=5708 stdout_lines=30 stderr_lines=0
+$ ctx detail help
+rc=0 stdout_bytes=1087 stdout_lines=15 stderr_lines=0
+$ ctx detail scope one-wave-records-and-commands report-the-fixes-and-hand-back-again
+rc=1 stdout_bytes=0 stdout_lines=0 stderr_lines=10
+$ ctx detail drift one-wave-records-and-commands
+rc=0 stdout_bytes=81 stdout_lines=1 stderr_lines=0
+$ ctx extension list
+rc=0 stdout_bytes=334 stdout_lines=6 stderr_lines=0
+$ ctx unit audit one-wave-records-and-commands
+rc=0 stdout_bytes=166 stdout_lines=1 stderr_lines=0

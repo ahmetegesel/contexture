@@ -1,0 +1,4 @@
+load_p1_portable rc 0 programs 42 calls 21 get_calls 7 keys_asked 1382 lists 6 listed 0 record_calls 8 bytes 39863 lines 136
+load_p9_portable rc 0 programs 52 calls 26 get_calls 10 keys_asked 1946 lists 7 listed 0 record_calls 9 bytes 28579 lines 43
+search_record rc 0 programs 76 calls 38 get_calls 36 keys_asked 7328 lists 1 listed 0 record_calls 1 bytes 15382 lines 21
+docs_query rc 112 programs 0 calls 0 get_calls 0 keys_asked 0 lists 0 listed 0 record_calls 0 bytes 0 lines 0

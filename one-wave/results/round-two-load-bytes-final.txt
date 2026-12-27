@@ -1,0 +1,27 @@
+unit portable-runtime whole load: old 194985 B in 5 pages 1561 lines; new 348078 B in 9 pages 612 lines; new/old 1.785x
+unit portable-runtime page 1: old 41267 B 366 lines; new 39863 B 136 lines; new/old 0.966x
+unit portable-runtime wall: page1 old 43.511 -> new 190.097 ms 4.369x; whole old 419.358 -> new 2081.211 ms 4.963x
+unit portable-runtime full sha256: old 0b2c16f766484f1cc97c791c3784da461f25908f08c4bf3c11b5e2fe4b82a5b6; new 7cbf8e3f7b0634736c8013fe5fc5e6b7bdb57ff74cff8f4854bbe02d7cb90f5f
+unit unified-ecosystem whole load: old 590901 B in 17 pages 1752 lines; new 336816 B in 9 pages 405 lines; new/old 0.570x
+unit unified-ecosystem page 1: old 40288 B 120 lines; new 40872 B 71 lines; new/old 1.014x
+unit unified-ecosystem wall: page1 old 48.502 -> new 207.934 ms 4.287x; whole old 3533.882 -> new 5355.126 ms 1.515x
+unit unified-ecosystem full sha256: old 94c2493598c29e8c9b0ecb1eba665e320bbece9866ef3d7866a5f8412da807fc; new 2cb2cc643259b44ad02e91e7deaa410bde009fcbb6b4eb75a87e0771e645243d
+
+timings ratios other probes:
+  search-record: old 1004.427 -> new 824.297 ms; ms ratio 0.821x; bytes old 16667 new 15382
+  docs-query-the-record: old 22.522 -> new 53.708 ms; ms ratio 2.385x; bytes old 73229 new 73229
+  version: old 3.413 -> new 2.970 ms; ms ratio 0.870x; bytes old 11 new 11
+
+hook share:
+unit portable-runtime: pages 9; full 348078 B 612 lines (round-two-load-final-portable-runtime-full.txt)
+  page1_active: median 200.037 ms; lines 136; stderr_lines 0; bytes 39863; nudges 0; sha 55cf1cd75148644ae9cf7320f5c7334053eedb01e96bc9125702efc576f8c5bd
+  page1_off: median 199.262 ms; lines 136; stderr_lines 0; bytes 39863; nudges 0; sha 55cf1cd75148644ae9cf7320f5c7334053eedb01e96bc9125702efc576f8c5bd
+  last_active: median 591.245 ms; lines 43; stderr_lines 0; bytes 28579; nudges 0; sha 0821b56c3d16ab7595a6630faf4b5333eb089a51ba1ca6299471fa552b92495e
+  last_off: median 390.709 ms; lines 43; stderr_lines 0; bytes 28579; nudges 0; sha 0821b56c3d16ab7595a6630faf4b5333eb089a51ba1ca6299471fa552b92495e
+  page1 active-off 0.775 ms; last active-off 200.536 ms ratio 1.513x; extra lines 0; extra bytes 0
+unit unified-ecosystem: pages 9; full 336816 B 405 lines (round-two-load-final-unified-ecosystem-full.txt)
+  page1_active: median 207.447 ms; lines 71; stderr_lines 0; bytes 40872; nudges 0; sha eb15946d1b55fd0b9051f9cd1882df8e7c791c90424a8ae57077f195e091736e
+  page1_off: median 214.065 ms; lines 71; stderr_lines 0; bytes 40872; nudges 0; sha eb15946d1b55fd0b9051f9cd1882df8e7c791c90424a8ae57077f195e091736e
+  last_active: median 3754.765 ms; lines 35; stderr_lines 11; bytes 24491; nudges 2; sha 45a0443c69af633dc71261f16d44d0cad621fd7c550ca4aca8da287c19d19527
+  last_off: median 3306.463 ms; lines 20; stderr_lines 11; bytes 22613; nudges 0; sha acac0b4347db94b04393810df5ad33518b1b5d757112627a551b75e2b645ea5e
+  page1 active-off -6.618 ms; last active-off 448.302 ms ratio 1.136x; extra lines 15; extra bytes 1878

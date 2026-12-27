@@ -1,0 +1,30 @@
+trial_head: d73ba519ff5d0982d7dd7e6e5aae82846a002620
+branch: unit/one-wave-records-and-commands
+worktree_head_at_capture: d73ba519ff5d0982d7dd7e6e5aae82846a002620
+worktree_diff_from_trial_head: none at build capture (worktree clean at trial head before new results files were written)
+worktree_ahead_of_origin: 13 commits
+commits_over_main: 126 (git rev-list --count main..d73ba519)
+main_head: 8dc45b2c1dabc054c48c938090f8e39f281ba491
+ctx_version: ctx 0.96.0
+ctx_binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx
+ctx_binary_sha256: fba0b83dd6a4d4187838f76f958935d295bc25196a2a64b2bdd01924be625241
+docs_extension_version: 1.16.1
+docs_binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/extensions/docs-discipline/rust/dist/aarch64-apple-darwin/docs
+docs_binary_sha256: 895f7185f7dd72bcc7ca74d8d9ea93b922e0c0bbb112051847df9b57cdd4863f
+ideas_module_version: 1.3.1
+ideas_binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/.contexture/modules/ideas/rust/target/release/ideas
+ideas_binary_sha256: 1fbdd75698b903d5594f79b923412f7b07c21aef00551fc527c6f643b25171a8
+old_ctx_version: ctx 0.96.0
+old_ctx_binary: /Users/ahmetegesel/.local/bin/ctx
+old_ctx_binary_sha256: 6f883d2f1fc4575e786ad53a42da91ccc731841088f1ee6ef1af3b24a66b56a1
+root_live_record_format: 1
+root_live_record_written_by: 0.96.0
+root_live_extensions: ast-doc-graph 1.8.0, docs-discipline 1.15.1, git 1.1.2, starter-rhythms 1.1.2, toolchain-filters 1.2.0 (5 declared, 5 installed, 0 drift)
+root_live_docs_module_sha256: 64f270dde87b943e1664f6636197c4c70180a139262f248470d4ba43ae3e1604
+root_workspace_git_status: clean on main 8dc45b2c1dabc054c48c938090f8e39f281ba491
+master_source: /Users/ahmetegesel/Projects/contexture/.contexture (root live drawer copy, units docs store ideas modules extensions rhythms laws config storage ONBOARDING.md)
+old_copy: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/old-copy (166M, format 1, runtime link to old ctx)
+scratch_copy: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy (166M before migration, 411M after migration including 161M backup)
+hook_off_copy: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/hook-off-copy (247M, docs module # hook: lines removed in the copy)
+backup_dir: migrate-20261227-221720-50462
+build_commands: cd .worktrees/one-wave-records-and-commands && CARGO_TARGET_DIR=target cargo build --release --manifest-path base/Cargo.toml; cd extensions/docs-discipline/rust && cargo build --release; cd .contexture/modules/ideas/rust && cargo build --release

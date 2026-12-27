@@ -1,0 +1,48 @@
+--- namespace file counts
+units total: 34293
+units _decl: 8
+units _trace: 0
+store total: 669
+store _decl: 3
+store _trace: 102
+ideas total: 82
+ideas _decl: 1
+ideas _trace: 0
+rhythms total: 7
+rhythms _decl: 1
+rhythms _trace: 0
+docs total: 453
+docs _decl: 25
+docs _trace: 0
+--- data counts
+units data: 34285
+store data: 564
+ideas data: 81
+rhythms data: 6
+docs data: 428
+store _trace named removed: 102
+store _trace other traces: 0
+--- docs data mechanical
+docs data files: 428
+docs data with _born: 0
+docs data with _changed: 0
+docs data with _change not_said: 428
+docs data with _version 1: 428
+--- docs subdir file counts
+_decl: 25
+repo_version: 1
+workspace: 427
+--- doc record files (workspace/*.md top level)
+12
+ast-doc-graph.md
+conventions.md
+docs-module.md
+extensions.md
+harness-plugins.md
+modules.md
+operations.md
+store.md
+system-map.md
+testing.md
+the-engine.md
+the-record.md

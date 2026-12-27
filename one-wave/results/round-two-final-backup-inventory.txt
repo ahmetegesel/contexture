@@ -1,0 +1,44 @@
+backup_dir: migrate-20261227-221720-50462
+backup_total_files: 9815
+backup_records_files: 9794
+backup_records_unit_files: 9146
+backup_records_ideas_files: 81
+backup_records_store_files: 567
+backup_old_docs_files: 12
+backup_old_rhythms_files: 6
+backup_modules_files: 1
+--- old docs list
+workspace/ast-doc-graph
+workspace/conventions
+workspace/docs-module
+workspace/extensions
+workspace/harness-plugins
+workspace/modules
+workspace/operations
+workspace/store
+workspace/system-map
+workspace/testing
+workspace/the-engine
+workspace/the-record
+--- old rhythms list
+old-rhythms/extensions/rhythms/debug.md
+old-rhythms/extensions/rhythms/docs-authoring.md
+old-rhythms/extensions/rhythms/docs-drift.md
+old-rhythms/extensions/rhythms/work.md
+old-rhythms/rhythms/release-train.md
+old-rhythms/rhythms/work.md
+--- byte-equal sample the-record
+backup_the-record_sha256: 601c6f6b1f959018f62bab94486a0cb26b0cbda5a7bee7ae23573b903117c759
+source_the-record_sha256: 601c6f6b1f959018f62bab94486a0cb26b0cbda5a7bee7ae23573b903117c759
+cmp_rc: 0
+config_after:
+extension.docs-discipline: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/extensions/docs-discipline
+extension.ast-doc-graph: https://github.com/ahmetegesel/contexture/releases/download/v0.96.0/ast-doc-graph.tar.gz pin=6f4545429036c45bd7966d4e379f0ff455b8ba2b0cc1046af00c3df424883dd0
+extension.git: ahmetegesel/contexture/extensions/git@v0.96.0 pin=8dc45b2c1dabc054c48c938090f8e39f281ba491
+extension.starter-rhythms: ahmetegesel/contexture/extensions/starter-rhythms@v0.96.0 pin=8dc45b2c1dabc054c48c938090f8e39f281ba491
+extension.toolchain-filters: https://github.com/ahmetegesel/contexture/releases/download/v0.96.0/toolchain-filters.tar.gz pin=a4909d3f514826938e599ba059be544a5af524afe04103b3cfb92259443afc72
+record.written-by: 0.96.0
+record.format: 2
+catalog.official: ahmetegesel/contexture/extensions@v0.96.0 pin=8dc45b2c1dabc054c48c938090f8e39f281ba491
+config_before_sha256: 13ef1a3ea0f2f9adca51993bc8fff0b525142b2d0804b5891de04507740d4222
+manifest_present: True

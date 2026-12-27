@@ -1,0 +1,406 @@
+{
+  "ctx_binary": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx",
+  "runs": 5,
+  "units": {
+    "portable-runtime": {
+      "pages": 9,
+      "full_bytes": 348078,
+      "full_lines": 612,
+      "full_file": "round-two-load-final-portable-runtime-full.txt",
+      "variants": {
+        "page1_active": {
+          "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy",
+          "args": [
+            "unit",
+            "load",
+            "portable-runtime",
+            "1"
+          ],
+          "runs_ms": [
+            200.037,
+            193.501,
+            200.848,
+            202.035,
+            198.222
+          ],
+          "median_ms": 200.037,
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "stdout_lines": [
+            136,
+            136,
+            136,
+            136,
+            136
+          ],
+          "stderr_lines": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "nudge_blocks": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "saved_output": "round-two-load-final-portable-runtime-page1-active.txt",
+          "saved_bytes": 39863,
+          "saved_output_sha256": "55cf1cd75148644ae9cf7320f5c7334053eedb01e96bc9125702efc576f8c5bd"
+        },
+        "page1_off": {
+          "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/hook-off-copy",
+          "args": [
+            "unit",
+            "load",
+            "portable-runtime",
+            "1"
+          ],
+          "runs_ms": [
+            205.392,
+            198.642,
+            199.262,
+            200.62,
+            191.904
+          ],
+          "median_ms": 199.262,
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "stdout_lines": [
+            136,
+            136,
+            136,
+            136,
+            136
+          ],
+          "stderr_lines": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "nudge_blocks": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "saved_output": "round-two-load-final-portable-runtime-page1-off.txt",
+          "saved_bytes": 39863,
+          "saved_output_sha256": "55cf1cd75148644ae9cf7320f5c7334053eedb01e96bc9125702efc576f8c5bd"
+        },
+        "last_active": {
+          "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy",
+          "args": [
+            "unit",
+            "load",
+            "portable-runtime",
+            "9"
+          ],
+          "runs_ms": [
+            588.917,
+            630.945,
+            619.145,
+            591.245,
+            583.472
+          ],
+          "median_ms": 591.245,
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "stdout_lines": [
+            43,
+            43,
+            43,
+            43,
+            43
+          ],
+          "stderr_lines": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "nudge_blocks": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "saved_output": "round-two-load-final-portable-runtime-last-active.txt",
+          "saved_bytes": 28579,
+          "saved_output_sha256": "0821b56c3d16ab7595a6630faf4b5333eb089a51ba1ca6299471fa552b92495e"
+        },
+        "last_off": {
+          "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/hook-off-copy",
+          "args": [
+            "unit",
+            "load",
+            "portable-runtime",
+            "9"
+          ],
+          "runs_ms": [
+            390.812,
+            390.709,
+            388.6,
+            387.504,
+            413.51
+          ],
+          "median_ms": 390.709,
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "stdout_lines": [
+            43,
+            43,
+            43,
+            43,
+            43
+          ],
+          "stderr_lines": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "nudge_blocks": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "saved_output": "round-two-load-final-portable-runtime-last-off.txt",
+          "saved_bytes": 28579,
+          "saved_output_sha256": "0821b56c3d16ab7595a6630faf4b5333eb089a51ba1ca6299471fa552b92495e"
+        }
+      }
+    },
+    "unified-ecosystem": {
+      "pages": 9,
+      "full_bytes": 336816,
+      "full_lines": 405,
+      "full_file": "round-two-load-final-unified-ecosystem-full.txt",
+      "variants": {
+        "page1_active": {
+          "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy",
+          "args": [
+            "unit",
+            "load",
+            "unified-ecosystem",
+            "1"
+          ],
+          "runs_ms": [
+            213.861,
+            206.618,
+            206.96,
+            208.445,
+            207.447
+          ],
+          "median_ms": 207.447,
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "stdout_lines": [
+            71,
+            71,
+            71,
+            71,
+            71
+          ],
+          "stderr_lines": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "nudge_blocks": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "saved_output": "round-two-load-final-unified-ecosystem-page1-active.txt",
+          "saved_bytes": 40872,
+          "saved_output_sha256": "eb15946d1b55fd0b9051f9cd1882df8e7c791c90424a8ae57077f195e091736e"
+        },
+        "page1_off": {
+          "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/hook-off-copy",
+          "args": [
+            "unit",
+            "load",
+            "unified-ecosystem",
+            "1"
+          ],
+          "runs_ms": [
+            347.476,
+            215.233,
+            214.065,
+            207.39,
+            207.402
+          ],
+          "median_ms": 214.065,
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "stdout_lines": [
+            71,
+            71,
+            71,
+            71,
+            71
+          ],
+          "stderr_lines": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "nudge_blocks": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "saved_output": "round-two-load-final-unified-ecosystem-page1-off.txt",
+          "saved_bytes": 40872,
+          "saved_output_sha256": "eb15946d1b55fd0b9051f9cd1882df8e7c791c90424a8ae57077f195e091736e"
+        },
+        "last_active": {
+          "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy",
+          "args": [
+            "unit",
+            "load",
+            "unified-ecosystem",
+            "9"
+          ],
+          "runs_ms": [
+            3754.765,
+            3763.036,
+            3705.881,
+            3697.309,
+            3854.583
+          ],
+          "median_ms": 3754.765,
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "stdout_lines": [
+            35,
+            35,
+            35,
+            35,
+            35
+          ],
+          "stderr_lines": [
+            11,
+            11,
+            11,
+            11,
+            11
+          ],
+          "nudge_blocks": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "saved_output": "round-two-load-final-unified-ecosystem-last-active.txt",
+          "saved_bytes": 24491,
+          "saved_output_sha256": "45a0443c69af633dc71261f16d44d0cad621fd7c550ca4aca8da287c19d19527"
+        },
+        "last_off": {
+          "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/hook-off-copy",
+          "args": [
+            "unit",
+            "load",
+            "unified-ecosystem",
+            "9"
+          ],
+          "runs_ms": [
+            3523.394,
+            3382.59,
+            3297.441,
+            3290.425,
+            3306.463
+          ],
+          "median_ms": 3306.463,
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "stdout_lines": [
+            20,
+            20,
+            20,
+            20,
+            20
+          ],
+          "stderr_lines": [
+            11,
+            11,
+            11,
+            11,
+            11
+          ],
+          "nudge_blocks": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "saved_output": "round-two-load-final-unified-ecosystem-last-off.txt",
+          "saved_bytes": 22613,
+          "saved_output_sha256": "acac0b4347db94b04393810df5ad33518b1b5d757112627a551b75e2b645ea5e"
+        }
+      }
+    }
+  }
+}

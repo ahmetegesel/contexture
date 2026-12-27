@@ -1,0 +1,2414 @@
+{
+ "classes": {
+  "dropped:anchor_marker": 282,
+  "dropped:unit_period_number": 112,
+  "kept_lane_brief_value": 142,
+  "kept_list_item": 1377,
+  "kept_value": 139801,
+  "kept_verbatim": 326712,
+  "kept_wrapped": 18,
+  "mapped_ref_sessions": 11,
+  "mapped_status": 1368,
+  "mapped_supersedes": 139,
+  "new:anchor_following_block": 201,
+  "new:anchor_text": 308,
+  "new:recipe_hash_line": 240,
+  "new:recipe_header_text": 25179,
+  "new:unit_lane_header": 5104,
+  "structural_absence": 23211,
+  "structural_empty_list": 25913,
+  "structural_list_delimiter": 37,
+  "structure_head": 38667,
+  "structure_head_renamed": 14
+ },
+ "dropped_by_design": {
+  "anchor_marker": 282,
+  "anchor_marker_lane": 2,
+  "anchor_marker_unit": 280,
+  "unit_period_number": 112
+ },
+ "dropped_by_design_lines": [
+  [
+   "active-recency",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "active-recency",
+   "journal.md",
+   2,
+   "@anchor A2 2026-10-25"
+  ],
+  [
+   "agy-compaction-guard",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "agy-compaction-guard",
+   "journal.md",
+   2,
+   "@anchor A2 2026-10-23"
+  ],
+  [
+   "automated-test-learning",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "base-module-discovery",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "bilingo-mvp-integration",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "bilingo-workspace-integration",
+   "state.md",
+   2,
+   "current_anchor: A4"
+  ],
+  [
+   "bilingo-workspace-integration",
+   "journal.md",
+   207,
+   "@anchor A2 2026-11-10"
+  ],
+  [
+   "bilingo-workspace-integration",
+   "journal.md",
+   286,
+   "@anchor A3 2026-11-16"
+  ],
+  [
+   "bilingo-workspace-integration",
+   "journal.md",
+   435,
+   "@anchor A4 2026-12-17"
+  ],
+  [
+   "cli-help-and-governance",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "code-graph-in-rust",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "code-skeletonization",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "compaction-snapshot",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "compaction-status-tool",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "context-mode-rtk",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "contexture-cost-map",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "contexture-cost-map",
+   "journal.md",
+   12,
+   "@anchor A2 2026-12-04"
+  ],
+  [
+   "core-separation",
+   "state.md",
+   2,
+   "current_anchor: A38"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   2,
+   "@anchor A2 2026-12-10"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   395,
+   "@anchor A3 2026-12-10"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   698,
+   "@anchor A4 2026-12-11"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   1223,
+   "@anchor A5 2026-12-12"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   1240,
+   "@anchor A6 2026-12-12"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   1407,
+   "@anchor A7 2026-12-13"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   1428,
+   "@anchor A8 2026-12-13"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   1700,
+   "@anchor A9 2026-12-13"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   1937,
+   "@anchor A10 2026-12-17"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   2569,
+   "@anchor A11 2026-12-17"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   3060,
+   "@anchor A12 2026-12-18"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   3481,
+   "@anchor A13 2026-12-18"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   3975,
+   "@anchor A14 2026-12-18"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   4304,
+   "@anchor A15 2026-12-19"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   4736,
+   "@anchor A16 2026-12-19"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   5045,
+   "@anchor A17 2026-12-19"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   5173,
+   "@anchor A18 2026-12-19"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   5298,
+   "@anchor A19 2026-12-19"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   5614,
+   "@anchor A20 2026-12-19"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   5837,
+   "@anchor A21 2026-12-20"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   6181,
+   "@anchor A22 2026-12-20"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   6511,
+   "@anchor A23 2026-12-20"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   6839,
+   "@anchor A24 2026-12-21"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   7274,
+   "@anchor A25 2026-12-21"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   7719,
+   "@anchor A26 2026-12-21"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   7908,
+   "@anchor A27 2026-12-21"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   8335,
+   "@anchor A28 2026-12-22"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   8683,
+   "@anchor A29 2026-12-22"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   8795,
+   "@anchor A30 2026-12-23"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   8808,
+   "@anchor A31 2026-12-23"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   9127,
+   "@anchor A32 2026-12-24"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   9307,
+   "@anchor A33 2026-12-24"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   9383,
+   "@anchor A34 2026-12-24"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   9584,
+   "@anchor A35 2026-12-24"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   9618,
+   "@anchor A36 2026-12-24"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   9881,
+   "@anchor A37 2026-12-24"
+  ],
+  [
+   "core-separation",
+   "journal.md",
+   10051,
+   "@anchor A38 2026-12-24"
+  ],
+  [
+   "ctx-config-surface",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "ctx-config-surface",
+   "journal.md",
+   10,
+   "@anchor A2 2026-11-22"
+  ],
+  [
+   "custom-filter-dsl",
+   "state.md",
+   2,
+   "current_anchor: A3"
+  ],
+  [
+   "cv-creator-integration",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "cv-creator-integration",
+   "journal.md",
+   51,
+   "@anchor A2 2026-11-10"
+  ],
+  [
+   "dbg-anchor",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "dbg-merge",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "digestion-shape-simulation",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "digestion-shape-simulation",
+   "journal.md",
+   16,
+   "@anchor A2 2026-12-05"
+  ],
+  [
+   "docs-audience-separation",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "docs-plugin-in-rust",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "docs-plugins",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "docs-plugins",
+   "journal.md",
+   38,
+   "@anchor A2 2026-11-06"
+  ],
+  [
+   "docs-split",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "drawer-layout",
+   "state.md",
+   2,
+   "current_anchor: A4"
+  ],
+  [
+   "drawer-layout",
+   "journal.md",
+   39,
+   "@anchor A2 2026-11-07"
+  ],
+  [
+   "drawer-layout",
+   "journal.md",
+   756,
+   "@anchor A3 2026-11-07"
+  ],
+  [
+   "drawer-layout",
+   "journal.md",
+   1350,
+   "@anchor A4 2026-11-08"
+  ],
+  [
+   "extension-foundation",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "fd-unit",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "files-or-database-grounding",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "files-or-database-grounding",
+   "journal.md",
+   2,
+   "@anchor A2 2026-12-08"
+  ],
+  [
+   "filter-tests-rehome",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "fold",
+   "state.md",
+   2,
+   "current_anchor: A4"
+  ],
+  [
+   "fold",
+   "journal.md",
+   11,
+   "@anchor A2 2026-10-25"
+  ],
+  [
+   "fold",
+   "journal.md",
+   161,
+   "@anchor A3 2026-10-25"
+  ],
+  [
+   "fold",
+   "journal.md",
+   345,
+   "@anchor A4 2026-10-26"
+  ],
+  [
+   "harness-design-research",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "harness-design-research",
+   "journal.md",
+   24,
+   "@anchor A2 2026-12-03"
+  ],
+  [
+   "harness-foundation-recon",
+   "state.md",
+   2,
+   "current_anchor: A3"
+  ],
+  [
+   "harness-foundation-recon",
+   "journal.md",
+   30,
+   "@anchor A2 2026-12-03"
+  ],
+  [
+   "harness-foundation-recon",
+   "journal.md",
+   106,
+   "@anchor A3 2026-12-03"
+  ],
+  [
+   "harness-plugin-gains",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "harness-plugin-gains",
+   "journal.md",
+   22,
+   "@anchor A2 2026-12-05"
+  ],
+  [
+   "harvest-explicit-verdict",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "hook-system",
+   "state.md",
+   2,
+   "current_anchor: A3"
+  ],
+  [
+   "idea-triage",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "instruction-framing",
+   "state.md",
+   2,
+   "current_anchor: A5"
+  ],
+  [
+   "instruction-framing",
+   "journal.md",
+   518,
+   "@anchor A2 2026-11-10"
+  ],
+  [
+   "instruction-framing",
+   "journal.md",
+   798,
+   "@anchor A3 2026-11-10"
+  ],
+  [
+   "instruction-framing",
+   "journal.md",
+   820,
+   "@anchor A4 2026-11-10"
+  ],
+  [
+   "instruction-framing",
+   "journal.md",
+   878,
+   "@anchor A5 2026-11-10"
+  ],
+  [
+   "knowledge-promotion",
+   "state.md",
+   2,
+   "current_anchor: A5"
+  ],
+  [
+   "knowledge-promotion",
+   "journal.md",
+   113,
+   "@anchor A2 2026-11-11"
+  ],
+  [
+   "knowledge-promotion",
+   "journal.md",
+   1309,
+   "@anchor A3 2026-11-13"
+  ],
+  [
+   "knowledge-promotion",
+   "journal.md",
+   2034,
+   "@anchor A4 2026-11-14"
+  ],
+  [
+   "knowledge-promotion",
+   "journal.md",
+   3523,
+   "@anchor A5 2026-11-15"
+  ],
+  [
+   "lighter-load-rules",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "lighter-load-rules",
+   "journal.md",
+   2,
+   "@anchor A2 2026-12-06"
+  ],
+  [
+   "make-the-tests-before-and-after-picture-cheap",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "make-the-tests-before-and-after-picture-cheap",
+   "journal.md",
+   2,
+   "@anchor A2 2026-12-16"
+  ],
+  [
+   "measure-contexture-gain",
+   "state.md",
+   2,
+   "current_anchor: A6"
+  ],
+  [
+   "measure-contexture-gain",
+   "journal.md",
+   326,
+   "@anchor A2 2026-12-19"
+  ],
+  [
+   "measure-contexture-gain",
+   "journal.md",
+   797,
+   "@anchor A3 2026-12-19"
+  ],
+  [
+   "measure-contexture-gain",
+   "journal.md",
+   822,
+   "@anchor A4 2026-12-24"
+  ],
+  [
+   "measure-contexture-gain",
+   "journal.md",
+   1316,
+   "@anchor A5 2026-12-24"
+  ],
+  [
+   "measure-contexture-gain",
+   "journal.md",
+   1465,
+   "@anchor A6 2026-12-25"
+  ],
+  [
+   "mode-layer-core-needs",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "mode-layer-core-needs",
+   "journal.md",
+   12,
+   "@anchor A2 2026-12-05"
+  ],
+  [
+   "mvp-prototype-5-5-memory-engine",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "neutral-sample-2026-10-26",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "new-shape-recast",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "new-shape-recast",
+   "journal.md",
+   13,
+   "@anchor A2 2026-12-06"
+  ],
+  [
+   "nod-harness-investigation",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "onboarding-installer-and-readme",
+   "state.md",
+   2,
+   "current_anchor: A3"
+  ],
+  [
+   "onboarding-installer-and-readme",
+   "journal.md",
+   211,
+   "@anchor A2 2026-11-20"
+  ],
+  [
+   "onboarding-installer-and-readme",
+   "journal.md",
+   717,
+   "@anchor A3 2026-11-22"
+  ],
+  [
+   "one-conversation-core-needs",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "one-conversation-core-needs",
+   "journal.md",
+   12,
+   "@anchor A2 2026-12-04"
+  ],
+  [
+   "one-wave-records-and-commands",
+   "state.md",
+   2,
+   "current_anchor: A7"
+  ],
+  [
+   "one-wave-records-and-commands",
+   "journal.md",
+   7,
+   "@anchor A2 2026-12-25"
+  ],
+  [
+   "one-wave-records-and-commands",
+   "journal.md",
+   13,
+   "@anchor A3 2026-12-25"
+  ],
+  [
+   "one-wave-records-and-commands",
+   "journal.md",
+   377,
+   "@anchor A4 2026-12-25"
+  ],
+  [
+   "one-wave-records-and-commands",
+   "journal.md",
+   1206,
+   "@anchor A5 2026-12-25"
+  ],
+  [
+   "one-wave-records-and-commands",
+   "journal.md",
+   2068,
+   "@anchor A6 2026-12-26"
+  ],
+  [
+   "one-wave-records-and-commands",
+   "journal.md",
+   2887,
+   "@anchor A7 2026-12-27"
+  ],
+  [
+   "opencode-compaction-plugin",
+   "state.md",
+   2,
+   "current_anchor: A3"
+  ],
+  [
+   "opencode-compaction-plugin",
+   "journal.md",
+   15,
+   "@anchor A2 2026-12-06"
+  ],
+  [
+   "opencode-compaction-plugin",
+   "journal.md",
+   55,
+   "@anchor A3 2026-12-06"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "state.md",
+   2,
+   "current_anchor: A14"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   61,
+   "@anchor A2 2026-12-09"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   181,
+   "@anchor A3 2026-12-09"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   297,
+   "@anchor A4 2026-12-09"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   317,
+   "@anchor A5 2026-12-09"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   326,
+   "@anchor A6 2026-12-09"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   344,
+   "@anchor A7 2026-12-09"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   437,
+   "@anchor A8 2026-12-09"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   559,
+   "@anchor A9 2026-12-09"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   635,
+   "@anchor A10 2026-12-09"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   703,
+   "@anchor A11 2026-12-10"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   772,
+   "@anchor A12 2026-12-10"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   914,
+   "@anchor A13 2026-12-10"
+  ],
+  [
+   "opencode-plugin-handoff",
+   "journal.md",
+   1042,
+   "@anchor A14 2026-12-11"
+  ],
+  [
+   "opencode-plugin-rework",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "opencode-plugin-rework",
+   "journal.md",
+   13,
+   "@anchor A2 2026-12-08"
+  ],
+  [
+   "opencode-replay-plugin",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "opencode-replay-plugin",
+   "journal.md",
+   2,
+   "@anchor A2 2026-12-06"
+  ],
+  [
+   "periods-and-handoffs-grounding",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "periods-and-handoffs-grounding",
+   "journal.md",
+   13,
+   "@anchor A2 2026-12-05"
+  ],
+  [
+   "pieces-as-records-grounding",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "pieces-as-records-grounding",
+   "journal.md",
+   2,
+   "@anchor A2 2026-12-08"
+  ],
+  [
+   "piri-compaction-setup",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "piri-semantic-reconciliation",
+   "state.md",
+   2,
+   "current_anchor: A0"
+  ],
+  [
+   "piri-workspace-integration",
+   "state.md",
+   2,
+   "current_anchor: A21"
+  ],
+  [
+   "piri-workspace-integration",
+   "journal.md",
+   2364,
+   "@anchor A16 2026-11-15"
+  ],
+  [
+   "piri-workspace-integration",
+   "journal.md",
+   2569,
+   "@anchor A17 2026-12-10"
+  ],
+  [
+   "piri-workspace-integration",
+   "journal.md",
+   2589,
+   "@anchor A18 2026-12-14"
+  ],
+  [
+   "piri-workspace-integration",
+   "journal.md",
+   2746,
+   "@anchor A19 2026-12-15"
+  ],
+  [
+   "piri-workspace-integration",
+   "journal.md",
+   3073,
+   "@anchor A20 2026-12-15"
+  ],
+  [
+   "piri-workspace-integration",
+   "journal.md",
+   3098,
+   "@anchor A21 2026-12-15"
+  ],
+  [
+   "portable-runtime",
+   "state.md",
+   2,
+   "current_anchor: A66"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   189,
+   "@anchor A2 2026-11-27"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   1080,
+   "@anchor A3 2026-11-28"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   1514,
+   "@anchor A4 2026-11-28"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   1890,
+   "@anchor A5 2026-11-29"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   2060,
+   "@anchor A6 2026-11-29"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   2212,
+   "@anchor A7 2026-11-29"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   2631,
+   "@anchor A8 2026-11-30"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   2962,
+   "@anchor A9 2026-11-30"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   3151,
+   "@anchor A10 2026-12-01"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   3598,
+   "@anchor A11 2026-12-01"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   3704,
+   "@anchor A12 2026-12-01"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   4072,
+   "@anchor A13 2026-12-01"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   4594,
+   "@anchor A14 2026-12-02"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   4867,
+   "@anchor A15 2026-12-02"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   5552,
+   "@anchor A16 2026-12-02"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   5745,
+   "@anchor A17 2026-12-02"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   5867,
+   "@anchor A18 2026-12-02"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   5882,
+   "@anchor A19 2026-12-02"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   6148,
+   "@anchor A20 2026-12-02"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   6200,
+   "@anchor A21 2026-12-02"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   6268,
+   "@anchor A22 2026-12-02"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   6318,
+   "@anchor A23 2026-12-02"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   6522,
+   "@anchor A24 2026-12-03"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   6716,
+   "@anchor A25 2026-12-03"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   6933,
+   "@anchor A26 2026-12-03"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   7043,
+   "@anchor A27 2026-12-03"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   7066,
+   "@anchor A28 2026-12-03"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   7098,
+   "@anchor A29 2026-12-03"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   7166,
+   "@anchor A30 2026-12-03"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   7212,
+   "@anchor A31 2026-12-03"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   7457,
+   "@anchor A32 2026-12-04"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   7855,
+   "@anchor A33 2026-12-04"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8034,
+   "@anchor A34 2026-12-04"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8046,
+   "@anchor A35 2026-12-04"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8086,
+   "@anchor A36 2026-12-04"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8098,
+   "@anchor A37 2026-12-04"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8281,
+   "@anchor A38 2026-12-05"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8363,
+   "@anchor A39 2026-12-05"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8479,
+   "@anchor A40 2026-12-05"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8695,
+   "@anchor A41 2026-12-05"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8866,
+   "@anchor A42 2026-12-05"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8880,
+   "@anchor A43 2026-12-05"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   8959,
+   "@anchor A44 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   9319,
+   "@anchor A45 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   9343,
+   "@anchor A46 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   9384,
+   "@anchor A47 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   9515,
+   "@anchor A48 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   9612,
+   "@anchor A49 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   9635,
+   "@anchor A50 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   9719,
+   "@anchor A51 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   9768,
+   "@anchor A52 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   9828,
+   "@anchor A53 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   9889,
+   "@anchor A54 2026-12-06"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   10029,
+   "@anchor A55 2026-12-07"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   10301,
+   "@anchor A56 2026-12-07"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   10345,
+   "@anchor A57 2026-12-07"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   10460,
+   "@anchor A58 2026-12-07"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   10724,
+   "@anchor A59 2026-12-07"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   10936,
+   "@anchor A60 2026-12-07"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   11637,
+   "@anchor A61 2026-12-08"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   11888,
+   "@anchor A62 2026-12-08"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   11984,
+   "@anchor A63 2026-12-08"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   12073,
+   "@anchor A64 2026-12-08"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   12121,
+   "@anchor A65 2026-12-09"
+  ],
+  [
+   "portable-runtime",
+   "journal.md",
+   12629,
+   "@anchor A66 2026-12-09"
+  ],
+  [
+   "prompt-shielding",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "prove-logic-once-by-the-tests-alone",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "prove-logic-once-by-the-tests-alone",
+   "journal.md",
+   2,
+   "@anchor A2 2026-12-17"
+  ],
+  [
+   "recall-cache",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "record-correction-verbs",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "record-corrections-grounding",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "record-corrections-grounding",
+   "journal.md",
+   2,
+   "@anchor A2 2026-12-06"
+  ],
+  [
+   "record-grounding",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "record-liveness-census",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "record-liveness-census",
+   "journal.md",
+   13,
+   "@anchor A2 2026-12-05"
+  ],
+  [
+   "record-size-census",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "record-size-census",
+   "journal.md",
+   12,
+   "@anchor A2 2026-12-04"
+  ],
+  [
+   "release-train",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "release-train",
+   "journal.md",
+   525,
+   "@anchor A2 2026-11-27"
+  ],
+  [
+   "replay-plugin-fixes",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "replay-plugin-fixes",
+   "journal.md",
+   2,
+   "@anchor A2 2026-12-07"
+  ],
+  [
+   "repo-search-fts5",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "repo-search-joint",
+   "state.md",
+   2,
+   "current_anchor: A4"
+  ],
+  [
+   "retire-fold",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "run-binary-passthrough",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "run-capture-anonymous",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "rust-driver",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "sample-fold",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "small-ideas-batch",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "small-ideas-batch",
+   "journal.md",
+   310,
+   "@anchor A2 2026-11-25"
+  ],
+  [
+   "storage",
+   "state.md",
+   2,
+   "current_anchor: A30"
+  ],
+  [
+   "storage",
+   "journal.md",
+   2640,
+   "@anchor A18 2026-10-22"
+  ],
+  [
+   "storage",
+   "journal.md",
+   2658,
+   "@anchor A19 2026-10-24"
+  ],
+  [
+   "storage",
+   "journal.md",
+   2746,
+   "@anchor A20 2026-10-25"
+  ],
+  [
+   "storage",
+   "journal.md",
+   2747,
+   "@anchor A21 2026-10-27"
+  ],
+  [
+   "storage",
+   "journal.md",
+   4108,
+   "@anchor A22 2026-10-27"
+  ],
+  [
+   "storage",
+   "journal.md",
+   4507,
+   "@anchor A23 2026-10-28"
+  ],
+  [
+   "storage",
+   "journal.md",
+   4545,
+   "@anchor A24 2026-10-29"
+  ],
+  [
+   "storage",
+   "journal.md",
+   4852,
+   "@anchor A25 2026-10-29"
+  ],
+  [
+   "storage",
+   "journal.md",
+   5443,
+   "@anchor A26 2026-11-01"
+  ],
+  [
+   "storage",
+   "journal.md",
+   5569,
+   "@anchor A27 2026-11-02"
+  ],
+  [
+   "storage",
+   "journal.md",
+   5993,
+   "@anchor A28 2026-11-02"
+  ],
+  [
+   "storage",
+   "journal.md",
+   6194,
+   "@anchor A29 2026-11-05"
+  ],
+  [
+   "storage",
+   "journal.md",
+   6245,
+   "@anchor A30 2026-11-06"
+  ],
+  [
+   "storage-driver-migration",
+   "state.md",
+   2,
+   "current_anchor: A5"
+  ],
+  [
+   "storage-driver-migration",
+   "journal.md",
+   10,
+   "@anchor A2 2026-11-22"
+  ],
+  [
+   "storage-driver-migration",
+   "journal.md",
+   535,
+   "@anchor A3 2026-11-25"
+  ],
+  [
+   "storage-driver-migration",
+   "journal.md",
+   860,
+   "@anchor A4 2026-11-25"
+  ],
+  [
+   "storage-driver-migration",
+   "journal.md",
+   1734,
+   "@anchor A5 2026-11-27"
+  ],
+  [
+   "storage-inside-the-process",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "storage-service",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "stream-compaction",
+   "state.md",
+   2,
+   "current_anchor: A4"
+  ],
+  [
+   "stream-compaction-strengthening",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "synaptiq-era-design",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "synaptiq-era-design",
+   "journal.md",
+   14,
+   "@anchor A2 2026-12-05"
+  ],
+  [
+   "synaptiq-integration",
+   "state.md",
+   2,
+   "current_anchor: A21"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   237,
+   "@anchor A3 2026-11-11"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   299,
+   "@anchor A4 2026-11-11"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   385,
+   "@anchor A5 2026-11-12"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   675,
+   "@anchor A6 2026-11-13"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   814,
+   "@anchor A7 2026-11-14"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   1240,
+   "@anchor A8 2026-11-14"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   1280,
+   "@anchor A9 2026-11-14"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   1327,
+   "@anchor A10 2026-11-14"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   1490,
+   "@anchor A11 2026-11-14"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   1491,
+   "@anchor A12 2026-11-14"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   1587,
+   "@anchor A13 2026-11-14"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   1704,
+   "@anchor A14 2026-11-14"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   1744,
+   "@anchor A15 2026-11-14"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   2037,
+   "@anchor A16 2026-11-14"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   2038,
+   "@anchor A17 2026-11-15"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   2669,
+   "@anchor A18 2026-11-19"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   2765,
+   "@anchor A19 2026-12-01"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   2861,
+   "@anchor A20 2026-12-01"
+  ],
+  [
+   "synaptiq-integration",
+   "journal.md",
+   3184,
+   "@anchor A21 2026-12-02"
+  ],
+  [
+   "team-demo",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "team-demo-pitch",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "team-demo-pitch",
+   "journal.md",
+   420,
+   "@anchor A2 2026-11-18"
+  ],
+  [
+   "team-promotion",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "test-cpu-and-fseventsd",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "test-empty-unit",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "test-suite-future",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "test-suite-future",
+   "journal.md",
+   351,
+   "@anchor A2 2026-11-06"
+  ],
+  [
+   "token-analytics",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "token-efficiency-quick-wins",
+   "state.md",
+   2,
+   "current_anchor: A4"
+  ],
+  [
+   "token-efficiency-quick-wins",
+   "journal.md",
+   11,
+   "@anchor A2 2026-12-18"
+  ],
+  [
+   "token-efficiency-quick-wins",
+   "journal.md",
+   233,
+   "@anchor A3 2026-12-25"
+  ],
+  [
+   "token-efficiency-quick-wins",
+   "journal.md",
+   319,
+   "@anchor A4 2026-12-25"
+  ],
+  [
+   "token-reduction-tools",
+   "state.md",
+   2,
+   "current_anchor: A4"
+  ],
+  [
+   "token-reduction-tools",
+   "journal.md",
+   10,
+   "@anchor A2 2026-11-20"
+  ],
+  [
+   "token-reduction-tools",
+   "journal.md",
+   75,
+   "@anchor A3 2026-11-25"
+  ],
+  [
+   "token-reduction-tools",
+   "journal.md",
+   85,
+   "@anchor A4 2026-11-27"
+  ],
+  [
+   "toolchain-filters-in-rust",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "tree-sitter-search",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "u1",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "ua",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "ub",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "unified-ecosystem",
+   "state.md",
+   2,
+   "current_anchor: A50"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   1,
+   "@anchor A1 2026-12-03"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   15,
+   "@anchor A2 2026-12-03"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   366,
+   "@anchor A3 2026-12-03"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   595,
+   "@anchor A4 2026-12-03"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   646,
+   "@anchor A5 2026-12-03"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   810,
+   "@anchor A6 2026-12-03"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   1636,
+   "@anchor A7 2026-12-05"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   2076,
+   "@anchor A8 2026-12-06"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   2183,
+   "@anchor A9 2026-12-06"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   2293,
+   "@anchor A10 2026-12-07"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   2422,
+   "@anchor A11 2026-12-07"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   2718,
+   "@anchor A12 2026-12-07"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   2954,
+   "@anchor A13 2026-12-08"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   3330,
+   "@anchor A14 2026-12-08"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   3574,
+   "@anchor A15 2026-12-08"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   3794,
+   "@anchor A16 2026-12-09"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   4147,
+   "@anchor A17 2026-12-09"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   4346,
+   "@anchor A18 2026-12-10"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   4545,
+   "@anchor A19 2026-12-10"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   4663,
+   "@anchor A20 2026-12-11"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   4795,
+   "@anchor A21 2026-12-12"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   4835,
+   "@anchor A22 2026-12-13"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   5139,
+   "@anchor A23 2026-12-14"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   5499,
+   "@anchor A24 2026-12-15"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   5766,
+   "@anchor A25 2026-12-16"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   6089,
+   "@anchor A26 2026-12-17"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   6405,
+   "@anchor A27 2026-12-17"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   6548,
+   "@anchor A28 2026-12-17"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   6865,
+   "@anchor A29 2026-12-18"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   7293,
+   "@anchor A30 2026-12-18"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   7544,
+   "@anchor A31 2026-12-18"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   7674,
+   "@anchor A32 2026-12-18"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   8066,
+   "@anchor A33 2026-12-19"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   8464,
+   "@anchor A34 2026-12-20"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   8642,
+   "@anchor A35 2026-12-20"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   9659,
+   "@anchor A36 2026-12-23"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   10100,
+   "@anchor A37 2026-12-24"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   10201,
+   "@anchor A38 2026-12-25"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   10466,
+   "@anchor A39 2026-12-25"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   10542,
+   "@anchor A40 2026-12-25"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   10747,
+   "@anchor A41 2026-12-25"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   11081,
+   "@anchor A42 2026-12-26"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   11329,
+   "@anchor A43 2026-12-26"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   11525,
+   "@anchor A44 2026-12-26"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   11895,
+   "@anchor A45 2026-12-26"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   12021,
+   "@anchor A46 2026-12-26"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   12241,
+   "@anchor A47 2026-12-27"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   12391,
+   "@anchor A48 2026-12-27"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   12506,
+   "@anchor A49 2026-12-27"
+  ],
+  [
+   "unified-ecosystem",
+   "journal.md",
+   12768,
+   "@anchor A50 2026-12-27"
+  ],
+  [
+   "upstream-backlog",
+   "state.md",
+   2,
+   "current_anchor: A3"
+  ],
+  [
+   "verb-choice-trial",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "verb-choice-trial",
+   "journal.md",
+   13,
+   "@anchor A2 2026-12-06"
+  ],
+  [
+   "what-a-unit-leaves-on-disk",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "whole-load-and-load-rules",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "whole-load-and-load-rules",
+   "journal.md",
+   13,
+   "@anchor A2 2026-12-06"
+  ],
+  [
+   "windows-releases",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "windows-runtime-anchor",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "windows-runtime-anchor",
+   "journal.md",
+   96,
+   "@anchor A2 2026-12-15"
+  ],
+  [
+   "windows-suite-speed",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ],
+  [
+   "workspace-convention",
+   "state.md",
+   2,
+   "current_anchor: A27"
+  ],
+  [
+   "workspace-convention",
+   "lanes/plan-sample-eval/journal.md",
+   1,
+   "@anchor A16"
+  ],
+  [
+   "workspace-convention",
+   "lanes/journal-refit/journal.md",
+   1,
+   "@anchor A13"
+  ],
+  [
+   "workspace-record",
+   "state.md",
+   2,
+   "current_anchor: A27"
+  ],
+  [
+   "workspace-sync",
+   "state.md",
+   2,
+   "current_anchor: A4"
+  ],
+  [
+   "workspace-sync",
+   "journal.md",
+   89,
+   "@anchor A4 2026-10-22"
+  ],
+  [
+   "workspace-tmp",
+   "state.md",
+   2,
+   "current_anchor: A2"
+  ],
+  [
+   "write-path",
+   "state.md",
+   2,
+   "current_anchor: A1"
+  ]
+ ],
+ "new_kept_classes": {
+  "anchor_following_lines": 201,
+  "anchor_following_lines_lane": 201,
+  "anchor_text_lane": 83,
+  "anchor_text_unit": 225,
+  "recipe_boundary_header": 2460,
+  "recipe_hash_lines": 240,
+  "recipe_header_text": 25179,
+  "recipe_report_header": 2756,
+  "unit_lane_headers": 5104,
+  "unit_lane_headers_with_extra": 11
+ },
+ "new_root": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy/.contexture/units",
+ "old_non_blank_lines": 588836,
+ "old_root": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/old-copy/.contexture/units",
+ "unexplained": [],
+ "unexplained_count": 0,
+ "units": 112
+}

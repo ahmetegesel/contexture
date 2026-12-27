@@ -1,0 +1,1 @@
+totals: old_docs=12 graph_indexed_doc_entries=12 old_differs_from_new=12 graph_equals_docs_read=12

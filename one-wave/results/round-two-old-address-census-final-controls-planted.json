@@ -1,0 +1,145 @@
+{
+  "migrated": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy",
+  "backup": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/final-report-round-two/master-copy/.contexture/backups/migrate-20261227-221720-50462",
+  "ctx_binary": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx",
+  "ctx_binary_sha256": "fba0b83dd6a4d4187838f76f958935d295bc25196a2a64b2bdd01924be625241",
+  "enumerated": {
+    "total": 73767,
+    "by_category": {
+      "unit": 112,
+      "task_to_scope": 1256,
+      "finding": 1176,
+      "entry": 10225,
+      "lane_recipe": 2908,
+      "lane_recipe_section": 13824,
+      "lane_report": 2888,
+      "lane_report_section": 19430,
+      "lane_journal": 2906,
+      "lane_journal_entry": 18605,
+      "docs_doc": 12,
+      "docs_header": 12,
+      "docs_rule": 40,
+      "docs_id_keyed": 290,
+      "docs_other_keyed": 83
+    }
+  },
+  "docs_keyless_not_addressable": {
+    "total": 2,
+    "by_block": {
+      "dependency_rules": 2
+    }
+  },
+  "stored_pointers_extraction": {
+    "extracted": {
+      "unique": 17415,
+      "occurrences": 97882,
+      "probed_owners": [
+        "unit",
+        "store",
+        "ideas",
+        "docs"
+      ],
+      "other_owners": {
+        "file": {
+          "unique": 4308,
+          "occurrences": 20140
+        }
+      }
+    },
+    "not_probed": {
+      "note": "values whose owner is not unit, store, ideas, or docs (file# workspace paths and legacy bare values) have no owner get command; counted here, not probed"
+    }
+  },
+  "controls": {
+    "note": "one address that cannot exist per category, run through the same owner command shape; every control must refuse rc 1",
+    "total": 15,
+    "refused": 14,
+    "ok": false,
+    "answered": [
+      {
+        "category": "unit",
+        "address": "active-recency",
+        "rc": 0,
+        "planted": true,
+        "stdout": "unit#active-recency: ctx session active prints each unit's recency (the last journal event) so boot picks the most recen"
+      }
+    ],
+    "controls": [
+      {
+        "category": "unit",
+        "address": "active-recency",
+        "planted": true
+      },
+      {
+        "category": "task_to_scope",
+        "address": "no-such-unit-control-000/task/no-such-slug",
+        "planted": false
+      },
+      {
+        "category": "finding",
+        "address": "no-such-unit-control-000/finding/NO_SUCH_FINDING",
+        "planted": false
+      },
+      {
+        "category": "entry",
+        "address": "no-such-unit-control-000/entry/no-such-entry",
+        "planted": false
+      },
+      {
+        "category": "lane_recipe",
+        "address": "no-such-unit-control-000/lane/no-such-lane/recipe",
+        "planted": false
+      },
+      {
+        "category": "lane_recipe_section",
+        "address": "no-such-unit-control-000/lane/no-such-lane/recipe/GOAL",
+        "planted": false
+      },
+      {
+        "category": "lane_report",
+        "address": "no-such-unit-control-000/lane/no-such-lane/report",
+        "planted": false
+      },
+      {
+        "category": "lane_report_section",
+        "address": "no-such-unit-control-000/lane/no-such-lane/report/NO_SUCH_SECTION",
+        "planted": false
+      },
+      {
+        "category": "lane_journal",
+        "address": "no-such-unit-control-000/lane/no-such-lane/journal",
+        "planted": false
+      },
+      {
+        "category": "lane_journal_entry",
+        "address": "no-such-unit-control-000/lane/no-such-lane/journal/no-such-entry",
+        "planted": false
+      },
+      {
+        "category": "docs_doc",
+        "address": "no-such-repo-control/no-such-doc-control",
+        "planted": false
+      },
+      {
+        "category": "docs_header",
+        "address": "no-such-repo-control/no-such-doc-control/header",
+        "planted": false
+      },
+      {
+        "category": "docs_rule",
+        "address": "no-such-repo-control/no-such-doc-control/rule/no-such-rule",
+        "planted": false
+      },
+      {
+        "category": "docs_id_keyed",
+        "address": "no-such-repo-control/no-such-doc-control/NO_SUCH_ID",
+        "planted": false
+      },
+      {
+        "category": "docs_other_keyed",
+        "address": "no-such-repo-control/no-such-doc-control/pitfalls/no-such-id",
+        "planted": false
+      }
+    ]
+  }
+}

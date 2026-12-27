@@ -1,0 +1,15 @@
+ctx detail: the detail container's verbs: a version of the detail behind a task or finding summary seeded, put, swapped, read, and checked for drift, and the list of what is read with a scope
+
+usage:
+  ctx detail <verb> [args...]
+  ctx detail help [<verb> [<sub>]]
+
+verbs:
+  seed       write the first version of a task's or finding's detail, the item as it stands byte for byte
+  put        write a new version of a detail from a file, the version before marked replaced
+  swap       write a new version of a detail with one exact stretch of the current version replaced
+  get        print the current version of a task's or finding's detail
+  drift      name every summary of a unit that does not point at its detail's newest version, every open scope that does not say what is read with it, and every reading map that names what the unit does not hold
+  scope      list what a boot reads of a scope, its own detail, the details its READ WITH IT part names directly, and its reading map's READ ALSO for the item it stands at, then the rest of the chain
+
+detail: ctx detail help <verb>

@@ -1,0 +1,354 @@
+ctx migrate: plan (record.format 1, written by ctx 0.96.0)
+  step records-2: convert the unit module's records, store declarations and records, ideas, rhythm files, and unit stamps to format 2
+    units: 112 (active 14, closed 98); unit declarations 8 (workspace-wide)
+    per unit record counts (sorted by unit; declarations stand workspace-wide):
+      active-recency: unit 1, scope 5, finding 1, entry 19, lane 6, lane journal 34, original 110 lines in 7 records
+      agy-compaction-guard: unit 1, scope 4, finding 2, entry 7, lane 0, lane journal 0, original 2 lines in 1 records
+      automated-test-learning: unit 1, scope 6, finding 0, entry 28, lane 2, lane journal 11, original 36 lines in 3 records
+      base-module-discovery: unit 1, scope 1, finding 0, entry 2, lane 0, lane journal 0, original 3 lines in 1 records
+      bilingo-mvp-integration: unit 1, scope 1, finding 0, entry 15, lane 0, lane journal 0, original 3 lines in 1 records
+      bilingo-workspace-integration: unit 1, scope 5, finding 3, entry 76, lane 18, lane journal 119, original 316 lines in 19 records
+      cli-help-and-governance: unit 1, scope 4, finding 0, entry 4, lane 0, lane journal 0, original 2 lines in 1 records
+      code-graph-in-rust: unit 1, scope 0, finding 0, entry 2, lane 0, lane journal 0, original 1 lines in 1 records
+      code-skeletonization: unit 1, scope 0, finding 1, entry 4, lane 0, lane journal 0, original 2 lines in 1 records
+      compaction-snapshot: unit 1, scope 0, finding 1, entry 4, lane 0, lane journal 0, original 2 lines in 1 records
+      compaction-status-tool: unit 1, scope 0, finding 0, entry 5, lane 0, lane journal 0, original 5 lines in 1 records
+      context-mode-rtk: unit 1, scope 7, finding 12, entry 23, lane 7, lane journal 35, original 122 lines in 8 records
+      contexture-cost-map: unit 1, scope 5, finding 9, entry 12, lane 1, lane journal 0, original 18 lines in 2 records
+      core-separation: unit 1, scope 80, finding 23, entry 941, lane 563, lane journal 2532, original 10072 lines in 564 records
+      ctx-config-surface: unit 1, scope 8, finding 3, entry 41, lane 13, lane journal 44, original 219 lines in 14 records
+      custom-filter-dsl: unit 1, scope 4, finding 2, entry 4, lane 0, lane journal 0, original 4 lines in 1 records
+      cv-creator-integration: unit 1, scope 3, finding 0, entry 13, lane 5, lane journal 30, original 108 lines in 6 records
+      dbg-anchor: unit 1, scope 0, finding 0, entry 7, lane 0, lane journal 0, original 2 lines in 1 records
+      dbg-merge: unit 1, scope 0, finding 0, entry 7, lane 0, lane journal 0, original 2 lines in 1 records
+      digestion-shape-simulation: unit 1, scope 5, finding 7, entry 9, lane 4, lane journal 20, original 64 lines in 5 records
+      docs-audience-separation: unit 1, scope 2, finding 1, entry 3, lane 0, lane journal 0, original 4 lines in 2 records
+      docs-plugin-in-rust: unit 1, scope 0, finding 0, entry 2, lane 0, lane journal 0, original 1 lines in 1 records
+      docs-plugins: unit 1, scope 19, finding 3, entry 92, lane 29, lane journal 318, original 521 lines in 30 records
+      docs-split: unit 1, scope 6, finding 2, entry 11, lane 6, lane journal 32, original 104 lines in 9 records
+      drawer-layout: unit 1, scope 22, finding 12, entry 180, lane 64, lane journal 642, original 1132 lines in 65 records
+      extension-foundation: unit 1, scope 1, finding 0, entry 1, lane 0, lane journal 0, original 1 lines in 1 records
+      fd-unit: unit 1, scope 0, finding 0, entry 2, lane 0, lane journal 0, original 2 lines in 1 records
+      files-or-database-grounding: unit 1, scope 8, finding 16, entry 54, lane 21, lane journal 244, original 362 lines in 22 records
+      filter-tests-rehome: unit 1, scope 7, finding 1, entry 6, lane 0, lane journal 0, original 2 lines in 1 records
+      fold: unit 1, scope 8, finding 5, entry 48, lane 14, lane journal 70, original 352 lines in 15 records
+      harness-design-research: unit 1, scope 8, finding 21, entry 34, lane 30, lane journal 183, original 485 lines in 31 records
+      harness-foundation-recon: unit 1, scope 8, finding 6, entry 88, lane 52, lane journal 307, original 826 lines in 53 records
+      harness-plugin-gains: unit 1, scope 12, finding 11, entry 23, lane 11, lane journal 84, original 177 lines in 12 records
+      harvest-explicit-verdict: unit 1, scope 5, finding 2, entry 29, lane 5, lane journal 37, original 85 lines in 6 records
+      hook-system: unit 1, scope 14, finding 8, entry 101, lane 22, lane journal 112, original 677 lines in 43 records
+      idea-triage: unit 1, scope 1, finding 13, entry 25, lane 20, lane journal 129, original 349 lines in 23 records
+      instruction-framing: unit 1, scope 8, finding 5, entry 125, lane 71, lane journal 367, original 1264 lines in 72 records
+      knowledge-promotion: unit 1, scope 22, finding 47, entry 415, lane 86, lane journal 605, original 1484 lines in 87 records
+      lighter-load-rules: unit 1, scope 8, finding 10, entry 11, lane 16, lane journal 130, original 276 lines in 17 records
+      make-the-tests-before-and-after-picture-cheap: unit 1, scope 8, finding 8, entry 27, lane 9, lane journal 36, original 162 lines in 10 records
+      measure-contexture-gain: unit 1, scope 9, finding 38, entry 206, lane 47, lane journal 154, original 757 lines in 48 records
+      mode-layer-core-needs: unit 1, scope 6, finding 7, entry 8, lane 4, lane journal 25, original 65 lines in 5 records
+      mvp-prototype-5-5-memory-engine: unit 1, scope 0, finding 0, entry 0, lane 0, lane journal 0, original 1 lines in 1 records
+      neutral-sample-2026-10-26: unit 1, scope 12, finding 2, entry 26, lane 0, lane journal 0, original 2 lines in 1 records
+      new-shape-recast: unit 1, scope 8, finding 9, entry 30, lane 12, lane journal 89, original 219 lines in 13 records
+      nod-harness-investigation: unit 1, scope 8, finding 9, entry 28, lane 65, lane journal 431, original 986 lines in 66 records
+      onboarding-installer-and-readme: unit 1, scope 10, finding 16, entry 82, lane 24, lane journal 88, original 401 lines in 25 records
+      one-conversation-core-needs: unit 1, scope 4, finding 8, entry 19, lane 7, lane journal 44, original 136 lines in 8 records
+      one-wave-records-and-commands: unit 1, scope 32, finding 8, entry 329, lane 211, lane journal 779, original 3781 lines in 212 records
+      opencode-compaction-plugin: unit 1, scope 11, finding 15, entry 51, lane 24, lane journal 180, original 457 lines in 25 records
+      opencode-plugin-handoff: unit 1, scope 34, finding 31, entry 126, lane 11, lane journal 73, original 200 lines in 12 records
+      opencode-plugin-rework: unit 1, scope 9, finding 17, entry 22, lane 9, lane journal 78, original 159 lines in 10 records
+      opencode-replay-plugin: unit 1, scope 10, finding 45, entry 43, lane 17, lane journal 144, original 322 lines in 18 records
+      periods-and-handoffs-grounding: unit 1, scope 6, finding 6, entry 11, lane 4, lane journal 19, original 66 lines in 5 records
+      pieces-as-records-grounding: unit 1, scope 8, finding 15, entry 33, lane 17, lane journal 245, original 290 lines in 18 records
+      piri-compaction-setup: unit 1, scope 18, finding 6, entry 30, lane 10, lane journal 69, original 199 lines in 35 records
+      piri-semantic-reconciliation: unit 1, scope 7, finding 4, entry 25, lane 7, lane journal 41, original 125 lines in 8 records
+      piri-workspace-integration: unit 1, scope 38, finding 34, entry 462, lane 47, lane journal 272, original 1200 lines in 112 records
+      portable-runtime: unit 1, scope 113, finding 89, entry 1180, lane 457, lane journal 3136, original 8515 lines in 458 records
+      prompt-shielding: unit 1, scope 0, finding 2, entry 4, lane 0, lane journal 0, original 2 lines in 1 records
+      prove-logic-once-by-the-tests-alone: unit 1, scope 8, finding 9, entry 20, lane 19, lane journal 96, original 361 lines in 20 records
+      recall-cache: unit 1, scope 0, finding 1, entry 4, lane 0, lane journal 0, original 2 lines in 1 records
+      record-correction-verbs: unit 1, scope 7, finding 6, entry 45, lane 10, lane journal 80, original 165 lines in 11 records
+      record-corrections-grounding: unit 1, scope 6, finding 13, entry 25, lane 39, lane journal 242, original 626 lines in 40 records
+      record-grounding: unit 1, scope 1, finding 1, entry 2, lane 0, lane journal 0, original 3 lines in 1 records
+      record-liveness-census: unit 1, scope 5, finding 10, entry 8, lane 1, lane journal 0, original 15 lines in 2 records
+      record-size-census: unit 1, scope 4, finding 9, entry 15, lane 3, lane journal 7, original 51 lines in 4 records
+      release-train: unit 1, scope 11, finding 4, entry 98, lane 13, lane journal 89, original 235 lines in 14 records
+      replay-plugin-fixes: unit 1, scope 9, finding 12, entry 34, lane 22, lane journal 203, original 418 lines in 23 records
+      repo-search-fts5: unit 1, scope 0, finding 1, entry 4, lane 0, lane journal 0, original 2 lines in 1 records
+      repo-search-joint: unit 1, scope 12, finding 3, entry 37, lane 14, lane journal 68, original 243 lines in 15 records
+      retire-fold: unit 1, scope 1, finding 0, entry 2, lane 0, lane journal 0, original 1 lines in 1 records
+      run-binary-passthrough: unit 1, scope 2, finding 3, entry 26, lane 5, lane journal 39, original 89 lines in 6 records
+      run-capture-anonymous: unit 1, scope 3, finding 1, entry 9, lane 0, lane journal 0, original 2 lines in 1 records
+      rust-driver: unit 1, scope 4, finding 19, entry 45, lane 1, lane journal 7, original 18 lines in 2 records
+      sample-fold: unit 1, scope 3, finding 2, entry 39, lane 1, lane journal 4, original 63 lines in 2 records
+      small-ideas-batch: unit 1, scope 7, finding 2, entry 101, lane 18, lane journal 177, original 318 lines in 19 records
+      storage: unit 1, scope 132, finding 67, entry 823, lane 184, lane journal 1748, original 5418 lines in 211 records
+      storage-driver-migration: unit 1, scope 20, finding 12, entry 220, lane 56, lane journal 599, original 998 lines in 57 records
+      storage-inside-the-process: unit 1, scope 8, finding 7, entry 3, lane 0, lane journal 0, original 1 lines in 1 records
+      storage-service: unit 1, scope 2, finding 2, entry 7, lane 1, lane journal 5, original 17 lines in 2 records
+      stream-compaction: unit 1, scope 5, finding 4, entry 6, lane 0, lane journal 0, original 5 lines in 1 records
+      stream-compaction-strengthening: unit 1, scope 5, finding 0, entry 6, lane 0, lane journal 0, original 3 lines in 1 records
+      synaptiq-era-design: unit 1, scope 3, finding 4, entry 12, lane 2, lane journal 13, original 35 lines in 3 records
+      synaptiq-integration: unit 1, scope 82, finding 70, entry 404, lane 168, lane journal 1076, original 3144 lines in 181 records
+      team-demo: unit 1, scope 0, finding 0, entry 20, lane 0, lane journal 0, original 3 lines in 1 records
+      team-demo-pitch: unit 1, scope 3, finding 13, entry 70, lane 16, lane journal 63, original 257 lines in 17 records
+      team-promotion: unit 1, scope 0, finding 0, entry 38, lane 6, lane journal 31, original 119 lines in 9 records
+      test-cpu-and-fseventsd: unit 1, scope 1, finding 0, entry 3, lane 1, lane journal 4, original 19 lines in 2 records
+      test-empty-unit: unit 1, scope 0, finding 0, entry 0, lane 0, lane journal 0, original 2 lines in 1 records
+      test-suite-future: unit 1, scope 21, finding 16, entry 123, lane 23, lane journal 386, original 1321 lines in 24 records
+      token-analytics: unit 1, scope 0, finding 1, entry 4, lane 0, lane journal 0, original 2 lines in 1 records
+      token-efficiency-quick-wins: unit 1, scope 8, finding 1, entry 44, lane 17, lane journal 60, original 322 lines in 18 records
+      token-reduction-tools: unit 1, scope 11, finding 5, entry 10, lane 4, lane journal 21, original 73 lines in 5 records
+      toolchain-filters-in-rust: unit 1, scope 0, finding 0, entry 2, lane 0, lane journal 0, original 1 lines in 1 records
+      tree-sitter-search: unit 1, scope 0, finding 2, entry 4, lane 0, lane journal 0, original 2 lines in 1 records
+      u1: unit 1, scope 0, finding 0, entry 0, lane 0, lane journal 0, original 1 lines in 1 records
+      ua: unit 1, scope 0, finding 0, entry 0, lane 0, lane journal 0, original 1 lines in 1 records
+      ub: unit 1, scope 0, finding 0, entry 0, lane 0, lane journal 0, original 1 lines in 1 records
+      unified-ecosystem: unit 1, scope 75, finding 54, entry 1094, lane 78, lane journal 546, original 1262 lines in 78 records
+      upstream-backlog: unit 1, scope 6, finding 0, entry 7, lane 0, lane journal 0, original 4 lines in 1 records
+      verb-choice-trial: unit 1, scope 7, finding 9, entry 24, lane 9, lane journal 47, original 145 lines in 10 records
+      what-a-unit-leaves-on-disk: unit 1, scope 6, finding 6, entry 1, lane 0, lane journal 0, original 1 lines in 1 records
+      whole-load-and-load-rules: unit 1, scope 8, finding 11, entry 32, lane 13, lane journal 111, original 228 lines in 14 records
+      windows-releases: unit 1, scope 0, finding 0, entry 2, lane 0, lane journal 0, original 1 lines in 1 records
+      windows-runtime-anchor: unit 1, scope 2, finding 0, entry 15, lane 4, lane journal 15, original 73 lines in 5 records
+      windows-suite-speed: unit 1, scope 4, finding 2, entry 16, lane 6, lane journal 71, original 107 lines in 7 records
+      workspace-convention: unit 1, scope 60, finding 99, entry 768, lane 101, lane journal 669, original 1905 lines in 289 records
+      workspace-record: unit 1, scope 50, finding 97, entry 678, lane 0, lane journal 0, original 191 lines in 163 records
+      workspace-sync: unit 1, scope 5, finding 2, entry 54, lane 25, lane journal 143, original 445 lines in 27 records
+      workspace-tmp: unit 1, scope 1, finding 0, entry 3, lane 0, lane journal 0, original 3 lines in 1 records
+      write-path: unit 1, scope 0, finding 0, entry 3, lane 0, lane journal 0, original 1 lines in 1 records
+    tasks: 1256 (todo 78, in progress 5, done 1173); scopes concluded 1173, dropped 0
+    findings: 1176 (supersedes links 44)
+    entries: 10225 (live 4099, closed 6126); period markers dropped: 280 unit journal, 2 lane journal (282 total)
+    anchor lines with text kept: unit 225, lane 83; anchor-following blocks kept as lane journal records: 3
+    lanes: 2908 (recipes 2908, journals 2906, reports 2888); lane entries: 18605 (live 18571, closed 34); lane anchors dropped 2
+    store: declarations 3 (detail 1, ideas 1, ideas-rehearsal 1); records 564, details 564 (detail 564)
+    ideas: 81 (DROPPED 15, OPEN 30, PICKED 36); idea declarations 1
+    rhythms: files 6, converted 6; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 0
+    rhythm files left in place (no @rhythm header): 0 (none)
+    stamps: carried 50, failed 0
+    renames: 20
+      unit piri-workspace-integration journal: 2026-09-10T00:31:30+03:00 -> 2026-09-10T00-31-30-03-00
+      unit piri-workspace-integration journal: 2026-09-10T04:09:00+03:00 -> 2026-09-10T04-09-00-03-00
+      unit piri-workspace-integration journal: 2026-09-10T04:09:30+03:00 -> 2026-09-10T04-09-30-03-00
+      unit piri-workspace-integration journal: 2026-09-10T04:10:30+03:00 -> 2026-09-10T04-10-30-03-00
+      unit piri-workspace-integration journal: 2026-09-10T04:11:00+03:00 -> 2026-09-10T04-11-00-03-00
+      unit piri-workspace-integration journal: 2026-09-10T04:12:30+03:00 -> 2026-09-10T04-12-30-03-00
+      unit piri-workspace-integration journal: 2026-09-10T04:15:00+03:00 -> 2026-09-10T04-15-00-03-00
+      unit piri-workspace-integration journal: 2026-09-10T04:15:40+03:00 -> 2026-09-10T04-15-40-03-00
+      unit piri-workspace-integration journal: 2026-09-10T04:16:00+03:00 -> 2026-09-10T04-16-00-03-00
+      unit piri-workspace-integration journal: 2026-09-10T00:23:10+03:00 -> 2026-09-10T00-23-10-03-00
+      unit piri-workspace-integration journal: 2026-09-10T00:24:30+03:00 -> 2026-09-10T00-24-30-03-00
+      unit piri-workspace-integration journal: 2026-09-10T00:27:00+03:00 -> 2026-09-10T00-27-00-03-00
+      unit piri-workspace-integration journal: 2026-09-10T00:27:45+03:00 -> 2026-09-10T00-27-45-03-00
+      unit piri-workspace-integration journal: 2026-09-10T00:27:55+03:00 -> 2026-09-10T00-27-55-03-00
+      unit piri-workspace-integration journal: 2026-09-10-lane-boot -> 1970-01-01-opaque-431217b2fe38
+      unit workspace-convention entry: 2026-09-06-v0-12-0-shipped -> 2026-09-06-v0-12-0-shipped-2
+      unit workspace-convention journal: 2026-09-12-task-4-self-check -> 2026-09-12-task-4-self-check-2
+      unit workspace-convention journal: continues: lane boot (fresh lane journal) -> 1970-01-01-opaque-f93ca1d82732
+      unit workspace-convention journal: continues: lane boot (fresh lane journal) -> 1970-01-01-opaque-9413dba4d2b6
+      unit workspace-record entry: 2026-09-06-v0-12-0-shipped -> 2026-09-06-v0-12-0-shipped-2
+    dropped: current anchors 112, period markers unit 280, period markers lane 2, rhythm files unowned 0, duplicate rhythms 0 (total 394)
+    original kept: 55965 lines in 3522 records (unit 267, scope 26, finding 114, entry 234, lane 54761, lane journal 563; store declaration lines 2, retired ids 102)
+    warnings: 198
+      missing receipt unit clean-module-discovery
+      missing receipt unit docs-discipline-adoption
+      missing receipt unit sync-base-v0481
+      missing receipt unit codify-docs-audience-separation
+      missing receipt unit clean-agent-facing-corpus-docs
+      missing receipt unit corpus-boundary
+      missing receipt unit truth-read
+      missing receipt unit coverage-guard
+      missing receipt unit corpus-untracked
+      missing receipt unit maintenance-carving
+      missing receipt unit process-owned-code
+      missing receipt unit rehome-setup
+      missing receipt unit docs-upstream
+      missing receipt unit guards
+      missing receipt unit land-base
+      missing receipt unit design-hook-system
+      missing receipt unit ctx-binder
+      missing receipt unit run-builtin
+      missing receipt unit session-family-move
+      missing receipt unit hooks-engine
+      missing receipt unit ideas-family
+      missing receipt unit docs-and-verify
+      missing receipt unit restructure-modules
+      missing receipt unit module-authoring-guide
+      missing receipt unit plugin-frame
+      missing receipt unit test-pipeline
+      missing receipt unit plugin-module-migrations
+      missing receipt unit docs-discipline-dogfood
+      missing receipt unit base-tree
+      missing receipt unit bios-map
+      missing receipt unit overlay-assembly
+      missing receipt unit base-toolbox-port
+      missing receipt unit retire-irrelevant-filters
+      missing receipt unit gather-build-lint-streams
+      missing receipt unit gather-workspace-streams
+      missing receipt unit compact-ansi-prep
+      missing receipt unit compact-argv-selection
+      missing receipt unit pytest-filter-adapt
+      missing receipt unit compact-cap-recovery
+      missing receipt unit compact-selection-transparency
+      missing receipt unit filter-fixture-harness
+      missing receipt unit audit-v3
+      missing receipt unit audit-jurnal
+      missing receipt unit audit-graphql
+      missing receipt unit audit-astro
+      missing receipt unit audit-nuxt
+      missing receipt unit audit-reactrouter
+      missing receipt unit audit-flutter
+      missing receipt unit upgrade-piri-to-v0191
+      missing receipt unit grammar-and-tooling
+      missing receipt unit workspace-structure
+      missing receipt unit pilot-migration-v3
+      missing receipt unit pilot-evaluation
+      missing receipt unit retire-legacy-machinery
+      missing receipt unit migrate-remaining-repos
+      missing receipt unit claude-machinery-poc
+      missing receipt unit claude-machinery-implementation
+      missing receipt unit workspace-conventions-update
+      missing receipt unit superpowers-adaptation
+      missing receipt unit practice-test
+      missing receipt unit skills-decision
+      missing receipt unit reference-borderlines
+      missing receipt unit azure-pr-rhythm
+      missing receipt unit opencode-plugin
+      missing receipt unit debug-repro-ref
+      missing receipt unit pitfall-lifecycle
+      missing receipt unit nudge-setup-verbs
+      missing receipt unit claude-code-colleague-test
+      missing receipt unit docs-discipline-update
+      missing receipt unit piri-harvest-auto
+      missing receipt unit piri-git-law
+      missing receipt unit piri-self-sync
+      missing receipt unit hook-retarget
+      missing receipt unit audit-and-ground-record-concepts
+      missing receipt unit define-joint-search-scope
+      missing receipt unit design-schema-and-contracts
+      missing receipt unit build-ast-extractor-ts
+      missing receipt unit build-docs-corpus-extractor
+      missing receipt unit build-graph-loader-and-query
+      missing receipt unit package-and-verify-bilingo-pilot
+      missing receipt unit add-delta-and-wal-schema
+      missing receipt unit build-targeted-delta-extractors
+      missing receipt unit build-delta-indexing-and-jit-query
+      missing receipt unit verify-delta-and-jit-setup
+      missing receipt unit integrate-ast-doc-graph-bilingo
+      missing receipt unit govern-ast-doc-graph-bilingo
+      missing receipt unit bios-map
+      missing receipt unit overlay-assembly
+      missing receipt unit base-toolbox-port
+      missing receipt unit bios-map
+      missing receipt unit overlay-assembly
+      missing receipt unit base-toolbox-port
+      missing receipt unit overlay-declaration
+      missing receipt unit whitelist-fix
+      missing receipt unit guards-receipts
+      missing receipt unit rename-guards
+      missing receipt unit templates-backlog
+      missing receipt unit agents-base-sections
+      missing receipt unit documentation-readme-onboarding
+      missing receipt unit audit-and-ship
+      missing receipt unit git-policy-decouple
+      missing receipt unit generic-superpowers-improvements
+      missing receipt unit rhythm-boot-index
+      missing receipt unit refresh-section
+      missing receipt unit default-loop-refresh
+      missing receipt unit backlog-density-rework
+      missing receipt unit references-rule
+      missing receipt unit gate-receipts
+      missing receipt unit refs-restriction
+      missing receipt unit public-face-readme
+      missing receipt unit detailed-docs
+      missing receipt unit dash-sweep
+      missing receipt unit readme-lanes-refinement
+      missing receipt unit readme-candidate-verdict
+      missing receipt unit readme-execution-and-ship
+      missing receipt unit readme-toc-and-installation-heading
+      missing receipt unit readme-nav-switch-to-list
+      missing receipt unit readme-reorder-sections
+      missing receipt unit readme-lifecycle-and-plain-concepts
+      missing receipt unit readme-subheading-concepts
+      missing receipt unit ref-sessions-spec
+      missing receipt unit scripts-ergonomics-and-refs
+      missing receipt unit boot-scripts
+      missing receipt unit task-nudging
+      missing receipt unit pager-nudge
+      missing receipt unit knowledge-status-cleanup
+      missing receipt unit wording-fence
+      missing receipt unit rhythm-stamp
+      missing receipt unit lane-isolation-example
+      missing receipt unit colleague-session-review
+      missing receipt unit recipe-branch
+      missing receipt unit branch-worktree-phrasing
+      missing receipt unit session-toolbox
+      missing receipt unit refs-load
+      missing receipt unit next-setup-example
+      missing receipt unit session-query
+      missing receipt unit backlog-done-release
+      missing receipt unit handoff-load-cost
+      missing receipt unit thread-usage
+      missing receipt unit resolve-backlog-form
+      missing receipt unit recording-commands
+      missing receipt unit chapter-fold-test
+      missing receipt unit pager-output-cap
+      missing receipt unit thread-redesign
+      missing receipt unit thread-refit
+      missing receipt unit docs-patch
+      missing receipt unit docs-port
+      missing receipt unit docs-migration
+      missing receipt unit help-forms-lane-clarity
+      missing receipt unit docs-discipline-apply
+      missing receipt unit sync-cv-creator
+      missing receipt unit sync-test-learning
+      missing receipt unit drift-gate-fixes-upstream
+      missing receipt unit templates-backlog
+      missing receipt unit agents-base-sections
+      missing receipt unit documentation-readme-onboarding
+      missing receipt unit audit-and-ship
+      missing receipt unit git-policy-decouple
+      missing receipt unit generic-superpowers-improvements
+      missing receipt unit rhythm-boot-index
+      missing receipt unit refresh-section
+      missing receipt unit default-loop-refresh
+      missing receipt unit backlog-density-rework
+      missing receipt unit references-rule
+      missing receipt unit gate-receipts
+      missing receipt unit refs-restriction
+      missing receipt unit public-face-readme
+      missing receipt unit detailed-docs
+      missing receipt unit dash-sweep
+      missing receipt unit readme-lanes-refinement
+      missing receipt unit readme-candidate-verdict
+      missing receipt unit readme-execution-and-ship
+      missing receipt unit readme-toc-and-installation-heading
+      missing receipt unit readme-nav-switch-to-list
+      missing receipt unit readme-reorder-sections
+      missing receipt unit readme-lifecycle-and-plain-concepts
+      missing receipt unit readme-subheading-concepts
+      missing receipt unit ref-sessions-spec
+      missing receipt unit scripts-ergonomics-and-refs
+      missing receipt unit boot-scripts
+      missing receipt unit task-nudging
+      missing receipt unit pager-nudge
+      missing receipt unit knowledge-status-cleanup
+      missing receipt unit wording-fence
+      missing receipt unit rhythm-stamp
+      missing receipt unit lane-isolation-example
+      missing receipt unit colleague-session-review
+      missing receipt unit recipe-branch
+      missing receipt unit branch-worktree-phrasing
+      missing receipt unit session-toolbox
+      missing receipt unit refs-load
+      missing receipt unit next-setup-example
+      missing receipt unit session-query
+      missing receipt unit backlog-done-release
+      missing receipt unit resolve-backlog-form
+      missing receipt unit sync-fleet-v0510
+      missing receipt unit docs-module-verbs
+      missing receipt unit ship-workspace-tmp
+    modules declaring nothing: none
+  step extension-data-format: 1 module (1 upgrade)
+    docs: data format 1 -> 2, its '# hook: upgrade' runs under the held freeze and its returned record lists land
+  step record-format: write record.format 2 and record.written-by ctx 0.96.0 (now written by ctx 0.96.0)
+  step records-cleanup: remove 9149 old documents and 4 old rhythm files after the format switch; the backup holds them
+dry run: 4 steps, nothing written
