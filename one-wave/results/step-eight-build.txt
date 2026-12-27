@@ -1,0 +1,20 @@
+trial_head: 3c882b2290641b5137de28981f8f214654b7f237
+worktree_head_at_capture: 3c882b2290641b5137de28981f8f214654b7f237
+worktree_diff_from_trial_head: none at build capture (worktree clean at trial head before new results files were written)
+ctx_version: ctx 0.96.0
+ctx_binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx
+ctx_binary_sha256: c5ac8ce1bc0a2740c937b133377f3b1b90a09a9aa1b14dc852574c68cbc48b88
+docs_binary: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/extensions/docs-discipline/rust/dist/aarch64-apple-darwin/docs
+docs_binary_sha256: 895f7185f7dd72bcc7ca74d8d9ea93b922e0c0bbb112051847df9b57cdd4863f
+docs_extension_version: 1.16.0
+baseline_ctx_version: ctx 0.95.1
+baseline_ctx_source: git archive v0.95.1 into .contexture/tmp/step8-trial-results/v0.95.1-src, cargo build --release with CARGO_TARGET_DIR=target
+baseline_ctx_binary: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/step8-trial-results/v0.95.1-src/target/release/ctx
+baseline_ctx_binary_sha256: 596469f9f556c88a4649545e996de8edcff144b5f3fd5f223f0c44692db7c559
+master_source: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/one-wave/step-one/workspace
+master_source_size: 147M
+scratch_copy: /Users/ahmetegesel/Projects/contexture/.contexture/tmp/step8-trial-results/master-copy
+scratch_copy_size_before_migration: 148M
+scratch_copy_size_after_migration: 366M
+step_one_copy_size: 147M
+v0.95.1_source_size: 70M

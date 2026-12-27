@@ -1,0 +1,97 @@
+PASS unit-state unified-ecosystem: objective
+PASS unit-state unified-ecosystem: status ACTIVE to active
+PASS unit-state unified-ecosystem: repos carried
+PASS unit-state unified-ecosystem: title from unit name
+PASS unit-state unified-ecosystem: current_anchor dropped (periods leave)
+PASS unit-state unified-ecosystem: rhythm_stamp carried
+PASS unit-state unified-ecosystem: mechanical _version 1
+PASS task-to-scope unify-contexture-workspace-and-recon-stages: objective
+PASS task-to-scope unify-contexture-workspace-and-recon-stages: status IN_PROGRESS to in_hand
+PASS task-to-scope unify-contexture-workspace-and-recon-stages: title from slug
+PASS task-to-scope unify-contexture-workspace-and-recon-stages: part_of unit
+PASS task-to-scope unify-contexture-workspace-and-recon-stages: refs carried in order
+PASS task-to-scope unify-contexture-workspace-and-recon-stages: description
+PASS task-to-scope unify-contexture-workspace-and-recon-stages: acceptance criteria
+PASS task-to-scope unify-contexture-workspace-and-recon-stages: implementation details
+PASS task-to-scope unify-contexture-workspace-and-recon-stages: mechanical _version 1
+PASS finding SYNAPTIQ_REPO_AND_HERITAGE: statement equal SUMMARY
+PASS finding SYNAPTIQ_REPO_AND_HERITAGE: status stands
+PASS finding SYNAPTIQ_REPO_AND_HERITAGE: refs carried in order
+PASS finding SYNAPTIQ_REPO_AND_HERITAGE: mechanical _version 1
+PASS entry 2026-12-03-realignment-pivot-handoff: what equal
+PASS entry 2026-12-03-realignment-pivot-handoff: date from slug
+PASS entry 2026-12-03-realignment-pivot-handoff: period carried from ANCHOR
+PASS entry 2026-12-03-realignment-pivot-handoff: group carried
+PASS entry 2026-12-03-realignment-pivot-handoff: thread carried
+PASS entry 2026-12-03-realignment-pivot-handoff: refs carried in order
+PASS entry 2026-12-03-realignment-pivot-handoff: old closing line carried on closer entry
+PASS entry 2026-12-03-realignment-pivot-handoff: closer supersedes line equal
+PASS entry 2026-12-03-realignment-pivot-handoff: closed entry status digested and left_why names closer
+PASS entry 2026-12-03-realignment-pivot-handoff: knowledge false
+PASS entry 2026-12-03-realignment-pivot-handoff: mechanical _version 1
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: goal equal
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: branch equal
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: task equal
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: decision equal
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: refs carried in order
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: scope steps carried in order
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: facts carried in order
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: boundary rules carried in order
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: report shape carried in order
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: handed_from unit
+PASS lane-brief ground-the-one-wave-against-the-code-on-main: original keeps BOOT and JOURNAL text
+PASS lane-report ground-the-one-wave-against-the-code-on-main: section names and order equal
+PASS lane-report ground-the-one-wave-against-the-code-on-main: every section body equal
+PASS lane-journal-entry 2026-12-23-event-1798043917: what equal
+PASS lane-journal-entry 2026-12-23-event-1798043917: date from slug
+PASS lane-journal-entry 2026-12-23-event-1798043917: refs carried in order
+PASS lane-journal-entry 2026-12-23-event-1798043917: thread none omitted
+PASS lane-journal-entry 2026-12-23-event-1798043917: mechanical _version 1
+PASS store-detail unified-ecosystem--CONTEXTURE_THREE_PRODUCT_ECOSYSTEM--3: of equal
+PASS store-detail unified-ecosystem--CONTEXTURE_THREE_PRODUCT_ECOSYSTEM--3: unit equal
+PASS store-detail unified-ecosystem--CONTEXTURE_THREE_PRODUCT_ECOSYSTEM--3: status equal
+PASS store-detail unified-ecosystem--CONTEXTURE_THREE_PRODUCT_ECOSYSTEM--3: version equal
+PASS store-detail unified-ecosystem--CONTEXTURE_THREE_PRODUCT_ECOSYSTEM--3: change equal
+PASS store-detail unified-ecosystem--CONTEXTURE_THREE_PRODUCT_ECOSYSTEM--3: why equal
+PASS store-detail unified-ecosystem--CONTEXTURE_THREE_PRODUCT_ECOSYSTEM--3: anchor equal
+PASS store-detail unified-ecosystem--CONTEXTURE_THREE_PRODUCT_ECOSYSTEM--3: body equal
+PASS store-detail unified-ecosystem--CONTEXTURE_THREE_PRODUCT_ECOSYSTEM--3: refs carried in order
+PASS store-detail unified-ecosystem--CONTEXTURE_THREE_PRODUCT_ECOSYSTEM--3: mechanical _change not_said and _version 1
+PASS idea catalog-vs-extension-naming: what equal
+PASS idea catalog-vs-extension-naming: why equal
+PASS idea catalog-vs-extension-naming: status equal
+PASS idea catalog-vs-extension-naming: dumped equal
+PASS idea catalog-vs-extension-naming: picked_by equal
+PASS idea catalog-vs-extension-naming: refs carried in order
+PASS idea catalog-vs-extension-naming: mechanical _version 1
+PASS doc-header workspace/conventions: kind equal
+PASS doc-header workspace/conventions: slug equal
+PASS doc-header workspace/conventions: repo equal
+PASS doc-header workspace/conventions: description equal
+PASS doc-header workspace/conventions: sources carried in order
+PASS doc-header workspace/conventions: keywords carried in order
+PASS doc-header workspace/conventions: mechanical _change not_said and _version 1
+PASS doc-rule git/conventional-commits: id equal old @rule id
+PASS doc-rule git/conventional-commits: directive equal
+PASS doc-rule git/conventional-commits: statement equal
+PASS doc-rule git/conventional-commits: status equal
+PASS doc-rule git/conventional-commits: prevalence equal
+PASS doc-rule git/conventional-commits: layer equal
+PASS doc-rule git/conventional-commits: provenance equal
+PASS doc-rule git/conventional-commits: scope equal
+PASS doc-rule git/conventional-commits: evidence equal
+PASS doc-rule git/conventional-commits: anti equal
+PASS doc-rule git/conventional-commits: good equal
+PASS doc-rule git/conventional-commits: renamed rule record file exists
+PASS doc-rule git/conventional-commits: mechanical _change not_said and _version 1
+PASS traces-outside-store: units has no _trace
+PASS traces-outside-store: ideas has no _trace
+PASS traces-outside-store: rhythms has no _trace
+PASS traces-outside-store: docs has no _trace
+PASS traces-outside-store: store removal records 102 all named removed
+PASS docs-null-times: docs data files 428
+PASS docs-null-times: no _born
+PASS docs-null-times: no _changed
+PASS docs-null-times: all _change not_said
+PASS docs-null-times: all _version 1
+sample: 96 passed, 0 failed

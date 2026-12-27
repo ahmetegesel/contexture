@@ -1,0 +1,6 @@
+ast-doc-graph: installed 1.8.0, declared; modules: ast-doc-graph
+docs-discipline: installed 1.16.0, declared; modules: docs
+git: installed 1.1.2, declared; modules: git
+starter-rhythms: installed 1.1.2, declared
+toolchain-filters: installed 1.2.0, declared; modules: toolchain-filters
+extension list: 5 declared, 5 installed, 0 drift

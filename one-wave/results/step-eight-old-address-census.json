@@ -1,0 +1,208 @@
+{
+  "migrated": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step8-trial-results/master-copy",
+  "backup": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step8-trial-results/master-copy/.contexture/backups/migrate-20261227-022956-17120",
+  "ctx_binary": "/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/target/release/ctx",
+  "ctx_binary_sha256": "c5ac8ce1bc0a2740c937b133377f3b1b90a09a9aa1b14dc852574c68cbc48b88",
+  "enumerated": {
+    "total": 68693,
+    "by_category": {
+      "unit": 110,
+      "task_to_scope": 1217,
+      "finding": 1156,
+      "entry": 9610,
+      "lane_recipe": 2664,
+      "lane_recipe_section": 12470,
+      "lane_report": 2645,
+      "lane_report_section": 18081,
+      "lane_journal": 2662,
+      "lane_journal_entry": 17641,
+      "docs_doc": 12,
+      "docs_header": 12,
+      "docs_rule": 40,
+      "docs_id_keyed": 290,
+      "docs_other_keyed": 83
+    }
+  },
+  "docs_keyless_not_addressable": {
+    "total": 2,
+    "by_block": {
+      "dependency_rules": 2
+    }
+  },
+  "categories": {
+    "unit": {
+      "addresses": 110,
+      "rc0": 110,
+      "refused": 0
+    },
+    "task_to_scope": {
+      "addresses": 1217,
+      "rc0": 1217,
+      "refused": 0
+    },
+    "finding": {
+      "addresses": 1156,
+      "rc0": 1156,
+      "refused": 0
+    },
+    "entry": {
+      "addresses": 9610,
+      "rc0": 9610,
+      "refused": 0
+    },
+    "lane_recipe": {
+      "addresses": 2664,
+      "rc0": 2664,
+      "refused": 0
+    },
+    "lane_recipe_section": {
+      "addresses": 12470,
+      "rc0": 12470,
+      "refused": 0
+    },
+    "lane_report": {
+      "addresses": 2645,
+      "rc0": 2645,
+      "refused": 0
+    },
+    "lane_report_section": {
+      "addresses": 18081,
+      "rc0": 18081,
+      "refused": 0
+    },
+    "lane_journal": {
+      "addresses": 2662,
+      "rc0": 2662,
+      "refused": 0
+    },
+    "lane_journal_entry": {
+      "addresses": 17641,
+      "rc0": 17627,
+      "refused": 14
+    },
+    "docs_doc": {
+      "addresses": 12,
+      "rc0": 12,
+      "refused": 0
+    },
+    "docs_header": {
+      "addresses": 12,
+      "rc0": 12,
+      "refused": 0
+    },
+    "docs_rule": {
+      "addresses": 40,
+      "rc0": 40,
+      "refused": 0
+    },
+    "docs_id_keyed": {
+      "addresses": 290,
+      "rc0": 290,
+      "refused": 0
+    },
+    "docs_other_keyed": {
+      "addresses": 83,
+      "rc0": 83,
+      "refused": 0
+    }
+  },
+  "totals": {
+    "addresses": 68693,
+    "rc0": 68679,
+    "refused": 14
+  },
+  "refusals": [
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:23:10+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:23:10+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:24:30+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:24:30+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:27:00+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:27:00+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:27:45+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:27:45+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:27:55+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/poc-review/journal/2026-09-10T00:27:55+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/machinery-code/journal/2026-09-10T00:31:30+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/machinery-code/journal/2026-09-10T00:31:30+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04:09:00+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04:09:00+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04:09:30+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04:09:30+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04:10:30+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04:10:30+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04:11:00+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/machinery-code/journal/2026-09-10T04:11:00+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04:12:30+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04:12:30+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04:15:00+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04:15:00+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04:15:40+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04:15:40+03:00 names nothing; check the address"
+    },
+    {
+      "category": "lane_journal_entry",
+      "address": "piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04:16:00+03:00",
+      "rc": 1,
+      "stderr": "refused: get: piri-workspace-integration/lane/machinery-review/journal/2026-09-10T04:16:00+03:00 names nothing; check the address"
+    }
+  ],
+  "answer_content": {
+    "note": "Section addresses are checked beyond rc 0: a missing section answers rc 0 with an empty body in the current get, so a body with at least one line beyond the header is required. The empty_answers list names every rc-0 answer whose body was empty.",
+    "empty_answers": 0,
+    "empty_by_category": {},
+    "empty_by_head_kind": {},
+    "empty_by_head_name": {},
+    "empty_list": []
+  }
+}

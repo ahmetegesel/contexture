@@ -1,0 +1,281 @@
+LOAD INCOMPLETE (page 1 of 10): keep calling until a page reads complete; do not start work from a partial record
+unit-load portable-runtime: 2259 lines, 10 pages
+  state: lines 1-5 | page 1
+  backlog: lines 6-434 | pages 1-2
+  knowledge: lines 435-1077 | pages 2-5
+  journal: lines 1078-2259 | pages 5-10
+WRITE SCOPE: unit portable-runtime + repos: [contexture]; ref units READ-ONLY
+legend: ~/ stands for unit#portable-runtime/ (ctx unit get prints the full address)
+
+[load portable-runtime | state | page 1/10 | from state]
+status: ACTIVE
+current_anchor: A66
+objective: "Make contexture portable and extensible for the stable version: run natively on Windows, macOS, and Linux, let anyone build modules, filters, and storage drivers without depending on POSIX tools or on one storage driver, and settle the runtime shape, the extension API, and the migration path with the human"
+repos: [contexture]
+ref_sessions: []
+  [DONE] map-platform-dependencies: Map every host and language dependency of the runtime and of each extension kind, so the design argues from a census and not from the outside notes
+
+  [DONE] settle-extension-protocol: Settle how anyone extends contexture in any language: which extension kinds the protocol covers, how an extension reaches the store and the record, and what stays shell
+
+  [DONE] settle-host-posture: Settle where contexture runs: a POSIX layer on Windows, a native core, or a staged path between them
+
+  [DONE] reconcile-corpus-with-main: Make the agent-facing corpus describe what main runs, or prove it does once storage-driver-migration ships
+
+  [DONE] hook-caller-identity: Give every hook and part hook its own module identity, and document what a hook's environment holds
+
+  [DONE] decouple-shipped-extensions: Decouple the shipped extensions from the posix dependency and the internal shell library
+
+  [DONE] rust-posix-port: Build the native ctx's storage piece: the posix driver, the resolver's gates, the data reader, and the move engine in Rust
+
+  [DONE] remove-sqlite: Remove sqlite from official support before the native build
+
+  [DONE] ntfs-safe-keys: Refuse, on every OS, the keys Windows cannot store as file names
+
+  [DONE] line-endings: Keep contexture's text files LF on every machine through a git setting
+
+  [DONE] hosted-ci: Run the Rust ctx's tests automatically on hosted Windows, macOS, and Linux machines
+
+  [DONE] native-engine: Port the engine to the native ctx: dispatch, help, the hook runner, compose, config, and package install and uninstall
+
+  [DONE] native-builtins: Port the five builtin modules to the native ctx: unit, run with its three filters, lane, rhythm, and store
+
+  [DONE] hidden-data-command: Build the hidden data command in the native ctx
+
+  [DONE] manifest-declarations: Move every command, hook, and filter declaration into the module manifest
+
+  [DONE] host-needs-check: Make ctx check a package's declared host needs, with version ranges, before install
+
+  [DONE] prebuilt-binaries: Let a package carry ready made binaries per OS and chip, install taking the matching one
+
+  [DONE] clash-handling: Rename a clashing module automatically, frame renamed modules, and let the user choose between filters claiming one command
+
+  [DONE] any-program-parts: Run hooks and filters as any declared program
+
+  [DONE] installers-and-lookup: Ship the native ctx once per machine, set up workspaces with ctx init, and find the drawer by lookup
+
+  [DONE] switch-over-release: Ship release one: the native engine and storage as v0.86.0
+
+@task retire-shell-engine
+  STATUS: TODO
+  OBJECTIVE: "Record the native ctx's performance and feel against v0.85.0, never blocking a release"
+  REFS: [~/finding/RELEASES_BY_GROUP, ~/finding/NATIVE_CORE_STAGING, ~/finding/THIS_MACHINE_FIRST, ~/task/switch-over-release, ~/task/ship-release-six]
+  DESCRIPTION ::
+    The human's condition (2026-11-27) was that the shell version retires only after the native ctx's performance and feel are verified on macOS and on a Windows machine; RELEASES_BY_GROUP (2026-11-29) turns the check into information: no release waits for it. The shell version lives on as v0.85.0, the last shell release, never as an extension. The macOS half runs after release one ships and this workspace runs the native ctx; the Windows half runs in release six's time.
+  ACCEPTANCE CRITERIA ::
+    1. After release one: the end to end benchmark (a unit load, a journal write, a 1000 put batch, a search, help, a dispatch, ctx run) recorded on the human's machine, the native ctx against v0.85.0's shell, and the human's word on its feel journaled. 2. In release six's time: the same benchmark for the native ctx alone on a hosted or borrowed Windows machine, with the human's word on its feel if a machine is at hand. 3. A poor verdict returns fixes to the next release; release one's changelog names the shell version's retirement and points to v0.85.0 for anyone who cannot run the binary.
+  IMPLEMENTATION DETAILS ::
+    1. The benchmark reuses bun run bench:storage and native-engine's phase 6 timings (detail 9). 2. Nothing in this task gates a ship task.
+
+  [DONE] remove-fold: Remove the consolidation fold before the native build, keeping old folded closers readable
+
+  [DONE] extension-rename: Rename the installable unit to extension everywhere
+
+  [DONE] extension-sources: Install extensions from a catalog, git, a URL, or a folder, cached per machine and pinned per workspace
+
+  [DONE] extension-catalogs: Catalogs as lists in git repositories, the official one by default address
+
+  [DONE] container-part: Let an extension ship containers it owns
+
+  [DONE] extension-authoring: Teach agents to write extensions through ctx: the guide, the skeleton, the check, the rhythm
+
+@task mock-extension-session
+  STATUS: TODO
+  OBJECTIVE: "After the release, run a mock extension creation session with the human and perfect the authoring kit"
+  REFS: [~/finding/GUIDE_MINDSET, ~/task/extension-authoring, ~/task/ship-release-four]
+  DESCRIPTION ::
+    The human's plan (GUIDE_MINDSET): once the authoring kit ships (release four, ship-release-four, RELEASES_BY_GROUP), a mock session where an agent guides the human through creating an extension from the guide alone, the gaps found then fixed in the guide, the skeletons, the check, and the rhythm.
+  ACCEPTANCE CRITERIA ::
+    1. The session runs on the released ctx with a fresh agent context, its transcript findings journaled. 2. Every gap found lands as a fix or a declared task.
+
+  [DONE] workspace-migrate: Build the workspace wide ctx migrate with format numbers, the core steps, and extension upgrade hooks
+
+  [DONE] windows-support: Make the native ctx run on Windows, installed by a PowerShell one liner
+
+@task post-release-rollout
+  STATUS: TODO
+  OBJECTIVE: "After release one: this repository's and the fleet's drawers updated to the native ctx in drawer; after release five: their move by ctx migrate"
+  REFS: [~/finding/RELEASES_BY_GROUP, ~/lane/ground-shipping/report/MISSING_WORK, ~/task/release-assets, ~/task/switch-over-release, ~/task/workspace-migrate, ~/task/decouple-shipped-extensions]
+  DESCRIPTION ::
+    Missing work found by ground-shipping (M1), reshaped by RELEASES_BY_GROUP (2026-11-29): the dev loop for maintainers moves into release-assets for release one; what remains here is moving the live drawers. After release one this repository's own drawer, then each fleet workspace, is updated in drawer to v0.86.0 (the platform archive applied as the Updating guide says), each on the human's word at the act (the installs law), so the human uses the native ctx day to day as soon as it ships; after release five each drawer moves to the machine ctx by ctx migrate, the ideas module's port (decouple-shipped-extensions, release four) landing before this repository's drawer migrates.
+  ACCEPTANCE CRITERIA ::
+    1. After release one, on the human's go already given for this act (2026-11-29-event-1795966461, under its condition of no data loss): this repository's live drawer runs the v0.86.0 native ctx, every unit, store record, corpus doc, and idea reading the same through the verbs before and after (a compare of their outputs), the lanes' absolute binder path unchanged. 2. After release one, each fleet workspace updated in drawer on the human's word, its own workspace modules checked (a module verb sourcing config-lib disabled or ported until release three). 3. After release five, each drawer migrated by ctx migrate on the human's word, its own workspace modules ported or disabled by name. 4. The update of this workspace follows the safety protocol: no lane running; a dated byte copy of the drawer and the root loader files beside the drawer, verified by a checksum list; every record data file byte equal before and after by checksum list; the read verbs' answers (every unit's load and audit, the store's containers and records, the ideas, the docs index and audit) equal before and after but named departures; ctx unit migrate --all only when its dry run shows a move, after the backup; any unexplained difference restores the runtime files from the backup and stops.
+
+  [DONE] windows-test-harness: Port the test harness to Windows for the native core's projects
+
+  [DONE] amend-pass: Land every grounding correction and AMEND decision in the tasks, then hand the backlog to EXECUTE in its order
+
+  [DONE] batch-crash-recovery: Make a store.batch all or nothing across a crash: a batch killed mid commit is rolled back by the next writer of its namespace
+
+  [DONE] installer-crash-recovery: Make a feature install, upgrade, or kept data take back all or nothing across a SIGKILL: the next install or uninstall of that package settles a dead run's overlay
+
+  [DONE] release-assets: Ship the native ctx to each platform: per platform archives built on the tag by a hosted workflow, install and update placing the binary, and hosted test legs that inform
+
+  [DONE] ship-release-two: Ship release two: the built-in modules and the installer's crash recovery as v0.87.0
+
+  [DONE] ship-release-three: Ship release three: the extension protocol as v0.88.0
+
+  [DONE] ship-release-four: Ship release four: our own extensions and getting extensions as v0.89.0
+
+  [DONE] ship-release-five: Ship release five: the machine install as v0.90.0
+
+  [DONE] ship-release-six: Ship release six: Windows as v0.91.0
+
+@task joint-release-review
+  STATUS: TODO
+  OBJECTIVE: "Go over every shipped release together with the human once more and patch what comes up"
+  REFS: [~/finding/PRESIGNED_RELEASES, ~/finding/RELEASES_BY_GROUP, ~/task/extension-authoring, ~/task/windows-support]
+  DESCRIPTION ::
+    The human signed off every release in advance (PRESIGNED_RELEASES, 2026-11-29) on the condition of this task: after the releases ship, the human and the agent review them together. The agent brings, per release, the drift log the local overlay's @close drift-log asks for (the drifts, the judgment calls taken beyond the spec, the open items), the decisions the agent settled in place of a human gate (the extension guide's text, the Windows fate of the shell extensions, any other), the breaks and the upgrade path as shipped, and the verification state per platform; anything the human wants changed lands as a declared task and ships in a patch or the next release.
+  ACCEPTANCE CRITERIA ::
+    1. Each shipped release reviewed with the human, its drift log, settled gates, and breaks walked through, the human's verdict journaled per release. 2. Every change the human asks for lands as a task (or is dropped with its reason) and ships. 3. The extension guide's text and the Windows fate decision carry the human's word after the review. 4. The workspace overlay edits the agent made under the advance sign off (release one's ship breath binary step and test-scope exception, extension-rename's docs-sync and plugin versions clauses, the machine install's ship breath and docs-sync) walked through with the human, each kept or changed by the human's word.
+  IMPLEMENTATION DETAILS ::
+    1. The review may run after any release; the agent offers it at each release's close and when the human asks, never blocking the next release. 2. Plain words, short messages, one topic at a time (@interact plain-names, brainstorming).
+
+  [DONE] windows-minimum: Ship Windows native ctx assets in v0.87.0 that start, find their drawer, keep concurrent writers safe, stop bounded children, run shell parts through Git for Windows, install from Git Bash, and ship only when their hosted Windows tests pass
+
+@task workspace-layout-revisit
+  STATUS: TODO
+  OBJECTIVE: "Revisit the workspace's folder structure, what a release archive holds, how a user fetches it, and what the installer places where, once the machine install has shipped, since the base folder is no longer one copyable unit and the series left the layout mixed"
+  REFS: [~/finding/RUST_CTX_PER_MACHINE, ~/finding/GLOBAL_DRAWER_ENABLED, ~/finding/EXTENSION_SOURCES, ~/finding/WORKSPACE_MIGRATE, ~/finding/RELEASES_BY_GROUP, ~/task/installers-and-lookup, ~/task/workspace-migrate, ~/task/release-assets, ~/task/decouple-shipped-extensions, ~/task/post-release-rollout, ~/task/ship-release-five, ~/task/ship-release-six, file#install.sh, file#docs/adoption.md]
+  DESCRIPTION ::
+    Human's word (2026-11-29): revisit this workspace's folder structure after the v0.91.0 release, since too much changed and the layout was only perfect for 'copy the whole base folder to your workspace'; packing the release, how users fetch it (install.sh), and how the installer places things around should be discussed. Symptoms as they stand at v0.86.0: base/ mixes the Rust sources (base/Cargo.toml, base/Cargo.lock, base/crates, base/target ignored) with the payload (base/AGENTS.md, base/.contexture), so copying the whole base folder is now wrong, and release one's Updating guide says copy base/AGENTS.md and base/.contexture only, never base/.; a drawer tracked in git carries eight platform and chip specific binary paths, which the guides answer by untracking them and having each member run install.sh (commit 8be9e32); the in drawer payload still carries the builtins' declarations and the remaining storage core library files until decouple-shipped-extensions; release five (installers-and-lookup) turns install.sh into the machine installer at the same path, places ctx once on the PATH with the core inside it, and ctx migrate's format 0 step removes the runtime copies from the drawer, leaving overlays, configuration, data and extensions; release six adds ctx.exe, the PowerShell installer, and ctx init and ctx migrate on Windows. Open at declaration: whether base/ should split into a payload mirror and a source tree, whether the archive and the machine install share one artifact, what install.sh is called once it is the machine installer, what a workspace keeps in git, and how a drawer built by any of releases one to six reaches the new layout.
+  ACCEPTANCE CRITERIA ::
+    1. The human's decisions settled and landed as findings: the repository's layout (where the Rust sources, the payload mirror, and the build outputs live, and what one folder means now), the archive's contents and name, the fetch path (the one liner, the sums, the platforms, one artifact or two), what the installer places and where (the binary, the drawer's extension copies, any per machine cache), and what a workspace keeps in git. 2. Each symptom named above shown fixed or answered in the shipped structure, with the guides (README, docs/adoption.md, ONBOARDING, docs/the-engine.md, docs/modules.md) true against it. 3. A drawer built by any of releases one to six reaches the new layout through one documented act, proven on a scratch drawer built from v0.86.0's own verbs and archive. 4. The changes land as tasks naming the release that ships them, and the corpus is reconciled through that release's sweep.
+  IMPLEMENTATION DETAILS ::
+    1. Read the shipped structure at v0.91.0 before proposing anything: what the archive holds, what install.sh does, what ctx init writes, and what a drawer keeps (docs/adoption.md topology, Updating, and manual path; docs/the-engine.md layout; the release workflow). 2. Ground each symptom in the code and the guides, never from memory (docs-first): the base mix, the tracked drawer placed paths, the library files that stay until decouple-shipped-extensions, the record.format number, the per machine cache extension-sources defines, and the ceiling lookup installers-and-lookup details. 3. WHEN it runs, per the human word (2026-11-29): the agent asks at release five activation, since that release moves the binary to the machine and empties the drawer, and decides then only if the human answers inside a five minute window (BOUNDED_ASK_DEFAULT); with no answer it defaults to the review after v0.91.0 exactly as first asked, journals the default, and carries on without blocking. 4. The human drives the decision (@interact brainstorming when they call it): short messages, one topic at a time, plain names, the covered and open list restated, no invented handles. 5. A layout change that moves stored paths is a format step under WORKSPACE_MIGRATE, never a silent move; the corpus rules it changes ride the release sweep; the overlay docs-sync and ship breath reword only on the human go. 6. The review run, whenever it happens, lands decisions as findings and changes as tasks naming the release that ships them; nothing here blocks the series.
+
+  [DONE] installer-checksum-escape: Make the installer's checksum check read the archive on stdin, so a path holding a backslash cannot make the checksum tool escape the sum and refuse a matching download
+
+@task batch-crash-witness-orphan
+  STATUS: IN_PROGRESS
+  OBJECTIVE: "Stop a timed-out batch-crash case from leaving its kill witness busy-looping as an orphan"
+  REFS: [~/lane/review-md-switch/report, file#.worktrees/portable-runtime/tests/drivers/batch-crash.test.ts, file#.worktrees/portable-runtime/tests/support/exec.ts, ~/task/ship-release-three]
+  DESCRIPTION ::
+    Found by lane review-md-switch beyond phase C2's brief: tests/drivers/batch-crash.test.ts:91's kill witness is spawned with node:child_process.spawn, untracked by the harness sweep, and killAt kills it only after the batch result settles, which a 300 s test timeout never reaches. A failed full suite's four timeouts left one spinning as pid 96122, ppid 1, under a run root long gone, burning CPU until the review stopped it with TERM. The case is the known batch-crash kill timing class; this item is its consequence, a test harness leak, not the product.
+  ACCEPTANCE CRITERIA ::
+    1. The witness runs through the harness's tracked launch with a bound, so a test timeout or a killed run stops it; a timed-out case leaves no witness in the process tree. 2. A plant proves the old witness outlives a bound and the fixed one does not. 3. The full suite's batch-crash timeouts leave no orphan; the release gate's post-suite process check reads clean.
+  IMPLEMENTATION DETAILS ::
+    The witness and killAt are in tests/drivers/batch-crash.test.ts; the harness's tracked launch and sweep are in tests/support/exec.ts. The fix may run the witness through the harness's spawn with its process group tracked, or add a sweep that kills a witness whose run root is gone; the review's evidence is pid 96122, ppid 1, started 13:54:15, under .contexture/tmp/vitest-Os3bOq/batch-crash-posix-TOg0Pg-copy-kLfqZn, stopped with TERM. It can ride release three's gate prep if the gate's reliability needs it, else a later release.
+
+  [DONE] rust-standard: Settle a contexture-native Rust standard from the Apollo and Beautiful Rust skill libraries and the official API guidelines, audit the native crates against it, and adopt it with a phased cleanup so the rest of the ctx is written and reviewed to one explicit standard
+
+  [DONE] rust-standard-adopt: Adopt the Rust standard: the tracked guide, the lint configuration, the explicit load paths and the measured baselines, so every later Rust lane is bound to it
+
+  [DONE] rust-standard-phase-one: Format the crates and clear the mechanical lint debt under the adopted standard
+
+  [DONE] rust-standard-phase-two: Remove the production panics and fold the error carriers into one per crate boundary without changing a byte of output
+
+  [DONE] rust-standard-phase-three: Document the cross-crate public items and gate the docs
+
+@task rust-standard-phase-four
+  STATUS: TODO
+  OBJECTIVE: "Split the four oversized files by responsibility and reconcile the comments"
+  REFS: [~/task/rust-standard-adopt, ~/lane/rust-standard/report/CLEANUP, ~/lane/rust-standard/report/STANDARD, ~/finding/PORTED_MODULE_BY_RESPONSIBILITY, ~/task/workspace-layout-revisit]
+  DESCRIPTION ::
+    Phase 4: package/install.rs at 2,400 lines, record/views.rs 1,662, storage/sys.rs 1,522 and record/model.rs 1,433 split by responsibility under the 800-line rule, with the comments and the crate roots reconciled.
+  ACCEPTANCE CRITERIA ::
+    1. No file over 800 lines without a stated reason. 2. The crate roots are current. 3. The full suite is green. 4. The guides are updated with the code. 5. One module at a time, behavior identical.
+  IMPLEMENTATION DETAILS ::
+    Placement: after v0.91.0, beside workspace-layout-revisit; the two must not run in parallel since both move files the guides name. High risk of conflicts. The report's CLEANUP phase 4 and STANDARD R6.
+
+  [DONE] rust-standards-research: Produce an exhaustive, source-grounded standard for this codebase: correct Rust, general software engineering and quality practice, CLI application conventions, maintainability, a defect and mistake inventory, a contexture-first delivery that hands executors and reviewers the rules, and a pilot-proven adoption plan; the rust-standard report is the baseline, not the answer
+
+  [DONE] installer-recovery: Make a failed install leave a target a rerun can install, and close the Windows fresh-workspace guard, the --from placed-name check and the missing-archive empty value
+
+  [DONE] run-signal-orphan: Make ctx run stop its wrapped command and its filter child when the runner is signalled, with both in a process group or job the runner controls
+
+  [DONE] probe-policy: Make read-only package catalog and info run no declared probe by default, with an explicit opt-in, so the help's read-only promise is true
+
+  [DONE] driver-condition-contract: Make the conditional write guarantee true for every writer, or narrow the published promise, before the extension driver surface ships
+
+  [DONE] compose-fragment-race: Read each law fragment once and refuse a vanished or changed fragment, so compose cannot emit a layer missing a clause
+
+  [DONE] cli-truths: Close the low CLI, configuration and documentation findings: the package verbs' swallowed read failures and the = form, the empty filter, the negative page, the --help extra, the two guide truths and the four missing cases
+
+  [DONE] program-child-discipline: Start every declared program through the entry child setup, so a point hook, package part hook, help hook or filter carries the caller's signal mask and SIGPIPE state, with a case red on the current binary
+
+  [DONE] win-tests-declarations: Make the Windows-gated tests' module fixtures declare their commands in the manifest, so the hosted Windows cargo tests pass and v0.88.0's Windows assets can publish; no product behavior changes
+
+  [DONE] standard-summary: Write the summary of the 279 rules' important conventions into the workspace corpus, so an agent's pattern carries the right behavior without loading the standard
+
+@task standard-refactor
+  STATUS: TODO
+  OBJECTIVE: "Refactor the whole codebase to the 279 rules, so the ideal codebase is the pattern the agents keep: the format, the API, the errors, the panics, the unsafe, the docs, the tests, the structure, the CLI, the security, the install and the Windows"
+  REFS: [file#.contexture/tmp/standard-artifacts/rust-standard-guide.md, file#.contexture/tmp/standard-artifacts/rust-standard.md, ~/lane/write-censuses-a/report, ~/lane/review-standard-lints/report, ~/task/rust-standard-phase-one, ~/task/rust-standard-phase-two, ~/task/rust-standard-phase-three, ~/task/rust-standard-phase-four, ~/task/ship-release-four, ~/finding/RUST_FIRST_WORKSPACE]
+  DESCRIPTION ::
+    The 279 rules are the checklist, not a runtime catalog. The refactor pays the debt in phases: the format and the lints first, then the panics and the error carriers, then the cross-crate docs, then the file splits by responsibility, and the API, CLI, security, install and Windows rules alongside the areas they touch. The behavior stays pinned by the tests; a deliberate behavior change is named. The work runs in lanes on the branch, each with its guards and a fresh review, and the release gate proves the staged payload.
+  ACCEPTANCE CRITERIA ::
+    1. The four standard phases one to four are DONE at their release placements: phase one and the release four lanes P1, B, D, R, X and C before ship-release-four; phase two and lanes P2, A and E before ship-release-five; phase three and lane W before ship-release-six; phase four after v0.91.0; each with its receipt. 2. The 21 census tables from the Lane A artifacts are paid or honestly budgeted, and the format, lint, panic, error, docs and structure rules hold. 3. The API, CLI, security, install and Windows rules are walked and their debt paid or budgeted. 4. Every gate on the staged payload reads green; the behavior is pinned by the existing suite. 5. Each release that carries a refactor phase ships with that phase in its changelog, and the live drawer update comes on the human's word.
+  IMPLEMENTATION DETAILS ::
+    Plan first in a read-only lane: the codebase against the 279 rules, the debt from the Lane A tables and the census, the phase order and the lanes. The phases one to four keep their tasks; the rest lands with the areas they touch. One writer per area; the one-write-lane rule; the full suite at the release gate; the known non-green surfaces named. The codebase's ideal is the pattern the agents keep. Scope: the Rust core and the general surface; the shipped extensions' shell, awk and TypeScript code is outside it, their standards are not maintained here, and the product's POSIX-free state is later.
+
+  [DONE] standard-nudge: Add one simple nudge before execution and review tasks that instructs the agent to pay attention to the workspace conventions, so the summary is seen at the moment it matters
+
+@task flag-parser-widening
+  STATUS: TODO
+  OBJECTIVE: "Extend the one long-flag reader to the dual-form parsers outside the Lane A flag census, so every verb-layer flag parses through storage::flags and every usage comes from its table, with no form or refusal changed"
+  REFS: [~/lane/review-b-one-definition-one-graph/report, ~/lane/b-one-definition-one-graph/report, ~/task/standard-refactor, file#.contexture/tmp/standard-artifacts/rust-standard-guide.md]
+  DESCRIPTION ::
+    Found by the B review (OPEN 2, FINDINGS 4): the measured 52 strip_prefix and 45 equality checks over the 30 table files are gone, but the unit record grammar, lane create's space forms, run's --filter=, list's --repo= and the posix sweep's internal flags still parse their own tokens; the Lane A flag census's note excludes starts_with and the unit record grammar's variable prefix. No current form or refusal changed. The census widens or the residual is named with its reason; the release four share stays P1, B, D, R, X and C and this task is outside it.
+  ACCEPTANCE CRITERIA ::
+    1. The five named parser sites read through storage::flags, or a named exception carries its reason. 2. Every current flag form parses and every refusal is byte identical; the reached projects green. 3. The flag census's table widens to the new sites, or the residual is named with its reason in the review and the release drift. 4. No new starts_with or equality check is added.
+  IMPLEMENTATION DETAILS ::
+    Placement: after lane B, in release four or the release's drift sweep; the one writer. The review's report and the B report are the spec; the Lane A flag table at 70243953 is the measured set. The known surfaces stay named.
+
+@task refusal-census-widening
+  STATUS: TODO
+  OBJECTIVE: "Widen the refusal-text census to consts, variables and bare paths, and pay the remaining refusal sites the 32-row table cannot see, so no shipped refusal prints a storage path"
+  REFS: [~/task/standard-refactor, ~/lane/review-r-refusal-texts/report/OPEN, ~/lane/plan-standard-refactor/report/LANES, ~/lane/write-censuses-a/report, file#.worktrees/portable-runtime/tests/governance/durable-writes.test.ts, file#.worktrees/portable-runtime/base/crates/engine/src/package/install.rs, file#.worktrees/portable-runtime/base/crates/engine/src/compose.rs]
+  DESCRIPTION ::
+    Found by the R review (OPEN 1 and 2): the Lane A refusal table is a measured debt list of 32 rows, not a live census. The review fixed 13 more messages the table cannot see (the CORE const family, five law fragment refusals, four collision sites), and named the remainder: install.rs path conflict rows, the malformed package and no-drawer rows, the rollback line, two compose rows, and the scratch messages in unit_verbs write_wire and migrate. The widened instrument must read consts, variables and bare .contexture, exact-pin each line, and fix the table row 11 shape before these are paid.
+  ACCEPTANCE CRITERIA ::
+    5. The reached projects, the census and its plants, governance, the docs audit and check, and typecheck read green.
+  IMPLEMENTATION DETAILS ::
+    The review report OPEN 1 and 2 is the spec: install.rs:1564 and :1735 path conflict not a directory; :1574 and :1745 is a directory (pinned by tests/packages/binaries.test.ts:162); :287 malformed package; :367 no drawer; :1910 rollback; compose.rs:659 malformed law path; :260 module file detail; unit_verbs/write_wire.rs:76 and unit_verbs/migrate.rs:198 and :204 scratch folder messages. The 302 extracted printer messages at b67491c0 hold 4 with .contexture/ (three exempt compose command lines and the rollback), and the literal scan misses a const, a variable and a bare .contexture. Placement: after lane R, outside the release four share; the one writer. No behavior change beyond the refusal wording; each row keeps its code and exit tier.
+
+  [DONE] windows-p1-lints: Make the Windows-only code pass the adopted Rust lints, so the hosted Windows rows compile and the next release tag can ship the two Windows archives.
+
+  [DONE] release-gate-windows-lint: Close the two lint classes that only the hosted CI caught: pin the Rust toolchain to the standard's 1.93 in the test and release workflows, and add the Windows target check to the release gate, so the macOS gate sees the Windows-only code and the lints the CI runs before a tag.
+
+  [DONE] catalog-metadata-fetch: Fetch only a catalog's list on the selection side and only the selected extension's tree at install, instead of cloning the whole catalog repository into the per-machine cache.
+
+@task extension-cache-prune
+  STATUS: TODO
+  OBJECTIVE: "Add a prune verb for the per-machine extension cache, so the cached catalog lists and fetched trees can be listed and removed on the human's go, with a policy the human chooses."
+  REFS: [file#base/crates/engine/src/package/cache.rs, file#docs/extensions.md, ~/task/catalog-metadata-fetch, ~/task/extension-sources, ~/lane/catalogs-search/report]
+  DESCRIPTION ::
+    The per-machine cache holds the extension lists and the fetched trees keyed by source and exact commit. It has no eviction today, and the catalog split adds a list entry and a shared partial clone per source and commit. A prune verb lists each cached source and commit with its size and age, and removes the named, the stale, or all entries only on the human's explicit go; the policy is the human's, never a default the agent picks.
+  ACCEPTANCE CRITERIA ::
+    1. A read-only listing names each cached source and commit with its size and age, and the total. 2. A prune removes the named entries, the stale ones, or all, only on the human's go, and reports each removed entry and the space freed. 3. A prune never touches an installed extension or the workspace's own data; a fresh clone's bare install still reproduces a pin from another source. 4. The cache path stays the OS cache folder or CTX_CACHE, and the tests and the guides state the listing, the prune and the policy.
+  IMPLEMENTATION DETAILS ::
+    Files: base/crates/engine/src/package/cache.rs for the listing, the sizes and the removal; the extension verbs' help and docs/extensions.md for the command and the policy. Placement: after release five's catalog split; no release waits for it. The cache keys after the split: the list under the catalog source and exact commit, the picked tree under the extension source and exact commit, the shared partial clone under the repository source. The split's open items it owns: the list cache write is made atomic (mkdir and write in one replace, so a crash leaves no torn list), and the metadata clones left after a cap, a no-file or a 10,000 refusal are listed with the rest and prunable.
+
+  [DONE] ship-patch-0891: Cut v0.89.1 as a patch release carrying the Windows lint fix, the six platform assets, and the patch changelog, so the Windows packages ship now instead of waiting for release five.
+
+@task catalog-update-metadata
+  STATUS: TODO
+  OBJECTIVE: "Resolve a catalog update's ref without cloning the catalog repository, then fetch only the picked tree, so updating an extension from a catalog downloads its tree and never the whole catalog repository."
+  REFS: [~/task/catalog-metadata-fetch, ~/lane/review-catalog-fetch-a/report, ~/lane/review-catalog-fetch-b/report, ~/finding/CATALOG_PARTIAL_FETCH, file#base/crates/engine/src/package/git.rs, file#base/crates/engine/src/package/verbs.rs]
+  DESCRIPTION ::
+    Found by the catalog split's phase A review (finding 10) and left by phase B's review: ctx extension catalog update and the update path still full-clone the catalog repository to resolve the declared ref, so the pin act downloads contexture's source, tests and every extension. The split made the list and the install metadata only; the update is the remaining act that full-clones. Resolve the ref with git ls-remote at the catalog source (no clone), read the list at the resolved commit, and fetch only the picked tree; the same for an outside git source where ls-remote applies.
+  ACCEPTANCE CRITERIA ::
+    1. A catalog update resolves the declared ref with ls-remote and fetches only the picked tree at the resolved commit; a planted catalog with a large extension shows no other blob fetched. 2. The update still moves the line and record pins or reads up to date, and still refuses the undeclared, uninstalled, folder, archive and driver cases byte for byte. 3. The reached projects, governance and the docs checks read green; the extensions guide states the update path. 4. The per-machine cache keys stay as the split defines them; no new full clone is written.
+  IMPLEMENTATION DETAILS ::
+    Files: base/crates/engine/src/package/verbs.rs (the update path), base/crates/engine/src/package/git.rs (ls-remote and the meta fetch), tests/packages/catalog-metadata.test.ts or catalog-sources.test.ts. Placement: release five's tail or a patch after it; no release waits for it. The phase C guide names the current full clone as the known limit until this lands.
+
+  [DONE] migrate-warning-strings: Make the deprecated-root and old-pointer warning strings name ctx migrate, the command that now carries those remedies, instead of ctx unit migrate.
+
+  [DONE] ship-patch-0901: Cut v0.90.1 as a patch release carrying the Windows test-fixture fix and the two Windows archives and bare binaries, so release five's Windows packages ship now.
+
+@task release-hold-all-platforms
+  STATUS: TODO
+  OBJECTIVE: "Once full Windows support ships, hold each Release as a draft until every platform's asset is attached, and let a failed Windows row block the publication itself."
+  REFS: [~/finding/RELEASE_HOLD_WHEN_FULL_WINDOWS, ~/task/ship-release-six, ~/task/ship-patch-0901, ~/entry/2026-12-05-event-1796474449, file#.github/workflows/release.yml, file#AGENTS.workspace.md]
+  DESCRIPTION ::
+    The human's decision (2026-12-05, the finding RELEASE_HOLD_WHEN_FULL_WINDOWS): the strict hold comes with full Windows support, not before. Until then the current rule stands: each platform's asset ships only when its own hosted tests and smoke pass; a failed platform's files are absent with the run named and delivered by a patch; the release never waits. This task implements the strict rule for the releases after release six's Windows support: the release workflow's publish job waits for every platform's asset or fails, the main Release's draft stays until its 12 files are attached and the Windows Release's until its 5, a failed Windows row blocks the Windows publication and never the main Release, and the ship rule and the release gate's guide text state it. The strict single Release's 16 files return only after windows-init-migrate and the wall, both done at v0.92.0.
+  ACCEPTANCE CRITERIA ::
+    1. The main Release's publish job holds the draft until its 12 files (four ctx archives, four bare binaries, the three extension archives and SHA256SUMS), and the Windows Release's publish-windows holds its draft until its 5 (two archives, two bare .exe and its SHA256SUMS); a failed Windows row fails the Windows publication and never the main Release; the strict single Release's 16 files return only after windows-init-migrate and the wall, both now done. 2. The ship rule states the two-tag hold and its trigger. 3. The governance workflows census pins the two-tag hold and reads red when weakened. 4. A dispatch-shaped rehearsal proves a missing asset keeps the draft unpublished and the complete set publishes; the Windows Release's rows block it.
+  IMPLEMENTATION DETAILS ::
+    The workflow: .github/workflows/release.yml's publish and publish-windows jobs and the build legs' dependencies; the notes step's absence naming; the two-tag split with --latest=false and the base-tag guard. The 16 files: the main Release's 12 (four ctx archives, four bare binaries, the three extension archives and SHA256SUMS) and the Windows Release's 5 (two archives, two bare .exe and its SHA256SUMS). The strict single Release's 16 files return only after windows-init-migrate and the wall, both done at v0.92.0; the next release's hold may merge the two. The rule text: AGENTS.workspace.md's ship breath and the operations doc through the docs verbs; the changelog names the change at the release that carries it. The placement: after v0.92.0; no release waits.
+
+keep reading: ctx unit load portable-runtime 2 (9 pages remain)

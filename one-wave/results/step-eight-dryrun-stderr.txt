@@ -1,0 +1,104 @@
+docs upgrade: conversion counts:
+        build: 1
+        components: 16
+        contract: 239
+        dependencies: 25
+        dependency_rules: 2
+        doc: 12
+        edges: 1
+        pitfalls: 26
+        repo_version: 1
+        responsibilities: 25
+        rule: 40
+        run: 6
+        see_also: 30
+        test: 4
+    drops: comments 0; blank lines (including structural separators) 105; bare markers 0; author order 30; non-canonical 35
+    renames:
+      docs#workspace/ast-doc-graph/dependencies/ctx engine -> workspace/ast-doc-graph/dependencies/ctx-engine
+      docs#workspace/ast-doc-graph/dependencies/storage core -> workspace/ast-doc-graph/dependencies/storage-core
+      docs#workspace/ast-doc-graph/dependencies/docs module -> workspace/ast-doc-graph/dependencies/docs-module
+      docs#workspace/conventions/rule/git/conventional-commits -> workspace/conventions/rule/git-conventional-commits
+      docs#workspace/conventions/rule/git/commit-per-repo -> workspace/conventions/rule/git-commit-per-repo
+      docs#workspace/conventions/rule/git/line-endings -> workspace/conventions/rule/git-line-endings
+      docs#workspace/conventions/rule/security/never-commit-secrets -> workspace/conventions/rule/security-never-commit-secrets
+      docs#workspace/conventions/rule/typography/plain-hyphens -> workspace/conventions/rule/typography-plain-hyphens
+      docs#workspace/conventions/rule/git/versioning -> workspace/conventions/rule/git-versioning
+      docs#workspace/conventions/rule/git/ship-breath -> workspace/conventions/rule/git-ship-breath
+      docs#workspace/conventions/rule/docs/docs-sync -> workspace/conventions/rule/docs-docs-sync
+      docs#workspace/conventions/rule/rust/format -> workspace/conventions/rule/rust-format
+      docs#workspace/conventions/rule/rust/lints -> workspace/conventions/rule/rust-lints
+      docs#workspace/conventions/rule/rust/deps -> workspace/conventions/rule/rust-deps
+      docs#workspace/conventions/rule/rust/seams -> workspace/conventions/rule/rust-seams
+      docs#workspace/conventions/rule/rust/panics -> workspace/conventions/rule/rust-panics
+      docs#workspace/conventions/rule/rust/errors -> workspace/conventions/rule/rust-errors
+      docs#workspace/conventions/rule/rust/refusals -> workspace/conventions/rule/rust-refusals
+      docs#workspace/conventions/rule/rust/unsafe -> workspace/conventions/rule/rust-unsafe
+      docs#workspace/conventions/rule/rust/type-surface -> workspace/conventions/rule/rust-type-surface
+      docs#workspace/conventions/rule/rust/module-graph -> workspace/conventions/rule/rust-module-graph
+      docs#workspace/conventions/rule/rust/responsibility -> workspace/conventions/rule/rust-responsibility
+      docs#workspace/conventions/rule/rust/size -> workspace/conventions/rule/rust-size
+      docs#workspace/conventions/rule/rust/docs -> workspace/conventions/rule/rust-docs
+      docs#workspace/conventions/rule/rust/tests -> workspace/conventions/rule/rust-tests
+      docs#workspace/conventions/rule/rust/fix-with-test -> workspace/conventions/rule/rust-fix-with-test
+      docs#workspace/conventions/rule/rust/children -> workspace/conventions/rule/rust-children
+      docs#workspace/conventions/rule/cli/grammar -> workspace/conventions/rule/cli-grammar
+      docs#workspace/conventions/rule/cli/streams -> workspace/conventions/rule/cli-streams
+      docs#workspace/conventions/rule/cli/refusal -> workspace/conventions/rule/cli-refusal
+      docs#workspace/conventions/rule/cli/exit -> workspace/conventions/rule/cli-exit
+      docs#workspace/conventions/rule/cli/disclosure -> workspace/conventions/rule/cli-disclosure
+      docs#workspace/conventions/rule/cli/json -> workspace/conventions/rule/cli-json
+      docs#workspace/conventions/rule/security/paths -> workspace/conventions/rule/security-paths
+      docs#workspace/conventions/rule/security/archive -> workspace/conventions/rule/security-archive
+      docs#workspace/conventions/rule/install/recovery -> workspace/conventions/rule/install-recovery
+      docs#workspace/conventions/rule/install/probe -> workspace/conventions/rule/install-probe
+      docs#workspace/conventions/rule/windows/exe-names -> workspace/conventions/rule/windows-exe-names
+      docs#workspace/conventions/rule/windows/crlf -> workspace/conventions/rule/windows-crlf
+      docs#workspace/conventions/rule/docs/voice -> workspace/conventions/rule/docs-voice
+      docs#workspace/conventions/rule/review/cites-rule -> workspace/conventions/rule/review-cites-rule
+      docs#workspace/conventions/rule/review/load-slice -> workspace/conventions/rule/review-load-slice
+      docs#workspace/conventions/rule/install/runtime-shape -> workspace/conventions/rule/install-runtime-shape
+      docs#workspace/docs-module/dependencies/storage core -> workspace/docs-module/dependencies/storage-core
+      docs#workspace/docs-module/dependencies/unit module -> workspace/docs-module/dependencies/unit-module
+      docs#workspace/docs-module/dependencies/ctx engine -> workspace/docs-module/dependencies/ctx-engine
+      docs#workspace/docs-module/dependencies/POSIX sh and awk -> workspace/docs-module/dependencies/POSIX-sh-and-awk
+      docs#workspace/docs-module/edges/consumes:the status-prefixed change delta -> workspace/docs-module/edges/consumes-the-status-prefixed-change-delta
+      docs#workspace/extensions/dependencies/ctx engine -> workspace/extensions/dependencies/ctx-engine
+      docs#workspace/extensions/dependencies/docs module -> workspace/extensions/dependencies/docs-module
+      docs#workspace/harness-plugins/dependencies/ctx v0.92.0 -> workspace/harness-plugins/dependencies/ctx-v0.92.0
+      docs#workspace/harness-plugins/dependencies/OpenCode v2.4.1 -> workspace/harness-plugins/dependencies/OpenCode-v2.4.1
+      docs#workspace/harness-plugins/dependencies/bun, TypeScript, and the Docker sandbox -> workspace/harness-plugins/dependencies/bun--TypeScript--and-the-Docker-sandbox
+      docs#workspace/modules/dependencies/ctx engine -> workspace/modules/dependencies/ctx-engine
+      docs#workspace/modules/dependencies/POSIX awk and sh -> workspace/modules/dependencies/POSIX-awk-and-sh
+      docs#workspace/operations/run/Run the runtime -> workspace/operations/run/Run-the-runtime
+      docs#workspace/operations/run/Install a fresh workspace -> workspace/operations/run/Install-a-fresh-workspace
+      docs#workspace/operations/run/Apply the payload onto the live drawer -> workspace/operations/run/Apply-the-payload-onto-the-live-drawer
+      docs#workspace/operations/run/Migrate a drawer to the machine shape -> workspace/operations/run/Migrate-a-drawer-to-the-machine-shape
+      docs#workspace/operations/run/Install an extension from a catalog -> workspace/operations/run/Install-an-extension-from-a-catalog
+      docs#workspace/operations/run/Sync the adopter fleet -> workspace/operations/run/Sync-the-adopter-fleet
+      docs#workspace/operations/build/Ship the release -> workspace/operations/build/Ship-the-release
+      docs#workspace/operations/test/Run the upstream test pipeline -> workspace/operations/test/Run-the-upstream-test-pipeline
+      docs#workspace/operations/test/Run the fast inner loop -> workspace/operations/test/Run-the-fast-inner-loop
+      docs#workspace/operations/test/Run an extension's tests -> workspace/operations/test/Run-an-extension-s-tests
+      docs#workspace/operations/test/Run the close gate -> workspace/operations/test/Run-the-close-gate
+      docs#workspace/store/dependencies/storage layer -> workspace/store/dependencies/storage-layer
+      docs#workspace/store/dependencies/ctx engine -> workspace/store/dependencies/ctx-engine
+      docs#workspace/system-map/components/ctx engine -> workspace/system-map/components/ctx-engine
+      docs#workspace/system-map/components/release pipeline -> workspace/system-map/components/release-pipeline
+      docs#workspace/system-map/components/unit module -> workspace/system-map/components/unit-module
+      docs#workspace/system-map/components/storage core -> workspace/system-map/components/storage-core
+      docs#workspace/system-map/components/extension overlay -> workspace/system-map/components/extension-overlay
+      docs#workspace/system-map/components/lane module -> workspace/system-map/components/lane-module
+      docs#workspace/system-map/components/rhythm module -> workspace/system-map/components/rhythm-module
+      docs#workspace/system-map/components/store module -> workspace/system-map/components/store-module
+      docs#workspace/system-map/components/run module -> workspace/system-map/components/run-module
+      docs#workspace/system-map/components/docs module -> workspace/system-map/components/docs-module
+      docs#workspace/system-map/components/ideas module -> workspace/system-map/components/ideas-module
+      docs#workspace/testing/see_also/tests/README.md -> workspace/testing/see_also/tests-README.md
+      docs#workspace/testing/see_also/docs/testing.md -> workspace/testing/see_also/docs-testing.md
+      docs#workspace/the-engine/dependencies/unit module -> workspace/the-engine/dependencies/unit-module
+      docs#workspace/the-engine/dependencies/run module -> workspace/the-engine/dependencies/run-module
+      docs#workspace/the-engine/dependencies/the Rust toolchain (build only) -> workspace/the-engine/dependencies/the-Rust-toolchain--build-only-
+      docs#workspace/the-engine/dependencies/storage core -> workspace/the-engine/dependencies/storage-core
+      docs#workspace/the-record/dependencies/unit module -> workspace/the-record/dependencies/unit-module
+      docs#workspace/the-record/dependencies/docs module -> workspace/the-record/dependencies/docs-module

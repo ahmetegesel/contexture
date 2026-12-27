@@ -1,0 +1,116 @@
+{
+  "workspace": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step8-trial-results/step-one-copy",
+  "build": {
+    "binary": "/Users/ahmetegesel/Projects/contexture/.contexture/tmp/step8-trial-results/v0.95.1-src/target/release/ctx",
+    "version": "ctx 0.95.1",
+    "sha256": "596469f9f556c88a4649545e996de8edcff144b5f3fd5f223f0c44692db7c559"
+  },
+  "runs": 3,
+  "probes": {
+    "unit_load": {
+      "runs_ms": [
+        52.387,
+        46.045,
+        47.184
+      ],
+      "median_ms": 47.184,
+      "min_ms": 46.045,
+      "max_ms": 52.387,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "get_one_task": {
+      "runs_ms": [
+        10.863,
+        9.409,
+        9.399
+      ],
+      "median_ms": 9.409,
+      "min_ms": 9.399,
+      "max_ms": 10.863,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "unit_list": {
+      "runs_ms": [
+        1058.324,
+        806.74,
+        843.972
+      ],
+      "median_ms": 843.972,
+      "min_ms": 806.74,
+      "max_ms": 1058.324,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "search": {
+      "runs_ms": [
+        1632.668,
+        1265.326,
+        1273.594
+      ],
+      "median_ms": 1273.594,
+      "min_ms": 1265.326,
+      "max_ms": 1632.668,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "refs_to": {
+      "runs_ms": [
+        16604.777,
+        16410.527,
+        16542.769
+      ],
+      "median_ms": 16542.769,
+      "min_ms": 16410.527,
+      "max_ms": 16604.777,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "docs_query": {
+      "runs_ms": [
+        52.518,
+        23.487,
+        23.28
+      ],
+      "median_ms": 23.487,
+      "min_ms": 23.28,
+      "max_ms": 52.518,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    },
+    "docs_write": {
+      "runs_ms": [
+        241.596,
+        240.042,
+        236.457
+      ],
+      "median_ms": 240.042,
+      "min_ms": 236.457,
+      "max_ms": 241.596,
+      "exit_codes": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}
