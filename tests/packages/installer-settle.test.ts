@@ -306,7 +306,11 @@ describe.skipIf(process.platform === 'win32' || ROOT_USER)('the extension overla
     const decl = (await ctx(sb, ['store', 'get', 'containers/notes'])).stdout;
     expect(decl).toContain('state: "dropped"');
     expect(decl).toMatch(/retired: "[^"]+"/);
-    expect((await ctx(sb, ['store', 'get', `notes/${one.stdout.trim()}`])).code).toBe(1);
-    expect((await ctx(sb, ['store', 'get', `notes/${two.stdout.trim()}`])).code).toBe(1);
+    const goneOne = await ctx(sb, ['store', 'get', `notes/${one.stdout.trim()}`]);
+    expect(goneOne.code).toBe(0);
+    expect(goneOne.stdout).toBe(`store#notes/${one.stdout.trim()}: removed\n  why: retired before the migration\n  at: \n`);
+    const goneTwo = await ctx(sb, ['store', 'get', `notes/${two.stdout.trim()}`]);
+    expect(goneTwo.code).toBe(0);
+    expect(goneTwo.stdout).toBe(`store#notes/${two.stdout.trim()}: removed\n  why: retired before the migration\n  at: \n`);
   });
 });

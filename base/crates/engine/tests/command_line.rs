@@ -10157,7 +10157,12 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             take(&csv(argv));
         }
         take(&csv(&["store", "put", "cn/c2", "--what=gone"]));
-        take(&csv(&["store", "delete", "cn/c2"]));
+        take(&csv(&[
+            "store",
+            "delete",
+            "cn/c2",
+            "--why=the census removes c2",
+        ]));
         take(&csv(&[
             "store",
             "set",
@@ -10171,7 +10176,12 @@ fn direct_verb_output_census_rows_tables_and_leaks() {
             "--description=the dropped census container",
             "--minting=generated",
         ]));
-        take(&csv(&["store", "delete", "containers/cd"]));
+        take(&csv(&[
+            "store",
+            "delete",
+            "containers/cd",
+            "--why=the census drops cd",
+        ]));
         take(&csv(&["store", "list", "containers", "--dropped"]));
         for argv in [
             &["store", "config", "load"][..],
