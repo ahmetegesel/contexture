@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
@@ -119,7 +119,7 @@ describe.concurrent('ctx unit begin, close, reopen, and update on a record drawe
     );
     await ok(sb, 'scope', 'conclude', 'signup-city', 'unsubscribe-name', '--outcome=Page greets by name');
     expect(await ok(sb, 'close', 'signup-city', '--outcome=The welcome mail greets readers; city stays optional')).toBe(
-      'closed unit signup-city: The welcome mail greets readers; city stays optional\n  findings that stand: none\nnext: nothing; a later turn on this unit starts with ctx unit reopen signup-city\n',
+      'closed unit signup-city: The welcome mail greets readers; city stays optional\n  findings that stand: none\n  close gates: none\nnext: nothing; a later turn on this unit starts with ctx unit reopen signup-city\n',
     );
     expect(readUnitRecord(sb, 'signup-city')).toContain('status: "closed"\noutcome: "The welcome mail greets readers; city stays optional"\n');
     await refused(
@@ -134,7 +134,14 @@ describe.concurrent('ctx unit begin, close, reopen, and update on a record drawe
     expect(stored).toContain('status: "active"\n');
     expect(stored).toContain('outcome: "The welcome mail greets readers; city stays optional"\n');
     expect(stored).toContain('_change: "not_said"\n_version: "3"\n');
-    await ok(sb, 'close', 'signup-city', '--outcome=Done again');
+    mkdirSync(join(sb, '.contexture/extensions/modules/docs'), { recursive: true });
+    writeFileSync(
+      join(sb, '.contexture/extensions/modules/docs/module'),
+      '# summary: the docs module\n# version: 1.0.0\n# command: gate bin/docs gate\n',
+    );
+    expect(await ok(sb, 'close', 'signup-city', '--outcome=Done again')).toBe(
+      'closed unit signup-city: Done again\n  findings that stand: none\n  close gates: ctx docs gate\nnext: nothing; a later turn on this unit starts with ctx unit reopen signup-city\n',
+    );
     expect(await ok(sb, 'reopen', 'signup-city', '--changed=the human: one more reader')).toBe(
       'reopened unit signup-city, changed: the human: one more reader\n  its close stays in its history\nnext: turn to a waiting scope or begin one; a dropped scope comes back with ctx unit scope reopen\n',
     );

@@ -10,5 +10,5 @@
   7. GUARDS: the mechanical checks green before any review (ctx docs audit over the corpus, ctx docs check over the delta, ctx unit check over the unit's records; the framing leak check: the loader names only the generic sections and the core restates no module's framing; the change's own checks)
   8. REVIEW+HARDEN+VERIFY: one fresh subagent; independent review, findings settled (ctx unit finding settle) and hardened, the docs gate re-proven (ctx docs audit, ctx docs check, ctx docs gate)
   9. LAND: one act after the gates green, the human's sign-off first (the shape lives in @git when the git package is installed)
-  10. REFRESH: run @refresh
+  10. SETTLE: notes no longer in front are let go (ctx unit note let-go), what the work taught is settled or replaced (ctx unit finding settle, ctx unit finding replace), and ctx docs gate and ctx unit check <unit> read clean
   ground: the rules live in the docs laws and, when the workspace keeps one, its own conventions (ctx docs query workspace --rules); the grammar is enforced by the ctx docs write verbs

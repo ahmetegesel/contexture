@@ -1,6 +1,6 @@
 # docs module: internals
 
-The docs module ships with the docs-discipline extension, version 1.16.0
+The docs module ships with the docs-discipline extension, version 1.16.1
 declaring data format 2. The package install overlays this directory at
 `<workspace>/.contexture/extensions/modules/docs/`; the engine discovers its
 eighteen verbs. The verbs, the five hooks (scope-in-hand, load-end, install,
@@ -13,7 +13,7 @@ workspace's boot, laws, or help.
 ## Layout
 
 The folder is the standard module folder (`docs/modules.md`): `module` carries
-the summary, version 1.16.0, data format 2, the eighteen command lines, the
+the summary, version 1.16.1, data format 2, the eighteen command lines, the
 five hook lines, and the description block the compose reads;
 `declarations/` carries the 25 container declaration records the installer
 writes into the docs namespace; `help/` carries one help file per command;

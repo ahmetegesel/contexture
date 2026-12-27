@@ -28,7 +28,7 @@ The sections below are the blocks the generated layer carries, in the order the 
 | `@interact` | how the agent treats the human |
 | `@rhythms` | the rhythm contract and the default design loop |
 | `@subagents` | the dispatch contract |
-| `@refresh` | the artifact sweep |
+| `@refresh` | the retired artifact sweep (no refresh sweep) |
 | `@close` | period end and unit close |
 | `@handoff` | the proof before context death |
 | `@update` | how the base evolves upstream |
@@ -82,7 +82,7 @@ Writing is filling, never inventing: an artifact is written by filling its shape
 
 All grammars speak one dialect, and it is contractual. Typed blocks start at column 0; bodies indent two; `::` opens an indented block value; `|` means alternation only; `[ ]` wraps optional parts; `->` means flow; `#` starts a comment. Whitespace is load-bearing: a block that starts at the wrong column silently breaks every query written against it.
 
-Spellings are contractual too. A pointer names its target exactly, a section and step (`@refresh`) or a path and symbol (`file#src/auth.ts#verify`); a vague mention is a defect. The reason is mechanical: the workspace queries with plain search, and a vocabulary word with two spellings is a search that silently misses.
+Spellings are contractual too. A pointer names its target exactly, a section and step (`@boot 4`) or a path and symbol (`file#src/auth.ts#verify`); a vague mention is a defect. The reason is mechanical: the workspace queries with plain search, and a vocabulary word with two spellings is a search that silently misses.
 
 The dialect governs form, never volume. It compresses how things are written, never how much: the schema holds the shape, the writer holds the volume. The grammars name the elements an artifact must carry; the rest is freestyle.
 
@@ -232,7 +232,7 @@ The steps, in order:
 
 ### The docs extension and the migration
 
-The docs extension declares data format 2 and version 1.16.0 in its module file and manifest, with five hook lines: `scope-in-hand`, `load-end`, `install`, `uninstall`, and `upgrade`. Its 25 containers are declaration records; 24 declare `remove: "free"` and `pitfalls` stays retired. A doc is one record with its pieces as records in their containers; a doc prints its blocks in grammar order and entries by name (the docs keep no stored order). Each write goes through the private record door with one write list conditioned on the repo version record, retrying on conflict; a removal requires `--reason=<text>`. At an unconverted corpus the install hook accepts the install and writes one line saying `ctx migrate` is owed; every docs command refuses rc 1 naming `ctx migrate` until migration runs. The upgrade hook converts every doc without stopping the migration, and every doc that does not fit lands as it stands and is named by the dry run and `ctx docs audit` with its post-migration fix command. `ctx docs nudge` reads the unit's scopes in hand as JSON data through the kept `ctx unit task list <unit> --status=progress --json` read and binds `scope-in-hand` and `load-end`.
+The docs extension declares data format 2 and version 1.16.1 in its module file and manifest, with five hook lines: `scope-in-hand`, `load-end`, `install`, `uninstall`, and `upgrade`. Its 25 containers are declaration records; 24 declare `remove: "free"` and `pitfalls` stays retired. A doc is one record with its pieces as records in their containers; a doc prints its blocks in grammar order and entries by name (the docs keep no stored order). Each write goes through the private record door with one write list conditioned on the repo version record, retrying on conflict; a removal requires `--reason=<text>`. At an unconverted corpus the install hook accepts the install and writes one line saying `ctx migrate` is owed; every docs command refuses rc 1 naming `ctx migrate` until migration runs. The upgrade hook converts every doc without stopping the migration, and every doc that does not fit lands as it stands and is named by the dry run and `ctx docs audit` with its post-migration fix command. `ctx docs nudge` reads the unit's scopes in hand as JSON data through the kept `ctx unit task list <unit> --status=progress --json` read and binds `scope-in-hand` and `load-end`.
 
 ### `ctx unit diagnose`
 
@@ -336,8 +336,8 @@ The loop is what the machinery does with the record: it makes gaps visible at fi
 - **Boot** runs `ctx unit list` and `ctx rhythm list` for the proposal, then `ctx unit load` and `ctx rhythm current`. The load is the record's open work, not a judgment call, so you pay for what is open and nothing else; the rhythm in force names where the process stood. An explicit instruction to begin a named or immediate task is the boot confirmation: confirm briefly and proceed.
 - **Work** records notes, waits, and findings as they land: a decision, a reversal, a constraint, or a wait opens a note, a wait, or a finding at the moment it surfaces, and casual question and answer turns need none. A finding settled digests the notes it settles; a wait arrives or is let go; a scope's plan lines tick as work lands.
 - **Update and check** run when a statement changes: each kind's own update says changed or wrong with its why, and `ctx unit check` holds every record to its declaration.
-- **Close** closes a unit with its outcome, requires every scope concluded or dropped and every wait about no scope arrived or let go, and names the findings that stand. Period end covers a turn, phase, or intermediate milestone and leaves the unit active; `ctx unit close` is for the whole objective and its scopes or the human's ending.
-- **Handoff** runs before context death, whether that is a compaction, a tool change, or a long break: the period-end writes run if they are not done, then the bounded cold read: run `ctx unit load` and read the map and the state lines, the scopes in hand and waiting, the findings, and the arrivals. While the context is still full, improve the quality and fix what was missed; the gaps close now, never after compaction.
+- **Close** closes a unit with its outcome, requires every scope concluded or dropped and every wait about no scope arrived or let go, and names the findings that stand and the installed close gates in one line, or none when none is installed. Period end covers a turn, phase, or intermediate milestone and leaves the unit active; `ctx unit close` is for the whole objective and its scopes or the human's ending.
+- **Handoff** runs before context death, whether that is a compaction, a tool change, or a long break: the period-end check runs if it is not done, then the bounded cold read: run `ctx unit load` and read the map and the state lines, the scopes in hand and waiting, the findings, and the arrivals. While the context is still full, improve the quality and fix what was missed; the gaps close now, never after compaction.
 
 Why this holds together:
 

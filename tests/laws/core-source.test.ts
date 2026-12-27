@@ -20,6 +20,8 @@ describe.concurrent('the core law source and the composer', () => {
     expect(storage).toHaveLength(1);
     expect(storage[0]).toContain('the driver resolver, the store-data reader, the move engine (store-move, every namespace from one driver to another under the move\'s freeze), the module-facing library, the store contract, and the built-in posix driver;');
     expect(blockClauses(core, 'record')).toEqual([]);
+    expect(blockClauses(core, 'refresh')).toEqual([]);
+    expect(core).not.toContain('.contexture/rhythms/');
   });
 
   it('carries the one extension authoring law line pointing at the guide and the builtin rhythm', () => {

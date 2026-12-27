@@ -11,5 +11,5 @@
   8. RECONCILE: semantic depth and boundary audit in subagents; thin docs return to INTERROGATE; merges, splits, and cross-unit edges settle through each kind's own update with changed or wrong (ctx unit scope update, ctx unit finding settle); audit and coverage re-verified
   9. PROJECT: ctx docs query for the new units and their file owners; the projection reads clean; no draft counts as landed before the audit, the check, and the query read clean
   10. TRACE+ACCUMULATE: a cross-repository boundary trace subagent verifies the system map's claims against code, traces new boundaries, and links connected unit docs with reciprocal @see_also pointers
-  11. REFRESH: run @refresh
+  11. SETTLE: findings the authoring taught are settled or replaced (ctx unit finding settle, ctx unit finding replace), notes no longer in front are let go (ctx unit note let-go), and ctx docs gate and ctx unit check <unit> read clean
   ground: the procedure lives in these steps; the shape lives in the docs module's grammar, which the ctx docs write verbs enforce; the output rules in the docs laws (@laws#greppable-evidence, @laws#fixed-pitfalls, @laws#section-refs)

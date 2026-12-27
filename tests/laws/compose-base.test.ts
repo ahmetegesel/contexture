@@ -100,11 +100,22 @@ describe.concurrent('the base-only composition (unit, lane, and rhythm, no docs)
     expect(nine[0]).toContain('in the confirmed rhythm: at the next gate ctx rhythm current names when that rhythm is the one in force, else at its first step (ctx rhythm show <name>); or in the default design loop when no rhythm is confirmed (@rhythms)');
   });
 
-  it('[modules-r19] composes @laws#cli-doorway naming every ctx verb the record is reached through, ctx rhythm beside ctx unit and ctx lane', () => {
+  it('[modules-r19] composes @laws#cli-doorway naming the record reached through ctx unit and ctx rhythm, and no ctx lane doorway', () => {
     const doorway = layer(base).split('\n').filter((l) => l.startsWith('  cli-doorway: '));
     expect(doorway).toHaveLength(1);
-    expect(doorway[0]).toContain('interact with the record strictly through its ctx verbs (ctx unit, ctx rhythm, ctx lane);');
-    expect(doorway[0]).not.toContain('strictly through ctx unit and ctx lane;');
+    expect(doorway[0]).toContain('interact with the record strictly through its ctx verbs (ctx unit, ctx rhythm);');
+    expect(doorway[0]).not.toContain('ctx lane');
+  });
+
+  it('[modules-r19] composes @layout with ctx lane off the runtime verbs and no rhythm storage path, and the retired refresh clause once from the unit module', () => {
+    const g = layer(base);
+    const runtime = g.split('\n').find((l) => l.startsWith('  ctx '));
+    expect(runtime).toBeDefined();
+    expect(runtime).toContain('ctx unit <verb>, ctx rhythm <verb>, ctx store <verb>, ctx docs <verb>');
+    expect(runtime).not.toContain('ctx lane');
+    expect(g).not.toContain('.contexture/rhythms/');
+    expect(g.split('\n').filter((l) => l.startsWith('  rhythm records = '))).toHaveLength(1);
+    expect(count(g, /^  no refresh sweep: /)).toBe(1);
   });
 
   it('[modules-r19] opens no custom section and seats the preambles between @layout and @record', () => {

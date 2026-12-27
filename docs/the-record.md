@@ -58,7 +58,7 @@ ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text
 ```
 
 - `begin` creates the unit `active` with its objective and title born from its name. No first note is written by default; one may ride with `--note`. `--part-of` writes both sides in one write: the new unit names the scope, and that scope's unit gets a wait on the new unit about the scope. `begin` takes no `--repos`: set repos with `ctx unit update --part=repos`.
-- `close` requires its `--outcome`. It refuses while any scope is open or any wait about no scope is open. When the unit is part of a scope elsewhere, its outcome arrives on that scope's wait and closes it. A closed unit refuses writes except an update saying `--wrong`.
+- `close` requires its `--outcome`. It refuses while any scope is open or any wait about no scope is open. When the unit is part of a scope elsewhere, its outcome arrives on that scope's wait and closes it. Its answer names the installed close gates in one line, or none when none is installed. A closed unit refuses writes except an update saying `--wrong`.
 - `reopen` takes at most one of `--changed` or `--wrong` with its why; with neither it records `not_said`. The old outcome stays stored but unshown while the unit is active.
 - `update` takes one labelled part (`objective`, `title`, `outcome`, `part_of`, `repos`, `ref_units`), one granular form, and one of `--changed` or `--wrong` with its why. `refs` is not a part; `ref_units` sets reference units. Into a closed unit only `--wrong` is accepted.
 
@@ -220,6 +220,6 @@ A topic that outgrows its unit moves out by writing its standing content in the 
 
 ## The schema as the memory boundary
 
-Structure is what makes information survive. The agent fills information into declared fields, so the schema is the boundary of what the record can remember. A record holds its declaration's fields, built-in `ref` lines, and the mechanical fields. Lines end in LF; a carriage return in a field value is refused at the write before storage. Spellings are contractual across tools and queries: a reference is a full address, a section and step (`@refresh`) or a path and symbol (`file#src/auth.ts#verify`), and a vague mention is a defect.
+Structure is what makes information survive. The agent fills information into declared fields, so the schema is the boundary of what the record can remember. A record holds its declaration's fields, built-in `ref` lines, and the mechanical fields. Lines end in LF; a carriage return in a field value is refused at the write before storage. Spellings are contractual across tools and queries: a reference is a full address, a section and step (`@boot 4`) or a path and symbol (`file#src/auth.ts#verify`), and a vague mention is a defect.
 
 The schema holds the shape, the writer holds the volume. Token efficiency is the dialect, never a cap on content. Omit ornament, never substance.

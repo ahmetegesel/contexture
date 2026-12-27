@@ -403,7 +403,7 @@ fn unit_close_pinned_simple_answer_and_stored_status() {
         )],
     );
     let (plan, data, job) = planned(&fake, job);
-    let expected = "closed unit signup-city: The welcome mail greets readers with their city; city stays optional\n  findings that stand: CITY_OPTIONAL\nnext: nothing; a later turn on this unit starts with ctx unit reopen signup-city\n";
+    let expected = "closed unit signup-city: The welcome mail greets readers with their city; city stays optional\n  findings that stand: CITY_OPTIONAL\n  close gates: none\nnext: nothing; a later turn on this unit starts with ctx unit reopen signup-city\n";
     match job.answer(&data, &plan, &Landing::all()) {
         Some(Answer::RecordVerb { out, .. }) => {
             assert_eq!(String::from_utf8(out).unwrap(), expected)
@@ -416,6 +416,37 @@ fn unit_close_pinned_simple_answer_and_stored_status() {
         "outcome: \"The welcome mail greets readers with their city; city stays optional\"\n"
     ));
     assert!(stored.contains("_change: \"not_said\"\n_version: \"2\"\n"));
+}
+
+#[test]
+fn unit_close_names_installed_close_gates_in_one_line() {
+    let mut fake = Fake::new();
+    fake.put(
+        "signup-city",
+        &unit_record(
+            "signup-city",
+            "The welcome mail greets readers with their city; city stays optional",
+            "active",
+            "",
+        ),
+    );
+    let job = unit_job(
+        Job::RecordUnitClose,
+        &["signup-city"],
+        &[
+            ("outcome", Some("Greets readers by city")),
+            ("close-gate", Some("ctx docs gate")),
+            ("close-gate", Some("ctx lint gate")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let expected = "closed unit signup-city: Greets readers by city\n  findings that stand: none\n  close gates: ctx docs gate, ctx lint gate\nnext: nothing; a later turn on this unit starts with ctx unit reopen signup-city\n";
+    match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => {
+            assert_eq!(String::from_utf8(out).unwrap(), expected)
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
@@ -534,7 +565,7 @@ fn unit_close_handback_writes_the_master_wait_and_pinned_answer() {
         )],
     );
     let (plan, data, job) = planned(&fake, job);
-    let expected = "closed unit orders-csv: export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a\n  findings that stand: AMOUNTS_IN_EUROS\n  handed back: the outcome arrived on w1 in unit corner-shop, about orders-export, and closed it\n  corner-shop shows it as new at its next load\nnext: nothing; a later turn on this unit starts with ctx unit reopen orders-csv\n";
+    let expected = "closed unit orders-csv: export-orders --month=YYYY-MM writes the CSV; totals in euros; commit 7d01e3a\n  findings that stand: AMOUNTS_IN_EUROS\n  handed back: the outcome arrived on w1 in unit corner-shop, about orders-export, and closed it\n  corner-shop shows it as new at its next load\n  close gates: none\nnext: nothing; a later turn on this unit starts with ctx unit reopen orders-csv\n";
     match job.answer(&data, &plan, &Landing::all()) {
         Some(Answer::RecordVerb { out, .. }) => {
             assert_eq!(String::from_utf8(out).unwrap(), expected)

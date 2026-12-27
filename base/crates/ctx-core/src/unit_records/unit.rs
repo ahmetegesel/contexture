@@ -596,6 +596,11 @@ pub fn answer_unit_close(
             }
         }
     }
+    let gates: Vec<Vec<u8>> = job
+        .flag_values(b"close-gate")
+        .into_iter()
+        .map(<[u8]>::to_vec)
+        .collect();
     let out = unit_text::unit_close_answer(
         &unit,
         outcome,
@@ -603,6 +608,7 @@ pub fn answer_unit_close(
         handback
             .as_ref()
             .map(|(w, m, s)| (w.as_slice(), m.as_slice(), s.as_slice())),
+        &gates,
         gate.as_deref(),
     );
     Some(record_answer(Function::RecordUnitClose, out, Vec::new()))

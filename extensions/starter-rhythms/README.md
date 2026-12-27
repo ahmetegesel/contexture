@@ -90,9 +90,10 @@ necessity.
    again.
 9. LAND: one act once the gates are green, after the human's sign-off. Where
    a project lands through a code review flow, its own rhythm takes over here.
-10. REFRESH: run @refresh, the housekeeping sweep: the notes and findings
-    settled, the check (`ctx unit check`), and the close of any unit that is
-    done, with its outcome (`ctx unit close --outcome="..."`).
+10. SETTLE: what the work taught is settled as findings (`ctx unit finding
+    settle`, or `ctx unit finding replace` for one it changes), notes no longer
+    in front are let go (`ctx unit note let-go`), and the check (`ctx unit
+    check <unit>`) reads clean.
 
 ### What it looks like in practice
 
@@ -131,8 +132,10 @@ several subagents: one focused agent, one gate at a time, is the shape.
    evidence is fresh; the mechanical checks where the change carries them
    (`ctx unit check`, and `ctx docs audit` and `ctx docs check` where the
    workspace keeps a corpus).
-6. REFRESH: run @refresh, the housekeeping sweep: the notes and findings
-   settled and the check (`ctx unit check`).
+6. SETTLE: the finding the fix taught is settled or replaced (`ctx unit finding
+   settle`, `ctx unit finding replace`), notes no longer in front are let go
+   (`ctx unit note let-go`), and the check (`ctx unit check <unit>`) reads
+   clean.
 
 ### What it looks like in practice
 

@@ -116,7 +116,7 @@ function downgradeDocsTo1151(sb: string): void {
   writeFileSync(
     recordFile,
     readFileSync(recordFile, 'utf8')
-      .replace(/^version 1\.16\.0$/m, 'version 1.15.1')
+      .replace(/^version 1\.16\.1$/m, 'version 1.15.1')
       .replace(/^data-format docs 2$/m, 'data-format docs 1')
       .split('\n')
       .filter((line) => !line.includes('.contexture/extensions/modules/docs/declarations/'))
@@ -606,7 +606,7 @@ describe('ctx migrate: format 2 records step', () => {
     expect(absent.stdout).toBe('unit#u1/lane/lane-one/report/ABSENT: \n');
   });
 
-  it('migrates a real docs-discipline 1.16.0 format 1 corpus over colliding old markdown docs and lands null-time records', async () => {
+  it('migrates a real docs-discipline 1.16.1 format 1 corpus over colliding old markdown docs and lands null-time records', async () => {
     const sb = stageFormatOne('posix', 'records-docs-upgrade');
     const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
     expect(install.code, install.stdout + install.stderr).toBe(0);

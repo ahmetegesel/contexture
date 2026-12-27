@@ -6,7 +6,7 @@ read, check, nudge, and gate it and whose write verbs change it block by block, 
 before it is stored, and a close gate that fails when a code change lands
 without its doc update. The eighteen verbs, the five hook lines (scope-in-hand, load-end, install,
 uninstall, upgrade), and the readiness check run as one std-only Rust binary,
-version 1.16.0 declaring data format 2, installed prebuilt for the six release
+version 1.16.1 declaring data format 2, installed prebuilt for the six release
 triples and declared through the extension's six `# binary:` lines; the only
 host tool it spawns is git, for the change-aware check and gate. The corpus is
 held as declared records over the configured storage driver (doc, member_source,
@@ -65,7 +65,7 @@ What lands where:
 
 | piece | what it is | lands as |
 |---|---|---|
-| `.contexture/extensions/modules/docs/` | the standard module folder: the module file version 1.16.0 declaring data format 2, the eighteen `# command:` lines, and the five `# hook:` lines (scope-in-hand, load-end, install, uninstall, upgrade) all naming `bin/docs`; the 25 declaration files under `declarations/`; the laws; the data declaration; one `help/<command>` file per verb; the corpus grammar as the private asset `scripts/doc.grammar`; and `bin/docs`, the installed Rust binary (the installer copies it from the extension's `rust/dist/<triple>/docs`; never tracked) | install (module part) |
+| `.contexture/extensions/modules/docs/` | the standard module folder: the module file version 1.16.1 declaring data format 2, the eighteen `# command:` lines, and the five `# hook:` lines (scope-in-hand, load-end, install, uninstall, upgrade) all naming `bin/docs`; the 25 declaration files under `declarations/`; the laws; the data declaration; one `help/<command>` file per verb; the corpus grammar as the private asset `scripts/doc.grammar`; and `bin/docs`, the installed Rust binary (the installer copies it from the extension's `rust/dist/<triple>/docs`; never tracked) | install (module part) |
 | `AGENTS.workspace.md` | retired: no root overlay fragment ships; the laws, layout, boot, and close live in the module's laws file | retired |
 | `.contexture/extensions/rhythms/docs-authoring.md`, `.contexture/extensions/rhythms/docs-drift.md` | the two procedure rhythms | install (rhythms part, written as rhythm records keyed `docs-discipline/<name>`) |
 | `docs/work.md` | the docs-shaped work rhythm: the canonical 10 steps with the docs discipline at EXECUTE and REVIEW | reference (write it through `ctx rhythm write work` to own it; the starter-rhythms extension ships its own `work` record) |
@@ -305,7 +305,7 @@ it walk below runs every one of these.
   remove` included (it prints the doc it would delete, whole).
 - Authoring: the `docs-authoring` rhythm: the 11-step progression (sync,
   map, declare the work in the unit, draft, interrogate, audit, coverage,
-  reconcile, project, trace and accumulate, harvest); the method detail lives
+  reconcile, project, trace and accumulate, settle); the method detail lives
   in the grammar's comments, and each draft lands through `ctx docs write` (a
   whole first extraction) or `ctx docs new` and the block verbs.
 - Drift: the `docs-drift` rhythm: sync the checkout to the current base first
@@ -1203,7 +1203,7 @@ and `upgrade`).
 |---|---|
 | `README.md` | authored fresh for this extension (reference only) |
 | `AGENTS.workspace.md` | retired: the module's `laws` file carries the docs laws and the layout, boot, and close clauses the compose reads |
-| `.contexture/extensions/modules/docs/module` | authored fresh: the summary, version 1.16.0, data-format 2, eighteen command lines, the five hook lines `scope-in-hand`, `load-end`, `install`, `uninstall`, and `upgrade`, and the description block; the 25 container declarations ride `declarations/` |
+| `.contexture/extensions/modules/docs/module` | authored fresh: the summary, version 1.16.1, data-format 2, eighteen command lines, the five hook lines `scope-in-hand`, `load-end`, `install`, `uninstall`, and `upgrade`, and the description block; the 25 container declarations ride `declarations/` |
 | `.contexture/extensions/modules/docs/scripts/audit` | authored fresh from the docs-query precedent: its help in `help/audit` and delegation to `docs-audit.awk` over the corpus the IO helper resolved (a bare call reads the whole corpus) |
 | `.contexture/extensions/modules/docs/scripts/query` | reworked from the source CLI: the workspace root and the corpus from the IO helper (`CTX_ROOT`, the `DOCS_WORKSPACE_ROOT` override), the usage strings are ctx forms, valueless-flag validation (a missing value refuses loudly), an unknown-option refusal, a no-such-repo refusal, an empty-corpus refusal, a no-match note on an empty projection, its help in `help/query`, the free-text options exported to the engine's environment, and `--entry` through the edit engine |
 | `.contexture/extensions/modules/docs/scripts/check` | authored fresh from the docs-query precedent: its help in `help/check`, the zero-argument refusal, and delegation to `docs-check.awk` over the corpus the IO helper resolved, on git's delta under every driver with the corpus's declared folder passed (`-v corpus_root=`) and the caller's list riding at the logical address too (`-v logical_rides=1`); the delta staged in the scratch and read by name, the shebang list and the dead glob universe drawn from it first |

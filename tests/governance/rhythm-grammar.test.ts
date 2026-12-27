@@ -116,6 +116,22 @@ describe.concurrent('the rhythm grammar census over every shipped rhythm, by the
     expect(lines(back.stdout)).toContain('probe | extension | use when: the extension probe rhythm | activation: propose');
   });
 
+  const SHIPPED_FOUR = [
+    ['starter-rhythms work', 'extensions/starter-rhythms/.contexture/extensions/rhythms/work.md'],
+    ['starter-rhythms debug', 'extensions/starter-rhythms/.contexture/extensions/rhythms/debug.md'],
+    ['docs-discipline docs-drift', 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-drift.md'],
+    ['docs-discipline docs-authoring', 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-authoring.md'],
+  ] as const;
+
+  it.each(SHIPPED_FOUR)('[modules-r-6l2ti] the shipped rhythm %s ends at SETTLE with an artifact outcome the contract closes', (_label, rel) => {
+    const body = readFileSync(join(ROOT, rel), 'utf8');
+    const steps = body.split('\n').filter((l) => /^ {2}\d+\. /.test(l));
+    expect(steps.length).toBeGreaterThan(0);
+    const last = steps[steps.length - 1]!;
+    expect(last).toMatch(/^ {2}\d+\. SETTLE: .+/);
+    expect(last).toContain('ctx unit check');
+  });
+
   it('[modules-r-6l2ti, the-record-r-ep8la] docs-authoring step 10 reads TRACE+ACCUMULATE and a stamp of it records rc 0', async () => {
     const authoring = readFileSync(join(ROOT, 'extensions/docs-discipline/.contexture/extensions/rhythms/docs-authoring.md'), 'utf8');
     expect(authoring.split('\n').filter((l) => l.startsWith('  10. '))).toEqual([expect.stringMatching(/^ {2}10\. TRACE\+ACCUMULATE: /)]);
@@ -125,6 +141,6 @@ describe.concurrent('the rhythm grammar census over every shipped rhythm, by the
     expect((await run(sb, ['unit', 'bootstrap', 'da-unit', 'the docs authoring stamp'], { timeout: VERB_TIMEOUT })).code).toBe(0);
     const r = await run(sb, ['unit', 'record', 'da-unit', '--what=probe', '--rhythm=docs-authoring 10 TRACE+ACCUMULATE'], { timeout: VERB_TIMEOUT });
     expect([r.code, r.stderr]).toEqual([0, '']);
-    expect(r.stdout).toContain('rhythm: docs-authoring at 10 TRACE+ACCUMULATE; next gate: 11 REFRESH: run @refresh');
+    expect(r.stdout).toContain('rhythm: docs-authoring at 10 TRACE+ACCUMULATE; next gate: 11 SETTLE: findings the authoring taught are settled or replaced (ctx unit finding settle, ctx unit finding replace), notes no longer in front are let go (ctx unit note let-go), and ctx docs gate and ctx unit check <unit> read clean');
   }, TEST_TIMEOUT);
 });

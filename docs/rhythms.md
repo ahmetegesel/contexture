@@ -71,7 +71,7 @@ A rhythm replaces scope progression only. The record's invariants hold across ev
 
 The rhythm's own mark is one stamp: the unit's `rhythm_stamp` field, a block of `name`, `step`, and `gate`, set or replaced whole by `--rhythm="<name> <N> <GATE>"` on any act that writes into the unit and on `ctx unit lane delegate`. The stamp is checked against the copy in effect: the workspace's own record first, then an extension's record (the extension name in byte order first), then the builtin `authoring` rhythm the binary carries. An act's answer prints the next gate after it lands (`rhythm: work at 6 EXECUTE; next gate: 7 GUARDS: ...`, or its last gate at the last step), so the next step is in front of the agent at every stamped write, and `ctx rhythm current <unit>` reads the unit's stamp back as the rhythm in force. Gates and the human's yes are a step's own words and the laws, nothing stored: no gate flag or yes flag stands on any act.
 
-Gate closures follow the same discipline: a gate closes by the artifact its outcome names. DECIDE closes by the human's verdict settled as a finding or written into the scope; VERIFY and LAND close by the scope's conclusion carrying its outcome with its criteria shown met, and its evidence in the record; SETTLE closes by the findings settled, notes digested, and waits closed. A gate closed by memory is debt.
+Gate closures follow the same discipline: a gate closes by the artifact its outcome names. DECIDE closes by the human's verdict settled as a finding or written into the scope; VERIFY and LAND close by the scope's conclusion carrying its outcome with its criteria shown met, and its evidence in the record; SETTLE closes by the findings landed and `ctx unit check` reading clean. A gate closed by memory is debt.
 
 ## Authoring
 
@@ -84,12 +84,12 @@ Author empirically. State a positive recipe rather than a prohibition, because a
 When no rhythm is invoked, the agent runs the design loop:
 
 ```
-1. DISCUSS: explore the problem space; grounded questions resolve intent
-2. DECIDE: the human verdict settles the intent; findings settle and notes land as they surface
-3. BEGIN: the intent lands as scopes begun with their objective, criteria, and plan lines; the scope in hand is the move
-4. EXECUTE: work the scope in hand; drift updates the scope in the same breath
-5. VERIFY: the scope's criteria are shown met at its conclusion; the outcome carries the evidence
-6. SETTLE: what the period resolved is settled (findings, notes, waits), and the record is ready for handoff or the next move
+1. DISCUSS: explore problem space; grounded questions resolve intent
+2. DECIDE: human verdict settles; a finding settles in the unit (ctx unit finding settle) and what was said lands as a note when it decides, reverses, or states a constraint
+3. BACKLOG: intent updates the scopes (ctx unit scope begin, ctx unit plan add); the move is the innermost scope in hand, else the first waiting scope, and ctx unit list derives it
+4. EXECUTE: work the scope in hand; drift updates the scopes and the plan in the same breath (ctx unit scope update, ctx unit plan tick)
+5. VERIFY: the scope's criteria proven; conclude it with its outcome (ctx unit scope conclude); notes it digests leave the front, findings settled in it stay
+6. SETTLE: let go notes no longer in front (ctx unit note let-go) and settle what was learned (ctx unit finding settle or replace); ctx unit check <unit> reads clean
 ```
 
 This is the fallback, not the frame: a human rhythm replaces the progression when one is invoked.

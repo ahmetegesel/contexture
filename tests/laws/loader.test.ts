@@ -72,6 +72,22 @@ describe.concurrent('the loader (base/AGENTS.md)', () => {
     expect(steps[9]).toContain('ctx unit begin <unit> --objective="..."');
   });
 
+  it('[modules-r19] pins the begin-confirmation clause across the boot fourth step, the loader boot-first line, and the interact confirm line, and the lane-liveness address to @subagents', () => {
+    const loaderLines = readFileSync(LOADER, 'utf8').split('\n');
+    const loaderLine = loaderLines.find((l) => l.startsWith('  boot-first: '));
+    const core = readFileSync(CORE_SRC, 'utf8');
+    const start = core.indexOf('@boot\n') + '@boot\n'.length;
+    const boot4 = core.slice(start, core.indexOf('\n\n', start)).split('\n')[3];
+    const confirm = core.split('\n').find((l) => l.startsWith('  confirm: '));
+    expect(loaderLine).toContain('an explicit instruction to begin a named or immediate task and proceed is the confirmation: confirm briefly and proceed, no debate');
+    expect(boot4).toContain('an explicit instruction to begin a named or immediate task and proceed is the confirmation: confirm briefly and proceed, no debate');
+    expect(confirm).toContain('an explicit instruction to begin a named or immediate task and proceed is itself the go');
+    expect(confirm).toContain('the confirm is never skipped where no such instruction was given');
+    expect(confirm).not.toContain('never skipped, however small');
+    expect(boot4).toContain('read by @subagents#lane-liveness before the proposal');
+    expect(boot4).not.toContain('@laws#lane-liveness');
+  });
+
   it('[modules-r19] passes the validating probe, which reads a wrong first instruction and a reversed overlay order red', () => {
     const text = readFileSync(LOADER, 'utf8');
     expect(loaderOk(text)).toBe(true);

@@ -100,8 +100,8 @@ describe.concurrent('the module law fragments', () => {
     const core = readFileSync(CORE_SRC, 'utf8');
     const journal = core.split('\n').filter((l) => l.startsWith('    4. journal: '));
     expect(journal).toHaveLength(1);
-    expect(journal[0]).toContain('only scope receipts batch, at scope conclusion');
-    expect(journal[0]).not.toContain('only task receipts batch');
+    expect(journal[0]).not.toContain('receipts batch');
+    expect(journal[0]).toContain("an entry awaiting an act outside the subagent (the dispatcher's read, the human, another subagent) carries --thread");
     const report = core.split('\n').filter((l) => l.startsWith('    5. report: '));
     expect(report).toHaveLength(1);
     expect(report[0]).toContain('its sections the brief names, every claim grounded');
@@ -117,6 +117,47 @@ describe.concurrent('the module law fragments', () => {
     const drift = readFileSync(LANE_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  drift: '));
     expect(drift).toHaveLength(1);
     expect(drift[0]).toContain('a raw shell command run without ctx run, or a ctx verb wrapped in ctx run, is drift');
+  });
+
+  it('pins the subagent clauses of step 1 optional parameters, step 2 the lane load and brief, and the dispatch journal bullet', () => {
+    const core = readFileSync(CORE_SRC, 'utf8');
+    const step1 = core.split('\n').find((l) => l.startsWith('    1. brief: '));
+    expect(step1).toContain('ctx unit help lane names each');
+    expect(step1).toContain('and the optional scope handed from, refs, task, decisions, rhythm, facts, substrate, and replace');
+    const step2 = core.split('\n').find((l) => l.startsWith('    2. boot: '));
+    expect(step2).toContain("the lane load (ctx unit load <unit> --lane=<lane>: the lane brief, the scope it was handed from, and the unit's findings), the lane brief at its address");
+    expect(step2).not.toContain("the unit's state and scopes");
+    const bullet = core.split('\n').find((l) => l.startsWith('  - journal the dispatch: '));
+    expect(bullet).toBeDefined();
+    expect(bullet).toContain("ctx unit lane delegate writes the lane record, the brief, and the parent's wait on the child; the child's first lane journal entry is its load receipt");
+    expect(core.split('\n').filter((l) => l.startsWith('  - journal every dispatch: '))).toEqual([]);
+  });
+
+  it('pins the waiting-scope conclusion, the open-wait close clause, the period end without the retired sweep, and the installed close gates', () => {
+    const unit = readFileSync(UNIT_LAWS, 'utf8');
+    const scopes = unit.split('\n').find((l) => l.startsWith('  scopes: '));
+    expect(scopes).toContain('a waiting scope concluded directly tells scope-concluded alone and does not turn in hand.');
+    expect(scopes).not.toContain('concluded directly stays waiting');
+    const theUnit = unit.split('\n').find((l) => l.startsWith('  the unit: '));
+    expect(theUnit).toContain('refuses an open scope or an open wait about no scope');
+    expect(theUnit).not.toContain('refuses an open scope or an open wait, and');
+    const refresh = unit.split('\n').filter((l) => l.startsWith("  no refresh sweep: the artifact sweep is retired, a scope's conclusion answer being the last look and the plan tidied before a context ends;"));
+    expect(refresh).toHaveLength(1);
+    const closeStart = unit.indexOf('@append @close\n');
+    expect(closeStart).toBeGreaterThanOrEqual(0);
+    const close = unit.slice(closeStart);
+    const period = close.slice(0, close.indexOf('  unit close'));
+    expect(period).toContain('check the open waits and the record: ctx unit check <unit> reads clean');
+    expect(period).toContain("no sweep runs at a period end: a scope's conclusion answer is the last look and the plan is tidied before a context ends");
+    expect(period).toContain('the unit stays active');
+    expect(period).not.toContain('settle: land findings the period taught');
+    expect(period).not.toContain('keep the scopes true');
+    expect(close).toContain('run every installed close gate');
+    expect(close).toContain('ctx docs gate, chaining ctx docs audit and ctx docs check');
+    expect(close).toContain('names the installed close gates in one line (or none when none is installed)');
+    const handoff = unit.slice(unit.indexOf('@append @handoff\n'));
+    expect(handoff).toContain('1. run the period-end check above if not done');
+    expect(handoff).not.toContain('run the period-end writes');
   });
 
   it('[the-record-r-9rk9q] pins the unit close act and the note natural leave that names the unit close, derived at load and never stored', () => {

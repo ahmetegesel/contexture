@@ -1854,6 +1854,7 @@ pub mod unit_text {
         outcome: &[u8],
         findings: &[Vec<u8>],
         handback: Option<(&[u8], &[u8], &[u8])>,
+        gates: &[Vec<u8>],
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
         let outcome_text: &[u8] = if outcome == crate::unit_records::NOT_SAID {
@@ -1884,6 +1885,13 @@ pub mod unit_text {
             out.extend_from_slice(&cat(&[b"  ", master, b" shows it as new at its next load"]));
             out.push(b'\n');
         }
+        let gate_names = if gates.is_empty() {
+            b"none".to_vec()
+        } else {
+            join(gates)
+        };
+        out.extend_from_slice(&cat(&[b"  close gates: ", &gate_names]));
+        out.push(b'\n');
         out.extend_from_slice(&cat(&[
             b"next: nothing; a later turn on this unit starts with ctx unit reopen ",
             unit,
