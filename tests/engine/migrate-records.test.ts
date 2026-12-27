@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CTX } from '../support/ctx';
 import { exec, type Run } from '../support/exec';
@@ -353,7 +353,7 @@ describe('ctx migrate: format 2 records step', () => {
     const second = await run(sb, ['migrate']);
     expect([second.code, second.stderr]).toEqual([0, '']);
     expect(second.stdout).toContain('resuming from the last stamped step');
-    expect(second.stdout).toContain(`ctx migrate: backup ${kept}`);
+    expect(second.stdout).toContain(`ctx migrate: backup ${kept.split(sep).join('/')}`);
     expect(existsSync(join(sb, RECORD_ROOT, 'b-two.md'))).toBe(true);
     expect(existsSync(join(sb, RECORD_ROOT, 'a-one/state.md'))).toBe(false);
     expect(existsSync(join(sb, RECORD_ROOT, 'b-two/state.md'))).toBe(false);

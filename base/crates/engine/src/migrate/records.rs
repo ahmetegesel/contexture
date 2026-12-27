@@ -375,17 +375,53 @@ fn gather_store(root: &[u8], sink: &mut Output) -> Result<GatheredStore, i32> {
     Ok((declarations, records, keys))
 }
 
+/// The module names the live extension install records name: every `.files` record under
+/// `.contexture/extensions/.state` carries one `module <installed> <original>` line per module.
+fn installed_extension_modules(d: &Drawer) -> Vec<Vec<u8>> {
+    let state = q(&[&d.dir, b"/extensions/.state"]);
+    let mut found: Vec<Vec<u8>> = Vec::new();
+    for n in names(&state).unwrap_or_default() {
+        if !n.ends_with(b".files") {
+            continue;
+        }
+        let at = q(&[&state, b"/", &n]);
+        if !is_file(&at) {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(path_of(&at)) else {
+            continue;
+        };
+        for raw in bytes.split(|&c| c == b'\n') {
+            let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+            let fields: Vec<&[u8]> = line
+                .split(|&c| c == b' ' || c == b'\t')
+                .filter(|f| !f.is_empty())
+                .collect();
+            if fields.len() >= 3 && fields[0] == b"module" {
+                found.push(fields[1].to_vec());
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
 /// The modules that hold data and declare nothing: a workspace or installed module folder
 /// without a data declaration (or declarations folder) whose conventional data root
 /// `.contexture/<module>` holds at least one file. ctx's own builtin modules are exempt: the
-/// migration writes their declarations itself.
+/// migration writes their declarations itself. An extension module folder whose extension no
+/// live install record names is an uninstalled extension's leftover (the Windows format 0
+/// policy leaves the shipped shell extensions uninstalled with their data kept and their law
+/// part beside it), so its kept data is not an installed module's undeclared data.
 fn undeclared_modules(d: &Drawer) -> Vec<Vec<u8>> {
     let mut found: Vec<Vec<u8>> = Vec::new();
+    let installed = installed_extension_modules(d);
     let roots: [(&[u8], bool); 2] = [
         (&q(&[&d.dir, b"/modules"]), true),
         (&q(&[&d.dir, b"/extensions/modules"]), false),
     ];
-    for (root, builtin_root) in roots {
+    for (root, workspace_root) in roots {
         let Ok(entries) = std::fs::read_dir(path_of(root)) else {
             continue;
         };
@@ -394,7 +430,10 @@ fn undeclared_modules(d: &Drawer) -> Vec<Vec<u8>> {
             if name.is_empty() || name.first() == Some(&b'.') || !seg_ok(&name) {
                 continue;
             }
-            if builtin_root && is_builtin(&name) {
+            if workspace_root && is_builtin(&name) {
+                continue;
+            }
+            if !workspace_root && !installed.iter().any(|m| m == &name) {
                 continue;
             }
             let folder = q(&[root, b"/", &name]);
@@ -1352,4 +1391,71 @@ pub(crate) fn backup_counts(p: &RecordsPlan) -> (usize, usize) {
         p.old_unit_keys.len() + p.old_store_keys.len() + p.old_idea_keys.len(),
         p.old_rhythm_paths.len(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::undeclared_modules;
+    use crate::listing::Drawer;
+    use ctx_storage::sys::{os_bytes, q};
+    use std::path::Path;
+
+    fn put(at: &Path, body: &str) {
+        if let Some(parent) = at.parent() {
+            std::fs::create_dir_all(parent).expect("parent");
+        }
+        std::fs::write(at, body).expect("write");
+    }
+
+    #[test]
+    fn kept_data_of_an_uninstalled_extension_is_not_an_undeclared_module_but_an_installed_one_is() {
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-undeclared-extension-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // The Windows format 0 policy leaves a shipped shell extension uninstalled with its data
+        // kept: its data root holds a file, its module folder keeps its law part, and no live
+        // install record names the module.
+        put(
+            &root.join(".contexture/docs/probe/probe.md"),
+            "A doc kept across the migration.\n",
+        );
+        put(
+            &root.join(".contexture/extensions/modules/docs/laws"),
+            "a law part left beside the kept data\n",
+        );
+        put(
+            &root.join(".contexture/extensions/.state/retained/docs/data"),
+            "root: .contexture/docs\n",
+        );
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        assert!(undeclared_modules(&drawer).is_empty());
+        // A live install record naming the module makes the same data an installed module's
+        // undeclared data, and it refuses as before.
+        put(
+            &root.join(".contexture/extensions/.state/docs-discipline.files"),
+            "package docs-discipline\nversion 1.13.0\nkind feature\nmodule docs docs\n",
+        );
+        assert_eq!(undeclared_modules(&drawer), vec![b"docs".to_vec()]);
+        // A workspace module holding data and declaring nothing still refuses as before.
+        put(
+            &root.join(".contexture/modules/notes/module"),
+            "# summary: the notes module\n",
+        );
+        put(
+            &root.join(".contexture/notes/one.md"),
+            "an undeclared record\n",
+        );
+        assert_eq!(
+            undeclared_modules(&drawer),
+            vec![b"docs".to_vec(), b"notes".to_vec()]
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

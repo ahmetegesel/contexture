@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import type { Run } from '../support/exec';
 import { fresh, seed } from '../support/snapshot';
 import { run } from '../support/unit';
@@ -52,6 +52,7 @@ export function storeState(sb: string): string {
   if (!existsSync(root)) return '';
   return readdirSync(root, { recursive: true })
     .map(String)
+    .map((p) => p.split(sep).join('/'))
     .sort()
     .map((p) => {
       const full = join(root, p);

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RECORD_ROOT } from '../support/drawer';
 import { exec } from '../support/exec';
@@ -60,8 +60,9 @@ function walk(root: string, suffix: string): Walk {
   const traces: Record<string, Record<string, string>> = {};
   if (!existsSync(root)) return { records, traces };
   const strip = (name: string): string => (suffix !== '' && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name);
-  for (const rel of readdirSync(root, { recursive: true }).map(String).sort()) {
-    const full = join(root, rel);
+  for (const raw of readdirSync(root, { recursive: true }).map(String).sort()) {
+    const rel = raw.split(sep).join('/');
+    const full = join(root, raw);
     if (statSync(full).isDirectory()) continue;
     if (rel === '_decl' || rel.startsWith('_decl/')) continue;
     if (rel.startsWith('_trace/')) {

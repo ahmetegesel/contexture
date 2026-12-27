@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exec } from '../support/exec';
 import { writeModule } from '../support/modules';
@@ -49,6 +49,7 @@ function stored(root: string): string[] {
   return readdirSync(root, { recursive: true })
     .map(String)
     .filter((p) => !statSync(join(root, p)).isDirectory())
+    .map((p) => p.split(sep).join('/'))
     .sort();
 }
 
