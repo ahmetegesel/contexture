@@ -13,7 +13,7 @@ The extension manifest
   # needs: go >=1.21 (version)
   # container: bookmarks containers/bookmarks
   # binary: modules/bookmarks/bin/bookmarks aarch64-apple-darwin dist/bookmarks-aarch64-apple-darwin
-  Every part line declares one installed path. kind is feature or driver; a driver declares one # part: driver storage/drivers/<name>, its # driver: name, and its # format: number, and carries no module part (its install and uninstall move the record). A # requires: line is refused.
+  Every part line declares one installed path. kind is feature or driver; a driver declares one # part: driver storage/drivers/<name>, its # driver: name, and its # format: number, and carries no module part (its install and uninstall move the record). Driver extensions are off until the storage move is reworked, so a driver extension's install refuses up front at either record format, ctx migrate refuses in a workspace whose configured driver is a driver extension's, and a driver extension's uninstall at record format 2 refuses before the storage moving freeze is taken (each rc 1 ERR_INVALID_TRANSITION). A # requires: line is refused.
 
 The module manifest
   # summary: one line naming the module
@@ -80,4 +80,4 @@ The install record
   An install writes what it put in place, one record line per file and its mode, one line per installed module and original name, the extension's name, version, and kind, and each module's data format. The uninstall reads that record; a file it never recorded is not removed. Keep the extension tree limited to what the manifest declares.
 
 The check rows
-  ctx extension check reads the manifest, the declared files, the data file, the declaration files, the command help, the needs and binaries, and then a live run in a scratch workspace. The live run installs the candidate, reads each command's help, fires the hooks at their points, runs the filters on a sample, watches for writes outside the declared roots, and runs the uninstall with the keep and delete answers. A driver kind candidate instead runs the shipped differential behavior test. A failure names its row; the live run writes only inside its scratch.
+  ctx extension check reads the manifest, the declared files, the data file, the declaration files, the command help, the needs and binaries, and then a live run in a scratch workspace. The live run installs the candidate, reads each command's help, fires the hooks at their points, runs the filters on a sample, watches for writes outside the declared roots, and runs the uninstall with the keep and delete answers. A driver kind candidate instead runs the shipped differential behavior test; driver extensions are off until the storage move is reworked, so their install refuses. A failure names its row; the live run writes only inside its scratch.

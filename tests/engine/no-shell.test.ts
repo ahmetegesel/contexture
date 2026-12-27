@@ -141,15 +141,17 @@ describe('the engine starts no sh or awk for its own work', { concurrent: true }
     expect(removed.code, removed.stderr).toBe(0);
     expect(removed.stdout).toContain('uninstall ran');
 
-    // a driver extension's move into it is admitted at format 1, under the same failing shells
+    // a driver extension is off until the storage move is reworked: its install refuses up front
+    // at format 1 under the same failing shells, before any file lands and without starting sh
     const one = stageFormatOne('posix', 'engine-no-shell-driver', 'copy');
     const driver = driverPackage(one);
     const moved = await exec(CTX, ['extension', 'install', driver], { cwd: one, env, timeout: RUN_MS });
-    expect(moved.code, moved.stderr).toBe(0);
-    expect(readFileSync(join(one, '.contexture/config'), 'utf8')).toContain('storage.driver: natdrv');
+    expect(moved.code).toBe(1);
+    expect(moved.stderr).toBe('extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)\n');
+    expect(readFileSync(join(one, '.contexture/config'), 'utf8')).not.toContain('storage.driver');
     const listedDriver = await exec(CTX, ['extension', 'list'], { cwd: one, env, timeout: RUN_MS });
     expect(listedDriver.code, listedDriver.stderr).toBe(0);
-    expect(listedDriver.stdout).toContain('natdrv');
+    expect(listedDriver.stdout).not.toContain('natdrv');
 
     expect(ran()).toEqual([]);
   });

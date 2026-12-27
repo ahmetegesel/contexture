@@ -30,6 +30,17 @@ use ctx_record::store::Store;
 
 const L: &[u8] = b"extension-uninstall";
 
+/// The one line a driver extension's uninstall refuses with while driver extensions are off
+/// until the storage move is reworked: at record format 2 and above, before the storage moving
+/// freeze is taken; None at format 1 and below, where the format 1 gate refuses uninstall first.
+pub(crate) fn driver_uninstall_off(format: u64) -> Option<&'static [u8]> {
+    if format >= 2 {
+        Some(b"driver extensions are off until the storage move is reworked; no record move back at format 2, nothing removed, no freeze taken (ERR_INVALID_TRANSITION)")
+    } else {
+        None
+    }
+}
+
 /// One namespace of the extension's data: its name, its module's original name, whether an
 /// installed module or kept data holds it, and its key count.
 struct Ns {
@@ -1401,6 +1412,10 @@ impl Un {
 
     fn driver_pre(&mut self, sink: &mut Output) -> S<()> {
         self.driver = super::first2(&self.record, b"driver");
+        let format = ctx_storage::drawer::format(&under(&self.ws, b".contexture")).unwrap_or(0);
+        if let Some(line) = driver_uninstall_off(format) {
+            return Err(die(L, 1, line, sink));
+        }
         let old = env_bytes("CTX_PACKAGE_OLD");
         if !matches!(old.as_slice(), b"" | b"backup" | b"delete") {
             return Err(die(
@@ -1744,4 +1759,20 @@ fn read_split(line: &[u8], n: usize) -> Vec<Vec<u8>> {
         .unwrap_or(0);
     out.push(rest[..e].to_vec());
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::driver_uninstall_off;
+
+    #[test]
+    fn a_driver_extension_uninstall_is_refused_off_at_format_two() {
+        assert_eq!(
+            driver_uninstall_off(2),
+            Some(&b"driver extensions are off until the storage move is reworked; no record move back at format 2, nothing removed, no freeze taken (ERR_INVALID_TRANSITION)"[..])
+        );
+        assert_eq!(driver_uninstall_off(3), driver_uninstall_off(2));
+        assert_eq!(driver_uninstall_off(1), None);
+        assert_eq!(driver_uninstall_off(0), None);
+    }
 }

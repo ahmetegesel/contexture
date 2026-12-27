@@ -1,0 +1,55 @@
+$ ./node_modules/.bin/vitest run --project engine engine/driver-extensions-off.test.ts -t "a configured driver extension.s uninstall at record format 2 refuses"
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests
+
+ ❯ |engine| engine/driver-extensions-off.test.ts (5 tests | 1 failed | 4 skipped) 651ms
+   ❯ driver extensions are off until the storage move is reworked (5)
+     ↓ a driver extension install refuses up front at record format 1 before any file lands
+     ↓ a driver extension install refuses up front at record format 2 before any file lands
+     ↓ ctx migrate and its dry run refuse at record format 1 when the configured driver is a driver extension's
+     ↓ ctx migrate and its dry run refuse at record format 2 when the configured driver is a driver extension's
+     × a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder 650ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |engine| engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder
+AssertionError: expected [ 2, '', …(1) ] to deeply equal [ 1, '', …(1) ]
+
+- Expected
++ Received
+
+  [
+-   1,
++   2,
+    "",
+-   "extension-uninstall: driver extensions are off until the storage move is reworked; no record move back at format 2, nothing removed, no freeze taken (ERR_INVALID_TRANSITION)
++   "extension-uninstall: the move back into posix failed at  (driver extensions are off until the storage move is reworked; no record move back at format 2, nothing removed, no freeze taken (ERR_INVALID_TRANSITION)); nothing removed, so storage-fixture stays installed and configured
+  ",
+  ]
+
+ ❯ engine/driver-extensions-off.test.ts:116:42
+    114|     const before = tree(sb);
+    115|     const r = await run(sb, ['extension', 'uninstall', 'storage-fixtur…
+    116|     expect([r.code, r.stdout, r.stderr]).toEqual([1, '', UNINSTALL_OFF…
+       |                                          ^
+    117|     expect(r.stderr).not.toContain('freeze stays');
+    118|     expect(tree(sb)).toBe(before);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 skipped (5)
+   Start at  20:58:54
+   Duration  1.10s (tests 97%, setup 1%, transform 1%, import 1%)
+
+
+timing: 1 tests in 1 projects, 0.7 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 0.7 s (0.0 s to 0.7 s) 1 files 1 tests
+timing: slowest tests:
+  0.7 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/last.json
+rc=1

@@ -734,7 +734,75 @@ fn plan_formats(d: &Drawer, sink: &mut Output) -> Result<Vec<ExtFormat>, i32> {
     Ok(out)
 }
 
+/// The refusal message when the workspace's configured storage driver is an installed driver
+/// extension's: one line naming the extension, its driver, and the way out (the record moved back
+/// to the file driver by the ctx that installed the extension, before the update).
+fn driver_extension_refusal(ext: &[u8], driver: &[u8]) -> Vec<u8> {
+    q(&[
+        b"the record is kept in the driver extension '",
+        ext,
+        b"' (driver '",
+        driver,
+        b"'); move it back to the file driver with the ctx that installed it (ctx extension uninstall ",
+        ext,
+        b"), before the update",
+    ])
+}
+
+/// The installed driver extension whose driver name is the workspace's configured effective
+/// storage driver, with that driver name; None when the configured driver is not an installed
+/// driver extension's.
+fn configured_driver_extension(d: &Drawer) -> Option<(Vec<u8>, Vec<u8>)> {
+    let driver = crate::config::effective_driver(&d.dir);
+    if driver.is_empty() || driver == b"posix" {
+        return None;
+    }
+    let state = q(&[&d.dir, b"/extensions/.state"]);
+    for f in crate::install_state::state_records(&state) {
+        let rec = crate::install_state::rec_file(&f);
+        let field = |k: &[u8]| {
+            rec.iter()
+                .find(|r| r.f.len() == 2 && r.f[0] == k)
+                .map(|r| r.f[1].clone())
+                .unwrap_or_default()
+        };
+        if field(b"kind") != b"driver" || field(b"driver") != driver {
+            continue;
+        }
+        let pkg = field(b"package");
+        let pkg = if pkg.is_empty() {
+            f.rsplit(|&c| c == b'/')
+                .next()
+                .unwrap_or_default()
+                .strip_suffix(b".files")
+                .unwrap_or_default()
+                .to_vec()
+        } else {
+            pkg
+        };
+        if !pkg.is_empty() {
+            return Some((pkg, driver));
+        }
+    }
+    None
+}
+
+/// Refuse the plan, the dry run and the run alike, when the configured storage driver is an
+/// installed driver extension's, before any step, freeze, or write.
+fn configured_driver_extension_refusal(d: &Drawer, sink: &mut Output) -> Result<(), i32> {
+    let Some((ext, driver)) = configured_driver_extension(d) else {
+        return Ok(());
+    };
+    Err(refuse_now(
+        1,
+        TRANSITION,
+        &driver_extension_refusal(&ext, &driver),
+        sink,
+    ))
+}
+
 fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<Plan, i32> {
+    configured_driver_extension_refusal(d, sink)?;
     let keys = collect_keys(store, sink)?;
     let mut root_units: Vec<Vec<u8>> = Vec::new();
     let mut both_roots: Vec<Vec<u8>> = Vec::new();
@@ -871,6 +939,7 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
 /// invocation. A stamped format 0 step with no runnable runtime refuses, since the record steps
 /// cannot run and the step cannot silently close the drawer.
 fn plan_shell_only(d: &Drawer, state: &State, sink: &mut Output) -> Result<Plan, i32> {
+    configured_driver_extension_refusal(d, sink)?;
     let shell = plan_shell(d, state, sink)?;
     let format = ctx_storage::drawer::format(&d.dir).unwrap_or(0);
     let written = config_value(&d.dir, WRITTEN_KEY);
@@ -3623,10 +3692,80 @@ fn rewrite_refs(
 #[cfg(test)]
 mod tests {
     use super::{
+        configured_driver_extension, configured_driver_extension_refusal, driver_extension_refusal,
         extensions_promise, installed_module_undeclared_documents, line_value, official_source,
         parse_header, path_source, record_token, rewrite_text, source_at, source_token,
         split_source, Official, Step, USAGE,
     };
+
+    #[test]
+    fn a_configured_driver_extension_refuses_migrate_naming_the_way_out() {
+        use crate::listing::Drawer;
+        use crate::stream::Output;
+        use ctx_storage::sys::{os_bytes, q};
+        use std::path::Path;
+
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-driver-off-migrate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |rel: &str, body: &str| {
+            let at = root.join(rel);
+            if let Some(parent) = at.parent() {
+                std::fs::create_dir_all(parent).expect("parent");
+            }
+            std::fs::write(at, body).expect("write");
+        };
+        put(
+            ".contexture/config",
+            "record.format: 2\nstorage.driver: twin\n",
+        );
+        put(
+            ".contexture/extensions/.state/twin-pkg.files",
+            "package twin-pkg\nversion 1.0.0\nkind driver\ndriver twin\nformat 1\n",
+        );
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        assert_eq!(
+            configured_driver_extension(&drawer),
+            Some((b"twin-pkg".to_vec(), b"twin".to_vec()))
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&driver_extension_refusal(b"twin-pkg", b"twin")),
+            "the record is kept in the driver extension 'twin-pkg' (driver 'twin'); move it back to the file driver with the ctx that installed it (ctx extension uninstall twin-pkg), before the update"
+        );
+        let mut sink = Output::capture();
+        assert_eq!(
+            configured_driver_extension_refusal(&drawer, &mut sink),
+            Err(1)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(sink.err_text()),
+            "ctx migrate: error: the record is kept in the driver extension 'twin-pkg' (driver 'twin'); move it back to the file driver with the ctx that installed it (ctx extension uninstall twin-pkg), before the update (ERR_INVALID_TRANSITION)\n"
+        );
+        // a feature extension holding the same driver name is no driver extension
+        put(
+            ".contexture/extensions/.state/twin-pkg.files",
+            "package twin-pkg\nversion 1.0.0\nkind feature\n",
+        );
+        assert_eq!(configured_driver_extension(&drawer), None);
+        // posix is never a driver extension
+        put(
+            ".contexture/config",
+            "record.format: 2\nstorage.driver: posix\n",
+        );
+        put(
+            ".contexture/extensions/.state/twin-pkg.files",
+            "package twin-pkg\nversion 1.0.0\nkind driver\ndriver posix\n",
+        );
+        assert_eq!(configured_driver_extension(&drawer), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn the_guard_names_an_installed_module_holding_documents_with_no_declarations() {

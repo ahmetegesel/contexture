@@ -57,11 +57,10 @@ describe.concurrent('extension-install: the module part hooks', () => {
   });
 });
 
-// PENDING RULING (unit#one-wave-records-and-commands/entry/2026-12-26-event-1798307815):
-// the case below is marked it.skip pending the human's and master's ruling on the format 1 gate
-// vs the contract 6 mover conflict: at format 1 the gate refuses extension uninstall and
-// unit/_store commands, while at format 2 the mover refuses the driver record move. Restore it(
-// to re-enable once the ruling names option A, B, or C.
+// OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off
+// until the storage move is reworked; the case below stays skipped and waits with that rework.
+// Its install refuses up front at either record format and a format 2 uninstall refuses before
+// the freeze; restore it( once the storage move's rework lands.
 describe.concurrent('extension-install and extension-uninstall: package-level lifecycle hooks', () => {
   it('[modules-r13, the-engine-r22] feature extension hooks/install runs after module part hooks with /dev/null stdin and full env; stashed hooks/uninstall runs LIFO even after catalog deletion', async () => {
     const sb = sandbox();
@@ -119,7 +118,7 @@ describe.concurrent('extension-install and extension-uninstall: package-level li
     ]);
   });
 
-  // PENDING RULING: event-1798307815 (format 1 gate vs format 2 mover); re-enable with it(.
+  // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off; re-enable with it( once the storage move's rework lands.
   it.skip('[modules-r13, the-engine-r22] driver extension hooks/install and non-executable hooks/uninstall work cleanly', { timeout: 900_000 }, async () => {
     const sb = stageFormatOne('posix', 'pkg-hooks-driver');
     const p = twinPkg(sb, { name: 'pkgdrv', driver: 'drv', version: '2.0.0' });

@@ -102,13 +102,15 @@ describe.concurrent('extension-install: the six package shapes', () => {
 
 
 
+  // driver extensions are off until the storage move's rework: the install refuses up front and
+  // leaves no record and no driver executable
   it('[modules-r16, plugins-r9, the-engine-r23] a driver extension records its kind, driver name, and storage format and lands the driver executable', { timeout: 900_000 }, async () => {
     const sb = stageFormatOne('posix', 'pkg-overlay-driver');
     const p = twinPkg(sb, { name: 'shape-driver', driver: 'shapedrv', format: 4 });
-    expect((await install(sb, p)).code).toBe(0);
-    const rec = recordText(sb, 'shape-driver');
-    expect(rec).toContain('kind driver\ndriver shapedrv\nformat 4\n');
-    expect(isExec(extPath(sb, 'storage/drivers/shapedrv/driver'))).toBe(true);
+    const r = await install(sb, p);
+    expect([r.code, r.stderr]).toEqual([1, 'extension-install: driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)\n']);
+    expect(existsSync(recordPath(sb, 'shape-driver'))).toBe(false);
+    expect(existsSync(extPath(sb, 'storage/drivers/shapedrv/driver'))).toBe(false);
   });
 
   it('[modules-r16, plugins-r9] a filters-only package lands its filter part', async () => {

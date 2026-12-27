@@ -36,6 +36,16 @@ use crate::stream::Output;
 
 const L: &[u8] = b"extension-install";
 
+/// The one line a driver extension's install refuses with while driver extensions are off
+/// until the storage move is reworked; None for a feature extension.
+pub(crate) fn driver_off_install_msg(kind: &[u8]) -> Option<&'static [u8]> {
+    if kind == b"driver" {
+        Some(b"driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)")
+    } else {
+        None
+    }
+}
+
 fn pkg_name_ok(n: &[u8]) -> bool {
     !n.is_empty()
         && n[0] != b'.'
@@ -437,6 +447,7 @@ impl In {
                 return Err(die(L, 2, b"the install record area is not writable (nothing written); make it writable, then retry", sink));
             }
         }
+        self.read_manifest(sink)?;
         settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"install", sink)?;
         if exists(&self.state_file) {
             if !is_file(&self.state_file) {
@@ -458,7 +469,6 @@ impl In {
             .ok_or_else(|| die(L, 2, b"cannot create a scratch folder", sink))?;
         super::hold_scratch(&self.scratch);
         check()?;
-        self.read_manifest(sink)?;
         self.host_ok(sink)?;
         self.programs_ok(sink)?;
         self.preflight(sink)?;
@@ -497,6 +507,9 @@ impl In {
                 sink,
             )
         })?;
+        if let Some(line) = driver_off_install_msg(&self.m.kind) {
+            return Err(die(L, 1, line, sink));
+        }
         if self.m.parts.is_empty() {
             return Err(die(L, 1, b"the extension manifest declares no parts", sink));
         }
@@ -4653,5 +4666,19 @@ trait FilterSeg {
 impl FilterSeg for Vec<&[u8]> {
     fn filter_seg(&self, first: &[u8], min: usize, at: usize) -> Option<Vec<u8>> {
         (self.len() >= min && self[0] == first).then(|| self[at].to_vec())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::driver_off_install_msg;
+
+    #[test]
+    fn a_driver_extension_install_is_refused_off_before_any_write() {
+        assert_eq!(
+            driver_off_install_msg(b"driver"),
+            Some(&b"driver extensions are off until the storage move is reworked; nothing installed (ERR_INVALID_TRANSITION)"[..])
+        );
+        assert_eq!(driver_off_install_msg(b"feature"), None);
     }
 }

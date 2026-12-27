@@ -45,11 +45,10 @@ function hooked(sb: string, name: string, modules: readonly string[]): string {
   return p;
 }
 
-// PENDING RULING (unit#one-wave-records-and-commands/entry/2026-12-26-event-1798307815):
-// the case below is marked it.skip pending the human's and master's ruling on the format 1 gate
-// vs the contract 6 mover conflict: at format 1 the gate refuses extension uninstall and
-// unit/_store commands, while at format 2 the mover refuses the driver record move. Restore it(
-// to re-enable once the ruling names option A, B, or C.
+// OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off
+// until the storage move is reworked; the case below stays skipped and waits with that rework.
+// Its install refuses up front at either record format and a format 2 uninstall refuses before
+// the freeze; restore it( once the storage move's rework lands.
 describe.concurrent('hook identity: each part hook its own module, every other hook none', () => {
   it('[the-engine-r12, modules-r5] each module part hook runs with its own installed name as CTX_MODULE and its own folder as CTX_MODULE_DIR, the roots, the engine, the C locale, and the extension variables, overwriting what the caller exported', async () => {
     const sb = sandbox();
@@ -108,7 +107,7 @@ describe.concurrent('hook identity: each part hook its own module, every other h
     expect(uninst).toMatchObject({ CTX_ROOT: root, CTX_EXTENSION_NAME: 'pkg-plain' });
   });
 
-  // PENDING RULING: event-1798307815 (format 1 gate vs format 2 mover); re-enable with it(.
+  // OFF UNTIL THE STORAGE MOVE'S REWORK (the ruling of 2026-12-27): driver extensions are off; re-enable with it( once the storage move's rework lands.
   it.skip('[the-engine-r12, the-engine-r22] a driver extension\'s readiness probe and its driver hooks carry no tag and no module folder, whatever the caller exported', async () => {
     const sb = stageFormatOne('posix', 'pkg-identity-driver');
     const p = twinPkg(sb, { probe: `env | grep -E '^CTX_' | LC_ALL=C sort > "$(pwd)/.contexture/tmp/probe.env"; exit 0` });

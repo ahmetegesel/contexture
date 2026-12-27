@@ -1,0 +1,55 @@
+$ ./node_modules/.bin/vitest run --project engine engine/driver-extensions-off.test.ts -t "ctx migrate and its dry run refuse at record format 2 when the configured driver is a driver extension"
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests
+
+ ❯ |engine| engine/driver-extensions-off.test.ts (5 tests | 1 failed | 4 skipped) 358ms
+   ❯ driver extensions are off until the storage move is reworked (5)
+     ↓ a driver extension install refuses up front at record format 1 before any file lands
+     ↓ a driver extension install refuses up front at record format 2 before any file lands
+     ↓ ctx migrate and its dry run refuse at record format 1 when the configured driver is a driver extension's
+     × ctx migrate and its dry run refuse at record format 2 when the configured driver is a driver extension's 357ms
+     ↓ a configured driver extension's uninstall at record format 2 refuses before the freeze with no marker and no run folder
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |engine| engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > ctx migrate and its dry run refuse at record format 2 when the configured driver is a driver extension's
+AssertionError: migrate --dry-run: expected [ 2, '', …(1) ] to deeply equal [ 1, '', …(1) ]
+
+- Expected
++ Received
+
+  [
+-   1,
++   2,
+    "",
+-   "ctx migrate: error: the record is kept in the driver extension 'twin-pkg' (driver 'twin'); move it back to the file driver with the ctx that installed it (ctx extension uninstall twin-pkg), before the update (ERR_INVALID_TRANSITION)
++   "ctx migrate: error: cannot list the record's keys: storage driver 'twin' is neither the core posix driver nor an installed driver package (ERR_DRIVER_NOT_FOUND)
+  ",
+  ]
+
+ ❯ engine/driver-extensions-off.test.ts:101:60
+     99|     for (const args of [['migrate', '--dry-run'], ['migrate']]) {
+    100|       const r = await run(sb, args);
+    101|       expect([r.code, r.stdout, r.stderr], args.join(' ')).toEqual([1,…
+       |                                                            ^
+    102|     }
+    103|     expect(tree(sb)).toBe(before);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 skipped (5)
+   Start at  20:58:27
+   Duration  812ms (tests 95%, setup 2%, transform 1%, import 1%)
+
+
+timing: 1 tests in 1 projects, 0.4 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  engine 0.4 s (0.0 s to 0.4 s) 1 files 1 tests
+timing: slowest tests:
+  0.4 s engine engine/driver-extensions-off.test.ts > driver extensions are off until the storage move is reworked > ctx migrate and its dry run refuse at record format 2 when the configured driver is a driver extension's
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/tests/.reports/last.json
+rc=1
