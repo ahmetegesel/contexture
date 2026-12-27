@@ -384,6 +384,51 @@ describe.concurrent('ctx unit finding on a record drawer', () => {
       'refused: finding update: say whether it changed or was wrong, with why; give one part and one form (--replace/--with, --add, or --set) with --changed or --wrong\n',
     );
   });
+
+  it('finding update --changed lands the change with a changed trace and answer', async () => {
+    const sb = fresh('finding-changed');
+    await ok(sb, 'begin', 'team-handbook', '--objective=Handbook');
+    await ok(
+      sb,
+      'finding',
+      'settle',
+      'team-handbook',
+      'LEAVE_DAYS',
+      '--statement=Each person has 25 days of paid leave a year',
+      '--reason=the contract says so',
+    );
+    expect(
+      await ok(
+        sb,
+        'finding',
+        'update',
+        'team-handbook',
+        'LEAVE_DAYS',
+        '--part=statement',
+        '--replace=25 days',
+        '--with=26 days',
+        '--changed=the contract now allows 26 days',
+      ),
+    ).toBe(
+      'updated unit#team-handbook/finding/LEAVE_DAYS, part statement: changed: the contract now allows 26 days\n' +
+        '  before: Each person has 25 days of paid leave a year\n' +
+        '  now: Each person has 26 days of paid leave a year\n' +
+        '  the trace keeps the whole piece as it stood\n' +
+        'next: carry on\n',
+    );
+    const stored = readUnitRecord(sb, 'team-handbook/finding/LEAVE_DAYS');
+    expect(stored).toContain('statement: "Each person has 26 days of paid leave a year"\n');
+    expect(stored).toContain('_change: "changed"\n');
+    expect(stored).toContain('_version: "2"\n');
+    const trace = readUnitRecord(sb, '_trace/team-handbook/finding/LEAVE_DAYS/1');
+    expect(trace).toContain('change: "changed"\nwhy: "the contract now allows 26 days"\npart: "statement (exact stretch)"\n');
+    expect(trace).toContain('statement: "Each person has 25 days of paid leave a year"\n');
+    const history = await ok(sb, 'history', 'unit#team-handbook/finding/LEAVE_DAYS');
+    expect(history.replace(/^  \d{4}-\d{2}-\d{2} \d{2}:\d{2} /gm, '  ')).toBe(
+      'history of unit#team-handbook/finding/LEAVE_DAYS\n' +
+        '  part statement (exact stretch), changed: the contract now allows 26 days; before: Each person has 25 days of paid leave a year\n',
+    );
+  });
 });
 
 describe.concurrent('ctx unit reads on a record drawer', () => {

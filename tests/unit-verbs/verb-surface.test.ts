@@ -47,6 +47,19 @@ describe.concurrent('the unit and lane verb surface', () => {
     expect(help.stderr).toMatch(/^ctx: unknown verb: fold$/m);
   });
 
+  it('V-c [the-engine-r5]: the removed acts remove, correct, looked, and end refuse rc 1 as unknown verbs, the module help on stderr', async () => {
+    const table = (await unit(sb, 'help')).stdout;
+    for (const verb of ['remove', 'correct', 'looked', 'end']) {
+      for (const args of [[verb], [verb, 'u1'], ['help', verb]]) {
+        const r = await unit(sb, ...args);
+        expect([r.code, r.stdout], args.join(' ')).toEqual([1, '']);
+        expect(r.stderr, args.join(' ')).toMatch(new RegExp(`^ctx: unknown verb: ${verb}$`, 'm'));
+        expect(r.stderr, args.join(' ')).toMatch(/^ctx unit: the unit module: /m);
+      }
+      expect(verbsIn(table).map((l) => l.trim().split(/ +/)[0])).not.toContain(verb);
+    }
+  });
+
   it('V-b: ctx session refuses rc 1 naming ctx unit; unit help answers rc 0', async () => {
     const r = await run(sb, ['session']);
     expect(r.code).toBe(1);

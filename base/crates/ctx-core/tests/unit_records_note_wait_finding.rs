@@ -1546,6 +1546,59 @@ fn finding_update_new_part_pins_answer_and_trace() {
 }
 
 #[test]
+fn finding_update_changed_lands_part_with_changed_trace_and_answer() {
+    let mut f = Fake::new();
+    f.put("team-handbook", &unit_record("team-handbook", "active", ""));
+    f.put(
+        "team-handbook/finding/HOLIDAY_DAYS",
+        &finding_record(
+            "Each person has 25 days of paid leave a year",
+            "stands",
+            "reason: \"contract\"",
+        ),
+    );
+    let job = job_of(
+        Job::RecordFindingUpdate,
+        &["team-handbook", "HOLIDAY_DAYS"],
+        &[
+            ("part", Some("statement")),
+            ("replace", Some("25")),
+            ("with", Some("26")),
+            ("changed", Some("the contract now allows 26 days")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let stored = put_value(&plan, "team-handbook/finding/HOLIDAY_DAYS").unwrap();
+    assert!(
+        stored.contains("statement: \"Each person has 26 days of paid leave a year\"\n"),
+        "{stored}"
+    );
+    assert!(stored.contains("_change: \"changed\"\n"), "{stored}");
+    let traces = trace_values(&plan);
+    assert_eq!(traces.len(), 1);
+    assert!(
+        traces[0].contains(
+            "change: \"changed\"\nwhy: \"the contract now allows 26 days\"\npart: \"statement (exact stretch)\"\n"
+        ),
+        "{}",
+        traces[0]
+    );
+    assert!(
+        traces[0].contains("statement: \"Each person has 25 days of paid leave a year\"\n"),
+        "{}",
+        traces[0]
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "updated unit#team-handbook/finding/HOLIDAY_DAYS, part statement: changed: the contract now allows 26 days\n  before: Each person has 25 days of paid leave a year\n  now: Each person has 26 days of paid leave a year\n  the trace keeps the whole piece as it stood\nnext: carry on\n"
+    );
+}
+
+#[test]
 fn finding_update_old_flags_alias_and_rhythm_pass_through_and_said_by_never() {
     let mut f = Fake::new();
     f.put("team-handbook", &unit_record("team-handbook", "active", ""));

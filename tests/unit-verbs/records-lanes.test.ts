@@ -263,6 +263,65 @@ describe.concurrent('ctx unit lane on a record drawer', () => {
     expect(lane).toContain('report ::\n  REPORT ::\n    ## not a head\n  CHANGED ::\n    x\n  TESTS ::\n    y\n  VERDICT ::\n    done\n');
   });
 
+  it('wait on --child names a lane, refuses an absent lane, and a resent lane report lands on the parent\'s new wait', async () => {
+    const sb = await seeded('resend');
+    await ok(sb, 'lane', 'delegate', 'signup-city', 'write-export', ...laneFlags);
+    const body = 'CHANGED ::\n  cmd/export_orders.go, store/orders.go\nTESTS ::\n  make test: 208 passed\n';
+    const first = await reportRun(sb, ['signup-city', 'write-export'], body);
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    expect(readUnitRecord(sb, 'signup-city/wait/w1')).toContain('status: "arrived"\n');
+    await ok(sb, 'scope', 'update', 'signup-city', 'find-the-drop', '--part=objective', '--add=, acted on', '--changed=read the report');
+
+    await refused(
+      sb,
+      ['wait', 'on', 'signup-city', '--on=human', '--for=Send the lane out again', '--about=find-the-drop', '--child=gone'],
+      'refused: wait on: lane gone names nothing in unit signup-city; check the lane (ctx unit load signup-city)\n',
+    );
+    expect(
+      await ok(
+        sb,
+        'wait',
+        'on',
+        'signup-city',
+        '--on=human',
+        '--for=Send the lane out again',
+        '--about=find-the-drop',
+        '--child=write-export',
+      ),
+    ).toBe(
+      'waiting w2 on human, for Send the lane out again\n' +
+        '  about find-the-drop\n' +
+        '  it blocks concluding find-the-drop until it arrives or is let go\n' +
+        'next: when it comes, ctx unit wait arrived signup-city w2 --what=... (or with the finding it rules, in the same command)\n',
+    );
+    const waitOpen = readUnitRecord(sb, 'signup-city/wait/w2');
+    expect(waitOpen).toContain(
+      'on: "human"\nfor: "Send the lane out again"\nabout: "unit#signup-city/scope/find-the-drop"\nstatus: "open"\nchild: "unit#signup-city/lane/write-export"\n',
+    );
+
+    const body2 = 'CHANGED ::\n  cmd/export_orders.go\nTESTS ::\n  make test: 209 passed\n';
+    const second = await reportRun(sb, ['signup-city', 'write-export'], body2);
+    expect([second.code, second.stderr]).toEqual([0, '']);
+    expect(second.stdout).toBe(
+      `wrote the report of lane write-export: CHANGED, TESTS (${Buffer.byteLength(body2)} bytes)\n` +
+        "  arrived on the parent's wait w2 on lane write-export: read at unit#signup-city/lane/write-export/report\n" +
+        "  shown as new at the parent's load until the parent acts there\n" +
+        'next: the parent reads the report (ctx unit get unit#signup-city/lane/write-export/report); to send the lane out again, open a new wait (ctx unit wait on signup-city --on=human --for="..." --about=find-the-drop --child=write-export)\n',
+    );
+    const waitArrived = readUnitRecord(sb, 'signup-city/wait/w2');
+    expect(waitArrived).toContain('status: "arrived"\n');
+    expect(waitArrived).toContain('what: "the report of lane write-export (CHANGED, TESTS)"\n');
+    expect(waitArrived).toContain('read_at: "unit#signup-city/lane/write-export/report"\n');
+    expect(waitArrived).toContain('child: "unit#signup-city/lane/write-export"\n');
+    const loaded = await ok(sb, 'load', 'signup-city');
+    expect(loaded).toContain('NEW FROM OUTSIDE (shown until you act there)\n  find-the-drop: lane return on w2 (on lane write-export), ');
+    expect(loaded).toContain(
+      'the report of lane write-export (CHANGED, TESTS)\n    read at unit#signup-city/lane/write-export/report\n',
+    );
+    await ok(sb, 'scope', 'update', 'signup-city', 'find-the-drop', '--part=objective', '--add=, sent out', '--changed=sent the lane out again');
+    expect(await ok(sb, 'load', 'signup-city')).not.toContain('NEW FROM OUTSIDE');
+  });
+
   it('delegate --rhythm stamps the unit, records the rhythm line in the brief, and prints the next gate', async () => {
     const sb = await seeded('stamp');
     plantRhythms(sb);
