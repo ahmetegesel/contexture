@@ -1,11 +1,11 @@
 #!/bin/sh
-# summary: finding operations (settle, replace, withdraw, update, add, show, supersede, drop, list)
+# summary: finding operations with quiet old alias subcommands (settle, replace, withdraw, update, add, show, supersede, drop, list)
 # usage: ctx unit finding <subcommand> <unit> [args...]
 # help: a finding is a settled truth the unit stands on; NAME is upper case letters, digits, and underscores; --ref repeats (one REF line each), its target checked through its owner's get before any write; --rhythm stamps the unit checked against the rhythm copy in effect; the unit module holds the record rules: a CLOSED unit refuses every write
 # subcommand: settle settle a finding with its statement and its reason or its digests
-# usage: ctx unit finding settle <unit> <NAME> --statement="..." [--reason="<why>"] [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# usage: ctx unit finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
 # subcommand: replace replace one or more findings with a new settled finding
-# usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement="..." [--reason="<why>"] [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--digests=<note|address>...] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# usage: ctx unit finding replace <unit> <NAME> --replaces=<NAME>[,<NAME>...] --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
 # subcommand: withdraw withdraw a finding with its why
 # usage: ctx unit finding withdraw <unit> <NAME> --why="..." [--rhythm="<name> <N> <GATE>"]
 # subcommand: update update one labelled part of a finding with a granular form and a changed or wrong reason
@@ -21,5 +21,5 @@
 # subcommand: drop withdraw a finding (quiet old alias of withdraw)
 # usage: ctx unit finding drop <unit> <NAME> [--json]
 # help: the old alias records the why the old verb never took as not said; the address still answers withdrawn and why
-# subcommand: list list the findings
+# subcommand: list list the findings (quiet old alias of ctx unit load)
 # usage: ctx unit finding list <unit> [--active-only] [--json]

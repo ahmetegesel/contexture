@@ -1062,6 +1062,37 @@ fn current_stale_line(stamp: &RhythmStamp) -> Vec<u8> {
     ])
 }
 
+fn current_stale_no_copy_line(stamp: &RhythmStamp) -> Vec<u8> {
+    let step_s = stamp.step.to_string();
+    let mut out = words(&[
+        b"rhythm",
+        b"stale:",
+        &stamp.name,
+        step_s.as_bytes(),
+        &stamp.gate,
+        b"matches",
+        b"no",
+        b"step",
+        b"of",
+        b"the",
+        b"effective",
+        b"rhythm;",
+        b"no",
+        b"copy",
+        b"of",
+        &stamp.name,
+        b"is",
+        b"in",
+        b"effect",
+        b"now:",
+        b"write",
+        b"it",
+        b"again",
+    ]);
+    out.extend_from_slice(&crate::wire::unit_text::rhythm_write_parens(&stamp.name));
+    out
+}
+
 fn current_completed_line(stamp: &RhythmStamp) -> Vec<u8> {
     let step_s = stamp.step.to_string();
     words(&[
@@ -1115,7 +1146,7 @@ pub fn current_line(
     };
     let copy = effective.filter(|r| r.name == stamp.name);
     let Some(rec) = copy else {
-        return current_stale_line(stamp);
+        return current_stale_no_copy_line(stamp);
     };
     match next_gate(rec, stamp.step, &stamp.gate) {
         Ok(Some(n)) => current_in_force_line(stamp, stamp.step + 1, &n.gate, &n.outcome),
@@ -1136,7 +1167,7 @@ pub fn current_line_from_steps(
         return current_none_line(unit);
     };
     let Some(steps) = steps else {
-        return current_stale_line(stamp);
+        return current_stale_no_copy_line(stamp);
     };
     match next_gate_of(steps, stamp.step, &stamp.gate) {
         Ok(Some(n)) => current_in_force_line(stamp, n.step, &n.gate, &n.outcome),

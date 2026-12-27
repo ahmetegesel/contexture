@@ -560,7 +560,7 @@ fn the_current_line_prints_the_four_pinned_forms() {
     };
     assert_eq!(
         current_line(b"u", Some(&gone), None),
-        b"rhythm stale: tidepool-own 2 BUILD matches no step of the effective rhythm; read it: ctx rhythm show tidepool-own".to_vec()
+        b"rhythm stale: tidepool-own 2 BUILD matches no step of the effective rhythm; no copy of tidepool-own is in effect now: write it again (ctx rhythm write tidepool-own)".to_vec()
     );
     let stale = RhythmStamp {
         name: b"work".to_vec(),
@@ -621,6 +621,6 @@ fn current_line_from_steps_prints_the_same_four_forms_for_the_load() {
     );
     assert_eq!(
         current_line_from_steps(b"u", Some(&last), None),
-        b"rhythm stale: work 3 LAND matches no step of the effective rhythm; read it: ctx rhythm show work".to_vec()
+        b"rhythm stale: work 3 LAND matches no step of the effective rhythm; no copy of work is in effect now: write it again (ctx rhythm write work)".to_vec()
     );
 }

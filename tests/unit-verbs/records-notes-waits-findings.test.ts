@@ -603,6 +603,9 @@ describe.concurrent('ctx unit reads on a record drawer', () => {
       'history of unit#signup-city\n' +
         '  part objective, changed: clearer; before: Ship the form\n',
     );
+    await ok(sb, 'scope', 'park', 'signup-city', 'find-the-drop');
+    const parkedHistory = await ok(sb, 'history', 'unit#signup-city/scope/find-the-drop');
+    expect(noTime(parkedHistory)).toContain('  part status, not said; before: Find where the city is lost\n');
     expect(await ok(sb, 'events', 'unit#signup-city')).toMatch(/^events of signup-city in order of time:\n/);
   });
 

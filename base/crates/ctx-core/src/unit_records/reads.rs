@@ -446,7 +446,7 @@ fn display_field_value(rec: &Record, f: &Field) -> Vec<u8> {
                     } else {
                         let mut out = v;
                         out.extend_from_slice(b": ");
-                        out.extend_from_slice(&why);
+                        out.extend_from_slice(unit_text::said_plain(&why));
                         out
                     }
                 } else if v == b"replaced" {
@@ -467,11 +467,24 @@ fn display_field_value(rec: &Record, f: &Field) -> Vec<u8> {
                 if f.values.len() > 1 {
                     join_bytes(&f.values, b", ")
                 } else {
-                    f.values.first().cloned().unwrap_or_default()
+                    let v = f.values.first().cloned().unwrap_or_default();
+                    if said_field(&f.name) {
+                        unit_text::said_plain(&v).to_vec()
+                    } else {
+                        v
+                    }
                 }
             }
         },
     }
+}
+
+/// Whether a field holds the display form of a stored `changed/wrong/not_said` fact.
+fn said_field(name: &[u8]) -> bool {
+    matches!(
+        name,
+        b"reason" | b"why" | b"left_why" | b"dropped_why" | b"withdrawn_why" | b"outcome" | b"met"
+    )
 }
 
 fn push_field_for(out: &mut Vec<u8>, rec: &Record, f: &Field) {
@@ -499,7 +512,7 @@ fn finding_status_display(rec: &Record) -> Vec<u8> {
         if !why.is_empty() {
             let mut out = v;
             out.extend_from_slice(b": ");
-            out.extend_from_slice(&why);
+            out.extend_from_slice(unit_text::said_plain(&why));
             return out;
         }
     } else if v == b"replaced" {
@@ -518,7 +531,7 @@ fn render_finding(out: &mut Vec<u8>, rec: &Record) {
     rt::push_field(out, b"status", &finding_status_display(rec));
     let reason = rec.value(b"reason");
     if !reason.is_empty() {
-        rt::push_field(out, b"why", &reason);
+        rt::push_field(out, b"why", unit_text::said_plain(&reason));
     }
     let said_by = rec.value(b"said_by");
     if !said_by.is_empty() {
@@ -918,7 +931,12 @@ fn json_field_value(f: &Field) -> Vec<u8> {
                 out.push(b']');
                 out
             } else {
-                jstr(&f.values.first().cloned().unwrap_or_default())
+                let v = f.values.first().cloned().unwrap_or_default();
+                if said_field(&f.name) {
+                    jstr(unit_text::said_plain(&v))
+                } else {
+                    jstr(&v)
+                }
             }
         }
     }
@@ -1170,6 +1188,7 @@ fn record_summary_for_key_bytes(rec: &Record) -> Vec<u8> {
 struct HistoryBuilt {
     target: Target,
     traces: Vec<TraceView>,
+    current_status: Option<Vec<u8>>,
 }
 
 fn build_history(job: &RecordJob, data: &Data) -> Result<HistoryBuilt, Decision> {
@@ -1181,8 +1200,9 @@ fn build_history(job: &RecordJob, data: &Data) -> Result<HistoryBuilt, Decision>
             rt::history_names_nothing(raw),
         ));
     };
-    match fetch_target(data, &target, HISTORY, HISTORY_ACT)? {
-        Some(FetchedTarget::Present { .. }) | Some(FetchedTarget::Removed { .. }) => {}
+    let current_status = match fetch_target(data, &target, HISTORY, HISTORY_ACT)? {
+        Some(FetchedTarget::Present { rec, .. }) => Some(rec.value(b"status")),
+        Some(FetchedTarget::Removed { .. }) => None,
         None => {
             return Err(refuse(
                 HISTORY,
@@ -1190,9 +1210,13 @@ fn build_history(job: &RecordJob, data: &Data) -> Result<HistoryBuilt, Decision>
                 rt::history_names_nothing(raw),
             ))
         }
-    }
+    };
     let traces = list_traces(data, &target.key, HISTORY, HISTORY_ACT)?;
-    Ok(HistoryBuilt { target, traces })
+    Ok(HistoryBuilt {
+        target,
+        traces,
+        current_status,
+    })
 }
 
 /// Decide `ctx unit history`: fetch the target and its traces in place.
@@ -1218,14 +1242,31 @@ pub fn answer_history(
         return None;
     }
     let built = build_history(job, data).ok()?;
+    let status_of = |whole: &[u8]| {
+        store_text::parse(whole)
+            .ok()
+            .map(|rec| rec.value(b"status"))
+    };
+    let mut status_after: std::collections::HashMap<u64, Option<Vec<u8>>> =
+        std::collections::HashMap::new();
+    for t in &built.traces {
+        status_after.insert(t.version, status_of(&t.whole));
+    }
     let mut out = rt::history_head(&built.target.address);
     for t in &built.traces {
         let time = format_minute(&t.at);
-        let slot = rt::history_slot(if t.part.is_empty() {
-            None
-        } else {
-            Some(&t.part)
-        });
+        let mut part = t.part.clone();
+        if part.is_empty() {
+            let before_status = status_of(&t.whole);
+            let after_status = match status_after.get(&t.version.saturating_add(1)) {
+                Some(s) => s.clone(),
+                None => built.current_status.clone(),
+            };
+            if before_status.is_some() && after_status.is_some() && before_status != after_status {
+                part = b"status".to_vec();
+            }
+        }
+        let slot = rt::history_slot(if part.is_empty() { None } else { Some(&part) });
         let before = trace_before(t);
         out.extend_from_slice(&rt::history_line(&time, &slot, &t.change, &t.why, &before));
     }

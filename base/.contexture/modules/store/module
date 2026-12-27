@@ -5,8 +5,11 @@
 # is declared as a declaration record in the module's reserved declaration area (a one-line
 # description, a minting, field lines, moves, and a removal rule), and its records are
 # written through the store's own verbs, each write checked against the declaration, so a
-# workspace keeps generic data with no module of its own. An extension may declare containers
-# it owns through its manifest and declaration files: the installer declares each with the
-# extension as owner, the store keeps the owner line, the extension's uninstall answers for
-# its records and declaration (keep or delete), and ctx store check --declaration names the
-# records a changed declaration breaks before an update applies it.
+# workspace keeps generic data with no module of its own. Every removal takes a required
+# reason (--why="<reason>"), stored on the removal record and trace, and a removed id answers
+# removed with when and why; a retired id carried by the migration answers retired before
+# the migration. An extension may declare containers it owns through its manifest and
+# declaration files: the installer declares each with the extension as owner, the store keeps
+# the owner line, the extension's uninstall answers for its records and declaration (keep or
+# delete, its data delete carrying the reason the uninstall itself), and ctx store check
+# --declaration names the records a changed declaration breaks before an update applies it.

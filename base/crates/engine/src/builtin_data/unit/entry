@@ -1,5 +1,5 @@
 #!/bin/sh
-# summary: old entry operations (show, list, closure)
+# summary: quiet old alias of ctx unit get and ctx unit load: old entry operations (show, list, closure)
 # usage: ctx unit entry <subcommand> <unit> [args...]
 # help: entry is the stored word for a unit's old entries; every subcommand is a quiet alias: show and closure read the entry through ctx unit get, list lists old entries through ctx unit load
 # subcommand: show print one old entry's canonical block (quiet alias of ctx unit get)

@@ -526,7 +526,7 @@ fn load_rhythm_line_reads_stamped_last_and_no_copy_forms() {
     let out = out_of(&f, load_job(&["signup-city"], None, false));
     assert_eq!(
         visible_lines(&out).last().expect("last"),
-        "rhythm: rhythm stale: gone 1 OPEN matches no step of the effective rhythm; read it: ctx rhythm show gone"
+        "rhythm: rhythm stale: gone 1 OPEN matches no step of the effective rhythm; no copy of gone is in effect now: write it again (ctx rhythm write gone)"
     );
 }
 
@@ -1406,6 +1406,38 @@ FINDINGS
     assert_eq!(lane_lines[at..at + 7].join("\n"), expected);
     assert!(!lane_out.contains("A replaced finding is not loaded"));
     assert!(!lane_out.contains("COUNTER_LOCK"));
+}
+
+#[test]
+fn load_findings_show_not_said_as_plain_words_and_json_maps_it() {
+    let mut f = main_fake();
+    f.put(
+        "signup-city/finding/SILENT",
+        rec(vec![
+            line("statement", &["A silent finding"]),
+            line("reason", &["not_said"]),
+            line("settled_in", &["unit#signup-city"]),
+            line("status", &["stands"]),
+            line("_born", &["2026-12-25T09:04:00.000000Z"]),
+        ]),
+    );
+    f.put(
+        "signup-city/finding/GONE",
+        rec(vec![
+            line("statement", &["A withdrawn one"]),
+            line("reason", &["not_said"]),
+            line("withdrawn_why", &["not_said"]),
+            line("status", &["withdrawn"]),
+            line("_born", &["2026-12-25T09:05:00.000000Z"]),
+        ]),
+    );
+    let out = out_of(&f, load_job(&["signup-city"], None, false));
+    assert!(out.contains("    why: not said\n"), "{out}");
+    assert!(!out.contains("not_said"), "{out}");
+    assert!(!out.contains("GONE"), "{out}");
+    let json = out_of(&f, load_job(&["signup-city"], None, true));
+    assert!(json.contains("\"reason\":\"not said\""), "{json}");
+    assert!(!json.contains("not_said"), "{json}");
 }
 
 #[test]

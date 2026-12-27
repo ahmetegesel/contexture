@@ -277,7 +277,7 @@ fn remove_marks_out_of_use_with_one_trace_keeps_the_record_and_writes_no_removal
     assert_eq!(plan.writes.len(), 2, "the record put and its one trace");
     assert_eq!(
         answer_text(&job, &data, &plan),
-        "took rhythm work out of use: a shipped copy under it shows again\nnext: carry on; ctx rhythm write work brings it back\n"
+        "took rhythm work out of use; a copy under it, if one exists, shows again\nnext: carry on; ctx rhythm write work brings it back\n"
     );
 }
 

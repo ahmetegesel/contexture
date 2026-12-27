@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
-// Read-only census of the shipped text against the ruled command table.
-// Usage (from the repository branch root): bun one-wave/text-census.ts
+// Read-only census of the shipped text against the ruled command table and the words,
+// prompts, and briefs the build teaches.
+// Usage (from the repository branch root): bun one-wave/text-census.ts [--extra=<file>]... [--wire=<wire.rs>]
 //
 // The script reads files only. It derives the canonical ctx unit and ctx rhythm
 // command pairs and the quiet alias verbs from one-wave/tables/commands.md,
@@ -8,16 +9,57 @@
 // ctx unit or ctx rhythm command outside the table (including unknown
 // subcommands and wrong-case spellings), any removed name, any removed flag
 // (--gate, --yes, --piece), and any --lane not on a ctx unit load command
-// segment.
+// segment. It also fails on a workspace-own word (the master, a master unit,
+// the one wave, this wave), the storage token not_said in printed help or a
+// prompt, an old alias taught as current unless labelled an alias, and a lane
+// prompt or brief that does not teach ctx unit load --lane or still names
+// ctx lane show. --extra adds a synthetic file for a planted control;
+// --wire overrides the wire.rs read by the prompt check.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dir, '..');
 const TABLE = join(ROOT, 'one-wave', 'tables', 'commands.md');
+const WIRE_DEFAULT = join(ROOT, 'base', 'crates', 'ctx-core', 'src', 'wire.rs');
+const LANE_CORE = join(ROOT, 'base', 'crates', 'ctx-core', 'src', 'unit_records', 'lane.rs');
+const LANE_VERBS = join(ROOT, 'base', 'crates', 'engine', 'src', 'unit_verbs', 'lane.rs');
 
 const REMOVED_UNIT_VERBS = new Set(['rhythm', 'gate', 'word', 'correct', 'looked', 'remove', 'end']);
 const GROUP_VERBS = new Set(['scope', 'plan', 'note', 'wait', 'finding', 'lane', 'task', 'entry']);
 const REMOVED_FLAGS = ['--gate', '--yes', '--piece'];
+const FORBIDDEN_WORDS: readonly [string, RegExp][] = [
+  ['master unit', /\bmaster\s+unit\b/i],
+  ["the master's", /\bthe\s+master's\b/i],
+  ['the master', /\bthe\s+master\b/i],
+  ["master's", /\bmaster's\b/i],
+  ['a master', /\ba\s+master\b/i],
+  ['one wave', /\b(?:the\s+)?one[\s-]wave\b/i],
+  ['this wave', /\bthis\s+wave\b/i],
+];
+const NOT_SAID_TOKEN = /\bnot_said\b/;
+const OLD_ALIAS_CMD =
+  /\bctx\s+(?:unit\s+(?:task|entry|board|bootstrap|objective|record|refs|refs-to|stamp|audit|refresh|transfer)\b|lane\s+(?:create|show)\b)/;
+const ALIAS_LABEL = /\b(?:alias|aliases|old|gone|retired|history|legacy|previous|migrat\w*|accepted|kept)\b/i;
+
+function isPrintedHelp(rel: string): boolean {
+  return rel.includes('/builtin_data/') || rel.includes('/package/guide/') || rel.includes('/help/');
+}
+
+function aliasLabelledFile(lines: string[]): boolean {
+  return /quiet old alias|quiet alias|gone:/.test(lines.slice(0, 8).join('\n'));
+}
+
+function extractFunction(lines: string[], name: string): { start: number; body: string[] } | null {
+  const head = `pub fn ${name}(`;
+  const at = lines.findIndex((l) => l.includes(head));
+  if (at < 0) return null;
+  const body: string[] = [];
+  for (let i = at; i < lines.length; i++) {
+    body.push(lines[i]!);
+    if (i > at && /^ {4}\}\s*$/.test(lines[i]!)) break;
+  }
+  return { start: at, body };
+}
 // English words that can follow "ctx unit" or "ctx rhythm" in prose without naming a verb.
 const PROSE_WORDS = new Set([
   'act', 'acts', 'is', 'are', 'was', 'were', 'be', 'been', 'has', 'have', 'had', 'does', 'do', 'did',
@@ -31,7 +73,15 @@ type Violation = {
   area: string;
   file: string;
   line: number;
-  category: 'unknown-command' | 'removed-name' | 'removed-flag' | 'lane-flag';
+  category:
+    | 'unknown-command'
+    | 'removed-name'
+    | 'removed-flag'
+    | 'lane-flag'
+    | 'forbidden-word'
+    | 'storage-token'
+    | 'old-alias'
+    | 'prompt-brief';
   text: string;
   excerpt: string;
 };
@@ -44,6 +94,10 @@ type AreaStats = {
   removedNames: number;
   removedFlags: number;
   laneFlags: number;
+  words: number;
+  tokens: number;
+  oldAliases: number;
+  prompts: number;
   violations: number;
 };
 
@@ -328,7 +382,102 @@ function laneAllowedOnLine(line: string): boolean {
   return true;
 }
 
+function checkPromptAndBrief(
+  wirePath: string,
+  violations: Violation[],
+): AreaStats {
+  const st: AreaStats = {
+    files: 0,
+    commands: 0,
+    unit: 0,
+    rhythm: 0,
+    removedNames: 0,
+    removedFlags: 0,
+    laneFlags: 0,
+    words: 0,
+    tokens: 0,
+    oldAliases: 0,
+    prompts: 0,
+    violations: 0,
+  };
+  const push = (file: string, line: number, category: Violation['category'], text: string, excerpt: string) => {
+    st.violations++;
+    violations.push({ area: 'prompt-brief', file, line, category, text, excerpt });
+  };
+  if (existsSync(wirePath)) {
+    st.files++;
+    const rel = relative(ROOT, wirePath).replace(/\\/g, '/');
+    const lines = splitLines(readFileSync(wirePath, 'utf8'));
+    for (const name of ['lane_boundary', 'lane_boot', 'lane_journal', 'lane_report', 'lane_prompt']) {
+      const fn = extractFunction(lines, name);
+      if (!fn) {
+        push(rel, 1, 'prompt-brief', `missing function ${name}`, name);
+        continue;
+      }
+      st.prompts++;
+      const body = fn.body.join('\n');
+      fn.body.forEach((line, i) => {
+        for (const [label, re] of FORBIDDEN_WORDS) {
+          if (re.test(line)) {
+            st.words++;
+            push(rel, fn.start + i + 1, 'forbidden-word', label, line.trim().slice(0, 180));
+          }
+        }
+        if (NOT_SAID_TOKEN.test(line)) {
+          st.tokens++;
+          push(rel, fn.start + i + 1, 'storage-token', 'not_said', line.trim().slice(0, 180));
+        }
+        if (/ctx lane show|lane recipe/.test(line)) {
+          st.oldAliases++;
+          push(rel, fn.start + i + 1, 'old-alias', 'ctx lane show or lane recipe', line.trim().slice(0, 180));
+        }
+      });
+      if ((name === 'lane_prompt' || name === 'lane_boot') && !(body.includes('ctx unit load ') && body.includes('--lane='))) {
+        push(rel, fn.start + 1, 'prompt-brief', `${name} names no ctx unit load --lane`, name);
+      }
+      if (name === 'lane_journal' && !body.includes('ctx unit lane record ')) {
+        push(rel, fn.start + 1, 'prompt-brief', 'lane_journal names no ctx unit lane record', name);
+      }
+      if (name === 'lane_report' && !body.includes('ctx unit lane report ')) {
+        push(rel, fn.start + 1, 'prompt-brief', 'lane_report names no ctx unit lane report', name);
+      }
+    }
+  } else {
+    push(relative(ROOT, wirePath), 1, 'prompt-brief', 'wire.rs not found', wirePath);
+  }
+  for (const file of [LANE_CORE, LANE_VERBS]) {
+    if (!existsSync(file)) continue;
+    st.files++;
+    const rel = relative(ROOT, file).replace(/\\/g, '/');
+    const raw = readFileSync(file, 'utf8');
+    const lines = splitLines(raw);
+    lines.forEach((line, i) => {
+      if (/ctx lane show|lane recipe/.test(line)) {
+        st.oldAliases++;
+        push(rel, i + 1, 'old-alias', 'ctx lane show or lane recipe', line.trim().slice(0, 180));
+      }
+      if (NOT_SAID_TOKEN.test(line) && file === LANE_CORE) {
+        st.tokens++;
+        push(rel, i + 1, 'storage-token', 'not_said', line.trim().slice(0, 180));
+      }
+    });
+    if (file === LANE_CORE) {
+      st.prompts++;
+      for (const key of ['b"boot"', 'b"journal"', 'b"report"']) {
+        if (!raw.includes(key)) push(rel, 1, 'prompt-brief', `brief fixed block ${key} missing`, key);
+      }
+    }
+  }
+  return st;
+}
+
 function main(): number {
+  const extraFiles: string[] = [];
+  let wirePath = WIRE_DEFAULT;
+  for (const arg of process.argv.slice(2)) {
+    if (arg.startsWith('--extra=')) extraFiles.push(resolve(arg.slice('--extra='.length)));
+    else if (arg.startsWith('--wire=')) wirePath = resolve(arg.slice('--wire='.length));
+  }
   const { unitHeadings, rhythmHeadings, unitTop, unitPairs } = readTableSets();
   if (unitHeadings.length !== 37) {
     console.error(`text-census: expected 37 ctx unit canonical headings in commands.md, found ${unitHeadings.length}`);
@@ -344,17 +493,42 @@ function main(): number {
   for (const h of rhythmHeadings) allowedRhythm.add(h.split(/\s+/)[0]);
 
   const areas = collectAreas();
+  if (extraFiles.length > 0) {
+    const missing = extraFiles.filter((f) => !existsSync(f));
+    if (missing.length > 0) {
+      console.error(`text-census: --extra file not found: ${missing.join(', ')}`);
+      return 1;
+    }
+    areas.set('planted', extraFiles);
+  }
   const stats: Record<string, AreaStats> = {};
   const violations: Violation[] = [];
 
   for (const [area, files] of areas) {
-    const st: AreaStats = { files: 0, commands: 0, unit: 0, rhythm: 0, removedNames: 0, removedFlags: 0, laneFlags: 0, violations: 0 };
+    const st: AreaStats = {
+      files: 0,
+      commands: 0,
+      unit: 0,
+      rhythm: 0,
+      removedNames: 0,
+      removedFlags: 0,
+      laneFlags: 0,
+      words: 0,
+      tokens: 0,
+      oldAliases: 0,
+      prompts: 0,
+      violations: 0,
+    };
     stats[area] = st;
     for (const file of files) {
       const rel = relative(ROOT, file).replace(/\\/g, '/');
       const raw = readFileSync(file, 'utf8');
       if (raw.includes('\0')) continue; // binary payload, not shipped text
       const lines = stripHistoricalSections(rel, splitLines(raw));
+      const planted = area === 'planted';
+      const textArea = planted || area !== 'rust-shipped-text';
+      const printed = planted || isPrintedHelp(file.replace(/\\/g, '/'));
+      const aliasLabelled = !planted && aliasLabelledFile(lines);
       st.files++;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -422,11 +596,48 @@ function main(): number {
           st.violations++;
           violations.push({ area, file: rel, line: lineNo, category: 'lane-flag', text: '--lane', excerpt });
         }
+        // workspace-own words in the shipped text
+        if (textArea) {
+          for (const [label, re] of FORBIDDEN_WORDS) {
+            if (re.test(line)) {
+              st.words++;
+              st.violations++;
+              violations.push({ area, file: rel, line: lineNo, category: 'forbidden-word', text: label, excerpt });
+            }
+          }
+        }
+        // the storage token not_said in printed help or prompts
+        if (printed && NOT_SAID_TOKEN.test(line)) {
+          st.tokens++;
+          st.violations++;
+          violations.push({ area, file: rel, line: lineNo, category: 'storage-token', text: 'not_said', excerpt });
+        }
+        // an old alias taught as current unless labelled an alias
+        if (printed && !aliasLabelled && OLD_ALIAS_CMD.test(line) && !ALIAS_LABEL.test(line)) {
+          st.oldAliases++;
+          st.violations++;
+          violations.push({ area, file: rel, line: lineNo, category: 'old-alias', text: 'old alias taught as current', excerpt });
+        }
       }
     }
   }
+  stats['prompt-brief'] = checkPromptAndBrief(wirePath, violations);
 
-  const header = ['area', 'files', 'commands', 'unit', 'rhythm', 'removed-names', 'removed-flags', 'lane-flags', 'violations'];
+  const header = [
+    'area',
+    'files',
+    'commands',
+    'unit',
+    'rhythm',
+    'removed-names',
+    'removed-flags',
+    'lane-flags',
+    'words',
+    'tokens',
+    'old-aliases',
+    'prompt-brief',
+    'violations',
+  ];
   const rows = Object.entries(stats).map(([area, s]) => [
     area,
     String(s.files),
@@ -436,6 +647,10 @@ function main(): number {
     String(s.removedNames),
     String(s.removedFlags),
     String(s.laneFlags),
+    String(s.words),
+    String(s.tokens),
+    String(s.oldAliases),
+    String(s.prompts),
     String(s.violations),
   ]);
   const widths = header.map((h, idx) => Math.max(h.length, ...rows.map((r) => r[idx].length)));
@@ -444,9 +659,10 @@ function main(): number {
   console.log(widths.map((w) => '-'.repeat(w)).join('  '));
   for (const row of rows) console.log(fmt(row));
 
-  const totalCommands = Object.values(stats).reduce((a, s) => a + s.commands, 0);
-  const totalUnit = Object.values(stats).reduce((a, s) => a + s.unit, 0);
-  const totalRhythm = Object.values(stats).reduce((a, s) => a + s.rhythm, 0);
+  const shipped = Object.entries(stats).filter(([area]) => area !== 'prompt-brief' && area !== 'planted');
+  const totalCommands = shipped.reduce((a, [, s]) => a + s.commands, 0);
+  const totalUnit = shipped.reduce((a, [, s]) => a + s.unit, 0);
+  const totalRhythm = shipped.reduce((a, [, s]) => a + s.rhythm, 0);
   const totalViolations = violations.length;
   console.log('');
   console.log(`canonical: ${unitHeadings.length} ctx unit, ${rhythmHeadings.length} ctx rhythm; allowed ctx unit top-level verbs ${allowedUnit.size - 1} plus help, allowed ctx rhythm verbs ${allowedRhythm.size - 1} plus help`);
@@ -458,7 +674,9 @@ function main(): number {
     }
     return 1;
   }
-  console.log('text-census: clean (zero unknown commands, zero removed names or flags, zero misplaced --lane)');
+  console.log(
+    'text-census: clean (zero unknown commands, zero removed names or flags, zero misplaced --lane, zero workspace-own words, zero storage tokens in printed help or prompts, zero unlabelled old aliases, prompts and briefs teach ctx unit load --lane)',
+  );
   return 0;
 }
 

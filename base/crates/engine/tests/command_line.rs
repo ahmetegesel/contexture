@@ -1874,7 +1874,7 @@ fn reading_help_tables_carry_their_rules_and_flags() {
     assert_eq!(board_help.2, 0, "board help rc");
     let board_text = text(&board_help.0);
     for line in [
-        "ctx unit board: the live view: answers as ctx unit load page 1",
+        "ctx unit board: quiet old alias of ctx unit load: the live view; answers as ctx unit load page 1",
         "  answers as the load (same content as ctx unit load <unit> page 1, continuing in its pages): the unit's objective and status, next, what arrived from outside, scopes in hand and waiting, open waits, notes about no scope, findings, concluded or dropped scopes, old entries apart, and the rhythm line",
         "  the compressed view prints every unit#<unit>/ of the unit as ~/, named once by the legend line, exactly as ctx unit load does; the item reads and stored data stay full, and a ~/ token copied into a write refuses naming its full address",
     ] {
@@ -5417,7 +5417,7 @@ fn lane_create_help_forms_print_the_table_and_refuse_misplaced_flags() {
     assert_eq!(text(&table.1), "", "lane create help stderr");
     let table_text = text(&table.0);
     assert!(
-        table_text.starts_with("ctx lane create: quiet old alias of ctx unit lane delegate: create a subagent lane from its brief parameters\n\nusage:\n  ctx lane create <unit> <lane-slug> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--ref=...]... [--task=unit#<unit>/task/<slug>]... [--decision=unit#<unit>/entry/<slug>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n\nhelp:\n"),
+        table_text.starts_with("ctx lane create: quiet old alias of ctx unit lane delegate: create a subagent lane from its brief parameters\n\nusage:\n  ctx lane create <unit> <lane-slug> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--ref=...]... [--task=unit#<unit>/scope/<slug>]... [--decision=unit#<unit>/entry/<slug>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n\nhelp:\n"),
         "lane create help header and usage: {table_text}"
     );
     for line in [
@@ -5429,7 +5429,7 @@ fn lane_create_help_forms_print_the_table_and_refuse_misplaced_flags() {
         "  --scope=\"...\"        required, repeatable: a step or question with its exit condition, in order; the verb numbers the steps, so a value carries no number",
         "  --report=\"...\"       required, repeatable: a section the report owes, its name and what it carries, written NAME :: what it carries; the dispatcher reads only the report; a value that is a name alone with no \" ::\", or whose name is not a letter or digit then letters, digits, underscore, dash, refuses rc 1 (ERR_INVALID_ARGUMENT) naming the fix, nothing written",
         "  --ref=...            repeatable: a pointer the subagent reads at boot, a full address <owner>#<path> its owner's get answers (a short or legacy form refuses naming its full address); the brief slices context, never dumps it",
-        "  --task=unit#<unit>/task/<slug>   repeatable: a scope the lane works, checked to exist; its objective stands in the scope",
+        "  --task=unit#<unit>/scope/<slug>   repeatable: a scope the lane works, checked to exist; its objective stands in the scope, and the old unit#<unit>/task/<slug> address still answers",
         "  --decision=unit#<unit>/entry/<slug>   repeatable: an old entry holding a decision the lane honors, checked to exist",
         "  --rhythm=\"<name> <N> <GATE>\"   the process in force, checked against the rhythm copy in effect; delegate stores it in the unit's rhythm_stamp field and the brief's rhythm line, and the answer prints the next gate",
         "  --fact=\"...\"         repeatable: one isolated constraint from the dispatcher's context, kept one per line",
@@ -5439,7 +5439,7 @@ fn lane_create_help_forms_print_the_table_and_refuse_misplaced_flags() {
         "  every value is one line of valid UTF-8 (a newline, a carriage return, or another byte refuses naming the flag); an empty value counts as missing, while an empty --ref, --task, or --decision refuses as malformed, as every REF write does; a flag that is not repeatable given twice refuses; a missing required flag refuses naming each with its purpose; a refusal writes nothing",
         "  an existing lane refuses rc 1 (ERR_ENTITY_EXISTS) with its brief unchanged unless --replace is given for an unstarted lane; a CLOSED unit refuses rc 1; every ref, task, and decision is looked up through its owner's get before the write, a missing one refusing rc 1 (ERR_ENTITY_NOT_FOUND)",
         "  example: ctx lane create my-unit gather-cache --goal=\"map the cache callers for the cache task; stop at the report\" --branch=\"the workspace checkout on main at abc1234\" --writes=\"read only\" --scope=\"list every caller of the cache; done when each names its file and symbol\" --report=\"CALLERS :: each caller with its file and symbol\"",
-        "  the dispatch prompt it prints, its three lines quoted (a re-dispatch fills <unit> and <lane>): \"You are a dispatched subagent working lane <lane> of unit <unit>. Your full brief is the lane recipe: read it first and follow it exactly: ctx lane show <unit> <lane> recipe\" \"Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/<lane>/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the recipe's write scope adds.\" \"Return a short summary only; the report carries the substance.\"",
+        "  the dispatch prompt it prints, its three lines quoted (a re-dispatch fills <unit> and <lane>): \"You are a dispatched subagent working lane <lane> of unit <unit>. Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load <unit> --lane=<lane> (brief: unit#<unit>/lane/<lane>/brief)\" \"Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/<lane>/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.\" \"Return a short summary only; the report carries the substance.\"",
     ] {
         assert!(table_text.contains(line), "lane create help missing {line:?}: {table_text}");
     }
@@ -11550,7 +11550,7 @@ fn record_rhythm_current_reads_the_unit_record_rhythm_stamp() {
     ok(
         "current no copy",
         case.rhythm("current", &["piano-at-forty"]),
-        "rhythm stale: tidepool-own 2 BUILD matches no step of the effective rhythm; read it: ctx rhythm show tidepool-own\n",
+        "rhythm stale: tidepool-own 2 BUILD matches no step of the effective rhythm; no copy of tidepool-own is in effect now: write it again (ctx rhythm write tidepool-own)\n",
     );
     ok(
         "current stale gate",
@@ -11589,7 +11589,7 @@ fn record_rhythm_remove_marks_out_of_use_and_keeps_the_record_with_one_trace() {
     ok(
         "remove work",
         case.rhythm("remove", &["work"]),
-        "took rhythm work out of use: a shipped copy under it shows again\nnext: carry on; ctx rhythm write work brings it back\n",
+        "took rhythm work out of use; a copy under it, if one exists, shows again\nnext: carry on; ctx rhythm write work brings it back\n",
     );
     let kept = std::fs::read_to_string(case.root.join(".contexture/rhythms/work.md"))
         .expect("record kept");

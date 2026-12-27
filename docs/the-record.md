@@ -162,7 +162,7 @@ ctx rhythm remove <name>
 
 - `list` prints one line per effective rhythm in shadow order, with its origin and trigger, then the select line.
 - `show` prints the copy in effect from its fields in the rhythm text layout, ending with the generated stamp hint line `stamp: pass --rhythm="<name> <N> <GATE>" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)`.
-- `current` reads the unit's `rhythm_stamp` field and prints the one line: `rhythm in force: <name> at <N> <GATE>; next gate: ...`, the completed line at the last gate, the stale line when the stamp matches no step of the effective rhythm, or the none line when the unit carries no stamp. The load prints this same line labeled `rhythm:`.
+- `current` reads the unit's `rhythm_stamp` field and prints the one line: `rhythm in force: <name> at <N> <GATE>; next gate: ...`, the completed line at the last gate, the stale line when the stamp matches no step of the effective rhythm (ending `read it: ctx rhythm show <name>` when a copy is in effect, or `no copy of <name> is in effect now: write it again (ctx rhythm write <name>)` when none is), or the none line when the unit carries no stamp. The load prints this same line labeled `rhythm:`.
 - `write` reads the workspace's own copy whole on standard input in the layout `show` prints, with the generated hint line accepted and ignored, and makes or replaces the workspace record. The header name must equal the operand. A write onto an out-of-use record brings it back to `in_use`.
 - `remove` marks the workspace's copy `out_of_use` in place with one trace, keeps the record, and burns no name; a later `write` brings it back. No command writes an extension's or the builtin's copy; the installer writes an extension's rhythm files as records on install and update, untraced, and removes them on uninstall. Migration turns rhythm files into records and carries each unit's last stamp into `rhythm_stamp`.
 
@@ -212,7 +212,7 @@ A fresh session therefore loads the open work: what is in front, open, waiting, 
 
 `ctx migrate` converts a workspace written in the earlier shape once, into format 2. The migration turns the old unit state, tasks, journal entries, findings, lanes, and rhythm files into records of the containers above; every old task becomes a scope, every old finding a finding, every old journal entry an `entry`, and every lane one lane record with its journal entries in its `journal` container. Every old piece that fits no declared field lands in the record's `original` block unchanged (for an odd lane journal item, a record of its own), so no old text is lost. Stored pointers stay as written: `ctx unit get` and the other reads resolve old task, recipe, and recipe-section addresses. Old content the migration cannot keep is counted and named by the dry run. Anchors are dropped and counted; each old entry keeps its period. A stored record read after migration keeps every value it held, including legacy status words and extra fields.
 
-A workspace still at record format 1 refuses every command except `ctx migrate`, the extension verbs install, update, and list, the version, every help form, and the private hook reads; every other command answers rc 1 naming `ctx migrate`.
+A workspace still at record format 1 refuses every command except `ctx migrate`, the extension verbs install, update, and list, the extension catalog verbs add, update, and list, the version, every help form, and the private hook reads; every other command answers rc 1 naming `ctx migrate`.
 
 ## Splitting a unit
 

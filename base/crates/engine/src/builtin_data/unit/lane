@@ -4,7 +4,13 @@
 # help: a lane is one record inside its unit: its brief, its report, and the scope handed from; delegate creates the lane, its brief, a wait on the child about the scope handed from, and prints the dispatch prompt; record writes one journal entry inside the lane; report reads the whole report on standard input, requires the sections the brief names (each non-empty), keeps any section beyond the brief and any text before the first section head under REPORT, lands it, and closes the parent's wait as arrived; --rhythm on delegate stamps the unit
 # subcommand: delegate send a lane out with its brief, its wait, and the dispatch prompt
 # usage: ctx unit lane delegate <unit> <lane> --goal="..." --branch="..." --writes="..." --scope="..."... --report="..."... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/scope/<slug>>]... [--decision=<address>]... [--rhythm="<name> <N> <GATE>"] [--fact="..."]... [--substrate="..."] [--replace]
+# help: composes the lane's brief from the flags, stores the lane record inside its unit with an empty journal and a wait on the child about the scope handed from, and prints the dispatch prompt; --part-of names the scope handed from and fills from the unit when omitted with no scope in hand; --task takes a scope address, and the old unit#<unit>/task/<slug> address still answers; --replace rewrites an unstarted lane's brief whole keeping its journal and report; --rhythm stamps the unit
+# help: exit codes: 0 lane created or replaced and prompt printed; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: record write one journal entry inside the lane
 # usage: ctx unit lane record <unit> <lane> --what="..." [--slug=<slug>] [--thread="<what it awaits>"] [--ref=<address>]...
+# help: appends one journal entry inside the lane's journal container at unit#<unit>/lane/<lane>/journal/<slug>; --what is one line, --slug overrides the date slug, --thread names what the lane awaits, and --ref repeats one REF line each checked through its owner's get; a CLOSED unit refuses
+# help: exit codes: 0 journal entry recorded; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: report write the lane's whole report on standard input
 # usage: ctx unit lane report <unit> <lane> < report.txt
+# help: reads the whole report on standard input, requires every section the brief names and keeps any section beyond the brief and any text before the first section head under REPORT, lands it, and closes the parent's wait on the lane as arrived; a later report replaces the previous one with a trace
+# help: exit codes: 0 report written; 1 a refusal or bad argument; 2 a storage failure or unreadable stdin

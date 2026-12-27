@@ -77,7 +77,7 @@ describe.concurrent('ctx rhythm current: the unit record rhythm_stamp field', ()
       ['none-u', NONE('none-u')],
       ['force-u', 'rhythm in force: probe at 2 CLOSE; next gate: 3 LAND: the workspace probe land gate'],
       ['done-u', 'rhythm completed: probe at its last gate 3 LAND'],
-      ['piano-at-forty', 'rhythm stale: tidepool-own 2 BUILD matches no step of the effective rhythm; read it: ctx rhythm show tidepool-own'],
+      ['piano-at-forty', 'rhythm stale: tidepool-own 2 BUILD matches no step of the effective rhythm; no copy of tidepool-own is in effect now: write it again (ctx rhythm write tidepool-own)'],
       ['stale-u', 'rhythm stale: probe 2 SHUT matches no step of the effective rhythm; read it: ctx rhythm show probe'],
     ];
     for (const [unit, line] of cases) {
@@ -113,7 +113,7 @@ describe.concurrent('ctx rhythm write: the workspace copy whole on standard inpu
     const removed = await rh(sb, 'remove', 'work');
     expect([removed.code, removed.stdout, removed.stderr]).toEqual([
       0,
-      'took rhythm work out of use: a shipped copy under it shows again\nnext: carry on; ctx rhythm write work brings it back\n',
+      'took rhythm work out of use; a copy under it, if one exists, shows again\nnext: carry on; ctx rhythm write work brings it back\n',
       '',
     ]);
     expect((await rh(sb, 'show', 'work')).code).toBe(1);
@@ -186,7 +186,7 @@ describe.concurrent('ctx rhythm remove: the workspace copy out of use and the sh
     const removed = await rh(sb, 'remove', 'work');
     expect([removed.code, removed.stdout, removed.stderr]).toEqual([
       0,
-      'took rhythm work out of use: a shipped copy under it shows again\nnext: carry on; ctx rhythm write work brings it back\n',
+      'took rhythm work out of use; a copy under it, if one exists, shows again\nnext: carry on; ctx rhythm write work brings it back\n',
       '',
     ]);
     expect((await rh(sb, 'list')).stdout).toContain('work | extension | use when: the extension copy trigger | activation: propose');

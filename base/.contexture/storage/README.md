@@ -937,7 +937,7 @@ exits non zero refuses rc 2
 workspace's `record.format` and refuses a workspace at record format 2 or above rc 1
 `ERR_INVALID_TRANSITION`, `store-move <command>: error: the storage move does not move a
 workspace at record format <n> until its rework (ERR_INVALID_TRANSITION)`, before any key,
-backup, or scratch folder is touched; the move's own rework is not in this wave, and the
+backup, or scratch folder is touched; the move's own rework is not in this release, and the
 drawer format gate stays at 1. The preflight reads every namespace, then
 refuses in this order: rc 2 `ERR_STORAGE_READ` a source namespace whose `store.list` reads
 no key while its `storage.health` reads the store present (a blind source); rc 1

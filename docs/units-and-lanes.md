@@ -8,7 +8,7 @@ This page covers the container and the flow: what a unit is, what it holds, how 
 
 Everything you do belongs to a unit of work. You never manage them: you name what you want, and the agent finds the matching unit or begins a new one, and tells you which.
 
-A unit is a record in the unit module's containers over the storage layer, read and written only through the `ctx unit` verbs. A fresh workspace starts at record format 2, which `ctx init` writes. A drawer still at record format 1 admits only `ctx migrate`, the extension commands `install`, `update`, and `list`, `--version`, every help form, and the private hook reads; every other command refuses with one line naming `ctx migrate`. The unit opens when the work starts and closes when the work is done, not when a chat ends. Working periods come and go, context windows come and go, the unit stays.
+A unit is a record in the unit module's containers over the storage layer, read and written only through the `ctx unit` verbs. A fresh workspace starts at record format 2, which `ctx init` writes. A drawer still at record format 1 admits only `ctx migrate`, the extension commands `install`, `update`, and `list`, the extension catalog commands `add`, `update`, and `list`, `--version`, every help form, and the private hook reads; every other command refuses with one line naming `ctx migrate`. The unit opens when the work starts and closes when the work is done, not when a chat ends. Working periods come and go, context windows come and go, the unit stays.
 
 The unit is the context boundary. When the agent works on it, it reads that unit's record and nothing else. No rule has to say "do not read the rest": the load is bounded by construction. The record is the index, and the unit's lifecycle bounds it.
 

@@ -161,11 +161,20 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
       'withdrew CITY_OPTIONAL: not said\n',
     );
     expect(readUnitRecord(sb, 'welcome-city/finding/CITY_OPTIONAL')).toContain('withdrawn_why: "not_said"\n');
-    expect(await ok(sb, 'finding', 'show', 'welcome-city', 'NEW_ONE')).toContain(
-      'unit#welcome-city/finding/NEW_ONE: A new statement',
-    );
-    expect(await ok(sb, 'finding', 'list', 'welcome-city')).toContain('FINDINGS\n');
-    const flist = JSON.parse(await ok(sb, 'finding', 'list', 'welcome-city', '--json'));
+    const showOne = await ok(sb, 'finding', 'show', 'welcome-city', 'NEW_ONE');
+    expect(showOne).toContain('unit#welcome-city/finding/NEW_ONE: A new statement');
+    expect(showOne).toContain('why: not said\n');
+    expect(showOne).not.toContain('not_said');
+    const showJson = await ok(sb, 'finding', 'show', 'welcome-city', 'NEW_ONE', '--json');
+    expect(showJson).not.toContain('not_said');
+    expect(JSON.parse(showJson).reason).toBe('not said');
+    const listText = await ok(sb, 'finding', 'list', 'welcome-city');
+    expect(listText).toContain('FINDINGS\n');
+    expect(listText).toContain('why: not said\n');
+    expect(listText).not.toContain('not_said');
+    const listJsonText = await ok(sb, 'finding', 'list', 'welcome-city', '--json');
+    expect(listJsonText).not.toContain('not_said');
+    const flist = JSON.parse(listJsonText);
     expect(flist.findings.length).toBeGreaterThan(0);
 
     expect(

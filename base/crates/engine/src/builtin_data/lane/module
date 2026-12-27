@@ -1,4 +1,4 @@
-# summary: subagent lane management: create, record, report, show
+# summary: subagent lane management: ctx unit lane delegate, record, report; quiet old aliases ctx lane create, record, report, show
 # version: 1.1.0
 # description:
 # The lane module is the subagent dispatch surface: a lane is one record inside its unit

@@ -646,16 +646,24 @@ reserved-key suffix rule at the gate), and again on 2026-12-26 after the master 
 2026-12-26 rulings, and step six sync edited all five tables through branch head `2186bb8a`,
 and once more on 2026-12-26 for the seven wording and source defects of
 `review-step-six-behavior-tables` applied at branch head `539b1014` to `unit-containers.md`,
-`door-and-record-form.md`, and `docs-containers.md`.
+`door-and-record-form.md`, and `docs-containers.md`, and again on 2026-12-27 for the round two
+help and table sync (task G, head `dbd2c5a8`): the two wrong lines of `commands.md` (the rhythm
+name is no reference address; a declared required `ref` field splits from the built-in ref
+lines), the idea declaration example without moves and without `never` on `dumped` in
+`door-and-record-form.md`, and the round two behavior rows (store removal reason and removed
+answer, scope update outcome and dropped_why gating, transfer's two-command refusal, the record
+sweep's dry run, load ref_units and arrivals and withdrawn findings, events order, lane brief
+fixed blocks, history part status, not_said display, and the format 1 admitted catalog verbs)
+in `commands.md` and `unit-containers.md`.
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
-| `unit-containers.md` | 865 | 143,079 | `d14607ab795e7faf0f8330304b495eb0022f769914991e03b567f707c5b4278b` |
-| `commands.md` | 1,826 | 301,352 | `7a8369f6fead6f271a32a2d925db0a8ffda9fb89feb2d59c979987811efb0e79` |
-| `door-and-record-form.md` | 551 | 117,977 | `6d6d8e6123967854cacbb050dfdcc22cd547a6d501b66e51ea4770ce96edb26e` |
+| `unit-containers.md` | 865 | 144,272 | `ed08e1fb9316d0cf820bd495602826eff4b5f6155fb216c438ba05ddf0005ed1` |
+| `commands.md` | 1,832 | 309,815 | `c5660d6e46259cd32a02f57337afb1e7ad4ab5e9b580fc2b5c14181b2c59e16f` |
+| `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
 | `docs-containers.md` | 1,839 | 146,463 | `e40445bf1de3bc1724b7f8aac65b5ac4b34ad7e26dbc2ff5382ad44975fba020` |
-| **Total (five tables)** | **5,708** | **783,738** | |
+| **Total (five tables)** | **5,711** | **793,696** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

@@ -884,7 +884,175 @@ fn get_refuses_an_address_that_names_nothing_with_the_pinned_line() {
     assert_eq!(code.as_bytes(), b"ERR_ENTITY_NOT_FOUND");
 }
 
+#[test]
+fn get_renders_not_said_as_plain_words_in_text_and_json() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/finding/SILENT",
+        &record(
+            vec![
+                line_field("statement", &["A silent finding"]),
+                line_field("reason", &["not_said"]),
+                line_field("settled_in", &["unit#u"]),
+                line_field("status", &["stands"]),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/finding/GONE",
+        &record(
+            vec![
+                line_field("statement", &["A withdrawn finding"]),
+                line_field("reason", &["not_said"]),
+                line_field("withdrawn_why", &["not_said"]),
+                line_field("settled_in", &["unit#u"]),
+                line_field("status", &["withdrawn"]),
+            ],
+            Some("2026-12-25T09:02:00.000003Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(
+        Job::RecordGet,
+        &["unit#u/finding/SILENT", "unit#u/finding/GONE"],
+        &[],
+    );
+    let out = text_answer(&f, &job);
+    assert!(out.contains("  why: not said\n"), "{out}");
+    assert!(out.contains("  status: withdrawn: not said\n"), "{out}");
+    assert!(!out.contains("not_said"), "{out}");
+
+    let (jjob, _) = job_of(
+        Job::RecordGet,
+        &["unit#u/finding/SILENT", "unit#u/finding/GONE"],
+        &[],
+    );
+    let (d, data) = run(&f, &jjob);
+    let plan = match d {
+        Decision::Planned(p) => p,
+        other => panic!("expected planned, got {other:?}"),
+    };
+    let mut job2 = jjob.clone();
+    if let Job::RecordGet(j) = &mut job2 {
+        j.json = true;
+    }
+    let json = match job2.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8_lossy(&out).to_string(),
+        other => panic!("expected record answer, got {other:?}"),
+    };
+    assert!(json.contains("\"reason\":\"not said\""), "{json}");
+    assert!(json.contains("\"withdrawn_why\":\"not said\""), "{json}");
+    assert!(!json.contains("not_said"), "{json}");
+}
+
 // ---------------------------------------------------------------- history
+
+#[test]
+fn history_names_part_status_on_a_status_move_for_every_kind() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    let scope_now = record(
+        vec![
+            line_field("objective", &["Do the thing"]),
+            line_field("status", &["in_hand"]),
+            line_field("part_of", &["unit#u"]),
+        ],
+        Some("2026-12-25T09:01:00.000002Z"),
+        2,
+    );
+    f.record("u/scope/s", &scope_now);
+    let scope_old = record(
+        vec![
+            line_field("objective", &["Do the thing"]),
+            line_field("status", &["waiting"]),
+            line_field("part_of", &["unit#u"]),
+        ],
+        Some("2026-12-25T09:01:00.000002Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/u/scope/s/1",
+        &trace_bytes(
+            "unit",
+            "u/scope/s",
+            1,
+            "2026-12-25T09:05:00.000000Z",
+            Change::NotSaid,
+            None,
+            None,
+            &scope_old,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordHistory, &["unit#u/scope/s"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(
+        out.contains("part status, not said; before: Do the thing"),
+        "{out}"
+    );
+
+    let finding_now = record(
+        vec![
+            line_field("statement", &["A finding"]),
+            line_field("status", &["withdrawn"]),
+            line_field("withdrawn_why", &["settled too early"]),
+        ],
+        Some("2026-12-25T09:02:00.000003Z"),
+        2,
+    );
+    f.record("u/finding/F", &finding_now);
+    let finding_old = record(
+        vec![
+            line_field("statement", &["A finding"]),
+            line_field("status", &["stands"]),
+        ],
+        Some("2026-12-25T09:02:00.000003Z"),
+        1,
+    )
+    .emit(&[]);
+    f.put(
+        "_trace/u/finding/F/1",
+        &trace_bytes(
+            "unit",
+            "u/finding/F",
+            1,
+            "2026-12-25T09:06:00.000000Z",
+            Change::NotSaid,
+            Some("settled too early"),
+            None,
+            &finding_old,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordHistory, &["unit#u/finding/F"], &[]);
+    let out = text_answer(&f, &job);
+    assert!(
+        out.contains("part status, not said; before: A finding"),
+        "{out}"
+    );
+}
 
 #[test]
 fn history_prints_traces_in_time_order_with_part_change_and_before() {

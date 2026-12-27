@@ -1,5 +1,5 @@
 #!/bin/sh
-# summary: the live view: answers as ctx unit load page 1
+# summary: quiet old alias of ctx unit load: the live view; answers as ctx unit load page 1
 # usage: ctx unit board <slug>
 # help: answers as the load (same content as ctx unit load <unit> page 1, continuing in its pages): the unit's objective and status, next, what arrived from outside, scopes in hand and waiting, open waits, notes about no scope, findings, concluded or dropped scopes, old entries apart, and the rhythm line
 # help: the compressed view prints every unit#<unit>/ of the unit as ~/, named once by the legend line, exactly as ctx unit load does; the item reads and stored data stay full, and a ~/ token copied into a write refuses naming its full address

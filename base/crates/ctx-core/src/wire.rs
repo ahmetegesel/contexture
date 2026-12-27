@@ -1101,6 +1101,15 @@ pub mod unit_text {
         pub next: Vec<u8>,
     }
 
+    /// A stored `not_said` token as the plain words it means; every other value as itself.
+    pub fn said_plain(v: &[u8]) -> &[u8] {
+        if v == crate::unit_records::NOT_SAID {
+            b"not said"
+        } else {
+            v
+        }
+    }
+
     fn cat(parts: &[&[u8]]) -> Vec<u8> {
         let mut out = Vec::new();
         for p in parts {
@@ -2433,12 +2442,17 @@ pub mod unit_text {
         out
     }
 
+    /// The parenthesised repair hint a stale rhythm line carries when no copy is in effect.
+    pub fn rhythm_write_parens(name: &[u8]) -> Vec<u8> {
+        cat(&[b" (ctx rhythm write ", name, b")"])
+    }
+
     /// The answer of `ctx rhythm remove`: the workspace copy taken out of use.
     pub fn rhythm_remove_answer(name: &[u8]) -> Vec<u8> {
         cat(&[
             b"took rhythm ",
             name,
-            b" out of use: a shipped copy under it shows again\nnext: carry on; ctx rhythm write ",
+            b" out of use; a copy under it, if one exists, shows again\nnext: carry on; ctx rhythm write ",
             name,
             b" brings it back\n",
         ])
@@ -3598,7 +3612,7 @@ pub mod unit_text {
 /// The record load's words: its refusals, the section headers and lines, the lane load's lines,
 /// the old-entry footer, and the rhythm line label. Every byte the load prints lives here.
 pub mod load_text {
-    use super::unit_text::RefusalText;
+    use super::unit_text::{said_plain, RefusalText};
     use crate::text::q_join;
 
     fn cat(parts: &[&[u8]]) -> Vec<u8> {
@@ -3883,7 +3897,7 @@ pub mod load_text {
 
     /// A dropped scope one line.
     pub fn dropped_line(name: &[u8], why: &[u8]) -> Vec<u8> {
-        cat(&[b"  [dropped] ", name, b": ", why])
+        cat(&[b"  [dropped] ", name, b": ", said_plain(why)])
     }
 
     /// The first line of a finding in the FINDINGS section.
@@ -3898,12 +3912,12 @@ pub mod load_text {
 
     /// The withdrawn finding status line with its why.
     pub fn finding_status_withdrawn(why: &[u8]) -> Vec<u8> {
-        cat(&[b"    status: withdrawn: ", why])
+        cat(&[b"    status: withdrawn: ", said_plain(why)])
     }
 
     /// The finding reason line.
     pub fn finding_why_line(reason: &[u8]) -> Vec<u8> {
-        cat(&[b"    why: ", reason])
+        cat(&[b"    why: ", said_plain(reason)])
     }
 
     /// The finding ruled-out line.
@@ -3981,7 +3995,7 @@ pub mod load_text {
 /// The reads family's text home: get, history, refers, events, search, and check refusals and
 /// answer lines. The core composes no sentence outside this module.
 pub mod reads_text {
-    use super::unit_text::RefusalText;
+    use super::unit_text::{said_plain, RefusalText};
     use crate::store_text::StoreViolation;
     use crate::text::{jstr, q_join};
 
@@ -4548,7 +4562,7 @@ pub mod reads_text {
         cat(&[b"scope ", name, b" concluded: ", outcome])
     }
     pub fn ev_scope_dropped(name: &[u8], why: &[u8]) -> Vec<u8> {
-        cat(&[b"scope ", name, b" dropped: ", why])
+        cat(&[b"scope ", name, b" dropped: ", said_plain(why)])
     }
     pub fn ev_plan_added(scope: &[u8], lines: &[Vec<u8>]) -> Vec<u8> {
         cat(&[b"plan of ", scope, b": added ", &join(lines)])
@@ -4560,7 +4574,7 @@ pub mod reads_text {
         cat(&[b"note ", id, b": ", text])
     }
     pub fn ev_note_let_go(id: &[u8], why: &[u8]) -> Vec<u8> {
-        cat(&[b"note ", id, b" let go: ", why])
+        cat(&[b"note ", id, b" let go: ", said_plain(why)])
     }
     pub fn ev_wait_on(id: &[u8], on: &[u8], for_what: &[u8]) -> Vec<u8> {
         cat(&[b"wait ", id, b" on ", on, b": ", for_what])
@@ -4569,7 +4583,7 @@ pub mod reads_text {
         cat(&[b"wait ", id, b" arrived: ", what])
     }
     pub fn ev_wait_let_go(id: &[u8], why: &[u8]) -> Vec<u8> {
-        cat(&[b"wait ", id, b" let go: ", why])
+        cat(&[b"wait ", id, b" let go: ", said_plain(why)])
     }
     pub fn ev_finding_settled(name: &[u8], statement: &[u8]) -> Vec<u8> {
         cat(&[b"finding ", name, b" settled: ", statement])
@@ -4585,7 +4599,7 @@ pub mod reads_text {
         ])
     }
     pub fn ev_finding_withdrawn(name: &[u8], why: &[u8]) -> Vec<u8> {
-        cat(&[b"finding ", name, b" withdrawn: ", why])
+        cat(&[b"finding ", name, b" withdrawn: ", said_plain(why)])
     }
     pub fn ev_lane_delegated(lane: &[u8], goal: &[u8]) -> Vec<u8> {
         cat(&[b"lane ", lane, b" delegated: ", goal])

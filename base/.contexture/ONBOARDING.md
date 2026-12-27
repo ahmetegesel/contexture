@@ -25,7 +25,7 @@
   4. branch (git workspaces): `ctx run git checkout -b adopt-contexture` (or team branch convention; carries untracked pre-staged adoption files onto the new branch cleanly); never execute onboarding directly on main/master/production branches
   5. begin the adoption unit: `ctx unit begin adopt-contexture --objective="onboard contexture into this workspace"`; the answer names the begun unit and the next step, begin a scope
   6. record the starting state as a note (`ctx unit note add adopt-contexture --what="..."`): the active mode (`guided` or `familiar`), the branch or non-git posture, whether a pre-existing `AGENTS.md` was preserved with contexture's loader staged at `.contexture/tmp/AGENTS.loader.md`, and the starting state
-  7. a fresh workspace is at record format 2; a drawer at record format 1 admits only `ctx migrate`, the extension commands `install`, `update`, and `list`, `--version`, every help form, and the private hook reads, so when the workspace stands at format 1, run `ctx migrate --dry-run` and then `ctx migrate` on the human's go before any record work
+  7. a fresh workspace is at record format 2; a drawer at record format 1 admits only `ctx migrate`, the extension commands `install`, `update`, and `list`, the extension catalog commands `add`, `update`, and `list`, `--version`, every help form, and the private hook reads, so when the workspace stands at format 1, run `ctx migrate --dry-run` and then `ctx migrate` on the human's go before any record work
 
 @assess
   topology:

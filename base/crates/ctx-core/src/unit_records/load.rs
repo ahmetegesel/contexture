@@ -862,7 +862,7 @@ fn json_opt_value(rec: &Record, name: &[u8]) -> Vec<u8> {
     if v.is_empty() {
         b"null".to_vec()
     } else {
-        jstr(&v)
+        jstr(crate::wire::unit_text::said_plain(&v))
     }
 }
 
