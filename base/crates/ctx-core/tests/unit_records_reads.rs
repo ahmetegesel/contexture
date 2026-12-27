@@ -1523,6 +1523,51 @@ fn events_lists_kinds_in_order_of_time() {
 }
 
 #[test]
+fn events_of_one_minute_sort_by_full_time_then_key() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-15T10:00:00.000000Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/scope/s",
+        &record(
+            vec![
+                line_field("objective", &["A scope"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#u"]),
+            ],
+            Some("2026-12-15T10:00:01.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/note/n",
+        &record(
+            vec![
+                block_field("text", "A note"),
+                line_field("status", &["in_front"]),
+            ],
+            Some("2026-12-15T10:00:01.000002Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordEvents, &["u"], &[]);
+    let out = text_answer(&f, &job);
+    assert_eq!(
+        out,
+        "events of u in order of time:\n  2026-12-15 10:00 unit begun: A unit\n  2026-12-15 10:00 scope s begun: A scope\n  2026-12-15 10:00 note n: A note\n"
+    );
+}
+
+#[test]
 fn events_refuses_missing_unit_with_the_pinned_line() {
     let f = Fake::new();
     let (job, _) = job_of(Job::RecordEvents, &["nope"], &[]);

@@ -1449,6 +1449,142 @@ fn scope_update_takes_parts_on_concluded_scope_and_closed_unit_keeps_only_wrong(
 }
 
 #[test]
+fn scope_update_gates_outcome_and_dropped_why_by_stored_status() {
+    let mut waiting = Fake::new();
+    waiting.put("u", &unit_record("u", "Objective", "active", ""));
+    waiting.put("u/scope/s", &scope_record("Obj", "waiting", "unit#u", ""));
+    let (line, code) = refused(
+        &waiting,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("outcome")),
+                ("set", Some("Done")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: an outcome is set only when a scope is concluded; conclude the scope (ctx unit scope conclude u s --outcome=\"...\")"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
+    let (line, code) = refused(
+        &waiting,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("dropped_why")),
+                ("set", Some("Not needed")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert_eq!(
+        line,
+        "refused: scope update: a drop reason is set only when a scope is dropped; drop the scope (ctx unit scope drop u s --why=\"...\")"
+    );
+    assert_eq!(code, ctx_core::contract::ERR_INVALID_TRANSITION);
+
+    let mut in_hand = Fake::new();
+    in_hand.put("u", &unit_record("u", "Objective", "active", ""));
+    in_hand.put("u/scope/s", &scope_record("Obj", "in_hand", "unit#u", ""));
+    let (line, _) = refused(
+        &in_hand,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("outcome")),
+                ("set", Some("Done")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert!(line
+        .starts_with("refused: scope update: an outcome is set only when a scope is concluded;"));
+
+    // A concluded scope still takes its outcome, and a dropped scope still takes its drop reason.
+    let mut concluded = Fake::new();
+    concluded.put("u", &unit_record("u", "Objective", "active", ""));
+    concluded.put(
+        "u/scope/s",
+        &scope_record("Obj", "concluded", "unit#u", "outcome: \"old\""),
+    );
+    let out = out_of(
+        &concluded,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("outcome")),
+                ("set", Some("new outcome")),
+                ("wrong", Some("the outcome was misread")),
+            ],
+        ),
+    );
+    assert!(
+        out.starts_with(
+            "updated unit#u/scope/s, part outcome: it was wrong: the outcome was misread\n"
+        ),
+        "{out}"
+    );
+    let (line, _) = refused(
+        &concluded,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("dropped_why")),
+                ("set", Some("why")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert!(line
+        .starts_with("refused: scope update: a drop reason is set only when a scope is dropped;"));
+
+    let mut dropped = Fake::new();
+    dropped.put("u", &unit_record("u", "Objective", "active", ""));
+    dropped.put(
+        "u/scope/s",
+        &scope_record("Obj", "dropped", "unit#u", "dropped_why: \"old why\""),
+    );
+    let out = out_of(
+        &dropped,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("dropped_why")),
+                ("set", Some("new why")),
+                ("changed", Some("the reason changed")),
+            ],
+        ),
+    );
+    assert!(
+        out.starts_with("updated unit#u/scope/s, part dropped_why: changed: the reason changed\n"),
+        "{out}"
+    );
+    let (line, _) = refused(
+        &dropped,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("outcome")),
+                ("set", Some("Done")),
+                ("changed", Some("why")),
+            ],
+        ),
+    );
+    assert!(line
+        .starts_with("refused: scope update: an outcome is set only when a scope is concluded;"));
+}
+
+#[test]
 fn scope_update_lists_referrers_through_settled_in() {
     let mut fake = Fake::new();
     fake.put("u", &unit_record("u", "Objective", "active", ""));

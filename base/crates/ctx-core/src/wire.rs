@@ -1645,6 +1645,32 @@ pub mod unit_text {
             cat(&[b"see it in ctx unit load ", unit]),
         )
     }
+    pub fn outcome_needs_concluded(unit: &[u8], scope: &[u8]) -> RefusalText {
+        rt(
+            b"scope update",
+            b"an outcome is set only when a scope is concluded".to_vec(),
+            cat(&[
+                b"conclude the scope (ctx unit scope conclude ",
+                unit,
+                b" ",
+                scope,
+                b" --outcome=\"...\")",
+            ]),
+        )
+    }
+    pub fn dropped_why_needs_dropped(unit: &[u8], scope: &[u8]) -> RefusalText {
+        rt(
+            b"scope update",
+            b"a drop reason is set only when a scope is dropped".to_vec(),
+            cat(&[
+                b"drop the scope (ctx unit scope drop ",
+                unit,
+                b" ",
+                scope,
+                b" --why=\"...\")",
+            ]),
+        )
+    }
     pub fn plan_add_no_line() -> RefusalText {
         rt(
             b"plan add",
@@ -3661,6 +3687,11 @@ pub mod load_text {
     /// The heading of a referenced parent unit's compact part.
     pub fn sec_part_of(master: &[u8], scope: &[u8]) -> Vec<u8> {
         cat(&[b"PART OF ", master, b" ", scope])
+    }
+
+    /// The heading of one reference unit's compact part.
+    pub fn sec_ref_unit(unit: &[u8]) -> Vec<u8> {
+        cat(&[b"PART OF ", unit])
     }
 
     /// The section header of the scopes in hand.

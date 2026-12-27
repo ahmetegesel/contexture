@@ -1715,6 +1715,20 @@ pub fn decide_scope_update(job: &RecordJob, data: &Data) -> Decision {
         );
     };
     let status = status_of(&rec.rec);
+    if spec.part == b"outcome" && status != b"concluded" {
+        return refuse_text(
+            function,
+            ERR_INVALID_TRANSITION,
+            unit_text::outcome_needs_concluded(&unit, &scope),
+        );
+    }
+    if spec.part == b"dropped_why" && status != b"dropped" {
+        return refuse_text(
+            function,
+            ERR_INVALID_TRANSITION,
+            unit_text::dropped_why_needs_dropped(&unit, &scope),
+        );
+    }
     if is_closed(&ctx) && !spec.reason.wrong() {
         return refuse_text(
             function,

@@ -353,3 +353,105 @@ describe.concurrent('ctx unit load on a record drawer', () => {
     );
   });
 });
+
+describe.concurrent('round two reads and load fixes on a record drawer', () => {
+  it('load rides a referenced unit in as scope lines and finding first lines', async () => {
+    const sb = fresh('load-ref-units');
+    await ok(sb, 'begin', 'main-unit', '--objective=Main unit');
+    await ok(sb, 'begin', 'team-handbook', '--objective=House handbook');
+    await ok(sb, 'scope', 'begin', 'team-handbook', 'style-guide', '--objective=Follow the house style', '--later', '--part-of=none');
+    await ok(sb, 'finding', 'settle', 'team-handbook', 'STYLE', '--statement=The style guide is settled', '--reason=the human said so', '--in=style-guide');
+    await ok(sb, 'update', 'main-unit', '--part=ref_units', '--set=unit#team-handbook', '--changed=linked the handbook');
+    const out = await ok(sb, 'load', 'main-unit');
+    expect(out).toContain(
+      'PART OF team-handbook\n  unit#team-handbook/scope/style-guide: Follow the house style\n  unit#team-handbook/finding/STYLE: The style guide is settled\n',
+    );
+    const json = JSON.parse(await ok(sb, 'load', 'main-unit', '--json'));
+    expect(json.ref_units).toHaveLength(1);
+    expect(json.ref_units[0].unit).toBe('team-handbook');
+  });
+
+  it('a handback wait from another unit shows in NEW FROM OUTSIDE until the owner acts', async () => {
+    const sb = fresh('load-handback');
+    await ok(sb, 'begin', 'parent-unit', '--objective=Parent unit');
+    await ok(sb, 'scope', 'begin', 'parent-unit', 'order-work', '--objective=Order work');
+    await ok(sb, 'begin', 'child-unit', '--objective=Child unit', '--part-of=unit#parent-unit/scope/order-work');
+    await ok(sb, 'close', 'child-unit', '--outcome=done');
+    const out = await ok(sb, 'load', 'parent-unit');
+    expect(out).toContain('NEW FROM OUTSIDE (shown until you act there)\n  order-work: handback on w1 (on unit child-unit), ');
+    expect(out).toContain('read at unit#child-unit');
+    await ok(sb, 'scope', 'update', 'parent-unit', 'order-work', '--part=objective', '--add=, acted on', '--changed=acted there');
+    expect(await ok(sb, 'load', 'parent-unit')).not.toContain('NEW FROM OUTSIDE');
+  });
+
+  it('events of one minute order by full time before key', async () => {
+    const sb = fresh('events-order');
+    plantUnitRecord(
+      sb,
+      'u',
+      'title: "u"\nobjective: "Unit"\nstatus: "active"\n_born: "2026-12-15T10:00:00.000000Z"\n_changed: "2026-12-15T10:00:00.000000Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    plantUnitRecord(
+      sb,
+      'u/scope/s',
+      'objective: "Scope"\nstatus: "in_hand"\npart_of: "unit#u"\ntitle: "s"\n_born: "2026-12-15T10:00:01.000001Z"\n_changed: "2026-12-15T10:00:01.000001Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    plantUnitRecord(
+      sb,
+      'u/note/n',
+      'text: "A note"\nstatus: "in_front"\n_born: "2026-12-15T10:00:01.000002Z"\n_changed: "2026-12-15T10:00:01.000002Z"\n_change: "not_said"\n_version: "1"\n',
+    );
+    expect(await ok(sb, 'events', 'u')).toBe(
+      'events of u in order of time:\n  2026-12-15 10:00 unit begun: Unit\n  2026-12-15 10:00 scope s begun: Scope\n  2026-12-15 10:00 note n: A note\n',
+    );
+  });
+
+  it('a withdrawn finding leaves the load FINDINGS front while its address answers status and why', async () => {
+    const sb = fresh('withdrawn-load');
+    await ok(sb, 'begin', 'u', '--objective=U');
+    await ok(sb, 'scope', 'begin', 'u', 's', '--objective=S');
+    await ok(sb, 'finding', 'settle', 'u', 'KEEP', '--statement=Kept rule', '--reason=because', '--in=s');
+    await ok(sb, 'finding', 'settle', 'u', 'GONE', '--statement=Gone rule', '--reason=because', '--in=s');
+    await ok(sb, 'finding', 'withdraw', 'u', 'GONE', '--why=settled too early');
+    const out = await ok(sb, 'load', 'u');
+    expect(out).toContain('FINDINGS\n  KEEP: Kept rule\n');
+    expect(out).not.toContain('Gone rule');
+    expect(out).not.toContain('GONE');
+    const got = await ok(sb, 'get', 'unit#u/finding/GONE');
+    expect(got).toContain('status: withdrawn: settled too early');
+    const listed = await ok(sb, 'finding', 'list', 'u');
+    expect(listed).toContain('KEEP: Kept rule');
+    expect(listed).not.toContain('GONE');
+  });
+
+  it('scope update refuses outcome and dropped_why unless the scope status matches', async () => {
+    const sb = fresh('scope-update-gate');
+    await ok(sb, 'begin', 'u', '--objective=U');
+    await ok(sb, 'scope', 'begin', 'u', 'waiting-one', '--objective=Waiting', '--later', '--part-of=none');
+    await refused(
+      sb,
+      ['scope', 'update', 'u', 'waiting-one', '--part=outcome', '--set=Done', '--changed=why'],
+      'refused: scope update: an outcome is set only when a scope is concluded; conclude the scope (ctx unit scope conclude u waiting-one --outcome="...")\n',
+    );
+    await refused(
+      sb,
+      ['scope', 'update', 'u', 'waiting-one', '--part=dropped_why', '--set=why', '--changed=why'],
+      'refused: scope update: a drop reason is set only when a scope is dropped; drop the scope (ctx unit scope drop u waiting-one --why="...")\n',
+    );
+    await ok(sb, 'scope', 'begin', 'u', 'done-one', '--objective=Done');
+    await ok(sb, 'scope', 'conclude', 'u', 'done-one', '--outcome=Outcome');
+    expect(
+      await ok(sb, 'scope', 'update', 'u', 'done-one', '--part=outcome', '--set=Better outcome', '--wrong=misread'),
+    ).toContain('updated unit#u/scope/done-one, part outcome: it was wrong: misread\n');
+    await ok(sb, 'scope', 'begin', 'u', 'drop-one', '--objective=Drop', '--later', '--part-of=none');
+    await ok(sb, 'scope', 'drop', 'u', 'drop-one', '--why=not needed');
+    expect(
+      await ok(sb, 'scope', 'update', 'u', 'drop-one', '--part=dropped_why', '--set=better why', '--changed=clearer'),
+    ).toContain('updated unit#u/scope/drop-one, part dropped_why: changed: clearer\n');
+    await refused(
+      sb,
+      ['scope', 'update', 'u', 'drop-one', '--part=outcome', '--set=Done', '--changed=why'],
+      'refused: scope update: an outcome is set only when a scope is concluded; conclude the scope (ctx unit scope conclude u drop-one --outcome="...")\n',
+    );
+  });
+});

@@ -1684,6 +1684,7 @@ fn plan_lines(rec: &Record) -> Vec<crate::unit_records::PlanLine> {
 
 struct EventLine {
     time: Vec<u8>,
+    sort_time: Vec<u8>,
     key: Vec<u8>,
     version: u64,
     seq: usize,
@@ -1751,13 +1752,14 @@ fn collect_events(
             .and_then(|t| store_text::parse(&t.whole).ok())
             .or_else(|| (version == 1).then(|| cur.clone()));
         let birth = birth_rec.as_ref().unwrap_or(cur);
-        let birth_time = format_minute(&birth.value(b"_born"));
+        let birth_time = birth.value(b"_born");
         let addr = record_address(key);
         let name = last_segment(key);
-        let mut push = |time: Vec<u8>, ver: u64, body: Vec<u8>| {
+        let mut push = |full: Vec<u8>, ver: u64, body: Vec<u8>| {
             seq += 1;
             events.push(EventLine {
-                time,
+                time: format_minute(&full),
+                sort_time: full,
                 key: key.clone(),
                 version: ver,
                 seq,
@@ -1841,7 +1843,7 @@ fn collect_events(
             } else {
                 cur.clone()
             };
-            let time = format_minute(&trace.at);
+            let time = trace.at.clone();
             let change = trace.change.clone();
             let why = trace.why.clone();
             let part = trace.part.clone();
@@ -2001,8 +2003,8 @@ fn collect_events(
         }
     }
     events.sort_by(|a, b| {
-        a.time
-            .cmp(&b.time)
+        a.sort_time
+            .cmp(&b.sort_time)
             .then_with(|| a.key.cmp(&b.key))
             .then_with(|| a.version.cmp(&b.version))
             .then_with(|| a.seq.cmp(&b.seq))

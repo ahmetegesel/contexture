@@ -4,7 +4,9 @@ import { beforeAll, expect, describe, it } from 'vitest';
 import { FALLBACK_ROOT, LEFTOVERS_STAMP, RECORD_ROOT, leaks } from '../support/drawer';
 import { fileKey } from '../support/keys';
 import { fresh, seed } from '../support/snapshot';
+import { stage } from '../support/stage';
 import { createLane, lane, must, plantLegacyUnitData, run, seedUnit, unit } from '../support/unit';
+import { plantUnitDeclarations, plantUnitRecord } from './records-inputs';
 
 // ctx unit migrate --sweep over a sandbox record: two active units and a CLOSED one, every
 // kind planted beside real documents, keys outside the document rules among them (lane
@@ -134,6 +136,48 @@ describe.concurrent('ctx unit migrate --sweep', () => {
     expect(probe.stdout).toMatch(/^ {4}root: \d+ documents in \d+ entries, nothing beyond them\n {4}fallback root: absent \(not made yet\)\n$/m);
   });
 
+});
+
+describe.concurrent('ctx unit migrate --sweep --dry-run on record format 2', () => {
+  it('[the-record-r2-sweep-record] names keys beyond declared records and skips reserved areas, writing nothing', async () => {
+    const sb = stage('posix', 'record-sweep-dry');
+    plantUnitDeclarations(sb);
+    await must(unit(sb, 'begin', 'alpha', '--objective=First unit'));
+    await must(unit(sb, 'scope', 'begin', 'alpha', 's1', '--objective=Scope one'));
+    await must(unit(sb, 'begin', 'beta', '--objective=Second unit'));
+    plantUnitRecord(sb, 'alpha/notes', 'stray');
+    const before = readFileSync(join(sb, RECORD_ROOT, 'alpha.md'), 'utf8');
+    const dry = await unit(sb, 'migrate', '--sweep', '--dry-run', '--all');
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toBe(
+      [
+        'unit alpha: keys outside the document rules 1 (5 bytes); 0 folders emptied',
+        'unit beta: nothing beyond the documents',
+        'outside the units: nothing beyond the documents',
+        'dry run: would move 1 item (5 bytes) and empty 0 folders; nothing written',
+        '',
+      ].join('\n'),
+    );
+    expect(dry.stdout).not.toContain('_decl');
+    expect(dry.stdout).not.toContain('_trace');
+    expect(existsSync(join(sb, BACKUPS))).toBe(false);
+    expect(readFileSync(join(sb, RECORD_ROOT, 'alpha.md'), 'utf8')).toBe(before);
+    expect(readFileSync(join(sb, RECORD_ROOT, 'alpha/notes.md'), 'utf8')).toBe('stray');
+    const named = await unit(sb, 'migrate', '--sweep', '--dry-run', 'alpha');
+    expect([named.code, named.stderr]).toEqual([0, '']);
+    expect(named.stdout).toBe(
+      [
+        'unit alpha: keys outside the document rules 1 (5 bytes); 0 folders emptied',
+        'dry run: would move 1 item (5 bytes) and empty 0 folders; nothing written',
+        '',
+      ].join('\n'),
+    );
+    const clean = await unit(sb, 'migrate', '--sweep', '--dry-run', 'beta');
+    expect([clean.code, clean.stderr]).toEqual([0, '']);
+    expect(clean.stdout).toBe(
+      'unit beta: nothing beyond the documents\ndry run: nothing beyond the documents; nothing to sweep\n',
+    );
+  });
 });
 
 // the guards and surfaces over a second sandbox record: the state guard before any walk, a key

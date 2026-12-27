@@ -12,6 +12,7 @@ use ctx_core::contract::{
     ERR_STORAGE_WRITE,
 };
 use ctx_core::job::{Caller, Job, Mode, SweepCall, SweepGuard, SweepPlan};
+use ctx_core::sweep::{record_leftover_keys, record_segments, unit_record_key};
 
 fn plan_job(units: &[&[u8]], all: bool, declared: bool) -> Job {
     Job::SweepPlan(SweepPlan {
@@ -605,4 +606,61 @@ fn the_plan_and_the_calls_answer_nothing_before_the_landing() {
     };
     assert!(j.answer(&Data::default(), &plan, &refused).is_none());
     assert!(j.answer(&Data::default(), &plan, &landing(None)).is_none());
+}
+
+#[test]
+fn record_sweep_predicate_lists_leftovers_and_skips_records_and_reserved_areas() {
+    let declared: &[&[u8]] = &[
+        b"alpha",
+        b"alpha/scope/s1",
+        b"alpha/note/n1",
+        b"alpha/wait/w1",
+        b"alpha/finding/F",
+        b"alpha/entry/e1",
+        b"alpha/lane/l1",
+        b"alpha/lane/l1/journal/j1",
+    ];
+    for key in declared {
+        assert!(unit_record_key(key), "{:?}", String::from_utf8_lossy(key));
+    }
+    for key in [
+        &b"alpha/notes"[..],
+        &b"alpha/scope"[..],
+        &b"alpha/lane/l1/journal"[..],
+        &b"_decl/unit"[..],
+        &b"_trace/alpha/1"[..],
+        &b"alpha/notes/x"[..],
+    ] {
+        assert!(!unit_record_key(key), "{:?}", String::from_utf8_lossy(key));
+    }
+    let keys: Vec<Vec<u8>> = vec![
+        b"_decl/unit".to_vec(),
+        b"_decl/unit/scope".to_vec(),
+        b"_trace/alpha/1".to_vec(),
+        b"alpha".to_vec(),
+        b"alpha/scope/s1".to_vec(),
+        b"alpha/notes".to_vec(),
+        b"alpha/lane/l1/journal".to_vec(),
+        b"beta/notes".to_vec(),
+    ];
+    assert_eq!(
+        record_leftover_keys(&keys, Some(b"alpha")),
+        vec![b"alpha/notes".to_vec(), b"alpha/lane/l1/journal".to_vec()]
+    );
+    assert_eq!(
+        record_leftover_keys(&keys, None),
+        vec![
+            b"alpha/notes".to_vec(),
+            b"alpha/lane/l1/journal".to_vec(),
+            b"beta/notes".to_vec()
+        ]
+    );
+    assert_eq!(
+        record_segments(&keys),
+        vec![
+            SweepSegment::Unit(b"alpha".to_vec()),
+            SweepSegment::Prefix(b"beta".to_vec()),
+            SweepSegment::Top,
+        ]
+    );
 }

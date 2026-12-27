@@ -233,8 +233,8 @@ fn transfer_help_flags_print_the_help_table() {
         "transfer",
         "ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]",
         &[
-            "transfer is retired: nothing in a unit is removed, so a thing in the wrong unit is let go, withdrawn, or dropped there and written in the right one, in one command of acts joined by +, or left where it is",
-            "the refusal names the acts: let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop) and write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle) in one command (+)",
+            "transfer is retired: nothing in a unit is removed, so a thing in the wrong unit is let go, withdrawn, or dropped there and written in the right one, in two commands, or left where it is",
+            "the refusal names the acts: first let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); no joined form is parsed",
             "exit codes: 1 the retired refusal (ERR_INVALID_ARGUMENT); nothing written",
             "example: ctx unit transfer signup-city onboarding-week --task=find-the-drop",
         ],
@@ -397,7 +397,7 @@ fn module_help_usage_prints_only_usage_lines_in_argv_and_table_order() {
         lines[25],
         "  ctx unit lane <subcommand> <unit> <lane> [args...]"
     );
-    assert_eq!(lines[26], "  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/task/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]");
+    assert_eq!(lines[26], "  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/scope/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]");
     assert_eq!(lines[27], "  ctx unit lane record <unit> <lane> --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]...");
     assert_eq!(
         lines[28],
@@ -444,7 +444,7 @@ fn family_four_lane_commands_help_usage_and_direct_refusals() {
     assert_eq!(text(&usage.1), "", "usage stderr");
     assert_eq!(
         text(&usage.0),
-        "usage:\n  ctx unit lane <subcommand> <unit> <lane> [args...]\n  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/task/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n  ctx unit lane record <unit> <lane> --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]...\n  ctx unit lane report <unit> <lane> < report.txt\n",
+        "usage:\n  ctx unit lane <subcommand> <unit> <lane> [args...]\n  ctx unit lane delegate <unit> <lane> --goal=\"...\" --branch=\"...\" --writes=\"...\" --scope=\"...\"... --report=\"...\"... [--part-of=<scope>] [--ref=<address>]... [--task=<unit#<unit>/scope/<slug>>]... [--decision=<address>]... [--rhythm=\"<name> <N> <GATE>\"] [--fact=\"...\"]... [--substrate=\"...\"] [--replace]\n  ctx unit lane record <unit> <lane> --what=\"...\" [--slug=<slug>] [--thread=\"<what it awaits>\"] [--ref=<address>]...\n  ctx unit lane report <unit> <lane> < report.txt\n",
         "usage lane stdout"
     );
     let lane = case.cli(&["unit", "lane"]);

@@ -1,7 +1,7 @@
 #!/bin/sh
 # summary: gone: transfer is retired; the call refuses naming the acts that replace it
 # usage: ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]
-# help: transfer is retired: nothing in a unit is removed, so a thing in the wrong unit is let go, withdrawn, or dropped there and written in the right one, in one command of acts joined by +, or left where it is
-# help: the refusal names the acts: let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop) and write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle) in one command (+)
+# help: transfer is retired: nothing in a unit is removed, so a thing in the wrong unit is let go, withdrawn, or dropped there and written in the right one, in two commands, or left where it is
+# help: the refusal names the acts: first let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); no joined form is parsed
 # help: exit codes: 1 the retired refusal (ERR_INVALID_ARGUMENT); nothing written
 # help: example: ctx unit transfer signup-city onboarding-week --task=find-the-drop

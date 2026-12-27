@@ -287,8 +287,16 @@ describe.concurrent('today verbs as quiet aliases over the record commands', () 
     await refused(
       sb,
       ['transfer', 'welcome-city', 'other-unit', '--task=find-the-drop'],
-      'refused: transfer is retired; let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop) and write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle) in one command (+), or leave it where it is\n',
+      'refused: transfer is retired; let go, withdraw, or drop the thing in the wrong unit first (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); two commands, each its own act\n',
     );
+    await ok(sb, 'begin', 'other-unit', '--objective=Other unit');
+    await ok(sb, 'note', 'add', 'welcome-city', '--what=a thing in the wrong unit');
+    await ok(sb, 'note', 'let-go', 'welcome-city', 'n1', '--why=it belongs in other-unit');
+    expect(await ok(sb, 'note', 'add', 'other-unit', '--what=a thing in the right unit')).toContain('noted n1');
+    expect(await unit(sb, 'transfer', 'welcome-city', 'other-unit', '--task=find-the-drop')).toMatchObject({
+      code: 1,
+      stdout: '',
+    });
     expect(await ok(sb, 'refs-to', 'welcome-city')).toBe(
       'what refers to unit#welcome-city:\n  unit#welcome-city/scope/find-the-drop\n',
     );

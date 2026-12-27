@@ -228,6 +228,11 @@ pub fn arrivals(
         if rec.value(b"status") != b"arrived" {
             continue;
         }
+        // What the owner records itself by wait arrived carries no child; only an arrival from
+        // outside (a lane's return or another unit's handback) is shown as new.
+        if rec.value(b"child").is_empty() {
+            continue;
+        }
         let changed = rec.value(b"_changed");
         let about = about_values(rec);
         let visible = if about.is_empty() {
@@ -324,6 +329,12 @@ struct MasterData {
     findings: Vec<KeyedRecord>,
 }
 
+struct RefUnit {
+    unit: Vec<u8>,
+    scopes: Vec<ScopeRec>,
+    findings: Vec<KeyedRecord>,
+}
+
 fn load_master(
     data: &Data,
     unit: &[u8],
@@ -355,6 +366,45 @@ fn load_master(
         scopes: mscopes,
         findings: mfindings,
     }))
+}
+
+/// Load every referenced unit named by `ref_units` other than this unit itself, each with its
+/// scopes and findings, in the field's order and once each.
+fn load_ref_units(
+    data: &Data,
+    unit: &[u8],
+    unit_rec: &Record,
+    function: Function,
+) -> Result<Vec<RefUnit>, Decision> {
+    let mut out: Vec<RefUnit> = Vec::new();
+    for value in unit_rec.values(b"ref_units") {
+        let name = value.strip_prefix(b"unit#").unwrap_or(&value);
+        if name.is_empty()
+            || name.contains(&b'/')
+            || name == unit
+            || out.iter().any(|r| r.unit == name)
+        {
+            continue;
+        }
+        let Some(_bytes) = need_value(data, name)? else {
+            continue;
+        };
+        let mut scopes = load_scopes(data, name, function, ACT_LOAD)?;
+        sort_scopes(&mut scopes);
+        let mut findings = load_prefix(
+            data,
+            &record_name(&[name, b"finding", b""]),
+            function,
+            ACT_LOAD,
+        )?;
+        sort_keyed(&mut findings);
+        out.push(RefUnit {
+            unit: name.to_vec(),
+            scopes,
+            findings,
+        });
+    }
+    Ok(out)
 }
 
 fn scope_block_lines(
@@ -439,10 +489,14 @@ fn finding_lines(name: &[u8], rec: &Record) -> Vec<Vec<u8>> {
     lines
 }
 
+fn finding_stands(rec: &Record) -> bool {
+    !matches!(rec.value(b"status").as_slice(), b"replaced" | b"withdrawn")
+}
+
 fn live_findings(findings: &[KeyedRecord]) -> Vec<(Vec<u8>, &Record)> {
     findings
         .iter()
-        .filter(|(_, _, rec)| rec.value(b"status") != b"replaced")
+        .filter(|(_, _, rec)| finding_stands(rec))
         .map(|(key, _, rec)| (last_segment(key), rec))
         .collect()
 }
@@ -478,6 +532,7 @@ struct UnitView<'a> {
     findings: &'a [KeyedRecord],
     entries: &'a [KeyedRecord],
     master: Option<&'a MasterData>,
+    refs: &'a [RefUnit],
     rhythm: &'a [u8],
 }
 
@@ -491,6 +546,7 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
         findings,
         entries,
         master,
+        refs,
         rhythm,
     } = *view;
     let mut blocks = Vec::new();
@@ -536,6 +592,7 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
         }
     }
 
+    let mut part_groups: Vec<(Vec<u8>, Vec<Vec<u8>>)> = Vec::new();
     if let Some(m) = master {
         let mut lines = Vec::new();
         for s in &m.scopes {
@@ -544,30 +601,51 @@ fn build_unit_blocks(view: &UnitView<'_>) -> Vec<Block> {
             lines.push(lt::part_of_scope_line(&addr, &s.rec.value(b"objective")));
         }
         for (key, _, rec) in &m.findings {
-            if rec.value(b"status") == b"replaced" {
+            if !finding_stands(rec) {
                 continue;
             }
             let mut addr = b"unit#".to_vec();
             addr.extend_from_slice(key);
             lines.push(lt::part_of_finding_line(&addr, &rec.value(b"statement")));
         }
-        let header = lt::sec_part_of(&m.master, &m.scope);
-        if lines.is_empty() {
-            blocks.push(Block::new(block_tag(b"part", None), vec![header]));
-        } else {
-            for (i, line) in lines.into_iter().enumerate() {
-                let tag = if i == 0 {
-                    block_tag(b"part", None)
-                } else {
-                    block_tag(b"part", Some(i.to_string().as_bytes()))
-                };
-                let mut blines = Vec::new();
-                if i == 0 {
-                    blines.push(header.clone());
-                }
-                blines.push(line);
-                blocks.push(Block::new(tag, blines));
+        part_groups.push((lt::sec_part_of(&m.master, &m.scope), lines));
+    }
+    for r in refs {
+        let mut lines = Vec::new();
+        for s in &r.scopes {
+            let mut addr = b"unit#".to_vec();
+            addr.extend_from_slice(&record_name(&[&r.unit, b"scope", &s.name]));
+            lines.push(lt::part_of_scope_line(&addr, &s.rec.value(b"objective")));
+        }
+        for (key, _, rec) in &r.findings {
+            if !finding_stands(rec) {
+                continue;
             }
+            let mut addr = b"unit#".to_vec();
+            addr.extend_from_slice(key);
+            lines.push(lt::part_of_finding_line(&addr, &rec.value(b"statement")));
+        }
+        part_groups.push((lt::sec_ref_unit(&r.unit), lines));
+    }
+    let mut part_index = 0usize;
+    for (header, lines) in part_groups {
+        if lines.is_empty() {
+            let suffix = (part_index > 0).then(|| part_index.to_string().into_bytes());
+            let tag = block_tag(b"part", suffix.as_deref());
+            blocks.push(Block::new(tag, vec![header]));
+            part_index += 1;
+            continue;
+        }
+        for (j, line) in lines.into_iter().enumerate() {
+            let suffix = (part_index > 0).then(|| part_index.to_string().into_bytes());
+            let tag = block_tag(b"part", suffix.as_deref());
+            let mut blines = Vec::new();
+            if j == 0 {
+                blines.push(header.clone());
+            }
+            blines.push(line);
+            blocks.push(Block::new(tag, blines));
+            part_index += 1;
         }
     }
 
@@ -1010,6 +1088,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
         findings,
         entries,
         master,
+        refs,
         rhythm,
     } = *view;
     let mut out = b"{\"unit\":".to_vec();
@@ -1056,7 +1135,7 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
             out.extend_from_slice(b"],\"findings\":[");
             let mut first = true;
             for (key, _, rec) in &m.findings {
-                if rec.value(b"status") == b"replaced" {
+                if !finding_stands(rec) {
                     continue;
                 }
                 if !first {
@@ -1074,6 +1153,47 @@ fn json_unit(view: &UnitView<'_>, arrived: &[Arrival]) -> Vec<u8> {
             out.extend_from_slice(b"]}");
         }
     }
+    out.extend_from_slice(b",\"ref_units\":[");
+    for (i, r) in refs.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(b"{\"unit\":");
+        out.extend_from_slice(&jstr(&r.unit));
+        out.extend_from_slice(b",\"scopes\":[");
+        for (j, s) in r.scopes.iter().enumerate() {
+            if j > 0 {
+                out.push(b',');
+            }
+            out.extend_from_slice(b"{\"slug\":");
+            out.extend_from_slice(&jstr(&s.name));
+            out.extend_from_slice(b",\"status\":");
+            out.extend_from_slice(&json_bytes_value(&s.rec, b"status"));
+            out.extend_from_slice(b",\"objective\":");
+            out.extend_from_slice(&json_bytes_value(&s.rec, b"objective"));
+            out.push(b'}');
+        }
+        out.extend_from_slice(b"],\"findings\":[");
+        let mut first = true;
+        for (key, _, rec) in &r.findings {
+            if !finding_stands(rec) {
+                continue;
+            }
+            if !first {
+                out.push(b',');
+            }
+            first = false;
+            out.extend_from_slice(b"{\"name\":");
+            out.extend_from_slice(&jstr(&last_segment(key)));
+            out.extend_from_slice(b",\"status\":");
+            out.extend_from_slice(&json_bytes_value(rec, b"status"));
+            out.extend_from_slice(b",\"statement\":");
+            out.extend_from_slice(&json_bytes_value(rec, b"statement"));
+            out.push(b'}');
+        }
+        out.extend_from_slice(b"]}");
+    }
+    out.extend_from_slice(b"]");
     let in_hand_scopes: Vec<Vec<u8>> = scopes
         .iter()
         .filter(|s| s.rec.value(b"status") == b"in_hand")
@@ -1306,6 +1426,7 @@ fn build_unit(job: &RecordJob, data: &Data) -> Result<Built, Decision> {
     )?;
     sort_keyed(&mut entries);
     let master = load_master(data, unit, &unit_rec.rec, function)?;
+    let refs = load_ref_units(data, unit, &unit_rec.rec, function)?;
     let rhythm = rhythm_line_for(data, unit, &unit_rec.rec)?;
     let arrived = arrivals(unit, &unit_rec.rec, &scopes, &waits);
     let view = UnitView {
@@ -1317,6 +1438,7 @@ fn build_unit(job: &RecordJob, data: &Data) -> Result<Built, Decision> {
         findings: &findings,
         entries: &entries,
         master: master.as_ref(),
+        refs: &refs,
         rhythm: &rhythm,
     };
     let blocks = build_unit_blocks(&view);

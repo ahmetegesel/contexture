@@ -5,11 +5,12 @@
 //! starts a program.
 
 use crate::contract::{
-    Answer, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, ListAnswer, Plan,
-    ReadCall, Refusal, RefusalKind, SweepSegment, Upkeep, UpkeepAnswer, ERR_ENTITY_EXISTS,
+    ident_valid, Answer, Data, Decision, Function, GroupAnswer, Key, Lacked, Landing, ListAnswer,
+    Plan, ReadCall, Refusal, RefusalKind, SweepSegment, Upkeep, UpkeepAnswer, ERR_ENTITY_EXISTS,
     ERR_ENTITY_NOT_FOUND, ERR_STORAGE_WRITE,
 };
 use crate::job::{SweepCall, SweepGuard, SweepPlan};
+use crate::store_rule::key::reserved_area;
 
 /// The declaration guard's refusal, before any storage call.
 fn undeclared() -> Refusal {
@@ -73,6 +74,79 @@ fn units_of(keys: &[Vec<u8>]) -> Vec<Vec<u8>> {
         }
     }
     units
+}
+
+/// Whether a unit-namespace key names a declared record: a bare unit, or a unit's scope, note,
+/// wait, finding, entry, lane, or lane journal entry. The reserved areas and every other key
+/// shape are not declared records.
+pub fn unit_record_key(key: &[u8]) -> bool {
+    if reserved_area(key).is_some() {
+        return false;
+    }
+    let segs: Vec<&[u8]> = key.split(|&c| c == b'/').collect();
+    if segs.iter().any(|s| s.is_empty() || !ident_valid(s)) {
+        return false;
+    }
+    matches!(
+        segs.as_slice(),
+        [_] | [
+            _,
+            b"scope" | b"note" | b"wait" | b"finding" | b"entry" | b"lane",
+            _
+        ] | [_, b"lane", _, b"journal", _]
+    )
+}
+
+/// The keys beyond the declared records in the unit namespace, in listing order, skipping the
+/// reserved areas; scoped to one unit when given, every unit otherwise.
+pub fn record_leftover_keys(keys: &[Vec<u8>], unit: Option<&[u8]>) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    for key in keys {
+        if reserved_area(key).is_some() || unit_record_key(key) {
+            continue;
+        }
+        if let Some(u) = unit {
+            let inside =
+                key.as_slice() == u || (key.starts_with(u) && key.get(u.len()) == Some(&b'/'));
+            if !inside {
+                continue;
+            }
+        }
+        out.push(key.clone());
+    }
+    out
+}
+
+/// The sweep segments a record-shaped unit namespace listing derives: every first key segment in
+/// listing order, a bare unit key labelled a unit and any other top segment a prefix, the top of
+/// the roots last.
+pub fn record_segments(keys: &[Vec<u8>]) -> Vec<SweepSegment> {
+    let mut out: Vec<SweepSegment> = Vec::new();
+    for key in keys {
+        if reserved_area(key).is_some() {
+            continue;
+        }
+        let top: &[u8] = match key.iter().position(|&c| c == b'/') {
+            Some(at) => &key[..at],
+            None => key.as_slice(),
+        };
+        if top.is_empty() {
+            continue;
+        }
+        if out.iter().any(
+            |s| matches!(s, SweepSegment::Unit(u) | SweepSegment::Prefix(u) if u.as_slice() == top),
+        ) {
+            continue;
+        }
+        let bare = ident_valid(top) && keys.iter().any(|k| k.as_slice() == top);
+        if bare {
+            out.push(SweepSegment::Unit(top.to_vec()));
+        } else {
+            out.push(SweepSegment::Prefix(top.to_vec()));
+        }
+    }
+    out.push(SweepSegment::Top);
+    out
 }
 
 /// The plan call's segments: the two listings' keys derive them, or the listing's own failure.
@@ -183,7 +257,7 @@ pub fn decide_sweep_plan(job: &SweepPlan, data: &Data) -> Decision {
         };
     }
     for unit in &job.units {
-        if !crate::contract::ident_valid(unit) {
+        if !ident_valid(unit) {
             return Decision::refused(Refusal::new(
                 Function::UnitSweep,
                 crate::contract::ERR_INVALID_ARGUMENT,

@@ -155,12 +155,7 @@ describe.concurrent('ctx unit wait on a record drawer', () => {
     expect(wait).toContain('read_at: "unit#signup-city/finding/CITY_OPTIONAL"\n');
     expect(wait).toContain('finding: "unit#signup-city/finding/CITY_OPTIONAL"\n');
     const load = await ok(sb, 'load', 'signup-city');
-    expect(load).toContain(
-      'NEW FROM OUTSIDE (shown until you act there)\n  find-the-drop: arrival on w1 (on human), ',
-    );
-    expect(load).toMatch(
-      /\n  find-the-drop: arrival on w1 \(on human\), \d{4}-\d{2}-\d{2} \d{2}:\d{2}: the ruling, read at the finding CITY_OPTIONAL\n    read at unit#signup-city\/finding\/CITY_OPTIONAL\n/,
-    );
+    expect(load).not.toContain('NEW FROM OUTSIDE');
     const events = await ok(sb, 'events', 'signup-city');
     expect(events).toMatch(/\n {2}\d{4}-\d{2}-\d{2} \d{2}:\d{2} wait w1 arrived: the ruling, read at the finding CITY_OPTIONAL\n/);
     await ok(

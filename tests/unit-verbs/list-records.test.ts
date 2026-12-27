@@ -74,4 +74,15 @@ describe.concurrent('ctx unit list, diagnose, and search on record drawers', () 
     const flag = await unit(sb, 'list', '--help');
     expect([flag.code, flag.stdout]).toEqual([0, help.stdout]);
   });
+
+  it('[the-record-r1] list and load print the same derived next for a unit with no scopes', async () => {
+    const sb = fresh('none');
+    await must(unit(sb, 'begin', 'empty', '--objective=No scopes yet'));
+    const list = await unit(sb, 'list');
+    expect([list.code, list.stderr]).toEqual([0, '']);
+    expect(list.stdout).toContain('  next: no open scope\n');
+    const load = await unit(sb, 'load', 'empty');
+    expect([load.code, load.stderr]).toEqual([0, '']);
+    expect(loadNext(load.stdout)).toBe('next: no open scope');
+  });
 });
