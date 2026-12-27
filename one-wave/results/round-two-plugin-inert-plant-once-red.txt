@@ -1,0 +1,55 @@
+$ bun test ../harness-plugins
+bun test v1.3.13 (bf2e2cec)
+
+../harness-plugins/opencode/test/inert.test.ts:
+157 |   expect(rec.sent[expectSeen].metadata?.source).toBe("contexture-plugin")
+158 |   expect(rec.sent[expectSeen].metadata?.step).toBe("inert")
+159 |   // The request itself is left exactly as it came: no block, no replay, no order.
+160 |   expect(JSON.stringify(event)).toBe(before)
+161 |   await hook?.(event)
+162 |   expect(rec.sent).toHaveLength(expectSeen + 1)
+                         ^
+error: expect(received).toHaveLength(expected)
+
+Expected length: 1
+Received length: 2
+
+      at <anonymous> (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:162:20)
+      at async <anonymous> (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:236:11)
+(fail) the plugin on the new record > the default export is wired to the inert setup on a format 2 workspace [0.99ms]
+157 |   expect(rec.sent[expectSeen].metadata?.source).toBe("contexture-plugin")
+158 |   expect(rec.sent[expectSeen].metadata?.step).toBe("inert")
+159 |   // The request itself is left exactly as it came: no block, no replay, no order.
+160 |   expect(JSON.stringify(event)).toBe(before)
+161 |   await hook?.(event)
+162 |   expect(rec.sent).toHaveLength(expectSeen + 1)
+                         ^
+error: expect(received).toHaveLength(expected)
+
+Expected length: 1
+Received length: 2
+
+      at <anonymous> (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:162:20)
+      at async <anonymous> (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:247:11)
+(fail) the plugin on the new record > format 2 registers nothing that takes over and says the one inert line once per session [0.53ms]
+157 |   expect(rec.sent[expectSeen].metadata?.source).toBe("contexture-plugin")
+158 |   expect(rec.sent[expectSeen].metadata?.step).toBe("inert")
+159 |   // The request itself is left exactly as it came: no block, no replay, no order.
+160 |   expect(JSON.stringify(event)).toBe(before)
+161 |   await hook?.(event)
+162 |   expect(rec.sent).toHaveLength(expectSeen + 1)
+                         ^
+error: expect(received).toHaveLength(expected)
+
+Expected length: 1
+Received length: 2
+
+      at <anonymous> (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:162:20)
+      at async <anonymous> (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-records-and-commands/harness-plugins/opencode/test/inert.test.ts:260:11)
+(fail) the plugin on the new record > format 1 under the new ctx registers the same inert line and nothing that takes over [0.43ms]
+
+ 251 pass
+ 3 fail
+ 1541 expect() calls
+Ran 254 tests across 29 files. [189.00ms]
+error: script "test:harness-plugins" exited with code 1

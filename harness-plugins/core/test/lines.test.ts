@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test"
 import {
   CONTINUATION_LINE,
   HANDOFF_WORD,
+  INERT_LINE,
   bootLoadLine,
   bootSetupLine,
   bootStampLine,
   continuation,
+  inertLine,
   order,
   orderRetry,
   summary,
@@ -75,5 +77,13 @@ describe("the plugin's lines", () => {
     expect(CONTINUATION_LINE).not.toContain("round")
     expect(CONTINUATION_LINE).not.toContain("anchor")
     expect(CONTINUATION_LINE).not.toContain("sandbox-ballast")
+  })
+
+  test("the inert line is one plain line naming the new record and the rework", () => {
+    expect(inertLine()).toBe(INERT_LINE)
+    expect(INERT_LINE).not.toContain("\n")
+    expect(INERT_LINE).toContain("inert on the new record until it is reworked")
+    expect(INERT_LINE).toContain("takes over nothing")
+    expect(INERT_LINE).toContain("OpenCode's own compaction runs as without the plugin")
   })
 })

@@ -17,6 +17,18 @@ export const HANDOFF_WORD = "handoff"
 export const CONTINUATION_LINE = "Continue the interrupted work from the record below."
 
 /**
+ * The one plain line a session sees when the plugin is inert on the new
+ * record: it takes over nothing there, and OpenCode's own compaction runs as
+ * without the plugin, until the plugin is reworked.
+ */
+export const INERT_LINE =
+  "The contexture plugin is inert on the new record until it is reworked: it takes over nothing in this workspace, and OpenCode's own compaction runs as without the plugin."
+
+export function inertLine(): string {
+  return INERT_LINE
+}
+
+/**
  * The order's one origin line, after the body: the plugin served it because a
  * handoff started, so the agent does not read it as the human's message or
  * puzzle over who asked for it.
