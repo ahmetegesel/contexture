@@ -76,13 +76,15 @@ describe.concurrent('held children in a process group of their own', () => {
     const p = newPkg(sb, 'pkg-pipe');
     addModule(p, 'pipe');
     writeManifest(p);
-    // the harness's tracked launch, never a raw spawn: the child joins the sweep, carries the
-    // execution bound, and leaves no group behind on a timeout; rc 141 is 128 + SIGPIPE
-    const run = launch(CTX, ['extension', 'install', p], { cwd: sb, input: null, timeout: 120_000 });
-    run.child.stdout?.destroy();
-    const r = await run.result;
-    expect(r.code).toBe(141);
+    // the reader is gone before ctx starts: the wrapper closes the pipe's read end before exec,
+    // so the preview write meets a broken pipe that no destroy timing can race (destroy() closes
+    // the parent's read end asynchronously, so a fast child could otherwise fill the pipe buffer
+    // and install, ending 141 at its final answer with the record standing); rc 141 is 128 + SIGPIPE
+    const broken = '$SIG{PIPE} = "DEFAULT"; pipe(R, W) or die; close R; open(STDOUT, ">&", \\*W) or die; close W; exec @ARGV or die';
+    const r = await exec('perl', ['-e', broken, CTX, 'extension', 'install', p], { cwd: sb, timeout: 120_000 });
+    expect([r.code, r.stderr]).toEqual([141, '']);
     expect(existsSync(recordPath(sb, 'pkg-pipe'))).toBe(false);
+    expect(existsSync(join(sb, '.contexture/extensions'))).toBe(false);
     expect(readdirSync(join(sb, '.contexture/tmp')).filter((n) => n.startsWith('pkg-install.'))).toEqual([]);
   });
 
