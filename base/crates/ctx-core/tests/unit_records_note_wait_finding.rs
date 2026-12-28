@@ -351,7 +351,56 @@ fn note_add_pins_stored_bytes_answer_and_about_no_scope() {
         Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
         other => panic!("{other:?}"),
     };
-    assert_eq!(out, "noted n1, about find-the-drop, s2\n  it leaves the front when the last of find-the-drop, s2 concludes\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n");
+    assert_eq!(out, "noted n1, about find-the-drop, s2\n  it leaves the front when the last of find-the-drop, s2 concludes\n  counted on the line of s2, waiting; it shows in full once the scope is in hand\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n");
+}
+
+#[test]
+fn note_add_about_waiting_scopes_says_counted_on_each_scope_line() {
+    let mut f = base_fake();
+    f.put("u/scope/s2", &scope_record("Second", "waiting", "unit#u"));
+    f.put("u/scope/s3", &scope_record("Third", "waiting", "unit#u"));
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[
+            ("what", Some("About waiting scopes")),
+            ("about", Some("s2,s3,find-the-drop")),
+        ],
+    );
+    let (plan, data, job) = planned(&f, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "noted n1, about s2, s3, find-the-drop\n  it leaves the front when the last of s2, s3, find-the-drop concludes\n  counted on the line of s2, waiting; it shows in full once the scope is in hand\n  counted on the line of s3, waiting; it shows in full once the scope is in hand\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n"
+    );
+
+    // puts-right inherits a waiting scope's about and says the count on its line
+    let mut g = base_fake();
+    g.put("u/scope/s2", &scope_record("Second", "waiting", "unit#u"));
+    g.put(
+        "u/note/n1",
+        &note_record("old text", &["unit#u/scope/s2"], "in_front", ""),
+    );
+    let job = job_of(
+        Job::RecordNoteAdd,
+        &["u"],
+        &[
+            ("what", Some("new text")),
+            ("puts-right", Some("unit#u/note/n1")),
+        ],
+    );
+    let (plan, data, job) = planned(&g, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "noted n2, about s2\n  it leaves the front when s2 concludes\n  counted on the line of s2, waiting; it shows in full once the scope is in hand\n  it puts right n1, which leaves the front marked put right\nnext: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan\n"
+    );
 }
 
 #[test]

@@ -2757,6 +2757,7 @@ pub mod unit_text {
     pub fn note_add_answer(
         id: &[u8],
         scopes: &[Vec<u8>],
+        waiting_scopes: &[Vec<u8>],
         puts_right: Option<&[u8]>,
         gate: Option<&[u8]>,
     ) -> Vec<u8> {
@@ -2764,6 +2765,14 @@ pub mod unit_text {
         out.push(b'\n');
         out.extend_from_slice(&scope_leave_line(scopes));
         out.push(b'\n');
+        for scope in waiting_scopes {
+            out.extend_from_slice(&cat(&[
+                b"  counted on the line of ",
+                scope,
+                b", waiting; it shows in full once the scope is in hand",
+            ]));
+            out.push(b'\n');
+        }
         if let Some(old) = puts_right {
             out.extend_from_slice(&cat(&[
                 b"  it puts right ",
@@ -3820,6 +3829,23 @@ pub mod load_text {
     /// One scope line with its name, parent label, and text.
     pub fn scope_head(name: &[u8], part_of: &[u8], text: &[u8]) -> Vec<u8> {
         cat(&[b"  ", name, b" (part of ", part_of, b"): ", text])
+    }
+
+    /// The waiting scope's text after its name and parent: its objective, then `; next: <line>`
+    /// when a plan line stands unticked, then `; 1 note` or `; N notes` when notes in front are
+    /// about it.
+    pub fn waiting_line_text(objective: &[u8], next: Option<&[u8]>, notes: u64) -> Vec<u8> {
+        let mut out = objective.to_vec();
+        if let Some(n) = next {
+            out.extend_from_slice(b"; next: ");
+            out.extend_from_slice(n);
+        }
+        if notes > 0 {
+            out.extend_from_slice(b"; ");
+            out.extend_from_slice(&num(notes));
+            out.extend_from_slice(if notes == 1 { b" note" } else { b" notes" });
+        }
+        out
     }
 
     /// The criteria line of a scope in hand.

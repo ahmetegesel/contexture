@@ -283,7 +283,7 @@ Common conventions:
 - **Answers**:
   ```
   parked <scope>: it is waiting again, not finished
-    its line will read: <next open plan line | objective>
+    its line will read: <objective>[; next: <its first unticked plan line>][; 1 note|N notes]
   next: carry on in what is in hand
   ```
   pinned (replay scenario 2 step 19):
@@ -292,14 +292,20 @@ Common conventions:
     its line will read: Decide whether credit notes share the invoice counter
   next: carry on in what is in hand
   ```
-  pinned with a next plan line (replay scenario 7 step 20):
+  pinned with a next plan line (replay scenario 7 step 20; ruling of 2026-12-28: the objective first, then `; next:`):
   ```
   parked left-hand: it is waiting again, not finished
-    its line will read: next: bars 1 to 16 at 72 bpm three days running
+    its line will read: Left hand drills; next: bars 1 to 16 at 72 bpm three days running
+  next: carry on in what is in hand
+  ```
+  pinned with a next plan line and notes (ruling of 2026-12-28):
+  ```
+  parked find-the-drop: it is waiting again, not finished
+    its line will read: Find where the city is lost; next: copy city into the contact; 2 notes
   next: carry on in what is in hand
   ```
 - **Takes the place of**: none (today an in-progress task could only complete or drop; park is the new mark for a scope in hand made waiting again).
-- **Ruling or named choice**: draft SCOPE park; A35 names (park); replay scenario 2 step 19, scenario 7 step 20; A40 stamp flag (question 41).
+- **Ruling or named choice**: draft SCOPE park; A35 names (park); replay scenario 2 step 19, scenario 7 step 20; A40 stamp flag (question 41); ruling of 2026-12-28 (a waiting scope's line shows its objective always, its next open plan line, and how many notes in front are about it).
 
 #### ctx unit scope conclude
 
@@ -544,6 +550,7 @@ Common conventions:
     it leaves the front when <scope> concludes
     it leaves the front when the last of <scopes> concludes
     about no scope it stays in front until a finding digests it or you let it go
+    counted on the line of <scope>, waiting; it shows in full once the scope is in hand
     it puts right <note>, which leaves the front marked put right
   next: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan
   ```
@@ -570,6 +577,13 @@ Common conventions:
   noted n8, about leave-policy
     it leaves the front when leave-policy concludes
     it puts right n2, which leaves the front marked put right
+  next: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan
+  ```
+  pinned about a waiting scope (ruling of 2026-12-28; one line per waiting scope it is about):
+  ```
+  noted n4, about unsubscribe-name
+    it leaves the front when unsubscribe-name concludes
+    counted on the line of unsubscribe-name, waiting; it shows in full once the scope is in hand
   next: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan
   ```
   A note into another unit names that unit as the operand; the load of that unit shows it as a note about its scope with nothing marking it new (ruling on no writer; section 4). A valid `--rhythm` adds the stamp's next-gate line.
@@ -1257,7 +1271,7 @@ Today's `ctx unit objective`, `ctx unit refs`, `ctx unit task update`, and `ctx 
   - lane names nothing: `refused: load: lane <lane> names nothing in unit <unit>` (`ERR_ENTITY_NOT_FOUND`).
   - a page that is not a positive whole number: `refused: load: page <N> is not a page of unit <unit>; read from 1 (ctx unit load <unit> 1)` (`ERR_INVALID_ARGUMENT`).
 - **Answers**:
-  - One load for every reader, one content for every reader, paged as today: `ctx unit load <unit> [<page>]`; a page ends only where its budget ends (today's line target and byte budget, about 500 lines or 40KB; question 34), a small unit loads in one call; `load-pre` and `load-post` stay as today, and `load-end` fires after the last page with today's pairs (master answer one; hooks table Q3). Sections in order: the unit's objective and status (`active` or `closed`, the one pair of words stored and shown alike, ruled by the human at A40); `next:` the innermost scope in hand's chain, else the first waiting scope's chain, else `no open scope` (matching `ctx unit list`'s next line, round one at 8f010014 and round two E, dbd2c5a8); `NEW FROM OUTSIDE (shown until you act there)` for what arrived on a wait from outside (a handback, a lane's return), the wait saying on whom it was and where what came is read, each line with `read at <address>`; an owner's own `ctx unit wait arrived` is not shown as new from outside (round two E, dbd2c5a8); `PART OF <unit>` for a unit a `ref_units` reference names, as its scopes' lines and the first line of each finding that stands, every line an address (`ref_units` in `--json` too, round two E, dbd2c5a8), beside `PART OF <unit> <scope>` for a unit begun on another unit's scope; `IN HAND` each scope in full with objective, criteria, plan lines with ticks, the notes about it, waits about it; `WAITING (one line each)` with each line its next open plan line or its objective; `OPEN WAITS` each open wait whatever it is about, once; `ABOUT NO SCOPE` notes; `FINDINGS` only the findings that stand (a replaced or withdrawn finding leaves the front, round two E, dbd2c5a8), all and whole, with stored `not_said` rendered as the plain words `not said` (round two G); `CONCLUDED OR DROPPED (one line each)` outcome or drop reason; `FROM BEFORE THE CHANGE` old entries shown apart (the container word `entry`, today's real address `unit#<unit>/entry/<slug>` with no alias; a lane's old entries are its `journal` container) with a footer naming how many and the read of one whole; and the rhythm line: the one line `ctx rhythm current <unit>` prints over the stamp, labeled `rhythm:`, in force, completed, stale, or none (the none line when the unit carries no stamp; no `RHYTHM` block; MCHECK answer eight; a named choice, question 43). There is no `CORRECTED SINCE` section: no load line follows what refers to an updated thing, and `ctx unit refers` reads referrers on asking.
+  - One load for every reader, one content for every reader, paged as today: `ctx unit load <unit> [<page>]`; a page ends only where its budget ends (today's line target and byte budget, about 500 lines or 40KB; question 34), a small unit loads in one call; `load-pre` and `load-post` stay as today, and `load-end` fires after the last page with today's pairs (master answer one; hooks table Q3). Sections in order: the unit's objective and status (`active` or `closed`, the one pair of words stored and shown alike, ruled by the human at A40); `next:` the innermost scope in hand's chain, else the first waiting scope's chain, else `no open scope` (matching `ctx unit list`'s next line, round one at 8f010014 and round two E, dbd2c5a8); `NEW FROM OUTSIDE (shown until you act there)` for what arrived on a wait from outside (a handback, a lane's return), the wait saying on whom it was and where what came is read, each line with `read at <address>`; an owner's own `ctx unit wait arrived` is not shown as new from outside (round two E, dbd2c5a8); `PART OF <unit>` for a unit a `ref_units` reference names, as its scopes' lines and the first line of each finding that stands, every line an address (`ref_units` in `--json` too, round two E, dbd2c5a8), beside `PART OF <unit> <scope>` for a unit begun on another unit's scope; `IN HAND` each scope in full with objective, criteria, plan lines with ticks, the notes about it, waits about it; `WAITING (one line each)` with each line its objective, then `; next: <its first unticked plan line>` when one stands unticked, then `; 1 note` or `; N notes` when notes in front are about it; `OPEN WAITS` each open wait whatever it is about, once; `ABOUT NO SCOPE` notes; `FINDINGS` only the findings that stand (a replaced or withdrawn finding leaves the front, round two E, dbd2c5a8), all and whole, with stored `not_said` rendered as the plain words `not said` (round two G); `CONCLUDED OR DROPPED (one line each)` outcome or drop reason; `FROM BEFORE THE CHANGE` old entries shown apart (the container word `entry`, today's real address `unit#<unit>/entry/<slug>` with no alias; a lane's old entries are its `journal` container) with a footer naming how many and the read of one whole; and the rhythm line: the one line `ctx rhythm current <unit>` prints over the stamp, labeled `rhythm:`, in force, completed, stale, or none (the none line when the unit carries no stamp; no `RHYTHM` block; MCHECK answer eight; a named choice, question 43). There is no `CORRECTED SINCE` section: no load line follows what refers to an updated thing, and `ctx unit refers` reads referrers on asking.
   - No stale-plan hint in plain ctx (ruling D at A35; the harness asks at its own last act). A note written into a scope from another unit shows as a note about that scope with nothing marking it new; an update's answer lists what refers to the changed thing, and nothing marks it at a later load (ruling on no writer, section 4).
   - Pinned (replay scenario 1 step 5, with the hint line removed by ruling D):
     ```
@@ -1276,6 +1290,21 @@ Today's `ctx unit objective`, `ctx unit refs`, `ctx unit task update`, and `ctx 
     FINDINGS
       none
     rhythm: rhythm none in force in signup-city: the design loop runs until the human confirms a rhythm (ctx rhythm list)
+    ```
+  - Pinned waiting lines (ruling of 2026-12-28; the objective always, then `; next: <its first unticked plan line>` when one stands unticked, then `; 1 note` or `; N notes` when notes in front are about it; old entries never count; a note about several scopes counts on each waiting one; in-hand, concluded, and dropped scope lines are unchanged):
+    ```
+    WAITING (one line each)
+      find-the-drop (part of the unit): Find where the city is lost between the form and the welcome mail; next: copy city into the contact; 2 notes
+      calibrate (part of the unit): Calibrate both sensors against dry and soaked soil; 1 note
+      unsubscribe-name (part of nothing): The unsubscribe page greets the reader by name
+      wire-sensors (part of the unit): Wire two sensors to the ESP32
+    ```
+  - Pinned referenced-unit ride and lane handed-from waiting lines (same ruling): a referenced unit's waiting scope prints the same waiting text after its full scope address and loads that unit's notes for the count, while in hand, concluded, and dropped ride lines keep `<address>: <objective>`; a lane load's handed-from block prints the waiting text when its scope is waiting and adds no waiting section:
+    ```
+    REFERENCED team-handbook (read only)
+      unit#team-handbook/scope/style-guide: Follow the house style; next: write the headings; 2 notes
+      unit#team-handbook/scope/in-hand: In hand ride aim
+    HANDED FROM style-guide: Follow the house style; next: write the headings; 2 notes
     ```
   - Pinned old entries apart and taken apart lines (replay scenario 6 step 14; the last footer line is ruling M's, wording this table's named choice, question 34):
     ```
@@ -1770,7 +1799,7 @@ Each with the dispatcher's provisional answer and why no ruling settles it. The 
 2. **The wording of `there are also these`.** The draft leaves it open (STILL OPEN). Provisional: keep the replay's line `there are also these, live notes about <scope>; they stay unless you judge they are carried:`.
 3. **A short form of a finding.** Still open; left to the benchmark. Provisional: none in this wave; the load shows findings whole.
 4. **What a write into another unit may do beyond a note, a handback, and an update.** The draft lists exactly three. Provisional: only those three; anything more waits for the gates on changes (draft FROM OUTSIDE A SCOPE).
-5. **Whether a waiting scope's line says it holds notes, and the pile of notes about no scope.** Left to the benchmark (draft STILL OPEN). Provisional: a waiting scope's line stays one line of its next plan line or objective and does not say it holds notes; notes about no scope show in `ABOUT NO SCOPE`.
+5. **Whether a waiting scope's line says it holds notes, and the pile of notes about no scope.** Answered by the ruling of 2026-12-28: a waiting scope's line prints its objective always, then `; next: <its first unticked plan line>` when one stands unticked, then `; 1 note` or `; N notes` when notes in front are about it; only notes in front whose `about` names the scope count, a note about several scopes counts on each waiting one, old entries never count, and a concluded or dropped scope prints no count. Notes about no scope show in `ABOUT NO SCOPE`.
 6. **Where a finding records the scope it was settled in.** The master's choice, not ruled: it records the scope it was settled in when one scope is in hand and takes it named otherwise. Provisional: as the draft; with none in hand it is `settled in no scope, at the unit`; with two or more side by side it refuses and asks `--in=<scope>` (replay question 2 and skip 3).
 7. **The report as the lane's field, written whole.** Human ruling (A40): the lane's report is the whole report on standard input in today's section grammar, refused when empty or lacking a section the brief names; its landing is the lane's return, arriving on the parent's wait and shown as new until the parent acts; there is no partial report and no conclude, and a lane has no status, no conclude, and no reopen. Provisional: the act is `ctx unit lane report <unit> <lane> < report.txt`, its answer wording is question 35, a report written again replaces the previous one with a trace without reopening the wait (question 52), and a resend waits by the ordinary `ctx unit wait on` (question 52).
 8. (retired by A40: which acts took `--gate`; gates and the human's yes are not stored, and the stamp flag's acts are question 41.)

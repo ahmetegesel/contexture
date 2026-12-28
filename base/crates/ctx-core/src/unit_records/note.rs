@@ -282,6 +282,16 @@ pub fn answer_note_add(
         }
         puts_right_id = Some(id);
     }
+    let waiting: Vec<Vec<u8>> = about
+        .iter()
+        .filter_map(|a| {
+            scopes
+                .iter()
+                .find(|s| crate::unit_records::scope_address(&unit, &s.name) == *a || s.name == *a)
+                .filter(|s| s.rec.value(b"status") == b"waiting")
+                .map(|s| s.name.clone())
+        })
+        .collect();
     let prefix = record_name(&[&unit, b"note", b""]);
     let keys = prefix_keys_of(data, &prefix);
     let n = crate::unit_records::max_generated(&keys, b'n');
@@ -291,6 +301,7 @@ pub fn answer_note_add(
     let out = unit_text::note_add_answer(
         &id,
         &labels(&about),
+        &waiting,
         puts_right_id.as_deref(),
         gate.as_deref(),
     );

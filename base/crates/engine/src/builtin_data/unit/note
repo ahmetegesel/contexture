@@ -4,7 +4,7 @@
 # help: notes are what was said or seen; a note is about no scope unless --about names one; its text never changes and a wrong text is put right by a new note naming --puts-right; letting a note go takes any note whatever it is about; --rhythm stamps the unit checked against the rhythm copy in effect
 # subcommand: add add a note
 # usage: ctx unit note add <unit> --what="..." [--said-by=human|<name>] [--about=<scope>[,<scope>...]|none] [--puts-right=<unit#<unit>/note/<note>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
-# help: adds a note with its required --what; --said-by names who said it, --about names one or more scopes or none, --puts-right names an earlier note it puts right, each --ref is one reference checked through its owner's get, and --rhythm stamps the unit checked against the rhythm copy in effect; the text never changes and a wrong text is put right by a new note naming --puts-right; a closed unit refuses
+# help: adds a note with its required --what; --said-by names who said it, --about names one or more scopes or none, --puts-right names an earlier note it puts right, each --ref is one reference checked through its owner's get, and --rhythm stamps the unit checked against the rhythm copy in effect; a note about a waiting scope is counted on that scope's line and shows in full once the scope is in hand; the text never changes and a wrong text is put right by a new note naming --puts-right; a closed unit refuses
 # help: exit codes: 0 note added; 1 a refusal or bad argument; 2 a storage failure
 # subcommand: let-go let go a note or an old entry with its why
 # usage: ctx unit note let-go <unit> <note|address> --why="..." [--rhythm="<name> <N> <GATE>"]

@@ -606,7 +606,7 @@ fn scope_park_pinned_answers_and_refusals() {
     );
     assert_eq!(
         out,
-        "parked left-hand: it is waiting again, not finished\n  its line will read: next: bars 1 to 16 at 72 bpm three days running\nnext: carry on in what is in hand\n".replace("its line will read: next: ", "its line will read: ")
+        "parked left-hand: it is waiting again, not finished\n  its line will read: Left hand drills; next: bars 1 to 16 at 72 bpm three days running\nnext: carry on in what is in hand\n"
     );
 
     let mut empty = Fake::new();
@@ -657,6 +657,72 @@ fn scope_park_pinned_answers_and_refusals() {
         "refused: scope park: gone names nothing; check the scope (ctx unit load invoice-numbers)"
     );
     assert_eq!(code, ctx_core::contract::ERR_ENTITY_NOT_FOUND);
+}
+
+#[test]
+fn scope_park_answer_prints_the_waiting_text_with_next_step_and_note_count() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/scope/s",
+        &scope_record(
+            "Find where the city is lost",
+            "in_hand",
+            "unit#u",
+            "plan ::\n  [x] find where the city is dropped\n  [ ] copy city into the contact",
+        ),
+    );
+    fake.put(
+        "u/note/n1",
+        "text: \"first\"\nabout: \"unit#u/scope/s\"\nstatus: \"in_front\"\n_born: \"2026-12-25T09:02:00.000000Z\"\n_changed: \"2026-12-25T09:02:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    fake.put(
+        "u/note/n2",
+        "text: \"second\"\nabout: \"unit#u/scope/s\"\nabout: \"unit#u/scope/other\"\nstatus: \"in_front\"\n_born: \"2026-12-25T09:03:00.000000Z\"\n_changed: \"2026-12-25T09:03:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    fake.put(
+        "u/note/n3",
+        "text: \"left\"\nabout: \"unit#u/scope/s\"\nstatus: \"let_go\"\n_born: \"2026-12-25T09:04:00.000000Z\"\n_changed: \"2026-12-25T09:04:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    fake.put(
+        "u/entry/2026-12-25-old",
+        "what: \"old entry\"\nabout: \"unit#u/scope/s\"\nstatus: \"in_front\"\n_born: \"2026-12-25T08:00:00.000000Z\"\n_changed: \"2026-12-25T08:00:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    assert_eq!(
+        out_of(&fake, unit_job(Job::RecordScopePark, &["u", "s"], &[])),
+        "parked s: it is waiting again, not finished\n  its line will read: Find where the city is lost; next: copy city into the contact; 2 notes\nnext: carry on in what is in hand\n"
+    );
+
+    let mut one = Fake::new();
+    one.put("u2", &unit_record("u2", "Objective", "active", ""));
+    one.put(
+        "u2/scope/t",
+        &scope_record("Calm objective", "in_hand", "unit#u2", ""),
+    );
+    one.put(
+        "u2/note/n1",
+        "text: \"only\"\nabout: \"unit#u2/scope/t\"\nstatus: \"in_front\"\n_born: \"2026-12-25T09:02:00.000000Z\"\n_changed: \"2026-12-25T09:02:00.000000Z\"\n_change: \"not_said\"\n_version: \"1\"\n",
+    );
+    assert_eq!(
+        out_of(&one, unit_job(Job::RecordScopePark, &["u2", "t"], &[])),
+        "parked t: it is waiting again, not finished\n  its line will read: Calm objective; 1 note\nnext: carry on in what is in hand\n"
+    );
+
+    let mut ticked = Fake::new();
+    ticked.put("u3", &unit_record("u3", "Objective", "active", ""));
+    ticked.put(
+        "u3/scope/all",
+        &scope_record(
+            "All ticked objective",
+            "in_hand",
+            "unit#u3",
+            "plan ::\n  [x] only line",
+        ),
+    );
+    assert_eq!(
+        out_of(&ticked, unit_job(Job::RecordScopePark, &["u3", "all"], &[])),
+        "parked all: it is waiting again, not finished\n  its line will read: All ticked objective\nnext: carry on in what is in hand\n"
+    );
 }
 
 // ---------------------------------------------------------------- conclude
@@ -1764,7 +1830,7 @@ fn scope_park_and_drop_fill_the_one_scope_in_hand_in_their_answers() {
     };
     assert_eq!(
         out,
-        "parked s: it is waiting again, not finished\n  its line will read: next step\nnext: carry on in what is in hand\n"
+        "parked s: it is waiting again, not finished\n  its line will read: Obj; next: next step\nnext: carry on in what is in hand\n"
     );
     let stored = put_value(&plan, "u/scope/s").unwrap();
     assert!(stored.contains("status: \"waiting\"\n"), "{stored}");
