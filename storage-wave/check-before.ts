@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Validates storage-wave/results/before.json: the schema, the pinned cut and hashes, the daily verb
-// rows and inert equality, the sets' counter equality, the raw file manifest and sha256 sums, and
-// every recomputable sum from the raw rows.
+// rows and inert equality, the sets' ordered-subsequence counter parity, the raw file manifest and
+// sha256 sums, and every recomputable sum from the raw rows.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -1197,6 +1197,9 @@ const runSelfTest = (): number => {
   plant('counter mismatch', (copy) => {
     ((copy.sets as Record<string, Record<string, unknown>>).fast!).mismatch_calls = 1;
   }, 'mismatch_calls must be 0');
+  plant('counter entries exceed storage calls', (copy) => {
+    ((copy.sets as Record<string, Record<string, unknown>>).fast!).storage_entries_equal = 101;
+  }, 'cannot exceed storage_calls');
   plant('counter_inert false', (copy) => {
     ((copy.daily_verbs as Record<string, unknown>[])[1]!).counter_inert = false;
   }, 'counter_inert must be true');

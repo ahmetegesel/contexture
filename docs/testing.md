@@ -421,11 +421,14 @@ cleans its log layout, runs the set, and runs the ceiling check for `everyday` (
 it. Unlogged everyday runs (`test:fast`, `test:heavy`) run no check and pay no logging, since
 logging is an overlay. `bun tests/support/counter-check.ts <log>` reads a logged run's worker
 files and exits 0 with `counter: ok (<N> calls, <C> calls with shim, <M> storage entries equal, <H>
-child starts)` only when every call whose `storage_shim` is an array has `storage` deep-equal to
-it, at least one such call exists, and their entries total more than zero; a mismatch names the
-worker line and both arrays rc 1, a blind counter rc 1, and a missing, unreadable, or malformed
-log rc 2. Limits: the launch log covers only `tests/support/exec.ts` launch calls, not direct
-child processes or cargo crates (the closed list covers static starts), the storage channel rides
+child starts)` only when every call whose `storage_shim` is an array has every line of
+`storage_shim` in `storage` in the same order (ordered subsequence: extra `storage` lines are
+calls the shim could not front, such as diagnose's direct resolver spawn), at least one such call
+exists, and their matched shim entries total more than zero; a missing or reordered shim line is
+a mismatch naming the worker line and both arrays rc 1, a blind counter rc 1, and a missing,
+unreadable, or malformed log rc 2. Limits: the launch log covers only `tests/support/exec.ts`
+launch calls, not direct child processes or cargo crates (the closed list covers static starts),
+the storage channel rides
 the library counter on every platform for covered calls while `storage_shim` is the POSIX shim
 reference and `children` counts child starts, an uncovered call carries null storage and
 storage_shim, a log whose every call carries null storage prints a notice with the POSIX ceiling

@@ -171,8 +171,17 @@ const parseLog = (logDirArg: string): ParsedLog => {
   return { logDir, workers: names, calls, errors, readFailure: false };
 };
 
-const arraysEqual = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((v, i) => v === b[i]);
+// every shim line appears in storage in the same order; extra storage lines are calls the shim
+// could not front, such as diagnose's direct resolver spawn
+const isOrderedSubsequence = (storage: readonly string[], shim: readonly string[]): boolean => {
+  let at = 0;
+  for (const line of shim) {
+    while (at < storage.length && storage[at] !== line) at += 1;
+    if (at >= storage.length) return false;
+    at += 1;
+  }
+  return true;
+};
 
 interface CounterTotals {
   product_calls: number;
@@ -200,7 +209,7 @@ const countCounter = (calls: readonly CallEntry[], logName: string): { totals: C
     totals.child_starts += call.children;
     if (Array.isArray(call.storageShim)) {
       totals.calls_with_shim += 1;
-      if (Array.isArray(call.storage) && arraysEqual(call.storage, call.storageShim)) {
+      if (Array.isArray(call.storage) && isOrderedSubsequence(call.storage, call.storageShim)) {
         totals.storage_entries_equal += call.storageShim.length;
       } else {
         totals.mismatch_calls += 1;
@@ -488,6 +497,40 @@ const runSelfTest = (): number => {
   writeFileSync(join(badLog, 'worker-1.jsonl'), `${badLines.map((l) => JSON.stringify(l)).join('\n')}\n`);
   const mismatch = analyzeSet(badLog, 'everyday', { ceilingSummary: null, counterSummary: null });
   pass = ok('planted storage_shim mismatch', mismatch.exitCode === 1 && mismatch.errors.some((e) => e.includes('MISMATCH')), `rc=${mismatch.exitCode} ${mismatch.errors.join('; ')}`) && pass;
+
+  const extraLog = join(scratch, 'extra-counter-log');
+  mkdirSync(extraLog, { recursive: true });
+  const extraLines = [
+    runLine,
+    call({ file: 'tests/engine/a.test.ts', storage: ['record.list', 'store.list', 'capability', 'storage.health', 'store.list', 'store.get', 'store.get'], storage_shim: ['record.list', 'store.list', 'store.list', 'store.get', 'store.get'], children: 2 }),
+    call({ file: 'tests/unit-verbs/b.test.ts', storage: ['store.get', 'store.list', 'modes'], storage_shim: ['store.get', 'store.list'], children: 0 }),
+  ];
+  writeFileSync(join(extraLog, 'worker-1.jsonl'), `${extraLines.map((l) => JSON.stringify(l)).join('\n')}\n`);
+  const extra = analyzeSet(extraLog, 'everyday', { ceilingSummary: null, counterSummary: null });
+  pass = ok('ordered subsequence allows extra counter lines', extra.exitCode === 0 && extra.result !== null && extra.result.mismatch_calls === 0 && extra.result.calls_with_shim === 2 && extra.result.storage_entries_equal === 7 && extra.result.storage_calls === 10, extra.result ? `rc=${extra.exitCode} mismatch=${extra.result.mismatch_calls} shim=${extra.result.calls_with_shim} entries=${extra.result.storage_entries_equal} storage=${extra.result.storage_calls}` : extra.errors.join('; ')) && pass;
+
+  const droppedLog = join(scratch, 'dropped-shim-log');
+  mkdirSync(droppedLog, { recursive: true });
+  const droppedLines = [
+    runLine,
+    call({ file: 'tests/engine/a.test.ts', storage: ['store.get', 'store.list'], storage_shim: ['store.get', 'store.batch 1', 'store.list'], children: 0 }),
+  ];
+  writeFileSync(join(droppedLog, 'worker-1.jsonl'), `${droppedLines.map((l) => JSON.stringify(l)).join('\n')}\n`);
+  const dropped = analyzeSet(droppedLog, 'everyday', { ceilingSummary: null, counterSummary: null });
+  pass = ok('planted dropped shim line reads red', dropped.exitCode === 1 && dropped.errors.some((e) => e.includes('MISMATCH')), `rc=${dropped.exitCode} ${dropped.errors.join('; ')}`) && pass;
+
+  const reorderedLog = join(scratch, 'reordered-shim-log');
+  mkdirSync(reorderedLog, { recursive: true });
+  const reorderedLines = [
+    runLine,
+    call({ file: 'tests/engine/a.test.ts', storage: ['store.get', 'store.list'], storage_shim: ['store.list', 'store.get'], children: 0 }),
+  ];
+  writeFileSync(join(reorderedLog, 'worker-1.jsonl'), `${reorderedLines.map((l) => JSON.stringify(l)).join('\n')}\n`);
+  const reordered = analyzeSet(reorderedLog, 'everyday', { ceilingSummary: null, counterSummary: null });
+  pass = ok('planted reordered shim line reads red', reordered.exitCode === 1 && reordered.errors.some((e) => e.includes('MISMATCH')), `rc=${reordered.exitCode} ${reordered.errors.join('; ')}`) && pass;
+
+  const restored = analyzeSet(extraLog, 'everyday', { ceilingSummary: null, counterSummary: null });
+  pass = ok('restored ordered subsequence fixture green', restored.exitCode === 0 && restored.result !== null && restored.result.mismatch_calls === 0, `rc=${restored.exitCode} mismatch=${restored.result?.mismatch_calls ?? 'none'}`) && pass;
 
   const emptyLog = join(scratch, 'empty-log');
   mkdirSync(emptyLog, { recursive: true });

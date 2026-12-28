@@ -13,8 +13,8 @@ installs, and no tool runs a binary against the live workspace.
 - `storage-wave/count-log.ts`: counts one logged test run (`worker-*.jsonl`) into set totals and
   per-project counts, or reads one machine case from its logged run.
 - `storage-wave/check-before.ts`: validates `storage-wave/results/before.json` against the frozen
-  schema, the pinned cut and hashes, the counter equality rules, the raw file manifest, and every
-  sum that can be recomputed from the raw rows.
+  schema, the pinned cut and hashes, the ordered-subsequence counter parity rules, the raw file
+  manifest, and every sum that can be recomputed from the raw rows.
 - `storage-wave/gate.ts`: chains the nine gate checks of the step-one blueprint.
 - `storage-wave/bin/resolver-tap.ts`: the census-only resolver wrapper that forwards argv, stdin,
   stdout, and stderr byte for byte and appends one pinned JSONL tap line.
@@ -51,8 +51,11 @@ and writes nothing.
 
 The launch log's call lines carry `storage` (array of counter lines, or null when uncovered),
 `storage_shim` (array of shim lines, or null when uncovered), and `children` (integer child
-starts). The counter never sees a child of the product, and the shim never sees an in-process call;
-step one compares the two channels and requires zero mismatches.
+starts). The counter never sees a child of the product, and the shim never sees an in-process call.
+Counter parity is ordered subsequence: every line of `storage_shim` must appear in `storage` in the
+same order, while extra `storage` lines are calls the shim could not front (such as diagnose's
+direct resolver spawn); a missing or reordered shim line reads red. Step one compares the two
+channels and requires zero mismatches.
 
 ## Pinned daily verb rows
 
@@ -159,9 +162,11 @@ Set mode writes:
 `product_calls` counts call lines; `storage_calls` sums `storage.length` (null adds 0);
 `child_starts` sums `children` (missing adds 0); `total_program_starts` is product plus child.
 `calls_with_shim` counts call lines whose `storage_shim` is an array; when the counter `storage`
-array equals it, `storage_entries_equal` adds that shim array's length (the storage entries equal),
-otherwise `mismatch_calls` increments and the tool exits rc 1 naming every mismatch. `files` is
-the distinct call file count per project.
+array has every shim line in the same order (ordered subsequence; extra counter lines allowed),
+`storage_entries_equal` adds that shim array's length (the shim entries matched in order),
+otherwise `mismatch_calls` increments and the tool exits rc 1 naming every mismatch. A missing or
+reordered shim line and a null `storage` beside a shim array are mismatches. `files` is the
+distinct call file count per project.
 `wall_s` comes from `<log-dir>/wall.txt`; the two summary lines come from the flags, else from
 `<log-dir>/ceiling-summary.txt` and `<log-dir>/counter-summary.txt` when present, else null.
 
@@ -200,10 +205,10 @@ string is allowed):
 - `daily_verbs`: the 15 pinned rows in order with the pinned names and argv above.
 - `daily_verb_storage_calls` and `daily_verb_children`: sums of the row fields, positive.
 - `timings`: 15 rows in row order with `name`, 5 `runs_ms`, `median_ms`, `min_ms`, `max_ms`.
-- `sets`: `fast` (set `everyday`) and `heavy` (set `release`), each the count-log set result with
-  `mismatch_calls: 0`, positive `product_calls`, `storage_calls`, `calls_with_shim`, and
-  `storage_entries_equal` (at most `storage_calls`), `total_program_starts = product_calls +
-  child_starts`, and per-project sums equal to totals.
+- `sets`: `fast` (set `everyday`) and `heavy` (set `release`), each the count-log set result under
+  ordered-subsequence parity with `mismatch_calls: 0`, positive `product_calls`, `storage_calls`,
+  `calls_with_shim`, and `storage_entries_equal` (at most `storage_calls`),
+  `total_program_starts = product_calls + child_starts`, and per-project sums equal to totals.
 - `load`: `unit` and `page_count` equal the heaviest unit block; `page1` (`storage_count`,
   `children`, `trace_file`, `calls`) and `last` (`page_number` equal to `page_count`,
   `storage_count`, `children`, `trace_file`, `calls`); `totals` with the sums of `storage_count`,

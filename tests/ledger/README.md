@@ -444,12 +444,13 @@ gated cost.
   `storage_shim` is the POSIX shim's reference lines (or null where the shim was not placed), and
   `children` counts the child starts the call made. `bun tests/support/counter-check.ts <log>`
   proves the counter reads what the shim reads, printing `counter: ok (<N> calls, <C> calls with
-  shim, <M> storage entries equal, <H> child starts)` rc 0 only when every shim-covered call's
-  `storage` deep-equals its `storage_shim`, at least one such call exists, and their entries total
-  more than zero; a mismatch names the worker line and both arrays rc 1, a blind counter rc 1, and
-  a missing, unreadable, or malformed log rc 2. A log whose every call carries null storage prints
-  a notice and the POSIX ceiling
-  governs. The live rows were first set at the cut with `lowest=ceiling` and reason `-`; four
+  shim, <M> storage entries equal, <H> child starts)` rc 0 only when every shim-covered call has
+  every line of `storage_shim` in `storage` in the same order (ordered subsequence: extra `storage`
+  lines are calls the shim could not front, such as diagnose's direct resolver spawn), at least
+  one such call exists, and their matched shim entries total more than zero; a missing or
+  reordered shim line is a mismatch naming the worker line and both arrays rc 1, a blind counter
+  rc 1, and a missing, unreadable, or malformed log rc 2. A log whose every call carries null
+  storage prints a notice and the POSIX ceiling governs. The live rows were first set at the cut with `lowest=ceiling` and reason `-`; four
   everyday rows were then hand-raised for PR #39's RS5c docs nudge test (three ctx launches in
   `extensions/docs-discipline/tests/integration/read-verbs.test.ts`): everyday (all) ceiling 7,771
   product calls and 5,179 storage calls with floor 7768 and 5176, docs-discipline ceiling 860

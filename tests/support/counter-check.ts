@@ -1,17 +1,19 @@
 // The storage counter check: reads a logged run folder's worker-*.jsonl files and shows that the
 // library's own standing counter reads on today's started path what the shim in front of the
-// resolver reads. Every call whose storage_shim is an array must carry a storage array deep-equal
-// to it, at least one call must carry a shim array, and their storage entries must total more
-// than zero, so a blind counter or a missing shim cannot pass. The summary line is one line on
-// standard output:
+// resolver reads. Parity is ordered subsequence: every line of storage_shim must appear in
+// storage in the same order, while extra storage lines are calls the shim could not front (such
+// as diagnose's direct resolver spawn). A missing or reordered shim line reads red, as does a
+// null storage beside a shim array. At least one call must carry a shim array, and their matched
+// shim entries must total more than zero, so a blind counter or a missing shim cannot pass. The
+// summary line is one line on standard output:
 //
 //   counter: ok (<N> calls, <C> calls with shim, <M> storage entries equal, <H> child starts)
 //
-// N counts every call line, C the calls whose storage_shim is an array, M the storage entries
-// their equal storage arrays hold, and H the child starts summed over every call's children.
+// N counts every call line, C the calls whose storage_shim is an array, M the shim entries
+// matched in order, and H the child starts summed over every call's children.
 //
-// Exit codes: 0 equal and non-blind; 1 a mismatch (one line naming the worker line and both
-// arrays) or a blind instrument (no shim-covered call, or no storage entries); 2 usage, a missing
+// Exit codes: 0 matched and non-blind; 1 a mismatch (one line naming the worker line and both
+// arrays) or a blind instrument (no shim-covered call, or no matched entries); 2 usage, a missing
 // or unreadable log folder, no worker file, or a malformed worker line.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -24,6 +26,17 @@ export interface CounterCheckResult {
 }
 
 const fail = (exitCode: number, stderr: string): CounterCheckResult => ({ exitCode, summary: '', stderr });
+
+// every shim line appears in storage in the same order; extra storage lines are allowed
+export const isOrderedSubsequence = (storage: readonly unknown[], shim: readonly unknown[]): boolean => {
+  let at = 0;
+  for (const line of shim) {
+    while (at < storage.length && storage[at] !== line) at += 1;
+    if (at >= storage.length) return false;
+    at += 1;
+  }
+  return true;
+};
 
 export function checkCounterLog(logDir: string): CounterCheckResult {
   const dir = resolve(logDir);
@@ -74,7 +87,7 @@ export function checkCounterLog(logDir: string): CounterCheckResult {
       withShim += 1;
       const shim = line.storage_shim as unknown[];
       const storage = Array.isArray(line.storage) ? (line.storage as unknown[]) : null;
-      const equal = storage !== null && storage.length === shim.length && storage.every((value, index) => value === shim[index]);
+      const equal = storage !== null && isOrderedSubsequence(storage, shim);
       if (!equal) {
         mismatches.push(
           `counter-check: mismatch ${name}:${i + 1}: storage ${JSON.stringify(line.storage ?? null)} storage_shim ${JSON.stringify(shim)}\n`,
