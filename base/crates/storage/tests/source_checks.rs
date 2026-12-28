@@ -277,3 +277,111 @@ fn batch_claims_stage_before_mkdir_and_the_guard_releases_the_lease_after_disk_u
     assert!(recheck.contains("gate.source_batch"));
     assert!(recheck.contains("alive_since"));
 }
+
+fn storage_sources() -> Vec<(String, String)> {
+    fn visit(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                visit(&p, out);
+            } else if p.extension().is_some_and(|e| e == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    visit(&root, &mut files);
+    files.sort();
+    files
+        .into_iter()
+        .filter_map(|p| {
+            let rel = p.strip_prefix(&root).ok()?.to_string_lossy().into_owned();
+            let text = std::fs::read_to_string(&p).ok()?;
+            Some((rel, text))
+        })
+        .collect()
+}
+
+#[test]
+fn the_storage_library_holds_no_constructor_or_link_section() {
+    let sources = storage_sources();
+    assert!(
+        sources.len() > 10,
+        "the storage sources are read from the crate"
+    );
+    for (path, src) in &sources {
+        let prod = production(src);
+        for forbidden in ["link_section", "__mod_init_func", ".init_array", "#[used]"] {
+            assert!(
+                !prod.contains(forbidden),
+                "storage {path} carries the constructor token {forbidden}"
+            );
+        }
+    }
+    let ctx_main = include_str!("../../ctx/src/main.rs");
+    assert!(ctx_main.contains("static RECORD_ENTRY"));
+    assert!(ctx_main.contains("link_section = \"__DATA,__mod_init_func\""));
+    assert!(ctx_main.contains("link_section = \".init_array\""));
+}
+
+#[test]
+fn the_storage_library_arms_no_handler_outside_the_one_shell_arm_hook() {
+    let sources = storage_sources();
+    assert!(!sources.is_empty());
+    let mut registry_source = String::new();
+    for (path, src) in &sources {
+        let prod = production(src);
+        let calls = prod.matches("on_signals(").count();
+        match path.as_str() {
+            "sys.rs" => assert!(calls >= 2, "sys.rs defines on_signals on both targets"),
+            "tool.rs" => assert_eq!(
+                calls, 1,
+                "the storage tools' own startup arm is the one existing shell arm"
+            ),
+            "registry.rs" => {
+                assert_eq!(
+                    calls, 1,
+                    "the registry names on_signals once, in its shell arm"
+                );
+                registry_source = prod.to_string();
+            }
+            _ => assert_eq!(
+                calls, 0,
+                "storage {path} installs a signal handler on a direct or library path"
+            ),
+        }
+    }
+    let arm = between(
+        &registry_source,
+        "pub(crate) fn arm_shell_handler()",
+        "/// Whether the registry's state guard",
+    );
+    assert!(!arm.is_empty());
+    assert!(arm.contains("crate::sys::on_signals(shell_on_signal)"));
+    assert!(arm.contains("SHELL_ARMED.call_once"));
+}
+
+#[test]
+fn the_sigpipe_guard_is_counted_through_the_registry() {
+    let sys = production(SYS);
+    let guarded = between(
+        sys,
+        "pub fn ignore_sigpipe_guarded()",
+        "impl Drop for SigpipeGuard",
+    );
+    assert!(!guarded.is_empty());
+    assert!(guarded.contains("crate::registry::acquire_sigpipe_guard()"));
+    let drop_impl = between(sys, "impl Drop for SigpipeGuard", "#[cfg(test)]");
+    assert!(!drop_impl.is_empty());
+    assert!(drop_impl.contains("crate::registry::release_sigpipe_guard()"));
+    let registry = production(REGISTRY);
+    assert!(registry.contains("sigpipe_count"));
+    assert!(registry.contains("sigpipe_ignore()"));
+    assert!(registry.contains("sigpipe_restore(st.sigpipe_prev)"));
+    assert!(registry.contains("pub(crate) fn acquire_sigpipe_guard()"));
+    assert!(registry.contains("pub(crate) fn release_sigpipe_guard()"));
+}

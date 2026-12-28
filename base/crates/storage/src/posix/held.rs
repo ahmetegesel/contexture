@@ -199,10 +199,12 @@ impl Drop for Guard {
     }
 }
 
-/// Settles one registered cell for the shell's signal handler.
+/// Settles one registered cell for the signal drain: the disk rollback, temps, stage, and lock
+/// release run under the cell lock; the memory registrations stay in the held state because the
+/// registry guard is already held and the process exits.
 pub(crate) fn settle_cell(cell: &Arc<Mutex<HeldState>>) {
     let r = with_cell(cell, settle_state);
-    release_released(r);
+    let _ = std::mem::ManuallyDrop::new(r);
 }
 
 #[cfg(test)]

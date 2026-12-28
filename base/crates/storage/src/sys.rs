@@ -1387,54 +1387,62 @@ pub fn signal_loop(_handler: fn(i32)) {}
 /// writer cleans up before it dies; a child still starts in the caller's entry state.
 #[cfg(unix)]
 pub fn ignore_sigpipe() {
-    extern "C" {
-        fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
-    }
-    // SAFETY: sets one signal's action to ignore
-    unsafe {
-        signal(13, 1);
-    }
+    let _ = sigpipe_ignore();
 }
 
 /// SIGPIPE set aside off unix: Windows has none, so nothing is changed.
 #[cfg(not(unix))]
 pub fn ignore_sigpipe() {}
 
-/// The process's SIGPIPE disposition held for a scoped write: the action in force before the
-/// ignore was set, restored when this guard drops so the caller's policy survives the write.
-pub struct SigpipeGuard {
-    #[cfg(unix)]
-    prev: usize,
-}
-
-/// SIGPIPE ignored until the returned guard drops: the previous action returns on every path,
-/// including a panic, and off unix nothing is changed.
 #[cfg(unix)]
-pub fn ignore_sigpipe_guarded() -> SigpipeGuard {
+fn sigpipe_action(handler: usize) -> usize {
     extern "C" {
         fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
     }
-    // SAFETY: sets one signal's action to ignore and returns the action it replaced
-    let prev = unsafe { signal(13, 1) };
-    SigpipeGuard { prev }
+    // SAFETY: sets one signal's action to the given handler or reads it by setting and restoring
+    unsafe { signal(13, handler) }
+}
+
+/// SIGPIPE set to ignore: the action in force before it returns.
+#[cfg(unix)]
+pub(crate) fn sigpipe_ignore() -> usize {
+    sigpipe_action(1)
+}
+
+/// The process's SIGPIPE action restored to the one read before the ignore was set.
+#[cfg(unix)]
+pub(crate) fn sigpipe_restore(prev: usize) {
+    let _ = sigpipe_action(prev);
 }
 
 /// SIGPIPE set aside off unix: Windows has none, so nothing is changed.
 #[cfg(not(unix))]
-pub fn ignore_sigpipe_guarded() -> SigpipeGuard {
-    SigpipeGuard {}
+pub(crate) fn sigpipe_ignore() -> usize {
+    0
 }
 
-#[cfg(unix)]
+/// SIGPIPE restored off unix: Windows has none, so nothing is changed.
+#[cfg(not(unix))]
+pub(crate) fn sigpipe_restore(_prev: usize) {}
+
+/// The process's SIGPIPE disposition held for a scoped write: counted for the process through
+/// the registry, so nested and parallel guards restore the prior action only when the last
+/// guard drops.
+pub struct SigpipeGuard {
+    _private: (),
+}
+
+/// SIGPIPE ignored until the returned guard drops: the first guard sets ignore and records the
+/// prior action, and the prior action returns only when the last guard drops, so the caller's
+/// policy survives every path including a panic; off unix nothing is changed.
+pub fn ignore_sigpipe_guarded() -> SigpipeGuard {
+    crate::registry::acquire_sigpipe_guard();
+    SigpipeGuard { _private: () }
+}
+
 impl Drop for SigpipeGuard {
     fn drop(&mut self) {
-        extern "C" {
-            fn signal(signum: std::os::raw::c_int, handler: usize) -> usize;
-        }
-        // SAFETY: restores the action read before the ignore was set
-        unsafe {
-            signal(13, self.prev);
-        }
+        crate::registry::release_sigpipe_guard();
     }
 }
 
@@ -2677,6 +2685,86 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&path)
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_sigpipe_guard_is_counted_and_restores_only_when_the_last_guard_drops() {
+        use std::sync::mpsc;
+        extern "C" {
+            fn signal(signum: i32, handler: usize) -> usize;
+        }
+        let read_default = || {
+            // SAFETY: setting the ignore action returns the action in force before it
+            let prev = unsafe { signal(13, 1) };
+            // SAFETY: restore the action read
+            unsafe { signal(13, prev) };
+            prev
+        };
+        // SAFETY: reads and saves the process's SIGPIPE action for restore at the test's end
+        let saved = unsafe { signal(13, 1) };
+        // SAFETY: sets the default action so an early restore is visible
+        unsafe { signal(13, 0) };
+
+        let outer = super::ignore_sigpipe_guarded();
+        let inner = super::ignore_sigpipe_guarded();
+        assert_eq!(read_default(), 1, "both guards set the ignore action");
+        drop(outer);
+        assert_eq!(
+            read_default(),
+            1,
+            "the action stays ignored while one guard remains"
+        );
+        drop(inner);
+        assert_eq!(
+            read_default(),
+            0,
+            "the prior action returns only when the last guard drops"
+        );
+
+        let (acquired_tx, acquired_rx) = mpsc::channel();
+        let mut releases = Vec::new();
+        let mut handles = Vec::new();
+        for _ in 0..3 {
+            let acquired = acquired_tx.clone();
+            let (release_tx, release_rx) = mpsc::channel::<()>();
+            let (done_tx, done_rx) = mpsc::channel::<()>();
+            handles.push((
+                std::thread::spawn(move || {
+                    let guard = super::ignore_sigpipe_guarded();
+                    let _ = acquired.send(());
+                    let _ = release_rx.recv();
+                    drop(guard);
+                    let _ = done_tx.send(());
+                }),
+                done_rx,
+            ));
+            releases.push(release_tx);
+        }
+        for _ in 0..3 {
+            acquired_rx
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .expect("a guard acquired");
+        }
+        assert_eq!(read_default(), 1, "parallel guards set the ignore action");
+        for (index, release) in releases.into_iter().enumerate() {
+            let _ = release.send(());
+            handles[index]
+                .1
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .expect("a guard dropped");
+            let want = if index == 2 { 0 } else { 1 };
+            assert_eq!(
+                read_default(),
+                want,
+                "the restore waits for the last parallel guard"
+            );
+        }
+        for (handle, _) in handles {
+            handle.join().expect("the guard thread");
+        }
+        // SAFETY: restores the process's saved SIGPIPE action
+        unsafe { signal(13, saved) };
     }
 
     #[cfg(windows)]

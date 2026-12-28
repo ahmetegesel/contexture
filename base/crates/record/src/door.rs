@@ -14,8 +14,7 @@ use crate::refusal::{self, Form};
 static TRAPS: Once = Once::new();
 
 fn on_signal(code: i32) -> ! {
-    ctx_loop::clean::clean_now();
-    ctx_storage::sys::exit_now(code)
+    ctx_loop::clean::clean_then_exit(code)
 }
 
 /// Arm the turn's cleanup for the data program, as the record engine's Work did.

@@ -1004,10 +1004,13 @@ fn source_has_no_env_exit_static_or_fd_tricks_on_the_direct_path() {
     }
     assert_eq!(
         front.matches("static ").count(),
-        2,
-        "front.rs holds only the shell-only signal registry statics"
+        0,
+        "front.rs holds no signal registry statics; holds live in the process registry"
     );
-    assert!(front.contains("let registration = arm.map(|_| ShellRegistration::register"));
+    assert!(front.contains("let registration = if arm.is_some() || crate::registry::app_handled()"));
+    assert!(front.contains("Some(crate::registry::register_front_cell(Arc::clone(&held)))"));
+    assert!(front.contains("crate::registry::arm_shell_handler()"));
+    assert!(!front.contains("on_signals("));
     let at_impl = RESOLVER_MOD.find("impl<'a> Front<'a>").expect("impl block");
     let at_run = RESOLVER_MOD.find("pub(crate) fn run").expect("run");
     let at_main = RESOLVER_MOD.find("pub fn main").expect("main");
@@ -1052,6 +1055,107 @@ fn source_has_no_env_exit_static_or_fd_tricks_on_the_direct_path() {
     }
     assert!(!production(RESOLVER_MOD).contains("stdin_from"));
     assert!(!production(RESOLVER_CARD).contains("std::process::id"));
+}
+
+#[test]
+fn an_app_declared_handler_registers_front_and_driver_holds_without_an_arm_hook() {
+    let _g = serial();
+    use ctx_storage::posix::{self, Call as PosixCall};
+    use ctx_storage::registry::{self, occupancy};
+    use std::sync::mpsc;
+
+    registry::declare_app_handler();
+    let root = scratch("app-holds");
+    struct HoldProbe;
+    impl DriverValue for HoldProbe {
+        fn call(&self, _call: DriverCall<'_>) -> Answer {
+            assert!(
+                occupancy().holds >= 1,
+                "front held state is registered when the app handler is declared"
+            );
+            Answer {
+                rc: 0,
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+            }
+        }
+    }
+    let probe = HoldProbe;
+    let answer = invoke(
+        &root,
+        &["store.get", "note", "a"],
+        b"",
+        Admission::Module,
+        false,
+        Some(&probe),
+    );
+    assert_eq!(answer.rc, 0, "{}", String::from_utf8_lossy(&answer.stderr));
+    assert_eq!(occupancy().holds, 0, "front hold released after the call");
+
+    struct GateRead {
+        started: mpsc::Sender<()>,
+        release: mpsc::Receiver<()>,
+        first: bool,
+    }
+    impl Read for GateRead {
+        fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.first {
+                self.first = false;
+                let _ = self.started.send(());
+                let _ = self.release.recv();
+            }
+            Ok(0)
+        }
+    }
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let r = bytes(&root);
+    let ws = posix::Workspace {
+        root: r.clone(),
+        drawer: append(&r, b"/.contexture"),
+        fallback_tmp: append(&r, b"/.contexture/tmp"),
+        waits: Waits::product(),
+    };
+    let args = vec![b"store.batch".to_vec(), b"note".to_vec()];
+    let handle = std::thread::spawn(move || {
+        let mut reader = GateRead {
+            started: started_tx,
+            release: release_rx,
+            first: true,
+        };
+        let call = PosixCall {
+            workspace: Ok(ws),
+            name: b"posix".to_vec(),
+            place: Vec::new(),
+            args: &args,
+            input: &mut reader,
+            help: false,
+            move_token: Vec::new(),
+            scratch_root: Vec::new(),
+            test_stop: None,
+            pid: b"4242".to_vec(),
+            start_token: None,
+            nonce: Nonce::fixed(1),
+            local_time: fixed_time,
+            arm: None,
+            out: Sink::capture(),
+            err: Sink::capture(),
+        };
+        posix::call(call)
+    });
+    started_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .expect("the blocked parse");
+    let during = occupancy();
+    assert_eq!(
+        during.holds, 1,
+        "driver guard cell registered when the app handler is declared"
+    );
+    assert!(during.batches >= 1);
+    release_tx.send(()).expect("release the reader");
+    let _ = handle.join().expect("the batch thread");
+    assert_eq!(occupancy().holds, 0, "driver hold released after the call");
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]

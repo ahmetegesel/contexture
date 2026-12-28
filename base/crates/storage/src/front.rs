@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 use std::io::Read;
-use std::sync::{Arc, Mutex, MutexGuard, Once};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use crate::drawer::LookupError;
@@ -230,52 +230,10 @@ pub(crate) fn release_held(h: &mut Held) {
     }
 }
 
-static SHELL_CELLS: Mutex<Vec<Arc<Mutex<Held>>>> = Mutex::new(Vec::new());
-static SHELL_ARMED: Once = Once::new();
-
-fn signal_exit(code: i32, exit: fn(i32) -> !) -> ! {
-    crate::posix::Call::with_signal_registry(|drain_posix| {
-        let cells = crate::lock::held(&SHELL_CELLS);
-        let mut any = drain_posix();
-        for cell in cells.iter() {
-            let mut h = cell.lock().unwrap_or_else(|e| e.into_inner());
-            if h.armed {
-                any = true;
-                release_held(&mut h);
-            }
-        }
-        if !any {
-            crate::sys::die_by(code - 128);
-        }
-        exit(code)
-    })
-}
-
-fn shell_on_signal(code: i32) -> ! {
-    signal_exit(code, crate::sys::exit_now)
-}
-
-/// The started shell's arm hook, called when a call first stages a payload or takes the freeze.
+/// The started shell's arm hook, called when a call first stages a payload or takes the freeze;
+/// delegates to the one process registry that installs the shell's signal handler once.
 pub(crate) fn shell_arm_hook() {
-    SHELL_ARMED.call_once(|| crate::sys::on_signals(shell_on_signal));
-}
-
-struct ShellRegistration {
-    cell: Arc<Mutex<Held>>,
-}
-
-impl ShellRegistration {
-    fn register(cell: Arc<Mutex<Held>>) -> ShellRegistration {
-        crate::lock::held(&SHELL_CELLS).push(Arc::clone(&cell));
-        ShellRegistration { cell }
-    }
-}
-
-impl Drop for ShellRegistration {
-    fn drop(&mut self) {
-        let mut cells = crate::lock::held(&SHELL_CELLS);
-        cells.retain(|cell| !Arc::ptr_eq(cell, &self.cell));
-    }
+    crate::registry::arm_shell_handler();
 }
 
 /// The working value of one front door call.
@@ -303,7 +261,7 @@ pub(crate) struct Front<'a> {
     pub(crate) err: Sink,
     pub(crate) direct: Option<Answer>,
     held: Arc<Mutex<Held>>,
-    _registration: Option<ShellRegistration>,
+    _registration: Option<crate::registry::HoldToken>,
     pub(crate) cli: Vec<u8>,
     pub(crate) target: Vec<u8>,
     pub(crate) method: Vec<u8>,
@@ -347,7 +305,11 @@ impl<'a> Front<'a> {
         let mark = q(&[&ctx, b"/tmp/locks/storage-moving"]);
         let env = vec![(b"CTX_DIR".to_vec(), ctx.clone())];
         let held = Arc::new(Mutex::new(Held::default()));
-        let registration = arm.map(|_| ShellRegistration::register(Arc::clone(&held)));
+        let registration = if arm.is_some() || crate::registry::app_handled() {
+            Some(crate::registry::register_front_cell(Arc::clone(&held)))
+        } else {
+            None
+        };
         Front {
             ws,
             ctx,
@@ -453,6 +415,7 @@ impl<'a> Front<'a> {
             let mut h = self.held();
             release_held(&mut h);
         }
+        drop(self._registration.take());
         if let Some(mut a) = self.direct.take() {
             a.rc = end.0;
             return a;
@@ -586,38 +549,83 @@ mod tests {
             held.remember_child(a.id() as i32);
             held.remember_child(b.id() as i32);
             let cell = Arc::new(Mutex::new(held));
-            let _registration = ShellRegistration::register(Arc::clone(&cell));
+            let _registration = crate::registry::register_front_cell(Arc::clone(&cell));
             std::fs::write(&path, format!("{} {}\n", a.id(), b.id())).expect("pids file");
-            shell_on_signal(143);
-        }
-
-        fn probing_exit(code: i32) -> ! {
-            let posix_held = crate::posix::Call::signal_registry_is_held();
-            let front_held = SHELL_CELLS.try_lock().is_err();
-            panic!("signal hold probe code={code} posix_held={posix_held} front_held={front_held}");
+            crate::registry::shell_on_signal(143);
         }
 
         #[test]
-        fn shell_signal_holds_both_registries_through_exit() {
+        fn hold_probe_helper() {
+            let Some(path) = std::env::var_os("CTX_FRONT_HOLD_PROBE") else {
+                return;
+            };
+            let path = std::path::PathBuf::from(path);
+            let root = path.with_extension("scratch");
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).expect("probe scratch");
+            let stage = root.join("stage");
+            let marker = root.join("marker");
+            std::fs::write(&stage, b"x").expect("probe stage");
+            std::fs::create_dir(&marker).expect("probe marker");
             let cell = Arc::new(Mutex::new(Held {
                 armed: true,
+                stage: Some(stage.to_string_lossy().as_bytes().to_vec()),
+                marker: Some(marker.to_string_lossy().as_bytes().to_vec()),
                 ..Default::default()
             }));
-            let _registration = ShellRegistration::register(Arc::clone(&cell));
-            let result = std::panic::catch_unwind(|| {
-                signal_exit(143, probing_exit);
+            let _registration = crate::registry::register_front_cell(Arc::clone(&cell));
+            crate::registry::drain_and_exit_with(143, |code| {
+                let locked = crate::registry::is_locked();
+                let cleaned = !stage.exists() && !marker.exists();
+                std::fs::write(
+                    &path,
+                    format!("code={code} locked={locked} cleaned={cleaned}"),
+                )
+                .expect("probe answer");
             });
-            let payload = result.expect_err("the probing exit stops the call");
-            let message = if let Some(m) = payload.downcast_ref::<String>() {
-                m.clone()
-            } else if let Some(m) = payload.downcast_ref::<&str>() {
-                (*m).to_string()
-            } else {
-                String::new()
+            let _ = std::fs::remove_dir_all(&root);
+        }
+
+        #[test]
+        fn shell_handler_holds_the_registry_and_drains_a_front_cell_through_exit() {
+            if std::env::var_os("CTX_FRONT_HOLD_PROBE").is_some() {
+                return;
+            }
+            let answer =
+                std::env::temp_dir().join(format!("ctx-front-hold-{}.answer", std::process::id()));
+            let _ = std::fs::remove_file(&answer);
+            let exe = std::env::current_exe().expect("the test executable");
+            let mut helper = Command::new(exe)
+                .args([
+                    "--exact",
+                    "front::tests::unix::hold_probe_helper",
+                    "--quiet",
+                    "--nocapture",
+                ])
+                .env("CTX_FRONT_HOLD_PROBE", &answer)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("the probe helper starts");
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let status = loop {
+                if let Some(status) = helper.try_wait().expect("the probe status") {
+                    break status;
+                }
+                if Instant::now() >= deadline {
+                    stop(helper.id() as i32);
+                    let _ = helper.kill();
+                    panic!("the probe helper did not end");
+                }
+                std::thread::sleep(Duration::from_millis(10));
             };
-            assert!(
-                message.contains("code=143 posix_held=true front_held=true"),
-                "both registry guards stay held while the exit closure runs: {message}"
+            let text = std::fs::read_to_string(&answer).unwrap_or_default();
+            let _ = std::fs::remove_file(&answer);
+            assert!(status.success(), "the probe helper passed: {status:?}");
+            assert_eq!(
+                text, "code=143 locked=true cleaned=true",
+                "the registry guard is held through the exit seam and the front cell drained"
             );
         }
 

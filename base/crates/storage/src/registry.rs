@@ -4,7 +4,7 @@
 //! ticket waits, so no disk work runs under it.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant};
 
 use crate::sys::{os_bytes, path_of};
@@ -53,21 +53,15 @@ pub enum PathKind {
     Folder,
 }
 
-enum HoldKind {
-    DriverCell(
-        #[expect(
-            dead_code,
-            reason = "the signal drain that settles the held cells lands in step S5-C"
-        )]
-        Arc<Mutex<crate::posix::held::HeldState>>,
-    ),
-    File(Vec<u8>),
-    Folder(Vec<u8>),
+pub(crate) enum HoldEntry {
+    DriverCell(Arc<Mutex<crate::posix::held::HeldState>>),
+    FrontCell(Arc<Mutex<crate::front::Held>>),
+    Path { kind: PathKind, path: Vec<u8> },
 }
 
 struct HoldSlot {
     id: u64,
-    kind: HoldKind,
+    entry: HoldEntry,
 }
 
 struct State {
@@ -77,6 +71,8 @@ struct State {
     batches: Vec<BatchSlot>,
     holds: Vec<HoldSlot>,
     armed: bool,
+    sigpipe_count: usize,
+    sigpipe_prev: usize,
 }
 
 impl State {
@@ -88,6 +84,8 @@ impl State {
             batches: Vec::new(),
             holds: Vec::new(),
             armed: false,
+            sigpipe_count: 0,
+            sigpipe_prev: 0,
         }
     }
 
@@ -113,6 +111,8 @@ static PROCESS: Registry = Registry {
     state: Mutex::new(State::new()),
     cv: Condvar::new(),
 };
+
+static SHELL_ARMED: Once = Once::new();
 
 fn locked() -> MutexGuard<'static, State> {
     PROCESS.state.lock().unwrap_or_else(|e| e.into_inner())
@@ -418,7 +418,18 @@ pub(crate) fn register_driver_cell(cell: Arc<Mutex<crate::posix::held::HeldState
     let id = st.next_id();
     st.holds.push(HoldSlot {
         id,
-        kind: HoldKind::DriverCell(cell),
+        entry: HoldEntry::DriverCell(cell),
+    });
+    HoldToken { id }
+}
+
+/// Register one front door call's held state for the app's signal cleanup.
+pub(crate) fn register_front_cell(cell: Arc<Mutex<crate::front::Held>>) -> HoldToken {
+    let mut st = locked();
+    let id = st.next_id();
+    st.holds.push(HoldSlot {
+        id,
+        entry: HoldEntry::FrontCell(cell),
     });
     HoldToken { id }
 }
@@ -431,42 +442,117 @@ pub fn hold_path(kind: PathKind, path: &[u8]) {
         return;
     }
     let id = st.next_id();
-    let kind = match kind {
-        PathKind::File => HoldKind::File(path.to_vec()),
-        PathKind::Folder => HoldKind::Folder(path.to_vec()),
-    };
-    st.holds.push(HoldSlot { id, kind });
+    st.holds.push(HoldSlot {
+        id,
+        entry: HoldEntry::Path {
+            kind,
+            path: path.to_vec(),
+        },
+    });
 }
 
 /// Forget one held stage file or lock folder once it landed, was removed, or the turn dropped.
 pub fn release_path(kind: PathKind, path: &[u8]) {
     let mut st = locked();
-    st.holds.retain(|h| match (&h.kind, kind) {
-        (HoldKind::File(p), PathKind::File) | (HoldKind::Folder(p), PathKind::Folder) => {
-            p.as_slice() != path
-        }
-        _ => true,
+    st.holds.retain(|h| {
+        !matches!(
+            &h.entry,
+            HoldEntry::Path {
+                kind: k,
+                path: p
+            } if *k == kind && p.as_slice() == path
+        )
     });
 }
 
-/// Take every held path from the cleanup holds, files before folders; the signal cleanup removes
-/// them as the old registry did. Driver cells stay for the drain that settles them.
-pub fn drain_path_holds() -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
-    let mut st = locked();
+fn take_and_drain(state: &mut State) -> bool {
+    let holds = std::mem::take(&mut state.holds);
+    drain_holds(holds)
+}
+
+/// Clean every hold under the caller's registry guard: front cells stop children and remove
+/// their transients, driver cells settle rollback first, then held files are removed, then held
+/// lock and turn folders. Answers whether any hold stood.
+fn drain_holds(holds: Vec<HoldSlot>) -> bool {
+    let mut any = false;
+    let mut front = Vec::new();
+    let mut drivers = Vec::new();
     let mut files = Vec::new();
     let mut folders = Vec::new();
-    st.holds.retain(|h| match &h.kind {
-        HoldKind::File(p) => {
-            files.push(p.clone());
-            false
+    for slot in holds {
+        match slot.entry {
+            HoldEntry::FrontCell(cell) => front.push(cell),
+            HoldEntry::DriverCell(cell) => drivers.push(cell),
+            HoldEntry::Path {
+                kind: PathKind::File,
+                path,
+            } => files.push(path),
+            HoldEntry::Path {
+                kind: PathKind::Folder,
+                path,
+            } => folders.push(path),
         }
-        HoldKind::Folder(p) => {
-            folders.push(p.clone());
-            false
+    }
+    for cell in front {
+        let mut h = cell.lock().unwrap_or_else(|e| e.into_inner());
+        if h.armed {
+            any = true;
+            crate::front::release_held(&mut h);
         }
-        HoldKind::DriverCell(_) => true,
-    });
-    (files, folders)
+    }
+    for cell in drivers {
+        any = true;
+        crate::posix::held::settle_cell(&cell);
+    }
+    for path in files {
+        any = true;
+        let _ = std::fs::remove_file(path_of(&path));
+    }
+    for path in folders {
+        any = true;
+        crate::sys::remove_tree(&path);
+    }
+    any
+}
+
+/// Drain the process registry under its guard, then exit through the handed function while the
+/// guard is still held; the guard never drops before the exit.
+pub fn drain_and_exit(code: i32, exit: fn(i32) -> !) -> ! {
+    let mut guard = locked();
+    let _ = take_and_drain(&mut guard);
+    exit(code)
+}
+
+/// The same drain with the exit handed in as a seam for tests: the registry guard stays held
+/// while the seam runs and drops only if the seam returns.
+pub fn drain_and_exit_with(code: i32, exit: impl FnOnce(i32)) {
+    let mut guard = locked();
+    let _ = take_and_drain(&mut guard);
+    exit(code);
+    drop(guard);
+}
+
+pub(crate) fn shell_on_signal(code: i32) -> ! {
+    let mut guard = locked();
+    let any = take_and_drain(&mut guard);
+    let _held = guard;
+    if any {
+        crate::sys::exit_now(code)
+    } else {
+        crate::sys::die_by(code - 128)
+    }
+}
+
+/// The started shell's arm hook, installed once through the one registry: declares the handler
+/// and starts the signal thread that drains every hold under the registry guard before exiting.
+pub(crate) fn arm_shell_handler() {
+    declare_app_handler();
+    SHELL_ARMED.call_once(|| crate::sys::on_signals(shell_on_signal));
+}
+
+/// Whether the registry's state guard is currently held, for the signal seam's probe.
+pub fn is_locked() -> bool {
+    PROCESS.state.try_lock().is_err()
 }
 
 /// The app declares its signal handler before its first thread: library calls' holds register
@@ -478,6 +564,29 @@ pub fn declare_app_handler() {
 /// Whether the app has declared its signal handler.
 pub fn app_handled() -> bool {
     locked().armed
+}
+
+/// One process-counted SIGPIPE guard taken: the first sets SIGPIPE to ignore and remembers the
+/// action in force before it.
+pub(crate) fn acquire_sigpipe_guard() {
+    let mut st = locked();
+    if st.sigpipe_count == 0 {
+        st.sigpipe_prev = crate::sys::sigpipe_ignore();
+    }
+    st.sigpipe_count += 1;
+}
+
+/// One process-counted SIGPIPE guard dropped: the prior action returns only when the last guard
+/// drops.
+pub(crate) fn release_sigpipe_guard() {
+    let mut st = locked();
+    if st.sigpipe_count == 0 {
+        return;
+    }
+    st.sigpipe_count -= 1;
+    if st.sigpipe_count == 0 {
+        crate::sys::sigpipe_restore(st.sigpipe_prev);
+    }
 }
 
 #[cfg(test)]

@@ -10,8 +10,7 @@ use std::sync::Once;
 static TRAPS: Once = Once::new();
 
 fn on_signal(code: i32) -> ! {
-    ctx_loop::clean::clean_now();
-    ctx_storage::sys::exit_now(code)
+    ctx_loop::clean::clean_then_exit(code)
 }
 
 /// Arm the signal cleanup once for the process; a later call changes nothing.

@@ -6,52 +6,42 @@
 //! writes removes the stage and the lock and exits 129, 130, or 143.
 
 use std::io::Write;
-use std::sync::{Mutex, Once};
+use std::sync::Once;
 use std::time::Duration;
 
 use ctx_storage::conf::{line, records, text, Line};
+use ctx_storage::registry::{self, PathKind};
 use ctx_storage::sys::{is_file, mkdir_p, path_of, q};
 
 use super::schema::line_value;
 use crate::fail::Fail;
 
-/// What a signal's cleanup removes while the writer runs.
-struct Hold {
-    active: bool,
+/// What the writer's normal cleanup removes: the lock folder, the stage file, and the
+/// configuration turn's lease. The lock folder and stage file register their own path holds in
+/// the process registry so the app's signal drain removes them under the registry guard.
+#[derive(Default)]
+struct Held {
     lock: Option<Vec<u8>>,
     tmp: Option<Vec<u8>>,
-    lease: Option<ctx_storage::registry::Lease>,
+    lease: Option<registry::Lease>,
 }
 
-static HOLD: Mutex<Hold> = Mutex::new(Hold {
-    active: false,
-    lock: None,
-    tmp: None,
-    lease: None,
-});
 static TRAPS: Once = Once::new();
 
-fn hold() -> std::sync::MutexGuard<'static, Hold> {
-    HOLD.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn clean(h: &mut Hold) {
+fn clean(h: &mut Held) {
     if let Some(t) = h.tmp.take() {
         let _ = std::fs::remove_file(path_of(&t));
+        registry::release_path(PathKind::File, &t);
     }
     if let Some(l) = h.lock.take() {
         ctx_storage::lockdir::release(&l, std::process::id().to_string().as_bytes());
+        registry::release_path(PathKind::Folder, &l);
     }
     drop(h.lease.take());
 }
 
 fn on_signal(code: i32) -> ! {
-    let mut h = hold();
-    if !h.active {
-        ctx_storage::sys::die_by(code - 128);
-    }
-    clean(&mut h);
-    ctx_storage::sys::exit_now(code)
+    registry::drain_and_exit(code, ctx_storage::sys::exit_now)
 }
 
 pub enum Mode<'a> {
@@ -154,16 +144,14 @@ const WRITE_FAIL: &[u8] =
 const STAGE_FAIL: &[u8] =
     b"config: error: cannot stage the workspace configuration (ERR_STORAGE_WRITE)";
 
-/// The stage opened once, its text written through this one descriptor: made under the cleanup
-/// mutex, so a signal's cleanup finds it or comes first and ends the process; a name already
-/// there (a stale stage, a FIFO) is opened outside the mutex without being made, so an open the
-/// cleanup outran makes nothing. None when it cannot be opened, the name then not the writer's.
-fn open_stage(tmp: &[u8]) -> Option<std::fs::File> {
-    let made = {
-        let mut h = hold();
-        h.tmp = Some(tmp.to_vec());
-        ctx_storage::sys::create_new(tmp)
-    };
+/// The stage opened once, its text written through this one descriptor: its path is registered
+/// in the cleanup holds before it is made; a name already there (a stale stage, a FIFO) is
+/// opened without being made, so an open the cleanup outran makes nothing. None when it cannot
+/// be opened, the name then not the writer's.
+fn open_stage(tmp: &[u8], h: &mut Held) -> Option<std::fs::File> {
+    registry::hold_path(PathKind::File, tmp);
+    h.tmp = Some(tmp.to_vec());
+    let made = ctx_storage::sys::create_new(tmp);
     let f = match made {
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::OpenOptions::new()
             .write(true)
@@ -172,7 +160,8 @@ fn open_stage(tmp: &[u8]) -> Option<std::fs::File> {
         r => r,
     };
     if f.is_err() {
-        hold().tmp = None;
+        h.tmp = None;
+        registry::release_path(PathKind::File, tmp);
     }
     f.ok()
 }
@@ -257,14 +246,12 @@ pub fn apply(ctx: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -> Done {
         return Ok(());
     }
     TRAPS.call_once(|| {
-        ctx_storage::registry::declare_app_handler();
+        registry::declare_app_handler();
         ctx_storage::sys::on_signals(on_signal);
     });
-    hold().active = true;
-    let rc = locked(ctx, &conf, key, mode, wait);
-    let mut h = hold();
-    clean(&mut h);
-    h.active = false;
+    let mut held = Held::default();
+    let rc = locked(ctx, &conf, key, mode, wait, &mut held);
+    clean(&mut held);
     rc
 }
 
@@ -285,7 +272,14 @@ pub fn lock_refusal(taken: Result<(), ctx_storage::lockdir::Fail>) -> Done {
     Ok(())
 }
 
-fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -> Done {
+fn locked(
+    ctx: &[u8],
+    conf: &[u8],
+    key: &[u8],
+    mode: Mode<'_>,
+    wait: Duration,
+    held: &mut Held,
+) -> Done {
     let dir = q(&[ctx, b"/tmp/locks"]);
     if !mkdir_p(&dir) {
         return fail(
@@ -295,11 +289,10 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -
     }
     let lock = q(&[&dir, b"/config.lock"]);
     let pid = std::process::id().to_string();
-    let lease =
-        match ctx_storage::registry::acquire(ctx_storage::registry::Floor::Turn, &lock, wait) {
-            Ok(l) => l,
-            Err(_) => return lock_refusal(Err(ctx_storage::lockdir::Fail::Timeout)),
-        };
+    let lease = match registry::acquire(registry::Floor::Turn, &lock, wait) {
+        Ok(l) => l,
+        Err(_) => return lock_refusal(Err(ctx_storage::lockdir::Fail::Timeout)),
+    };
     let remaining = lease.remaining();
     let wait = if remaining.is_zero() {
         ctx_storage::lockdir::LockSteps::product().poll
@@ -315,17 +308,16 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -
         ctx_storage::lockdir::LockSteps::product(),
         Some(pid.as_bytes()),
     ))?;
-    {
-        let mut h = hold();
-        h.lock = Some(lock.clone());
-        h.lease = Some(lease);
-    }
+    registry::hold_path(PathKind::Folder, &lock);
+    held.lock = Some(lock.clone());
+    held.lease = Some(lease);
     let tmp = q(&[ctx, b"/config.tmp.", pid.as_bytes()]);
     // a stage that did not land stays marked, so the cleanup removes it
-    let land = |h: &mut Hold| {
+    let land = |h: &mut Held| {
         let ok = ctx_storage::sys::replace(&tmp, conf).is_ok();
         if ok {
             h.tmp = None;
+            registry::release_path(PathKind::File, &tmp);
         }
         ok
     };
@@ -342,10 +334,10 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -
                 fail(2, WRITE_FAIL)
             };
         }
-        let Some(mut f) = open_stage(&tmp) else {
+        let Some(mut f) = open_stage(&tmp, held) else {
             return fail(2, WRITE_FAIL);
         };
-        if !copy_into(key, &mut f) || !land(&mut hold()) {
+        if !copy_into(key, &mut f) || !land(held) {
             return fail(2, WRITE_FAIL);
         }
         return Ok(());
@@ -358,7 +350,7 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -
         Some(Ok(c)) => Some(c),
         Some(Err(e)) => return fail(2, e),
     };
-    let Some(mut f) = open_stage(&tmp) else {
+    let Some(mut f) = open_stage(&tmp, held) else {
         return fail(2, STAGE_FAIL);
     };
     let new_line = match mode {
@@ -384,7 +376,7 @@ fn locked(ctx: &[u8], conf: &[u8], key: &[u8], mode: Mode<'_>, wait: Duration) -
         );
     }
     drop(f);
-    if !land(&mut hold()) {
+    if !land(held) {
         return fail(2, WRITE_FAIL);
     }
     Ok(())

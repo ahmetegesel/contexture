@@ -25,7 +25,7 @@ write	scratch	base/crates/engine/src/compose.rs	the drawer's scratch folder, mad
 write	scratch	base/crates/engine/src/compose.rs	a dead composing run's scratch folder law-compose.<pid>.XXXXXX, swept	remove_tree(&d);
 write	scratch	base/crates/engine/src/compose.rs	the composer's scratch folder law-compose.<pid>.XXXXXX in the drawer's scratch	let Some(w) = mktemp_dir(&q(&[
 write	config	base/crates/engine/src/config/writer.rs	the configuration writer's stage config.tmp.<pid> removed by its cleanup, a signal's or the run's end	let _ = std::fs::remove_file(path_of(&t));
-write	config	base/crates/engine/src/config/writer.rs	the stage config.tmp.<pid> beside the drawer's config made exclusively under the lock and the cleanup mutex, its text written through that one descriptor	ctx_storage::sys::create_new(tmp)
+write	config	base/crates/engine/src/config/writer.rs	the stage config.tmp.<pid> beside the drawer's config made exclusively under the lock and the cleanup hold, its text written through that one descriptor	let made = ctx_storage::sys::create_new(tmp);
 write	config	base/crates/engine/src/config/writer.rs	a stage name already there (a stale stage) opened for writing and truncated under the lock, never made	Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::OpenOptions::new()
 write	config	base/crates/engine/src/config/writer.rs	a restore: the saved configuration's bytes and mode put into the open stage under the lock	if std::io::copy(&mut src, f).is_err() || f.set_permissions(m.permissions()).is_err() {
 write	config	base/crates/engine/src/config/writer.rs	a restore: the saved configuration's times put on the open stage under the lock	let _ = f.set_times(std::fs::FileTimes::new().set_accessed(a).set_modified(md));
@@ -246,7 +246,6 @@ write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed, a fail
 write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed, a failed holder write or a dead holder's folder	remove_tree(&lock);
 write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed, a failed holder write or a dead holder's folder	remove_tree(&lock);
 write	lock	base/crates/ctx-loop/src/turn.rs	the turn's unit lock removed when the turn ends	remove_tree(&self.dir);
-write	lock	base/crates/ctx-loop/src/clean.rs	the held turn's unit lock removed by the signal handler an app arms	remove_tree(&path);
 literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, the unit's name, and the pid file inside	let dir = q(&[&tmp, b"/locks/unit"]);
 literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's unit lock folder, the unit's name, and the pid file inside	let lock = q(&[&dir, b"/", unit, b".lock"]);
 write	helper	base/crates/storage/src/behavior.rs	the body of cp_r, a helper whose every call is listed as its caller's write	.and_then(|t| std::os::unix::fs::symlink(t, path_of(to)))
@@ -342,6 +341,8 @@ write	scratch	base/crates/storage/src/posix/mod.rs	the drawer's scratch folder, 
 write	tmp-fallback	base/crates/storage/src/posix/mod.rs	the system temp's contexture-<user> folder when the drawer's scratch folder cannot be made, as the shell driver fell back	mkdir_p(fallback_tmp);
 write	lock	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawer's scratch folder, made when absent	mkdir_p(&d);
 write	lock	base/crates/storage/src/posix/held.rs	the namespace lock removed, then its emptied parent folders up to the lock folder	if std::fs::remove_dir(crate::sys::path_of(&p)).is_err() {
+write	scratch	base/crates/storage/src/registry.rs	one held stage file removed by the signal drain under the registry guard	let _ = std::fs::remove_file(path_of(&path));
+write	lock	base/crates/storage/src/registry.rs	one held lock or turn folder removed by the signal drain under the registry guard after the files	crate::sys::remove_tree(&path);
 write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup move across file systems copies the tree	copy_tree(from, to) && remove_tree_with(from, budget, cap)
 write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup folder, and a leftover moved into it	let ok = mkdir_p(&to);
 write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its undo log across file systems: the backup copied onto its key before the source removed	crate::sys::copy_tree(from, to)
@@ -610,7 +611,6 @@ write	scratch	base/crates/engine/src/init.rs	the landing note removed when it ca
 write	scratch	base/crates/engine/src/init.rs	the landing note removed when the commit completes	let _ = std::fs::remove_file(path_of(&note));
 launch	resolver	base/crates/engine/src/migrate.rs	the migration's storage freeze: move-state read, move-freeze taken with the configured driver as its target, and move-release, through the placed resolver in the caller entry signal state	let mut c = Command::new(path_of(resolver));
 launch	resolver	base/crates/engine/src/migrate.rs	the resolver's answer read for the migration freeze state, take, and release	c.output()
-write	scratch	base/crates/ctx-loop/src/clean.rs	the stage a workspace file write holds, removed before the locks by the app's signal cleanup	let _ = std::fs::remove_file(path_of(&path));
 write	config	base/crates/ctx-loop/src/file.rs	the stage removed when its write fails or a signal interrupts it	let _ = std::fs::remove_file(path_of(self.path));
 write	config	base/crates/ctx-loop/src/file.rs	the stage made exclusively beside the file under the turn's lock	let made = create_new(stage);
 write	config	base/crates/ctx-loop/src/file.rs	a stale stage opened and truncated under the turn's lock, never made	Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::fs::OpenOptions::new()

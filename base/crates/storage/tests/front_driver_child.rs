@@ -733,10 +733,14 @@ fn source_checks_for_child_wiring_env_paths_and_children_set() {
     assert!(front.contains("children: BTreeSet<i32>"));
     assert!(front.contains("remember_child"));
     assert!(front.contains("forget_child"));
-    assert!(front.contains("with_signal_registry"));
-    assert!(front.contains("signal_exit(code, crate::sys::exit_now)"));
+    assert!(!front.contains("SHELL_CELLS"));
+    assert!(!front.contains("ShellRegistration"));
+    assert!(!front.contains("signal_exit"));
+    assert!(!front.contains("with_signal_registry"));
     assert!(!front.contains("drop(cells)"));
-    assert!(front.contains("on_signals(shell_on_signal)"));
+    assert!(!front.contains("on_signals("));
+    assert!(front.contains("crate::registry::register_front_cell"));
+    assert!(front.contains("crate::registry::arm_shell_handler()"));
     let at_impl = resolver.find("impl<'a> Front<'a>").expect("impl block");
     let at_run = resolver.find("pub(crate) fn run").expect("run");
     let at_main = resolver.find("pub fn main").expect("main");
@@ -805,9 +809,15 @@ fn source_checks_for_child_wiring_env_paths_and_children_set() {
     assert!(card.contains("&self.pid"));
     assert!(!card.contains("std::process::id"));
     let signal = production(POSIX_SIGNAL);
-    assert!(signal.contains("fn with_registry"));
-    assert!(signal.contains("with_signal_registry"));
-    assert!(signal.contains("with_registry(|drain|"));
+    assert!(!signal.contains("static REGISTRY"));
+    assert!(!signal.contains("static ARMED"));
+    assert!(!signal.contains("with_registry"));
+    assert!(!signal.contains("on_signals("));
+    assert!(signal.contains("crate::registry::arm_shell_handler()"));
+    let registry = production(include_str!("../src/registry.rs"));
+    assert!(registry.contains("pub fn drain_and_exit("));
+    assert!(registry.contains("pub fn drain_and_exit_with("));
+    assert!(registry.contains("pub(crate) fn arm_shell_handler()"));
     let call_src = production(POSIX_CALL);
     assert!(call_src.contains("pub(crate) fn is_live_writer(&self) -> bool"));
 }

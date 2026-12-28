@@ -146,7 +146,6 @@ pub(crate) struct Drv<'a> {
     change: u64,
     track: bool,
     freeze: Option<FreezeGate>,
-    _registration: Option<signal::Registration>,
 }
 
 impl<'a> Drv<'a> {
@@ -179,7 +178,6 @@ impl<'a> Drv<'a> {
             Err(_) => (Vec::new(), Vec::new(), Waits::product()),
         };
         let held = held::Guard::new(&ws, &fallback_tmp, &pid, waits);
-        let registration = arm.map(|_| signal::register(held.cell()));
         let track = arm.is_some() || crate::registry::app_handled();
         Drv {
             fname,
@@ -208,7 +206,6 @@ impl<'a> Drv<'a> {
             change: crate::registry::change_id(),
             track,
             freeze,
-            _registration: registration,
         }
     }
 
