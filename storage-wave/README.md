@@ -318,6 +318,24 @@ options `--log-fast=<dir>`, `--log-heavy=<dir>`, `--before=<file>`, `--only=<id>
 run, and `--self-test` checks the nine definitions and one planted bad before file without running
 a product.
 
+## Step-four profile
+
+`storage-wave/results/step-four-profile.json` records the step-four read-join profile against
+`before.json` on a fresh migrated copy of the live drawer (read-only copy made with
+`one-wave/results/round-two-instrument-mkcopy.sh`, worktree extensions reinstalled at format 1
+through the branch binary, `ctx migrate` run on the copy alone). It carries the 15 daily rows with
+the counter on and off (every row `counter_inert`), storage call lists and counts, children,
+five-run timings beside `before_median_ms`, before.json equality per row, exact
+`page_traces` for `unit-load-page1`, `unit-load-last`, `unit-board`, `unit-board` on the heaviest
+unit, and `rhythm-list`, the `search_listing` trace derived without the resolver-tap wrapper
+(`listing.keys` counted from the copy's `.contexture/units` `.md` files), the `machine_case`
+block from `count-log.ts --machine-case`, `same_state` (the kept program of before, cut
+624f5d85, against the head binary on the same copy: every row rc/stdout/stderr byte-equal), and
+`remaining_repeated_reads` naming each repeat the last page still makes with its reason. The live
+drawer grew after `before.json` froze, so before.json hashes differ on rows whose data grew
+(for example the one-wave entry batches in the traced page); `same_state` is the equality proof
+for the code, and the recorded traces show the key counts.
+
 ## Self-tests
 
 Run from the worktree root, all without invoking product code:
