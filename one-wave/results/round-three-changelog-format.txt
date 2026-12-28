@@ -1,0 +1,87 @@
+== build: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx sha256 5d7dff3c964319d8658242ec5414b3203f85156a12070195c504835e6b1065cf
+== before: config
+1:record.format: 1
+== before: generated law header
+# contexture v0.96.0: generated law layer; core cksum 2798353075-18946; sources 1218909251-40556; never edit
+== new ctx migrate --dry-run
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx migrate --dry-run
+ctx migrate: plan (record.format 1, written by ctx 0.96.0)
+  step records-2: convert the unit module's records, store declarations and records, ideas, rhythm files, and unit stamps to format 2
+    units: 0 (active 0, closed 0); unit declarations 8 (workspace-wide)
+    per unit record counts (sorted by unit; declarations stand workspace-wide):
+    tasks: 0 (todo 0, in progress 0, done 0); scopes concluded 0, dropped 0
+    findings: 0 (supersedes links 0)
+    entries: 0 (live 0, closed 0); period markers dropped: 0 unit journal, 0 lane journal (0 total)
+    anchor lines with text kept: unit 0, lane 0; anchor-following blocks kept as lane journal records: 0
+    lanes: 0 (recipes 0, journals 0, reports 0); lane entries: 0 (live 0, closed 0); lane anchors dropped 0
+    store: declarations 0 (none); records 0, details 0 (none)
+    ideas: 0 (none); idea declarations 0
+    rhythms: files 0, converted 0; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 0
+    rhythm files left in place (no @rhythm header): 0 (none)
+    stamps: carried 0, failed 0
+    renames: 0
+    dropped: current anchors 0, period markers unit 0, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 0)
+    original kept: 0 lines in 0 records (unit 0, scope 0, finding 0, entry 0, lane 0, lane journal 0; store declaration lines 0, retired ids 0)
+    warnings: 0
+    modules declaring nothing: none
+  step record-format: write record.format 2 and record.written-by ctx 0.96.0 (now written by ctx 0.96.0); seed the payload's core law source, builtin modules' files, storage schema, and onboarding text from this ctx; recompose the law layer
+dry run: 2 steps, nothing written
+rc=0
+== new ctx migrate
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx migrate
+ctx migrate: plan (record.format 1, written by ctx 0.96.0)
+  step records-2: convert the unit module's records, store declarations and records, ideas, rhythm files, and unit stamps to format 2
+    units: 0 (active 0, closed 0); unit declarations 8 (workspace-wide)
+    per unit record counts (sorted by unit; declarations stand workspace-wide):
+    tasks: 0 (todo 0, in progress 0, done 0); scopes concluded 0, dropped 0
+    findings: 0 (supersedes links 0)
+    entries: 0 (live 0, closed 0); period markers dropped: 0 unit journal, 0 lane journal (0 total)
+    anchor lines with text kept: unit 0, lane 0; anchor-following blocks kept as lane journal records: 0
+    lanes: 0 (recipes 0, journals 0, reports 0); lane entries: 0 (live 0, closed 0); lane anchors dropped 0
+    store: declarations 0 (none); records 0, details 0 (none)
+    ideas: 0 (none); idea declarations 0
+    rhythms: files 0, converted 0; rhythm declarations 1; dropped rhythm files: unowned 0, duplicate 0; left in place without @rhythm header 0
+    rhythm files left in place (no @rhythm header): 0 (none)
+    stamps: carried 0, failed 0
+    renames: 0
+    dropped: current anchors 0, period markers unit 0, period markers lane 0, rhythm files unowned 0, duplicate rhythms 0 (total 0)
+    original kept: 0 lines in 0 records (unit 0, scope 0, finding 0, entry 0, lane 0, lane journal 0; store declaration lines 0, retired ids 0)
+    warnings: 0
+    modules declaring nothing: none
+  step record-format: write record.format 2 and record.written-by ctx 0.96.0 (now written by ctx 0.96.0); seed the payload's core law source, builtin modules' files, storage schema, and onboarding text from this ctx; recompose the law layer
+ctx migrate: 2 steps
+ctx migrate: storage freeze taken with driver 'posix'
+ctx migrate: backup /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/pfmt/.contexture/backups/migrate-20261228-140010-91608
+  records-2: 9 records landed through the record path, no traces
+step records-2: done; stamped
+  record-format: record.format 2 and record.written-by ctx 0.96.0 (was written by ctx 0.96.0)
+  record-format payload: core law source, builtin modules, storage schema, and onboarding text seeded from this ctx; law layer composed
+step record-format: done; stamped
+migrated: 2 steps; record.format 2, written by ctx 0.96.0
+rc=0
+== after: config
+1:record.format: 2
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx compose --check
+
+rc=0
+== after: generated law header
+# contexture v0.96.0: generated law layer; core cksum 1318010233-21950; sources 1227408367-52521; never edit
+== core law source equals release payload
+cmp_rc=0
+== migration backup holds the old core law
+.contexture/backups/migrate-20261228-140010-91608/payload/.contexture/laws/core.md
+# contexture v0.96.0: the core law source; the compose merges the installed modules' laws beneath it
+== older ctx refuses the format 2 drawer
+$ /Users/ahmetegesel/.local/bin/ctx unit list
+ctx: this drawer's record.format is 2, written by ctx 0.96.0, newer than this ctx reads (1); update ctx to a version that reads it (ERR_INVALID_TRANSITION)
+rc=1
+== no restore command
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx migrate --restore
+ctx migrate: error: unknown argument '--restore' (ctx migrate takes --dry-run) (ERR_INVALID_ARGUMENT)
+rc=1
+== help --all names no restore
+grep_rc=1
+== migrate options
+options:
+  --dry-run    print the plan and each step's changes, writing nothing
+  --help, -h   print this usage message and exit

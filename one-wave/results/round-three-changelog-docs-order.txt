@@ -1,0 +1,22 @@
+== build: /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx sha256 5d7dff3c964319d8658242ec5414b3203f85156a12070195c504835e6b1065cf
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx docs new workspace probe --kind=structural --description=Probe doc --sources=src/** --keywords=probe
+docs new: workspace/probe created (structural)
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx docs new workspace probe2 --kind=structural --description=Probe two --sources=src/** --keywords=probe --after=probe
+ctx docs new: unknown option: --after=probe (flags: --kind= --description= --sources= --keywords= --role= --upstream= --parent= --children= --dry-run) (ERR_INVALID_ARGUMENT)
+rc=1
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx docs new workspace probe3 --kind=structural --description=Probe three --sources=src/** --keywords=probe --first
+ctx docs new: unknown option: --first (flags: --kind= --description= --sources= --keywords= --role= --upstream= --parent= --children= --dry-run) (ERR_INVALID_ARGUMENT)
+rc=1
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx docs rule workspace probe rules/probe-rule --remove
+ctx docs rule: a removal needs its reason; say why (--reason="...") (ERR_INVALID_ARGUMENT)
+rc=1
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx docs rule workspace probe rules/probe-rule --after=x --directive=must --statement=Probe rule --status=followed --prevalence=universal --layer=repo --provenance=extracted --evidence=probeSymbol
+ctx docs rule: unknown option: --after=x (flags: --<field>= --add-enforced-at= --remove-enforced-at= --unset= --stdin= --remove --reason= --dry-run) (ERR_INVALID_ARGUMENT)
+rc=1
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx docs entry workspace probe contract --rule=Probe contract rule --evidence=probeSymbol
+docs entry: workspace/probe contract/probe-r-jo1s2 added (a new @contract block)
+rc=0
+$ /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-changelog-adoption/bin/ctx docs entry workspace probe contract #1
+ctx docs entry: addressing an entry by its place '#1' is gone; address it by its id or key (ERR_INVALID_ARGUMENT)
+rc=1
