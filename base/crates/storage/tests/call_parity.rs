@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use ctx_storage::drawer::LookupError;
 use ctx_storage::posix::{call, Answer, Call, Nonce, Sink, Waits, Workspace};
@@ -842,4 +843,854 @@ fn poisoned_env_direct_call_reads_no_environment() {
             stderr: Vec::new(),
         }
     );
+}
+
+fn direct_with(
+    workspace: Result<Workspace, LookupError>,
+    args: &[&str],
+    input: &mut dyn Read,
+    pid: &[u8],
+) -> Answer {
+    let args: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+    call(Call {
+        workspace,
+        name: b"posix".to_vec(),
+        place: Vec::new(),
+        args: &args,
+        input,
+        help: false,
+        move_token: Vec::new(),
+        scratch_root: Vec::new(),
+        test_stop: None,
+        pid: pid.to_vec(),
+        nonce: Nonce::fixed(1),
+        local_time: fixed_time,
+        arm: None,
+        out: Sink::capture(),
+        err: Sink::capture(),
+    })
+}
+
+fn direct_write(workspace: Result<Workspace, LookupError>, args: &[&str], input: &[u8]) -> Answer {
+    let mut cursor = Cursor::new(input.to_vec());
+    direct_with(workspace, args, &mut cursor, b"4242")
+}
+
+fn workspace_waits(root: &Path, waits: Waits) -> Workspace {
+    let mut ws = workspace_value(root);
+    ws.waits = waits;
+    ws
+}
+
+fn answer_fail(rc: i32, line: &str) -> Answer {
+    Answer {
+        rc,
+        stdout: Vec::new(),
+        stderr: line.as_bytes().to_vec(),
+    }
+}
+
+fn tree_snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
+    fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+        let mut entries: Vec<_> = fs::read_dir(dir)
+            .expect("the scratch folder")
+            .map(|e| e.expect("a scratch entry"))
+            .collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let p = e.path();
+            let rel = p
+                .strip_prefix(base)
+                .expect("a path under the root")
+                .to_string_lossy()
+                .replace('\\', "/");
+            if p.is_dir() {
+                out.push((format!("{rel}/"), Vec::new()));
+                walk(&p, base, out);
+            } else {
+                out.push((rel, fs::read(&p).expect("a tree file")));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, &mut out);
+    out.sort();
+    out
+}
+
+#[test]
+fn write_argument_refusals_direct() {
+    let root = scratch("write-args");
+    let ws = workspace_value(&root);
+    let cases: &[(&[&str], &str)] = &[
+        (
+            &["store.put"],
+            "store.put: error: store.put takes the namespace and the key (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.put", "notes"],
+            "store.put: error: store.put takes the namespace and the key (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.put", "notes", "k3", "extra"],
+            "store.put: error: unknown argument 'extra' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.delete"],
+            "store.delete: error: store.delete takes the namespace and the key (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.delete", "notes", "k3", "extra"],
+            "store.delete: error: unknown argument 'extra' (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.cond", "notes", "put", "k1"],
+            "store.cond: error: store.cond takes the namespace, put or delete, the key, and the expected fingerprint (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.cond", "notes", "drop", "k1", "absent"],
+            "store.cond: error: unknown condition action 'drop' (put or delete) (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.promote", "notes"],
+            "store.promote: error: store.promote takes the namespace and a key prefix ending in a slash (ERR_INVALID_ARGUMENT)\n",
+        ),
+        (
+            &["store.promote", "notes", "a/", "extra"],
+            "store.promote: error: store.promote takes the namespace and a key prefix ending in a slash (ERR_INVALID_ARGUMENT)\n",
+        ),
+    ];
+    for (args, line) in cases {
+        assert_eq!(
+            direct_write(Ok(ws.clone()), args, b"v\n"),
+            answer_fail(1, line),
+            "{args:?}"
+        );
+    }
+    assert!(
+        !root.join(".contexture/tmp/locks").exists(),
+        "argument refusals take no lock and read no data"
+    );
+}
+
+#[test]
+fn key_exists_not_found_and_conflict_refusals_direct() {
+    let root = scratch("write-keys");
+    let ws = workspace_value(&root);
+    let lock = root.join(".contexture/tmp/locks/store-notes.lock");
+    let sha_one = String::from_utf8(ctx_storage::sha256::hex(b"one\n")).expect("hex");
+    let sha_old = String::from_utf8(ctx_storage::sha256::hex(b"old\n")).expect("hex");
+
+    assert_eq!(
+        direct_write(Ok(ws.clone()), &["store.delete", "notes", "k3"], b""),
+        answer_fail(
+            1,
+            "store.delete: error: key 'k3' not found in namespace 'notes' (ERR_ENTITY_NOT_FOUND)\n"
+        )
+    );
+    assert!(!lock.exists());
+
+    assert_eq!(
+        direct_write(
+            Ok(ws.clone()),
+            &["store.cond", "notes", "put", "k1", "absent"],
+            b"new\n"
+        ),
+        answer_fail(
+            1,
+            "store.cond: error: key 'k1' already exists in namespace 'notes' (ERR_ENTITY_EXISTS)\n"
+        )
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/k1")).expect("k1"),
+        b"one\n"
+    );
+    assert!(!lock.exists());
+
+    let conflict = answer_fail(
+        1,
+        "store.cond: error: key 'k1' changed since the read (ERR_CONFLICT)\n",
+    );
+    assert_eq!(
+        direct_write(
+            Ok(ws.clone()),
+            &["store.cond", "notes", "put", "k1", sha_old.as_str()],
+            b"new\n"
+        ),
+        conflict
+    );
+    assert_eq!(
+        direct_write(
+            Ok(ws.clone()),
+            &["store.cond", "notes", "delete", "k1", sha_old.as_str()],
+            b""
+        ),
+        conflict
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/k1")).expect("k1"),
+        b"one\n"
+    );
+    assert!(!lock.exists());
+
+    assert_eq!(
+        direct_write(
+            Ok(ws.clone()),
+            &["store.cond", "notes", "delete", "k3", "absent"],
+            b""
+        ),
+        answer_fail(
+            1,
+            "store.cond: error: key 'k3' not found in namespace 'notes' (ERR_ENTITY_NOT_FOUND)\n"
+        )
+    );
+    assert!(!lock.exists());
+
+    let landed = Answer {
+        rc: 0,
+        stdout: b"{\"namespace\":\"notes\",\"key\":\"k1\"}\n".to_vec(),
+        stderr: Vec::new(),
+    };
+    assert_eq!(
+        direct_write(
+            Ok(ws.clone()),
+            &["store.cond", "notes", "put", "k1", sha_one.as_str()],
+            b"changed\n"
+        ),
+        landed
+    );
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/k1")).expect("k1"),
+        b"changed\n"
+    );
+    assert!(!lock.exists());
+
+    let sha_changed = String::from_utf8(ctx_storage::sha256::hex(b"changed\n")).expect("hex");
+    assert_eq!(
+        direct_write(
+            Ok(ws.clone()),
+            &["store.cond", "notes", "delete", "k1", sha_changed.as_str()],
+            b""
+        ),
+        landed
+    );
+    assert!(!root.join(".contexture/notes/k1").exists());
+    assert!(!lock.exists());
+
+    assert_eq!(
+        direct_write(Ok(ws), &["store.delete", "notes", "k2"], b""),
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"k2\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert!(!root.join(".contexture/notes/k2").exists());
+    assert!(!lock.exists());
+}
+
+#[test]
+fn lock_timeout_short_wait_answers_the_60s_line_rc2() {
+    let root = scratch("write-lock-timeout");
+    let lock = root.join(".contexture/tmp/locks/store-notes.lock");
+    fs::create_dir_all(&lock).expect("the live holder lock");
+    let holder = std::process::id().to_string();
+    fs::write(lock.join("pid"), format!("{holder}\n")).expect("the holder pid");
+    let mut waits = Waits::product();
+    waits.lock = Duration::from_millis(150);
+    waits.poll = Duration::from_millis(25);
+    let ws = workspace_waits(&root, waits);
+    let mut cursor = Cursor::new(b"never lands\n".to_vec());
+    let t0 = Instant::now();
+    let answer = direct_with(Ok(ws), &["store.put", "notes", "k9"], &mut cursor, b"4242");
+    let elapsed = t0.elapsed();
+    assert_eq!(
+        answer,
+        answer_fail(
+            2,
+            "store.put: error: the storage layer's namespace 'notes' is locked (60 s timeout) (ERR_STORAGE_LOCKED)\n"
+        )
+    );
+    assert!(elapsed >= Duration::from_millis(100), "{elapsed:?}");
+    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
+    assert!(lock.exists(), "the live holder keeps its lock");
+    assert_eq!(
+        fs::read_to_string(lock.join("pid"))
+            .expect("the holder pid")
+            .trim(),
+        holder
+    );
+    assert!(!root.join(".contexture/notes/k9").exists());
+    let names: Vec<String> = fs::read_dir(root.join(".contexture/notes"))
+        .expect("the notes root")
+        .map(|e| {
+            e.expect("a notes entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(names.iter().filter(|n| n.starts_with(".k9")).count(), 0);
+}
+
+struct LockPidProbe {
+    pid_path: PathBuf,
+    seen: Option<Vec<u8>>,
+    payload: Vec<u8>,
+    pos: usize,
+}
+
+impl Read for LockPidProbe {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.seen.is_none() {
+            let mut b = fs::read(&self.pid_path).unwrap_or_default();
+            while b.last() == Some(&b'\n') {
+                b.pop();
+            }
+            self.seen = Some(b);
+        }
+        let rest = &self.payload[self.pos..];
+        if rest.is_empty() {
+            return Ok(0);
+        }
+        let n = rest.len().min(buf.len());
+        buf[..n].copy_from_slice(&rest[..n]);
+        self.pos += n;
+        Ok(n)
+    }
+}
+
+#[test]
+fn payload_is_read_under_the_namespace_lock_with_call_pid() {
+    let root = scratch("write-lock-pid");
+    let lock = root.join(".contexture/tmp/locks/store-notes.lock");
+    let pid_path = lock.join("pid");
+    let mut probe = LockPidProbe {
+        pid_path,
+        seen: None,
+        payload: b"probe value\n".to_vec(),
+        pos: 0,
+    };
+    let ws = workspace_value(&root);
+    let answer = direct_with(Ok(ws), &["store.put", "notes", "k3"], &mut probe, b"777777");
+    assert_eq!(
+        answer,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"k3\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        probe.seen,
+        Some(b"777777".to_vec()),
+        "the lock pid is the call's pid bytes while the payload is read"
+    );
+    assert!(!lock.exists());
+    assert_eq!(
+        fs::read(root.join(".contexture/notes/k3")).expect("k3"),
+        b"probe value\n"
+    );
+}
+
+#[test]
+fn twin_and_fold_refusals_direct() {
+    let root = scratch("write-twin");
+    let ws = workspace_value(&root);
+    let alpha = root.join(".contexture/notes/Alpha");
+    fs::write(&alpha, b"a\n").expect("the stored mixed case key");
+    assert_eq!(
+        direct_write(Ok(ws.clone()), &["store.put", "notes", "alpha"], b"b\n"),
+        answer_fail(
+            1,
+            "store.put: error: key 'alpha' folds onto 'Alpha' under ASCII case; keys differing only by case never coexist in namespace 'notes' (ERR_ENTITY_EXISTS)\n"
+        )
+    );
+    assert_eq!(fs::read(&alpha).expect("Alpha"), b"a\n");
+
+    let top = root.join(".contexture/notes/top");
+    fs::create_dir_all(&top).expect("the stored top folder");
+    fs::write(top.join("k1"), b"v\n").expect("the stored top key");
+    assert_eq!(
+        direct_write(Ok(ws.clone()), &["store.put", "notes", "Top/new"], b"b\n"),
+        answer_fail(
+            1,
+            "store.put: error: key 'Top/new' folds onto 'top' under ASCII case at its leading segments 'Top'; keys whose leading segments differ only by case never coexist in namespace 'notes' (ERR_ENTITY_EXISTS)\n"
+        )
+    );
+
+    assert_eq!(
+        direct_write(Ok(ws.clone()), &["store.put", "notes", "con"], b"v\n"),
+        answer_fail(
+            1,
+            "store.put: error: key 'con' holds segment 'con', which Windows cannot store as a file name (a reserved device name or a trailing dot) (ERR_INVALID_ARGUMENT)\n"
+        )
+    );
+
+    let fold_root = scratch("write-fold");
+    let kelvin = "\u{212a}";
+    let stored = fold_root.join(".contexture/notes").join(kelvin);
+    fs::write(&stored, b"kelvin\n").expect("the stored folding key");
+    if fold_root.join(".contexture/notes/k").exists() {
+        let fws = workspace_value(&fold_root);
+        assert_eq!(
+            direct_write(Ok(fws), &["store.put", "notes", "k"], b"v\n"),
+            answer_fail(
+                1,
+                &format!(
+                    "store.put: error: key 'k' cannot be represented exactly beside '{kelvin}' under the filesystem's case folding; the two keys never coexist in namespace 'notes' (ERR_ENTITY_EXISTS)\n"
+                )
+            )
+        );
+        assert_eq!(
+            fs::read(&stored).expect("the stored Kelvin key"),
+            b"kelvin\n"
+        );
+        assert!(!fold_root
+            .join(".contexture/tmp/locks/store-notes.lock")
+            .exists());
+    }
+}
+
+fn write_pair_case(
+    ceiling: &Path,
+    args: &[&str],
+    input: &[u8],
+    fallback: bool,
+    prepare: impl Fn(&Path),
+) -> (Answer, PathBuf, PathBuf) {
+    let rd = if fallback {
+        fallback_scratch("write-parity-d")
+    } else {
+        scratch("write-parity-d")
+    };
+    let rs = if fallback {
+        fallback_scratch("write-parity-s")
+    } else {
+        scratch("write-parity-s")
+    };
+    prepare(&rd);
+    prepare(&rs);
+    let direct = direct_full(
+        Ok(workspace_value(&rd)),
+        args,
+        &mut Cursor::new(input.to_vec()),
+        b"posix",
+        b"",
+        Sink::capture(),
+        Sink::capture(),
+    );
+    let shell = shell_normal(&rs, ceiling, args, input, None);
+    assert_same(&direct, &shell, &format!("write {args:?}"));
+    assert_eq!(tree_snapshot(&rd), tree_snapshot(&rs), "tree {args:?}");
+    (direct, rd, rs)
+}
+
+#[test]
+fn write_operations_answer_same_bytes_through_function_and_shell() {
+    let ceiling = parity_root();
+    let sha_one = String::from_utf8(ctx_storage::sha256::hex(b"one\n")).expect("hex");
+    let sha_old = String::from_utf8(ctx_storage::sha256::hex(b"old\n")).expect("hex");
+
+    let (put_new, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.put", "notes", "k3"],
+        b"three\n",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        put_new,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"k3\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        fs::read(rd.join(".contexture/notes/k3")).expect("k3"),
+        b"three\n"
+    );
+
+    let (put_over, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.put", "notes", "k1"],
+        b"updated\n",
+        false,
+        |_| {},
+    );
+    assert_eq!(put_over.rc, 0);
+    assert_eq!(
+        fs::read(rd.join(".contexture/notes/k1")).expect("k1"),
+        b"updated\n"
+    );
+
+    let (put_lift, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.put", "notes", "top/b"],
+        b"new\n",
+        true,
+        |r: &Path| {
+            let top = r.join(".contexture/legacy/top");
+            fs::create_dir_all(&top).expect("the fallback top folder");
+            fs::write(top.join("a"), b"old\n").expect("the fallback top key");
+        },
+    );
+    assert_eq!(
+        put_lift,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"top/b\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        fs::read(rd.join(".contexture/notes/top/b")).expect("the lifted put"),
+        b"new\n"
+    );
+    assert_eq!(
+        fs::read(rd.join(".contexture/notes/top/a")).expect("the lifted key"),
+        b"old\n"
+    );
+
+    let (put_args, _, _) = write_pair_case(&ceiling, &["store.put"], b"", false, |_| {});
+    assert_eq!(
+        put_args,
+        answer_fail(
+            1,
+            "store.put: error: store.put takes the namespace and the key (ERR_INVALID_ARGUMENT)\n"
+        )
+    );
+    let (put_extra, _, _) = write_pair_case(
+        &ceiling,
+        &["store.put", "notes", "k3", "extra"],
+        b"",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        put_extra,
+        answer_fail(
+            1,
+            "store.put: error: unknown argument 'extra' (ERR_INVALID_ARGUMENT)\n"
+        )
+    );
+
+    let (delete_ok, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.delete", "notes", "k1"],
+        b"",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        delete_ok,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"k1\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert!(!rd.join(".contexture/notes/k1").exists());
+
+    let (delete_missing, _, _) = write_pair_case(
+        &ceiling,
+        &["store.delete", "notes", "k3"],
+        b"",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        delete_missing,
+        answer_fail(
+            1,
+            "store.delete: error: key 'k3' not found in namespace 'notes' (ERR_ENTITY_NOT_FOUND)\n"
+        )
+    );
+
+    let (delete_fallback, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.delete", "notes", "k2"],
+        b"",
+        true,
+        |_| {},
+    );
+    assert_eq!(delete_fallback.rc, 0);
+    assert!(!rd.join(".contexture/legacy/k2").exists());
+
+    let (cond_absent, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.cond", "notes", "put", "k3", "absent"],
+        b"cond\n",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        cond_absent,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"k3\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        fs::read(rd.join(".contexture/notes/k3")).expect("k3"),
+        b"cond\n"
+    );
+
+    let (cond_exists, _, _) = write_pair_case(
+        &ceiling,
+        &["store.cond", "notes", "put", "k1", "absent"],
+        b"no\n",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        cond_exists,
+        answer_fail(
+            1,
+            "store.cond: error: key 'k1' already exists in namespace 'notes' (ERR_ENTITY_EXISTS)\n"
+        )
+    );
+
+    let (cond_put, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.cond", "notes", "put", "k1", sha_one.as_str()],
+        b"two-new\n",
+        false,
+        |_| {},
+    );
+    assert_eq!(cond_put.rc, 0);
+    assert_eq!(
+        fs::read(rd.join(".contexture/notes/k1")).expect("k1"),
+        b"two-new\n"
+    );
+
+    let (cond_conflict, _, _) = write_pair_case(
+        &ceiling,
+        &["store.cond", "notes", "put", "k1", sha_old.as_str()],
+        b"two\n",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        cond_conflict,
+        answer_fail(
+            1,
+            "store.cond: error: key 'k1' changed since the read (ERR_CONFLICT)\n"
+        )
+    );
+
+    let (cond_delete_conflict, _, _) = write_pair_case(
+        &ceiling,
+        &["store.cond", "notes", "delete", "k1", sha_old.as_str()],
+        b"",
+        false,
+        |_| {},
+    );
+    assert_eq!(cond_delete_conflict, cond_conflict);
+
+    let (cond_delete, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.cond", "notes", "delete", "k1", sha_one.as_str()],
+        b"",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        cond_delete,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"key\":\"k1\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert!(!rd.join(".contexture/notes/k1").exists());
+
+    let (cond_missing, _, _) = write_pair_case(
+        &ceiling,
+        &["store.cond", "notes", "delete", "k3", "absent"],
+        b"",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        cond_missing,
+        answer_fail(
+            1,
+            "store.cond: error: key 'k3' not found in namespace 'notes' (ERR_ENTITY_NOT_FOUND)\n"
+        )
+    );
+
+    let (cond_op, _, _) = write_pair_case(
+        &ceiling,
+        &["store.cond", "notes", "drop", "k1", "absent"],
+        b"",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        cond_op,
+        answer_fail(
+            1,
+            "store.cond: error: unknown condition action 'drop' (put or delete) (ERR_INVALID_ARGUMENT)\n"
+        )
+    );
+
+    let (cond_args, _, _) = write_pair_case(
+        &ceiling,
+        &["store.cond", "notes", "put", "k1"],
+        b"",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        cond_args,
+        answer_fail(
+            1,
+            "store.cond: error: store.cond takes the namespace, put or delete, the key, and the expected fingerprint (ERR_INVALID_ARGUMENT)\n"
+        )
+    );
+
+    let (promote_none, _, _) = write_pair_case(
+        &ceiling,
+        &["store.promote", "notes", "foo/"],
+        b"",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        promote_none,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"prefix\":\"foo/\",\"state\":\"none\"}\n".to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+
+    let (promote_moved, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.promote", "notes", "prefix/"],
+        b"",
+        true,
+        |r: &Path| {
+            let top = r.join(".contexture/legacy/prefix");
+            fs::create_dir_all(&top).expect("the fallback prefix folder");
+            fs::write(top.join("a"), b"moved\n").expect("the fallback prefix key");
+        },
+    );
+    assert_eq!(
+        promote_moved,
+        Answer {
+            rc: 0,
+            stdout: b"{\"namespace\":\"notes\",\"prefix\":\"prefix/\",\"state\":\"moved\"}\n"
+                .to_vec(),
+            stderr: Vec::new(),
+        }
+    );
+    assert_eq!(
+        fs::read(rd.join(".contexture/notes/prefix/a")).expect("the moved key"),
+        b"moved\n"
+    );
+
+    let (promote_args, _, _) =
+        write_pair_case(&ceiling, &["store.promote", "notes"], b"", false, |_| {});
+    assert_eq!(
+        promote_args,
+        answer_fail(
+            1,
+            "store.promote: error: store.promote takes the namespace and a key prefix ending in a slash (ERR_INVALID_ARGUMENT)\n"
+        )
+    );
+
+    let (twin_whole, rd, _) = write_pair_case(
+        &ceiling,
+        &["store.put", "notes", "alpha"],
+        b"b\n",
+        false,
+        |r: &Path| {
+            fs::write(r.join(".contexture/notes/Alpha"), b"a\n").expect("the mixed case key");
+        },
+    );
+    assert_eq!(
+        twin_whole,
+        answer_fail(
+            1,
+            "store.put: error: key 'alpha' folds onto 'Alpha' under ASCII case; keys differing only by case never coexist in namespace 'notes' (ERR_ENTITY_EXISTS)\n"
+        )
+    );
+    assert_eq!(
+        fs::read(rd.join(".contexture/notes/Alpha")).expect("Alpha"),
+        b"a\n"
+    );
+
+    let (twin_partial, _, _) = write_pair_case(
+        &ceiling,
+        &["store.put", "notes", "Top/new"],
+        b"b\n",
+        false,
+        |r: &Path| {
+            let top = r.join(".contexture/notes/top");
+            fs::create_dir_all(&top).expect("the stored top folder");
+            fs::write(top.join("k1"), b"v\n").expect("the stored top key");
+        },
+    );
+    assert_eq!(
+        twin_partial,
+        answer_fail(
+            1,
+            "store.put: error: key 'Top/new' folds onto 'top' under ASCII case at its leading segments 'Top'; keys whose leading segments differ only by case never coexist in namespace 'notes' (ERR_ENTITY_EXISTS)\n"
+        )
+    );
+
+    let (reserved, _, _) = write_pair_case(
+        &ceiling,
+        &["store.put", "notes", "con"],
+        b"v\n",
+        false,
+        |_| {},
+    );
+    assert_eq!(
+        reserved,
+        answer_fail(
+            1,
+            "store.put: error: key 'con' holds segment 'con', which Windows cannot store as a file name (a reserved device name or a trailing dot) (ERR_INVALID_ARGUMENT)\n"
+        )
+    );
+
+    let fold_d = scratch("write-fold-parity-d");
+    let fold_s = scratch("write-fold-parity-s");
+    let kelvin = "\u{212a}";
+    for r in [&fold_d, &fold_s] {
+        fs::write(r.join(".contexture/notes").join(kelvin), b"kelvin\n").expect("the folding key");
+    }
+    if fold_d.join(".contexture/notes/k").exists() {
+        let direct = direct_full(
+            Ok(workspace_value(&fold_d)),
+            &["store.put", "notes", "k"],
+            &mut Cursor::new(b"v\n".to_vec()),
+            b"posix",
+            b"",
+            Sink::capture(),
+            Sink::capture(),
+        );
+        let shell = shell_normal(
+            &fold_s,
+            &ceiling,
+            &["store.put", "notes", "k"],
+            b"v\n",
+            None,
+        );
+        assert_same(&direct, &shell, "write fold refusal");
+        assert_eq!(
+            direct,
+            answer_fail(
+                1,
+                &format!(
+                    "store.put: error: key 'k' cannot be represented exactly beside '{kelvin}' under the filesystem's case folding; the two keys never coexist in namespace 'notes' (ERR_ENTITY_EXISTS)\n"
+                )
+            )
+        );
+        assert_eq!(tree_snapshot(&fold_d), tree_snapshot(&fold_s));
+    }
 }

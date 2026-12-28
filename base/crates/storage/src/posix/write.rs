@@ -432,13 +432,13 @@ fn write_put(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
         ok
     };
     if !landed {
-        let _ = crate::sys::remove_file(&tmp);
+        let _ = crate::sys::remove_file_with(&tmp, d.waits.sharing_budget, d.waits.sharing_cap);
         d.held.with(|st| st.temps.retain(|t| *t != tmp));
         d.unlock();
         return d.refuse(2, WRITE, &failed);
     }
     if let Some(f) = d.fold_twin(key, &path) {
-        let _ = crate::sys::remove_file(&path);
+        let _ = crate::sys::remove_file_with(&path, d.waits.sharing_budget, d.waits.sharing_cap);
         d.unlock();
         return d.fold_refusal(ns, key, &f);
     }
@@ -495,7 +495,7 @@ fn write_delete(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
         let removed = match crate::sys::lstat(p) {
             None => true,
             Some(m) if m.file_type().is_dir() => false,
-            Some(_) => crate::sys::remove_file(p),
+            Some(_) => crate::sys::remove_file_with(p, d.waits.sharing_budget, d.waits.sharing_cap),
         };
         if !removed || exists(p) {
             d.unlock();
