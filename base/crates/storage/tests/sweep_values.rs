@@ -413,17 +413,17 @@ fn sweep_stamp_uses_the_calls_local_time_and_pid() {
     let root = scratch("stamp");
     plant(&root, ".contexture/notes/u1/stray.txt", b"stray");
     let ws = workspace_value(&root, Waits::product());
-    let ans = direct_ws(Ok(ws), &["storage.sweep", "notes"], stamp_clock, b"4242");
+    let ans = direct_ws(Ok(ws), &["storage.sweep", "notes"], stamp_clock, b"7777");
     assert_eq!(ans.rc, 0, "stderr: {}", s(&ans.stderr));
     assert_eq!(ans.stderr, b"");
     let text = s(&ans.stdout);
     assert!(
-        text.contains("\"stamp\":\"20260102-030405-4242\""),
+        text.contains("\"stamp\":\"20260102-030405-7777\""),
         "{text}"
     );
     assert_eq!(
         fs::read(
-            root.join(".contexture/backups/sweep-20260102-030405-4242/notes/root/u1/stray.txt")
+            root.join(".contexture/backups/sweep-20260102-030405-7777/notes/root/u1/stray.txt")
         )
         .expect("the stamped backup"),
         b"stray"
