@@ -5,6 +5,8 @@
   "storage_calls": 44,
   "child_starts": 103,
   "total_program_starts": 110,
+  "killed_shim_only_calls": 0,
+  "killed_shim_only_lines": 0,
   "wall_ms": 1633.2252919999999,
   "calls": [
     {

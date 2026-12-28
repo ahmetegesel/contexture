@@ -10,6 +10,8 @@
   "calls_with_shim": 8545,
   "storage_entries_equal": 15693,
   "mismatch_calls": 0,
+  "killed_shim_only_calls": 0,
+  "killed_shim_only_lines": 0,
   "per_project": {
     "ast-doc-graph": {
       "product_calls": 237,
