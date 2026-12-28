@@ -1,0 +1,13 @@
+== grammar check: ctx docs write workspace <slug> --dry-run for every draft in a fresh format-2 scratch workspace with docs-discipline 1.16.1 installed ==
+ast-doc-graph rc=0 stdout=docs write: workspace/ast-doc-graph written (83 lines) ctx docs write: dry run, nothing written  stderr=
+conventions rc=0 stdout=docs write: workspace/conventions written (425 lines) ctx docs write: dry run, nothing written  stderr=
+docs-module rc=0 stdout=docs write: workspace/docs-module written (141 lines) ctx docs write: dry run, nothing written  stderr=
+extensions rc=0 stdout=docs write: workspace/extensions written (79 lines) ctx docs write: dry run, nothing written  stderr=
+harness-plugins rc=0 stdout=docs write: workspace/harness-plugins written (139 lines) ctx docs write: dry run, nothing written  stderr=
+modules rc=0 stdout=docs write: workspace/modules written (152 lines) ctx docs write: dry run, nothing written  stderr=
+operations rc=0 stdout=docs write: workspace/operations written (89 lines) ctx docs write: dry run, nothing written  stderr=
+store rc=0 stdout=docs write: workspace/store written (92 lines) ctx docs write: dry run, nothing written  stderr=
+system-map rc=0 stdout=docs write: workspace/system-map written (112 lines) ctx docs write: dry run, nothing written  stderr=
+testing rc=0 stdout=docs write: workspace/testing written (89 lines) ctx docs write: dry run, nothing written  stderr=
+the-engine rc=0 stdout=docs write: workspace/the-engine written (280 lines) ctx docs write: dry run, nothing written  stderr=
+the-record rc=0 stdout=docs write: workspace/the-record written (138 lines) ctx docs write: dry run, nothing written  stderr=
