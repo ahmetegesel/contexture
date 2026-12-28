@@ -2611,6 +2611,78 @@ fn load_json_shows_the_four_mechanical_fields_for_every_record_null_where_unknow
 }
 
 #[test]
+fn in_hand_scope_prints_description_and_details_whole_and_waiting_line_ignores_them() {
+    let mut f = Fake::new();
+    f.put(
+        "u",
+        unit_rec(
+            "A unit",
+            "active",
+            Vec::new(),
+            "2026-12-25T10:00:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/h",
+        scope_rec_fields(
+            "h",
+            "In hand aim",
+            "in_hand",
+            "unit#u",
+            vec![
+                line("description", &["the context and the reach of the scope"]),
+                line("details", &["the specification and how it lands"]),
+                block("plan", "[ ] step one"),
+            ],
+            "2026-12-25T09:01:00.000000Z",
+            "2026-12-25T09:01:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/scope/w",
+        scope_rec_fields(
+            "w",
+            "Waiting aim",
+            "waiting",
+            "unit#u",
+            vec![
+                line("description", &["the hidden waiting context"]),
+                line("details", &["the hidden waiting specification"]),
+                block("plan", "[ ] copy city into the contact"),
+            ],
+            "2026-12-25T09:02:00.000000Z",
+            "2026-12-25T09:02:00.000000Z",
+        ),
+    );
+    f.put(
+        "u/note/n1",
+        load_note(
+            "a note about w",
+            &["unit#u/scope/w"],
+            "in_front",
+            "2026-12-25T09:03:00.000000Z",
+        ),
+    );
+    let out = out_of(&f, load_job(&["u"], None, false));
+    let lines = visible_lines(&out);
+    let in_hand = lines.iter().position(|l| l == "IN HAND").expect("in hand");
+    assert_eq!(
+        lines[in_hand..in_hand + 8].join("\n"),
+        "\
+IN HAND
+  h (part of the unit): In hand aim
+    description: the context and the reach of the scope
+    details: the specification and how it lands
+    plan:
+      1. [ ] step one
+WAITING (one line each)
+  w (part of the unit): Waiting aim; next: copy city into the contact; 1 note"
+    );
+    assert!(!out.contains("the hidden waiting context"), "{out}");
+    assert!(!out.contains("the hidden waiting specification"), "{out}");
+}
+
+#[test]
 fn write_scope_record_names_the_referenced_units_or_none() {
     let none = String::from_utf8(ctx_core::wire::load_text::write_scope_record(
         b"u",

@@ -11701,7 +11701,7 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
     assert_eq!(text(&usage.1), "", "usage stderr");
     assert_eq!(
         text(&usage.0),
-        "usage:\n  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan <subcommand> <unit> [args...]\n  ctx unit plan add <unit> [<scope>] --line=\"...\"... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope <subcommand> <unit> [args...]\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit close <unit> --outcome=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit reopen <unit> [--changed=\"<why>\" | --wrong=\"<why>\"] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit load <unit> [<page>] [--lane=<lane>] [--json]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n",
+        "usage:\n  ctx unit begin <unit> --objective=\"...\" [--note=\"...\"] [--part-of=<unit#<unit>/scope/<scope>>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan <subcommand> <unit> [args...]\n  ctx unit plan add <unit> [<scope>] --line=\"...\"... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit plan tick <unit> [<scope>] --line=<N>[,<N>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope <subcommand> <unit> [args...]\n  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--description=\"...\"] [--details=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope turn-to <unit> <scope> [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope park <unit> [<scope>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope conclude <unit> [<scope>] --outcome=\"...\" [--met=\"...\"] [--digests=<address>...] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope drop <unit> [<scope>] --why=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope reopen <unit> [<scope>] (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit scope update <unit> [<scope>] --part=<part> [--line=<N>] (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit update <unit> --part=<part> (--replace=<old> --with=<new> | --add=<text> | --set=<value>) (--changed=\"<why>\" | --wrong=\"<why>\") [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit close <unit> --outcome=\"...\" [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit reopen <unit> [--changed=\"<why>\" | --wrong=\"<why>\"] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit load <unit> [<page>] [--lane=<lane>] [--json]\n  ctx unit load refs <ref_1> ... <ref_N> [<page>]\n",
         "usage stdout"
     );
     let begin = case.cli(&["unit", "begin"]);
@@ -11812,6 +11812,39 @@ fn record_commands_help_usage_and_refusal_lines_answer_directly() {
             "undeclared flag on {act}"
         );
     }
+    let begin_help = case.cli(&["unit", "help", "scope", "begin"]);
+    assert_eq!(begin_help.2, 0, "scope begin help rc");
+    assert_eq!(text(&begin_help.1), "", "scope begin help stderr");
+    for line in [
+        "  ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--description=\"...\"] [--details=\"...\"] [--plan=\"...\"]...",
+        "--criteria, --description (the context and the reach of the scope), --details (the specification and how it lands), and each --plan line land with it (an empty --description or --details counts as missing)",
+        "what is left to do is the plan's and neither description nor details says where a scope stands",
+    ] {
+        assert!(
+            text(&begin_help.0).contains(line),
+            "scope begin help missing {line:?}: {}",
+            text(&begin_help.0)
+        );
+    }
+    let desc = case.cli(&[
+        "unit",
+        "scope",
+        "begin",
+        "u",
+        "s",
+        "--objective=O",
+        "--desc=x",
+    ]);
+    assert_eq!(
+        (desc.2, text(&desc.0), text(&desc.1)),
+        (
+            1,
+            String::new(),
+            "refused: scope begin: unknown option '--desc=x'; check the flags (ctx unit help scope)\n"
+                .to_string()
+        ),
+        "short desc is alias-only"
+    );
 }
 
 // [the-engine-r4, the-engine-r7] the family three record commands' help usage lines and their

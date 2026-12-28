@@ -47,6 +47,8 @@ fn begin(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) ->
     const FLAGS: &[Flag] = &[
         records_wire::value(b"objective"),
         records_wire::value(b"criteria"),
+        records_wire::value(b"description"),
+        records_wire::value(b"details"),
         records_wire::value(b"plan"),
         records_wire::word(b"later"),
         records_wire::value(b"part-of"),
@@ -59,7 +61,7 @@ fn begin(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) ->
     };
     if parsed.operands.len() != 2 {
         return usage(
-            b"Usage: ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
+            b"Usage: ctx unit scope begin <unit> <scope> --objective=\"...\" [--criteria=\"...\"] [--description=\"...\"] [--details=\"...\"] [--plan=\"...\"]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]",
             sink,
         );
     }

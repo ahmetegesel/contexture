@@ -379,6 +379,14 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
         .flag(b"criteria")
         .filter(|v| !v.is_empty())
         .map(<[u8]>::to_vec);
+    let description = job
+        .flag(b"description")
+        .filter(|v| !v.is_empty())
+        .map(<[u8]>::to_vec);
+    let details = job
+        .flag(b"details")
+        .filter(|v| !v.is_empty())
+        .map(<[u8]>::to_vec);
     let mut plan_lines: Vec<crate::unit_records::PlanLine> = Vec::new();
     for raw in job.flag_values(b"plan") {
         for line in raw.split(|&c| c == b'\n') {
@@ -423,6 +431,12 @@ pub fn decide_scope_begin(job: &RecordJob, data: &Data) -> Decision {
     ];
     if let Some(c) = &criteria {
         actions.push(Action::Set(b"criteria".to_vec(), c.clone()));
+    }
+    if let Some(d) = &description {
+        actions.push(Action::Set(b"description".to_vec(), d.clone()));
+    }
+    if let Some(d) = &details {
+        actions.push(Action::Set(b"details".to_vec(), d.clone()));
     }
     if !plan_lines.is_empty() {
         actions.push(Action::Block(

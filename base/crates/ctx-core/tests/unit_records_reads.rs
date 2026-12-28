@@ -390,6 +390,43 @@ fn get_accepts_the_old_path_form_translates_task_and_answers_json() {
 }
 
 #[test]
+fn get_prints_a_scopes_description_and_details_whole() {
+    let mut f = Fake::new();
+    f.record(
+        "u",
+        &record(
+            vec![
+                line_field("objective", &["A unit"]),
+                line_field("status", &["active"]),
+            ],
+            Some("2026-12-25T09:00:00.000001Z"),
+            1,
+        ),
+    );
+    f.record(
+        "u/scope/s",
+        &record(
+            vec![
+                line_field("objective", &["Extend signup validation"]),
+                line_field("status", &["in_hand"]),
+                line_field("part_of", &["unit#u"]),
+                line_field("title", &["s"]),
+                line_field("description", &["the context and the reach of the scope"]),
+                line_field("details", &["the specification and how it lands"]),
+            ],
+            Some("2026-12-25T09:01:00.000002Z"),
+            1,
+        ),
+    );
+    let (job, _) = job_of(Job::RecordGet, &["unit#u/scope/s"], &[]);
+    let out = text_answer(&f, &job);
+    assert_eq!(
+        out,
+        "unit#u/scope/s: Extend signup validation\n  status: in_hand\n  part of: unit#u\n  title: s\n  description: the context and the reach of the scope\n  details: the specification and how it lands\n"
+    );
+}
+
+#[test]
 fn get_reads_a_lane_its_brief_report_section_and_journal_entry() {
     let mut f = Fake::new();
     f.record(

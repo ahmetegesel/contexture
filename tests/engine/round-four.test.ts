@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { stage } from '../support/stage';
 import { unit } from '../support/unit';
-import { plantUnitDeclarations, plantUnitRecord } from '../unit-verbs/records-inputs';
+import { plantUnitDeclarations, plantUnitRecord, readUnitRecord } from '../unit-verbs/records-inputs';
 
 const BORN = '2026-12-25T09:00:00.000000Z';
 
@@ -34,6 +34,35 @@ describe('the round four waiting scope line in the load', () => {
     expect(r.stdout).toContain(
       'WAITING (one line each)\n  find-the-drop (part of the unit): Find where the city is lost; next: copy city into the contact; 2 notes\n',
     );
+  });
+});
+
+describe('the round four scope begin with description and details', () => {
+  it('lands description and details with the scope in stored fields', async () => {
+    const sb = stage('posix', 'round-four-scope-begin-description-details');
+    plantUnitDeclarations(sb);
+    plantUnitRecord(
+      sb,
+      'signup-city',
+      `title: "signup-city"\nobjective: "Ship the signup form"\nstatus: "active"\n_born: "${BORN}"\n_changed: "${BORN}"\n_change: "not_said"\n_version: "1"\n`,
+    );
+    const r = await unit(
+      sb,
+      'scope',
+      'begin',
+      'signup-city',
+      'extend-validation',
+      '--objective=Extend signup validation',
+      '--description=The context and the reach of the scope',
+      '--details=The specification and how it lands',
+    );
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain('begun scope extend-validation, in hand: Extend signup validation\n');
+    const stored = readUnitRecord(sb, 'signup-city/scope/extend-validation');
+    expect(stored).toContain('description: "The context and the reach of the scope"\n');
+    expect(stored).toContain('details: "The specification and how it lands"\n');
+    expect(stored).toContain('status: "in_hand"\n');
+    expect(stored).toContain('_version: "1"\n');
   });
 });
 

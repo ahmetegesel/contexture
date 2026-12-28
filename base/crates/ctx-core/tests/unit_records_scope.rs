@@ -9,8 +9,9 @@ use ctx_core::contract::{
     AddressOutcome, Answer, Ask, Code, Data, Decision, GroupAnswer, Lacked, Landing, ListAnswer,
     Plan, RefusalKind, RhythmInForce, RhythmStep, TurnSet, Unit, Write,
 };
-use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
+use ctx_core::job::{Caller, Job, JoinedAct, JoinedKind, JoinedRecordJob, RecordFlag, RecordJob};
 use ctx_core::unit_records::declarations::unit_declarations;
+use ctx_core::unit_records::ALIAS_NOT_SAID_FLAG;
 
 const NOW: &str = "2026-12-25T10:00:00.000001Z";
 const TODAY: &str = "2026-12-25";
@@ -127,6 +128,20 @@ fn rj(operands: &[&str], flags: &[(&str, Option<&str>)]) -> RecordJob {
 
 fn unit_job(f: fn(RecordJob) -> Job, operands: &[&str], flags: &[(&str, Option<&str>)]) -> Job {
     f(rj(operands, flags))
+}
+
+fn value_flag(name: &str, value: &str) -> RecordFlag {
+    RecordFlag {
+        name: name.as_bytes().to_vec(),
+        value: Some(value.as_bytes().to_vec()),
+    }
+}
+
+fn word_flag(name: &str) -> RecordFlag {
+    RecordFlag {
+        name: name.as_bytes().to_vec(),
+        value: None,
+    }
 }
 
 fn run(fake: &Fake, job: Job) -> (Decision, Data) {
@@ -450,6 +465,175 @@ fn scope_begin_refs_are_checked_in_the_core() {
     let stored = put_value(&plan, "u/scope/s").expect("scope put");
     assert!(
         stored.contains("title: \"s\"\nref: \"file#web/src/signup.ts\"\n"),
+        "{stored}"
+    );
+}
+
+#[test]
+fn scope_begin_takes_description_and_details_and_empty_counts_missing() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    let (plan, data, job) = planned(
+        &fake,
+        unit_job(
+            Job::RecordScopeBegin,
+            &["u", "s"],
+            &[
+                ("objective", Some("Obj")),
+                ("description", Some("Extend signup validation")),
+                ("details", Some("Server rules mirror client ones")),
+            ],
+        ),
+    );
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "begun scope s, in hand: Obj\n  part of: the unit (filled in: no scope is in hand)\n  chain: the unit > s\nnext: work in it; add plan lines as steps become known (ctx unit plan add), tick them when done (ctx unit plan tick)\n"
+    );
+    assert_eq!(
+        put_value(&plan, "u/scope/s").expect("scope put"),
+        "objective: \"Obj\"\nstatus: \"in_hand\"\npart_of: \"unit#u\"\ntitle: \"s\"\ndescription: \"Extend signup validation\"\ndetails: \"Server rules mirror client ones\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+    );
+    assert_eq!(plan.writes.len(), 1, "one write lands the scope alone");
+    assert!(trace_values(&plan).is_empty(), "a birth leaves no trace");
+
+    let (empty_plan, _d, _j) = planned(
+        &fake,
+        unit_job(
+            Job::RecordScopeBegin,
+            &["u", "empty"],
+            &[
+                ("objective", Some("Obj")),
+                ("description", Some("")),
+                ("details", Some("")),
+            ],
+        ),
+    );
+    assert_eq!(
+        put_value(&empty_plan, "u/scope/empty").expect("scope put"),
+        "objective: \"Obj\"\nstatus: \"in_hand\"\npart_of: \"unit#u\"\ntitle: \"empty\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+    );
+
+    let (one_plan, _d, _j) = planned(
+        &fake,
+        unit_job(
+            Job::RecordScopeBegin,
+            &["u", "only-details"],
+            &[
+                ("objective", Some("Obj")),
+                ("details", Some("Only the specification")),
+            ],
+        ),
+    );
+    let stored = put_value(&one_plan, "u/scope/only-details").expect("scope put");
+    assert!(
+        stored.contains("details: \"Only the specification\"\n"),
+        "{stored}"
+    );
+    assert!(!stored.contains("description:"), "{stored}");
+}
+
+#[test]
+fn task_add_joined_description_and_details_land_in_one_write() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    let base = rj(&["u", "s"], &[]);
+    let acts = vec![
+        JoinedAct {
+            kind: JoinedKind::ScopeBegin,
+            flags: vec![value_flag("objective", "Obj")],
+        },
+        JoinedAct {
+            kind: JoinedKind::ScopeUpdate,
+            flags: vec![
+                value_flag("part", "description"),
+                value_flag("set", "the context and the reach of the scope"),
+                word_flag(std::str::from_utf8(ALIAS_NOT_SAID_FLAG).expect("utf8")),
+            ],
+        },
+        JoinedAct {
+            kind: JoinedKind::ScopeUpdate,
+            flags: vec![
+                value_flag("part", "details"),
+                value_flag("set", "the specification and how it lands"),
+                word_flag(std::str::from_utf8(ALIAS_NOT_SAID_FLAG).expect("utf8")),
+            ],
+        },
+    ];
+    let job = Job::RecordScopeJoin(JoinedRecordJob { job: base, acts });
+    let (plan, _data, _job) = planned(&fake, job);
+    let stored = put_value(&plan, "u/scope/s").expect("scope put");
+    assert_eq!(
+        stored,
+        "objective: \"Obj\"\nstatus: \"in_hand\"\npart_of: \"unit#u\"\ntitle: \"s\"\ndescription: \"the context and the reach of the scope\"\ndetails: \"the specification and how it lands\"\n_born: \"2026-12-25T10:00:00.000001Z\"\n_changed: \"2026-12-25T10:00:00.000001Z\"\n_change: \"not_said\"\n_version: \"1\"\n"
+    );
+    assert_eq!(plan.writes.len(), 1, "the joined alias lands one write");
+    assert!(trace_values(&plan).is_empty(), "a birth leaves no trace");
+}
+
+#[test]
+fn scope_update_keeps_description_and_details_parts() {
+    let mut fake = Fake::new();
+    fake.put("u", &unit_record("u", "Objective", "active", ""));
+    fake.put(
+        "u/scope/s",
+        &scope_record(
+            "Obj",
+            "in_hand",
+            "unit#u",
+            "description: \"the context\"\ndetails: \"the spec\"",
+        ),
+    );
+    let job = unit_job(
+        Job::RecordScopeUpdate,
+        &["u", "s"],
+        &[
+            ("part", Some("description")),
+            ("set", Some("the context and the reach")),
+            ("changed", Some("the scope grew")),
+        ],
+    );
+    let (plan, data, job) = planned(&fake, job);
+    let out = match job.answer(&data, &plan, &Landing::all()) {
+        Some(Answer::RecordVerb { out, .. }) => String::from_utf8(out).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        out,
+        "updated unit#u/scope/s, part description: changed: the scope grew\n  before: the context\n  now: the context and the reach\n  the trace keeps the whole piece as it stood\nnext: carry on\n"
+    );
+    let stored = put_value(&plan, "u/scope/s").expect("scope put");
+    assert!(
+        stored.contains("description: \"the context and the reach\"\n"),
+        "{stored}"
+    );
+    assert!(stored.contains("details: \"the spec\"\n"), "{stored}");
+    let traces = trace_values(&plan);
+    assert_eq!(traces.len(), 1);
+    assert!(
+        traces[0].contains("part: \"description\"\n"),
+        "{}",
+        traces[0]
+    );
+
+    let (detail_plan, _d, _j) = planned(
+        &fake,
+        unit_job(
+            Job::RecordScopeUpdate,
+            &["u", "s"],
+            &[
+                ("part", Some("details")),
+                ("add", Some(" and how it lands")),
+                ("changed", Some("the landing is known")),
+            ],
+        ),
+    );
+    let stored = put_value(&detail_plan, "u/scope/s").expect("scope put");
+    assert!(
+        stored.contains("details: \"the spec and how it lands\"\n"),
         "{stored}"
     );
 }

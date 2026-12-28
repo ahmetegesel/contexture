@@ -71,6 +71,19 @@ describe.concurrent('the module law fragments', () => {
     expect(law[0]).not.toMatch(/ - |—|–|\.contexture\//);
   });
 
+  it('teaches a scope description and details at begin and that what is left to do is the plans and neither field tells where a scope stands', () => {
+    const text = readFileSync(UNIT_LAWS, 'utf8');
+    const scopes = text.split('\n').find((l) => l.startsWith('  scopes: '));
+    expect(scopes).toBeDefined();
+    expect(scopes).toContain('description is the context and the reach of the scope and details its specification and how it lands');
+    expect(scopes).toContain("what is left to do is the plan's and neither field tells where a scope stands");
+    expect(scopes).toContain('ctx unit scope begin starts a scope in hand, or waiting with --later, taking --objective, optional --criteria, --description, --details, --plan lines, --part-of, and --ref');
+    const begin = text.split('\n').find((l) => l.startsWith('  begin: '));
+    expect(begin).toBeDefined();
+    expect(begin).toContain('ctx unit scope begin starts a scope in hand with --objective, optional --criteria, --description, --details, --plan lines, --part-of, and --ref');
+    expect(begin).toContain("what is left to do is the plan's and neither field tells where a scope stands");
+  });
+
   it('narrows the unit references line to no rhythm address and the declared required ref split', () => {
     const refs = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  references: '));
     expect(refs).toHaveLength(1);

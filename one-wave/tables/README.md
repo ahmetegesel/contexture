@@ -677,16 +677,23 @@ in-hand scope and a standing finding print `refs:` lines and a finding never pri
 digested, the legend line after WRITE SCOPE on every page and the viewed unit's own
 addresses shortened to `~/` in the record text load while the refs form and `--json` keep
 full addresses, with pinned examples in commands 1.6 and the reference-lines row of
-unit-containers section 1.2).
+unit-containers section 1.2), and on 2026-12-28 for round four task 3's optional
+`--description` and `--details` on `ctx unit scope begin` in `commands.md` and
+`unit-containers.md` (each landing with the scope in its one write, an empty value counting
+as missing, the description the context and the reach of the scope and the details its
+specification and how it lands, what is left to do is the plan's and neither field saying
+where a scope stands, with the usage and Requires of commands 1.1, the task add alias row's
+short `--desc` alone, the scope field rows, begin move row, pinned example, and question 3 of
+unit-containers).
 
 | File | Lines | Bytes | sha256 |
 | --- | --- | --- | --- |
-| `unit-containers.md` | 865 | 145,005 | `c73413c697a3ebdf964fd351401bcde34cec6238e45e2ca93ce34594e31da4a3` |
-| `commands.md` | 1,883 | 317,908 | `cf3b0d6b04bb4165508b34033aeb0498315f9297d25c375bbfda9d0105ac4eec` |
+| `unit-containers.md` | 865 | 146,295 | `58977aa0bd9dae6d1397e2a507e5ced4057cedaff6dc6a3ba4c805150da1d1ef` |
+| `commands.md` | 1,883 | 318,886 | `ae975d608d0081f6f9ee2ac74b2b7ad1a3e7130c2855df8cf27ab2d86b89f343` |
 | `door-and-record-form.md` | 548 | 118,279 | `1ca46e3d5aeb3ff26753d8b6b659b0abb5cca3cd7e0debbe985cfab2bbd39c69` |
 | `hooks.md` | 627 | 74,867 | `fdb54f4fc6f60b7621d110641b37fcd058cac515f37ab1b236ecba98e8b007d0` |
 | `docs-containers.md` | 1,876 | 150,172 | `28eebb13a3654d442ad184739b423419cc30588ee9fc573023b111f995e12990` |
-| **Total (five tables)** | **5,799** | **806,231** | |
+| **Total (five tables)** | **5,799** | **808,499** | |
 
 This README is committed with the five tables in one commit; its own counts and sha256 are
 in the lane report.

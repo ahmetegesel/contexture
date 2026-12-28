@@ -46,7 +46,7 @@ const USAGE_LINES = `  ctx unit begin <unit> --objective="..." [--note="..."] [-
   ctx unit refers <address> [--all] [--json]
   ctx unit reopen <unit> [--changed="<why>" | --wrong="<why>"] [--rhythm="<name> <N> <GATE>"]
   ctx unit scope <subcommand> <unit> [args...]
-  ctx unit scope begin <unit> <scope> --objective="..." [--criteria="..."] [--plan="..."]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+  ctx unit scope begin <unit> <scope> --objective="..." [--criteria="..."] [--description="..."] [--details="..."] [--plan="..."]... [--later] [--part-of=this|none|<unit#<unit>/scope/<scope>>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
   ctx unit scope turn-to <unit> <scope> [--rhythm="<name> <N> <GATE>"]
   ctx unit scope park <unit> [<scope>] [--rhythm="<name> <N> <GATE>"]
   ctx unit scope conclude <unit> [<scope>] --outcome="..." [--met="..."] [--digests=<address>...] [--rhythm="<name> <N> <GATE>"]
