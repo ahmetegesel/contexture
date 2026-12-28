@@ -736,6 +736,7 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
     }
     let ws = d.ws.clone();
     let roots = d.roots();
+    let waits = d.waits;
     let file = d.held.with(|st| {
         let f = fs::OpenOptions::new()
             .append(true)
@@ -750,6 +751,7 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
                 roots,
                 recs,
                 mark: undo::LOG,
+                waits,
             });
         }
         f
@@ -772,14 +774,8 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
         return Err(d.refuse(2, WRITE, b"cannot write the batch's undo log"));
     }
     drop(file);
-    // internal test stop: action k blocks after its last step took effect and before the next
-    // action's first step until 120 s after it began on the wall clock, whatever a sleep
-    // stretches to, and does nothing when the variable is unset
-    let stop = crate::sys::env_bytes("CTX_BATCH_TEST_STOP");
-    let stop_action = stop
-        .strip_prefix(b"action:")
-        .and_then(|r| std::str::from_utf8(r).ok())
-        .and_then(|r| r.parse::<usize>().ok());
+    // the call's test stop: action k blocks after its last step took effect and before the next
+    // action's first step for the wait handed in
     for (i, s) in steps.iter().enumerate() {
         let ok = d.held.with(|_st| match s.rec.kind {
             b'd' => fs::create_dir(path_of(&s.abs)).is_ok() || is_dir(&s.abs),
@@ -789,9 +785,9 @@ fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Resul
         if !ok {
             return Err(d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed()));
         }
-        if stop_action == Some(s.n) && steps.get(i + 1).is_none_or(|next| next.n != s.n) {
+        if d.test_stop == Some(s.n) && steps.get(i + 1).is_none_or(|next| next.n != s.n) {
             crate::sys::hold_by_clock(
-                crate::TEST_STOP_HOLD,
+                d.waits.test_stop_hold,
                 std::time::Instant::now,
                 std::thread::sleep,
             );

@@ -10,6 +10,7 @@ import {
   HOLD,
   PACKAGE_MOD,
   POSIX_BATCH,
+  POSIX_MOD,
   SELECTORS,
   SOURCE_ROOT,
   STORAGE_LIB,
@@ -87,7 +88,7 @@ describe('the stop-hold census: the stops hold by the wall clock at one constant
       fn: 'batch_action_stop',
       file: POSIX_BATCH,
       at: expect.any(Number),
-      arg: 'crate::TEST_STOP_HOLD',
+      arg: 'd.waits.test_stop_hold',
       ok: true,
     });
     expect(r.calls).toHaveLength(2);
@@ -115,7 +116,7 @@ describe('the stop-hold census: the stops hold by the wall clock at one constant
     expect(r.scanned.length).toBeGreaterThanOrEqual(FLOOR);
     expect(r.hits).toHaveLength(2);
     expect(r.hits.map((h) => `${h.file}:${h.kind}:${h.literal}`).sort()).toEqual(
-      [`${PACKAGE_MOD}:env:CTX_PACKAGE_TEST_STOP`, `${POSIX_BATCH}:env:CTX_BATCH_TEST_STOP`].sort(),
+      [`${PACKAGE_MOD}:env:CTX_PACKAGE_TEST_STOP`, `${POSIX_MOD}:env:CTX_BATCH_TEST_STOP`].sort(),
     );
     expect(r.remainder).toEqual([]);
     expect(r.deadAllow).toEqual([]);
@@ -238,8 +239,8 @@ describe('the stop-hold census: the stops hold by the wall clock at one constant
       POSIX_BATCH,
       (text) =>
         text.replace(
-          /if stop_action == Some\(s\.n\) && steps\.get\(i \+ 1\)\.is_none_or\(\|next\| next\.n != s\.n\) \{\s*crate::sys::hold_by_clock\([\s\S]*?\);\s*\}/,
-          'crate::sys::hold_by_clock(\n                crate::TEST_STOP_HOLD,\n                std::time::Instant::now,\n                std::thread::sleep,\n            );',
+          /if d\.test_stop == Some\(s\.n\) && steps\.get\(i \+ 1\)\.is_none_or\(\|next\| next\.n != s\.n\) \{\s*crate::sys::hold_by_clock\([\s\S]*?\);\s*\}/,
+          'crate::sys::hold_by_clock(\n                d.waits.test_stop_hold,\n                std::time::Instant::now,\n                std::thread::sleep,\n            );',
         ),
       (root) => {
         const r = scan(root);

@@ -18,6 +18,7 @@ export const STORAGE_LIB = 'base/crates/storage/src/lib.rs';
 export const STORAGE_SYS = 'base/crates/storage/src/sys.rs';
 export const PACKAGE_MOD = 'base/crates/engine/src/package/mod.rs';
 export const POSIX_BATCH = 'base/crates/storage/src/posix/batch.rs';
+export const POSIX_MOD = 'base/crates/storage/src/posix/mod.rs';
 export const CHILDREN_CHILD_WAIT = 'base/crates/engine/src/children.rs';
 export const SOURCE_ROOT = 'base/crates';
 
@@ -37,7 +38,8 @@ export const DEF_TEXT = 'pub const TEST_STOP_HOLD: Duration = Duration::from_sec
 export const SELECTORS = ['CTX_PACKAGE_TEST_STOP', 'CTX_BATCH_TEST_STOP'] as const;
 
 // the two existing stop selectors are the only literals naming a stop or a hold in an env, flag
-// or configuration context; each stands once in its own home file
+// or configuration context; each stands once in its own home file, the batch selector at the
+// driver's shell edge where the call value is parsed
 export const SELECTOR_ALLOW: readonly { file: string; literal: string; occurrence: number; reason: string }[] = [
   {
     file: PACKAGE_MOD,
@@ -46,10 +48,10 @@ export const SELECTOR_ALLOW: readonly { file: string; literal: string; occurrenc
     reason: 'the package install and uninstall test stop selector, naming the stage or plan point and no hold value',
   },
   {
-    file: POSIX_BATCH,
+    file: POSIX_MOD,
     literal: 'CTX_BATCH_TEST_STOP',
     occurrence: 1,
-    reason: 'the posix batch action test stop selector, naming the action point and no hold value',
+    reason: 'the posix batch action test stop selector at the shell edge, naming the action point and no hold value',
   },
 ];
 
@@ -377,6 +379,7 @@ function callArgs(joined: string, open: number): string[] | null {
 
 const HOLD_CALL = '(?:[A-Za-z_]\\w*::)*hold_by_clock\\s*\\(';
 const HOLD_ARG = /^(?:(?:ctx_storage|crate)::)?TEST_STOP_HOLD$/;
+const BATCH_HOLD_ARG = /^(?:d|self)\.waits\.test_stop_hold$/;
 
 type RawCall = { file: string; index: number; at: number; arg: string | null };
 
@@ -489,7 +492,7 @@ function sitesFrom(loaded: Loaded): SiteScan {
   const issues: string[] = [];
   const sites: SiteInfo[] = [];
   const defs: LineHit[] = [];
-  const allowedKeys = new Set<string>();
+  const allowedKeys = new Map<string, RegExp>();
   const calls: HoldCall[] = [];
 
   // hold_by_clock's one definition at the storage sys module
@@ -566,12 +569,31 @@ function sitesFrom(loaded: Loaded): SiteScan {
         }
         const at = call !== null ? lineAt(joined, open + call.index!) : lineAt(joined, fn.index);
         sites.push({ fn: 'test_stop', file: PACKAGE_MOD, at, arg: argNorm, ok });
-        if (call !== null && ok) allowedKeys.add(`${PACKAGE_MOD}\n${open + call.index!}`);
+        if (call !== null && ok) allowedKeys.set(`${PACKAGE_MOD}\n${open + call.index!}`, HOLD_ARG);
       }
     }
   }
 
-  // stop 2: the posix batch action stop, the hold inside its matched action condition
+  // stop 2: the posix batch action stop, the hold inside its matched action condition, the
+  // selector and its action:<n> parse at the shell edge
+  const edge = loaded.byFile.get(POSIX_MOD);
+  if (edge === undefined) {
+    issues.push(`${POSIX_MOD}:0: batch-stop-edge-missing: file absent`);
+  } else {
+    const { joined } = edge;
+    if (joined.indexOf('"CTX_BATCH_TEST_STOP"') < 0) {
+      issues.push(`${POSIX_MOD}:0: batch-stop-selector: no CTX_BATCH_TEST_STOP selector at the shell edge`);
+    }
+    if (!/strip_prefix\s*\(\s*b"action:"\s*\)/.test(joined)) {
+      issues.push(`${POSIX_MOD}:0: batch-stop-selector: no action:<n> parse at the shell edge`);
+    }
+    if (!/\.parse\s*::\s*<\s*usize\s*>\s*\(\s*\)/.test(joined)) {
+      issues.push(`${POSIX_MOD}:0: batch-stop-selector: no usize parse at the shell edge`);
+    }
+    if (/\btest_stop\s*:\s*None\b/.test(joined) || !/\btest_stop\b/.test(joined)) {
+      issues.push(`${POSIX_MOD}:0: batch-stop-value: the call's test_stop value is not handed in`);
+    }
+  }
   const batch = loaded.byFile.get(POSIX_BATCH);
   if (batch === undefined) {
     issues.push(`${POSIX_BATCH}:0: batch-stop-missing: file absent`);
@@ -581,9 +603,7 @@ function sitesFrom(loaded: Loaded): SiteScan {
       const pre = joined.slice(Math.max(0, m.index! - 12), m.index!).trimEnd();
       return !/\bfn$/.test(pre);
     });
-    const sel = joined.indexOf('"CTX_BATCH_TEST_STOP"');
-    const parse = /strip_prefix\s*\(\s*b"action:"\s*\)/.test(joined);
-    const branchRe = /if\s+stop_action\s*==\s*Some\(\s*s\.n\s*\)/;
+    const branchRe = /if\s+d\.test_stop\s*==\s*Some\(\s*s\.n\s*\)/;
     const branch = branchRe.exec(joined);
     const branchOpen = branch !== null ? joined.indexOf('{', branch.index + branch[0].length) : -1;
     const branchClose = branchOpen >= 0 ? braceEnd(joined, branchOpen) : -1;
@@ -592,13 +612,9 @@ function sitesFrom(loaded: Loaded): SiteScan {
     const arg = call !== null && callOpen >= 0 ? (callArgs(joined, callOpen)?.[0] ?? null) : null;
     const argNorm = (arg ?? '').replace(/\s+/g, '');
     let ok = true;
-    if (sel < 0) {
+    if (joined.indexOf('"CTX_BATCH_TEST_STOP"') >= 0) {
       ok = false;
-      issues.push(`${POSIX_BATCH}:0: batch-stop-selector: no CTX_BATCH_TEST_STOP selector`);
-    }
-    if (!parse) {
-      ok = false;
-      issues.push(`${POSIX_BATCH}:0: batch-stop-selector: no action:<n> parse`);
+      issues.push(`${POSIX_BATCH}:0: batch-stop-selector-home: the selector belongs at the shell edge`);
     }
     if (localCalls.length !== 1) {
       ok = false;
@@ -607,7 +623,7 @@ function sitesFrom(loaded: Loaded): SiteScan {
           ? `${POSIX_BATCH}:0: batch-stop-hold-missing: the action stop calls no hold_by_clock`
           : `${POSIX_BATCH}:0: batch-stop-hold-count: ${localCalls.length} hold_by_clock calls`,
       );
-    } else if (!HOLD_ARG.test(argNorm)) {
+    } else if (!BATCH_HOLD_ARG.test(argNorm)) {
       ok = false;
       issues.push(`${POSIX_BATCH}:${lineAt(joined, callOpen)}: batch-stop-hold-arg: ${arg ?? 'missing argument'}`);
     }
@@ -617,14 +633,15 @@ function sitesFrom(loaded: Loaded): SiteScan {
     }
     const at = call !== null ? lineAt(joined, callOpen) : 0;
     sites.push({ fn: 'batch_action_stop', file: POSIX_BATCH, at, arg: argNorm, ok });
-    if (call !== null && ok) allowedKeys.add(`${POSIX_BATCH}\n${call.index!}`);
+    if (call !== null && ok) allowedKeys.set(`${POSIX_BATCH}\n${call.index!}`, BATCH_HOLD_ARG);
   }
 
   // every hold_by_clock call in every product source must be one of those two allowed sites
   for (const rel of files) {
     for (const c of holdCallsIn(rel, loaded.byFile.get(rel))) {
       const argNorm = (c.arg ?? '').replace(/\s+/g, '');
-      const allowed = allowedKeys.has(`${rel}\n${c.index}`) && HOLD_ARG.test(argNorm);
+      const expected = allowedKeys.get(`${rel}\n${c.index}`);
+      const allowed = expected !== undefined && expected.test(argNorm);
       calls.push({ file: rel, at: c.at, arg: argNorm, allowed });
       if (!allowed) {
         issues.push(`${rel}:${c.at}: hold-call-outside-stop-sites: ${argNorm === '' ? 'missing argument' : argNorm}`);

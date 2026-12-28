@@ -347,12 +347,8 @@ write	lock	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawe
 write	lock	base/crates/storage/src/posix/held.rs	the namespace lock removed, then its emptied parent folders up to the lock folder	if std::fs::remove_dir(crate::sys::path_of(&p)).is_err() {
 write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup move across file systems copies the tree	copy_tree(from, to) && remove_tree_with(from, budget, cap)
 write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup folder, and a leftover moved into it	let ok = mkdir_p(&to);
-write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its undo log: a backup moved back onto its key, a file the batch made removed, a folder the batch made removed	if lstat(&b).is_some() && !move_entry(&b, &p) {
-write	store	base/crates/storage/src/posix/undo.rs	a rename or removal through the retrying host helper	let _ = crate::sys::remove_file(&p);
+write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its undo log across file systems: the backup copied onto its key before the source removed	crate::sys::copy_tree(from, to)
 write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its undo log: a backup moved back onto its key, a file the batch made removed, a folder the batch made removed	let _ = fs::remove_dir(path_of(&self.abs(&r.path)));
-write	store	base/crates/storage/src/posix/undo.rs	a batch rolled back from its undo log: a backup moved back onto its key, a file the batch made removed, a folder the batch made removed	|| crate::sys::replace(
-write	scratch	base/crates/storage/src/posix/undo.rs	a batch's stage removed: its entries, then its marker, then the folder	remove_tree(&q(&[stage, b"/", &n]));
-write	store	base/crates/storage/src/posix/undo.rs	a rename or removal through the retrying host helper	let _ = crate::sys::remove_file(&q(&[stage, b"/", m]));
 write	scratch	base/crates/storage/src/posix/undo.rs	a batch's stage removed: its entries, then its marker, then the folder	let _ = fs::remove_dir(path_of(stage));
 write	lock	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock: its folder, the lock taken, its pid, its removal	if !mkdir_p(&dirname(&lock)) {
 write	store	base/crates/storage/src/posix/write.rs	the fallback lift: a key prefix moved from the fallback root into the root, its parent made	if !is_dir(&parent) && !mkdir_p(&parent) {

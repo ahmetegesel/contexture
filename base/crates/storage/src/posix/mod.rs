@@ -128,10 +128,6 @@ pub(crate) struct Drv<'a> {
     pub input: &'a mut dyn Read,
     pub help: bool,
     pub move_token: Vec<u8>,
-    #[expect(
-        dead_code,
-        reason = "S2-C wires the batch test stop value; the call value stands here now"
-    )]
     pub test_stop: Option<usize>,
     pub pid: Vec<u8>,
     pub nonce: Nonce,
@@ -439,6 +435,11 @@ pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
     let help = env_bytes("CTX_HELP") == b"1";
     let move_token = env_bytes("CTX_STORAGE_MOVE");
     let scratch_root = env_bytes("CTX_SCRATCH_ROOT");
+    let stop = env_bytes("CTX_BATCH_TEST_STOP");
+    let test_stop = stop
+        .strip_prefix(b"action:")
+        .and_then(|r| std::str::from_utf8(r).ok())
+        .and_then(|r| r.parse::<usize>().ok());
     let pid_num = std::process::id();
     let pid = pid_num.to_string().into_bytes();
     let nanos = std::time::SystemTime::now()
@@ -467,7 +468,7 @@ pub fn main_named(args: &[OsString], name: &[u8], place: &[u8]) -> i32 {
         help,
         move_token,
         scratch_root,
-        test_stop: None,
+        test_stop,
         pid,
         nonce,
         local_time: crate::sys::local_time,

@@ -56,7 +56,7 @@ fn settle_state(st: &mut HeldState) {
     }
     if let Some(s) = st.stage.take() {
         if settled {
-            undo::remove_stage(&s);
+            undo::remove_stage(&s, st.waits);
         }
     }
     if settled {
@@ -174,6 +174,7 @@ mod tests {
                 path: b"data/k".to_vec(),
             }],
             mark: undo::LOG,
+            waits: Waits::product(),
         };
         guard.with(|st: &mut HeldState| {
             st.lock = Some(lock.clone());

@@ -9,11 +9,10 @@
 use std::collections::HashSet;
 use std::fs;
 
+use super::call::Waits;
 use super::write::prune;
 use super::{q, tmp_found, Drv, End, WRITE};
-use crate::sys::{
-    alive_since, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree, same_dir,
-};
+use crate::sys::{alive_since, is_dir, is_link, lstat, names, path_of, same_dir};
 use crate::text::line_escape as escape;
 
 pub(crate) const LOG: &[u8] = b"log";
@@ -119,6 +118,18 @@ pub(crate) struct Log {
     pub roots: [Vec<u8>; 2],
     pub recs: Vec<Rec>,
     pub mark: &'static [u8],
+    pub waits: Waits,
+}
+
+fn move_with(from: &[u8], to: &[u8], waits: Waits) -> bool {
+    match crate::sys::replace_with(from, to, waits.sharing_budget, waits.sharing_cap) {
+        Ok(()) => true,
+        Err(e) if e.raw_os_error() == Some(crate::sys::CROSS_VOLUME) => {
+            crate::sys::copy_tree(from, to)
+                && crate::sys::remove_tree_with(from, waits.sharing_budget, waits.sharing_cap)
+        }
+        Err(_) => false,
+    }
 }
 
 impl Log {
@@ -146,12 +157,16 @@ impl Log {
             match &r.bak {
                 Some(b) => {
                     let b = q(&[&self.stage, b"/", b]);
-                    if lstat(&b).is_some() && !move_entry(&b, &p) {
+                    if lstat(&b).is_some() && !move_with(&b, &p, self.waits) {
                         ok = false;
                     }
                 }
                 None if r.kind == b'p' && file(&p) => {
-                    let _ = crate::sys::remove_file(&p);
+                    let _ = crate::sys::remove_file_with(
+                        &p,
+                        self.waits.sharing_budget,
+                        self.waits.sharing_cap,
+                    );
                     ok &= !file(&p);
                 }
                 None => {}
@@ -192,9 +207,11 @@ impl Log {
             self.prune();
         }
         self.mark == GONE
-            || crate::sys::replace(
+            || crate::sys::replace_with(
                 &q(&[&self.stage, b"/", self.mark]),
                 &q(&[&self.stage, b"/", GONE]),
+                self.waits.sharing_budget,
+                self.waits.sharing_cap,
             )
             .is_ok()
     }
@@ -244,6 +261,7 @@ impl Drv<'_> {
                     roots: self.roots(),
                     recs,
                     mark,
+                    waits: self.waits,
                 },
             ));
         }
@@ -339,7 +357,7 @@ fn settle_all(logs: Vec<Log>) -> bool {
     let mut ok = true;
     for log in logs {
         if log.settle() {
-            remove_stage(&log.stage);
+            remove_stage(&log.stage, log.waits);
         } else {
             ok = false;
         }
@@ -349,15 +367,23 @@ fn settle_all(logs: Vec<Log>) -> bool {
 
 /// The stage removed: every entry but its marker, then the marker, then the folder, so a removal
 /// stopped midway leaves the marker for the next writer.
-pub(crate) fn remove_stage(stage: &[u8]) {
+pub(crate) fn remove_stage(stage: &[u8], waits: Waits) {
     let marks = [LOG, DONE, GONE];
     for n in names(stage).unwrap_or_default() {
         if !marks.contains(&n.as_slice()) {
-            remove_tree(&q(&[stage, b"/", &n]));
+            crate::sys::remove_tree_with(
+                &q(&[stage, b"/", &n]),
+                waits.sharing_budget,
+                waits.sharing_cap,
+            );
         }
     }
     for m in marks {
-        let _ = crate::sys::remove_file(&q(&[stage, b"/", m]));
+        let _ = crate::sys::remove_file_with(
+            &q(&[stage, b"/", m]),
+            waits.sharing_budget,
+            waits.sharing_cap,
+        );
     }
     if is_dir(stage) {
         let _ = fs::remove_dir(path_of(stage));
