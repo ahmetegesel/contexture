@@ -19,6 +19,7 @@ export const STORAGE_SYS = 'base/crates/storage/src/sys.rs';
 export const PACKAGE_MOD = 'base/crates/engine/src/package/mod.rs';
 export const POSIX_BATCH = 'base/crates/storage/src/posix/batch.rs';
 export const POSIX_MOD = 'base/crates/storage/src/posix/mod.rs';
+export const RESOLVER_MOD = 'base/crates/storage/src/resolver/mod.rs';
 export const CHILDREN_CHILD_WAIT = 'base/crates/engine/src/children.rs';
 export const SOURCE_ROOT = 'base/crates';
 
@@ -38,8 +39,9 @@ export const DEF_TEXT = 'pub const TEST_STOP_HOLD: Duration = Duration::from_sec
 export const SELECTORS = ['CTX_PACKAGE_TEST_STOP', 'CTX_BATCH_TEST_STOP'] as const;
 
 // the two existing stop selectors are the only literals naming a stop or a hold in an env, flag
-// or configuration context; each stands once in its own home file, the batch selector at the
-// driver's shell edge where the call value is parsed
+// or configuration context; the package selector stands once in its home file, the batch
+// selector at the resolver shell edge where the call value is read and the posix driver shell
+// edge where a direct call parses it
 export const SELECTOR_ALLOW: readonly { file: string; literal: string; occurrence: number; reason: string }[] = [
   {
     file: PACKAGE_MOD,
@@ -52,6 +54,12 @@ export const SELECTOR_ALLOW: readonly { file: string; literal: string; occurrenc
     literal: 'CTX_BATCH_TEST_STOP',
     occurrence: 1,
     reason: 'the posix batch action test stop selector at the shell edge, naming the action point and no hold value',
+  },
+  {
+    file: RESOLVER_MOD,
+    literal: 'CTX_BATCH_TEST_STOP',
+    occurrence: 1,
+    reason: 'the resolver shell edge test stop selector, handed to the call as its test stop value, naming the action point and no hold value',
   },
 ];
 

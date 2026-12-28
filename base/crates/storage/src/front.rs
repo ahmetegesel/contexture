@@ -1,6 +1,7 @@
-//! The storage front door as one function: the values a call carries, its entry counter and
-//! format re-read, the exact gate order, the file driver called in process, an extension driver
-//! started as a child, and the record path's admission as a value of the call.
+//! The storage front door as one function: the values a call carries, its entry counter, the
+//! format gate for dispatched storage methods, the exact gate order, the file driver called in
+//! process, an extension driver started as a child, and the record path's admission as a value
+//! of the call.
 
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -349,9 +350,10 @@ impl<'a> Front<'a> {
     }
 }
 
-/// The record format re-read at every call: unreadable, malformed, and newer than the highest
-/// format this ctx reads refuse with the lookup's line, while format 0 and 1 stay admitted.
-fn format_gate(drawer: &[u8]) -> Result<u64, LookupError> {
+/// The record format re-read for dispatched storage methods: unreadable, malformed, and newer
+/// than the highest format this ctx reads refuse with the lookup's line, while format 0 and 1
+/// stay admitted.
+pub(crate) fn format_gate(drawer: &[u8]) -> Result<u64, LookupError> {
     let format = crate::drawer::format(drawer)?;
     if format > 2 {
         let written_by = crate::conf::get_file(&q(&[drawer, b"/config"]), b"record.written-by")
@@ -367,8 +369,8 @@ fn format_gate(drawer: &[u8]) -> Result<u64, LookupError> {
     Ok(format)
 }
 
-/// The front door's one entry: the counter and batch entry read, the format re-read, then the
-/// resolver's own commands and the dispatch gate order.
+/// The front door's one entry: the counter and batch entry read, then the resolver's own
+/// commands and the dispatch gate order.
 pub fn call(call: FrontCall<'_>) -> Answer {
     let a: Vec<Vec<u8>> = call.args.to_vec();
     let op: &[u8] = a.first().map_or(&[][..], Vec::as_slice);
@@ -411,11 +413,6 @@ pub fn call(call: FrontCall<'_>) -> Answer {
         crate::count::storage_call(op, rest_args, Some(count));
     } else {
         crate::count::storage_call(op, rest_args, None);
-    }
-    let drawer = f.ws.drawer.clone();
-    if let Err(e) = format_gate(&drawer) {
-        f.err_line(&q(&[b"driver-resolver: error: ", &e.line()]));
-        return f.finish(End(e.rc()));
     }
     match crate::resolver::run(&mut f, &a) {
         Ok(end) => f.finish(end),

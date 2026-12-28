@@ -235,6 +235,22 @@ fn error_line(root: &Path, args: &[&str], input: &[u8], driver: &ProbeDriver) ->
     String::from_utf8_lossy(&a.stderr).into_owned()
 }
 
+fn refusal(root: &Path, args: &[&str], input: &[u8], driver: &ProbeDriver) -> (i32, String) {
+    let before = driver.calls.borrow().len();
+    let a = invoke(root, args, input, Admission::Module, false, Some(driver));
+    assert_eq!(
+        driver.calls.borrow().len(),
+        before,
+        "{args:?} reached the driver"
+    );
+    assert!(
+        a.stdout.is_empty(),
+        "{args:?}: stdout {:?}",
+        String::from_utf8_lossy(&a.stdout)
+    );
+    (a.rc, String::from_utf8_lossy(&a.stderr).into_owned())
+}
+
 fn write_config(root: &Path, text: &str) {
     std::fs::write(root.join(".contexture/config"), text).expect("test setup");
 }
@@ -261,13 +277,31 @@ fn format_reread_follows_newer_malformed_unreadable_and_admits_format_one() {
         Some(&driver),
     );
     assert_eq!(ok.rc, 0, "{}", String::from_utf8_lossy(&ok.stderr));
-    assert_eq!(driver.calls().len(), 1);
+    let ok_write = invoke(
+        &root,
+        &["store.put", "note", "a"],
+        b"v\n",
+        Admission::Module,
+        false,
+        Some(&driver),
+    );
+    assert_eq!(
+        ok_write.rc,
+        0,
+        "{}",
+        String::from_utf8_lossy(&ok_write.stderr)
+    );
+    assert_eq!(driver.calls().len(), 2);
     let config = root.join(".contexture/config");
     write_config(&root, "record.format: 3\nrecord.written-by: 9.9.9\n");
-    let err = error_line(&root, &["store.get", "note", "a"], b"", &driver);
+    let newer = "driver-resolver: error: this drawer's record.format is 3, written by ctx 9.9.9, newer than this ctx reads (2); update ctx to a version that reads it (ERR_INVALID_TRANSITION)\n".to_string();
     assert_eq!(
-        err,
-        "driver-resolver: error: this drawer's record.format is 3, written by ctx 9.9.9, newer than this ctx reads (2); update ctx to a version that reads it (ERR_INVALID_TRANSITION)\n"
+        refusal(&root, &["store.get", "note", "a"], b"", &driver),
+        (1, newer.clone())
+    );
+    assert_eq!(
+        refusal(&root, &["store.put", "note", "a"], b"v\n", &driver),
+        (1, newer)
     );
     write_config(&root, "record.format: 2\n");
     let again = invoke(
@@ -279,15 +313,34 @@ fn format_reread_follows_newer_malformed_unreadable_and_admits_format_one() {
         Some(&driver),
     );
     assert_eq!(again.rc, 0);
-    assert_eq!(driver.calls().len(), 2, "restored format follows");
-    write_config(&root, "record.format: x\n");
-    let err = error_line(&root, &["store.get", "note", "a"], b"", &driver);
+    assert_eq!(driver.calls().len(), 3, "restored format follows a read");
+    let again_write = invoke(
+        &root,
+        &["store.put", "note", "a"],
+        b"v\n",
+        Admission::Module,
+        false,
+        Some(&driver),
+    );
     assert_eq!(
-        err,
-        format!(
-            "driver-resolver: error: the workspace configuration at {} holds a malformed record.format 'x'; set it to 1 or run ctx init in a fresh workspace (ERR_INVALID_ARGUMENT)\n",
-            config.display()
-        )
+        again_write.rc,
+        0,
+        "{}",
+        String::from_utf8_lossy(&again_write.stderr)
+    );
+    assert_eq!(driver.calls().len(), 4, "restored format follows a write");
+    write_config(&root, "record.format: x\n");
+    let malformed = format!(
+        "driver-resolver: error: the workspace configuration at {} holds a malformed record.format 'x'; set it to 1 or run ctx init in a fresh workspace (ERR_INVALID_ARGUMENT)\n",
+        config.display()
+    );
+    assert_eq!(
+        refusal(&root, &["store.get", "note", "a"], b"", &driver),
+        (1, malformed.clone())
+    );
+    assert_eq!(
+        refusal(&root, &["store.put", "note", "a"], b"v\n", &driver),
+        (1, malformed)
     );
     write_config(&root, "record.format: 1\n");
     let one = invoke(
@@ -299,14 +352,86 @@ fn format_reread_follows_newer_malformed_unreadable_and_admits_format_one() {
         Some(&driver),
     );
     assert_eq!(one.rc, 0, "format 1 stays admitted");
+    let one_write = invoke(
+        &root,
+        &["store.put", "note", "a"],
+        b"v\n",
+        Admission::Module,
+        false,
+        Some(&driver),
+    );
+    assert_eq!(
+        one_write.rc,
+        0,
+        "{}",
+        String::from_utf8_lossy(&one_write.stderr)
+    );
+    assert_eq!(
+        driver.calls().len(),
+        6,
+        "format 1 stays admitted for a write"
+    );
     write_config(&root, "record.format: 2\n");
+    let two_write = invoke(
+        &root,
+        &["store.put", "note", "a"],
+        b"v\n",
+        Admission::Module,
+        false,
+        Some(&driver),
+    );
+    assert_eq!(
+        two_write.rc,
+        0,
+        "{}",
+        String::from_utf8_lossy(&two_write.stderr)
+    );
+    assert_eq!(
+        driver.calls().len(),
+        7,
+        "the change from format 1 to 2 follows"
+    );
+    let unreadable = format!(
+        "driver-resolver: error: cannot read the workspace configuration at {}; fix its permissions or contents (ERR_STORAGE_READ)\n",
+        config.display()
+    );
+    std::fs::write(&config, b"# \xff a note\n").expect("test setup");
+    assert_eq!(
+        refusal(&root, &["store.get", "note", "a"], b"", &driver),
+        (2, unreadable.clone())
+    );
+    assert_eq!(
+        refusal(&root, &["store.put", "note", "a"], b"v\n", &driver),
+        (2, unreadable.clone())
+    );
+    write_config(&root, "record.format: 2\n");
+    let after_unreadable = invoke(
+        &root,
+        &["store.put", "note", "a"],
+        b"v\n",
+        Admission::Module,
+        false,
+        Some(&driver),
+    );
+    assert_eq!(
+        after_unreadable.rc,
+        0,
+        "{}",
+        String::from_utf8_lossy(&after_unreadable.stderr)
+    );
+    assert_eq!(
+        driver.calls().len(),
+        8,
+        "a readable format follows a write after unreadable"
+    );
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        let before = driver.calls.borrow().len();
         std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o000))
             .expect("test setup");
         let readable = std::fs::read(&config).is_ok();
-        let a = invoke(
+        let get = invoke(
             &root,
             &["store.get", "note", "a"],
             b"",
@@ -314,16 +439,39 @@ fn format_reread_follows_newer_malformed_unreadable_and_admits_format_one() {
             false,
             Some(&driver),
         );
+        let put = invoke(
+            &root,
+            &["store.put", "note", "a"],
+            b"v\n",
+            Admission::Module,
+            false,
+            Some(&driver),
+        );
         std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o644))
             .expect("test setup");
         if !readable {
-            assert_eq!(a.rc, 2);
+            assert_eq!(get.rc, 2);
+            assert_eq!(String::from_utf8_lossy(&get.stderr), unreadable);
+            assert_eq!(put.rc, 2);
+            assert_eq!(String::from_utf8_lossy(&put.stderr), unreadable);
             assert_eq!(
-                String::from_utf8_lossy(&a.stderr),
-                format!(
-                    "driver-resolver: error: cannot read the workspace configuration at {}; fix its permissions or contents (ERR_STORAGE_READ)\n",
-                    config.display()
-                )
+                driver.calls().len(),
+                before,
+                "an unreadable format reached the driver"
+            );
+            let after = invoke(
+                &root,
+                &["store.put", "note", "a"],
+                b"v\n",
+                Admission::Module,
+                false,
+                Some(&driver),
+            );
+            assert_eq!(after.rc, 0);
+            assert_eq!(
+                driver.calls().len(),
+                before + 1,
+                "a readable format follows a write under permissions"
             );
         }
     }

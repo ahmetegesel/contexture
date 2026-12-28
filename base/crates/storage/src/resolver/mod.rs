@@ -427,8 +427,15 @@ impl<'a> Front<'a> {
         self.resolve_target_driver(&target)
     }
 
-    /// The dispatch: the gates in order, then the driver function or child.
+    /// The dispatch: the format re-read and gates in order, then the driver function or child.
+    /// The move's own raw listing keeps its answer without reading the record format.
     fn dispatch(&mut self, a: Vec<Vec<u8>>) -> Result<(), End> {
+        if !self.raw_list {
+            if let Err(e) = crate::front::format_gate(&self.ws.drawer) {
+                self.err_line(&q(&[b"driver-resolver: error: ", &e.line()]));
+                return Err(End(e.rc()));
+            }
+        }
         self.move_check(&a)?;
         self.move_override(&a)?;
         self.kv_gate(&a, self.admission)?;
