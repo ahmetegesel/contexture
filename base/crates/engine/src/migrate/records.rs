@@ -7,10 +7,11 @@
 //! per-unit checkpoints let a killed run resume at the next unit. Old documents and old rhythm
 //! files are removed only after the format switch, the backup holding them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ctx_core::contract::{Key, Write};
-use ctx_core::store_rule::key::seg_ok;
+use ctx_core::store_rule::key::{key_admits_for, reserved_area, seg_ok};
+use ctx_core::store_rule::KeyFacts;
 use ctx_core::unit_records::convert::{
     convert_workspace, ConvertError, Counts, DroppedCounts, Migrated, OldArtifact, OldLane,
     OldRhythmFile, OldUnit, RhythmOwner, TakenNames, WorkspaceInput, IDEAS_NS, RHYTHM_NS, STORE_NS,
@@ -52,6 +53,18 @@ pub(crate) struct UnitRecordCounts {
     pub(crate) lane_journals: u64,
 }
 
+/// One module's data an uninstalled extension left kept: the namespace, the extension that kept
+/// it and the version it kept, the data format the kept record carries, and the keys its kept
+/// declaration holds in place. The migration names it and writes nothing of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct KeptData {
+    pub(crate) module: Vec<u8>,
+    pub(crate) package: Vec<u8>,
+    pub(crate) version: Vec<u8>,
+    pub(crate) format: Option<Vec<u8>>,
+    pub(crate) keys: usize,
+}
+
 /// The conversion preview and the cleanup facts the plan carries for the records step.
 pub(crate) struct RecordsPlan {
     pub(crate) converted: Migrated,
@@ -62,6 +75,7 @@ pub(crate) struct RecordsPlan {
     pub(crate) old_rhythm_paths: Vec<Vec<u8>>,
     pub(crate) left_rhythms: Vec<Vec<u8>>,
     pub(crate) undeclared_modules: Vec<Vec<u8>>,
+    pub(crate) kept_data: Vec<KeptData>,
     pub(crate) cleanup_old_docs: usize,
     pub(crate) cleanup_old_rhythms: usize,
 }
@@ -168,14 +182,40 @@ struct Rhythms {
     cleanup: usize,
 }
 
+/// Whether an installed extension's record carries a data-format line: an extension installed
+/// with the current installer (its module declares a data format) already wrote its rhythm
+/// records, so at format 2 its shipped rhythm files are current payload; an old extension source
+/// reinstalled by the format 0 step carries none and leaves old-format rhythm files for the next
+/// migration.
+fn installed_record_has_format(d: &Drawer, ext: &[u8]) -> bool {
+    let at = q(&[&d.dir, b"/extensions/.state/", ext, b".files"]);
+    let Ok(body) = std::fs::read(path_of(&at)) else {
+        return false;
+    };
+    for raw in ctx_storage::datafile::records(&body) {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        let f: Vec<&[u8]> = line
+            .split(|&c| c == b' ' || c == b'\t')
+            .filter(|w| !w.is_empty())
+            .collect();
+        if f.len() == 3 && f[0] == b"data-format" {
+            return true;
+        }
+    }
+    false
+}
+
 /// Every old rhythm file the drawer holds: the workspace's flat `.contexture/rhythms` files and
 /// the installed `.contexture/extensions/rhythms` files with their resolved owner. A workspace
 /// file already holding a migrated record (`name:`) is skipped on a resumed run. A workspace or
 /// extension file without a `@rhythm` header is no rhythm: it is named for the dry run and left in
 /// place, never counted for the cleanup. A converted workspace rhythm file is rewritten in place
 /// by the record landing and needs no removal, so only the extension rhythm files with a header
-/// are counted for the cleanup here.
-fn gather_rhythms(d: &Drawer) -> Rhythms {
+/// are counted for the cleanup here. At record format 2 a fresh run skips an installed
+/// extension's shipped rhythm file whose extension record carries a data format line and whose
+/// rhythm record already stands, since both its install wrote; a migration state resuming past
+/// the switch still gathers the old files it converted so its cleanup removes them.
+fn gather_rhythms(d: &Drawer, format: u64, resuming: bool) -> Rhythms {
     let mut files: Vec<OldRhythmFile> = Vec::new();
     let mut paths: Vec<Vec<u8>> = Vec::new();
     let mut left: Vec<Vec<u8>> = Vec::new();
@@ -201,6 +241,16 @@ fn gather_rhythms(d: &Drawer) -> Rhythms {
     let ext_dir = q(&[&d.dir, b"/extensions/rhythms"]);
     for (at, bytes) in flat_files(&ext_dir) {
         let name = at.rsplit(|&c| c == b'/').next().unwrap_or(&at).to_vec();
+        let owner = extension_owner(d, &name);
+        if format >= 2 && !resuming {
+            if let Some(ext) = &owner {
+                if installed_record_has_format(d, ext)
+                    && is_file(&q(&[&d.root, b"/.contexture/rhythms/", ext, b"/", &name]))
+                {
+                    continue;
+                }
+            }
+        }
         let rel = q(&[b".contexture/extensions/rhythms/", &name]);
         paths.push(rel.clone());
         if !has_rhythm_header(&bytes) {
@@ -208,7 +258,7 @@ fn gather_rhythms(d: &Drawer) -> Rhythms {
             continue;
         }
         ext_cleanup = ext_cleanup.saturating_add(1);
-        let owner = match extension_owner(d, &name) {
+        let owner = match owner {
             Some(ext) => RhythmOwner::Extension(ext),
             None => RhythmOwner::Unowned,
         };
@@ -483,21 +533,214 @@ fn undeclared_modules(d: &Drawer) -> Vec<Vec<u8>> {
     found
 }
 
+fn origin_field(lines: &[&[u8]], key: &[u8]) -> Vec<u8> {
+    for raw in lines {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        let f: Vec<&[u8]> = line
+            .split(|&c| c == b' ' || c == b'\t')
+            .filter(|w| !w.is_empty())
+            .collect();
+        if f.len() == 2 && f[0] == key {
+            return f[1].to_vec();
+        }
+    }
+    Vec::new()
+}
+
+fn origin_format(lines: &[&[u8]], ns: &[u8]) -> Option<Vec<u8>> {
+    for raw in lines {
+        let line = raw.strip_suffix(b"\r").unwrap_or(raw);
+        let f: Vec<&[u8]> = line
+            .split(|&c| c == b' ' || c == b'\t')
+            .filter(|w| !w.is_empty())
+            .collect();
+        if f.len() == 3 && f[0] == b"data-format" && f[1] == ns {
+            return Some(f[2].to_vec());
+        }
+    }
+    None
+}
+
+fn kept_key(raw: &ctx_storage::datafile::RawFacts, rel: &[u8]) -> Option<Vec<u8>> {
+    let key = if raw.suffix.is_empty() {
+        rel
+    } else if rel.len() > raw.suffix.len() && rel.ends_with(&raw.suffix) {
+        &rel[..rel.len() - raw.suffix.len()]
+    } else {
+        return None;
+    };
+    (!key.is_empty()).then(|| key.to_vec())
+}
+
+fn count_keys_under(
+    dir: &[u8],
+    root: &[u8],
+    raw: &ctx_storage::datafile::RawFacts,
+    facts: &KeyFacts,
+    top: bool,
+    out: &mut BTreeSet<Vec<u8>>,
+) {
+    let Ok(entries) = std::fs::read_dir(path_of(dir)) else {
+        return;
+    };
+    let lead = q(&[root, b"/"]);
+    for entry in entries.flatten() {
+        let name = os_bytes(&entry.file_name());
+        if top && reserved_area(&name).is_some() {
+            continue;
+        }
+        let at = q(&[dir, b"/", &name]);
+        let Ok(meta) = std::fs::symlink_metadata(path_of(&at)) else {
+            continue;
+        };
+        if meta.file_type().is_dir() {
+            count_keys_under(&at, root, raw, facts, false, out);
+        } else if meta.file_type().is_file() {
+            let Some(rel) = at.strip_prefix(lead.as_slice()) else {
+                continue;
+            };
+            let Some(key) = kept_key(raw, rel) else {
+                continue;
+            };
+            if key_admits_for(facts, &key, false).is_ok() {
+                out.insert(key);
+            }
+        }
+    }
+}
+
+/// The keys one kept declaration holds in place, counted over its declared root with the
+/// reserved `_decl` and `_trace` areas skipped and the same key rule the driver's listing uses.
+fn count_kept_keys(ws: &[u8], decl: &[u8], ns: &[u8]) -> usize {
+    let raw = ctx_storage::datafile::raw_facts(decl, ns, false, false);
+    if raw.root.is_empty()
+        || raw.root.first() == Some(&b'/')
+        || raw.root.split(|&c| c == b'/').any(|s| s == b"..")
+    {
+        return 0;
+    }
+    let facts = KeyFacts {
+        suffix: raw.suffix.clone(),
+        pattern: raw.keypat.clone(),
+    };
+    let mut keys: BTreeSet<Vec<u8>> = BTreeSet::new();
+    let mut roots: Vec<Vec<u8>> = vec![q(&[ws, b"/", &raw.root])];
+    if !raw.fallback.is_empty()
+        && raw.fallback.first() != Some(&b'/')
+        && !raw.fallback.split(|&c| c == b'/').any(|s| s == b"..")
+    {
+        roots.push(q(&[ws, b"/", &raw.fallback]));
+    }
+    for root in roots {
+        count_keys_under(&root, &root, &raw, &facts, true, &mut keys);
+    }
+    keys.len()
+}
+
+/// The modules an uninstalled extension left kept: each retained namespace with a data
+/// declaration the live module roots do not shadow, its origin's extension and version, the
+/// data format its kept record carries, and the keys its declaration holds in place.
+fn kept_data_modules(d: &Drawer) -> Vec<KeptData> {
+    let retained = q(&[&d.dir, b"/extensions/.state/retained"]);
+    let Ok(entries) = std::fs::read_dir(path_of(&retained)) else {
+        return Vec::new();
+    };
+    let modules = q(&[&d.dir, b"/modules"]);
+    let ext_modules = q(&[&d.dir, b"/extensions/modules"]);
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let ns = os_bytes(&entry.file_name());
+        if ns.is_empty() || ns.first() == Some(&b'.') || !seg_ok(&ns) {
+            continue;
+        }
+        let dir = q(&[&retained, b"/", &ns]);
+        if !is_dir(&dir) {
+            continue;
+        }
+        let data = q(&[&dir, b"/data"]);
+        if !is_file(&data) {
+            continue;
+        }
+        if is_file(&q(&[&modules, b"/", &ns, b"/data"]))
+            || is_file(&q(&[&ext_modules, b"/", &ns, b"/data"]))
+        {
+            continue;
+        }
+        let decl = read_file(&data).unwrap_or_default();
+        let origin = read_file(&q(&[&dir, b"/origin"])).unwrap_or_default();
+        let lines = ctx_storage::datafile::records(&origin);
+        out.push(KeptData {
+            module: ns.clone(),
+            package: origin_field(&lines, b"package"),
+            version: origin_field(&lines, b"version"),
+            format: origin_format(&lines, &ns),
+            keys: count_kept_keys(&d.root, &decl, &ns),
+        });
+    }
+    out.sort_by(|a, b| a.module.cmp(&b.module));
+    out
+}
+
+fn kept_data_line(k: &KeptData) -> Vec<u8> {
+    let keys = if k.keys == 1 {
+        b"1 key".to_vec()
+    } else {
+        q(&[k.keys.to_string().as_bytes(), b" keys"])
+    };
+    let mut line = q(&[
+        b"  kept data of an uninstalled extension: ",
+        &k.module,
+        b" holds ",
+        &keys,
+    ]);
+    if k.package.is_empty() {
+        line.extend_from_slice(b", left kept by an uninstalled extension");
+    } else {
+        line.extend_from_slice(b", kept by ");
+        line.extend_from_slice(&k.package);
+        if !k.version.is_empty() {
+            line.push(b' ');
+            line.extend_from_slice(&k.version);
+        }
+    }
+    line.extend_from_slice(
+        b"; it stays unconverted; bring its new version with ctx extension install ",
+    );
+    line.extend_from_slice(if k.package.is_empty() {
+        &k.module
+    } else {
+        &k.package
+    });
+    line.extend_from_slice(b" and convert it with ctx migrate");
+    line
+}
+
+/// The dry run's and the run's naming line for every module an uninstalled extension left kept,
+/// one line each; the migration writes nothing of them, so the line names the command that
+/// converts them.
+pub(crate) fn print_kept_data(kept: &[KeptData], sink: &mut Output) {
+    for k in kept {
+        line(&kept_data_line(k), sink);
+    }
+}
+
 /// The dry run's records plan: gather and convert the old shapes when the drawer is still at
-/// format 1 (or the records step was not stamped), scan what cleanup will remove, and count the
-/// modules declaring nothing.
+/// format 1 (or the records step was not stamped), scan what cleanup will remove, count the
+/// modules declaring nothing, and name the data an uninstalled extension left kept.
 pub(crate) fn plan_records(
     d: &Drawer,
     store: &Store,
     keys: &super::Keys,
     format: u64,
+    resuming: bool,
     sink: &mut Output,
 ) -> Result<RecordsPlan, i32> {
-    let rhythms = gather_rhythms(d);
+    let rhythms = gather_rhythms(d, format, resuming);
     let old_rhythm_paths = rhythms.paths;
     let left_rhythms = rhythms.left;
     let cleanup_old_rhythms = rhythms.cleanup;
     let undeclared = undeclared_modules(d);
+    let kept_data = kept_data_modules(d);
     let pre_unit = if format >= 2 {
         old_unit_keys_in_store(d)
     } else {
@@ -592,6 +835,7 @@ pub(crate) fn plan_records(
         old_rhythm_paths,
         left_rhythms,
         undeclared_modules: undeclared,
+        kept_data,
         cleanup_old_docs,
         cleanup_old_rhythms,
     })
@@ -1416,7 +1660,7 @@ pub(crate) fn backup_counts(p: &RecordsPlan) -> (usize, usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::undeclared_modules;
+    use super::{gather_rhythms, kept_data_line, kept_data_modules, undeclared_modules, KeptData};
     use crate::listing::Drawer;
     use ctx_storage::sys::{os_bytes, q};
     use std::path::Path;
@@ -1426,6 +1670,102 @@ mod tests {
             std::fs::create_dir_all(parent).expect("parent");
         }
         std::fs::write(at, body).expect("write");
+    }
+
+    #[test]
+    fn kept_data_of_an_uninstalled_extension_names_the_module_its_key_count_and_conversion() {
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-kept-data-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        put(
+            &root.join(".contexture/extensions/.state/retained/docs/data"),
+            "root: .contexture/docs\nsuffix: .md\nkey: <repo>/<path...>\n",
+        );
+        put(
+            &root.join(".contexture/extensions/.state/retained/docs/origin"),
+            "package docs-discipline\nversion 1.15.1\nmodule docs docs\ndata-format docs 1\n",
+        );
+        for i in 1..=12 {
+            put(
+                &root.join(format!(".contexture/docs/workspace/doc-{i:02}.md")),
+                &format!("@doc capability doc-{i:02}\n"),
+            );
+        }
+        // The reserved areas and a file outside the suffix are no keys of the declaration.
+        put(
+            &root.join(".contexture/docs/_decl/doc.md"),
+            "a declaration record\n",
+        );
+        put(
+            &root.join(".contexture/docs/workspace/notes.txt"),
+            "not a key\n",
+        );
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        let kept = kept_data_modules(&drawer);
+        assert_eq!(
+            kept,
+            vec![KeptData {
+                module: b"docs".to_vec(),
+                package: b"docs-discipline".to_vec(),
+                version: b"1.15.1".to_vec(),
+                format: Some(b"1".to_vec()),
+                keys: 12,
+            }]
+        );
+        assert_eq!(
+            String::from_utf8(kept_data_line(&kept[0])).expect("utf8"),
+            "  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate"
+        );
+        // A live module data file of the same namespace shadows the kept declaration.
+        put(
+            &root.join(".contexture/extensions/modules/docs/data"),
+            "root: .contexture/docs\n",
+        );
+        assert!(kept_data_modules(&drawer).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rhythm_files_of_extensions_are_current_payload_at_format_two_unless_a_migration_resumes() {
+        let exe = std::env::current_exe().expect("test exe");
+        let profile = exe.parent().and_then(Path::parent).expect("test profile");
+        let root = profile
+            .join("tmp")
+            .join(format!("ctx-kept-rhythm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        put(
+            &root.join(".contexture/extensions/rhythms/work.md"),
+            "@rhythm work\n  use when: a work request arrives\n  activation: auto\n  1. OPEN: begin\n",
+        );
+        put(
+            &root.join(".contexture/extensions/.state/suite.files"),
+            "package suite\nversion 1.0.0\ndata-format suite 1\nmodule suite suite\nfile rw-r--r-- 0:1 .contexture/extensions/rhythms/work.md\n",
+        );
+        let root_bytes = os_bytes(root.as_os_str());
+        let drawer = Drawer {
+            dir: q(&[&root_bytes, b"/.contexture"]),
+            root: root_bytes,
+        };
+        assert_eq!(gather_rhythms(&drawer, 1, false).files.len(), 1);
+        // At format 2 a fresh run still gathers an old file with no rhythm record; a file whose
+        // installed extension already has its rhythm record is current payload and skipped.
+        assert_eq!(gather_rhythms(&drawer, 2, false).files.len(), 1);
+        put(
+            &root.join(".contexture/rhythms/suite/work.md"),
+            "name: \"work\"\n",
+        );
+        assert_eq!(gather_rhythms(&drawer, 2, false).files.len(), 0);
+        let resumed = gather_rhythms(&drawer, 2, true);
+        assert_eq!(resumed.files.len(), 1);
+        assert_eq!(resumed.cleanup, 1);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

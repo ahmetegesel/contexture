@@ -1,0 +1,21 @@
+
+running 1 test
+package::uninstall::tests::kept_origin_carries_the_data_format_the_install_record_held --- FAILED
+
+failures:
+
+---- package::uninstall::tests::kept_origin_carries_the_data_format_the_install_record_held stdout ----
+
+thread 'package::uninstall::tests::kept_origin_carries_the_data_format_the_install_record_held' (1003533162) panicked at crates/engine/src/package/uninstall.rs:1802:9:
+assertion `left == right` failed
+  left: [112, 97, 99, 107, 97, 103, 101, 32, 100, 111, 99, 115, 45, 100, 105, 115, 99, 105, 112, 108, 105, 110, 101, 10, 118, 101, 114, 115, 105, 111, 110, 32, 49, 46, 49, 53, 46, 49, 10, 109, 111, 100, 117, 108, 101, 32, 100, 111, 99, 115, 32, 100, 111, 99, 115, 10]
+ right: [112, 97, 99, 107, 97, 103, 101, 32, 100, 111, 99, 115, 45, 100, 105, 115, 99, 105, 112, 108, 105, 110, 101, 10, 118, 101, 114, 115, 105, 111, 110, 32, 49, 46, 49, 53, 46, 49, 10, 109, 111, 100, 117, 108, 101, 32, 100, 111, 99, 115, 32, 100, 111, 99, 115, 10, 100, 97, 116, 97, 45, 102, 111, 114, 109, 97, 116, 32, 100, 111, 99, 115, 32, 49, 10]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    package::uninstall::tests::kept_origin_carries_the_data_format_the_install_record_held
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 166 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`

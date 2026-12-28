@@ -131,6 +131,75 @@ async function installHeldDocs(sb: string): Promise<void> {
   downgradeDocsTo1151(sb);
 }
 
+const OLD_DOCS = (n: number): Array<[string, string]> =>
+  Array.from({ length: n }, (_, i) => {
+    const slug = `doc-${String(i + 1).padStart(2, '0')}`;
+    return [
+      slug,
+      `@doc capability ${slug}\n  repo: workspace\n  description: "doc ${slug}"\n  sources: [src/${slug}.sh]\n  keywords: [${slug}]\n`,
+    ];
+  });
+
+// The kept state today's ctx (0.96.0) leaves at format 1 when docs-discipline 1.15.1 is
+// uninstalled with its data kept: the declaration copied under retained beside an origin with
+// no data-format line, the module folder, install record, rhythms and configuration line gone,
+// and the whole-document corpus in place with 12 keys.
+async function stageKeptDocs(sb: string): Promise<Array<[string, string]>> {
+  const docs = OLD_DOCS(12);
+  for (const [slug, text] of docs) {
+    put(join(sb, '.contexture/docs/workspace', `${slug}.md`), text);
+  }
+  const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
+  expect(install.code, install.stdout + install.stderr).toBe(0);
+  downgradeDocsTo1151(sb);
+  const mod = join(sb, '.contexture/extensions/modules/docs');
+  const retained = join(sb, '.contexture/extensions/.state/retained/docs');
+  mkdirSync(retained, { recursive: true });
+  cpSync(join(mod, 'data'), join(retained, 'data'));
+  writeFileSync(
+    join(retained, 'origin'),
+    'package docs-discipline\nversion 1.15.1\nmodule docs docs\n',
+  );
+  rmSync(mod, { recursive: true, force: true });
+  rmSync(join(sb, '.contexture/extensions/.state/docs-discipline.files'), { force: true });
+  rmSync(join(sb, '.contexture/extensions/rhythms/docs-authoring.md'), { force: true });
+  rmSync(join(sb, '.contexture/extensions/rhythms/docs-drift.md'), { force: true });
+  const cfgPath = join(sb, '.contexture/config');
+  writeFileSync(
+    cfgPath,
+    readFileSync(cfgPath, 'utf8')
+      .split('\n')
+      .filter((line) => !line.startsWith('extension.docs-discipline:'))
+      .join('\n'),
+  );
+  return docs;
+}
+
+const KEPT_DOCS_LINE =
+  '  kept data of an uninstalled extension: docs holds 12 keys, kept by docs-discipline 1.15.1; it stays unconverted; bring its new version with ctx extension install docs-discipline and convert it with ctx migrate';
+
+// The raw bytes of every old doc in a backup's extensions/docs namespace, or an empty list
+// when the backup holds no such namespace.
+function backupDocsBytes(sb: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string): void => {
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const at = join(dir, ent.name);
+      if (ent.isDirectory()) walk(at);
+      else out.push(createHash('sha256').update(readFileSync(at)).digest('hex'));
+    }
+  };
+  for (const made of backups(sb)) {
+    const docs = join(sb, '.contexture/backups', made, 'extensions/docs');
+    if (existsSync(docs)) walk(docs);
+  }
+  return out.sort();
+}
+
+const hashOf = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
+const docHashes = (docs: Array<[string, string]>, sb: string): string[] =>
+  docs.map(([slug]) => hashOf(readFileSync(join(sb, '.contexture/docs/workspace', `${slug}.md`)))).sort();
+
 // The guide's first record step: merge long-lived git lines before the drawer's shape changes.
 async function mergeLongLivedLineFirst(sb: string): Promise<void> {
   const git = (args: readonly string[]): Promise<Run> =>
@@ -717,6 +786,112 @@ describe('ctx migrate: format 2 records step', () => {
     expect([load.code, load.stderr]).toEqual([0, '']);
     const check = await run(sb, ['unit', 'check', 'u1']);
     expect([check.code, check.stderr]).toEqual([0, '']);
+  });
+
+  it('names kept data of an uninstalled extension in the dry run and the run, writes nothing of it, and leaves it for the way after the switch', async () => {
+    const sb = stageFormatOne('posix', 'kept-data-naming');
+    plantUnit(sb, 'u1');
+    const docs = await stageKeptDocs(sb);
+    const beforeHashes = docHashes(docs, sb);
+    const beforeTree = treeState(join(sb, '.contexture'));
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain(KEPT_DOCS_LINE);
+    expect(treeState(join(sb, '.contexture'))).toBe(beforeTree);
+    const docsTree = treeState(join(sb, '.contexture/docs'));
+    const r = await run(sb, ['migrate']);
+    expect([r.code, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toContain(KEPT_DOCS_LINE);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(treeState(join(sb, '.contexture/docs'))).toBe(docsTree);
+    expect(docHashes(docs, sb)).toEqual(beforeHashes);
+    expect(backups(sb).length).toBe(1);
+    expect(backupDocsBytes(sb)).toEqual([]);
+    const again = await run(sb, ['migrate', '--dry-run']);
+    expect([again.code, again.stderr]).toEqual([0, '']);
+    expect(again.stdout).toContain(KEPT_DOCS_LINE);
+    expect(again.stdout).toContain('nothing to migrate, nothing written');
+  });
+
+  it('restores the kept data format on a reinstall at format 1 before ctx migrate, which runs the upgrade hook and lands the corpus as records', async () => {
+    const sb = stageFormatOne('posix', 'kept-data-before-switch');
+    plantUnit(sb, 'u1');
+    const docs = await stageKeptDocs(sb);
+    const oldHashes = docHashes(docs, sb);
+    const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
+    expect(install.code, install.stdout + install.stderr).toBe(0);
+    expect(install.stdout).toContain('took back the kept data of docs');
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
+    expect(existsSync(join(sb, '.contexture/extensions/.state/retained/docs'))).toBe(false);
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect(dry.code, dry.stderr).toBe(0);
+    expect(dry.stderr).toContain('docs upgrade: conversion counts:');
+    expect(dry.stdout).not.toContain('kept data of an uninstalled extension');
+    expect(dry.stdout).toContain('docs: data format 1 -> 2');
+    expect(dry.stdout).toContain('dry run: 4 steps, nothing written');
+    const r = await run(sb, ['migrate']);
+    expect(r.code, r.stderr).toBe(0);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(r.stdout).toContain('extension-data-format: docs upgraded to 2');
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('2');
+    const audit = await run(sb, ['docs', 'audit']);
+    expect([audit.code, audit.stdout, audit.stderr]).toEqual([0, '', '']);
+    const index = await run(sb, ['docs', 'query', '--index']);
+    expect([index.code, index.stderr]).toEqual([0, '']);
+    expect(index.stdout).toContain('index complete: 12 entries');
+    for (const [slug] of docs) expect(index.stdout).toContain(slug);
+    expect(backupDocsBytes(sb)).toEqual(oldHashes);
+  });
+
+  it('names kept data at the switch and brings the kept corpus to records after a reinstall only after the switch and a second ctx migrate', async () => {
+    const sb = stageFormatOne('posix', 'kept-data-after-switch');
+    plantUnit(sb, 'u1');
+    const docs = await stageKeptDocs(sb);
+    const oldHashes = docHashes(docs, sb);
+    const dry = await run(sb, ['migrate', '--dry-run']);
+    expect([dry.code, dry.stderr]).toEqual([0, '']);
+    expect(dry.stdout).toContain(KEPT_DOCS_LINE);
+    const docsTree = treeState(join(sb, '.contexture/docs'));
+    const first = await run(sb, ['migrate']);
+    expect([first.code, first.stderr]).toEqual([0, '']);
+    expect(first.stdout).toContain(KEPT_DOCS_LINE);
+    expect(cfg(sb)).toContain('record.format: 2');
+    expect(treeState(join(sb, '.contexture/docs'))).toBe(docsTree);
+    expect(docHashes(docs, sb)).toEqual(oldHashes);
+    expect(backups(sb).length).toBe(1);
+    expect(backupDocsBytes(sb)).toEqual([]);
+    const idle = await run(sb, ['migrate', '--dry-run']);
+    expect([idle.code, idle.stderr]).toEqual([0, '']);
+    expect(idle.stdout).toContain(KEPT_DOCS_LINE);
+    expect(idle.stdout).toContain('nothing to migrate, nothing written');
+    const install = await run(sb, ['extension', 'install', join(ROOT, 'extensions/docs-discipline')]);
+    expect(install.code, install.stdout + install.stderr).toBe(0);
+    expect(install.stdout).toContain('took back the kept data of docs');
+    expect(install.stdout + install.stderr).toContain('the docs corpus is at its old data format; ctx migrate is owed to convert it');
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('1');
+    const dry2 = await run(sb, ['migrate', '--dry-run']);
+    expect(dry2.code, dry2.stderr).toBe(0);
+    expect(dry2.stderr).toContain('docs upgrade: conversion counts:');
+    expect(dry2.stdout).toContain('step extension-data-format');
+    expect(dry2.stdout).not.toContain('step records-2');
+    expect(dry2.stdout).not.toContain('step records-cleanup');
+    expect(dry2.stdout).toContain('docs: data format 1 -> 2');
+    expect(dry2.stdout).toContain('dry run: 1 step, nothing written');
+    const second = await run(sb, ['migrate']);
+    expect(second.code, second.stderr).toBe(0);
+    expect(second.stdout).toContain('extension-data-format: docs upgraded to 2');
+    expect(second.stdout).not.toContain('records-2:');
+    expect(recordField(sb, 'docs-discipline', 'data-format docs')).toBe('2');
+    expect(existsSync(join(sb, '.contexture/extensions/rhythms/docs-authoring.md'))).toBe(true);
+    expect(existsSync(join(sb, '.contexture/extensions/rhythms/docs-drift.md'))).toBe(true);
+    const audit = await run(sb, ['docs', 'audit']);
+    expect([audit.code, audit.stdout, audit.stderr]).toEqual([0, '', '']);
+    const index = await run(sb, ['docs', 'query', '--index']);
+    expect([index.code, index.stderr]).toEqual([0, '']);
+    expect(index.stdout).toContain('index complete: 12 entries');
+    for (const [slug] of docs) expect(index.stdout).toContain(slug);
+    expect(backups(sb).length).toBe(2);
+    expect(backupDocsBytes(sb)).toEqual(oldHashes);
   });
 
   it('dry-runs zero idea declarations and lands no idea declaration when the ideas module is absent', async () => {

@@ -121,6 +121,28 @@ impl Un {
             .get_or_insert_with(|| Dl::new(b"", L, b"", b"", b"", b"", b""))
     }
 
+    /// The origin record of kept data: the package, the version that kept it, the module's kept
+    /// and original names, and the data format the install record held for it, so a later
+    /// install restores that number and ctx migrate sees the rise and runs the upgrade hook. An
+    /// install record without a format line leaves the origin without one.
+    fn kept_origin_text(&self, ns: &[u8], orig: &[u8], format: Option<&[u8]>) -> Vec<u8> {
+        let mut origin = q(&[
+            b"package ",
+            &self.pkg,
+            b"\nversion ",
+            &self.version,
+            b"\nmodule ",
+            ns,
+            b" ",
+            orig,
+            b"\n",
+        ]);
+        if let Some(n) = format {
+            origin.extend_from_slice(&q(&[b"data-format ", ns, b" ", n, b"\n"]));
+        }
+        origin
+    }
+
     /// The extension's kept data: (namespace, original module name) per kept declaration whose
     /// origin names the extension.
     fn own_kept(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
@@ -949,17 +971,11 @@ impl Un {
                         b"'",
                     ])));
                 }
-                let origin = q(&[
-                    b"package ",
-                    &self.pkg,
-                    b"\nversion ",
-                    &self.version,
-                    b"\nmodule ",
-                    &c.ns,
-                    b" ",
-                    &c.orig,
-                    b"\n",
-                ]);
+                let format = self.record.iter().find_map(|r| {
+                    (r.f.len() == 3 && r.f[0] == b"data-format" && r.f[1] == c.ns)
+                        .then(|| r.f[2].clone())
+                });
+                let origin = self.kept_origin_text(&c.ns, &c.orig, format.as_deref());
                 if std::fs::write(path_of(&q(&[&st, b"/origin"])), origin).is_err() {
                     return Err(fail(&q(&[
                         b"cannot write the origin of the kept data of '",
@@ -1763,7 +1779,7 @@ fn read_split(line: &[u8], n: usize) -> Vec<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::driver_uninstall_off;
+    use super::{driver_uninstall_off, Un};
 
     #[test]
     fn a_driver_extension_uninstall_is_refused_off_at_format_two() {
@@ -1774,5 +1790,22 @@ mod tests {
         assert_eq!(driver_uninstall_off(3), driver_uninstall_off(2));
         assert_eq!(driver_uninstall_off(1), None);
         assert_eq!(driver_uninstall_off(0), None);
+    }
+
+    #[test]
+    fn kept_origin_carries_the_data_format_the_install_record_held() {
+        let un = Un {
+            pkg: b"docs-discipline".to_vec(),
+            version: b"1.15.1".to_vec(),
+            ..Un::default()
+        };
+        assert_eq!(
+            un.kept_origin_text(b"docs", b"docs", Some(b"1")),
+            b"package docs-discipline\nversion 1.15.1\nmodule docs docs\ndata-format docs 1\n"
+        );
+        assert_eq!(
+            un.kept_origin_text(b"docs", b"docs", None),
+            b"package docs-discipline\nversion 1.15.1\nmodule docs docs\n"
+        );
     }
 }

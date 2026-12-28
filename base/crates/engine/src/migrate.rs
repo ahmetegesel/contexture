@@ -889,7 +889,14 @@ fn plan(store: &Store, d: &Drawer, state: &State, sink: &mut Output) -> Result<P
         None
     };
     let records_plan = if shell.is_none() {
-        Some(records::plan_records(d, store, &keys, format, sink)?)
+        Some(records::plan_records(
+            d,
+            store,
+            &keys,
+            format,
+            state.exists(),
+            sink,
+        )?)
     } else {
         None
     };
@@ -1259,6 +1266,9 @@ fn print_plan(p: &Plan, sink: &mut Output) {
                 }
             }
         }
+    }
+    if let Some(rec) = &p.records {
+        records::print_kept_data(&rec.kept_data, sink);
     }
 }
 
