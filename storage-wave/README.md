@@ -397,7 +397,18 @@ driver rows compare exact bytes. Record-plan rows carry wall-clock timestamps (`
 writes `_born` and `_changed`), so their normalized tree replaces RFC3339 UTC timestamps with
 `<TIMESTAMP>` and `fingerprint:` hash lines with `<FINGERPRINT>`, while rc, stdout, and stderr
 still compare exact bytes. The results JSON records the binary sha256s, environment, every
-command, per-row tree hashes, checks, timings, writer spans, killed forms, and `all_green`.
+command, per-row tree hashes, per-leg checks, timings, writer spans, killed forms, `checks`
+(`green` 91 and `red` 0 for a full run), `provenance`, `failures`, and `all_green`.
+
+The tracked `storage-wave/results/step-five-two-versions.json` was measured at product code head
+and commit `c75cfb06` (`provenance.measurement_head`); the hardening commit that lands this
+result changes only `storage-wave/two-versions.ts`, `storage-wave/README.md`, and the result
+file, and never product source. The after binary is a release build of `ctx` at that head, sha256
+`2d0a5bf5e5301478f287aee2e67f974d049f14cb2db0cee6f7016c346c48a11b` (8,202,960 bytes). Its
+`after.path` is the scratch release build path under `.contexture/tmp`, which cleanup removes; a
+fresh release build at the measurement head has the same sha256. The full run exited 0 with 91
+green check lines and 0 red (`checks.green` 91, `checks.red` 0), and `--self-test` exited 0 with
+10 green self-test readings and 0 red.
 
 ```
 bun storage-wave/two-versions.ts --before=.contexture/tmp/storage-inside-the-process/program-of-before/ctx-624f5d85 --after=<branch ctx> --scratch=.contexture/tmp/step-five-two-versions/run --out=storage-wave/results/step-five-two-versions.json

@@ -1378,9 +1378,15 @@ const main = async (): Promise<number> => {
   const trees: Record<Side, string> = { old: join(work, 'trees/old'), new: join(work, 'trees/new') };
   const template = join(work, 'template');
   const failures: string[] = [];
+  const checkCounts = { green: 0, red: 0 };
+  const head = gitHead();
   const check = (label: string, ok: boolean, detail: string): boolean => {
     process.stdout.write(`two-versions: ${label}: ${ok ? 'green' : 'RED'} (${detail})\n`);
-    if (!ok) failures.push(`${label}: ${detail}`);
+    if (ok) checkCounts.green += 1;
+    else {
+      checkCounts.red += 1;
+      failures.push(`${label}: ${detail}`);
+    }
     return ok;
   };
   let results: Record<string, unknown> = {};
@@ -1428,11 +1434,16 @@ const main = async (): Promise<number> => {
       schema: SCHEMA,
       unit: 'storage-inside-the-process',
       step: 'five',
-      lane: 's5-d-two-versions-proof',
+      lane: 'harden-step-five',
       cut: CUT,
       date: new Date().toISOString(),
-      worktree_head: gitHead(),
+      worktree_head: head,
       worktree: '.',
+      provenance: {
+        measurement_head: head,
+        measurement_head_note: 'git HEAD when the tool ran; the after binary is a release build of the product source at this head, storage-wave edits not changing the product binary',
+        after_path_note: 'after.path is the scratch release build path under .contexture/tmp, removed by cleanup; a release build of ctx at measurement_head has after.sha256',
+      },
       binaries: {
         before: {
           path: relOrAbs(paths.before),
@@ -1488,6 +1499,7 @@ const main = async (): Promise<number> => {
       new_killed_old_recovers: newKill,
       disk_form_interchange: forms,
       cleanup: { scratch: relOrAbs(paths.scratch), removed: !opts.keepScratch },
+      checks: { green: checkCounts.green, red: checkCounts.red },
       failures,
       all_green: failures.length === 0,
     };
