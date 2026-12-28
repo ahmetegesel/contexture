@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use super::walk::entries;
-use super::{done, esc, q, Drv, INVALID, READ, WRITE};
+use super::{esc, q, Drv, End, INVALID, READ, WRITE};
 use crate::keyrule::{admits, pattern_admits, segments, whole_prefix_ok};
 use crate::sys::{
     exists, is_dir, is_file, is_link, lstat, mkdir_p, readable, remove_tree, searchable,
@@ -185,7 +185,7 @@ fn strip_suffix<'a>(rel: &'a [u8], sfx: &[u8]) -> Option<&'a [u8]> {
 }
 
 impl Pat {
-    fn new(d: &Drv) -> Self {
+    fn new(d: &Drv<'_>) -> Self {
         let mut docs = Vec::new();
         for line in d.sd.docs.split(|&c| c == b'\n') {
             let f: Vec<&[u8]> = line.split(|&c| c == b'\t').collect();
@@ -305,7 +305,7 @@ struct Opts<'a> {
 
 /// One root of the walk as its JSON object: absent, link, unreadable, or walked; Err(4) when
 /// the sweep's plan holds an item that is, or holds, a symbolic link at a document's key path.
-fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
+fn lo_root(d: &Drv<'_>, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
     let none = |s: &[u8]| Plan {
         json: s.to_vec(),
         walked: false,
@@ -633,8 +633,8 @@ fn lo_root(d: &Drv, dir: &[u8], o: &Opts<'_>) -> Result<Plan, i32> {
     })
 }
 
-impl Drv {
-    fn lo_fail(&self, rc: i32, code: &str) -> ! {
+impl Drv<'_> {
+    fn lo_fail(&mut self, rc: i32, code: &str) -> End {
         match rc {
             3 => self.refuse(2, code, b"the walk's listing holds a line it cannot parse, so nothing is answered"),
             4 => self.refuse(
@@ -649,8 +649,10 @@ impl Drv {
 
 /// storage.leftovers <namespace>: a read only walk of each root, never a write, never a lock,
 /// and no folder named in the answer.
-pub(crate) fn leftovers(d: &mut Drv, ns: &[u8]) -> i32 {
-    d.store_data(b"storage.leftovers", ns);
+pub(crate) fn leftovers(d: &mut Drv<'_>, ns: &[u8]) -> End {
+    if let Err(e) = d.store_data(b"storage.leftovers", ns) {
+        return e;
+    }
     let base_opts = Opts {
         shadow: None,
         sweep: false,
@@ -658,7 +660,10 @@ pub(crate) fn leftovers(d: &mut Drv, ns: &[u8]) -> i32 {
         ctx: Vec::new(),
         loose: false,
     };
-    let r = lo_root(d, &d.root_dir(), &base_opts).unwrap_or_else(|rc| d.lo_fail(rc, READ));
+    let r = match lo_root(d, &d.root_dir(), &base_opts) {
+        Ok(p) => p,
+        Err(rc) => return d.lo_fail(rc, READ),
+    };
     let mut f = b"{\"state\":\"none\"}".to_vec();
     if !d.sd.fallback.is_empty() {
         let shadow: HashSet<Vec<u8>> = r.keys.iter().cloned().collect();
@@ -666,9 +671,10 @@ pub(crate) fn leftovers(d: &mut Drv, ns: &[u8]) -> i32 {
             shadow: Some(&shadow),
             ..base_opts
         };
-        f = lo_root(d, &d.fallback_dir(), &fo)
-            .unwrap_or_else(|rc| d.lo_fail(rc, READ))
-            .json;
+        f = match lo_root(d, &d.fallback_dir(), &fo) {
+            Ok(p) => p.json,
+            Err(rc) => return d.lo_fail(rc, READ),
+        };
     }
     let o = q(&[
         b"{\"driver\":\"",
@@ -681,8 +687,10 @@ pub(crate) fn leftovers(d: &mut Drv, ns: &[u8]) -> i32 {
         &f,
         b"}\n",
     ]);
-    d.answer(&o);
-    done()
+    if let Err(e) = d.answer(&o) {
+        return e;
+    }
+    d.done()
 }
 
 struct Sweep {
@@ -693,8 +701,8 @@ struct Sweep {
     held: bool,
 }
 
-impl Drv {
-    fn sw_refuse(&self, s: &Sweep, msg: &[u8]) -> ! {
+impl Drv<'_> {
+    fn sw_refuse(&mut self, s: &Sweep, msg: &[u8]) -> End {
         self.unlock();
         self.refuse(
             2,
@@ -712,15 +720,18 @@ impl Drv {
     /// never followed; a path at a document's key path, an item's own or one below it, stops
     /// the run, except in the fallback root a key the root still holds; so does a name holding
     /// a newline and a folder the guard can no longer read or enter.
-    fn sw_guard(&self, s: &Sweep, label: &[u8], dir: &[u8], batch: &[Item]) {
+    fn sw_guard(&mut self, s: &Sweep, label: &[u8], dir: &[u8], batch: &[Item]) -> Result<(), End> {
         if !searchable(dir) {
-            self.sw_refuse(s, SCRATCH_FAILED);
+            return Err(self.sw_refuse(s, SCRATCH_FAILED));
         }
         let mut l = Listing::default();
         let starts: Vec<Vec<u8>> = batch.iter().map(|i| i.p.clone()).collect();
         walk(dir, &starts, &mut l);
         if !l.np.is_empty() {
-            self.sw_refuse(s, b"a name holding a newline appeared in one of the items the sweep planned, so it stopped");
+            return Err(self.sw_refuse(
+                s,
+                b"a name holding a newline appeared in one of the items the sweep planned, so it stopped",
+            ));
         }
         let mut kids: HashSet<&[u8]> = HashSet::new();
         for p in &l.tp {
@@ -732,7 +743,10 @@ impl Drv {
             if t == b'd' && !kids.contains(p.as_slice()) {
                 let full = q(&[dir, b"/", p]);
                 if !(readable(&full) && searchable(&full)) {
-                    self.sw_refuse(s, b"one of the items the sweep planned holds a folder it can no longer read or enter, so it stopped");
+                    return Err(self.sw_refuse(
+                        s,
+                        b"one of the items the sweep planned holds a folder it can no longer read or enter, so it stopped",
+                    ));
                 }
             }
             if t == b'f' || t == b'l' {
@@ -743,17 +757,27 @@ impl Drv {
                         {
                             continue;
                         }
-                        self.sw_refuse(s, b"one of the items the sweep planned is or holds a document, so it stopped");
+                        return Err(self.sw_refuse(
+                            s,
+                            b"one of the items the sweep planned is or holds a document, so it stopped",
+                        ));
                     }
                 }
             }
         }
+        Ok(())
     }
 
     /// One batch of a root's plan under the namespace lock the caller holds: each item
     /// re-checked (still there, of its planned type, and in a move its backup place free), the
     /// guard over every item, the acts, then the check that each item left its place.
-    fn sw_batch(&self, s: &mut Sweep, label: &[u8], dir: &[u8], batch: &[Item]) {
+    fn sw_batch(
+        &mut self,
+        s: &mut Sweep,
+        label: &[u8],
+        dir: &[u8],
+        batch: &[Item],
+    ) -> Result<(), End> {
         let name = |i: &Item| i.kind.replace('_', " ").into_bytes();
         for it in batch {
             let p = q(&[dir, b"/", &it.p]);
@@ -764,27 +788,27 @@ impl Drv {
                 _ => exists(&p) && !is_link(&p) && !is_dir(&p) && !is_file(&p),
             };
             if !there {
-                self.sw_refuse(
+                return Err(self.sw_refuse(
                     s,
                     &q(&[
                         b"one of the ",
                         &name(it),
                         b" the sweep planned is gone or changed, so it stopped",
                     ]),
-                );
+                ));
             }
             let b = q(&[&s.backup, b"/", label, b"/", &it.p]);
             if !s.delete && (exists(&b) || is_link(&b)) {
-                self.sw_refuse(
+                return Err(self.sw_refuse(
                     s,
                     &q(&[
                         b"the sweep's backup already holds the place of one of the ",
                         &name(it),
                     ]),
-                );
+                ));
             }
         }
-        self.sw_guard(s, label, dir, batch);
+        self.sw_guard(s, label, dir, batch)?;
         if s.delete {
             for it in batch {
                 remove_tree(&q(&[dir, b"/", &it.p]));
@@ -837,14 +861,21 @@ impl Drv {
             s.emptied += it.e;
         }
         if let Some(f) = fail {
-            self.sw_refuse(s, &f);
+            return Err(self.sw_refuse(s, &f));
         }
+        Ok(())
     }
 
     /// The acts over one root's plan, in batches of at most SW_BATCH items and SW_WEIGHT walk
-    /// entries, each under its own hold of the namespace lock, the sweep waiting 0.2 s with the
-    /// lock released before every batch after the run's first.
-    fn sw_root(&self, s: &mut Sweep, label: &[u8], dir: &[u8], items: &[Item]) {
+    /// entries, each under its own hold of the namespace lock, the sweep waiting `sweep_pause`
+    /// with the lock released before every batch after the run's first.
+    fn sw_root(
+        &mut self,
+        s: &mut Sweep,
+        label: &[u8],
+        dir: &[u8],
+        items: &[Item],
+    ) -> Result<(), End> {
         let mut batches: Vec<Vec<Item>> = Vec::new();
         let mut wb = 0u64;
         for it in items {
@@ -862,17 +893,18 @@ impl Drv {
         }
         for b in &batches {
             if s.held {
-                std::thread::sleep(std::time::Duration::from_millis(200));
+                std::thread::sleep(self.waits.sweep_pause);
             }
             self.lock(&q(&[
                 b" (",
                 s.done.to_string().as_bytes(),
                 b" items swept before it)",
-            ]));
-            self.sw_batch(s, label, dir, b);
+            ]))?;
+            self.sw_batch(s, label, dir, b)?;
             self.unlock();
             s.held = true;
         }
+        Ok(())
     }
 }
 
@@ -881,10 +913,10 @@ impl Drv {
 /// drawer's backups folder (or with --delete removed outright); a run plans under the namespace
 /// lock, then acts in batches; --dry-run takes no lock, writes nothing, and answers exactly what
 /// the run would do.
-pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+pub(crate) fn sweep(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
     d.fname = b"storage.sweep".to_vec();
     if a.is_empty() {
-        d.refuse(1, INVALID, b"storage.sweep takes the namespace");
+        return d.refuse(1, INVALID, b"storage.sweep takes the namespace");
     }
     let ns = &a[0];
     let (mut dry, mut delete, mut loose) = (false, false, false);
@@ -894,7 +926,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         let flag = arg.split(|&c| c == b'=').next().unwrap_or(arg);
         let probe = q(&[b" ", flag, b" "]);
         if crate::sys::find(&seen, &probe).is_some() {
-            d.refuse(1, INVALID, &q(&[b"the flag '", flag, b"' is given twice"]));
+            return d.refuse(1, INVALID, &q(&[b"the flag '", flag, b"' is given twice"]));
         }
         seen = q(&[&seen, flag, b" "]);
         match arg.as_slice() {
@@ -909,7 +941,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
                         .iter()
                         .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
                 {
-                    d.refuse(
+                    return d.refuse(
                         1,
                         INVALID,
                         &q(&[
@@ -923,7 +955,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             _ if arg.starts_with(b"--prefix=") => {
                 prefix = arg[9..].to_vec();
                 if !(prefix.ends_with(b"/") && whole_prefix_ok(&prefix, b"", false)) {
-                    d.refuse(
+                    return d.refuse(
                         1,
                         INVALID,
                         &q(&[
@@ -934,17 +966,19 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
                     );
                 }
             }
-            _ => d.refuse(1, INVALID, &q(&[b"unknown argument '", arg, b"'"])),
+            _ => return d.refuse(1, INVALID, &q(&[b"unknown argument '", arg, b"'"])),
         }
     }
     if !prefix.is_empty() && loose {
-        d.refuse(
+        return d.refuse(
             1,
             INVALID,
             b"--prefix and --loose name two scopes; give one or neither",
         );
     }
-    d.store_data(b"storage.sweep", ns);
+    if let Err(e) = d.store_data(b"storage.sweep", ns) {
+        return e;
+    }
     let mut roots = vec![d.sd.root.clone()];
     if !d.sd.fallback.is_empty() {
         roots.push(d.sd.fallback.clone());
@@ -953,7 +987,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         let rs = q(&[r, b"/"]);
         for k in [&b".contexture/backups/"[..], b".contexture/tmp/"] {
             if k.starts_with(&rs) {
-                d.refuse(
+                return d.refuse(
                     1,
                     INVALID,
                     &q(&[
@@ -965,7 +999,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             }
         }
         if rs.starts_with(b".contexture/backups/") {
-            d.refuse(
+            return d.refuse(
                 1,
                 INVALID,
                 &q(&[
@@ -978,7 +1012,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     }
     let (rc, list, _) = crate::store_data::call(&d.ws, &[b"--list"]);
     if rc != 0 {
-        d.refuse(
+        return d.refuse(
             2,
             READ,
             &q(&[b"the module declarations cannot be listed whole, so the sweep cannot rule out another namespace's root inside a root of namespace '", &d.sd.ns, b"'"]),
@@ -1001,7 +1035,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             .iter()
             .any(|o| inside(o, &d.sd.root) || inside(o, &d.sd.fallback))
         {
-            d.refuse(
+            return d.refuse(
                 1,
                 INVALID,
                 &q(&[
@@ -1018,11 +1052,8 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     if dry || delete {
         stamp.clear();
     } else if stamp.is_empty() {
-        stamp = q(&[
-            &crate::sys::local_time("%Y%m%d-%H%M%S"),
-            b"-",
-            std::process::id().to_string().as_bytes(),
-        ]);
+        let when = (d.local_time)("%Y%m%d-%H%M%S");
+        stamp = q(&[&when, b"-", &d.pid]);
     }
     let backup = q(&[
         &d.ws,
@@ -1040,7 +1071,9 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         None => (Vec::new(), Vec::new()),
     };
     if !dry {
-        d.lock(b"");
+        if let Err(e) = d.lock(b"") {
+            return e;
+        }
     }
     let ro = Opts {
         shadow: None,
@@ -1054,7 +1087,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         Ok(p) => p,
         Err(rc) => {
             d.unlock();
-            d.lo_fail(rc, WRITE)
+            return d.lo_fail(rc, WRITE);
         }
     };
     let shadow: HashSet<Vec<u8>> = r.keys.iter().cloned().collect();
@@ -1071,7 +1104,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             Ok(p) => f = Some(p),
             Err(rc) => {
                 d.unlock();
-                d.lo_fail(rc, WRITE)
+                return d.lo_fail(rc, WRITE);
             }
         }
     }
@@ -1086,7 +1119,7 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
                 b" entries whose names hold a newline lie",
             ])
         };
-        d.refuse(2, READ, &q(&[&w, b" in the sweep's reach, and the sweep never parses such a name, so it swept nothing (rename or remove each one first)"]));
+        return d.refuse(2, READ, &q(&[&w, b" in the sweep's reach, and the sweep never parses such a name, so it swept nothing (rename or remove each one first)"]));
     }
     if !dry {
         let mut s = Sweep {
@@ -1107,19 +1140,25 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         };
         if r.walked {
             let e = s.emptied;
-            d.sw_root(&mut s, b"root", &rd, &r.items);
+            if let Err(err) = d.sw_root(&mut s, b"root", &rd, &r.items) {
+                return err;
+            }
             rewrite(&mut r, s.emptied - e);
         }
         if let Some(fp) = f.as_mut() {
             if fp.walked {
                 let e = s.emptied;
-                d.sw_root(&mut s, b"fallback", &d.fallback_dir(), &fp.items);
+                if let Err(err) = d.sw_root(&mut s, b"fallback", &d.fallback_dir(), &fp.items) {
+                    return err;
+                }
                 rewrite(fp, s.emptied - e);
-                d.lock(&q(&[
+                if let Err(err) = d.lock(&q(&[
                     b" (",
                     s.done.to_string().as_bytes(),
                     b" items swept before it)",
-                ]));
+                ])) {
+                    return err;
+                }
                 d.fallback_drop();
                 d.unlock();
             }
@@ -1151,8 +1190,10 @@ pub(crate) fn sweep(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         &fj,
         b"}\n",
     ]);
-    d.answer(&o);
-    done()
+    if let Err(e) = d.answer(&o) {
+        return e;
+    }
+    d.done()
 }
 
 #[cfg(test)]

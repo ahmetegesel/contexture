@@ -332,8 +332,8 @@ write	helper	base/crates/storage/src/mover.rs	the body of cp, a helper whose eve
 write	scratch	base/crates/storage/src/mover.rs	the run folder (tmp/store-move, or the per verb scratch root's) and its work.XXXXXX folder	let Some(run) = ((is_dir(&run) || mkdir_p(&run)) && writable(&run))
 write	scratch	base/crates/storage/src/mover.rs	the run folder (tmp/store-move, or the per verb scratch root's) and its work.XXXXXX folder	match crate::sys::mktemp_dir(&q(&[&sm.run, b"/work."])) {
 write	scratch	base/crates/storage/src/posix/batch.rs	a batch's stage folder in the drawer's scratch folder (mkdir_private)	match crate::sys::mkdir_private(&s) {
-write	scratch	base/crates/storage/src/posix/batch.rs	the batch's undo log in its stage: its header, written before the first staged value	fs::write(path_of(&q(&[stage, b"/", undo::LOG])), h).is_ok()
-write	scratch	base/crates/storage/src/posix/batch.rs	a staged value written into the stage, or removed when the stage refuses it	fs::write(path_of(&path), &v).is_ok()
+write	scratch	base/crates/storage/src/posix/batch.rs	the batch's undo log in its stage: its header, written before the first staged value	.with(|_st| fs::write(path_of(&q(&[stage, b"/", undo::LOG])), h).is_ok())
+write	scratch	base/crates/storage/src/posix/batch.rs	a staged value written into the stage, or removed when the stage refuses it	let staged = *headed && d.held.with(|_st| fs::write(path_of(&path), &v).is_ok());
 write	store	base/crates/storage/src/posix/batch.rs	a rename or removal through the retrying host helper	let _ = crate::sys::remove_file(&path);
 write	scratch	base/crates/storage/src/posix/batch.rs	the batch's undo log in its stage: its records appended under the namespace lock, the header with them when no value was staged	let f = fs::OpenOptions::new()
 write	scratch	base/crates/storage/src/posix/batch.rs	a stored file's undo copy in the stage (a hard link, else a copy), each made before the first act	fs::hard_link(path_of(&s.abs), path_of(&b)).is_ok() || crate::sys::copy_file(&s.abs, &b)
@@ -342,10 +342,9 @@ write	store	base/crates/storage/src/posix/batch.rs	the commit's acts in record o
 write	store	base/crates/storage/src/posix/batch.rs	a rename or removal through the retrying host helper	_ => crate::sys::remove_file(&s.abs) && !is_file(&s.abs),
 write	store	base/crates/storage/src/posix/batch.rs	a rename or removal through the retrying host helper	let ok = crate::sys::replace(&log, &q(&[stage, b"/", undo::DONE])).is_ok();
 write	scratch	base/crates/storage/src/posix/mod.rs	the drawer's scratch folder, made when absent	if (is_dir(&t) && writable(&t)) || (mkdir_p(&t) && writable(&t)) {
-write	tmp-fallback	base/crates/storage/src/posix/mod.rs	the system temp's contexture-<user> folder when the drawer's scratch folder cannot be made, as the shell driver fell back	mkdir_p(&d);
+write	tmp-fallback	base/crates/storage/src/posix/mod.rs	the system temp's contexture-<user> folder when the drawer's scratch folder cannot be made, as the shell driver fell back	mkdir_p(fallback_tmp);
 write	lock	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawer's scratch folder, made when absent	mkdir_p(&d);
-write	lock	base/crates/storage/src/posix/mod.rs	the namespace lock removed, then its emptied parent folders up to the lock folder	if std::fs::remove_dir(path_of(&p)).is_err() {
-write	store	base/crates/storage/src/posix/mod.rs	a rename or removal through the retrying host helper	let _ = crate::sys::remove_file(&t);
+write	lock	base/crates/storage/src/posix/held.rs	the namespace lock removed, then its emptied parent folders up to the lock folder	if std::fs::remove_dir(crate::sys::path_of(&p)).is_err() {
 write	store	base/crates/storage/src/posix/sweep.rs	a leftover the sweep deletes from a namespace root	remove_tree(&q(&[dir, b"/", &it.p]));
 write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup folder, and a leftover moved into it	let ok = mkdir_p(&to);
 write	backups	base/crates/storage/src/posix/sweep.rs	the sweep's backup folder, and a leftover moved into it	crate::sys::move_entry(&q(&[dir, b"/", &it.p]), &q(&[&to, b"/", base(&it.p)]));
@@ -409,7 +408,6 @@ write	helper	base/crates/storage/src/sys.rs	the body of copy_tree, a helper whos
 write	helper	base/crates/storage/src/sys.rs	the body of copy_file, a helper whose every call is listed as its caller's write	if fs::copy(path_of(from), path_of(to)).is_err() {
 write	helper	base/crates/storage/src/sys.rs	the body of copy_file, a helper whose every call is listed as its caller's write	if let Ok(f) = fs::File::options().write(true).open(path_of(to)) {
 write	helper	base/crates/storage/src/sys.rs	the body of copy_file, a helper whose every call is listed as its caller's write	let _ = f.set_times(fs::FileTimes::new().set_accessed(a).set_modified(md));
-write	helper	base/crates/storage/src/sys.rs	the body of remove_tree, a helper whose every call is listed as its caller's write	Some(_) => remove_file(p),
 write	scratch	base/crates/storage/src/sys.rs	the body of remove_dir_all_retry, a helper whose every call is listed as its caller's write	match fs::remove_dir_all(path_of(p)) {
 write	scratch	base/crates/storage/src/sys.rs	the body of remove_dir_all_retry, a helper whose every call is listed as its caller's write	fs::remove_dir_all(path_of(p)).is_ok()
 write	helper	base/crates/storage/src/sys.rs	the body of remove_scratch, a helper whose every call is listed as its caller's write	remove_tree(p) || {
@@ -457,12 +455,12 @@ literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its na
 literal	owner	base/crates/ctx-loop/src/turn.rs	the library lock's folder, its name, and the refusals that name it	b"lib.lock: error: the library lock of '",
 literal	owner	base/crates/ctx-loop/src/turn.rs	the turn's own namespace refusal, a store handle answering another namespace	b"lib.lock: error: the loop's store answers namespace '",
 literal	owner	base/crates/engine/src/store_verbs/wire.rs	the turn failure's lock label, stripped before today's verb label and message	.strip_prefix(b"lib.lock: error: ")
-literal	owner	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawer's scratch folder (lock_dir)	let d = q(&[&tmp_dir(ws), b"/locks"]);
-literal	owner	base/crates/storage/src/posix/mod.rs	the storage moving marker the posix driver reads for the move's own calls (move_own)	let mark = q(&[&lock_dir(&self.ws), b"/storage-moving"]);
+literal	owner	base/crates/storage/src/posix/mod.rs	the lock folder beside the drawer's scratch folder (lock_dir_of)	let d = q(&[&tmp_dir(ws, fallback_tmp), b"/locks"]);
+literal	owner	base/crates/storage/src/posix/mod.rs	the storage moving marker the posix driver reads for the move's own calls (move_own)	b"/storage-moving",
 literal	owner	base/crates/storage/src/posix/read.rs	the namespace lock probe of storage.health (lock_held)	let lock = q(&[&t, b"/locks/store-", &d.sd.ns, b".lock"]);
 literal	owner	base/crates/storage/src/posix/sweep.rs	a namespace lock's name, which the leftovers walk never counts (lockname)	nm.ends_with(b".lock")
-literal	owner	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock (Drv::lock_path)	q(&[&lock_dir(&self.ws), b"/store-", &self.sd.ns, b".lock"])
-literal	owner	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock (namespace_lock_folder)	let lock = q(&[&lock_dir(ws), b"/store-", ns, b".lock"]);
+literal	owner	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock (Drv::lock_path)	b".lock",
+literal	owner	base/crates/storage/src/posix/write.rs	the namespace lock store-<ns>.lock (namespace_lock_folder)	let lock = q(&[&lock_dir_of(ws, fallback_tmp), b"/store-", ns, b".lock"]);
 literal	owner	base/crates/storage/src/resolver/mod.rs	the storage moving marker, the freeze the resolver takes, checks, and releases (Res.mark)	mark: q(&[&ctx, b"/tmp/locks/storage-moving"]),
 launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a process group of its own: a module's search verb, or a verb's computed help	c.spawn().map(|child| (child, 0))
 launch	extension	base/crates/engine/src/children.rs	a bounded child's one start through entry::child, in a job of its own on Windows: a module's search verb, or a verb's computed help	let mut child = match c.spawn() {

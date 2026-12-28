@@ -10,10 +10,9 @@ use std::collections::HashSet;
 use std::fs;
 
 use super::write::prune;
-use super::{q, state, tmp_found, Drv, WRITE};
+use super::{q, tmp_found, Drv, End, WRITE};
 use crate::sys::{
-    alive_since, env_bytes, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree,
-    same_dir,
+    alive_since, is_dir, is_link, lstat, move_entry, names, path_of, remove_tree, same_dir,
 };
 use crate::text::line_escape as escape;
 
@@ -201,7 +200,7 @@ impl Log {
     }
 }
 
-impl Drv {
+impl Drv<'_> {
     /// The namespace's roots, absolute, the fallback empty when none is declared.
     pub(crate) fn roots(&self) -> [Vec<u8>; 2] {
         [
@@ -219,10 +218,10 @@ impl Drv {
     /// spelling, since every spelling shares the one namespace lock. Another namespace's or
     /// workspace's stage and a folder holding no native log are never among them.
     fn stages(&self) -> Vec<(Vec<u8>, Log)> {
-        let Some(base) = tmp_found(&self.ws) else {
+        let Some(base) = tmp_found(&self.ws, &self.fallback_tmp) else {
             return Vec::new();
         };
-        let own = state().stage.clone();
+        let own = self.held.with(|st| st.stage.clone());
         let mut found = names(&base).unwrap_or_default();
         found.sort();
         let mut logs = Vec::new();
@@ -251,13 +250,20 @@ impl Drv {
         logs
     }
 
+    /// Whether a stage header's writer counts as dead: the pid is the call's own, or the pid no
+    /// longer names the process that wrote the stage (its file's time tells a reused pid off
+    /// unix).
+    fn dead(&self, pid: &[u8], stage: &[u8]) -> bool {
+        pid == self.pid.as_slice() || !alive_since(pid, stage)
+    }
+
     /// Every stage of this namespace and workspace whose writer is dead: the lock's pid rule, a
     /// header pid no signal reaches, or the call's own pid, which another stage can carry only
     /// as a dead writer's pid reused by this call.
     fn dead_stages(&self) -> Vec<Log> {
         self.stages()
             .into_iter()
-            .filter(|(pid, log)| dead(pid, &log.stage))
+            .filter(|(pid, log)| self.dead(pid, &log.stage))
             .map(|(_, log)| log)
             .collect()
     }
@@ -276,16 +282,16 @@ impl Drv {
     /// left as it stands. A live writer's stage holding its header alone is a batch still
     /// staging or waiting for the lock, and stays. A stage that cannot be settled refuses the
     /// call, so no write lands over a half rolled back batch. The tail closes the refusal.
-    pub(crate) fn recover(&self, tail: &[u8]) {
+    pub(crate) fn recover(&mut self, tail: &[u8]) -> Result<(), End> {
         let (settle, live): (Vec<_>, Vec<_>) = self
             .stages()
             .into_iter()
-            .partition(|(pid, log)| dead(pid, &log.stage));
+            .partition(|(pid, log)| self.dead(pid, &log.stage));
         if let Some((pid, _)) = live
             .iter()
             .find(|(_, log)| !log.recs.is_empty() || log.mark != LOG)
         {
-            self.refuse(
+            return Err(self.refuse(
                 2,
                 "ERR_STORAGE_LOCKED",
                 &q(&[
@@ -296,10 +302,10 @@ impl Drv {
                     b" is live but holds no lock, so it is left as it is; retry once that process ends",
                     tail,
                 ]),
-            );
+            ));
         }
         if !settle_all(settle.into_iter().map(|(_, log)| log).collect()) {
-            self.refuse(
+            return Err(self.refuse(
                 2,
                 WRITE,
                 &q(&[
@@ -307,8 +313,9 @@ impl Drv {
                     &self.sd.ns,
                     b"' cannot be rolled back",
                 ]),
-            );
+            ));
         }
+        Ok(())
     }
 
     /// A data read's recovery: when a dead writer's stage of the namespace stands, the lock is
@@ -317,19 +324,14 @@ impl Drv {
     /// writer, which settles the stage once it wins; a lock or a rollback that cannot be had
     /// leaves the read to answer from what the store holds. In help mode (CTX_HELP=1) a read
     /// settles nothing, since help writes nothing.
-    pub(crate) fn recover_for_read(&self) {
-        if env_bytes("CTX_HELP") == b"1" || self.dead_stages().is_empty() || !self.try_lock() {
-            return;
+    pub(crate) fn recover_for_read(&self) -> Result<(), End> {
+        if self.help || self.dead_stages().is_empty() || !self.try_lock() {
+            return Ok(());
         }
         self.settle_dead();
         self.unlock();
+        Ok(())
     }
-}
-
-/// A stage header's writer counts as dead: the pid is the call's own, or the pid no longer names
-/// the process that wrote the stage (its file's time tells a reused pid off unix).
-fn dead(pid: &[u8], stage: &[u8]) -> bool {
-    pid == std::process::id().to_string().as_bytes() || !alive_since(pid, stage)
 }
 
 /// Each log settled and its stage removed; false when one could not be settled, which stays.

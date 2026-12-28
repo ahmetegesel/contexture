@@ -5,6 +5,7 @@
 //! only while its pid names the releaser.
 
 use std::fs;
+use std::time::Duration;
 
 use crate::sys::{alive_lock, is_dir, own_start_token, path_of, q, remove_tree};
 
@@ -16,6 +17,27 @@ const GRACE: usize = 10;
 /// A release waits this long for the guard before leaving the lock to a takeover.
 const RELEASE_TRIES: usize = 100;
 const RELEASE_MS: u64 = 5;
+
+/// The lock's wait steps as values: poll spacing, pid-less grace, and the release guard retry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LockSteps {
+    pub poll: Duration,
+    pub grace: usize,
+    pub release_tries: usize,
+    pub release_step: Duration,
+}
+
+impl LockSteps {
+    /// The product values: 100 ms polls, ten grace polls, and 100 release tries 5 ms apart.
+    pub const fn product() -> LockSteps {
+        LockSteps {
+            poll: Duration::from_millis(POLL_MS),
+            grace: GRACE,
+            release_tries: RELEASE_TRIES,
+            release_step: Duration::from_millis(RELEASE_MS),
+        }
+    }
+}
 
 /// A lock step's refusal: the holder pid could not be written, or a holder kept the lock
 /// through the whole wait. A printed refusal is the storage layer's [`crate::fail::Refusal`].
@@ -87,7 +109,7 @@ fn make(lock: &[u8], pid: &[u8]) -> Result<Step, Fail> {
 
 /// One guarded attempt: with the guard held, a lock that stands with no live holder is removed
 /// and the lock is made; a live holder's lock, or one in its pid-less grace, is left.
-fn attempt(lock: &[u8], pid: &[u8], miss: &mut usize) -> Result<Step, Fail> {
+fn attempt(lock: &[u8], pid: &[u8], grace: usize, miss: &mut usize) -> Result<Step, Fail> {
     let Some(_g) = guard(lock) else {
         return Ok(Step::Busy);
     };
@@ -98,7 +120,7 @@ fn attempt(lock: &[u8], pid: &[u8], miss: &mut usize) -> Result<Step, Fail> {
         let p = holder(lock);
         if !pid_ok(&p) {
             *miss += 1;
-            if *miss < GRACE {
+            if *miss < grace {
                 return Ok(Step::Busy);
             }
             *miss = 0;
@@ -120,14 +142,27 @@ fn attempt(lock: &[u8], pid: &[u8], miss: &mut usize) -> Result<Step, Fail> {
 ///
 /// Returns [`Fail::HolderPid`] when the lock folder was made but its holder pid could not be
 /// written, and [`Fail::Timeout`] when a live holder kept the lock for the whole wait.
-pub fn take(lock: &[u8], pid: &[u8], wait: std::time::Duration) -> Result<(), Fail> {
+pub fn take(lock: &[u8], pid: &[u8], wait: Duration) -> Result<(), Fail> {
+    take_steps(lock, pid, wait, LockSteps::product())
+}
+
+/// The lock taken with the wait steps handed in as values.
+///
+/// # Errors
+///
+/// Returns [`Fail::HolderPid`] when the lock folder was made but its holder pid could not be
+/// written, and [`Fail::Timeout`] when a live holder kept the lock for the whole wait.
+pub fn take_steps(lock: &[u8], pid: &[u8], wait: Duration, steps: LockSteps) -> Result<(), Fail> {
     let mut miss = 0;
-    for _ in 0..crate::polls(wait, POLL_MS) {
-        match attempt(lock, pid, &mut miss)? {
+    let poll_ms = u64::try_from(steps.poll.as_millis())
+        .unwrap_or(u64::MAX)
+        .max(1);
+    for _ in 0..crate::polls(wait, poll_ms) {
+        match attempt(lock, pid, steps.grace, &mut miss)? {
             Step::Held => return Ok(()),
             Step::Busy => {}
         }
-        std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
+        std::thread::sleep(Duration::from_millis(poll_ms));
     }
     Err(Fail::Timeout)
 }
@@ -136,16 +171,21 @@ pub fn take(lock: &[u8], pid: &[u8], wait: std::time::Duration) -> Result<(), Fa
 /// holder's or a pid-less one is left. False when not taken.
 pub fn try_take(lock: &[u8], pid: &[u8]) -> bool {
     let mut miss = 0;
-    matches!(attempt(lock, pid, &mut miss), Ok(Step::Held))
+    matches!(attempt(lock, pid, GRACE, &mut miss), Ok(Step::Held))
 }
 
 /// The lock given back: removed under the guard only while its pid names the releaser, so a lock
 /// another writer took over stands. A guard another process holds is waited on briefly; left
 /// standing, the lock reads dead once this process exits and the next writer takes it over.
 pub fn release(lock: &[u8], pid: &[u8]) {
-    for _ in 0..RELEASE_TRIES {
+    release_steps(lock, pid, LockSteps::product());
+}
+
+/// The lock given back with the release steps handed in as values.
+pub fn release_steps(lock: &[u8], pid: &[u8], steps: LockSteps) {
+    for _ in 0..steps.release_tries {
         let Some(_g) = guard(lock) else {
-            std::thread::sleep(std::time::Duration::from_millis(RELEASE_MS));
+            std::thread::sleep(steps.release_step);
             continue;
         };
         if holder(lock) == pid {
@@ -233,13 +273,13 @@ mod tests {
         let mut miss = 0;
         for _ in 0..GRACE - 1 {
             assert!(matches!(
-                super::attempt(&lock, &mine, &mut miss),
+                super::attempt(&lock, &mine, GRACE, &mut miss),
                 Ok(super::Step::Busy)
             ));
         }
         assert_eq!(miss, GRACE - 1);
         assert!(matches!(
-            super::attempt(&lock, &mine, &mut miss),
+            super::attempt(&lock, &mine, GRACE, &mut miss),
             Ok(super::Step::Held)
         ));
         assert_eq!(holder(&lock), mine);

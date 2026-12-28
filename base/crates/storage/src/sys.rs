@@ -822,8 +822,29 @@ pub fn temp_tail() -> Vec<u8> {
 /// Returns the operating system's error when the rename cannot be made, off unix after the
 /// sharing-violation retries are spent.
 pub fn replace(from: &[u8], to: &[u8]) -> std::io::Result<()> {
+    replace_with(
+        from,
+        to,
+        std::time::Duration::from_secs(2),
+        std::time::Duration::from_millis(250),
+    )
+}
+
+/// A rename with the sharing retry's budget and backoff cap handed in as values.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the rename cannot be made, off unix after the
+/// sharing-violation retries are spent.
+pub fn replace_with(
+    from: &[u8],
+    to: &[u8],
+    budget: std::time::Duration,
+    cap: std::time::Duration,
+) -> std::io::Result<()> {
     #[cfg(unix)]
     {
+        let _ = (budget, cap);
         fs::rename(path_of(from), path_of(to))
     }
     #[cfg(windows)]
@@ -835,10 +856,10 @@ pub fn replace(from: &[u8], to: &[u8]) -> std::io::Result<()> {
                 Ok(()) => return Ok(()),
                 Err(e)
                     if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33))
-                        && start.elapsed() < std::time::Duration::from_secs(2) =>
+                        && start.elapsed() < budget =>
                 {
                     std::thread::sleep(wait);
-                    wait = (wait * 2).min(std::time::Duration::from_millis(250));
+                    wait = (wait * 2).min(cap);
                 }
                 Err(e) => return Err(e),
             }
@@ -860,8 +881,18 @@ pub fn move_entry(from: &[u8], to: &[u8]) -> bool {
 
 /// rm -f of one file, off unix under the same retry as a replace.
 pub fn remove_file(p: &[u8]) -> bool {
+    remove_file_with(
+        p,
+        std::time::Duration::from_secs(2),
+        std::time::Duration::from_millis(250),
+    )
+}
+
+/// rm -f of one file with the sharing retry's budget and backoff cap handed in as values.
+pub fn remove_file_with(p: &[u8], budget: std::time::Duration, cap: std::time::Duration) -> bool {
     #[cfg(unix)]
     {
+        let _ = (budget, cap);
         match fs::remove_file(path_of(p)) {
             Ok(()) => true,
             Err(e) => e.kind() == std::io::ErrorKind::NotFound,
@@ -877,10 +908,10 @@ pub fn remove_file(p: &[u8]) -> bool {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
                 Err(e)
                     if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33))
-                        && start.elapsed() < std::time::Duration::from_secs(2) =>
+                        && start.elapsed() < budget =>
                 {
                     std::thread::sleep(wait);
-                    wait = (wait * 2).min(std::time::Duration::from_millis(250));
+                    wait = (wait * 2).min(cap);
                 }
                 Err(_) => return false,
             }
@@ -960,15 +991,24 @@ pub fn rfind(hay: &[u8], needle: &[u8]) -> Option<usize> {
 
 /// rm -rf of one entry: a folder with everything below it, a link as a link.
 pub fn remove_tree(p: &[u8]) -> bool {
+    remove_tree_with(
+        p,
+        std::time::Duration::from_secs(2),
+        std::time::Duration::from_millis(250),
+    )
+}
+
+/// rm -rf of one entry with the sharing retry's budget and backoff cap handed in as values.
+pub fn remove_tree_with(p: &[u8], budget: std::time::Duration, cap: std::time::Duration) -> bool {
     match lstat(p) {
         None => true,
-        Some(m) if m.file_type().is_dir() => remove_dir_all_retry(p),
-        Some(_) => remove_file(p),
+        Some(m) if m.file_type().is_dir() => remove_dir_all_retry(p, budget, cap),
+        Some(_) => remove_file_with(p, budget, cap),
     }
 }
 
 #[cfg(windows)]
-fn remove_dir_all_retry(p: &[u8]) -> bool {
+fn remove_dir_all_retry(p: &[u8], budget: std::time::Duration, cap: std::time::Duration) -> bool {
     let start = std::time::Instant::now();
     let mut wait = std::time::Duration::from_millis(1);
     loop {
@@ -977,10 +1017,10 @@ fn remove_dir_all_retry(p: &[u8]) -> bool {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
             Err(e)
                 if matches!(e.raw_os_error(), Some(5) | Some(32) | Some(33))
-                    && start.elapsed() < std::time::Duration::from_secs(2) =>
+                    && start.elapsed() < budget =>
             {
                 std::thread::sleep(wait);
-                wait = (wait * 2).min(std::time::Duration::from_millis(250));
+                wait = (wait * 2).min(cap);
             }
             Err(_) => return false,
         }
@@ -988,7 +1028,7 @@ fn remove_dir_all_retry(p: &[u8]) -> bool {
 }
 
 #[cfg(not(windows))]
-fn remove_dir_all_retry(p: &[u8]) -> bool {
+fn remove_dir_all_retry(p: &[u8], _budget: std::time::Duration, _cap: std::time::Duration) -> bool {
     fs::remove_dir_all(path_of(p)).is_ok()
 }
 
@@ -1664,6 +1704,29 @@ pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
 /// This arm builds the handle and never fails.
 #[cfg(not(unix))]
 pub fn stdout_writer() -> std::io::Result<Box<dyn std::io::Write>> {
+    Ok(Box::new(std::io::stdout()))
+}
+
+/// The standard output as a sendable writer for the shell's live answer sink.
+///
+/// # Errors
+///
+/// Returns the operating system's error when the standard output's descriptor cannot be taken.
+#[cfg(unix)]
+pub fn stdout_writer_send() -> std::io::Result<Box<dyn std::io::Write + Send>> {
+    use std::os::fd::AsFd;
+    Ok(Box::new(fs::File::from(
+        std::io::stdout().as_fd().try_clone_to_owned()?,
+    )))
+}
+
+/// The standard output as a sendable writer on a host without unix descriptors.
+///
+/// # Errors
+///
+/// This arm builds the handle and never fails.
+#[cfg(not(unix))]
+pub fn stdout_writer_send() -> std::io::Result<Box<dyn std::io::Write + Send>> {
     Ok(Box::new(std::io::stdout()))
 }
 

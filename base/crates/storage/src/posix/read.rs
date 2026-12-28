@@ -4,7 +4,7 @@
 use std::fs;
 use std::io::Read;
 
-use super::{done, esc, q, Drv, INVALID, NOT_FOUND, READ};
+use super::{esc, q, tmp_found, Drv, End, INVALID, NOT_FOUND, READ};
 use crate::sys::{is_dir, is_file, path_of, readable, searchable, writable};
 
 pub(crate) const B64: &[u8; 64] =
@@ -51,17 +51,19 @@ fn pack_value(v: &[u8]) -> Vec<u8> {
     o
 }
 
-pub(crate) fn list(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+pub(crate) fn list(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
     d.fname = b"store.list".to_vec();
     if a.is_empty() || a.len() > 2 {
-        d.refuse(
+        return d.refuse(
             1,
             INVALID,
             b"store.list takes the namespace and an optional key prefix",
         );
     }
     let prefix = a.get(1).cloned().unwrap_or_default();
-    d.store_data(b"store.list", &a[0]);
+    if let Err(e) = d.store_data(b"store.list", &a[0]) {
+        return e;
+    }
     let keys = d.list_keys(&prefix, false, true);
     let mut o = q(&[b"{\"namespace\":\"", &esc(&a[0]), b"\",\"keys\":["]);
     for (i, k) in keys.iter().enumerate() {
@@ -73,23 +75,27 @@ pub(crate) fn list(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         o.push(b'"');
     }
     o.extend_from_slice(b"]}\n");
-    d.answer(&o);
+    if let Err(e) = d.answer(&o) {
+        return e;
+    }
     d.notice();
-    done()
+    d.done()
 }
 
-pub(crate) fn get(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+pub(crate) fn get(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
     d.fname = b"store.get".to_vec();
     if a.len() < 2 {
-        d.refuse(1, INVALID, b"store.get takes the namespace and the key");
+        return d.refuse(1, INVALID, b"store.get takes the namespace and the key");
     }
     if a.len() > 2 {
         return get_many(d, &a[0], &a[1..]);
     }
     let (ns, key) = (&a[0], &a[1]);
-    d.store_data(b"store.get", ns);
+    if let Err(e) = d.store_data(b"store.get", ns) {
+        return e;
+    }
     let Some(p) = d.read_path(key) else {
-        d.refuse(
+        return d.refuse(
             1,
             NOT_FOUND,
             &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]),
@@ -97,7 +103,7 @@ pub(crate) fn get(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     };
     let cannot = q(&[b"cannot read key '", key, b"' in namespace '", ns, b"'"]);
     let Ok(mut f) = fs::File::open(path_of(&p)) else {
-        d.refuse(2, READ, &cannot)
+        return d.refuse(2, READ, &cannot);
     };
     let mut buf = vec![0u8; 1 << 16];
     loop {
@@ -105,15 +111,15 @@ pub(crate) fn get(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             Ok(0) => break,
             Ok(n) => {
                 if d.out_write(&buf[..n]).is_err() {
-                    d.refuse(2, READ, &cannot);
+                    return d.refuse(2, READ, &cannot);
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => d.refuse(2, READ, &cannot),
+            Err(_) => return d.refuse(2, READ, &cannot),
         }
     }
     d.notice();
-    done()
+    d.done()
 }
 
 /// The batched read, one compact JSON line {namespace, items}, one item per asked key in the
@@ -122,8 +128,10 @@ pub(crate) fn get(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
 /// common folder would list, read from the asked keys' own folders alone, the root's copy first,
 /// then the fallback's; an absent key is an item marked missing, and a present key that cannot
 /// be read refuses rc 2.
-fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
-    d.store_data(b"store.get", ns);
+fn get_many(d: &mut Drv<'_>, ns: &[u8], keys: &[Vec<u8>]) -> End {
+    if let Err(e) = d.store_data(b"store.get", ns) {
+        return e;
+    }
     let mut pre: &[u8] = match keys[0].iter().rposition(|&c| c == b'/') {
         Some(i) => &keys[0][..i],
         None => b"",
@@ -163,7 +171,7 @@ fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
     for (k, p) in &man {
         if let Some(p) = p {
             if !is_file(p) || !readable(p) {
-                d.refuse(2, READ, &cannot(k));
+                return d.refuse(2, READ, &cannot(k));
             }
         }
     }
@@ -178,7 +186,7 @@ fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
             continue;
         };
         let Ok(v) = fs::read(path_of(p)) else {
-            d.refuse(2, READ, &cannot(k))
+            return d.refuse(2, READ, &cannot(k));
         };
         if v.contains(&0) {
             o.extend_from_slice(&q(&[b"\"value_b64\":\"", &b64(&v), b"\"}"]));
@@ -187,14 +195,16 @@ fn get_many(d: &mut Drv, ns: &[u8], keys: &[Vec<u8>]) -> i32 {
         }
     }
     o.extend_from_slice(b"]}\n");
-    d.answer(&o);
+    if let Err(e) = d.answer(&o) {
+        return e;
+    }
     d.notice();
-    done()
+    d.done()
 }
 
 /// The scan's items from one listing: each key resolved as a read resolves it, a key gone or no
 /// regular file skipped; Err names the first key whose value could not be read.
-fn scan_items(d: &mut Drv) -> Result<Vec<u8>, Vec<u8>> {
+fn scan_items(d: &mut Drv<'_>) -> Result<Vec<u8>, Vec<u8>> {
     let keys = d.list_keys(b"", false, true);
     let mut o = Vec::new();
     for k in &keys {
@@ -225,50 +235,53 @@ fn scan_items(d: &mut Drv) -> Result<Vec<u8>, Vec<u8>> {
 /// while the scan read, or unreadable), the scan is read again from a fresh listing, which skips
 /// a key gone since and refuses rc 2 naming the first value it still cannot read; nothing is
 /// printed then.
-pub(crate) fn scan(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+pub(crate) fn scan(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
     d.fname = b"store.scan".to_vec();
     if a.len() != 1 {
-        d.refuse(1, INVALID, b"store.scan takes one argument, the namespace");
+        return d.refuse(1, INVALID, b"store.scan takes one argument, the namespace");
     }
     let ns = &a[0];
-    d.store_data(b"store.scan", ns);
+    if let Err(e) = d.store_data(b"store.scan", ns) {
+        return e;
+    }
     d.cache_listings();
     let items = match scan_items(d) {
         Ok(items) => items,
         Err(_) => {
             d.cache_listings();
             d.fb_served = false;
-            scan_items(d).unwrap_or_else(|k| {
-                d.refuse(
-                    2,
-                    READ,
-                    &q(&[b"cannot read key '", &k, b"' in namespace '", ns, b"'"]),
-                )
-            })
+            match scan_items(d) {
+                Ok(items) => items,
+                Err(k) => {
+                    return d.refuse(
+                        2,
+                        READ,
+                        &q(&[b"cannot read key '", &k, b"' in namespace '", ns, b"'"]),
+                    );
+                }
+            }
         }
     };
-    d.answer(&q(&[
+    let o = q(&[
         b"{\"namespace\":\"",
         &esc(ns),
         b"\",\"items\":[",
         &items,
         b"]}\n",
-    ]));
+    ]);
+    if let Err(e) = d.answer(&o) {
+        return e;
+    }
     d.notice();
-    done()
+    d.done()
 }
 
 /// The lock folder rule a writer takes, read without a write: held while a writer holds the
 /// namespace's lock (a pid-less lock counts as held, a lock whose pid is gone does not).
-fn lock_held(d: &Drv) -> bool {
-    let mut t = q(&[&d.ws, b"/.contexture/tmp"]);
-    if !(is_dir(&t) && writable(&t)) {
-        let mut base = crate::sys::env_bytes("TMPDIR");
-        if base.is_empty() {
-            base = b"/tmp".to_vec();
-        }
-        t = q(&[&base, b"/contexture-", &crate::sys::env_bytes("USER")]);
-    }
+fn lock_held(d: &Drv<'_>) -> bool {
+    let Some(t) = tmp_found(&d.ws, &d.fallback_tmp) else {
+        return false;
+    };
     let lock = q(&[&t, b"/locks/store-", &d.sd.ns, b".lock"]);
     if !is_dir(&lock) {
         return false;
@@ -293,8 +306,8 @@ pub(crate) fn pid_of(lock: &[u8]) -> Vec<u8> {
 /// is made, readable/searchable, writable, holds an admitted key, and whether the namespace lock
 /// is held. The resolver's front door turns them into the state, detail sentence, and store
 /// presence.
-fn facts_line(d: &mut Drv, call: &[u8], ns: &[u8]) -> Vec<u8> {
-    d.store_data(call, ns);
+fn facts_line(d: &mut Drv<'_>, call: &[u8], ns: &[u8]) -> Result<Vec<u8>, End> {
+    d.store_data(call, ns)?;
     let mut roots = vec![d.root_dir()];
     if !d.sd.fallback.is_empty() {
         roots.push(d.fallback_dir());
@@ -313,7 +326,7 @@ fn facts_line(d: &mut Drv, call: &[u8], ns: &[u8]) -> Vec<u8> {
     }
     let present = made && !unread && d.has_key();
     let locked = made && !unread && !unwrite && lock_held(d);
-    q(&[
+    Ok(q(&[
         b"{\"driver\":\"",
         &esc(&d.name),
         b"\",\"namespace\":\"",
@@ -329,27 +342,37 @@ fn facts_line(d: &mut Drv, call: &[u8], ns: &[u8]) -> Vec<u8> {
         b",\"locked\":",
         if locked { b"true" } else { b"false" },
         b"}\n",
-    ])
+    ]))
 }
 
 /// storage.health <namespace>: the plain facts of the named namespace's store, never a write or
 /// a verdict.
-pub(crate) fn health(d: &mut Drv, ns: &[u8]) -> i32 {
-    let o = facts_line(d, b"storage.health", ns);
-    d.answer(&o);
-    done()
+pub(crate) fn health(d: &mut Drv<'_>, ns: &[u8]) -> End {
+    let o = match facts_line(d, b"storage.health", ns) {
+        Ok(o) => o,
+        Err(e) => return e,
+    };
+    if let Err(e) = d.answer(&o) {
+        return e;
+    }
+    d.done()
 }
 
 /// storage.healths <namespace>...: one plain facts line per asked namespace, in the asked order,
 /// never a write or a verdict; the resolver's freeze drain asks every declared namespace in one
 /// call per round.
-pub(crate) fn healths(d: &mut Drv, names: &[Vec<u8>]) -> i32 {
+pub(crate) fn healths(d: &mut Drv<'_>, names: &[Vec<u8>]) -> End {
     let mut o = Vec::new();
     for ns in names {
-        o.extend_from_slice(&facts_line(d, b"storage.healths", ns));
+        match facts_line(d, b"storage.healths", ns) {
+            Ok(line) => o.extend_from_slice(&line),
+            Err(e) => return e,
+        }
     }
-    d.answer(&o);
-    done()
+    if let Err(e) = d.answer(&o) {
+        return e;
+    }
+    d.done()
 }
 
 /// The one compact JSON line storage.place answers: the namespace and the declared root in
@@ -367,23 +390,13 @@ pub(crate) fn place_line(ns: &[u8], root: &[u8]) -> Vec<u8> {
 /// storage.place <namespace>: the namespace's declared root in effect from the driver's own raw
 /// declaration facts, never a write, a lock, a recovery, or a declaration refusal; the front
 /// door validates the argument and the declaration before any driver runs.
-pub(crate) fn place(d: &mut Drv, ns: &[u8]) -> i32 {
-    d.store_data(b"storage.place", ns);
-    let o = place_line(ns, &d.sd.root);
-    d.answer(&o);
-    done()
-}
-
-impl Drv {
-    pub fn out_write(&mut self, b: &[u8]) -> std::io::Result<()> {
-        if self.out.is_none() {
-            self.out = Some(crate::sys::stdout_writer()?);
-        }
-        match self.out.as_mut() {
-            Some(w) => w.write_all(b),
-            None => Ok(()),
-        }
+pub(crate) fn place(d: &mut Drv<'_>, ns: &[u8]) -> End {
+    if let Err(e) = d.store_data(b"storage.place", ns) {
+        return e;
     }
+    let o = place_line(ns, &d.sd.root);
+    if let Err(e) = d.answer(&o) {
+        return e;
+    }
+    d.done()
 }
-
-use std::io::Write;

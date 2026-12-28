@@ -11,8 +11,7 @@ use std::io::Write;
 use super::undo::{self, Log, Rec};
 use super::walk::{entries, px_key};
 use super::{
-    done, esc, q, state, stdin_lines, tmp_dir, unescape, Drv, EXISTS, INVALID, NOT_FOUND, READ,
-    WRITE,
+    esc, q, stdin_lines, tmp_dir, unescape, Drv, End, EXISTS, INVALID, NOT_FOUND, READ, WRITE,
 };
 use crate::keyrule::{reserved, FoldSet};
 use crate::sys::{dirname, is_dir, is_file, is_link, path_of, searchable};
@@ -60,7 +59,7 @@ fn decode(s: &[u8]) -> Option<Vec<u8>> {
     Some(o)
 }
 
-impl Drv {
+impl Drv<'_> {
     /// The live keys the twin pass of a batch or a put needs, read from the entries of the
     /// folders on each written key's path alone (the root's and each folder's along the key's
     /// leading runs, one level each, in both roots), so a write never walks the namespace: where
@@ -235,22 +234,23 @@ impl Drv {
     }
 }
 
-pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+pub(crate) fn batch(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
     d.fname = b"store.batch".to_vec();
     if a.len() != 1 {
-        d.refuse(1, INVALID, b"store.batch takes one argument, the namespace");
+        return d.refuse(1, INVALID, b"store.batch takes one argument, the namespace");
     }
     let ns = &a[0];
-    d.store_data(b"store.batch", ns);
+    if let Err(e) = d.store_data(b"store.batch", ns) {
+        return e;
+    }
     let stage = {
-        let base = tmp_dir(&d.ws);
+        let base = tmp_dir(&d.ws, &d.fallback_tmp);
         let mut made = None;
         for _ in 0..100 {
-            let s = q(&[&base, b"/store-batch.", &crate::sys::temp_tail()]);
-            let mut st = state();
+            let s = q(&[&base, b"/store-batch.", &d.nonce.tail()]);
             match crate::sys::mkdir_private(&s) {
                 Ok(()) => {
-                    st.stage = Some(s.clone());
+                    d.held.with(|st| st.stage = Some(s.clone()));
                     made = Some(s);
                     break;
                 }
@@ -260,12 +260,17 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         }
         match made {
             Some(s) => s,
-            None => d.refuse(2, WRITE, b"cannot create the batch staging folder"),
+            None => return d.refuse(2, WRITE, b"cannot create the batch staging folder"),
         }
     };
     let mut headed = false;
-    let acts = parse(d, &stage, &mut headed);
-    d.lock(b"");
+    let acts = match parse(d, &stage, &mut headed) {
+        Ok(acts) => acts,
+        Err(e) => return e,
+    };
+    if let Err(e) = d.lock(b"") {
+        return e;
+    }
     // every action's condition checked under the lock, before anything lands: a changed or a
     // present key refuses the batch whole
     for x in &acts {
@@ -274,18 +279,20 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         let now = match super::write::current(d, &x.key) {
             Ok(Some(v)) => crate::sha256::hex(&v),
             Ok(None) => b"absent".to_vec(),
-            Err(()) => d.batch_refuse(
-                2,
-                x.n,
-                op,
-                &x.key,
-                READ,
-                &q(&[b"cannot read key '", &x.key, b"' in namespace '", ns, b"'"]),
-            ),
+            Err(()) => {
+                return d.batch_refuse(
+                    2,
+                    x.n,
+                    op,
+                    &x.key,
+                    READ,
+                    &q(&[b"cannot read key '", &x.key, b"' in namespace '", ns, b"'"]),
+                );
+            }
         };
         if expect == b"absent" {
             if now != b"absent" {
-                d.batch_refuse(
+                return d.batch_refuse(
                     1,
                     x.n,
                     op,
@@ -301,7 +308,7 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
                 );
             }
         } else if &now != expect {
-            d.batch_refuse(
+            return d.batch_refuse(
                 1,
                 x.n,
                 op,
@@ -324,11 +331,11 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     for x in &acts {
         if x.put {
             if let Some(r) = fold.put(&x.key) {
-                d.twin_refuse(x.n, &x.key, &r);
+                return d.twin_refuse(x.n, &x.key, &r);
             }
             fold.add(&x.key);
         } else if !fold.remove(&x.key) {
-            d.batch_refuse(
+            return d.batch_refuse(
                 1,
                 x.n,
                 b"delete",
@@ -356,42 +363,45 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             let op: &[u8] = if x.put { b"put" } else { b"delete" };
             match d.lift(top) {
                 Ok(()) => {}
-                Err(1) => d.batch_refuse(
-                    1,
-                    x.n,
-                    op,
-                    &x.key,
-                    EXISTS,
-                    &q(&[
-                        b"key prefix '",
-                        top,
-                        b"/' is held in both roots of namespace '",
-                        ns,
-                        b"'",
-                    ]),
-                ),
-                Err(_) => d.batch_refuse(
-                    2,
-                    x.n,
-                    op,
-                    &x.key,
-                    WRITE,
-                    &q(&[
-                        b"the move of key prefix '",
-                        top,
-                        b"/' in namespace '",
-                        ns,
-                        b"' failed",
-                    ]),
-                ),
+                Err(1) => {
+                    return d.batch_refuse(
+                        1,
+                        x.n,
+                        op,
+                        &x.key,
+                        EXISTS,
+                        &q(&[
+                            b"key prefix '",
+                            top,
+                            b"/' is held in both roots of namespace '",
+                            ns,
+                            b"'",
+                        ]),
+                    );
+                }
+                Err(_) => {
+                    return d.batch_refuse(
+                        2,
+                        x.n,
+                        op,
+                        &x.key,
+                        WRITE,
+                        &q(&[
+                            b"the move of key prefix '",
+                            top,
+                            b"/' in namespace '",
+                            ns,
+                            b"' failed",
+                        ]),
+                    );
+                }
             }
         }
     }
-    commit(d, &acts, &stage, headed);
-    {
-        let mut st = state();
-        super::cleanup(&mut st);
+    if let Err(e) = commit(d, &acts, &stage, headed) {
+        return e;
     }
+    d.settle();
     let o = q(&[
         b"{\"namespace\":\"",
         &esc(ns),
@@ -399,22 +409,24 @@ pub(crate) fn batch(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         acts.len().to_string().as_bytes(),
         b"}\n",
     ]);
-    d.answer(&o);
-    done()
+    if let Err(e) = d.answer(&o) {
+        return e;
+    }
+    d.done()
 }
 
 /// The log's header written into the stage, under the state lock so a signal's cleanup never
 /// removes the stage while it lands.
-fn head(d: &Drv, stage: &[u8]) -> bool {
-    let h = undo::header(std::process::id().to_string().as_bytes(), &d.sd.ns, &d.ws);
-    let _held = state();
-    fs::write(path_of(&q(&[stage, b"/", undo::LOG])), h).is_ok()
+fn head(d: &Drv<'_>, stage: &[u8]) -> bool {
+    let h = undo::header(&d.pid, &d.sd.ns, &d.ws);
+    d.held
+        .with(|_st| fs::write(path_of(&q(&[stage, b"/", undo::LOG])), h).is_ok())
 }
 
 /// The action payload from stdin, every action checked as it closes and each put's value
 /// staged under the batch's folder, the log's header before the first value, so a stage
 /// holding a value always names its namespace and its writer.
-fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
+fn parse(d: &mut Drv<'_>, stage: &[u8], headed: &mut bool) -> Result<Vec<Action>, End> {
     let mut acts: Vec<Action> = Vec::new();
     let (mut open, mut op, mut key, mut val, mut expect) =
         (false, Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -426,7 +438,9 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             s.to_vec()
         }
     };
-    let close = |acts: &mut Vec<Action>,
+    let close = |d: &mut Drv<'_>,
+                 stage: &[u8],
+                 acts: &mut Vec<Action>,
                  open: &mut bool,
                  op: &[u8],
                  key: &[u8],
@@ -434,33 +448,31 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
                  expect: &[u8],
                  seen_key: bool,
                  seen_val: bool,
-                 headed: &mut bool| {
+                 headed: &mut bool|
+     -> Result<(), End> {
         if !*open {
-            return;
+            return Ok(());
         }
         *open = false;
         let n = acts.len() + 1;
         if !seen_key || key.is_empty() {
-            d.batch_refuse(1, n, op, b"?", INVALID, b"the action carries no key");
+            return Err(d.batch_refuse(1, n, op, b"?", INVALID, b"the action carries no key"));
         }
         if op == b"put" {
             if !seen_val {
-                d.batch_refuse(1, n, b"put", key, INVALID, b"a put carries no value");
+                return Err(d.batch_refuse(1, n, b"put", key, INVALID, b"a put carries no value"));
             }
             let Some(v) = decode(val) else {
-                d.batch_refuse(1, n, b"put", key, INVALID, b"malformed base64 value")
+                return Err(d.batch_refuse(1, n, b"put", key, INVALID, b"malformed base64 value"));
             };
             let path = q(&[stage, b"/val.", n.to_string().as_bytes()]);
             *headed = *headed || head(d, stage);
             // under the state lock, so a signal's cleanup never removes the stage while a value
             // lands in it
-            let staged = *headed && {
-                let _held = state();
-                fs::write(path_of(&path), &v).is_ok()
-            };
+            let staged = *headed && d.held.with(|_st| fs::write(path_of(&path), &v).is_ok());
             if !staged {
                 let _ = crate::sys::remove_file(&path);
-                d.batch_refuse(2, n, b"put", key, WRITE, b"cannot stage the value");
+                return Err(d.batch_refuse(2, n, b"put", key, WRITE, b"cannot stage the value"));
             }
             acts.push(Action {
                 n,
@@ -471,7 +483,14 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             });
         } else {
             if seen_val {
-                d.batch_refuse(1, n, b"delete", key, INVALID, b"a delete carries no value");
+                return Err(d.batch_refuse(
+                    1,
+                    n,
+                    b"delete",
+                    key,
+                    INVALID,
+                    b"a delete carries no value",
+                ));
             }
             acts.push(Action {
                 n,
@@ -481,8 +500,10 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
                 expect: (!expect.is_empty()).then(|| expect.to_vec()),
             });
         }
+        Ok(())
     };
-    for mut l in stdin_lines() {
+    let lines = stdin_lines(&mut *d.input);
+    for mut l in lines {
         if l.last() == Some(&b'\r') {
             l.pop();
         }
@@ -491,19 +512,20 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
         }
         if let Some(o) = l.strip_prefix(b"action=") {
             close(
-                &mut acts, &mut open, &op, &key, &val, &expect, seen_key, seen_val, headed,
-            );
+                d, stage, &mut acts, &mut open, &op, &key, &val, &expect, seen_key, seen_val,
+                headed,
+            )?;
             open = true;
             op = o.to_vec();
             if op != b"put" && op != b"delete" {
-                d.batch_refuse(
+                return Err(d.batch_refuse(
                     1,
                     acts.len() + 1,
                     &op,
                     b"?",
                     INVALID,
                     &q(&[b"unknown action '", &op, b"' (put or delete)"]),
-                );
+                ));
             }
             key.clear();
             val.clear();
@@ -512,24 +534,24 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             seen_val = false;
         } else if let Some(k) = l.strip_prefix(b"key=") {
             if !open {
-                d.batch_refuse(
+                return Err(d.batch_refuse(
                     1,
                     1,
                     b"?",
                     b"?",
                     INVALID,
                     b"a payload line outside an action",
-                );
+                ));
             }
             if seen_key {
-                d.batch_refuse(
+                return Err(d.batch_refuse(
                     1,
                     acts.len() + 1,
                     &op,
                     &or_q(&key),
                     INVALID,
                     b"duplicate payload line 'key='",
-                );
+                ));
             }
             seen_key = true;
             key = unescape(k);
@@ -538,77 +560,77 @@ fn parse(d: &Drv, stage: &[u8], headed: &mut bool) -> Vec<Action> {
             }
         } else if let Some(f) = l.strip_prefix(b"if-match=") {
             if !open {
-                d.batch_refuse(
+                return Err(d.batch_refuse(
                     1,
                     1,
                     b"?",
                     b"?",
                     INVALID,
                     b"a payload line outside an action",
-                );
+                ));
             }
             if !expect.is_empty() {
-                d.batch_refuse(
+                return Err(d.batch_refuse(
                     1,
                     acts.len() + 1,
                     &op,
                     &or_q(&key),
                     INVALID,
                     b"duplicate payload line 'if-match='",
-                );
+                ));
             }
             if f.is_empty() {
-                d.batch_refuse(
+                return Err(d.batch_refuse(
                     1,
                     acts.len() + 1,
                     &op,
                     &or_q(&key),
                     INVALID,
                     b"an empty if-match (name a fingerprint or absent)",
-                );
+                ));
             }
             expect = f.to_vec();
         } else if let Some(v) = l.strip_prefix(b"value_b64=") {
             if !open {
-                d.batch_refuse(
+                return Err(d.batch_refuse(
                     1,
                     1,
                     b"?",
                     b"?",
                     INVALID,
                     b"a payload line outside an action",
-                );
+                ));
             }
             if seen_val {
-                d.batch_refuse(
+                return Err(d.batch_refuse(
                     1,
                     acts.len() + 1,
                     &op,
                     &or_q(&key),
                     INVALID,
                     b"duplicate payload line 'value_b64='",
-                );
+                ));
             }
             seen_val = true;
             val = v.to_vec();
         } else {
-            d.batch_refuse(
+            return Err(d.batch_refuse(
                 1,
                 acts.len() + 1,
                 &or_q(&op),
                 &or_q(&key),
                 INVALID,
                 &q(&[b"unknown payload line '", &l, b"'"]),
-            );
+            ));
         }
     }
     close(
-        &mut acts, &mut open, &op, &key, &val, &expect, seen_key, seen_val, headed,
-    );
+        d, stage, &mut acts, &mut open, &op, &key, &val, &expect, seen_key, seen_val, headed,
+    )?;
     if acts.is_empty() {
-        d.batch_refuse(1, 1, b"?", b"?", INVALID, b"the batch carries no actions");
+        return Err(d.batch_refuse(1, 1, b"?", b"?", INVALID, b"the batch carries no actions"));
     }
-    acts
+    Ok(acts)
 }
 
 /// One commit act with its record: the path it acts on, the staged value a put moves there,
@@ -641,7 +663,7 @@ impl Step {
 /// not stand yet (parents first), each put, and each delete of a root's copy present when its
 /// turn comes. Each path's file presence is followed through the action list from what the disk
 /// holds, so the first act on a path that held a file backs it up and no later one needs to.
-fn plan(d: &Drv, acts: &[Action]) -> Vec<Step> {
+fn plan(d: &Drv<'_>, acts: &[Action]) -> Vec<Step> {
     let top = d.ws.len() + 1;
     let mut held: HashMap<Vec<u8>, bool> = HashMap::new();
     let mut made: HashSet<Vec<u8>> = HashSet::new();
@@ -701,19 +723,20 @@ fn plan(d: &Drv, acts: &[Action]) -> Vec<Step> {
 /// they name, made durable before the first act (the stage folder synced, then the log fully);
 /// a failure prints its action line and the cleanup rolls the acts taken back; the commit point
 /// renames the log done.
-fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
+fn commit(d: &mut Drv<'_>, acts: &[Action], stage: &[u8], headed: bool) -> Result<(), End> {
     let steps = plan(d, acts);
     let log = q(&[stage, b"/", undo::LOG]);
     let mut text = if headed {
         Vec::new()
     } else {
-        undo::header(std::process::id().to_string().as_bytes(), &d.sd.ns, &d.ws)
+        undo::header(&d.pid, &d.sd.ns, &d.ws)
     };
     for s in &steps {
         text.extend(undo::line(&s.rec));
     }
-    let file = {
-        let mut st = state();
+    let ws = d.ws.clone();
+    let roots = d.roots();
+    let file = d.held.with(|st| {
         let f = fs::OpenOptions::new()
             .append(true)
             .create(true)
@@ -723,31 +746,30 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
             let recs = steps.iter().map(|s| s.rec.clone()).collect();
             st.undo = Some(Log {
                 stage: stage.to_vec(),
-                ws: d.ws.clone(),
-                roots: d.roots(),
+                ws,
+                roots,
                 recs,
                 mark: undo::LOG,
             });
         }
         f
-    };
+    });
     let Ok(file) = file else {
-        d.refuse(2, WRITE, b"cannot write the batch's undo log")
+        return Err(d.refuse(2, WRITE, b"cannot write the batch's undo log"));
     };
     for s in &steps {
         let Some(b) = &s.rec.bak else { continue };
         let b = q(&[stage, b"/", b]);
-        let kept = {
-            let _held = state();
+        let kept = d.held.with(|_st| {
             fs::hard_link(path_of(&s.abs), path_of(&b)).is_ok() || crate::sys::copy_file(&s.abs, &b)
-        };
+        });
         if !kept {
-            d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed());
+            return Err(d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed()));
         }
     }
     crate::sys::sync_dir(stage);
     if file.sync_all().is_err() {
-        d.refuse(2, WRITE, b"cannot write the batch's undo log");
+        return Err(d.refuse(2, WRITE, b"cannot write the batch's undo log"));
     }
     drop(file);
     // internal test stop: action k blocks after its last step took effect and before the next
@@ -759,16 +781,13 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
         .and_then(|r| std::str::from_utf8(r).ok())
         .and_then(|r| r.parse::<usize>().ok());
     for (i, s) in steps.iter().enumerate() {
-        let ok = {
-            let _held = state();
-            match s.rec.kind {
-                b'd' => fs::create_dir(path_of(&s.abs)).is_ok() || is_dir(&s.abs),
-                b'p' => crate::sys::move_entry(&s.src, &s.abs),
-                _ => crate::sys::remove_file(&s.abs) && !is_file(&s.abs),
-            }
-        };
+        let ok = d.held.with(|_st| match s.rec.kind {
+            b'd' => fs::create_dir(path_of(&s.abs)).is_ok() || is_dir(&s.abs),
+            b'p' => crate::sys::move_entry(&s.src, &s.abs),
+            _ => crate::sys::remove_file(&s.abs) && !is_file(&s.abs),
+        });
         if !ok {
-            d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed());
+            return Err(d.batch_refuse(2, s.n, s.op(), &s.key, WRITE, &s.failed()));
         }
         if stop_action == Some(s.n) && steps.get(i + 1).is_none_or(|next| next.n != s.n) {
             crate::sys::hold_by_clock(
@@ -783,7 +802,7 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
     for x in acts.iter().filter(|x| x.put) {
         let path = d.path(&x.key);
         if let Some(f) = d.fold_twin(&x.key, &path) {
-            d.batch_refuse(
+            return Err(d.batch_refuse(
                 1,
                 x.n,
                 b"put",
@@ -798,21 +817,21 @@ fn commit(d: &mut Drv, acts: &[Action], stage: &[u8], headed: bool) {
                     &d.sd.ns,
                     b"'",
                 ]),
-            );
+            ));
         }
     }
     d.drop_listings();
-    let committed = {
-        let mut st = state();
+    let committed = d.held.with(|st| {
         let ok = crate::sys::replace(&log, &q(&[stage, b"/", undo::DONE])).is_ok();
         if let Some(l) = st.undo.as_mut().filter(|_| ok) {
             l.mark = undo::DONE;
         }
         ok
-    };
+    });
     if !committed {
-        d.refuse(2, WRITE, b"cannot write the batch's undo log");
+        return Err(d.refuse(2, WRITE, b"cannot write the batch's undo log"));
     }
+    Ok(())
 }
 
 #[cfg(test)]

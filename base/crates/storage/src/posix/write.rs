@@ -5,7 +5,7 @@ use std::fs;
 use std::io::Write;
 use std::time::Duration;
 
-use super::{done, esc, lock_dir, q, state, Drv, EXISTS, INVALID, NOT_FOUND, READ, WRITE};
+use super::{esc, lock_dir_of, q, Drv, End, EXISTS, INVALID, NOT_FOUND, READ, WRITE};
 use crate::keyrule::{FoldSet, PutRefusal};
 use crate::sys::{dirname, exists, is_dir, mkdir_p, path_of};
 
@@ -52,8 +52,12 @@ impl NamespaceLockFail {
     }
 }
 
-fn namespace_lock_folder(ws: &[u8], ns: &[u8]) -> Result<Vec<u8>, NamespaceLockFail> {
-    let lock = q(&[&lock_dir(ws), b"/store-", ns, b".lock"]);
+fn namespace_lock_folder(
+    ws: &[u8],
+    fallback_tmp: &[u8],
+    ns: &[u8],
+) -> Result<Vec<u8>, NamespaceLockFail> {
+    let lock = q(&[&lock_dir_of(ws, fallback_tmp), b"/store-", ns, b".lock"]);
     if !mkdir_p(&dirname(&lock)) {
         return Err(NamespaceLockFail::Folder);
     }
@@ -72,13 +76,15 @@ fn take_namespace_lock_recording(
     ws: &[u8],
     ns: &[u8],
     wait: Duration,
+    steps: crate::lockdir::LockSteps,
+    fallback_tmp: &[u8],
     pid: impl FnOnce() -> Vec<u8>,
     record: impl FnOnce(&[u8]),
 ) -> Result<Vec<u8>, NamespaceLockFail> {
-    let lock = namespace_lock_folder(ws, ns)?;
+    let lock = namespace_lock_folder(ws, fallback_tmp, ns)?;
     let pid = pid();
     record(&lock);
-    lock_step(crate::lockdir::take(&lock, &pid, wait))?;
+    lock_step(crate::lockdir::take_steps(&lock, &pid, wait, steps))?;
     Ok(lock)
 }
 
@@ -100,13 +106,27 @@ pub fn take_namespace_lock(
     pid: &[u8],
     wait: Duration,
 ) -> Result<Vec<u8>, NamespaceLockFail> {
-    take_namespace_lock_recording(ws, ns, wait, || pid.to_vec(), |_| {})
+    let fallback_tmp = super::edge_fallback_tmp();
+    take_namespace_lock_recording(
+        ws,
+        ns,
+        wait,
+        crate::lockdir::LockSteps::product(),
+        &fallback_tmp,
+        || pid.to_vec(),
+        |_| {},
+    )
 }
 
-impl Drv {
+impl Drv<'_> {
     /// The namespace lock's folder under the drawer's lock folder.
     fn lock_path(&self) -> Vec<u8> {
-        q(&[&lock_dir(&self.ws), b"/store-", &self.sd.ns, b".lock"])
+        q(&[
+            &lock_dir_of(&self.ws, &self.fallback_tmp),
+            b"/store-",
+            &self.sd.ns,
+            b".lock",
+        ])
     }
 
     /// The namespace lock, a folder under the drawer's lock folder holding its holder pid,
@@ -116,7 +136,7 @@ impl Drv {
     /// call's only once the folder is made, so an interrupted waiter removes nothing. Once won,
     /// every batch of the namespace a dead writer left is settled before the call goes on, and a
     /// batch whose writer pid lives without the lock refuses the call ERR_STORAGE_LOCKED.
-    pub fn lock(&self, tail: &[u8]) {
+    pub fn lock(&mut self, tail: &[u8]) -> Result<(), End> {
         // The lock is recorded before the take: a signal that lands while the take makes the
         // folder would otherwise find nothing to give back and leave the folder behind. The
         // release removes it only while its holder pid is this process's, so a waiter that never
@@ -125,34 +145,35 @@ impl Drv {
             &self.ws,
             &self.sd.ns,
             self.wait,
-            || std::process::id().to_string().into_bytes(),
-            |lock| state().lock = Some(lock.to_vec()),
+            self.waits.lock_steps(),
+            &self.fallback_tmp,
+            || self.pid.clone(),
+            |lock| self.held.with(|st| st.lock = Some(lock.to_vec())),
         );
         if taken.is_err() {
-            state().lock = None;
+            self.held.with(|st| st.lock = None);
         }
         if let Err(f) = taken {
             let (code, msg) = f.refusal(&self.sd.ns, tail);
-            self.refuse(2, code, &msg);
+            return Err(self.refuse(2, code, &msg));
         }
-        self.recover(tail);
+        self.recover(tail)
     }
 
     /// The namespace lock taken once, without waiting and without refusing: a lock whose holder
     /// died is removed and taken; a live holder's or a pid-less one is left. False when not taken.
     pub fn try_lock(&self) -> bool {
         let lock = self.lock_path();
-        let pid = std::process::id().to_string().into_bytes();
-        state().lock = Some(lock.clone());
-        if !crate::lockdir::try_take(&lock, &pid) {
-            state().lock = None;
+        self.held.with(|st| st.lock = Some(lock.clone()));
+        if !crate::lockdir::try_take(&lock, &self.pid) {
+            self.held.with(|st| st.lock = None);
             return false;
         }
         true
     }
 
     pub fn unlock(&self) {
-        super::unlock(&mut state());
+        self.held.unlock();
     }
 
     /// The fallback root's folder (a key prefix without its slash) moved to the root by one
@@ -192,13 +213,13 @@ impl Drv {
 
     /// The lift of the key's top segment folder before a put or a delete writes it, a refusal in
     /// the function's own frame.
-    fn lift_for(&self, ns: &[u8], key: &[u8]) {
+    fn lift_for(&mut self, ns: &[u8], key: &[u8]) -> Result<(), End> {
         let top = key.split(|&c| c == b'/').next().unwrap_or(key);
         match self.lift(top) {
-            Ok(()) => {}
+            Ok(()) => Ok(()),
             Err(1) => {
                 self.unlock();
-                self.refuse(
+                Err(self.refuse(
                     1,
                     EXISTS,
                     &q(&[
@@ -208,11 +229,11 @@ impl Drv {
                         ns,
                         b"'",
                     ]),
-                );
+                ))
             }
             Err(_) => {
                 self.unlock();
-                self.refuse(
+                Err(self.refuse(
                     2,
                     WRITE,
                     &q(&[
@@ -222,7 +243,7 @@ impl Drv {
                         ns,
                         b"' failed",
                     ]),
-                );
+                ))
             }
         }
     }
@@ -246,7 +267,7 @@ impl Drv {
         None
     }
 
-    pub fn fold_refusal(&self, ns: &[u8], key: &[u8], stored: &[u8]) -> ! {
+    pub fn fold_refusal(&mut self, ns: &[u8], key: &[u8], stored: &[u8]) -> End {
         self.refuse(
             1,
             EXISTS,
@@ -265,7 +286,7 @@ impl Drv {
     /// The refusal of a twin pass failure: ERR_ENTITY_EXISTS for a put whose leading run folds
     /// onto a stored run of another spelling, ERR_INVALID_ARGUMENT for a put whose new leading
     /// run ends in a segment Windows cannot store, framed by its action in a batch.
-    pub fn twin_refuse(&self, n: usize, key: &[u8], r: &PutRefusal) -> ! {
+    pub fn twin_refuse(&mut self, n: usize, key: &[u8], r: &PutRefusal) -> End {
         let ns = &self.sd.ns;
         let (code, msg) = match r {
             PutRefusal::Reserved { seg } => (
@@ -306,7 +327,7 @@ impl Drv {
             ),
         };
         if self.fname == b"store.batch" {
-            self.batch_refuse(1, n, b"put", key, code, &msg);
+            return self.batch_refuse(1, n, b"put", key, code, &msg);
         }
         self.unlock();
         self.refuse(1, code, &msg)
@@ -337,23 +358,27 @@ pub(crate) fn prune(base: &[u8], rel: &[u8]) {
     }
 }
 
-pub(crate) fn put(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+pub(crate) fn put(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
     d.fname = b"store.put".to_vec();
     if a.len() < 2 {
-        d.refuse(1, INVALID, b"store.put takes the namespace and the key");
+        return d.refuse(1, INVALID, b"store.put takes the namespace and the key");
     }
     if a.len() > 2 {
-        d.refuse(1, INVALID, &q(&[b"unknown argument '", &a[2], b"'"]));
+        return d.refuse(1, INVALID, &q(&[b"unknown argument '", &a[2], b"'"]));
     }
     let (ns, key) = (&a[0], &a[1]);
-    d.store_data(b"store.put", ns);
-    d.lock(b"");
+    if let Err(e) = d.store_data(b"store.put", ns) {
+        return e;
+    }
+    if let Err(e) = d.lock(b"") {
+        return e;
+    }
     write_put(d, ns, key)
 }
 
 /// The put under the lock the caller holds: the twin pass, the lift, the staged value renamed
 /// onto the key, then the answer and the call's end.
-fn write_put(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
+fn write_put(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
     let mut fold = FoldSet::new(d.move_own());
     let hold = !fold.moving && fold.new_reserved(key).is_some();
     for k in d.live_for(&[key]) {
@@ -363,28 +388,29 @@ fn write_put(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
         }
     }
     if let Some(r) = fold.put(key) {
-        d.twin_refuse(1, key, &r);
+        return d.twin_refuse(1, key, &r);
     }
     let path = d.path(key);
     if let Some(f) = d.fold_twin(key, &path) {
         d.unlock();
-        d.fold_refusal(ns, key, &f);
+        return d.fold_refusal(ns, key, &f);
     }
-    d.lift_for(ns, key);
+    if let Err(e) = d.lift_for(ns, key) {
+        return e;
+    }
     let failed = q(&[b"the storage write of key '", key, b"' failed"]);
     let dir = dirname(&path);
     if !mkdir_p(&dir) {
         d.unlock();
-        d.refuse(2, WRITE, &failed);
+        return d.refuse(2, WRITE, &failed);
     }
     let name = &path[dir.len() + 1..];
     let mut made = None;
     for _ in 0..100 {
-        let tmp = q(&[&dir, b"/.", name, &crate::sys::temp_tail()]);
-        let mut st = state();
+        let tmp = q(&[&dir, b"/.", name, &d.nonce.tail()]);
         match crate::sys::create_new(&tmp) {
             Ok(f) => {
-                st.temps.push(tmp.clone());
+                d.held.with(|st| st.temps.push(tmp.clone()));
                 made = Some((tmp, f));
                 break;
             }
@@ -394,59 +420,59 @@ fn write_put(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
     }
     let Some((tmp, mut f)) = made else {
         d.unlock();
-        d.refuse(2, WRITE, &failed);
+        return d.refuse(2, WRITE, &failed);
     };
-    let copied = crate::sys::stdin_reader()
-        .and_then(|mut i| std::io::copy(&mut i, &mut f))
-        .is_ok()
-        && f.flush().is_ok();
+    let copied = std::io::copy(&mut *d.input, &mut f).is_ok() && f.flush().is_ok();
     drop(f);
     let landed = copied && {
-        let mut st = state();
         let ok = crate::sys::replace(&tmp, &path).is_ok();
         if ok {
-            st.temps.retain(|t| *t != tmp);
+            d.held.with(|st| st.temps.retain(|t| *t != tmp));
         }
         ok
     };
     if !landed {
-        let mut st = state();
         let _ = crate::sys::remove_file(&tmp);
-        st.temps.retain(|t| *t != tmp);
-        super::unlock(&mut st);
-        drop(st);
-        d.refuse(2, WRITE, &failed);
+        d.held.with(|st| st.temps.retain(|t| *t != tmp));
+        d.unlock();
+        return d.refuse(2, WRITE, &failed);
     }
     if let Some(f) = d.fold_twin(key, &path) {
         let _ = crate::sys::remove_file(&path);
         d.unlock();
-        d.fold_refusal(ns, key, &f);
+        return d.fold_refusal(ns, key, &f);
     }
     d.unlock();
-    d.answer(&q(&[
+    if let Err(e) = d.answer(&q(&[
         b"{\"namespace\":\"",
         &esc(ns),
         b"\",\"key\":\"",
         &esc(key),
         b"\"}\n",
-    ]));
-    done()
+    ])) {
+        return e;
+    }
+    d.done()
 }
 
-pub(crate) fn delete(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+pub(crate) fn delete(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
     d.fname = b"store.delete".to_vec();
     if a.len() < 2 {
-        d.refuse(1, INVALID, b"store.delete takes the namespace and the key");
+        return d.refuse(1, INVALID, b"store.delete takes the namespace and the key");
     }
     if a.len() > 2 {
-        d.refuse(1, INVALID, &q(&[b"unknown argument '", &a[2], b"'"]));
+        return d.refuse(1, INVALID, &q(&[b"unknown argument '", &a[2], b"'"]));
     }
     let (ns, key) = (&a[0], &a[1]);
-    d.store_data(b"store.delete", ns);
-    d.lock(b"");
+    if let Err(e) = d.store_data(b"store.delete", ns) {
+        return e;
+    }
+    if let Err(e) = d.lock(b"") {
+        return e;
+    }
     if !d.key_exists(key) {
         d.unlock();
-        d.refuse(
+        return d.refuse(
             1,
             NOT_FOUND,
             &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]),
@@ -457,8 +483,10 @@ pub(crate) fn delete(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
 
 /// The delete under the lock the caller holds: the key's files removed, the folders it emptied
 /// pruned, then the answer and the call's end.
-fn write_delete(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
-    d.lift_for(ns, key);
+fn write_delete(d: &mut Drv<'_>, ns: &[u8], key: &[u8]) -> End {
+    if let Err(e) = d.lift_for(ns, key) {
+        return e;
+    }
     let mut paths = vec![d.path(key)];
     if !d.sd.fallback.is_empty() {
         paths.push(q(&[&d.fallback_dir(), b"/", key, &d.sd.suffix]));
@@ -471,7 +499,7 @@ fn write_delete(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
         };
         if !removed || exists(p) {
             d.unlock();
-            d.refuse(
+            return d.refuse(
                 2,
                 WRITE,
                 &q(&[b"the storage remove of key '", key, b"' failed"]),
@@ -484,20 +512,22 @@ fn write_delete(d: &mut Drv, ns: &[u8], key: &[u8]) -> i32 {
         prune(&d.fallback_dir(), &rel);
     }
     d.unlock();
-    d.answer(&q(&[
+    if let Err(e) = d.answer(&q(&[
         b"{\"namespace\":\"",
         &esc(ns),
         b"\",\"key\":\"",
         &esc(key),
         b"\"}\n",
-    ]));
-    done()
+    ])) {
+        return e;
+    }
+    d.done()
 }
 
 /// The current value of a key the caller holds the lock for: the root's copy, else the
 /// fallback's; `Ok(None)` when neither holds it. A stored key the host will not let the driver
 /// read is a read failure, never absent: a condition that read it absent would overwrite it.
-pub(crate) fn current(d: &mut Drv, key: &[u8]) -> Result<Option<Vec<u8>>, ()> {
+pub(crate) fn current(d: &mut Drv<'_>, key: &[u8]) -> Result<Option<Vec<u8>>, ()> {
     let Some(p) = d.read_path(key) else {
         return Ok(None);
     };
@@ -508,10 +538,10 @@ pub(crate) fn current(d: &mut Drv, key: &[u8]) -> Result<Option<Vec<u8>>, ()> {
 /// one call under the namespace lock. The expected fingerprint is the lowercase SHA-256 hex of
 /// the value bytes, or the word `absent` for a create only write: a stored key then refuses
 /// ERR_ENTITY_EXISTS, and any other mismatch refuses ERR_CONFLICT before anything lands.
-pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+pub(crate) fn cond(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
     d.fname = b"store.cond".to_vec();
     if a.len() != 4 {
-        d.refuse(
+        return d.refuse(
             1,
             INVALID,
             b"store.cond takes the namespace, put or delete, the key, and the expected fingerprint",
@@ -521,20 +551,26 @@ pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     let put = match op.as_slice() {
         b"put" => true,
         b"delete" => false,
-        _ => d.refuse(
-            1,
-            INVALID,
-            &q(&[b"unknown condition action '", op, b"' (put or delete)"]),
-        ),
+        _ => {
+            return d.refuse(
+                1,
+                INVALID,
+                &q(&[b"unknown condition action '", op, b"' (put or delete)"]),
+            );
+        }
     };
-    d.store_data(b"store.cond", ns);
-    d.lock(b"");
+    if let Err(e) = d.store_data(b"store.cond", ns) {
+        return e;
+    }
+    if let Err(e) = d.lock(b"") {
+        return e;
+    }
     let now = match current(d, key) {
         Ok(Some(v)) => crate::sha256::hex(&v),
         Ok(None) => b"absent".to_vec(),
         Err(()) => {
             d.unlock();
-            d.refuse(
+            return d.refuse(
                 2,
                 READ,
                 &q(&[b"cannot read key '", key, b"' in namespace '", ns, b"'"]),
@@ -544,7 +580,7 @@ pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
     if expect == b"absent" {
         if now != b"absent" {
             d.unlock();
-            d.refuse(
+            return d.refuse(
                 1,
                 EXISTS,
                 &q(&[b"key '", key, b"' already exists in namespace '", ns, b"'"]),
@@ -552,7 +588,7 @@ pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         }
     } else if &now != expect {
         d.unlock();
-        d.refuse(
+        return d.refuse(
             1,
             "ERR_CONFLICT",
             &q(&[b"key '", key, b"' changed since the read"]),
@@ -566,7 +602,7 @@ pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             1,
             NOT_FOUND,
             &q(&[b"key '", key, b"' not found in namespace '", ns, b"'"]),
-        );
+        )
     } else {
         write_delete(d, ns, key)
     }
@@ -575,26 +611,30 @@ pub(crate) fn cond(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
 /// store.promote <namespace> <prefix>: one whole key prefix moved from the namespace's fallback
 /// root to its root, one folder rename under the namespace lock; state moved, or none when the
 /// fallback holds no folder for the prefix or the namespace declares no fallback.
-pub(crate) fn promote(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
+pub(crate) fn promote(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
     d.fname = b"store.promote".to_vec();
     if a.len() != 2 {
-        d.refuse(
+        return d.refuse(
             1,
             INVALID,
             b"store.promote takes the namespace and a key prefix ending in a slash",
         );
     }
     let (ns, prefix) = (&a[0], &a[1]);
-    d.store_data(b"store.promote", ns);
+    if let Err(e) = d.store_data(b"store.promote", ns) {
+        return e;
+    }
     let top = &prefix[..prefix.len() - 1];
     let mut moved = false;
     if !d.sd.fallback.is_empty() && is_dir(&q(&[&d.fallback_dir(), b"/", top])) {
-        d.lock(b"");
+        if let Err(e) = d.lock(b"") {
+            return e;
+        }
         match d.lift(top) {
             Ok(()) => {}
             Err(1) => {
                 d.unlock();
-                d.refuse(
+                return d.refuse(
                     1,
                     EXISTS,
                     &q(&[
@@ -608,7 +648,7 @@ pub(crate) fn promote(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
             }
             Err(_) => {
                 d.unlock();
-                d.refuse(
+                return d.refuse(
                     2,
                     WRITE,
                     &q(&[
@@ -627,7 +667,7 @@ pub(crate) fn promote(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         d.fallback_drop();
     }
     let state: &[u8] = if moved { b"moved" } else { b"none" };
-    d.answer(&q(&[
+    if let Err(e) = d.answer(&q(&[
         b"{\"namespace\":\"",
         &esc(ns),
         b"\",\"prefix\":\"",
@@ -635,6 +675,8 @@ pub(crate) fn promote(d: &mut Drv, a: &[Vec<u8>]) -> i32 {
         b"\",\"state\":\"",
         state,
         b"\"}\n",
-    ]));
-    done()
+    ])) {
+        return e;
+    }
+    d.done()
 }
