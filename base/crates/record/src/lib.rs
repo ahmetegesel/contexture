@@ -21,16 +21,29 @@ use std::io::{Read, Write};
 
 use ctx_storage::front::{EnvPaths, FrontEdge, Opened};
 use ctx_storage::posix::{fallback_tmp_value, Waits};
-use ctx_storage::sys::{env_bytes, local_time, os_bytes, own_start_token, q};
+use ctx_storage::sys::{env_bytes, local_time, os_bytes, own_start_token, q, shell_pwd};
 
 pub use ctx_core::{model, text};
 
 use crate::store::{Fail, Store};
 
+fn store_root() -> Vec<u8> {
+    let r = env_bytes("CTX_STORE_ROOT");
+    if !r.is_empty() {
+        return r;
+    }
+    match ctx_storage::drawer::find(&shell_pwd()) {
+        Ok(dir) => ctx_storage::drawer::workspace_root(&dir),
+        Err(_) => ctx_storage::drawer::locate(&shell_pwd())
+            .map(|dir| ctx_storage::drawer::workspace_root(&dir))
+            .unwrap_or_else(shell_pwd),
+    }
+}
+
 /// The record data entry's edge values, built once at entry: the storage opened for the
-/// workspace the edge names, the option values read once, and the drawer's ctx binary.
-fn app_edge() -> (Opened, FrontEdge, Vec<u8>) {
-    let root = ctx_loop::store::store_root();
+/// workspace found from CTX_STORE_ROOT or the drawer walk, and the option values read once.
+fn app_edge() -> (Opened, FrontEdge) {
+    let root = store_root();
     let drawer = q(&[&root, b"/.contexture"]);
     let fallback_tmp = fallback_tmp_value(&env_bytes("TMPDIR"), &env_bytes("USER"));
     let ctx_bin = ctx_storage::drawer::engine_bin(&drawer);
@@ -81,7 +94,7 @@ fn app_edge() -> (Opened, FrontEdge, Vec<u8>) {
         },
         nonce_seed: nanos ^ (u64::from(pid_num) << 32),
     };
-    (opened, edge, ctx_bin)
+    (opened, edge)
 }
 
 /// The data script's entry: one function and its bounded arguments, a payload on stdin, and the
@@ -105,7 +118,7 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         );
         return 2;
     }
-    let (opened, edge, _ctx_bin) = app_edge();
+    let (opened, edge) = app_edge();
     let store = match Store::new(&opened, &edge, argv0) {
         Ok(s) => s,
         Err(f) => {

@@ -7,7 +7,7 @@ use std::time::Duration;
 use ctx_core::contract::ResolverAnswer;
 use ctx_storage::front::{Admission, FrontEdge, Opened, OpenedCall};
 use ctx_storage::posix::{Nonce, Sink};
-use ctx_storage::sys::{dirname, env_bytes, is_file, logical, q, self_path, shell_pwd};
+use ctx_storage::sys::{dirname, is_file, logical, q, self_path};
 
 /// The record layer's one refusal carrier: the exit code and the one stderr line every caller
 /// prints. The operation refusals and the text views' refusals are this one type.
@@ -622,19 +622,6 @@ impl Store {
 /// The library lock a write holds from its read to its commit: the turn's namespace filling,
 /// removed on drop, a signal included by the run's cleanup list.
 pub use crate::turn::LibLock;
-
-pub fn store_root() -> Vec<u8> {
-    let r = env_bytes("CTX_STORE_ROOT");
-    if !r.is_empty() {
-        return r;
-    }
-    match ctx_storage::drawer::find(&shell_pwd()) {
-        Ok(dir) => ctx_storage::drawer::workspace_root(&dir),
-        Err(_) => ctx_storage::drawer::locate(&shell_pwd())
-            .map(|dir| ctx_storage::drawer::workspace_root(&dir))
-            .unwrap_or_else(shell_pwd),
-    }
-}
 
 /// The keys of a store.list answer, one per line, as u_keys_parse read them.
 pub fn parse_keys(ans: &[u8]) -> Vec<Vec<u8>> {

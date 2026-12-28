@@ -156,13 +156,18 @@ pub fn text(store: &Store, name: &[u8]) -> RhythmText {
 /// source at all, and, when a name is asked, that rhythm's declared name and steps or that the
 /// name is not in force.
 pub fn in_force(store: &Store, name: Option<&[u8]>) -> RhythmInForce {
-    if !present(store) {
+    let manifest = module_present(store.root());
+    let Some(name) = name else {
+        if manifest || !records(store).is_empty() {
+            return RhythmInForce::Present;
+        }
+        return RhythmInForce::Absent;
+    };
+    let all = records(store);
+    if !manifest && all.is_empty() {
         return RhythmInForce::Absent;
     }
-    let Some(name) = name else {
-        return RhythmInForce::Present;
-    };
-    match steps(store, name) {
+    match steps_in(&all, name) {
         RhythmAnswer::Steps { declared, steps } => RhythmInForce::Steps { declared, steps },
         RhythmAnswer::Missing => RhythmInForce::Missing,
     }
@@ -171,12 +176,16 @@ pub fn in_force(store: &Store, name: Option<&[u8]>) -> RhythmInForce {
 /// The loop's answer to the core's rhythm question: the effective rhythm's declared name and
 /// steps numbered from one, or that no rhythm of that name is in force.
 pub fn steps(store: &Store, name: &[u8]) -> RhythmAnswer {
-    if !present(store) {
+    let all = records(store);
+    if !module_present(store.root()) && all.is_empty() {
         return RhythmAnswer::Missing;
     }
-    let all = records(store);
+    steps_in(&all, name)
+}
+
+fn steps_in(all: &[RhythmRecord], name: &[u8]) -> RhythmAnswer {
     let builtin = builtin_record(name);
-    let Some(rec) = effective_copy(&all, builtin.as_ref(), name) else {
+    let Some(rec) = effective_copy(all, builtin.as_ref(), name) else {
         return RhythmAnswer::Missing;
     };
     RhythmAnswer::Steps {

@@ -301,6 +301,26 @@ fn rhythm_list_reads_one_listing_and_one_batched_get() {
 }
 
 #[test]
+fn rhythm_in_force_without_manifest_reads_one_listing_and_one_batched_get() {
+    let _serial = support::serial();
+    let case = support::case("load-joins-rhythm-no-manifest");
+    fixture(&case);
+    fs::remove_file(case.root.join(".contexture/modules/rhythm/module"))
+        .expect("the rhythm module manifest");
+    let ((out, err, rc), trace) = traced(&case, "no-manifest", || case.load(&["u", "1"]));
+    assert_eq!(rc, 0, "stderr: {}", String::from_utf8_lossy(&err));
+    assert_eq!(err, b"");
+    assert_eq!(trace.children, 0);
+    assert_eq!(trace.trace, expected_page());
+    assert_eq!(
+        String::from_utf8(ctx_storage::sha256::hex(&out)).expect("hex"),
+        "10c8880842f736e0cf906d8e4539b458baf462761ed60cce1cd9ac3752f95340",
+        "stdout: {}",
+        String::from_utf8_lossy(&out)
+    );
+}
+
+#[test]
 fn missing_unit_load_keeps_the_missing_refusal_bytes() {
     let _serial = support::serial();
     let case = support::case("load-joins-missing");
