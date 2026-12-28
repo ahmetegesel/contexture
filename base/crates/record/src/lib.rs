@@ -19,11 +19,70 @@ pub mod transfer_door;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 
-use ctx_storage::sys::os_bytes;
+use ctx_storage::front::{EnvPaths, FrontEdge, Opened};
+use ctx_storage::posix::{fallback_tmp_value, Waits};
+use ctx_storage::sys::{env_bytes, local_time, os_bytes, own_start_token, q};
 
 pub use ctx_core::{model, text};
 
 use crate::store::{Fail, Store};
+
+/// The record data entry's edge values, built once at entry: the storage opened for the
+/// workspace the edge names, the option values read once, and the drawer's ctx binary.
+fn app_edge() -> (Opened, FrontEdge, Vec<u8>) {
+    let root = ctx_loop::store::store_root();
+    let drawer = q(&[&root, b"/.contexture"]);
+    let fallback_tmp = fallback_tmp_value(&env_bytes("TMPDIR"), &env_bytes("USER"));
+    let ctx_bin = ctx_storage::drawer::engine_bin(&drawer);
+    let opened = Opened::new(
+        root.clone(),
+        drawer,
+        fallback_tmp,
+        Waits::product(),
+        Vec::new(),
+    );
+    let opt = |name: &str| {
+        let v = env_bytes(name);
+        if v.is_empty() {
+            None
+        } else {
+            Some(v)
+        }
+    };
+    let pid_num = std::process::id();
+    let pid = pid_num.to_string().into_bytes();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let stop = env_bytes("CTX_BATCH_TEST_STOP");
+    let test_stop = stop
+        .strip_prefix(b"action:")
+        .and_then(|r| std::str::from_utf8(r).ok())
+        .and_then(|r| r.parse::<usize>().ok());
+    let me = std::env::current_exe()
+        .map(|p| os_bytes(p.as_os_str()))
+        .unwrap_or_else(|_| ctx_bin.clone());
+    let edge = FrontEdge {
+        pwd: root,
+        me,
+        help: env_bytes("CTX_HELP") == b"1",
+        env_driver: env_bytes("CTX_STORAGE_DRIVER"),
+        scratch_root: env_bytes("CTX_SCRATCH_ROOT"),
+        test_stop,
+        move_token: env_bytes("CTX_STORAGE_MOVE"),
+        pid,
+        start_token: own_start_token(),
+        local_time,
+        env_paths: EnvPaths {
+            path: opt("PATH"),
+            pathext: opt("PATHEXT"),
+            system_root: opt("SystemRoot"),
+        },
+        nonce_seed: nanos ^ (u64::from(pid_num) << 32),
+    };
+    (opened, edge, ctx_bin)
+}
 
 /// The data script's entry: one function and its bounded arguments, a payload on stdin, and the
 /// answer on stdout.
@@ -46,7 +105,8 @@ pub fn main(argv0: &OsString, args: &[OsString]) -> i32 {
         );
         return 2;
     }
-    let store = match Store::new(argv0) {
+    let (opened, edge, _ctx_bin) = app_edge();
+    let store = match Store::new(&opened, &edge, argv0) {
         Ok(s) => s,
         Err(f) => {
             let _ = std::io::stderr().write_all(&f.stderr);

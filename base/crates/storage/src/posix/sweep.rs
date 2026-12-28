@@ -1031,7 +1031,8 @@ pub(crate) fn sweep(d: &mut Drv<'_>, a: &[Vec<u8>]) -> End {
             );
         }
     }
-    let (rc, list, _) = crate::store_data::call(&d.ws, &[b"--list"]);
+    let ans = crate::store_data::list(&d.ws);
+    let (rc, list) = (ans.rc, ans.stdout);
     if rc != 0 {
         return d.refuse(
             2,

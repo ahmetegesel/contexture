@@ -202,8 +202,8 @@ fn ran(inputs: &Inputs, job: &Job, lbl: &[u8], sink: &mut Output) -> Result<Answ
 /// dangling driver's notice follows a landed write, as today.
 fn run_write(lbl: &[u8], inputs: &Inputs, job: &Job, sink: &mut Output) -> i32 {
     crate::signals::arm();
-    let store = ctx_record::store::Store::open(&inputs.root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = ctx_record::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
     match ctx_loop::Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
         ctx_loop::Outcome::Answered { answer, .. } => match answer {
             Answer::ConfigWritten { dangling } => match dangling {

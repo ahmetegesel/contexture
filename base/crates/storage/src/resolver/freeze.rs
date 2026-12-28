@@ -44,7 +44,8 @@ impl DrainFail {
 ///
 /// Returns the resolver's READ refusal when the declaration listing cannot be read whole.
 pub fn declared_namespaces(ws: &[u8]) -> Result<Vec<Vec<u8>>, DrainFail> {
-    let (rc, listing, _) = store_data::call(ws, &[b"--list"]);
+    let ans = store_data::list(ws);
+    let (rc, listing) = (ans.rc, ans.stdout);
     if rc != 0 {
         return Err(DrainFail {
             rc: 2,

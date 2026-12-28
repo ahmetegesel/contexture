@@ -219,8 +219,13 @@ fn record_sweep_flat(count: usize, bytes: usize) -> Vec<u8> {
 
 /// A record-shaped dry run: every key of the unit namespace the declared records and the
 /// reserved areas leave beyond them is named in the sweep line form, and nothing is written.
-fn record_dry_run(root: &[u8], all: bool, units: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let store = ctx_loop::store::Store::open(root, b"unit");
+fn record_dry_run(
+    inputs: &crate::inputs::Inputs,
+    all: bool,
+    units: &[Vec<u8>],
+    sink: &mut Output,
+) -> i32 {
+    let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
     let keys = match store.list_checked(b"") {
         Ok(k) => k,
         Err(f) => {
@@ -392,11 +397,16 @@ fn bad_forward(value: &[u8], why: &[u8], sink: &mut Output) -> i32 {
 
 /// mg_prefix_ok: a side of a forward is a full address prefix, names no retired short form, holds
 /// no placeholder, and ends in a slash or a hash.
-fn prefix_ok(root: &[u8], value: &[u8], side: &[u8], sink: &mut Output) -> Option<i32> {
+fn prefix_ok(
+    inputs: &crate::inputs::Inputs,
+    value: &[u8],
+    side: &[u8],
+    sink: &mut Output,
+) -> Option<i32> {
     if !ctx_record::engine::ref_shape_ok(&cat(&[side, b"x"])) {
         return Some(bad_forward(value, b"the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes", sink));
     }
-    if super::refs_wire::suggest(root, &cat(&[side, b"x"]), b"<unit>").is_some() {
+    if super::refs_wire::suggest(inputs, &cat(&[side, b"x"]), b"<unit>").is_some() {
         return Some(bad_forward(
             value,
             &cat(&[
@@ -499,10 +509,10 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
                 if fwd_old.is_empty() || fwd_new.is_empty() {
                     return bad_forward(v, b"the form is --forward=<old prefix>=<new prefix>, each prefix an owner, a hash, and an optional path prefix, one token without blanks, control characters, or double quotes", sink);
                 }
-                if let Some(rc) = prefix_ok(root, v, &fwd_old, sink) {
+                if let Some(rc) = prefix_ok(inputs, v, &fwd_old, sink) {
                     return rc;
                 }
-                if let Some(rc) = prefix_ok(root, v, &fwd_new, sink) {
+                if let Some(rc) = prefix_ok(inputs, v, &fwd_new, sink) {
                     return rc;
                 }
                 if let Some(rc) = new_inside(root, v, &fwd_new, sink) {
@@ -598,7 +608,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         return 2;
     }
     // the declaration guard's read stays at the edge, once, as the data program read it
-    let store = ctx_loop::store::Store::open(root, b"unit");
+    let store = ctx_loop::store::Store::open(&inputs.opened, &inputs.edge, b"unit");
     let declared = match store.data_reader(b"unit", b"--with-unsearched") {
         Ok(d) => declares_unsearched(&d),
         Err(_) => {
@@ -617,7 +627,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             );
             return 1;
         }
-        return record_dry_run(root, all, &units, sink);
+        return record_dry_run(inputs, all, &units, sink);
     }
     let plan = Job::SweepPlan(SweepPlan {
         caller: Caller::default(),

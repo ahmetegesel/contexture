@@ -149,8 +149,8 @@ pub enum Run {
 /// policy: every address walked through its owner, the hooks told after the answer.
 pub fn run(inputs: &crate::inputs::Inputs, job: &Job) -> Run {
     crate::signals::arm();
-    let store = Store::open(&inputs.root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
     match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
         Outcome::Answered {
             answer,
@@ -242,7 +242,7 @@ pub fn finish_with(
                 sink.err(&err);
             }
             if !tells.is_empty() {
-                let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+                let bin = inputs.ctx_bin.clone();
                 let told = hooks::tell(&bin, &inputs.root, &tells);
                 if let Some(failed) = told.iter().find(|h| !h.told) {
                     let msg = cat(&[
@@ -283,7 +283,7 @@ pub fn finish_with(
 /// Whether the drawer is record-shaped: the unit namespace holds at least one top-level unit
 /// record (a key with no slash), as every drawer the new commands write does.
 pub fn record_world(inputs: &crate::inputs::Inputs) -> bool {
-    let store = Store::open(&inputs.root, b"unit");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     if store
         .record_list(b"_decl/unit/")
         .map(|keys| keys.iter().any(|k| k.starts_with(b"_decl/unit/")))
@@ -302,7 +302,7 @@ pub fn unit_record_exists(inputs: &crate::inputs::Inputs, unit: &[u8]) -> bool {
     if unit.is_empty() || unit.contains(&b'/') || unit.first() == Some(&b'-') {
         return false;
     }
-    let store = Store::open(&inputs.root, b"unit");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     matches!(store.record_get(unit), Ok(Some(_)))
 }
 
@@ -312,7 +312,7 @@ pub fn old_state_exists(inputs: &crate::inputs::Inputs, unit: &[u8]) -> bool {
         return false;
     }
     let key = cat(&[unit, b"/state"]);
-    let store = Store::open(&inputs.root, b"unit");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     matches!(store.record_get(&key), Ok(Some(_)))
 }
 

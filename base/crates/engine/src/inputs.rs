@@ -7,7 +7,115 @@
 //! in: no verb decides on it, and the storage child keeps inheriting its variable.
 
 use ctx_storage::conf;
-use ctx_storage::sys::{env_bytes, local_time, q, universal_clock};
+use ctx_storage::front::{EnvPaths, FrontEdge, Opened};
+use ctx_storage::posix::{fallback_tmp_value, Waits};
+use ctx_storage::sys::{env_bytes, local_time, os_bytes, own_start_token, q, universal_clock};
+
+use crate::listing::Drawer;
+
+/// The app's edge values, built once when the command line starts: the storage opened for the
+/// located workspace, the option values the one app read once, and the ctx binary the command
+/// line hands its module programs and hooks.
+pub struct App {
+    pub opened: Opened,
+    pub edge: FrontEdge,
+    pub ctx_bin: Vec<u8>,
+}
+
+/// The three app values a helper needs: the opened storage, the edge options, and the ctx binary.
+/// Both the app edge and a command's gathered inputs answer them.
+pub trait EdgeValues {
+    fn workspace(&self) -> &Opened;
+    fn edge(&self) -> &FrontEdge;
+    fn ctx_bin(&self) -> &[u8];
+}
+
+impl EdgeValues for App {
+    fn workspace(&self) -> &Opened {
+        &self.opened
+    }
+
+    fn edge(&self) -> &FrontEdge {
+        &self.edge
+    }
+
+    fn ctx_bin(&self) -> &[u8] {
+        &self.ctx_bin
+    }
+}
+
+impl EdgeValues for Inputs {
+    fn workspace(&self) -> &Opened {
+        &self.opened
+    }
+
+    fn edge(&self) -> &FrontEdge {
+        &self.edge
+    }
+
+    fn ctx_bin(&self) -> &[u8] {
+        &self.ctx_bin
+    }
+}
+
+/// Build the app's edge values from the located drawer: the environment, the clock, and the
+/// process are read here once at the command line's start, and every call carries the values.
+pub fn app(d: &Drawer) -> App {
+    let root = d.root.clone();
+    let fallback_tmp = fallback_tmp_value(&env_bytes("TMPDIR"), &env_bytes("USER"));
+    let opened = Opened::new(
+        root.clone(),
+        d.dir.clone(),
+        fallback_tmp,
+        Waits::product(),
+        Vec::new(),
+    );
+    let opt = |name: &str| {
+        let v = env_bytes(name);
+        if v.is_empty() {
+            None
+        } else {
+            Some(v)
+        }
+    };
+    let pid_num = std::process::id();
+    let pid = pid_num.to_string().into_bytes();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let stop = env_bytes("CTX_BATCH_TEST_STOP");
+    let test_stop = stop
+        .strip_prefix(b"action:")
+        .and_then(|r| std::str::from_utf8(r).ok())
+        .and_then(|r| r.parse::<usize>().ok());
+    let me = std::env::current_exe()
+        .map(|p| os_bytes(p.as_os_str()))
+        .unwrap_or_else(|_| d.ctx_bin());
+    let edge = FrontEdge {
+        pwd: root,
+        me,
+        help: env_bytes("CTX_HELP") == b"1",
+        env_driver: env_bytes("CTX_STORAGE_DRIVER"),
+        scratch_root: env_bytes("CTX_SCRATCH_ROOT"),
+        test_stop,
+        move_token: env_bytes("CTX_STORAGE_MOVE"),
+        pid,
+        start_token: own_start_token(),
+        local_time,
+        env_paths: EnvPaths {
+            path: opt("PATH"),
+            pathext: opt("PATHEXT"),
+            system_root: opt("SystemRoot"),
+        },
+        nonce_seed: nanos ^ (u64::from(pid_num) << 32),
+    };
+    App {
+        opened,
+        edge,
+        ctx_bin: d.ctx_bin(),
+    }
+}
 
 /// The drawer's configuration file as the shared reader takes it.
 pub enum ConfigText {
@@ -37,6 +145,12 @@ pub struct Inputs {
     pub root: Vec<u8>,
     /// The drawer folder under the root.
     pub drawer: Vec<u8>,
+    /// The storage opened for this workspace once at the command line's start.
+    pub opened: Opened,
+    /// The app's edge option values, read once at the command line's start.
+    pub edge: FrontEdge,
+    /// The ctx binary value the command line hands its module programs and hooks.
+    pub ctx_bin: Vec<u8>,
     /// The one universal reading a record's mechanical fields take, RFC 3339 UTC with six
     /// fractional digits (`YYYY-MM-DDTHH:MM:SS.ffffffZ`), read once at the start.
     pub now: Vec<u8>,
@@ -89,13 +203,15 @@ fn epoch_at(second: &[u8], who: u32) -> Vec<u8> {
 /// [`universal_clock`]. [`Inputs::date`] and [`Inputs::datetime`] are the named exception:
 /// each calls [`local_time`] separately and reads the local clock again, so a write near
 /// midnight can stamp them from instants other than `now` (the blueprint fallback).
-pub fn gather(root: &[u8], drawer: &[u8]) -> Inputs {
+pub fn gather(app: &App) -> Inputs {
+    let root = &app.opened.root;
+    let drawer = &app.opened.drawer;
     let who = std::process::id();
     let (now, epoch_seconds, seed) = universal_clock();
     let date = local_time("%Y-%m-%d");
     let epoch = epoch_at(&epoch_seconds, who);
     let datetime = local_time("%Y%m%d-%H%M%S");
-    let storage_driver = env_bytes("CTX_STORAGE_DRIVER");
+    let storage_driver = app.edge.env_driver.clone();
     let file = q(&[drawer, b"/config"]);
     let text = match conf::text(&file) {
         None => ConfigText::Absent,
@@ -108,8 +224,11 @@ pub fn gather(root: &[u8], drawer: &[u8]) -> Inputs {
         Some(Ok(b)) => ConfigText::Text(b),
     };
     Inputs {
-        root: root.to_vec(),
-        drawer: drawer.to_vec(),
+        root: root.clone(),
+        drawer: drawer.clone(),
+        opened: app.opened.clone(),
+        edge: app.edge.clone(),
+        ctx_bin: app.ctx_bin.clone(),
         now,
         date,
         epoch,

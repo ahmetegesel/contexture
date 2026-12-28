@@ -184,11 +184,11 @@ pub fn format_one_admits(
     }
 }
 
-fn format_one_freeze_held(d: &Drawer, words: &[Vec<u8>], hook_point: &[u8]) -> bool {
+fn format_one_freeze_held(app: &crate::inputs::App, words: &[Vec<u8>], hook_point: &[u8]) -> bool {
     if hook_point != b"upgrade" || format_one_private_read(words).is_none() {
         return false;
     }
-    let answer = Store::open(&d.root, b"unit").move_state();
+    let answer = Store::open(&app.opened, &app.edge, b"unit").move_state();
     answer.code == 0 && answer.out.starts_with(b"held")
 }
 
@@ -202,6 +202,7 @@ pub fn run_in(
     args: &[OsString],
     sink: &mut Output,
 ) -> i32 {
+    let app = crate::inputs::app(d);
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     if format == 0 && a.first().map(Vec::as_slice) != Some(b"migrate") {
         emit_err(b"this workspace is a shell-era drawer (record format 0); run ctx migrate to move it to the machine install (ERR_INVALID_TRANSITION)", sink);
@@ -209,7 +210,7 @@ pub fn run_in(
     }
     if format == 1 {
         let hook_point = env_bytes("CTX_HOOK_POINT");
-        let held = format_one_freeze_held(d, &a, &hook_point);
+        let held = format_one_freeze_held(&app, &a, &hook_point);
         let modules = if a.len() == 1 {
             crate::listing::modules(d, &d.reserved()).0
         } else {
@@ -268,31 +269,35 @@ pub fn run_in(
                 1
             }
         },
-        Some(b"run") => crate::run::main(Some(d), rest, sink),
+        Some(b"run") => crate::run::main(Some(d), Some(&app), rest, sink),
         Some(b"compose") => compose(d, rest, sink),
-        Some(b"extension") => crate::package::verbs::main(d, words, sink),
+        Some(b"extension") => crate::package::verbs::main(d, &app, words, sink),
         Some(b"package") => {
             sink.put(To::Err, b"ctx package retired: use ctx extension\n");
             1
         }
-        Some(b"migrate") => crate::migrate::main(d, format, rest, sink),
-        Some(b"search") => crate::search::main(d, rest, sink),
+        Some(b"migrate") => crate::migrate::main(d, &app, format, rest, sink),
+        Some(b"search") => crate::search::main(d, &app, rest, sink),
         Some(b"config") => {
-            let inputs = crate::inputs::gather(&d.root, &d.dir);
+            let inputs = crate::inputs::gather(&app);
             crate::config::assembly::verb(&inputs, words, sink)
         }
         Some(b"_hooks") => crate::hooks::main(d, rest, sink),
-        Some(b"_data") => crate::data::main(d, rest, sink),
+        Some(b"_data") => crate::data::main(d, &app, rest, sink),
         Some(b"_module") => crate::private::module(rest, sink),
         Some(b"_reserved") => crate::private::reserved(rest, sink),
         Some(b"_builtin") => crate::private::builtin(rest, sink),
         Some(b"_owner") => crate::private::owner(d, rest, sink),
         Some(b"_package") => crate::package::manifest::reader(rest, sink),
-        Some(b"_store") => crate::store_verbs::declaration::reader(d, rest, sink),
+        Some(b"_store") => {
+            let inputs = crate::inputs::gather(&app);
+            crate::store_verbs::declaration::reader(&inputs, rest, sink)
+        }
         Some(target) => dispatch(
             Help::new(d, r.get_or_init(|| d.reserved())),
             target,
             words,
+            &app,
             sink,
         ),
     }
@@ -358,7 +363,7 @@ fn no_drawer(args: &[OsString], a: &[Vec<u8>], sink: &mut Output) -> i32 {
                 emit_err(&line, sink);
                 return 1;
             }
-            crate::run::main(None, args.get(1..).unwrap_or_default(), sink)
+            crate::run::main(None, None, args.get(1..).unwrap_or_default(), sink)
         }
         Some(b"_module") => crate::private::module(args.get(1..).unwrap_or_default(), sink),
         Some(b"_package") => {
@@ -438,7 +443,13 @@ fn exec(mut c: Command, file: &[u8], sink: &mut Output) -> i32 {
 
 /// A module target: discovery's warnings on every attempt, then its help forms, --diagnose, or
 /// a verb.
-fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>], sink: &mut Output) -> i32 {
+fn dispatch(
+    mut h: Help<'_>,
+    target: &[u8],
+    args: &[Vec<u8>],
+    app: &crate::inputs::App,
+    sink: &mut Output,
+) -> i32 {
     let mods = h.listed(sink);
     if target == b"session" {
         sink.put(To::Err, b"ctx session retired: use ctx unit\n");
@@ -483,7 +494,7 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>], sink: &mut Output)
             if let Some(rc) = sub_first(&mut h, target, &md, b"config", rest, sink) {
                 return rc;
             }
-            let inputs = crate::inputs::gather(&d.root, &d.dir);
+            let inputs = crate::inputs::gather(app);
             return crate::config::assembly::owner_at(
                 &inputs,
                 target,
@@ -542,7 +553,7 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>], sink: &mut Output)
             {
                 return rc;
             }
-            run(d, target, &md, b"diagnose", rest, None, sink)
+            run(d, app, target, &md, b"diagnose", rest, None, sink)
         }
         verb => {
             if target == b"unit" {
@@ -565,27 +576,32 @@ fn dispatch(mut h: Help<'_>, target: &[u8], args: &[Vec<u8>], sink: &mut Output)
                 return rc;
             }
             let scratch = crate::children::scratch_root(&d.tmp(), sink);
-            run(d, target, &md, verb, rest, scratch, sink)
+            run(d, app, target, &md, verb, rest, scratch, sink)
         }
     }
 }
 
 /// The dispatch exports every verb, hook, and declared program receives.
-fn dispatch_env(c: &mut Command, d: &Drawer, m: &[u8], md: &[u8]) {
+fn dispatch_env(c: &mut Command, d: &Drawer, app: &crate::inputs::App, m: &[u8], md: &[u8]) {
     c.current_dir(path_of(&d.root))
         .env("PWD", path_of(&d.root))
         .env("CTX_ROOT", path_of(&d.root))
         .env("CTX_MODULE_DIR", path_of(md))
         .env("CTX_MODULE", path_of(m))
-        .env("CTX_BIN", path_of(&d.ctx_bin()))
+        .env("CTX_BIN", path_of(&app.ctx_bin))
         .env("LC_ALL", "C");
 }
 
 /// The verb's declared program exec'd from the workspace root with the dispatch exports; a
 /// scratch root exported when the dispatch named one (--diagnose names none, an inherited one
 /// passing). A manifest command runs its declared program with its fixed arguments first.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the dispatch carries the drawer, app values, module, folder, verb, arguments, scratch and sink"
+)]
 fn run(
     d: &Drawer,
+    app: &crate::inputs::App,
     m: &[u8],
     md: &[u8],
     verb: &[u8],
@@ -595,7 +611,7 @@ fn run(
 ) -> i32 {
     if builtin_at(d, md).is_some_and(|b| b.verb(verb).is_some()) {
         if let Some(f) = crate::native::verb(m, verb) {
-            let inputs = crate::inputs::gather(&d.root, &d.dir);
+            let inputs = crate::inputs::gather(app);
             return f(&inputs, args, sink);
         }
     }
@@ -614,7 +630,7 @@ fn run(
         }
     };
     c.args(args.iter().map(|x| path_of(x)));
-    dispatch_env(&mut c, d, m, md);
+    dispatch_env(&mut c, d, app, m, md);
     if let Some(s) = scratch {
         c.env("CTX_SCRATCH_ROOT", path_of(&s));
     }

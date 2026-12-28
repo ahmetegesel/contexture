@@ -781,9 +781,10 @@ fn install_extensions(
         dir: stage.drawer.clone(),
         root: stage.root.clone(),
     };
+    let app = crate::inputs::app(&d);
     let mut done = Vec::new();
     for n in drivers {
-        let rc = crate::package::verbs::main(&d, &[b"install".to_vec(), n.clone()], sink);
+        let rc = crate::package::verbs::main(&d, &app, &[b"install".to_vec(), n.clone()], sink);
         if rc != 0 {
             emit_err(
                 &q(&[

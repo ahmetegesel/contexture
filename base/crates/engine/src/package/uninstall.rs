@@ -103,10 +103,10 @@ struct Un {
     note: Option<settle::Note>,
 }
 
-pub fn main(root: &[u8], args: &[OsString], sink: &mut Output) -> i32 {
+pub fn main(root: &[u8], app: &crate::inputs::App, args: &[OsString], sink: &mut Output) -> i32 {
     super::traps();
     let mut u = Un::default();
-    let rc = match u.run(root, args, sink) {
+    let rc = match u.run(root, app, args, sink) {
         Ok(()) => 0,
         Err(Stop::Exit(rc)) => rc,
         Err(Stop::Sig(c)) => u.on_sig(c, sink),
@@ -155,15 +155,15 @@ impl Un {
 
     /// The live container declarations the extension owns: the store's owner line is the key,
     /// so a container whose record line an update dropped is still answered for.
-    fn owned_names(&self, sink: &mut Output) -> S<Vec<Vec<u8>>> {
-        let store = Store::open(&self.ws, swire::NS);
+    fn owned_names(&self, app: &crate::inputs::App, sink: &mut Output) -> S<Vec<Vec<u8>>> {
+        let store = Store::open(&app.opened, &app.edge, swire::NS);
         declaration::owned_live(&store, &self.pkg, L, sink).map_err(Stop::Exit)
     }
 
     /// The live owned containers with their record counts and the original name the record's
     /// line gives them (the installed name when no line holds).
-    fn cons(&self, owned: &[Vec<u8>], sink: &mut Output) -> S<Vec<Cons>> {
-        let store = Store::open(&self.ws, swire::NS);
+    fn cons(&self, app: &crate::inputs::App, owned: &[Vec<u8>], sink: &mut Output) -> S<Vec<Cons>> {
+        let store = Store::open(&app.opened, &app.edge, swire::NS);
         let mut v = Vec::new();
         for name in owned {
             let orig = self
@@ -268,7 +268,13 @@ impl Un {
         q(&[&self.scratch, b"/", name])
     }
 
-    fn run(&mut self, root: &[u8], args: &[OsString], sink: &mut Output) -> S<()> {
+    fn run(
+        &mut self,
+        root: &[u8],
+        app: &crate::inputs::App,
+        args: &[OsString],
+        sink: &mut Output,
+    ) -> S<()> {
         let [arg] = args else {
             say(
                 L,
@@ -321,15 +327,23 @@ impl Un {
             .ok_or_else(|| die(L, 2, &q(&[b"cannot enter workspace root: ", root]), sink))?;
         // the drawer entry when present, else the running binary: a machine workspace keeps no
         // runtime copy in the drawer
-        self.ctx_bin = ctx_storage::drawer::engine_bin(&under(&self.ws, b".contexture"));
+        self.ctx_bin = app.ctx_bin.clone();
         self.ext = under(&self.ws, b".contexture/extensions");
         self.state_root = q(&[&self.ext, b"/.state"]);
         self.state_file = q(&[&self.state_root, b"/", &self.pkg, b".files"]);
         self.stash = q(&[&self.state_root, b"/", &self.pkg, b".uninstall"]);
         self.kept_root = q(&[&self.state_root, b"/retained"]);
-        settle::settle(&self.ws, &self.state_root, &self.pkg, L, b"uninstall", sink)?;
+        settle::settle(
+            &self.ws,
+            app,
+            &self.state_root,
+            &self.pkg,
+            L,
+            b"uninstall",
+            sink,
+        )?;
         self.installed = is_file(&self.state_file);
-        let owned = self.owned_names(sink)?;
+        let owned = self.owned_names(app, sink)?;
         if !self.installed {
             if self.own_kept().is_empty() && owned.is_empty() {
                 return Err(die(
@@ -368,7 +382,7 @@ impl Un {
                 .and_then(|r| r.f.get(1).cloned())
                 .unwrap_or_default();
         }
-        self.cons = self.cons(&owned, sink)?;
+        self.cons = self.cons(app, &owned, sink)?;
         self.absent = self.absent_recorded(&owned)?;
         check()?;
         let counts = self.data(sink)?;
@@ -426,7 +440,7 @@ impl Un {
         }
         check()?;
         if !self.installed {
-            return self.not_installed(&answer, &counts, sink);
+            return self.not_installed(app, &answer, &counts, sink);
         }
         if is_file(&self.stash) && !super::migrating() {
             let rc = foreground(
@@ -511,7 +525,7 @@ impl Un {
         check()?;
         self.make_note(&answer, &counts, sink)?;
         let kept_data = self.act(&answer, &counts, sink)?;
-        self.remove(&kept_data, sink)?;
+        self.remove(app, &kept_data, sink)?;
         Ok(())
     }
 
@@ -621,12 +635,12 @@ impl Un {
 
     /// Remove a namespace's shipped declaration records on the record path, untraced, when the
     /// uninstall deletes its data; an absent record is already done.
-    fn delete_decls(&self, ns: &[u8], sink: &mut Output) -> S<()> {
+    fn delete_decls(&self, app: &crate::inputs::App, ns: &[u8], sink: &mut Output) -> S<()> {
         let keys = self.decl_keys_of(ns);
         if keys.is_empty() {
             return Ok(());
         }
-        let store = Store::open(&self.ws, ns);
+        let store = Store::open(&app.opened, &app.edge, ns);
         for key in keys {
             if let Err(f) = rhythm_records::delete_if_present(&store, &key) {
                 let first = f
@@ -652,8 +666,14 @@ impl Un {
         Ok(())
     }
 
-    fn not_installed(&mut self, answer: &[u8], counts: &[Ns], sink: &mut Output) -> S<()> {
-        if let Err(f) = rhythm_records::remove_extension_rhythms(&self.ws, &self.pkg) {
+    fn not_installed(
+        &mut self,
+        app: &crate::inputs::App,
+        answer: &[u8],
+        counts: &[Ns],
+        sink: &mut Output,
+    ) -> S<()> {
+        if let Err(f) = rhythm_records::remove_extension_rhythms(app, &self.pkg) {
             let first = f
                 .stderr
                 .split(|&b| b == b'\n')
@@ -683,7 +703,7 @@ impl Un {
                 ));
             }
             for c in counts {
-                self.delete_ns(&c.ns, true, false, sink)?;
+                self.delete_ns(app, &c.ns, true, false, sink)?;
             }
             let cons = self.cons.clone();
             for c in cons {
@@ -751,7 +771,14 @@ impl Un {
     /// Every key of a namespace deleted through the configured driver of this workspace, then a
     /// kept declaration's folder; the outcome line staged, a failure stopping rc 2 after the
     /// lines of the namespaces it already emptied.
-    fn delete_ns(&mut self, ns: &[u8], kept: bool, post: bool, sink: &mut Output) -> S<()> {
+    fn delete_ns(
+        &mut self,
+        app: &crate::inputs::App,
+        ns: &[u8],
+        kept: bool,
+        post: bool,
+        sink: &mut Output,
+    ) -> S<()> {
         let rc = held(
             self.clear_cmd(b"namespace", ns),
             Out::Files(&self.scr(b"clear.out"), &self.scr(b"clear.err")),
@@ -762,7 +789,8 @@ impl Un {
         if rc != 0 {
             super::answer(&self.outcome, sink);
             if kept {
-                let (src, _, err) = ctx_storage::store_data::call(&self.ws, &[ns]);
+                let ans = ctx_storage::store_data::answer(Some(&self.ws), b"", &[ns]);
+                let (src, err) = (ans.rc, ans.stderr);
                 if src != 0 {
                     let first = ctx_storage::datafile::records(&err)
                         .into_iter()
@@ -815,7 +843,7 @@ impl Un {
                 sink,
             ));
         }
-        self.delete_decls(ns, sink)?;
+        self.delete_decls(app, ns, sink)?;
         if kept {
             let k = q(&[&self.kept_root, b"/", ns]);
             remove_tree(&k);
@@ -1150,7 +1178,12 @@ impl Un {
     /// The recorded files removed (a changed one preserved and reported, save a kept module's
     /// data file), then the record (the commit point), the deletes after it, the empty folders,
     /// the stash, and the compose.
-    fn remove(&mut self, kept_data: &[Vec<u8>], sink: &mut Output) -> S<()> {
+    fn remove(
+        &mut self,
+        app: &crate::inputs::App,
+        kept_data: &[Vec<u8>],
+        sink: &mut Output,
+    ) -> S<()> {
         let (mut removed, mut preserved, mut absent) = (0, 0, 0);
         let mut dirs: Vec<Vec<u8>> = Vec::new();
         let mut unignore: Vec<Vec<u8>> = Vec::new();
@@ -1251,7 +1284,7 @@ impl Un {
         }
         settle::commit(&self.stage);
         self.phase = b"removed";
-        if let Err(f) = rhythm_records::remove_extension_rhythms(&self.ws, &self.pkg) {
+        if let Err(f) = rhythm_records::remove_extension_rhythms(app, &self.pkg) {
             let first = f
                 .stderr
                 .split(|&b| b == b'\n')
@@ -1288,7 +1321,7 @@ impl Un {
             })
             .unwrap_or_default();
         for (ns, kept) in delns {
-            self.delete_ns(&ns, kept, true, sink)?;
+            self.delete_ns(app, &ns, kept, true, sink)?;
         }
         let drops: Vec<Vec<u8>> = self
             .note

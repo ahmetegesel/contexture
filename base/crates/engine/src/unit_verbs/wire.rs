@@ -48,8 +48,8 @@ pub fn job_with(inputs: &crate::inputs::Inputs, job: &Job, arm_signals: bool) ->
     if arm_signals {
         crate::signals::arm();
     }
-    let store = Store::open(&inputs.root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
     match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
         Outcome::Answered {
             answer, landing, ..

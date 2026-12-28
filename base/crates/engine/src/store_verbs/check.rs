@@ -19,7 +19,6 @@ fn usage(lbl: &[u8], sink: &mut Output) -> i32 {
 }
 
 pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
-    let root = &inputs.root[..];
     let lbl = b"store check".to_vec();
     let Some(first) = args.first() else {
         return usage(&lbl, sink);
@@ -124,7 +123,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
             }
         }
     }
-    let store = Store::open(root, wire::NS);
+    let store = Store::open(&inputs.opened, &inputs.edge, wire::NS);
     if first.first() == Some(&b'-') || first.contains(&b'/') {
         return usage(&lbl, sink);
     }

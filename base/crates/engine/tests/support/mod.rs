@@ -18,6 +18,7 @@ use std::sync::{Mutex, MutexGuard, Once};
 use ctx_engine::inputs::{Config, ConfigText, Inputs};
 use ctx_engine::listing::Drawer;
 use ctx_engine::stream::Output;
+use ctx_storage::front::{EnvPaths, FrontEdge, Opened};
 use ctx_storage::sys::{os_bytes, q};
 
 static ONCE: Once = Once::new();
@@ -341,6 +342,63 @@ fn walk_entry() -> PathBuf {
     .clone()
 }
 
+/// A compiled ctx stand-in answering the reference walk's extension-owner probes: docs is
+/// installed and serves get, every other owner is none, and every invocation logs its arguments
+/// into the file CTX_FAKE_CTX_LOG names.
+pub fn fake_owner_ctx() -> PathBuf {
+    static PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("command-line-ownerctx-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("the owner ctx folder");
+        let source = dir.join("ownerctx.rs");
+        let out = dir.join(format!("ownerctx{}", std::env::consts::EXE_SUFFIX));
+        if !out.is_file() {
+            fs::write(
+                &source,
+                r##"use std::io::Write;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Ok(log) = std::env::var("CTX_FAKE_CTX_LOG") {
+        if !log.is_empty() {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&log)
+            {
+                let _ = writeln!(f, "{}", args.join(" "));
+            }
+        }
+    }
+    let one = |i: usize| args.get(i).map(String::as_str).unwrap_or("");
+    match one(0) {
+        "_owner" => match one(1) {
+            "docs" => println!("has"),
+            _ => println!("none"),
+        },
+        "docs" if one(1) == "get" => println!("the docs body"),
+        _ => std::process::exit(1),
+    }
+}
+"##,
+            )
+            .expect("the owner ctx source");
+            let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| OsString::from("rustc"));
+            let status = std::process::Command::new(rustc)
+                .arg("--edition=2021")
+                .arg("-o")
+                .arg(&out)
+                .arg(&source)
+                .status()
+                .expect("rustc compiles the owner ctx");
+            assert!(status.success(), "the owner ctx compiled");
+        }
+        out
+    })
+    .clone()
+}
+
 impl Case {
     /// A unit's fresh state, backlog, knowledge, and journal, as the record stores them, so the
     /// verbs under test read and land real artifacts without a bootstrap's version-control
@@ -357,20 +415,72 @@ impl Case {
         }
     }
 
+    /// Install the compiled extension driver that the wrapper helpers select through
+    /// CTX_STORAGE_DRIVER=fault: it passes every call to the real posix driver and injects the
+    /// configured failure, log, or leftover mutation.
+    fn ensure_fault_driver(&self) {
+        let conf = fs::read(self.root.join(".contexture/config")).unwrap_or_default();
+        if !String::from_utf8_lossy(&conf)
+            .lines()
+            .any(|l| l.trim() == "storage.driver: fault")
+        {
+            return;
+        }
+        let dir = self
+            .root
+            .join(".contexture/extensions/storage/drivers/fault");
+        let dest = dir.join(format!("driver{}", std::env::consts::EXE_SUFFIX));
+        if !dest.is_file() {
+            fs::create_dir_all(&dir).expect("the fault driver folder");
+            link_file(&wrapper_resolver(), &dest);
+        }
+    }
+
     /// The command's fixed inputs: the fixed day, second, stamp, seed, and caller, the drawer's
     /// configuration text read as the record format line, no driver override, and no legacy
     /// configuration.
     pub fn inputs(&self) -> Inputs {
+        self.ensure_fault_driver();
+        let drawer = q(&[&self.drawer.dir, b"/tmp/entry"]);
+        let ctx_bin = if ctx_storage::drawer::runtime_entry(&self.drawer.dir).is_some() {
+            ctx_storage::drawer::engine_bin(&self.drawer.dir)
+        } else {
+            ctx_storage::drawer::engine_bin(&drawer)
+        };
+        let opened = Opened::new(
+            self.root_bytes.clone(),
+            self.drawer.dir.clone(),
+            ctx_storage::posix::fallback_tmp_value(b"", b""),
+            ctx_storage::posix::Waits::product(),
+            Vec::new(),
+        );
+        let edge = FrontEdge {
+            pwd: self.root_bytes.clone(),
+            me: ctx_bin.clone(),
+            help: false,
+            env_driver: ctx_storage::sys::env_bytes("CTX_STORAGE_DRIVER"),
+            scratch_root: Vec::new(),
+            test_stop: None,
+            move_token: Vec::new(),
+            pid: b"4242".to_vec(),
+            start_token: None,
+            local_time: ctx_storage::sys::local_time,
+            env_paths: EnvPaths::default(),
+            nonce_seed: 1,
+        };
         Inputs {
             root: self.root_bytes.clone(),
-            drawer: q(&[&self.drawer.dir, b"/tmp/entry"]),
+            drawer,
+            opened,
+            edge,
+            ctx_bin,
             now: b"2026-09-27T00:00:00.000000Z".to_vec(),
             date: b"2026-09-27".to_vec(),
             epoch: b"1790467200".to_vec(),
             datetime: b"20260927-000000".to_vec(),
             seed: 1,
             who: 4242,
-            storage_driver: Vec::new(),
+            storage_driver: ctx_storage::sys::env_bytes("CTX_STORAGE_DRIVER"),
             config: Config {
                 file: q(&[&self.drawer.dir, b"/config"]),
                 text: ConfigText::Text(format!("record.format: {RECORD_FORMAT}\n").into_bytes()),
@@ -422,6 +532,7 @@ impl Case {
     /// One command through the engine's own entry over this case's drawer, as an engine test
     /// reaches the help forms and dispatch in process.
     pub fn cli(&self, words: &[&str]) -> (Vec<u8>, Vec<u8>, i32) {
+        self.ensure_fault_driver();
         let argv0 = OsString::from("ctx");
         let args: Vec<OsString> = words.iter().map(OsString::from).collect();
         let mut out = Output::capture();
@@ -506,6 +617,7 @@ impl Case {
 
     /// The private `_data` doorway called with raw argument bytes.
     pub fn data_raw(&self, module: &str, args: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>, i32) {
+        self.ensure_fault_driver();
         let dir = self.root.join(".contexture/modules").join(module);
         let dir_bytes = os_bytes(dir.as_os_str());
         let dir_text = String::from_utf8(dir_bytes).expect("the module folder bytes");
@@ -516,7 +628,8 @@ impl Case {
             .map(|a| OsString::from(String::from_utf8_lossy(a).into_owned()))
             .collect();
         let mut out = Output::capture();
-        let rc = ctx_engine::data::main(&self.drawer, &os_args, &mut out);
+        let app = ctx_engine::inputs::app(&self.drawer);
+        let rc = ctx_engine::data::main(&self.drawer, &app, &os_args, &mut out);
         (out.out_text().to_vec(), out.err_text().to_vec(), rc)
     }
 
@@ -1122,16 +1235,11 @@ pub fn wrapper_resolver() -> PathBuf {
     PATH.get_or_init(|| {
         const SOURCE: &str = r#"
 use std::io::Write;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 fn main() {
-    let mut args = std::env::args_os();
-    let _argv0 = args.next();
-    let rest: Vec<_> = args.collect();
-    let first = rest
-        .first()
-        .map(|a| a.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let rest: Vec<String> = std::env::args().skip(1).collect();
+    let first = rest.first().map(String::as_str).unwrap_or("");
     if let Ok(log) = std::env::var("CTX_WRAP_LOG") {
         if !log.is_empty() {
             if let Ok(mut f) = std::fs::OpenOptions::new()
@@ -1145,11 +1253,7 @@ fn main() {
     }
     if let Ok(method) = std::env::var("CTX_WRAP_FAIL_METHOD") {
         let want = std::env::var("CTX_WRAP_FAIL_ARG").unwrap_or_default();
-        let arg_ok = want.is_empty()
-            || rest
-                .iter()
-                .skip(1)
-                .any(|a| a.to_string_lossy() == want.as_str());
+        let arg_ok = want.is_empty() || rest.iter().skip(1).any(|a| a == &want);
         if !method.is_empty() && first == method && arg_ok {
             let line = std::env::var("CTX_WRAP_FAIL_LINE").unwrap_or_default();
             if !line.is_empty() {
@@ -1176,14 +1280,18 @@ fn main() {
         }
         std::process::exit(2);
     }
-    let real = std::env::var_os("CTX_WRAP_REAL").expect("the real resolver");
+    let cwd = std::env::current_dir().expect("the case root");
+    let real = cwd
+        .join(".contexture/storage/drivers/posix")
+        .join(format!("driver{}", std::env::consts::EXE_SUFFIX));
     if first == "storage.leftovers" {
         let mode = std::env::var("CTX_WRAP_MUTATE_MODE").unwrap_or_default();
         if !mode.is_empty() {
             let out = Command::new(&real)
                 .args(&rest)
+                .stdin(Stdio::inherit())
                 .output()
-                .expect("the real resolver runs");
+                .expect("the real driver runs");
             let stamp = std::env::var("CTX_WRAP_MUTATE_STAMP").unwrap_or_default();
             let text = std::env::var("CTX_WRAP_MUTATE_TEXT").unwrap_or_default();
             match mode.as_str() {
@@ -1209,10 +1317,10 @@ fn main() {
             std::process::exit(out.status.code().unwrap_or(1));
         }
     }
-    let status = Command::new(real)
-        .args(rest)
+    let status = Command::new(&real)
+        .args(&rest)
         .status()
-        .expect("the real resolver runs");
+        .expect("the real driver runs");
     std::process::exit(status.code().unwrap_or(1));
 }
 "#;
@@ -1241,6 +1349,7 @@ fn main() {
 /// The wrapper resolver's environment, restored when the guard drops.
 pub struct WrapperGuard {
     prior: Vec<(&'static str, Option<OsString>)>,
+    config: Option<(PathBuf, Vec<u8>)>,
 }
 
 impl Drop for WrapperGuard {
@@ -1251,12 +1360,16 @@ impl Drop for WrapperGuard {
                 None => std::env::remove_var(name),
             }
         }
+        if let Some((path, bytes)) = &self.config {
+            let _ = fs::write(path, bytes);
+        }
     }
 }
 
-fn wrapper_env(vars: &[(&'static str, Option<OsString>)]) -> WrapperGuard {
+fn wrapper_env(root: &Path, vars: &[(&'static str, Option<OsString>)]) -> WrapperGuard {
     let names = [
         "CTX_STORE_RESOLVER",
+        "CTX_STORAGE_DRIVER",
         "CTX_WRAP_MODE",
         "CTX_WRAP_REAL",
         "CTX_WRAP_LINE",
@@ -1276,7 +1389,21 @@ fn wrapper_env(vars: &[(&'static str, Option<OsString>)]) -> WrapperGuard {
             .iter()
             .map(|name| (*name, std::env::var_os(name)))
             .collect(),
+        config: None,
     };
+    let config_path = root.join(".contexture/config");
+    let prior_config = fs::read(&config_path).unwrap_or_default();
+    let text = String::from_utf8_lossy(&prior_config).into_owned();
+    let mut kept: Vec<&str> = text
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("storage.driver:"))
+        .collect();
+    kept.push("storage.driver: fault");
+    let mut next = kept.join("\n");
+    next.push('\n');
+    fs::write(&config_path, next.as_bytes()).expect("the fault driver config");
+    let mut guard = guard;
+    guard.config = Some((config_path, prior_config));
     for name in names {
         match vars
             .iter()
@@ -1292,78 +1419,72 @@ fn wrapper_env(vars: &[(&'static str, Option<OsString>)]) -> WrapperGuard {
 
 /// Point the record store's resolver at the wrapper in one of its three store.batch refusal
 /// modes, giving it the real resolver, the own line, or the folder a foreign line names.
-pub fn wrapper_mode(mode: &str, line: Option<&str>, named: &Path) -> WrapperGuard {
-    wrapper_env(&[
-        (
-            "CTX_STORE_RESOLVER",
-            Some(wrapper_resolver().into_os_string()),
-        ),
-        ("CTX_WRAP_MODE", Some(OsString::from(mode))),
-        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
-        ("CTX_WRAP_LINE", Some(OsString::from(line.unwrap_or("")))),
-        ("CTX_WRAP_NAMED", Some(named.as_os_str().to_os_string())),
-    ])
+pub fn wrapper_mode(root: &Path, mode: &str, line: Option<&str>, named: &Path) -> WrapperGuard {
+    wrapper_env(
+        root,
+        &[
+            ("CTX_WRAP_MODE", Some(OsString::from(mode))),
+            ("CTX_WRAP_LINE", Some(OsString::from(line.unwrap_or("")))),
+            ("CTX_WRAP_NAMED", Some(named.as_os_str().to_os_string())),
+        ],
+    )
 }
 
 /// Point the record store's resolver at the wrapper failing one named storage method with its
 /// exit code and line, every other call passing through to the workspace's real resolver.
-pub fn wrapper_fail(method: &str, line: &str, rc: i32) -> WrapperGuard {
-    wrapper_env(&[
-        (
-            "CTX_STORE_RESOLVER",
-            Some(wrapper_resolver().into_os_string()),
-        ),
-        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
-        ("CTX_WRAP_FAIL_METHOD", Some(OsString::from(method))),
-        ("CTX_WRAP_FAIL_LINE", Some(OsString::from(line))),
-        ("CTX_WRAP_FAIL_RC", Some(OsString::from(rc.to_string()))),
-    ])
+pub fn wrapper_fail(root: &Path, method: &str, line: &str, rc: i32) -> WrapperGuard {
+    wrapper_env(
+        root,
+        &[
+            ("CTX_WRAP_FAIL_METHOD", Some(OsString::from(method))),
+            ("CTX_WRAP_FAIL_LINE", Some(OsString::from(line))),
+            ("CTX_WRAP_FAIL_RC", Some(OsString::from(rc.to_string()))),
+        ],
+    )
 }
 
 /// Point the record store's resolver at the wrapper failing one named storage method with its
 /// exit code and line only when one call carries the given argument, every other call passing
 /// through to the workspace's real resolver.
-pub fn wrapper_fail_on(method: &str, arg: &str, line: &str, rc: i32) -> WrapperGuard {
-    wrapper_env(&[
-        (
-            "CTX_STORE_RESOLVER",
-            Some(wrapper_resolver().into_os_string()),
-        ),
-        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
-        ("CTX_WRAP_FAIL_METHOD", Some(OsString::from(method))),
-        ("CTX_WRAP_FAIL_ARG", Some(OsString::from(arg))),
-        ("CTX_WRAP_FAIL_LINE", Some(OsString::from(line))),
-        ("CTX_WRAP_FAIL_RC", Some(OsString::from(rc.to_string()))),
-    ])
+pub fn wrapper_fail_on(root: &Path, method: &str, arg: &str, line: &str, rc: i32) -> WrapperGuard {
+    wrapper_env(
+        root,
+        &[
+            ("CTX_WRAP_FAIL_METHOD", Some(OsString::from(method))),
+            ("CTX_WRAP_FAIL_ARG", Some(OsString::from(arg))),
+            ("CTX_WRAP_FAIL_LINE", Some(OsString::from(line))),
+            ("CTX_WRAP_FAIL_RC", Some(OsString::from(rc.to_string()))),
+        ],
+    )
 }
 
 /// Point the record store's resolver at the wrapper, which logs every call's method into the
 /// given file and passes every call through to the workspace's real resolver.
-pub fn wrapper_log(log: &Path) -> WrapperGuard {
-    wrapper_env(&[
-        (
-            "CTX_STORE_RESOLVER",
-            Some(wrapper_resolver().into_os_string()),
-        ),
-        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
-        ("CTX_WRAP_LOG", Some(log.as_os_str().to_os_string())),
-    ])
+pub fn wrapper_log(root: &Path, log: &Path) -> WrapperGuard {
+    wrapper_env(
+        root,
+        &[("CTX_WRAP_LOG", Some(log.as_os_str().to_os_string()))],
+    )
 }
 
 /// Point the record store's resolver at the wrapper failing one named storage method as
 /// [`wrapper_fail`] does, logging every call's method into the given file as it goes.
-pub fn wrapper_fail_log(method: &str, line: &str, rc: i32, log: &Path) -> WrapperGuard {
-    wrapper_env(&[
-        (
-            "CTX_STORE_RESOLVER",
-            Some(wrapper_resolver().into_os_string()),
-        ),
-        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
-        ("CTX_WRAP_FAIL_METHOD", Some(OsString::from(method))),
-        ("CTX_WRAP_FAIL_LINE", Some(OsString::from(line))),
-        ("CTX_WRAP_FAIL_RC", Some(OsString::from(rc.to_string()))),
-        ("CTX_WRAP_LOG", Some(log.as_os_str().to_os_string())),
-    ])
+pub fn wrapper_fail_log(
+    root: &Path,
+    method: &str,
+    line: &str,
+    rc: i32,
+    log: &Path,
+) -> WrapperGuard {
+    wrapper_env(
+        root,
+        &[
+            ("CTX_WRAP_FAIL_METHOD", Some(OsString::from(method))),
+            ("CTX_WRAP_FAIL_LINE", Some(OsString::from(line))),
+            ("CTX_WRAP_FAIL_RC", Some(OsString::from(rc.to_string()))),
+            ("CTX_WRAP_LOG", Some(log.as_os_str().to_os_string())),
+        ],
+    )
 }
 
 /// Point the record store's resolver at the wrapper that, during each `storage.leftovers` call,
@@ -1371,26 +1492,25 @@ pub fn wrapper_fail_log(method: &str, line: &str, rc: i32, log: &Path) -> Wrappe
 /// sweeping mark then removes it (and the given notes file when one is named), and mode `claim`
 /// writes the given text as the stamp's first line, as another listing's claim.
 pub fn wrapper_mutate_leftovers(
+    root: &Path,
     stamp: &Path,
     mode: &str,
     text: &str,
     remove: Option<&Path>,
 ) -> WrapperGuard {
-    wrapper_env(&[
-        (
-            "CTX_STORE_RESOLVER",
-            Some(wrapper_resolver().into_os_string()),
-        ),
-        ("CTX_WRAP_REAL", Some(resolver().into_os_string())),
-        ("CTX_WRAP_MUTATE_MODE", Some(OsString::from(mode))),
-        (
-            "CTX_WRAP_MUTATE_STAMP",
-            Some(stamp.as_os_str().to_os_string()),
-        ),
-        ("CTX_WRAP_MUTATE_TEXT", Some(OsString::from(text))),
-        (
-            "CTX_WRAP_MUTATE_REMOVE",
-            remove.map(|p| p.as_os_str().to_os_string()),
-        ),
-    ])
+    wrapper_env(
+        root,
+        &[
+            ("CTX_WRAP_MUTATE_MODE", Some(OsString::from(mode))),
+            (
+                "CTX_WRAP_MUTATE_STAMP",
+                Some(stamp.as_os_str().to_os_string()),
+            ),
+            ("CTX_WRAP_MUTATE_TEXT", Some(OsString::from(text))),
+            (
+                "CTX_WRAP_MUTATE_REMOVE",
+                remove.map(|p| p.as_os_str().to_os_string()),
+            ),
+        ],
+    )
 }

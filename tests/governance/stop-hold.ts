@@ -61,6 +61,18 @@ export const SELECTOR_ALLOW: readonly { file: string; literal: string; occurrenc
     occurrence: 1,
     reason: 'the resolver shell edge test stop selector, handed to the call as its test stop value, naming the action point and no hold value',
   },
+  {
+    file: 'base/crates/engine/src/inputs.rs',
+    literal: 'CTX_BATCH_TEST_STOP',
+    occurrence: 1,
+    reason: 'the engine app edge test stop selector, handed to the opened call as its test stop value, naming the action point and no hold value',
+  },
+  {
+    file: 'base/crates/record/src/lib.rs',
+    literal: 'CTX_BATCH_TEST_STOP',
+    occurrence: 1,
+    reason: 'the record data entry app edge test stop selector, handed to the opened call as its test stop value, naming the action point and no hold value',
+  },
 ];
 
 // the one 10 ms sleep site outside the hold helper: the bounded child wait polls try_wait on a

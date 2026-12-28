@@ -13,8 +13,6 @@ use std::process::Command;
 use ctx_core::contract::Landed;
 use ctx_core::job::{Add, Caller, Job};
 use ctx_loop::run::{Loop, Outcome};
-use ctx_loop::store::Store;
-use ctx_storage::sys::os_bytes;
 
 const U: &str = "dp";
 const HOOK_MODULE: &str = "zz-scope-hook";
@@ -35,7 +33,7 @@ fn a_door_run_tells_no_hook() {
             ("attention", "door policy test"),
         ],
     );
-    let store = Store::open(&os_bytes(sb.as_os_str()), b"unit");
+    let store = support::store(&sb, b"unit");
     let job = Job::Add(Add {
         caller: Caller::default(),
         unit: U.as_bytes().to_vec(),

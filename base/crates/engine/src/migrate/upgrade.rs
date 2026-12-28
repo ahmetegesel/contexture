@@ -153,6 +153,7 @@ fn landing_failed(d: &Drawer, module: &[u8], line: &[u8], sink: &mut Output) -> 
 /// lists landed.
 pub(crate) fn land_lists(
     d: &Drawer,
+    app: &crate::inputs::App,
     module: &[u8],
     token: Option<&[u8]>,
     stdout: &[u8],
@@ -162,7 +163,7 @@ pub(crate) fn land_lists(
         return Err(landing_refusal(module, &line, sink));
     }
     let lists = split_lists(stdout);
-    let bin = ctx_storage::drawer::engine_bin(&d.dir);
+    let bin = app.ctx_bin.clone();
     let who = std::process::id();
     let mut landed = 0usize;
     for wire in lists {
@@ -171,7 +172,9 @@ pub(crate) fn land_lists(
                 return Err(landing_refusal(module, &line, sink));
             }
         }
-        let store = Store::open(&d.root, module).with_freeze(token.map(|t| t.to_vec()));
+        let store = Store::open(&app.opened, &app.edge, module)
+            .with_help(false)
+            .with_freeze(token.map(|t| t.to_vec()));
         match ctx_record::data_door::migrate(store, who, &bin, module, wire) {
             Ok(done) => match done.answer {
                 Answer::RecordVerb { out, err, .. } => {

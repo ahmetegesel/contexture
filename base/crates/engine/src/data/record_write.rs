@@ -13,7 +13,7 @@ use crate::stream::Output;
 
 use super::{fail, out, Call};
 
-pub fn write(c: &Call, dir: &[u8], args: &[Vec<u8>], sink: &mut Output) -> i32 {
+pub fn write(c: &Call, args: &[Vec<u8>], sink: &mut Output) -> i32 {
     if !args.is_empty() {
         return fail(
             1,
@@ -34,9 +34,8 @@ pub fn write(c: &Call, dir: &[u8], args: &[Vec<u8>], sink: &mut Output) -> i32 {
             date: c.inputs.date.clone(),
         },
     });
-    let store = Store::open(&c.inputs.root, &c.ns);
-    let bin = ctx_storage::drawer::engine_bin(dir);
-    match data_door::run(store, c.inputs.who, &bin, &job) {
+    let store = Store::open(&c.inputs.opened, &c.inputs.edge, &c.ns);
+    match data_door::run(store, c.inputs.who, &c.inputs.ctx_bin, &job) {
         Ok(done) => match done.answer {
             Answer::Data(DataAnswer::RecordWrote { lines }) => {
                 out(&lines, sink);

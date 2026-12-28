@@ -20,6 +20,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Once;
 
 use ctx_record::store::{Fail, Store};
+use ctx_storage::front::{EnvPaths, FrontEdge, Opened};
+use ctx_storage::posix::{fallback_tmp_value, Waits};
 use ctx_storage::sys::os_bytes;
 
 static ONCE: Once = Once::new();
@@ -46,7 +48,7 @@ fn unit_data() -> PathBuf {
 /// builds it), `target/release`, or the explicit `CTX_RECORD_CTX`. A ctx found on the PATH is
 /// refused, since an installed binary from another tree would answer for a storage change this
 /// harness must prove (the review's F1); a run of the record crate alone names the build instead.
-fn ctx_binary() -> PathBuf {
+pub fn ctx_binary() -> PathBuf {
     if let Some(p) = std::env::var_os("CTX_RECORD_CTX") {
         let p = PathBuf::from(p);
         panic_unless_binary(&p, "CTX_RECORD_CTX names no ctx binary");
@@ -130,6 +132,34 @@ pub fn wire() {
     ONCE.call_once(|| {
         std::env::set_var("CTX_STORE_RESOLVER", resolver());
     });
+}
+
+/// The record store of one case's scratch drawer opened over the built-in storage values.
+pub fn store(root: &Path, ns: &[u8]) -> Store {
+    let root = bytes(root);
+    let drawer = ctx_storage::sys::q(&[&root, b"/.contexture"]);
+    let opened = Opened::new(
+        root.clone(),
+        drawer,
+        fallback_tmp_value(b"", b""),
+        Waits::product(),
+        Vec::new(),
+    );
+    let edge = FrontEdge {
+        pwd: root,
+        me: Vec::new(),
+        help: false,
+        env_driver: Vec::new(),
+        scratch_root: Vec::new(),
+        test_stop: None,
+        move_token: Vec::new(),
+        pid: std::process::id().to_string().into_bytes(),
+        start_token: None,
+        local_time: ctx_storage::sys::local_time,
+        env_paths: EnvPaths::default(),
+        nonce_seed: 1,
+    };
+    Store::open(&opened, &edge, ns)
 }
 
 /// The record format the minimal drawer writes. The storage gate reads an absent or 1
@@ -250,7 +280,7 @@ pub fn call(
     let args: Vec<Vec<u8>> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
     if ctx_record::tasks_door::is_task(fn_name.as_bytes()) {
         return ctx_record::tasks_door::task_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             fn_name.as_bytes(),
             unit.as_bytes(),
             &args,
@@ -259,16 +289,12 @@ pub fn call(
         .map(|a| a.out);
     }
     if fn_name == "session.units" {
-        return ctx_record::sessions_door::units_call(
-            Store::open(&bytes(root), b"unit"),
-            unit.as_bytes(),
-            &args,
-        )
-        .map(|a| a.out);
+        return ctx_record::sessions_door::units_call(store(root, b"unit"), unit.as_bytes(), &args)
+            .map(|a| a.out);
     }
     if fn_name == "lane.create" {
         return ctx_record::lanes_door::create_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             unit.as_bytes(),
             &args,
             doc,
@@ -277,7 +303,7 @@ pub fn call(
     }
     if fn_name == "lane.record" {
         return ctx_record::lanes_door::record_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             unit.as_bytes(),
             &args,
             &p,
@@ -285,16 +311,12 @@ pub fn call(
         .map(|a| a.out);
     }
     if fn_name == "lane.get" {
-        return ctx_record::lanes_door::get_call(
-            Store::open(&bytes(root), b"unit"),
-            unit.as_bytes(),
-            &args,
-        )
-        .map(|a| a.out);
+        return ctx_record::lanes_door::get_call(store(root, b"unit"), unit.as_bytes(), &args)
+            .map(|a| a.out);
     }
     if fn_name == "lane.write_report" {
         return ctx_record::lanes_door::write_report_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             unit.as_bytes(),
             &args,
             doc,
@@ -303,7 +325,7 @@ pub fn call(
     }
     if fn_name == "unit.transfer" {
         return ctx_record::transfer_door::transfer_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             unit.as_bytes(),
             &args,
             &p,
@@ -312,7 +334,7 @@ pub fn call(
     }
     if fn_name == "session.create" {
         return ctx_record::sessions_door::create_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             unit.as_bytes(),
             &args,
             &p,
@@ -321,7 +343,7 @@ pub fn call(
     }
     if fn_name == "session.close" {
         return ctx_record::sessions_door::close_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             unit.as_bytes(),
             &args,
             &p,
@@ -330,7 +352,7 @@ pub fn call(
     }
     if fn_name == "entry.record" {
         return ctx_record::entries_door::record_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             unit.as_bytes(),
             &args,
             &p,
@@ -339,29 +361,17 @@ pub fn call(
     }
     if fn_name == "entry.get" || fn_name == "entry.list" || fn_name == "entry.closure" {
         let read = if fn_name == "entry.get" {
-            ctx_record::entries_door::get_call(
-                Store::open(&bytes(root), b"unit"),
-                unit.as_bytes(),
-                &args,
-            )
+            ctx_record::entries_door::get_call(store(root, b"unit"), unit.as_bytes(), &args)
         } else if fn_name == "entry.list" {
-            ctx_record::entries_door::list_call(
-                Store::open(&bytes(root), b"unit"),
-                unit.as_bytes(),
-                &args,
-            )
+            ctx_record::entries_door::list_call(store(root, b"unit"), unit.as_bytes(), &args)
         } else {
-            ctx_record::entries_door::closure_call(
-                Store::open(&bytes(root), b"unit"),
-                unit.as_bytes(),
-                &args,
-            )
+            ctx_record::entries_door::closure_call(store(root, b"unit"), unit.as_bytes(), &args)
         };
         return read.map(|a| a.out);
     }
     if fn_name == "session.reopen" {
         return ctx_record::sessions_door::reopen_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             unit.as_bytes(),
             &args,
             &p,
@@ -369,40 +379,28 @@ pub fn call(
         .map(|a| a.out);
     }
     if fn_name == "session.load" {
-        return ctx_record::sessions_door::load_call(
-            Store::open(&bytes(root), b"unit"),
-            unit.as_bytes(),
-            &args,
-        )
-        .map(|a| a.out);
+        return ctx_record::sessions_door::load_call(store(root, b"unit"), unit.as_bytes(), &args)
+            .map(|a| a.out);
     }
     if fn_name == "session.refload" {
         return ctx_record::sessions_door::refload_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             unit.as_bytes(),
             &args,
         )
         .map(|a| a.out);
     }
     if fn_name == "session.board" {
-        return ctx_record::sessions_door::board_call(
-            Store::open(&bytes(root), b"unit"),
-            unit.as_bytes(),
-            &args,
-        )
-        .map(|a| a.out);
+        return ctx_record::sessions_door::board_call(store(root, b"unit"), unit.as_bytes(), &args)
+            .map(|a| a.out);
     }
     if fn_name == "session.audit" {
-        return ctx_record::sessions_door::audit_call(
-            Store::open(&bytes(root), b"unit"),
-            unit.as_bytes(),
-            &args,
-        )
-        .map(|a| a.out);
+        return ctx_record::sessions_door::audit_call(store(root, b"unit"), unit.as_bytes(), &args)
+            .map(|a| a.out);
     }
     if fn_name == "session.refs_to" {
         return ctx_record::sessions_door::refs_to_call(
-            Store::open(&bytes(root), b"unit"),
+            store(root, b"unit"),
             unit.as_bytes(),
             &args,
         )
@@ -413,7 +411,7 @@ pub fn call(
         || fn_name == "finding.supersede"
         || fn_name == "finding.drop"
     {
-        let store = Store::open(&bytes(root), b"unit");
+        let store = store(root, b"unit");
         let wrote = if fn_name == "finding.add" {
             ctx_record::findings_door::add_call(store, unit.as_bytes(), &args, &p)
         } else if fn_name == "finding.update" {
@@ -426,7 +424,7 @@ pub fn call(
         return wrote.map(|a| a.out);
     }
     if fn_name == "finding.get" || fn_name == "finding.list" {
-        let store = Store::open(&bytes(root), b"unit");
+        let store = store(root, b"unit");
         let read = if fn_name == "finding.get" {
             ctx_record::findings_door::get_call(store, unit.as_bytes(), &args)
         } else {

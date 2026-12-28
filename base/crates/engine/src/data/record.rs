@@ -27,7 +27,7 @@ fn run(c: &Call, op: DataOp, sink: &mut Output) -> Result<DataAnswer, i32> {
         namespace: c.ns.clone(),
         op,
     });
-    let store = Store::open(&c.inputs.root, &c.ns);
+    let store = Store::open(&c.inputs.opened, &c.inputs.edge, &c.ns);
     match data_door::run(store, c.inputs.who, &[], &job) {
         Ok(done) => match done.answer {
             Answer::Data(data) => Ok(data),

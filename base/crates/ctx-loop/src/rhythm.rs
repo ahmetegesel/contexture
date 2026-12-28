@@ -57,12 +57,17 @@ fn module_present(root: &[u8]) -> bool {
 /// itself says whether the copy is the workspace's (`<name>`) or an extension's
 /// (`<extension>/<name>`).
 pub fn records(store: &Store) -> Vec<RhythmRecord> {
-    let Ok(keys) = store.list_checked(b"") else {
+    let rhythm = Store::open(
+        store.opened(),
+        store.edge(),
+        ctx_core::rhythm_records::RHYTHM_NS,
+    );
+    let Ok(keys) = rhythm.list_checked(b"") else {
         return Vec::new();
     };
     let mut out = Vec::new();
     for key in keys {
-        let Ok(Some(bytes)) = store.record_get(&key) else {
+        let Ok(Some(bytes)) = rhythm.record_get(&key) else {
             continue;
         };
         let Ok(rec) = parse_rhythm_record(&key, &bytes) else {

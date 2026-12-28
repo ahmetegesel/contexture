@@ -360,10 +360,11 @@ impl Dl {
 
     /// dl_namespaces: the namespaces the declaration listing names, none when it fails.
     pub fn namespaces(&self) -> Option<Vec<Vec<u8>>> {
-        let (rc, out, _) = ctx_storage::store_data::call(&self.ws, &[b"--list"]);
-        if rc != 0 {
+        let listed = ctx_storage::store_data::list(&self.ws);
+        if listed.rc != 0 {
             return None;
         }
+        let out = listed.stdout;
         Some(
             ctx_storage::datafile::records(&out)
                 .into_iter()

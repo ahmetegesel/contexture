@@ -223,7 +223,7 @@ fn field(
             }
         }
         let split = refs_split(&refs);
-        if let Some(rc) = refs_check(root, &label, unit, &split, sink) {
+        if let Some(rc) = refs_check(inputs, &label, unit, &split, sink) {
             return rc;
         }
         if let Some(rc) = fields.list(b"refs", &split, sink) {
@@ -263,7 +263,7 @@ fn field(
     }
     let split = refs_split(&refs);
     if has_refs {
-        if let Some(rc) = refs_check(root, &label, unit, &split, sink) {
+        if let Some(rc) = refs_check(inputs, &label, unit, &split, sink) {
             return rc;
         }
         if let Some(rc) = fields.list(b"refs", &split, sink) {
@@ -595,11 +595,7 @@ fn carry(
     out(&body, sink);
     // the answer is out; the hooks are told now, though the landing gave the turn back before it
     // returned, so today's order holds: answer, hook output, the rule, the notice
-    let told = hooks::tell(
-        &ctx_storage::drawer::engine_bin(&inputs.drawer),
-        &inputs.root,
-        &ran.tells,
-    );
+    let told = hooks::tell(&inputs.ctx_bin.clone(), &inputs.root, &ran.tells);
     if told.iter().any(|h| !h.told) {
         // the record's rule: a block hook after its landing keeps the answer and the write, ends
         // the command rc 1 with this line, and the notice is not relayed
@@ -623,8 +619,8 @@ struct Ran {
 
 /// The loop's run turned into the app's facts.
 fn run_job(inputs: &crate::inputs::Inputs, job: &Job, wait: Duration) -> Ran {
-    let store = Store::open(&inputs.root, b"unit");
-    let bin = ctx_storage::drawer::engine_bin(&inputs.drawer);
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    let bin = inputs.ctx_bin.clone();
     let outcome = Loop::new(store, inputs.who, bin, wait).run(job);
     match outcome {
         Outcome::Answered {
@@ -750,14 +746,14 @@ impl<'a> Fields<'a> {
 /// refs_check: the app's own shape and suggestion check per value, before the hand-in; the
 /// target's existence is the loop's address walk after it, as today.
 fn refs_check(
-    root: &[u8],
+    inputs: &crate::inputs::Inputs,
     label: &[u8],
     unit: &[u8],
     refs: &[Vec<u8>],
     sink: &mut Output,
 ) -> Option<i32> {
     for r in refs {
-        if let Some(rc) = refs_wire::ok(root, label, r, unit, sink) {
+        if let Some(rc) = refs_wire::ok(inputs, label, r, unit, sink) {
             return Some(rc);
         }
     }

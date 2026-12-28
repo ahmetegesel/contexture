@@ -109,7 +109,7 @@ pub fn read_record(
     inputs: &crate::inputs::Inputs,
     key: &[u8],
 ) -> Option<ctx_core::store_text::Record> {
-    let store = Store::open(&inputs.root, b"unit");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     let bytes = store.record_get(key).ok().flatten()?;
     ctx_core::store_text::parse(&bytes).ok()
 }
@@ -377,7 +377,7 @@ pub fn lane_report_json(unit: &[u8], lane: &[u8], bytes: usize) -> Vec<u8> {
 
 /// The status of one scope record in the unit namespace, when the record exists and parses.
 pub fn scope_status(inputs: &crate::inputs::Inputs, unit: &[u8], scope: &[u8]) -> Option<Vec<u8>> {
-    let store = Store::open(&inputs.root, b"unit");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     let key = cat(&[unit, b"/scope/", scope]);
     let Ok(Some(bytes)) = store.record_get(&key) else {
         return None;

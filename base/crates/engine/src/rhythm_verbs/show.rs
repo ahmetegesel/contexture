@@ -3,6 +3,7 @@
 //! workspace copy above an extension copy above the compiled builtin authoring copy.
 
 use ctx_core::contract::RhythmText;
+use ctx_loop::store::Store;
 
 use crate::stream::Output;
 use crate::unit_verbs::wire::{line, out};
@@ -13,7 +14,12 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         line(b"help: ctx rhythm help", sink);
         return 1;
     };
-    match ctx_loop::rhythm::text(&inputs.root, name) {
+    let store = Store::open(
+        &inputs.opened,
+        &inputs.edge,
+        ctx_core::rhythm_records::RHYTHM_NS,
+    );
+    match ctx_loop::rhythm::text(&store, name) {
         RhythmText::Text(body) => {
             out(&body, sink);
             0

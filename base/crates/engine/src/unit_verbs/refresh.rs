@@ -49,7 +49,7 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         }
         Err(rc) => rrc = rc,
     }
-    let bin = ctx_storage::drawer::engine_bin(&[root, b"/.contexture"].concat());
+    let bin = inputs.ctx_bin.clone();
     let mut c = Command::new(path_of(&bin));
     ctx_storage::entry::child(&mut c);
     let ok = c

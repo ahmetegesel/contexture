@@ -88,7 +88,12 @@ mod tests {
 
     #[test]
     fn bad_argument_count_prints_usage_without_reading_stdin() {
-        let inputs = crate::inputs::gather(b"/nonexistent", b"/nonexistent/.contexture");
+        let d = crate::listing::Drawer {
+            dir: b"/nonexistent/.contexture".to_vec(),
+            root: b"/nonexistent".to_vec(),
+        };
+        let app = crate::inputs::app(&d);
+        let inputs = crate::inputs::gather(&app);
         for args in [Vec::new(), vec![b"a".to_vec(), b"b".to_vec()]] {
             let mut out = Output::capture();
             let mut reader = ProbeReader {

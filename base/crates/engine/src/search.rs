@@ -311,9 +311,9 @@ impl Answer {
     }
 }
 
-/// The mode registry through the storage core's resolver, one name TAB description line per
-/// mode; rc 2 when it cannot answer, its line on stderr.
-fn modes_list(d: &Drawer, sink: &mut Output) -> Result<Vec<u8>, i32> {
+/// The mode registry through the opened storage, one name TAB description line per mode; rc 2
+/// when it cannot answer, its line on stderr.
+fn modes_list(d: &Drawer, app: &crate::inputs::App, sink: &mut Output) -> Result<Vec<u8>, i32> {
     let r = placed(&q(&[&d.dir, b"/storage/scripts/driver-resolver"]));
     if !searchable(&r) {
         line(
@@ -322,17 +322,10 @@ fn modes_list(d: &Drawer, sink: &mut Output) -> Result<Vec<u8>, i32> {
         );
         return Err(2);
     }
-    let mut c = Command::new(path_of(&r));
-    c.arg("modes")
-        .current_dir(path_of(&d.root))
-        .env("PWD", path_of(&d.root))
-        .env("CTX_ROOT", path_of(&d.root))
-        .stdin(Stdio::null())
-        .stderr(Stdio::inherit());
-    ctx_storage::entry::child(&mut c);
-    match c.output() {
-        Ok(o) if o.status.success() => Ok(crate::run::cmdsub(&o.stdout)),
-        _ => Err(2),
+    let store = ctx_loop::store::Store::open(&app.opened, &app.edge, b"store");
+    match store.modes() {
+        Ok(reg) => Ok(crate::run::cmdsub(&reg)),
+        Err(_) => Err(2),
     }
 }
 
@@ -422,7 +415,7 @@ fn timeout(d: &Drawer, sink: &mut Output) -> Result<Duration, i32> {
     ))
 }
 
-pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
+pub fn main(d: &Drawer, app: &crate::inputs::App, args: &[OsString], sink: &mut Output) -> i32 {
     let a: Vec<Vec<u8>> = args.iter().map(|s| os_bytes(s)).collect();
     if let [h] = a.as_slice() {
         if matches!(
@@ -437,7 +430,7 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
         }
     }
     if a.first().is_some_and(|f| f == b"config") {
-        let inputs = crate::inputs::gather(&d.root, &d.dir);
+        let inputs = crate::inputs::gather(app);
         return crate::config::assembly::owner_at(
             &inputs,
             b"search",
@@ -544,7 +537,7 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
         if qset || flags {
             return refuse(b"--modes takes no query and no flag but --json", sink);
         }
-        return match modes_list(d, sink) {
+        return match modes_list(d, app, sink) {
             Ok(reg) => {
                 out(&modes_answer(&reg, json), sink);
                 0
@@ -587,7 +580,7 @@ pub fn main(d: &Drawer, args: &[OsString], sink: &mut Output) -> i32 {
         return refuse(&q(&[b"malformed type '", &ty, b"'"]), sink);
     }
     if mode != b"exact" {
-        let reg = match modes_list(d, sink) {
+        let reg = match modes_list(d, app, sink) {
             Ok(r) => r,
             Err(rc) => return rc,
         };

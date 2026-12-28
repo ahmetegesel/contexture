@@ -125,15 +125,7 @@ fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outp
                 return 1;
             }
             let repos = unit_repos(inputs, &unit);
-            let rc = pages_record(
-                &plan,
-                &unit,
-                lane.as_deref(),
-                page,
-                &repos,
-                &inputs.root,
-                sink,
-            );
+            let rc = pages_record(&plan, &unit, lane.as_deref(), page, &repos, inputs, sink);
             if !err.is_empty() {
                 sink.err(&err);
             }
@@ -147,7 +139,7 @@ fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outp
 
 /// The unit record's repos field joined by commas, empty when the record holds none.
 fn unit_repos(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Vec<u8> {
-    let store = Store::open(&inputs.root, b"unit");
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     let Ok(Some(raw)) = store.record_get(unit) else {
         return Vec::new();
     };
@@ -221,14 +213,14 @@ fn pages_record(
     lane: Option<&[u8]>,
     page: usize,
     repos: &[u8],
-    root: &[u8],
+    inputs: &crate::inputs::Inputs,
     sink: &mut Output,
 ) -> i32 {
     let npages = plan.count();
     if page > npages {
         return range_error(page, npages, sink);
     }
-    if !hook(root, unit, b"load-pre", page) {
+    if !hook(inputs, unit, b"load-pre", page) {
         line(b"ERROR: load-pre point failed (block hook)", sink);
         return 1;
     }
@@ -241,7 +233,7 @@ fn pages_record(
         o.extend_from_slice(format!("LOAD COMPLETE: pages {}/{}\n", npages, npages).as_bytes());
     }
     out(&o, sink);
-    if !hook(root, unit, b"load-post", page) {
+    if !hook(inputs, unit, b"load-post", page) {
         line(b"ERROR: load-post point failed (block hook)", sink);
         return 1;
     }
@@ -295,7 +287,7 @@ fn pages_record(
     o.extend_from_slice(format!("load complete: pages {}/{}", npages, npages).as_bytes());
     o.push(b'\n');
     out(&o, sink);
-    if !hook(root, unit, b"load-end", page) {
+    if !hook(inputs, unit, b"load-end", page) {
         line(b"ERROR: load-end point failed (block hook)", sink);
         return 1;
     }
@@ -463,7 +455,7 @@ fn legacy_main_form(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut
         Err(_) => 0,
     };
     let plan = paginate(&r.out);
-    let rc = pages_main(&plan, &slug, page, &selection.repos, &inputs.root, sink);
+    let rc = pages_main(&plan, &slug, page, &selection.repos, inputs, sink);
     sink.err(&r.err);
     if rc == 0 && old > 0 {
         line(
@@ -711,7 +703,7 @@ fn pages_main(
     slug: &[u8],
     page: usize,
     repos: &[u8],
-    root: &[u8],
+    inputs: &crate::inputs::Inputs,
     sink: &mut Output,
 ) -> i32 {
     if plan.is_empty() {
@@ -722,7 +714,7 @@ fn pages_main(
     if page > npages {
         return range_error(page, npages, sink);
     }
-    if !hook(root, slug, b"load-pre", page) {
+    if !hook(inputs, slug, b"load-pre", page) {
         line(b"ERROR: load-pre point failed (block hook)", sink);
         return 1;
     }
@@ -735,7 +727,7 @@ fn pages_main(
         o.extend_from_slice(format!("LOAD COMPLETE: pages {}/{}\n", npages, npages).as_bytes());
     }
     out(&o, sink);
-    if !hook(root, slug, b"load-post", page) {
+    if !hook(inputs, slug, b"load-post", page) {
         line(b"ERROR: load-post point failed (block hook)", sink);
         return 1;
     }
@@ -783,7 +775,7 @@ fn pages_main(
     o.extend_from_slice(format!("load complete: pages {}/{}", npages, npages).as_bytes());
     o.push(b'\n');
     out(&o, sink);
-    if !hook(root, slug, b"load-end", page) {
+    if !hook(inputs, slug, b"load-end", page) {
         line(b"ERROR: load-end point failed (block hook)", sink);
         return 1;
     }
@@ -845,9 +837,8 @@ fn pages_refs(plan: &PagePlan, refstr: &[u8], page: usize, sink: &mut Output) ->
 
 /// The point's hooks through the drawer's own ctx, when it is at hand; false on a failing block
 /// hook.
-fn hook(root: &[u8], slug: &[u8], point: &[u8], page: usize) -> bool {
-    let bin = ctx_storage::drawer::engine_bin(&wire::cat(&[root, b"/.contexture"]));
-    let mut c = Command::new(path_of(&bin));
+fn hook(inputs: &crate::inputs::Inputs, slug: &[u8], point: &[u8], page: usize) -> bool {
+    let mut c = Command::new(path_of(&inputs.ctx_bin));
     ctx_storage::entry::child(&mut c);
     let status = c
         .arg("_hooks")
@@ -858,7 +849,7 @@ fn hook(root: &[u8], slug: &[u8], point: &[u8], page: usize) -> bool {
         .arg("main")
         .arg("CTX_LOAD_PAGE")
         .arg(page.to_string())
-        .current_dir(path_of(root))
+        .current_dir(path_of(&inputs.root))
         .stdin(Stdio::null())
         .status();
     matches!(status, Ok(s) if s.success())

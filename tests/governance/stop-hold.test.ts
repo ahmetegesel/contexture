@@ -115,12 +115,14 @@ describe('the stop-hold census: the stops hold by the wall clock at one constant
   it('refuses an environment variable, CLI flag or configuration key naming the hold beside the two selectors', () => {
     const r = scanSwitches(ROOT);
     expect(r.scanned.length).toBeGreaterThanOrEqual(FLOOR);
-    expect(r.hits).toHaveLength(3);
+    expect(r.hits).toHaveLength(5);
     expect(r.hits.map((h) => `${h.file}:${h.kind}:${h.literal}`).sort()).toEqual(
       [
         `${PACKAGE_MOD}:env:CTX_PACKAGE_TEST_STOP`,
         `${POSIX_MOD}:env:CTX_BATCH_TEST_STOP`,
         `${RESOLVER_MOD}:env:CTX_BATCH_TEST_STOP`,
+        `base/crates/engine/src/inputs.rs:env:CTX_BATCH_TEST_STOP`,
+        `base/crates/record/src/lib.rs:env:CTX_BATCH_TEST_STOP`,
       ].sort(),
     );
     expect(r.remainder).toEqual([]);
