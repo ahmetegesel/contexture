@@ -1,0 +1,51 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ❯ |unit-verbs| unit-verbs/records-aliases.test.ts (13 tests | 1 failed | 12 skipped) 768ms
+   ❯ today verbs as quiet aliases over the record commands (13)
+     ↓ bootstrap fills repos at birth, objective and refs map to unit update parts with not_said, and stamp, audit, refresh answer one line
+     ↓ task add, update, start, complete, reopen, drop, list, and show map to scope acts with not_said
+     ↓ finding add, supersede, drop, show, list, and update map old flags with not_said and the old/new split
+     ↓ entry show, list, and closure read entries; record becomes note add with old-flag refusals, accepted uncarried flags, and ref and rhythm pass-through
+     ↓ board answers as load page 1, transfer refuses, refs-to aliases refers, and get accepts the old task path
+     × transfer refusal teaches the write first and both commands land in that order without losing the thing 767ms
+     ↓ ctx lane create, record, report, and show answer the new lane acts
+     ↓ ctx lane create fills the unit over two side-by-side scopes and says so, while ctx unit lane delegate refuses them
+     ↓ joined task add and task update land one write all or nothing with joined refusal and one version and trace
+     ↓ joined finding update lands one write all or nothing, stamps once, and keeps one version and trace
+     ↓ task write aliases keep today --json shapes on record drawers
+     ↓ finding write aliases keep today --json shapes including finding update old and new calls
+     ↓ lane record short flags and lane report write keep today --json shapes
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit-verbs| unit-verbs/records-aliases.test.ts > today verbs as quiet aliases over the record commands > transfer refusal teaches the write first and both commands land in that order without losing the thing
+AssertionError: expected 'refused: transfer is retired; let go,…' to be 'refused: transfer is retired; write i…' // Object.is equality
+
+- Expected
++ Received
+
+- refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command
++ refused: transfer is retired; let go, withdraw, or drop the thing in the wrong unit first (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); two commands, each its own act
+
+
+ ❯ unit-verbs/records-aliases.test.ts:325:18
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 12 skipped (13)
+   Start at  12:54:43
+   Duration  1.18s (tests 98%, setup 1%, transform 1%, import 1%)
+
+
+timing: 1 tests in 1 projects, 0.8 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  unit-verbs 0.8 s (0.0 s to 0.8 s) 1 files 1 tests
+timing: slowest tests:
+  0.8 s unit-verbs unit-verbs/records-aliases.test.ts > today verbs as quiet aliases over the record commands > transfer refusal teaches the write first and both commands land in that order without losing the thing
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

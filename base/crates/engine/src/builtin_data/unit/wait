@@ -6,6 +6,8 @@
 # usage: ctx unit wait on <unit> --on=human|<name> --for="..." --about=<scope>[,<scope>...]|none [--child=<lane>] [--rhythm="<name> <N> <GATE>"]
 # subcommand: arrived say what came on an open wait
 # usage: ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]
+# usage: ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"] + finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+# help: the joined form lands the arrival and the finding settle as one write, or refuses and lands nothing; without + it says what came with --what
 # subcommand: let-go let go an open wait with its why
 # usage: ctx unit wait let-go <unit> <wait> --why="..." [--rhythm="<name> <N> <GATE>"]
 # subcommand: update update one labelled part of a wait

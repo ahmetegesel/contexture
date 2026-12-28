@@ -1,0 +1,21 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |unit-verbs| unit-verbs/records-notes-waits-findings.test.ts (9 tests | 8 skipped) 1420ms
+   ✓ ctx unit wait on a record drawer (1)
+     ✓ wait on, arrived with a joined finding settle, let-go, and update answer pinned and show new until an act 1419ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 8 skipped (9)
+   Start at  12:54:29
+   Duration  1.82s (tests 99%)
+
+
+timing: 1 tests in 1 projects, 1.4 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  unit-verbs 1.4 s (0.0 s to 1.4 s) 1 files 1 tests
+timing: slowest tests:
+  1.4 s unit-verbs unit-verbs/records-notes-waits-findings.test.ts > ctx unit wait on a record drawer > wait on, arrived with a joined finding settle, let-go, and update answer pinned and show new until an act
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

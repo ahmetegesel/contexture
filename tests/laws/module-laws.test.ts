@@ -71,6 +71,31 @@ describe.concurrent('the module law fragments', () => {
     expect(law[0]).not.toMatch(/ - |—|–|\.contexture\//);
   });
 
+  it('narrows the unit references line to no rhythm address and the declared required ref split', () => {
+    const refs = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  references: '));
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).not.toContain('rhythm#');
+    expect(refs[0]).not.toContain('never a declared field');
+    expect(refs[0]).toContain('a rhythm is not a reference address, being named by its name in the stamp flag and read and written through the rhythm verbs');
+    expect(refs[0]).toContain('references are stored as built-in ref lines on the record, and a declaration may declare its own required ref field whose first ref value is the declared field and whose later ref lines are built-in references, while declaring ref optional or as a list is refused');
+  });
+
+  it('teaches the one joined form wait arrived with finding settle as it parses and tells plan tick and scope conclude as two commands', () => {
+    const text = readFileSync(UNIT_LAWS, 'utf8');
+    const waits = text.split('\n').find((l) => l.startsWith('  waits: '));
+    expect(waits).toBeDefined();
+    expect(waits).toContain('the one joined form is ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] + finding settle <unit> <NAME> --statement="..." ..., where the wait arrival and the finding settle land as one write or nothing lands');
+    expect(waits).not.toContain('settles a finding in the same command with +');
+    expect(waits).not.toContain('+ ctx unit finding settle');
+    const write = text.split('\n').find((l) => l.startsWith('  the write is one: '));
+    expect(write).toBeDefined();
+    expect(write).toContain('the one joined form is ctx unit wait arrived <unit> <wait> ... + finding settle <unit> <NAME> ..., which lands the arrival and the finding settle as one write or nothing lands');
+    expect(write).toContain('ctx unit plan tick and ctx unit scope conclude are two commands, each its own write, run one after the other');
+    expect(write).not.toContain('ctx unit plan tick + ctx unit scope conclude');
+    expect(write).not.toContain('ctx unit wait arrived + ctx unit finding settle');
+    expect(write).not.toContain('+ ctx unit finding settle');
+  });
+
   it('[the-record-r-lst33] names the unit listing among the unit laws\' named looks by a form the verb runs, ctx unit list --repo=<repo>', () => {
     const queries = readFileSync(UNIT_LAWS, 'utf8').split('\n').filter((l) => l.startsWith('  queries: named looks: '));
     expect(queries).toHaveLength(1);

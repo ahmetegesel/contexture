@@ -1,0 +1,21 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |unit-verbs| unit-verbs/records-aliases.test.ts (13 tests | 12 skipped) 896ms
+   ✓ today verbs as quiet aliases over the record commands (13)
+     ✓ transfer refusal teaches the write first and both commands land in that order without losing the thing 895ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 12 skipped (13)
+   Start at  12:54:55
+   Duration  1.30s (tests 98%, setup 1%, transform 1%, import 1%)
+
+
+timing: 1 tests in 1 projects, 0.9 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  unit-verbs 0.9 s (0.0 s to 0.9 s) 1 files 1 tests
+timing: slowest tests:
+  0.9 s unit-verbs unit-verbs/records-aliases.test.ts > today verbs as quiet aliases over the record commands > transfer refusal teaches the write first and both commands land in that order without losing the thing
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

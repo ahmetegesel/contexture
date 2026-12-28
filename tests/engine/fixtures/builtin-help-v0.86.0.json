@@ -419,7 +419,7 @@
       "transfer"
     ],
     "rc": 0,
-    "out": "ctx unit transfer: gone: transfer is retired; the call refuses naming the acts that replace it\n\nusage:\n  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]\n\nhelp:\n  transfer is retired: nothing in a unit is removed, so a thing in the wrong unit is let go, withdrawn, or dropped there and written in the right one, in two commands, or left where it is\n  the refusal names the acts: first let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); no joined form is parsed\n  exit codes: 1 the retired refusal (ERR_INVALID_ARGUMENT); nothing written\n  example: ctx unit transfer signup-city onboarding-week --task=find-the-drop\n",
+    "out": "ctx unit transfer: gone: transfer is retired; the call refuses naming the acts that replace it\n\nusage:\n  ctx unit transfer <source> <target> [--task=<slug>]... [--finding=<NAME>]... [--entry=<slug>]... [--group=<token>]... [--dry-run]\n\nhelp:\n  transfer is retired: nothing in a unit is removed, so a thing in the wrong unit is written in the right one first, then let go, withdrawn, or dropped in the wrong one, in two writes, or left where it is\n  the refusal names the acts in that order: first write it in the right unit (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command; no joined form is parsed\n  exit codes: 1 the retired refusal (ERR_INVALID_ARGUMENT); nothing written\n  example: ctx unit transfer signup-city onboarding-week --task=find-the-drop\n",
     "err": ""
   },
   {
@@ -925,7 +925,7 @@
       "arrived"
     ],
     "rc": 0,
-    "out": "ctx unit wait arrived: say what came on an open wait\n\nusage:\n  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"]\n",
+    "out": "ctx unit wait arrived: say what came on an open wait\n\nusage:\n  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"]\n  ctx unit wait arrived <unit> <wait> [--what=\"...\"] [--read-at=<address>] [--rhythm=\"<name> <N> <GATE>\"] + finding settle <unit> <NAME> --statement=\"...\" (--reason=\"<why>\" | --digests=<note|address>...) [--ruled-out=\"...\"] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm=\"<name> <N> <GATE>\"]\n\nhelp:\n  the joined form lands the arrival and the finding settle as one write, or refuses and lands nothing; without + it says what came with --what\n",
     "err": ""
   },
   {

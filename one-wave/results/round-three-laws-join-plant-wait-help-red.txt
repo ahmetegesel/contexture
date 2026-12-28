@@ -1,0 +1,58 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ❯ |unit-verbs| unit-verbs/records-notes-waits-findings.test.ts (9 tests | 1 failed | 8 skipped) 824ms
+   ↓ ctx unit note on a record drawer (1)
+     ↓ note add, puts-right, let-go, and update answer pinned and keep note standing
+   ❯ ctx unit wait on a record drawer (1)
+     × wait on, arrived with a joined finding settle, let-go, and update answer pinned and show new until an act 823ms
+   ↓ ctx unit finding on a record drawer (3)
+     ↓ settle, replace, withdraw, and update answer pinned with digests, successors, and referrers
+     ↓ finding update tells old flags from new and --rhythm passes through the old alias stamping the unit
+     ↓ finding update --changed lands the change with a changed trace and answer
+   ↓ ctx unit reads on a record drawer (4)
+     ↓ get reads several addresses, the old path alias, --json, lane views, and refusals
+     ↓ history and events answer their usage lines at the door
+     ↓ history and events read traces through the record path and answer pinned lines
+     ↓ refers, search, and check answer pinned and refuse as their rows say
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |unit-verbs| unit-verbs/records-notes-waits-findings.test.ts > ctx unit wait on a record drawer > wait on, arrived with a joined finding settle, let-go, and update answer pinned and show new until an act
+AssertionError: expected 'ctx unit wait arrived: say what came …' to contain 'usage:\n  ctx unit wait arrived <unit…'
+
+- Expected
++ Received
+
+- usage:
+-   ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]
+-   ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"] + finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
++ ctx unit wait arrived: say what came on an open wait
++
++ usage:
++   ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]
+
+- help:
+-   the joined form lands the arrival and the finding settle as one write, or refuses and lands nothing; without + it says what came with --what
+-
+
+ ❯ unit-verbs/records-notes-waits-findings.test.ts:154:25
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 8 skipped (9)
+   Start at  12:54:19
+   Duration  1.24s (tests 98%, setup 1%, transform 1%, import 1%)
+
+
+timing: 1 tests in 1 projects, 0.8 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  unit-verbs 0.8 s (0.0 s to 0.8 s) 1 files 1 tests
+timing: slowest tests:
+  0.8 s unit-verbs unit-verbs/records-notes-waits-findings.test.ts > ctx unit wait on a record drawer > wait on, arrived with a joined finding settle, let-go, and update answer pinned and show new until an act
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json

@@ -1,0 +1,24 @@
+   Compiling ctx-engine v0.96.0 (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/base/crates/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.67s
+     Running unittests src/lib.rs (target/debug/deps/ctx_engine-f8165b860eb4cb08)
+
+running 1 test
+test unit_verbs::transfer::tests::retired_refusal_names_the_write_first_then_the_let_go_as_two_writes_and_teaches_no_join ... FAILED
+
+failures:
+
+---- unit_verbs::transfer::tests::retired_refusal_names_the_write_first_then_the_let_go_as_two_writes_and_teaches_no_join stdout ----
+
+thread 'unit_verbs::transfer::tests::retired_refusal_names_the_write_first_then_the_let_go_as_two_writes_and_teaches_no_join' (1007798502) panicked at crates/engine/src/unit_verbs/transfer.rs:233:9:
+assertion `left == right` failed
+  left: "refused: transfer is retired; let go, withdraw, or drop the thing in the wrong unit first (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop), then write it in the right one (ctx unit note add, ctx unit scope begin, ctx unit finding settle); two commands, each its own act"
+ right: "refused: transfer is retired; write it in the right unit first (ctx unit note add, ctx unit scope begin, ctx unit finding settle), then let go, withdraw, or drop the thing in the wrong unit (ctx unit note let-go, ctx unit wait let-go, ctx unit finding withdraw, ctx unit scope drop); two writes, each its own command"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    unit_verbs::transfer::tests::retired_refusal_names_the_write_first_then_the_let_go_as_two_writes_and_teaches_no_join
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 170 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ctx-engine --lib`

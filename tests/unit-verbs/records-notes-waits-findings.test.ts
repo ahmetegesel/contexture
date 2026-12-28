@@ -150,6 +150,10 @@ describe.concurrent('ctx unit wait on a record drawer', () => {
     expect(joined).toContain(
       'arrived on w1 (on human): the ruling, read at the finding CITY_OPTIONAL\n  closed for every scope it was about: find-the-drop\nnext: if what came rules something, settle it; if it changes what is left, edit the plan\nsettled CITY_OPTIONAL: City stays optional on the signup form\n  settled in find-the-drop (filled in: the scope in hand)\n  why: the human: many readers skip it\n  there are also these, live notes about find-the-drop; they stay unless you judge they are carried:\n    n1: The form posts city to the handler\nnext: carry on; a later finding that changes this one replaces it (ctx unit finding replace)\n2 acts landed as one write\n',
     );
+    const arrivedHelp = await ok(sb, 'help', 'wait', 'arrived');
+    expect(arrivedHelp).toContain(
+      'usage:\n  ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]\n  ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"] + finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]\n\nhelp:\n  the joined form lands the arrival and the finding settle as one write, or refuses and lands nothing; without + it says what came with --what\n',
+    );
     const wait = readUnitRecord(sb, 'signup-city/wait/w1');
     expect(wait).toContain('status: "arrived"\n');
     expect(wait).toContain('read_at: "unit#signup-city/finding/CITY_OPTIONAL"\n');

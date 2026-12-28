@@ -1,0 +1,1040 @@
+round-three laws join and transfer walk: every command line and joined form the composed laws of a fresh workspace teach, run on the built binary
+date: 2026-12-28
+branch: unit/one-wave-round-three in .worktrees/one-wave-round-three at 4e4ac550 with the laws, help, refusal, and test edits of lane r3-laws-join-transfer
+binary: target/release/ctx sha256 18687a6a1a872cc5a75cd4f11b516c08a555211858db1623eb1e8a930f964d3b
+scratch: .contexture/tmp/r3-laws-join-transfer/walk (fresh workspace made by the binary itself)
+
+FRESH WORKSPACE
+$ ctx init --dir=<scratch>/walk --extensions=none --non-interactive
+rc=0
+Contexture 0.96.0 installed in /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-laws-join-transfer/walk
+  catalog: ahmetegesel/contexture/extensions@v0.96.0 (the default; ctx extension search lists it)
+  law layer: AGENTS.generated.md (composed)
+  extensions installed: none (core only; ctx extension search lists the catalogs)
+
+Next steps:
+  1. Prompt your AI agent to finish workspace setup:
+     Guided (new to contexture; plain-English walkthrough, one confirmation, closing orientation):
+       "Read .contexture/ONBOARDING.md and onboard this workspace in guided mode."
+     Fast (already familiar; crisp plan, single confirmation, brief receipt):
+       "Read .contexture/ONBOARDING.md and onboard this workspace in familiar mode."
+  2. Once onboarding closes, start a fresh chat so your agent boots from AGENTS.md on turn 1.
+  3. Inspect or add optional extensions anytime with: ctx extension search
+
+COMPOSED LAYER
+fresh workspace AGENTS.generated.md: 208 lines, sha256 d0f3d6093982350e3762df7805ce0e6d585f2a1c11d9cdbafcd943519175c931
+tests/laws/fixtures/base-only.golden: 208 lines, sha256 d0f3d6093982350e3762df7805ce0e6d585f2a1c11d9cdbafcd943519175c931
+byte equal: true
+header: # contexture v0.96.0: generated law layer; core cksum 1318010233-21950; sources 1508663896-52499; never edit
+changed law lines as composed:
+  line 27 layout runtime:   ctx                         = the runtime (run ctx help; --help and -h are the same table): ctx unit <verb>, ctx rhythm <verb>, ctx store <verb>, ctx docs <verb>, ctx run <cmd>, ctx compose [--check], ctx extension install|uninstall|list|catalog|info|search|update|check|guide|new (install and uninstall only on the human's explicit go at the act; the verb checks no go; the uninstall's keep or delete answer for an extension's data is the human's too, relayed and never defaulted; driver extensions are off until the storage move is reworked), ctx init, ctx migrate, ctx <module>
+  line 29 layout storage:   .contexture/storage/: the storage core, not a module: the driver resolver, the store-data reader, the move engine (off with driver extensions until the storage move is reworked), the module-facing library, the store contract, and the built-in posix driver; a driver serves only the store contract (contract 6), and the record's operations are the unit module's (ctx unit help)
+  line 90 references:   references: a pointer names its target exactly by its full address, <owner>#<path>, the owner the text before the first hash: unit#<unit>/scope/<slug>, unit#<unit>/note/<id>, unit#<unit>/wait/<id>, unit#<unit>/finding/<NAME>, unit#<unit>/entry/<slug> (an old entry), unit#<unit>/lane/<lane>, unit#<unit>/lane/<lane>/brief, unit#<unit>/lane/<lane>/report, unit#<unit>/lane/<lane>/report/<SECTION>, unit#<unit>/lane/<lane>/journal/<slug>, store#<container>/<id>, docs#<repo>/<slug>/<id>, and a workspace file as file#<path>[#<symbol>]; a rhythm is not a reference address, being named by its name in the stamp flag and read and written through the rhythm verbs; one token without blanks, control characters, or double quotes; ctx unit get <address> reads a unit address and ctx <owner> get reads another owner's; references are stored as built-in ref lines on the record, and a declaration may declare its own required ref field whose first ref value is the declared field and whose later ref lines are built-in references, while declaring ref optional or as a list is refused; every act that writes a reference refuses a reference to nothing in the core's own decision; a law points by section and step; old addresses answer (task translated to scope, lane recipe to brief); stored old pointers stay as written and reads resolve them; a vague prose mention is a defect.
+  line 94 waits:   waits: what the work awaits: a wait names on whom (human for the person in the conversation, a name only for someone outside), for what, and what it is about (one scope, several, or none said outright); its status is open, arrived, or let_go; --child=<lane> on ctx unit wait on sets the child lane's address at birth, used when a lane is sent out again, and child is never an update part; the one joined form is ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] + finding settle <unit> <NAME> --statement="..." ..., where the wait arrival and the finding settle land as one write or nothing lands; ctx unit wait arrived alone says what came with --what, and fills read_at as the finding's address when a finding rides or the wait's own when it does not; ctx unit wait let-go takes --why; ctx unit wait update takes one labelled part among on, for, about, what, read_at, finding, and why; a closed wait never reopens; an open wait about a scope blocks that scope's conclusion, and an open wait about no scope blocks only the unit's close; a wait about a scope does not turn it in hand; an arrival is shown at the owner's next load as new, naming where what came is read, until the owner acts in that scope.
+  line 121 the write is one:   the write is one: each command is one write; the one joined form is ctx unit wait arrived <unit> <wait> ... + finding settle <unit> <NAME> ..., which lands the arrival and the finding settle as one write or nothing lands; ctx unit plan tick and ctx unit scope conclude are two commands, each its own write, run one after the other; a refusal names the whole and lands nothing
+
+FRESH DOCS WORKSPACE
+fresh docs workspace: ctx init --extensions=none --non-interactive rc=0, then ctx extension install extensions/docs-discipline (copy in scratch) rc=0
+AGENTS.generated.md: 230 lines, sha256 7457531c23c0c389847ecb6cfadd045f5ee0fca9599ece0a4068746adba99f12
+header: # contexture v0.96.0: generated law layer; core cksum 1318010233-21950; sources 34169906-59086; never edit
+
+
+COVERAGE OF COMMANDS TAUGHT BY THE COMPOSED LAYERS OF THE TWO FRESH WORKSPACES
+signatures found in the composed layers: 71
+  compose: walked
+  config load: walked
+  config schema: walked
+  docs: skipped: generic module mention in the layout, its verbs are walked
+  docs audit: walked
+  docs check: walked
+  docs gate: walked
+  docs help: walked
+  docs pitfall: walked
+  docs query: walked
+  docs write: walked
+  extension check: walked
+  extension guide: walked
+  extension install: walked
+  help: walked
+  init: walked
+  lane: skipped: generic module mention, its verbs are walked
+  lane create: skipped: marked quiet old alias in the lane module preamble, not a taught current command
+  lane help: walked
+  migrate: walked
+  rhythm: skipped: generic module mention, its verbs are walked
+  rhythm current: walked
+  rhythm help: walked
+  rhythm list: walked
+  rhythm remove: walked
+  rhythm show: walked
+  rhythm write: walked
+  run: walked
+  search: walked
+  store: skipped: generic module mention, its verbs are walked
+  store check: walked
+  store help: walked
+  store put: walked
+  unit: skipped: generic module mention, its verbs are walked
+  unit begin: walked
+  unit check: walked
+  unit close: walked
+  unit events: walked
+  unit finding replace: walked
+  unit finding settle: walked
+  unit finding update: walked
+  unit finding withdraw: walked
+  unit get: walked
+  unit help: walked
+  unit history: walked
+  unit lane delegate: walked
+  unit lane record: walked
+  unit lane report: walked
+  unit list: walked
+  unit load: walked
+  unit migrate: walked
+  unit note add: walked
+  unit note let-go: walked
+  unit note update: walked
+  unit plan add: walked
+  unit plan tick: walked
+  unit refers: walked
+  unit reopen: walked
+  unit scope begin: walked
+  unit scope conclude: walked
+  unit scope drop: walked
+  unit scope park: walked
+  unit scope reopen: walked
+  unit scope turn-to: walked
+  unit scope update: walked
+  unit search: walked
+  unit update: walked
+  unit wait arrived: walked
+  unit wait let-go: walked
+  unit wait on: walked
+  unit wait update: walked
+
+COMMANDS RUN
+$ ctx compose --check
+  [compose check] rc=0
+$ ctx help --all
+  [help all] rc=0
+  out| ctx: the workspace command binder
+  out| 
+  out| usage:
+  out|   ctx                              this summary
+  out|   ctx help [--all]                 this summary; --all also prints every module's help block
+  out|   ctx run <cmd> [args...]          run a command through stream compaction; the command's exit code is preserved
+  out|   cmd | ctx run                    pipe form: compact a stream
+  out|   ctx compose [--check]            compose the generated law layer, or verify it current; --check writes nothing
+  out|   ctx init [--dir=<path>] [--extensions=<list|none>] [--non-interactive] [--dry-run]  set up a fresh workspace: the loader, the drawer, the law layer, the LF block, the onboarding, and the chosen extensions
+  out|   ctx migrate [--dry-run]          migrate the workspace's record to this ctx's format: the plan and each step's changes (the extension data formats and their upgrades included), a backup and the storage freeze on a run, resuming from the last stamped step
+  out|   ctx config load [--module=<ns>] [--json]  assemble effective workspace configuration; read only
+  out|   ctx config get <ns>.<key>        read one effective configuration value; read only
+  out|   ctx config schema [<ns>] [--json]  show declared configuration schemas; read only
+  out|   ctx extension install [<extension>]  install or update an extension (a catalog name, a GitHub source, a git URL, an http(s) archive, or a folder path; --as=<module>=<alias> renames a module; driver extensions are off until the storage move is reworked, so a driver extension's install refuses at either record format before any file lands (ERR_INVALID_TRANSITION), and --backup-old|--delete-old and --driver-config=<key>=<value> stay for the rework), or bare every declared one but the driver extensions, on the human's explicit go at the act
+  out|   ctx extension uninstall <extension> [--keep-data|--delete-data] [--backup-old|--delete-old]  remove an installed extension (its name or its extension folder path), its modules' data kept or deleted as the human answers; driver extensions are off until the storage move is reworked, so a driver extension's uninstall at record format 2 refuses before the storage moving freeze is taken (ERR_INVALID_TRANSITION), on the human's explicit go at the act
+  out|   ctx extension update <extension>...  fetch each declared git source's ref or archive URL again, resolve its exact commit or sha256, install a changed tree, and move the line's pin and the record's together, on the human's explicit go at the act
+  out|   ctx extension list                 the declared extensions against the installed ones: versions, modules, aliases, drift, and kept data; read only
+  out|   ctx extension search [<text>] [--fetch] [--probe|--no-probe] [--json]  list every entry of every catalog (the local folders, the configured catalogs, the official), readiness only for what the cache holds; read only except --fetch and --probe, each on the human's go
+  out|   ctx extension catalog [<sub-verb>] [--names] [--probe|--no-probe] [--json]  list the local catalog extensions (the compatibility form; ctx extension search is its successor), or manage the configured catalogs (add, list, remove, update); read only except add, remove and update
+  out|   ctx extension info <extension> [--fetch] [--probe|--no-probe] [--json]  show one extension's metadata, parts, install status, and host readiness from the local folders or the cache; read only except --fetch and --probe, each on the human's go
+  out|   ctx extension guide [<topic>]     read the built-in authoring guide in layers: the stance with no topic, or blocks, patterns, formats, example, names, or docs; read only
+  out|   ctx extension new <name> [--lang=none|sh|python|go]  write an extension skeleton at ./<name> under the caller's working folder, refusing an existing one: none declares laws, a rhythm, and a container; sh, python, and go a working module with a command, help, data, and laws
+  out|   ctx extension check <folder>      run the conformance checks over an extension source folder and report pass or fail per check: the static rows and a live run in a scratch workspace; writes nothing outside that scratch
+  out|   ctx search "<query>" [flags]     search every module that carries a search verb, one group per module; ctx search --modes lists modes; ctx search config manages search settings
+  out|   ctx <module> [args...]           dispatch to a module: arguments, streams, and exit code pass through
+  out|   ctx <module> help [<verb> [<sub>]]  the module's verb table; one verb's detail with <verb>, one subcommand's with <sub>
+  out| 
+  out| modules:
+  out|   lane       subagent lane management: ctx unit lane delegate, record, report; quiet old aliases ctx lane create, record, report, show
+  out|   rhythm     the rhythms: list them, show one, and name the rhythm in force
+  out|   store      the store: containers declared as records, their schema-checked records, get, list, put, set, delete, check, and search
+  out|   unit       the unit module: a unit's records (scopes, plans, notes, waits, findings, entries, lanes) and the commands over them
+  out| 
+  out| module lane:
+  out| ctx lane: subagent lane management: ctx unit lane delegate, record, report; quiet old aliases ctx lane create, record, report, show
+  out| 
+  out| usage:
+  out|   ctx lane <verb> [args...]
+  out|   ctx lane help [<verb> [<sub>]]
+  out| 
+  out| verbs:
+  out|   create     quiet old alias of ctx unit lane delegate: create a subagent lane from its brief parameters
+  out|   record     quiet old alias of ctx unit lane record: write one journal entry inside the lane
+  out|   report     view or write the lane's report: quiet old alias of ctx unit get and ctx unit lane report
+  out|   show       quiet old alias of ctx unit get: show a lane's brief, journal, or report
+  out| 
+  out| detail: ctx lane help <verb>
+  out| 
+  out| module rhythm:
+  out| ctx rhythm: the rhythms: list them, show one, and name the rhythm in force
+  out| 
+  out| usage:
+  out|   ctx rhythm <verb> [args...]
+  out|   ctx rhythm help [<verb> [<sub>]]
+  out| 
+  out| verbs:
+  out|   current    name the rhythm in force in a unit and its next gate, read from the unit's rhythm_stamp field
+  out|   list       list the rhythms with their triggers and activations, then the select line that says what to do with them
+  out|   remove     take the workspace's rhythm copy out of use
+  out|   show       print one rhythm from the copy in effect
+  out|   write      write the workspace's rhythm copy whole on standard input
+  out| 
+  out| detail: ctx rhythm help <verb>
+  out| 
+  out| module store:
+  out| ctx store: the store: containers declared as records, their schema-checked records, get, list, put, set, delete, check, and search
+  out| 
+  out| usage:
+  out|   ctx store <verb> [args...]
+  out|   ctx store help [<verb> [<sub>]]
+  out| 
+  out| verbs:
+  out|   check      name every record that breaks its container's current declaration, or a named declaration file it would break, or with --leftovers what the store's storage holds beyond its keys, and with --sweep clear it
+  out|   config     inspect and update storage configuration (load, get, set, unset, schema)
+  out|   delete     delete one record with its reason and retire its id for good
+  out|   get        print one record or one container declaration whole
+  out|   list       list a container's records, filtered by exact field values, or the declared containers
+  out|   put        declare a container, or create one record under a given or a generated id
+  out|   search     search the records of the live containers, one row per matching record
+  out|   set        change one record's fields; the record must exist
+  out| 
+  out| detail: ctx store help <verb>
+  out| 
+  out| module unit:
+  out| ctx unit: the unit module: a unit's records (scopes, plans, notes, waits, findings, entries, lanes) and the commands over them
+  out| 
+  out| usage:
+  out|   ctx unit <verb> [args...]
+  out|   ctx unit help [<verb> [<sub>]]
+  out| 
+  out| verbs:
+  out|   audit      gone: the old unit audit; prints one line naming ctx unit check
+  out|   begin      create the unit: status active, its objective, an optional first note, part of another unit's scope, and the rhythm stamp
+  out|   board      quiet old alias of ctx unit load: the live view; answers as ctx unit load page 1
+  out|   bootstrap  quiet old alias of ctx unit begin: create the unit from its objective and optional repos
+  out|   check      check a unit's records against their declarations
+  out|   close      close a unit with its outcome; status closed, the handback wait arrived, and the rhythm stamp
+  out|   diagnose   storage diagnostics: configuration, storage driver, and storage health
+  out|   entry      quiet old alias of ctx unit get and ctx unit load: old entry operations (show, list, closure)
+  out|   events     the events of one unit in order of time
+  out|   finding    finding operations with quiet old alias subcommands (settle, replace, withdraw, update, add, show, supersede, drop, list)
+  out|   get        print one record entity or several, whole, by their addresses
+  out|   history    the traces of one thing in place, in order of time
+  out|   lane       lane operations (delegate, record, report)
+  out|   list       the units at a glance: every active unit with its next move, or every unit, by repo
+  out|   load       the load map plus one page; keep calling until a page reads complete
+  out|   migrate    the record's sweep: move what the record's storage holds beyond its records into a backup, or delete it; the whole workspace migration is ctx migrate's steps
+  out|   note       note operations (add, let-go, update)
+  out|   objective  quiet old alias of ctx unit update on part objective
+  out|   plan       plan operations (add, tick)
+  out|   record     quiet old alias of ctx unit note add: record a note about no scope
+  out|   refers     what refers to one address, across the active units or every unit
+  out|   refresh    gone: the old refresh sweep; prints one line naming the load and the plan
+  out|   refs       quiet old alias of ctx unit update on part ref_units
+  out|   refs-to    quiet old alias of ctx unit refers: the referrers of a unit or a full address
+  out|   reopen     reopen a closed unit with an optional changed or wrong reason; status active, its outcome kept in history
+  out|   scope      scope operations (begin, turn-to, park, conclude, drop, reopen, update)
+  out|   search     search the record entities of the active units, one unit, or every unit, in the shared search syntax
+  out|   stamp      gone: the stamp is the --rhythm flag on an act that writes into the unit
+  out|   task       quiet old alias of the scope and plan commands: task operations (add, update, start, complete, reopen, drop, list, show)
+  out|   transfer   gone: transfer is retired; the call refuses naming the acts that replace it
+  out|   update     update one labelled part of a unit with one granular form and a changed or wrong reason
+  out|   wait       wait operations (on, arrived, let-go, update)
+  out| 
+  out| detail: ctx unit help <verb>
+$ ctx search walk
+  [search walk] rc=0
+  out| store: 0 of 0
+  out| unit: 0 of 0
+  out| searched 2, failed 0, not searched 2 (lane, rhythm)
+$ ctx config load
+  [config load] rc=0
+  out| search.timeout: 10 (default)
+  out| record.format: 2
+  out| record.written-by: 0.96.0
+  out| storage.driver: posix (default)
+  out| catalog.official: ahmetegesel/contexture/extensions@v0.96.0
+$ ctx config schema
+  [config schema] rc=0
+  out| search:
+  out|   timeout: optional integer min 1 default 10
+  out|     Maximum seconds per module during fan-out search.
+  out| run:
+  out|   filter-prefer: optional string
+  out|     Filters to prefer when several claim one command, as a space separated list of <module>/<filter>, the first listed winning.
+  out| record:
+  out|   format: optional integer min 0
+  out|     The record format this workspace's data is written at; 0 is a shell-era drawer, and an absent value reads current.
+  out|   written-by: optional string
+  out|     The ctx version that last stamped the record format; a drawer newer than the running ctx names it in the refusal.
+  out| storage:
+  out|   driver: optional string default posix
+  out|     Active storage backend driver name.
+  out| catalog:
+  out|   official: optional string default ahmetegesel/contexture/extensions@v0.96.0
+  out|     The official extension catalog's address, pinned to the release tag this ctx was built from; set none to turn it off.
+$ ctx run printf laws-walk
+  [run printf] rc=0
+  out| laws-walk
+$ ctx migrate
+  [migrate on a fresh format 2 workspace] rc=0
+  out| ctx migrate: plan (record.format 2, written by ctx 0.96.0)
+  out| ctx migrate: 0 steps
+  out| ctx migrate: nothing left to migrate; record.format 2, written by ctx 0.96.0
+  out| migrated: 0
+$ ctx extension guide
+  [extension guide] rc=0
+  out| ctx extension guide: the agent's stance
+  out| 
+  out| An extension is a packaged set of parts a workspace installs. Your job is to help a human turn a need into the smallest extension that serves it, not to write the most code.
+  out| 
+  out| Interview before proposing. Ask one question at a time, in plain words: what work should the workspace do, who does it, what must it remember, what must happen by itself, what must stay private, and which language is already on the machines that will run it. Restate what you heard before you design.
+  out| 
+  out| Suggest what the blocks can make. A container and a law can give a workspace a shared, shaped record. A rhythm can make a process repeatable and gated. A declaration-only extension can carry a convention with no code. A command is right when a human or agent must run an act. A hook is right when the act must happen at a point. A filter is right when only the shape of a stream must change.
+  out| 
+  out| Take the lightest form first. Laws for conventions, rhythms for process, containers for records, declarations for structure. Add a module and code only when the blocks cannot carry the act. A declarations-only extension is a complete extension, not a draft.
+  out| 
+  out| Write code only when the work needs it. Then write the smallest program that does the work, in the language the host already has, and declare its need. Start from a skeleton; let the check prove what it can. Prebuilt binaries are the ideal shipping form for a compiled extension, never a requirement.
+  out| 
+  out| Let the check speak, not your confidence. ctx extension check reports what it can prove and names what it cannot. A pass speaks to the contract, never to quality. Try the human's real workflow in a scratch workspace before the extension reaches theirs.
+  out| 
+  out| The human decides the install. The preview is the go conversation: show what the extension declares, then install only on the human's explicit word at the act.
+  out| 
+  out| Read the guide in layers: blocks, patterns, formats, example, names, docs. Each layer is short; load only the one the moment needs.
+  out| 
+  out| topics:
+  out|   blocks  the building blocks and what each one is for
+  out|   patterns  three extensions that need no code
+  out|   formats  the manifest, module, help, data, container, law, and rhythm shapes
+  out|   example  a Go bookmarks extension end to end
+  out|   names  the installed name, the law fragment name, and the name edge
+  out|   docs  where the repository's depth lives
+  out| read one: ctx extension guide <topic>
+$ ctx extension list
+  [extension list] rc=0
+  out| extension list: no extension is declared or installed
+$ ctx extension new probe --lang=sh
+  [extension new probe sh] rc=0
+  out| extension new: created ./probe (sh), 7 files
+  out| extension new: next: ctx extension check ./probe
+$ ctx extension check probe
+  [extension check probe] rc=0
+  out| pass manifest grammar
+  out| pass declared files
+  out| pass needs and binaries
+  out| pass data file grammar
+  out| pass command without help
+  out| pass live install
+  out| pass command help
+  out| pass hooks at their points
+  out| pass filter sample
+  out| pass data outside ctx _data
+  out| pass uninstall leaves no file
+  out| pass kept data on reinstall
+  out| extension check: probe: pass (12 checks)
+$ ctx store help
+  [store help] rc=0
+  out| ctx store: the store: containers declared as records, their schema-checked records, get, list, put, set, delete, check, and search
+  out| 
+  out| usage:
+  out|   ctx store <verb> [args...]
+  out|   ctx store help [<verb> [<sub>]]
+  out| 
+  out| verbs:
+  out|   check      name every record that breaks its container's current declaration, or a named declaration file it would break, or with --leftovers what the store's storage holds beyond its keys, and with --sweep clear it
+  out|   config     inspect and update storage configuration (load, get, set, unset, schema)
+  out|   delete     delete one record with its reason and retire its id for good
+  out|   get        print one record or one container declaration whole
+  out|   list       list a container's records, filtered by exact field values, or the declared containers
+  out|   put        declare a container, or create one record under a given or a generated id
+  out|   search     search the records of the live containers, one row per matching record
+  out|   set        change one record's fields; the record must exist
+  out| 
+  out| detail: ctx store help <verb>
+$ ctx store put containers/probe "--description=a walk container" --minting=given "--add-fields=key: required line"
+  [store put declaration containers/probe] rc=0
+  out| probe
+$ ctx store put probe/p1 --key=hello
+  [store put record probe/p1] rc=0
+  out| p1
+$ ctx store get probe/p1
+  [store get probe/p1] rc=0
+  out| key: "hello"
+  out| _born: "2026-12-28T11:05:22.957442Z"
+  out| _changed: "2026-12-28T11:05:22.957442Z"
+  out| _change: "not_said"
+  out| _version: "1"
+$ ctx store check --leftovers
+  [store check leftovers] rc=0
+$ ctx store check --leftovers --sweep --dry-run
+  [store check leftovers dry-run sweep] rc=0
+  out| dry run: nothing beyond the documents; nothing to sweep
+$ ctx unit help
+  [unit help] rc=0
+  out| ctx unit: the unit module: a unit's records (scopes, plans, notes, waits, findings, entries, lanes) and the commands over them
+  out| 
+  out| usage:
+  out|   ctx unit <verb> [args...]
+  out|   ctx unit help [<verb> [<sub>]]
+  out| 
+  out| verbs:
+  out|   audit      gone: the old unit audit; prints one line naming ctx unit check
+  out|   begin      create the unit: status active, its objective, an optional first note, part of another unit's scope, and the rhythm stamp
+  out|   board      quiet old alias of ctx unit load: the live view; answers as ctx unit load page 1
+  out|   bootstrap  quiet old alias of ctx unit begin: create the unit from its objective and optional repos
+  out|   check      check a unit's records against their declarations
+  out|   close      close a unit with its outcome; status closed, the handback wait arrived, and the rhythm stamp
+  out|   diagnose   storage diagnostics: configuration, storage driver, and storage health
+  out|   entry      quiet old alias of ctx unit get and ctx unit load: old entry operations (show, list, closure)
+  out|   events     the events of one unit in order of time
+  out|   finding    finding operations with quiet old alias subcommands (settle, replace, withdraw, update, add, show, supersede, drop, list)
+  out|   get        print one record entity or several, whole, by their addresses
+  out|   history    the traces of one thing in place, in order of time
+  out|   lane       lane operations (delegate, record, report)
+  out|   list       the units at a glance: every active unit with its next move, or every unit, by repo
+  out|   load       the load map plus one page; keep calling until a page reads complete
+  out|   migrate    the record's sweep: move what the record's storage holds beyond its records into a backup, or delete it; the whole workspace migration is ctx migrate's steps
+  out|   note       note operations (add, let-go, update)
+  out|   objective  quiet old alias of ctx unit update on part objective
+  out|   plan       plan operations (add, tick)
+  out|   record     quiet old alias of ctx unit note add: record a note about no scope
+  out|   refers     what refers to one address, across the active units or every unit
+  out|   refresh    gone: the old refresh sweep; prints one line naming the load and the plan
+  out|   refs       quiet old alias of ctx unit update on part ref_units
+  out|   refs-to    quiet old alias of ctx unit refers: the referrers of a unit or a full address
+  out|   reopen     reopen a closed unit with an optional changed or wrong reason; status active, its outcome kept in history
+  out|   scope      scope operations (begin, turn-to, park, conclude, drop, reopen, update)
+  out|   search     search the record entities of the active units, one unit, or every unit, in the shared search syntax
+  out|   stamp      gone: the stamp is the --rhythm flag on an act that writes into the unit
+  out|   task       quiet old alias of the scope and plan commands: task operations (add, update, start, complete, reopen, drop, list, show)
+  out|   transfer   gone: transfer is retired; the call refuses naming the acts that replace it
+  out|   update     update one labelled part of a unit with one granular form and a changed or wrong reason
+  out|   wait       wait operations (on, arrived, let-go, update)
+  out| 
+  out| detail: ctx unit help <verb>
+$ ctx unit help wait arrived
+  [unit help wait arrived] rc=0
+  out| ctx unit wait arrived: say what came on an open wait
+  out| 
+  out| usage:
+  out|   ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"]
+  out|   ctx unit wait arrived <unit> <wait> [--what="..."] [--read-at=<address>] [--rhythm="<name> <N> <GATE>"] + finding settle <unit> <NAME> --statement="..." (--reason="<why>" | --digests=<note|address>...) [--ruled-out="..."] [--said-by=human|<name>] [--in=<scope>] [--ref=<address>]... [--rhythm="<name> <N> <GATE>"]
+  out| 
+  out| help:
+  out|   the joined form lands the arrival and the finding settle as one write, or refuses and lands nothing; without + it says what came with --what
+$ ctx rhythm help
+  [rhythm help] rc=0
+  out| ctx rhythm: the rhythms: list them, show one, and name the rhythm in force
+  out| 
+  out| usage:
+  out|   ctx rhythm <verb> [args...]
+  out|   ctx rhythm help [<verb> [<sub>]]
+  out| 
+  out| verbs:
+  out|   current    name the rhythm in force in a unit and its next gate, read from the unit's rhythm_stamp field
+  out|   list       list the rhythms with their triggers and activations, then the select line that says what to do with them
+  out|   remove     take the workspace's rhythm copy out of use
+  out|   show       print one rhythm from the copy in effect
+  out|   write      write the workspace's rhythm copy whole on standard input
+  out| 
+  out| detail: ctx rhythm help <verb>
+$ ctx lane help
+  [lane help] rc=0
+  out| ctx lane: subagent lane management: ctx unit lane delegate, record, report; quiet old aliases ctx lane create, record, report, show
+  out| 
+  out| usage:
+  out|   ctx lane <verb> [args...]
+  out|   ctx lane help [<verb> [<sub>]]
+  out| 
+  out| verbs:
+  out|   create     quiet old alias of ctx unit lane delegate: create a subagent lane from its brief parameters
+  out|   record     quiet old alias of ctx unit lane record: write one journal entry inside the lane
+  out|   report     view or write the lane's report: quiet old alias of ctx unit get and ctx unit lane report
+  out|   show       quiet old alias of ctx unit get: show a lane's brief, journal, or report
+  out| 
+  out| detail: ctx lane help <verb>
+$ ctx unit begin walk "--objective=Walk the composed laws"
+  [unit begin] rc=0
+  out| begun unit walk: Walk the composed laws
+  out| next: begin a scope (ctx unit scope begin walk <name> --objective=...)
+$ ctx unit list
+  [unit list] rc=0
+  out| walk
+  out|   status: active
+  out|   next: no open scope
+  out|   objective: Walk the composed laws
+  out| closed: 0
+$ ctx unit update walk --part=repos --set=repo-a "--changed=name the repo"
+  [unit update repos] rc=0
+  out| updated unit#walk, part repos: changed: name the repo
+  out|   before: none
+  out|   now: repo-a
+  out|   the trace keeps the whole piece as it stood
+  out| next: carry on
+$ ctx unit update walk --part=title --set=Walk "--changed=name the unit"
+  [unit update title] rc=0
+  out| updated unit#walk, part title: changed: name the unit
+  out|   before: walk
+  out|   now: Walk
+  out|   the trace keeps the whole piece as it stood
+  out| next: carry on
+$ ctx unit load walk
+  [unit load] rc=0
+  out| LOAD COMPLETE: pages 1/1
+  out| unit-load walk: 6 lines, 1 pages
+  out|   state: lines 1-3 | page 1
+  out|   findings: lines 4-5 | page 1
+  out|   rhythm: lines 6-6 | page 1
+  out| WRITE SCOPE: unit walk + repos: [repo-a]; ref units READ-ONLY
+  out| [load walk | state | page 1/1 | from state]
+  out| unit walk: Walk the composed laws
+  out|   status: active; part of: nothing
+  out| next: no open scope
+  out| FINDINGS
+  out|   none
+  out| rhythm: rhythm none in force in walk: the design loop runs until the human confirms a rhythm (ctx rhythm list)
+  out| load complete: pages 1/1
+$ ctx unit scope begin walk step "--objective=Do the step" "--criteria=it is done" --plan=one --ref=file#AGENTS.md
+  [unit scope begin step] rc=0
+  out| begun scope step, in hand: Do the step
+  out|   part of: the unit (filled in: no scope is in hand)
+  out|   criteria: it is done
+  out|   plan: 1 line
+  out|   chain: the unit > step
+  out| next: work in it; add plan lines as steps become known (ctx unit plan add), tick them when done (ctx unit plan tick)
+$ ctx unit plan add walk --line=two
+  [unit plan add two] rc=0
+  out| plan of step (filled in: the scope in hand): 1 line added
+  out|   1. [ ] one
+  out|   2. [ ] two
+  out| next: tick a line when its step is done (ctx unit plan tick walk --line=N)
+$ ctx unit plan tick walk --line=1
+  [unit plan tick line 1] rc=0
+  out| plan of step (filled in: the scope in hand): ticked 1
+  out|   1. [x] one
+  out|   2. [ ] two
+  out| next: the next line: two
+$ ctx unit plan tick walk --line=2
+  [unit plan tick line 2] rc=0
+  out| plan of step (filled in: the scope in hand): ticked 2
+  out|   1. [x] one
+  out|   2. [x] two
+  out| next: every line is ticked; conclude when the criteria are met (ctx unit scope conclude)
+$ ctx unit scope update walk --part=plan --line=2 --set=unticked "--changed=not done yet"
+  [unit scope update untick line 2] rc=0
+  out| updated unit#walk/scope/step (filled in: the scope in hand), part plan: changed: not done yet
+  out|   before: [x] two
+  out|   now: [ ] two
+  out|   the trace keeps the whole piece as it stood
+  out| next: carry on
+$ ctx unit scope update walk --part=objective "--set=Do the step well" --changed=clearer
+  [unit scope update objective] rc=0
+  out| updated unit#walk/scope/step (filled in: the scope in hand), part objective: changed: clearer
+  out|   before: Do the step
+  out|   now: Do the step well
+  out|   the trace keeps the whole piece as it stood
+  out| next: carry on
+$ ctx unit scope begin walk later "--objective=Later work" --later --part-of=none
+  [unit scope begin later waiting] rc=0
+  out| begun scope later, waiting (for later): Later work
+  out|   part of: nothing
+  out| next: carry on where you are; it comes in hand when an act names it, or by ctx unit scope turn-to walk later
+$ ctx unit scope turn-to walk later
+  [unit scope turn-to later] rc=0
+  out| later is in hand: Later work
+  out|   chain: nothing > later
+  out|   also in hand: step; park one when you leave it for a while (ctx unit scope park)
+  out| next: work in it
+$ ctx unit scope park walk later
+  [unit scope park later] rc=0
+  out| parked later: it is waiting again, not finished
+  out|   its line will read: Later work
+  out| next: carry on in what is in hand
+$ ctx unit scope drop walk later "--why=not needed"
+  [unit scope drop later] rc=0
+  out| dropped scope later: not needed
+  out|   its address still answers, dropped and why
+  out| next: carry on in what is in hand
+$ ctx unit scope begin walk dropped "--objective=Dropped work"
+  [unit scope begin dropped] rc=0
+  out| begun scope dropped, in hand: Dropped work
+  out|   part of: step (filled in: the scope you are in)
+  out|   chain: the unit > step > dropped
+  out| next: work in it; add plan lines as steps become known (ctx unit plan add), tick them when done (ctx unit plan tick)
+$ ctx unit scope drop walk dropped "--why=not needed"
+  [unit scope drop dropped] rc=0
+  out| dropped scope dropped: not needed
+  out|   its address still answers, dropped and why
+  out| next: carry on in what is in hand
+$ ctx unit scope reopen walk dropped "--changed=needed again"
+  [unit scope reopen dropped] rc=0
+  out| reopened dropped, changed: needed again
+  out|   it is waiting; its drop stays in its history
+  out| next: it comes in hand when work lands in it, or by ctx unit scope turn-to
+$ ctx unit scope drop walk dropped "--why=not needed after all"
+  [unit scope drop dropped again] rc=0
+  out| dropped scope dropped: not needed after all
+  out|   its address still answers, dropped and why
+  out| next: carry on in what is in hand
+$ ctx unit note add walk "--what=a note about the step" --about=step
+  [unit note add] rc=0
+  out| noted n1, about step
+  out|   it leaves the front when step concludes
+  out| next: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan
+$ ctx unit note update walk n1 --part=about --set=none "--changed=about no scope"
+  [unit note update] rc=0
+  out| updated unit#walk/note/n1, part about: changed: about no scope
+  out|   before: step
+  out|   now: no scope
+  out|   the trace keeps the whole piece as it stood
+  out|   note n1 is now about no scope; it stays in front until a finding digests it or you let it go
+  out| next: carry on
+$ ctx unit note let-go walk n1 --why=done
+  [unit note let-go] rc=0
+  out| let go n1: done
+  out|   it leaves the front; its address still answers
+  out| next: carry on
+$ ctx unit note add walk "--what=a second note about the step" --about=step
+  [unit note add second] rc=0
+  out| noted n2, about step
+  out|   it leaves the front when step concludes
+  out| next: if it settles something, settle a finding; if it awaits someone, open a wait; if it is a step left, add it to the plan
+$ ctx unit wait on walk --on=human "--for=an answer" --about=step
+  [unit wait on w1] rc=0
+  out| waiting w1 on human, for an answer
+  out|   about step
+  out|   it blocks concluding step until it arrives or is let go
+  out| next: when it comes, ctx unit wait arrived walk w1 --what=... (or with the finding it rules, in the same command)
+$ ctx unit wait arrived walk w1 "--what=the answer"
+  [unit wait arrived plain w1] rc=0
+  out| arrived on w1 (on human): the answer
+  out|   closed for every scope it was about: step
+  out|   read at unit#walk/wait/w1
+  out| next: if what came rules something, settle it; if it changes what is left, edit the plan
+$ ctx unit wait on walk --on=human "--for=a ruling" --about=step
+  [unit wait on w2] rc=0
+  out| waiting w2 on human, for a ruling
+  out|   about step
+  out|   it blocks concluding step until it arrives or is let go
+  out| next: when it comes, ctx unit wait arrived walk w2 --what=... (or with the finding it rules, in the same command)
+$ ctx unit wait arrived walk w2 "--what=the ruling" + finding settle walk ANSWER "--statement=The answer stands" "--reason=the human said so" --said-by=human
+  [unit wait arrived w2 + finding settle ANSWER] rc=0
+  out| arrived on w2 (on human): the ruling
+  out|   closed for every scope it was about: step
+  out|   read at unit#walk/finding/ANSWER
+  out| next: if what came rules something, settle it; if it changes what is left, edit the plan
+  out| settled ANSWER: The answer stands
+  out|   settled in step (filled in: the scope in hand)
+  out|   why: the human said so
+  out|   there are also these, live notes about step; they stay unless you judge they are carried:
+  out|     n2: a second note about the step
+  out| next: carry on; a later finding that changes this one replaces it (ctx unit finding replace)
+  out| 2 acts landed as one write
+$ ctx unit wait on walk --on=human "--for=second question" --about=step
+  [unit wait on w3] rc=0
+  out| waiting w3 on human, for second question
+  out|   about step
+  out|   it blocks concluding step until it arrives or is let go
+  out| next: when it comes, ctx unit wait arrived walk w3 --what=... (or with the finding it rules, in the same command)
+$ ctx unit wait update walk w3 --part=for "--set=a better question" --changed=clearer
+  [unit wait update w3] rc=0
+  out| updated unit#walk/wait/w3, part for: changed: clearer
+  out|   before: second question
+  out|   now: a better question
+  out|   the trace keeps the whole piece as it stood
+  out| next: carry on
+$ ctx unit wait let-go walk w3 "--why=no longer needed"
+  [unit wait let-go w3] rc=0
+  out| let go w3 (on human): no longer needed
+  out|   closed for every scope it was about: step
+  out| next: carry on
+$ ctx unit wait on walk --on=human "--for=third question" --about=step
+  [unit wait on w4] rc=0
+  out| waiting w4 on human, for third question
+  out|   about step
+  out|   it blocks concluding step until it arrives or is let go
+  out| next: when it comes, ctx unit wait arrived walk w4 --what=... (or with the finding it rules, in the same command)
+$ ctx unit wait let-go walk w4 "--why=no longer needed"
+  [unit wait let-go w4] rc=0
+  out| let go w4 (on human): no longer needed
+  out|   closed for every scope it was about: step
+  out| next: carry on
+$ ctx unit finding settle walk FACT "--statement=A fact" --reason=observed
+  [unit finding settle FACT] rc=0
+  out| settled FACT: A fact
+  out|   settled in step (filled in: the scope in hand)
+  out|   why: observed
+  out|   there are also these, live notes about step; they stay unless you judge they are carried:
+  out|     n2: a second note about the step
+  out| next: carry on; a later finding that changes this one replaces it (ctx unit finding replace)
+$ ctx unit finding replace walk NEW_FACT --replaces=FACT "--statement=A newer fact" --reason=supersedes
+  [unit finding replace NEW_FACT] rc=0
+  out| settled NEW_FACT, replacing FACT: A newer fact
+  out|   settled in step (filled in: the scope in hand)
+  out|   the replaced ones are reachable at their addresses and no longer loaded
+  out| next: carry on
+$ ctx unit finding update walk NEW_FACT --part=statement "--set=A newer fact, reworded" --changed=clearer
+  [unit finding update NEW_FACT] rc=0
+  out| updated unit#walk/finding/NEW_FACT, part statement: changed: clearer
+  out|   before: A newer fact
+  out|   now: A newer fact, reworded
+  out|   the trace keeps the whole piece as it stood
+  out|   what refers to it: unit#walk/finding/FACT
+  out| next: carry on
+$ ctx unit finding withdraw walk NEW_FACT "--why=no longer holds"
+  [unit finding withdraw NEW_FACT] rc=0
+  out| withdrew NEW_FACT: no longer holds
+  out|   its address still answers, withdrawn and why
+  out| next: carry on
+$ ctx unit finding settle walk KEPT "--statement=A fact kept" --reason=observed
+  [unit finding settle KEPT] rc=0
+  out| settled KEPT: A fact kept
+  out|   settled in step (filled in: the scope in hand)
+  out|   why: observed
+  out|   there are also these, live notes about step; they stay unless you judge they are carried:
+  out|     n2: a second note about the step
+  out| next: carry on; a later finding that changes this one replaces it (ctx unit finding replace)
+$ ctx unit lane delegate walk lane-1 "--goal=Walk a lane" "--branch=the workspace checkout on the current branch" --writes=scratch "--scope=do it; done when answered" "--report=CHANGED :: what changed" --part-of=step
+  [unit lane delegate lane-1] rc=0
+  out| delegated lane lane-1, part of step
+  out|   brief: Walk a lane
+  out|   its report has the sections: CHANGED
+  out|   a wait now stands: w5 on lane lane-1, about step
+  out| next: the child loads its lane (ctx unit load walk --lane=lane-1)
+  out| 
+  out| You are a dispatched subagent working lane lane-1 of unit walk. Your full brief is the lane's brief: read it first and follow it exactly: ctx unit load walk --lane=lane-1 (brief: unit#walk/lane/lane-1/brief)
+  out| Hard rules: never use /tmp or any path outside the workspace; scratch only under .contexture/tmp/lane-1/; a harness permission prompt for a path outside the workspace is the signal to stop and report, never an ask to reach. Every raw shell command runs through ctx run <cmd>, or piped through it, and ctx verbs run directly; never leave a background process running when you finish; a command that hangs is stopped, never abandoned. The record only through ctx: your record writes are your lane journal and your report, plus only what the brief's write scope adds.
+  out| Return a short summary only; the report carries the substance.
+$ ctx unit lane record walk lane-1 "--what=load receipt"
+  [unit lane record lane-1] rc=0
+  out| recorded lane lane-1 journal entry 2026-12-28-event-1798455924
+  out|   journal address: unit#walk/lane/lane-1/journal/2026-12-28-event-1798455924
+  out| next: carry on
+$ ctx unit lane report walk lane-1 < report.txt
+  [unit lane report lane-1] rc=0
+  out| wrote the report of lane lane-1: CHANGED (26 bytes)
+  out|   arrived on the parent's wait w5 on lane lane-1: read at unit#walk/lane/lane-1/report
+  out|   shown as new at the parent's load until the parent acts there
+  out| next: the parent reads the report (ctx unit get unit#walk/lane/lane-1/report); to send the lane out again, open a new wait (ctx unit wait on walk --on=lane --for="..." --about=step --child=lane-1)
+$ ctx unit load walk --lane=lane-1
+  [unit load walk --lane=lane-1] rc=0
+  out| LOAD COMPLETE: pages 1/1
+  out| unit-load walk: 14 lines, 1 pages
+  out|   state: lines 1-2 | page 1
+  out|   handed: lines 3-4 | page 1
+  out|   findings: lines 5-14 | page 1
+  out| WRITE SCOPE: unit walk + repos: [repo-a]; ref units READ-ONLY
+  out| [load walk | state | page 1/1 | from state]
+  out| lane lane-1 of unit walk: Walk a lane
+  out|   report sections: CHANGED
+  out| HANDED FROM step: Do the step well
+  out|   criteria: it is done
+  out| FINDINGS
+  out|   ANSWER: The answer stands
+  out|     status: stands
+  out|     why: the human said so
+  out|     settled in: step
+  out|     said by: human
+  out|   KEPT: A fact kept
+  out|     status: stands
+  out|     why: observed
+  out|     settled in: step
+  out| load complete: pages 1/1
+$ ctx unit get unit#walk/lane/lane-1/report
+  [unit get lane-1 report] rc=0
+  out| unit#walk/lane/lane-1/report: wrote the walk
+  out|   CHANGED:
+  out|     wrote the walk
+$ ctx rhythm list
+  [rhythm list] rc=0
+  out| authoring | builtin | use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships | activation: propose
+  out| select: match the request against each use when; a propose match is proposed and waits for the human's confirm, an auto match applies and says so; no match runs the design loop (@rhythms default); read a rhythm with ctx rhythm show <name>
+$ ctx rhythm show authoring
+  [rhythm show authoring] rc=0
+  out| @rhythm authoring
+  out|   use when: a human wants a new extension or wants to change one, from a declarations-only idea to a program that ships
+  out|   activation: propose
+  out|   1. WHAT: the extension's purpose, the human it serves, and the language the work truly needs are settled in the interview with the human
+  out|   2. DECLARE: the parts and their declarations are agreed with the human: commands, hooks, filters, data, needs, binaries, containers, laws, and rhythms
+  out|   3. SKELETON: ctx extension new <name> --lang=<none|sh|python|go> writes the lightest starting folder, and the human sees it
+  out|   4. BUILD: every declared part is written, and code is added only where the declarations cannot carry the act
+  out|   5. CHECK: ctx extension check <folder> reads pass on every row, or each failing row names its fix and is fixed
+  out|   6. TRY: the extension installs and runs in a scratch workspace on a real sample, before the human's own workspace changes
+  out|   7. INSTALL: on the human's explicit go, ctx extension install <folder> puts the extension in the workspace and its declarations recompose
+  out|   8. REFRESH: the harvest and the docs settle what the work taught, and ctx compose --check reads current
+  out| stamp: pass --rhythm="authoring <N> <GATE>" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)
+$ ctx rhythm current walk
+  [rhythm current none] rc=0
+  out| rhythm none in force in walk: the design loop runs until the human confirms a rhythm (ctx rhythm list)
+$ ctx rhythm write probe
+  [rhythm write probe] rc=0
+  out| wrote rhythm probe (workspace), version 1: 2 steps
+  out| next: ctx rhythm show probe reads it; stamp it on an act that writes into the unit (--rhythm="probe <N> <GATE>")
+$ ctx rhythm show probe
+  [rhythm show probe] rc=0
+  out| @rhythm probe
+  out|   use when: a probe rhythm for the composed laws walk
+  out|   activation: propose
+  out|   1. OPEN: the probe opens
+  out|   2. DONE: the probe closes
+  out| stamp: pass --rhythm="probe <N> <GATE>" on an act that writes into the unit (ctx rhythm current <unit> names the next gate)
+$ ctx unit update walk --part=objective "--add=, walked" "--changed=note the walk" "--rhythm=probe 1 OPEN"
+  [unit update with rhythm stamp] rc=0
+  out| updated unit#walk, part objective: changed: note the walk
+  out|   before: Walk the composed laws
+  out|   now: Walk the composed laws, walked
+  out|   the trace keeps the whole piece as it stood
+  out|   what refers to it: unit#walk/scope/step
+  out| next: carry on
+  out| next gate: 2 DONE: the probe closes
+$ ctx rhythm current walk
+  [rhythm current in force] rc=0
+  out| rhythm none in force in walk: the design loop runs until the human confirms a rhythm (ctx rhythm list)
+$ ctx rhythm remove probe
+  [rhythm remove probe] rc=0
+  out| took rhythm probe out of use; a copy under it, if one exists, shows again
+  out| next: carry on; ctx rhythm write probe brings it back
+$ ctx unit get unit#walk/scope/step
+  [unit get scope] rc=0
+  out| unit#walk/scope/step: Do the step well
+  out|   criteria: it is done
+  out|   plan:
+  out|     [x] one
+  out|     [ ] two
+  out|   status: in_hand
+  out|   part of: unit#walk
+  out|   title: step
+  out|   refs: file#AGENTS.md
+$ ctx unit history unit#walk/scope/step
+  [unit history scope] rc=0
+  out| history of unit#walk/scope/step
+  out|   2026-12-28 11:05 change, not said; before: Do the step
+  out|   2026-12-28 11:05 part plan line 1, not said; before: [ ] one
+  out|   2026-12-28 11:05 part plan line 2, not said; before: [ ] two
+  out|   2026-12-28 11:05 part plan line 2, changed: not done yet; before: [x] two
+  out|   2026-12-28 11:05 part objective, changed: clearer; before: Do the step
+$ ctx unit events walk
+  [unit events] rc=0
+  out| events of walk in order of time:
+  out|   2026-12-28 11:05 unit begun: Walk the composed laws
+  out|   2026-12-28 11:05 updated unit#walk, part repos, changed: name the repo
+  out|   2026-12-28 11:05 updated unit#walk, part title, changed: name the unit
+  out|   2026-12-28 11:05 scope step begun: Do the step
+  out|   2026-12-28 11:05 plan of step: added two
+  out|   2026-12-28 11:05 plan of step: ticked one
+  out|   2026-12-28 11:05 plan of step: ticked two
+  out|   2026-12-28 11:05 updated unit#walk/scope/step, part plan line 2, changed: not done yet
+  out|   2026-12-28 11:05 updated unit#walk/scope/step, part objective, changed: clearer
+  out|   2026-12-28 11:05 scope later begun for later: Later work
+  out|   2026-12-28 11:05 scope later turned to
+  out|   2026-12-28 11:05 scope later parked
+  out|   2026-12-28 11:05 scope later dropped: not needed
+  out|   2026-12-28 11:05 scope dropped begun: Dropped work
+  out|   2026-12-28 11:05 scope dropped dropped: not needed
+  out|   2026-12-28 11:05 updated unit#walk/scope/dropped, part status, changed: needed again
+  out|   2026-12-28 11:05 scope dropped dropped: not needed after all
+  out|   2026-12-28 11:05 note n1: a note about the step
+  out|   2026-12-28 11:05 updated unit#walk/note/n1, part about, changed: about no scope
+  out|   2026-12-28 11:05 note n1 let go: done
+  out|   2026-12-28 11:05 note n2: a second note about the step
+  out|   2026-12-28 11:05 wait w1 on human: an answer
+  out|   2026-12-28 11:05 wait w1 arrived: the answer
+  out|   2026-12-28 11:05 wait w2 on human: a ruling
+  out|   2026-12-28 11:05 finding ANSWER settled: The answer stands
+  out|   2026-12-28 11:05 wait w2 arrived: the ruling
+  out|   2026-12-28 11:05 wait w3 on human: second question
+  out|   2026-12-28 11:05 updated unit#walk/wait/w3, part for, changed: clearer
+  out|   2026-12-28 11:05 wait w3 let go: no longer needed
+  out|   2026-12-28 11:05 wait w4 on human: third question
+  out|   2026-12-28 11:05 wait w4 let go: no longer needed
+  out|   2026-12-28 11:05 finding FACT settled: A fact
+  out|   2026-12-28 11:05 finding NEW_FACT replaces FACT: A newer fact
+  out|   2026-12-28 11:05 updated unit#walk/finding/NEW_FACT, part statement, changed: clearer
+  out|   2026-12-28 11:05 finding NEW_FACT withdrawn: no longer holds
+  out|   2026-12-28 11:05 finding KEPT settled: A fact kept
+  out|   2026-12-28 11:05 lane lane-1 delegated: Walk a lane
+  out|   2026-12-28 11:05 wait w5 on lane: Walk a lane
+  out|   2026-12-28 11:05 lane lane-1 journal entry 2026-12-28-event-1798455924: load receipt
+  out|   2026-12-28 11:05 lane lane-1 report written: CHANGED
+  out|   2026-12-28 11:05 wait w5 arrived: the report of lane lane-1 (CHANGED)
+  out|   2026-12-28 11:05 updated unit#walk, part objective (text added at the end), changed: note the walk
+$ ctx unit refers unit#walk/scope/step
+  [unit refers scope] rc=0
+  out| what refers to unit#walk/scope/step:
+  out|   unit#walk/finding/ANSWER
+  out|   unit#walk/finding/FACT
+  out|   unit#walk/finding/KEPT
+  out|   unit#walk/finding/NEW_FACT
+  out|   unit#walk/lane/lane-1
+  out|   unit#walk/note/n2
+  out|   unit#walk/scope/dropped
+  out|   unit#walk/wait/w1
+  out|   unit#walk/wait/w2
+  out|   unit#walk/wait/w3
+  out|   unit#walk/wait/w4
+  out|   unit#walk/wait/w5
+$ ctx unit search answer --unit=walk
+  [unit search] rc=0
+  out| search walk for 'answer':
+  out|   unit#walk/finding/ANSWER [stands]: The answer stands
+  out|   unit#walk/wait/w1 [stands]: an answer
+  out|   unit#walk/wait/w2 [stands]: unit#walk/finding/ANSWER
+  out|   unit#walk/lane/lane-1 [stands]: scope: do it; done when answered
+$ ctx unit check walk
+  [unit check] rc=0
+  out| checked unit walk against the declarations: 17 records, every one as declared
+$ ctx unit list --repo=repo-a
+  [unit list repo] rc=0
+  out| walk
+  out|   status: active
+  out|   next: the unit > step
+  out|   objective: Walk the composed laws, walked
+  out| closed: 0
+$ ctx unit list --all
+  [unit list all] rc=0
+  out| walk [active] the unit > step
+$ ctx unit scope conclude walk step "--outcome=The step is done" "--met=it is done"
+  [unit scope conclude step] rc=0
+  out| concluded step: The step is done
+  out|   criteria shown met: it is done
+  out|   notes that leave the front with it, lost to later agents unless carried in the outcome or a finding:
+  out|     n2: a second note about the step
+  out|   findings settled in it: ANSWER, KEPT
+  out|   plan lines not ticked: 2. two
+  out| next: if the outcome holds a rule that binds later work, settle it (ctx unit finding settle)
+$ ctx unit close walk "--outcome=The walk is done"
+  [unit close] rc=0
+  out| closed unit walk: The walk is done
+  out|   findings that stand: ANSWER, KEPT
+  out|   close gates: none
+  out| next: nothing; a later turn on this unit starts with ctx unit reopen walk
+$ ctx unit reopen walk "--changed=walk it again"
+  [unit reopen] rc=0
+  out| reopened unit walk, changed: walk it again
+  out|   its close stays in its history
+  out| next: turn to a waiting scope or begin one; a dropped scope comes back with ctx unit scope reopen
+$ ctx unit migrate --sweep --dry-run --all
+  [unit migrate sweep dry run all] rc=0
+  out| unit walk: nothing beyond the records
+  out| outside the units: nothing beyond the records
+  out| dry run: nothing beyond the records; nothing to sweep
+$ ctx unit check walk
+  [unit check after reopen] rc=0
+  out| checked unit walk against the declarations: 17 records, every one as declared
+$ ctx compose --check
+  [compose check after acts] rc=0
+$ ctx unit plan tick walk --line=2 + unit scope conclude walk --outcome=done
+  [planted wrong form: plan tick + scope conclude] rc=1
+  err| refused: plan tick: unknown option '--outcome=done'; check the flags (ctx unit help plan)
+$ ctx unit wait arrived walk w1 + unit finding settle walk JOINED --statement=x --reason=y
+  [planted wrong form: wait arrived + ctx unit finding settle] rc=1
+  err| refused: wait arrived: the joined act is only finding settle (ctx unit wait arrived <unit> <wait> + finding settle <unit> <NAME> --statement="..." ...)
+(docs) $ ctx extension install /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-laws-join-transfer/docs-ext
+  [docs workspace extension install docs-discipline] rc=0
+  out| extension install: preview of docs-ext (/Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/.contexture/tmp/r3-laws-join-transfer/docs-ext)
+  out|   commands: docs: audit, docs: check, docs: entry, docs: gate, docs: get, docs: header, docs: ids, docs: new, docs: nudge, docs: pitfall, docs: query, docs: read, docs: remove, docs: replace, docs: rule, docs: search, docs: section, docs: write
+  out|   hooked events: docs: scope-in-hand, docs: load-end, docs: install, docs: uninstall, docs: upgrade
+  out|   filtered commands: none
+  out|   needs: none
+  out|   binaries: modules/docs/bin/docs aarch64-apple-darwin rust/dist/aarch64-apple-darwin/docs, modules/docs/bin/docs x86_64-apple-darwin rust/dist/x86_64-apple-darwin/docs, modules/docs/bin/docs x86_64-unknown-linux-musl rust/dist/x86_64-unknown-linux-musl/docs, modules/docs/bin/docs aarch64-unknown-linux-musl rust/dist/aarch64-unknown-linux-musl/docs, modules/docs/bin/docs x86_64-pc-windows-msvc rust/dist/x86_64-pc-windows-msvc/docs.exe, modules/docs/bin/docs aarch64-pc-windows-msvc rust/dist/aarch64-pc-windows-msvc/docs.exe
+  out|   containers: none
+  out|   the command is the go; this preview prints before any write
+  out| extension-install: installed docs-ext (the corpus-first documentation discipline: the docs module, its private grammar, and its rhythms) into .contexture/extensions (51 files: 51 added, 0 updated; 0 stale removed, 0 preserved)
+  err| compose: composed AGENTS.generated.md
+(docs) $ ctx docs help
+  [docs help] rc=0
+  out| ctx docs: the corpus-first documentation discipline: read (query, get, read, search, audit, check, gate, nudge) and schema-checked write verbs over a typed-block corpus
+  out| 
+  out| usage:
+  out|   ctx docs <verb> [args...]
+  out|   ctx docs help [<verb> [<sub>]]
+  out| 
+  out| verbs:
+  out|   audit      the corpus grammar and integrity audit
+  out|   check      the coverage, freshness, and dead-sources check over a change delta
+  out|   entry      add, change, or remove one entry of a list block, schema-checked field by field
+  out|   gate       the close gate: the corpus audit plus the coverage and freshness check as one pass
+  out|   get        print one corpus entity whole, by its path: <repo>/<slug>/<key>
+  out|   header     change a corpus doc's header fields without reading the doc
+  out|   ids        key the corpus's keyless contract rules and responsibilities with ids (a one-time migration)
+  out|   new        create a corpus doc holding only its header
+  out|   nudge      the nudge over the named or in-hand scopes and the corpus
+  out|   pitfall    add, change, or retire a @pitfalls entry by its repo-unique id
+  out|   query      the corpus retrieval CLI: index, projection, section, owner, rules, pitfalls, and edges
+  out|   read       read a doc printed from its records at its logical address, or every doc's address with the sha256 of its printed doc
+  out|   remove     remove a whole doc from the corpus with its reason
+  out|   replace    counted exact text replacement across a doc, a repo, or the whole corpus (sync sweeps)
+  out|   rule       add, change, or remove a @rule block by its category/slug
+  out|   search     search the corpus entities by one exact rule, one row per matching entity
+  out|   section    replace, create, or remove a whole block of a corpus doc (the block on stdin)
+  out|   write      write a whole corpus doc from stdin (first extraction, or a deliberate rewrite)
+  out| 
+  out| detail: ctx docs help <verb>
+(docs) $ ctx docs new workspace conventions --kind=conventions "--description=Workspace conventions" --sources=src/** --keywords=conventions
+  [docs new conventions doc] rc=0
+  out| docs new: workspace/conventions created (conventions)
+(docs) $ ctx docs new workspace cap --kind=capability "--description=Capability doc" --sources=src/** --keywords=cap
+  [docs new capability doc] rc=0
+  out| docs new: workspace/cap created (capability)
+(docs) $ ctx docs read workspace conventions
+  [docs read workspace conventions] rc=0
+  out| @doc conventions conventions
+  out|   repo: workspace
+  out|   description: "Workspace conventions"
+  out|   sources: [src/**]
+  out|   keywords: [conventions]
+(docs) $ ctx docs write workspace conventions --replace "--reason=walk rewrite" < doc.txt
+  [docs write workspace conventions replace] rc=0
+  out| docs write: workspace/conventions unchanged (nothing written)
+(docs) $ ctx docs audit
+  [docs audit] rc=0
+(docs) $ ctx docs query --index
+  [docs query index] rc=0
+  out| workspace                 cap                          capability                      Capability doc
+  out| workspace                 conventions                  conventions                     Workspace conventions
+  out| index complete: 2 entries
+(docs) $ ctx docs query workspace conventions
+  [docs query workspace conventions] rc=0
+  out| [conventions: conventions] 
+  out| Workspace conventions
+(docs) $ ctx docs check workspace < delta.txt
+  [docs check workspace] rc=0
+  out| --- TOUCHED DOCUMENTATION ---
+  out| none (no documented files modified)
+  out| 
+  out| --- COVERAGE AUDIT (COMPLETENESS) ---
+  out| CLEAN: all touched code files are covered by sources globs.
+  out| 
+  out| --- FRESHNESS AUDIT ---
+  out| CLEAN: no documented units affected.
+  out| 
+  out| docs-check: CLEAN: all touched code files are covered and fresh.
+(docs) $ ctx docs gate --stdin < delta.txt
+  [docs gate stdin] rc=0
+  out| --- TOUCHED DOCUMENTATION ---
+  out| none (no documented files modified)
+  out| 
+  out| --- COVERAGE AUDIT (COMPLETENESS) ---
+  out| CLEAN: all touched code files are covered by sources globs.
+  out| 
+  out| --- FRESHNESS AUDIT ---
+  out| CLEAN: no documented units affected.
+  out| 
+  out| docs-check: CLEAN: all touched code files are covered and fresh.
+(docs) $ ctx docs pitfall workspace cap --id=cap-p1 "--summary=A walk pitfall" --class=bug --severity=low "--trigger=the walk" "--consequence=the walk" --evidence=walkEvidence
+  [docs pitfall add cap-p1] rc=0
+  out| docs pitfall: workspace/cap pitfalls/cap-p1 added (a new @pitfalls block)
+(docs) $ ctx docs pitfall workspace cap cap-p1 --remove "--reason=retired by the walk"
+  [docs pitfall remove cap-p1] rc=0
+  out| docs pitfall: workspace/cap pitfalls/cap-p1 removed (the id cap-p1 retires)
+(docs) $ ctx docs audit
+  [docs audit after pitfall removal] rc=0
+(docs) $ ctx compose --check
+  [docs workspace compose check] rc=0
+
+PLANTED WRONG FORMS READ RED
+old law form plan tick + ctx unit scope conclude: rc=1 stderr: refused: plan tick: unknown option '--outcome=done'; check the flags (ctx unit help plan)
+old law form wait arrived + ctx unit finding settle: rc=1 stderr: refused: wait arrived: the joined act is only finding settle (ctx unit wait arrived <unit> <wait> + finding settle <unit> <NAME> --statement="..." ...)
+
+RESULT: every taught command signature and the one joined form parsed and landed as taught; both planted wrong forms read red.
