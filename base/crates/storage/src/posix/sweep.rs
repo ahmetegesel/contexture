@@ -1355,7 +1355,10 @@ mod tests {
             t: b'f',
             p: b"u/state.md".to_vec(),
         };
-        assert_eq!(d.sw_guard(&s, b"root", &dir, &[item.clone()]), Err(End(2)));
+        assert_eq!(
+            d.sw_guard(&s, b"root", &dir, std::slice::from_ref(&item)),
+            Err(End(2))
+        );
         assert!(d.sw_guard(&s, b"fallback", &fallback_dir, &[item]).is_ok());
         let _ = fs::remove_dir_all(&root_p);
     }
