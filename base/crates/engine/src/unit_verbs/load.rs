@@ -5,7 +5,7 @@
 
 use crate::stream::Output;
 use crate::views::{Flat, Inputs};
-use ctx_core::contract::{Answer, Notice, Refusal, RefusalKind};
+use ctx_core::contract::{Answer, Ask, GroupAnswer, Key, Notice, Refusal, RefusalKind};
 use ctx_core::job::{Caller, Job, Load, LoadRefs};
 use ctx_core::load::{paginate, PagePlan};
 use ctx_core::unit_records::load::section_key;
@@ -26,16 +26,36 @@ pub fn run(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) 
         .iter()
         .any(|a| a == b"--lane" || a.starts_with(b"--lane=") || a == b"--json");
     let word = records_wire::first_word(args).unwrap_or(b"");
-    if !record_flag && !records_wire::unit_takes_records(inputs, word) {
+    let unit_bytes = match records_wire::read_unit_record(inputs, word) {
+        Ok(Some(bytes)) => Some(bytes),
+        _ => None,
+    };
+    if unit_bytes.is_none() && !record_flag && !records_wire::unit_takes_records(inputs, word) {
         return legacy_main_form(inputs, args, sink);
     }
-    record_main(inputs, args, sink)
+    record_main(inputs, args, sink, unit_bytes)
+}
+
+/// The record-shaped load over the unit's raw record bytes when the caller already read them:
+/// the board's one read hands them in so its page reads the unit record once.
+pub fn run_record(
+    inputs: &crate::inputs::Inputs,
+    args: &[Vec<u8>],
+    sink: &mut Output,
+    unit_bytes: Option<Vec<u8>>,
+) -> i32 {
+    record_main(inputs, args, sink, unit_bytes)
 }
 
 /// The record-shaped load: the core decides the load view (or its JSON data form) over the unit's
 /// records; this runner parses the flags, pages the tagged view with the shared paginator, and
 /// prints the banners, map, page lines, hooks, and bound refusals.
-fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Output) -> i32 {
+fn record_main(
+    inputs: &crate::inputs::Inputs,
+    args: &[Vec<u8>],
+    sink: &mut Output,
+    unit_bytes: Option<Vec<u8>>,
+) -> i32 {
     const FLAGS: &[ctx_storage::flags::Flag] =
         &[records_wire::value(b"lane"), records_wire::word(b"json")];
     let parsed = match records_wire::parse(args, FLAGS, b"load", b"load", sink) {
@@ -89,7 +109,14 @@ fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outp
         None => 1,
     };
     let job = Job::RecordLoad(records_wire::job(inputs, parsed, lane.clone(), json));
-    let run = records_wire::run(inputs, &job);
+    let seed = match unit_bytes.as_deref() {
+        Some(bytes) => vec![Ask::Group {
+            keys: vec![Key::new(unit.clone())],
+            answer: GroupAnswer::Keys(vec![Some(bytes.to_vec())]),
+        }],
+        None => Vec::new(),
+    };
+    let run = records_wire::run_seeded(inputs, &job, seed);
     match run {
         records_wire::Run::Refused(r) => {
             sink.err(&refusal::line(&r, Form::Refused));
@@ -121,7 +148,7 @@ fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outp
                 line(b"ERROR: nothing to load", sink);
                 return 1;
             }
-            let repos = unit_repos(inputs, &unit);
+            let repos = unit_repos(inputs, &unit, unit_bytes.as_deref());
             let rc = pages_record(&plan, &unit, lane.as_deref(), page, &repos, inputs, sink);
             if !err.is_empty() {
                 sink.err(&err);
@@ -134,11 +161,19 @@ fn record_main(inputs: &crate::inputs::Inputs, args: &[Vec<u8>], sink: &mut Outp
     }
 }
 
-/// The unit record's repos field joined by commas, empty when the record holds none.
-fn unit_repos(inputs: &crate::inputs::Inputs, unit: &[u8]) -> Vec<u8> {
-    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
-    let Ok(Some(raw)) = store.record_get(unit) else {
-        return Vec::new();
+/// The unit record's repos field joined by commas, empty when the record holds none: the record
+/// bytes the page already read are reused, and only a path that arrived without them reads the
+/// record again.
+fn unit_repos(inputs: &crate::inputs::Inputs, unit: &[u8], unit_bytes: Option<&[u8]>) -> Vec<u8> {
+    let raw = match unit_bytes {
+        Some(raw) => raw.to_vec(),
+        None => {
+            let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+            let Ok(Some(raw)) = store.record_get(unit) else {
+                return Vec::new();
+            };
+            raw
+        }
     };
     let Ok(rec) = ctx_core::store_text::parse(&raw) else {
         return Vec::new();

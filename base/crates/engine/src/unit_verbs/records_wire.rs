@@ -4,7 +4,7 @@
 //! refused form. The record drawer is the one whose unit namespace holds a top-level unit record;
 //! the old document-shaped drawer keeps the retired verbs' path until the alias family retires it.
 
-use ctx_core::contract::{Answer as CoreAnswer, HookTell, Notice, Refusal};
+use ctx_core::contract::{Answer as CoreAnswer, Ask, HookTell, Notice, Refusal};
 use ctx_core::job::{Caller, Job, RecordFlag, RecordJob};
 use ctx_loop::store::Store;
 use ctx_loop::{Loop, Outcome};
@@ -147,10 +147,16 @@ pub enum Run {
 /// Run one record job through the shared loop in the unit namespace with the command line's
 /// policy: every address walked through its owner, the hooks told after the answer.
 pub fn run(inputs: &crate::inputs::Inputs, job: &Job) -> Run {
+    run_seeded(inputs, job, Vec::new())
+}
+
+/// Run one record job over asks the app already answered: the seed asks enter the loop's data
+/// before the first decision, so an app-read value answers the job without another storage call.
+pub fn run_seeded(inputs: &crate::inputs::Inputs, job: &Job, seed: Vec<Ask>) -> Run {
     crate::signals::arm();
     let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
     let bin = inputs.ctx_bin.clone();
-    match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run(job) {
+    match Loop::new(store, inputs.who, bin, ctx_storage::LOCK_WAIT).run_seeded(job, seed) {
         Outcome::Answered {
             answer,
             landing,
@@ -297,6 +303,23 @@ pub fn record_world(inputs: &crate::inputs::Inputs) -> bool {
         Ok(keys) => keys.iter().any(|k| !k.contains(&b'/')),
         Err(_) => false,
     }
+}
+
+/// One unit's raw record bytes, read once for the load page and the board: none when the name
+/// cannot be a unit or the namespace holds no record at that key, or the read's refusal.
+///
+/// # Errors
+///
+/// Returns the storage read's refusal when the read fails for any reason but absence.
+pub fn read_unit_record(
+    inputs: &crate::inputs::Inputs,
+    unit: &[u8],
+) -> Result<Option<Vec<u8>>, ctx_loop::store::Fail> {
+    if unit.is_empty() || unit.contains(&b'/') || unit.first() == Some(&b'-') {
+        return Ok(None);
+    }
+    let store = Store::open(&inputs.opened, &inputs.edge, b"unit");
+    store.record_get(unit)
 }
 
 /// Whether the unit's record exists in the unit namespace.

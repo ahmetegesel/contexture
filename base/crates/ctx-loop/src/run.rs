@@ -153,6 +153,13 @@ impl Loop {
     /// Carry one job out: take the turn set, decide, fetch, land within the set, give it back,
     /// tell the hooks, answer.
     pub fn run(&self, job: &Job) -> Outcome {
+        self.run_seeded(job, Vec::new())
+    }
+
+    /// Carry one job out over data seeded with asks the caller already answered: the seed asks
+    /// enter the run's data before the first decision, so a value the app read once answers the
+    /// job's lack without another storage call.
+    pub fn run_seeded(&self, job: &Job, seed: Vec<Ask>) -> Outcome {
         self.store.notice.borrow_mut().clear();
         let set = if job.mode() == Mode::Write {
             job.turn_set()
@@ -163,7 +170,7 @@ impl Loop {
             Ok(t) => t,
             Err(f) => return Outcome::TurnFailed(f),
         };
-        let mut data = Data::new();
+        let mut data = Data::with(seed);
         let plan = loop {
             match job.decide(&data) {
                 Decision::Refused(r) => return Outcome::Refused(*r),

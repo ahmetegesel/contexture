@@ -65,9 +65,20 @@ pub fn records(store: &Store) -> Vec<RhythmRecord> {
     let Ok(keys) = rhythm.list_checked(b"") else {
         return Vec::new();
     };
+    let refs: Vec<&[u8]> = keys.iter().map(Vec::as_slice).collect();
+    let Ok(values) = rhythm.record_get_many(&refs) else {
+        return Vec::new();
+    };
+    decode_records(keys, values)
+}
+
+/// Decode the listed keys' batched values in listed key order: a missing value, a malformed
+/// record, and a key that does not match its stored name are passed over; the surviving records
+/// are sorted by key.
+fn decode_records(keys: Vec<Vec<u8>>, values: Vec<Option<Vec<u8>>>) -> Vec<RhythmRecord> {
     let mut out = Vec::new();
-    for key in keys {
-        let Ok(Some(bytes)) = rhythm.record_get(&key) else {
+    for (key, value) in keys.into_iter().zip(values) {
+        let Some(bytes) = value else {
             continue;
         };
         let Ok(rec) = parse_rhythm_record(&key, &bytes) else {
@@ -212,4 +223,61 @@ pub fn catalog(store: &Store) -> RhythmCatalog {
         })
         .collect();
     RhythmCatalog { rhythms }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_records;
+    use ctx_core::rhythm_records::{
+        emit_rhythm_record, RhythmActivation, RhythmDraft, RhythmOrigin, RhythmRecord,
+        RhythmStandingLine, RhythmStepDef,
+    };
+
+    fn record(name: &[u8], origin: RhythmOrigin, ext: Option<&[u8]>) -> Vec<u8> {
+        let draft = RhythmDraft {
+            name: name.to_vec(),
+            use_when: b"a test trigger".to_vec(),
+            activation: RhythmActivation::Propose,
+            steps: vec![RhythmStepDef {
+                gate: b"OPEN".to_vec(),
+                outcome: b"open it".to_vec(),
+            }],
+            lines: vec![RhythmStandingLine {
+                name: b"ground".to_vec(),
+                text: b"the rules".to_vec(),
+            }],
+        };
+        emit_rhythm_record(&RhythmRecord::from_draft(draft, origin, ext.map(Vec::from)))
+            .expect("storable record")
+    }
+
+    #[test]
+    fn decode_records_reads_listed_order_and_skips_missing_malformed_and_mismatched() {
+        let weak = record(b"work", RhythmOrigin::Workspace, None);
+        let extension = record(b"work", RhythmOrigin::Extension, Some(b"ext"));
+        let other = record(b"other", RhythmOrigin::Workspace, None);
+        let keys = vec![
+            b"work".to_vec(),
+            b"bad".to_vec(),
+            b"ext/work".to_vec(),
+            b"gone".to_vec(),
+            b"renamed".to_vec(),
+            b"other".to_vec(),
+        ];
+        let values = vec![
+            Some(weak),
+            Some(b"not a record\n".to_vec()),
+            Some(extension),
+            None,
+            Some(record(b"other", RhythmOrigin::Workspace, None)),
+            Some(other),
+        ];
+        let out = decode_records(keys, values);
+        let got: Vec<Vec<u8>> = out.iter().map(|r| r.key()).collect();
+        assert_eq!(
+            got,
+            vec![b"ext/work".to_vec(), b"other".to_vec(), b"work".to_vec()],
+            "records are sorted by key and missing, malformed, and mismatched keys skipped"
+        );
+    }
 }
