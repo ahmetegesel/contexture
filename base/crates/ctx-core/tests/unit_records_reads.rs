@@ -815,6 +815,33 @@ fn colon_timestamp_lane_journal_asks_normalize_to_the_renamed_record() {
 }
 
 #[test]
+fn opaque_lane_journal_old_dated_address_answers_as_its_current_name() {
+    let mut f = Fake::new();
+    f.record(
+        "u/lane/l1/journal/opaque-431217b2fe38",
+        &record(
+            vec![
+                line_field("what", &["orphan block line one"]),
+                block_field("original", "orphan block line one\norphan block line two"),
+            ],
+            None,
+            1,
+        ),
+    );
+    let old = "unit#u/lane/l1/journal/1970-01-01-opaque-431217b2fe38";
+    let current = "unit#u/lane/l1/journal/opaque-431217b2fe38";
+    let (job, _) = job_of(Job::RecordGet, &[old], &[]);
+    let out = text_answer(&f, &job);
+    assert!(
+        out.starts_with(&format!("{current}: orphan block line one\n")),
+        "{out}"
+    );
+    assert!(out.contains("orphan block line two"), "{out}");
+    let (job, _) = job_of(Job::RecordHistory, &[old], &[]);
+    assert_eq!(text_answer(&f, &job), format!("history of {current}\n"));
+}
+
+#[test]
 fn get_answers_removed_and_why_and_unit_things_standing() {
     let mut f = Fake::new();
     f.record(

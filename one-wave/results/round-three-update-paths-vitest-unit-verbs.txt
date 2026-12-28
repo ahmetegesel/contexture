@@ -1,0 +1,338 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |unit-verbs| unit-verbs/records-unit-scope-plan.test.ts (14 tests) 1694ms
+   ✓ ctx unit begin, close, reopen, and update on a record drawer (4)
+     ✓ begin writes the unit record, pins its answer, and refuses an existing unit or a missing objective 864ms
+     ✓ begin with a note, a part-of handback wait, and a rhythm stamp writes the wait, the stamp, and the next gate line 1172ms
+     ✓ update carries changed or wrong with why, one trace, lists referrers, and a closed unit accepts only wrong 1219ms
+     ✓ close requires its outcome, a closed unit reopens with optional reason not said, both reasons refuse, and a new reopen keeps changed 1297ms
+   ✓ ctx unit scope and plan on a record drawer (3)
+     ✓ scope begin, plan add, plan tick, a line ticked twice, and scope update taking the tick back answer pinned and store the plan block 985ms
+     ✓ scope turn-to, park, drop, reopen, and conclude answer as pinned and leave old state in history 1574ms
+     ✓ scope update answers before and now, lists what refers to it when a finding names it, and accepts a concluded scope 1304ms
+   ✓ ctx unit load on a record drawer (2)
+     ✓ load prints the record sections in order with the one rhythm line and no RHYTHM block, and answers JSON data 1229ms
+     ✓ load pages on the block budget, reads a lane brief and handed from, and refuses missing unit, page, and lane as pinned 1419ms
+   ✓ round two reads and load fixes on a record drawer (5)
+     ✓ load rides a referenced unit in as scope lines and finding first lines 1144ms
+     ✓ a handback wait from another unit shows in NEW FROM OUTSIDE until the owner acts 1115ms
+     ✓ events of one minute order by full time before key 576ms
+     ✓ a withdrawn finding leaves the load FINDINGS front while its address answers status and why 1335ms
+     ✓ scope update refuses outcome and dropped_why unless the scope status matches 1691ms
+ ✓ |unit-verbs| unit-verbs/search.test.ts (1 test) 2331ms
+   ✓ ctx unit search on posix (1)
+     ✓ E-12 [the-record-r13]: search finds a finding across the active units, the query first 583ms
+ ✓ |unit-verbs| unit-verbs/refusal-order-native.test.ts (26 tests) 3566ms
+   ✓ the refusal order over a unit in the deprecated root: a refusing run prints its refusal alone, a rc 0 run its one warning after the answer (26)
+     ✓ [the-record-r-4gj4k] ctx unit load lg 9 refuses rc 1 with its refusal line alone, no warning 1489ms
+     ✓ [the-record-r-4gj4k] ctx unit load refs lg 9 refuses rc 1 with its refusal line alone, no warning 1365ms
+     ✓ [the-record-r-4gj4k] ctx unit load refs nosuch refuses rc 1 with its refusal line alone, no warning 1288ms
+     ✓ [the-record-r-4gj4k] ctx unit task show lg nosuch refuses rc 1 with its refusal line alone, no warning 1187ms
+     ✓ [the-record-r-4gj4k] ctx unit task start lg lg-done refuses rc 1 with its refusal line alone, no warning 1094ms
+     ✓ [the-record-r-4gj4k] ctx unit task list lg --status=bogus refuses rc 1 with its refusal line alone, no warning 1050ms
+     ✓ [the-record-r-4gj4k] ctx unit finding show lg NOSUCH refuses rc 1 with its refusal line alone, no warning 969ms
+     ✓ [the-record-r-4gj4k] ctx unit entry show lg 2026-09-27-nosuch refuses rc 1 with its refusal line alone, no warning 933ms
+     ✓ [the-record-r-4gj4k] ctx unit entry closure lg 2026-09-27-nosuch refuses rc 1 with its refusal line alone, no warning 864ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/task/nosuch refuses rc 1 with its refusal line alone, no warning 1753ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/lane/ll/report/NOPE refuses rc 1 with its refusal line alone, no warning 1753ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/lane/ll/report/NOPE --json refuses rc 1 with its refusal line alone, no warning 1753ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/lane/le/report refuses rc 1 with its refusal line alone, no warning 1753ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/lane/nosuch/recipe refuses rc 1 with its refusal line alone, no warning 1753ms
+     ✓ [the-record-r-4gj4k] ctx unit refs-to lg refuses rc 1 with its refusal line alone, no warning 1753ms
+     ✓ [the-record-r-4gj4k] ctx unit refs lg nosuch refuses rc 1 with its refusal line alone, no warning 1753ms
+     ✓ [the-record-r-4gj4k] ctx unit list --repo=nosuch refuses rc 1 with its refusal line alone, no warning 889ms
+     ✓ [the-record-r-4gj4k] ctx unit list --all --repo=nosuch refuses rc 1 with its refusal line alone, no warning 820ms
+     ✓ [the-record-r-4gj4k] ctx unit search zzz --unit=lg --mode=nosuch refuses rc 1 with its refusal line alone, no warning 784ms
+     ✓ [the-record-r-4gj4k] ctx unit reopen lg refuses rc 1 with its refusal line alone, no warning 703ms
+     ✓ [the-record-r-4gj4k] ctx unit objective lg the legacy unit refuses rc 1 with its refusal line alone, no warning 494ms
+     ✓ [the-record-r-4gj4k] ctx unit record lg --what=x --closes=2026-09-27-nosuch (done: x) refuses rc 1 with its refusal line alone, no warning 566ms
+     ✓ [the-record-r-4gj4k] ctx lane show lg nosuch-lane report refuses rc 1 with its refusal line alone, no warning 478ms
+     ✓ [the-record-r-4gj4k] ctx lane record lg nosuch-lane --what=x refuses rc 1 with its refusal line alone, no warning 528ms
+     ✓ [the-record-r-4gj4k] ctx unit refresh over the same unit, its audit failing on a planted entry without THREAD, ends rc 1 with no warning 479ms
+     ✓ [the-record-r-4gj4k] the unit data program reads the same deprecated-root warning the verb relays, byte for byte 743ms
+ ✓ |unit-verbs| unit-verbs/storage-faults.test.ts (25 tests) 4010ms
+   ✓ the unit verbs under storage faults: a read-only store, an interrupt, a killed writer, a held lock (13)
+     ✓ [the-record-r9, the-engine-r21] a lane document whose batch the storage layer refuses leaves the report as it was and no scratch behind 1273ms
+     ✓ W-a [the-record-r9, the-record-r12, the-engine-r18]: every typed write on a read-only store exits 2, changes nothing, leaves no temp, and releases the lock 1594ms
+     ✓ K [the-engine-r18]: a TERM on a natively answered verb waiting on a held unit lock exits 143 and leaves no scratch once the drawer settles 1697ms
+     ✓ K2 [the-engine-r18]: a TERM on a task verb holding the turn exits 143, removes the lock it held, and lands nothing 980ms
+     ✓ K3 [the-engine-r18]: a TERM on the get path's task address ends through the handler, never by the signal, and lands nothing 986ms
+     ✓ the scratch filter sees a planted file and reads it as added 538ms
+     ✓ KR-a [the-engine-r18]: a SIGKILLed holder leaves its pid in the lock; the next writer removes the stale lock and lands 1417ms
+     ✓ KR-c [the-engine-r6, the-engine-r20]: a natively answered writer killed while waiting leaves no scratch root, and the next dispatch lands 1939ms
+     ✓ [the-engine-r18] the unit lock holds the writing process pid while the write runs, and the lock is gone after it lands 1127ms
+     ✓ [the-record-r9, the-engine-r21] a write whose workspace tmp can hold no scratch refuses rc 2 and changes nothing 874ms
+     ✓ [the-record-r9, the-engine-r21] a unit whose state is gone keeps the one key reads' refusal order through a refused batch: unit not found before an unreadable part, a lane read's unreadable artifact before unit not found 848ms
+     ✓ [the-record-r13, the-engine-r21] ctx unit search --unit keeps the refusals of the reads it narrowed: a CLOSED unit's unreadable backlog refuses with the search.query line, and a unit whose state is gone refuses unit not found before an unreadable part 794ms
+     ✓ [the-record-r9, the-engine-r18, the-engine-r21] a batch the storage core refuses after its first action lands none of it and leaves no scratch behind 802ms
+   ✓ a record function whose store call refuses: its own one line, carrying the store's message and code (12)
+     ✓ the picture taken once is the picture of every untouched copy, and a write that lands changes it 2113ms
+     ✓ [the-engine-r21] an unreadable state through ctx unit list refuses rc 2 with the session.active line alone, the store's message and code, never the store's own line 818ms
+     ✓ [the-engine-r21] an unreadable state through ctx unit load r-unit refuses rc 2 with the session.load line alone, the store's message and code, never the store's own line 817ms
+     ✓ [the-engine-r21] an unreadable state through ctx unit board r-unit refuses rc 2 with the session.board line alone, the store's message and code, never the store's own line 810ms
+     ✓ [the-engine-r21] an unreadable state through ctx unit search probe --unit=r-unit refuses rc 2 with the session.active line alone, the store's message and code, never the store's own line 946ms
+     ✓ [the-engine-r21] an unreadable journal through ctx unit load r-unit refuses rc 2 with the session.load line alone, the store's message and code, never the store's own line 943ms
+     ✓ [the-engine-r21] an unreadable journal through ctx unit board r-unit refuses rc 2 with the session.board line alone, the store's message and code, never the store's own line 959ms
+     ✓ [the-engine-r21] a store.get that prints nothing refuses ctx unit board r-unit with the session.board line carrying the call's fixed message and code, the unit unchanged 2113ms
+     ✓ [the-engine-r21] a store.list that prints nothing refuses ctx unit list with the session.active line carrying the call's fixed message and code, the unit unchanged 2112ms
+     ✓ [the-engine-r21] a store.get that prints only a foreign line naming a folder refuses ctx unit board r-unit with the session.board line carrying the call's fixed message and code, the unit unchanged 1991ms
+     ✓ [the-engine-r21] a store.list that prints only a foreign line naming a folder refuses ctx unit list with the session.active line carrying the call's fixed message and code, the unit unchanged 2114ms
+     ✓ [the-engine-r21] a foreign line before the store's own refusal leaves the store's line alone as the session.board message 1883ms
+ ✓ |unit-verbs| unit-verbs/reads-native.test.ts (3 tests) 5451ms
+   ✓ the unit module reads answer in process with no script in the drawer (3)
+     ✓ every read verb answers under failing sh and awk shims, and starts neither 5012ms
+     ✓ a read of a unit the drawer lacks still refuses in process 438ms
+ ✓ |unit-verbs| unit-verbs/records-aliases.test.ts (12 tests) 4054ms
+   ✓ today verbs as quiet aliases over the record commands (12)
+     ✓ bootstrap fills repos at birth, objective and refs map to unit update parts with not_said, and stamp, audit, refresh answer one line 1602ms
+     ✓ task add, update, start, complete, reopen, drop, list, and show map to scope acts with not_said 4052ms
+     ✓ finding add, supersede, drop, show, list, and update map old flags with not_said and the old/new split 4046ms
+     ✓ entry show, list, and closure read entries; record becomes note add with old-flag refusals, accepted uncarried flags, and ref and rhythm pass-through 3594ms
+     ✓ board answers as load page 1, transfer refuses, refs-to aliases refers, and get accepts the old task path 2975ms
+     ✓ ctx lane create, record, report, and show answer the new lane acts 2240ms
+     ✓ ctx lane create fills the unit over two side-by-side scopes and says so, while ctx unit lane delegate refuses them 1723ms
+     ✓ joined task add and task update land one write all or nothing with joined refusal and one version and trace 2018ms
+     ✓ joined finding update lands one write all or nothing, stamps once, and keeps one version and trace 3188ms
+     ✓ task write aliases keep today --json shapes on record drawers 3315ms
+     ✓ finding write aliases keep today --json shapes including finding update old and new calls 3305ms
+     ✓ lane record short flags and lane report write keep today --json shapes 2949ms
+ ✓ |unit-verbs| unit-verbs/migrate-sweep-native.test.ts (2 tests) 7621ms
+   ✓ ctx unit migrate --sweep (1)
+     ✓ [the-record-r-swp02] the dry run writes nothing and prints exactly what the run does; the run moves the planted content of every unit, the CLOSED one included, and of the top of both roots into the stamped backup, leaves every view byte equal, and a second run moves nothing 4990ms
+   ✓ ctx unit migrate --sweep --dry-run on record format 2 (1)
+     ✓ [the-record-r2-sweep-record] names keys beyond declared records and skips reserved areas, writing nothing 898ms
+ ✓ |unit-verbs| unit-verbs/input-refs.test.ts (2 tests) 5305ms
+   ✓ the full address refs on every write path through the verbs (2)
+     ✓ the picture taken once is the picture of every untouched copy, and a write that lands changes it 822ms
+     ✓ E3-d [the-record-r9]: the checks run before the unit lock: a write of eight refs, one dangling, refuses while a live writer holds the lock, and a write of eight good refs lands once it is released 3195ms
+ ✓ |unit-verbs| unit-verbs/records-notes-waits-findings.test.ts (9 tests) 7158ms
+   ✓ ctx unit note on a record drawer (1)
+     ✓ note add, puts-right, let-go, and update answer pinned and keep note standing 3720ms
+   ✓ ctx unit wait on a record drawer (1)
+     ✓ wait on, arrived with a joined finding settle, let-go, and update answer pinned and show new until an act 7028ms
+   ✓ ctx unit finding on a record drawer (3)
+     ✓ settle, replace, withdraw, and update answer pinned with digests, successors, and referrers 7157ms
+     ✓ finding update tells old flags from new and --rhythm passes through the old alias stamping the unit 2496ms
+     ✓ finding update --changed lands the change with a changed trace and answer 2277ms
+   ✓ ctx unit reads on a record drawer (4)
+     ✓ get reads several addresses, the old path alias, --json, lane views, and refusals 3908ms
+     ✓ history and events answer their usage lines at the door 1410ms
+     ✓ history and events read traces through the record path and answer pinned lines 3610ms
+     ✓ refers, search, and check answer pinned and refuse as their rows say 4388ms
+ ✓ |unit-verbs| unit-verbs/list-nudge.test.ts (3 tests) 4660ms
+   ✓ ctx unit list: the leftovers nudge (3)
+     ✓ [the-record-r-nudge] never during a sweep: a sweep run calls no probe and holds the mark at today sweeping, with its pid, while it sweeps, a listing under a mark whose sweep lives probes nothing, and a dry run leaves the mark as it was 3472ms
+     ✓ [the-record-r-nudge] a sweep mark whose pid is gone, or that names none, reads as no mark: the listing probes and nudges 3259ms
+     ✓ [the-record-r-nudge] a sweep stopped by a signal removes its mark, so the next listing measures the remainder again 3684ms
+ ✓ |unit-verbs| unit-verbs/quote-rule.test.ts (4 tests) 3633ms
+   ✓ one quote rule for every one-line quoted field (4)
+     ✓ Q-b [the-record-r12]: a WHAT carrying double quotes lands verbatim and every reader returns it 2078ms
+     ✓ Q-d [the-record-r12]: a legacy two-line WHAT still audits rc 0 and loads on the board (posix plant) 1983ms
+     ✓ U-a [the-record-r12]: bootstrap takes a state objective with double and single quotes; load, active, and the audit read it verbatim 2306ms
+     ✓ U-a [the-record-r12]: objective rewords a state objective with double and single quotes; the state, the listing, and the receipt read it verbatim 2255ms
+ ✓ |unit-verbs| unit-verbs/refusal-order.test.ts (6 tests) 2909ms
+   ✓ the refusal order over a unit in the deprecated root: a refusing run prints its refusal alone, a rc 0 run its one warning after the answer (6)
+     ✓ [the-record-r-4gj4k] ctx unit load lg over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 366ms
+     ✓ [the-record-r-4gj4k] ctx unit board lg over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 338ms
+     ✓ [the-record-r-4gj4k] ctx unit refresh lg over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 355ms
+     ✓ [the-record-r-4gj4k] ctx unit get lg/lane/ll/report/FINDINGS over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 476ms
+     ✓ [the-record-r-4gj4k] ctx unit list --all --repo=r1 over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 510ms
+     ✓ [the-record-r-4gj4k] ctx lane show lg ll report over a unit in the deprecated root answers rc 0 and prints the warning once, after its answer 722ms
+ ✓ |unit-verbs| unit-verbs/concurrency.test.ts (18 tests) 2561ms
+   ✓ concurrent writers of one unit serialize: no refusal, no residue, no torn block (18)
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-1 both land with no refusal 1183ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-2 both land with no refusal 919ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-3 both land with no refusal 905ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-4 both land with no refusal 1213ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-5 both land with no refusal 1114ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-6 both land with no refusal 1183ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-7 both land with no refusal 1174ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-8 both land with no refusal 1165ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-9 both land with no refusal 1180ms
+     ✓ L-a [the-record-r9]: a record and a task add landing at once on unit p1-10 both land with no refusal 1267ms
+     ✓ L-b [the-record-r9]: two records landing at once on one unit, five rounds: every write rc 0, no residue, no torn block, both land 2202ms
+     ✓ L-c [the-record-r9]: a single planted leak .contexture/units/p2/.tmpplant reads as residue, while the retired one-ls probe misses it 352ms
+     ✓ L-c [the-record-r9]: a single planted leak .contexture/units/p2/plant.XXXXXX reads as residue, while the retired one-ls probe misses it 352ms
+     ✓ L-c [the-record-r9]: a single planted leak .contexture/tmp/rec.plant reads as residue, while the retired one-ls probe misses it 352ms
+     ✓ L-c [the-record-r9]: a single planted leak .contexture/tmp/posix.plant reads as residue, while the retired one-ls probe misses it 352ms
+     ✓ L-c [the-record-r9]: a single planted leak .contexture/tmp/verb.plant reads as residue, while the retired one-ls probe misses it 352ms
+     ✓ [the-record-r-xfer1] two crossing transfers at once, a to b and b to a, both land rc 0 with no deadlock, no lock timeout, and no residue 1435ms
+ ✓ |unit-verbs| unit-verbs/lane.test.ts (6 tests) 6908ms
+   ✓ ctx lane: create, record, report, show (6)
+     ✓ E-14 [the-record-r11, the-record-r15]: lane create composes the recipe from its brief flags; an existing lane refuses rc 1 ERR_ENTITY_EXISTS with its recipe unchanged 2203ms
+     ✓ [the-record-r15] every short and long lane form a user can type answers: record -w -s -t -r, report -b, show --json and each artifact prefix 2333ms
+     ✓ [the-record-r15, the-record-r17]: lane create never reads stdin: a full flag set returns rc 0 under a stdin held open, and beside a recipe on stdin it stores the composed recipe 2279ms
+     ✓ E-14 [the-record-r15]: lane record lands in the lane journal and never in the unit journal 2215ms
+     ✓ E-14 [the-record-r16, the-record-r17]: a --body report reads back; a stdin report reads back byte for byte through report and show, the write printing one line with its size 2366ms
+     ✓ [the-record-r17] lane show exits under a stdin held open, while lane report without --body waits on it 5399ms
+ ✓ |unit-verbs| unit-verbs/transfer.test.ts (1 test) 3177ms
+   ✓ ctx unit transfer, the verb (1)
+     ✓ [the-record-r-xfer1] a real run prints the plan, the census, and the outside referrers; a selector given twice, or an entry named by --entry and by its --group, is selected once 1277ms
+ ✓ |unit-verbs| unit-verbs/record.test.ts (3 tests) 3261ms
+   ✓ ctx unit record and the entry reads (3)
+     ✓ C [the-record-r3, the-record-r4, the-record-r5]: one closer names two targets with a caller verdict kept verbatim; board drops both, entry show reads the second closed 763ms
+     ✓ E-13 and R-f: entry list and entry show read the entries; a missing slug refuses rc 1 604ms
+     ✓ N-a [the-record-r4]: entry closure prints the verdict and the closer, for a closed, an open, and an absent entry, and as --json 764ms
+ ✓ |unit-verbs| unit-verbs/writes-native.test.ts (2 tests) 3581ms
+   ✓ the unit module writes answer in process with no script in the drawer (2)
+     ✓ every write verb answers under failing sh and awk shims, and starts neither 2730ms
+     ✓ a refused write still refuses in process, its one line alone 850ms
+ ✓ |unit-verbs| unit-verbs/records-lanes.test.ts (8 tests) 2794ms
+   ✓ ctx unit lane on a record drawer (8)
+     ✓ delegate writes the lane and parent wait, prints the answer and dispatch prompt, and refuses existing, missing, and bad shapes 1206ms
+     ✓ delegate --replace rewrites an unstarted brief with a trace and refuses a started lane 1583ms
+     ✓ record writes one journal entry in the lane, mints its slug, and refuses a missing lane or entry 1754ms
+     ✓ report lands on the parent wait, shows new at the load until the parent acts, and a second report replaces with a trace without reopening the wait 2273ms
+     ✓ report judges a repeated section by its last head and answers an identical second report unchanged with no trace 1733ms
+     ✓ report refuses an empty body, a missing or empty brief section, and a missing lane; accepts sections beyond the brief and a non-section first line 2042ms
+     ✓ wait on --child names a lane, refuses an absent lane, and a resent lane report lands on the parent's new wait 2793ms
+     ✓ delegate --rhythm stamps the unit, records the rhythm line in the brief, and prints the next gate 1553ms
+ ✓ |unit-verbs| unit-verbs/diagnose-native.test.ts (1 test) 1627ms
+   ✓ ctx unit diagnose (1)
+     ✓ D: diagnose answers rc 0; --json carries the workspace root and the capability descriptor; --diagnose answers rc 0 916ms
+ ✓ |unit-verbs| unit-verbs/task.test.ts (9 tests) 1959ms
+   ✓ ctx unit task (9)
+     ✓ E-1: task add takes the typed flags and task show reads them back 382ms
+     ✓ E-2 [the-engine-r16]: a raw @task block on stdin is retired and refuses rc 1, adding no task 519ms
+     ✓ E-3 [the-record-r9]: task update rewrites the objective and task show reads it back 533ms
+     ✓ E-4 [the-record-r1, the-record-r11]: task start moves the task to IN_PROGRESS and writes no state pointer 623ms
+     ✓ E-5 and E-6 [the-record-r8, the-record-r11]: task complete lands DONE with its receipt entry; task reopen restores TODO 1103ms
+     ✓ E-7: task drop removes the task block 776ms
+     ✓ E-8: task list prints the text view and --json 760ms
+     ✓ X-b [the-record-r14]: task add --refs exits 0 with empty stderr 687ms
+     ✓ X-k [the-record-r12]: a malformed slug refuses rc 1 and adds no task 788ms
+ ✓ |unit-verbs| unit-verbs/finding.test.ts (3 tests) 1531ms
+   ✓ ctx unit finding (3)
+     ✓ E-11a [the-record-r12]: finding add, show, and list; a summary carrying quotes and a backslash reads back verbatim 655ms
+     ✓ E-11c [the-record-r9]: finding update persists; an update with no field refuses with the one fixed line and changes nothing 631ms
+     ✓ E-11c: finding supersede lists the successor; finding drop removes the finding 730ms
+ ✓ |unit-verbs| unit-verbs/verb-surface.test.ts (40 tests) 2647ms
+   ✓ the unit and lane verb surface (40)
+     ✓ V-b [the-engine-r5]: the retired fold verb of the unit module refuses rc 1 as an unknown verb, the module help on stderr, bare, with a unit, and with its old flags 309ms
+     ✓ V-c [the-engine-r5]: the removed acts remove, correct, looked, and end refuse rc 1 as unknown verbs, the module help on stderr 324ms
+     ✓ X-h [the-engine-r7]: a unit and a lane named help work with every unit and lane verb that takes one, the word never read as a help request 2379ms
+ ✓ |unit-verbs| unit-verbs/compressed-views.test.ts (1 test) 1629ms
+   ✓ the compressed load and board views (1)
+     ✓ [the-record-r20] the board prints the viewed unit's prefix as ~/ with its legend one line after the head; another unit's address stays full 498ms
+ ✓ |unit-verbs| unit-verbs/messages.test.ts (11 tests) 1676ms
+   ✓ the verb messages name the artifact and its unit, never a storage path (11)
+     ✓ pathFree reads red on a storage path and green on a unit line 638ms
+     ✓ UP-a [the-record-r14]: stamp of an absent unit names the artifact and the unit 641ms
+     ✓ UP-a [the-record-r14]: board of an absent unit names the artifact and the unit 641ms
+     ✓ UP-a [the-record-r14]: audit of an absent unit names the artifact and the unit 640ms
+     ✓ UP-a [the-record-r14]: bootstrap of an existing unit names the unit 640ms
+     ✓ UP-b [the-record-r14]: a unit without backlog or knowledge warns on the board, searches path-free with its state never a row, and resolves misses path-free (posix plant) 944ms
+     ✓ UP-b [the-record-r1]: a legacy next_action, one-line or multi-line, never prints and the next state write erases it (posix plant) 1202ms
+     ✓ UP-b [the-record-r14]: entry show without a journal names the entry and the unit (posix plant) 832ms
+     ✓ UP-b [the-record-r14, the-engine-r18]: stamp under a malformed anchor refuses rc 2 ERR_STORAGE_CORRUPT naming the anchor (posix plant) 832ms
+     ✓ UP-b B5-F2 [the-record-r12]: legacy CRLF lines keep their bytes; a CRLF entry reads with LF-only fields, audits clean, and searches by slug (posix plant) 1172ms
+     ✓ UP-b [the-record-r14]: active names the state and the unit of an unknown status (posix plant) 991ms
+ ✓ |unit-verbs| unit-verbs/canonical-layout.test.ts (1 test) 1217ms
+   ✓ every item reads in the one canonical layout, every value kept (1)
+     ✓ CL-b: legacy items read canonical with every value kept and the files untouched (posix plants) (1)
+       ✓ CL-b [the-record-r5, the-record-r20]: a legacy entry shows canonical: extra fields first, the legacy STATUS, the WHAT quoted, the nested reason whole 401ms
+ ✓ |unit-verbs| unit-verbs/trace-invariant.test.ts (1 test) 1126ms
+   ✓ ctx unit and the private door: the trace invariant after a run of writes (1)
+     ✓ one trace for each change in place holding the bytes before it, none for a birth or an equal write, and one fixed removal record at removal 1124ms
+ ✓ |unit-verbs| unit-verbs/list-native.test.ts (1 test) 1418ms
+   ✓ ctx unit list: the forms, the repo filter, the refusals, and the retired verbs (1)
+     ✓ [the-record-r-lst33, the-record-r1] no flag and --active print every ACTIVE unit in the derived view, a blank line between, then the closed count, byte equal 554ms
+ ✓ |unit-verbs| unit-verbs/records-search-refers-scope.test.ts (4 tests) 1269ms
+   ✓ ctx unit search and refers read only the units in scope (4)
+     ✓ search active finds the active unit and leaves the closed unit out 737ms
+     ✓ search --unit answers the named closed unit alone 982ms
+     ✓ search --all searches every unit including the closed one 978ms
+     ✓ refers reads the active units by default and every unit with --all 1268ms
+ ✓ |unit-verbs| unit-verbs/migrate-sweep.test.ts (2 tests) 17337ms
+   ✓ ctx unit migrate --sweep: the guards (2)
+     ✓ [the-record-r-swp02] a refusal midway first prints the line of every unit swept before it and one line with the run total swept before the stop and the backup stamp, then the refusal; the units swept before it stay swept 2847ms
+     ✓ [the-record-r-swp02] a termination, an interrupt, or a hangup stops the sweep: the verb sends its children a termination, waits for them, names the stop with the backup stamp, and exits 143, 130, or 129; no child survives, the locks are free, and a second run sweeps the rest 15059ms
+ ✓ |unit-verbs| unit-verbs/input-bytes.test.ts (2 tests) 1283ms
+   ✓ the byte rules on every write path through the verbs (2)
+     ✓ the picture taken once is the picture of every untouched copy, and a write that lands changes it 432ms
+     ✓ lane show answers in process with no data script in the drawer 410ms
+ ✓ |unit-verbs| unit-verbs/rhythm-native.test.ts (7 tests) 1120ms
+   ✓ ctx rhythm list: effective records in shadow order (1)
+     ✓ V-d [modules-r20]: list prints the workspace rhythm, then the extension rhythm, then the select line 383ms
+   ✓ ctx rhythm show: the copy in effect from its fields (1)
+     ✓ [modules-r-w86c2] show prints the effective copy in the show layout with the generated stamp hint line, workspace copy over extension and builtin 710ms
+   ✓ ctx rhythm current: the unit record rhythm_stamp field (1)
+     ✓ [modules-r-zv4ny] current reads none, in force with next gate, last step, and no copy in effect, one stdout line each 973ms
+   ✓ ctx rhythm write: the workspace copy whole on standard input (3)
+     ✓ writes version 1, replaces at version 2, and brings an out-of-use record back at version 4 with it is back in use 1118ms
+     ✓ refuses text that is no rhythm, a foreign header, and a bad name, and writes nothing 501ms
+     ✓ repairs a malformed workspace record with one trace holding the old raw bytes at version 1 601ms
+   ✓ ctx rhythm remove: the workspace copy out of use and the shipped copy below (1)
+     ✓ marks the workspace copy out of use with rc 0, shows the extension copy below again, answers already out of use rc 0, and refuses no workspace copy 974ms
+ ✓ |unit-verbs| unit-verbs/refresh.test.ts (1 test) 543ms
+   ✓ ctx unit refresh: the retired verb answers rc 0 with one line naming load (1)
+     ✓ H [the-engine-r13]: refresh prints its one line and runs no hook 541ms
+ ✓ |unit-verbs| unit-verbs/get.test.ts (3 tests) 2854ms
+   ✓ ctx unit get (3)
+     ✓ [the-record-r-l81i1] get g-unit/task/g-task prints the one entity in its canonical lines, rc 0, empty stderr 352ms
+     ✓ [the-record-r-l81i1] get takes no lock: it answers while a live writer holds the unit lock 412ms
+     ✓ [the-record-r-l81i1] old colon lane journal addresses and old recipe sections answer their renamed record or own brief key and refuse unknown sections 1697ms
+ ✓ |unit-verbs| unit-verbs/refs-to.test.ts (1 test) 1941ms
+   ✓ ctx unit list --all --repo and refs-to (1)
+     ✓ N-b: refs-to lists the ref_sessions referrer; an unreferenced unit refuses naming it 1034ms
+ ✓ |unit-verbs| unit-verbs/load.test.ts (4 tests) 1293ms
+   ✓ ctx unit load: paging, the refs form, and the warnings (3)
+     ✓ T3: an open task loads whole with its criteria, and task show and get still print the whole task 716ms
+     ✓ T4: a DONE task with a multi-line objective or head text keeps the compact block 667ms
+   ✓ ctx unit load: pages fill their budget (1)
+     ✓ F1: a unit that fits one page loads in one call and reads complete; one page past the end refuses 748ms
+ ✓ |unit-verbs| unit-verbs/unit-lifecycle.test.ts (6 tests) 1787ms
+   ✓ the unit lifecycle verbs: bootstrap, stamp, close, reopen, refs (5)
+     ✓ R-a [the-record-r11]: bootstrap refuses no argument, an existing slug, and a malformed slug rc 1 1003ms
+     ✓ R-h: refs refuses the unit itself and a missing unit rc 1 855ms
+     ✓ [the-record-r21] close warns on an open task on stderr and still closes rc 0, printing CLOSED 1261ms
+     ✓ S1-b [the-record-r21]: reopen refuses an ACTIVE or missing unit; close then reopen flips the status back and lists the unit again 1671ms
+     ✓ E3-f [the-record-r3]: stamp takes the unit alone; a receipt text refuses and leaves the anchor; the anchor carries its number and date only 1769ms
+   ✓ the objective verb (1)
+     ✓ OB-a [the-record-r1, the-record-r-objv1]: objective rewords an ACTIVE unit, prints the new wording, and lands its receipt of the old and new wording with no thread 845ms
+ ✓ |unit-verbs| unit-verbs/list-records.test.ts (2 tests) 2305ms
+   ✓ ctx unit list, diagnose, and search on record drawers (2)
+     ✓ [the-record-r1] list, --all, --repo, diagnose, and default search see a fresh format 2 workspace with next moves matching the load 2303ms
+     ✓ [the-record-r1] list and load print the same derived next for a unit with no scopes 729ms
+ ✓ |unit-verbs| unit-verbs/record-write-repeated-address.test.ts (1 test) 599ms
+   ✓ ctx _data record-write: a repeated address in one request (1)
+     ✓ refuses two record items or a record and a removal naming one address whole, naming the address and item numbers, landing nothing and writing no trace 597ms
+ ✓ |unit-verbs| unit-verbs/rhythm.test.ts (1 test) 693ms
+   ✓ ctx rhythm current of a unit served from the deprecated root (1)
+     ✓ [modules-r-zv4ny, the-record-r-4gj4k, the-record-r-njns2] current prints its line and the warning once, its warning after its line, and a missing unit refuses as pinned 690ms
+ ✓ |unit-verbs| unit-verbs/storage-faults-native.test.ts (3 tests) 61825ms
+   ✓ the unit verbs under storage faults: a read-only store, an interrupt, a killed writer, a held lock (3)
+     ✓ the picture taken once is the picture of every untouched copy, and a write that lands changes it 464ms
+     ✓ KR-b [the-engine-r18]: a live holder still refuses the next writer rc 2 ERR_STORAGE_LOCKED (the native lock sleeps in process and waits the full 60 s) 60530ms
+     ✓ [the-engine-r-mvf01, the-engine-r21]: while storage is being moved, a unit write and a lane write refuse rc 2 under their own labels with the freeze's message and code, every view unchanged 671ms
+
+ Test Files  40 passed (40)
+      Tests  250 passed (250)
+   Start at  11:32:06
+   Duration  62.30s (tests 99%, transform 1%)
+
+
+timing: 250 tests in 1 projects, 61.8 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  unit-verbs 61.8 s (0.0 s to 61.8 s) 40 files 250 tests
+timing: slowest tests:
+  60.5 s unit-verbs unit-verbs/storage-faults-native.test.ts > the unit verbs under storage faults: a read-only store, an interrupt, a killed writer, a held lock > KR-b [the-engine-r18]: a live holder still refuses the next writer rc 2 ERR_STORAGE_LOCKED (the native lock sleeps in process and waits the full 60 s)
+  15.1 s unit-verbs unit-verbs/migrate-sweep.test.ts > ctx unit migrate --sweep: the guards > [the-record-r-swp02] a termination, an interrupt, or a hangup stops the sweep: the verb sends its children a termination, waits for them, names the stop with the backup stamp, and exits 143, 130, or 129; no child survives, the locks are free, and a second run sweeps the rest
+  7.2 s unit-verbs unit-verbs/records-notes-waits-findings.test.ts > ctx unit finding on a record drawer > settle, replace, withdraw, and update answer pinned with digests, successors, and referrers
+  7.0 s unit-verbs unit-verbs/records-notes-waits-findings.test.ts > ctx unit wait on a record drawer > wait on, arrived with a joined finding settle, let-go, and update answer pinned and show new until an act
+  5.4 s unit-verbs unit-verbs/lane.test.ts > ctx lane: create, record, report, show > [the-record-r17] lane show exits under a stdin held open, while lane report without --body waits on it
+  5.0 s unit-verbs unit-verbs/reads-native.test.ts > the unit module reads answer in process with no script in the drawer > every read verb answers under failing sh and awk shims, and starts neither
+  5.0 s unit-verbs unit-verbs/migrate-sweep-native.test.ts > ctx unit migrate --sweep > [the-record-r-swp02] the dry run writes nothing and prints exactly what the run does; the run moves the planted content of every unit, the CLOSED one included, and of the top of both roots into the stamped backup, leaves every view byte equal, and a second run moves nothing
+  4.4 s unit-verbs unit-verbs/records-notes-waits-findings.test.ts > ctx unit reads on a record drawer > refers, search, and check answer pinned and refuse as their rows say
+  4.1 s unit-verbs unit-verbs/records-aliases.test.ts > today verbs as quiet aliases over the record commands > task add, update, start, complete, reopen, drop, list, and show map to scope acts with not_said
+  4.0 s unit-verbs unit-verbs/records-aliases.test.ts > today verbs as quiet aliases over the record commands > finding add, supersede, drop, show, list, and update map old flags with not_said and the old/new split
+timing: slowest beforeAll hooks:
+  2.4 s unit-verbs unit-verbs/record.test.ts > ctx unit record and the entry reads
+  1.9 s unit-verbs unit-verbs/storage-faults.test.ts > the unit verbs under storage faults: a read-only store, an interrupt, a killed writer, a held lock
+  1.8 s unit-verbs unit-verbs/input-refs.test.ts > the full address refs on every write path through the verbs
+  1.8 s unit-verbs unit-verbs/transfer.test.ts > ctx unit transfer, the verb
+  1.6 s unit-verbs unit-verbs/search.test.ts > ctx unit search on posix
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
+rc=0

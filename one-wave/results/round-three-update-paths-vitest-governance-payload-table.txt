@@ -1,0 +1,50 @@
+
+ RUN  v5.1.0 /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests
+
+ ✓ |governance| governance/payload-table.test.ts (45 tests) 5912ms
+   ✓ the Updating path (17)
+     ✓ the reading's tags commands name the leftovers and a pre v0.60 plugin home, and nothing for the workspace's own names 303ms
+   ✓ the adoption procedure's gitignore guidance (2)
+     ✓ a standalone repository ignores the scratch drawer 551ms
+     ✓ a deny-by-default workspace re-ignores the scratch drawer after the drawer whitelist 551ms
+   ✓ the LF line endings setting (5)
+     ✓ the repository keeps its text LF through the root .gitattributes line and the marked LF block 551ms
+     ✓ the deny-by-default ignore file whitelists .gitattributes by its rules alone, and the instrument reads a tracked planted file without the line as ignored 551ms
+     ✓ the adoption guide writes the marked LF block down once, every line text=auto, never a forced text 551ms
+     ✓ the guide's scoped renormalize, written alike in both paragraphs, stages the covered CRLF files alone under core.autocrlf, where an unscoped one restages the project's own 551ms
+     ✓ every parent workspace whitelist names .gitattributes: the adoption block, the onboarding list, and the git package law 551ms
+   ✓ the corpus root move's adoption steps against the docs install hook (2)
+     ✓ [plugins-r2] the docs-discipline update step quotes only what the guard prints: each quoted phrase is the hook's own text 551ms
+     ✓ [plugins-r2] the seed retirement paragraph says the hook it drops returns as the root move guard the plugin ships 551ms
+   ✓ the git package onboarding facts (3)
+     ✓ [plugins-r6, plugins-o2] the git extension is a stated choice, never a default: its README installs it on the human's go at the act and names its uninstall 551ms
+     ✓ [plugins-r6, plugins-o2] the docs dependency is a fact: the docs module's change-aware checks need git the tool, and the git package is independent of that module 551ms
+     ✓ [plugins-r6, plugins-o2] the onboarding guide asks the git choice with no default and states the docs dependency fact 551ms
+   ✓ the payload path tables (16)
+     ✓ against git ls-files base/ (needs git and the repository top at the root) (12)
+       ✓ git ignores the native build's output (cargo run inside base/ included) and each placed binary, and never a tracked Rust source 5264ms
+
+ Test Files  1 passed (1)
+      Tests  45 passed (45)
+   Start at  11:28:18
+   Duration  6.33s (tests 99%)
+
+
+timing: 45 tests in 1 projects, 5.9 s from the first file start to the last file end
+timing: per project (wall, its window in the run, files, tests):
+  governance 5.9 s (0.0 s to 5.9 s) 1 files 45 tests
+timing: slowest tests:
+  5.3 s governance governance/payload-table.test.ts > the payload path tables > against git ls-files base/ (needs git and the repository top at the root) > git ignores the native build's output (cargo run inside base/ included) and each placed binary, and never a tracked Rust source
+  0.6 s governance governance/payload-table.test.ts > the adoption procedure's gitignore guidance > a standalone repository ignores the scratch drawer
+  0.6 s governance governance/payload-table.test.ts > the adoption procedure's gitignore guidance > a deny-by-default workspace re-ignores the scratch drawer after the drawer whitelist
+  0.6 s governance governance/payload-table.test.ts > the LF line endings setting > the repository keeps its text LF through the root .gitattributes line and the marked LF block
+  0.6 s governance governance/payload-table.test.ts > the LF line endings setting > the deny-by-default ignore file whitelists .gitattributes by its rules alone, and the instrument reads a tracked planted file without the line as ignored
+  0.6 s governance governance/payload-table.test.ts > the LF line endings setting > the adoption guide writes the marked LF block down once, every line text=auto, never a forced text
+  0.6 s governance governance/payload-table.test.ts > the LF line endings setting > the guide's scoped renormalize, written alike in both paragraphs, stages the covered CRLF files alone under core.autocrlf, where an unscoped one restages the project's own
+  0.6 s governance governance/payload-table.test.ts > the LF line endings setting > every parent workspace whitelist names .gitattributes: the adoption block, the onboarding list, and the git package law
+  0.6 s governance governance/payload-table.test.ts > the corpus root move's adoption steps against the docs install hook > [plugins-r2] the docs-discipline update step quotes only what the guard prints: each quoted phrase is the hook's own text
+  0.6 s governance governance/payload-table.test.ts > the corpus root move's adoption steps against the docs install hook > [plugins-r2] the seed retirement paragraph says the hook it drops returns as the root move guard the plugin ships
+timing: slowest beforeAll hooks:
+timing: written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/timing.json
+JSON report written to /Users/ahmetegesel/Projects/contexture/.worktrees/one-wave-round-three/tests/.reports/last.json
+rc=0

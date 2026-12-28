@@ -194,6 +194,19 @@ fn parse_target(raw: &[u8]) -> Option<Target> {
         }
         segs[3] = b"brief".to_vec();
     }
+    // The opaque lane journal record an earlier build named with a made-up date
+    // (`1970-01-01-opaque-<hash>`) still answers under that old address at its current name
+    // `opaque-<hash>`.
+    if segs.len() == 5
+        && segs.get(1).map(Vec::as_slice) == Some(b"lane")
+        && segs.get(3).map(Vec::as_slice) == Some(b"journal")
+    {
+        if let Some(rest) = segs[4].strip_prefix(b"1970-01-01-") {
+            if rest.starts_with(b"opaque-") {
+                segs[4] = rest.to_vec();
+            }
+        }
+    }
     // The one renaming rule applies to every asked name, lane journal slugs among them: an old
     // time-stamped name finds its renamed record while an admitted name stays byte-identical.
     let path = crate::record_write::rename::normalize_name(&record_name(

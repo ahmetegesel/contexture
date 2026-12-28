@@ -538,7 +538,9 @@ fn installed_module_undeclared_documents(d: &Drawer, module: &[u8]) -> bool {
 }
 
 /// The refusal of an installed extension module holding whole documents with no container
-/// declarations: one line naming the extension and the command that brings its new version.
+/// declarations: one line naming the extension and the two ways that bring its new version, the
+/// source install from the new release's tree or the install by name after the official catalog
+/// pin moves to the new release's tag.
 fn undeclared_container_refusal(ext: &[u8], sink: &mut Output) -> i32 {
     refuse_now(
         1,
@@ -546,7 +548,11 @@ fn undeclared_container_refusal(ext: &[u8], sink: &mut Output) -> i32 {
         &q(&[
             b"extension '",
             ext,
-            b"' holds data as whole documents and its installed version declares no containers for them; bring its new version with ctx extension install ",
+            b"' holds data as whole documents and its installed version declares no containers for them; bring its new version from the new release's source with ctx extension install <new-release-tree>/extensions/",
+            ext,
+            b" or ctx extension install ahmetegesel/contexture/extensions/",
+            ext,
+            b"@v<new>, or after moving the official catalog pin to the new release's tag with ctx extension install ",
             ext,
             b", then retry",
         ]),
@@ -3752,8 +3758,24 @@ mod tests {
         configured_driver_extension, configured_driver_extension_refusal, driver_extension_refusal,
         extensions_promise, installed_module_undeclared_documents, line_value, official_source,
         parse_header, path_source, record_payload, record_token, rewrite_text, source_at,
-        source_token, split_source, Official, Step, USAGE,
+        source_token, split_source, undeclared_container_refusal, Official, Step, USAGE,
     };
+
+    #[test]
+    fn the_undeclared_container_refusal_names_the_source_install_and_the_moved_pin() {
+        let mut sink = crate::stream::Output::capture();
+        assert_eq!(
+            undeclared_container_refusal(b"docs-discipline", &mut sink),
+            1
+        );
+        let err = String::from_utf8_lossy(sink.err_text()).into_owned();
+        assert_eq!(
+            err,
+            "ctx migrate: error: extension 'docs-discipline' holds data as whole documents and its installed version declares no containers for them; bring its new version from the new release's source with ctx extension install <new-release-tree>/extensions/docs-discipline or ctx extension install ahmetegesel/contexture/extensions/docs-discipline@v<new>, or after moving the official catalog pin to the new release's tag with ctx extension install docs-discipline, then retry (ERR_INVALID_TRANSITION)\n"
+        );
+        assert!(err.contains("ctx extension install <new-release-tree>/extensions/docs-discipline"));
+        assert!(err.contains("after moving the official catalog pin to the new release's tag"));
+    }
 
     #[test]
     fn the_record_payload_seeds_the_release_texts_and_composes_leaving_overlays_and_own_modules() {

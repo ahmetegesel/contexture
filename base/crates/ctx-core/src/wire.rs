@@ -1045,7 +1045,7 @@ pub mod unit_decl {
     pub fn journal_fields() -> Vec<Vec<u8>> {
         [
             "what: required line never",
-            "date: required line never",
+            "date: optional line never",
             "period: optional line never",
             "group: optional line never",
             "thread: optional line never",
@@ -4734,13 +4734,22 @@ pub mod convert_text {
     }
 
     /// One warning line's text after the indent: kind, namespace, key, and for an unknown status
-    /// word the word itself after a colon.
+    /// word the word itself after a colon. A scope warning carries its gettable address
+    /// `<unit>/scope/<slug>` as its key and names that address: `missing receipt <address>`, and
+    /// `unknown status <address>: <word>` for an unknown scope status.
     pub fn warning_text(kind: &WarningKind, namespace: &[u8], key: &[u8]) -> Vec<u8> {
         let mut out = warning_kind_name(kind).to_vec();
         out.push(b' ');
-        out.extend_from_slice(namespace);
-        out.push(b' ');
-        out.extend_from_slice(key);
+        let scope_address = key.windows(b"/scope/".len()).any(|w| w == b"/scope/");
+        if matches!(kind, WarningKind::MissingReceipt)
+            || (matches!(kind, WarningKind::UnknownStatus { .. }) && scope_address)
+        {
+            out.extend_from_slice(key);
+        } else {
+            out.extend_from_slice(namespace);
+            out.push(b' ');
+            out.extend_from_slice(key);
+        }
         if let WarningKind::UnknownStatus { word } = kind {
             out.extend_from_slice(b": ");
             out.extend_from_slice(word);
