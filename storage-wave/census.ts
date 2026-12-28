@@ -610,6 +610,7 @@ const runCensus = (opts: Options): void => {
     rows.push({
       name: def.name,
       argv,
+      cwd: relOrAbs(opts.copyRoot),
       fresh_copy: def.fresh,
       rc: envOn.rc,
       runs_ms: runs,
@@ -656,13 +657,13 @@ const runCensus = (opts: Options): void => {
   searchProbeTapRaw = readFileSync(probetapFile, 'utf8');
   searchProbeCalls = parseTraceText(searchProbeTraceRaw, 'search probe trace');
   const tapLines = parseTapLine(searchProbeTapRaw, 'search probe tap');
-  const listings = tapLines.filter((l) => l.op === 'record.list' && JSON.stringify(l.args) === JSON.stringify(['unit', '']));
-  if (listings.length !== 1) fail(`search probe must log exactly one record.list ["unit",""] tap line (got ${listings.length})`);
+  const listings = tapLines.filter((l) => l.op === 'store.list' && JSON.stringify(l.args) === JSON.stringify(['unit', '']));
+  if (listings.length !== 1) fail(`search probe must log exactly one store.list ["unit",""] tap line (got ${listings.length})`);
   const listing = listings[0]!;
-  if (listing.rc !== 0) fail(`search probe record.list tap rc must be 0 (got ${listing.rc})`);
-  if (listing.keys === null) fail('search probe record.list tap keys must be an integer');
-  const traceListings = searchProbeCalls.filter((c) => c.op === 'record.list' && JSON.stringify(c.args) === JSON.stringify(['unit', '']));
-  if (traceListings.length !== 1) fail(`search probe trace must show exactly one record.list ["unit",""] call (got ${traceListings.length})`);
+  if (listing.rc !== 0) fail(`search probe store.list tap rc must be 0 (got ${listing.rc})`);
+  if (listing.keys === null) fail('search probe store.list tap keys must be an integer');
+  const traceListings = searchProbeCalls.filter((c) => c.op === 'store.list' && JSON.stringify(c.args) === JSON.stringify(['unit', '']));
+  if (traceListings.length !== 1) fail(`search probe trace must show exactly one store.list ["unit",""] call (got ${traceListings.length})`);
   if (searchRow.rc !== probe.rc) fail(`search probe rc ${probe.rc} differs from census row rc ${searchRow.rc}`);
 
   mkdirSync(opts.rawDir, { recursive: true });
@@ -704,7 +705,7 @@ const runCensus = (opts: Options): void => {
     command: `ctx ${searchRow.argv.map(quoteArg).join(' ')}`,
     calls: searchProbeCalls,
     listing: {
-      op: 'record.list',
+      op: 'store.list',
       args: ['unit', ''],
       keys: listing.keys,
       stdout_bytes: listing.stdout_bytes,

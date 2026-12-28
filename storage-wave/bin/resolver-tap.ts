@@ -35,8 +35,8 @@ const forward = (): number => {
   }
   const stdout = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.alloc(0);
   const stderr = Buffer.isBuffer(result.stderr) ? result.stderr : Buffer.alloc(0);
-  process.stdout.write(stdout);
-  process.stderr.write(stderr);
+  writeFileSync(1, stdout);
+  writeFileSync(2, stderr);
   let keys: number | null = null;
   try {
     const parsed: unknown = JSON.parse(stdout.toString('utf8'));
@@ -73,12 +73,16 @@ const runSelfTest = (): number => {
     real,
     [
       '#!/usr/bin/env bun',
-      'import { readFileSync } from "node:fs";',
+      'import { readFileSync, writeFileSync } from "node:fs";',
       'const op = process.argv[2] ?? "";',
       'if (op === "record.list") {',
       '  process.stdout.write(JSON.stringify({ namespace: "unit", keys: ["a", "b", "c"] }) + "\\n");',
       '  process.stderr.write("notice-line\\n");',
       '  process.exit(3);',
+      '}',
+      'if (op === "large") {',
+      '  writeFileSync(1, "x".repeat(1024 * 1024));',
+      '  process.exit(0);',
       '}',
       'const input = readFileSync(0);',
       'process.stdout.write(input);',
@@ -137,6 +141,18 @@ const runSelfTest = (): number => {
     `lines=${tapLines.length} keys=${String(tapLine?.keys)} answer=${answerKeys}`,
   );
   ok('tap keys count matches the list answer', tapLine !== null && tapLine.keys === 3, `tap=${String(tapLine?.keys)} expected=3`);
+
+  const bigTap = join(scratch, 'tap-large.jsonl');
+  const bigArgs = ['large'];
+  const bigGot = runWrapper(SELF, bigArgs, Buffer.alloc(0), bigTap);
+  const bigWant = direct(bigArgs, Buffer.alloc(0));
+  const bigOut = Buffer.isBuffer(bigGot.stdout) ? bigGot.stdout : Buffer.alloc(0);
+  const bigWantOut = Buffer.isBuffer(bigWant.stdout) ? bigWant.stdout : Buffer.alloc(0);
+  ok(
+    'large stdout forwarded whole',
+    bigOut.length === 1024 * 1024 && bigOut.equals(bigWantOut) && bigGot.status === 0,
+    `rc=${bigGot.status} out=${bigOut.length}B want=${bigWantOut.length}B`,
+  );
 
   const tapBatch = join(scratch, 'tap-batch.jsonl');
   const batchInput = Buffer.from('action=put\nkey=k\nvalue_b64=QQ==\n', 'utf8');

@@ -130,7 +130,9 @@ The census runs `ctx unit search record --limit=20` once with `CTX_STORE_RESOLVE
 same argv and stdin, writes the same stdout and stderr bytes, and exits with the same status, then
 appends one line `{op, args, keys, stdout_bytes, stderr_bytes, rc}`. `keys` is the length of the
 `keys` array of a list answer, null for any other answer. The trace must show exactly one
-`record.list` call with args `["unit", ""]`, and the tap file must hold exactly one matching line.
+`store.list` call with args `["unit", ""]` (the whole unit namespace listing; the declarations are a
+separate `record.list` call under `_decl/unit/`), and the tap file must hold exactly one matching
+`store.list` line.
 The wrapper adds a Bun process, so its wall is not used for timing; `search_listing` timing comes
 from row 7's plain runs.
 
@@ -214,7 +216,7 @@ string is allowed):
   `storage_count`, `children`, `trace_file`, `calls`); `totals` with the sums of `storage_count`,
   `children`, and `calls`. Raw trace entries are `{op, args, writes?}`; calls may add readability
   fields, which are checked against the raw entry's `op`, `args`, and `writes`.
-- `search_listing`: `command`, `calls`, `listing` (`op: record.list`, `args: ["unit", ""]`, `keys`
+- `search_listing`: `command`, `calls`, `listing` (`op: store.list`, `args: ["unit", ""]`, `keys`
   equal to `workspace.unit_namespace_key_count`, `stdout_bytes`), 5 `runs_ms` and stats, `output`
   (`stdout_bytes`, `stdout_sha256`, `lines`), `wrapper_tap_file`.
 - `machine_case`: the count-log machine-case result; `calls` sums must equal `storage_calls` and

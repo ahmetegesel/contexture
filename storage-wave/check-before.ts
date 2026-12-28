@@ -762,13 +762,13 @@ export const validateBeforeObject = (before: unknown, options?: { skipManifestFi
       const rawTrace = parseTraceFile(searchTraceFile.abs, searchTraceFile.rel, errors, true);
       if (!deepEqual(calls, rawTrace)) fail('search_listing.calls must equal the raw search-listing.trace.jsonl entries');
     }
-    const listingCalls = calls.filter((c) => c.op === 'record.list' && deepEqual(c.args, ['unit', '']));
-    if (listingCalls.length !== 1) fail(`search_listing.calls must show exactly one record.list ['unit',''] call (got ${listingCalls.length})`);
+    const listingCalls = calls.filter((c) => c.op === 'store.list' && deepEqual(c.args, ['unit', '']));
+    if (listingCalls.length !== 1) fail(`search_listing.calls must show exactly one store.list ['unit',''] call (got ${listingCalls.length})`);
     if (!isObj(search.listing)) fail('search_listing.listing must be an object');
     else {
       const allowedL = new Set(['op', 'args', 'keys', 'stdout_bytes']);
       for (const k of Object.keys(search.listing)) if (!allowedL.has(k)) fail(`search_listing.listing: UNKNOWN field '${k}'`);
-      if (search.listing.op !== 'record.list') fail("search_listing.listing.op must be 'record.list'");
+      if (search.listing.op !== 'store.list') fail("search_listing.listing.op must be 'store.list'");
       if (!deepEqual(search.listing.args, ['unit', ''])) fail("search_listing.listing.args must be ['unit','']");
       if (!isIntAtLeast(search.listing.keys, 0)) fail('search_listing.listing.keys must be a non-negative integer');
       if (!isIntAtLeast(search.listing.stdout_bytes, 0)) fail('search_listing.listing.stdout_bytes must be a non-negative integer');
@@ -811,7 +811,7 @@ export const validateBeforeObject = (before: unknown, options?: { skipManifestFi
           if (!isIntAtLeast(parsed.stdout_bytes, 0)) fail(`${tapFile.rel}:${i + 1}: tap stdout_bytes must be a non-negative integer`);
           if (!isIntAtLeast(parsed.stderr_bytes, 0)) fail(`${tapFile.rel}:${i + 1}: tap stderr_bytes must be a non-negative integer`);
           if (!isIntAtLeast(parsed.rc, 0)) fail(`${tapFile.rel}:${i + 1}: tap rc must be a non-negative integer`);
-          if (parsed.op === 'record.list' && deepEqual(parsed.args, ['unit', ''])) {
+          if (parsed.op === 'store.list' && deepEqual(parsed.args, ['unit', ''])) {
             matches += 1;
             if (isObj(search.listing)) {
               if (parsed.keys !== search.listing.keys) fail(`search_listing.listing.keys must equal tap line keys (${String(parsed.keys)})`);
@@ -820,7 +820,7 @@ export const validateBeforeObject = (before: unknown, options?: { skipManifestFi
             }
           }
         }
-        if (matches !== 1) fail(`search-listing.tap.jsonl must hold exactly one record.list ['unit',''] line (got ${matches})`);
+        if (matches !== 1) fail(`search-listing.tap.jsonl must hold exactly one store.list ['unit',''] line (got ${matches})`);
       }
     }
     validateRuns(search, 'search_listing');
@@ -972,8 +972,8 @@ const runSelfTest = (): number => {
     { op: 'record.list', args: ['unit', ''] },
   ];
   const lastTrace = [{ op: 'store.list', args: ['unit', ''] }];
-  const searchTrace = [{ op: 'record.list', args: ['unit', ''] }];
-  const tapLines = [{ op: 'record.list', args: ['unit', ''], keys: 5, stdout_bytes: 42, stderr_bytes: 0, rc: 0 }];
+  const searchTrace = [{ op: 'store.list', args: ['unit', ''] }];
+  const tapLines = [{ op: 'store.list', args: ['unit', ''], keys: 5, stdout_bytes: 42, stderr_bytes: 0, rc: 0 }];
   const machineCase = {
     file: 'tests/engine/machine.test.ts',
     full_title: 'a machine drawer: the runtime it starts is the running binary carries no engine entry, record.format 2, and still fires',
@@ -1157,7 +1157,7 @@ const runSelfTest = (): number => {
     search_listing: {
       command: 'ctx unit search record --limit=20',
       calls: searchTrace,
-      listing: { op: 'record.list', args: ['unit', ''], keys: 5, stdout_bytes: 42 },
+      listing: { op: 'store.list', args: ['unit', ''], keys: 5, stdout_bytes: 42 },
       runs_ms: runsFor(6),
       ...statsOf(runsFor(6)),
       output: { stdout_bytes: 19, stdout_sha256: shaOut, lines: 1 },
